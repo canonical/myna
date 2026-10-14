@@ -4,12 +4,18 @@ stack works end to end, firmware included."""
 from __future__ import annotations
 
 import errno
+import fcntl
 import os
+import wave
+from pathlib import Path
 
+import numpy as np
 import pytest
 from _amd_npu_fakes import FakeEngine, tokenizer
 
 from myna.server import npu_probe
+from myna.testbed.amd_npu.decode import NO_TIMESTAMPS, SOT, Tokenizer
+from myna.testbed.amd_npu.frontend import log_mel
 
 AVX512 = "flags\t\t: fpu sse2 avx2 avx512f avx512dq avx512bw avx512vl\n"
 
@@ -35,6 +41,7 @@ def _machine(tmp_path, *, devices=(("1022", "17f0", "accel0"),), flags=AVX512):
 
 def _firmware(version=(1, 1, 2, 64), *, error=None):
     def query(path):
+        assert path.parent.name == "accel" and path.name.startswith("accel"), path
         if error is not None:
             raise OSError(error, os.strerror(error), str(path))
         return version
@@ -55,13 +62,14 @@ def test_a_bound_xdna2_npu_with_avx512_passes_the_device_checks(tmp_path):
         ((("1022", "1502", "accel0"),), "no AMD XDNA2 NPU (PCI 1022:17f0)"),
         (
             (("1022", "17f0", None),),
-            "the NPU at 0000:c2:00.0 has no accel device: the amdxdna driver is not bound",
+            "the NPU at 0000:c2:00.0 has no accel device: the amdxdna driver is not bound "
+            "(it needs Linux 6.14 or newer)",
         ),
     ],
 )
 def test_a_machine_without_a_driven_xdna2_npu_says_why(tmp_path, devices, reason):
     machine = _machine(tmp_path, devices=devices)
-    assert npu_probe.device_unusable_because(machine, _firmware())[0].startswith(reason)
+    assert npu_probe.device_unusable_because(machine, _firmware())[0] == reason
 
 
 def test_another_vendors_npu_beside_it_is_ignored(tmp_path):
@@ -100,6 +108,7 @@ def _engine_factory(text, **kwargs):
     engines = []
 
     def factory(runtime, model):
+        assert (runtime, model) == (Path("/runtime"), Path("/model"))
         engines.append(FakeEngine(tok.encode(text), **kwargs))
         return engines[-1]
 
@@ -107,12 +116,33 @@ def _engine_factory(text, **kwargs):
 
 
 def test_the_known_answer_passes_on_a_working_npu(tmp_path):
-    factory, tok, engines = _engine_factory(f" {npu_probe.KNOWN_ANSWER.capitalize()}.")
+    """Greedy, in English: the engine leans to German and is only half sure."""
+    factory, tok, engines = _engine_factory(
+        f" {npu_probe.KNOWN_ANSWER.capitalize()}.", language=SOT + 3, confidence=0.5
+    )
     reason = npu_probe.known_answer_unusable_because(
-        tmp_path, tmp_path, engine_factory=factory, tokenizer=tok
+        Path("/model"), Path("/runtime"), engine_factory=factory, tokenizer=tok
     )
     assert reason is None
     assert engines[0].closed == 1
+    (run,) = [seq for seq in engines[0].fed if NO_TIMESTAMPS in seq]
+    assert run[:2] == [SOT, tok.language_token("en")], "English is forced"
+    with wave.open(str(npu_probe._CLIP)) as clip:
+        pcm = np.frombuffer(clip.readframes(clip.getnframes()), "<i2")
+    assert (engines[0].encoded[0] == log_mel(pcm.astype(np.float32) / 32768)).all()
+
+
+def test_the_tokenizer_is_the_models(monkeypatch):
+    loaded = []
+
+    def from_file(path):
+        loaded.append(path)
+        raise OSError("stop here")
+
+    monkeypatch.setattr(Tokenizer, "from_file", from_file)
+    with pytest.raises(OSError, match="stop here"):
+        npu_probe.known_answer_unusable_because(Path("/model"), Path("/runtime"))
+    assert loaded == ["/model/tokenizer.json"]
 
 
 def test_garbage_from_old_firmware_fails_the_known_answer(tmp_path):
@@ -120,18 +150,18 @@ def test_garbage_from_old_firmware_fails_the_known_answer(tmp_path):
     error: only the transcript gives it away."""
     factory, tok, _ = _engine_factory(" !!!!")
     reason = npu_probe.known_answer_unusable_because(
-        tmp_path, tmp_path, engine_factory=factory, tokenizer=tok
+        Path("/model"), Path("/runtime"), engine_factory=factory, tokenizer=tok
     )
     assert reason == "the NPU transcribed a known clip as '!!!!' (100% WER)"
 
 
-def test_one_wrong_word_is_within_tolerance(tmp_path):
+def test_two_wrong_words_are_within_tolerance(tmp_path):
     words = npu_probe.KNOWN_ANSWER.split()
-    words[3] = "seen"
+    words[3], words[5] = "seen", "lovers"
     factory, tok, _ = _engine_factory(" " + " ".join(words))
     assert (
         npu_probe.known_answer_unusable_because(
-            tmp_path, tmp_path, engine_factory=factory, tokenizer=tok
+            Path("/model"), Path("/runtime"), engine_factory=factory, tokenizer=tok
         )
         is None
     )
@@ -145,7 +175,7 @@ def test_an_engine_that_cannot_start_says_why_with_the_memlock_limit(tmp_path, m
 
     monkeypatch.setattr(npu_probe, "_memlock_note", lambda: " (RLIMIT_MEMLOCK 8192 KiB)")
     reason = npu_probe.known_answer_unusable_because(
-        tmp_path, tmp_path, engine_factory=broken, tokenizer=tokenizer()
+        Path("/model"), Path("/runtime"), engine_factory=broken, tokenizer=tokenizer()
     )
     assert reason == "the NPU engine failed: hrx_buffer_allocate failed (RLIMIT_MEMLOCK 8192 KiB)"
 
@@ -153,14 +183,18 @@ def test_an_engine_that_cannot_start_says_why_with_the_memlock_limit(tmp_path, m
 def test_an_engine_failing_mid_transcription_is_closed(tmp_path):
     factory, tok, engines = _engine_factory(" x", fail_on="step")
     reason = npu_probe.known_answer_unusable_because(
-        tmp_path, tmp_path, engine_factory=factory, tokenizer=tok
+        Path("/model"), Path("/runtime"), engine_factory=factory, tokenizer=tok
     )
     assert reason == "the NPU engine failed: step failed"
     assert engines[0].closed == 1
 
 
 def test_the_memlock_note_names_a_finite_limit_without_cap_ipc_lock(monkeypatch):
-    monkeypatch.setattr(npu_probe.resource, "getrlimit", lambda _r: (8 << 20, 8 << 20))
+    def getrlimit(resource):
+        assert resource == npu_probe.resource.RLIMIT_MEMLOCK
+        return 8 << 20, 8 << 20
+
+    monkeypatch.setattr(npu_probe.resource, "getrlimit", getrlimit)
     monkeypatch.setattr(npu_probe, "_has_cap_ipc_lock", lambda: False)
     assert npu_probe._memlock_note() == " (RLIMIT_MEMLOCK 8192 KiB without CAP_IPC_LOCK)"
     monkeypatch.setattr(npu_probe, "_has_cap_ipc_lock", lambda: True)
@@ -173,8 +207,11 @@ def test_the_memlock_note_names_a_finite_limit_without_cap_ipc_lock(monkeypatch)
 
 def test_cap_ipc_lock_is_read_from_the_effective_set(tmp_path):
     status = tmp_path / "status"
-    status.write_text("Name:\tpython3\nCapEff:\t0000000000004000\n")
-    assert npu_probe._has_cap_ipc_lock(status) is True
+    for capabilities, held in (("4000", True), ("8000", False), ("f000", True)):
+        status.write_text(f"Name:\tpython3\nCapEff:\t000000000000{capabilities}\n")
+        assert npu_probe._has_cap_ipc_lock(status) is held, capabilities
+    status.write_text("Name:\tpython3\n")
+    assert npu_probe._has_cap_ipc_lock(status) is False
     status.write_text("Name:\tpython3\nCapEff:\t0000000000000000\n")
     assert npu_probe._has_cap_ipc_lock(status) is False
 
@@ -254,7 +291,30 @@ def test_outside_a_snap_the_command_needs_both_directories(monkeypatch, capsys):
     monkeypatch.delenv("SNAP_COMPONENTS", raising=False)
     with pytest.raises(SystemExit):
         npu_probe.main(["--model", "/m"])
-    assert "--npu-runtime" in capsys.readouterr().err
+    assert capsys.readouterr().err.endswith(
+        "npu_probe: error: the known-answer check needs --model and --npu-runtime "
+        "(or --device-only)\n"
+    )
+
+
+def test_help_says_what_the_probe_decides(capsys):
+    with pytest.raises(SystemExit):
+        npu_probe.main(["--help"])
+    out = capsys.readouterr().out
+    assert out.startswith("usage: npu_probe ")
+    assert "Whether this machine can run the amd-npu engine:" in out
+    assert "modelctl" not in out
+
+
+def test_a_missing_runtime_component_is_named(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(npu_probe, "MACHINE", _machine(tmp_path))
+    monkeypatch.setattr(npu_probe, "query_firmware", _firmware())
+    (tmp_path / "model").mkdir()
+    args = ["--model", f"{tmp_path}/model", "--npu-runtime", f"{tmp_path}/runtime"]
+    assert npu_probe.main(args) == 1
+    assert capsys.readouterr().err.endswith(
+        f"the runtime component is not installed ({tmp_path}/runtime)\n"
+    )
 
 
 def test_the_firmware_query_speaks_the_amdxdna_ioctl(tmp_path, monkeypatch):
@@ -262,6 +322,10 @@ def test_the_firmware_query_speaks_the_amdxdna_ioctl(tmp_path, monkeypatch):
 
     def ioctl(fd, request, arg):
         import ctypes
+
+        assert os.readlink(f"/proc/self/fd/{fd}") == str(node)
+        assert fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDWR
+        assert fcntl.fcntl(fd, fcntl.F_GETFD) & fcntl.FD_CLOEXEC
 
         seen["request"] = request
         param, size, address = npu_probe._GET_INFO.unpack(bytes(arg))

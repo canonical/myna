@@ -181,12 +181,8 @@ def _default(variable: str, component: str) -> str | None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="npu_probe", description=__doc__.split("\n\n")[0])
-    parser.add_argument(
-        "--model", type=Path, default=_default("MODEL_DIR", "model-large-v3-turbo-npu")
-    )
-    parser.add_argument(
-        "--npu-runtime", type=Path, default=_default("AMD_NPU_RUNTIME", "amd-npu-runtime")
-    )
+    parser.add_argument("--model", default=_default("MODEL_DIR", "model-large-v3-turbo-npu"))
+    parser.add_argument("--npu-runtime", default=_default("AMD_NPU_RUNTIME", "amd-npu-runtime"))
     parser.add_argument("--device-only", action="store_true")
     args = parser.parse_args(argv)
     if not args.device_only and (args.model is None or args.npu_runtime is None):
