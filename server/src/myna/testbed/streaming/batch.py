@@ -16,6 +16,7 @@ that overlap will decode again, and the loop deduplicates the re-decode.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
@@ -33,6 +34,24 @@ BATCH_OVERLAP_S = 1.0
 _PROGRESS_INTERVAL_S = 1.0
 
 
+@dataclass(frozen=True)
+class RegionBounds:
+    """Where the deferred batch cuts: at the first pause past ``arm_seconds``,
+    forcibly at ``force_cut_seconds``, never holding more than
+    ``window_cap_seconds``."""
+
+    arm_seconds: float = BATCH_ARM_S
+    force_cut_seconds: float = BATCH_FORCE_CUT_S
+    window_cap_seconds: float = BATCH_WINDOW_CAP_S
+
+
+DEFAULT_BOUNDS = RegionBounds()
+
+# Regions that fit one 30 s Whisper window, for an engine without its own
+# long-form chunking: the overlap a forced cut re-decodes stays inside it.
+ONE_WINDOW = RegionBounds(arm_seconds=20.0, force_cut_seconds=28.0, window_cap_seconds=30.0)
+
+
 def ends_at_forced_cut(samples: NDArray[np.float32]) -> bool:
     """Whether a decode input of the deferred batch ends at a forced cut. Only
     a forced cut's region reaches the force length; the loop holds back the
@@ -45,9 +64,11 @@ async def run_deferred_batch(
     emit: EventSink,
     decode: Callable[[NDArray[np.float32], float], Hypothesis],
     on_commit: Callable[[str, list[Word]], Awaitable[None]],
+    *,
+    bounds: RegionBounds = DEFAULT_BOUNDS,
 ) -> None:
-    """Drive ``decode`` over bounded regions of ``audio``. Only progress
-    reaches ``emit``; committed text goes to ``on_commit`` in order."""
+    """Drive ``decode`` over regions of ``audio`` within ``bounds``. Only
+    progress reaches ``emit``; committed text goes to ``on_commit`` in order."""
 
     async def progress_only(event: object) -> None:
         if isinstance(event, TranscriptionProgress):
@@ -58,12 +79,12 @@ async def run_deferred_batch(
         progress_only,
         decode,
         SilenceCut(
-            arm_seconds=BATCH_ARM_S,
+            arm_seconds=bounds.arm_seconds,
             silence_cut_seconds=SC_SILENCE_CUT_S,
-            force_cut_seconds=BATCH_FORCE_CUT_S,
+            force_cut_seconds=bounds.force_cut_seconds,
         ),
         cadence_seconds=_PROGRESS_INTERVAL_S,
-        window_cap_seconds=BATCH_WINDOW_CAP_S,
+        window_cap_seconds=bounds.window_cap_seconds,
         overlap_seconds=BATCH_OVERLAP_S,
         on_commit=on_commit,
         silence_cut_overlap=False,

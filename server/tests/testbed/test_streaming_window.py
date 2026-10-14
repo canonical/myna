@@ -833,6 +833,48 @@ async def test_deferred_batch_does_not_cut_at_a_pause_before_thirty_seconds():
     assert first == 0 and 41 * RATE <= n <= 42 * RATE
 
 
+@pytest.mark.asyncio
+async def test_one_window_bounds_never_decode_past_thirty_seconds():
+    from myna.testbed.streaming.batch import ONE_WINDOW, run_deferred_batch
+
+    timeline = _spaced(69.5)
+    decoder = _Decoder(lambda _call: timeline)
+    commits: list[str] = []
+
+    async def ignore(*_args) -> None:
+        pass
+
+    async def on_commit(text: str, _words: list[Word]) -> None:
+        commits.append(text)
+
+    await run_deferred_batch(_audio(70.0, 0.1), ignore, decoder, on_commit, bounds=ONE_WINDOW)
+
+    assert "".join(commits).split() == _labels(len(timeline))
+    assert decoder.largest_input <= 30 * RATE
+    # Pause-free audio: every cut is forced and re-decodes the 1 s overlap.
+    step = round((ONE_WINDOW.force_cut_seconds - 1) * RATE)
+    assert [first for first, _ in decoder.inputs] == [k * step for k in range(3)]
+
+
+@pytest.mark.asyncio
+async def test_one_window_bounds_cut_at_the_first_pause_past_their_arm_point():
+    from myna.testbed.streaming.batch import ONE_WINDOW, run_deferred_batch
+
+    decoder = _Decoder(ramp=False)
+
+    async def ignore(*_args) -> None:
+        pass
+
+    plan = [(15.0, True), (1.0, False), (6.0, True), (1.0, False), (5.0, True)]
+    await run_deferred_batch(
+        _speech_audio(plan, chunk_seconds=0.1), ignore, decoder, ignore, bounds=ONE_WINDOW
+    )
+
+    assert len(decoder.inputs) == 2, decoder.inputs
+    first, n = decoder.inputs[0]
+    assert first == 0 and 22 * RATE <= n <= 23 * RATE
+
+
 # ---------------------------------------------------------------------------
 # Forced cuts against a decoder that behaves like a model at an audio edge
 # ---------------------------------------------------------------------------
