@@ -1,0 +1,17 @@
+# Whisper on an AMD XDNA2 NPU, serving the Myna session API from the base
+# venv's myna-server. The amd-npu-runtime component holds the native side:
+# FastFlowLM's Whisper engine libraries and xclbins, libhrx, libgomp and the
+# shim (lib/libmyna_npu_whisper.so) the adapter loads. The libraries find each
+# other through their $ORIGIN runpath, so nothing goes on LD_LIBRARY_PATH.
+name: amd-npu-whisper
+
+servers:
+  myna:
+    protocol: ws+unix
+    base-path: /v1
+
+environment:
+  - AMD_NPU_RUNTIME=$SNAP_COMPONENTS/amd-npu-runtime
+
+components:
+  - amd-npu-runtime

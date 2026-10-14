@@ -1094,3 +1094,98 @@ def test_the_npu_model_is_its_own_component() -> None:
     assert "format" not in manifest, "q4nx is no format modelctl knows"
     organize = _recipe("whisper-snap")["parts"]["model-components"]["organize"]
     assert organize[f"model-{NPU_MODEL}/*"] == f"(component/model-{NPU_MODEL})/"
+
+
+NPU_RUNTIME = WHISPER / "amd-npu-runtime"
+NPU_XCLBINS = sorted(
+    f"src/xclbins/Whisper-V3-Turbo-NPU2/{k}.xclbin"
+    for k in ("decoder_mv", "encoder_attn", "encoder_dequant", "encoder_mm", "whisper_head")
+)
+
+
+def _npu_pins() -> dict[str, str]:
+    lines = (NPU_RUNTIME / "pins.env").read_text(encoding="utf-8").splitlines()
+    return dict(ln.split("=", 1) for ln in lines if ln and not ln.startswith("#"))
+
+
+def _npu_manifest() -> dict[str, str]:
+    """flm.sha256: FastFlowLM repo path -> sha256."""
+    rows = [ln.split() for ln in (NPU_RUNTIME / "flm.sha256").read_text().splitlines()]
+    assert all(len(r) == 2 for r in rows), "flm.sha256 is `<sha256>  <path>` per line"
+    manifest = {path: sha for sha, path in rows}
+    assert len(manifest) == len(rows), "flm.sha256 lists a path twice"
+    return manifest
+
+
+def test_the_npu_runtime_inputs_are_pinned_by_sha256() -> None:
+    """The shim is built against these headers and links these libraries, and
+    a v1.0.7 header set links cleanly against v1.0.8 libraries and corrupts
+    memory (S3): every input is one pinned commit, each file by sha256."""
+    pins = _npu_pins()
+    assert re.fullmatch(r"[0-9a-f]{40}", pins["FLM_COMMIT"]), "FastFlowLM is pinned by commit"
+    assert re.fullmatch(r"[0-9a-f]{64}", pins["HRX_SHA256"])
+    assert pins["HRX_ASSET"].endswith("-linux-x86_64.tar.zst")
+    manifest = _npu_manifest()
+    assert all(re.fullmatch(r"[0-9a-f]{64}", sha) for sha in manifest.values())
+    assert {"src/lib/hrx/libwhisper_npu.so", "src/lib/hrx/libq4_npu_eXpress.so"} <= set(manifest)
+    assert sorted(p for p in manifest if p.endswith(".xclbin")) == NPU_XCLBINS, (
+        "the xclbins come from the FastFlowLM commit, versioned with libwhisper_npu (S7)"
+    )
+    # Only the Whisper closure: not flm, nor its 256 MB release tarball.
+    assert all(
+        p.startswith(("src/lib/hrx/", "src/xclbins/", "src/include/")) or "/" not in p
+        for p in manifest
+    )
+    assert "HRX_fastflowlm" not in (WHISPER / "snap" / "snapcraft.yaml").read_text()
+
+
+def test_a_runtime_input_off_its_sha256_stops_the_build(tmp_path: Path) -> None:
+    import subprocess
+
+    mirror = tmp_path / "flm"
+    for path in _npu_manifest():
+        (mirror / path).parent.mkdir(parents=True, exist_ok=True)
+        (mirror / path).write_text("not the pinned bytes", encoding="utf-8")
+    result = subprocess.run(
+        [str(NPU_RUNTIME / "assemble.sh"), str(tmp_path / "out"), "/dev/null"],
+        env={
+            "PATH": "/usr/bin:/bin",
+            "AMD_NPU_FLM_URL": f"file://{mirror}",
+            "AMD_NPU_HRX_URL": f"file://{tmp_path}/hrx",
+        },
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode != 0
+    assert "does not match its pinned sha256" in result.stderr
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_npu_runtime_component_is_built_from_the_pins() -> None:
+    """One part assembles the component, the shim from source among it, and
+    libgomp (libwhisper_npu needs it; core24 lacks it) from the archive."""
+    recipe = _recipe("whisper-snap")
+    [(name, part)] = _component_parts(recipe, "amd-npu-runtime").items()
+    assert part["source"] == "amd-npu-runtime"
+    assert part["stage-packages"] == ["libgomp1"]
+    assert "./assemble.sh" in part["override-build"]
+    assert part["prime"] == ["-*"], f"{name} leaks the runtime into the base snap"
+    assert "amd-npu-runtime" in recipe["components"]
+    prepare = (WHISPER / "dev" / "prepare.sh").read_text(encoding="utf-8")
+    assert "server/native/amd_npu_whisper" in prepare, "the shim source is not staged for the part"
+    runtime = yaml.safe_load(
+        (WHISPER / "runtimes" / "amd-npu-whisper" / "runtime.yaml").read_text(encoding="utf-8")
+    )
+    assert runtime["components"] == ["amd-npu-runtime"]
+    assert runtime["environment"] == ["AMD_NPU_RUNTIME=$SNAP_COMPONENTS/amd-npu-runtime"], (
+        "the libraries find each other by $ORIGIN; nothing here may preload or reorder them"
+    )
+    assemble = (NPU_RUNTIME / "assemble.sh").read_text(encoding="utf-8")
+    for installed in [
+        '"$out/lib/"',
+        '"$out/lib/libhrx.so.0"',
+        '"$out/lib/libgomp.so.1"',
+        "xclbins/Whisper-V3-Turbo-NPU2",
+    ]:
+        assert installed in assemble

@@ -34,6 +34,25 @@ NVIDIA cuBLAS and cuDNN redistributable wheels, which ship under the NVIDIA
 Software License Agreement carried inside each wheel. Every wheel's own
 license file is installed alongside it.
 
+amd-npu-runtime: Powered by FastFlowLM (https://github.com/ROCm/FastFlowLM).
+- libwhisper_npu.so, libq4_npu_eXpress.so and the Whisper-V3-Turbo-NPU2
+  xclbins are FastFlowLM's NPU kernels and engine libraries, Copyright
+  Advanced Micro Devices, Inc., taken unmodified from ROCm/FastFlowLM at
+  commit c828a04436c6af56c064837b2de93b9ac3d789b1. They are not open source;
+  that commit's README states they "are completely free for any use,
+  including non-commercial and commercial use", and asks for the
+  "Powered by FastFlowLM" acknowledgement above. The README is installed as
+  share/doc/fastflowlm/README.md in the component.
+- libmyna_npu_whisper.so is Myna's shim, compiled against FastFlowLM's
+  headers from the same commit, which are MIT licensed (LICENSE_RUNTIME.txt,
+  installed as share/doc/fastflowlm/LICENSE_RUNTIME.txt).
+- libhrx.so.0 is the HRX runtime (https://github.com/ROCm/hrx-system), from
+  the jtuyls/hrx release flm-hrx-amdxdna-v2026.09.15, Apache License 2.0;
+  it includes flatcc (Apache License 2.0). Their license texts are installed
+  under share/doc/hrx/.
+- libgomp.so.1 is from Ubuntu's libgomp1 package (GPL-3.0-or-later with the
+  GCC Runtime Library Exception); see share/doc/libgomp1/copyright.
+
 The server code in this snap is part of Myna and is licensed under the GNU
 Affero General Public License, version 3 or later; see LICENSE next to this
 file.

@@ -258,6 +258,32 @@ parts:
     prime:
       - -*
 
+  # The amd-npu engine's runtime: FastFlowLM's Whisper engine libraries and
+  # xclbins, libhrx, and our shim built from server/native/amd_npu_whisper
+  # (staged by dev/prepare.sh) against the same commit's headers. Pinned in
+  # amd-npu-runtime/pins.env and flm.sha256; FastFlowLM's flm server is not
+  # shipped. libwhisper_npu needs libgomp, which core24 lacks.
+  amd-npu-runtime:
+    plugin: nil
+    source: amd-npu-runtime
+    build-packages:
+      - ca-certificates
+      - curl
+      - g++
+      - zstd
+    stage-packages:
+      - libgomp1
+    override-build: |
+      usr="$CRAFT_PART_INSTALL/usr"
+      ./assemble.sh "$CRAFT_PART_INSTALL" "$usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/libgomp.so.1"
+      mv "$usr/share/doc/libgomp1" "$CRAFT_PART_INSTALL/share/doc/"
+      rm -rf "$usr"
+      craftctl default
+    organize:
+      "*": (component/amd-npu-runtime)
+    prime:
+      - -*
+
 components:
   model-tiny:
     type: standard
@@ -285,6 +311,13 @@ components:
     description: |
       FastFlowLM's 4-bit (Q4NX) conversion of Whisper large-v3-turbo (MIT), for
       the experimental amd-npu engine. amd64 only.
+  amd-npu-runtime:
+    type: standard
+    summary: AMD XDNA2 NPU runtime for Whisper (FastFlowLM engine libraries + HRX)
+    description: |
+      Runtime for the experimental amd-npu engine: FastFlowLM's Whisper NPU
+      engine libraries and xclbins (binary-only), the HRX runtime (Apache-2.0),
+      libgomp and Myna's shim over them. amd64 only.
   gpu-nvidia:
     type: standard
     summary: NVIDIA GPU runtime (faster-whisper on CUDA CTranslate2 + cuBLAS)
