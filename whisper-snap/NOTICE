@@ -38,7 +38,7 @@ amd-npu-runtime: Powered by FastFlowLM (https://github.com/ROCm/FastFlowLM).
 - libwhisper_npu.so, libq4_npu_eXpress.so and the Whisper-V3-Turbo-NPU2
   xclbins are FastFlowLM's NPU kernels and engine libraries, Copyright
   Advanced Micro Devices, Inc., taken unmodified from ROCm/FastFlowLM at
-  commit c828a04436c6af56c064837b2de93b9ac3d789b1. They are not open source;
+  commit 4fec0ced9fed4b7438611d2070692f770f03254c. They are not open source;
   that commit's README states they "are completely free for any use,
   including non-commercial and commercial use", and asks for the
   "Powered by FastFlowLM" acknowledgement above. The README is installed as

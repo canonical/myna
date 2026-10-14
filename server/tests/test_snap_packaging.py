@@ -1162,6 +1162,18 @@ def test_the_npu_runtime_inputs_are_pinned_by_sha256() -> None:
     assert "HRX_fastflowlm" not in (WHISPER / "snap" / "snapcraft.yaml").read_text()
 
 
+FLM_LICENSED_COMMIT = "4fec0ced9fed4b7438611d2070692f770f03254c"
+
+
+def test_the_npu_runtime_is_pinned_to_the_commit_that_licenses_redistribution() -> None:
+    """4fec0ced is the first FastFlowLM commit with LICENSE_BINARY.txt, which
+    permits redistributing the binaries unmodified with the licence included."""
+    assert _npu_pins()["FLM_COMMIT"] == FLM_LICENSED_COMMIT
+    notice = (WHISPER / "NOTICE").read_text(encoding="utf-8")
+    assert FLM_LICENSED_COMMIT in notice
+    assert not re.findall(r"\bc828a044\b", notice), "NOTICE cites a commit that is not the pin"
+
+
 def test_a_runtime_input_off_its_sha256_stops_the_build(tmp_path: Path) -> None:
     import subprocess
 
