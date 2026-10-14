@@ -29,7 +29,6 @@ import contextlib
 import logging
 import os
 import threading
-from collections import deque
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -38,7 +37,6 @@ from myna.core import (
     PHASE_PREPARING,
     PHASE_READY,
     Capabilities,
-    Disposition,
     EventSink,
     PcmChunk,
     Segment,
@@ -57,7 +55,6 @@ from myna.testbed.whisper import (
     _LOG_PROB_THRESHOLD,
     _TEMPERATURE_LADDER,
     _UNALIGNED_WORD,
-    WHISPER_FORMAT,
     WHISPER_RATE,
     _iso639_1,
 )
@@ -86,7 +83,8 @@ def _silero_speech(samples: NDArray[np.float32]) -> NDArray[np.float32]:
     if not chunks:
         return samples[:0]
     pieces, _ = collect_chunks(samples, chunks)
-    return np.concatenate(pieces).astype(np.float32, copy=False)
+    speech: NDArray[np.float32] = np.concatenate(pieces)
+    return speech
 
 
 class _Model:
@@ -139,12 +137,10 @@ class AmdNpuWhisperAdapter:
         runtime = {**runtime_versions(("tokenizers", "tokenizers")), "device": "npu"}
         if self._flm_version is not None:
             runtime["fastflowlm"] = self._flm_version
+        # Defaults: any language, 16 kHz mono S16LE, no translation.
         return Capabilities(
             models=(f"whisper-{self._label}",),
-            languages=("*",),
-            input_formats=(WHISPER_FORMAT,),
             punctuation=True,
-            translation=False,
             streaming=False,
             runtime=runtime,
         )
@@ -153,7 +149,7 @@ class AmdNpuWhisperAdapter:
         async with self._model_lock:
             if self._model is None:
                 self._model = await asyncio.to_thread(self._build)
-                self._flm_version = getattr(self._model.engine, "flm_version", None)
+                self._flm_version = self._model.engine.flm_version
         return self._model
 
     def _build(self) -> _Model:
@@ -219,20 +215,22 @@ class AmdNpuWhisperAdapter:
             )
             return
 
-        model: _Model | None = None
         try:
             model = await self._load_with_heartbeat(emit)
-            await emit(TranscriptionProgress(phase=PHASE_READY))
-            finals = await self._run_batch_session(model, config, audio, emit)
-            for final in finals:
-                await emit(final)
-            await emit(TranscriptionDone(text="".join(f.text for f in finals)))
         except Exception as exc:
-            if isinstance(exc, NpuError) and model is not None:
+            await emit(_failed(exc))
+            return
+        await emit(TranscriptionProgress(phase=PHASE_READY))
+        try:
+            finals = await self._run_batch_session(model, config, audio, emit)
+        except Exception as exc:
+            if isinstance(exc, NpuError):
                 await self._drop(model)
-            await emit(
-                TranscriptionError(code="inference_failed", message=f"{type(exc).__name__}: {exc}")
-            )
+            await emit(_failed(exc))
+            return
+        for final in finals:
+            await emit(final)
+        await emit(TranscriptionDone(text="".join(f.text for f in finals)))
 
     async def _run_batch_session(
         self,
@@ -250,9 +248,8 @@ class AmdNpuWhisperAdapter:
 
         tokenizer = model.tokenizer
         language = self._language_token(tokenizer, config.language)
-        context: deque[int] = deque(maxlen=PROMPT_TOKENS)
-        if config.prompt is not None and config.prompt.strip():
-            context.extend(tokenizer.encode(" " + config.prompt.strip()))
+        prompt = (config.prompt or "").strip()
+        context = tokenizer.encode(" " + prompt) if prompt else []
         granularity = config.timestamp_granularity
         region: list[tuple[Window, list[Word]]] = []
         finals: list[TranscriptionFinal] = []
@@ -265,7 +262,10 @@ class AmdNpuWhisperAdapter:
                 return Hypothesis(words=[])
             with model.lock:
                 window = model.decoder.decode(
-                    model.engine, log_mel(speech), language=language, prompt=list(context)
+                    model.engine,
+                    log_mel(speech),
+                    language=language,
+                    prompt=context[-PROMPT_TOKENS:],
                 )
             if language is None:
                 language = window.language
@@ -278,38 +278,22 @@ class AmdNpuWhisperAdapter:
             return Hypothesis(words=words)
 
         async def on_commit(_text: str, committed: list[Word]) -> None:
-            kept_ids = {id(w) for w in committed}
-            for window, words in region:
-                kept = [w for w in words if id(w) in kept_ids]
-                if len(kept) == len(words):
-                    tokens = list(window.tokens)
-                    text = tokenizer.decode(tokens).rstrip()
-                else:
-                    text = "".join(w.text for w in kept).rstrip()
-                    tokens = tokenizer.encode(text) if text else []
-                if not text:
-                    continue
-                context.extend(tokens)
-                if not finals:
-                    text = text.lstrip()
-                segments = (
-                    (
-                        Segment(
-                            start=kept[0].start,
-                            end=kept[-1].end,
-                            text=text,
-                            score=window.avg_logprob,
-                        ),
-                    )
-                    if granularity is not None
-                    else ()
-                )
-                finals.append(
-                    TranscriptionFinal(
-                        text=text, disposition=Disposition.COMMITTED, segments=segments
-                    )
-                )
+            """``committed`` is the last region's words less those its overlap
+            repeated."""
+            ((window, words),) = region
             region.clear()
+            if len(committed) == len(words):
+                tokens = list(window.tokens)
+                text = tokenizer.decode(tokens).rstrip()
+            else:
+                text = "".join(w.text for w in committed).rstrip()
+                tokens = tokenizer.encode(text)
+            if not finals:
+                text = text.lstrip()
+            context.extend(tokens)
+            span = Segment(words[0].start, words[0].end, text, window.avg_logprob)
+            segments = (span,) if granularity is not None else ()
+            finals.append(TranscriptionFinal(text=text, segments=segments))
 
         await run_deferred_batch(audio, emit, decode, on_commit, bounds=ONE_WINDOW)
         return finals
@@ -323,3 +307,7 @@ class AmdNpuWhisperAdapter:
         if token is None:
             raise ValueError(f"Whisper does not know the language {language!r}")
         return token
+
+
+def _failed(exc: Exception) -> TranscriptionError:
+    return TranscriptionError(code="inference_failed", message=f"{type(exc).__name__}: {exc}")

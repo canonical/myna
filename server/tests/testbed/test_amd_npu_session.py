@@ -14,6 +14,7 @@ from myna.core import (
     PHASE_PREPARING,
     PHASE_READY,
     AudioFormat,
+    Disposition,
     PcmChunk,
     SessionConfig,
     TranscriptionDone,
@@ -84,9 +85,13 @@ class Harness:
             "/c/model-large-v3-turbo-npu",
             "/c/amd-npu-runtime",
             engine_factory=factory,
-            tokenizer_factory=lambda _path: self.tok,
+            tokenizer_factory=self._tokenizer,
             speech_filter=speech_filter,
         )
+
+    def _tokenizer(self, path):
+        assert path == "/c/model-large-v3-turbo-npu/tokenizer.json"
+        return self.tok
 
     @property
     def engine(self) -> ScriptedEngine:
@@ -122,6 +127,7 @@ async def test_a_session_loads_says_ready_and_commits_one_final():
     assert phases[:2] == [PHASE_PREPARING, PHASE_READY]
     finals = [e for e in events if isinstance(e, TranscriptionFinal)]
     assert [f.text for f in finals] == ["Hello world."]
+    assert finals[0].disposition == Disposition.COMMITTED and finals[0].segments == ()
     assert _text(events) == "Hello world."
     assert h.loads == [
         (amd_npu.Path("/c/amd-npu-runtime"), amd_npu.Path("/c/model-large-v3-turbo-npu"))
@@ -182,10 +188,24 @@ async def test_the_previous_text_is_capped_to_its_newest_tokens():
     assert fed == h.tok.encode(" " + prompt_text)[-amd_npu.PROMPT_TOKENS :]
 
 
-async def test_no_prompt_feeds_no_previous_text():
+@pytest.mark.parametrize("prompt", [None, "", "  "])
+async def test_no_prompt_feeds_no_previous_text(prompt):
     h = Harness()
-    await h.run(language="en")
+    await h.run(language="en", prompt=prompt)
     assert h.prompts() == [[d.SOT, EN, d.TRANSCRIBE, d.NO_TIMESTAMPS]]
+
+
+async def test_a_word_the_overlap_repeats_is_committed_once_and_prompts_once():
+    h = Harness(scripts=(" one two three", " three four six", " five"))
+    events = await h.run(_pcm(_speech(60)), language="en")
+
+    assert [e.text for e in events if isinstance(e, TranscriptionFinal)] == [
+        "one two three",
+        " four six",
+        " five",
+    ]
+    third = h.prompts()[2]
+    assert third[1:-4] == h.tok.encode(" one two three four six")
 
 
 async def test_a_silent_window_says_nothing():
@@ -233,6 +253,7 @@ async def test_translation_is_refused():
     events = await h.run(language="en", output_language="fr")
     assert [type(e) for e in events] == [TranscriptionError]
     assert events[0].code == "unsupported_translation"
+    assert events[0].message == "this engine transcribes; it does not translate"
     assert h.loads == []
 
 
@@ -241,10 +262,20 @@ async def test_asking_for_the_input_language_is_not_translation():
     assert _text(await h.run(language="en-GB", output_language="en")) == "Hello world."
 
 
-async def test_off_format_audio_is_refused():
+@pytest.mark.parametrize(
+    ("fmt", "got"),
+    [
+        (AudioFormat(sample_rate_hz=48_000), "48000 Hz 1ch 16-bit"),
+        (AudioFormat(channels=2), "16000 Hz 2ch 16-bit"),
+        (AudioFormat(sample_width_bytes=4), "16000 Hz 1ch 32-bit"),
+    ],
+)
+async def test_off_format_audio_is_refused(fmt, got):
     h = Harness()
-    events = await h.run(audio_format=AudioFormat(sample_rate_hz=48_000))
-    assert [e.code for e in events] == ["unsupported_audio_format"]
+    events = await h.run(audio_format=fmt)
+    assert [(e.code, e.message) for e in events] == [
+        ("unsupported_audio_format", f"need 16000 Hz mono S16LE, got {got}")
+    ]
 
 
 async def test_a_failed_load_fails_the_session_and_the_next_one_retries():
@@ -264,10 +295,10 @@ async def test_a_failed_load_fails_the_session_and_the_next_one_retries():
 
 
 async def test_an_npu_failure_mid_decode_replaces_the_engine():
-    h = Harness(fail_on="encode")
+    h = Harness(fail_on="encode", close_error=True)
     events = await h.run(language="en")
 
-    assert events[-1].code == "inference_failed" and "encode failed" in events[-1].message
+    assert (events[-1].code, events[-1].message) == ("inference_failed", "NpuError: encode failed")
     assert h.engine.closed == 1
     h.engine_kwargs = {}
     assert _text(await h.run(language="en")) == "Hello world."
@@ -287,9 +318,16 @@ async def test_unload_destroys_the_engine_and_the_next_session_reloads():
     assert len(h.loads) == 2 and h.engine is not first
 
 
-async def test_capabilities_are_honest():
+async def test_capabilities_are_honest(monkeypatch):
+    import sys
+    import types
+
+    from myna.testbed.whisper import WHISPER_FORMAT
+
+    monkeypatch.setitem(sys.modules, "tokenizers", types.SimpleNamespace(__version__="9.9"))
     h = Harness()
     caps = h.adapter.capabilities()
+    assert caps.input_formats == (WHISPER_FORMAT,) and caps.runtime["tokenizers"] == "9.9"
     assert (caps.translation, caps.streaming, caps.punctuation) == (False, False, True)
     assert caps.languages == ("*",) and caps.models == ("whisper-model-large-v3-turbo-npu",)
     assert caps.runtime["device"] == "npu" and "fastflowlm" not in caps.runtime
@@ -320,3 +358,32 @@ async def test_concurrent_sessions_take_turns_on_the_npu():
     h = Harness()
     await asyncio.gather(h.run(language="en"), h.run(language="en"))
     assert len(h.loads) == 1 and len(h.engine.encoded) == 2
+
+
+def test_silero_strips_what_faster_whispers_vad_calls_silence(monkeypatch):
+    import sys
+    import types
+
+    calls = []
+
+    def get_speech_timestamps(samples, options):
+        calls.append(options)
+        return [{"start": 1, "end": 3}, {"start": 5, "end": 6}] if samples.any() else []
+
+    def collect_chunks(samples, chunks):
+        return [samples[c["start"] : c["end"]] for c in chunks], None
+
+    vad = types.SimpleNamespace(
+        VadOptions=lambda: "defaults",
+        get_speech_timestamps=get_speech_timestamps,
+        collect_chunks=collect_chunks,
+    )
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(vad=vad))
+    monkeypatch.setitem(sys.modules, "faster_whisper.vad", vad)
+
+    audio = np.arange(8, dtype=np.float32)
+    speech = amd_npu._silero_speech(audio)
+    assert speech.tolist() == [1.0, 2.0, 5.0] and speech.dtype == np.float32
+    silence = amd_npu._silero_speech(np.zeros(8, np.float32))
+    assert silence.size == 0 and silence.dtype == np.float32
+    assert calls == ["defaults", "defaults"]
