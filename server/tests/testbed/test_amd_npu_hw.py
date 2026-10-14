@@ -62,6 +62,16 @@ def test_the_probe_passes_on_this_machine(dirs):
     assert npu_probe.main(["--model", str(model), "--npu-runtime", str(runtime)]) == 0
 
 
+def test_the_amdxdna_queries_answer_on_this_machine():
+    """The ioctl layouts the unit tests fake, against the real driver."""
+    reason, node, _ = npu_probe.device_unusable_because(npu_probe.MACHINE, npu_probe.query_npu)
+    assert reason is None, reason
+    info = npu_probe.query_npu(node)
+    assert info.firmware >= (1, 1, 0, 0)
+    assert info.columns >= 8
+    assert info.driver is not None and info.driver >= (0, 6)
+
+
 def test_a_reset_decoder_replays_the_same_window(dirs):
     """clear_context keeps the encoder output: fallback and language
     detection decode one window twice without encoding it again."""

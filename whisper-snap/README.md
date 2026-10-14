@@ -138,13 +138,16 @@ apply), and is never selected automatically.
 - The `amdxdna` driver bound to the NPU, with `/dev/accel/accel0` present.
   It is in Linux 6.14 and later: on Ubuntu 24.04 that means the HWE 7.0 or
   the OEM 6.17 kernel; the 6.8 GA kernel has no driver.
-- NPU firmware the engine works with. Read the loaded version with
-  `cat /sys/class/accel/accel0/device/fw_version`. FastFlowLM asks for 1.1.0.0
-  or later. Strix Halo has worked on 1.0.0.166, but Krackan on 1.0.0.63 with
-  the 7.0 kernel transcribed garbage with no error. Ubuntu 26.04 and later
+- NPU firmware 1.1 or later, AMD's floor (`flm validate`), which the probe
+  enforces. Read the loaded version with
+  `cat /sys/class/accel/accel0/device/fw_version`. Strix Halo has worked on
+  1.0.0.166, but Krackan on 1.0.0.63 with the 7.0 kernel transcribed garbage
+  with no error, so the engine is refused below 1.1. Ubuntu 26.04 and later
   ship 1.1.2.x (as `npu_7.sbin`, which kernels from 7.0 load). Ubuntu
   24.04's linux-firmware still has 1.0.x; the update is requested in
   [LP: #2170403](https://bugs.launchpad.net/bugs/2170403).
+- The probe also checks AMD's other `flm validate` rules: amdxdna driver 0.6
+  or later and an NPU with 8 columns.
 - snapd 2.71 or later, for the `accel` interface. It auto-connects; check
   with `snap connections myna-whisper`.
 - An AVX-512 CPU, which every XDNA2 processor has.
