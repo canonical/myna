@@ -11,17 +11,23 @@ PCM frames.
 **Status:** model weights ship as per-model snap components (T15) — the
 service needs no network and downloads nothing at runtime. A `cpu` engine
 (baked-in venv) and the `nvidia-gpu` engine with its `gpu-nvidia` runtime
-component are both verified, the GPU one on an RTX 4080 Laptop GPU.
+component are both verified, the GPU one on an RTX 4080 Laptop GPU. An
+experimental `amd-npu` engine for AMD XDNA2 NPUs is packaged but not yet
+verified in the snap (below).
 Confined clients reach the socket via the `inference-provider` content share
 (T14c, below); identity-based access control remains T17.
 
 ## Build
 
 ```shell
-./dev/prepare.sh            # stage the myna wheel into wheels/
-./dev/download-models.sh    # fetch CTranslate2 weights into components/
+./dev/prepare.sh            # stage the myna wheel and the NPU shim source
+./dev/download-models.sh    # fetch the weights into components/
 snapcraft pack
 ```
+
+The `amd-npu-runtime` part fetches about 5 MB of FastFlowLM and HRX files at
+build time, each by pinned commit or release and checked against its sha256
+(`amd-npu-runtime/pins.env`, `amd-npu-runtime/flm.sha256`).
 
 ## Install and verify
 
@@ -111,6 +117,76 @@ sudo snap logs myna-whisper.server | grep 'effective CTranslate2 compute type'
 
 `int8_float32` may also be selected explicitly, though it is equivalent to
 `int8` on supported CPUs.
+
+## AMD NPU engine (experimental)
+
+Powered by [FastFlowLM](https://github.com/ROCm/FastFlowLM).
+
+The `amd-npu` engine runs Whisper large-v3-turbo on the NPU of AMD Ryzen AI
+300 and Ryzen AI Max processors (XDNA2, PCI `1022:17f0`: Strix Point,
+Krackan, Strix Halo). XDNA1 NPUs (Phoenix, Hawk Point, `1022:1502`) are not
+supported. `myna-server` drives the NPU itself through FastFlowLM's Whisper
+engine libraries (the `amd-npu-runtime` component); FastFlowLM's own server
+is not shipped. The engine offers one model, `large-v3-turbo-npu` (4-bit,
+653 MB), transcribes commit-on-finalize only (the `streaming` key does not
+apply), and is never selected automatically.
+
+### Requirements
+
+- The `amdxdna` driver bound to the NPU, with `/dev/accel/accel0` present.
+  It is in Linux 6.14 and later: on Ubuntu 24.04 that means the HWE 7.0 or
+  the OEM 6.17 kernel; the 6.8 GA kernel has no driver.
+- NPU firmware the engine works with. Read the loaded version with
+  `cat /sys/class/accel/accel0/device/fw_version`. FastFlowLM asks for 1.1.0.0
+  or later. Strix Halo has worked on 1.0.0.166, but Krackan on 1.0.0.63 with
+  the 7.0 kernel transcribed garbage with no error. Ubuntu 26.04 and later
+  ship 1.1.2.x (as `npu_7.sbin`, which kernels from 7.0 load). Ubuntu
+  24.04's linux-firmware still has 1.0.x; the update is requested in
+  [LP: #2170403](https://bugs.launchpad.net/bugs/2170403).
+- snapd 2.71 or later, for the `accel` interface. It auto-connects; check
+  with `snap connections myna-whisper`.
+- An AVX-512 CPU, which every XDNA2 processor has.
+
+### Install and select
+
+On a sideload, install the NPU components with the snap:
+
+```shell
+sudo snap install --dangerous \
+    ./myna-whisper_*.snap \
+    ./myna-whisper+model-tiny.comp \
+    ./myna-whisper+amd-npu-runtime.comp \
+    ./myna-whisper+model-large-v3-turbo-npu.comp
+sudo snap connect myna-whisper:hardware-observe
+```
+
+Check the NPU first. Selecting the engine by name runs no check; the hooks
+check it only on a refresh or a hardware-observe connection, and move a
+failing install back to the cpu or GPU engine then:
+
+```shell
+sudo snap run --shell myna-whisper.server
+python3 -m myna.server.npu_probe && echo usable   # inside that shell
+exit
+```
+
+Then select it, and go back with `--auto`:
+
+```shell
+sudo myna-whisper.whisper use-engine amd-npu --assume-yes
+sudo myna-whisper.whisper use-engine --auto --assume-yes
+```
+
+### Memory
+
+- While the model is loaded the driver holds about 700 MiB of NPU buffers,
+  which do not show in the server's RSS.
+- FastFlowLM's engine library currently leaks about 1.3 MB per 30 s window
+  it encodes, and keeps it until the server exits. The engine is not
+  published until AMD fixes that.
+- No `process-control` or raised memlock limit should be needed: the
+  NPU runtime's locked mappings pass for a root process, as the daemon is
+  (measured outside the snap; not yet inside it).
 
 ## Idle behaviour
 
