@@ -7,6 +7,7 @@ misuse only warns, so the log is the whole signal - assert on it.
 
 import contextlib
 import logging
+from pathlib import Path
 
 import pytest
 
@@ -474,3 +475,28 @@ async def test_serve_drives_each_pair_from_the_pool(tmp_path, monkeypatch):
     await _serve_until_bound(args, monkeypatch)
 
     assert len(seen) == 1
+
+
+def test_the_npu_adapter_takes_its_model_and_runtime_directories():
+    from myna.testbed.amd_npu import AmdNpuWhisperAdapter
+
+    adapter = build_adapter(
+        parse("--adapter", "amd-npu", "--model", "/c/model", "--npu-runtime", "/c/runtime")
+    )
+
+    assert isinstance(adapter, AmdNpuWhisperAdapter)
+    assert (adapter._model_dir, adapter._runtime_dir) == (Path("/c/model"), Path("/c/runtime"))
+    assert adapter.candidate.engine == "amd-npu"
+
+
+@pytest.mark.parametrize(
+    ("extra", "reason"),
+    [
+        (("--npu-runtime", "/c/runtime"), "--model"),
+        (("--model", "/c/model"), "--npu-runtime"),
+        (("--model", "/c/model", "--npu-runtime", "/c/runtime", "--streaming"), "batch only"),
+    ],
+)
+def test_the_npu_adapter_refuses_an_incomplete_configuration(extra, reason):
+    with pytest.raises(ValueError, match=reason):
+        build_adapter(parse("--adapter", "amd-npu", *extra))

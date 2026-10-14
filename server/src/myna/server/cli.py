@@ -38,7 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--adapter",
         default="whisper",
-        choices=("whisper", "parakeet", "nemotron", "indicconformer", "funasr", "fake"),
+        choices=("whisper", "parakeet", "nemotron", "indicconformer", "funasr", "amd-npu", "fake"),
         help="ASR backend ('fake' = scripted, no model — for wire/contract testing)",
     )
     parser.add_argument(
@@ -46,7 +46,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="model id/path; default per adapter (whisper: tiny; "
         "funasr: ONNX model dir — default: staged cache snapshot; "
-        "nemotron, indicconformer: exported model dir — default: $MODEL_DIR)",
+        "nemotron, indicconformer: exported model dir — default: $MODEL_DIR; "
+        "amd-npu: required)",
+    )
+    parser.add_argument(
+        "--npu-runtime",
+        default=None,
+        type=Path,
+        help="amd-npu: directory holding lib/libmyna_npu_whisper.so, the AMD libraries "
+        "it links and xclbins/",
     )
     parser.add_argument(
         "--device",
@@ -316,6 +324,17 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
                 getattr(args, "stream_partial_cadence_s", None), PARTIAL_CADENCE_S
             ),
         )
+
+    if args.adapter == "amd-npu":
+        from myna.testbed.amd_npu import AmdNpuWhisperAdapter
+
+        if args.model is None:
+            raise ValueError("--model names the NPU model directory")
+        if getattr(args, "npu_runtime", None) is None:
+            raise ValueError("--npu-runtime names the AMD NPU runtime directory")
+        if args.streaming:
+            raise ValueError("the NPU engine is batch only")
+        return AmdNpuWhisperAdapter(args.model, args.npu_runtime)
 
     raise ValueError(f"unknown adapter: {args.adapter!r}")
 
