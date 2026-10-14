@@ -5,18 +5,20 @@
 #   - model weights ship as per-model snap components (T15): run
 #     ./dev/download-models.sh before packing. No runtime download / `network`.
 #   - cpu engine venv is baked into the base snap (server-app part); the
-#     nvidia-gpu CUDA stack ships as the gpu-nvidia component.
+#     nvidia-gpu CUDA stack ships as the gpu-nvidia component, the amd-npu
+#     native libraries as the amd-npu-runtime component.
 name: myna-whisper
 base: core24
 adopt-info: version
 assumes:
-  - snapd2.68 # components support
+  - snapd2.71 # components, and the accel interface (amd-npu engine)
 license: AGPL-3.0-or-later
 summary: Whisper speech-to-text inference snap for Myna
 description: |
   Local, offline speech-to-text service exposing the Myna session API on a
   Unix domain socket. Wraps Whisper models served via faster-whisper
-  (CTranslate2), with hardware-based engine selection and switchable model
+  (CTranslate2) on the CPU or an NVIDIA GPU, or on an AMD XDNA2 NPU
+  (experimental), with hardware-based engine selection and switchable model
   sizes via the modelctl CLI.
 
   The service receives PCM audio pushed by clients; it has no access to the
@@ -51,6 +53,7 @@ apps:
     plugs:
       - hardware-observe
       - opengl
+      - accel # /dev/accel/accel*, for the amd-npu engine
       # Weights are components now (no runtime download), so no `network`.
       - network-bind # snapd seccomp gates listen() behind this, even for Unix sockets
 

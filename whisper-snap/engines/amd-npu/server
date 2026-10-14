@@ -1,0 +1,19 @@
+#!/bin/bash -eu
+
+# myna-server drives the NPU in-process through the shim in the amd-npu-runtime
+# component (AMD_NPU_RUNTIME, runtimes/amd-npu-whisper/runtime.yaml), as the
+# cpu engine drives CTranslate2: no FastFlowLM server beside it. The adapter
+# is commit-on-finalize only, so the `streaming` key does not apply.
+
+socket_path="$(modelctl get ws.unix-socket)"
+idle="$(modelctl get sleep-idle-seconds)"
+
+exec "$SNAP/bin/python3" -m myna.server \
+    --socket "$socket_path" \
+    --share-provider \
+    --adapter amd-npu \
+    --model "${MODEL_DIR:?MODEL_DIR unset - is the model-large-v3-turbo-npu component installed?}" \
+    --npu-runtime "${AMD_NPU_RUNTIME:?AMD_NPU_RUNTIME unset - is the amd-npu-runtime component installed?}" \
+    --sleep-idle-seconds "${idle:-0}" \
+    --idle-action unload \
+    "$@"

@@ -1,0 +1,34 @@
+name: amd-npu
+summary: AMD XDNA2 NPU Whisper (experimental)
+description: |
+  Runs Whisper large-v3-turbo on the NPU of AMD Ryzen AI 300 and Max
+  processors (Strix Point, Krackan, Strix Halo), through FastFlowLM's NPU
+  engine libraries driven by myna-server. Same commit-on-finalize Myna
+  Unix-socket session API as the cpu engine. Needs the amdxdna driver
+  (Linux 6.14 or later) and its NPU firmware; selected only by
+  `use-engine amd-npu`.
+vendor: Canonical Ltd
+experimental: true
+
+# No `type: npu`: modelctl matches that on PCI class 0x12xx, and XDNA reports
+# 0x1180. The driver, firmware and a known-answer transcription are checked
+# by the hooks (myna.server.npu_probe), which modelctl cannot do.
+devices:
+  allof:
+    - type: cpu
+      architecture: amd64
+    - bus: pci
+      vendor-id: 0x1022 # AMD
+      device-id: 0x17f0 # XDNA2 NPU
+      snap-connections:
+        - accel
+
+runtime: amd-npu-whisper
+
+model:
+  default: large-v3-turbo-npu
+  options:
+    - large-v3-turbo-npu
+
+configurations:
+  sleep-idle-seconds: 300

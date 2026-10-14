@@ -500,10 +500,16 @@ def test_the_hooks_that_probe_the_driver_may_listen(snap_dir: str, hook: str) ->
 
 
 @pytest.mark.parametrize("snap_dir", MULTI_ENGINE_SNAPS)
-def test_the_probe_guards_the_only_gpu_engine(snap_dir: str) -> None:
-    """The probe answers for NVIDIA alone: a snap gaining another accelerator
-    engine must not have it skipped because NVIDIA is unusable."""
-    assert _engines(snap_dir) == ["cpu", "nvidia-gpu"]
+def test_the_probe_guards_the_only_auto_selected_gpu_engine(snap_dir: str) -> None:
+    """The CUDA probe answers for NVIDIA alone: an engine `--auto` could pick
+    must not be skipped because NVIDIA is unusable. Experimental engines are
+    never auto-selected (modelctl select_stack.go), so only those may join."""
+    auto = [
+        name
+        for name, engine in _engine_manifests(snap_dir).items()
+        if not engine.get("experimental")
+    ]
+    assert sorted(auto) == ["cpu", "nvidia-gpu"]
 
 
 def test_declares_every_engine_it_ships(snap) -> None:
@@ -1189,3 +1195,70 @@ def test_the_npu_runtime_component_is_built_from_the_pins() -> None:
         "xclbins/Whisper-V3-Turbo-NPU2",
     ]:
         assert installed in assemble
+
+
+AMD = 0x1022
+XDNA2 = 0x17F0
+
+
+def test_the_npu_engine_is_experimental_and_matched_by_pci_id() -> None:
+    """modelctl's `type: npu` wants PCI class 0x12xx and XDNA is 0x1180, so the
+    engine matches the device id with no type. Experimental keeps it out of
+    `--auto`: only `use-engine amd-npu` selects it."""
+    engine = _engine_manifests("whisper-snap")["amd-npu"]
+    assert engine["experimental"] is True
+    npu = [d for d in engine["devices"]["allof"] if d.get("bus") == "pci"]
+    assert npu == [
+        {"bus": "pci", "vendor-id": AMD, "device-id": XDNA2, "snap-connections": ["accel"]}
+    ]
+    assert {"type": "cpu", "architecture": "amd64"} in engine["devices"]["allof"]
+    assert engine["runtime"] == "amd-npu-whisper"
+    assert engine["model"] == {"default": NPU_MODEL, "options": [NPU_MODEL]}, (
+        "the NPU runs only its own conversion; the CTranslate2 weights cannot load"
+    )
+
+
+def test_the_npu_engine_needs_no_process_control() -> None:
+    """A root daemon passes libhrx's MAP_LOCKED maps with CAP_IPC_LOCK, which
+    every snap has (S4, lab-s3); process-control would also reach the cpu and
+    GPU engines, and #55 needed it only to raise memlock for flm."""
+    recipe = _recipe("whisper-snap")
+    plugs = {
+        plug
+        for owner in [*(recipe.get("apps") or {}).values(), *(recipe.get("hooks") or {}).values()]
+        for plug in owner.get("plugs") or []
+    }
+    assert "process-control" not in plugs | set(recipe.get("plugs") or {})
+    for engine in _engine_manifests("whisper-snap").values():
+        for device in (engine["devices"].get("allof") or []) + (
+            engine["devices"].get("anyof") or []
+        ):
+            assert "process-control" not in (device.get("snap-connections") or [])
+
+
+def test_the_daemon_reaches_the_npu() -> None:
+    """/dev/accel/accel* is granted by snapd's accel interface, which
+    auto-connects and exists from snapd 2.71."""
+    recipe = _recipe("whisper-snap")
+    _, daemon = _daemon_app(recipe)
+    assert "accel" in daemon["plugs"]
+    [snapd] = [a for a in recipe["assumes"] if a.startswith("snapd")]
+    assert tuple(int(n) for n in snapd.removeprefix("snapd").split(".")) >= (2, 71)
+
+
+def test_the_npu_engine_runs_myna_server_in_process() -> None:
+    """D2: Myna's own server drives the NPU through the shim; no FastFlowLM
+    server beside it, no memlock raise, no preloaded workaround."""
+    path = WHISPER / "engines" / "amd-npu" / "server"
+    [command] = _server_execs(path)
+    assert command.startswith('exec "$SNAP/bin/python3" -m myna.server ')
+    for flag in [
+        "--adapter amd-npu",
+        '--model "${MODEL_DIR:?',
+        '--npu-runtime "${AMD_NPU_RUNTIME:?',
+        "--idle-action unload",
+    ]:
+        assert flag in command, f"engines/amd-npu/server: no {flag}"
+    script = path.read_text(encoding="utf-8")
+    for banned in ["flm", "ulimit", "LD_PRELOAD", "wait -n"]:
+        assert banned not in script, f"engines/amd-npu/server: {banned}"
