@@ -275,13 +275,16 @@ parts:
       - ca-certificates
       - curl
       - g++
+      - libdrm-dev # FastFlowLM's amdxdna_accel.h includes libdrm/drm.h
       - zstd
     stage-packages:
       - libgomp1
     override-build: |
       usr="$CRAFT_PART_INSTALL/usr"
       ./assemble.sh "$CRAFT_PART_INSTALL" "$usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/libgomp.so.1"
-      mv "$usr/share/doc/libgomp1" "$CRAFT_PART_INSTALL/share/doc/"
+      # The deb's doc dir is a symlink into gcc-14-base, which core24 has.
+      install -D -m 644 "$(realpath /usr/share/doc/libgomp1/copyright)" \
+          "$CRAFT_PART_INSTALL/share/doc/libgomp1/copyright"
       rm -rf "$usr"
       craftctl default
     organize:
