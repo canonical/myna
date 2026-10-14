@@ -1035,3 +1035,62 @@ def test_the_parakeet_cpu_copy_takes_the_int8_component_when_installed() -> None
     assert "model-parakeet-int8" in (
         REPO_ROOT / "parakeet-snap/models/parakeet-tdt-0.6b-v3/model.yaml"
     ).read_text(encoding="utf-8")
+
+
+# The experimental AMD NPU engine (myna-whisper only).
+WHISPER = REPO_ROOT / "whisper-snap"
+NPU_MODEL = "large-v3-turbo-npu"
+NPU_MODEL_FILES = ["config.json", "model.q4nx", "tokenizer.json", "tokenizer_config.json"]
+NPU_MODEL_REVISION = "594eecd2d80b20cbb04ef0099162335d1dd1899a"
+
+
+def _stage_npu_model(tmp_path: Path, source: Path) -> Path:
+    """Run download-models.sh for the NPU model from a sandboxed copy of the
+    tree, reusing `source` through MYNA_MODEL_SRC; return the component dir."""
+    import shutil
+    import subprocess
+
+    tree = tmp_path / "tree"
+    (tree / "whisper-snap" / "dev").mkdir(parents=True)
+    (tree / "dev").mkdir()
+    shutil.copy(WHISPER / "dev" / "download-models.sh", tree / "whisper-snap" / "dev")
+    shutil.copy(REPO_ROOT / "dev" / "model-pin.sh", tree / "dev")
+    result = subprocess.run(
+        [str(tree / "whisper-snap" / "dev" / "download-models.sh"), NPU_MODEL],
+        env={"PATH": "/usr/bin:/bin", "MYNA_MODEL_SRC": str(source)},
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    return tree / "whisper-snap" / "components" / f"model-{NPU_MODEL}"
+
+
+@pytest.mark.parametrize(
+    "layout",
+    # FastFlowLM's own tree (FLM_MODEL_PATH/models/<name>), and the component's.
+    [f"model-{NPU_MODEL}/models/Whisper-V3-Turbo-NPU2", f"model-{NPU_MODEL}"],
+)
+def test_the_npu_model_component_carries_no_xclbins(tmp_path: Path, layout: str) -> None:
+    """libwhisper_npu reads its xclbins from the runtime, never from the model
+    directory, and the Hugging Face copies are not the ones it was built with
+    (S7). Shipping them would put dead, mismatched kernels in the component."""
+    source = tmp_path / "src"
+    weights = source / layout
+    weights.mkdir(parents=True)
+    for name in [*NPU_MODEL_FILES, "encoder_mm.xclbin", "decoder_mv.xclbin", "README.md"]:
+        (weights / name).write_text(name, encoding="utf-8")
+    out = _stage_npu_model(tmp_path, source)
+    assert sorted(p.name for p in out.iterdir()) == sorted([*NPU_MODEL_FILES, "UPSTREAM_REVISION"])
+    assert (out / "UPSTREAM_REVISION").read_text(encoding="utf-8").strip() == NPU_MODEL_REVISION
+
+
+def test_the_npu_model_is_its_own_component() -> None:
+    manifest = yaml.safe_load(
+        (WHISPER / "models" / NPU_MODEL / "model.yaml").read_text(encoding="utf-8")
+    )
+    assert manifest["components"] == [f"model-{NPU_MODEL}"]
+    assert f"MODEL_DIR=$SNAP_COMPONENTS/model-{NPU_MODEL}" in manifest["environment"]
+    assert "format" not in manifest, "q4nx is no format modelctl knows"
+    organize = _recipe("whisper-snap")["parts"]["model-components"]["organize"]
+    assert organize[f"model-{NPU_MODEL}/*"] == f"(component/model-{NPU_MODEL})/"

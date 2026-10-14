@@ -1,6 +1,6 @@
 # Model component weights
 
-Downloaded CTranslate2 Whisper weights live here, one directory per model, as
+Downloaded Whisper weights live here, one directory per model, as
 the source for the snap's model components (see `snap/snapcraft.yaml`
 `model-components` part). They are **not** committed — populate them before
 packing:
@@ -15,4 +15,8 @@ conversion of `Systran/faster-whisper-<size>` (MIT): `model.bin`,
 The exception is `model-large-v3-turbo-ct2/`, which converts
 `dropbox-dash/faster-whisper-large-v3-turbo` (MIT) - Systran never published
 a turbo conversion.
+`model-large-v3-turbo-npu/` holds the amd-npu engine's weights from
+`FastFlowLM/Whisper-V3-Turbo-NPU2` (MIT): `model.q4nx`, `config.json`,
+`tokenizer.json`, `tokenizer_config.json`, and none of the repo's xclbins,
+which ship in the `amd-npu-runtime` component.
 At pack time they are routed into the `model-<size>` snap components.

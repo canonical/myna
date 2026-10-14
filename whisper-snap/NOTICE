@@ -14,9 +14,17 @@ model-large-v3-turbo: CTranslate2 conversion of OpenAI's Whisper
 large-v3-turbo, published as dropbox-dash/faster-whisper-large-v3-turbo on
 Hugging Face (https://huggingface.co/dropbox-dash) under the MIT License.
 
+model-large-v3-turbo-npu: FastFlowLM's 4-bit (Q4NX) conversion of OpenAI's
+Whisper large-v3-turbo for AMD XDNA2 NPUs, published as
+FastFlowLM/Whisper-V3-Turbo-NPU2 on Hugging Face
+(https://huggingface.co/FastFlowLM/Whisper-V3-Turbo-NPU2, revision
+594eecd2d80b20cbb04ef0099162335d1dd1899a) under the MIT License. Only its
+config.json, tokenizer files and model.q4nx are shipped.
+
 The original Whisper weights are Copyright (c) 2022 OpenAI, MIT License
-(https://github.com/openai/whisper). No model was retrained; the conversion
-changes the storage format only.
+(https://github.com/openai/whisper). No model was retrained; the CTranslate2
+conversions change the storage format only, and the NPU conversion also
+quantizes the weights to 4 bits.
 
 Runtime components
 ------------------

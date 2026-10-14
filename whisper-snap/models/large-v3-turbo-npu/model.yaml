@@ -1,0 +1,12 @@
+name: large-v3-turbo-npu
+description: Whisper large-v3-turbo, 4-bit weights for AMD XDNA2 NPUs (experimental)
+model-card-url: https://huggingface.co/FastFlowLM/Whisper-V3-Turbo-NPU2
+# FastFlowLM's own Q4NX container, which modelctl has no format value for.
+quantization: q4nx
+capabilities:
+  - realtime-transcription
+disk-size: 653M
+components:
+  - model-large-v3-turbo-npu
+environment:
+  - MODEL_DIR=$SNAP_COMPONENTS/model-large-v3-turbo-npu
