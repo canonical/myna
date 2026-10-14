@@ -189,6 +189,7 @@ module = [
     "onnxruntime.*",
     "pyarrow.*",
     "soundfile.*",
+    "tokenizers.*",
     "tqdm.*",
     "tracy_client.*",
 ]
