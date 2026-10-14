@@ -2,8 +2,11 @@
 # Build libmyna_npu_whisper.so, the C API myna.testbed.amd_npu loads, against
 # FastFlowLM's prebuilt HRX libraries.
 #
-#   FLM_INCLUDE=<FastFlowLM src/include> HRX_INCLUDE=<hrx release include/hrx> \
+#   FLM_SRC=<FastFlowLM src/> HRX_INC=<hrx release include/hrx> \
 #   FLM_LIB=<dir with the three libs> OUT=<dir> [FLM_VERSION=v1.0.8] build.sh
+#
+# Writes $OUT/libmyna_npu_whisper.so with an $ORIGIN runpath. FLM headers come
+# from $FLM_SRC/include.
 #
 # The shim, libwhisper_npu.so, libq4_npu_eXpress.so, libhrx.so.0, the headers
 # and the xclbins are one unit, pinned to one FastFlowLM tag: the C++ types
@@ -12,8 +15,8 @@
 # cleanly and corrupts memory. Bump them together.
 set -euo pipefail
 
-: "${FLM_INCLUDE:?FastFlowLM src/include directory}"
-: "${HRX_INCLUDE:?hrx release include/hrx directory}"
+: "${FLM_SRC:?FastFlowLM src/ directory}"
+: "${HRX_INC:?hrx release include/hrx directory}"
 : "${FLM_LIB:?directory holding libwhisper_npu.so, libq4_npu_eXpress.so, libhrx.so.0}"
 : "${OUT:?output directory}"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -32,7 +35,7 @@ cxxflags=(
     -DFLM_USE_HRX=1 -DUSEAVX2=1
     "-DMNW_FLM_VERSION=\"${FLM_VERSION:-unknown}\""
     # -isystem: their headers' warnings are not ours to fix.
-    -I"$here" -isystem "$FLM_INCLUDE" -isystem "$HRX_INCLUDE"
+    -I"$here" -isystem "$FLM_SRC/include" -isystem "$HRX_INC"
     -Wall -Wextra -Wno-psabi
 )
 
