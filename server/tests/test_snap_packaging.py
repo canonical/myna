@@ -26,7 +26,9 @@ provider-share checks.
 from __future__ import annotations
 
 import ast
+import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -1195,6 +1197,133 @@ def test_a_runtime_input_off_its_sha256_stops_the_build(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "does not match its pinned sha256" in result.stderr
     assert not (tmp_path / "out").exists()
+
+
+NPU_LICENSE_BINARY_SHA256 = "40f10a537b3a783a00531b2e6889b3456b3182e2dbbc3d16bfaab9cb83b87abc"
+NPU_LICENSE_DIR = "share/doc/fastflowlm"
+
+
+def test_the_binary_licence_is_pinned_and_installed_with_the_binaries() -> None:
+    """LICENSE_BINARY.txt permits redistribution only if the licence is
+    included, so it is pinned like the binaries and installed by assemble.sh."""
+    assert _npu_manifest()["LICENSE_BINARY.txt"] == NPU_LICENSE_BINARY_SHA256
+    assemble = (NPU_RUNTIME / "assemble.sh").read_text(encoding="utf-8")
+    assert '"$flm/LICENSE_BINARY.txt"' in assemble
+    for doc in ("NOTICE", "README.md"):
+        text = (WHISPER / doc).read_text(encoding="utf-8")
+        assert "LICENSE_BINARY.txt" in text, f"{doc} does not cite the binary licence"
+
+
+_MODIFIERS = re.compile(
+    r"\b(patchelf|chrpath|objcopy|strip(?!-components)|install\s+(-\w*s\b|--strip))"
+)
+
+
+def _npu_commands() -> list[str]:
+    part = _recipe("whisper-snap")["parts"]["amd-npu-runtime"]["override-build"]
+    script = (NPU_RUNTIME / "assemble.sh").read_text(encoding="utf-8")
+    lines = [*part.splitlines(), *script.splitlines()]
+    return [ln for ln in lines if not ln.lstrip().startswith("#")]
+
+
+def test_no_tool_rewrites_the_amd_binaries() -> None:
+    """The licence allows unmodified redistribution only."""
+    offending = [ln for ln in _npu_commands() if _MODIFIERS.search(ln)]
+    assert not offending, offending
+
+
+def _shared_object(path: Path, symbol: str) -> None:
+    import subprocess
+
+    src = path.with_suffix(".c")
+    src.write_text(f"int {symbol}(void) {{ return 0; }}\n", encoding="utf-8")
+    subprocess.run(
+        ["g++", "-shared", "-fPIC", "-x", "c", str(src), "-o", str(path), "-Wl,-rpath,$ORIGIN"],
+        check=True,
+    )
+
+
+@pytest.mark.skipif(
+    not all(shutil.which(tool) for tool in ("g++", "zstd", "objdump", "nm")),
+    reason="the assembly runs the toolchain",
+)
+def test_assembly_ships_the_pinned_bytes_and_the_licence(tmp_path: Path) -> None:
+    """Assemble from a mirror of stand-in files whose sha256 are the pins, then
+    compare what was shipped with the pins: no step may alter an AMD file."""
+    import hashlib
+    import subprocess
+
+    def sha(path: Path) -> str:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    src = tmp_path / "src"
+    mirror = tmp_path / "flm"
+    for path in _npu_manifest():
+        target = mirror / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if path.endswith(".so"):
+            _shared_object(target, path.rsplit("/", 1)[1].split(".")[0])
+        else:
+            target.write_text(f"stand-in for {path}\n", encoding="utf-8")
+    component = tmp_path / "component"
+    shutil.copytree(NPU_RUNTIME, component, ignore=shutil.ignore_patterns("shim"))
+    pins = {path: sha(mirror / path) for path in _npu_manifest()}
+    (component / "flm.sha256").write_text(
+        "".join(f"{digest}  {path}\n" for path, digest in pins.items()), encoding="utf-8"
+    )
+
+    hrx = src / "hrx-1" / "lib"
+    hrx.mkdir(parents=True)
+    _shared_object(hrx / "libhrx.so.0.1.0", "hrx")
+    (src / "hrx-1" / "LICENSES").mkdir()
+    (src / "hrx-1" / "LICENSES" / "Apache-2.0.txt").write_text("licence", encoding="utf-8")
+    asset = tmp_path / "hrx" / "asset.tar.zst"
+    asset.parent.mkdir()
+    subprocess.run(["tar", "-C", str(src), "-I", "zstd -q", "-cf", str(asset), "hrx-1"], check=True)
+    pins_env = (component / "pins.env").read_text(encoding="utf-8")
+    pins_env = re.sub(r"^HRX_ASSET=.*$", "HRX_ASSET=asset.tar.zst", pins_env, flags=re.M)
+    pins_env = re.sub(r"^HRX_SHA256=.*$", f"HRX_SHA256={sha(asset)}", pins_env, flags=re.M)
+    (component / "pins.env").write_text(pins_env, encoding="utf-8")
+
+    shim = component / "shim"
+    shim.mkdir()
+    build = shim / "build.sh"
+    build.write_text(
+        '#!/bin/bash\nset -e\nmkdir -p "$OUT"\n'
+        'echo "int mnw_create(void) { return 0; }" > "$OUT/s.c"\n'
+        'g++ -shared -fPIC -x c "$OUT/s.c" -o "$OUT/libmyna_npu_whisper.so" -Wl,-rpath,\'$ORIGIN\'\n',
+        encoding="utf-8",
+    )
+    build.chmod(0o755)
+    gomp = tmp_path / "libgomp.so.1"
+    _shared_object(gomp, "omp")
+
+    out = tmp_path / "out"
+    result = subprocess.run(
+        [str(component / "assemble.sh"), str(out), str(gomp)],
+        env={
+            **os.environ,
+            "AMD_NPU_FLM_URL": f"file://{mirror}",
+            "AMD_NPU_HRX_URL": f"file://{asset.parent}",
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+
+    shipped = {
+        "src/lib/hrx/libwhisper_npu.so": out / "lib" / "libwhisper_npu.so",
+        "src/lib/hrx/libq4_npu_eXpress.so": out / "lib" / "libq4_npu_eXpress.so",
+        "LICENSE_BINARY.txt": out / NPU_LICENSE_DIR / "LICENSE_BINARY.txt",
+        "LICENSE_RUNTIME.txt": out / NPU_LICENSE_DIR / "LICENSE_RUNTIME.txt",
+        "README.md": out / NPU_LICENSE_DIR / "README.md",
+    }
+    for xclbin in NPU_XCLBINS:
+        shipped[xclbin] = out / "xclbins" / "Whisper-V3-Turbo-NPU2" / Path(xclbin).name
+    for path, installed in shipped.items():
+        assert sha(installed) == pins[path], f"{path} was modified by the assembly"
+    assert sha(out / "lib" / "libhrx.so.0") == sha(hrx / "libhrx.so.0.1.0")
 
 
 def test_the_npu_runtime_component_is_built_from_the_pins() -> None:

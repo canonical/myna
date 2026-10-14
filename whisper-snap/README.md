@@ -27,7 +27,9 @@ snapcraft pack
 
 The `amd-npu-runtime` part fetches about 5 MB of FastFlowLM and HRX files at
 build time, each by pinned commit or release and checked against its sha256
-(`amd-npu-runtime/pins.env`, `amd-npu-runtime/flm.sha256`).
+(`amd-npu-runtime/pins.env`, `amd-npu-runtime/flm.sha256`). The AMD libraries
+and xclbins are shipped unmodified, with FastFlowLM's `LICENSE_BINARY.txt`
+(share/doc/fastflowlm in the component), as that licence requires.
 
 ## Install and verify
 

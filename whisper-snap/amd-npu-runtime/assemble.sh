@@ -47,7 +47,7 @@ install -m 755 "$flm/src/lib/hrx/libwhisper_npu.so" "$flm/src/lib/hrx/libq4_npu_
 install -m 755 "$hrx/lib/libhrx.so.0.1.0" "$out/lib/libhrx.so.0"
 install -m 644 -T "$(realpath "$gomp")" "$out/lib/libgomp.so.1"
 install -m 644 "$flm"/src/xclbins/Whisper-V3-Turbo-NPU2/*.xclbin "$xclbins/"
-install -m 644 "$flm/LICENSE_RUNTIME.txt" "$flm/README.md" "$out/share/doc/fastflowlm/"
+install -m 644 "$flm/LICENSE_BINARY.txt" "$flm/LICENSE_RUNTIME.txt" "$flm/README.md" "$out/share/doc/fastflowlm/"
 install -m 644 "$hrx"/LICENSES/* "$out/share/doc/hrx/"
 
 shim=(FLM_SRC="$flm/src" HRX_INC="$hrx/include/hrx" FLM_LIB="$out/lib" OUT="$work/shim")
