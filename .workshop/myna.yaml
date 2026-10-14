@@ -290,7 +290,7 @@ actions:
       extensions/myna-shell/test/*.sh \
       tests/spread/*/*.sh tests/testflinger/*.sh \
       .workshop/*/hooks/* .workshop/*/bin/* .github/actions/*/*.sh \
-      *-snap/scripts/* *-snap/dev/*.sh \
+      *-snap/scripts/* *-snap/dev/*.sh *-snap/engines/*/server \
       *-snap/snap/hooks/* \
       client/myna-config/build/*.sh \
       server/native/*/*.sh \
