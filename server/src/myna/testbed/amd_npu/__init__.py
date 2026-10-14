@@ -1,1 +1,325 @@
-"""Whisper large-v3-turbo on an AMD XDNA2 NPU, in this process."""
+"""Whisper large-v3-turbo on an AMD XDNA2 NPU, in this process.
+
+FastFlowLM's prebuilt ``libwhisper_npu`` runs the encoder and the decoder
+step; our shim (server/native/amd_npu_whisper) gives it a C API; the log-mel
+front end, tokenizer and greedy decode loop are here (``frontend``,
+``decode``). Batch only: each region of ``run_deferred_batch`` fits one 30 s
+window (``ONE_WINDOW``), so FastFlowLM's long-form chunker never runs.
+
+Silence is stripped with faster-whisper's Silero VAD before a region is
+encoded, as the CPU engine does for these weights: without it the decoder
+writes "you" into silence, and its no-speech probability stays near zero
+there, so the no-speech gate cannot catch it. A region with no speech costs
+no NPU time at all.
+
+The previous-text prompt carries the session prompt and the text committed
+so far. Each prompt token is one NPU decoder step (17.4 ms) because the
+engine has no batched prefill, so the prompt is capped far below the CPU
+engine's: ``PROMPT_TOKENS`` in all.
+
+``unload`` destroys the engine: its model and NPU buffers go, though about
+650 MiB of driver memory stays cached by libhrx until the process exits, and
+libwhisper_npu leaks 1.3 MB per encoded window (both AMD defects, reported).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import os
+import threading
+from collections import deque
+from collections.abc import AsyncIterator, Callable
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from myna.core import (
+    PHASE_PREPARING,
+    PHASE_READY,
+    Capabilities,
+    Disposition,
+    EventSink,
+    PcmChunk,
+    Segment,
+    SessionConfig,
+    TranscriptionDone,
+    TranscriptionError,
+    TranscriptionFinal,
+    TranscriptionProgress,
+)
+from myna.testbed.adapter import Candidate, runtime_versions
+from myna.testbed.amd_npu.decode import Decoder, Tokenizer, Window
+from myna.testbed.amd_npu.engine import NpuEngine, NpuError
+from myna.testbed.amd_npu.frontend import log_mel
+from myna.testbed.streaming.strategies import Hypothesis, Word
+from myna.testbed.whisper import (
+    _LOG_PROB_THRESHOLD,
+    _TEMPERATURE_LADDER,
+    _UNALIGNED_WORD,
+    WHISPER_FORMAT,
+    WHISPER_RATE,
+    _iso639_1,
+)
+
+if TYPE_CHECKING:
+    import numpy as np
+    from numpy.typing import NDArray
+
+_log = logging.getLogger(__name__)
+
+# 64 prompt steps cost 1.1 s on top of a ~2.4 s window. The CPU engine's
+# 223 would add 3.9 s.
+PROMPT_TOKENS = 64
+
+_LOAD_HEARTBEAT_SECONDS = 2.0
+
+SpeechFilter = Callable[["NDArray[np.float32]"], "NDArray[np.float32]"]
+
+
+def _silero_speech(samples: NDArray[np.float32]) -> NDArray[np.float32]:
+    """``samples`` with faster-whisper's default VAD's non-speech removed."""
+    import numpy as np
+    from faster_whisper.vad import VadOptions, collect_chunks, get_speech_timestamps
+
+    chunks = get_speech_timestamps(samples, VadOptions())
+    if not chunks:
+        return samples[:0]
+    pieces, _ = collect_chunks(samples, chunks)
+    return np.concatenate(pieces).astype(np.float32, copy=False)
+
+
+class _Model:
+    def __init__(self, engine: Any, tokenizer: Tokenizer) -> None:
+        self.engine = engine
+        self.tokenizer = tokenizer
+        self.decoder = Decoder(
+            tokenizer, temperatures=_TEMPERATURE_LADDER, log_prob_threshold=_LOG_PROB_THRESHOLD
+        )
+        # One NPU context per process: sessions take turns.
+        self.lock = threading.Lock()
+
+
+class AmdNpuWhisperAdapter:
+    def __init__(
+        self,
+        model_dir: str,
+        runtime_dir: str,
+        *,
+        engine_factory: Callable[[Path, Path], Any] = NpuEngine,
+        tokenizer_factory: Callable[[str], Tokenizer] = Tokenizer.from_file,
+        speech_filter: SpeechFilter = _silero_speech,
+    ) -> None:
+        self._model_dir = Path(model_dir)
+        self._runtime_dir = Path(runtime_dir)
+        self._engine_factory = engine_factory
+        self._tokenizer_factory = tokenizer_factory
+        self._speech_filter = speech_filter
+        self._model: _Model | None = None
+        self._model_lock = asyncio.Lock()
+        self._flm_version: str | None = None
+
+    @property
+    def streaming(self) -> bool:
+        return False
+
+    @property
+    def _label(self) -> str:
+        return os.path.basename(str(self._model_dir).rstrip("/")) or str(self._model_dir)
+
+    @property
+    def candidate(self) -> Candidate:
+        return Candidate(
+            model=f"whisper-{self._label}",
+            engine="amd-npu",
+            streaming_strategy="commit-on-finalize",
+        )
+
+    def capabilities(self) -> Capabilities:
+        runtime = {**runtime_versions(("tokenizers", "tokenizers")), "device": "npu"}
+        if self._flm_version is not None:
+            runtime["fastflowlm"] = self._flm_version
+        return Capabilities(
+            models=(f"whisper-{self._label}",),
+            languages=("*",),
+            input_formats=(WHISPER_FORMAT,),
+            punctuation=True,
+            translation=False,
+            streaming=False,
+            runtime=runtime,
+        )
+
+    async def _load_model(self) -> _Model:
+        async with self._model_lock:
+            if self._model is None:
+                self._model = await asyncio.to_thread(self._build)
+                self._flm_version = getattr(self._model.engine, "flm_version", None)
+        return self._model
+
+    def _build(self) -> _Model:
+        tokenizer = self._tokenizer_factory(str(self._model_dir / "tokenizer.json"))
+        return _Model(self._engine_factory(self._runtime_dir, self._model_dir), tokenizer)
+
+    async def unload(self) -> None:
+        """Destroy the engine (idle unload); the next session loads it again.
+        Idempotent."""
+        async with self._model_lock:
+            model, self._model = self._model, None
+        if model is not None:
+            await asyncio.to_thread(self._close, model)
+
+    @staticmethod
+    def _close(model: _Model) -> None:
+        with model.lock:
+            model.engine.close()
+
+    async def _drop(self, model: _Model) -> None:
+        """Forget an engine that failed mid-decode, so the next session starts
+        from a fresh one rather than from whatever state the NPU left."""
+        async with self._model_lock:
+            if self._model is model:
+                self._model = None
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(self._close, model)
+
+    async def _load_with_heartbeat(self, emit: EventSink) -> _Model:
+        load = asyncio.ensure_future(self._load_model())
+        await emit(TranscriptionProgress(phase=PHASE_PREPARING))
+        while not load.done():
+            done, _ = await asyncio.wait({load}, timeout=_LOAD_HEARTBEAT_SECONDS)
+            if not done:
+                await emit(TranscriptionProgress(phase=PHASE_PREPARING))
+        return await load
+
+    async def run_session(
+        self,
+        config: SessionConfig,
+        audio: AsyncIterator[PcmChunk],
+        emit: EventSink,
+    ) -> None:
+        fmt = config.audio_format
+        if fmt.channels != 1 or fmt.sample_width_bytes != 2 or fmt.sample_rate_hz != WHISPER_RATE:
+            await emit(
+                TranscriptionError(
+                    code="unsupported_audio_format",
+                    message=f"need {WHISPER_RATE} Hz mono S16LE, got "
+                    f"{fmt.sample_rate_hz} Hz {fmt.channels}ch "
+                    f"{8 * fmt.sample_width_bytes}-bit",
+                )
+            )
+            return
+        if config.output_language is not None and _iso639_1(config.output_language) != _iso639_1(
+            config.language
+        ):
+            await emit(
+                TranscriptionError(
+                    code="unsupported_translation",
+                    message="this engine transcribes; it does not translate",
+                )
+            )
+            return
+
+        model: _Model | None = None
+        try:
+            model = await self._load_with_heartbeat(emit)
+            await emit(TranscriptionProgress(phase=PHASE_READY))
+            finals = await self._run_batch_session(model, config, audio, emit)
+            for final in finals:
+                await emit(final)
+            await emit(TranscriptionDone(text="".join(f.text for f in finals)))
+        except Exception as exc:
+            if isinstance(exc, NpuError) and model is not None:
+                await self._drop(model)
+            await emit(
+                TranscriptionError(code="inference_failed", message=f"{type(exc).__name__}: {exc}")
+            )
+
+    async def _run_batch_session(
+        self,
+        model: _Model,
+        config: SessionConfig,
+        audio: AsyncIterator[PcmChunk],
+        emit: EventSink,
+    ) -> list[TranscriptionFinal]:
+        """Decode each region once, prompted with the text committed so far,
+        and collect one committed final per region for the end. The decoder
+        cannot time its words, so each is stamped with its region's span:
+        the loop then holds nothing back at a forced cut and deduplicates the
+        overlap by text."""
+        from myna.testbed.streaming.batch import ONE_WINDOW, run_deferred_batch
+
+        tokenizer = model.tokenizer
+        language = self._language_token(tokenizer, config.language)
+        context: deque[int] = deque(maxlen=PROMPT_TOKENS)
+        if config.prompt is not None and config.prompt.strip():
+            context.extend(tokenizer.encode(" " + config.prompt.strip()))
+        granularity = config.timestamp_granularity
+        region: list[tuple[Window, list[Word]]] = []
+        finals: list[TranscriptionFinal] = []
+
+        def decode(samples: NDArray[np.float32], offset: float) -> Hypothesis:
+            nonlocal language
+            region.clear()
+            speech = self._speech_filter(samples)
+            if not len(speech):
+                return Hypothesis(words=[])
+            with model.lock:
+                window = model.decoder.decode(
+                    model.engine, log_mel(speech), language=language, prompt=list(context)
+                )
+            if language is None:
+                language = window.language
+            if window.silent:
+                return Hypothesis(words=[])
+            text = tokenizer.decode(window.tokens)
+            end = offset + len(samples) / WHISPER_RATE
+            words = [Word(piece, offset, end) for piece in _UNALIGNED_WORD.findall(text)]
+            region.append((window, words))
+            return Hypothesis(words=words)
+
+        async def on_commit(_text: str, committed: list[Word]) -> None:
+            kept_ids = {id(w) for w in committed}
+            for window, words in region:
+                kept = [w for w in words if id(w) in kept_ids]
+                if len(kept) == len(words):
+                    tokens = list(window.tokens)
+                    text = tokenizer.decode(tokens).rstrip()
+                else:
+                    text = "".join(w.text for w in kept).rstrip()
+                    tokens = tokenizer.encode(text) if text else []
+                if not text:
+                    continue
+                context.extend(tokens)
+                if not finals:
+                    text = text.lstrip()
+                segments = (
+                    (
+                        Segment(
+                            start=kept[0].start,
+                            end=kept[-1].end,
+                            text=text,
+                            score=window.avg_logprob,
+                        ),
+                    )
+                    if granularity is not None
+                    else ()
+                )
+                finals.append(
+                    TranscriptionFinal(
+                        text=text, disposition=Disposition.COMMITTED, segments=segments
+                    )
+                )
+            region.clear()
+
+        await run_deferred_batch(audio, emit, decode, on_commit, bounds=ONE_WINDOW)
+        return finals
+
+    @staticmethod
+    def _language_token(tokenizer: Tokenizer, language: str | None) -> int | None:
+        code = _iso639_1(language)
+        if code is None:
+            return None
+        token = tokenizer.language_token(code)
+        if token is None:
+            raise ValueError(f"Whisper does not know the language {language!r}")
+        return token
