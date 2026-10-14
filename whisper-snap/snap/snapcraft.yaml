@@ -66,6 +66,8 @@ hooks:
       # cuInit listen()s on a socket, which seccomp allows only with this
       # plug, and fails with CUDA error 304 without it.
       - network-bind
+      # The NPU check (myna.server.npu_probe) opens /dev/accel/accel*.
+      - accel
   post-refresh:
     plugs: *hook-plugs
   connect-plug-hardware-observe:

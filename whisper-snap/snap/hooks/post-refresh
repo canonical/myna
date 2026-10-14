@@ -16,12 +16,29 @@ fi
 modelctl set --package ws.unix-socket="$SNAP_COMMON/share/provider/myna.sock"
 
 # Refresh the active engine: apply configuration changes and, if the active
-# engine has been removed, auto-select another (needs hardware info).
+# engine has been removed, auto-select another (needs hardware info). The
+# amd-npu engine stays only while the NPU passes its check: `--fix` keeps any
+# engine it can still match, and modelctl cannot see the driver or firmware.
+fix_engine() {
+    local engine
+    engine="$(modelctl status --format=json | jq -r '.engine // empty')" || engine=""
+    if [ "$engine" = amd-npu ] && ! python3 -m myna.server.npu_probe; then
+        echo "the amd-npu engine cannot run here: re-selecting" >&2
+        if python3 -m myna.server.cuda_probe 12.0; then
+            modelctl use-engine --auto --assume-yes --verbose
+        else
+            modelctl use-engine cpu --assume-yes --verbose
+        fi
+    else
+        modelctl use-engine --fix --assume-yes --verbose
+    fi
+}
+
 if snapctl is-connected hardware-observe; then
-    modelctl use-engine --fix --assume-yes --verbose
+    fix_engine
 elif lscpu -V &> /dev/null; then
     echo "Able to access hardware info without hardware-observe interface connection: assuming dev mode installation."
-    modelctl use-engine --fix --assume-yes --verbose
+    fix_engine
 else
     echo "hardware-observe interface not connected. Skip fixing the active engine."
 fi

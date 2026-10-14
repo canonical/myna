@@ -297,13 +297,17 @@ def test_nvidia_engines_match_on_the_gpus_compute_capability(snap_dir: str) -> N
     )
 
 
-def _fake_python(bin_dir: Path, *, gpu: bool) -> None:
-    """The snap's python3, with the CUDA probe scripted: real probes would
-    answer for whatever machine runs the suite."""
+def _fake_python(bin_dir: Path, *, gpu: bool, npu: bool = False, calls: str = "/dev/null") -> None:
+    """The snap's python3, with the CUDA and NPU probes scripted: real probes
+    would answer for whatever machine runs the suite. An NPU probe is logged
+    to `calls`, as it runs a transcription on the NPU."""
     python = bin_dir / "python3"
     python.write_text(
         f"""#!/bin/sh
-if [ "$1 $2" = "-m myna.server.cuda_probe" ]; then exit {0 if gpu else 1}; fi
+case "$1 $2" in
+    "-m myna.server.cuda_probe") exit {0 if gpu else 1} ;;
+    "-m myna.server.npu_probe") echo npu_probe >> {calls}; exit {0 if npu else 1} ;;
+esac
 exec {sys.executable} "$@"
 """,
         encoding="utf-8",
@@ -312,15 +316,25 @@ exec {sys.executable} "$@"
 
 
 def _run_reselect_hook(
-    snap_dir: str, tmp_path: Path, *, status: str, use_engine_rc: int = 0, gpu: bool = True
+    snap_dir: str,
+    tmp_path: Path,
+    *,
+    status: str,
+    use_engine_rc: int = 0,
+    gpu: bool = True,
+    npu: bool = False,
+    hook: str = RESELECT_HOOK,
 ):
+    """Run a hook that re-selects an installed snap's engine against fake
+    modelctl/snapctl (hardware-observe connected); return the calls."""
     import subprocess
 
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    _fake_python(bin_dir, gpu=gpu)
     calls = tmp_path / "calls"
+    _fake_python(bin_dir, gpu=gpu, npu=npu, calls=str(calls))
     fakes = {
+        "snapctl": "#!/bin/sh\nexit 0\n",
         "modelctl": f"""#!/bin/sh
 echo "$*" >> {calls}
 case "$1" in
@@ -335,10 +349,13 @@ case " $* " in *" --stderr "*) cat >&2 ;; *) cat >/dev/null ;; esac
     for tool, body in fakes.items():
         (bin_dir / tool).write_text(body, encoding="utf-8")
         (bin_dir / tool).chmod(0o755)
-    hook = REPO_ROOT / snap_dir / "snap" / "hooks" / RESELECT_HOOK
     result = subprocess.run(
-        [str(hook)],
-        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "SNAP_INSTANCE_NAME": INFERENCE_SNAPS[snap_dir]},
+        [str(REPO_ROOT / snap_dir / "snap" / "hooks" / hook)],
+        env={
+            "PATH": f"{bin_dir}:/usr/bin:/bin",
+            "SNAP_INSTANCE_NAME": INFERENCE_SNAPS[snap_dir],
+            "SNAP_COMMON": str(tmp_path),
+        },
         capture_output=True,
         text=True,
         timeout=10,
@@ -1262,3 +1279,59 @@ def test_the_npu_engine_runs_myna_server_in_process() -> None:
     script = path.read_text(encoding="utf-8")
     for banned in ["flm", "ulimit", "LD_PRELOAD", "wait -n"]:
         assert banned not in script, f"engines/amd-npu/server: {banned}"
+
+
+# The hooks that re-select an installed snap's engine. On amd-npu they ask the
+# NPU probe: modelctl cannot see the driver or firmware, and old firmware
+# transcribes garbage without an error (V5). The NPU probe runs a
+# transcription, so no hook asks it about any other engine.
+NPU_HOOKS = [RESELECT_HOOK, "post-refresh"]
+ON_NPU = '{"engine": "amd-npu"}'
+
+
+@pytest.mark.parametrize("hook", NPU_HOOKS)
+def test_a_usable_npu_keeps_the_npu_engine(tmp_path: Path, hook: str) -> None:
+    """--auto never picks an experimental engine, so re-scoring would drop it."""
+    result, ran = _run_reselect_hook("whisper-snap", tmp_path, status=ON_NPU, npu=True, hook=hook)
+    assert result.returncode == 0, result.stderr
+    assert "npu_probe" in ran, ran
+    assert not any(c.startswith("use-engine") and "--fix" not in c for c in ran), ran
+
+
+@pytest.mark.parametrize("hook", NPU_HOOKS)
+@pytest.mark.parametrize("gpu", [True, False])
+def test_an_unusable_npu_falls_back_like_a_fresh_install(
+    tmp_path: Path, hook: str, gpu: bool
+) -> None:
+    """An NPU-only model has no CPU fallback inside the engine: every dictation
+    would fail, or transcribe garbage on old firmware."""
+    result, ran = _run_reselect_hook(
+        "whisper-snap", tmp_path, status=ON_NPU, npu=False, gpu=gpu, hook=hook
+    )
+    assert result.returncode == 0, result.stderr
+    expected = "use-engine --auto --assume-yes" if gpu else "use-engine cpu --assume-yes"
+    assert any(c.startswith(expected) for c in ran), ran
+    assert not any("--fix" in c for c in ran), ran
+
+
+@pytest.mark.parametrize("hook", NPU_HOOKS)
+def test_the_npu_probe_runs_only_for_the_npu_engine(tmp_path: Path, hook: str) -> None:
+    result, ran = _run_reselect_hook(
+        "whisper-snap", tmp_path, status='{"engine": "cpu"}', hook=hook
+    )
+    assert result.returncode == 0, result.stderr
+    assert "npu_probe" not in ran, ran
+
+
+def test_a_refresh_still_fixes_the_engine_off_the_npu(tmp_path: Path) -> None:
+    result, ran = _run_reselect_hook(
+        "whisper-snap", tmp_path, status='{"engine": "cpu"}', hook="post-refresh"
+    )
+    assert result.returncode == 0, result.stderr
+    assert any(c.startswith("use-engine --fix") for c in ran), ran
+
+
+@pytest.mark.parametrize("hook", NPU_HOOKS)
+def test_the_hooks_that_probe_the_npu_reach_it(hook: str) -> None:
+    plugs = (_recipe("whisper-snap")["hooks"][hook]).get("plugs") or []
+    assert "accel" in plugs, f"{hook} runs the NPU probe without /dev/accel"
