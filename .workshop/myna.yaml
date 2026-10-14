@@ -293,6 +293,7 @@ actions:
       *-snap/scripts/* *-snap/dev/*.sh \
       *-snap/snap/hooks/* \
       client/myna-config/build/*.sh \
+      server/native/*/*.sh \
       e2e-tests/*.sh e2e-tests/*/*.sh
   workflow-lint: |
     cd /project && actionlint .github/workflows/*.yml
