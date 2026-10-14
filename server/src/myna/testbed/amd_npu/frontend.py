@@ -44,7 +44,7 @@ def log_mel(samples: NDArray[np.float32]) -> NDArray[np.uint16]:
     x = np.pad(x, (0, N_SAMPLES - len(x)))
     padded = np.concatenate([x[N_FFT // 2 - 1 :: -1], x, x[-2 : -N_FFT // 2 - 1 : -1]])
     frames = sliding_window_view(padded, N_FFT)[::HOP][:N_FRAMES] * _HANN
-    spectrum = np.fft.rfft(frames.astype(np.float64), axis=-1)
+    spectrum = np.fft.rfft(frames.astype(np.float64))
     real = spectrum.real.astype(np.float32)
     imag = spectrum.imag.astype(np.float32)
     power = real * real + imag * imag

@@ -27,28 +27,49 @@ class _Encoding:
 
 
 class FakeHfTokenizer:
-    """Whisper's byte-level BPE reduced to one id per whitespace-led word: ids
-    from 1000 up in first-seen order, so any text round-trips."""
+    """Whisper's byte-level BPE, reduced: one id per whitespace-led word, ids
+    from 1000 up in first-seen order, so any text round-trips. Like the real
+    BPE, a run of punctuation is one token per character and a non-ASCII
+    character is two (its UTF-8 bytes split), so symbols differ in length."""
 
     def __init__(self) -> None:
         self._ids: dict[str, int] = {}
         self._pieces: dict[int, str] = {}
 
-    def _id(self, piece: str) -> int:
-        if piece not in self._ids:
-            self._ids[piece] = 1000 + len(self._ids)
-            self._pieces[self._ids[piece]] = piece
-        return self._ids[piece]
+    def _id(self, key: str, text: str) -> int:
+        if key not in self._ids:
+            self._ids[key] = 1000 + len(self._ids)
+            self._pieces[self._ids[key]] = text
+        return self._ids[key]
 
-    def encode(self, text: str, add_special_tokens: bool = False) -> _Encoding:
+    def _word(self, word: str) -> list[int]:
+        core = word.lstrip()
+        if core.isascii() and (core.isalnum() or len(core) < 2 or any(c.isalnum() for c in core)):
+            return [self._id(word, word)]
+        if core.isascii():
+            lead = word[: len(word) - len(core)]
+            return [self._id(lead + core[0], lead + core[0])] + [self._id(c, c) for c in core[1:]]
+        ids = []
+        for k, c in enumerate(word):
+            if c.isascii():
+                ids.append(self._id(c, c))
+            else:
+                ids += [self._id(c, c), self._id("\0" + c + str(k), "")]
+        return ids
+
+    def encode(self, text: str, add_special_tokens: bool = True) -> _Encoding:
         assert add_special_tokens is False
-        return _Encoding([self._id(p) for p in re.findall(r"\s*\S+", text)])
+        if text and not text.strip():
+            return _Encoding([self._id(text, text)])  # BPE has whitespace tokens
+        return _Encoding([i for w in re.findall(r"\s*\S+", text) for i in self._word(w)])
 
-    def decode(self, ids: list[int], skip_special_tokens: bool = False) -> str:
+    def decode(self, ids: list[int]) -> str:
         return "".join(self._pieces[i] for i in ids)
 
     def token_to_id(self, token: str) -> int | None:
         code = token[2:-2]
+        if code == "translate":
+            return END_LANGUAGES
         return FIRST_LANGUAGE + LANGUAGES.index(code) if code in LANGUAGES else None
 
     def id_to_token(self, token: int) -> str:
@@ -80,6 +101,7 @@ class FakeEngine:
         favour: dict[int, float] | None = None,
         favour_first: dict[int, float] | None = None,
         fail_on: str | None = None,
+        close_error: bool = False,
     ) -> None:
         self.text = text
         self.language = language
@@ -89,6 +111,7 @@ class FakeEngine:
         self.favour = favour or {}
         self.favour_first = favour_first or {}
         self.fail_on = fail_on
+        self.close_error = close_error
         self.encoded: list[np.ndarray] = []
         self.fed: list[list[int]] = []
         self.closed = 0
@@ -145,3 +168,5 @@ class FakeEngine:
 
     def close(self) -> None:
         self.closed += 1
+        if self.close_error:
+            raise RuntimeError("close failed")

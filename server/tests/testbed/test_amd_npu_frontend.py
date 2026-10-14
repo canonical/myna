@@ -24,6 +24,7 @@ def _as_float(bits: np.ndarray) -> np.ndarray:
 def test_bf16_rounds_to_nearest_even():
     words = np.array([0x3F800000, 0x3F808000, 0x3F818000, 0x3F80FFFF, 0xBFC00000], np.uint32)
     assert bf16_bits(words.view(np.float32)).tolist() == [0x3F80, 0x3F80, 0x3F82, 0x3F81, 0xBFC0]
+    assert bf16_bits(np.array([1.0, -1.5])).tolist() == [0x3F80, 0xBFC0]  # float64 in
 
 
 def test_a_window_is_128_mels_by_3000_frames_of_bf16():
@@ -52,6 +53,19 @@ def test_a_tone_lights_the_mel_bin_its_fft_bin_feeds():
         for m, (start, count) in enumerate(zip(MEL_START, MEL_COUNT, strict=True))
     ]
     assert int(np.argmax(values[:, 100:2900].mean(axis=1))) == int(np.argmax(weight))
+
+
+def test_samples_of_any_float_width_give_the_same_window():
+    x = _tone(440, 2)
+    assert (log_mel(x.astype(np.float64)) == log_mel(x)).all()
+
+
+def test_a_full_window_reflects_its_own_end():
+    """At exactly 30 s the right padding reflects audio, not zeros."""
+    rng = np.random.default_rng(3)
+    x = (0.1 * rng.standard_normal(N_SAMPLES)).astype(np.float32)
+    digest = hashlib.sha256(log_mel(x).tobytes()).hexdigest()
+    assert digest == "b89cadd93a5752b85ab194eaba2194bec4811d4f9b058c4c876a9afb816214af"
 
 
 def test_only_thirty_seconds_are_heard():

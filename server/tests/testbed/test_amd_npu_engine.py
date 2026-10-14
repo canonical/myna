@@ -63,11 +63,20 @@ class FakeShim:
     def mnw_vocab_size(self, handle):
         return self.vocab
 
+    @staticmethod
+    def _engine(handle, err, err_len):
+        """The handle mnw_create made and the caller's error buffer."""
+        assert handle.value == 0x1234
+        assert isinstance(err, ctypes.Array) and err_len == len(err) == 512
+
     def mnw_encode(self, handle, mel, n, err, err_len):
-        self.calls.append(("encode", n, (ctypes.c_uint16 * n).from_address(mel)[0]))
+        self._engine(handle, err, err_len)
+        bits = (ctypes.c_uint16 * n).from_address(mel)
+        self.calls.append(("encode", n, bits[0], bits[n - 1]))
         return 0
 
     def mnw_decode_step(self, handle, token, logits, n, err, err_len):
+        self._engine(handle, err, err_len)
         self.calls.append(("step", token))
         if token < 0:
             return self._fail(err, "")
@@ -77,6 +86,7 @@ class FakeShim:
         return 0
 
     def mnw_reset(self, handle, err, err_len):
+        self._engine(handle, err, err_len)
         self.calls.append(("reset",))
         return 0
 
@@ -118,13 +128,15 @@ def test_the_engine_loads_the_shim_from_the_runtime_and_names_the_kernels(runtim
 def test_the_engine_passes_bf16_bits_and_returns_logits(runtime):
     shim = FakeShim()
     engine, _ = _engine(runtime, shim)
-    mel = np.full((N_MELS, N_FRAMES), 0xBFC0, np.uint16)
+    mel = np.full((N_MELS, N_FRAMES), 0xBFC0, np.int64)  # any integer array of bits
+    mel[-1, -1] = 0x3F80
 
     engine.encode(mel)
     logits = engine.step(7)
     engine.reset()
 
-    assert shim.calls[2:] == [("encode", N_MELS * N_FRAMES, 0xBFC0), ("step", 7), ("reset",)]
+    n = N_MELS * N_FRAMES
+    assert shim.calls[2:] == [("encode", n, 0xBFC0, 0x3F80), ("step", 7), ("reset",)]
     assert logits.shape == (51872,) and logits[7] == 1.0 and logits.sum() == 1.0
 
 

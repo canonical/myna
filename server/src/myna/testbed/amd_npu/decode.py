@@ -80,7 +80,7 @@ class Tokenizer:
         return ids
 
     def decode(self, ids: Sequence[int]) -> str:
-        text: str = self._tok.decode([i for i in ids if i < EOT], skip_special_tokens=False)
+        text: str = self._tok.decode([i for i in ids if i < EOT])
         return text
 
     def language_token(self, code: str) -> int | None:
@@ -118,15 +118,14 @@ class Window:
 
 def _log_softmax(logits: NDArray[np.float32]) -> NDArray[np.float64]:
     x = logits.astype(np.float64)
-    finite = x[np.isfinite(x)]
-    peak = finite.max() if finite.size else 0.0
+    peak = x.max()
     out: NDArray[np.float64] = x - peak - math.log(np.exp(x - peak).sum())
     return out
 
 
 def compression_ratio(text: str) -> float:
     data = text.encode()
-    return len(data) / len(zlib.compress(data)) if data else 0.0
+    return len(data) / len(zlib.compress(data))
 
 
 class Decoder:
@@ -138,7 +137,6 @@ class Decoder:
         *,
         temperatures: Sequence[float],
         log_prob_threshold: float,
-        seed: int = 0,
     ) -> None:
         self.tokenizer = tokenizer
         suppress = np.zeros(VOCAB, bool)
@@ -147,7 +145,8 @@ class Decoder:
         self._suppress = suppress
         self._temperatures = tuple(temperatures)
         self._log_prob_threshold = log_prob_threshold
-        self._rng = np.random.default_rng(seed)
+        # Seeded: a session decodes the same way every time.
+        self._rng = np.random.default_rng(0)
 
     def detect_language(self, engine: Engine) -> int:
         """The most likely language token for the encoded window."""
@@ -189,13 +188,12 @@ class Decoder:
 
     def _run(self, engine: Engine, prefix: list[int], language: int, temperature: float) -> Window:
         engine.reset()
-        logits: NDArray[np.float32] | None = None
-        no_speech_prob = 0.0
-        for token in prefix:
+        sot = prefix.index(SOT)
+        for token in prefix[: sot + 1]:
             logits = engine.step(token)
-            if token == SOT:
-                no_speech_prob = float(np.exp(_log_softmax(logits[:VOCAB])[NO_SPEECH]))
-        assert logits is not None
+        no_speech_prob = float(np.exp(_log_softmax(logits[:VOCAB])[NO_SPEECH]))
+        for token in prefix[sot + 1 :]:
+            logits = engine.step(token)
         tokens: list[int] = []
         total_logprob = 0.0
         for _ in range(MAX_CONTEXT - len(prefix)):
@@ -207,7 +205,7 @@ class Decoder:
             if temperature == 0:
                 token = int(np.argmax(scores))
             else:
-                weights = np.exp((logprobs - logprobs.max()) / temperature)
+                weights = np.exp(logprobs / temperature)
                 token = int(self._rng.choice(VOCAB, p=weights / weights.sum()))
             total_logprob += float(logprobs[token])
             if token == EOT:

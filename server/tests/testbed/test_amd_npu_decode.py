@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 from _amd_npu_fakes import FakeEngine, tokenizer
@@ -125,7 +127,10 @@ def test_a_confident_decode_is_not_retried():
     window = _decoder(tok).decode(engine, MEL, language=EN)
 
     assert [seq for seq in engine.fed if d.NO_TIMESTAMPS in seq] == [engine.fed[-1]]
-    assert window.temperature == 0.0 and window.avg_logprob > -0.5
+    assert window.temperature == 0.0
+    # Every token, the end of text included, at about the engine's confidence
+    # (suppression renormalises the rest).
+    assert window.avg_logprob == pytest.approx(math.log(0.99), abs=5e-4)
 
 
 def test_no_speech_with_an_unsure_decode_is_silent_and_not_retried():
@@ -150,8 +155,72 @@ def test_the_tokenizer_knows_languages_and_non_speech_symbols():
     assert tok.language_token("de") == DE
     assert tok.language_token("xx") is None
     assert tok.language_code(DE) == "de"
-    assert tok.encode(" ♪")[0] in tok.non_speech()
+    assert tok.language_token("translate") is None
     assert tok.decode([*tok.encode(" a"), d.EOT, 50400]) == " a"
+
+
+def test_non_speech_is_openais_list():
+    """Single-token symbols, the first token of a music note, and " -" and
+    " '" by name; a symbol the BPE splits is left alone."""
+    tok = tokenizer()
+    suppressed = tok.non_speech()
+    assert len(tok.encode("-(")) > 1 and tok.encode("-(")[0] not in suppressed
+    assert len(tok.encode("♪")) > 1 and tok.encode("♪")[0] in suppressed
+    for symbol in (" -", " '", " #", "#", " ♪"):
+        assert tok.encode(symbol)[0] in suppressed, symbol
+
+
+def _window(**fields):
+    base = dict(
+        tokens=(),
+        language=EN,
+        no_speech_prob=0.0,
+        avg_logprob=-0.5,
+        compression_ratio=d.COMPRESSION_RATIO_THRESHOLD,
+        temperature=0.0,
+        silent=False,
+    )
+    return d.Window(**{**base, **fields})
+
+
+def test_a_window_on_both_thresholds_is_acceptable():
+    decoder = _decoder()
+    assert decoder._acceptable(_window())
+    assert not decoder._acceptable(_window(avg_logprob=-0.51))
+    assert not decoder._acceptable(_window(compression_ratio=2.41))
+
+
+class _LoopThenDoubt(FakeEngine):
+    """Loops confidently on the first run, then says something unsure."""
+
+    def reset(self):
+        super().reset()
+        runs = sum(1 for seq in self.fed if seq)
+        if runs >= 1:
+            self.endless, self.confidence = False, 0.3
+
+
+def test_when_every_temperature_fails_the_unlooped_result_wins():
+    tok = tokenizer()
+    engine = _LoopThenDoubt(_ids(tok, " a b"), endless=True)
+
+    window = _decoder(tok).decode(engine, MEL, language=EN)
+
+    assert window.temperature == 0.2 and window.tokens == tuple(_ids(tok, " a b"))
+
+
+def test_sampling_is_random_but_seeded():
+    tok = tokenizer()
+    a, b = tok.encode(" left")[0], tok.encode(" right")[0]
+    prefix = [d.SOT, EN, d.TRANSCRIBE, d.NO_TIMESTAMPS]
+
+    def firsts():
+        decoder, engine = _decoder(tok), FakeEngine([], favour_first={a: 50.0, b: 50.0})
+        return [decoder._run(engine, prefix, EN, 0.2).tokens[0] for _ in range(12)]
+
+    picks = firsts()
+    assert set(picks) == {a, b}
+    assert firsts() == picks
 
 
 def test_compression_ratio_of_nothing_is_zero():
