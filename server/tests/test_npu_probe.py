@@ -210,6 +210,50 @@ def test_the_known_answer_passes_on_a_working_npu(tmp_path):
     assert (engines[0].encoded[0] == log_mel(pcm.astype(np.float32) / 32768)).all()
 
 
+def test_the_known_answer_can_run_on_an_engine_it_leaves_open():
+    """The server checks the engine it then serves on."""
+    tok = tokenizer()
+    engine = FakeEngine(tok.encode(f" {npu_probe.KNOWN_ANSWER}."))
+
+    assert npu_probe.known_answer_wrong_because(engine, tok) is None
+    assert engine.closed == 0
+    garbage = FakeEngine(tok.encode(" !!!!"))
+    assert npu_probe.known_answer_wrong_because(garbage, tok) == (
+        "the NPU transcribed a known clip as '!!!!' (100% WER)"
+    )
+
+
+def test_an_engine_failing_on_the_known_answer_raises_for_its_owner():
+    from myna.testbed.amd_npu.engine import NpuError
+
+    tok = tokenizer()
+    engine = FakeEngine(tok.encode(" x"), fail_on="encode")
+    with pytest.raises(NpuError, match="encode failed"):
+        npu_probe.known_answer_wrong_because(engine, tok)
+    assert engine.closed == 0
+
+
+def test_the_device_verdict_is_this_machines(tmp_path, monkeypatch):
+    monkeypatch.setattr(npu_probe, "MACHINE", _machine(tmp_path))
+    monkeypatch.setattr(npu_probe, "query_npu", _npu())
+    assert npu_probe.device_verdict() == (None, "1.1.2.64")
+
+    monkeypatch.setattr(npu_probe, "query_npu", _npu((1, 0, 0, 166)))
+    reason, firmware = npu_probe.device_verdict()
+    assert firmware == "1.0.0.166" and reason.startswith("the NPU firmware 1.0.0.166 is older")
+
+
+@pytest.mark.parametrize(
+    ("firmware", "message"),
+    [
+        ("1.0.0.166", "no usable AMD NPU (firmware 1.0.0.166): why"),
+        (None, "no usable AMD NPU: why"),
+    ],
+)
+def test_the_reason_names_the_firmware_when_known(firmware, message):
+    assert npu_probe.unusable_message("why", firmware) == message
+
+
 def test_the_tokenizer_is_the_models(monkeypatch):
     loaded = []
 

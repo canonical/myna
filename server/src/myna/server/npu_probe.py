@@ -179,6 +179,39 @@ def device_unusable_because(
     return None, *first
 
 
+def device_verdict() -> tuple[str | None, str | None]:
+    """(why this machine's NPU cannot run the engine, or None; its firmware
+    version, when it answered)."""
+    reason, _node, firmware = device_unusable_because(MACHINE, query_npu)
+    return reason, firmware
+
+
+def unusable_message(reason: str, firmware: str | None) -> str:
+    found = f" (firmware {firmware})" if firmware else ""
+    return f"no usable AMD NPU{found}: {reason}"
+
+
+def known_answer_wrong_because(engine: Any, tokenizer: Any) -> str | None:
+    """None when ``engine`` transcribes the bundled clip, else what it heard.
+    The engine stays open; its NpuError is the caller's."""
+    import numpy as np
+
+    from myna.testbed.amd_npu.decode import Decoder
+    from myna.testbed.amd_npu.frontend import log_mel
+    from myna.testbed.metrics import word_error_rate
+
+    with wave.open(str(_CLIP)) as clip:
+        pcm = np.frombuffer(clip.readframes(clip.getnframes()), "<i2")
+    samples = (pcm / 32768).astype(np.float32)
+    decoder = Decoder(tokenizer, temperatures=(0.0,), log_prob_threshold=-1.0)
+    window = decoder.decode(engine, log_mel(samples), language=tokenizer.language_token("en"))
+    text = tokenizer.decode(window.tokens).strip()
+    wer = word_error_rate(KNOWN_ANSWER, text).rate
+    if wer > _MAX_WER:
+        return f"the NPU transcribed a known clip as {text!r} ({wer:.0%} WER)"
+    return None
+
+
 def known_answer_unusable_because(
     model_dir: Path,
     runtime_dir: Path,
@@ -186,34 +219,21 @@ def known_answer_unusable_because(
     engine_factory: Callable[[Path, Path], Any] | None = None,
     tokenizer: Any = None,
 ) -> str | None:
-    """None when the engine transcribes the bundled clip, else why not."""
-    import numpy as np
-
-    from myna.testbed.amd_npu.decode import Decoder, Tokenizer
+    """None when a fresh engine transcribes the bundled clip, else why not."""
+    from myna.testbed.amd_npu.decode import Tokenizer
     from myna.testbed.amd_npu.engine import NpuEngine, NpuError
-    from myna.testbed.amd_npu.frontend import log_mel
-    from myna.testbed.metrics import word_error_rate
 
-    with wave.open(str(_CLIP)) as clip:
-        pcm = np.frombuffer(clip.readframes(clip.getnframes()), "<i2")
-    samples = (pcm / 32768).astype(np.float32)
     tokenizer = tokenizer or Tokenizer.from_file(str(model_dir / "tokenizer.json"))
-    decoder = Decoder(tokenizer, temperatures=(0.0,), log_prob_threshold=-1.0)
     try:
         engine = (engine_factory or NpuEngine)(runtime_dir, model_dir)
     except NpuError as exc:
         return f"the NPU engine failed: {exc}"
     try:
-        window = decoder.decode(engine, log_mel(samples), language=tokenizer.language_token("en"))
+        return known_answer_wrong_because(engine, tokenizer)
     except NpuError as exc:
         return f"the NPU engine failed: {exc}"
     finally:
         engine.close()
-    text = tokenizer.decode(window.tokens).strip()
-    wer = word_error_rate(KNOWN_ANSWER, text).rate
-    if wer > _MAX_WER:
-        return f"the NPU transcribed a known clip as {text!r} ({wer:.0%} WER)"
-    return None
 
 
 def _default(variable: str, component: str) -> str | None:
@@ -244,8 +264,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             reason = known_answer_unusable_because(model, runtime)
     if reason is None:
         return 0
-    found = f" (firmware {firmware})" if firmware else ""
-    print(f"no usable AMD NPU{found}: {reason}", file=sys.stderr)
+    print(unusable_message(reason, firmware), file=sys.stderr)
     return 1
 
 
