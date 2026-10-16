@@ -38,7 +38,7 @@ amd-npu-runtime: Powered by FastFlowLM (https://github.com/ROCm/FastFlowLM).
 - libwhisper_npu.so, libq4_npu_eXpress.so and the Whisper-V3-Turbo-NPU2
   xclbins are FastFlowLM's NPU kernels and engine libraries, Copyright
   Advanced Micro Devices, Inc., taken unmodified from ROCm/FastFlowLM at
-  commit 4fec0ced9fed4b7438611d2070692f770f03254c. They are not open source;
+  commit de065c96ad37c0ef05855db5051c493b77ba2fba. They are not open source;
   they are licensed under the FastFlowLM NPU Binary License
   (LICENSE_BINARY.txt), which permits using, copying and redistributing them
   for any purpose, including commercial use, provided they are redistributed
@@ -49,7 +49,7 @@ amd-npu-runtime: Powered by FastFlowLM (https://github.com/ROCm/FastFlowLM).
   headers from the same commit, which are MIT licensed (LICENSE_RUNTIME.txt,
   installed as share/doc/fastflowlm/LICENSE_RUNTIME.txt).
 - libhrx.so.0 is the HRX runtime (https://github.com/ROCm/hrx-system), from
-  the jtuyls/hrx release flm-hrx-amdxdna-v2026.09.15, Apache License 2.0;
+  the jtuyls/hrx release flm-hrx-amdxdna-v2026.10.13, Apache License 2.0;
   it includes flatcc (Apache License 2.0). Their license texts are installed
   under share/doc/hrx/.
 - libgomp.so.1 is from Ubuntu's libgomp1 package (GPL-3.0-or-later with the
