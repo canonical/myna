@@ -8,7 +8,7 @@ import asyncio
 
 import numpy as np
 import pytest
-from _amd_npu_fakes import FakeEngine, tokenizer
+from _amd_npu_fakes import FakeEngine, fake_features, tokenizer
 
 from myna.core import (
     PHASE_PREPARING,
@@ -30,6 +30,11 @@ RATE = 16_000
 FORMAT = AudioFormat(sample_rate_hz=RATE, channels=1, sample_width_bytes=2)
 EN = d.FIRST_LANGUAGE
 DE = d.FIRST_LANGUAGE + 2
+
+
+@pytest.fixture(autouse=True)
+def _features(monkeypatch):
+    fake_features(monkeypatch)
 
 
 class ScriptedEngine(FakeEngine):

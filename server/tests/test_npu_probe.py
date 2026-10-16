@@ -12,13 +12,18 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from _amd_npu_fakes import FakeEngine, tokenizer
+from _amd_npu_fakes import FakeEngine, fake_features, tokenizer
 
 from myna.server import npu_probe
 from myna.testbed.amd_npu.decode import NO_TIMESTAMPS, SOT, Tokenizer
 from myna.testbed.amd_npu.frontend import log_mel
 
 AVX512 = "flags\t\t: fpu sse2 avx2 avx512f avx512dq avx512bw avx512vl\n"
+
+
+@pytest.fixture(autouse=True)
+def _features(monkeypatch):
+    fake_features(monkeypatch)
 
 
 def _machine(tmp_path, *, devices=(("1022", "17f0", "accel0"),), flags=AVX512):

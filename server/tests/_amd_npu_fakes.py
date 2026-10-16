@@ -1,5 +1,6 @@
-"""Stand-ins for the NPU engine and Whisper's tokenizer, so the decode loop,
-the adapter and the probe run without hardware or the tokenizers package."""
+"""Stand-ins for the NPU engine, Whisper's tokenizer and its feature
+extractor, so the decode loop, the adapter and the probe run without
+hardware, the tokenizers package or faster-whisper."""
 
 from __future__ import annotations
 
@@ -7,6 +8,7 @@ import re
 
 import numpy as np
 
+from myna.testbed.amd_npu import frontend
 from myna.testbed.amd_npu.decode import (
     END_LANGUAGES,
     EOT,
@@ -170,3 +172,17 @@ class FakeEngine:
         self.closed += 1
         if self.close_error:
             raise RuntimeError("close failed")
+
+
+class FakeFeatureExtractor:
+    """faster-whisper's FeatureExtractor, reduced: a 30 s window's first
+    samples laid out as the mel grid, so different audio encodes differently."""
+
+    def __call__(self, waveform: np.ndarray, padding: int) -> np.ndarray:
+        assert padding == 0 and waveform.shape == (frontend.N_SAMPLES,)
+        cells = frontend.N_MELS * frontend.N_FRAMES
+        return waveform[:cells].reshape(frontend.N_MELS, frontend.N_FRAMES)
+
+
+def fake_features(monkeypatch) -> None:
+    monkeypatch.setattr(frontend, "_extractor", FakeFeatureExtractor)
