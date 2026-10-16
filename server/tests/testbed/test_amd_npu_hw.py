@@ -4,8 +4,8 @@ Gated: set MYNA_NPU_TESTS=1 with MYNA_NPU_MODEL (config.json, tokenizer.json,
 model.q4nx) and MYNA_NPU_RUNTIME (lib/ with libmyna_npu_whisper.so and the
 AMD libraries, xclbins/). With the gate set, a missing NPU or runtime fails
 these tests; leaving it unset skips them. Needs the whisper extra for the
-VAD. The runtime maps its buffers MAP_LOCKED, so the process needs
-CAP_IPC_LOCK or an RLIMIT_MEMLOCK of about 1 GB.
+VAD. The default 8 MiB RLIMIT_MEMLOCK is enough: HRX 2026.10.13 maps its
+buffers MAP_LOCKED only when it can.
 """
 
 from __future__ import annotations

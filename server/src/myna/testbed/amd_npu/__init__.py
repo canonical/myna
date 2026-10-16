@@ -18,8 +18,8 @@ engine has no batched prefill, so the prompt is capped far below the CPU
 engine's: ``PROMPT_TOKENS`` in all.
 
 ``unload`` destroys the engine: its model and NPU buffers go, though about
-650 MiB of driver memory stays cached by libhrx until the process exits, and
-libwhisper_npu leaks 1.3 MB per encoded window (both AMD defects, reported).
+64 MiB of driver memory stays with libhrx until the process exits, and
+libwhisper_npu leaks 1.3 MB per encoded window (an AMD defect, reported).
 """
 
 from __future__ import annotations

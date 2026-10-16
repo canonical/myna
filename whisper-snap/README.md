@@ -185,13 +185,14 @@ sudo myna-whisper.whisper use-engine --auto --assume-yes
 ### Memory
 
 - While the model is loaded the driver holds about 700 MiB of NPU buffers,
-  which do not show in the server's RSS.
+  which do not show in the server's RSS. An idle unload returns all but
+  about 64 MiB of them.
 - FastFlowLM's engine library currently leaks about 1.3 MB per 30 s window
   it encodes, and keeps it until the server exits. The engine is not
   published until AMD fixes that.
-- No `process-control` or raised memlock limit should be needed: the
-  NPU runtime's locked mappings pass for a root process, as the daemon is
-  (measured outside the snap; not yet inside it).
+- No `process-control` or raised memlock limit is needed: the NPU runtime
+  locks its mappings only when the limit allows, and runs at the default
+  8 MiB (measured outside the snap; not yet inside it).
 
 ## Idle behaviour
 
