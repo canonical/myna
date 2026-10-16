@@ -137,7 +137,7 @@ def _unsupported(info: NpuInfo) -> str | None:
         shown = ".".join(map(str, info.firmware))
         return (
             f"the NPU firmware {shown} is older than 1.1, which the AMD NPU libraries need "
-            "(update linux-firmware)"
+            "(update linux-firmware; on Ubuntu 24.04 see LP: #2170403)"
         )
     if info.columns < _MIN_COLUMNS:
         return (

@@ -112,7 +112,7 @@ def test_the_npu_firmware_floor_is_flms(tmp_path, version, accepted):
     else:
         assert reason == (
             f"the NPU firmware {shown} is older than 1.1, which the AMD NPU libraries need "
-            "(update linux-firmware)"
+            "(update linux-firmware; on Ubuntu 24.04 see LP: #2170403)"
         )
 
 
