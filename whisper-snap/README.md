@@ -173,7 +173,8 @@ sudo myna-whisper.whisper use-engine --auto --assume-yes
 ```
 
 The server checks the NPU when it starts: the requirements above, then a
-known clip transcribed on the engine it goes on to serve with. On a machine
+known clip transcribed on the NPU, after which it unloads the model again
+until the first dictation. On a machine
 that fails, every dictation fails with the reason, which Myna Settings shows
 under Diagnostics and `snap logs myna-whisper` records; the server keeps
 running and does not switch engines, so go back with `--auto`. The hooks
@@ -184,8 +185,9 @@ a failing install back to the cpu or GPU engine themselves.
 
 - While the model is loaded the driver holds about 700 MiB of NPU buffers,
   which do not show in the server's RSS. An idle unload returns all but
-  about 64 MiB of them. The start-up check loads the model, which then stays
-  until the first idle unload (`sleep-idle-seconds`, 300 by default).
+  about 64 MiB of them. The start-up check loads the model and unloads it
+  once the NPU passes, so until the first dictation the server holds only
+  those 64 MiB; that dictation pays one extra load (about 0.4 s).
 - FastFlowLM's engine library currently leaks about 1.3 MB per 30 s window
   it encodes, and keeps it until the server exits. The engine is not
   published until AMD fixes that.
