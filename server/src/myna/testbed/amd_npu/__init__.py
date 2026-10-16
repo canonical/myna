@@ -17,6 +17,13 @@ so far. Each prompt token is one NPU decoder step (17.4 ms) because the
 engine has no batched prefill, so the prompt is capped far below the CPU
 engine's: ``PROMPT_TOKENS`` in all.
 
+The NPU passes ``myna.server.npu_probe``'s checks before it serves: AMD's
+device boundary, then the known-answer clip on the first engine loaded, which
+then serves. The server runs this at start (``verify``). A refusal holds for
+the process: every session fails with its reason, and the server stays up
+rather than restart into the same refusal. An NPU error during the check is
+no verdict, and the next load checks again.
+
 ``unload`` destroys the engine: its model and NPU buffers go, though about
 64 MiB of driver memory stays with libhrx until the process exits, and
 libwhisper_npu leaks 1.3 MB per encoded window (an AMD defect, reported).
@@ -31,7 +38,7 @@ import os
 import threading
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from myna.core import (
     PHASE_PREPARING,
@@ -46,6 +53,7 @@ from myna.core import (
     TranscriptionFinal,
     TranscriptionProgress,
 )
+from myna.server import npu_probe
 from myna.testbed.adapter import Candidate, runtime_versions
 from myna.testbed.amd_npu.decode import Decoder, Tokenizer, Window
 from myna.testbed.amd_npu.engine import NpuEngine, NpuError
@@ -72,6 +80,20 @@ PROMPT_TOKENS = 64
 _LOAD_HEARTBEAT_SECONDS = 2.0
 
 SpeechFilter = Callable[["NDArray[np.float32]"], "NDArray[np.float32]"]
+DeviceCheck = Callable[[], tuple[str | None, str | None]]
+KnownAnswer = Callable[[Any, Tokenizer], str | None]
+
+
+class NpuUnusable(Exception):
+    """The NPU failed the probe's checks; the message says why."""
+
+
+def _device_verdict() -> tuple[str | None, str | None]:
+    return npu_probe.device_verdict()
+
+
+def _known_answer(engine: Any, tokenizer: Tokenizer) -> str | None:
+    return npu_probe.known_answer_wrong_because(engine, tokenizer)
 
 
 def _silero_speech(samples: NDArray[np.float32]) -> NDArray[np.float32]:
@@ -107,12 +129,18 @@ class AmdNpuWhisperAdapter:
         engine_factory: Callable[[Path, Path], Any] = NpuEngine,
         tokenizer_factory: Callable[[str], Tokenizer] = Tokenizer.from_file,
         speech_filter: SpeechFilter = _silero_speech,
+        device_check: DeviceCheck = _device_verdict,
+        known_answer: KnownAnswer = _known_answer,
     ) -> None:
         self._model_dir = Path(model_dir)
         self._runtime_dir = Path(runtime_dir)
         self._engine_factory = engine_factory
         self._tokenizer_factory = tokenizer_factory
         self._speech_filter = speech_filter
+        self._device_check = device_check
+        self._known_answer = known_answer
+        self._verified = False
+        self._unusable: str | None = None
         self._model: _Model | None = None
         self._model_lock = asyncio.Lock()
         self._flm_version: str | None = None
@@ -153,8 +181,44 @@ class AmdNpuWhisperAdapter:
         return self._model
 
     def _build(self) -> _Model:
+        if self._unusable is not None:
+            raise NpuUnusable(self._unusable)
+        firmware = None
+        if not self._verified:
+            reason, firmware = self._device_check()
+            if reason is not None:
+                self._refuse(reason, firmware)
         tokenizer = self._tokenizer_factory(str(self._model_dir / "tokenizer.json"))
-        return _Model(self._engine_factory(self._runtime_dir, self._model_dir), tokenizer)
+        engine = self._engine_factory(self._runtime_dir, self._model_dir)
+        if not self._verified:
+            try:
+                wrong = self._known_answer(engine, tokenizer)
+            except BaseException:
+                with contextlib.suppress(Exception):
+                    engine.close()
+                raise
+            if wrong is not None:
+                with contextlib.suppress(Exception):
+                    engine.close()
+                self._refuse(wrong, firmware)
+            self._verified = True
+        return _Model(engine, tokenizer)
+
+    def _refuse(self, reason: str, firmware: str | None) -> NoReturn:
+        self._unusable = npu_probe.unusable_message(reason, firmware)
+        raise NpuUnusable(self._unusable)
+
+    async def verify(self) -> None:
+        """Check the NPU and load the engine the first session will use; the
+        server calls this at start. Logs a failure rather than raising it."""
+        try:
+            await self._load_model()
+        except NpuUnusable as exc:
+            _log.error("%s", exc)
+        except Exception:
+            _log.exception("the NPU engine failed to load; the next session tries again")
+        else:
+            _log.info("the AMD NPU passed its checks")
 
     async def unload(self) -> None:
         """Destroy the engine (idle unload); the next session loads it again.
@@ -310,4 +374,5 @@ class AmdNpuWhisperAdapter:
 
 
 def _failed(exc: Exception) -> TranscriptionError:
-    return TranscriptionError(code="inference_failed", message=f"{type(exc).__name__}: {exc}")
+    message = str(exc) if isinstance(exc, NpuUnusable) else f"{type(exc).__name__}: {exc}"
+    return TranscriptionError(code="inference_failed", message=message)

@@ -74,12 +74,35 @@ def _audible(samples):
 
 
 class Harness:
-    def __init__(self, scripts=(" Hello world.",), *, speech_filter=_keep_all, **engine):
+    def __init__(
+        self,
+        scripts=(" Hello world.",),
+        *,
+        speech_filter=_keep_all,
+        device=(None, "1.1.2.64"),
+        known=(),
+        **engine,
+    ):
         self.tok = tokenizer()
         self.engines: list[ScriptedEngine] = []
         self.loads: list[tuple] = []
         self.scripts = list(scripts)
         self.engine_kwargs = engine
+        self.device_checks = 0
+        self.known_checks: list[ScriptedEngine] = []
+        self.known = list(known)
+
+        def device_check():
+            self.device_checks += 1
+            return device
+
+        def known_answer(engine, tok):
+            assert tok is self.tok
+            self.known_checks.append(engine)
+            verdict = self.known.pop(0) if self.known else None
+            if isinstance(verdict, Exception):
+                raise verdict
+            return verdict
 
         def factory(runtime, model):
             self.loads.append((runtime, model))
@@ -92,6 +115,8 @@ class Harness:
             engine_factory=factory,
             tokenizer_factory=self._tokenizer,
             speech_filter=speech_filter,
+            device_check=device_check,
+            known_answer=known_answer,
         )
 
     def _tokenizer(self, path):
@@ -321,6 +346,122 @@ async def test_unload_destroys_the_engine_and_the_next_session_reloads():
     assert first.closed == 1
     await h.run(language="en")
     assert len(h.loads) == 2 and h.engine is not first
+
+
+OLD_FIRMWARE = (
+    "the NPU firmware 1.0.0.166 is older than 1.1, which the AMD NPU libraries need "
+    "(update linux-firmware; on Ubuntu 24.04 see LP: #2170403)"
+)
+GARBAGE = "the NPU transcribed a known clip as '!!!!' (100% WER)"
+
+
+async def test_the_first_load_checks_the_device_then_the_engine_it_serves_on():
+    h = Harness()
+    await h.run(language="en")
+    assert _text(await h.run(language="en")) == "Hello world."
+
+    assert h.device_checks == 1
+    assert h.known_checks == h.engines and len(h.loads) == 1
+    assert h.engine.closed == 0
+
+
+async def test_an_unusable_npu_fails_every_session_with_its_reason_and_never_loads():
+    h = Harness(device=(OLD_FIRMWARE, "1.0.0.166"))
+    for _ in range(2):
+        events = await h.run(language="en")
+        assert events[-1] == TranscriptionError(
+            code="inference_failed",
+            message=f"no usable AMD NPU (firmware 1.0.0.166): {OLD_FIRMWARE}",
+        )
+        assert not any(isinstance(e, TranscriptionDone) for e in events)
+    assert h.loads == [] and h.device_checks == 1
+
+
+async def test_an_engine_that_answers_garbage_is_closed_and_refused_for_good():
+    h = Harness(known=[GARBAGE])
+    events = await h.run(language="en")
+
+    assert events[-1] == TranscriptionError(
+        code="inference_failed", message=f"no usable AMD NPU (firmware 1.1.2.64): {GARBAGE}"
+    )
+    assert h.engine.encoded == [] and h.engine.closed == 1
+    await h.run(language="en")
+    assert len(h.loads) == 1 and h.device_checks == 1
+
+
+async def test_an_engine_failing_the_known_answer_is_checked_again_next_session():
+    """An NPU error is no verdict on the NPU: the next session retries, as a
+    failed load does."""
+    h = Harness(known=[NpuError("encode failed")], close_error=True)
+    events = await h.run(language="en")
+
+    assert (events[-1].code, events[-1].message) == ("inference_failed", "NpuError: encode failed")
+    assert h.engine.closed == 1
+    h.engine_kwargs = {}
+    assert _text(await h.run(language="en")) == "Hello world."
+    assert h.known_checks == h.engines and len(h.engines) == 2
+
+
+async def test_a_reload_after_an_idle_unload_is_not_checked_again():
+    h = Harness()
+    await h.run(language="en")
+    await h.adapter.unload()
+    await h.run(language="en")
+    assert len(h.loads) == 2 and len(h.known_checks) == 1 and h.device_checks == 1
+
+
+async def test_verify_loads_the_engine_the_first_session_uses(caplog):
+    caplog.set_level("INFO")
+    h = Harness()
+    await h.adapter.verify()
+
+    assert h.known_checks == h.engines and len(h.loads) == 1
+    assert "the AMD NPU passed its checks" in caplog.text
+    assert _text(await h.run(language="en")) == "Hello world."
+    assert len(h.loads) == 1
+
+
+async def test_verify_logs_an_unusable_npu_without_raising(caplog):
+    h = Harness(device=(OLD_FIRMWARE, "1.0.0.166"))
+    await h.adapter.verify()
+    (record,) = caplog.records
+    assert record.levelname == "ERROR"
+    assert record.getMessage().startswith("no usable AMD NPU (firmware 1.0.0.166): the NPU")
+
+
+async def test_verify_logs_an_engine_that_fails_to_load_and_leaves_it_to_a_session(caplog):
+    h = Harness()
+
+    def broken(runtime, model):
+        raise NpuError("HRX device init failed")
+
+    h.adapter._engine_factory = broken
+    await h.adapter.verify()
+    assert "HRX device init failed" in caplog.text
+    assert caplog.records[-1].levelname == "ERROR"
+
+
+async def test_by_default_the_adapter_applies_the_probe(monkeypatch):
+    from myna.server import npu_probe
+
+    seen = []
+    monkeypatch.setattr(npu_probe, "device_verdict", lambda: ("no NPU here", None))
+    monkeypatch.setattr(
+        npu_probe, "known_answer_wrong_because", lambda e, t: seen.append(e) or GARBAGE
+    )
+    adapter = amd_npu.AmdNpuWhisperAdapter(
+        "/m", "/r", engine_factory=lambda r, m: FakeEngine([]), tokenizer_factory=lambda p: None
+    )
+    with pytest.raises(amd_npu.NpuUnusable, match=r"^no usable AMD NPU: no NPU here$"):
+        await adapter._load_model()
+
+    monkeypatch.setattr(npu_probe, "device_verdict", lambda: (None, "1.1.2.64"))
+    adapter = amd_npu.AmdNpuWhisperAdapter(
+        "/m", "/r", engine_factory=lambda r, m: FakeEngine([]), tokenizer_factory=lambda p: None
+    )
+    with pytest.raises(amd_npu.NpuUnusable, match="known clip"):
+        await adapter._load_model()
+    assert len(seen) == 1
 
 
 async def test_capabilities_are_honest(monkeypatch):
