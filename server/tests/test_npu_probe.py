@@ -240,17 +240,21 @@ def test_two_wrong_words_are_within_tolerance(tmp_path):
     )
 
 
-def test_an_engine_that_cannot_start_says_why_with_the_memlock_limit(tmp_path, monkeypatch):
+def test_an_engine_that_cannot_start_says_why(monkeypatch):
+    """HRX 2026.10.13 maps its buffers MAP_LOCKED only when it can, so a
+    small memlock limit is no longer a reason to name."""
+    import resource
+
     from myna.testbed.amd_npu.engine import NpuError
 
     def broken(runtime, model):
         raise NpuError("hrx_buffer_allocate failed")
 
-    monkeypatch.setattr(npu_probe, "_memlock_note", lambda: " (RLIMIT_MEMLOCK 8192 KiB)")
+    monkeypatch.setattr(resource, "getrlimit", lambda _r: (8 << 20, 8 << 20))
     reason = npu_probe.known_answer_unusable_because(
         Path("/model"), Path("/runtime"), engine_factory=broken, tokenizer=tokenizer()
     )
-    assert reason == "the NPU engine failed: hrx_buffer_allocate failed (RLIMIT_MEMLOCK 8192 KiB)"
+    assert reason == "the NPU engine failed: hrx_buffer_allocate failed"
 
 
 def test_an_engine_failing_mid_transcription_is_closed(tmp_path):
@@ -260,33 +264,6 @@ def test_an_engine_failing_mid_transcription_is_closed(tmp_path):
     )
     assert reason == "the NPU engine failed: step failed"
     assert engines[0].closed == 1
-
-
-def test_the_memlock_note_names_a_finite_limit_without_cap_ipc_lock(monkeypatch):
-    def getrlimit(resource):
-        assert resource == npu_probe.resource.RLIMIT_MEMLOCK
-        return 8 << 20, 8 << 20
-
-    monkeypatch.setattr(npu_probe.resource, "getrlimit", getrlimit)
-    monkeypatch.setattr(npu_probe, "_has_cap_ipc_lock", lambda: False)
-    assert npu_probe._memlock_note() == " (RLIMIT_MEMLOCK 8192 KiB without CAP_IPC_LOCK)"
-    monkeypatch.setattr(npu_probe, "_has_cap_ipc_lock", lambda: True)
-    assert npu_probe._memlock_note() == ""
-    monkeypatch.setattr(npu_probe, "_has_cap_ipc_lock", lambda: False)
-    unlimited = npu_probe.resource.RLIM_INFINITY
-    monkeypatch.setattr(npu_probe.resource, "getrlimit", lambda _r: (unlimited, unlimited))
-    assert npu_probe._memlock_note() == ""
-
-
-def test_cap_ipc_lock_is_read_from_the_effective_set(tmp_path):
-    status = tmp_path / "status"
-    for capabilities, held in (("4000", True), ("8000", False), ("f000", True)):
-        status.write_text(f"Name:\tpython3\nCapEff:\t000000000000{capabilities}\n")
-        assert npu_probe._has_cap_ipc_lock(status) is held, capabilities
-    status.write_text("Name:\tpython3\n")
-    assert npu_probe._has_cap_ipc_lock(status) is False
-    status.write_text("Name:\tpython3\nCapEff:\t0000000000000000\n")
-    assert npu_probe._has_cap_ipc_lock(status) is False
 
 
 def test_the_command_exits_by_the_verdict(tmp_path, monkeypatch, capsys):

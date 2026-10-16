@@ -11,8 +11,9 @@ src/src/main.cpp, MIT, at the commit assemble.sh pins): an XDNA2 NPU (PCI
 1022:17f0, which FLM's own platform probe is a stand-in for) bound to
 amdxdna, driver 0.6 or newer, eight AIE columns, and NPU firmware 1.1 or
 newer (below it, Krackan returns "!!!!" for every window with no error).
-FLM's memlock rule is not ported: it asks for 100 MiB of RLIMIT_MEMLOCK, which
-a root daemon with CAP_IPC_LOCK does not need. AVX-512, which the AMD
+FLM's memlock rule is not ported: it asks for 100 MiB of RLIMIT_MEMLOCK, but
+HRX 2026.10.13 maps its buffers MAP_LOCKED only when it can, and the engine
+runs at the default 8 MiB without CAP_IPC_LOCK. AVX-512, which the AMD
 libraries use throughout, is checked too. Last comes a transcription of a
 bundled clip on the real engine, compared with its known words, because a
 stack inside the boundary can still answer garbage.
@@ -31,7 +32,6 @@ import argparse
 import ctypes
 import fcntl
 import os
-import resource
 import struct
 import sys
 import wave
@@ -47,7 +47,6 @@ _MAX_WER = 0.25
 
 _PCI_ID = ("0x1022", "0x17f0")
 _AVX512 = ("avx512f", "avx512bw", "avx512vl", "avx512dq")
-_CAP_IPC_LOCK = 14
 
 # DRM_IOCTL_AMDXDNA_GET_INFO (include/uapi/drm/amdxdna_accel.h):
 # DRM_IOWR('d', 0x40 + 7, 16 bytes), with the parameters FLM queries.
@@ -180,22 +179,6 @@ def device_unusable_because(
     return None, *first
 
 
-def _has_cap_ipc_lock(status: Path = Path("/proc/self/status")) -> bool:
-    for line in status.read_text().splitlines():
-        if line.startswith("CapEff:"):
-            return bool(int(line.split()[1], 16) >> _CAP_IPC_LOCK & 1)
-    return False
-
-
-def _memlock_note() -> str:
-    """The locked-memory limit, when it may be why the runtime failed: libhrx
-    maps its buffers MAP_LOCKED."""
-    soft, _hard = resource.getrlimit(resource.RLIMIT_MEMLOCK)
-    if soft == resource.RLIM_INFINITY or _has_cap_ipc_lock():
-        return ""
-    return f" (RLIMIT_MEMLOCK {soft // 1024} KiB without CAP_IPC_LOCK)"
-
-
 def known_answer_unusable_because(
     model_dir: Path,
     runtime_dir: Path,
@@ -219,7 +202,7 @@ def known_answer_unusable_because(
     try:
         engine = (engine_factory or NpuEngine)(runtime_dir, model_dir)
     except NpuError as exc:
-        return f"the NPU engine failed: {exc}{_memlock_note()}"
+        return f"the NPU engine failed: {exc}"
     try:
         window = decoder.decode(engine, log_mel(samples), language=tokenizer.language_token("en"))
     except NpuError as exc:
