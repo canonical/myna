@@ -378,7 +378,7 @@ async def test_an_unusable_npu_fails_every_session_with_its_reason_and_never_loa
 
 
 async def test_an_engine_that_answers_garbage_is_closed_and_refused_for_good():
-    h = Harness(known=[GARBAGE])
+    h = Harness(known=[GARBAGE], close_error=True)
     events = await h.run(language="en")
 
     assert events[-1] == TranscriptionError(
@@ -416,7 +416,7 @@ async def test_verify_loads_the_engine_the_first_session_uses(caplog):
     await h.adapter.verify()
 
     assert h.known_checks == h.engines and len(h.loads) == 1
-    assert "the AMD NPU passed its checks" in caplog.text
+    assert [r.getMessage() for r in caplog.records] == ["the AMD NPU passed its checks"]
     assert _text(await h.run(language="en")) == "Hello world."
     assert len(h.loads) == 1
 
@@ -437,8 +437,12 @@ async def test_verify_logs_an_engine_that_fails_to_load_and_leaves_it_to_a_sessi
 
     h.adapter._engine_factory = broken
     await h.adapter.verify()
+    (record,) = caplog.records
+    assert (record.levelname, record.getMessage()) == (
+        "ERROR",
+        "the NPU engine failed to load; the next session tries again",
+    )
     assert "HRX device init failed" in caplog.text
-    assert caplog.records[-1].levelname == "ERROR"
 
 
 async def test_by_default_the_adapter_applies_the_probe(monkeypatch):
