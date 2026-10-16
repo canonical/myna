@@ -500,3 +500,41 @@ def test_the_npu_adapter_takes_its_model_and_runtime_directories():
 def test_the_npu_adapter_refuses_an_incomplete_configuration(extra, reason):
     with pytest.raises(ValueError, match=reason):
         build_adapter(parse("--adapter", "amd-npu", *extra))
+
+
+async def test_an_adapter_that_verifies_its_device_does_so_at_start_without_delaying_the_bind(
+    tmp_path, monkeypatch
+):
+    """The NPU engine checks its NPU at start, in the background: a session
+    arriving meanwhile waits on the verdict, not on a socket that is not
+    there yet."""
+    import asyncio
+
+    from myna.server import cli
+    from myna.testbed.fake import FakeAdapter
+
+    started, release, cancelled = asyncio.Event(), asyncio.Event(), []
+
+    class Verifying(FakeAdapter):
+        async def verify(self):
+            started.set()
+            try:
+                await release.wait()
+            except asyncio.CancelledError:
+                cancelled.append(True)
+                raise
+
+    monkeypatch.setattr(cli, "build_adapter", lambda args: Verifying())
+    args = build_parser().parse_args(["--socket", str(tmp_path / "myna.sock"), "--adapter", "fake"])
+    task = asyncio.ensure_future(cli.serve(args))
+    for _ in range(200):
+        if args.socket.exists() or task.done():
+            break
+        await asyncio.sleep(0.01)
+
+    assert args.socket.exists(), "the bind waited for the verdict"
+    await asyncio.wait_for(started.wait(), timeout=5)
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+    assert cancelled == [True], "a shutdown left the check running"

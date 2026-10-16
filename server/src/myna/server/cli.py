@@ -398,6 +398,10 @@ async def serve(args: argparse.Namespace) -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
 
+    # An adapter that checks its device (the NPU engine) does so at start, in
+    # the background: a session meanwhile waits on the verdict, not on the bind.
+    verify = getattr(pool.default.adapter, "verify", None)
+    verifying = asyncio.ensure_future(verify()) if verify is not None else None
     try:
         monitors: list[asyncio.Future[None]] = []
         if args.sleep_idle_seconds > 0:
@@ -435,6 +439,10 @@ async def serve(args: argparse.Namespace) -> None:
             with contextlib.suppress(FileNotFoundError):
                 args.socket.unlink()
     finally:
+        if verifying is not None:
+            verifying.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await verifying
         # The wakeup fd asyncio installs outlives the pipe it writes to:
         # loop.close() closes the self-pipe first and only then restores the
         # handlers, so a second signal in that window writes to a closed fd and
