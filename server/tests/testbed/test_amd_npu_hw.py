@@ -110,3 +110,27 @@ async def test_the_adapter_transcribes_unloads_and_reloads(dirs):
         assert [e.text for e in silence if isinstance(e, TranscriptionDone)] == [""]
     finally:
         await adapter.unload()
+
+
+async def test_verify_checks_this_npu_and_the_first_session_reuses_its_engine(dirs, caplog):
+    from myna.testbed.amd_npu import AmdNpuWhisperAdapter
+    from myna.testbed.amd_npu.engine import NpuEngine
+
+    caplog.set_level("INFO")
+    model, runtime = dirs
+    loads = []
+
+    def counted(runtime_dir, model_dir):
+        loads.append(runtime_dir)
+        return NpuEngine(runtime_dir, model_dir)
+
+    adapter = AmdNpuWhisperAdapter(str(model), str(runtime), engine_factory=counted)
+    try:
+        await adapter.verify()
+        assert "the AMD NPU passed its checks" in caplog.text
+        events = await _session(adapter, _clip().tobytes(), language="en")
+        (done,) = [e for e in events if isinstance(e, TranscriptionDone)]
+        assert npu_probe.KNOWN_ANSWER in done.text.lower().replace(",", "")
+        assert len(loads) == 1
+    finally:
+        await adapter.unload()
