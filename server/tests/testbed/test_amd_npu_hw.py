@@ -10,6 +10,7 @@ buffers MAP_LOCKED only when it can.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from pathlib import Path
 
@@ -112,7 +113,23 @@ async def test_the_adapter_transcribes_unloads_and_reloads(dirs):
         await adapter.unload()
 
 
-async def test_verify_checks_this_npu_and_the_first_session_reuses_its_engine(dirs, caplog):
+def _npu_memory() -> int:
+    """Bytes the amdxdna driver holds for this process (accel fdinfo)."""
+    total = 0
+    for info in Path("/proc/self/fdinfo").iterdir():
+        with contextlib.suppress(OSError):
+            fields = dict(
+                line.split(":", 1) for line in info.read_text().splitlines() if ":" in line
+            )
+            if fields.get("drm-driver", "").strip().startswith("amdxdna"):
+                value, unit = fields["drm-total-memory"].split()
+                total += int(value) * {"KiB": 1 << 10, "MiB": 1 << 20, "GiB": 1 << 30}[unit]
+    return total
+
+
+async def test_verify_checks_this_npu_then_frees_it_and_the_first_session_loads_afresh(
+    dirs, caplog
+):
     from myna.testbed.amd_npu import AmdNpuWhisperAdapter
     from myna.testbed.amd_npu.engine import NpuEngine
 
@@ -128,9 +145,12 @@ async def test_verify_checks_this_npu_and_the_first_session_reuses_its_engine(di
     try:
         await adapter.verify()
         assert "the AMD NPU passed its checks" in caplog.text
+        assert len(loads) == 1
+        assert _npu_memory() < 128 << 20
         events = await _session(adapter, _clip().tobytes(), language="en")
         (done,) = [e for e in events if isinstance(e, TranscriptionDone)]
         assert npu_probe.KNOWN_ANSWER in done.text.lower().replace(",", "")
-        assert len(loads) == 1
+        assert len(loads) == 2
+        assert _npu_memory() > 512 << 20
     finally:
         await adapter.unload()

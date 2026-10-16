@@ -18,8 +18,9 @@ engine has no batched prefill, so the prompt is capped far below the CPU
 engine's: ``PROMPT_TOKENS`` in all.
 
 The NPU passes ``myna.server.npu_probe``'s checks before it serves: AMD's
-device boundary, then the known-answer clip on the first engine loaded, which
-then serves. The server runs this at start (``verify``). A refusal holds for
+device boundary, then the known-answer clip on the first engine loaded. The
+server runs this at start (``verify``) and closes that engine once it passes,
+so the NPU holds no model until someone dictates. A refusal holds for
 the process: every session fails with its reason, and the server stays up
 rather than restart into the same refusal. An NPU error during the check is
 no verdict, and the next load checks again.
@@ -209,10 +210,16 @@ class AmdNpuWhisperAdapter:
         raise NpuUnusable(self._unusable)
 
     async def verify(self) -> None:
-        """Check the NPU and load the engine the first session will use; the
-        server calls this at start. Logs a failure rather than raising it."""
+        """Check the NPU, then close the engine the check loaded: the first
+        session loads its own. The server calls this at start. Logs a failure
+        rather than raising it."""
         try:
-            await self._load_model()
+            async with self._model_lock:
+                if not self._verified:
+                    model = await asyncio.to_thread(self._build)
+                    self._flm_version = model.engine.flm_version
+                    with contextlib.suppress(Exception):
+                        await asyncio.to_thread(self._close, model)
         except NpuUnusable as exc:
             _log.error("%s", exc)
         except Exception:

@@ -5,6 +5,7 @@ and how failures surface."""
 from __future__ import annotations
 
 import asyncio
+import threading
 
 import numpy as np
 import pytest
@@ -410,15 +411,52 @@ async def test_a_reload_after_an_idle_unload_is_not_checked_again():
     assert len(h.loads) == 2 and len(h.known_checks) == 1 and h.device_checks == 1
 
 
-async def test_verify_loads_the_engine_the_first_session_uses(caplog):
+async def test_verify_checks_then_frees_its_engine_and_the_first_session_loads_afresh(caplog):
     caplog.set_level("INFO")
     h = Harness()
     await h.adapter.verify()
 
     assert h.known_checks == h.engines and len(h.loads) == 1
+    assert h.engine.closed == 1
     assert [r.getMessage() for r in caplog.records] == ["the AMD NPU passed its checks"]
+    assert h.adapter.capabilities().runtime["fastflowlm"] == "v-test"
     assert _text(await h.run(language="en")) == "Hello world."
-    assert len(h.loads) == 1
+    assert len(h.loads) == 2 and h.engine.closed == 0
+    assert len(h.known_checks) == 1 and h.device_checks == 1
+
+
+async def test_a_session_during_verify_waits_for_it_then_loads_its_own_engine():
+    h = Harness()
+    build = h.adapter._build
+    started, release = threading.Event(), threading.Event()
+
+    def held():
+        started.set()
+        release.wait(5)
+        return build()
+
+    h.adapter._build = held
+    verifying = asyncio.ensure_future(h.adapter.verify())
+    await asyncio.to_thread(started.wait, 5)
+    session = asyncio.ensure_future(h.run(language="en"))
+    await asyncio.sleep(0.05)
+    assert not session.done()
+    release.set()
+    await verifying
+    assert _text(await session) == "Hello world."
+    checked, serving = h.engines
+    assert checked.closed == 1 and serving.closed == 0
+    assert h.known_checks == [checked]
+
+
+async def test_verify_after_a_session_leaves_its_engine_alone(caplog):
+    caplog.set_level("INFO")
+    h = Harness()
+    await h.run(language="en")
+    await h.adapter.verify()
+
+    assert len(h.loads) == 1 and h.engine.closed == 0
+    assert [r.getMessage() for r in caplog.records] == ["the AMD NPU passed its checks"]
 
 
 async def test_verify_logs_an_unusable_npu_without_raising(caplog):
