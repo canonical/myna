@@ -1120,9 +1120,12 @@ def test_a_cuda_encoder_beside_a_cpu_joint_is_refused(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("streaming", [False, True])
-async def test_a_session_on_a_cpu_fallback_says_so_when_ready(streaming):
+async def test_a_session_on_a_cpu_fallback_says_so_when_ready(streaming, monkeypatch):
     from myna.server import lifecycle
 
+    # The host's memory pressure must not add its own warning.
+    monkeypatch.setattr(lifecycle, "_cgroup_memory_limit_bytes", lambda: None)
+    monkeypatch.setattr(lifecycle, "_read_psi_some_avg10", lambda: 0.0)
     adapter = ParakeetAdapter(device="cuda", streaming=streaming)
     model = _FakeParakeetModel("hello")
     model.gpu_unavailable = True
