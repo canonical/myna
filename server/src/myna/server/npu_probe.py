@@ -16,7 +16,8 @@ HRX 2026.10.13 maps its buffers MAP_LOCKED only when it can, and the engine
 runs at the default 8 MiB without CAP_IPC_LOCK. AVX-512, which the AMD
 libraries use throughout, is checked too. Last comes a transcription of a
 bundled clip on the real engine, compared with its known words, because a
-stack inside the boundary can still answer garbage.
+stack inside the boundary can still answer garbage. The hooks run this
+command; the server applies the same checks at start (myna.testbed.amd_npu).
 ``--model`` and ``--npu-runtime`` default to the
 engine's MODEL_DIR and AMD_NPU_RUNTIME, then, in a hook, which has neither,
 to the installed components under $SNAP_COMPONENTS; a component that is not

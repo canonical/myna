@@ -12,7 +12,8 @@ experimental: true
 
 # No `type: npu`: modelctl matches that on PCI class 0x12xx, and XDNA reports
 # 0x1180. The driver, firmware and a known-answer transcription are checked
-# by the hooks (myna.server.npu_probe), which modelctl cannot do.
+# by the server at start and by the hooks (myna.server.npu_probe), which
+# modelctl cannot do.
 devices:
   allof:
     - type: cpu

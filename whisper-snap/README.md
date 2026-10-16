@@ -165,16 +165,6 @@ sudo snap install --dangerous \
 sudo snap connect myna-whisper:hardware-observe
 ```
 
-Check the NPU first. Selecting the engine by name runs no check; the hooks
-check it only on a refresh or a hardware-observe connection, and move a
-failing install back to the cpu or GPU engine then:
-
-```shell
-sudo snap run --shell myna-whisper.server
-python3 -m myna.server.npu_probe && echo usable   # inside that shell
-exit
-```
-
 Then select it, and go back with `--auto`:
 
 ```shell
@@ -182,11 +172,20 @@ sudo myna-whisper.whisper use-engine amd-npu --assume-yes
 sudo myna-whisper.whisper use-engine --auto --assume-yes
 ```
 
+The server checks the NPU when it starts: the requirements above, then a
+known clip transcribed on the engine it goes on to serve with. On a machine
+that fails, every dictation fails with the reason, which Myna Settings shows
+under Diagnostics and `snap logs myna-whisper` records; the server keeps
+running and does not switch engines, so go back with `--auto`. The hooks
+apply the same check on a refresh or a hardware-observe connection, and move
+a failing install back to the cpu or GPU engine themselves.
+
 ### Memory
 
 - While the model is loaded the driver holds about 700 MiB of NPU buffers,
   which do not show in the server's RSS. An idle unload returns all but
-  about 64 MiB of them.
+  about 64 MiB of them. The start-up check loads the model, which then stays
+  until the first idle unload (`sleep-idle-seconds`, 300 by default).
 - FastFlowLM's engine library currently leaks about 1.3 MB per 30 s window
   it encodes, and keeps it until the server exits. The engine is not
   published until AMD fixes that.
