@@ -1642,3 +1642,44 @@ def test_a_refresh_still_fixes_the_engine_off_the_npu(tmp_path: Path) -> None:
 def test_the_hooks_that_probe_the_npu_reach_it(hook: str) -> None:
     plugs = (_recipe("whisper-snap")["hooks"][hook]).get("plugs") or []
     assert "accel" in plugs, f"{hook} runs the NPU probe without /dev/accel"
+
+
+# What Charles' sideload over the NPU snap installed: weights for both engines,
+# but not the cpu engine's default (base), which only the store has.
+SIDELOAD = ("model-tiny", "amd-npu-runtime", "model-large-v3-turbo-npu")
+NPU_ONLY = ("amd-npu-runtime", "model-large-v3-turbo-npu")
+
+
+def _seeded_before_cpu(ran: list[str], model: str) -> bool:
+    cpu = next(i for i, c in enumerate(ran) if c.startswith("use-engine cpu"))
+    return f"snapctl set cache.active-model={model}" in ran[:cpu]
+
+
+@pytest.mark.parametrize("hook", NPU_HOOKS)
+def test_leaving_the_npu_keeps_an_installed_cpu_model(tmp_path: Path, hook: str) -> None:
+    """Without a seeded model, `use-engine cpu` asks the store for base: a
+    sideload's post-refresh failed on it and snapd rolled the refresh back."""
+    result, ran = _run_reselect_hook(
+        "whisper-snap", tmp_path, status=ON_NPU, gpu=False, hook=hook, components=SIDELOAD
+    )
+    assert result.returncode == 0, result.stderr
+    assert _seeded_before_cpu(ran, "tiny"), ran
+
+
+@pytest.mark.parametrize("hook", NPU_HOOKS)
+def test_leaving_the_npu_without_a_cpu_model_defers(tmp_path: Path, hook: str) -> None:
+    result, ran = _run_reselect_hook(
+        "whisper-snap", tmp_path, status=ON_NPU, gpu=False, hook=hook, components=NPU_ONLY
+    )
+    assert result.returncode == 0, result.stderr
+    assert not any(c.startswith("use-engine cpu") for c in ran), ran
+
+
+@pytest.mark.parametrize("hook", NPU_HOOKS)
+def test_a_gpu_engine_the_store_cannot_supply_falls_back_to_cpu(tmp_path: Path, hook: str) -> None:
+    """--auto picks nvidia-gpu, whose components a sideload cannot fetch."""
+    result, ran = _run_reselect_hook(
+        "whisper-snap", tmp_path, status=ON_NPU, hook=hook, components=SIDELOAD, auto_rc=1
+    )
+    assert result.returncode == 0, result.stderr
+    assert _seeded_before_cpu(ran, "tiny"), ran

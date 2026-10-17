@@ -33,10 +33,7 @@ if [ "$engine" = amd-npu ]; then
     echo "the amd-npu engine cannot run here: re-selecting" >&2
 fi
 
-# A failing connect hook makes snapd undo the connection. The driver check
-# is the install hook's: modelctl cannot read the driver's CUDA version.
-if python3 -m myna.server.cuda_probe 12.0; then
-    modelctl use-engine --auto --assume-yes --verbose
-else
-    modelctl use-engine cpu --assume-yes --verbose
-fi || echo "re-selecting the engine failed: keeping $engine" >&2
+# A failing connect hook makes snapd undo the connection.
+# shellcheck source=whisper-snap/scripts/engine-select.sh
+. "$SNAP/bin/engine-select.sh"
+select_engine --verbose || echo "re-selecting the engine failed: keeping $engine" >&2
