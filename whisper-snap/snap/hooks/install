@@ -29,60 +29,16 @@ modelctl set --package sleep-idle-seconds="300"
 # the presence of this key as the snap declaring it supports streaming at all.
 modelctl set --package streaming="false"
 
-#
-# Select an engine.
-#
-# nvidia-gpu where modelctl can see an NVIDIA GPU, otherwise cpu. A sideload
-# does not auto-connect hardware-observe, and `--auto` cannot score without it,
-# so fall back to cpu by name: a snap with no active engine has a daemon that
-# exits on every start, and connect-plug-hardware-observe re-selects later.
-#
-# The cpu engine's default model (base) needs the store, which a sideload or
-# an offline machine cannot reach, and a failing hook fails the whole install.
-# modelctl keeps the active model when the engine offers it, so seed the first
-# installed one, default first.
-#
-installed_model() {
-    # modelctl's engine/models commands score hardware or need an active
-    # engine, neither of which works here, so read the manifests directly.
-    python3 - "$1" <<'EOF'
-import os, sys, yaml
-snap, installed = os.environ["SNAP"], os.environ["SNAP_COMPONENTS"]
-with open(f"{snap}/engines/{sys.argv[1]}/engine.yaml") as f:
-    model = yaml.safe_load(f)["model"]
-for name in [model["default"], *model["options"]]:
-    with open(f"{snap}/models/{name}/model.yaml") as f:
-        components = yaml.safe_load(f).get("components") or []
-    if all(os.path.isdir(f"{installed}/{c}") for c in components):
-        print(name)
-        break
-EOF
-}
+# shellcheck source=whisper-snap/scripts/engine-select.sh
+. "$SNAP/bin/engine-select.sh"
 
-use_cpu() {
-    local model
-    model="$(installed_model cpu)"
-    if [ -n "$model" ]; then
-        snapctl set cache.active-model="$model"
-    elif [ -n "$(find "$SNAP_COMPONENTS" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
-        # Components are sideloaded but none is a cpu model: use-engine would
-        # fetch the default from the store and fail the install. The engine
-        # stays unset until the administrator selects one (whisper-snap/README.md).
-        echo "no cpu model component is installed: deferring engine selection"
-        return 0
-    fi
-    modelctl use-engine cpu --assume-yes --no-restart
-}
-
-# modelctl matches nvidia-gpu on the GPU's compute capability, not on the
-# driver's CUDA version, so ask the driver first: one older than CUDA 12
-# would get the GPU engine and its components for nothing (#49).
+# A sideload does not auto-connect hardware-observe, and `--auto` cannot score
+# without it, so fall back to cpu by name: a snap with no active engine has a
+# daemon that exits on every start, and connect-plug-hardware-observe
+# re-selects later.
 if ! snapctl is-connected hardware-observe && ! lscpu -V &>/dev/null; then
     echo "hardware-observe is not connected: selecting the cpu engine"
-    use_cpu
-elif ! python3 -m myna.server.cuda_probe 12.0; then
-    echo "selecting the cpu engine"
-    use_cpu
+    use_cpu --no-restart --verbose
 else
-    modelctl use-engine --auto --assume-yes --no-restart --verbose || use_cpu
+    select_engine --no-restart --verbose
 fi

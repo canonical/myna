@@ -171,6 +171,7 @@ parts:
       - jq
     organize:
       "server.sh": bin/
+      "engine-select.sh": bin/
 
   # modelctl reads the GPU's compute capability through nvidia-smi, and an
   # engine whose compute-capability it cannot read does not match. Only the

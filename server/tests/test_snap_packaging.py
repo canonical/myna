@@ -31,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
@@ -199,6 +200,24 @@ def test_install_hook_can_read_hardware(snap) -> None:
     )
 
 
+def _hook_text(snap_dir: str, hook: str) -> str:
+    """A hook's text with the scripts it sources from $SNAP/bin inlined."""
+    text = (REPO_ROOT / snap_dir / "snap" / "hooks" / hook).read_text(encoding="utf-8")
+    for script in re.findall(r'^\s*\. "\$SNAP/bin/([\w.-]+)"', text, flags=re.M):
+        text += (REPO_ROOT / snap_dir / "scripts" / script).read_text(encoding="utf-8")
+    return text
+
+
+def test_the_scripts_hooks_source_are_staged_where_they_look(snap) -> None:
+    """The hook tests stage every script under bin/; the snap must too."""
+    snap_dir, name, recipe = snap
+    organize = ((recipe.get("parts") or {}).get("scripts") or {}).get("organize") or {}
+    for hook in sorted((REPO_ROOT / snap_dir / "snap" / "hooks").glob("*")):
+        text = hook.read_text(encoding="utf-8")
+        for script in re.findall(r'^\s*\. "\$SNAP/bin/([\w.-]+)"', text, flags=re.M):
+            assert organize.get(script) == "bin/", f"{name}: {hook.name} sources unstaged {script}"
+
+
 def test_install_hook_activates_an_engine(snap) -> None:
     """A snap with no active engine has a daemon that exits 1 on every start.
 
@@ -207,7 +226,7 @@ def test_install_hook_activates_an_engine(snap) -> None:
     scoring to answer a question with one possible answer).
     """
     snap_dir, name, _ = snap
-    hook = (REPO_ROOT / snap_dir / "snap" / "hooks" / "install").read_text(encoding="utf-8")
+    hook = _hook_text(snap_dir, "install")
     assert "use-engine" in hook, (
         f"{name}: the install hook never runs `modelctl use-engine`, so a fresh "
         "install has no active engine and `show-engine`/`status` fail"
@@ -226,7 +245,7 @@ def test_single_cpu_engine_snaps_activate_it_by_name(snap) -> None:
     engines = [p.name for p in (REPO_ROOT / snap_dir / "engines").iterdir() if p.is_dir()]
     if engines != ["cpu"]:
         return
-    hook = (REPO_ROOT / snap_dir / "snap" / "hooks" / "install").read_text(encoding="utf-8")
+    hook = _hook_text(snap_dir, "install")
     assert "use-engine cpu" in hook, (
         f"{name}: ships only a cpu engine but the install hook does not select it "
         "by name, so a sideloaded install can end up with no active engine"
@@ -250,7 +269,7 @@ def test_install_without_hardware_observe_falls_back_to_cpu(snap_dir: str) -> No
     """The reselect hook skips a snap with no active engine, taking it for one
     whose install hook has not run yet; an install hook that selected nothing
     would leave a daemon that exits on every start, forever."""
-    hook = (REPO_ROOT / snap_dir / "snap" / "hooks" / "install").read_text(encoding="utf-8")
+    hook = _hook_text(snap_dir, "install")
     assert any("use-engine cpu" in c for c in _commands(hook)), (
         f"{INFERENCE_SNAPS[snap_dir]}: the install hook has no cpu fallback, so a "
         "sideload without hardware-observe has no active engine"
@@ -317,6 +336,27 @@ exec {sys.executable} "$@"
     python.chmod(0o755)
 
 
+def _fake_snap(snap_dir: str, tmp_path: Path) -> Path:
+    """$SNAP as the hooks see it: engines/ and models/ from the source tree,
+    and scripts/ staged under bin/ as the snap's `scripts` part puts them."""
+    root = REPO_ROOT / snap_dir
+    snap = tmp_path / "snap"
+    (snap / "bin").mkdir(parents=True)
+    for tree in ("engines", "models"):
+        (snap / tree).symlink_to(root / tree)
+    for script in (root / "scripts").glob("*"):
+        (snap / "bin" / script.name).symlink_to(script)
+    return snap
+
+
+def _components(tmp_path: Path, components: Iterable[str]) -> Path:
+    comps = tmp_path / "components"
+    comps.mkdir()
+    for component in components:
+        (comps / component).mkdir()
+    return comps
+
+
 def _run_reselect_hook(
     snap_dir: str,
     tmp_path: Path,
@@ -326,6 +366,8 @@ def _run_reselect_hook(
     gpu: bool = True,
     npu: bool = False,
     hook: str = RESELECT_HOOK,
+    components: tuple[str, ...] = ("model-base",),
+    auto_rc: int | None = None,
 ):
     """Run a hook that re-selects an installed snap's engine against fake
     modelctl/snapctl (hardware-observe connected); return the calls."""
@@ -336,9 +378,15 @@ def _run_reselect_hook(
     calls = tmp_path / "calls"
     _fake_python(bin_dir, gpu=gpu, npu=npu, calls=str(calls))
     fakes = {
-        "snapctl": "#!/bin/sh\nexit 0\n",
+        "snapctl": f"""#!/bin/sh
+case "$1" in set) echo "snapctl $*" >> {calls} ;; esac
+exit 0
+""",
         "modelctl": f"""#!/bin/sh
 echo "$*" >> {calls}
+case "$1 $2" in
+    "use-engine --auto") exit {use_engine_rc if auto_rc is None else auto_rc} ;;
+esac
 case "$1" in
     status) printf '%s' '{status}'; [ -n '{status}' ] ;;
     use-engine) exit {use_engine_rc} ;;
@@ -357,6 +405,8 @@ case " $* " in *" --stderr "*) cat >&2 ;; *) cat >/dev/null ;; esac
             "PATH": f"{bin_dir}:/usr/bin:/bin",
             "SNAP_INSTANCE_NAME": INFERENCE_SNAPS[snap_dir],
             "SNAP_COMMON": str(tmp_path),
+            "SNAP": str(_fake_snap(snap_dir, tmp_path)),
+            "SNAP_COMPONENTS": str(_components(tmp_path, components)),
         },
         capture_output=True,
         text=True,
@@ -404,16 +454,13 @@ def _run_install_hook(
     """Run an install hook without hardware-observe against fake snapctl and
     modelctl; return the calls.
 
-    $SNAP is the snap's source dir: it has the engines/ and models/ the hook reads.
+    $SNAP is staged from the snap's source dir (`_fake_snap`).
     """
     import subprocess
 
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    comps = tmp_path / "components"
-    comps.mkdir()
-    for component in components:
-        (comps / component).mkdir()
+    comps = _components(tmp_path, components)
     calls = tmp_path / "calls"
     root = REPO_ROOT / snap_dir
     fakes = {
@@ -440,7 +487,7 @@ case " $* " in *" --stderr "*) cat >&2 ;; *) cat >/dev/null ;; esac
             "SNAP_INSTANCE_NAME": INFERENCE_SNAPS[snap_dir],
             "SNAP_COMPONENTS": str(comps),
             "SNAP_COMMON": str(tmp_path),
-            "SNAP": str(root),
+            "SNAP": str(_fake_snap(snap_dir, tmp_path)),
         },
         capture_output=True,
         text=True,
@@ -454,7 +501,7 @@ def test_a_sideload_without_the_default_model_keeps_an_installed_one(tmp_path: P
     """A sideload cannot fetch the cpu engine's default (base) from the store,
     and the hook failing would fail the whole install."""
     ran = _run_install_hook("whisper-snap", tmp_path, components=["model-small"])
-    engine = ran.index("modelctl use-engine cpu --assume-yes --no-restart")
+    engine = ran.index("modelctl use-engine cpu --assume-yes --no-restart --verbose")
     assert "snapctl set cache.active-model=small" in ran[:engine], ran
 
 
@@ -468,7 +515,7 @@ def test_an_accelerator_only_sideload_defers_the_cpu_engine(tmp_path: Path) -> N
 def test_a_bare_install_still_selects_the_cpu_engine(tmp_path: Path) -> None:
     """A store install has no components yet: modelctl fetches the default."""
     ran = _run_install_hook("whisper-snap", tmp_path, components=[])
-    assert "modelctl use-engine cpu --assume-yes --no-restart" in ran, ran
+    assert "modelctl use-engine cpu --assume-yes --no-restart --verbose" in ran, ran
 
 
 def test_the_default_model_wins_when_it_is_installed(tmp_path: Path) -> None:
@@ -494,7 +541,7 @@ def test_install_keeps_the_gpu_engine_off_a_driver_it_cannot_use(
     ran = _run_install_hook(
         snap_dir, tmp_path, components=["model-base"], hardware_observe=True, gpu=False
     )
-    assert "modelctl use-engine cpu --assume-yes --no-restart" in ran, ran
+    assert any(c.startswith("modelctl use-engine cpu --assume-yes --no-restart") for c in ran), ran
     assert not any("--auto" in c for c in ran), ran
 
 
