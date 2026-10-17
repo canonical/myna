@@ -29,10 +29,9 @@ quantizes the weights to 4 bits.
 Runtime components
 ------------------
 
-gpu-nvidia: the faster-whisper and CTranslate2 wheels (MIT) and the
-NVIDIA cuBLAS and cuDNN redistributable wheels, which ship under the NVIDIA
-Software License Agreement carried inside each wheel. Every wheel's own
-license file is installed alongside it.
+gpu-nvidia: the NVIDIA cuBLAS and NVRTC redistributable wheels, which ship
+under the NVIDIA Software License Agreement carried inside each wheel. Every
+wheel's own license file is installed alongside it.
 
 amd-npu-runtime: Powered by FastFlowLM (https://github.com/ROCm/FastFlowLM).
 - libwhisper_npu.so, libq4_npu_eXpress.so and the Whisper-V3-Turbo-NPU2

@@ -1,9 +1,9 @@
 # faster-whisper (CUDA CTranslate2) serving the Myna session API.
 #
 # The cpu runtime is the base snap's venv, whose ctranslate2 wheel is already
-# the CUDA build. The component adds what that venv lacks on a GPU: the NVIDIA
-# cuBLAS/NVRTC pip libraries, and onnxruntime for the large models' VAD
-# (requirements.txt), under `site-packages/`, ahead of the venv on PYTHONPATH.
+# the CUDA build, and which also carries onnxruntime for the large models'
+# VAD. The component adds what that venv lacks on a GPU: the NVIDIA
+# cuBLAS/NVRTC pip libraries (requirements.txt), under `site-packages/`.
 #
 # The nvidia-*-cu12 wheels lay their .so files out under
 # site-packages/nvidia/<lib>/lib; CTranslate2 dlopens cuBLAS from
@@ -16,7 +16,6 @@ servers:
     base-path: /v1
 
 environment:
-  - PYTHONPATH=$SNAP_COMPONENTS/gpu-nvidia/site-packages
   - LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$SNAP_COMPONENTS/gpu-nvidia/site-packages/nvidia/cublas/lib
 
 components:

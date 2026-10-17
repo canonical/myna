@@ -1,8 +1,8 @@
 #!/bin/bash -eu
 
-# The gpu-nvidia component adds onnxruntime on PYTHONPATH and the cuBLAS
-# libraries on LD_LIBRARY_PATH (see runtimes/faster-whisper-cuda/runtime.yaml);
-# the venv's server module and CTranslate2 run as on cpu, on the GPU.
+# The gpu-nvidia component adds the cuBLAS libraries on LD_LIBRARY_PATH (see
+# runtimes/faster-whisper-cuda/runtime.yaml); the venv's server module and
+# CTranslate2 run as on cpu, on the GPU.
 
 socket_path="$(modelctl get ws.unix-socket)"
 compute_type="$(modelctl get compute-type)"

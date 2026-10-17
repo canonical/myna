@@ -1062,6 +1062,126 @@ def test_the_parakeet_cpu_copy_takes_the_int8_component_when_installed() -> None
     ).read_text(encoding="utf-8")
 
 
+TESTBED = REPO_ROOT / "server" / "src" / "myna" / "testbed"
+
+
+def _silero_adapters() -> set[str]:
+    """The adapters that import faster-whisper's Silero VAD themselves, so run
+    it whatever the model's batch policy says."""
+    found = set()
+    for path in sorted(TESTBED.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.ImportFrom) and node.module == "faster_whisper.vad") or (
+                isinstance(node, ast.Import)
+                and any(a.name == "faster_whisper.vad" for a in node.names)
+            ):
+                module = path.parent if path.name == "__init__.py" else path.with_suffix("")
+                found.add(module.name.replace("_", "-"))
+    return found
+
+
+def _engine_runs_silero(root: Path, engine_name: str, engine: dict) -> bool:
+    server = (root / "engines" / engine_name / "server").read_text(encoding="utf-8")
+    adapter = m.group(1) if (m := re.search(r"--adapter\s+(\S+)", server)) else "whisper"
+    if adapter in _silero_adapters():
+        return True
+    if "--batch-vad-filter" not in server:
+        return False
+    for model in engine["model"]["options"]:
+        manifest = yaml.safe_load((root / "models" / model / "model.yaml").read_text("utf-8"))
+        if "MODEL_BATCH_VAD_FILTER=true" in (manifest.get("environment") or []):
+            return True
+    return False
+
+
+def _requirements(root: Path, part: dict) -> list[str]:
+    """What a part pip-installs: its python-packages and requirement files."""
+    wanted = [str(p) for p in part.get("python-packages") or []]
+    build = part.get("override-build", "")
+    for ref in re.findall(r"--requirement\s+\"?([^\s\"]+)", build):
+        path = Path(ref.replace("$CRAFT_PROJECT_DIR", str(root)))
+        wanted += [line.split("#")[0].strip() for line in path.read_text("utf-8").splitlines()]
+    return wanted
+
+
+def _onnxruntime_sources(root: Path, recipe: dict) -> dict[str, dict]:
+    """Where the snap ships onnxruntime: "base" (the venv, unless a part prunes
+    it) or the component a part installs it into, mapped to that part."""
+    sources: dict[str, dict] = {}
+    for part in (recipe.get("parts") or {}).values():
+        build = part.get("override-build", "")
+        components = [
+            m.group(1)
+            for dest in (part.get("organize") or {}).values()
+            if (m := re.match(r"\(component/([\w-]+)\)", str(dest)))
+        ]
+        drop = m.group(1).split() if (m := re.search(r'PRUNE_DROP="([^"]*)"', build)) else []
+        ships = any(re.match(r"onnxruntime\b", r) for r in _requirements(root, part))
+        if not components and part.get("plugin") == "python":
+            # The venv: myna[whisper] pulls faster-whisper, which declares it.
+            ships = ships or "onnxruntime" not in drop
+        if ships:
+            for source in components or ["base"]:
+                sources[source] = part
+    return sources
+
+
+def _reached_onnxruntime(root: Path, engine: dict, sources: dict[str, dict]) -> set[str]:
+    runtime = yaml.safe_load(
+        (root / "runtimes" / engine["runtime"] / "runtime.yaml").read_text("utf-8")
+    )
+    paths = [
+        entry
+        for env in runtime.get("environment") or []
+        if env.startswith("PYTHONPATH=")
+        for entry in env.removeprefix("PYTHONPATH=").split(":")
+    ]
+    reached = {
+        c
+        for c in runtime.get("components") or []
+        if c in sources and f"$SNAP_COMPONENTS/{c}/site-packages" in paths
+    }
+    return reached | ({"base"} & set(sources))
+
+
+def test_every_silero_engine_shares_one_onnxruntime(snap) -> None:
+    """faster-whisper runs Silero VAD on onnxruntime, imported lazily on the
+    first VAD decode. An engine that cannot reach it passes every start-up
+    check and fails the first dictation - amd-npu shipped that way, with the
+    base venv pruning onnxruntime and only gpu-nvidia putting it back.
+
+    One copy, reached by every engine that needs it, and proven at build time
+    by a gate that loads the VAD model, so that the next engine to need it
+    reuses that copy rather than shipping another.
+    """
+    snap_dir, name, recipe = snap
+    root = REPO_ROOT / snap_dir
+    sources = _onnxruntime_sources(root, recipe)
+    needy = sorted(
+        engine_name
+        for engine_name, engine in _engine_manifests(snap_dir).items()
+        if _engine_runs_silero(root, engine_name, engine)
+    )
+    if not needy:
+        return
+    assert len(sources) == 1, f"{name}: onnxruntime ships in {sorted(sources)}, not once"
+    [(source, part)] = sources.items()
+    assert "get_vad_model()" in part.get("override-build", ""), (
+        f"{name}: no build gate loads the VAD model from the onnxruntime in {source}"
+    )
+    for engine_name in needy:
+        engine = _engine_manifests(snap_dir)[engine_name]
+        assert _reached_onnxruntime(root, engine, sources) == {source}, (
+            f"{name}: engine {engine_name} runs Silero VAD but cannot import the "
+            f"onnxruntime in {source}"
+        )
+
+
+def test_silero_adapters_are_the_npu_one() -> None:
+    """Keeps the scan above honest: it must find the adapter it was written for."""
+    assert _silero_adapters() == {"amd-npu"}
+
+
 # The experimental AMD NPU engine (myna-whisper only).
 WHISPER = REPO_ROOT / "whisper-snap"
 NPU_MODEL = "large-v3-turbo-npu"

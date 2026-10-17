@@ -137,15 +137,12 @@ parts:
     override-build: |
       craftctl default
       site=$(echo "$CRAFT_PART_INSTALL"/lib/python3.*/site-packages)
-      # faster-whisper declares onnxruntime (and so protobuf/flatbuffers) only
-      # to run the bundled Silero VAD, lazily from vad.py. The cpu engine's
-      # models (tiny/base/small) all ship the default batch policy, which
-      # keeps vad_filter off; the large models that turn it on are GPU-only
-      # and find onnxruntime in the gpu-nvidia component instead. The gate
-      # pins the default policy: if it ever flipped, this pruned venv would
-      # crash on the first batch decode.
-      export PRUNE_DROP="onnxruntime google protobuf flatbuffers"
-      export PRUNE_GATE="from myna.testbed.whisper import batch_decode_options as b; assert b('en', None)['vad_filter'] is False, 'cpu engine prunes onnxruntime; a vad-by-default batch policy needs it'"
+      # onnxruntime runs faster-whisper's Silero VAD, lazily from vad.py: the
+      # amd-npu adapter on every session, the large models' batch policy on
+      # the GPU. This venv is its only copy in the snap; the gate loads the
+      # VAD model from it, the path a first VAD decode takes.
+      export PRUNE_DROP=""
+      export PRUNE_GATE="import os, onnxruntime; from faster_whisper.vad import get_vad_model; get_vad_model(); assert onnxruntime.__file__.startswith('$site' + os.sep)"
       "$CRAFT_PROJECT_DIR/dev/prune-runtime.sh" "$site" "$CRAFT_PART_INSTALL/bin/python3"
       rm -f "$CRAFT_PART_INSTALL"/bin/onnxruntime_test "$CRAFT_PART_INSTALL"/bin/pip*
 
@@ -204,14 +201,11 @@ parts:
     prime:
       - -*
 
-  # CUDA runtime as a component: myna[whisper] + ctranslate2 + NVIDIA cuBLAS/
-  # cuDNN pip libs under site-packages/. Exposed via PYTHONPATH + LD_LIBRARY_PATH
-  # (see runtimes/faster-whisper-cuda/runtime.yaml), run by the base python3.
-  # amd64-only.
-  # What the base venv lacks for the GPU engine (runtimes/faster-whisper-cuda/
-  # requirements.txt), first on PYTHONPATH; myna, faster-whisper and
-  # ctranslate2 come from the base, so a server fix never changes this
-  # component.
+  # What the base venv lacks for the GPU engine: the NVIDIA cuBLAS/NVRTC pip
+  # libraries (runtimes/faster-whisper-cuda/requirements.txt) under
+  # site-packages/, reached through LD_LIBRARY_PATH (runtime.yaml). myna,
+  # faster-whisper, ctranslate2 and onnxruntime come from the base, so a server
+  # fix never changes this component. amd64-only.
   faster-whisper-cuda:
     plugin: nil
     after: [server-app]
@@ -237,16 +231,6 @@ parts:
       # and the wheel declares no CUDA deps at all. cuBLAS pulls NVRTC itself.
       pip3 install --target="$target" --no-deps \
         --requirement "$CRAFT_PROJECT_DIR/runtimes/faster-whisper-cuda/requirements.txt"
-      # onnxruntime is here for the large models' batch policy, which sets
-      # vad_filter (models/*/model.yaml MODEL_BATCH_VAD_FILTER): faster-whisper
-      # runs its bundled Silero VAD on onnxruntime, lazily from vad.py. The gate
-      # imports as the engine does, this component then the base, and loads
-      # that model - the exact lazy path a vad batch decode hits on first use -
-      # so a pruned-too-far build fails here, not on dictation.
-      export PRUNE_DROP=""
-      export PRUNE_GATE="import os, myna, onnxruntime; from faster_whisper.vad import get_vad_model; get_vad_model(); assert onnxruntime.__file__.startswith('$target' + os.sep); assert not myna.__file__.startswith('$target' + os.sep)"
-      PYTHONPATH="$(echo "$CRAFT_STAGE"/lib/python3.*/site-packages)" \
-        "$CRAFT_PROJECT_DIR/dev/prune-runtime.sh" "$target" python3
       nvidia="$target/nvidia"
       # The .alt NVRTC is a second codegen build nothing here dlopens - the
       # only binary naming it is itself. libnvrtc.so.12 stays; cuBLASLt JITs
@@ -330,5 +314,5 @@ components:
     type: standard
     summary: NVIDIA GPU runtime (faster-whisper on CUDA CTranslate2 + cuBLAS)
     description: |
-      GPU inference stack for the nvidia-gpu engine: myna + CUDA CTranslate2
-      and the NVIDIA cuBLAS/cuDNN libraries. amd64 only.
+      GPU inference stack for the nvidia-gpu engine: the NVIDIA cuBLAS and
+      NVRTC libraries CUDA CTranslate2 loads. amd64 only.

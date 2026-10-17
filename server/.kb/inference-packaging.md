@@ -25,6 +25,7 @@ All inference snaps share the `modelctl` control vocabulary and engine/runtime/m
 - Set `ws.unix-socket` to `$SNAP_COMMON/share/provider/myna.sock` in `install` and unconditionally in `post-refresh` (never revive retired `socket.path`).
 - Keep `snap/hooks/` to actual snap hooks. Every engine directory needs its server entry point and `engine.yaml`. Keep `streaming` configurable; never hardcode `--streaming` in launchers.
 - Validate packaging with `server/tests/test_snap_packaging.py`, `make lint-snaps`, and the spread adapter smoke test (sideload connections, streaming propagation).
+- One onnxruntime per snap. myna-whisper keeps it in the base venv for faster-whisper's Silero VAD, which the amd-npu adapter runs on every session; the venv's prune gate loads the VAD model. A component copy reached only one engine and left amd-npu failing its first dictation (`test_every_silero_engine_shares_one_onnxruntime`).
 
 ## GPU engines
 
