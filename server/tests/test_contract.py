@@ -8,6 +8,7 @@ semantics, the others prove the wire protocol preserves them.
 
 import asyncio
 import contextlib
+import logging
 import threading
 from collections.abc import AsyncIterator
 
@@ -158,6 +159,25 @@ async def test_terminal_error_mid_stream_does_not_mask_the_error(transport, tmp_
     assert [te.event.type for te in record.events] == ["transcription.error"]
     assert record.events[0].event.code == "inference_failed"
     assert record.events[0].event.message == "model load failed"
+
+
+@pytest.mark.parametrize(
+    ("adapter", "line"),
+    [
+        (_ImmediateErrorAdapter(), "session failed: inference_failed: model load failed"),
+        (_CrashingAdapter(), "session failed: adapter_crash: RuntimeError: boom"),
+    ],
+    ids=["inference_failed", "adapter_crash"],
+)
+async def test_the_server_logs_why_a_session_failed(adapter, line, tmp_path, caplog):
+    """The client shows the error; the server's journal must say it too, or a
+    failed dictation leaves nothing on the machine to read."""
+    with caplog.at_level(logging.WARNING, logger="myna.core.transport_ws"):
+        async with ws_unix_transport(adapter, tmp_path) as client:
+            await Harness().run(
+                client=client, candidate=adapter.candidate, source=SilenceSource(0.2)
+            )
+    assert [r.getMessage() for r in caplog.records] == [line]
 
 
 class _StalledThenErrorAdapter:

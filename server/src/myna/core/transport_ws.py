@@ -705,7 +705,13 @@ class _SessionHandler:
         """Run one adapter session, surfacing adapter bugs as a terminal error
         event (shared by both dialects). It runs as its own task so that an
         abort can cancel it wherever it is, a decode included."""
-        session = asyncio.ensure_future(service.run_session(config, audio, emit))
+
+        async def logged(event: TranscriptionEvent) -> None:
+            if isinstance(event, TranscriptionError):
+                _log.warning("session failed: %s: %s", event.code, event.message)
+            await emit(event)
+
+        session = asyncio.ensure_future(service.run_session(config, audio, logged))
         ingress.serve(session)
         await asyncio.wait({session})  # the handler's exit aborts, cancelling it too
         if session.cancelled():
@@ -713,7 +719,7 @@ class _SessionHandler:
             return
         # After an abort this reports to a connection already closing.
         if (exc := session.exception()) is not None:
-            await emit(
+            await logged(
                 TranscriptionError(code="adapter_crash", message=f"{type(exc).__name__}: {exc}")
             )
 
