@@ -425,6 +425,15 @@ async def test_verify_checks_then_frees_its_engine_and_the_first_session_loads_a
     assert len(h.known_checks) == 1 and h.device_checks == 1
 
 
+async def test_verify_passes_even_when_closing_its_checked_engine_fails(caplog):
+    caplog.set_level("INFO")
+    h = Harness(close_error=True)
+    await h.adapter.verify()
+
+    assert h.engine.closed == 1
+    assert [r.getMessage() for r in caplog.records] == ["the AMD NPU passed its checks"]
+
+
 async def test_a_session_during_verify_waits_for_it_then_loads_its_own_engine():
     h = Harness()
     build = h.adapter._build
@@ -487,23 +496,24 @@ async def test_by_default_the_adapter_applies_the_probe(monkeypatch):
     from myna.server import npu_probe
 
     seen = []
+    engine, tok = FakeEngine([]), object()
     monkeypatch.setattr(npu_probe, "device_verdict", lambda: ("no NPU here", None))
     monkeypatch.setattr(
-        npu_probe, "known_answer_wrong_because", lambda e, t: seen.append(e) or GARBAGE
+        npu_probe, "known_answer_wrong_because", lambda e, t: seen.append((e, t)) or GARBAGE
     )
     adapter = amd_npu.AmdNpuWhisperAdapter(
-        "/m", "/r", engine_factory=lambda r, m: FakeEngine([]), tokenizer_factory=lambda p: None
+        "/m", "/r", engine_factory=lambda r, m: engine, tokenizer_factory=lambda p: tok
     )
     with pytest.raises(amd_npu.NpuUnusable, match=r"^no usable AMD NPU: no NPU here$"):
         await adapter._load_model()
 
     monkeypatch.setattr(npu_probe, "device_verdict", lambda: (None, "1.1.2.64"))
     adapter = amd_npu.AmdNpuWhisperAdapter(
-        "/m", "/r", engine_factory=lambda r, m: FakeEngine([]), tokenizer_factory=lambda p: None
+        "/m", "/r", engine_factory=lambda r, m: engine, tokenizer_factory=lambda p: tok
     )
     with pytest.raises(amd_npu.NpuUnusable, match="known clip"):
         await adapter._load_model()
-    assert len(seen) == 1
+    assert seen == [(engine, tok)]
 
 
 async def test_capabilities_are_honest(monkeypatch):
