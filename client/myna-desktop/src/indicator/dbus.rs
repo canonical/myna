@@ -234,6 +234,12 @@ impl Indicator for DbusIndicator {
         let mut bus = self.bus.lock().await;
         crate::dbus::publish_last_error(&mut *bus, headline, detail).await;
     }
+
+    async fn set_backend_warning(&mut self, headline: &str) {
+        let mut bus = self.bus.lock().await;
+        bus.set_property("BackendWarning", PropertyValue::Str(headline.to_string()))
+            .await;
+    }
 }
 
 #[cfg(test)]
@@ -541,6 +547,35 @@ mod tests {
             ))
         );
         assert!(last_error_time(&bus) > 0);
+    }
+
+    /// Each session's condition replaces the last, a clean one included, and
+    /// the auto-hide leaves it alone.
+    #[tokio::test]
+    async fn the_backend_warning_is_the_last_sessions_and_outlives_the_pill() {
+        let bus = FakeBus::new();
+        let shared: SharedBus = Arc::new(tokio::sync::Mutex::new(bus.clone()));
+        let mut indicator = DbusIndicator::with_hold(shared, Readiness::new(), |_| 5);
+
+        indicator
+            .set_backend_warning("Using the CPU: GPU unavailable")
+            .await;
+        indicator
+            .set_state(IndicatorState::recoverable(
+                "Using the CPU: GPU unavailable",
+            ))
+            .await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            bus.property("BackendWarning"),
+            Some(PropertyValue::Str("Using the CPU: GPU unavailable".into()))
+        );
+
+        indicator.set_backend_warning("").await;
+        assert_eq!(
+            bus.property("BackendWarning"),
+            Some(PropertyValue::Str(String::new()))
+        );
     }
 
     /// The pill dedups on what it shows; the last error must not, or a second

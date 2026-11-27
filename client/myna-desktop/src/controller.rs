@@ -735,6 +735,11 @@ impl DesktopController {
                 })
                 .await;
         }
+        if let Some(warning) = &utterance.serving {
+            self.indicator
+                .set_backend_warning(warning.as_deref().unwrap_or_default())
+                .await;
+        }
 
         // Terminal disposition.
         if ending == Ending::TargetGone {
@@ -956,6 +961,7 @@ async fn route_event(
         buffer,
         drops,
         warning,
+        serving,
     } = utterance;
     let RouteFlags {
         mut ending,
@@ -981,8 +987,12 @@ async fn route_event(
         );
         enter_finalizing(state, indicator).await;
     }
+    if let OrchestratorEvent::Ready = event {
+        serving.get_or_insert(None);
+    }
     if let OrchestratorEvent::Warning { code, notice } = &event {
         myna_core::info_log!("ctrl", "backend warning: {}", notice.detail);
+        *serving = Some(Some(notice.headline.clone()));
         let key = code.clone().unwrap_or_else(|| notice.headline.clone());
         if warning.is_none() && !warned.contains(&key) {
             *warning = Some(PendingWarning {
@@ -1041,6 +1051,9 @@ struct Utterance {
     buffer: CommitBuffer,
     drops: AudioDrops,
     warning: Option<PendingWarning>,
+    /// How the model served this session: `None` until it is ready, then its
+    /// latest warning's headline, if any. Unlike `warning`, never deduplicated.
+    serving: Option<Option<String>>,
 }
 
 /// A backend warning waiting for a completion to show it.

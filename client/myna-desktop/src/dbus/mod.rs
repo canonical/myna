@@ -73,7 +73,7 @@ pub async fn publish_last_error(bus: &mut dyn Bus, headline: &str, detail: &str)
 pub trait Bus: Send {
     /// Set a property (`State` / `StatusMessage` / `AudioRms` / `AudioPeak` /
     /// `HudStyle` / `Shortcut` / `AudioDroppedNotActive` / `LastError` /
-    /// `LastErrorDetail` / `LastErrorTime`), emitting
+    /// `LastErrorDetail` / `LastErrorTime` / `BackendWarning`), emitting
     /// `PropertiesChanged`
     /// on the real bus.
     async fn set_property(&mut self, name: &str, value: PropertyValue);

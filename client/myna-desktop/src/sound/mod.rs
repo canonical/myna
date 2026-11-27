@@ -112,6 +112,10 @@ impl<I: Indicator> Indicator for Chiming<I> {
     async fn set_last_error(&mut self, headline: &str, detail: &str) {
         self.inner.set_last_error(headline, detail).await;
     }
+
+    async fn set_backend_warning(&mut self, headline: &str) {
+        self.inner.set_backend_warning(headline).await;
+    }
 }
 
 #[cfg(test)]

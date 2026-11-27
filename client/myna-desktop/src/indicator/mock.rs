@@ -18,6 +18,7 @@ pub struct MockIndicator {
     log: Arc<Mutex<Vec<IndicatorState>>>,
     last_errors: Arc<Mutex<Vec<(String, String)>>>,
     input_levels: Arc<Mutex<Vec<InputLevels>>>,
+    backend_warnings: Arc<Mutex<Vec<String>>>,
 }
 
 impl MockIndicator {
@@ -40,6 +41,11 @@ impl MockIndicator {
     pub fn input_levels(&self) -> Arc<Mutex<Vec<InputLevels>>> {
         self.input_levels.clone()
     }
+
+    /// A shared handle to every published backend warning, in order.
+    pub fn backend_warnings(&self) -> Arc<Mutex<Vec<String>>> {
+        self.backend_warnings.clone()
+    }
 }
 
 #[async_trait]
@@ -57,5 +63,12 @@ impl Indicator for MockIndicator {
 
     async fn set_input_levels(&mut self, levels: InputLevels) {
         self.input_levels.lock().unwrap().push(levels);
+    }
+
+    async fn set_backend_warning(&mut self, headline: &str) {
+        self.backend_warnings
+            .lock()
+            .unwrap()
+            .push(headline.to_string());
     }
 }

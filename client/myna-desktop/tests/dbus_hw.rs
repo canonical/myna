@@ -283,6 +283,44 @@ async fn the_published_last_error_is_readable_on_the_bus() {
     assert!(time(get("LastErrorTime").await) > 0);
 }
 
+/// Diagnostics reads the backend warning the same way: empty until a session
+/// reports one, then the published headline.
+#[tokio::test]
+async fn the_published_backend_warning_is_readable_on_the_bus() {
+    use myna_desktop::dbus::{Bus, PropertyValue, OBJECT_PATH};
+
+    skip_unless_dbus!();
+    let _serial = exclusive().await;
+    name_is_free().await;
+    let mut owner = ZbusBus::serve().await.expect("serve owns the name");
+    let conn = zbus::Connection::session().await.expect("session bus");
+    let properties = zbus::fdo::PropertiesProxy::builder(&conn)
+        .destination(BUS_NAME)
+        .unwrap()
+        .path(OBJECT_PATH)
+        .unwrap()
+        .build()
+        .await
+        .expect("properties proxy");
+    let interface = zbus::names::InterfaceName::try_from(BUS_NAME).unwrap();
+    let read = || async {
+        let value = properties
+            .get(interface.clone(), "BackendWarning")
+            .await
+            .expect("BackendWarning");
+        String::try_from(value).unwrap()
+    };
+    assert_eq!(read().await, "");
+
+    owner
+        .set_property(
+            "BackendWarning",
+            PropertyValue::Str("Using the CPU: GPU unavailable".into()),
+        )
+        .await;
+    assert_eq!(read().await, "Using the CPU: GPU unavailable");
+}
+
 /// What the toast fallback said to the notification server, one line a call.
 struct NotificationServer(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
 

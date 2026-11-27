@@ -77,6 +77,8 @@ struct ServedState {
     last_error_detail: String,
     /// When it happened, in microseconds since the epoch; 0 for never.
     last_error_time: i64,
+    /// How the model served the last session that reached it.
+    backend_warning: String,
 }
 
 impl ServedState {
@@ -365,6 +367,18 @@ impl DictationObject {
             .last_error_time
     }
 
+    /// `BackendWarning`: the headline of the warning the model gave in the
+    /// last session that reached it, empty when it served as configured or
+    /// before any session has.
+    #[zbus(property)]
+    async fn backend_warning(&self) -> String {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .backend_warning
+            .clone()
+    }
+
     /// `HudStyle`: which audio-level presentation the HUD should draw, as the
     /// `hud-style` settings nick. The renderer reads no settings of its own -
     /// see `dbus::hud_style` for why that reader was removed rather than
@@ -607,6 +621,7 @@ impl Bus for ZbusBus {
                         served.last_error_detail = s.clone()
                     }
                     ("LastErrorTime", PropertyValue::I64(v)) => served.last_error_time = *v,
+                    ("BackendWarning", PropertyValue::Str(s)) => served.backend_warning = s.clone(),
                     _ => {
                         myna_core::dbg_log!("dbus", "ignoring unknown property set: {name}");
                         return Ok(());
@@ -635,6 +650,7 @@ impl Bus for ZbusBus {
                 "LastError" => iface.last_error_changed(emitter).await,
                 "LastErrorDetail" => iface.last_error_detail_changed(emitter).await,
                 "LastErrorTime" => iface.last_error_time_changed(emitter).await,
+                "BackendWarning" => iface.backend_warning_changed(emitter).await,
                 _ => Ok(()),
             }
         }

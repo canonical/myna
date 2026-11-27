@@ -126,6 +126,11 @@ pub trait Indicator: Send {
     /// and the untranslated detail behind it. Kept after the state moves on;
     /// indicators with nowhere to keep it ignore it.
     async fn set_last_error(&mut self, _headline: &str, _detail: &str) {}
+
+    /// Publish how the model served the session that just reached it: the
+    /// headline of its warning (a GPU engine on the CPU, a model short of
+    /// memory), or empty when it served as configured.
+    async fn set_backend_warning(&mut self, _headline: &str) {}
 }
 
 #[async_trait]
@@ -144,5 +149,9 @@ impl Indicator for Box<dyn Indicator> {
 
     async fn set_last_error(&mut self, headline: &str, detail: &str) {
         (**self).set_last_error(headline, detail).await;
+    }
+
+    async fn set_backend_warning(&mut self, headline: &str) {
+        (**self).set_backend_warning(headline).await;
     }
 }

@@ -2139,3 +2139,66 @@ async fn a_warning_an_empty_utterance_could_not_show_waits_for_the_next() {
         "{states:?}"
     );
 }
+
+async fn published_backend_warnings(
+    scripts: Vec<(Vec<OrchestratorEvent>, SessionOutcome)>,
+) -> Vec<String> {
+    let edges = (0..scripts.len()).flat_map(|_| [TriggerEdge::Press, TriggerEdge::Release]);
+    let indicator = MockIndicator::new();
+    let warnings = indicator.backend_warnings();
+    let mut controller = build(
+        edges,
+        MockInjector::new(),
+        indicator,
+        scripted_sessions(scripts),
+    );
+    controller.run().await;
+    let published = warnings.lock().unwrap().clone();
+    published
+}
+
+fn clean_utterance(text: &str) -> (Vec<OrchestratorEvent>, SessionOutcome) {
+    (
+        vec![
+            OrchestratorEvent::Ready,
+            OrchestratorEvent::Final(text.into()),
+            OrchestratorEvent::Done(text.into()),
+        ],
+        SessionOutcome::Completed {
+            transcript: text.into(),
+        },
+    )
+}
+
+#[tokio::test]
+async fn every_session_that_reaches_the_model_publishes_how_it_served() {
+    let published = published_backend_warnings(vec![
+        warned_utterance("one"),
+        warned_utterance("two"),
+        clean_utterance("three"),
+    ])
+    .await;
+
+    // The notice is shown once per run; the published condition is not
+    // deduplicated, so Diagnostics reads the last session's, whatever came
+    // before.
+    assert_eq!(
+        published,
+        [
+            "Using the CPU: GPU unavailable",
+            "Using the CPU: GPU unavailable",
+            "",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_session_that_never_reached_the_model_publishes_nothing() {
+    let published = published_backend_warnings(vec![
+        warned_utterance("one"),
+        (vec![], SessionOutcome::Aborted),
+    ])
+    .await;
+
+    assert_eq!(published, ["Using the CPU: GPU unavailable"]);
+}
