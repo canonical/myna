@@ -301,6 +301,11 @@ pub struct DaemonReport {
     pub input: Option<InputReport>,
     /// `None` when nothing has failed, or the daemon predates the property.
     pub last_error: Option<LastError>,
+    /// The headline of the warning the model gave in the last session that
+    /// reached it: a GPU engine serving on the CPU, a model short of memory.
+    /// `None` when it served as configured, no session has reached it yet, or
+    /// the daemon predates the property.
+    pub backend_warning: Option<String>,
 }
 
 const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";
@@ -378,6 +383,7 @@ fn parse_daemon_report(all: &gio::glib::Variant) -> DaemonReport {
         drops,
         input,
         last_error,
+        backend_warning: text("BackendWarning").filter(|headline| !headline.is_empty()),
     }
 }
 
@@ -478,6 +484,20 @@ mod tests {
         ]));
         assert_eq!(report.input, Some(InputReport::NotYet));
         assert_eq!(dbfs(0.0), -120);
+    }
+
+    #[test]
+    fn the_backend_warning_is_its_headline_and_empty_is_none() {
+        let report = parse_daemon_report(&reply(&[(
+            "BackendWarning",
+            "Using the CPU: GPU unavailable".to_variant(),
+        )]));
+        assert_eq!(
+            report.backend_warning.as_deref(),
+            Some("Using the CPU: GPU unavailable")
+        );
+        let report = parse_daemon_report(&reply(&[("BackendWarning", "".to_variant())]));
+        assert_eq!(report.backend_warning, None);
     }
 
     #[test]

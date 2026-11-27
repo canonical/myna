@@ -659,11 +659,16 @@ fn render_body(
         ),
         _ => gettextrs::gettext("IBus is not set up, so Myna cannot type. Set up Dictation to turn it on."),
     });
+    let backend_warning = input
+        .daemon_report
+        .as_ref()
+        .and_then(|report| report.backend_warning.as_ref());
     let problems: Vec<&String> = input
         .problems
         .iter()
         .chain(not_connected.as_ref())
         .chain(no_input_method.as_ref())
+        .chain(backend_warning)
         .chain(input.backends.iter().flat_map(|backend| &backend.problems))
         .collect();
     if problems.is_empty() {
@@ -1329,6 +1334,7 @@ mod tests {
                     snr_db: Some(31),
                 })),
                 last_error: None,
+                backend_warning: None,
             }),
             extension: Some(ExtensionReport::Known {
                 state: "active".into(),
@@ -1397,9 +1403,24 @@ mod tests {
                 drops: None,
                 input: None,
                 last_error,
+                backend_warning: None,
             }),
             ..DiagnosticInput::default()
         }
+    }
+
+    /// The notice that said so is shown once and gone; the page keeps saying
+    /// it for as long as the model serves that way.
+    #[test]
+    fn a_model_serving_worse_than_configured_is_a_problem() {
+        let mut daemon = running_daemon(None);
+        daemon.daemon_report.as_mut().unwrap().backend_warning =
+            Some("Using the CPU: GPU unavailable".into());
+        let text = present_diagnostics(daemon).copy_text();
+        assert!(
+            text.contains("Problems:\n  Using the CPU: GPU unavailable\n"),
+            "{text}"
+        );
     }
 
     fn with_input(input: InputReport) -> DiagnosticReport {
