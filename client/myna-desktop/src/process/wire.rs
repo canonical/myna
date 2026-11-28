@@ -1,68 +1,12 @@
-//! `myna-text-v1`: one JSON object per line each way over a text model
-//! provider's Unix socket. The daemon picks the model by an id from the
-//! provider's own capabilities; the provider only runs it. A failed call's
-//! reason may quote the dictation, so callers keep it out of logs.
+//! The daemon's side of `myna-text-v1` (`myna_core::text_wire`): one call
+//! per connection, bounded in time.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use myna_core::text_wire::{Call, Capabilities, Capability, Reply, PROTOCOL};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
-
-pub const PROTOCOL: &str = "myna-text-v1";
-
-/// What the daemon asks of a provider.
-#[derive(Serialize)]
-#[serde(tag = "op", rename_all = "lowercase")]
-pub enum Call<'a> {
-    Capabilities,
-    /// Load `model` so the first `run` does not pay for it.
-    Warm {
-        model: &'a str,
-        task: &'a str,
-        params: &'a BTreeMap<String, String>,
-    },
-    Run {
-        model: &'a str,
-        task: &'a str,
-        params: &'a BTreeMap<String, String>,
-        text: &'a str,
-        deadline_ms: u64,
-    },
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Capabilities {
-    pub protocol: String,
-    #[serde(default)]
-    pub models: Vec<Capability>,
-}
-
-/// One model of a provider, as its manifest declares it.
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
-pub struct Capability {
-    pub id: String,
-    pub task: String,
-    /// `edit`, `translate` or `transcode`; a class this client does not
-    /// know leaves the model unused.
-    #[serde(default)]
-    pub class: String,
-    /// The values each parameter may take: `language` the text it reads,
-    /// `to` what it writes.
-    #[serde(default)]
-    pub covers: BTreeMap<String, Vec<String>>,
-    pub latency_ms: Option<u32>,
-    /// 0 to 1, the provider's own estimate.
-    pub quality: Option<f64>,
-}
-
-#[derive(Deserialize)]
-struct Reply {
-    text: Option<String>,
-    error: Option<String>,
-}
 
 #[derive(Debug, thiserror::Error)]
 pub enum WireError {
@@ -74,7 +18,7 @@ pub enum WireError {
     TimedOut,
 }
 
-async fn call(path: &Path, call: &Call<'_>, within: Duration) -> Result<String, WireError> {
+async fn call(path: &Path, call: &Call, within: Duration) -> Result<String, WireError> {
     let mut line = serde_json::to_string(call).expect("a call serialises");
     line.push('\n');
     let io = async {
@@ -110,7 +54,7 @@ pub async fn capabilities(path: &Path, within: Duration) -> Result<Vec<Capabilit
 /// A `warm` or `run`, and the text it answered with, if any.
 pub async fn ask(
     path: &Path,
-    request: Call<'_>,
+    request: Call,
     within: Duration,
 ) -> Result<Option<String>, WireError> {
     answer(&call(path, &request, within).await?)
@@ -153,13 +97,12 @@ mod tests {
             ("t", "edit")
         );
 
-        let params = &BTreeMap::new();
         let run = |path| async move {
             let call = Call::Run {
-                model: "t",
-                task: "text.cleanup",
-                params,
-                text: "um hi",
+                model: "t".into(),
+                task: "text.cleanup".into(),
+                params: Default::default(),
+                text: "um hi".into(),
                 deadline_ms: 100,
             };
             ask(path, call, Duration::from_secs(1)).await

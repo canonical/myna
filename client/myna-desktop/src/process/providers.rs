@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use myna_core::text::{Class, Implementation, Tongue};
+use myna_core::text_wire::Capability;
 
-use super::wire::{self, Capability};
+use super::wire;
 
 /// The snaps whose text models are used. Any snap can declare a text role
 /// on the shared plug; widening this list is a release.

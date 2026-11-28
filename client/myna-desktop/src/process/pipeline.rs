@@ -11,10 +11,11 @@ use async_trait::async_trait;
 use myna_core::chains::Chain;
 use myna_core::history::{self, Entry, Outcome as Ending};
 use myna_core::text::{self, Outcome, Step, Tongue};
+use myna_core::text_wire::Call;
 
 use super::check;
 use super::providers::{self, Catalog};
-use super::wire::{self, Call};
+use super::wire;
 use crate::live::Live;
 
 /// How long one step may take, all its models together.
@@ -137,9 +138,9 @@ impl Processor for Pipeline {
             for i in plan(&chain, language.as_deref(), &found).concat() {
                 let model = &found.models[i];
                 let call = Call::Warm {
-                    model: &model.id,
-                    task: &model.task,
-                    params: &model.params,
+                    model: model.id.clone(),
+                    task: model.task.clone(),
+                    params: model.params.clone(),
                 };
                 if let Err(e) = wire::ask(&model.socket, call, WARM_WITHIN).await {
                     myna_core::info_log!("process", "{} not warmed: {e}", model.id);
@@ -207,10 +208,10 @@ async fn run(
         let (imp, model) = (&catalog.implementations[i], &catalog.models[i]);
         let left = deadline.saturating_duration_since(Instant::now());
         let call = Call::Run {
-            model: &model.id,
-            task: &model.task,
-            params: &model.params,
-            text: &text,
+            model: model.id.clone(),
+            task: model.task.clone(),
+            params: model.params.clone(),
+            text: text.clone(),
             deadline_ms: u64::try_from(left.as_millis()).unwrap_or(u64::MAX),
         };
         // Counts and kinds only: never a word of the text or the answer.
