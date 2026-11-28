@@ -139,6 +139,7 @@ struct Resolved {
     mode: ModeInputs,
     auto_stop: AutoStop,
     sounds: bool,
+    history: bool,
     sound_set: SoundSet,
     /// The processing chain in use, if any.
     chain: Option<myna_core::chains::Chain>,
@@ -161,6 +162,7 @@ impl Resolved {
             mode,
             auto_stop: resolve_auto_stop(activation, settings.silence_timeout),
             sounds: settings.sounds,
+            history: settings.processing_history,
             sound_set: settings.sound_set,
             chain: settings.processing.active().cloned(),
         }
@@ -221,6 +223,8 @@ struct LiveSettings {
     /// applies to the session in progress.
     auto_stop: Live<AutoStop>,
     sounds: Live<bool>,
+    /// Whether processed dictations are recorded; read as each ends.
+    history: Live<bool>,
     /// Shared with the [`Player`], which reads it at every cue.
     sound_set: Live<SoundSet>,
     hud_style: Arc<tokio::sync::watch::Sender<String>>,
@@ -237,6 +241,7 @@ impl LiveSettings {
             vocabulary: Live::new(resolved.vocabulary.clone()),
             auto_stop: Live::new(resolved.auto_stop),
             sounds: Live::new(resolved.sounds),
+            history: Live::new(resolved.history),
             sound_set,
             // The schema default until the first read in `follow`; a machine
             // with no schema installed keeps it, which is the same answer
@@ -373,6 +378,10 @@ impl LiveSettings {
         if self.sounds.get() != resolved.sounds {
             myna_core::info_log!("settings", "sounds -> {} (live)", resolved.sounds);
             self.sounds.set(resolved.sounds);
+        }
+        if self.history.get() != resolved.history {
+            myna_core::info_log!("settings", "processing history -> {}", resolved.history);
+            self.history.set(resolved.history);
         }
         if self.sound_set.get() != resolved.sound_set {
             myna_core::info_log!(
@@ -726,12 +735,17 @@ async fn run_controller(
         Some(BackendSocket::Search(dir)) => Some(dir.clone()),
         _ => None,
     };
-    let pipeline = Pipeline::new(live.chain.subscribe(), live.language.clone(), move || {
-        backend_dir
-            .as_deref()
-            .map(providers::sockets)
-            .unwrap_or_default()
-    });
+    let pipeline = Pipeline::new(
+        live.chain.subscribe(),
+        live.language.clone(),
+        live.history.clone(),
+        move || {
+            backend_dir
+                .as_deref()
+                .map(providers::sockets)
+                .unwrap_or_default()
+        },
+    );
     if let Some(bus) = &pump_bus {
         tokio::spawn(publish_processing(
             bus.clone(),

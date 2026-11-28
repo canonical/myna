@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use myna_core::chains::Chain;
+use myna_core::history::{self, Entry, Outcome as Ending};
 use myna_core::text::{self, Outcome, Step, Tongue};
 
 use super::check;
@@ -35,6 +36,9 @@ pub trait Processor: Send {
     /// Never fails: a step that cannot run, is too slow or answers nonsense
     /// passes its input on, so a dictation is never lost to processing.
     async fn process(&mut self, text: String) -> String;
+
+    /// The dictation ended so: `unprocessed` is held text it never typed.
+    fn finished(&mut self, _ending: Ending, _unprocessed: &str) {}
 }
 
 /// Types what was heard.
@@ -55,6 +59,10 @@ pub struct Pipeline {
     /// The chain and language as the dictation started: a switch applies
     /// from the next dictation.
     started: (Option<Chain>, Option<String>),
+    /// Whether dictations are recorded, and this one so far.
+    history: Live<bool>,
+    record: Entry,
+    record_to: Option<PathBuf>,
 }
 
 impl Pipeline {
@@ -62,6 +70,7 @@ impl Pipeline {
     pub fn new(
         chain: tokio::sync::watch::Receiver<Option<Chain>>,
         language: Live<Option<String>>,
+        history: Live<bool>,
         sockets: impl Fn() -> Vec<PathBuf> + Send + 'static,
     ) -> Self {
         let mut pipeline = Self {
@@ -70,6 +79,9 @@ impl Pipeline {
             sockets: Box::new(sockets),
             catalog: std::sync::Arc::new(tokio::sync::watch::Sender::new(Catalog::default())),
             started: (None, None),
+            history,
+            record: Entry::default(),
+            record_to: history::path(),
         };
         pipeline.prepare();
         pipeline
@@ -111,6 +123,7 @@ fn plan(chain: &Chain, language: Option<&str>, catalog: &Catalog) -> Vec<Vec<usi
 impl Processor for Pipeline {
     fn prepare(&mut self) {
         self.started = (self.chain.borrow().clone(), self.language.get());
+        self.record = Entry::default();
         let (sockets, catalog) = ((self.sockets)(), self.catalog.clone());
         let (chain, language) = self.started.clone();
         tokio::spawn(async move {
@@ -147,19 +160,47 @@ impl Processor for Pipeline {
             return text;
         };
         let catalog = self.catalog.borrow().clone();
+        crate::hold::append(&mut self.record.heard, &text);
         let mut text = text;
         for models in plan(chain, language.as_deref(), &catalog) {
-            if let Some(answer) = run(&catalog, &models, &text).await {
+            if let Some(answer) = run(&catalog, &models, &text, &mut self.record.steps).await {
                 text = answer;
             }
         }
+        crate::hold::append(&mut self.record.typed, &text);
         text
+    }
+
+    /// One entry for the whole dictation, however many pieces it was typed
+    /// in.
+    fn finished(&mut self, ending: Ending, unprocessed: &str) {
+        let mut entry = std::mem::take(&mut self.record);
+        crate::hold::append(&mut entry.heard, unprocessed.trim());
+        let (Some(chain), Some(path)) = (&self.started.0, &self.record_to) else {
+            return;
+        };
+        if !self.history.get() || entry.heard.trim().is_empty() {
+            return;
+        }
+        entry.time = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        entry.chain = (chain.id.clone(), chain.name.clone());
+        entry.outcome = ending;
+        if let Err(e) = history::append(path, &entry) {
+            myna_core::info_log!("process", "dictation not recorded: {e}");
+        }
     }
 }
 
 /// One step through its models, all or nothing, each answer checked by its
 /// class against the text it was given.
-async fn run(catalog: &Catalog, models: &[usize], text: &str) -> Option<String> {
+async fn run(
+    catalog: &Catalog,
+    models: &[usize],
+    text: &str,
+    trace: &mut Vec<history::Step>,
+) -> Option<String> {
     let deadline = Instant::now() + STEP_BUDGET;
     let mut text = text.to_owned();
     for &i in models {
@@ -173,10 +214,18 @@ async fn run(catalog: &Catalog, models: &[usize], text: &str) -> Option<String> 
             deadline_ms: u64::try_from(left.as_millis()).unwrap_or(u64::MAX),
         };
         // Counts and kinds only: never a word of the text or the answer.
+        let started = Instant::now();
+        let mut step = history::Step {
+            task: model.task.clone(),
+            model: model.id.clone(),
+            ..Default::default()
+        };
         let skipped = match wire::ask(&model.socket, call, left).await {
             Ok(Some(answer)) => match check::verdict(imp.class, &text, &answer) {
                 Ok(()) => {
                     text = answer;
+                    step.ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                    trace.push(step);
                     continue;
                 }
                 Err(why) => format!("{why:?}"),
@@ -185,6 +234,9 @@ async fn run(catalog: &Catalog, models: &[usize], text: &str) -> Option<String> 
             Err(wire::WireError::Refused(_)) => "refused".into(),
             Err(e) => e.to_string(),
         };
+        step.ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        step.skipped = Some(skipped.clone());
+        trace.push(step);
         myna_core::info_log!(
             "process",
             "{} skipped: {skipped} ({} chars)",
@@ -237,9 +289,12 @@ mod tests {
             steps,
         };
         let (_, chain) = tokio::sync::watch::channel(Some(chain));
-        let mut pipeline = Pipeline::new(chain, Live::new(Some("en".into())), move || {
-            socket.iter().cloned().collect()
-        });
+        let mut pipeline = Pipeline::new(
+            chain,
+            Live::new(Some("en".into())),
+            Live::new(false),
+            move || socket.iter().cloned().collect(),
+        );
         pipeline.prepare();
         let found = pipeline.catalog();
         for _ in 0..200 {
@@ -272,5 +327,41 @@ mod tests {
         let mut off = pipeline(Some(provider("off", "hi")), off).await;
         assert!(!off.holds());
         assert_eq!(off.process("um hi".into()).await, "um hi");
+    }
+
+    #[tokio::test]
+    async fn a_dictation_typed_in_pieces_is_recorded_once() {
+        let mut p = pipeline(
+            Some(provider("record", "So.")),
+            vec![ChainStep::new("text.cleanup")],
+        )
+        .await;
+        let path = std::env::temp_dir().join(format!("myna-record-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        p.record_to = Some(path.clone());
+        p.history.set(true);
+        p.prepare();
+        p.process("um so".into()).await;
+        p.process("uh so".into()).await;
+        p.finished(Ending::FocusLost, "and then");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let entries: Vec<Entry> = text
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(entries.len(), 1, "{text}");
+        assert_eq!(entries[0].heard, "um so uh so and then");
+        assert_eq!(entries[0].typed, "So. So.");
+        assert_eq!(entries[0].steps.len(), 2);
+        assert_eq!(entries[0].outcome, Ending::FocusLost);
+        p.history.set(false);
+        p.prepare();
+        p.process("um so".into()).await;
+        p.finished(Ending::Typed, "");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            text,
+            "off records nothing"
+        );
     }
 }

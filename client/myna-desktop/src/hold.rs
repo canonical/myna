@@ -34,6 +34,18 @@ fn sentence_ends(text: &str) -> Vec<usize> {
     ends
 }
 
+/// Add committed text to `pending`. Segments that carry their own leading
+/// space join verbatim (contract I2); others get one, never a double space.
+pub fn append(pending: &mut String, text: &str) {
+    if !pending.is_empty()
+        && !pending.ends_with(char::is_whitespace)
+        && !text.starts_with(char::is_whitespace)
+    {
+        pending.push(' ');
+    }
+    pending.push_str(text);
+}
+
 /// Where the user reads held text while it is not in the field.
 #[async_trait]
 pub trait DraftView: Send {

@@ -147,6 +147,8 @@ pub struct Settings {
     pub vocabulary: Vec<String>,
     /// The saved processing chains and the one in use.
     pub processing: Processing,
+    /// Whether processed dictations are recorded, as heard and as typed.
+    pub processing_history: bool,
 }
 
 /// What a machine with no schema installed reads: every key's schema default.
@@ -161,6 +163,7 @@ impl Default for Settings {
             sound_set: SoundSet::default(),
             vocabulary: Vec::new(),
             processing: Processing::default(),
+            processing_history: false,
         }
     }
 }
@@ -196,6 +199,9 @@ impl Settings {
                 .unwrap_or(default.sound_set),
             vocabulary: store.strings(KEY_VOCABULARY).unwrap_or(default.vocabulary),
             processing: Processing::read(&store.settings),
+            processing_history: store
+                .flag(crate::history::KEY_PROCESSING_HISTORY)
+                .unwrap_or(default.processing_history),
         }
     }
 }

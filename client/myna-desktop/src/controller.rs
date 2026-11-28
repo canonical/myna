@@ -27,6 +27,7 @@ use crate::indicator::{Indicator, IndicatorState, InputLevels};
 use crate::live::Live;
 use crate::process::pipeline::{Processor, Unprocessed};
 use async_trait::async_trait;
+use myna_core::history;
 use myna_orchestrator::{
     BackendError, OrchestratorEvent, SessionOutcome, StopHandle, TextSink, Trigger, TriggerEdge,
 };
@@ -600,6 +601,7 @@ impl DesktopController {
             processor: self.processor.as_mut(),
             draft: self.draft.as_mut(),
             tail: String::new(),
+            lost: String::new(),
         };
 
         tokio::pin!(run);
@@ -758,6 +760,16 @@ impl DesktopController {
         }
         if held.on {
             held.draft.show("", "").await;
+            let mut unprocessed = std::mem::take(&mut held.lost);
+            let ending = match (&outcome, ending) {
+                (Ok(SessionOutcome::Aborted), _) => {
+                    crate::hold::append(&mut unprocessed, &utterance.buffer.pending);
+                    history::Outcome::Cancelled
+                }
+                (_, Ending::FocusLost | Ending::TargetGone) => history::Outcome::FocusLost,
+                _ => history::Outcome::Typed,
+            };
+            held.processor.finished(ending, &unprocessed);
         }
         // Release settles any commit held for an unresolved blip before
         // publishing the completion disposition.
@@ -1108,6 +1120,8 @@ struct Held<'a> {
     draft: &'a mut dyn DraftView,
     /// The recogniser's current guess after the held text.
     tail: String,
+    /// Held text a lost field never received, for the record.
+    lost: String,
 }
 
 #[derive(Clone, Copy)]
@@ -1161,13 +1175,7 @@ impl CommitBuffer {
     /// (leading-space) whitespace concatenate verbatim (contract I2);
     /// stripped-segment servers get a separator - never a double space.
     fn push(&mut self, text: &str) {
-        if !self.pending.is_empty()
-            && !self.pending.ends_with(char::is_whitespace)
-            && !text.starts_with(char::is_whitespace)
-        {
-            self.pending.push(' ');
-        }
-        self.pending.push_str(text);
+        crate::hold::append(&mut self.pending, text);
     }
 
     /// Whether text this utterance produced reached no field: the ending
@@ -1206,6 +1214,9 @@ impl CommitBuffer {
             return Ending::None;
         }
         if !allowed {
+            if held.on {
+                crate::hold::append(&mut held.lost, &self.pending);
+            }
             self.pending.clear();
             self.dropped = true;
             return Ending::None;
@@ -1301,6 +1312,7 @@ impl CommitBuffer {
             processor: &mut Unprocessed,
             draft: &mut NoDraftView,
             tail: String::new(),
+            lost: String::new(),
         };
         let all = self.pending.len();
         self.flush(target, allowed, all, &mut held).await

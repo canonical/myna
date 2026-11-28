@@ -2205,8 +2205,11 @@ async fn a_session_that_never_reached_the_model_publishes_nothing() {
 
 // ── Held text: a chain processes it before it reaches the field ──────────────
 
-/// Upper-cases what it is given, and holds text while `holds`.
-struct Shout(bool);
+/// Upper-cases what it is given, holds text while `.0`, and keeps how each
+/// dictation ended.
+struct Shout(bool, Endings);
+
+type Endings = Arc<Mutex<Vec<(myna_core::history::Outcome, String)>>>;
 
 #[async_trait::async_trait]
 impl myna_desktop::process::pipeline::Processor for Shout {
@@ -2215,6 +2218,9 @@ impl myna_desktop::process::pipeline::Processor for Shout {
     }
     async fn process(&mut self, text: String) -> String {
         text.to_uppercase()
+    }
+    fn finished(&mut self, ending: myna_core::history::Outcome, unprocessed: &str) {
+        self.1.lock().unwrap().push((ending, unprocessed.into()));
     }
 }
 
@@ -2230,6 +2236,14 @@ impl myna_desktop::hold::DraftView for Drafts {
 }
 
 fn held_dictation(outcome: SessionOutcome, holds: bool) -> (Vec<String>, Vec<(String, String)>) {
+    held_dictation_ending(outcome, holds, Endings::default())
+}
+
+fn held_dictation_ending(
+    outcome: SessionOutcome,
+    holds: bool,
+    endings: Endings,
+) -> (Vec<String>, Vec<(String, String)>) {
     let injector = MockInjector::new();
     let inject_log = injector.log();
     let drafts = Drafts::default();
@@ -2247,7 +2261,7 @@ fn held_dictation(outcome: SessionOutcome, holds: bool) -> (Vec<String>, Vec<(St
         .injector(injector)
         .indicator(MockIndicator::new())
         .session(events_session(events, outcome))
-        .processor(Shout(holds))
+        .processor(Shout(holds, endings))
         .draft(drafts.clone())
         .build();
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -2299,4 +2313,23 @@ fn without_a_chain_text_streams_as_heard_and_no_draft_is_shown() {
     let (commits, shown) = held_dictation(done, false);
     assert_eq!(commits, ["One. Two.", " Three. Fo"]);
     assert!(shown.is_empty());
+}
+
+#[test]
+fn a_held_dictation_ends_once_with_what_it_never_typed() {
+    use myna_core::history::Outcome;
+    let endings = Endings::default();
+    let done = SessionOutcome::Completed {
+        transcript: String::new(),
+    };
+    held_dictation_ending(done, true, endings.clone());
+    held_dictation_ending(SessionOutcome::Aborted, true, endings.clone());
+    held_dictation_ending(SessionOutcome::Aborted, false, endings.clone());
+    assert_eq!(
+        *endings.lock().unwrap(),
+        [
+            (Outcome::Typed, String::new()),
+            (Outcome::Cancelled, "Three. Fo".into())
+        ]
+    );
 }

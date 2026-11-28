@@ -14,8 +14,12 @@ use gio::prelude::SettingsExt;
 pub const KEY_CHAINS: &str = "chains";
 pub const KEY_ACTIVE_CHAIN: &str = "active-chain";
 
-/// The keys this module owns; no generic settings row shows them.
-pub const KEYS: [&str; 2] = [KEY_CHAINS, KEY_ACTIVE_CHAIN];
+/// The processing keys; no generic settings row shows them.
+pub const KEYS: [&str; 3] = [
+    KEY_CHAINS,
+    KEY_ACTIVE_CHAIN,
+    crate::history::KEY_PROCESSING_HISTORY,
+];
 
 /// The stored shape: `a(ssa(sba{ss}))`.
 type Raw = Vec<(
