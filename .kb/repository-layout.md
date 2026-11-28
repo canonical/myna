@@ -36,7 +36,7 @@ Model-specific dependencies stay behind optional extras and must not leak into `
 
 ## Packaging
 
-Each inference family has its own `*-snap/` directory. The snap packages `myna-server`, one or more engines, and model/runtime components. The `myna-snap/` package contains the client-side product.
+Each inference family has its own `*-snap/` directory. The snap packages `myna-server`, one or more engines, and model/runtime components. The `myna-snap/` package contains the client-side product. `text-snap/` and `translation-snap/` package the text-model provider, `client/myna-text`, each model a `models/<component>/` directory whose manifest is its single source.
 
 # Important
 
