@@ -1,6 +1,7 @@
 //! A `myna-text-v1` provider: the text models installed beside it, served
 //! to the Myna daemon over a Unix socket.
 
+pub mod bergamot;
 pub mod models;
 pub mod opencc;
 pub mod provider;
@@ -14,4 +15,5 @@ use models::Build;
 pub const KINDS: &[(&str, Build)] = &[
     ("opencc", opencc::build),
     ("disfluency-tagger", tagger::build),
+    ("bergamot", bergamot::build),
 ];

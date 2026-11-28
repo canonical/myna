@@ -1,5 +1,7 @@
-//! The real tagger, where its files are at hand: `MYNA_TAGGER_MODEL` names
-//! a model-disfluency-en directory and `ORT_DYLIB_PATH` an ONNX Runtime.
+//! The real models, where their files are at hand: `MYNA_TAGGER_MODEL`
+//! names a model-disfluency-en directory and `ORT_DYLIB_PATH` an ONNX
+//! Runtime; `MYNA_BERGAMOT_MODEL` an en-fr translation model and
+//! `MYNA_BERGAMOT` the translator.
 
 use std::path::Path;
 use std::time::Instant;
@@ -45,4 +47,26 @@ fn the_tagger_drops_fillers_and_keeps_what_was_meant() {
         run(&mut model, &said.repeat(12)),
         meant.repeat(12).trim_end()
     );
+}
+
+#[test]
+fn the_translator_translates_and_stays_up_between_calls() {
+    let Ok(dir) = std::env::var("MYNA_BERGAMOT_MODEL") else {
+        eprintln!("skipped: MYNA_BERGAMOT_MODEL is not set");
+        return;
+    };
+    let manifest: Manifest = serde_json::from_str(
+        r#"{"kind":"bergamot","id":"b","task":"text.translate","class":"translate","covers":{"language":["en"],"to":["fr"]},"config":"config.yml"}"#,
+    )
+    .unwrap();
+    let mut model = myna_text::bergamot::build(Path::new(&dir), manifest).unwrap();
+    let params = Params::new();
+    let soon = || Instant::now() + std::time::Duration::from_secs(30);
+    model.warm(&params, soon()).unwrap();
+    let said = "Good morning, how are you?";
+    assert_eq!(
+        model.run(said, &params, soon()).unwrap(),
+        "Bonjour, comment allez-vous ?"
+    );
+    assert_eq!(model.run("Thank you.", &params, soon()).unwrap(), "Merci.");
 }

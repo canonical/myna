@@ -1,0 +1,201 @@
+//! Translation through `myna-bergamot`, kept running between calls.
+//!
+//! The model (a Firefox Translations student, run by bergamot-translator)
+//! is loaded once by a child process that answers each line of text with
+//! one line of translation, after saying `ready` once the model is built.
+//! A dictation pays the load only when it is warmed.
+
+use std::ffi::OsString;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::time::Instant;
+
+use myna_core::text_wire::Capability;
+
+use crate::models::Manifest;
+use crate::provider::{Model, Params, Refused};
+
+/// What a warm-up translates: the first sentence is the slow one.
+const WARM_TEXT: &str = "Hello.";
+
+struct Worker {
+    child: Child,
+    stdin: ChildStdin,
+    lines: Receiver<String>,
+}
+
+impl Worker {
+    fn start(argv: &[OsString], deadline: Instant) -> Result<Self, Refused> {
+        let failed = |e: std::io::Error| {
+            myna_core::info_log!("text", "bergamot: {e}");
+            Refused("the translator did not start".into())
+        };
+        let mut child = Command::new(&argv[0])
+            .args(&argv[1..])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(failed)?;
+        let (stdin, stdout) = (child.stdin.take(), child.stdout.take());
+        let (Some(stdin), Some(stdout)) = (stdin, stdout) else {
+            return Err(Refused("the translator did not start".into()));
+        };
+        let (send, lines) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { return };
+                if send.send(line).is_err() {
+                    return;
+                }
+            }
+        });
+        let mut worker = Self {
+            child,
+            stdin,
+            lines,
+        };
+        match worker.next(deadline)?.as_str() {
+            "ready" => Ok(worker),
+            _ => Err(Refused("the translator did not start".into())),
+        }
+    }
+
+    fn next(&mut self, deadline: Instant) -> Result<String, Refused> {
+        let left = deadline.saturating_duration_since(Instant::now());
+        self.lines.recv_timeout(left).map_err(|e| match e {
+            RecvTimeoutError::Timeout => Refused("timed out".into()),
+            RecvTimeoutError::Disconnected => Refused("the translator exited".into()),
+        })
+    }
+
+    fn translate(&mut self, text: &str, deadline: Instant) -> Result<String, Refused> {
+        // One line in, one line out: a line break would be two requests.
+        let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        writeln!(self.stdin, "{line}").map_err(|_| Refused("the translator failed".into()))?;
+        self.next(deadline)
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+pub struct Bergamot {
+    capability: Capability,
+    argv: Vec<OsString>,
+    /// Started on the first warm or run, and dropped after a failure: a
+    /// late answer would meet the next line.
+    worker: Option<Worker>,
+}
+
+/// The translator `myna-bergamot` on `PATH` (`$SNAP/bin` in the snap), or
+/// `MYNA_BERGAMOT`.
+pub fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
+    let binary = std::env::var_os("MYNA_BERGAMOT").unwrap_or_else(|| "myna-bergamot".into());
+    with_binary(binary.into(), dir, manifest)
+}
+
+fn with_binary(binary: PathBuf, dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
+    let config = dir.join(manifest.get("config")?);
+    if !config.is_file() {
+        return Err(format!("no {}", config.display()));
+    }
+    Ok(Box::new(Bergamot {
+        capability: manifest.capability,
+        argv: vec![binary.into(), "--model-config-paths".into(), config.into()],
+        worker: None,
+    }))
+}
+
+impl Bergamot {
+    fn translate(&mut self, text: &str, deadline: Instant) -> Result<String, Refused> {
+        let worker = match &mut self.worker {
+            Some(worker) => worker,
+            none => none.insert(Worker::start(&self.argv, deadline)?),
+        };
+        let translated = worker.translate(text, deadline);
+        if translated.is_err() {
+            self.worker = None;
+        }
+        translated
+    }
+}
+
+impl Model for Bergamot {
+    fn capability(&self) -> Capability {
+        self.capability.clone()
+    }
+
+    fn warm(&mut self, _: &Params, deadline: Instant) -> Result<(), Refused> {
+        self.translate(WARM_TEXT, deadline).map(drop)
+    }
+
+    fn run(&mut self, text: &str, _: &Params, deadline: Instant) -> Result<String, Refused> {
+        if text.trim().is_empty() {
+            return Ok(text.to_owned());
+        }
+        self.translate(text, deadline)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::Duration;
+
+    use super::*;
+
+    /// A translator that upper-cases each line, after `ready`; one whose
+    /// first line is `slow` sleeps instead of answering.
+    fn translator(dir: &Path) -> PathBuf {
+        let path = dir.join("fake-bergamot");
+        let script = "#!/bin/sh\n[ \"$1\" = --model-config-paths ] && [ -f \"$2\" ] || exit 3\n\
+            echo ready\nwhile read -r line; do\n  [ \"$line\" = slow ] && sleep 5\n  \
+            echo \"$line\" | tr a-z A-Z\ndone\n";
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    fn manifest(config: &str) -> Manifest {
+        serde_json::from_str(&format!(
+            r#"{{"kind":"bergamot","id":"b","task":"text.translate","class":"translate","covers":{{"language":["en"],"to":["fr"]}},"config":"{config}"}}"#
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_line_goes_in_and_a_line_comes_out_and_a_late_one_restarts_the_translator() {
+        let dir = std::env::temp_dir().join(format!("myna-bergamot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.yml"), "").unwrap();
+        let binary = translator(&dir);
+        assert!(with_binary(binary.clone(), &dir, manifest("absent.yml")).is_err());
+
+        let mut model = with_binary(binary, &dir, manifest("config.yml")).unwrap();
+        let soon = || Instant::now() + Duration::from_secs(5);
+        let params = Params::new();
+        model.warm(&params, soon()).unwrap();
+        assert_eq!(
+            model.run("good\nmorning", &params, soon()).unwrap(),
+            "GOOD MORNING"
+        );
+        assert_eq!(model.run("  ", &params, soon()).unwrap(), "  ");
+
+        let hurried = Instant::now() + Duration::from_millis(200);
+        let late = model.run("slow", &params, hurried);
+        assert_eq!(late, Err(Refused("timed out".into())));
+        assert_eq!(model.run("again", &params, soon()).unwrap(), "AGAIN");
+
+        let mut broken = with_binary(dir.join("absent"), &dir, manifest("config.yml")).unwrap();
+        let failed = broken.run("hi", &params, soon());
+        assert_eq!(failed, Err(Refused("the translator did not start".into())));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
