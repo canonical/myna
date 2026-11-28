@@ -5,8 +5,12 @@ pub mod models;
 pub mod opencc;
 pub mod provider;
 pub mod share;
+pub mod tagger;
 
 use models::Build;
 
 /// The kinds of model this provider runs.
-pub const KINDS: &[(&str, Build)] = &[("opencc", opencc::build)];
+pub const KINDS: &[(&str, Build)] = &[
+    ("opencc", opencc::build),
+    ("disfluency-tagger", tagger::build),
+];

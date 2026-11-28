@@ -1,0 +1,48 @@
+//! The real tagger, where its files are at hand: `MYNA_TAGGER_MODEL` names
+//! a model-disfluency-en directory and `ORT_DYLIB_PATH` an ONNX Runtime.
+
+use std::path::Path;
+use std::time::Instant;
+
+use myna_text::models::Manifest;
+use myna_text::provider::Params;
+
+#[test]
+fn the_tagger_drops_fillers_and_keeps_what_was_meant() {
+    let Ok(dir) = std::env::var("MYNA_TAGGER_MODEL") else {
+        eprintln!("skipped: MYNA_TAGGER_MODEL is not set");
+        return;
+    };
+    let manifest: Manifest = serde_json::from_str(
+        r#"{"kind":"disfluency-tagger","id":"t","task":"text.cleanup","class":"edit","covers":{"language":["en"]},"tau":0.9}"#,
+    )
+    .unwrap();
+    let mut model = myna_text::tagger::build(Path::new(&dir), manifest).unwrap();
+    let params = Params::from([("language".into(), "en".into())]);
+    let run = |model: &mut Box<dyn myna_text::provider::Model>, text: &str| {
+        model.run(text, &params, Instant::now()).unwrap()
+    };
+    for (said, meant) in [
+        (
+            "I want the red, I mean the blue one.",
+            "I want the blue one.",
+        ),
+        (
+            "So, like, I was, you know, really tired.",
+            "So, I was really tired.",
+        ),
+        (
+            "The meeting is on Tuesday at three.",
+            "The meeting is on Tuesday at three.",
+        ),
+    ] {
+        assert_eq!(run(&mut model, said), meant);
+    }
+    // 192 words: tagged in windows.
+    let said = "We can meet on Monday, no, Tuesday. I want the red, I mean the blue one. ";
+    let meant = "We can meet on Tuesday. I want the blue one. ";
+    assert_eq!(
+        run(&mut model, &said.repeat(12)),
+        meant.repeat(12).trim_end()
+    );
+}

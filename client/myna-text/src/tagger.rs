@@ -1,0 +1,431 @@
+//! The disfluency tagger: a MiniLM word tagger on ONNX Runtime.
+//!
+//! It labels every whitespace-separated word KEEP, DELETE, KEEP_STRIP_COMMA
+//! or KEEP_CAPITALIZE. The daemon checks what this returns (an edit only
+//! drops, recases and repunctuates), so this only tags and applies the tags.
+//! The model's inputs and the windowing are what its training run fixed.
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::time::Instant;
+
+use myna_core::text_wire::Capability;
+use ort::environment::Environment;
+use ort::session::builder::GraphOptimizationLevel;
+use ort::session::Session;
+use ort::value::Tensor;
+use tokenizers::Tokenizer;
+
+use crate::models::Manifest;
+use crate::provider::{Model, Params, Refused};
+
+const KEEP: usize = 0;
+const DELETE: usize = 1;
+const STRIP: usize = 2;
+const CAP: usize = 3;
+
+const STOPS: &[char] = &['.', '!', '?'];
+const CLOSERS: &[char] = &['"', '\'', ')'];
+/// Marks that open a sentence before its first letter: "¿puedes" is
+/// capitalised at the "p".
+const OPENERS: &[char] = &['¿', '¡', '«', '"', '\'', '('];
+
+/// Up to this many words go through the model in one pass.
+const SINGLE: usize = 80;
+/// Longer text goes through in windows of WINDOW words every STRIDE words,
+/// each word taking the logits of the window where it is most central.
+const WINDOW: usize = 64;
+const STRIDE: usize = 40;
+
+type Logits = Vec<[f32; 4]>;
+
+fn capitalised(word: &str) -> String {
+    match word.char_indices().find(|(_, c)| !OPENERS.contains(c)) {
+        Some((i, c)) => {
+            let upper: String = c.to_uppercase().collect();
+            format!("{}{upper}{}", &word[..i], &word[i + c.len_utf8()..])
+        }
+        None => word.to_owned(),
+    }
+}
+
+fn lower_start(word: &str) -> bool {
+    word.chars()
+        .find(|c| !OPENERS.contains(c))
+        .is_some_and(char::is_lowercase)
+}
+
+fn ends_sentence(word: &str) -> bool {
+    word.trim_end_matches(CLOSERS).ends_with(STOPS)
+}
+
+/// Applies `tags` to `words`.
+///
+/// Beyond the tags: a sentence-final mark on a deleted word moves to the
+/// last kept word, and a lowercase word that now opens the text or a
+/// sentence because words before it went takes a capital. A capital tag
+/// counts only where a sentence opens: it is trained after deleted openers,
+/// so one left mid-sentence by a delete kept below tau would read "So I
+/// Just Whenever".
+fn decode(words: &[&str], tags: &[usize]) -> String {
+    let mut out: Vec<String> = Vec::with_capacity(words.len());
+    let mut pending_stop = None;
+    let (mut opening, mut deleted_while_opening) = (true, false);
+    for (&word, &tag) in words.iter().zip(tags) {
+        if tag == DELETE {
+            if ends_sentence(word) {
+                pending_stop = word.trim_end_matches(CLOSERS).chars().last();
+            }
+            deleted_while_opening |= opening;
+            continue;
+        }
+        let mut word = word.to_owned();
+        if tag == STRIP && word.ends_with(',') {
+            word.pop();
+        } else if tag == CAP && opening {
+            word = capitalised(&word);
+        }
+        let inner_capital = word.chars().skip(1).any(char::is_uppercase);
+        if opening && deleted_while_opening && lower_start(&word) && !inner_capital {
+            word = capitalised(&word);
+        }
+        opening = ends_sentence(&word);
+        deleted_while_opening = false;
+        out.push(word);
+    }
+    if let (Some(last), Some(stop)) = (out.last_mut(), pending_stop) {
+        let bare = last.trim_end_matches([',', ';', ':']);
+        if !bare.ends_with(STOPS) && !bare.ends_with(CLOSERS) {
+            *last = format!("{bare}{stop}");
+        }
+    }
+    out.join(" ")
+}
+
+/// The best tag per word, except that a DELETE needs probability `tau`.
+fn pick(logits: &[[f32; 4]], tau: f32) -> Vec<usize> {
+    let best = |row: &[f32; 4], skip: Option<usize>| {
+        (0..4)
+            .filter(|&t| Some(t) != skip)
+            .max_by(|&a, &b| row[a].total_cmp(&row[b]))
+            .unwrap_or(KEEP)
+    };
+    logits
+        .iter()
+        .map(|row| {
+            let max = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            let sum: f32 = row.iter().map(|l| (l - max).exp()).sum();
+            let delete = (row[DELETE] - max).exp() / sum;
+            match best(row, None) {
+                DELETE if delete < tau => best(row, Some(DELETE)),
+                tag => tag,
+            }
+        })
+        .collect()
+}
+
+/// The tags of `words`, asking `logits` for one window at a time.
+fn tag(
+    words: &[&str],
+    tau: f32,
+    mut logits: impl FnMut(&[&str]) -> Result<Logits, Refused>,
+) -> Result<Vec<usize>, Refused> {
+    if words.len() <= SINGLE {
+        return Ok(pick(&logits(words)?, tau));
+    }
+    let mut best = vec![([0.0; 4], f32::NEG_INFINITY); words.len()];
+    let mut start = 0;
+    loop {
+        let end = words.len().min(start + WINDOW);
+        let middle = (start + end - 1) as f32 / 2.0;
+        for (k, row) in logits(&words[start..end])?.into_iter().enumerate() {
+            let centrality = -((start + k) as f32 - middle).abs();
+            if centrality > best[start + k].1 {
+                best[start + k] = (row, centrality);
+            }
+        }
+        if end == words.len() {
+            break;
+        }
+        start += STRIDE;
+    }
+    let rows: Logits = best.into_iter().map(|(row, _)| row).collect();
+    Ok(pick(&rows, tau))
+}
+
+fn edit(
+    text: &str,
+    tau: f32,
+    logits: impl FnMut(&[&str]) -> Result<Logits, Refused>,
+) -> Result<String, Refused> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.is_empty() {
+        return Ok(text.to_owned());
+    }
+    Ok(decode(&words, &tag(&words, tau, logits)?))
+}
+
+fn refused(what: &str, e: impl std::fmt::Display) -> Refused {
+    myna_core::info_log!("text", "tagger: {what}: {e}");
+    Refused(format!("{what} failed"))
+}
+
+fn configuring<T>(e: ort::Error<T>) -> Refused {
+    refused("configuring the tagger", e)
+}
+
+/// One ONNX Runtime per process, from `ORT_DYLIB_PATH` or the library path.
+fn environment() -> Result<&'static Environment, Refused> {
+    static ENVIRONMENT: OnceLock<Result<Environment, String>> = OnceLock::new();
+    let built = ENVIRONMENT.get_or_init(|| {
+        let path = std::env::var("ORT_DYLIB_PATH").unwrap_or_else(|_| "libonnxruntime.so".into());
+        let builder = ort::init_from(&path).map_err(|e| e.to_string())?;
+        let builder = builder.with_name("myna-text").with_telemetry(false);
+        builder.build().map_err(|e| e.to_string())
+    });
+    built
+        .as_ref()
+        .map_err(|e| refused("loading ONNX Runtime", e))
+}
+
+struct Loaded {
+    session: Session,
+    tokenizer: Tokenizer,
+}
+
+impl Loaded {
+    fn load(dir: &Path) -> Result<Self, Refused> {
+        let mut builder = Session::builder(environment()?)
+            .map_err(configuring)?
+            .with_optimization_level(GraphOptimizationLevel::All)
+            .map_err(configuring)?
+            // One thread each: ORT's own sizing pins threads and is slower.
+            .with_intra_threads(1)
+            .map_err(configuring)?
+            .with_inter_threads(1)
+            .map_err(configuring)?;
+        let session = builder
+            .commit_from_file(dir.join("tagger.onnx"))
+            .map_err(|e| refused("loading the tagger", e))?;
+        let tokenizer = Tokenizer::from_file(dir.join("tokenizer.json"))
+            .map_err(|e| refused("loading the tokenizer", e))?;
+        Ok(Self { session, tokenizer })
+    }
+
+    /// Per-word logits, read at each word's first sub-word.
+    fn logits(&mut self, words: &[&str]) -> Result<Logits, Refused> {
+        let encoding = self
+            .tokenizer
+            .encode(words.to_vec(), true)
+            .map_err(|e| refused("tokenizing", e))?;
+        let ids: Vec<i64> = encoding.get_ids().iter().map(|&id| id.into()).collect();
+        let shape = [1, ids.len()];
+        let mask = Tensor::from_array((shape, vec![1i64; ids.len()]));
+        let ids = Tensor::from_array((shape, ids));
+        let (ids, mask) = ids
+            .and_then(|i| Ok((i, mask?)))
+            .map_err(|e| refused("tensors", e))?;
+        let outputs = self
+            .session
+            .run(ort::inputs!["input_ids" => ids, "attention_mask" => mask])
+            .map_err(|e| refused("tagging", e))?;
+        let (_, out) = outputs[0]
+            .try_extract_tensor::<f32>()
+            .map_err(|e| refused("reading the tags", e))?;
+        let mut logits = vec![[0.0; 4]; words.len()];
+        let mut seen = vec![false; words.len()];
+        for (position, word) in encoding.get_word_ids().iter().enumerate() {
+            let Some(word) = word.map(|w| w as usize) else {
+                continue;
+            };
+            let row = out.get(position * 4..position * 4 + 4);
+            if let (Some(row), Some(false)) = (row, seen.get(word).copied()) {
+                seen[word] = true;
+                logits[word].copy_from_slice(row);
+            }
+        }
+        Ok(logits)
+    }
+}
+
+pub struct Tagger {
+    capability: Capability,
+    dir: PathBuf,
+    tau: f32,
+    /// Loaded on the first warm or run.
+    loaded: Option<Loaded>,
+}
+
+pub fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
+    for file in ["tagger.onnx", "tokenizer.json"] {
+        if !dir.join(file).is_file() {
+            return Err(format!("no {file}"));
+        }
+    }
+    let tau = manifest.rest.get("tau").and_then(serde_json::Value::as_f64);
+    Ok(Box::new(Tagger {
+        capability: manifest.capability,
+        dir: dir.to_owned(),
+        tau: tau.ok_or("no tau")? as f32,
+        loaded: None,
+    }))
+}
+
+impl Tagger {
+    fn edit(&mut self, text: &str) -> Result<String, Refused> {
+        let loaded = match &mut self.loaded {
+            Some(loaded) => loaded,
+            empty => empty.insert(Loaded::load(&self.dir)?),
+        };
+        edit(text, self.tau, |words| loaded.logits(words))
+    }
+}
+
+impl Model for Tagger {
+    fn capability(&self) -> Capability {
+        self.capability.clone()
+    }
+
+    fn warm(&mut self, _: &Params, _: Instant) -> Result<(), Refused> {
+        self.edit("Um, hello there.").map(drop)
+    }
+
+    fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<String, Refused> {
+        self.edit(text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_applies_each_tag() {
+        let words = ["um,", "so,", "we", "go", "home,", "bob"];
+        let tags = [DELETE, CAP, KEEP, KEEP, STRIP, KEEP];
+        assert_eq!(decode(&words, &tags), "So, we go home bob");
+        assert_eq!(decode(&["a"], &[CAP]), "A");
+        assert_eq!(decode(&["a,"], &[KEEP]), "a,");
+        assert_eq!(decode(&[], &[]), "");
+    }
+
+    #[test]
+    fn a_deleted_sentence_end_moves_to_the_last_kept_word() {
+        assert_eq!(
+            decode(&["we", "go", "uh."], &[KEEP, KEEP, DELETE]),
+            "we go."
+        );
+        assert_eq!(
+            decode(&["we", "go,", "uh!"], &[KEEP, KEEP, DELETE]),
+            "we go!"
+        );
+        let ended = ["\"we", "go.\"", "uh."];
+        assert_eq!(decode(&ended, &[KEEP, KEEP, DELETE]), "\"we go.\"");
+    }
+
+    #[test]
+    fn what_now_opens_a_sentence_is_capitalised_and_only_that() {
+        assert_eq!(
+            decode(&["um", "we", "go."], &[DELETE, KEEP, KEEP]),
+            "We go."
+        );
+        let tags = [KEEP, DELETE, KEEP, KEEP];
+        assert_eq!(decode(&["Hi.", "uh", "we", "go."], &tags), "Hi. We go.");
+        let iphone = ["um", "iPhone", "ok."];
+        assert_eq!(decode(&iphone, &[DELETE, KEEP, KEEP]), "iPhone ok.");
+        assert_eq!(
+            decode(&["we", "uh", "go."], &[KEEP, DELETE, KEEP]),
+            "we go."
+        );
+        let restart = ["So", "I", "just", "whenever", "you", "ask."];
+        let tags = [KEEP, KEEP, CAP, CAP, KEEP, KEEP];
+        assert_eq!(decode(&restart, &tags), "So I just whenever you ask.");
+    }
+
+    #[test]
+    fn a_capital_goes_after_an_opening_mark() {
+        let tags = [DELETE, KEEP, KEEP];
+        assert_eq!(
+            decode(&["um", "¿puedes", "venir?"], &tags),
+            "¿Puedes venir?"
+        );
+        assert_eq!(decode(&["eh,", "«bonjour»", "a."], &tags), "«Bonjour» a.");
+        assert_eq!(decode(&["um", "¿", "venir?"], &tags), "¿ venir?");
+    }
+
+    #[test]
+    fn a_delete_needs_tau_or_falls_back_to_the_next_best() {
+        let logits = [
+            [0.0, 2.0, 1.0, 0.0],
+            [0.0, 9.0, 0.0, 0.0],
+            [5.0, 0.0, 0.0, 0.0],
+        ];
+        assert_eq!(pick(&logits, 0.0), [DELETE, DELETE, KEEP]);
+        assert_eq!(pick(&logits, 0.9), [STRIP, DELETE, KEEP]);
+    }
+
+    /// Words `w0`, `w1`...: each is tagged as `plan` says, and every window
+    /// asked for is recorded as (first word, length).
+    fn fake<'a>(
+        plan: impl Fn(usize, usize) -> usize + 'a,
+        windows: &'a mut Vec<(usize, usize)>,
+    ) -> impl FnMut(&[&str]) -> Result<Logits, Refused> + 'a {
+        move |words| {
+            let number = |w: &str| w[1..].parse::<usize>().unwrap();
+            let first = number(words[0]);
+            windows.push((first, words.len()));
+            Ok(words
+                .iter()
+                .map(|w| {
+                    let mut row = [0.0; 4];
+                    row[plan(number(w), first)] = 9.0;
+                    row
+                })
+                .collect())
+        }
+    }
+
+    fn words(n: usize) -> Vec<String> {
+        (0..n).map(|i| format!("w{i}")).collect()
+    }
+
+    #[test]
+    fn up_to_eighty_words_go_in_one_pass_and_more_in_windows_covering_every_word() {
+        let deleted = [0, 63, 64, 199];
+        let plan = |w: usize, _| if deleted.contains(&w) { DELETE } else { KEEP };
+        for (n, passes) in [(SINGLE, 1), (SINGLE + 1, 2), (200, 5)] {
+            let (owned, mut windows) = (words(n), Vec::new());
+            let words: Vec<&str> = owned.iter().map(String::as_str).collect();
+            let tags = tag(&words, 0.9, fake(plan, &mut windows)).unwrap();
+            let expected: Vec<usize> = (0..n).map(|w| plan(w, 0)).collect();
+            assert_eq!(tags, expected);
+            assert_eq!(windows.len(), passes, "{n} words");
+            let widest = if n <= SINGLE { n } else { WINDOW };
+            assert!(windows.iter().all(|&(_, len)| len <= widest));
+        }
+    }
+
+    #[test]
+    fn each_word_takes_the_tag_of_the_window_that_sees_it_most_centrally() {
+        // Word 60 is 28.5 from the middle of window 0, 11.5 from window 40's.
+        let plan = |w: usize, first: usize| match (w, first) {
+            (60, first) if first >= 40 => DELETE,
+            _ => KEEP,
+        };
+        let (owned, mut windows) = (words(200), Vec::new());
+        let words: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let tags = tag(&words, 0.5, fake(plan, &mut windows)).unwrap();
+        assert_eq!(tags[60], DELETE);
+    }
+
+    #[test]
+    fn edit_rejoins_on_single_spaces_and_leaves_blank_text_alone() {
+        let plan = |w: usize, _| if w == 1 { DELETE } else { KEEP };
+        let mut windows = Vec::new();
+        assert_eq!(
+            edit("w0   w1\tw2", 0.9, fake(plan, &mut windows)).unwrap(),
+            "w0 w2"
+        );
+        assert_eq!(edit("  ", 0.9, fake(plan, &mut windows)).unwrap(), "  ");
+    }
+}
