@@ -1,0 +1,12 @@
+[package]
+name = "myna-text"
+description = "A myna-text-v1 provider: text models behind a Unix socket"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+myna-core = { path = "../myna-core" }
+serde.workspace = true
+serde_json.workspace = true

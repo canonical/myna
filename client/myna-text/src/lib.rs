@@ -1,0 +1,11 @@
+//! A `myna-text-v1` provider: the text models installed beside it, served
+//! to the Myna daemon over a Unix socket.
+
+pub mod models;
+pub mod provider;
+pub mod share;
+
+use models::Build;
+
+/// The kinds of model this provider runs.
+pub const KINDS: &[(&str, Build)] = &[];

@@ -1,0 +1,310 @@
+//! What a provider answers over `myna-text-v1`, from whatever models its
+//! finder reports.
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use myna_core::text_wire::{Call, Capabilities, Capability, Reply, PROTOCOL};
+
+pub type Params = BTreeMap<String, String>;
+
+/// Why a call was not carried out. It goes back to the daemon, which keeps
+/// it out of its logs; it is never logged here.
+#[derive(Debug, PartialEq)]
+pub struct Refused(pub String);
+
+/// One loadable model. Building one is cheap; whatever is slow to load
+/// waits for the first `warm` or `run`.
+pub trait Model: Send {
+    fn capability(&self) -> Capability;
+    fn warm(&mut self, params: &Params, deadline: Instant) -> Result<(), Refused>;
+    fn run(&mut self, text: &str, params: &Params, deadline: Instant) -> Result<String, Refused>;
+}
+
+pub type Find = Box<dyn Fn() -> Vec<Box<dyn Model>> + Send + Sync>;
+
+/// How long a `warm` may take; the call names no deadline.
+const WARM_WITHIN: Duration = Duration::from_secs(30);
+
+/// A request line longer than this is refused and the connection dropped:
+/// a whole dictation is a few kilobytes.
+const MAX_LINE: u64 = 1 << 20;
+
+struct Entry {
+    capability: Capability,
+    model: Arc<Mutex<Box<dyn Model>>>,
+}
+
+pub struct Provider {
+    find: Find,
+    models: Mutex<Vec<Arc<Entry>>>,
+}
+
+impl Provider {
+    pub fn new(find: Find) -> Self {
+        Self {
+            find,
+            models: Mutex::default(),
+        }
+    }
+
+    /// Asks the finder afresh, so a model installed while the provider runs
+    /// is offered without a restart. A model already known stays, warm.
+    fn refresh(&self) -> Vec<Arc<Entry>> {
+        let found = (self.find)();
+        let mut models = self.models.lock().unwrap_or_else(PoisonError::into_inner);
+        *models = found
+            .into_iter()
+            .map(|model| {
+                let capability = model.capability();
+                let known = models.iter().find(|e| e.capability == capability);
+                known.cloned().unwrap_or_else(|| {
+                    Arc::new(Entry {
+                        capability,
+                        model: Arc::new(Mutex::new(model)),
+                    })
+                })
+            })
+            .collect();
+        models.clone()
+    }
+
+    fn entry(&self, id: &str, task: &str) -> Option<Arc<Entry>> {
+        let known = |models: &[Arc<Entry>]| {
+            let found = models.iter().find(|e| e.capability.id == id);
+            found.filter(|e| e.capability.task == task).cloned()
+        };
+        let models = self
+            .models
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        known(&models).or_else(|| known(&self.refresh()))
+    }
+
+    /// Runs `op` on the model a call names, once its params are covered.
+    fn with(
+        &self,
+        id: &str,
+        task: &str,
+        params: &Params,
+        op: impl FnOnce(&mut dyn Model) -> Result<Option<String>, Refused>,
+    ) -> Result<Option<String>, Refused> {
+        let entry = self
+            .entry(id, task)
+            .ok_or_else(|| Refused("no such model".into()))?;
+        let covered = params.iter().all(|(key, value)| {
+            let allowed = entry.capability.covers.get(key);
+            allowed.is_some_and(|values| values.contains(value))
+        });
+        if !covered {
+            return Err(Refused("not covered".into()));
+        }
+        let mut model = entry.model.lock().unwrap_or_else(PoisonError::into_inner);
+        op(model.as_mut())
+    }
+
+    /// The reply to one request line. Logs what was asked of which model,
+    /// how it ended and how long it took; never the text.
+    pub fn handle(&self, line: &str) -> String {
+        let started = Instant::now();
+        let call = serde_json::from_str::<Call>(line);
+        let (op, model, reply) = match call {
+            Err(_) => (
+                "?",
+                String::new(),
+                Err(Refused("unreadable request".into())),
+            ),
+            Ok(Call::Capabilities) => {
+                let caps = Capabilities {
+                    protocol: PROTOCOL.into(),
+                    models: self
+                        .refresh()
+                        .iter()
+                        .map(|e| e.capability.clone())
+                        .collect(),
+                };
+                let line = serde_json::to_string(&caps).expect("capabilities serialise");
+                myna_core::info_log!("text", "capabilities: {} models", caps.models.len());
+                return line;
+            }
+            Ok(Call::Warm {
+                model,
+                task,
+                params,
+            }) => {
+                let deadline = started + WARM_WITHIN;
+                let warmed = self.with(&model, &task, &params, |m| {
+                    m.warm(&params, deadline).map(|()| None)
+                });
+                ("warm", model, warmed)
+            }
+            Ok(Call::Run {
+                model,
+                task,
+                params,
+                text,
+                deadline_ms,
+            }) => {
+                let deadline = started + Duration::from_millis(deadline_ms);
+                let ran = self.with(&model, &task, &params, |m| {
+                    m.run(&text, &params, deadline).map(Some)
+                });
+                ("run", model, ran)
+            }
+        };
+        let reply = match reply {
+            Ok(text) => Reply { text, error: None },
+            Err(Refused(why)) => Reply {
+                text: None,
+                error: Some(why),
+            },
+        };
+        let outcome = match (&reply.text, &reply.error) {
+            (_, Some(_)) => "refused",
+            (Some(_), _) => "text",
+            _ => "ok",
+        };
+        let ms = started.elapsed().as_millis();
+        myna_core::info_log!("text", "{op} {model} -> {outcome} in {ms} ms");
+        serde_json::to_string(&reply).expect("a reply serialises")
+    }
+}
+
+/// Answers every connection on its own thread until the listener fails.
+pub fn serve(listener: &UnixListener, provider: &Arc<Provider>) -> std::io::Result<()> {
+    loop {
+        let (stream, _) = listener.accept()?;
+        let provider = Arc::clone(provider);
+        std::thread::spawn(move || connection(&stream, &provider));
+    }
+}
+
+fn connection(stream: &UnixStream, provider: &Provider) {
+    let mut reader = BufReader::new(stream);
+    let mut writer = stream;
+    loop {
+        let mut line = Vec::new();
+        match (&mut reader)
+            .take(MAX_LINE + 1)
+            .read_until(b'\n', &mut line)
+        {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
+        let too_long = !line.ends_with(b"\n") && line.len() as u64 > MAX_LINE;
+        let reply = match std::str::from_utf8(&line) {
+            _ if too_long => r#"{"error":"request too long"}"#.to_owned(),
+            Ok(line) => provider.handle(line),
+            Err(_) => r#"{"error":"unreadable request"}"#.to_owned(),
+        };
+        if writer.write_all(format!("{reply}\n").as_bytes()).is_err() || too_long {
+            return;
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// Upper-cases what it is given and counts its warms.
+    pub struct Shout {
+        pub id: &'static str,
+        pub warmed: Arc<Mutex<u32>>,
+    }
+
+    impl Model for Shout {
+        fn capability(&self) -> Capability {
+            Capability {
+                id: self.id.into(),
+                task: "text.shout".into(),
+                class: "edit".into(),
+                covers: BTreeMap::from([("language".into(), vec!["en".into()])]),
+                latency_ms: Some(1),
+                quality: Some(0.5),
+            }
+        }
+
+        fn warm(&mut self, _: &Params, _: Instant) -> Result<(), Refused> {
+            *self.warmed.lock().unwrap() += 1;
+            Ok(())
+        }
+
+        fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<String, Refused> {
+            Ok(text.to_uppercase())
+        }
+    }
+
+    fn provider(warmed: &Arc<Mutex<u32>>) -> Provider {
+        let warmed = Arc::clone(warmed);
+        Provider::new(Box::new(move || {
+            vec![Box::new(Shout {
+                id: "shout",
+                warmed: Arc::clone(&warmed),
+            }) as Box<dyn Model>]
+        }))
+    }
+
+    fn run(text: &str, language: &str) -> String {
+        format!(
+            r#"{{"op":"run","model":"shout","task":"text.shout","params":{{"language":"{language}"}},"text":"{text}","deadline_ms":100}}"#
+        )
+    }
+
+    #[test]
+    fn a_provider_lists_runs_and_refuses_what_it_does_not_cover() {
+        let warmed = Arc::default();
+        let provider = provider(&warmed);
+        let caps: Capabilities =
+            serde_json::from_str(&provider.handle(r#"{"op":"capabilities"}"#)).unwrap();
+        assert_eq!((caps.protocol.as_str(), caps.models.len()), (PROTOCOL, 1));
+        assert_eq!(provider.handle(&run("hi", "en")), r#"{"text":"HI"}"#);
+        assert_eq!(
+            provider.handle(&run("hi", "fr")),
+            r#"{"error":"not covered"}"#
+        );
+        let other = r#"{"op":"warm","model":"whisper","task":"text.shout"}"#;
+        assert_eq!(provider.handle(other), r#"{"error":"no such model"}"#);
+        assert_eq!(provider.handle("{"), r#"{"error":"unreadable request"}"#);
+    }
+
+    #[test]
+    fn a_model_found_again_stays_warm_and_is_found_without_a_capabilities_call() {
+        let warmed = Arc::default();
+        let provider = provider(&warmed);
+        let warm = r#"{"op":"warm","model":"shout","task":"text.shout"}"#;
+        assert_eq!(provider.handle(warm), "{}");
+        provider.handle(r#"{"op":"capabilities"}"#);
+        let models = provider.models.lock().unwrap().clone();
+        provider.handle(r#"{"op":"capabilities"}"#);
+        let again = provider.models.lock().unwrap().clone();
+        assert!(Arc::ptr_eq(&models[0], &again[0]));
+        assert_eq!(*warmed.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn a_connection_answers_line_by_line_and_drops_an_overlong_one() {
+        let warmed = Arc::default();
+        let provider = provider(&warmed);
+        let (client, server) = UnixStream::pair().unwrap();
+        let handle = std::thread::spawn(move || connection(&server, &provider));
+        let mut writer = &client;
+        writer
+            .write_all(format!("{}\n{}\n", run("a", "en"), run("b", "en")).as_bytes())
+            .unwrap();
+        let mut lines = BufReader::new(&client).lines();
+        assert_eq!(lines.next().unwrap().unwrap(), r#"{"text":"A"}"#);
+        assert_eq!(lines.next().unwrap().unwrap(), r#"{"text":"B"}"#);
+        let long = vec![b'x'; MAX_LINE as usize + 2];
+        writer.write_all(&long).unwrap();
+        assert_eq!(
+            lines.next().unwrap().unwrap(),
+            r#"{"error":"request too long"}"#
+        );
+        handle.join().unwrap();
+    }
+}
