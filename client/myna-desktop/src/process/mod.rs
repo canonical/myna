@@ -1,5 +1,7 @@
 //! Processing between the speech model and the field: the active chain's
 //! steps, run by the text models connected providers serve.
 
+mod check;
+pub mod pipeline;
 pub mod providers;
 pub mod wire;

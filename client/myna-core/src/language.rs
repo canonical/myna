@@ -194,6 +194,17 @@ pub fn endonym(language: &str) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
+/// The type of text dictated in `language`, for routing it through text
+/// steps. Unset reads as English. Speech models write Chinese in whichever
+/// script they like, so its script is `mixed` until something converts it.
+pub fn dictated(language: Option<&str>) -> crate::text::Tongue {
+    let mut tongue = crate::text::Tongue::parse(language.unwrap_or("en"));
+    if ["zh", "yue", "cmn"].contains(&tongue.language.as_str()) && tongue.script.is_none() {
+        tongue.script = Some("mixed".into());
+    }
+    tongue
+}
+
 /// Locale language codes the model cards spell otherwise: glibc's Bokmål
 /// and Filipino, and the pre-1989 ISO codes some locale aliases still use.
 const ALIASES: &[(&str, &str)] = &[
@@ -314,6 +325,13 @@ pub fn recommend_among<S: AsRef<str>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dictated_chinese_is_of_mixed_script_and_unset_is_english() {
+        assert_eq!(dictated(Some("zh")).to_string(), "zh-mixed");
+        assert_eq!(dictated(Some("zh-Hant")).to_string(), "zh-Hant");
+        assert_eq!(dictated(None).to_string(), "en");
+    }
 
     #[test]
     fn only_whisper_takes_the_spoken_language() {
