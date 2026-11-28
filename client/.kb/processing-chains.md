@@ -1,0 +1,32 @@
+# Preface
+
+How dictated text goes through a processing chain on its way to the field: the step model, the solver, the daemon's pipeline and what it publishes. Read it before changing `myna_core::text`, `myna_core::chains`, `myna_core::history` or `myna-desktop`'s `process/` and `hold.rs`.
+
+Read the top-level `.kb/agents.md` file before continuing below.
+
+# Important
+
+- The client knows no step by name. A step is a task string; what can run it comes only from what providers declare (`capabilities` over `myna-text-v1`). Adding a step or a model is a provider change, never a client one. Only a new `Class` is a client change.
+- A model's answer is checked by the step's class, never trusted by model: `edit` (ConservativeEdit: only drops, recases, repunctuates; never a lone negation, never more than half the words), `translate` and `transcode` (a plausible length). A failed, late or unchecked step passes its input on: processing never loses a dictation.
+- Never log a word of dictated text or of a model's answer: counts and kinds only. A provider's refusal may quote the text and is not logged.
+- `DraftText` and `DraftTail` are the only bus properties that carry dictated text, and only while a chain holds it back.
+
+# Architecture
+
+## Steps and routing
+
+`myna_core::text`: an `Implementation` is a task, a `Class`, the `Tongue` (language and optional script) it takes and makes, whether it is installed, its latency and quality. A chain `Step` is a task and, for translate and transcode, a target (`to`). `solve` routes each step from the type the previous one left: an edit runs on an implementation of its task that takes the text, a translate or transcode step reaches its target through its task's implementations, and any transcoder may be inserted to give a model the script it takes. Cost order: downloads, model hops, converter hops, latency, lost quality. Settings and the daemon share this one solver.
+
+`language::dictated` is the type of the dictation: unset reads as English, Chinese is script `mixed` until converted, since speech models write either script.
+
+## Settings
+
+`chains` (`a(ssa(sba{ss}))`: id, name, steps of task, on, params) and `active-chain` (`s`, empty for none) are written together in one apply (`Processing::write`), and the settings watch listens to `change-event`, so a chain edit is one wake. `processing-history` (`b`, off) turns the record on. None of the three has a generic row in Myna Settings (`chains::KEYS`).
+
+## The daemon
+
+`process::providers` finds the text providers on the speech backend's plug (`MYNA_ROLE=text` in `provider.env`, snap on `CURATED`), asks each for its capabilities and turns every model into one implementation per language it reads and target it writes. `process::pipeline::Pipeline` rescans at every press in the background, warms the active chain's models, and routes each piece afresh, so an installed model is used from the next dictation without a restart. A step runs all its models within `STEP_BUDGET`, all or nothing.
+
+`hold.rs`: while the processor holds (the chain has a step on), the controller keeps text out of the field until settled, everything but the last finished sentence and the one being said, processes it and types it; the rest at the end, also after a failure, dropped only on a cancel. The draft view shows held text instead of the preedit. Without a chain nothing changes: text streams as heard.
+
+The bus publishes `ActiveChain` (writable: writes the store, which stays the source of truth; an unknown id is `InvalidArgs`), `TextModels` (the connected models' capabilities, JSON) and the draft. The record (`history::path`, beside the store, mode 600) gets one entry per dictation however many pieces it was typed in, held text a lost field or a cancel never received kept as heard.

@@ -33,6 +33,7 @@ The client is a Rust workspace that turns activation events into bounded microph
 - `.kb/crate-architecture.md` - Cargo dependencies and runtime integration boundaries.
 - `.kb/desktop-integration.md` - Activation, focus, injection, and indication behavior.
 - `.kb/model-recommendation.md` - How the recommended model family follows the user's language.
+- `.kb/processing-chains.md` - Provider-declared text steps, the solver, the daemon's pipeline, held text and the record.
 - `.kb/platform-layer.md` - The porting layer: contracts, profile selection, capabilities, conformance, where backends live.
 - `.kb/runtime-settings.md` - Persisted client settings, streaming mode, and live reload.
 - `myna-config/AGENTS.md` - Privilege paths, plan executor, and refresh budget of Myna Settings.
