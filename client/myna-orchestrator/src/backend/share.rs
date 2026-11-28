@@ -23,6 +23,11 @@ use crate::i18n::tr;
 /// The identity file every `inference-provider` share holds.
 const PROVIDER_ENV: &str = "provider.env";
 
+/// The `provider.env` key a Myna provider declares its role in; ignored
+/// by other consumers of the `inference-provider` interface.
+const ROLE_KEY: &str = "MYNA_ROLE";
+const ROLE_TEXT: &str = "text";
+
 /// A backend socket, and the snap providing it when a share named one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Provider {
@@ -148,6 +153,46 @@ pub fn resolve(dir: &Path) -> Result<Provider, ResolveError> {
 
 /// [`resolve`], asking `mounted` whether an empty share is a mount point.
 fn resolve_with(dir: &Path, mounted: impl Fn(&Path) -> bool) -> Result<Provider, ResolveError> {
+    let (serving, unusable) = serving(dir, mounted)?;
+    let mut found: Vec<Provider> = serving
+        .into_iter()
+        .filter_map(|(provider, role)| (role.as_deref() != Some(ROLE_TEXT)).then_some(provider))
+        .collect();
+    match found.len() {
+        0 => Err(ResolveError::NotConnected(unusable)),
+        1 => Ok(found.pop().expect("length checked")),
+        _ => Err(ResolveError::Ambiguous(
+            found.into_iter().filter_map(|p| p.snap_name).collect(),
+        )),
+    }
+}
+
+/// The text model providers under `dir`: the shares whose `provider.env`
+/// declares `MYNA_ROLE=text`. They share the speech snaps' plug, so the
+/// speech lookup passes over them.
+pub fn text_providers(dir: &Path) -> Vec<Provider> {
+    serving(dir, is_mount_point).map_or_else(
+        |_| Vec::new(),
+        |(serving, _)| {
+            serving
+                .into_iter()
+                .filter_map(|(provider, role)| {
+                    (role.as_deref() == Some(ROLE_TEXT)).then_some(provider)
+                })
+                .collect()
+        },
+    )
+}
+
+/// A provider with a live socket, and the role it declares.
+type Serving = (Provider, Option<String>);
+
+/// Every share under `dir` with a live socket, and the role its
+/// `provider.env` declares; a share with none is a speech provider.
+fn serving(
+    dir: &Path,
+    mounted: impl Fn(&Path) -> bool,
+) -> Result<(Vec<Serving>, Unusable), ResolveError> {
     let mut shares: Vec<PathBuf> = match std::fs::read_dir(dir) {
         Ok(entries) => entries.flatten().map(|entry| entry.path()).collect(),
         // Absent before the first `snap connect`; a broken mount (EIO,
@@ -206,23 +251,17 @@ fn resolve_with(dir: &Path, mounted: impl Fn(&Path) -> bool) -> Result<Provider,
         }
         let socket = share.join(relative);
         if socket.metadata().is_ok_and(|m| m.file_type().is_socket()) {
-            found.push(Provider {
+            let provider = Provider {
                 socket,
                 snap_name: Some(snap_name),
-            });
+            };
+            found.push((provider, env.get(ROLE_KEY).cloned()));
         } else {
             myna_core::info_log!("backend", "{snap_name}: no socket at {}", socket.display());
             unusable.not_serving.push(snap_name);
         }
     }
-
-    match found.len() {
-        0 => Err(ResolveError::NotConnected(unusable)),
-        1 => Ok(found.pop().expect("length checked")),
-        _ => Err(ResolveError::Ambiguous(
-            found.into_iter().filter_map(|p| p.snap_name).collect(),
-        )),
-    }
+    Ok((found, unusable))
 }
 
 fn malformed(unusable: &mut Unusable, share: &Path, why: &str) {
@@ -385,6 +424,24 @@ mod tests {
             Err(ResolveError::NotConnected(unusable)) => unusable,
             other => panic!("expected NotConnected, got {other:?}"),
         }
+    }
+
+    /// A text provider shares the plug but is never the speech backend.
+    #[test]
+    fn a_text_provider_is_passed_over_for_speech_and_listed_as_text() {
+        let dir = tmpdir();
+        let _speech = serving(&dir, "provider", "myna-parakeet");
+        let text = share(
+            &dir,
+            "provider-2",
+            &format!("{}MYNA_ROLE=text\n", env("myna-text")),
+        );
+        let _text = UnixListener::bind(text.join("myna.sock")).expect("bind");
+        let speech = resolve_with(&dir, |_| true).expect("one speech backend");
+        assert_eq!(speech.snap_name.as_deref(), Some("myna-parakeet"));
+        let texts = text_providers(&dir);
+        assert_eq!(texts.len(), 1);
+        assert_eq!(texts[0].snap_name.as_deref(), Some("myna-text"));
     }
 
     /// A target that was never mounted is "not connected", not an IO error the
