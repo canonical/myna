@@ -2,10 +2,11 @@
 //! to the Myna daemon over a Unix socket.
 
 pub mod models;
+pub mod opencc;
 pub mod provider;
 pub mod share;
 
 use models::Build;
 
 /// The kinds of model this provider runs.
-pub const KINDS: &[(&str, Build)] = &[];
+pub const KINDS: &[(&str, Build)] = &[("opencc", opencc::build)];
