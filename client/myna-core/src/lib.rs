@@ -28,6 +28,7 @@ pub mod mode;
 pub mod protocol;
 pub mod session;
 pub mod settings;
+pub mod text;
 
 pub use audio::{AudioFormat, PcmChunk};
 pub use capabilities::Capabilities;
