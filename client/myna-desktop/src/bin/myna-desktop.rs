@@ -46,6 +46,7 @@ use myna_core::{AudioFormat, SessionConfig};
 use myna_desktop::controller::{ChannelSink, SessionRun};
 use myna_desktop::dbus::serve::{ServeError, ZbusBus};
 use myna_desktop::dbus::{DictationService, PropertyValue, SharedBus};
+use myna_desktop::hold::BusDraftView;
 use myna_desktop::indicator::dbus::DbusIndicator;
 use myna_desktop::indicator::dynamic::DynamicIndicator;
 use myna_desktop::indicator::notify::NotifyIndicator;
@@ -53,6 +54,7 @@ use myna_desktop::indicator::readiness::{Readiness, ReadinessTee};
 use myna_desktop::inject::lazy::{IbusConnect, LazyInjector};
 use myna_desktop::inject::Injector as _;
 use myna_desktop::platform::Platform;
+use myna_desktop::process::{pipeline::Pipeline, providers};
 use myna_desktop::shortcut::control::{default_socket_path, listen, send_toggle, ControlTrigger};
 use myna_desktop::sound::{
     player::{Player, Previewer},
@@ -138,6 +140,8 @@ struct Resolved {
     auto_stop: AutoStop,
     sounds: bool,
     sound_set: SoundSet,
+    /// The processing chain in use, if any.
+    chain: Option<myna_core::chains::Chain>,
 }
 
 impl Resolved {
@@ -158,6 +162,7 @@ impl Resolved {
             auto_stop: resolve_auto_stop(activation, settings.silence_timeout),
             sounds: settings.sounds,
             sound_set: settings.sound_set,
+            chain: settings.processing.active().cloned(),
         }
     }
 }
@@ -219,6 +224,8 @@ struct LiveSettings {
     /// Shared with the [`Player`], which reads it at every cue.
     sound_set: Live<SoundSet>,
     hud_style: Arc<tokio::sync::watch::Sender<String>>,
+    /// Read at each press, and published as `ActiveChain`.
+    chain: Arc<tokio::sync::watch::Sender<Option<myna_core::chains::Chain>>>,
 }
 
 impl LiveSettings {
@@ -237,6 +244,7 @@ impl LiveSettings {
             hud_style: Arc::new(tokio::sync::watch::Sender::new(
                 myna_core::settings::DEFAULT_HUD_STYLE.to_string(),
             )),
+            chain: Arc::new(tokio::sync::watch::Sender::new(resolved.chain.clone())),
         }
     }
 
@@ -353,6 +361,14 @@ impl LiveSettings {
                 resolved.auto_stop.silence
             );
             self.auto_stop.set(resolved.auto_stop);
+        }
+        if *self.chain.borrow() != resolved.chain {
+            myna_core::info_log!(
+                "settings",
+                "chain -> {} (live, from the next press)",
+                resolved.chain.as_ref().map_or("none", |c| c.name.as_str())
+            );
+            self.chain.send_replace(resolved.chain.clone());
         }
         if self.sounds.get() != resolved.sounds {
             myna_core::info_log!("settings", "sounds -> {} (live)", resolved.sounds);
@@ -705,6 +721,24 @@ async fn run_controller(
     let _settings_watch = live.follow(&args, pump_bus.clone());
     let restart = Arc::new(tokio::sync::Notify::new());
 
+    // Text models are found where the speech backend is: on the same plug.
+    let backend_dir = match &args.backend {
+        Some(BackendSocket::Search(dir)) => Some(dir.clone()),
+        _ => None,
+    };
+    let pipeline = Pipeline::new(live.chain.subscribe(), live.language.clone(), move || {
+        backend_dir
+            .as_deref()
+            .map(providers::sockets)
+            .unwrap_or_default()
+    });
+    if let Some(bus) = &pump_bus {
+        tokio::spawn(publish_processing(
+            bus.clone(),
+            live.chain.subscribe(),
+            pipeline.catalog(),
+        ));
+    }
     let injector = LazyInjector::new(IbusConnect);
     // Every poke reaches the text input backend at once, a held key's repeats
     // too: they keep its grab's blip open while the controller is busy.
@@ -720,7 +754,12 @@ async fn run_controller(
             restart.clone(),
         ))
         .preedit(live.preedit.clone())
-        .auto_stop(live.auto_stop.clone());
+        .auto_stop(live.auto_stop.clone())
+        .processor(pipeline);
+    let builder = match &pump_bus {
+        Some(bus) => builder.draft(BusDraftView::new(bus.clone())),
+        None => builder,
+    };
 
     let mut controller = match resolved.activation {
         // Debug only, and the one trigger whose end is a real user intent:
@@ -765,6 +804,33 @@ async fn run_controller(
                 "a model was connected after this daemon started; exiting so the service restarts and can see it"
             );
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// Publish `ActiveChain` and `TextModels` as each changes.
+async fn publish_processing(
+    bus: SharedBus,
+    mut chain: tokio::sync::watch::Receiver<Option<myna_core::chains::Chain>>,
+    mut catalog: tokio::sync::watch::Receiver<providers::Catalog>,
+) {
+    loop {
+        let id = chain.borrow_and_update().as_ref().map(|c| c.id.clone());
+        let models =
+            serde_json::to_string(&catalog.borrow_and_update().capabilities).unwrap_or_default();
+        {
+            let mut bus = bus.lock().await;
+            bus.set_property("ActiveChain", PropertyValue::Str(id.unwrap_or_default()))
+                .await;
+            bus.set_property("TextModels", PropertyValue::Str(models))
+                .await;
+        }
+        let changed = tokio::select! {
+            changed = chain.changed() => changed,
+            changed = catalog.changed() => changed,
+        };
+        if changed.is_err() {
+            return;
         }
     }
 }

@@ -48,10 +48,10 @@ impl Processor for Unprocessed {
 }
 
 pub struct Pipeline {
-    chain: Live<Option<Chain>>,
+    chain: tokio::sync::watch::Receiver<Option<Chain>>,
     language: Live<Option<String>>,
     sockets: Box<dyn Fn() -> Vec<PathBuf> + Send>,
-    catalog: Live<Catalog>,
+    catalog: std::sync::Arc<tokio::sync::watch::Sender<Catalog>>,
     /// The chain and language as the dictation started: a switch applies
     /// from the next dictation.
     started: (Option<Chain>, Option<String>),
@@ -60,7 +60,7 @@ pub struct Pipeline {
 impl Pipeline {
     /// `sockets` lists the connected text providers when asked.
     pub fn new(
-        chain: Live<Option<Chain>>,
+        chain: tokio::sync::watch::Receiver<Option<Chain>>,
         language: Live<Option<String>>,
         sockets: impl Fn() -> Vec<PathBuf> + Send + 'static,
     ) -> Self {
@@ -68,16 +68,16 @@ impl Pipeline {
             chain,
             language,
             sockets: Box::new(sockets),
-            catalog: Live::default(),
+            catalog: std::sync::Arc::new(tokio::sync::watch::Sender::new(Catalog::default())),
             started: (None, None),
         };
         pipeline.prepare();
         pipeline
     }
 
-    /// What the providers served when last asked.
-    pub fn catalog(&self) -> Live<Catalog> {
-        self.catalog.clone()
+    /// What the providers served when last asked, and each change.
+    pub fn catalog(&self) -> tokio::sync::watch::Receiver<Catalog> {
+        self.catalog.subscribe()
     }
 }
 
@@ -110,12 +110,16 @@ fn plan(chain: &Chain, language: Option<&str>, catalog: &Catalog) -> Vec<Vec<usi
 #[async_trait]
 impl Processor for Pipeline {
     fn prepare(&mut self) {
-        self.started = (self.chain.get(), self.language.get());
+        self.started = (self.chain.borrow().clone(), self.language.get());
         let (sockets, catalog) = ((self.sockets)(), self.catalog.clone());
         let (chain, language) = self.started.clone();
         tokio::spawn(async move {
             let found = providers::scan(&sockets).await;
-            catalog.set(found.clone());
+            catalog.send_if_modified(|was| {
+                let changed = *was != found;
+                *was = found.clone();
+                changed
+            });
             let Some(chain) = chain else { return };
             for i in plan(&chain, language.as_deref(), &found).concat() {
                 let model = &found.models[i];
@@ -142,7 +146,7 @@ impl Processor for Pipeline {
         let (Some(chain), language) = &self.started else {
             return text;
         };
-        let catalog = self.catalog.get();
+        let catalog = self.catalog.borrow().clone();
         let mut text = text;
         for models in plan(chain, language.as_deref(), &catalog) {
             if let Some(answer) = run(&catalog, &models, &text).await {
@@ -232,15 +236,14 @@ mod tests {
             name: "C".into(),
             steps,
         };
-        let mut pipeline = Pipeline::new(
-            Live::new(Some(chain)),
-            Live::new(Some("en".into())),
-            move || socket.iter().cloned().collect(),
-        );
+        let (_, chain) = tokio::sync::watch::channel(Some(chain));
+        let mut pipeline = Pipeline::new(chain, Live::new(Some("en".into())), move || {
+            socket.iter().cloned().collect()
+        });
         pipeline.prepare();
         let found = pipeline.catalog();
         for _ in 0..200 {
-            if !found.get().models.is_empty() {
+            if !found.borrow().models.is_empty() {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;

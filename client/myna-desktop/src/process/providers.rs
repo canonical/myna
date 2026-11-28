@@ -31,6 +31,8 @@ pub struct Model {
 pub struct Catalog {
     pub implementations: Vec<Implementation>,
     pub models: Vec<Model>,
+    /// Each model as its provider declared it.
+    pub capabilities: Vec<Capability>,
 }
 
 /// The sockets of the curated text providers connected under `dir`.
@@ -63,6 +65,7 @@ impl Catalog {
             myna_core::info_log!("process", "{}: class {:?} unknown", cap.id, cap.class);
             return;
         };
+        self.capabilities.push(cap.clone());
         let covered = |key: &str| cap.covers.get(key).cloned().unwrap_or_default();
         for language in covered("language") {
             let targets = match class {

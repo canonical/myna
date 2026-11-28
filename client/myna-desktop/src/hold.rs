@@ -7,6 +7,8 @@
 
 use async_trait::async_trait;
 
+use crate::dbus::{PropertyValue, SharedBus};
+
 /// How many bytes at the front of `pending` are settled. Always a character
 /// boundary.
 pub fn settled(pending: &str) -> usize {
@@ -46,6 +48,41 @@ pub struct NoDraftView;
 #[async_trait]
 impl DraftView for NoDraftView {
     async fn show(&mut self, _stable: &str, _tail: &str) {}
+}
+
+/// Publishes held text as the `DraftText` and `DraftTail` bus properties,
+/// for whichever desktop component draws it.
+pub struct BusDraftView {
+    bus: SharedBus,
+    shown: (String, String),
+}
+
+impl BusDraftView {
+    pub fn new(bus: SharedBus) -> Self {
+        Self {
+            bus,
+            shown: Default::default(),
+        }
+    }
+}
+
+#[async_trait]
+impl DraftView for BusDraftView {
+    async fn show(&mut self, stable: &str, tail: &str) {
+        let mut bus = self.bus.lock().await;
+        // The tail first: a reader that redraws on `DraftText` then sees
+        // the pair that belongs together.
+        if self.shown.1 != tail {
+            self.shown.1 = tail.to_owned();
+            bus.set_property("DraftTail", PropertyValue::Str(tail.into()))
+                .await;
+        }
+        if self.shown.0 != stable {
+            self.shown.0 = stable.to_owned();
+            bus.set_property("DraftText", PropertyValue::Str(stable.into()))
+                .await;
+        }
+    }
 }
 
 #[cfg(test)]

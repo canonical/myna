@@ -1,8 +1,9 @@
 //! The real `zbus`-backed [`Bus`]: serves `com.canonical.Myna.Dictation` at
 //! `/com/canonical/Myna/Dictation` on the session bus (feature 004, contract
 //! dbus-interface.md §Bus topology). State, level and the HUD's presentation
-//! style only — the property shapes are `s`/`d`, so no transcript-bearing
-//! value can cross (C3).
+//! style, and the processing chain's: `DraftText` and `DraftTail` carry
+//! dictated text, but only while a chain holds it back from the field, for
+//! the desktop component that shows it.
 //!
 //! Name lifecycle: requested at [`ZbusBus::serve`], released when the
 //! connection drops at shutdown (P13/P14; the gated round-trip suite proves
@@ -79,6 +80,14 @@ struct ServedState {
     last_error_time: i64,
     /// How the model served the last session that reached it.
     backend_warning: String,
+
+    /// Held text, and the recogniser's guess after it; empty when none.
+    draft_text: String,
+    draft_tail: String,
+    /// The id of the chain in use, empty for none.
+    active_chain: String,
+    /// The connected providers' models, as JSON capabilities.
+    text_models: String,
 }
 
 impl ServedState {
@@ -391,6 +400,56 @@ impl DictationObject {
             .hud_style
             .clone()
     }
+
+    #[zbus(property)]
+    async fn draft_text(&self) -> String {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .draft_text
+            .clone()
+    }
+
+    #[zbus(property)]
+    async fn draft_tail(&self) -> String {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .draft_tail
+            .clone()
+    }
+
+    /// `TextModels`: what the connected text providers serve, the JSON
+    /// list of their capabilities as of the last press.
+    #[zbus(property)]
+    async fn text_models(&self) -> String {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .text_models
+            .clone()
+    }
+
+    /// `ActiveChain`: the id of the chain in use, empty for none. Setting it
+    /// writes the settings store, which stays the source of truth: the value
+    /// follows once the daemon has read the change back.
+    #[zbus(property)]
+    async fn active_chain(&self) -> String {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .active_chain
+            .clone()
+    }
+
+    #[zbus(property)]
+    async fn set_active_chain(&self, id: String) -> zbus::fdo::Result<()> {
+        let store = myna_core::settings::Store::open()
+            .ok_or_else(|| zbus::fdo::Error::Failed("no settings schema".into()))?;
+        let id = Some(id).filter(|id| !id.is_empty());
+        myna_core::chains::activate_in(store.gio(), id.as_deref())
+            .map_err(zbus::fdo::Error::InvalidArgs)
+    }
 }
 
 /// The real session-bus [`Bus`]. Best-effort: a bus hiccup is logged, never
@@ -622,6 +681,11 @@ impl Bus for ZbusBus {
                     }
                     ("LastErrorTime", PropertyValue::I64(v)) => served.last_error_time = *v,
                     ("BackendWarning", PropertyValue::Str(s)) => served.backend_warning = s.clone(),
+
+                    ("DraftText", PropertyValue::Str(s)) => served.draft_text = s.clone(),
+                    ("DraftTail", PropertyValue::Str(s)) => served.draft_tail = s.clone(),
+                    ("ActiveChain", PropertyValue::Str(s)) => served.active_chain = s.clone(),
+                    ("TextModels", PropertyValue::Str(s)) => served.text_models = s.clone(),
                     _ => {
                         myna_core::dbg_log!("dbus", "ignoring unknown property set: {name}");
                         return Ok(());
@@ -651,6 +715,11 @@ impl Bus for ZbusBus {
                 "LastErrorDetail" => iface.last_error_detail_changed(emitter).await,
                 "LastErrorTime" => iface.last_error_time_changed(emitter).await,
                 "BackendWarning" => iface.backend_warning_changed(emitter).await,
+
+                "DraftText" => iface.draft_text_changed(emitter).await,
+                "DraftTail" => iface.draft_tail_changed(emitter).await,
+                "ActiveChain" => iface.active_chain_changed(emitter).await,
+                "TextModels" => iface.text_models_changed(emitter).await,
                 _ => Ok(()),
             }
         }
