@@ -1,6 +1,6 @@
 # Preface
 
-How dictated text goes through a processing chain on its way to the field: the step model, the solver, the daemon's pipeline and what it publishes. Read it before changing `myna_core::text`, `myna_core::chains`, `myna_core::history` or `myna-desktop`'s `process/` and `hold.rs`.
+How dictated text goes through a processing chain on its way to the field: the step model, the solver, the daemon's pipeline and what it publishes. Read it before changing `myna_core::text`, `myna_core::text_wire`, `myna_core::chains`, `myna_core::history`, `myna-desktop`'s `process/` and `hold.rs`, or the `myna-text` provider.
 
 Read the top-level `.kb/agents.md` file before continuing below.
 
@@ -30,3 +30,8 @@ Read the top-level `.kb/agents.md` file before continuing below.
 `hold.rs`: while the processor holds (the chain has a step on), the controller keeps text out of the field until settled, everything but the last finished sentence and the one being said, processes it and types it; the rest at the end, also after a failure, dropped only on a cancel. The draft view shows held text instead of the preedit. Without a chain nothing changes: text streams as heard.
 
 The bus publishes `ActiveChain` (writable: writes the store, which stays the source of truth; an unknown id is `InvalidArgs`), `TextModels` (the connected models' capabilities, JSON) and the draft. The record (`history::path`, beside the store, mode 600) gets one entry per dictation however many pieces it was typed in, held text a lost field or a cancel never received kept as heard.
+
+## The provider
+
+`myna-text` is the daemon the text-model snaps run, sharing only `myna_core::text_wire` with the client. It scans each `--models` directory for `myna-text-model.json`: the model's `Capability` as the daemon sees it, plus `kind` and the keys that kind reads. So a model is declared once, and a manifest shipped in the snap base (OpenCC's) is no different from a component's. Kinds: `opencc` (`text.script`, dictionaries built in, target from `to`), `disfluency-tagger` (`text.cleanup`: the English stutter and pause rule, then the MiniLM tagger on ONNX Runtime, loaded from `ORT_DYLIB_PATH`), `bergamot` (`text.translate`, a running `myna-bergamot` child, `MYNA_BERGAMOT` to override it). Models load on the first `warm` or `run` and stay loaded while their manifest is unchanged; a failure is a refusal, never a crash. `MYNA_TAGGER_MODEL` and `MYNA_BERGAMOT_MODEL` run the real models in `tests/real_models.rs` (on chug: the installed snaps' component directories).
+
