@@ -4,6 +4,8 @@
 //! or KEEP_CAPITALIZE. The daemon checks what this returns (an edit only
 //! drops, recases and repunctuates), so this only tags and applies the tags.
 //! The model's inputs and the windowing are what its training run fixed.
+//! The stutter and pause rule runs first, in English only where the text
+//! is English.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -18,6 +20,7 @@ use tokenizers::Tokenizer;
 
 use crate::models::Manifest;
 use crate::provider::{Model, Params, Refused};
+use crate::rule::{self, Lang};
 
 const KEEP: usize = 0;
 const DELETE: usize = 1;
@@ -272,12 +275,14 @@ pub fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
 }
 
 impl Tagger {
-    fn edit(&mut self, text: &str) -> Result<String, Refused> {
+    /// The rule's stutters and pauses go first, then what the model tags.
+    fn edit(&mut self, text: &str, params: &Params) -> Result<String, Refused> {
+        let text = rule::clean(text, Lang::of(params.get("language").map(String::as_str)));
         let loaded = match &mut self.loaded {
             Some(loaded) => loaded,
             empty => empty.insert(Loaded::load(&self.dir)?),
         };
-        edit(text, self.tau, |words| loaded.logits(words))
+        edit(&text, self.tau, |words| loaded.logits(words))
     }
 }
 
@@ -286,12 +291,12 @@ impl Model for Tagger {
         self.capability.clone()
     }
 
-    fn warm(&mut self, _: &Params, _: Instant) -> Result<(), Refused> {
-        self.edit("Um, hello there.").map(drop)
+    fn warm(&mut self, params: &Params, _: Instant) -> Result<(), Refused> {
+        self.edit("Um, hello there.", params).map(drop)
     }
 
-    fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<String, Refused> {
-        self.edit(text)
+    fn run(&mut self, text: &str, params: &Params, _: Instant) -> Result<String, Refused> {
+        self.edit(text, params)
     }
 }
 

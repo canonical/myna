@@ -4,6 +4,7 @@
 pub mod models;
 pub mod opencc;
 pub mod provider;
+mod rule;
 pub mod share;
 pub mod tagger;
 
