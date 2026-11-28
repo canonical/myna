@@ -22,8 +22,10 @@ use gettextrs::gettext;
 use myna_audio::AudioStats;
 use tokio::sync::{mpsc, watch};
 
+use crate::hold::{DraftView, NoDraftView};
 use crate::indicator::{Indicator, IndicatorState, InputLevels};
 use crate::live::Live;
+use crate::process::pipeline::{Processor, Unprocessed};
 use async_trait::async_trait;
 use myna_orchestrator::{
     BackendError, OrchestratorEvent, SessionOutcome, StopHandle, TextSink, Trigger, TriggerEdge,
@@ -409,6 +411,8 @@ pub struct DesktopController {
     /// The backend warnings already shown, by code: each condition outlasts
     /// the utterance that reported it, so one notice per run says it.
     warned: BTreeSet<String>,
+    processor: Box<dyn Processor>,
+    draft: Box<dyn DraftView>,
 }
 
 /// This session's accept-gate drop count, published as it changes.
@@ -431,6 +435,8 @@ pub struct DesktopControllerBuilder {
     session: Option<Box<dyn SessionFactory>>,
     preedit: Live<bool>,
     auto_stop: Live<AutoStop>,
+    processor: Option<Box<dyn Processor>>,
+    draft: Option<Box<dyn DraftView>>,
 }
 
 impl DesktopControllerBuilder {
@@ -473,6 +479,18 @@ impl DesktopControllerBuilder {
         self
     }
 
+    /// Process text on its way to the field. By default it is typed as heard.
+    pub fn processor(mut self, processor: impl Processor + 'static) -> Self {
+        self.processor = Some(Box::new(processor));
+        self
+    }
+
+    /// Where text held back for processing is shown. Nowhere by default.
+    pub fn draft(mut self, view: impl DraftView + 'static) -> Self {
+        self.draft = Some(Box::new(view));
+        self
+    }
+
     /// Finish the controller. Panics if any boundary is missing (a wiring bug).
     pub fn build(self) -> DesktopController {
         DesktopController {
@@ -488,6 +506,8 @@ impl DesktopControllerBuilder {
             preedit: self.preedit,
             auto_stop: self.auto_stop,
             warned: BTreeSet::new(),
+            processor: self.processor.unwrap_or_else(|| Box::new(Unprocessed)),
+            draft: self.draft.unwrap_or_else(|| Box::new(NoDraftView)),
         }
     }
 }
@@ -572,6 +592,15 @@ impl DesktopController {
         let preedit = self.preedit.clone();
         let auto_stop = self.auto_stop.clone();
         let warned = &self.warned;
+        // Read at each press: a chain switched mid-dictation applies from
+        // the next one. Without one, text is typed as heard, as it arrives.
+        self.processor.prepare();
+        let mut held = Held {
+            on: self.processor.holds(),
+            processor: self.processor.as_mut(),
+            draft: self.draft.as_mut(),
+            tail: String::new(),
+        };
 
         tokio::pin!(run);
         let mut trigger_open = true;
@@ -700,6 +729,7 @@ impl DesktopController {
                                 warned,
                             },
                             &mut utterance,
+                            &mut held,
                         )
                         .await;
                     }
@@ -712,12 +742,22 @@ impl DesktopController {
         // Safety flush: normally the terminal `done` already flushed the
         // buffered burst in `route_event` (leaving the buffer empty); this
         // catches a completed run whose last event was a `Final` with nothing
-        // after it.
-        if matches!(outcome, Ok(SessionOutcome::Completed { .. })) {
+        // after it. Held text has not been typed at all, so it is typed even
+        // when the session failed after hearing it; only a cancel drops it.
+        let finish = match outcome {
+            Ok(SessionOutcome::Completed { .. }) => true,
+            Ok(SessionOutcome::Aborted) => false,
+            _ => held.on,
+        };
+        if finish {
+            let all = utterance.buffer.pending.len();
             ending = ending.or(utterance
                 .buffer
-                .flush(target.as_mut(), ending.writes_allowed())
+                .flush(target.as_mut(), ending.writes_allowed(), all, &mut held)
                 .await);
+        }
+        if held.on {
+            held.draft.show("", "").await;
         }
         // Release settles any commit held for an unresolved blip before
         // publishing the completion disposition.
@@ -956,6 +996,7 @@ async fn route_event(
     state: &mut DictationState,
     flags: RouteFlags<'_>,
     utterance: &mut Utterance,
+    held: &mut Held<'_>,
 ) -> Ending {
     let Utterance {
         buffer,
@@ -971,7 +1012,14 @@ async fn route_event(
     // A non-Final event is a boundary: flush the buffered final burst as one
     // commit before handling it (so ordering with `done`/indicator holds).
     if !matches!(event, OrchestratorEvent::Final(_)) {
-        ending = ending.or(buffer.flush(target, ending.writes_allowed()).await);
+        let ready = if held.on {
+            crate::hold::settled(&buffer.pending)
+        } else {
+            buffer.pending.len()
+        };
+        ending = ending.or(buffer
+            .flush(target, ending.writes_allowed(), ready, held)
+            .await);
     }
 
     if let OrchestratorEvent::Transcribing = event {
@@ -1019,8 +1067,10 @@ async fn route_event(
             text.len()
         );
         buffer.push(text);
+        held.tail.clear();
     }
     if let OrchestratorEvent::Unstable(text) = &event {
+        held.tail.clone_from(text);
         // Streaming preedit (R9, opt-in): show the volatile hypothesis in the
         // target's preedit region — replaced on each update, cleared by the
         // next `commit`. The flush above runs first, so any pending stable
@@ -1028,12 +1078,36 @@ async fn route_event(
         // preedit tail is drawn after it. Never committed (FR-012); suppressed
         // with commits after focus-loss (FR-014); skipped unless enabled and
         // the backend has a real preedit region (`capabilities().preedit`).
-        if preedit && ending.writes_allowed() {
+        // Held text is read in the draft view instead.
+        if preedit && !held.on && ending.writes_allowed() {
             myna_core::dbg_log!("inject", "preedit(len={})", text.len());
             target.set_preedit(text).await;
         }
     }
+    if held.on {
+        let shown = if ending.writes_allowed() {
+            buffer.pending.as_str()
+        } else {
+            ""
+        };
+        let tail = if ending.writes_allowed() {
+            held.tail.as_str()
+        } else {
+            ""
+        };
+        held.draft.show(shown, tail).await;
+    }
     ending
+}
+
+/// What holding text back for processing needs at each event: whether it
+/// is held, what processes it, and where it is shown meanwhile.
+struct Held<'a> {
+    on: bool,
+    processor: &'a mut dyn Processor,
+    draft: &'a mut dyn DraftView,
+    /// The recogniser's current guess after the held text.
+    tail: String,
 }
 
 #[derive(Clone, Copy)]
@@ -1118,7 +1192,16 @@ impl CommitBuffer {
     /// (contract I2 servers) - never a double space. The first flush is
     /// separated from what the field already holds before the cursor, so a
     /// second dictation does not run on from the first.
-    async fn flush(&mut self, target: &mut dyn Target, allowed: bool) -> Ending {
+    ///
+    /// Only the first `ready` bytes go; held text goes through the processor
+    /// on the way, and the rest stays buffered.
+    async fn flush(
+        &mut self,
+        target: &mut dyn Target,
+        allowed: bool,
+        ready: usize,
+        held: &mut Held<'_>,
+    ) -> Ending {
         if self.pending.is_empty() {
             return Ending::None;
         }
@@ -1127,7 +1210,16 @@ impl CommitBuffer {
             self.dropped = true;
             return Ending::None;
         }
-        let mut text = std::mem::take(&mut self.pending);
+        let mut text = if held.on {
+            let rest = self.pending.split_off(ready);
+            let heard = std::mem::replace(&mut self.pending, rest.trim_start().to_owned());
+            if heard.trim().is_empty() {
+                return Ending::None;
+            }
+            held.processor.process(heard.trim().to_owned()).await
+        } else {
+            std::mem::take(&mut self.pending)
+        };
         let separate = if self.committed_any {
             !text.starts_with(char::is_whitespace)
         } else {
@@ -1198,6 +1290,21 @@ fn written_without_spaces(c: char) -> bool {
             | 0xFF00..=0xFFEF
             | 0x20000..=0x2FA1F
     )
+}
+
+/// Every buffered byte, typed as heard: the streaming flush tests drive.
+#[cfg(test)]
+impl CommitBuffer {
+    async fn flush_all(&mut self, target: &mut dyn Target, allowed: bool) -> Ending {
+        let mut held = Held {
+            on: false,
+            processor: &mut Unprocessed,
+            draft: &mut NoDraftView,
+            tail: String::new(),
+        };
+        let all = self.pending.len();
+        self.flush(target, allowed, all, &mut held).await
+    }
 }
 
 #[cfg(test)]
@@ -1605,7 +1712,7 @@ mod tests {
     async fn first_flush(target: &mut ScriptedTarget, text: &str) -> String {
         let mut buffer = CommitBuffer::default();
         buffer.push(text);
-        assert_eq!(buffer.flush(target, true).await, Ending::None);
+        assert_eq!(buffer.flush_all(target, true).await, Ending::None);
         target.commits.pop().expect("one commit")
     }
 
@@ -1622,9 +1729,9 @@ mod tests {
         let mut target = ScriptedTarget::after(' ');
         let mut buffer = CommitBuffer::default();
         buffer.push("one");
-        buffer.flush(&mut target, true).await;
+        buffer.flush_all(&mut target, true).await;
         buffer.push("two");
-        buffer.flush(&mut target, true).await;
+        buffer.flush_all(&mut target, true).await;
         assert_eq!(
             target.commits,
             vec!["one", " two"],
@@ -1667,11 +1774,11 @@ mod tests {
         let mut target = ScriptedTarget::refusing(InjectError::FocusLost);
         let mut buffer = CommitBuffer::default();
         buffer.push("hello");
-        assert_eq!(buffer.flush(&mut target, true).await, Ending::FocusLost);
+        assert_eq!(buffer.flush_all(&mut target, true).await, Ending::FocusLost);
         assert_eq!(target.commits, vec!["hello"]);
         assert!(buffer.dropped(), "the refused text reached no field");
         // The refused text is gone, not queued for a second attempt.
-        assert_eq!(buffer.flush(&mut target, true).await, Ending::None);
+        assert_eq!(buffer.flush_all(&mut target, true).await, Ending::None);
         assert_eq!(target.commits, vec!["hello"]);
     }
 
@@ -1687,7 +1794,7 @@ mod tests {
             let mut target = ScriptedTarget::refusing(err);
             let mut buffer = CommitBuffer::default();
             buffer.push("hello");
-            assert_eq!(buffer.flush(&mut target, true).await, Ending::None);
+            assert_eq!(buffer.flush_all(&mut target, true).await, Ending::None);
             assert_eq!(target.commits, vec!["hello"]);
             assert!(
                 !buffer.dropped(),
@@ -1701,11 +1808,11 @@ mod tests {
         let mut target = ScriptedTarget::default();
         let mut buffer = CommitBuffer::default();
         buffer.push("hello");
-        assert_eq!(buffer.flush(&mut target, false).await, Ending::None);
+        assert_eq!(buffer.flush_all(&mut target, false).await, Ending::None);
         assert!(target.commits.is_empty(), "nothing may be inserted");
         assert!(buffer.dropped(), "and the discarded text is reported lost");
         assert_eq!(
-            buffer.flush(&mut target, true).await,
+            buffer.flush_all(&mut target, true).await,
             Ending::None,
             "the discarded text is not insertable later"
         );

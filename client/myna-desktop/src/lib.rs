@@ -26,6 +26,7 @@
 
 pub mod controller;
 pub mod dbus;
+pub mod hold;
 pub mod indicator;
 pub mod inject;
 pub mod live;

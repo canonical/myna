@@ -2202,3 +2202,101 @@ async fn a_session_that_never_reached_the_model_publishes_nothing() {
 
     assert_eq!(published, ["Using the CPU: GPU unavailable"]);
 }
+
+// ── Held text: a chain processes it before it reaches the field ──────────────
+
+/// Upper-cases what it is given, and holds text while `holds`.
+struct Shout(bool);
+
+#[async_trait::async_trait]
+impl myna_desktop::process::pipeline::Processor for Shout {
+    fn holds(&self) -> bool {
+        self.0
+    }
+    async fn process(&mut self, text: String) -> String {
+        text.to_uppercase()
+    }
+}
+
+/// Records every draft it is asked to show.
+#[derive(Clone, Default)]
+struct Drafts(Arc<Mutex<Vec<(String, String)>>>);
+
+#[async_trait::async_trait]
+impl myna_desktop::hold::DraftView for Drafts {
+    async fn show(&mut self, stable: &str, tail: &str) {
+        self.0.lock().unwrap().push((stable.into(), tail.into()));
+    }
+}
+
+fn held_dictation(outcome: SessionOutcome, holds: bool) -> (Vec<String>, Vec<(String, String)>) {
+    let injector = MockInjector::new();
+    let inject_log = injector.log();
+    let drafts = Drafts::default();
+    let events = vec![
+        OrchestratorEvent::Final("One. Two.".into()),
+        OrchestratorEvent::Unstable("Thr".into()),
+        OrchestratorEvent::Final(" Three. Fo".into()),
+        OrchestratorEvent::Transcribing,
+    ];
+    let mut controller = DesktopController::builder()
+        .trigger(ScriptedTrigger::new([
+            TriggerEdge::Press,
+            TriggerEdge::Release,
+        ]))
+        .injector(injector)
+        .indicator(MockIndicator::new())
+        .session(events_session(events, outcome))
+        .processor(Shout(holds))
+        .draft(drafts.clone())
+        .build();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(controller.run());
+    let commits = inject_log.lock().unwrap().commits.clone();
+    let shown = drafts.0.lock().unwrap().clone();
+    (commits, shown)
+}
+
+#[test]
+fn held_text_is_processed_a_settled_sentence_at_a_time() {
+    let done = SessionOutcome::Completed {
+        transcript: "One. Two. Three. Fo".into(),
+    };
+    let (commits, shown) = held_dictation(done, true);
+    assert_eq!(commits, ["ONE. TWO.", " THREE. FO"]);
+    assert!(
+        shown.contains(&("One. Two.".into(), "Thr".into())),
+        "{shown:?}"
+    );
+    assert_eq!(
+        shown.last(),
+        Some(&(String::new(), String::new())),
+        "hidden at the end"
+    );
+}
+
+#[test]
+fn held_text_is_typed_after_a_failure_and_dropped_on_a_cancel() {
+    let failed = SessionOutcome::Failed {
+        code: "x".into(),
+        failure: Failure::new("x", "y"),
+    };
+    assert_eq!(held_dictation(failed, true).0, ["ONE. TWO.", " THREE. FO"]);
+    assert_eq!(
+        held_dictation(SessionOutcome::Aborted, true).0,
+        ["ONE. TWO."]
+    );
+}
+
+#[test]
+fn without_a_chain_text_streams_as_heard_and_no_draft_is_shown() {
+    let done = SessionOutcome::Completed {
+        transcript: "One. Two. Three. Fo".into(),
+    };
+    let (commits, shown) = held_dictation(done, false);
+    assert_eq!(commits, ["One. Two.", " Three. Fo"]);
+    assert!(shown.is_empty());
+}
