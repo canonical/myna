@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-base-memory-it-en",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "it"
+    ],
+    "to": [
+      "en"
+    ]
+  },
+  "latency_ms": 20,
+  "quality": 0.6,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (base-memory 2.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "Italian to English translation (Firefox Translations base-memory)",
+  "description": "Mozilla's Firefox Translations Italian to English student model\n(MPL-2.0), run by bergamot-translator. About 37 MB.",
+  "files": [
+    {
+      "name": "model.iten.intgemm.alphas.bin",
+      "sha256": "21b70978ce2f3b4da7a06b5de86a09abe3acd30b9eee1b2ebb3582b9bad790bf",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/a6e3de84-6612-4546-a4ef-b658ee23ca08.bin"
+    },
+    {
+      "name": "lex.50.50.iten.s2t.bin",
+      "sha256": "0700d6d70b30490e68ff9deca0b45b80310745b491855bde3a13e1692d0cbce1",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/122ac310-0f7b-40d5-b49d-bcee81077c85.bin"
+    },
+    {
+      "name": "vocab.iten.spm",
+      "sha256": "3ef0211d4ae6db21440892f180f2019fe2bfc110a330ffa9d2eca9665e4f2bc5",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/51b5a437-9daa-481e-a9bc-311f2b3f490c.spm"
+    }
+  ]
+}

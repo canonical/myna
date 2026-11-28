@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-mozilla-en-hu",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "en"
+    ],
+    "to": [
+      "hu"
+    ]
+  },
+  "latency_ms": 25,
+  "quality": 0.601,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (version 2.1)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "English to Hungarian translation (Firefox Translations)",
+  "description": "Mozilla's Firefox Translations English to Hungarian student model\n(MPL-2.0), run by bergamot-translator. About 36 MB.",
+  "files": [
+    {
+      "name": "model.enhu.intgemm.alphas.bin",
+      "sha256": "0c42f56edca74b3f732a74c64553c47d0005b50cf095f43024601985fab5d461",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260831143551--daed5bc9-2f4d-42c9-9762-4fbedec7ca80--a6957748-3ebd-4d43-82c0-ab7e7ad3e67d.bin"
+    },
+    {
+      "name": "lex.50.50.enhu.s2t.bin",
+      "sha256": "b1c9763567bfa24082fee43a9c4cc05b8ceada949fa52f6686b11f70ce481238",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260831143554--213b291c-d628-4fed-a285-0331287508ef--ed861d94-a183-4994-9db7-32eb890e797d.bin"
+    },
+    {
+      "name": "vocab.enhu.spm",
+      "sha256": "8c3038afc15c5a3f7bb3c6fc4c4962907632b6f6d0ce7444974504bef19ef57b",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260831143546--2ab0221b-e8b4-4784-a6bd-ee4ae4344c35--d6f29656-f614-49c1-ad8d-75076a588832.spm"
+    }
+  ]
+}

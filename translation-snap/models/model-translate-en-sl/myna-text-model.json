@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-base-memory-en-sl",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "en"
+    ],
+    "to": [
+      "sl"
+    ]
+  },
+  "latency_ms": 20,
+  "quality": 0.588,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (base-memory 2.1)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "English to Slovenian translation (Firefox Translations base-memory)",
+  "description": "Mozilla's Firefox Translations English to Slovenian student model\n(MPL-2.0), run by bergamot-translator. About 36 MB.",
+  "files": [
+    {
+      "name": "model.ensl.intgemm.alphas.bin",
+      "sha256": "a34fc5cc2f52733f64e37f8512cf1ddc4723c08a7a1a59d01fc2b6e641fc2280",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/610871e1-4cd4-4100-a755-a95b2d0a9d77.bin"
+    },
+    {
+      "name": "lex.50.50.ensl.s2t.bin",
+      "sha256": "2190798297bc12505f917189defcf451ab5bd2e815bc05df244dc291dc2ae63b",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/2f02539c-c552-41ba-8ccc-a2c10372226f.bin"
+    },
+    {
+      "name": "vocab.ensl.spm",
+      "sha256": "7cd295383c46824c05a05db76b543d3595f2516537dd22b77190a45c8919224d",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/9e2de2b5-cfd8-4a7a-bb2b-59300824e168.spm"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-base-memory-et-en",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "et"
+    ],
+    "to": [
+      "en"
+    ]
+  },
+  "latency_ms": 20,
+  "quality": 0.647,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (base-memory 2.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "Estonian to English translation (Firefox Translations base-memory)",
+  "description": "Mozilla's Firefox Translations Estonian to English student model\n(MPL-2.0), run by bergamot-translator. About 37 MB.",
+  "files": [
+    {
+      "name": "model.eten.intgemm.alphas.bin",
+      "sha256": "df844b3a6df906b2e0682fb7765694f35b351854db00f964896d9c8c365fbff3",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/db579f73-6a71-45fa-b8a2-4a10592d1708.bin"
+    },
+    {
+      "name": "lex.50.50.eten.s2t.bin",
+      "sha256": "ad9750f3b41cb5686e561608271a0dc935fc827bf43226e579a6f48a3f6b5f11",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/d1eac33a-7bc9-4434-83ba-2f4d4b71169e.bin"
+    },
+    {
+      "name": "vocab.eten.spm",
+      "sha256": "89a3deea4ae7d674fb46a4dae39135dd4dfaac9786f2868d0b5bc5c0aca2ef83",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/3d6825f2-7be2-4f57-9c75-1d0eeafc7f8c.spm"
+    }
+  ]
+}

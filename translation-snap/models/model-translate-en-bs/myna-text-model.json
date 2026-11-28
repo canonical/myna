@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-mozilla-en-bs",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "en"
+    ],
+    "to": [
+      "bs"
+    ]
+  },
+  "latency_ms": 20,
+  "quality": 0.612,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (version 2.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "English to Bosnian translation (Firefox Translations)",
+  "description": "Mozilla's Firefox Translations English to Bosnian student model\n(MPL-2.0), run by bergamot-translator. About 36 MB.",
+  "files": [
+    {
+      "name": "model.enbs.intgemm.alphas.bin",
+      "sha256": "27575113fffad6c45a0bad36bd1823c4f319ed30f65ec134815b67bdae0d9f8d",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260522192526--41a84edd-7e70-4a36-ba50-0f544acfb51d--f2daa80a-0ee1-4e4e-956f-f89b512c8e2a.bin"
+    },
+    {
+      "name": "lex.50.50.enbs.s2t.bin",
+      "sha256": "6847523f4d5df9425cda606e73f404c07e19452dac7659bdcc92743c46cba3c0",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260522192529--bc21738d-bea2-4e66-bc44-e61cdf5e396d--0682af00-d069-4865-a5fc-e4871dec96b6.bin"
+    },
+    {
+      "name": "vocab.enbs.spm",
+      "sha256": "dfed9c3e08e85a22feac7748a20fa981dca94f358115af2f45d704b9cc944cc8",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260522192531--fa88b6e0-55a7-4b12-b71e-5c1c6f29d23a--c3539411-be49-4b90-a2ac-79db102c8bc0.spm"
+    }
+  ]
+}

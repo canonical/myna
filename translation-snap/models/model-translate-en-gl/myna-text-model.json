@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-mozilla-en-gl",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "en"
+    ],
+    "to": [
+      "gl"
+    ]
+  },
+  "latency_ms": 20,
+  "quality": 0.0,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (version 2.1)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "English to Galician translation (Firefox Translations)",
+  "description": "Mozilla's Firefox Translations English to Galician student model\n(MPL-2.0), run by bergamot-translator. About 35 MB.",
+  "files": [
+    {
+      "name": "model.engl.intgemm.alphas.bin",
+      "sha256": "bec08e5408932c3813ccfb565ab7003d334dd6ca148c9d2bd074e17b8c0be1b1",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260603153845--3408c3e9-a4a9-4eb6-b791-e8bb0dde1d51--9d656b6e-0c5e-43a7-8cc3-367c0befe133.bin"
+    },
+    {
+      "name": "lex.50.50.engl.s2t.bin",
+      "sha256": "28621d3797a945ca0112c872640686586e77957b5421b0ef95886806b09d8874",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260603153847--5503a4ee-15d9-4cc0-ab84-33de89e97ab1--910f6134-7bea-4a7e-beab-00bc391e7ebd.bin"
+    },
+    {
+      "name": "vocab.engl.spm",
+      "sha256": "da044600f961c4c977e747cc9fb8afd4c05829629033d344a575a93807ea1cba",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260603153833--30d1a7a7-1b42-43a2-8df8-0accf391ff1b--88306c26-9356-4156-827b-4efd76343d52.spm"
+    }
+  ]
+}

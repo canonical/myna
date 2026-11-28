@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-tiny-en-sv",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "en"
+    ],
+    "to": [
+      "sv"
+    ]
+  },
+  "latency_ms": 10,
+  "quality": 0.703,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (tiny 1.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "English to Swedish translation (Firefox Translations tiny)",
+  "description": "Mozilla's Firefox Translations English to Swedish student model\n(MPL-2.0), run by bergamot-translator. About 22 MB.",
+  "files": [
+    {
+      "name": "model.ensv.intgemm.alphas.bin",
+      "sha256": "65ea0db8e658435846f297384face62dbf1804cfc92de8388b0e368e6ecc25a7",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/15a011f5-97aa-4153-acdb-b3235bb27e77.bin"
+    },
+    {
+      "name": "lex.50.50.ensv.s2t.bin",
+      "sha256": "5761c39887a0e0cd3dd38d22cadc31cecd2a43b0514c4bba96b426736e7fd72d",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/8ef77dbe-f4c7-40ac-ba1c-7bc13492b853.bin"
+    },
+    {
+      "name": "vocab.ensv.spm",
+      "sha256": "ff7e366ff4228107e58d76ca348e7dea2eb325452363d68e0047e97fb483e40e",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/080a36dd-80d7-442e-a682-ffc7c581b979.spm"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-tiny-en-sq",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "en"
+    ],
+    "to": [
+      "sq"
+    ]
+  },
+  "latency_ms": 10,
+  "quality": 0.0,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (tiny 2.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "English to Albanian translation (Firefox Translations tiny)",
+  "description": "Mozilla's Firefox Translations English to Albanian student model\n(MPL-2.0), run by bergamot-translator. About 21 MB.",
+  "files": [
+    {
+      "name": "model.ensq.intgemm.alphas.bin",
+      "sha256": "8a90d17ab2798509e639e544caa1d577f7cf87c31b9ab7e53890c8d1d59b6eee",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20261006203105--2f245b76-ac9c-4b19-ad91-b6dc5d352cea--5e6e9da3-4cd9-4307-9d40-4c6406700843.bin"
+    },
+    {
+      "name": "lex.50.50.ensq.s2t.bin",
+      "sha256": "c901d1f5910315e0791720fa6f1275d79565e59d85013cf66b2f98cd9ba58ce1",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20261006203107--4873da54-ad1c-4667-a916-1781a0824ea9--63617a36-e436-4665-a63e-6ea7f96cabd3.bin"
+    },
+    {
+      "name": "vocab.ensq.spm",
+      "sha256": "f27814dffca6102255ed7a338f2a83c16905a07e09444016187c768aaf9ac7b6",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20261006203109--3c39f44e-f638-441a-a759-fe1fa0044a91--979febee-cd48-4bdf-ab36-2c44a43c2490.spm"
+    }
+  ]
+}

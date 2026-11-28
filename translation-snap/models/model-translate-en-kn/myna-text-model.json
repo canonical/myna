@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-tiny-en-kn",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "en"
+    ],
+    "to": [
+      "kn"
+    ]
+  },
+  "latency_ms": 10,
+  "quality": 0.592,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (tiny 1.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "English to Kannada translation (Firefox Translations tiny)",
+  "description": "Mozilla's Firefox Translations English to Kannada student model\n(MPL-2.0), run by bergamot-translator. About 21 MB.",
+  "files": [
+    {
+      "name": "model.enkn.intgemm.alphas.bin",
+      "sha256": "17a5ddc86e24f62c04aa15272930275812b5c1674bec50a877528680d5834d2d",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/5f0a491a-4a14-4591-b1a6-0a442f4e5ad5.bin"
+    },
+    {
+      "name": "lex.50.50.enkn.s2t.bin",
+      "sha256": "94b660f37c9c29a904b48498a7202846faaeef16f30668f356336c29cefc0f63",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/a77bf1a9-68fc-4331-8b9d-9cb918ff0e8b.bin"
+    },
+    {
+      "name": "vocab.enkn.spm",
+      "sha256": "1d41f1f6b67a8c29fa3aabbc7758b766bdd9acdbeec7d1277ab60c8e492c8b7a",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/5999f7f2-21e7-439e-bf95-f8a1926ea499.spm"
+    }
+  ]
+}

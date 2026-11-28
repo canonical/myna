@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-mozilla-ur-en",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "ur"
+    ],
+    "to": [
+      "en"
+    ]
+  },
+  "latency_ms": 20,
+  "quality": 0.0,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (version 2.1)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "Urdu to English translation (Firefox Translations)",
+  "description": "Mozilla's Firefox Translations Urdu to English student model\n(MPL-2.0), run by bergamot-translator. About 36 MB.",
+  "files": [
+    {
+      "name": "model.uren.intgemm.alphas.bin",
+      "sha256": "4915518d1699fb72c390603605d3ead9fb87a8c2f70092089a27df22a7c540d0",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260831143636--c80e0e9e-11b8-490e-ac35-885ebd75bf48--44e5d656-3384-4e3e-9705-25c3a93e1e8d.bin"
+    },
+    {
+      "name": "lex.50.50.uren.s2t.bin",
+      "sha256": "afe891a57dc54974e322fc30feda41f32b5d7d2697a03bfc649dac5e079ae81e",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260831143630--7c19cc5a-014a-49e5-930a-7aeeef0267ec--ce6bd093-a844-4185-9ed9-ebc886ea5317.bin"
+    },
+    {
+      "name": "vocab.uren.spm",
+      "sha256": "48304e0f0e30cd69a0d50f0fc61ba6ac2d75f86bab70d7ee59f7af14099e2e28",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260831143637--71d7ac59-e756-455f-aaa7-e09b5843a52f--612d91b1-c6fa-4dd1-a4e4-a38aa338e874.spm"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-tiny-ms-en",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "ms"
+    ],
+    "to": [
+      "en"
+    ]
+  },
+  "latency_ms": 10,
+  "quality": 0.642,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (tiny 1.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "Malay to English translation (Firefox Translations tiny)",
+  "description": "Mozilla's Firefox Translations Malay to English student model\n(MPL-2.0), run by bergamot-translator. About 22 MB.",
+  "files": [
+    {
+      "name": "model.msen.intgemm.alphas.bin",
+      "sha256": "db5c9415591f8a35c5c72046227b9c9398acade5df8afb5e6ac9f11f7d6650d5",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/d15b2c97-ea4c-4ee0-b8de-19550aa55401.bin"
+    },
+    {
+      "name": "lex.50.50.msen.s2t.bin",
+      "sha256": "1ef575be54a310eeace84c52e609f2a8c292f3c4b170376ee6ee3524c0c30316",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/f314012f-a5f4-4b7c-88db-1c037318dfd8.bin"
+    },
+    {
+      "name": "vocab.msen.spm",
+      "sha256": "6db8c20803d5f9c9fff2b6c3950f5bda4a9fa14aaef1d92818f8a3d53fd850f9",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/e8f368ab-7594-4357-a0b9-b22e92431d69.spm"
+    }
+  ]
+}

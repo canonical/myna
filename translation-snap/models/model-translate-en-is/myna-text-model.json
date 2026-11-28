@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-base-memory-en-is",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "en"
+    ],
+    "to": [
+      "is"
+    ]
+  },
+  "latency_ms": 20,
+  "quality": 0.838,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (base-memory 2.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "English to Icelandic translation (Firefox Translations base-memory)",
+  "description": "Mozilla's Firefox Translations English to Icelandic student model\n(MPL-2.0), run by bergamot-translator. About 36 MB.",
+  "files": [
+    {
+      "name": "model.enis.intgemm.alphas.bin",
+      "sha256": "459626236a49158aa555facd23e5f594e2f8416f4ebad32e0548af94c5b1ae0c",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/6fc94b8f-3dfd-4c2c-8d11-df3d07e0cfba.bin"
+    },
+    {
+      "name": "lex.50.50.enis.s2t.bin",
+      "sha256": "4927d2bed702141b4ddd8a5e7034b27fb17312fdb7e3cc5f455ccf2e2f6670e0",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/f166d353-90b1-4ae7-adc7-c4fdc44744a5.bin"
+    },
+    {
+      "name": "vocab.enis.spm",
+      "sha256": "61b2ea10edbe4cc61e36c833cacc2f55778ed9ca860cd382729060634d4b0adb",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/8e36da15-fa26-4ae3-a661-e6f5f92e8ff4.spm"
+    }
+  ]
+}

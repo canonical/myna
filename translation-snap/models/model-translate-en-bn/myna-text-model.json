@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-tiny-en-bn",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "en"
+    ],
+    "to": [
+      "bn"
+    ]
+  },
+  "latency_ms": 10,
+  "quality": 0.536,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (tiny 1.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "English to Bengali translation (Firefox Translations tiny)",
+  "description": "Mozilla's Firefox Translations English to Bengali student model\n(MPL-2.0), run by bergamot-translator. About 21 MB.",
+  "files": [
+    {
+      "name": "model.enbn.intgemm.alphas.bin",
+      "sha256": "b63c8d5f8fdc1fcb8bbb2d20c751faab94af67ee1822427665119c93a11f6596",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/9a2075cf-632f-4ecb-80ab-3d35a0e400d3.bin"
+    },
+    {
+      "name": "lex.50.50.enbn.s2t.bin",
+      "sha256": "74ad4234a0a9cf57b21d99b34fefc14f7c731d7e76da7940eb0155c13a234b5e",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/e9b2433f-8399-4384-a6e6-6fd503486072.bin"
+    },
+    {
+      "name": "vocab.enbn.spm",
+      "sha256": "8895bebb290adc2a5ef46710d81be13d341883a8c6c233e0c060f968df0deef4",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/63327f5f-9489-4757-a90a-a0f2b43f78e1.spm"
+    }
+  ]
+}

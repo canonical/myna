@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-mozilla-en-vi",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "en"
+    ],
+    "to": [
+      "vi"
+    ]
+  },
+  "latency_ms": 25,
+  "quality": 0.607,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (version 2.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "English to Vietnamese translation (Firefox Translations)",
+  "description": "Mozilla's Firefox Translations English to Vietnamese student model\n(MPL-2.0), run by bergamot-translator. About 37 MB.",
+  "files": [
+    {
+      "name": "model.envi.intgemm.alphas.bin",
+      "sha256": "04fa6044593a404c2aa02b3096f203880852df6f8f41e5eb966ed9f2b4366737",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260522192834--e5c737d0-a39d-4bb8-8832-2bcc5ef45e5c--991fc4d6-87c3-476d-b879-ddeff0b6cae0.bin"
+    },
+    {
+      "name": "lex.50.50.envi.s2t.bin",
+      "sha256": "18116817fcd3d24dcdfd97cb57e9e60472800dae3b8a007f6f36d61d645f699c",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260522192836--32f34bd8-c481-4c26-aad9-eeddaac9cd79--cd40019d-37ce-4a14-8f11-ccddc804e7a2.bin"
+    },
+    {
+      "name": "vocab.envi.spm",
+      "sha256": "76daa9a49e393e50c865c889290e4dc36e9453e5e1ec9df7b9f3bc39ea782537",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260522192839--8cf85580-732e-484a-8b75-7417bbef3c69--a5f5c4c0-3c8f-452d-ba95-68948247d1a4.spm"
+    }
+  ]
+}

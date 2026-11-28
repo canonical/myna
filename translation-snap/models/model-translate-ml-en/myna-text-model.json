@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-tiny-ml-en",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "ml"
+    ],
+    "to": [
+      "en"
+    ]
+  },
+  "latency_ms": 10,
+  "quality": 0.575,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (tiny 1.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "Malayalam to English translation (Firefox Translations tiny)",
+  "description": "Mozilla's Firefox Translations Malayalam to English student model\n(MPL-2.0), run by bergamot-translator. About 23 MB.",
+  "files": [
+    {
+      "name": "model.mlen.intgemm.alphas.bin",
+      "sha256": "5480719a5a8ac43acdf28db1c89a4d60837a475e1120ea0c4e021c4d5b7e6fd6",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/be6246b9-49cf-46a1-92d2-83c7d773c90d.bin"
+    },
+    {
+      "name": "lex.50.50.mlen.s2t.bin",
+      "sha256": "afb882ad10c9540c12fa105e1e5418a54ec8117f11c4f17d998adf1d445e308c",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/53ebac17-738e-4ba6-afd5-064970cd66df.bin"
+    },
+    {
+      "name": "vocab.mlen.spm",
+      "sha256": "c6b2150c85a18cae437d4e7245ef29d4b3629b2c611fce812d115a59c3b80efe",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/2e851d3f-883f-4d3c-9e7b-227eddea2d83.spm"
+    }
+  ]
+}

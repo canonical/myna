@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-base-memory-es-en",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "es"
+    ],
+    "to": [
+      "en"
+    ]
+  },
+  "latency_ms": 20,
+  "quality": 0.584,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (base-memory 2.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "Spanish to English translation (Firefox Translations base-memory)",
+  "description": "Mozilla's Firefox Translations Spanish to English student model\n(MPL-2.0), run by bergamot-translator. About 37 MB.",
+  "files": [
+    {
+      "name": "model.esen.intgemm.alphas.bin",
+      "sha256": "4aed7734152ae0045d1a69ae49c86cfda18f53c61f90e95e1d1de1c7c7c3b033",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/d7256ea9-7731-4f15-866c-62998eef93b9.bin"
+    },
+    {
+      "name": "lex.50.50.esen.s2t.bin",
+      "sha256": "e2610211d3b9577d012638fe7e7e74ed7b4b708ce96b9e792e67c282a6492daa",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/a55a9cf2-8a8c-4942-a528-91e93d081746.bin"
+    },
+    {
+      "name": "vocab.esen.spm",
+      "sha256": "5ae254fa9b15aa182e70fd2a6186b1333c63a29a48043a9224c6aa4fcac058ad",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/8695cc3d-7897-4c29-808b-bc983a93d1cd.spm"
+    }
+  ]
+}

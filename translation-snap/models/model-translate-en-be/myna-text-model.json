@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-mozilla-en-be",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "en"
+    ],
+    "to": [
+      "be"
+    ]
+  },
+  "latency_ms": 25,
+  "quality": 0.441,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (version 2.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "English to Belarusian translation (Firefox Translations)",
+  "description": "Mozilla's Firefox Translations English to Belarusian student model\n(MPL-2.0), run by bergamot-translator. About 35 MB.",
+  "files": [
+    {
+      "name": "model.enbe.intgemm.alphas.bin",
+      "sha256": "88fb3a6e2cc4b936313596eef445a548e63e1ca3ef0dfa54b88229c3ce877116",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20261006203645--d9266c59-4798-4467-8e1a-5bbaf1dfd19f--38c8924c-7e2a-4380-9b9f-45e273bbeca9.bin"
+    },
+    {
+      "name": "lex.50.50.enbe.s2t.bin",
+      "sha256": "992bd4fe0c88dc5693515c5e872459c32bc43329db775d3d3349d480449354ec",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20261006203648--848334d8-90a9-4ced-8c16-03aac68eb98b--202cf9cb-6ee2-4d35-a1f2-967fe5040b04.bin"
+    },
+    {
+      "name": "vocab.enbe.spm",
+      "sha256": "19981e67e5359fef1cd6c08a868a42c17b010f1c62bfbf48037d7be55c0e2756",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20261006203634--4259fe38-2bdc-4536-a0f3-af21b4085269--1c83e2a1-85ce-4b77-84c7-65038de47c63.spm"
+    }
+  ]
+}

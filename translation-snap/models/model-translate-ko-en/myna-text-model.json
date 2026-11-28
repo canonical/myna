@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-base-ko-en",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "ko"
+    ],
+    "to": [
+      "en"
+    ]
+  },
+  "latency_ms": 15,
+  "quality": 0.569,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (base 2.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "Korean to English translation (Firefox Translations base)",
+  "description": "Mozilla's Firefox Translations Korean to English student model\n(MPL-2.0), run by bergamot-translator. About 70 MB.",
+  "files": [
+    {
+      "name": "model.koen.intgemm.alphas.bin",
+      "sha256": "1c902d6f7a8d7e3efe6ff4f7d4960a369957bca4ce2ce4a6e8572c231d525090",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/df186f1f-866e-4a67-af59-6470c3677938.bin"
+    },
+    {
+      "name": "lex.50.50.koen.s2t.bin",
+      "sha256": "471cd980c4ba08c240246f9361f64eb5d627848a135b5731d665f9efaa1e26ae",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/9256bedc-fb5d-4a9c-8a20-476fc246a7cb.bin"
+    },
+    {
+      "name": "vocab.koen.spm",
+      "sha256": "1c72b740ab793cdc3a8f16913dd6b4e806c77421077dd2d85edeb7be38418598",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/b82773e2-0043-4160-86de-310155d111fb.spm"
+    }
+  ]
+}

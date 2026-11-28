@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-mozilla-af-en",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "af"
+    ],
+    "to": [
+      "en"
+    ]
+  },
+  "latency_ms": 20,
+  "quality": 0.0,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (version 2.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "Afrikaans to English translation (Firefox Translations)",
+  "description": "Mozilla's Firefox Translations Afrikaans to English student model\n(MPL-2.0), run by bergamot-translator. About 36 MB.",
+  "files": [
+    {
+      "name": "model.afen.intgemm.alphas.bin",
+      "sha256": "d43baa7ab565a6cdc2bc230a4ab6fcaf7b4a871e53e42cc7128e55871ef36086",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260831143421--c2855f70-93d8-425e-a3de-75076ae8f8fe--bb7dcf31-5fc2-42ca-9d23-02185b3983ea.bin"
+    },
+    {
+      "name": "lex.50.50.afen.s2t.bin",
+      "sha256": "c1df823cdd116180ecb8c22b3a76e8f6cb7d0eb9df55363fa2f826e5c194134e",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260831143425--ecb42e11-64df-4f45-9416-d328a21cc8f9--359df2ae-3ec2-4d87-9e1d-6aaa1741cd16.bin"
+    },
+    {
+      "name": "vocab.afen.spm",
+      "sha256": "b103314260d3979df36ad51a51095d81f5b306619a2543451617959822edacda",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/20260831143423--f2e6306f-edb5-4437-9b5e-b39058031644--62d1c1fc-9f29-4728-af8b-952b6357ef20.spm"
+    }
+  ]
+}

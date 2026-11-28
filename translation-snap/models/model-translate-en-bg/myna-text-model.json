@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-base-memory-en-bg",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "en"
+    ],
+    "to": [
+      "bg"
+    ]
+  },
+  "latency_ms": 20,
+  "quality": 0.686,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (base-memory 2.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "English to Bulgarian translation (Firefox Translations base-memory)",
+  "description": "Mozilla's Firefox Translations English to Bulgarian student model\n(MPL-2.0), run by bergamot-translator. About 36 MB.",
+  "files": [
+    {
+      "name": "model.enbg.intgemm.alphas.bin",
+      "sha256": "e2b30db98ac6706efc893067a74e51f36f015a8f820fe8a4f0f5052fa6a22f30",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/d6370002-bed8-4add-bf86-50f1ab67e6d6.bin"
+    },
+    {
+      "name": "lex.50.50.enbg.s2t.bin",
+      "sha256": "93d4ca4412db269cc4164cbfa04c08edd0f65690c8264d6215a0522d4a13ec1a",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/934075f0-9235-4921-964c-3de9d19d904b.bin"
+    },
+    {
+      "name": "vocab.enbg.spm",
+      "sha256": "4bafad5fcc0e771ed82233d1e99d69dcb96487b430702f7e688615c8a61f3df4",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/a8ce512a-c98e-4ec3-83f4-10b1b91c75c2.spm"
+    }
+  ]
+}

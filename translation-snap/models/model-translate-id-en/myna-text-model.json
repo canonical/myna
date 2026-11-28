@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-tiny-id-en",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "id"
+    ],
+    "to": [
+      "en"
+    ]
+  },
+  "latency_ms": 10,
+  "quality": 0.65,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (tiny 1.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "Indonesian to English translation (Firefox Translations tiny)",
+  "description": "Mozilla's Firefox Translations Indonesian to English student model\n(MPL-2.0), run by bergamot-translator. About 22 MB.",
+  "files": [
+    {
+      "name": "model.iden.intgemm.alphas.bin",
+      "sha256": "eeed3d8c2c78ec7011b31b2419e1d2dfdf2a7cc0ee0dbb1fcd164c934cb5d328",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/411195b7-3320-4390-87b8-47efed847e45.bin"
+    },
+    {
+      "name": "lex.50.50.iden.s2t.bin",
+      "sha256": "7a543087d4e9c1fe2f6b6f735b5e31aeadab80235e734c0388278722042ee3a2",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/b1ef3f20-d635-454f-8936-9d9d9dc52a95.bin"
+    },
+    {
+      "name": "vocab.iden.spm",
+      "sha256": "a2dd1462abd17cccbbf3fefc562131f06b293f8ff6a5efad73ebb0176810d835",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/a166d34f-91f1-46aa-bd74-3f0698cade5d.spm"
+    }
+  ]
+}

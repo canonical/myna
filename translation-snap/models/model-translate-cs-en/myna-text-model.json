@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-base-memory-cs-en",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "cs"
+    ],
+    "to": [
+      "en"
+    ]
+  },
+  "latency_ms": 20,
+  "quality": 0.649,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (base-memory 2.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "Czech to English translation (Firefox Translations base-memory)",
+  "description": "Mozilla's Firefox Translations Czech to English student model\n(MPL-2.0), run by bergamot-translator. About 37 MB.",
+  "files": [
+    {
+      "name": "model.csen.intgemm.alphas.bin",
+      "sha256": "c815273b31074492eaab0ccd78d33d7ac16f94088707ab2492abaedcb9ee0b75",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/23af171d-0de1-4d96-a495-c9aa5a0b503d.bin"
+    },
+    {
+      "name": "lex.50.50.csen.s2t.bin",
+      "sha256": "eba6bd9575251525f1941640ea0b6527a06e72a46421579eafea04d635ee20a8",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/5041825d-9867-42aa-a7ed-633b23912956.bin"
+    },
+    {
+      "name": "vocab.csen.spm",
+      "sha256": "ee4b8ce15c8e1237c5f7a2d04741341beb0a5d5c09820f7ec08f13ee2b212755",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/862ea69e-6c5e-4a6f-91a4-16d797f8c8aa.spm"
+    }
+  ]
+}

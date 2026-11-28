@@ -1,0 +1,39 @@
+{
+  "kind": "bergamot",
+  "id": "bergamot-tiny-sk-en",
+  "task": "text.translate",
+  "class": "translate",
+  "covers": {
+    "language": [
+      "sk"
+    ],
+    "to": [
+      "en"
+    ]
+  },
+  "latency_ms": 15,
+  "quality": 0.624,
+  "config": "config.yml",
+  "license": "MPL-2.0",
+  "attribution": "Mozilla and contributors, Firefox Translations (tiny 1.0)",
+  "source": "https://github.com/mozilla/firefox-translations-models",
+  "summary": "Slovak to English translation (Firefox Translations tiny)",
+  "description": "Mozilla's Firefox Translations Slovak to English student model\n(MPL-2.0), run by bergamot-translator. About 23 MB.",
+  "files": [
+    {
+      "name": "model.sken.intgemm.alphas.bin",
+      "sha256": "1686f94838ace314719e945606a09a66dafd40847dd3fd352ad3f7a969aac62f",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/280f0757-15d3-48a4-a67f-4af2d3f6c963.bin"
+    },
+    {
+      "name": "lex.50.50.sken.s2t.bin",
+      "sha256": "18577a7ded6b9957c948f2a384683f7ce09def42336c8141eee7ba86b79e2c8e",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/0bd69a2c-39d7-488a-b9e0-38a37a6f9d75.bin"
+    },
+    {
+      "name": "vocab.sken.spm",
+      "sha256": "7d25655bd15f34d77db5d2cb96a51c7943c5528f37f83b677a09bb0ea4e4f59b",
+      "url": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/9082a61c-aaf0-4c44-a8df-1388c5d2de5d.spm"
+    }
+  ]
+}

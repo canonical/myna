@@ -93,3 +93,7 @@ text-snap/components/
 text-snap/onnxruntime/
 text-snap/*.snap
 text-snap/*.comp
+translation-snap/client/
+translation-snap/components/
+translation-snap/*.snap
+translation-snap/*.comp
