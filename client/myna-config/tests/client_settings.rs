@@ -98,6 +98,11 @@ fn enumerates_the_real_schema_and_its_metadata() {
     let adapter =
         GioClientSettings::open_with_source(&source, files.0.join("settings/keyfile")).unwrap();
 
+    // The chain keys are no rows: chains have their own page.
+    let expected: Vec<_> = expected
+        .into_iter()
+        .filter(|key| !myna_core::chains::KEYS.contains(&key.as_str()))
+        .collect();
     let settings = adapter.list().unwrap();
     assert_eq!(settings.len(), expected.len());
     assert!(expected

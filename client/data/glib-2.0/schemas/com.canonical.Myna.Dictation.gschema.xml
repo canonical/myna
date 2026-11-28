@@ -36,6 +36,24 @@
   </enum>
 
   <schema id="com.canonical.Myna.Dictation" path="/com/canonical/myna/dictation/">
+    <key name="chains" type="a(ssa(sba{ss}))">
+      <default>[]</default>
+      <summary>Saved processing chains</summary>
+      <description>
+        Each chain is an id that never changes, the name shown for it, and
+        its steps in the order they run. A step is its task, whether it is
+        on, and its settings, for example to for the language a translation
+        writes.
+      </description>
+    </key>
+    <key name="active-chain" type="s">
+      <default>''</default>
+      <summary>The processing chain in use</summary>
+      <description>
+        The id of the chain dictated text goes through; empty for none, so
+        text is typed exactly as it was heard.
+      </description>
+    </key>
     <key name="sounds" type="b">
       <default>true</default>
       <summary>Sounds on start, stop and error</summary>

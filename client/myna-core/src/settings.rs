@@ -25,6 +25,7 @@ use std::path::PathBuf;
 use gio::glib;
 use gio::prelude::{SettingsExt, SettingsExtManual};
 
+use crate::chains::Processing;
 use crate::StreamingMode;
 
 /// The schema every myna client settings key lives under.
@@ -144,6 +145,8 @@ pub struct Settings {
     pub sound_set: SoundSet,
     /// The user's local dictionary, raw (unnormalized) as stored.
     pub vocabulary: Vec<String>,
+    /// The saved processing chains and the one in use.
+    pub processing: Processing,
 }
 
 /// What a machine with no schema installed reads: every key's schema default.
@@ -157,6 +160,7 @@ impl Default for Settings {
             sounds: DEFAULT_SOUNDS,
             sound_set: SoundSet::default(),
             vocabulary: Vec::new(),
+            processing: Processing::default(),
         }
     }
 }
@@ -191,6 +195,7 @@ impl Settings {
                 .and_then(SoundSet::from_nick)
                 .unwrap_or(default.sound_set),
             vocabulary: store.strings(KEY_VOCABULARY).unwrap_or(default.vocabulary),
+            processing: Processing::read(&store.settings),
         }
     }
 }
@@ -221,6 +226,11 @@ impl Store {
         Some(Self {
             settings: gio::Settings::new_full(&schema, Some(&backend), None),
         })
+    }
+
+    /// The `gio::Settings` behind this store, for writers of several keys.
+    pub fn gio(&self) -> &gio::Settings {
+        &self.settings
     }
 
     /// Wrap the `gio::Settings` a signal handed back. The same GObject, one
@@ -397,8 +407,10 @@ fn watch_with(
                         let _ = ready_tx.send(false);
                         return;
                     };
-                    store.settings.connect_changed(None, move |settings, key| {
-                        crate::dbg_log!("settings", "{key} changed");
+                    // Once per change event, so keys written together (a
+                    // chain edit) are read once, whole.
+                    crate::chains::on_change_event(&store.settings, move |settings| {
+                        crate::dbg_log!("settings", "changed");
                         on_change(Settings::from_store(&Store::from_settings(settings)));
                     });
                     let _ = ready_tx.send(true);
@@ -782,5 +794,60 @@ mod tests {
     #[test]
     fn without_a_store_there_is_no_watch() {
         assert!(watch_with(|| None, |_| unreachable!()).is_none());
+    }
+
+    /// Chains round-trip through the store with steps of any task, and the
+    /// default is no chain and none active.
+    #[test]
+    fn chains_round_trip_through_the_store() {
+        use crate::chains::{Chain, ChainStep};
+        let store = test_store();
+        assert_eq!(
+            Settings::from_store(&store).processing,
+            Processing::default()
+        );
+        let processing = Processing {
+            chains: vec![Chain {
+                id: "c1".into(),
+                name: "Mine".into(),
+                steps: vec![
+                    ChainStep::new("text.from-the-future").with("knob", "11"),
+                    ChainStep {
+                        on: false,
+                        ..ChainStep::new("text.translate").with("to", "de")
+                    },
+                ],
+            }],
+            active: Some("c1".into()),
+        };
+        processing.write(&store.settings).unwrap();
+        assert_eq!(Settings::from_store(&store).processing, processing);
+    }
+
+    /// Only a saved chain, or none, can be made active; an id that dangles
+    /// reads as none.
+    #[test]
+    fn only_a_saved_chain_can_be_active() {
+        use crate::chains::{activate_in, Chain};
+        let store = test_store();
+        let saved = Processing {
+            chains: vec![Chain {
+                id: "c1".into(),
+                name: "A".into(),
+                steps: vec![],
+            }],
+            active: None,
+        };
+        saved.write(&store.settings).unwrap();
+        assert!(activate_in(&store.settings, Some("nope")).is_err());
+        activate_in(&store.settings, Some("c1")).unwrap();
+        assert_eq!(
+            Settings::from_store(&store).processing.active.as_deref(),
+            Some("c1")
+        );
+        activate_in(&store.settings, None).unwrap();
+        assert_eq!(Settings::from_store(&store).processing.active, None);
+        store.settings.set_string("active-chain", "gone").unwrap();
+        assert_eq!(Settings::from_store(&store).processing.active(), None);
     }
 }
