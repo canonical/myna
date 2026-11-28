@@ -18,7 +18,8 @@ SHELL := /bin/bash
 # backends they cover; a new one has to be added there by hand, and nothing
 # fails when it is forgotten. Derive them from here, or check them against it.
 BACKENDS := whisper parakeet funasr nemotron indicconformer fake
-SNAPS := $(BACKENDS) myna
+# myna-text serves text models, not speech: no bench or sweep targets.
+SNAPS := $(BACKENDS) text myna
 
 # Conventions, with the exceptions stated once each:
 #
@@ -130,8 +131,9 @@ lint-client-deps: ## Unused Cargo dependencies (machete) + ban/licence policy (d
 	$(WS) deny
 
 .PHONY: lint-snaps
-lint-snaps: ## Validate snap engine/runtime/model manifests with modelctl lint-package
+lint-snaps: ## Validate snap engine/runtime/model manifests with modelctl lint-package, and the text snaps' components
 	./dev/lint-packages.sh
+	./dev/sync-components.py --check text-snap
 
 .PHONY: lint-shell
 lint-shell: ## shellcheck every dev, snap and hook script
@@ -346,8 +348,8 @@ run-config: ## Launch Myna Settings (myna-config) from the workspace
 ##@ Snaps
 
 # What the store carries, and where publish-<snap> releases a fresh build and
-# its components.
-PUBLISHED := $(filter-out fake,$(SNAPS))
+# its components. text waits for its first store upload.
+PUBLISHED := $(filter-out fake text,$(SNAPS))
 CHANNEL ?= latest/edge
 
 define snap_rule

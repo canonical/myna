@@ -1,0 +1,152 @@
+# Text-model snap (Myna): the processing chain's own small models.
+#
+# One strictly confined daemon, myna-text (client/myna-text), serving
+# myna-text-v1 (JSON lines over a Unix socket) to the Myna daemon through the
+# same inference-provider content share the speech snaps use. It declares
+# MYNA_ROLE=text in provider.env, so it sits beside a speech snap on
+# `myna:backend`.
+#
+# A model is a directory with a myna-text-model.json. OpenCC's ships in the
+# base (its dictionaries are in the binary); the others are components, found
+# at run time. Weights ship as components: run ./dev/download-models.sh
+# before packing. No `network` plug.
+name: myna-text
+base: core24
+adopt-info: version
+assumes:
+  - snapd2.68 # components support
+license: AGPL-3.0-or-later
+summary: Text cleanup models for Myna dictation
+description: |
+  Local, offline text models for Myna's dictation processing: removing
+  spoken disfluencies (English) and converting between Chinese scripts. The
+  daemon answers the Myna dictation service on a Unix domain socket; it has
+  no network access and no access to the microphone or any audio hardware.
+
+  Install a model component to offer its model:
+
+    sudo snap install --dangerous myna-text_*.snap
+    sudo snap install --dangerous myna-text+model-disfluency-en_*.comp
+    sudo snap connect myna:backend myna-text:provider
+grade: devel
+confinement: strict
+compression: lzo
+
+platforms:
+  amd64:
+
+lint:
+  ignore:
+    # Loaded with dlopen (ORT_DYLIB_PATH), so no binary names it.
+    - library:
+        - lib/libonnxruntime.so
+
+environment:
+  # Where the installed model components are mounted.
+  SNAP_COMPONENTS: /snap/$SNAP_INSTANCE_NAME/components/$SNAP_REVISION
+
+apps:
+  server:
+    command: bin/myna-text --socket $SNAP_COMMON/share/provider/text.sock --share-provider --models $SNAP/models --models $SNAP_COMPONENTS
+    daemon: simple
+    environment:
+      ORT_DYLIB_PATH: $SNAP/lib/libonnxruntime.so
+    plugs:
+      # snapd's seccomp gates listen() behind this, even for Unix sockets.
+      # Models are components (no runtime download), so no `network`.
+      - network-bind
+      # onnxruntime enumerates /sys/bus/pci/devices when it creates its
+      # environment (device discovery, no switch to turn it off); without this
+      # the open is an AppArmor denial, harmless but a failure of the denial
+      # gate. Not auto-connected on a sideload: `snap connect
+      # myna-text:hardware-observe`.
+      - hardware-observe
+
+# The inference-provider content share: myna-text writes provider.env beside
+# the socket. Writable so the daemon can bind; see whisper-snap's snapcraft.yaml.
+slots:
+  provider:
+    interface: content
+    content: inference-provider
+    source:
+      write: [$SNAP_COMMON/share/provider]
+
+parts:
+  # The version dev/stage-version.sh resolved from git, from dev/prepare.sh.
+  version:
+    plugin: nil
+    source: version
+    parse-info: [version.metainfo.xml]
+
+  # LICENSE (AGPL-3.0-or-later) and NOTICE (third-party notices), staged into
+  # licenses/ by dev/stage-licenses.sh from dev/prepare.sh.
+  licenses:
+    plugin: dump
+    source: licenses
+    organize:
+      "*": usr/share/doc/myna-text/
+
+  # The Rust workspace, staged by dev/prepare.sh; only myna-text is built.
+  myna-text:
+    plugin: nil
+    source: client
+    build-packages:
+      - rustup
+      - gcc
+      - pkg-config
+      - libglib2.0-dev # gio-sys, for myna-core; not linked by myna-text
+    override-build: |
+      # client/rust-toolchain.toml's pin, as in myna-snap's client part.
+      channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+      rustup set profile minimal
+      rustup default "$channel"
+      export PATH="$HOME/.rustup/toolchains/$channel-$(uname -m)-unknown-linux-gnu/bin:$PATH"
+      cargo install -f --locked --path myna-text --root "$CRAFT_PART_INSTALL"
+      rm -f "$CRAFT_PART_INSTALL"/.crates.toml "$CRAFT_PART_INSTALL"/.crates2.json
+      strip --strip-debug "$CRAFT_PART_INSTALL"/bin/*
+
+  # ONNX Runtime for the tagger, unzipped from the wheel server/uv.lock pins
+  # by dev/prepare.sh as lib/libonnxruntime.so, the name ORT_DYLIB_PATH gives.
+  onnxruntime:
+    plugin: dump
+    source: onnxruntime
+    organize:
+      lib/*: lib/
+      doc/*: usr/share/doc/myna-text/onnxruntime/
+
+  # Models that ship in the base: their manifests, read by --models $SNAP/models.
+  builtin-models:
+    plugin: dump
+    source: builtin
+    override-build: |
+      craftctl default
+      chmod -R a+rX "$CRAFT_PART_INSTALL"
+    organize:
+      "*": models/
+
+  # Model weights as components. Populate components/ with
+  # ./dev/download-models.sh before packing; `prime: [-*]` keeps them out of
+  # the base. Craft only ever adds: a file deleted from components/ survives
+  # in this part's stage and prime dirs; dropping one needs
+  # `snapcraft clean model-components` first.
+  model-components:
+    plugin: dump
+    source: components
+    organize:
+      # BEGIN generated by dev/sync-components.py (organize)
+      "model-disfluency-en/*": (component/model-disfluency-en)/
+      # END generated by dev/sync-components.py (organize)
+    prime:
+      - -*
+
+# One per models/<component>/, from its manifest's summary and description.
+components:
+  # BEGIN generated by dev/sync-components.py (components)
+  model-disfluency-en:
+    type: standard
+    summary: English disfluency tagger (ONNX int8)
+    description: |
+      myna-disfluency-en, a MiniLM-L12 word tagger fine-tuned by Canonical
+      (Apache-2.0) that marks fillers, repeats and self-corrections for
+      deletion. About 46 MB.
+  # END generated by dev/sync-components.py (components)

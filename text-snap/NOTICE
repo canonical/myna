@@ -1,0 +1,23 @@
+Third-party notices for the myna-text snap
+==========================================
+
+Runtimes
+--------
+
+ONNX Runtime (lib/libonnxruntime.so), Copyright (c) Microsoft Corporation,
+MIT License: the library Microsoft ships in the onnxruntime wheel, at the
+version and sha256 the Myna source tree's server/uv.lock pins, unmodified.
+Its LICENSE and ThirdPartyNotices.txt are in usr/share/doc/myna-text/onnxruntime/.
+
+myna-text's Rust dependencies are pinned by client/Cargo.lock; among them,
+opencc-jieba-rs (MIT) carries the OpenCC dictionaries (Apache-2.0, Copyright
+BYVoid and contributors) and the Jieba dictionary (MIT) it converts Chinese
+scripts with.
+
+Model components
+----------------
+
+model-disfluency-en: a MiniLM-based disfluency tagger fine-tuned by Canonical
+Ltd (Apache-2.0) from Microsoft's MiniLM-L12-H384-uncased (MIT) on text
+derived from SODA and Synthetic-Persona-Chat (both CC-BY-4.0). The component
+carries the full attribution (NOTICE) and the Apache-2.0 text (LICENSE).

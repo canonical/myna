@@ -1,0 +1,50 @@
+# text-snap - Myna's text models
+
+`myna-text` serves the small text models of Myna's processing chains:
+removing spoken disfluencies (English) and converting between Chinese
+scripts. Translation is the `myna-translation` snap (`translation-snap/`),
+which runs the same daemon. Both speak `myna-text-v1` (JSON lines over a
+Unix socket) through the `inference-provider` content share the speech
+snaps use, with `MYNA_ROLE=text` in `provider.env`, so they connect to
+`myna:backend` beside a speech snap.
+
+The daemon is `client/myna-text`. A model is a directory with a
+`myna-text-model.json`: OpenCC's ships in the snap (`builtin/`), the others
+are components (`models/<component>/`), found at run time; one installed
+while the daemon runs is offered on the next `capabilities` call.
+
+| model | where | task | licence |
+|---|---|---|---|
+| `opencc` (Simplified, Traditional, Taiwan, Hong Kong) | built in | `text.script` | Apache-2.0 dictionaries, MIT crate |
+| `myna-disfluency-en`, MiniLM-L12 tagger, int8 ONNX, 46 MB | `model-disfluency-en` | `text.cleanup` | Apache-2.0 (CC-BY-4.0 and MIT inputs, see its NOTICE) |
+
+## Build
+
+```bash
+MYNA_TAGGER_EN_SRC=<dir> make snap-text
+```
+
+The tagger has no public home yet: its files are copied from
+`MYNA_TAGGER_EN_SRC` and checked against the sha256 its manifest pins.
+ONNX Runtime is the library inside the `onnxruntime` wheel `server/uv.lock`
+pins, the same Microsoft build the speech snaps run.
+
+## Install
+
+```bash
+sudo snap install --dangerous ./myna-text_*.snap \
+    ./myna-text+model-disfluency-en_*.comp
+sudo snap connect myna:backend myna-text:provider
+sudo snap connect myna-text:hardware-observe
+```
+
+`hardware-observe` is what ONNX Runtime's device discovery reads PCI ids
+through; unconnected it is a denial in the journal, not a failure.
+
+## Models
+
+`models/<component>/` is the single source of a component: its manifest
+(the capability the daemon declares, the kind's keys, licence, summary and
+each file's sha256 and url), its NOTICE and any config. `dev/stage-models.py`
+stages the files, and `dev/sync-components.py` writes the component stanzas
+of `snap/snapcraft.yaml` (`make lint-snaps` fails when they drift).

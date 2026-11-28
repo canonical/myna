@@ -1,0 +1,29 @@
+{
+  "kind": "disfluency-tagger",
+  "id": "myna-disfluency-en",
+  "task": "text.cleanup",
+  "class": "edit",
+  "covers": {
+    "language": [
+      "en"
+    ]
+  },
+  "latency_ms": 10,
+  "quality": 0.95,
+  "tau": 0.9,
+  "license": "Apache-2.0",
+  "attribution": "Canonical Ltd; fine-tuned from microsoft/MiniLM-L12-H384-uncased (MIT)",
+  "source": "https://huggingface.co/microsoft/MiniLM-L12-H384-uncased",
+  "summary": "English disfluency tagger (ONNX int8)",
+  "description": "myna-disfluency-en, a MiniLM-L12 word tagger fine-tuned by Canonical\n(Apache-2.0) that marks fillers, repeats and self-corrections for\ndeletion. About 46 MB.",
+  "files": [
+    {
+      "name": "tagger.onnx",
+      "sha256": "66f63787da3fe7f63c7288250b872cf977d77b4a9019409cc723f69956054c3d"
+    },
+    {
+      "name": "tokenizer.json",
+      "sha256": "851ca67100d372ca3ae031a6abd168f53489eebfd7d89523f35c5c9b4d372c3c"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "kind": "opencc",
+  "id": "opencc",
+  "task": "text.script",
+  "class": "transcode",
+  "covers": {"language": ["zh"], "to": ["zh-Hans", "zh-Hant", "zh-Hant-TW", "zh-Hant-HK"]},
+  "latency_ms": 1,
+  "quality": 1.0,
+  "license": "Apache-2.0",
+  "attribution": "BYVoid and contributors, OpenCC dictionaries, built into myna-text through opencc-jieba-rs (MIT)",
+  "source": "https://github.com/BYVoid/OpenCC"
+}
