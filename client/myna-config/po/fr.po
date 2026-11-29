@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-10-11 11:54+0100\n"
-"PO-Revision-Date: 2026-11-19 20:13+0000\n"
+"PO-Revision-Date: 2026-11-30 02:51+0000\n"
 "Last-Translator: \"David D.\" <dadu042@users.noreply.hosted.weblate.org>\n"
 "Language-Team: French <https://hosted.weblate.org/projects/ubuntu-desktop-"
 "translations/myna-config/fr/>\n"
@@ -1003,7 +1003,7 @@ msgstr "Modifier raccourci"
 
 #: src/shortcut_ui.rs:286
 msgid "Change"
-msgstr ""
+msgstr "Changer"
 
 #: src/shortcut_ui.rs:291
 #, fuzzy
@@ -1113,6 +1113,8 @@ msgid ""
 "Dictation will be slow. Switch to Balanced or Performance in the system "
 "power settings."
 msgstr ""
+"La dictée sera lente. Basculez sur Équilibré ou Performance dans les "
+"paramètres d’alimentation du système."
 
 #: src/diagnostics.rs:312
 msgid "Firmware is holding the CPU at its lowest clock"
@@ -1135,6 +1137,8 @@ msgstr "Le système manque de mémoire"
 msgid ""
 "Dictation will stutter. Close applications until the machine stops swapping."
 msgstr ""
+"La dictée sera saccadée. Fermez les applications jusqu’à ce que la machine "
+"arrête de déplacer la mémoire vive en cache disque."
 
 #: src/diagnostics.rs:335
 msgid "Disk activity is stalling the system"
@@ -1161,7 +1165,7 @@ msgstr "atteint(e)"
 
 #: src/diagnostics.rs:372
 msgid "of the last 10 s stalled"
-msgstr ""
+msgstr "des 10 dernières sec ont été interrompues"
 
 #: src/diagnostics.rs:421
 msgid "No model connected"
