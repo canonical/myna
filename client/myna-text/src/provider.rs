@@ -305,6 +305,7 @@ pub(crate) mod tests {
             task: "text.shout".into(),
             label: "Shout".into(),
             description: "Says it louder.".into(),
+            ..Default::default()
         }];
         let find = Box::new(|| {
             let warmed = Arc::default();

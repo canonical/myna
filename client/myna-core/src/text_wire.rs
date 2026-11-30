@@ -60,6 +60,19 @@ pub struct Task {
     pub task: String,
     pub label: String,
     pub description: String,
+    /// The heading the step is offered under; one Settings does not know
+    /// reads as "Other".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub category: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub example: Option<Example>,
+}
+
+/// What a step does, shown as text before and after it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+pub struct Example {
+    pub before: String,
+    pub after: String,
 }
 
 /// One model of a provider, as its manifest declares it.

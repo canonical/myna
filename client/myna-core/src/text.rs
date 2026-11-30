@@ -25,6 +25,8 @@ pub type Params = BTreeMap<String, String>;
 pub enum Class {
     /// The same language and script out as in.
     Edit,
+    /// An edit that may also write digits and symbols for what was said.
+    Format,
     /// Another language; a step of this class reaches its target through as
     /// many of its task's implementations as it takes.
     Translate,
@@ -37,6 +39,7 @@ impl Class {
     pub fn parse(class: &str) -> Option<Self> {
         match class {
             "edit" => Some(Class::Edit),
+            "format" => Some(Class::Format),
             "translate" => Some(Class::Translate),
             "transcode" => Some(Class::Transcode),
             _ => None,
@@ -105,12 +108,12 @@ pub fn implementations(cap: &Capability) -> Option<Vec<(Implementation, Params)>
     let mut found = Vec::new();
     for language in covered("language") {
         let targets = match class {
-            Class::Edit => vec![language.clone()],
+            Class::Edit | Class::Format => vec![language.clone()],
             _ => covered("to"),
         };
         for to in targets {
             let mut params = Params::from([("language".to_owned(), language.clone())]);
-            if class != Class::Edit {
+            if matches!(class, Class::Translate | Class::Transcode) {
                 params.insert("to".into(), to.clone());
             }
             let implementation = Implementation {
@@ -224,7 +227,7 @@ fn route(impls: &[Implementation], step: &Step, at: &Tongue) -> Outcome {
     };
     let converter = |imp: &Implementation| imp.class == Class::Transcode;
     let found = match (class, &step.to) {
-        (Class::Edit, _) => impls
+        (Class::Edit | Class::Format, _) => impls
             .iter()
             .enumerate()
             .filter(|(_, imp)| own(imp))

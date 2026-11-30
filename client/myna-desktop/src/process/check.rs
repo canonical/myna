@@ -21,11 +21,13 @@ pub enum Rejected {
 
 /// Whether `answer` may replace `input` for a step of `class`.
 pub fn verdict(class: Class, input: &str, answer: &str) -> Result<(), Rejected> {
-    if answer.trim().is_empty() {
+    let breaks = class == Class::Format && answer.contains('\n');
+    if answer.trim().is_empty() && !breaks {
         return Err(Rejected::Empty);
     }
     match class {
         Class::Edit => conservative_edit(input, answer),
+        Class::Format => formatted(input, answer),
         Class::Translate | Class::Transcode => plausible_length(input, answer),
     }
 }
@@ -129,6 +131,29 @@ fn conservative_edit(input: &str, answer: &str) -> Result<(), Rejected> {
     }
 }
 
+/// A format may drop words and write digits and symbols, but every word it
+/// writes was said, in that order, and it does not grow the text.
+fn formatted(input: &str, answer: &str) -> Result<(), Rejected> {
+    let split = |text: &str| -> Vec<String> {
+        text.split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '\u{2019}')
+            .map(|word| word.trim_matches(['\'', '\u{2019}']).to_lowercase())
+            .filter(|word| !word.is_empty())
+            .collect()
+    };
+    let mut heard = split(input).into_iter();
+    let invented = split(answer)
+        .into_iter()
+        .filter(|word| !word.chars().any(|c| c.is_ascii_digit()))
+        .any(|word| !heard.any(|said| said == word));
+    if invented {
+        return Err(Rejected::NewWord);
+    }
+    if answer.chars().count() > input.chars().count() * 2 + 8 {
+        return Err(Rejected::OddLength);
+    }
+    Ok(())
+}
+
 /// Within a quarter and four times the input's length.
 fn plausible_length(input: &str, answer: &str) -> Result<(), Rejected> {
     let (said, got) = (input.trim().chars().count(), answer.trim().chars().count());
@@ -141,6 +166,32 @@ fn plausible_length(input: &str, answer: &str) -> Result<(), Rejected> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_format_may_write_digits_and_symbols_but_no_new_words() {
+        fn format(input: &str, answer: &str) -> Result<(), Rejected> {
+            verdict(Class::Format, input, answer)
+        }
+        for (input, answer) in [
+            ("It costs twenty five euros.", "It costs €25."),
+            (
+                "Mail john at example dot com today",
+                "Mail john@example.com today",
+            ),
+            ("Great, thumbs up emoji.", "Great, 👍."),
+            ("New paragraph.", "\n\n"),
+            ("Hello comma how are you", "Hello, how are you"),
+        ] {
+            assert_eq!(format(input, answer), Ok(()), "{input} -> {answer:?}");
+        }
+        assert_eq!(
+            format("twenty five", "twenty five apples"),
+            Err(Rejected::NewWord)
+        );
+        assert_eq!(format("one two", "two one"), Err(Rejected::NewWord));
+        assert_eq!(format("hi", &"9".repeat(40)), Err(Rejected::OddLength));
+        assert_eq!(format("hi", "  "), Err(Rejected::Empty));
+    }
 
     fn edit(input: &str, answer: &str) -> Result<(), Rejected> {
         verdict(Class::Edit, input, answer)
