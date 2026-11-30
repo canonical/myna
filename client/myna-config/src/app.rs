@@ -2968,7 +2968,7 @@ impl crate::ports::SystemConfigurator for ProbeMachine {
             }
             self.installed(snap);
         }
-        if let Some(snap) = plan.connect {
+        if let Some(snap) = &plan.connect {
             *self.connected.lock().expect("probe machine lock") = vec![snap.to_owned()];
         }
         Ok(())
@@ -4437,10 +4437,10 @@ fn probe_install_all(application: &adw::Application) -> Result<(), String> {
     let downloading = gettextrs::gettext("{step} ({percent}%)")
         .replace("{step}", &model_step)
         .replace("{percent}", "10");
-    let plan = |flag: bool, installs: &[&'static str]| crate::ports::SetUpPlan {
+    let plan = |flag: bool, installs: &[&str]| crate::ports::SetUpPlan {
         flag,
-        installs: installs.to_vec(),
-        connect: Some("myna-parakeet"),
+        installs: installs.iter().map(|snap| (*snap).to_owned()).collect(),
+        connect: Some("myna-parakeet".to_owned()),
     };
     if !until(&|| installing_shown(&window, &downloading))
         || machine.set_ups() != 4
@@ -4888,8 +4888,8 @@ fn probe_language(application: &adw::Application) -> Result<(), String> {
     };
     let plan = crate::ports::SetUpPlan {
         flag: false,
-        installs: vec!["myna-funasr"],
-        connect: Some("myna-funasr"),
+        installs: vec!["myna-funasr".to_owned()],
+        connect: Some("myna-funasr".to_owned()),
     };
     if !until(&|| step() == "shortcut") || machine.set_up_plans() != [plan] {
         return Err(format!(
@@ -4940,7 +4940,7 @@ fn probe_language(application: &adw::Application) -> Result<(), String> {
         || machine
             .set_up_plans()
             .iter()
-            .map(|plan| plan.connect)
+            .map(|plan| plan.connect.as_deref())
             .collect::<Vec<_>>()
             != [Some("myna-whisper")]
         || *store.language.borrow() != Some("bn".to_owned())

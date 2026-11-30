@@ -12,7 +12,7 @@ use libadwaita::prelude::*;
 
 use myna_core::chains::{ChainStep, Processing};
 
-use crate::chain_view::{self, Line, State, World};
+use crate::chain_view::{self, Component, Line, State, World};
 use crate::processing_ui::ProcessingUi;
 
 /// The open editor: the chain it edits and the group its steps fill.
@@ -201,7 +201,13 @@ fn step_row(
     world: &World,
 ) -> adw::PreferencesRow {
     let title = world.label(&step.task);
-    let subtitle = state_text(line);
+    let mut subtitle = state_text(line);
+    if ui.reaches_network(line.snaps.iter()) {
+        subtitle = format!(
+            "{subtitle} · {}",
+            gettextrs::gettext("Can reach the internet")
+        );
+    }
     let mut targets = world.targets(&step.task);
     let row: adw::ActionRow = match step.params.get("to") {
         Some(to) => {
@@ -237,6 +243,9 @@ fn step_row(
             .build(),
     };
     row.set_use_markup(false);
+    if let State::Needs(components) = &line.state {
+        install_button(ui, &row, components);
+    }
 
     let switch = gtk::Switch::builder()
         .active(step.on)
@@ -306,6 +315,38 @@ fn step_row(
         }
     });
     row.upcast()
+}
+
+/// The button that installs what a step needs from the first snap it needs
+/// something of, or a spinner while that snap's install runs.
+fn install_button(ui: &Rc<ProcessingUi>, row: &adw::ActionRow, components: &[Component]) {
+    let Some(snap) = components.first().map(|c| c.snap.clone()) else {
+        return;
+    };
+    let installing = ui.installing.borrow().clone();
+    if installing.as_deref() == Some(snap.as_str()) {
+        row.add_suffix(&gtk::Spinner::builder().spinning(true).build());
+        return;
+    }
+    let wanted: Vec<String> = components
+        .iter()
+        .filter(|c| c.snap == snap)
+        .map(|c| c.component.clone())
+        .collect();
+    let button = gtk::Button::builder()
+        .label(gettextrs::gettext("Install"))
+        .valign(gtk::Align::Center)
+        .sensitive(installing.is_none())
+        .build();
+    button.connect_clicked({
+        let ui = Rc::downgrade(ui);
+        move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.install_from(&snap, wanted.clone());
+            }
+        }
+    });
+    row.add_suffix(&button);
 }
 
 /// What a step does in its place, for its subtitle.

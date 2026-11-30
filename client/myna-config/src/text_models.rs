@@ -66,6 +66,25 @@ pub async fn follow_on(connection: &gio::DBusConnection, changed: impl Fn(Vec<Se
     std::future::pending::<()>().await;
 }
 
+/// The daemon's `State`, or none when no daemon answers.
+pub async fn state() -> Option<String> {
+    let connection = gio::bus_get_future(gio::BusType::Session).await.ok()?;
+    let reply = connection
+        .call_future(
+            Some(DICTATION_BUS),
+            DICTATION_PATH,
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            Some(&(DICTATION_BUS, "State").to_variant()),
+            None,
+            gio::DBusCallFlags::NO_AUTO_START,
+            2_000,
+        )
+        .await
+        .ok()?;
+    reply.child_value(0).as_variant()?.str().map(str::to_owned)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

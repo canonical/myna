@@ -292,7 +292,7 @@ enum ModelInstall {
 /// How often an install's change is read for its progress.
 const FOLLOW_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 
-fn glib_sleep(
+pub(crate) fn glib_sleep(
     interval: std::time::Duration,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> {
     Box::pin(glib::timeout_future(interval))

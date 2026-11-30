@@ -106,6 +106,22 @@ pub trait SystemConfigurator {
         cancellation: CancellationToken,
     ) -> Result<Option<String>, SystemConfiguratorError>;
 
+    /// Start installing `components` of the installed `snap`, as the user:
+    /// snapd raises polkit's prompt itself. The change it started, none when
+    /// they are installed already.
+    async fn install_components(
+        &self,
+        snap: &str,
+        _components: &[String],
+        _cancellation: CancellationToken,
+    ) -> Result<Option<String>, SystemConfiguratorError> {
+        Err(SystemConfiguratorError::snapd_execution(
+            crate::snap_install::components_request(snap),
+            None,
+            "not supported here".to_owned(),
+        ))
+    }
+
     /// One snapd change as it stands now, read as the user.
     async fn snap_change(
         &self,
@@ -126,14 +142,15 @@ pub trait SystemConfigurator {
 }
 
 /// What one privileged set-up does, in order: turn snapd's
-/// `experimental.user-daemons` flag on, install each snap from edge, then
-/// connect `myna:backend` to a model snap's slot. The connect does not wait
-/// on snapd's auto-connect, which a bare machine was seen to skip.
+/// `experimental.user-daemons` flag on, install each snap from edge (a text
+/// provider's as `snap+component`), then connect `myna:backend` to a model's
+/// or a text provider's slot. The connect does not wait on snapd's
+/// auto-connect, which a bare machine was seen to skip.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SetUpPlan {
     pub flag: bool,
-    pub installs: Vec<&'static str>,
-    pub connect: Option<&'static str>,
+    pub installs: Vec<String>,
+    pub connect: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -231,17 +231,25 @@ pub fn validate_plan(kind: PlanKind, plan: &[PlanOperation]) -> Result<(), Strin
 /// plug connected to one of theirs: the prompt says it sets Myna up, so it
 /// touches nothing else.
 fn validate_set_up(args: &[&str]) -> Result<(), String> {
-    let is_mynas = |snap: &str| {
-        snap == crate::onboarding::MYNA_SNAP
-            || myna_core::language::ModelFamily::from_snap_name(snap).is_some()
+    let is_provider = |snap: &str| {
+        myna_core::language::ModelFamily::from_snap_name(snap).is_some()
+            || myna_core::text::CURATED.contains(&snap)
     };
+    let is_mynas = |snap: &str| snap == crate::onboarding::MYNA_SNAP || is_provider(snap);
     match args {
         ["set", "system", "experimental.user-daemons=true"] => Ok(()),
         ["install", "--edge", snap] if is_mynas(snap) => Ok(()),
-        ["connect", "myna:backend", slot] => match slot.strip_suffix(":provider") {
-            Some(snap) if myna_core::language::ModelFamily::from_snap_name(snap).is_some() => {
+        ["install", "--edge", spec] if spec.contains('+') => match spec.split_once('+') {
+            Some((snap, component))
+                if myna_core::text::CURATED.contains(&snap)
+                    && crate::adapters::snapd_client::is_valid_component_name(component) =>
+            {
                 Ok(())
             }
+            _ => Err(format!("{spec} is not a text model of Myna's")),
+        },
+        ["connect", "myna:backend", slot] => match slot.strip_suffix(":provider") {
+            Some(snap) if is_provider(snap) => Ok(()),
             _ => Err(format!("{slot} is not a model's provider slot")),
         },
         ["install", "--edge", snap] => Err(format!("{snap} is not one of Myna's snaps")),
@@ -547,6 +555,9 @@ mod tests {
             op(&["connect", "myna:backend", "myna-parakeet:provider"]),
             op(&["connect", "myna:backend", "myna-whisper:provider"]),
             op(&["connect", "myna:backend", "myna-funasr:provider"]),
+            op(&["install", "--edge", "myna-translation"]),
+            op(&["install", "--edge", "myna-text+model-disfluency-en"]),
+            op(&["connect", "myna:backend", "myna-translation:provider"]),
         ];
         assert_eq!(validate_plan(PlanKind::SetUp, &plan), Ok(()));
 
@@ -563,6 +574,10 @@ mod tests {
             op(&["connect", "myna:backend", "myna-parakeet:other"]),
             op(&["connect", "myna:pipewire", "myna-parakeet:provider"]),
             op(&["disconnect", "myna:backend", "myna-parakeet:provider"]),
+            op(&["install", "--edge", "myna-parakeet+model-x"]),
+            op(&["install", "--edge", "myna-text+../x"]),
+            op(&["install", "--edge", "myna-text+gpu"]),
+            op(&["install", "--edge", "gemma4+model-x"]),
         ];
         for operation in rejected {
             assert!(

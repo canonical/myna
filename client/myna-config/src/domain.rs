@@ -288,6 +288,13 @@ pub struct ContentConnections {
     slots: Vec<ContentSlot>,
 }
 
+impl ContentConnections {
+    /// Whether `myna:backend` is connected to a slot of `snap`.
+    pub fn feeds_myna(&self, snap: &str) -> bool {
+        self.slots.iter().any(|s| s.snap == snap && s.feeds_myna())
+    }
+}
+
 impl ContentSlot {
     /// A [`PROVIDER_CONTENT_ID`] slot of a known Myna family's snap, or one
     /// whose `task` is [`SPEECH_TO_TEXT_TASK`]. The store rejects the

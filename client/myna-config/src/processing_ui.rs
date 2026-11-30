@@ -5,7 +5,9 @@
 //! `TextModels` whoever changes them.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gtk4 as gtk;
 use gtk4::glib;
@@ -17,7 +19,13 @@ use myna_core::chains::{Chain, Processing};
 use myna_core::text::Tongue;
 use myna_core::text_wire::Served;
 
+use crate::adapters::snapd_client::{SnapdReads, UnixSocketSnapdClient};
+use crate::adapters::system_configurator::PkexecSystemConfigurator;
 use crate::chain_view::{self, State, World};
+use crate::command::{CancellationToken, GioCommandRunner};
+use crate::markup::escape_markup;
+use crate::ports::SystemConfiguratorError;
+use crate::text_install::{self, Standing};
 
 pub struct ProcessingUi {
     pub(crate) settings: gio::Settings,
@@ -27,6 +35,12 @@ pub struct ProcessingUi {
     rows: RefCell<Vec<adw::ActionRow>>,
     pub(crate) served: RefCell<Vec<Served>>,
     pub(crate) editor: RefCell<Option<crate::chain_editor_ui::Editor>>,
+    /// Each curated provider snap's standing, as snapd last said.
+    pub(crate) standings: RefCell<BTreeMap<String, Standing>>,
+    /// The provider snap an install is under way for; one at a time.
+    pub(crate) installing: RefCell<Option<String>>,
+    providers: adw::PreferencesGroup,
+    provider_rows: RefCell<Vec<adw::ActionRow>>,
 }
 
 impl ProcessingUi {
@@ -52,8 +66,15 @@ impl ProcessingUi {
             ))
             .header_suffix(&add)
             .build();
+        let providers = adw::PreferencesGroup::builder()
+            .title(gettextrs::gettext("Text Model Providers"))
+            .description(gettextrs::gettext(
+                "The snaps whose models the steps run on.",
+            ))
+            .build();
         let page = adw::PreferencesPage::new();
         page.add(&group);
+        page.add(&providers);
         nav.replace(&[adw::NavigationPage::builder()
             .title(gettextrs::gettext("Processing"))
             .child(&page)
@@ -66,6 +87,10 @@ impl ProcessingUi {
             rows: RefCell::default(),
             served: RefCell::default(),
             editor: RefCell::default(),
+            standings: RefCell::default(),
+            installing: RefCell::default(),
+            providers,
+            provider_rows: RefCell::default(),
         });
         add.connect_clicked({
             let ui = Rc::downgrade(&ui);
@@ -93,7 +118,156 @@ impl ProcessingUi {
             }
         });
         ui.refresh();
+        ui.read_standings();
         ui
+    }
+
+    /// Ask snapd where each curated provider snap stands, then show it.
+    pub fn read_standings(self: &Rc<Self>) {
+        let ui = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let (snapd, token) = (UnixSocketSnapdClient::new(), CancellationToken::new());
+            let installed = snapd.installed_snaps(token.clone()).await;
+            let connections = snapd.content_connections(token.clone()).await;
+            let network = snapd.network_snaps(token).await.unwrap_or_default();
+            let Some(ui) = ui.upgrade() else { return };
+            match (installed, connections) {
+                (Ok(installed), Ok(connections)) => {
+                    let standings = text_install::standings(&installed, &connections, &network);
+                    *ui.standings.borrow_mut() = standings;
+                    ui.refresh();
+                }
+                (Err(e), _) | (_, Err(e)) => {
+                    glib::g_message!(crate::LOG_DOMAIN, "providers not read: {e}");
+                }
+            }
+        });
+    }
+
+    /// Install `components` of provider `snap`, or the snap alone with
+    /// none. One prompt; a dismissed one changes nothing and says nothing.
+    pub fn install_from(self: &Rc<Self>, snap: &str, components: Vec<String>) {
+        if self.installing.borrow().is_some() {
+            return;
+        }
+        *self.installing.borrow_mut() = Some(snap.to_owned());
+        self.refresh();
+        let standing = self
+            .standings
+            .borrow()
+            .get(snap)
+            .copied()
+            .unwrap_or_default();
+        let (ui, snap) = (Rc::downgrade(self), snap.to_owned());
+        glib::spawn_future_local(async move {
+            let configurator = PkexecSystemConfigurator::new(Arc::new(GioCommandRunner));
+            let follow = crate::snap_install::Follow {
+                interval: std::time::Duration::from_secs(1),
+                sleep: &crate::backend_ui::glib_sleep,
+                cancellation: CancellationToken::new(),
+            };
+            let dictating = async {
+                let state = crate::text_models::state().await;
+                state.is_some_and(|state| text_install::dictating(&state))
+            };
+            let outcome = text_install::install(
+                &configurator,
+                &snap,
+                &components,
+                standing,
+                &follow,
+                dictating,
+            )
+            .await;
+            let Some(ui) = ui.upgrade() else { return };
+            *ui.installing.borrow_mut() = None;
+            match outcome {
+                Ok(()) | Err(SystemConfiguratorError::Cancelled) => {}
+                Err(error) => {
+                    glib::g_message!(crate::LOG_DOMAIN, "install: {snap} failed: {error}");
+                    // TRANSLATORS: {snap} is a snap's name, such as "myna-translation".
+                    let heading = gettextrs::gettext("Installing from {snap} failed");
+                    ui.toast_report(
+                        heading.replace("{snap}", &snap),
+                        crate::backend_ui::system_failure_summary(&error),
+                        crate::backend_ui::system_error_details(&error),
+                    );
+                }
+            }
+            ui.read_standings();
+        });
+    }
+
+    /// A toast whose Details button opens the full report.
+    fn toast_report(&self, heading: String, summary: String, details: String) {
+        let toast = adw::Toast::builder()
+            .title(escape_markup(&heading))
+            .button_label(gettextrs::gettext("Details"))
+            .build();
+        toast.connect_button_clicked({
+            let overlay = self.overlay.clone();
+            move |_| {
+                crate::ui::OperationErrorDialog::new(&heading, &summary, &details)
+                    .present(Some(overlay.upcast_ref::<gtk::Widget>()));
+            }
+        });
+        self.overlay.add_toast(toast);
+    }
+
+    /// Whether any of `snaps` can reach the internet.
+    pub fn reaches_network<'a>(&self, mut snaps: impl Iterator<Item = &'a String>) -> bool {
+        let standings = self.standings.borrow();
+        snaps.any(|snap| standings.get(snap).is_some_and(|s| s.network))
+    }
+
+    fn refresh_providers(self: &Rc<Self>) {
+        for row in self.provider_rows.borrow_mut().drain(..) {
+            self.providers.remove(&row);
+        }
+        let installing = self.installing.borrow().clone();
+        for (snap, standing) in self.standings.borrow().iter() {
+            let row = adw::ActionRow::builder()
+                .title(snap)
+                .use_markup(false)
+                .build();
+            let action = if installing.as_deref() == Some(snap.as_str()) {
+                row.set_subtitle(&gettextrs::gettext("Installing…"));
+                row.add_suffix(&gtk::Spinner::builder().spinning(true).build());
+                None
+            } else if !standing.installed {
+                Some(gettextrs::gettext("Install"))
+            } else if !standing.connected {
+                Some(gettextrs::gettext("Connect"))
+            } else {
+                let mut subtitle = gettextrs::gettext("Installed");
+                if standing.network {
+                    subtitle = format!(
+                        "{subtitle} · {}",
+                        gettextrs::gettext("Can reach the internet")
+                    );
+                }
+                row.set_subtitle(&subtitle);
+                None
+            };
+            if let Some(label) = action {
+                let button = gtk::Button::builder()
+                    .label(label)
+                    .valign(gtk::Align::Center)
+                    .sensitive(installing.is_none())
+                    .build();
+                button.connect_clicked({
+                    let (ui, snap) = (Rc::downgrade(self), snap.clone());
+                    move |_| {
+                        if let Some(ui) = ui.upgrade() {
+                            ui.install_from(&snap, Vec::new());
+                        }
+                    }
+                });
+                row.add_suffix(&button);
+            }
+            self.providers.add(&row);
+            self.provider_rows.borrow_mut().push(row);
+        }
     }
 
     pub fn processing(&self) -> Processing {
@@ -193,6 +367,7 @@ impl ProcessingUi {
             });
         }
         *self.rows.borrow_mut() = rows.into_iter().map(|(row, _)| row).collect();
+        self.refresh_providers();
         crate::chain_editor_ui::refresh(self);
     }
 

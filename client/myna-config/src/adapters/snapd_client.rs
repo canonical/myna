@@ -59,6 +59,16 @@ const CONTENT_CONNECTIONS: &str = "/v2/connections?select=all&interface=content"
 
 const INSTALL_ON_EDGE: &str = r#"{"action":"install","channel":"latest/edge"}"#;
 
+/// A text model component's name: `model-` and a slug.
+pub fn is_valid_component_name(name: &str) -> bool {
+    name.strip_prefix("model-").is_some_and(|slug| {
+        !slug.is_empty()
+            && slug
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    })
+}
+
 /// Default host location of the snapd socket. The value is deliberately a
 /// constant, not user configurable, so an attacker cannot redirect the client.
 pub const DEFAULT_SNAPD_SOCKET: &str = "/run/snapd.socket";
@@ -397,6 +407,20 @@ pub trait SnapdClient {
         cancellation: CancellationToken,
     ) -> Result<Option<String>, SnapdError>;
 
+    /// Start installing `components` of the installed `snap`; snapd asks
+    /// polkit for `manage`. The change it started, none when they are
+    /// installed already.
+    async fn install_components(
+        &self,
+        snap: &str,
+        _components: &[String],
+        _cancellation: CancellationToken,
+    ) -> Result<Option<String>, SnapdError> {
+        Err(SnapdError::Transport {
+            message: format!("cannot install components of {snap} here"),
+        })
+    }
+
     /// One change as snapd reports it now, read as the user.
     async fn change(
         &self,
@@ -419,6 +443,15 @@ pub trait SnapdReads {
         &self,
         cancellation: CancellationToken,
     ) -> Result<ContentConnections, SnapdError>;
+
+    /// The snaps whose `network` plug is connected: they can reach the
+    /// internet.
+    async fn network_snaps(
+        &self,
+        _cancellation: CancellationToken,
+    ) -> Result<std::collections::BTreeSet<String>, SnapdError> {
+        Ok(Default::default())
+    }
 }
 
 /// Real snapd client. Runs blocking Unix-socket I/O off the GTK main loop via
@@ -530,6 +563,34 @@ impl SnapdClient for UnixSocketSnapdClient {
         }
     }
 
+    async fn install_components(
+        &self,
+        snap: &str,
+        components: &[String],
+        cancellation: CancellationToken,
+    ) -> Result<Option<String>, SnapdError> {
+        let invalid = !is_valid_snap_name(snap)
+            || components.is_empty()
+            || !components.iter().all(|c| is_valid_component_name(c));
+        if invalid {
+            return Err(SnapdError::Transport {
+                message: format!("invalid components of {snap}: {components:?}"),
+            });
+        }
+        let body = serde_json::json!({ "action": "install", "components": components });
+        let (socket_path, timeouts) = (self.socket_path.clone(), self.timeouts);
+        let path = format!("/v2/snaps/{snap}");
+        let handle = gio::spawn_blocking(move || {
+            let body = body.to_string();
+            blocking_start(&socket_path, timeouts, "POST", &path, &body, &cancellation)
+        });
+        match handle.await.map_err(worker_panicked)? {
+            Ok(Started::Change(change_id)) => Ok(Some(change_id)),
+            Ok(Started::Sync) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     async fn change(
         &self,
         change_id: &str,
@@ -581,6 +642,42 @@ impl SnapdReads for UnixSocketSnapdClient {
             )
         });
         handle.await.map_err(worker_panicked)?
+    }
+
+    async fn network_snaps(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<std::collections::BTreeSet<String>, SnapdError> {
+        #[derive(serde::Deserialize)]
+        struct Plug {
+            snap: String,
+        }
+        #[derive(serde::Deserialize)]
+        struct Connection {
+            plug: Plug,
+        }
+        #[derive(serde::Deserialize)]
+        struct Connections {
+            #[serde(default)]
+            established: Vec<Connection>,
+        }
+        let (socket_path, timeouts) = (self.socket_path.clone(), self.timeouts);
+        let handle = gio::spawn_blocking(move || {
+            let path = "/v2/connections?interface=network";
+            blocking_read::<Connections>(
+                &socket_path,
+                timeouts,
+                path,
+                "the network connections",
+                &cancellation,
+            )
+        });
+        let connections = handle.await.map_err(worker_panicked)??;
+        Ok(connections
+            .established
+            .into_iter()
+            .map(|c| c.plug.snap)
+            .collect())
     }
 }
 

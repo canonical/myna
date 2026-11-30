@@ -205,6 +205,20 @@ impl SystemConfigurator for PkexecSystemConfigurator {
             .map_err(|error| snapd_error_to_system_error(install_request(snap), error))
     }
 
+    async fn install_components(
+        &self,
+        snap: &str,
+        components: &[String],
+        cancellation: CancellationToken,
+    ) -> Result<Option<String>, SystemConfiguratorError> {
+        self.snapd
+            .install_components(snap, components, cancellation)
+            .await
+            .map_err(|error| {
+                snapd_error_to_system_error(crate::snap_install::components_request(snap), error)
+            })
+    }
+
     async fn snap_change(
         &self,
         change_id: &str,
@@ -229,6 +243,7 @@ fn set_up_arguments(plan: &SetUpPlan) -> Vec<Vec<String>> {
         .map(|snap| words(&["install", "--edge", snap]));
     let connect = plan
         .connect
+        .as_ref()
         .map(|snap| words(&["connect", "myna:backend", &format!("{snap}:provider")]));
     flag.into_iter().chain(installs).chain(connect).collect()
 }
@@ -886,8 +901,8 @@ mod tests {
     fn bare_machine_plan() -> SetUpPlan {
         SetUpPlan {
             flag: true,
-            installs: vec!["myna", "myna-parakeet"],
-            connect: Some("myna-parakeet"),
+            installs: vec!["myna".to_owned(), "myna-parakeet".to_owned()],
+            connect: Some("myna-parakeet".to_owned()),
         }
     }
 
@@ -906,8 +921,8 @@ mod tests {
             let snap = family.snap_name();
             let operations: Vec<CommandRequest> = set_up_arguments(&SetUpPlan {
                 flag: true,
-                installs: vec!["myna", snap],
-                connect: Some(snap),
+                installs: vec!["myna".to_owned(), snap.to_owned()],
+                connect: Some(snap.to_owned()),
             })
             .into_iter()
             .map(|arguments| CommandRequest::new("snap".to_owned(), arguments))
@@ -962,8 +977,8 @@ mod tests {
         let adapter = PkexecSystemConfigurator::new(Arc::new(runner.clone()));
         let plan = SetUpPlan {
             flag: false,
-            installs: vec!["myna-parakeet"],
-            connect: Some("myna-parakeet"),
+            installs: vec!["myna-parakeet".to_owned()],
+            connect: Some("myna-parakeet".to_owned()),
         };
 
         block_on(adapter.set_up(&plan, CancellationToken::new())).unwrap();

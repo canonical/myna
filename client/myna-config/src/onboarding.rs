@@ -562,9 +562,11 @@ pub fn set_up_plan(steps: &[ComponentId], offer: &ModelOffer) -> crate::ports::S
         flag: steps.contains(&ComponentId::UserDaemons),
         installs: steps
             .iter()
-            .filter_map(|id| installs(*id, offer).map(|(snap, _)| snap))
+            .filter_map(|id| installs(*id, offer).map(|(snap, _)| snap.to_owned()))
             .collect(),
-        connect: steps.contains(&ComponentId::Model).then(|| offer.snap()),
+        connect: steps
+            .contains(&ComponentId::Model)
+            .then(|| offer.snap().to_owned()),
     }
 }
 
@@ -1359,8 +1361,8 @@ mod tests {
             ),
             crate::ports::SetUpPlan {
                 flag: true,
-                installs: vec![MYNA_SNAP, "myna-parakeet"],
-                connect: Some("myna-parakeet"),
+                installs: vec![MYNA_SNAP.to_owned(), "myna-parakeet".to_owned()],
+                connect: Some("myna-parakeet".to_owned()),
             }
         );
         // A model installed already is left to the setup after the run.
@@ -1368,7 +1370,7 @@ mod tests {
             set_up_plan(&[ComponentId::Myna], &offer),
             crate::ports::SetUpPlan {
                 flag: false,
-                installs: vec![MYNA_SNAP],
+                installs: vec![MYNA_SNAP.to_owned()],
                 connect: None,
             }
         );
@@ -1612,8 +1614,8 @@ mod tests {
                 set_up_plan(&[ComponentId::Myna, ComponentId::Model], &offer),
                 crate::ports::SetUpPlan {
                     flag: false,
-                    installs: vec![MYNA_SNAP, snap],
-                    connect: Some(snap),
+                    installs: vec![MYNA_SNAP.to_owned(), snap.to_owned()],
+                    connect: Some(snap.to_owned()),
                 },
                 "{preferred}"
             );
