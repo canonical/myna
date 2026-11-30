@@ -7,8 +7,18 @@
 //! decides how a step is routed.
 
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashSet};
+use std::collections::{BTreeMap, BinaryHeap, HashSet};
 use std::fmt;
+
+use crate::text_wire::Capability;
+
+/// The snaps whose text models are used, until the store can be searched
+/// for providers: any snap can declare a text role on the shared plug.
+/// Widening it is a release.
+pub const CURATED: [&str; 2] = ["myna-text", "myna-translation"];
+
+/// What a model is run with: `language`, and `to` for one that changes it.
+pub type Params = BTreeMap<String, String>;
 
 /// What a step does to the text, which decides how it is routed and checked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +93,39 @@ pub struct Implementation {
     pub latency_ms: u32,
     /// 0 to 1000; breaks ties.
     pub quality: u32,
+}
+
+/// What a declared model does: one implementation per language it reads
+/// and, for one that changes it, per language or script it writes, each
+/// with the parameters that make the model do it. None for a class this
+/// client does not know.
+pub fn implementations(cap: &Capability) -> Option<Vec<(Implementation, Params)>> {
+    let class = Class::parse(&cap.class)?;
+    let covered = |key: &str| cap.covers.get(key).cloned().unwrap_or_default();
+    let mut found = Vec::new();
+    for language in covered("language") {
+        let targets = match class {
+            Class::Edit => vec![language.clone()],
+            _ => covered("to"),
+        };
+        for to in targets {
+            let mut params = Params::from([("language".to_owned(), language.clone())]);
+            if class != Class::Edit {
+                params.insert("to".into(), to.clone());
+            }
+            let implementation = Implementation {
+                task: cap.task.clone(),
+                class,
+                accepts: Tongue::parse(&language),
+                produces: Tongue::parse(&to),
+                installed: cap.install.is_none(),
+                latency_ms: cap.latency_ms.unwrap_or(0),
+                quality: (cap.quality.unwrap_or(0.0).clamp(0.0, 1.0) * 1000.0) as u32,
+            };
+            found.push((implementation, params));
+        }
+    }
+    Some(found)
 }
 
 /// A step of a chain as the solver needs it.
@@ -277,6 +320,56 @@ mod tests {
                 .collect(),
             Outcome::Skipped(why) => vec![format!("{why:?}")],
         }
+    }
+
+    fn cap(task: &str, class: &str, covers: &[(&str, &[&str])]) -> Capability {
+        Capability {
+            id: "m".into(),
+            task: task.into(),
+            class: class.into(),
+            covers: covers
+                .iter()
+                .map(|(k, v)| ((*k).into(), v.iter().map(|s| (*s).into()).collect()))
+                .collect(),
+            latency_ms: Some(5),
+            quality: Some(0.9),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_model_is_one_implementation_per_language_and_target() {
+        let shown = |cap: &Capability| -> Vec<String> {
+            let found = implementations(cap).unwrap();
+            let shown = found.iter().map(|(i, params)| {
+                let to = params
+                    .get("to")
+                    .map_or(String::new(), |to| format!(" to={to}"));
+                format!("{}>{} {}{to}", i.accepts, i.produces, i.installed)
+            });
+            shown.collect()
+        };
+        let tidy = cap("text.cleanup", "edit", &[("language", &["en", "fr"])]);
+        assert_eq!(shown(&tidy), ["en>en true", "fr>fr true"]);
+        assert_eq!(implementations(&tidy).unwrap()[0].0.quality, 900);
+        let script = cap(
+            "text.script",
+            "transcode",
+            &[("language", &["zh"]), ("to", &["zh-Hans", "zh-Hant"])],
+        );
+        assert_eq!(
+            shown(&script),
+            ["zh>zh-Hans true to=zh-Hans", "zh>zh-Hant true to=zh-Hant"]
+        );
+        let to_install = Capability {
+            install: Some("model-x".into()),
+            ..cap("text.cleanup", "edit", &[("language", &["de"])])
+        };
+        assert_eq!(shown(&to_install), ["de>de false"]);
+        assert_eq!(
+            implementations(&cap("text.shout", "rewrite", &[("language", &["en"])])),
+            None
+        );
     }
 
     #[test]
