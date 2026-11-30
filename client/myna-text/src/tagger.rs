@@ -210,6 +210,9 @@ impl Loaded {
         let session = builder
             .commit_from_file(dir.join("tagger.onnx"))
             .map_err(|e| refused("loading the tagger", e))?;
+        // One sentence at a time: a rayon pool only probes the cgroup's CPU
+        // quota, which the snap's confinement denies.
+        tokenizers::utils::parallelism::set_parallelism(false);
         let tokenizer = Tokenizer::from_file(dir.join("tokenizer.json"))
             .map_err(|e| refused("loading the tokenizer", e))?;
         Ok(Self { session, tokenizer })
