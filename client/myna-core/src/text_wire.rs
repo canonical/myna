@@ -42,6 +42,17 @@ pub struct Capabilities {
     pub tasks: Vec<Task>,
 }
 
+/// What one connected provider serves, as the daemon publishes it in
+/// `TextModels`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+pub struct Served {
+    pub snap: String,
+    #[serde(default)]
+    pub models: Vec<Capability>,
+    #[serde(default)]
+    pub tasks: Vec<Task>,
+}
+
 /// How a task reads to the user, in English: the provider is the only one
 /// that knows its tasks.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]

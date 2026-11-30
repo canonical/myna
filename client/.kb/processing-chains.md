@@ -25,11 +25,11 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 ## The daemon
 
-`process::providers` finds the text providers on the speech backend's plug (`MYNA_ROLE=text` in `provider.env`, snap on `CURATED`), asks each for its capabilities and turns every model into one implementation per language it reads and target it writes. `process::pipeline::Pipeline` rescans at every press in the background, warms the active chain's models, and routes each piece afresh, so an installed model is used from the next dictation without a restart. A step runs all its models within `STEP_BUDGET`, all or nothing.
+`process::providers` finds the text providers on the speech backend's plug (`MYNA_ROLE=text` in `provider.env`, snap on `CURATED`), asks each for its capabilities and turns every model into one implementation per language it reads and target it writes, one that is not installed too: the solver ranks it last and the pipeline runs only steps whose route is installed. `process::pipeline::Pipeline` rescans at every press in the background, warms the active chain's models, and routes each piece afresh, so an installed model is used from the next dictation without a restart. A step runs all its models within `STEP_BUDGET`, all or nothing.
 
 `hold.rs`: while the processor holds (the chain has a step on), the controller keeps text out of the field until settled, everything but the last finished sentence and the one being said, processes it and types it; the rest at the end, also after a failure, dropped only on a cancel. The draft view shows held text instead of the preedit. Without a chain nothing changes: text streams as heard.
 
-The bus publishes `ActiveChain` (writable: writes the store, which stays the source of truth; an unknown id is `InvalidArgs`), `TextModels` (the connected models' capabilities, JSON) and the draft. The record (`history::path`, beside the store, mode 600) gets one entry per dictation however many pieces it was typed in, held text a lost field or a cancel never received kept as heard.
+The bus publishes `ActiveChain` (writable: writes the store, which stays the source of truth; an unknown id is `InvalidArgs`), `TextModels` (JSON, one `text_wire::Served` per connected provider: its snap, its models with those not installed, its tasks) and the draft. The record (`history::path`, beside the store, mode 600) gets one entry per dictation however many pieces it was typed in, held text a lost field or a cancel never received kept as heard.
 
 ## The provider
 

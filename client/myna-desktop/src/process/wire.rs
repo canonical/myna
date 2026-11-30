@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use myna_core::text_wire::{Call, Capabilities, Capability, Reply, PROTOCOL};
+use myna_core::text_wire::{Call, Capabilities, Reply, PROTOCOL};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
@@ -43,10 +43,10 @@ fn answer(line: &str) -> Result<Option<String>, WireError> {
     }
 }
 
-pub async fn capabilities(path: &Path, within: Duration) -> Result<Vec<Capability>, WireError> {
+pub async fn capabilities(path: &Path, within: Duration) -> Result<Capabilities, WireError> {
     let line = call(path, &Call::Capabilities, within).await?;
     match serde_json::from_str::<Capabilities>(&line) {
-        Ok(caps) if caps.protocol == PROTOCOL => Ok(caps.models),
+        Ok(caps) if caps.protocol == PROTOCOL => Ok(caps),
         _ => Err(WireError::Refused("not a myna-text-v1 provider".into())),
     }
 }
@@ -91,7 +91,10 @@ mod tests {
         let (path, _p) = provider(
             r#"{"protocol":"myna-text-v1","models":[{"id":"t","task":"text.cleanup","class":"edit","covers":{"language":["en"]}}]}"#,
         );
-        let models = capabilities(&path, Duration::from_secs(1)).await.unwrap();
+        let models = capabilities(&path, Duration::from_secs(1))
+            .await
+            .unwrap()
+            .models;
         assert_eq!(
             (models[0].id.as_str(), models[0].class.as_str()),
             ("t", "edit")

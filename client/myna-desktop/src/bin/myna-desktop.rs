@@ -742,7 +742,7 @@ async fn run_controller(
         move || {
             backend_dir
                 .as_deref()
-                .map(providers::sockets)
+                .map(providers::sources)
                 .unwrap_or_default()
         },
     );
@@ -830,8 +830,7 @@ async fn publish_processing(
 ) {
     loop {
         let id = chain.borrow_and_update().as_ref().map(|c| c.id.clone());
-        let models =
-            serde_json::to_string(&catalog.borrow_and_update().capabilities).unwrap_or_default();
+        let models = serde_json::to_string(&catalog.borrow_and_update().served).unwrap_or_default();
         {
             let mut bus = bus.lock().await;
             bus.set_property("ActiveChain", PropertyValue::Str(id.unwrap_or_default()))

@@ -14,7 +14,7 @@ use myna_core::text::{self, Outcome, Step, Tongue};
 use myna_core::text_wire::Call;
 
 use super::check;
-use super::providers::{self, Catalog};
+use super::providers::{self, Catalog, Source};
 use super::wire;
 use crate::live::Live;
 
@@ -55,7 +55,7 @@ impl Processor for Unprocessed {
 pub struct Pipeline {
     chain: tokio::sync::watch::Receiver<Option<Chain>>,
     language: Live<Option<String>>,
-    sockets: Box<dyn Fn() -> Vec<PathBuf> + Send>,
+    sources: Box<dyn Fn() -> Vec<Source> + Send>,
     catalog: std::sync::Arc<tokio::sync::watch::Sender<Catalog>>,
     /// The chain and language as the dictation started: a switch applies
     /// from the next dictation.
@@ -67,17 +67,17 @@ pub struct Pipeline {
 }
 
 impl Pipeline {
-    /// `sockets` lists the connected text providers when asked.
+    /// `sources` lists the connected text providers when asked.
     pub fn new(
         chain: tokio::sync::watch::Receiver<Option<Chain>>,
         language: Live<Option<String>>,
         history: Live<bool>,
-        sockets: impl Fn() -> Vec<PathBuf> + Send + 'static,
+        sources: impl Fn() -> Vec<Source> + Send + 'static,
     ) -> Self {
         let mut pipeline = Self {
             chain,
             language,
-            sockets: Box::new(sockets),
+            sources: Box::new(sources),
             catalog: std::sync::Arc::new(tokio::sync::watch::Sender::new(Catalog::default())),
             started: (None, None),
             history,
@@ -125,10 +125,10 @@ impl Processor for Pipeline {
     fn prepare(&mut self) {
         self.started = (self.chain.borrow().clone(), self.language.get());
         self.record = Entry::default();
-        let (sockets, catalog) = ((self.sockets)(), self.catalog.clone());
+        let (sources, catalog) = ((self.sources)(), self.catalog.clone());
         let (chain, language) = self.started.clone();
         tokio::spawn(async move {
-            let found = providers::scan(&sockets).await;
+            let found = providers::scan(&sources).await;
             catalog.send_if_modified(|was| {
                 let changed = *was != found;
                 *was = found.clone();
@@ -294,7 +294,16 @@ mod tests {
             chain,
             Live::new(Some("en".into())),
             Live::new(false),
-            move || socket.iter().cloned().collect(),
+            move || {
+                let socket = socket.iter().cloned();
+                let snap = || "myna-text".to_owned();
+                socket
+                    .map(|socket| Source {
+                        snap: snap(),
+                        socket,
+                    })
+                    .collect()
+            },
         );
         pipeline.prepare();
         let found = pipeline.catalog();

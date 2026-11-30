@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use myna_core::text::{Class, Implementation, Tongue};
-use myna_core::text_wire::Capability;
+use myna_core::text_wire::{Capabilities, Capability, Served};
 
 use super::wire;
 
@@ -26,33 +26,54 @@ pub struct Model {
     pub params: BTreeMap<String, String>,
 }
 
-/// Every model connected providers serve; `implementations[i]` is what
-/// `models[i]` does.
+/// Every model connected providers serve, installed or not;
+/// `implementations[i]` is what `models[i]` does.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Catalog {
     pub implementations: Vec<Implementation>,
     pub models: Vec<Model>,
-    /// Each model as its provider declared it.
-    pub capabilities: Vec<Capability>,
+    /// Each provider's reply, as it declared it.
+    pub served: Vec<Served>,
 }
 
-/// The sockets of the curated text providers connected under `dir`.
-pub fn sockets(dir: &Path) -> Vec<PathBuf> {
+/// A connected text provider.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Source {
+    pub snap: String,
+    pub socket: PathBuf,
+}
+
+/// The curated text providers connected under `dir`.
+pub fn sources(dir: &Path) -> Vec<Source> {
     myna_orchestrator::backend::share::text_providers(dir)
         .into_iter()
-        .filter(|p| p.snap_name.as_deref().is_some_and(|n| CURATED.contains(&n)))
-        .map(|p| p.socket)
+        .filter_map(|p| {
+            let snap = p.snap_name.filter(|n| CURATED.contains(&n.as_str()))?;
+            Some(Source {
+                snap,
+                socket: p.socket,
+            })
+        })
         .collect()
 }
 
 /// Ask each provider what it serves. One that does not answer, or answers
 /// in another protocol, offers nothing.
-pub async fn scan(sockets: &[PathBuf]) -> Catalog {
+pub async fn scan(sources: &[Source]) -> Catalog {
     let mut catalog = Catalog::default();
-    for socket in sockets {
-        match wire::capabilities(socket, CAPABILITIES_WITHIN).await {
-            Ok(models) => models.iter().for_each(|cap| catalog.add(socket, cap)),
-            Err(e) => myna_core::info_log!("process", "{}: {e}", socket.display()),
+    for source in sources {
+        match wire::capabilities(&source.socket, CAPABILITIES_WITHIN).await {
+            Ok(Capabilities { models, tasks, .. }) => {
+                models
+                    .iter()
+                    .for_each(|cap| catalog.add(&source.socket, cap));
+                catalog.served.push(Served {
+                    snap: source.snap.clone(),
+                    models,
+                    tasks,
+                });
+            }
+            Err(e) => myna_core::info_log!("process", "{}: {e}", source.snap),
         }
     }
     catalog
@@ -66,7 +87,6 @@ impl Catalog {
             myna_core::info_log!("process", "{}: class {:?} unknown", cap.id, cap.class);
             return;
         };
-        self.capabilities.push(cap.clone());
         let covered = |key: &str| cap.covers.get(key).cloned().unwrap_or_default();
         for language in covered("language") {
             let targets = match class {
@@ -83,7 +103,7 @@ impl Catalog {
                     class,
                     accepts: Tongue::parse(&language),
                     produces: Tongue::parse(&to),
-                    installed: true,
+                    installed: cap.install.is_none(),
                     latency_ms: cap.latency_ms.unwrap_or(0),
                     quality: (cap.quality.unwrap_or(0.0).clamp(0.0, 1.0) * 1000.0) as u32,
                 });
@@ -137,6 +157,11 @@ mod tests {
             socket,
             &cap("text.shout", "rewrite", &[("language", &["en"])]),
         );
+        let to_install = Capability {
+            install: Some("model-x".into()),
+            ..cap("text.cleanup", "edit", &[("language", &["de"])])
+        };
+        catalog.add(socket, &to_install);
         let shown: Vec<String> = catalog
             .implementations
             .iter()
@@ -148,11 +173,14 @@ mod tests {
                 "text.cleanup en>en",
                 "text.cleanup fr>fr",
                 "text.script zh>zh-Hans",
-                "text.script zh>zh-Hant"
+                "text.script zh>zh-Hant",
+                "text.cleanup de>de"
             ]
         );
         assert_eq!(catalog.implementations[0].quality, 900);
+        assert!(catalog.implementations[0].installed);
         assert_eq!(catalog.models[3].params["to"], "zh-Hant");
         assert!(!catalog.models[0].params.contains_key("to"));
+        assert!(!catalog.implementations[4].installed);
     }
 }

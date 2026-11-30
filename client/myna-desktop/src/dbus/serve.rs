@@ -419,8 +419,9 @@ impl DictationObject {
             .clone()
     }
 
-    /// `TextModels`: what the connected text providers serve, the JSON
-    /// list of their capabilities as of the last press.
+    /// `TextModels`: what the connected text providers serve as of the last
+    /// press, models not installed included: the JSON list of
+    /// `myna_core::text_wire::Served`, one per provider.
     #[zbus(property)]
     async fn text_models(&self) -> String {
         self.served
