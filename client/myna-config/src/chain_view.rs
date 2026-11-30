@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use myna_core::chains::Chain;
+use myna_core::chains::{Chain, ChainStep};
 use myna_core::text::{self, Implementation, Outcome, Skip, Step, Tongue};
 use myna_core::text_wire::{Served, Task};
 
@@ -60,7 +60,8 @@ impl World {
         let targets: BTreeSet<String> = self
             .implementations
             .iter()
-            .filter(|i| i.task == task && i.class != text::Class::Edit)
+            .filter(|i| i.task == task)
+            .filter(|i| matches!(i.class, text::Class::Translate | text::Class::Transcode))
             .map(|i| i.produces.to_string())
             .collect();
         targets.into_iter().collect()
@@ -163,6 +164,140 @@ pub fn lines(chain: &Chain, dictated: &Tongue, world: &World) -> Vec<Line> {
         .collect()
 }
 
+/// Whether a step in this state changes the text, now or after a download.
+fn useful(state: &State) -> bool {
+    matches!(state, State::Ready | State::Needs(_))
+}
+
+/// A step that can be added: it would change what the chain types.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Offer {
+    pub task: Task,
+    /// The step as it would be appended, with its first target.
+    pub step: ChainStep,
+    /// How it would stand at the end of the chain.
+    pub line: Line,
+}
+
+/// Targets users most often want, tried after the desktop's own language.
+const COMMON: [&str; 5] = ["es", "fr", "de", "zh-Hans", "en"];
+
+/// The tasks whose step, appended to `chain`, would change its text, each
+/// with the target to start from: one already installed, else the
+/// desktop's `language`, else a common one.
+pub fn offers(chain: &Chain, dictated: &Tongue, world: &World, language: &str) -> Vec<Offer> {
+    let rank = |target: &str| {
+        let tongue = Tongue::parse(target).language;
+        if tongue == language {
+            return 0;
+        }
+        let common = COMMON.iter().position(|c| *c == target);
+        common.map_or(COMMON.len() + 1, |at| at + 1)
+    };
+    let offer = |task: &Task| {
+        let mut targets = world.targets(&task.task);
+        targets.sort_by_key(|t| rank(t));
+        let plain = ChainStep::new(&task.task);
+        let candidates = if targets.is_empty() {
+            // An edit already in the chain has nothing left to do.
+            if chain.steps.iter().any(|s| s.on && s.task == task.task) {
+                return None;
+            }
+            vec![plain]
+        } else {
+            let with = |to: &String| plain.clone().with("to", to);
+            targets.iter().map(with).collect()
+        };
+        let appended = candidates.into_iter().filter_map(|step| {
+            let mut longer = chain.clone();
+            longer.steps.push(step.clone());
+            let line = lines(&longer, dictated, world).pop()?;
+            useful(&line.state).then(|| Offer {
+                task: task.clone(),
+                step,
+                line,
+            })
+        });
+        appended.min_by_key(|offer| offer.line.state != State::Ready)
+    };
+    world.tasks().iter().filter_map(offer).collect()
+}
+
+/// The targets that would make step `index` of `chain` change its text
+/// where it stands.
+pub fn targets_at(chain: &Chain, index: usize, dictated: &Tongue, world: &World) -> Vec<String> {
+    let Some(step) = chain.steps.get(index) else {
+        return Vec::new();
+    };
+    let mut targets = world.targets(&step.task);
+    targets.retain(|to| {
+        let mut changed = chain.clone();
+        changed.steps[index].on = true;
+        changed.steps[index].params.insert("to".into(), to.clone());
+        useful(&lines(&changed, dictated, world)[index].state)
+    });
+    targets
+}
+
+/// The headings steps are offered under, in order. Providers pick one by
+/// its key; anything else is listed under the last.
+pub const CATEGORIES: [&str; 7] = [
+    "cleanup",
+    "formatting",
+    "commands",
+    "language",
+    "rewrite",
+    "vocabulary",
+    "",
+];
+
+pub fn category_title(category: &str) -> String {
+    match category {
+        "cleanup" => gettextrs::gettext("Clean Up"),
+        "formatting" => gettextrs::gettext("Formatting"),
+        "commands" => gettextrs::gettext("Spoken Commands"),
+        "language" => gettextrs::gettext("Language"),
+        "rewrite" => gettextrs::gettext("Rewriting"),
+        "vocabulary" => gettextrs::gettext("Vocabulary"),
+        _ => gettextrs::gettext("Other"),
+    }
+}
+
+/// `offers` under their headings, in [`CATEGORIES`]' order and within one
+/// those that need no download first; empty headings are left out.
+pub fn grouped(offers: &[Offer]) -> Vec<(&'static str, Vec<&Offer>)> {
+    let key = |offer: &Offer| {
+        let known = CATEGORIES.iter().find(|c| **c == offer.task.category);
+        *known.unwrap_or(&"")
+    };
+    CATEGORIES
+        .iter()
+        .filter_map(|&category| {
+            let mut under: Vec<&Offer> = offers.iter().filter(|o| key(o) == category).collect();
+            under.sort_by_key(|o| o.line.state != State::Ready);
+            (!under.is_empty()).then_some((category, under))
+        })
+        .collect()
+}
+
+/// Whether every word of `query` appears in what the offer shows.
+pub fn matches(offer: &Offer, query: &str) -> bool {
+    let task = &offer.task;
+    let mut shown = vec![
+        gettextrs::gettext(&task.label),
+        gettextrs::gettext(&task.description),
+        category_title(&task.category),
+    ];
+    if let Some(example) = &task.example {
+        shown.extend([example.before.clone(), example.after.clone()]);
+    }
+    let shown = shown.join(" ").to_lowercase();
+    query
+        .to_lowercase()
+        .split_whitespace()
+        .all(|word| shown.contains(word))
+}
+
 /// Whether every step that is on runs as the chain stands.
 pub fn ready(lines: &[Line]) -> bool {
     lines
@@ -195,7 +330,6 @@ pub fn tongue_name(tag: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::chains::ChainStep;
     use myna_core::text_wire::Capability;
 
     fn model(
@@ -225,6 +359,7 @@ mod tests {
             task: task.into(),
             label: label.into(),
             description: String::new(),
+            ..Default::default()
         }
     }
 
@@ -349,6 +484,88 @@ mod tests {
         assert_eq!(world.targets("text.translate"), ["de", "fr"]);
         assert_eq!(world.targets("text.script"), ["zh-Hans", "zh-Hant"]);
         assert!(world.targets("text.cleanup").is_empty());
+    }
+
+    fn offered(steps: Vec<ChainStep>, dictated: &str) -> Vec<(String, String)> {
+        let offers = offers(&chain(steps), &Tongue::parse(dictated), &world(), "de");
+        offers
+            .iter()
+            .map(|o| {
+                let to = o.step.params.get("to").cloned().unwrap_or_default();
+                (o.task.task.clone(), to)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn only_a_step_that_would_change_the_text_is_offered() {
+        // No Chinese conversion for English; German installed beats French
+        // to download.
+        assert_eq!(
+            offered(vec![], "en"),
+            [
+                ("text.cleanup".into(), "".into()),
+                ("text.translate".into(), "de".into())
+            ]
+        );
+        // After Chinese text the conversion appears, and nothing English.
+        assert_eq!(
+            offered(vec![], "zh"),
+            [("text.script".into(), "zh-Hans".into())]
+        );
+        // A tidy already there is not offered twice; after German nothing
+        // reads the text.
+        assert_eq!(
+            offered(vec![ChainStep::new("text.cleanup")], "en"),
+            [("text.translate".into(), "de".into())]
+        );
+        assert_eq!(
+            offered(
+                vec![ChainStep::new("text.translate").with("to", "de")],
+                "en"
+            ),
+            []
+        );
+    }
+
+    #[test]
+    fn a_dropdown_lists_only_targets_that_do_something() {
+        let steps = chain(vec![ChainStep::new("text.translate").with("to", "en")]);
+        let targets = targets_at(&steps, 0, &Tongue::parse("en"), &world());
+        assert_eq!(targets, ["de", "fr"]);
+        let targets = targets_at(&steps, 0, &Tongue::parse("de"), &world());
+        assert!(targets.is_empty(), "{targets:?}");
+    }
+
+    #[test]
+    fn offers_group_by_known_heading_and_search_by_every_word() {
+        let offer = |label: &str, category: &str, state| Offer {
+            task: Task {
+                category: category.into(),
+                ..task("t", label)
+            },
+            step: ChainStep::new("t"),
+            line: Line {
+                state,
+                reads: Tongue::parse("en"),
+                snaps: BTreeSet::new(),
+            },
+        };
+        let offers = [
+            offer("Odd", "weather", State::Ready),
+            offer("Later", "formatting", State::Needs(vec![])),
+            offer("Now", "formatting", State::Ready),
+        ];
+        let shown: Vec<(&str, Vec<&str>)> = grouped(&offers)
+            .into_iter()
+            .map(|(c, o)| (c, o.iter().map(|o| o.task.label.as_str()).collect()))
+            .collect();
+        assert_eq!(
+            shown,
+            [("formatting", vec!["Now", "Later"]), ("", vec!["Odd"])]
+        );
+        assert!(matches(&offers[2], "format NOW"));
+        assert!(!matches(&offers[2], "now weather"));
     }
 
     #[test]
