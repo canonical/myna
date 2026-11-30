@@ -68,6 +68,16 @@ ALLOWED: tuple[Allowed, ...] = (
         " and skips what it cannot read",
     ),
     Allowed(
+        {
+            "subject": r"snap\.myna-text\.server",
+            "operation": "open",
+            "name": r"/sys/bus/pci/devices/|/sys/devices/pci[^/]+/(.+/)?vendor",
+        },
+        "ONNX Runtime lists the PCI devices when it creates its environment, with"
+        " no switch to turn that off, and runs on the CPU without them; the"
+        " store does not auto-connect myna-text:hardware-observe",
+    ),
+    Allowed(
         {"operation": "open", "name": r"/proc/sys/kernel/arch"},
         "snapd's base template grants osrelease and ostype but not arch;"
         " modelctl's lscompute falls back to uname(2)",
