@@ -65,6 +65,26 @@ pub fn append(path: &Path, entry: &Entry) -> std::io::Result<()> {
         .write_all(line.as_bytes())
 }
 
+/// The record at `path`, newest first; a line this reader cannot parse is
+/// left out.
+pub fn read(path: &Path) -> Vec<Entry> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let entries = text
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok());
+    let mut entries: Vec<Entry> = entries.collect();
+    entries.reverse();
+    entries
+}
+
+/// Forget every entry of the record at `path`.
+pub fn clear(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,5 +123,16 @@ mod tests {
             .contains("\"outcome\":\"focus-lost\""));
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0);
+
+        std::fs::write(&path, format!("{text}{{\n")).unwrap();
+        let read = read(&path);
+        assert_eq!(read.len(), 2);
+        assert_eq!(
+            (read[0].outcome, read[1].outcome),
+            (Outcome::FocusLost, Outcome::Typed)
+        );
+        clear(&path).unwrap();
+        assert!(super::read(&path).is_empty());
+        clear(&path).unwrap();
     }
 }

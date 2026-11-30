@@ -72,8 +72,10 @@ impl ProcessingUi {
                 "The snaps whose models the steps run on.",
             ))
             .build();
+        let past = adw::PreferencesGroup::new();
         let page = adw::PreferencesPage::new();
         page.add(&group);
+        page.add(&past);
         page.add(&providers);
         nav.replace(&[adw::NavigationPage::builder()
             .title(gettextrs::gettext("Processing"))
@@ -117,6 +119,7 @@ impl ProcessingUi {
                 }
             }
         });
+        past.add(&crate::past_dictations_ui::link(&ui));
         ui.refresh();
         ui.read_standings();
         ui
