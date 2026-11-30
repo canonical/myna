@@ -27,6 +27,7 @@ pub mod performance;
 pub mod platform;
 pub mod ports;
 pub mod presentation;
+pub mod processing_ui;
 pub mod shortcut;
 pub mod shortcut_ui;
 pub mod snap_changes;

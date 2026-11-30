@@ -1292,6 +1292,7 @@ fn template_probe() -> glib::ExitCode {
         window.view_stack(),
         window.general_nav(),
         window.backend_nav(),
+        window.processing_nav(),
         window.diagnostics_nav(),
     );
     println!("MainWindow");
@@ -1434,6 +1435,7 @@ fn build_settings_window(application: &adw::Application) {
     let window = ui::MainWindow::new(application);
     let general_nav = window.general_nav();
     let backend_nav = window.backend_nav();
+    let processing_nav = window.processing_nav();
     let diagnostics_nav = window.diagnostics_nav();
     let view_stack = window.view_stack();
     let overlay = window.overlay();
@@ -1463,6 +1465,8 @@ fn build_settings_window(application: &adw::Application) {
         #[weak]
         backend_nav,
         #[weak]
+        processing_nav,
+        #[weak]
         diagnostics_nav,
         #[weak]
         view_stack,
@@ -1490,6 +1494,13 @@ fn build_settings_window(application: &adw::Application) {
                 Err(error) => (error_page(&error.to_string()), None),
             };
             general_nav.replace(std::slice::from_ref(&myna_page));
+            let processing = GioClientSettings::open().ok().map(|settings| {
+                crate::processing_ui::ProcessingUi::install(
+                    &processing_nav,
+                    &overlay,
+                    settings.gio().clone(),
+                )
+            });
 
             let ui = crate::backend_ui::BackendUi::install(
                 &view_stack,
@@ -1503,6 +1514,8 @@ fn build_settings_window(application: &adw::Application) {
             ui.install_window_actions(&window);
             window.connect_close_request(move |_| {
                 ui.shutdown();
+                // The tab lives as long as the window.
+                let _ = &processing;
                 glib::Propagation::Proceed
             });
         }

@@ -56,6 +56,11 @@ impl GioClientSettings {
         Ok(Self { schema, settings })
     }
 
+    /// The store itself, for the processing keys no generic row shows.
+    pub fn gio(&self) -> &gio::Settings {
+        &self.settings
+    }
+
     fn schema_key(&self, key: &str) -> Result<gio::SettingsSchemaKey, ClientSettingsError> {
         if !self.schema.has_key(key) {
             return Err(ClientSettingsError::UnknownKey {
