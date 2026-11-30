@@ -676,6 +676,8 @@ impl Sounds {
 struct Handles {
     trigger: ControlTrigger,
     sounds: Sounds,
+    /// What `ScanTextModels` notifies.
+    rescan: std::sync::Arc<tokio::sync::Notify>,
 }
 
 impl Handles {
@@ -683,6 +685,7 @@ impl Handles {
         Self {
             trigger: ControlTrigger::new(),
             sounds: Sounds::spawn(resolved),
+            rescan: Default::default(),
         }
     }
 }
@@ -723,7 +726,11 @@ async fn run_controller(
     bus_lost: Option<BoxFuture<'static, ()>>,
     handles: Handles,
 ) -> ExitCode {
-    let Handles { trigger, sounds } = handles;
+    let Handles {
+        trigger,
+        sounds,
+        rescan,
+    } = handles;
     let live = LiveSettings::new(&resolved, sounds.set);
     // Held for the controller's whole life, and no longer: the subscription
     // exists to serve this controller, and dropping the handle stops it.
@@ -746,6 +753,7 @@ async fn run_controller(
                 .unwrap_or_default()
         },
     );
+    pipeline.rescan_on(rescan);
     if let Some(bus) = &pump_bus {
         tokio::spawn(publish_processing(
             bus.clone(),
@@ -1289,7 +1297,11 @@ fn run_headless(args: Args, resolved: Resolved) -> ExitCode {
 /// `com.canonical.Myna.Hud` singletons). `--no-dbus` forces the notification
 /// path.
 async fn run_headless_dbus(args: Args, resolved: Resolved, handles: Handles) -> ExitCode {
-    let served = ZbusBus::serve_with(Some(handles.trigger.poke()), handles.sounds.previewer());
+    let served = ZbusBus::serve_with(
+        Some(handles.trigger.poke()),
+        handles.sounds.previewer(),
+        Some(handles.rescan.clone()),
+    );
     match served.await {
         Ok(bus) => {
             let clients = bus.client_registry();

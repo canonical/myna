@@ -55,7 +55,7 @@ impl Processor for Unprocessed {
 pub struct Pipeline {
     chain: tokio::sync::watch::Receiver<Option<Chain>>,
     language: Live<Option<String>>,
-    sources: Box<dyn Fn() -> Vec<Source> + Send>,
+    sources: std::sync::Arc<dyn Fn() -> Vec<Source> + Send + Sync>,
     catalog: std::sync::Arc<tokio::sync::watch::Sender<Catalog>>,
     /// The chain and language as the dictation started: a switch applies
     /// from the next dictation.
@@ -72,12 +72,12 @@ impl Pipeline {
         chain: tokio::sync::watch::Receiver<Option<Chain>>,
         language: Live<Option<String>>,
         history: Live<bool>,
-        sources: impl Fn() -> Vec<Source> + Send + 'static,
+        sources: impl Fn() -> Vec<Source> + Send + Sync + 'static,
     ) -> Self {
         let mut pipeline = Self {
             chain,
             language,
-            sources: Box::new(sources),
+            sources: std::sync::Arc::new(sources),
             catalog: std::sync::Arc::new(tokio::sync::watch::Sender::new(Catalog::default())),
             started: (None, None),
             history,
@@ -88,10 +88,31 @@ impl Pipeline {
         pipeline
     }
 
+    /// Ask the providers afresh each time `requests` is notified, as a press
+    /// does but without warming anything.
+    pub fn rescan_on(&self, requests: std::sync::Arc<tokio::sync::Notify>) {
+        let (sources, catalog) = (self.sources.clone(), self.catalog.clone());
+        tokio::spawn(async move {
+            loop {
+                requests.notified().await;
+                publish(&catalog, providers::scan(&sources()).await);
+            }
+        });
+    }
+
     /// What the providers served when last asked, and each change.
     pub fn catalog(&self) -> tokio::sync::watch::Receiver<Catalog> {
         self.catalog.subscribe()
     }
+}
+
+/// Make `found` what the providers serve, telling watchers only of a change.
+fn publish(catalog: &tokio::sync::watch::Sender<Catalog>, found: Catalog) {
+    catalog.send_if_modified(|was| {
+        let changed = *was != found;
+        *was = found;
+        changed
+    });
 }
 
 /// The steps of `chain` that are on, as the solver reads them.
@@ -129,11 +150,7 @@ impl Processor for Pipeline {
         let (chain, language) = self.started.clone();
         tokio::spawn(async move {
             let found = providers::scan(&sources).await;
-            catalog.send_if_modified(|was| {
-                let changed = *was != found;
-                *was = found.clone();
-                changed
-            });
+            publish(&catalog, found.clone());
             let Some(chain) = chain else { return };
             for i in plan(&chain, language.as_deref(), &found).concat() {
                 let model = &found.models[i];
@@ -281,6 +298,33 @@ mod tests {
             }
         });
         path
+    }
+
+    #[tokio::test]
+    async fn a_rescan_request_publishes_a_provider_that_came_since() {
+        let socket = provider("rescan", "unused");
+        let found: std::sync::Arc<std::sync::Mutex<Vec<Source>>> = Default::default();
+        let (_, chain) = tokio::sync::watch::channel(None);
+        let pipeline = Pipeline::new(chain, Live::new(None), Live::new(false), {
+            let found = found.clone();
+            move || found.lock().unwrap().clone()
+        });
+        let requests = std::sync::Arc::new(tokio::sync::Notify::new());
+        pipeline.rescan_on(requests.clone());
+        let mut catalog = pipeline.catalog();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(catalog.borrow_and_update().served.is_empty());
+
+        found.lock().unwrap().push(Source {
+            snap: "myna-text".into(),
+            socket,
+        });
+        requests.notify_one();
+        tokio::time::timeout(Duration::from_secs(5), catalog.changed())
+            .await
+            .expect("a rescan within 5 s")
+            .unwrap();
+        assert_eq!(catalog.borrow().served[0].snap, "myna-text");
     }
 
     async fn pipeline(socket: Option<PathBuf>, steps: Vec<ChainStep>) -> Pipeline {

@@ -169,6 +169,7 @@ struct DictationObject {
     trigger: Option<crate::shortcut::control::Poke>,
     preview: Option<Previewer>,
     clients: Arc<ClientRegistry>,
+    rescan: Option<Arc<tokio::sync::Notify>>,
 }
 
 /// Why `PreviewSounds` played nothing, as
@@ -215,6 +216,16 @@ impl DictationObject {
     async fn toggle(&self) {
         if let Some(trigger) = &self.trigger {
             trigger.poke();
+        }
+    }
+
+    /// `ScanTextModels`: ask the text providers again what they serve, as a
+    /// press does; `TextModels` follows once they have answered, if it
+    /// changed. Myna Settings calls it so a provider installed or refreshed
+    /// since shows without a dictation.
+    async fn scan_text_models(&self) {
+        if let Some(rescan) = &self.rescan {
+            rescan.notify_one();
         }
     }
 
@@ -469,14 +480,16 @@ impl ZbusBus {
     /// and the caller falls back to `NotifyIndicator` (P15);
     /// [`ServeError::AlreadyRunning`] means a second daemon and is fatal.
     pub async fn serve() -> Result<Self, ServeError> {
-        Self::serve_with(None, None).await
+        Self::serve_with(None, None, None).await
     }
 
-    /// Like [`serve`](Self::serve), with `Toggle` poking `trigger` and
-    /// `PreviewSounds` playing through `preview`.
+    /// Like [`serve`](Self::serve), with `Toggle` poking `trigger`,
+    /// `PreviewSounds` playing through `preview` and `ScanTextModels`
+    /// notifying `rescan`.
     pub async fn serve_with(
         trigger: Option<crate::shortcut::control::Poke>,
         preview: Option<Previewer>,
+        rescan: Option<Arc<tokio::sync::Notify>>,
     ) -> Result<Self, ServeError> {
         let conn = connect_session().await?;
         let served = Arc::new(Mutex::new(ServedState::new()));
@@ -489,6 +502,7 @@ impl ZbusBus {
                     trigger,
                     preview,
                     clients: Arc::clone(&clients),
+                    rescan,
                 },
             )
             .await?;
