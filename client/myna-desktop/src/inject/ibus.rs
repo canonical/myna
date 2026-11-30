@@ -90,6 +90,7 @@ const FOCUS_BLIP_GRACE: Duration = Duration::from_millis(1000);
 /// `IBusInputPurpose` values we refuse to inject into.
 const PURPOSE_PASSWORD: u32 = 8;
 const PURPOSE_PIN: u32 = 9;
+const PURPOSE_TERMINAL: u32 = 10;
 /// `IBusInputHints::HIDDEN_TEXT`.
 const HINT_HIDDEN_TEXT: u32 = 1 << 12;
 
@@ -109,6 +110,16 @@ struct ContentType {
 }
 
 impl ContentType {
+    /// `text` as this field may be given it: in a terminal a new line runs
+    /// the command, so a processing step's line breaks become spaces there.
+    fn fold<'a>(self, text: &'a str) -> std::borrow::Cow<'a, str> {
+        if self.purpose == PURPOSE_TERMINAL && text.contains(char::is_control) {
+            text.replace(char::is_control, " ").into()
+        } else {
+            text.into()
+        }
+    }
+
     /// Whether this is a secure field we refuse to inject into.
     fn is_secure(self) -> bool {
         // GNOME Shell forwards no PIN purpose; PRIVATE alone is not refused.
@@ -1617,6 +1628,8 @@ impl IbusTarget {
             return Err(InjectError::SecureField);
         }
         self.state.wrote(self.lease);
+        let folded = content_type.fold(text);
+        let text: &str = &folded;
         // One commit elsewhere: mutter keeps only the last of back-to-back
         // commits (mutter#5087), and XIM never reaches mutter's text-input.
         let pieces = match self.state.commit_limit() {
@@ -2976,6 +2989,13 @@ mod tests {
 
     /// I5/FR-021: which content types `acquire`, `commit` and `set_preedit`
     /// refuse.
+    #[test]
+    fn a_terminal_is_never_given_a_line_break() {
+        let ct = |purpose| ContentType { purpose, hints: 0 };
+        assert_eq!(ct(10).fold("ls\n\nrm\t-r\r"), "ls  rm -r ");
+        assert_eq!(ct(0).fold("Hi\n\nthere"), "Hi\n\nthere");
+    }
+
     #[test]
     fn secure_content_type_classification() {
         let ct = |purpose, hints| ContentType { purpose, hints };
