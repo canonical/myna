@@ -41,6 +41,9 @@ pub struct ProcessingUi {
     pub(crate) installing: RefCell<Option<String>>,
     providers: adw::PreferencesGroup,
     provider_rows: RefCell<Vec<adw::ActionRow>>,
+    /// Never shown: every row's radio joins its group, so None draws as a
+    /// radio even with no chain beside it.
+    radios: gtk::CheckButton,
 }
 
 impl ProcessingUi {
@@ -93,6 +96,7 @@ impl ProcessingUi {
             installing: RefCell::default(),
             providers,
             provider_rows: RefCell::default(),
+            radios: gtk::CheckButton::new(),
         });
         add.connect_clicked({
             let ui = Rc::downgrade(&ui);
@@ -114,8 +118,10 @@ impl ProcessingUi {
             let ui = Rc::downgrade(&ui);
             move |served| {
                 if let Some(ui) = ui.upgrade() {
-                    *ui.served.borrow_mut() = served;
-                    ui.refresh();
+                    if *ui.served.borrow() != served {
+                        *ui.served.borrow_mut() = served;
+                        ui.refresh();
+                    }
                 }
             }
         });
@@ -137,8 +143,10 @@ impl ProcessingUi {
             match (installed, connections) {
                 (Ok(installed), Ok(connections)) => {
                     let standings = text_install::standings(&installed, &connections, &network);
-                    *ui.standings.borrow_mut() = standings;
-                    ui.refresh();
+                    if *ui.standings.borrow() != standings {
+                        *ui.standings.borrow_mut() = standings;
+                        ui.refresh();
+                    }
                 }
                 (Err(e), _) | (_, Err(e)) => {
                     glib::g_message!(crate::LOG_DOMAIN, "providers not read: {e}");
@@ -246,9 +254,13 @@ impl ProcessingUi {
                 row.add_suffix(&gtk::Spinner::builder().spinning(true).build());
                 None
             } else if !standing.installed {
-                Some(gettextrs::gettext("Install"))
+                // TRANSLATORS: {snap} is a snap's name, such as "myna-translation".
+                let name = gettextrs::gettext("Install {snap}");
+                Some((gettextrs::gettext("Install"), name.replace("{snap}", snap)))
             } else if !standing.connected {
-                Some(gettextrs::gettext("Connect"))
+                // TRANSLATORS: {snap} is a snap's name, such as "myna-translation".
+                let name = gettextrs::gettext("Connect {snap}");
+                Some((gettextrs::gettext("Connect"), name.replace("{snap}", snap)))
             } else {
                 let mut subtitle = gettextrs::gettext("Installed");
                 if standing.network {
@@ -260,7 +272,7 @@ impl ProcessingUi {
                 row.set_subtitle(&subtitle);
                 None
             };
-            if let Some(label) = action {
+            if let Some((label, name)) = action {
                 let button = gtk::Button::builder()
                     .label(label)
                     .valign(gtk::Align::Center)
@@ -274,6 +286,8 @@ impl ProcessingUi {
                         }
                     }
                 });
+                button.reset_relation(gtk::AccessibleRelation::LabelledBy);
+                button.update_property(&[gtk::accessible::Property::Label(&name)]);
                 row.add_suffix(&button);
             }
             self.providers.add(&row);
@@ -338,7 +352,6 @@ impl ProcessingUi {
                 &summary(chain, &lines, &world),
                 Some(&chain.id),
             );
-            row.1.set_group(Some(&rows[0].1));
             row.1
                 .set_active(active.as_deref() == Some(chain.id.as_str()));
             let edit = gtk::Button::builder()
@@ -391,6 +404,7 @@ impl ProcessingUi {
     ) -> (adw::ActionRow, gtk::CheckButton) {
         let check = gtk::CheckButton::builder()
             .valign(gtk::Align::Center)
+            .group(&self.radios)
             .build();
         let row = adw::ActionRow::builder()
             .title(title)
@@ -403,6 +417,22 @@ impl ProcessingUi {
         self.group.add(&row);
         (row, check)
     }
+}
+
+/// A page pushed over the tab. The window's header holds the tab switcher,
+/// so this one holds only the way back.
+pub fn subpage(title: &str, content: &adw::PreferencesPage) -> adw::NavigationPage {
+    let header = adw::HeaderBar::builder()
+        .show_start_title_buttons(false)
+        .show_end_title_buttons(false)
+        .build();
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&header);
+    toolbar.set_content(Some(content));
+    adw::NavigationPage::builder()
+        .title(title)
+        .child(&toolbar)
+        .build()
 }
 
 /// A chain's steps in a line, and what stops it running, if anything.

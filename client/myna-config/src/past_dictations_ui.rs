@@ -103,18 +103,8 @@ fn page(ui: &Rc<ProcessingUi>) -> adw::NavigationPage {
     let content = adw::PreferencesPage::new();
     content.add(&keeping);
     content.add(&group);
-    // The window's header holds the tab switcher; this one the way back.
-    let header = adw::HeaderBar::builder()
-        .show_start_title_buttons(false)
-        .show_end_title_buttons(false)
-        .build();
-    let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&content));
-    let navigation = adw::NavigationPage::builder()
-        .title(gettextrs::gettext("Past Dictations"))
-        .child(&toolbar)
-        .build();
+    let navigation =
+        crate::processing_ui::subpage(&gettextrs::gettext("Past Dictations"), &content);
     // The page, and with it the monitor, lives as long as its widget.
     navigation.connect_destroy(move |_| {
         let _ = &page;

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 12:53+0000\n"
+"POT-Creation-Date: 2026-11-30 16:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -81,7 +81,7 @@ msgid "Read-only privacy-safe diagnostic text."
 msgstr ""
 
 #: data/install-control.blp:54 data/onboarding-components.blp:60
-#: src/app.rs:4122 src/processing_ui.rs:242
+#: src/app.rs:4130 src/processing_ui.rs:265
 msgid "Installed"
 msgstr ""
 
@@ -104,12 +104,12 @@ msgid "General"
 msgstr ""
 
 #: data/main-window.blp:39 data/myna-page.blp:71 src/app.rs:1449
-#: src/app.rs:3307 src/app.rs:3745 src/backend_apply.rs:384
+#: src/app.rs:3315 src/app.rs:3753 src/backend_apply.rs:384
 #: src/diagnostics.rs:630 src/presentation.rs:157
 msgid "Model"
 msgstr ""
 
-#: data/main-window.blp:46 src/processing_ui.rs:78
+#: data/main-window.blp:46 src/processing_ui.rs:84
 msgid "Processing"
 msgstr ""
 
@@ -146,32 +146,32 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: data/myna-page.blp:67 data/onboarding-window.blp:7 src/app.rs:1961
-#: src/app.rs:5356 src/onboarding_ui.rs:1426 src/shortcut_ui.rs:591
+#: data/myna-page.blp:67 data/onboarding-window.blp:7 src/app.rs:1969
+#: src/app.rs:5364 src/onboarding_ui.rs:1426 src/shortcut_ui.rs:591
 msgid "Dictation"
 msgstr ""
 
-#: data/onboarding-components.blp:18 src/app.rs:4068 src/onboarding_ui.rs:1427
+#: data/onboarding-components.blp:18 src/app.rs:4076 src/onboarding_ui.rs:1427
 msgid "Install components"
 msgstr ""
 
-#: data/onboarding-components.blp:27 src/app.rs:4072
+#: data/onboarding-components.blp:27 src/app.rs:4080
 msgid ""
 "Dictation requires some additional components, including the optimal speech-"
 "to-text model for your computer. Installation might take a few minutes."
 msgstr ""
 
-#: data/onboarding-components.blp:44 src/app.rs:507 src/app.rs:4150
-#: src/app.rs:4214 src/app.rs:4620
+#: data/onboarding-components.blp:44 src/app.rs:507 src/app.rs:4158
+#: src/app.rs:4222 src/app.rs:4628
 msgid "Install all components"
 msgstr ""
 
-#: data/onboarding-components.blp:52 src/app.rs:4139
-#: src/ui/install_control.rs:134 src/processing_ui.rs:234
+#: data/onboarding-components.blp:52 src/app.rs:4147
+#: src/ui/install_control.rs:134 src/processing_ui.rs:253
 msgid "Installing…"
 msgstr ""
 
-#: data/onboarding-shortcut.blp:18 src/app.rs:5088 src/onboarding_ui.rs:1428
+#: data/onboarding-shortcut.blp:18 src/app.rs:5096 src/onboarding_ui.rs:1428
 msgid "How to dictate"
 msgstr ""
 
@@ -215,7 +215,7 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: data/operation-error-dialog.blp:34 src/app.rs:4290
+#: data/operation-error-dialog.blp:34 src/app.rs:4298
 msgid "Copy Details"
 msgstr ""
 
@@ -223,11 +223,11 @@ msgstr ""
 msgid "Copy the full failure details to the clipboard"
 msgstr ""
 
-#: data/status-page.blp:8 src/app.rs:1444 src/app.rs:5655
+#: data/status-page.blp:8 src/app.rs:1444 src/app.rs:5663
 msgid "Loading Myna Settings"
 msgstr ""
 
-#: data/status-page.blp:9 src/app.rs:1445 src/app.rs:5656
+#: data/status-page.blp:9 src/app.rs:1445 src/app.rs:5664
 msgid "Reading the installed settings schema…"
 msgstr ""
 
@@ -247,148 +247,148 @@ msgstr ""
 msgid "Diagnostics appear once Myna finds your models."
 msgstr ""
 
-#: src/app.rs:1729 src/list_editor_ui.rs:135
+#: src/app.rs:1737 src/list_editor_ui.rs:135
 msgid "{count} word or phrase"
 msgid_plural "{count} words or phrases"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/app.rs:3345 src/backend_ui.rs:3912 src/model_family.rs:27
+#: src/app.rs:3353 src/backend_ui.rs:3912 src/model_family.rs:27
 msgid "Fastest and most accurate in its 25 languages"
 msgstr ""
 
-#: src/app.rs:3349 src/backend_ui.rs:4420 src/model_family.rs:31
+#: src/app.rs:3357 src/backend_ui.rs:4420 src/model_family.rs:31
 msgid "Most languages, with uneven accuracy"
 msgstr ""
 
-#: src/app.rs:3482 src/myna_settings.rs:193
+#: src/app.rs:3490 src/myna_settings.rs:193
 msgid "As you speak"
 msgstr ""
 
-#: src/app.rs:3483 src/myna_settings.rs:194
+#: src/app.rs:3491 src/myna_settings.rs:194
 msgid "When you stop"
 msgstr ""
 
-#: src/app.rs:3623 src/app.rs:6170
+#: src/app.rs:3631 src/app.rs:6178
 msgid "Preview"
 msgstr ""
 
-#: src/app.rs:3637 src/sound_preview.rs:69
+#: src/app.rs:3645 src/sound_preview.rs:69
 msgid "Could not preview sounds"
 msgstr ""
 
-#: src/app.rs:3692 src/backend_ui.rs:763
+#: src/app.rs:3700 src/backend_ui.rs:763
 msgid "Changing to {model} failed"
 msgstr ""
 
-#: src/app.rs:3693 src/app.rs:4246 src/app.rs:4255 src/app.rs:4640
-#: src/app.rs:5453 src/app.rs:5459 src/backend_ui.rs:1361
-#: src/onboarding_ui.rs:622 src/ui/status_page.rs:70 src/processing_ui.rs:205
+#: src/app.rs:3701 src/app.rs:4254 src/app.rs:4263 src/app.rs:4648
+#: src/app.rs:5461 src/app.rs:5467 src/backend_ui.rs:1361
+#: src/onboarding_ui.rs:622 src/ui/status_page.rs:70 src/processing_ui.rs:224
 msgid "Details"
 msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name on the Model tab, such as "Unload when idle (seconds)".
-#: src/app.rs:3812 src/backend_ui.rs:1767
+#: src/app.rs:3820 src/backend_ui.rs:1767
 msgid "Changing “{setting}” failed"
 msgstr ""
 
-#: src/app.rs:3814 src/presentation.rs:178
+#: src/app.rs:3822 src/presentation.rs:178
 msgid "Unload when idle (seconds)"
 msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "4.2 GB".
-#: src/app.rs:4112 src/onboarding_ui.rs:928
+#: src/app.rs:4120 src/onboarding_ui.rs:928
 msgid "Up to {size}"
 msgstr ""
 
-#: src/app.rs:4247 src/onboarding_ui.rs:1087
+#: src/app.rs:4255 src/onboarding_ui.rs:1087
 msgid "Could not let Myna run in the background"
 msgstr ""
 
-#: src/app.rs:4274 src/app.rs:4422 src/backend_ui.rs:2532
+#: src/app.rs:4282 src/app.rs:4430 src/backend_ui.rs:2532
 msgid "Executable:"
 msgstr ""
 
-#: src/app.rs:4275 src/app.rs:4423 src/backend_ui.rs:2536
+#: src/app.rs:4283 src/app.rs:4431 src/backend_ui.rs:2536
 msgid "Arguments:"
 msgstr ""
 
-#: src/app.rs:4276 src/app.rs:4424 src/backend_ui.rs:2545
+#: src/app.rs:4284 src/app.rs:4432 src/backend_ui.rs:2545
 #: src/backend_ui.rs:2623 src/backend_ui.rs:3388
 msgid "Exit status:"
 msgstr ""
 
-#: src/app.rs:4277 src/app.rs:4425 src/app.rs:4652 src/backend_ui.rs:2590
+#: src/app.rs:4285 src/app.rs:4433 src/app.rs:4660 src/backend_ui.rs:2590
 msgid "Message:"
 msgstr ""
 
-#: src/app.rs:4342 src/onboarding_ui.rs:1066
+#: src/app.rs:4350 src/onboarding_ui.rs:1066
 msgid "Enabling user daemons support"
 msgstr ""
 
-#: src/app.rs:4364 src/onboarding_ui.rs:1067
+#: src/app.rs:4372 src/onboarding_ui.rs:1067
 msgid "Installing Dictation app"
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
-#: src/app.rs:4374 src/app.rs:4437 src/app.rs:4542 src/onboarding_ui.rs:1075
+#: src/app.rs:4382 src/app.rs:4445 src/app.rs:4550 src/onboarding_ui.rs:1075
 msgid "{step} ({percent}%)"
 msgstr ""
 
-#: src/app.rs:4388 src/onboarding_ui.rs:1068
+#: src/app.rs:4396 src/onboarding_ui.rs:1068
 msgid "Installing speech-to-text model"
 msgstr ""
 
-#: src/app.rs:4402 src/onboarding_ui.rs:1089
+#: src/app.rs:4410 src/onboarding_ui.rs:1089
 msgid "Installing the speech-to-text model failed"
 msgstr ""
 
-#: src/app.rs:4465 src/onboarding_ui.rs:1070
+#: src/app.rs:4473 src/onboarding_ui.rs:1070
 msgid "Setting up the dictation indicator"
 msgstr ""
 
-#: src/app.rs:4638 src/onboarding_ui.rs:1092
+#: src/app.rs:4646 src/onboarding_ui.rs:1092
 msgid "Setting up the dictation indicator failed"
 msgstr ""
 
-#: src/app.rs:4651 src/backend_ui.rs:2576
+#: src/app.rs:4659 src/backend_ui.rs:2576
 msgid "D-Bus call:"
 msgstr ""
 
-#: src/app.rs:5103 src/shortcut_ui.rs:669
+#: src/app.rs:5111 src/shortcut_ui.rs:669
 msgid "You can trigger Dictation anytime by using the keyboard shortcut:"
 msgstr ""
 
-#: src/app.rs:5452 src/onboarding_ui.rs:743 src/onboarding_ui.rs:750
+#: src/app.rs:5460 src/onboarding_ui.rs:743 src/onboarding_ui.rs:750
 #: src/onboarding_ui.rs:1001
 msgid "Could not set up Dictation"
 msgstr ""
 
-#: src/app.rs:5485 src/onboarding_ui.rs:952
+#: src/app.rs:5493 src/onboarding_ui.rs:952
 msgid "Dictation is not set up yet. Select Next to try again."
 msgstr ""
 
-#: src/app.rs:5660
+#: src/app.rs:5668
 msgid "No Myna Settings"
 msgstr ""
 
-#: src/app.rs:5661
+#: src/app.rs:5669
 msgid "The installed schema does not declare any settings."
 msgstr ""
 
-#: src/app.rs:5681
+#: src/app.rs:5689
 msgid "Myna Settings Unavailable"
 msgstr ""
 
-#: src/app.rs:5682
+#: src/app.rs:5690
 msgid "Myna Settings could not start."
 msgstr ""
 
-#: src/app.rs:6138
+#: src/app.rs:6146
 msgid "Could not save the setting"
 msgstr ""
 
-#: src/app.rs:6175
+#: src/app.rs:6183
 msgid "Preview sound style"
 msgstr ""
 
@@ -456,7 +456,7 @@ msgstr ""
 msgid "Changing model"
 msgstr ""
 
-#: src/backend_ui.rs:1146 src/processing_ui.rs:238 src/chain_editor_ui.rs:334
+#: src/backend_ui.rs:1146 src/processing_ui.rs:259 src/chain_editor_ui.rs:355
 msgid "Install"
 msgstr ""
 
@@ -1055,7 +1055,7 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
-#: src/list_editor_ui.rs:150 src/chain_editor_ui.rs:302
+#: src/list_editor_ui.rs:150 src/chain_editor_ui.rs:318
 msgid "Remove"
 msgstr ""
 
@@ -1704,137 +1704,153 @@ msgstr ""
 msgid "Installing {percent}%"
 msgstr ""
 
-#: src/processing_ui.rs:55
+#: src/processing_ui.rs:58 src/processing_ui.rs:63
 msgid "New Chain"
 msgstr ""
 
-#: src/processing_ui.rs:60
+#: src/processing_ui.rs:66
 msgid "Chains"
 msgstr ""
 
-#: src/processing_ui.rs:62
+#: src/processing_ui.rs:68
 msgid "What Myna does to your words before typing them."
 msgstr ""
 
-#: src/processing_ui.rs:67
+#: src/processing_ui.rs:73
 msgid "Text Model Providers"
 msgstr ""
 
-#: src/processing_ui.rs:69
+#: src/processing_ui.rs:75
 msgid "The snaps whose models the steps run on."
 msgstr ""
 
 #. TRANSLATORS: {snap} is a snap's name, such as "myna-translation".
-#: src/processing_ui.rs:189
+#: src/processing_ui.rs:200
 msgid "Installing from {snap} failed"
 msgstr ""
 
-#: src/processing_ui.rs:240
+#. TRANSLATORS: {snap} is a snap's name, such as "myna-translation".
+#: src/processing_ui.rs:258
+msgid "Install {snap}"
+msgstr ""
+
+#. TRANSLATORS: {snap} is a snap's name, such as "myna-translation".
+#: src/processing_ui.rs:262
+msgid "Connect {snap}"
+msgstr ""
+
+#: src/processing_ui.rs:263
 msgid "Connect"
 msgstr ""
 
-#: src/processing_ui.rs:246 src/chain_editor_ui.rs:205
+#: src/processing_ui.rs:269 src/chain_editor_ui.rs:215
 msgid "Can reach the internet"
 msgstr ""
 
-#: src/processing_ui.rs:282
+#: src/processing_ui.rs:307
 msgid "Could not save the change"
 msgstr ""
 
-#: src/processing_ui.rs:302
+#: src/processing_ui.rs:327
 msgid "New chain"
 msgstr ""
 
-#: src/processing_ui.rs:316
+#: src/processing_ui.rs:341
 msgid "None"
 msgstr ""
 
-#: src/processing_ui.rs:317
+#: src/processing_ui.rs:342
 msgid "Types your words as heard"
 msgstr ""
 
-#: src/processing_ui.rs:335 src/processing_ui.rs:340
+#: src/processing_ui.rs:359 src/processing_ui.rs:364
 msgid "Edit Chain"
 msgstr ""
 
-#: src/processing_ui.rs:413
+#: src/processing_ui.rs:454
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why it does not run yet.
-#: src/processing_ui.rs:424
+#: src/processing_ui.rs:465
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why some do not run.
-#: src/processing_ui.rs:428
+#: src/processing_ui.rs:469
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
-#: src/chain_editor_ui.rs:33
+#: src/chain_editor_ui.rs:35
 msgid "Name"
 msgstr ""
 
-#: src/chain_editor_ui.rs:54
+#: src/chain_editor_ui.rs:56 src/chain_editor_ui.rs:61
+#: src/chain_editor_ui.rs:66
 msgid "Add Step"
 msgstr ""
 
-#: src/chain_editor_ui.rs:59
+#: src/chain_editor_ui.rs:76
 msgid "Steps"
 msgstr ""
 
-#: src/chain_editor_ui.rs:61
+#: src/chain_editor_ui.rs:78
 msgid "Each step works on what the one above it wrote."
 msgstr ""
 
-#: src/chain_editor_ui.rs:67
+#: src/chain_editor_ui.rs:84
 msgid "Delete Chain"
 msgstr ""
 
-#: src/chain_editor_ui.rs:250
+#: src/chain_editor_ui.rs:266
 msgid "Use This Step"
 msgstr ""
 
-#: src/chain_editor_ui.rs:278
+#: src/chain_editor_ui.rs:294
 msgid "Move Up"
 msgstr ""
 
-#: src/chain_editor_ui.rs:287
+#: src/chain_editor_ui.rs:303
 msgid "Move Down"
 msgstr ""
 
-#: src/chain_editor_ui.rs:353
+#. TRANSLATORS: {step} is a processing step, such as "Translate".
+#: src/chain_editor_ui.rs:360
+msgid "Install {step}"
+msgstr ""
+
+#: src/chain_editor_ui.rs:379
 msgid "Off"
 msgstr ""
 
-#: src/chain_editor_ui.rs:354
+#: src/chain_editor_ui.rs:380
 msgid "Needs a download"
 msgstr ""
 
-#: src/chain_editor_ui.rs:355
+#: src/chain_editor_ui.rs:381
 msgid "No installed provider offers this step"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_editor_ui.rs:357
+#: src/chain_editor_ui.rs:383
 msgid "Reads {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_editor_ui.rs:359
+#: src/chain_editor_ui.rs:385
 msgid "Nothing to do: already {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_editor_ui.rs:361
+#: src/chain_editor_ui.rs:387
 msgid "Cannot run on {language}"
 msgstr ""
 
-#: src/chain_editor_ui.rs:409
+#: src/chain_editor_ui.rs:423
 msgid "Install a text model provider to add steps"
 msgstr ""
 
-#: src/past_dictations_ui.rs:30 src/past_dictations_ui.rs:115
+#: src/past_dictations_ui.rs:30 src/past_dictations_ui.rs:107
 msgid "Past Dictations"
 msgstr ""
 
@@ -1858,28 +1874,28 @@ msgstr ""
 msgid "Dictations"
 msgstr ""
 
-#: src/past_dictations_ui.rs:132
+#: src/past_dictations_ui.rs:122
 msgid "Nothing recorded yet"
 msgstr ""
 
-#: src/past_dictations_ui.rs:159
+#: src/past_dictations_ui.rs:149
 msgid "Not all typed: the field lost focus"
 msgstr ""
 
-#: src/past_dictations_ui.rs:163
+#: src/past_dictations_ui.rs:153
 msgid "Cancelled"
 msgstr ""
 
-#: src/past_dictations_ui.rs:180
+#: src/past_dictations_ui.rs:170
 msgid "Heard"
 msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
-#: src/past_dictations_ui.rs:183
+#: src/past_dictations_ui.rs:173
 msgid "{model}, {ms} ms"
 msgstr ""
 
-#: src/past_dictations_ui.rs:188
+#: src/past_dictations_ui.rs:178
 msgid "not used"
 msgstr ""
 

@@ -21,7 +21,9 @@ pub struct Editor {
     page: adw::NavigationPage,
     steps: adw::PreferencesGroup,
     rows: RefCell<Vec<adw::PreferencesRow>>,
-    add: gtk::MenuButton,
+    /// The Add Step page's list, refilled with the steps like them.
+    offered: adw::PreferencesGroup,
+    offered_rows: RefCell<Vec<adw::ActionRow>>,
 }
 
 /// Push the editor of chain `id`.
@@ -49,7 +51,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     let named = adw::PreferencesGroup::new();
     named.add(&name);
 
-    let add = gtk::MenuButton::builder()
+    let add = gtk::Button::builder()
         .icon_name("list-add-symbolic")
         .tooltip_text(gettextrs::gettext("Add Step"))
         .valign(gtk::Align::Center)
@@ -58,6 +60,18 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     add.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
         "Add Step",
     ))]);
+    let offered = adw::PreferencesGroup::new();
+    let content = adw::PreferencesPage::new();
+    content.add(&offered);
+    let adding = crate::processing_ui::subpage(&gettextrs::gettext("Add Step"), &content);
+    add.connect_clicked({
+        let ui = Rc::downgrade(ui);
+        move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.nav.push(&adding);
+            }
+        }
+    });
     let steps = adw::PreferencesGroup::builder()
         .title(gettextrs::gettext("Steps"))
         .description(gettextrs::gettext(
@@ -92,22 +106,16 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     content.add(&named);
     content.add(&steps);
     content.add(&deleting);
-    // The window's header holds the tab switcher; this one the way back.
-    let header = adw::HeaderBar::builder()
-        .show_start_title_buttons(false)
-        .show_end_title_buttons(false)
-        .build();
-    let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&content));
-    let page = adw::NavigationPage::builder()
-        .title(&chain.name)
-        .child(&toolbar)
-        .build();
+    let page = crate::processing_ui::subpage(&chain.name, &content);
+    // Hidden by a page pushed over it too; only gone once off the stack.
     page.connect_hidden({
         let ui = Rc::downgrade(ui);
         move |page| {
             let Some(ui) = ui.upgrade() else { return };
+            let stack = ui.nav.navigation_stack();
+            if (0..stack.n_items()).any(|i| stack.item(i).as_ref() == Some(page.upcast_ref())) {
+                return;
+            }
             let mut editor = ui.editor.borrow_mut();
             if editor.as_ref().is_some_and(|e| &e.page == page) {
                 *editor = None;
@@ -119,7 +127,8 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         page: page.clone(),
         steps,
         rows: RefCell::default(),
-        add,
+        offered,
+        offered_rows: RefCell::default(),
     });
     ui.nav.push(&page);
     refresh(ui);
@@ -180,9 +189,7 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         editor.steps.add(&row);
         editor.rows.borrow_mut().push(row);
     }
-    editor
-        .add
-        .set_popover(Some(&add_menu(ui, &editor.id, &world)));
+    fill_offered(ui, editor, &world);
 
     let focused = focused.filter(|name| name.starts_with("step-"));
     if let Some(widget) = focused.and_then(|name| find_named(editor.steps.upcast_ref(), &name)) {
@@ -220,6 +227,12 @@ fn step_row(
                 .title(&title)
                 .subtitle(&subtitle)
                 .model(&gtk::StringList::new(&names))
+                .enable_search(true)
+                .expression(gtk::PropertyExpression::new(
+                    gtk::StringObject::static_type(),
+                    None::<gtk::Expression>,
+                    "string",
+                ))
                 .build();
             let at = targets.iter().position(|t| t == to).unwrap_or_default();
             combo.set_selected(u32::try_from(at).unwrap_or_default());
@@ -244,7 +257,7 @@ fn step_row(
     };
     row.set_use_markup(false);
     if let State::Needs(components) = &line.state {
-        install_button(ui, &row, components);
+        install_button(ui, &row, &title, components);
     }
 
     let switch = gtk::Switch::builder()
@@ -319,7 +332,12 @@ fn step_row(
 
 /// The button that installs what a step needs from the first snap it needs
 /// something of, or a spinner while that snap's install runs.
-fn install_button(ui: &Rc<ProcessingUi>, row: &adw::ActionRow, components: &[Component]) {
+fn install_button(
+    ui: &Rc<ProcessingUi>,
+    row: &adw::ActionRow,
+    step: &str,
+    components: &[Component],
+) {
     let Some(snap) = components.first().map(|c| c.snap.clone()) else {
         return;
     };
@@ -338,6 +356,11 @@ fn install_button(ui: &Rc<ProcessingUi>, row: &adw::ActionRow, components: &[Com
         .valign(gtk::Align::Center)
         .sensitive(installing.is_none())
         .build();
+    // TRANSLATORS: {step} is a processing step, such as "Translate".
+    let name = gettextrs::gettext("Install {step}").replace("{step}", step);
+    // A labelled button names itself by its label child, outranking Label.
+    button.reset_relation(gtk::AccessibleRelation::LabelledBy);
+    button.update_property(&[gtk::accessible::Property::Label(&name)]);
     button.connect_clicked({
         let ui = Rc::downgrade(ui);
         move |_| {
@@ -366,63 +389,44 @@ fn state_text(line: &Line) -> String {
     frame.replace("{language}", &reads)
 }
 
-/// The tasks a step can be added for, each a button that appends it.
-fn add_menu(ui: &Rc<ProcessingUi>, id: &str, world: &World) -> gtk::Popover {
-    let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let popover = gtk::Popover::builder().child(&list).build();
+/// Fill the Add Step page with the tasks providers declare, each a row
+/// that appends its step and goes back to the chain.
+fn fill_offered(ui: &Rc<ProcessingUi>, editor: &Editor, world: &World) {
+    for row in editor.offered_rows.borrow_mut().drain(..) {
+        editor.offered.remove(&row);
+    }
+    let mut rows = Vec::new();
     for task in world.tasks() {
-        let label = gtk::Label::builder()
-            .label(world.label(&task.task))
-            .xalign(0.0)
+        let row = adw::ActionRow::builder()
+            .title(world.label(&task.task))
+            .subtitle(gettextrs::gettext(&task.description))
+            .use_markup(false)
+            .activatable(true)
             .build();
-        let description = gtk::Label::builder()
-            .label(gettextrs::gettext(&task.description))
-            .xalign(0.0)
-            .wrap(true)
-            .max_width_chars(36)
-            .build();
-        description.add_css_class("dim-label");
-        let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        text.append(&label);
-        text.append(&description);
-        let button = gtk::Button::builder().child(&text).build();
-        button.add_css_class("flat");
-        button.update_property(&[
-            gtk::accessible::Property::Label(&world.label(&task.task)),
-            gtk::accessible::Property::Description(&gettextrs::gettext(&task.description)),
-        ]);
         let target = world.targets(&task.task).into_iter().next();
-        button.connect_clicked({
-            let (ui, id, task, popover) = (
-                Rc::downgrade(ui),
-                id.to_owned(),
-                task.task.clone(),
-                popover.clone(),
-            );
+        row.connect_activated({
+            let (ui, id, task) = (Rc::downgrade(ui), editor.id.clone(), task.task.clone());
             move |_| {
-                popover.popdown();
                 let mut step = ChainStep::new(&task);
                 if let Some(to) = &target {
                     step = step.with("to", to);
                 }
                 edit_steps(&ui, &id, |steps| steps.push(step));
+                if let Some(ui) = ui.upgrade() {
+                    ui.nav.pop();
+                }
             }
         });
-        list.append(&button);
+        rows.push(row);
     }
-    if world.tasks().is_empty() {
-        let none = gtk::Label::builder()
-            .label(gettextrs::gettext(
-                "Install a text model provider to add steps",
-            ))
-            .margin_top(6)
-            .margin_bottom(6)
-            .margin_start(6)
-            .margin_end(6)
-            .build();
-        list.append(&none);
+    if rows.is_empty() {
+        let none = gettextrs::gettext("Install a text model provider to add steps");
+        rows.push(adw::ActionRow::builder().title(none).build());
     }
-    popover
+    for row in &rows {
+        editor.offered.add(row);
+    }
+    *editor.offered_rows.borrow_mut() = rows;
 }
 
 fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
