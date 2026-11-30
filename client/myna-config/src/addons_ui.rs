@@ -1,0 +1,199 @@
+//! The Manage Add-ons page: each installed add-on with the steps it gives
+//! and what it has downloaded, either removable. A removal that would stop
+//! a chain running asks first, naming the chain.
+
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
+
+use gtk4 as gtk;
+use libadwaita as adw;
+use libadwaita::prelude::*;
+
+use crate::addons::{self, Addon, Download};
+use crate::chain_view::{self, World};
+use crate::processing_ui::{Action, ProcessingUi};
+
+pub struct Manage {
+    page: adw::NavigationPage,
+    content: adw::PreferencesPage,
+    groups: RefCell<Vec<adw::PreferencesGroup>>,
+}
+
+/// Push the page.
+pub fn open(ui: &Rc<ProcessingUi>) {
+    let content = adw::PreferencesPage::new();
+    let page = crate::processing_ui::subpage(&gettextrs::gettext("Manage Add-ons"), &content);
+    let manage = Rc::new(Manage {
+        page: page.clone(),
+        content,
+        groups: RefCell::default(),
+    });
+    *ui.managing.borrow_mut() = Some(manage);
+    ui.nav.push(&page);
+    refresh(ui);
+}
+
+/// Show what is installed now, if the page is open.
+pub fn refresh(ui: &Rc<ProcessingUi>) {
+    let Some(manage) = ui.managing.borrow().clone() else {
+        return;
+    };
+    for group in manage.groups.borrow_mut().drain(..) {
+        manage.content.remove(&group);
+    }
+    let world = ui.world();
+    let mut groups: Vec<adw::PreferencesGroup> = addons::catalog()
+        .iter()
+        .filter(|addon| ui.has_addon(&addon.snap))
+        .map(|addon| group(ui, addon, &world))
+        .collect();
+    if groups.is_empty() {
+        let none = adw::ActionRow::builder()
+            .title(gettextrs::gettext("No add-ons installed"))
+            .subtitle(gettextrs::gettext("Add a step to a chain to install one"))
+            .build();
+        let group = adw::PreferencesGroup::new();
+        group.add(&none);
+        groups.push(group);
+    }
+    for group in &groups {
+        manage.content.add(group);
+    }
+    *manage.groups.borrow_mut() = groups;
+    // Hidden pages are forgotten once they leave the stack.
+    let stack = ui.nav.navigation_stack();
+    let shown =
+        (0..stack.n_items()).any(|i| stack.item(i).as_ref() == Some(manage.page.upcast_ref()));
+    if !shown {
+        *ui.managing.borrow_mut() = None;
+    }
+}
+
+fn group(ui: &Rc<ProcessingUi>, addon: &'static Addon, world: &World) -> adw::PreferencesGroup {
+    let name = gettextrs::gettext(&addon.name);
+    let mut about = gettextrs::gettext(&addon.summary);
+    if ui.reaches_network(std::iter::once(&addon.snap)) {
+        about = format!(
+            "{about} {}",
+            gettextrs::gettext("It can reach the internet.")
+        );
+    }
+    let group = adw::PreferencesGroup::builder()
+        .title(&name)
+        .description(about)
+        .build();
+    if ui.busy_with(&addon.snap) {
+        group.set_header_suffix(Some(&gtk::Spinner::builder().spinning(true).build()));
+    } else {
+        let remove = gtk::Button::builder()
+            .label(gettextrs::gettext("Remove"))
+            .valign(gtk::Align::Center)
+            .sensitive(!ui.busy())
+            .build();
+        remove.add_css_class("flat");
+        // TRANSLATORS: {name} is what is removed, such as "Translation".
+        let what = gettextrs::gettext("Remove {name}").replace("{name}", &name);
+        crate::processing_ui::name_button(&remove, &what);
+        remove.connect_clicked({
+            let (ui, name) = (Rc::downgrade(ui), name.clone());
+            move |_| ask(&ui, &addon.snap, None, &name)
+        });
+        group.set_header_suffix(Some(&remove));
+    }
+    let steps: Vec<String> = addon
+        .tasks
+        .iter()
+        .map(|task| gettextrs::gettext(&task.label))
+        .collect();
+    let gives = adw::ActionRow::builder()
+        .title(gettextrs::gettext("Steps"))
+        .subtitle(steps.join(", "))
+        .subtitle_lines(0)
+        .use_markup(false)
+        .build();
+    gives.add_css_class("property");
+    group.add(&gives);
+    let served = ui.served.borrow();
+    let mut downloads: Vec<(String, Download)> = addons::downloads(&addon.snap, &served)
+        .into_iter()
+        .map(|download| (title(&download, world), download))
+        .collect();
+    downloads.sort_by(|a, b| a.0.cmp(&b.0));
+    for (title, download) in downloads {
+        let row = adw::ActionRow::builder()
+            .title(&title)
+            .subtitle(gettextrs::gettext("Downloaded model"))
+            .use_markup(false)
+            .build();
+        let remove = gtk::Button::builder()
+            .icon_name("user-trash-symbolic")
+            .valign(gtk::Align::Center)
+            .sensitive(!ui.busy())
+            .build();
+        remove.add_css_class("flat");
+        let what = gettextrs::gettext("Remove {name}").replace("{name}", &title);
+        remove.set_tooltip_text(Some(&what));
+        remove.update_property(&[gtk::accessible::Property::Label(&what)]);
+        remove.connect_clicked({
+            let (ui, title) = (Rc::downgrade(ui), title.clone());
+            let component = download.component.clone();
+            move |_| ask(&ui, &addon.snap, Some(component.clone()), &title)
+        });
+        row.add_suffix(&remove);
+        group.add(&row);
+    }
+    group
+}
+
+/// "English → Français", or the step a model that keeps the language is
+/// for.
+fn title(download: &Download, world: &World) -> String {
+    match &download.to {
+        Some(to) => format!(
+            "{} \u{2192} {}",
+            chain_view::tongue_name(&download.from),
+            chain_view::tongue_name(to)
+        ),
+        None => format!(
+            "{} ({})",
+            world.label(&download.task),
+            chain_view::tongue_name(&download.from)
+        ),
+    }
+}
+
+/// Remove at once, or ask first when a chain would stop running.
+fn ask(ui: &Weak<ProcessingUi>, snap: &'static str, component: Option<String>, name: &str) {
+    let Some(ui) = ui.upgrade() else { return };
+    let used = addons::used_by(
+        &ui.processing(),
+        &ui.dictated(),
+        &ui.served.borrow(),
+        snap,
+        component.as_deref(),
+    );
+    if used.is_empty() {
+        ui.change_addon(snap, Action::Remove(component));
+        return;
+    }
+    // TRANSLATORS: {name} is what is removed, such as "Translation".
+    let heading = gettextrs::gettext("Remove {name}?").replace("{name}", name);
+    // TRANSLATORS: {chains} is a list of chain names.
+    let body = gettextrs::gettext("Used by {chains}. Its steps will need a download again.")
+        .replace("{chains}", &used.join(", "));
+    let dialog = adw::AlertDialog::new(Some(&heading), Some(&body));
+    dialog.add_response("cancel", &gettextrs::gettext("Cancel"));
+    dialog.add_response("remove", &gettextrs::gettext("Remove"));
+    dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(Some("remove"), {
+        let ui = Rc::downgrade(&ui);
+        move |_, _| {
+            if let Some(ui) = ui.upgrade() {
+                ui.change_addon(snap, Action::Remove(component.clone()));
+            }
+        }
+    });
+    dialog.present(Some(&ui.nav));
+}

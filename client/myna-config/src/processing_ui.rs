@@ -27,6 +27,14 @@ use crate::markup::escape_markup;
 use crate::ports::SystemConfiguratorError;
 use crate::text_install::{self, Standing};
 
+/// What to do to an add-on.
+pub enum Action {
+    /// Install these downloads, or with none the add-on alone.
+    Install(Vec<String>),
+    /// Remove this download, or with none the whole add-on.
+    Remove(Option<String>),
+}
+
 pub struct ProcessingUi {
     pub(crate) settings: gio::Settings,
     pub(crate) nav: adw::NavigationView,
@@ -37,10 +45,9 @@ pub struct ProcessingUi {
     pub(crate) editor: RefCell<Option<crate::chain_editor_ui::Editor>>,
     /// Each curated provider snap's standing, as snapd last said.
     pub(crate) standings: RefCell<BTreeMap<String, Standing>>,
-    /// The provider snap an install is under way for; one at a time.
-    pub(crate) installing: RefCell<Option<String>>,
-    providers: adw::PreferencesGroup,
-    provider_rows: RefCell<Vec<adw::ActionRow>>,
+    /// The add-on being installed or removed; one at a time.
+    busy: RefCell<Option<String>>,
+    pub(crate) managing: RefCell<Option<Rc<crate::addons_ui::Manage>>>,
     /// Never shown: every row's radio joins its group, so None draws as a
     /// radio even with no chain beside it.
     radios: gtk::CheckButton,
@@ -69,17 +76,10 @@ impl ProcessingUi {
             ))
             .header_suffix(&add)
             .build();
-        let providers = adw::PreferencesGroup::builder()
-            .title(gettextrs::gettext("Text Model Providers"))
-            .description(gettextrs::gettext(
-                "The snaps whose models the steps run on.",
-            ))
-            .build();
         let past = adw::PreferencesGroup::new();
         let page = adw::PreferencesPage::new();
         page.add(&group);
         page.add(&past);
-        page.add(&providers);
         nav.replace(&[adw::NavigationPage::builder()
             .title(gettextrs::gettext("Processing"))
             .child(&page)
@@ -93,9 +93,8 @@ impl ProcessingUi {
             served: RefCell::default(),
             editor: RefCell::default(),
             standings: RefCell::default(),
-            installing: RefCell::default(),
-            providers,
-            provider_rows: RefCell::default(),
+            busy: RefCell::default(),
+            managing: RefCell::default(),
             radios: gtk::CheckButton::new(),
         });
         add.connect_clicked({
@@ -155,13 +154,29 @@ impl ProcessingUi {
         });
     }
 
-    /// Install `components` of provider `snap`, or the snap alone with
-    /// none. One prompt; a dismissed one changes nothing and says nothing.
-    pub fn install_from(self: &Rc<Self>, snap: &str, components: Vec<String>) {
-        if self.installing.borrow().is_some() {
+    pub fn busy(&self) -> bool {
+        self.busy.borrow().is_some()
+    }
+
+    pub fn busy_with(&self, snap: &str) -> bool {
+        self.busy.borrow().as_deref() == Some(snap)
+    }
+
+    /// Whether the add-on `snap` is installed and Myna is connected to it.
+    pub fn has_addon(&self, snap: &str) -> bool {
+        let standings = self.standings.borrow();
+        standings
+            .get(snap)
+            .is_some_and(|s| s.installed && s.connected)
+    }
+
+    /// Install or remove part of the add-on `snap`. One prompt; a
+    /// dismissed one changes nothing and says nothing.
+    pub fn change_addon(self: &Rc<Self>, snap: &str, action: Action) {
+        if self.busy() {
             return;
         }
-        *self.installing.borrow_mut() = Some(snap.to_owned());
+        *self.busy.borrow_mut() = Some(snap.to_owned());
         self.refresh();
         let standing = self
             .standings
@@ -181,30 +196,49 @@ impl ProcessingUi {
                 let state = crate::text_models::state().await;
                 state.is_some_and(|state| text_install::dictating(&state))
             };
-            let outcome = text_install::install(
-                &configurator,
-                &snap,
-                &components,
-                standing,
-                &follow,
-                dictating,
-            )
-            .await;
+            let (outcome, heading) = match &action {
+                Action::Install(components) => (
+                    text_install::install(
+                        &configurator,
+                        &snap,
+                        components,
+                        standing,
+                        &follow,
+                        dictating,
+                    )
+                    .await,
+                    // TRANSLATORS: {addon} is a set of steps, such as "Translation".
+                    gettextrs::gettext("Could not install {addon}"),
+                ),
+                Action::Remove(component) => (
+                    text_install::remove(
+                        &configurator,
+                        &snap,
+                        component.as_deref(),
+                        &follow,
+                        dictating,
+                    )
+                    .await,
+                    // TRANSLATORS: {addon} is a set of steps, such as "Translation".
+                    gettextrs::gettext("Could not remove {addon}"),
+                ),
+            };
             let Some(ui) = ui.upgrade() else { return };
-            *ui.installing.borrow_mut() = None;
+            *ui.busy.borrow_mut() = None;
             match outcome {
                 Ok(()) | Err(SystemConfiguratorError::Cancelled) => {}
                 Err(error) => {
-                    glib::g_message!(crate::LOG_DOMAIN, "install: {snap} failed: {error}");
-                    // TRANSLATORS: {snap} is a snap's name, such as "myna-translation".
-                    let heading = gettextrs::gettext("Installing from {snap} failed");
+                    glib::g_message!(crate::LOG_DOMAIN, "add-on {snap} failed: {error}");
+                    let addon = crate::addons::addon(&snap);
+                    let name = addon.map_or_else(|| snap.clone(), |a| gettextrs::gettext(&a.name));
                     ui.toast_report(
-                        heading.replace("{snap}", &snap),
+                        heading.replace("{addon}", &name),
                         crate::backend_ui::system_failure_summary(&error),
                         crate::backend_ui::system_error_details(&error),
                     );
                 }
             }
+            ui.refresh();
             ui.read_standings();
             crate::text_models::scan();
         });
@@ -239,62 +273,6 @@ impl ProcessingUi {
         snaps.any(|snap| standings.get(snap).is_some_and(|s| s.network))
     }
 
-    fn refresh_providers(self: &Rc<Self>) {
-        for row in self.provider_rows.borrow_mut().drain(..) {
-            self.providers.remove(&row);
-        }
-        let installing = self.installing.borrow().clone();
-        for (snap, standing) in self.standings.borrow().iter() {
-            let row = adw::ActionRow::builder()
-                .title(snap)
-                .use_markup(false)
-                .build();
-            let action = if installing.as_deref() == Some(snap.as_str()) {
-                row.set_subtitle(&gettextrs::gettext("Installing…"));
-                row.add_suffix(&gtk::Spinner::builder().spinning(true).build());
-                None
-            } else if !standing.installed {
-                // TRANSLATORS: {snap} is a snap's name, such as "myna-translation".
-                let name = gettextrs::gettext("Install {snap}");
-                Some((gettextrs::gettext("Install"), name.replace("{snap}", snap)))
-            } else if !standing.connected {
-                // TRANSLATORS: {snap} is a snap's name, such as "myna-translation".
-                let name = gettextrs::gettext("Connect {snap}");
-                Some((gettextrs::gettext("Connect"), name.replace("{snap}", snap)))
-            } else {
-                let mut subtitle = gettextrs::gettext("Installed");
-                if standing.network {
-                    subtitle = format!(
-                        "{subtitle} · {}",
-                        gettextrs::gettext("Can reach the internet")
-                    );
-                }
-                row.set_subtitle(&subtitle);
-                None
-            };
-            if let Some((label, name)) = action {
-                let button = gtk::Button::builder()
-                    .label(label)
-                    .valign(gtk::Align::Center)
-                    .sensitive(installing.is_none())
-                    .build();
-                button.connect_clicked({
-                    let (ui, snap) = (Rc::downgrade(self), snap.clone());
-                    move |_| {
-                        if let Some(ui) = ui.upgrade() {
-                            ui.install_from(&snap, Vec::new());
-                        }
-                    }
-                });
-                button.reset_relation(gtk::AccessibleRelation::LabelledBy);
-                button.update_property(&[gtk::accessible::Property::Label(&name)]);
-                row.add_suffix(&button);
-            }
-            self.providers.add(&row);
-            self.provider_rows.borrow_mut().push(row);
-        }
-    }
-
     pub fn processing(&self) -> Processing {
         Processing::read(&self.settings)
     }
@@ -315,8 +293,9 @@ impl ProcessingUi {
         myna_core::language::dictated(Some(language.as_str()).filter(|l| !l.is_empty()))
     }
 
+    /// What can be offered: what is served, then the catalog's rest.
     pub fn world(&self) -> World {
-        World::new(&self.served.borrow())
+        World::new(&crate::addons::merged(&self.served.borrow()))
     }
 
     fn add_chain(self: &Rc<Self>) {
@@ -391,8 +370,8 @@ impl ProcessingUi {
             });
         }
         *self.rows.borrow_mut() = rows.into_iter().map(|(row, _)| row).collect();
-        self.refresh_providers();
         crate::chain_editor_ui::refresh(self);
+        crate::addons_ui::refresh(self);
     }
 
     /// A radio row; one for a chain is named by its id.
@@ -469,4 +448,11 @@ fn summary(chain: &Chain, lines: &[chain_view::Line], world: &World) -> String {
         let frame = gettextrs::gettext("{steps} (some steps cannot run)");
         frame.replace("{steps}", &what)
     }
+}
+
+/// Name a labelled button for assistive technology: it otherwise takes its
+/// label's name, which its row's other buttons may share.
+pub fn name_button(button: &gtk::Button, name: &str) {
+    button.reset_relation(gtk::AccessibleRelation::LabelledBy);
+    button.update_property(&[gtk::accessible::Property::Label(name)]);
 }

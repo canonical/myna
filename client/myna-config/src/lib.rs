@@ -5,6 +5,9 @@ pub const LOG_DOMAIN: &str = "myna-config";
 
 pub mod active_backend;
 pub mod adapters;
+mod add_step_ui;
+pub mod addons;
+mod addons_ui;
 pub mod app;
 pub mod apply_plan;
 pub mod backend_apply;

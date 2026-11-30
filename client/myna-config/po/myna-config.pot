@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 16:55+0000\n"
+"POT-Creation-Date: 2026-11-30 23:53+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -81,7 +81,7 @@ msgid "Read-only privacy-safe diagnostic text."
 msgstr ""
 
 #: data/install-control.blp:54 data/onboarding-components.blp:60
-#: src/app.rs:4130 src/processing_ui.rs:265
+#: src/app.rs:4130
 msgid "Installed"
 msgstr ""
 
@@ -142,7 +142,7 @@ msgid "Press a shortcut…"
 msgstr ""
 
 #: data/myna-page.blp:57 data/onboarding-shortcut.blp:134
-#: src/shortcut_ui.rs:501
+#: src/shortcut_ui.rs:501 src/addons_ui.rs:185
 msgid "Cancel"
 msgstr ""
 
@@ -167,7 +167,7 @@ msgid "Install all components"
 msgstr ""
 
 #: data/onboarding-components.blp:52 src/app.rs:4147
-#: src/ui/install_control.rs:134 src/processing_ui.rs:253
+#: src/ui/install_control.rs:134
 msgid "Installing…"
 msgstr ""
 
@@ -283,7 +283,7 @@ msgstr ""
 
 #: src/app.rs:3701 src/app.rs:4254 src/app.rs:4263 src/app.rs:4648
 #: src/app.rs:5461 src/app.rs:5467 src/backend_ui.rs:1361
-#: src/onboarding_ui.rs:622 src/ui/status_page.rs:70 src/processing_ui.rs:224
+#: src/onboarding_ui.rs:622 src/ui/status_page.rs:70 src/processing_ui.rs:258
 msgid "Details"
 msgstr ""
 
@@ -456,7 +456,7 @@ msgstr ""
 msgid "Changing model"
 msgstr ""
 
-#: src/backend_ui.rs:1146 src/processing_ui.rs:259 src/chain_editor_ui.rs:355
+#: src/backend_ui.rs:1146 src/chain_editor_ui.rs:352 src/add_step_ui.rs:200
 msgid "Install"
 msgstr ""
 
@@ -618,7 +618,7 @@ msgstr ""
 msgid "Post-failure surface errors:"
 msgstr ""
 
-#: src/backend_ui.rs:2713
+#: src/backend_ui.rs:2713 src/chain_view.rs:259
 msgid "Language"
 msgstr ""
 
@@ -1055,7 +1055,8 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
-#: src/list_editor_ui.rs:150 src/chain_editor_ui.rs:318
+#: src/list_editor_ui.rs:150 src/chain_editor_ui.rs:316 src/addons_ui.rs:89
+#: src/addons_ui.rs:186
 msgid "Remove"
 msgstr ""
 
@@ -1704,80 +1705,84 @@ msgstr ""
 msgid "Installing {percent}%"
 msgstr ""
 
-#: src/processing_ui.rs:58 src/processing_ui.rs:63
+#: src/chain_view.rs:256
+msgid "Clean Up"
+msgstr ""
+
+#: src/chain_view.rs:257
+msgid "Formatting"
+msgstr ""
+
+#: src/chain_view.rs:258
+msgid "Spoken Commands"
+msgstr ""
+
+#: src/chain_view.rs:260
+msgid "Rewriting"
+msgstr ""
+
+#: src/chain_view.rs:261
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:127
+msgid "Vocabulary"
+msgstr ""
+
+#: src/chain_view.rs:262
+msgid "Other"
+msgstr ""
+
+#: src/processing_ui.rs:65 src/processing_ui.rs:70
 msgid "New Chain"
 msgstr ""
 
-#: src/processing_ui.rs:66
+#: src/processing_ui.rs:73
 msgid "Chains"
 msgstr ""
 
-#: src/processing_ui.rs:68
+#: src/processing_ui.rs:75
 msgid "What Myna does to your words before typing them."
 msgstr ""
 
-#: src/processing_ui.rs:73
-msgid "Text Model Providers"
+#. TRANSLATORS: {addon} is a set of steps, such as "Translation".
+#: src/processing_ui.rs:211
+msgid "Could not install {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:75
-msgid "The snaps whose models the steps run on."
+#. TRANSLATORS: {addon} is a set of steps, such as "Translation".
+#: src/processing_ui.rs:223
+msgid "Could not remove {addon}"
 msgstr ""
 
-#. TRANSLATORS: {snap} is a snap's name, such as "myna-translation".
-#: src/processing_ui.rs:200
-msgid "Installing from {snap} failed"
-msgstr ""
-
-#. TRANSLATORS: {snap} is a snap's name, such as "myna-translation".
-#: src/processing_ui.rs:258
-msgid "Install {snap}"
-msgstr ""
-
-#. TRANSLATORS: {snap} is a snap's name, such as "myna-translation".
-#: src/processing_ui.rs:262
-msgid "Connect {snap}"
-msgstr ""
-
-#: src/processing_ui.rs:263
-msgid "Connect"
-msgstr ""
-
-#: src/processing_ui.rs:269 src/chain_editor_ui.rs:215
-msgid "Can reach the internet"
-msgstr ""
-
-#: src/processing_ui.rs:307
+#: src/processing_ui.rs:285
 msgid "Could not save the change"
 msgstr ""
 
-#: src/processing_ui.rs:327
+#: src/processing_ui.rs:306
 msgid "New chain"
 msgstr ""
 
-#: src/processing_ui.rs:341
+#: src/processing_ui.rs:320
 msgid "None"
 msgstr ""
 
-#: src/processing_ui.rs:342
+#: src/processing_ui.rs:321
 msgid "Types your words as heard"
 msgstr ""
 
-#: src/processing_ui.rs:359 src/processing_ui.rs:364
+#: src/processing_ui.rs:338 src/processing_ui.rs:343
 msgid "Edit Chain"
 msgstr ""
 
-#: src/processing_ui.rs:454
+#: src/processing_ui.rs:433
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why it does not run yet.
-#: src/processing_ui.rs:465
+#: src/processing_ui.rs:444
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why some do not run.
-#: src/processing_ui.rs:469
+#: src/processing_ui.rs:448
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
@@ -1785,69 +1790,127 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
-#: src/chain_editor_ui.rs:56 src/chain_editor_ui.rs:61
-#: src/chain_editor_ui.rs:66
+#: src/chain_editor_ui.rs:56 src/chain_editor_ui.rs:61 src/add_step_ui.rs:41
 msgid "Add Step"
 msgstr ""
 
-#: src/chain_editor_ui.rs:76
+#: src/chain_editor_ui.rs:74 src/addons_ui.rs:109
 msgid "Steps"
 msgstr ""
 
-#: src/chain_editor_ui.rs:78
+#: src/chain_editor_ui.rs:76
 msgid "Each step works on what the one above it wrote."
 msgstr ""
 
-#: src/chain_editor_ui.rs:84
+#: src/chain_editor_ui.rs:82
 msgid "Delete Chain"
 msgstr ""
 
-#: src/chain_editor_ui.rs:266
+#: src/chain_editor_ui.rs:213
+msgid "Can reach the internet"
+msgstr ""
+
+#: src/chain_editor_ui.rs:264
 msgid "Use This Step"
 msgstr ""
 
-#: src/chain_editor_ui.rs:294
+#: src/chain_editor_ui.rs:292
 msgid "Move Up"
 msgstr ""
 
-#: src/chain_editor_ui.rs:303
+#: src/chain_editor_ui.rs:301
 msgid "Move Down"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, such as "Translate".
-#: src/chain_editor_ui.rs:360
+#: src/chain_editor_ui.rs:357 src/add_step_ui.rs:205
 msgid "Install {step}"
 msgstr ""
 
-#: src/chain_editor_ui.rs:379
+#: src/chain_editor_ui.rs:374
 msgid "Off"
 msgstr ""
 
-#: src/chain_editor_ui.rs:380
+#: src/chain_editor_ui.rs:375
 msgid "Needs a download"
 msgstr ""
 
-#: src/chain_editor_ui.rs:381
+#: src/chain_editor_ui.rs:376
 msgid "No installed provider offers this step"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_editor_ui.rs:383
+#: src/chain_editor_ui.rs:378
 msgid "Reads {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_editor_ui.rs:385
+#: src/chain_editor_ui.rs:380
 msgid "Nothing to do: already {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_editor_ui.rs:387
+#: src/chain_editor_ui.rs:382
 msgid "Cannot run on {language}"
 msgstr ""
 
-#: src/chain_editor_ui.rs:423
-msgid "Install a text model provider to add steps"
+#: src/add_step_ui.rs:31 src/add_step_ui.rs:35
+msgid "Search steps"
+msgstr ""
+
+#: src/add_step_ui.rs:96
+msgid "No steps match"
+msgstr ""
+
+#: src/add_step_ui.rs:97
+msgid "Try another word"
+msgstr ""
+
+#: src/add_step_ui.rs:101
+msgid "Nothing more to add"
+msgstr ""
+
+#: src/add_step_ui.rs:102
+msgid "No other step would change what this chain types"
+msgstr ""
+
+#: src/add_step_ui.rs:114 src/addons_ui.rs:25
+msgid "Manage Add-ons"
+msgstr ""
+
+#: src/add_step_ui.rs:115
+msgid "See what is installed and remove it"
+msgstr ""
+
+#: src/addons_ui.rs:52
+msgid "No add-ons installed"
+msgstr ""
+
+#: src/addons_ui.rs:53
+msgid "Add a step to a chain to install one"
+msgstr ""
+
+#: src/addons_ui.rs:78
+msgid "It can reach the internet."
+msgstr ""
+
+#. TRANSLATORS: {name} is what is removed, such as "Translation".
+#: src/addons_ui.rs:95 src/addons_ui.rs:134
+msgid "Remove {name}"
+msgstr ""
+
+#: src/addons_ui.rs:125
+msgid "Downloaded model"
+msgstr ""
+
+#. TRANSLATORS: {name} is what is removed, such as "Translation".
+#: src/addons_ui.rs:180
+msgid "Remove {name}?"
+msgstr ""
+
+#. TRANSLATORS: {chains} is a list of chain names.
+#: src/addons_ui.rs:182
+msgid "Used by {chains}. Its steps will need a download again."
 msgstr ""
 
 #: src/past_dictations_ui.rs:30 src/past_dictations_ui.rs:107
@@ -1899,31 +1962,81 @@ msgstr ""
 msgid "not used"
 msgstr ""
 
-#. TRANSLATORS: the name of a processing step.
+#. TRANSLATORS: the name of a set of processing steps that is installed.
 #: po/task-labels.rs:5
-msgid "Tidy up speech"
+msgid "Writing Tools"
 msgstr ""
 
 #: po/task-labels.rs:6
-msgid "Removes filler words, repeats and false starts."
+msgid "Tidies and formats what you say."
 msgstr ""
 
 #. TRANSLATORS: the name of a processing step.
 #: po/task-labels.rs:8
-msgid "Chinese script"
+msgid "Tidy up speech"
 msgstr ""
 
 #: po/task-labels.rs:9
-msgid "Writes Chinese in the script you choose."
+msgid "Removes filler words, repeats and false starts."
 msgstr ""
 
 #. TRANSLATORS: the name of a processing step.
 #: po/task-labels.rs:11
-msgid "Translate"
+msgid "Numbers as digits"
 msgstr ""
 
 #: po/task-labels.rs:12
+msgid "Writes amounts, dates and times in figures."
+msgstr ""
+
+#. TRANSLATORS: the name of a processing step.
+#: po/task-labels.rs:14
+msgid "Email and web addresses"
+msgstr ""
+
+#: po/task-labels.rs:15
+msgid "Joins a spoken address into one."
+msgstr ""
+
+#. TRANSLATORS: the name of a processing step.
+#: po/task-labels.rs:17
+msgid "Spoken punctuation"
+msgstr ""
+
+#: po/task-labels.rs:18
+msgid "Types the marks and new lines you say."
+msgstr ""
+
+#. TRANSLATORS: the name of a processing step.
+#: po/task-labels.rs:20
+msgid "Emoji"
+msgstr ""
+
+#: po/task-labels.rs:21
+msgid "Say an emoji's name, then \"emoji\"."
+msgstr ""
+
+#. TRANSLATORS: the name of a processing step.
+#: po/task-labels.rs:23
+msgid "Convert Chinese characters"
+msgstr ""
+
+#: po/task-labels.rs:24
+msgid "Switches between Simplified and Traditional characters."
+msgstr ""
+
+#. TRANSLATORS: the name of a set of processing steps that is installed.
+#: po/task-labels.rs:26
+msgid "Translation"
+msgstr ""
+
+#: po/task-labels.rs:27 po/task-labels.rs:30
 msgid "Types what you say in another language."
+msgstr ""
+
+#. TRANSLATORS: the name of a processing step.
+#: po/task-labels.rs:29
+msgid "Translate"
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:41
@@ -2018,10 +2131,6 @@ msgid ""
 "With tap-to-start activation, end the dictation session on its own after "
 "this many seconds without speech. 0 keeps it running until the next tap. "
 "Hold-to-talk always ends with the key."
-msgstr ""
-
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:127
-msgid "Vocabulary"
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:128

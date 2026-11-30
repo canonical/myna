@@ -28,6 +28,9 @@ src/ui/status_page.rs
 src/chain_view.rs
 src/processing_ui.rs
 src/chain_editor_ui.rs
+src/add_step_ui.rs
+src/addons_ui.rs
+src/addons.rs
 src/past_dictations_ui.rs
 po/task-labels.rs
 ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml

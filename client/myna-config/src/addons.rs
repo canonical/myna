@@ -1,0 +1,255 @@
+//! The add-ons Myna offers, GTK-free. Until the store can be searched for
+//! them, the application ships a catalog (`data/addons.json`, generated
+//! from the add-ons' own manifests) in the shape the daemon publishes what
+//! an installed one serves, so a step reads the same installed or not.
+
+use std::sync::LazyLock;
+
+use myna_core::chains::Processing;
+use myna_core::text::Tongue;
+use myna_core::text_wire::{Capability, Served, Task};
+use serde::Deserialize;
+
+use crate::chain_view::{self, State, World};
+
+/// One add-on of the catalog: a snap and what it would serve.
+#[derive(Debug, Deserialize)]
+pub struct Addon {
+    pub snap: String,
+    /// In English; translated through the template.
+    pub name: String,
+    pub summary: String,
+    pub tasks: Vec<Task>,
+    pub models: Vec<Capability>,
+}
+
+pub fn catalog() -> &'static [Addon] {
+    static CATALOG: LazyLock<Vec<Addon>> = LazyLock::new(|| {
+        serde_json::from_str(include_str!("../data/addons.json")).expect("the catalog reads")
+    });
+    &CATALOG
+}
+
+pub fn addon(snap: &str) -> Option<&'static Addon> {
+    catalog().iter().find(|addon| addon.snap == snap)
+}
+
+/// What can be offered: what each provider serves, then the catalog's
+/// add-ons that none serves, every model of theirs to install (one that
+/// ships in the snap itself names no component). A served task that
+/// declares no heading or example takes the catalog's.
+pub fn merged(served: &[Served]) -> Vec<Served> {
+    let mut all = served.to_vec();
+    for task in all.iter_mut().flat_map(|provider| &mut provider.tasks) {
+        let known = catalog().iter().flat_map(|a| &a.tasks);
+        let Some(known) = known.into_iter().find(|k| k.task == task.task) else {
+            continue;
+        };
+        if task.category.is_empty() {
+            task.category.clone_from(&known.category);
+        }
+        if task.example.is_none() {
+            task.example.clone_from(&known.example);
+        }
+    }
+    let missing = catalog()
+        .iter()
+        .filter(|addon| !served.iter().any(|s| s.snap == addon.snap));
+    all.extend(missing.map(|addon| {
+        Served {
+            snap: addon.snap.clone(),
+            tasks: addon.tasks.clone(),
+            models: addon
+                .models
+                .iter()
+                .map(|model| Capability {
+                    install: Some(model.install.clone().unwrap_or_default()),
+                    ..model.clone()
+                })
+                .collect(),
+        }
+    }));
+    all
+}
+
+/// A downloaded model that can be removed on its own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Download {
+    pub component: String,
+    pub task: String,
+    /// The languages it reads and writes; the same for one that keeps the
+    /// language.
+    pub from: String,
+    pub to: Option<String>,
+}
+
+/// The downloaded models of `snap`: those it serves as installed that the
+/// catalog says come as a component.
+pub fn downloads(snap: &str, served: &[Served]) -> Vec<Download> {
+    let Some(addon) = addon(snap) else {
+        return Vec::new();
+    };
+    let here = served.iter().filter(|s| s.snap == snap);
+    here.flat_map(|s| &s.models)
+        .filter(|model| model.install.is_none())
+        .filter_map(|model| {
+            let listed = addon.models.iter().find(|m| m.id == model.id)?;
+            let first = |key: &str| model.covers.get(key).and_then(|v| v.first()).cloned();
+            Some(Download {
+                component: listed.install.clone()?,
+                task: model.task.clone(),
+                from: first("language").unwrap_or_default(),
+                to: first("to"),
+            })
+        })
+        .collect()
+}
+
+/// The names of the chains with a step that runs now and would not once
+/// `component` of `snap`, or with none the whole snap, is gone.
+pub fn used_by(
+    processing: &Processing,
+    dictated: &Tongue,
+    served: &[Served],
+    snap: &str,
+    component: Option<&str>,
+) -> Vec<String> {
+    let mut left = served.to_vec();
+    match component {
+        None => left.retain(|s| s.snap != snap),
+        Some(component) => {
+            let gone: Vec<String> = downloads(snap, served)
+                .into_iter()
+                .filter(|d| d.component == component)
+                .map(|d| d.component)
+                .collect();
+            let listed = addon(snap).into_iter().flat_map(|a| &a.models);
+            let ids: Vec<&str> = listed
+                .filter(|m| m.install.as_ref().is_some_and(|c| gone.contains(c)))
+                .map(|m| m.id.as_str())
+                .collect();
+            for model in left
+                .iter_mut()
+                .filter(|s| s.snap == snap)
+                .flat_map(|s| &mut s.models)
+            {
+                if ids.contains(&model.id.as_str()) {
+                    model.install = Some(component.to_owned());
+                }
+            }
+        }
+    }
+    let (now, then) = (World::new(&merged(served)), World::new(&merged(&left)));
+    let breaks = |chain: &&myna_core::chains::Chain| {
+        let before = chain_view::lines(chain, dictated, &now);
+        let after = chain_view::lines(chain, dictated, &then);
+        let pairs = before.iter().zip(&after);
+        pairs
+            .into_iter()
+            .any(|(b, a)| b.state == State::Ready && a.state != State::Ready)
+    };
+    let used = processing.chains.iter().filter(breaks);
+    used.map(|chain| chain.name.clone()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use myna_core::chains::{Chain, ChainStep};
+
+    /// `snap` serving its whole catalog with the `installed` components in.
+    fn serving(snap: &str, installed: &[&str]) -> Served {
+        let addon = addon(snap).expect("in the catalog");
+        let models = addon.models.iter().map(|model| {
+            let mut model = model.clone();
+            if model
+                .install
+                .as_deref()
+                .is_some_and(|c| installed.contains(&c))
+            {
+                model.install = None;
+            }
+            model
+        });
+        Served {
+            snap: snap.into(),
+            models: models.collect(),
+            tasks: addon.tasks.clone(),
+        }
+    }
+
+    fn offered(served: &[Served], dictated: &str) -> Vec<(String, State)> {
+        let chain = Chain {
+            id: "c".into(),
+            name: "C".into(),
+            steps: Vec::new(),
+        };
+        let world = World::new(&merged(served));
+        chain_view::offers(&chain, &Tongue::parse(dictated), &world, "en")
+            .into_iter()
+            .map(|o| (o.task.task, o.line.state))
+            .collect()
+    }
+
+    #[test]
+    fn with_nothing_installed_english_is_offered_every_step_but_chinese() {
+        let offers = offered(&[], "en");
+        let tasks: Vec<&str> = offers.iter().map(|(task, _)| task.as_str()).collect();
+        assert_eq!(
+            tasks,
+            [
+                "text.cleanup",
+                "text.numbers",
+                "text.addresses",
+                "text.punctuation",
+                "text.emoji",
+                "text.translate"
+            ]
+        );
+        assert!(offers.iter().all(|(_, s)| matches!(s, State::Needs(_))));
+    }
+
+    #[test]
+    fn an_installed_add_ons_rules_are_ready_and_a_model_still_downloads() {
+        let offers = offered(&[serving("myna-text", &[])], "en");
+        let ready = |task: &str| offers.iter().any(|(t, s)| t == task && *s == State::Ready);
+        assert!(ready("text.numbers") && ready("text.emoji"));
+        assert!(!ready("text.cleanup"));
+    }
+
+    #[test]
+    fn an_older_provider_still_has_headings_and_examples() {
+        let mut old = serving("myna-translation", &[]);
+        old.tasks[0].category.clear();
+        old.tasks[0].example = None;
+        let task = &merged(&[old])[0].tasks[0];
+        assert_eq!(task.category, "language");
+        assert!(task.example.is_some());
+    }
+
+    #[test]
+    fn removing_a_model_names_the_chains_that_would_stop_running() {
+        let served = [serving(
+            "myna-translation",
+            &["model-translate-en-fr", "model-translate-en-de"],
+        )];
+        assert_eq!(
+            downloads("myna-translation", &served).len(),
+            2,
+            "{served:?}"
+        );
+        let chain = |name: &str, to: &str| Chain {
+            id: name.into(),
+            name: name.into(),
+            steps: vec![ChainStep::new("text.translate").with("to", to)],
+        };
+        let processing = Processing {
+            chains: vec![chain("French", "fr"), chain("German", "de")],
+            active: None,
+        };
+        let en = Tongue::parse("en");
+        let of = |component| used_by(&processing, &en, &served, "myna-translation", component);
+        assert_eq!(of(Some("model-translate-en-fr")), ["French"]);
+        assert_eq!(of(None), ["French", "German"]);
+    }
+}

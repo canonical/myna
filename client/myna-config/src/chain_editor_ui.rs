@@ -1,7 +1,7 @@
 //! A chain's editor: its name, then its steps in order, each switchable,
 //! movable and removable, a step with a target set to one in place, and
 //! each saying what it reads and whether it runs (`chain_view`). Steps are
-//! added from the tasks providers declare. Every change is written at once.
+//! added on the Add Step page. Every change is written at once.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -12,8 +12,9 @@ use libadwaita::prelude::*;
 
 use myna_core::chains::{ChainStep, Processing};
 
+use crate::add_step_ui::AddStep;
 use crate::chain_view::{self, Component, Line, State, World};
-use crate::processing_ui::ProcessingUi;
+use crate::processing_ui::{Action, ProcessingUi};
 
 /// The open editor: the chain it edits and the group its steps fill.
 pub struct Editor {
@@ -21,9 +22,8 @@ pub struct Editor {
     page: adw::NavigationPage,
     steps: adw::PreferencesGroup,
     rows: RefCell<Vec<adw::PreferencesRow>>,
-    /// The Add Step page's list, refilled with the steps like them.
-    offered: adw::PreferencesGroup,
-    offered_rows: RefCell<Vec<adw::ActionRow>>,
+    /// The Add Step page, refilled with the steps.
+    adding: Rc<AddStep>,
 }
 
 /// Push the editor of chain `id`.
@@ -60,15 +60,13 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     add.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
         "Add Step",
     ))]);
-    let offered = adw::PreferencesGroup::new();
-    let content = adw::PreferencesPage::new();
-    content.add(&offered);
-    let adding = crate::processing_ui::subpage(&gettextrs::gettext("Add Step"), &content);
+    let adding = AddStep::new(ui, id);
     add.connect_clicked({
-        let ui = Rc::downgrade(ui);
+        let (ui, adding) = (Rc::downgrade(ui), Rc::downgrade(&adding));
         move |_| {
-            if let Some(ui) = ui.upgrade() {
-                ui.nav.push(&adding);
+            if let (Some(ui), Some(adding)) = (ui.upgrade(), adding.upgrade()) {
+                adding.reset();
+                ui.nav.push(&adding.page);
             }
         }
     });
@@ -127,8 +125,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         page: page.clone(),
         steps,
         rows: RefCell::default(),
-        offered,
-        offered_rows: RefCell::default(),
+        adding,
     });
     ui.nav.push(&page);
     refresh(ui);
@@ -185,11 +182,12 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     let lines = chain_view::lines(&chain, &ui.dictated(), &world);
     let last = chain.steps.len().saturating_sub(1);
     for (index, (step, line)) in chain.steps.iter().zip(&lines).enumerate() {
-        let row = step_row(ui, &editor.id, index, last, step, line, &world);
+        let targets = chain_view::targets_at(&chain, index, &ui.dictated(), &world);
+        let row = step_row(ui, &editor.id, index, last, (step, targets), line, &world);
         editor.steps.add(&row);
         editor.rows.borrow_mut().push(row);
     }
-    fill_offered(ui, editor, &world);
+    editor.adding.fill(ui, &chain, &world);
 
     let focused = focused.filter(|name| name.starts_with("step-"));
     if let Some(widget) = focused.and_then(|name| find_named(editor.steps.upcast_ref(), &name)) {
@@ -203,7 +201,7 @@ fn step_row(
     id: &str,
     index: usize,
     last: usize,
-    step: &ChainStep,
+    (step, mut targets): (&ChainStep, Vec<String>),
     line: &Line,
     world: &World,
 ) -> adw::PreferencesRow {
@@ -215,11 +213,11 @@ fn step_row(
             gettextrs::gettext("Can reach the internet")
         );
     }
-    let mut targets = world.targets(&step.task);
     let row: adw::ActionRow = match step.params.get("to") {
         Some(to) => {
+            // What the step is set to stays listed even once it does nothing.
             if !targets.contains(to) {
-                targets.push(to.clone());
+                targets.insert(0, to.clone());
             }
             let names: Vec<String> = targets.iter().map(|t| chain_view::tongue_name(t)).collect();
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -341,31 +339,28 @@ fn install_button(
     let Some(snap) = components.first().map(|c| c.snap.clone()) else {
         return;
     };
-    let installing = ui.installing.borrow().clone();
-    if installing.as_deref() == Some(snap.as_str()) {
+    if ui.busy_with(&snap) {
         row.add_suffix(&gtk::Spinner::builder().spinning(true).build());
         return;
     }
     let wanted: Vec<String> = components
         .iter()
-        .filter(|c| c.snap == snap)
+        .filter(|c| c.snap == snap && !c.component.is_empty())
         .map(|c| c.component.clone())
         .collect();
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
         .valign(gtk::Align::Center)
-        .sensitive(installing.is_none())
+        .sensitive(!ui.busy())
         .build();
     // TRANSLATORS: {step} is a processing step, such as "Translate".
     let name = gettextrs::gettext("Install {step}").replace("{step}", step);
-    // A labelled button names itself by its label child, outranking Label.
-    button.reset_relation(gtk::AccessibleRelation::LabelledBy);
-    button.update_property(&[gtk::accessible::Property::Label(&name)]);
+    crate::processing_ui::name_button(&button, &name);
     button.connect_clicked({
         let ui = Rc::downgrade(ui);
         move |_| {
             if let Some(ui) = ui.upgrade() {
-                ui.install_from(&snap, wanted.clone());
+                ui.change_addon(&snap, Action::Install(wanted.clone()));
             }
         }
     });
@@ -387,46 +382,6 @@ fn state_text(line: &Line) -> String {
         State::Unavailable => gettextrs::gettext("Cannot run on {language}"),
     };
     frame.replace("{language}", &reads)
-}
-
-/// Fill the Add Step page with the tasks providers declare, each a row
-/// that appends its step and goes back to the chain.
-fn fill_offered(ui: &Rc<ProcessingUi>, editor: &Editor, world: &World) {
-    for row in editor.offered_rows.borrow_mut().drain(..) {
-        editor.offered.remove(&row);
-    }
-    let mut rows = Vec::new();
-    for task in world.tasks() {
-        let row = adw::ActionRow::builder()
-            .title(world.label(&task.task))
-            .subtitle(gettextrs::gettext(&task.description))
-            .use_markup(false)
-            .activatable(true)
-            .build();
-        let target = world.targets(&task.task).into_iter().next();
-        row.connect_activated({
-            let (ui, id, task) = (Rc::downgrade(ui), editor.id.clone(), task.task.clone());
-            move |_| {
-                let mut step = ChainStep::new(&task);
-                if let Some(to) = &target {
-                    step = step.with("to", to);
-                }
-                edit_steps(&ui, &id, |steps| steps.push(step));
-                if let Some(ui) = ui.upgrade() {
-                    ui.nav.pop();
-                }
-            }
-        });
-        rows.push(row);
-    }
-    if rows.is_empty() {
-        let none = gettextrs::gettext("Install a text model provider to add steps");
-        rows.push(adw::ActionRow::builder().title(none).build());
-    }
-    for row in &rows {
-        editor.offered.add(row);
-    }
-    *editor.offered_rows.borrow_mut() = rows;
 }
 
 fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
