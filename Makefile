@@ -134,7 +134,7 @@ lint-client-deps: ## Unused Cargo dependencies (machete) + ban/licence policy (d
 .PHONY: lint-snaps
 lint-snaps: ## Validate snap engine/runtime/model manifests with modelctl lint-package, and the text snaps' components
 	./dev/lint-packages.sh
-	./dev/sync-components.py --check text-snap translation-snap
+	./dev/sync-components.py --check --labels client/myna-config/po/task-labels.rs text-snap translation-snap
 
 .PHONY: lint-shell
 lint-shell: ## shellcheck every dev, snap and hook script

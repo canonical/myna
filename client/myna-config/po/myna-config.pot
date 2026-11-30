@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-28 10:43+0000\n"
+"POT-Creation-Date: 2026-11-30 12:31+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1698,6 +1698,33 @@ msgstr ""
 #. TRANSLATORS: {percent} is how much of the download has arrived, a number from 0 to 100.
 #: src/ui/install_control.rs:131
 msgid "Installing {percent}%"
+msgstr ""
+
+#. TRANSLATORS: the name of a processing step.
+#: po/task-labels.rs:5
+msgid "Tidy up speech"
+msgstr ""
+
+#: po/task-labels.rs:6
+msgid "Removes filler words, repeats and false starts."
+msgstr ""
+
+#. TRANSLATORS: the name of a processing step.
+#: po/task-labels.rs:8
+msgid "Chinese script"
+msgstr ""
+
+#: po/task-labels.rs:9
+msgid "Writes Chinese in the script you choose."
+msgstr ""
+
+#. TRANSLATORS: the name of a processing step.
+#: po/task-labels.rs:11
+msgid "Translate"
+msgstr ""
+
+#: po/task-labels.rs:12
+msgid "Types what you say in another language."
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:41
