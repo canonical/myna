@@ -10,6 +10,7 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
   activate:<name>      AT-SPI action only (no pointer)
   waitfor:<name>       wait (<=30 s) until a showing widget has that name
   gone:<name>          wait (<=60 s) until no showing widget has that name
+  enabled:<name>       wait (<=60 s) until the widget with that name takes input
   checked:<name>       wait (<=60 s) until the widget with that name is checked
                        (use "name@radio button": a list item shares the name)
   waittext:<name>=<s>  wait (<=60 s) until the widget ("name@text") has text
@@ -153,6 +154,14 @@ def is_checked(spec):
     node = find_spec(spec)
     try:
         return node is not None and node.get_state_set().contains(Atspi.StateType.CHECKED)
+    except Exception:
+        return False
+
+
+def is_sensitive(spec):
+    node = find_spec(spec)
+    try:
+        return node is not None and node.get_state_set().contains(Atspi.StateType.SENSITIVE)
     except Exception:
         return False
 
@@ -343,6 +352,8 @@ def main(steps):
                 if time.monotonic() > deadline:
                     sys.exit(f"shot-driver: {arg!r} still showing after 60s")
                 time.sleep(0.2)
+        elif verb == "enabled":
+            wait_until(f"{arg!r} enabled", lambda arg=arg: is_sensitive(arg))
         elif verb == "checked":
             wait_until(f"{arg!r} checked", lambda arg=arg: is_checked(arg))
         elif verb == "waittext":
