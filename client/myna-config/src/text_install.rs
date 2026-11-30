@@ -4,9 +4,12 @@
 //! root set-up that installs and connects it. Either way costs one prompt,
 //! and the daemon then restarts, unless it is dictating: only a daemon
 //! started after a connection mounts it, and snapd setting a provider's
-//! security profiles up again, as a component install does, unmounts every
-//! share from a running one (one left running restarts itself at its next
-//! press, which is lost).
+//! security profiles up again, as a component install does, can unmount
+//! every share from a running one
+//! (<https://bugs.launchpad.net/snapd/+bug/2175592>). The daemon notices
+//! that by itself (`myna_orchestrator::backend::lost`), but only some
+//! seconds later, and a press meanwhile is lost; restarting here closes
+//! that gap. With the bug fixed, only a new connection needs the restart.
 
 use std::collections::{BTreeMap, BTreeSet};
 
