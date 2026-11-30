@@ -31,6 +31,7 @@ pub mod shortcut_ui;
 pub mod snap_changes;
 pub mod snap_install;
 pub mod sound_preview;
+pub mod text_models;
 pub mod ui;
 
 pub const APP_ID: &str = "com.canonical.Myna.Config";
