@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-10-11 11:54+0100\n"
-"PO-Revision-Date: 2026-11-13 23:51+0000\n"
+"PO-Revision-Date: 2026-12-01 09:51+0000\n"
 "Last-Translator: Nicat <nijat@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Azerbaijani <https://hosted.weblate.org/projects/ubuntu-"
 "desktop-translations/myna-config/az/>\n"
@@ -1093,11 +1093,11 @@ msgstr ""
 
 #: src/diagnostics.rs:421
 msgid "No model connected"
-msgstr ""
+msgstr "Heç bir model bağlanmayıb"
 
 #: src/diagnostics.rs:423
 msgid "Ready"
-msgstr ""
+msgstr "Hazır"
 
 #: src/diagnostics.rs:424
 msgid "Installation status unavailable"
