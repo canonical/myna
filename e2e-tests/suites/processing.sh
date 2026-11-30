@@ -14,9 +14,12 @@
 #      speech does, and each Install puts its model in over snapd's REST as
 #      the user
 #   3. the chain picked from its row is the one in use, and Keep a Record is on
-#   4. a dictation types French into the field, tidied and translated by the
+#   4. a share taken from the running daemon, as snapd takes every one when it
+#      renumbers them (LP: #2175592), has the daemon restart by itself, and
+#      the next press dictates
+#   5. a dictation types French into the field, tidied and translated by the
 #      models the store delivered
-#   5. Past Dictations shows it, and Clear forgets it
+#   6. Past Dictations shows it, and Clear forgets it
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -38,6 +41,9 @@ assert_dict() { # description command
     if dict "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
 }
 step() { echo "-- $1. $2"; }
+MAINPID='systemctl --user show -p MainPID --value snap.myna.myna.service'
+# How many provider shares the running daemon has mounted.
+SHARES="awk '\$5 ~ \"/backend/provider\"' /proc/\$($MAINPID)/mountinfo | wc -l"
 # slowpoll: up to 10 minutes, for a store download and a daemon restart. By
 # the clock: a probe such as `snap info` takes far longer than the sleep.
 # shellcheck disable=SC2016 # expands in the VM
@@ -126,7 +132,33 @@ shot waitfor:General tab:Processing "click:New chain" \
     || { echo "picking the chain failed" >&2; FAILED=1; }
 assert_on "a chain is in use" "grep -q \"^active-chain='[0-9a-f-]\\{36\\}'\" $STORE"
 
-step 4 "a dictation types French"
+# Disconnecting a share always takes at least that one from the running
+# daemon; a component install does the same, but only some of the time.
+step 4 "a share taken from the daemon costs no press"
+daemon_pid=$(on "$MAINPID")
+assert_on "precondition: the daemon mounts all three shares" "[ \$($SHARES) = 3 ]"
+assert_on "myna-text is disconnected" "sudo snap disconnect myna:backend myna-text:provider"
+assert_soon "the daemon restarted by itself, with no press" \
+    "p=\$($MAINPID); [ \$p != 0 ] && [ \$p != $daemon_pid ] && $LIB && dictation_state_is idle"
+assert_on "the new daemon mounts the two shares left" "[ \$($SHARES) = 2 ]"
+assert_dict "the field is cleared" 'field_clear'
+assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
+dict dictation_toggle
+# Still recording a moment later: a press that finds no model ends at once.
+assert_dict "the first press records" \
+    'wait_until 10 dictation_state_is recording && sleep 2 && dictation_state_is recording'
+dict dictation_toggle
+assert_dict "idle after the stop" 'wait_until 30 dictation_state_is idle'
+assert_dict "the dictation is typed, translated still" \
+    "french() { field_get plain | grep -qi '$FRENCH_WORDS'; }; wait_until 10 french"
+# A new connection reaches only a daemon started after it: restart it, as
+# Settings does after a set-up.
+assert_on "myna-text is connected again and the daemon restarted on it" \
+    "sudo snap connect myna:backend myna-text:provider && systemctl --user restart snap.myna.myna.service && $LIB && wait_until 20 dictation_state_is idle"
+assert_soon "the daemon lists myna-text again" "$MODELS | grep -q text.cleanup"
+evidence unmounted
+
+step 5 "a dictation types French"
 assert_dict "the field is cleared" 'field_clear'
 assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
 dict dictation_toggle
@@ -137,7 +169,7 @@ assert_dict "French is in the field" "french() { field_get plain | grep -qi '$FR
 assert_dict "the English never landed" "! field_is plain '$FULL'"
 evidence dictated
 
-step 5 "Past Dictations shows it, and Clear forgets it"
+step 6 "Past Dictations shows it, and Clear forgets it"
 assert_on "the record has the dictation" "grep -q 'renard' $HISTORY"
 shot waitfor:General tab:Processing "click:Past Dictations" "waitfor:Keep a Record" \
     shot:$S/05-past.png "click:Clear" "waitfor:Nothing recorded yet" shot:$S/06-cleared.png \
