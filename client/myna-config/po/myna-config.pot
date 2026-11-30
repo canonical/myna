@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 12:35+0000\n"
+"POT-Creation-Date: 2026-11-30 12:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -109,7 +109,7 @@ msgstr ""
 msgid "Model"
 msgstr ""
 
-#: data/main-window.blp:46 src/processing_ui.rs:53
+#: data/main-window.blp:46 src/processing_ui.rs:55
 msgid "Processing"
 msgstr ""
 
@@ -1055,7 +1055,7 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
-#: src/list_editor_ui.rs:150
+#: src/list_editor_ui.rs:150 src/chain_editor_ui.rs:293
 msgid "Remove"
 msgstr ""
 
@@ -1704,46 +1704,113 @@ msgstr ""
 msgid "Installing {percent}%"
 msgstr ""
 
-#: src/processing_ui.rs:39
+#: src/processing_ui.rs:41
 msgid "New Chain"
 msgstr ""
 
-#: src/processing_ui.rs:44
+#: src/processing_ui.rs:46
 msgid "Chains"
 msgstr ""
 
-#: src/processing_ui.rs:46
+#: src/processing_ui.rs:48
 msgid "What Myna does to your words before typing them."
 msgstr ""
 
-#: src/processing_ui.rs:101
+#: src/processing_ui.rs:105
 msgid "Could not save the change"
 msgstr ""
 
-#: src/processing_ui.rs:120
+#: src/processing_ui.rs:125
 msgid "New chain"
 msgstr ""
 
-#: src/processing_ui.rs:133
+#: src/processing_ui.rs:139
 msgid "None"
 msgstr ""
 
-#: src/processing_ui.rs:134
+#: src/processing_ui.rs:140
 msgid "Types your words as heard"
 msgstr ""
 
-#: src/processing_ui.rs:210
+#: src/processing_ui.rs:158 src/processing_ui.rs:163
+msgid "Edit Chain"
+msgstr ""
+
+#: src/processing_ui.rs:235
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why it does not run yet.
-#: src/processing_ui.rs:221
+#: src/processing_ui.rs:246
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why some do not run.
-#: src/processing_ui.rs:225
+#: src/processing_ui.rs:250
 msgid "{steps} (some steps cannot run)"
+msgstr ""
+
+#: src/chain_editor_ui.rs:33
+msgid "Name"
+msgstr ""
+
+#: src/chain_editor_ui.rs:54
+msgid "Add Step"
+msgstr ""
+
+#: src/chain_editor_ui.rs:59
+msgid "Steps"
+msgstr ""
+
+#: src/chain_editor_ui.rs:61
+msgid "Each step works on what the one above it wrote."
+msgstr ""
+
+#: src/chain_editor_ui.rs:67
+msgid "Delete Chain"
+msgstr ""
+
+#: src/chain_editor_ui.rs:241
+msgid "Use This Step"
+msgstr ""
+
+#: src/chain_editor_ui.rs:269
+msgid "Move Up"
+msgstr ""
+
+#: src/chain_editor_ui.rs:278
+msgid "Move Down"
+msgstr ""
+
+#: src/chain_editor_ui.rs:312
+msgid "Off"
+msgstr ""
+
+#: src/chain_editor_ui.rs:313
+msgid "Needs a download"
+msgstr ""
+
+#: src/chain_editor_ui.rs:314
+msgid "No installed provider offers this step"
+msgstr ""
+
+#. TRANSLATORS: {language} is the language the step's text is in.
+#: src/chain_editor_ui.rs:316
+msgid "Reads {language}"
+msgstr ""
+
+#. TRANSLATORS: {language} is the language the step's text is in.
+#: src/chain_editor_ui.rs:318
+msgid "Nothing to do: already {language}"
+msgstr ""
+
+#. TRANSLATORS: {language} is the language the step's text is in.
+#: src/chain_editor_ui.rs:320
+msgid "Cannot run on {language}"
+msgstr ""
+
+#: src/chain_editor_ui.rs:368
+msgid "Install a text model provider to add steps"
 msgstr ""
 
 #. TRANSLATORS: the name of a processing step.

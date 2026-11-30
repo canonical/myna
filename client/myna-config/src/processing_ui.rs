@@ -21,10 +21,12 @@ use crate::chain_view::{self, State, World};
 
 pub struct ProcessingUi {
     pub(crate) settings: gio::Settings,
+    pub(crate) nav: adw::NavigationView,
     pub(crate) overlay: adw::ToastOverlay,
     group: adw::PreferencesGroup,
     rows: RefCell<Vec<adw::ActionRow>>,
     pub(crate) served: RefCell<Vec<Served>>,
+    pub(crate) editor: RefCell<Option<crate::chain_editor_ui::Editor>>,
 }
 
 impl ProcessingUi {
@@ -58,10 +60,12 @@ impl ProcessingUi {
             .build()]);
         let ui = Rc::new(Self {
             settings,
+            nav: nav.clone(),
             overlay: overlay.clone(),
             group,
             rows: RefCell::default(),
             served: RefCell::default(),
+            editor: RefCell::default(),
         });
         add.connect_clicked({
             let ui = Rc::downgrade(&ui);
@@ -116,14 +120,16 @@ impl ProcessingUi {
         World::new(&self.served.borrow())
     }
 
-    fn add_chain(&self) {
+    fn add_chain(self: &Rc<Self>) {
         let mut processing = self.processing();
+        let id = glib::uuid_string_random().to_string();
         processing.chains.push(Chain {
-            id: glib::uuid_string_random().to_string(),
+            id: id.clone(),
             name: gettextrs::gettext("New chain"),
             steps: Vec::new(),
         });
         self.write(&processing);
+        crate::chain_editor_ui::open(self, &id);
     }
 
     fn refresh(self: &Rc<Self>) {
@@ -150,6 +156,24 @@ impl ProcessingUi {
             row.1.set_group(Some(&rows[0].1));
             row.1
                 .set_active(active.as_deref() == Some(chain.id.as_str()));
+            let edit = gtk::Button::builder()
+                .icon_name("go-next-symbolic")
+                .tooltip_text(gettextrs::gettext("Edit Chain"))
+                .valign(gtk::Align::Center)
+                .build();
+            edit.add_css_class("flat");
+            edit.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+                "Edit Chain",
+            ))]);
+            edit.connect_clicked({
+                let (ui, id) = (Rc::downgrade(self), chain.id.clone());
+                move |_| {
+                    if let Some(ui) = ui.upgrade() {
+                        crate::chain_editor_ui::open(&ui, &id);
+                    }
+                }
+            });
+            row.0.add_suffix(&edit);
             rows.push(row);
         }
         for (row, check) in &rows {
@@ -169,6 +193,7 @@ impl ProcessingUi {
             });
         }
         *self.rows.borrow_mut() = rows.into_iter().map(|(row, _)| row).collect();
+        crate::chain_editor_ui::refresh(self);
     }
 
     /// A radio row; one for a chain is named by its id.

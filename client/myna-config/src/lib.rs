@@ -10,6 +10,7 @@ pub mod apply_plan;
 pub mod backend_apply;
 pub mod backend_controller;
 pub mod backend_ui;
+pub mod chain_editor_ui;
 pub mod chain_view;
 pub mod command;
 pub mod diagnostics;

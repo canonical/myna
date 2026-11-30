@@ -27,6 +27,7 @@ src/ui/install_control.rs
 src/ui/status_page.rs
 src/chain_view.rs
 src/processing_ui.rs
+src/chain_editor_ui.rs
 po/task-labels.rs
 ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml
 data/com.canonical.Myna.Config.metainfo.xml
