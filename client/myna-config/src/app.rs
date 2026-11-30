@@ -1501,6 +1501,14 @@ fn build_settings_window(application: &adw::Application) {
                     settings.gio().clone(),
                 )
             });
+            if let Some(processing) = &processing {
+                let processing = Rc::downgrade(processing);
+                window.connect_is_active_notify(move |window| {
+                    if let Some(processing) = processing.upgrade().filter(|_| window.is_active()) {
+                        processing.rediscover();
+                    }
+                });
+            }
 
             let ui = crate::backend_ui::BackendUi::install(
                 &view_stack,

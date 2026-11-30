@@ -1,11 +1,11 @@
 //! Installing what a processing step needs, GTK-free: a text model
 //! component of a curated provider snap, or the snap itself. A snap that is
 //! installed and connected takes one request as the user; anything else one
-//! root set-up that installs and connects it. Either way costs one prompt,
-//! and the daemon then restarts, unless it is dictating, so it mounts a new
-//! connection and lists the new model at once (a daemon left running
-//! restarts itself at its next press when a provider was connected after it
-//! started).
+//! root set-up that installs and connects it. Either way costs one prompt.
+//! A new connection is mounted only by a daemon started after it, so the
+//! set-up restarts the daemon unless it is dictating (one left running
+//! restarts itself at its next press); a component needs only a rescan,
+//! which the caller asks for.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -51,8 +51,8 @@ pub fn dictating(state: &str) -> bool {
     )
 }
 
-/// Install `components` of `snap`, or with none the snap alone, and restart
-/// the daemon unless `dictating` says it is busy.
+/// Install `components` of `snap`, or with none the snap alone; after a
+/// set-up, restart the daemon unless `dictating` says it is busy.
 pub async fn install(
     configurator: &dyn SystemConfigurator,
     snap: &str,
@@ -91,11 +91,11 @@ pub async fn install(
             connect: (!standing.connected).then(|| snap.to_owned()),
         };
         configurator.set_up(&plan, cancellation.clone()).await?;
+        if !dictating.await {
+            configurator.restart_myna(cancellation).await?;
+        }
     }
-    if dictating.await {
-        return Ok(());
-    }
-    configurator.restart_myna(cancellation).await
+    Ok(())
 }
 
 #[cfg(test)]

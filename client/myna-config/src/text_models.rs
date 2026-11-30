@@ -66,6 +66,29 @@ pub async fn follow_on(connection: &gio::DBusConnection, changed: impl Fn(Vec<Se
     std::future::pending::<()>().await;
 }
 
+/// Ask the daemon to ask its providers again (`ScanTextModels`), so a
+/// provider installed or refreshed since shows; `TextModels` follows. A
+/// daemon that is not running or too old is left alone.
+pub fn scan() {
+    glib::MainContext::default().spawn_local(async {
+        let Ok(connection) = gio::bus_get_future(gio::BusType::Session).await else {
+            return;
+        };
+        let _ = connection
+            .call_future(
+                Some(DICTATION_BUS),
+                DICTATION_PATH,
+                DICTATION_BUS,
+                "ScanTextModels",
+                None,
+                None,
+                gio::DBusCallFlags::NO_AUTO_START,
+                2_000,
+            )
+            .await;
+    });
+}
+
 /// The daemon's `State`, or none when no daemon answers.
 pub async fn state() -> Option<String> {
     let connection = gio::bus_get_future(gio::BusType::Session).await.ok()?;

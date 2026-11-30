@@ -121,7 +121,7 @@ impl ProcessingUi {
         });
         past.add(&crate::past_dictations_ui::link(&ui));
         ui.refresh();
-        ui.read_standings();
+        ui.rediscover();
         ui
     }
 
@@ -198,7 +198,15 @@ impl ProcessingUi {
                 }
             }
             ui.read_standings();
+            crate::text_models::scan();
         });
+    }
+
+    /// Read again what snapd and the daemon's providers say, for a change
+    /// made elsewhere: the window calls it whenever it regains focus.
+    pub fn rediscover(self: &Rc<Self>) {
+        self.read_standings();
+        crate::text_models::scan();
     }
 
     /// A toast whose Details button opens the full report.
