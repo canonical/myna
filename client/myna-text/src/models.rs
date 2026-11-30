@@ -11,9 +11,10 @@ use myna_core::text_wire::Capability;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::provider::Model;
+use crate::provider::{Catalog, Model};
 
 pub const MANIFEST: &str = "myna-text-model.json";
+pub const TASKS: &str = "tasks.json";
 
 #[derive(Debug, Deserialize)]
 pub struct Manifest {
@@ -67,6 +68,38 @@ pub fn scan(roots: &[PathBuf], kinds: &[(&str, Build)]) -> Vec<Box<dyn Model>> {
         .collect()
 }
 
+/// What `dir` says the snap could serve: the tasks in its `tasks.json`
+/// and, from each `<component>/myna-text-model.json`, the model that
+/// installing the component offers. Unreadable parts are logged, not fatal.
+pub fn catalog(dir: &Path) -> Catalog {
+    let read = |path: &Path| std::fs::read_to_string(path).map_err(|e| e.to_string());
+    let tasks = read(&dir.join(TASKS))
+        .and_then(|json| serde_json::from_str(&json).map_err(|e| e.to_string()))
+        .map_err(|e| myna_core::info_log!("text", "{TASKS}: {e}"))
+        .unwrap_or_default();
+    let mut components: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flat_map(|entries| entries.flatten().map(|e| e.path()))
+        .filter(|path| path.join(MANIFEST).is_file())
+        .collect();
+    components.sort();
+    let models = components
+        .into_iter()
+        .filter_map(|path| {
+            let component = path.file_name()?.to_string_lossy().into_owned();
+            let manifest = read(&path.join(MANIFEST))
+                .and_then(|json| serde_json::from_str::<Manifest>(&json).map_err(|e| e.to_string()))
+                .map_err(|e| myna_core::info_log!("text", "{component}: not listed: {e}"))
+                .ok()?;
+            Some(Capability {
+                install: Some(component),
+                ..manifest.capability
+            })
+        })
+        .collect();
+    Catalog { tasks, models }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,6 +142,33 @@ mod tests {
         assert_eq!(parsed.capability.covers["language"], ["en"]);
         assert!(!parsed.rest.contains_key("id"));
         assert_eq!(parsed.rest["tau"], 0.9);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_catalog_names_each_model_by_its_component() {
+        let root = std::env::temp_dir().join(format!("myna-text-catalog-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (dir, json) in [
+            ("model-b", r#"{"kind":"k","id":"b","task":"text.shout"}"#),
+            ("model-a", r#"{"kind":"k","id":"a","task":"text.shout"}"#),
+            ("model-c", "{"),
+        ] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+            std::fs::write(root.join(dir).join(MANIFEST), json).unwrap();
+        }
+        let tasks = r#"[{"task":"text.shout","label":"Shout","description":"Louder."}]"#;
+        std::fs::write(root.join(TASKS), tasks).unwrap();
+
+        let catalog = catalog(&root);
+        let listed: Vec<_> = catalog
+            .models
+            .iter()
+            .map(|m| (m.id.as_str(), m.install.as_deref()))
+            .collect();
+        assert_eq!(listed, [("a", Some("model-a")), ("b", Some("model-b"))]);
+        assert_eq!(catalog.tasks[0].label, "Shout");
+        assert!(super::catalog(&root.join("absent")).models.is_empty());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

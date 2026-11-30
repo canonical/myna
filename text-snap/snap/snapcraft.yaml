@@ -47,7 +47,7 @@ environment:
 
 apps:
   server:
-    command: bin/myna-text --socket $SNAP_COMMON/share/provider/text.sock --share-provider --models $SNAP/models --models $SNAP_COMPONENTS
+    command: bin/myna-text --socket $SNAP_COMMON/share/provider/text.sock --share-provider --catalog $SNAP/catalog --models $SNAP/models --models $SNAP_COMPONENTS
     daemon: simple
     environment:
       ORT_DYLIB_PATH: $SNAP/lib/libonnxruntime.so
@@ -123,6 +123,20 @@ parts:
       chmod -R a+rX "$CRAFT_PART_INSTALL"
     organize:
       "*": models/
+
+  # Every component's manifest and the tasks they serve, read by --catalog:
+  # what the provider could serve, installed or not.
+  catalog:
+    plugin: dump
+    source: models
+    override-build: |
+      craftctl default
+      chmod -R a+rX "$CRAFT_PART_INSTALL"
+    organize:
+      "*": catalog/
+    stage:
+      - catalog/tasks.json
+      - catalog/*/myna-text-model.json
 
   # Model weights as components. Populate components/ with
   # ./dev/download-models.sh before packing; `prime: [-*]` keeps them out of

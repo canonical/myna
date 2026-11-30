@@ -38,6 +38,17 @@ pub struct Capabilities {
     pub protocol: String,
     #[serde(default)]
     pub models: Vec<Capability>,
+    #[serde(default)]
+    pub tasks: Vec<Task>,
+}
+
+/// How a task reads to the user, in English: the provider is the only one
+/// that knows its tasks.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+pub struct Task {
+    pub task: String,
+    pub label: String,
+    pub description: String,
 }
 
 /// One model of a provider, as its manifest declares it.
@@ -56,6 +67,10 @@ pub struct Capability {
     pub latency_ms: Option<u32>,
     /// 0 to 1, the provider's own estimate.
     pub quality: Option<f64>,
+    /// The component to install for this model to run; none once it is
+    /// installed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<String>,
 }
 
 /// The reply to `warm` and `run`: the text, or why there is none.

@@ -7,7 +7,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use myna_core::text_wire::{Call, Capabilities, Capability, Reply, PROTOCOL};
+use myna_core::text_wire::{Call, Capabilities, Capability, Reply, Task, PROTOCOL};
 
 pub type Params = BTreeMap<String, String>;
 
@@ -38,16 +38,43 @@ struct Entry {
     model: Arc<Mutex<Box<dyn Model>>>,
 }
 
+/// What a provider could serve: its tasks and every model it ships a
+/// manifest for, installed or not.
+#[derive(Debug, Default)]
+pub struct Catalog {
+    pub tasks: Vec<Task>,
+    pub models: Vec<Capability>,
+}
+
 pub struct Provider {
     find: Find,
+    catalog: Catalog,
     models: Mutex<Vec<Arc<Entry>>>,
 }
 
 impl Provider {
-    pub fn new(find: Find) -> Self {
+    pub fn new(find: Find, catalog: Catalog) -> Self {
         Self {
             find,
+            catalog,
             models: Mutex::default(),
+        }
+    }
+
+    /// The installed models, then the catalog's others.
+    fn capabilities(&self) -> Capabilities {
+        let mut models: Vec<Capability> = self
+            .refresh()
+            .iter()
+            .map(|e| e.capability.clone())
+            .collect();
+        let installed: Vec<String> = models.iter().map(|m| m.id.clone()).collect();
+        let others = self.catalog.models.iter();
+        models.extend(others.filter(|m| !installed.contains(&m.id)).cloned());
+        Capabilities {
+            protocol: PROTOCOL.into(),
+            models,
+            tasks: self.catalog.tasks.clone(),
         }
     }
 
@@ -119,14 +146,7 @@ impl Provider {
                 Err(Refused("unreadable request".into())),
             ),
             Ok(Call::Capabilities) => {
-                let caps = Capabilities {
-                    protocol: PROTOCOL.into(),
-                    models: self
-                        .refresh()
-                        .iter()
-                        .map(|e| e.capability.clone())
-                        .collect(),
-                };
+                let caps = self.capabilities();
                 let line = serde_json::to_string(&caps).expect("capabilities serialise");
                 myna_core::info_log!("text", "capabilities: {} models", caps.models.len());
                 return line;
@@ -226,6 +246,7 @@ pub(crate) mod tests {
                 covers: BTreeMap::from([("language".into(), vec!["en".into()])]),
                 latency_ms: Some(1),
                 quality: Some(0.5),
+                ..Default::default()
             }
         }
 
@@ -241,12 +262,13 @@ pub(crate) mod tests {
 
     fn provider(warmed: &Arc<Mutex<u32>>) -> Provider {
         let warmed = Arc::clone(warmed);
-        Provider::new(Box::new(move || {
+        let find = Box::new(move || {
             vec![Box::new(Shout {
                 id: "shout",
                 warmed: Arc::clone(&warmed),
             }) as Box<dyn Model>]
-        }))
+        });
+        Provider::new(find, Catalog::default())
     }
 
     fn run(text: &str, language: &str) -> String {
@@ -270,6 +292,42 @@ pub(crate) mod tests {
         let other = r#"{"op":"warm","model":"whisper","task":"text.shout"}"#;
         assert_eq!(provider.handle(other), r#"{"error":"no such model"}"#);
         assert_eq!(provider.handle("{"), r#"{"error":"unreadable request"}"#);
+    }
+
+    #[test]
+    fn the_catalog_adds_what_is_not_installed_and_the_tasks() {
+        let shipped = |id: &str| Capability {
+            id: id.into(),
+            install: Some(format!("model-{id}")),
+            ..Default::default()
+        };
+        let tasks = vec![Task {
+            task: "text.shout".into(),
+            label: "Shout".into(),
+            description: "Says it louder.".into(),
+        }];
+        let find = Box::new(|| {
+            let warmed = Arc::default();
+            vec![Box::new(Shout {
+                id: "shout",
+                warmed,
+            }) as Box<dyn Model>]
+        });
+        let catalog = Catalog {
+            tasks: tasks.clone(),
+            models: vec![shipped("shout"), shipped("whisper")],
+        };
+        let caps = Provider::new(find, catalog).capabilities();
+        let listed: Vec<_> = caps
+            .models
+            .iter()
+            .map(|m| (&*m.id, m.install.as_deref()))
+            .collect();
+        assert_eq!(
+            listed,
+            [("shout", None), ("whisper", Some("model-whisper"))]
+        );
+        assert_eq!(caps.tasks, tasks);
     }
 
     #[test]

@@ -113,6 +113,7 @@ mod tests {
                 .collect(),
             latency_ms: Some(5),
             quality: Some(0.9),
+            ..Default::default()
         }
     }
 

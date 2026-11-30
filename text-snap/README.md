@@ -43,6 +43,10 @@ through; unconnected it is a denial in the journal, not a failure.
 
 ## Models
 
+`models/tasks.json` labels the snap's tasks for Myna Settings, in English.
+Every manifest also ships in the snap base (`$SNAP/catalog/`), so the daemon
+lists the models a component would add before it is installed.
+
 `models/<component>/` is the single source of a component: its manifest
 (the capability the daemon declares, the kind's keys, licence, summary and
 each file's sha256 and url), its NOTICE and any config. `dev/stage-models.py`

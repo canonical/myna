@@ -1,0 +1,12 @@
+[
+  {
+    "task": "text.cleanup",
+    "label": "Tidy up speech",
+    "description": "Removes filler words, repeats and false starts."
+  },
+  {
+    "task": "text.script",
+    "label": "Chinese script",
+    "description": "Writes Chinese in the script you choose."
+  }
+]

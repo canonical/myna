@@ -40,7 +40,7 @@ environment:
 
 apps:
   server:
-    command: bin/myna-text --socket $SNAP_COMMON/share/provider/text.sock --share-provider --models $SNAP_COMPONENTS
+    command: bin/myna-text --socket $SNAP_COMMON/share/provider/text.sock --share-provider --catalog $SNAP/catalog --models $SNAP_COMPONENTS
     daemon: simple
     plugs:
       # snapd's seccomp gates listen() behind this, even for Unix sockets.
@@ -113,6 +113,20 @@ parts:
   # the base. Craft only ever adds: a file deleted from components/ survives
   # in this part's stage and prime dirs; dropping one needs
   # `snapcraft clean model-components` first.
+  # Every component's manifest and the tasks they serve, read by --catalog:
+  # what the provider could serve, installed or not.
+  catalog:
+    plugin: dump
+    source: models
+    override-build: |
+      craftctl default
+      chmod -R a+rX "$CRAFT_PART_INSTALL"
+    organize:
+      "*": catalog/
+    stage:
+      - catalog/tasks.json
+      - catalog/*/myna-text-model.json
+
   model-components:
     plugin: dump
     source: components
