@@ -65,7 +65,7 @@ fn command(toks: &[Tok<'_>], at: usize) -> Option<(Command, usize)> {
             None
         }
     })?;
-    let before = at.checked_sub(1).map_or("", &word);
+    let before = at.checked_sub(1).map_or("", word);
     let clause_start = at.checked_sub(1).is_none_or(|i| !toks[i].trail.is_empty());
     if !clause_start && DETERMINERS.contains(&before) {
         return None;
