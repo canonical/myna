@@ -19,6 +19,7 @@ use myna_config::ports::{
 };
 use myna_config::snap_changes::{parse_change, ChangeInProgress};
 use myna_config::snap_install::{follow_change, install, ChangeFailure, Follow};
+use myna_config::text_install::{self, Standing};
 
 type Started = Result<Option<String>, SystemConfiguratorError>;
 
@@ -27,6 +28,7 @@ struct Snapd {
     started: Rc<RefCell<VecDeque<Started>>>,
     installs: Rc<RefCell<Vec<String>>>,
     reads: Rc<RefCell<VecDeque<Result<ChangeInProgress, String>>>>,
+    restarts: Rc<RefCell<usize>>,
 }
 
 impl Snapd {
@@ -66,7 +68,23 @@ impl SystemConfigurator for Snapd {
         &self,
         _cancellation: CancellationToken,
     ) -> Result<(), SystemConfiguratorError> {
-        unreachable!("an install restarts nothing")
+        *self.restarts.borrow_mut() += 1;
+        Ok(())
+    }
+
+    async fn install_components(
+        &self,
+        snap: &str,
+        components: &[String],
+        _cancellation: CancellationToken,
+    ) -> Result<Option<String>, SystemConfiguratorError> {
+        self.installs
+            .borrow_mut()
+            .push(format!("{snap}+{}", components.join(",")));
+        self.started
+            .borrow_mut()
+            .pop_front()
+            .expect("no more installs")
     }
 
     async fn apply_backend_config(
@@ -365,4 +383,44 @@ fn an_install_whose_follow_is_cancelled_is_cancelled() {
     }));
 
     assert_eq!(outcome, Err(SystemConfiguratorError::Cancelled));
+}
+
+/// How many times installing a component of a connected text provider
+/// restarted the daemon, which was or was not `dictating`.
+fn restarts_after_a_component(dictating: bool) -> usize {
+    let snapd = Snapd::starting(Ok(Some("12".to_owned()))).then(change(true, &[]));
+    let sleep = |_| -> Pin<Box<dyn Future<Output = ()>>> { Box::pin(std::future::ready(())) };
+    let follow = Follow {
+        interval: Duration::ZERO,
+        sleep: &sleep,
+        cancellation: CancellationToken::new(),
+    };
+    let standing = Standing {
+        installed: true,
+        connected: true,
+        network: false,
+    };
+    block_on(text_install::install(
+        &snapd,
+        "myna-translation",
+        &["model-translate-en-fr".to_owned()],
+        standing,
+        &follow,
+        std::future::ready(dictating),
+    ))
+    .expect("the component installs");
+    assert_eq!(
+        *snapd.installs.borrow(),
+        ["myna-translation+model-translate-en-fr"]
+    );
+    let restarts = *snapd.restarts.borrow();
+    restarts
+}
+
+/// Installing a component sets the provider's security profiles up again,
+/// which unmounts every connected share from the running daemon.
+#[test]
+fn a_component_install_restarts_the_daemon_unless_it_is_dictating() {
+    assert_eq!(restarts_after_a_component(false), 1);
+    assert_eq!(restarts_after_a_component(true), 0);
 }
