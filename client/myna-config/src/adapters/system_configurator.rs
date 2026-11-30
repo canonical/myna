@@ -219,6 +219,20 @@ impl SystemConfigurator for PkexecSystemConfigurator {
             })
     }
 
+    async fn remove_addon(
+        &self,
+        snap: &str,
+        component: Option<&str>,
+        cancellation: CancellationToken,
+    ) -> Result<Option<String>, SystemConfiguratorError> {
+        self.snapd
+            .remove(snap, component, cancellation)
+            .await
+            .map_err(|error| {
+                snapd_error_to_system_error(crate::snap_install::components_request(snap), error)
+            })
+    }
+
     async fn snap_change(
         &self,
         change_id: &str,

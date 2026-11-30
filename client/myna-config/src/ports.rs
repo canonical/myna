@@ -122,6 +122,21 @@ pub trait SystemConfigurator {
         ))
     }
 
+    /// Start removing the add-on `snap`, or only its `component`, as the
+    /// user. The change it started, none when snapd is done already.
+    async fn remove_addon(
+        &self,
+        snap: &str,
+        _component: Option<&str>,
+        _cancellation: CancellationToken,
+    ) -> Result<Option<String>, SystemConfiguratorError> {
+        Err(SystemConfiguratorError::snapd_execution(
+            crate::snap_install::components_request(snap),
+            None,
+            "not supported here".to_owned(),
+        ))
+    }
+
     /// One snapd change as it stands now, read as the user.
     async fn snap_change(
         &self,

@@ -60,6 +60,15 @@ const CONTENT_CONNECTIONS: &str = "/v2/connections?select=all&interface=content"
 const INSTALL_ON_EDGE: &str = r#"{"action":"install","channel":"latest/edge"}"#;
 
 /// A text model component's name: `model-` and a slug.
+/// A removal of the snap, or of one component and not the snap.
+fn removal_body(component: Option<&str>) -> String {
+    match component {
+        Some(component) => serde_json::json!({ "action": "remove", "components": [component] }),
+        None => serde_json::json!({ "action": "remove" }),
+    }
+    .to_string()
+}
+
 pub fn is_valid_component_name(name: &str) -> bool {
     name.strip_prefix("model-").is_some_and(|slug| {
         !slug.is_empty()
@@ -421,6 +430,20 @@ pub trait SnapdClient {
         })
     }
 
+    /// Start removing the curated add-on `snap`, or with a `component`
+    /// only that download; snapd asks polkit for `manage`. The change it
+    /// started, none when snapd answered at once.
+    async fn remove(
+        &self,
+        snap: &str,
+        _component: Option<&str>,
+        _cancellation: CancellationToken,
+    ) -> Result<Option<String>, SnapdError> {
+        Err(SnapdError::Transport {
+            message: format!("cannot remove {snap} here"),
+        })
+    }
+
     /// One change as snapd reports it now, read as the user.
     async fn change(
         &self,
@@ -582,6 +605,33 @@ impl SnapdClient for UnixSocketSnapdClient {
         let path = format!("/v2/snaps/{snap}");
         let handle = gio::spawn_blocking(move || {
             let body = body.to_string();
+            blocking_start(&socket_path, timeouts, "POST", &path, &body, &cancellation)
+        });
+        match handle.await.map_err(worker_panicked)? {
+            Ok(Started::Change(change_id)) => Ok(Some(change_id)),
+            Ok(Started::Sync) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn remove(
+        &self,
+        snap: &str,
+        component: Option<&str>,
+        cancellation: CancellationToken,
+    ) -> Result<Option<String>, SnapdError> {
+        // Only an add-on this application offers is ever removed.
+        let invalid = !myna_core::text::CURATED.contains(&snap)
+            || component.is_some_and(|c| !is_valid_component_name(c));
+        if invalid {
+            return Err(SnapdError::Transport {
+                message: format!("not an add-on Myna removes: {snap} {component:?}"),
+            });
+        }
+        let body = removal_body(component);
+        let (socket_path, timeouts) = (self.socket_path.clone(), self.timeouts);
+        let path = format!("/v2/snaps/{snap}");
+        let handle = gio::spawn_blocking(move || {
             blocking_start(&socket_path, timeouts, "POST", &path, &body, &cancellation)
         });
         match handle.await.map_err(worker_panicked)? {

@@ -71,18 +71,7 @@ pub async fn install(
             .install_components(snap, components, cancellation.clone())
             .await?;
         if let Some(change) = started {
-            follow_change(configurator, &change, 0, follow, &|_| {})
-                .await
-                .map_err(|failure| match failure {
-                    ChangeFailure::Cancelled => SystemConfiguratorError::Cancelled,
-                    ChangeFailure::Failed(message) | ChangeFailure::Unreadable(message) => {
-                        SystemConfiguratorError::snapd_execution(
-                            components_request(snap),
-                            None,
-                            message,
-                        )
-                    }
-                })?;
+            finish(configurator, snap, &change, follow).await?;
         }
     } else {
         let mut installs: Vec<String> = components.iter().map(|c| format!("{snap}+{c}")).collect();
@@ -100,6 +89,45 @@ pub async fn install(
         return Ok(());
     }
     configurator.restart_myna(cancellation).await
+}
+
+/// Remove the add-on `snap`, or only its `component`, then restart the
+/// daemon unless `dictating`, as after an install.
+pub async fn remove(
+    configurator: &dyn SystemConfigurator,
+    snap: &str,
+    component: Option<&str>,
+    follow: &Follow<'_>,
+    dictating: impl std::future::Future<Output = bool>,
+) -> Result<(), SystemConfiguratorError> {
+    let cancellation = follow.cancellation.clone();
+    let started = configurator
+        .remove_addon(snap, component, cancellation.clone())
+        .await?;
+    if let Some(change) = started {
+        finish(configurator, snap, &change, follow).await?;
+    }
+    if dictating.await {
+        return Ok(());
+    }
+    configurator.restart_myna(cancellation).await
+}
+
+/// Follow snapd's `change` on `snap` to its end.
+async fn finish(
+    configurator: &dyn SystemConfigurator,
+    snap: &str,
+    change: &str,
+    follow: &Follow<'_>,
+) -> Result<(), SystemConfiguratorError> {
+    follow_change(configurator, change, 0, follow, &|_| {})
+        .await
+        .map_err(|failure| match failure {
+            ChangeFailure::Cancelled => SystemConfiguratorError::Cancelled,
+            ChangeFailure::Failed(message) | ChangeFailure::Unreadable(message) => {
+                SystemConfiguratorError::snapd_execution(components_request(snap), None, message)
+            }
+        })
 }
 
 #[cfg(test)]
