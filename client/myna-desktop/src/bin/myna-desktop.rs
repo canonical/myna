@@ -60,7 +60,8 @@ use myna_desktop::sound::{
     player::{Player, Previewer},
     Chiming,
 };
-use myna_desktop::{AutoStop, DesktopController, Indicator, Live, Session};
+use myna_desktop::{AutoStop, DesktopController, Indicator, Live, RunEnd, Session};
+use myna_orchestrator::backend::lost;
 use myna_orchestrator::backend::share::{BackendSocket, ResolveError};
 use myna_orchestrator::{
     run_dictation, BackendError, OrchestratorEvent, StdinTrigger, StopHandle, WsUnixIe115Backend,
@@ -742,6 +743,7 @@ async fn run_controller(
         Some(BackendSocket::Search(dir)) => Some(dir.clone()),
         _ => None,
     };
+    let backend_watched = backend_dir.clone();
     let pipeline = Pipeline::new(
         live.chain.subscribe(),
         live.language.clone(),
@@ -783,6 +785,13 @@ async fn run_controller(
         None => builder,
     };
 
+    // The shares sit under the backend directory; losing one is
+    // snapd#2175592 (see `lost`), which only a fresh process gets over.
+    let builder = match &backend_watched {
+        Some(dir) => builder.retire_when(lost::watch(dir)),
+        None => builder,
+    };
+
     let mut controller = match resolved.activation {
         // Debug only, and the one trigger whose end is a real user intent:
         // Ctrl-D means "stop", so it is not retried.
@@ -805,10 +814,19 @@ async fn run_controller(
     // non-zero, so `Restart=on-failure` starts a fresh one on the new bus.
     let bus_lost = bus_lost.unwrap_or_else(|| futures_util::future::pending().boxed());
     tokio::select! {
-        () = controller.run() => {
-            println!("bye");
-            ExitCode::SUCCESS
-        }
+        end = controller.run() => match end {
+            RunEnd::TriggerClosed => {
+                println!("bye");
+                ExitCode::SUCCESS
+            }
+            // Non-zero, so `Restart=on-failure` starts a fresh one.
+            RunEnd::Retired => {
+                eprintln!(
+                    "a model was unmounted from this daemon (https://bugs.launchpad.net/snapd/+bug/2175592); exiting so the service restarts and mounts what is connected"
+                );
+                ExitCode::FAILURE
+            }
+        },
         () = bus_lost => {
             eprintln!(
                 "session bus connection lost (logout?); exiting so the service restarts on the new bus"

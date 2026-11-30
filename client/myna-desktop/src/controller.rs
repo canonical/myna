@@ -414,6 +414,37 @@ pub struct DesktopController {
     warned: BTreeSet<String>,
     processor: Box<dyn Processor>,
     draft: Box<dyn DraftView>,
+    retire: Option<watch::Receiver<bool>>,
+}
+
+/// Why [`DesktopController::run`] returned. Either way no dictation is under
+/// way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunEnd {
+    /// The trigger is exhausted (stdin EOF, shortcut unbound).
+    TriggerClosed,
+    /// The process asked to be replaced (see
+    /// [`DesktopControllerBuilder::retire_when`]).
+    Retired,
+}
+
+/// How long the controller stays idle before it retires, so the notice a
+/// dictation ended with is still seen.
+pub const RETIRE_AFTER_IDLE: Duration = Duration::from_secs(3);
+
+/// Return once `retire` has held true for [`RETIRE_AFTER_IDLE`] from now.
+async fn retirement(retire: &mut Option<watch::Receiver<bool>>) {
+    if let Some(retire) = retire {
+        while retire.wait_for(|retire| *retire).await.is_ok() {
+            tokio::select! {
+                () = tokio::time::sleep(RETIRE_AFTER_IDLE) => return,
+                changed = retire.changed() => if changed.is_err() {
+                    break;
+                },
+            }
+        }
+    }
+    std::future::pending().await
 }
 
 /// This session's accept-gate drop count, published as it changes.
@@ -438,6 +469,7 @@ pub struct DesktopControllerBuilder {
     auto_stop: Live<AutoStop>,
     processor: Option<Box<dyn Processor>>,
     draft: Option<Box<dyn DraftView>>,
+    retire: Option<watch::Receiver<bool>>,
 }
 
 impl DesktopControllerBuilder {
@@ -486,6 +518,13 @@ impl DesktopControllerBuilder {
         self
     }
 
+    /// End [`DesktopController::run`] once `retire` has held true while
+    /// idle. Never by default.
+    pub fn retire_when(mut self, retire: watch::Receiver<bool>) -> Self {
+        self.retire = Some(retire);
+        self
+    }
+
     /// Where text held back for processing is shown. Nowhere by default.
     pub fn draft(mut self, view: impl DraftView + 'static) -> Self {
         self.draft = Some(Box::new(view));
@@ -509,6 +548,7 @@ impl DesktopControllerBuilder {
             warned: BTreeSet::new(),
             processor: self.processor.unwrap_or_else(|| Box::new(Unprocessed)),
             draft: self.draft.unwrap_or_else(|| Box::new(NoDraftView)),
+            retire: self.retire,
         }
     }
 }
@@ -524,20 +564,24 @@ impl DesktopController {
     }
 
     /// The persistent push-to-talk loop: await a `Press`, run one utterance,
-    /// return to Idle, repeat. Ends when the trigger is exhausted at Idle
-    /// (`None` — stdin EOF / shortcut unbound).
-    pub async fn run(&mut self) {
+    /// return to Idle, repeat. Ends only at Idle: when the trigger is
+    /// exhausted (`None` — stdin EOF / shortcut unbound), or when told to
+    /// retire (see [`DesktopControllerBuilder::retire_when`]).
+    pub async fn run(&mut self) -> RunEnd {
         loop {
-            // Idle: wait for a Press. Stray Releases are ignored; `None` quits.
-            let pressed = loop {
-                match self.trigger.next_edge().await {
-                    Some(TriggerEdge::Press) => break true,
+            // Idle: wait for a Press. Stray Releases are ignored.
+            loop {
+                // Biased: a press already waiting is dictated first.
+                let edge = tokio::select! {
+                    biased;
+                    edge = self.trigger.next_edge() => edge,
+                    () = retirement(&mut self.retire) => return RunEnd::Retired,
+                };
+                match edge {
+                    Some(TriggerEdge::Press) => break,
                     Some(TriggerEdge::Release) => continue,
-                    None => break false,
+                    None => return RunEnd::TriggerClosed,
                 }
-            };
-            if !pressed {
-                break;
             }
             self.run_one_utterance().await;
         }

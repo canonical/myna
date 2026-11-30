@@ -37,7 +37,7 @@ pub mod sound;
 
 pub use controller::{
     auto_stop_due, event_to_indicator, input_quality, AutoStop, ChannelSink, Delivery,
-    DesktopController, DesktopControllerBuilder, DictationState, InputQuality, Session,
+    DesktopController, DesktopControllerBuilder, DictationState, InputQuality, RunEnd, Session,
     SessionFactory, SessionRun,
 };
 pub use indicator::{Indicator, IndicatorState, InputLevels};

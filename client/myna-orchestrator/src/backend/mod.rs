@@ -11,6 +11,7 @@
 //! the same channels.
 
 pub mod fake;
+pub mod lost;
 pub mod share;
 mod transport;
 pub mod ws_unix;

@@ -2333,3 +2333,111 @@ fn a_held_dictation_ends_once_with_what_it_never_typed() {
         ]
     );
 }
+
+// ── Retiring (snapd#2175592): only from Idle ────────────────────────────────
+
+/// A trigger that delivers the edges a test sends it, then waits for more.
+struct SentTrigger(mpsc::UnboundedReceiver<TriggerEdge>);
+
+#[async_trait::async_trait]
+impl myna_orchestrator::Trigger for SentTrigger {
+    async fn next_edge(&mut self) -> Option<TriggerEdge> {
+        self.0.recv().await
+    }
+}
+
+/// A controller told to retire through the returned sender, whose sessions
+/// hold their text back until `finish` and then complete.
+fn retiring(
+    finish: Arc<Notify>,
+) -> (
+    DesktopController,
+    mpsc::UnboundedSender<TriggerEdge>,
+    tokio::sync::watch::Sender<bool>,
+    Arc<Mutex<myna_desktop::inject::mock::InjectorLog>>,
+) {
+    let (edges, received) = mpsc::unbounded_channel();
+    let (retire, told) = tokio::sync::watch::channel(false);
+    let injector = MockInjector::new();
+    let log = injector.log();
+    let session = move |tx: mpsc::Sender<OrchestratorEvent>| -> (SessionRun, StopHandle) {
+        let finish = finish.clone();
+        let run: SessionRun = Box::pin(async move {
+            finish.notified().await;
+            let _ = tx.send(OrchestratorEvent::Final("late".into())).await;
+            Ok(SessionOutcome::Completed {
+                transcript: "late".into(),
+            })
+        });
+        (run, StopHandle::default())
+    };
+    let controller = DesktopController::builder()
+        .trigger(SentTrigger(received))
+        .injector(injector)
+        .indicator(MockIndicator::new())
+        .session(session)
+        .retire_when(told)
+        .build();
+    (controller, edges, retire, log)
+}
+
+const A_MINUTE: Duration = Duration::from_secs(60);
+
+#[tokio::test(start_paused = true)]
+async fn an_idle_controller_told_to_retire_ends_with_no_press() {
+    let (mut controller, _edges, retire, log) = retiring(Arc::default());
+    let run = tokio::spawn(async move { controller.run().await });
+    tokio::time::sleep(A_MINUTE).await;
+    assert!(!run.is_finished());
+    retire.send(true).unwrap();
+    let end = tokio::time::timeout(A_MINUTE, run).await.expect("retired");
+    assert_eq!(end.unwrap(), myna_desktop::RunEnd::Retired);
+    assert_eq!(log.lock().unwrap().acquires, 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dictation_under_way_is_typed_before_the_controller_retires() {
+    let finish = Arc::new(Notify::new());
+    let (mut controller, edges, retire, log) = retiring(finish.clone());
+    let run = tokio::spawn(async move { controller.run().await });
+    edges.send(TriggerEdge::Press).unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    retire.send(true).unwrap();
+    tokio::time::sleep(A_MINUTE).await;
+    assert!(!run.is_finished(), "recording");
+    edges.send(TriggerEdge::Release).unwrap();
+    tokio::time::sleep(A_MINUTE).await;
+    assert!(!run.is_finished(), "finalizing");
+    finish.notify_one();
+    let end = tokio::time::timeout(A_MINUTE, run).await.expect("retired");
+    assert_eq!(end.unwrap(), myna_desktop::RunEnd::Retired);
+    assert_eq!(log.lock().unwrap().commits, ["late"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn retiring_waits_out_the_idle_time_and_can_be_taken_back() {
+    use myna_desktop::controller::RETIRE_AFTER_IDLE;
+    let (mut controller, _edges, retire, _log) = retiring(Arc::default());
+    let run = tokio::spawn(async move { controller.run().await });
+    retire.send(true).unwrap();
+    tokio::time::sleep(RETIRE_AFTER_IDLE - Duration::from_secs(1)).await;
+    assert!(!run.is_finished(), "the last notice is still up");
+    retire.send(false).unwrap();
+    tokio::time::sleep(A_MINUTE).await;
+    assert!(!run.is_finished(), "taken back");
+    retire.send(true).unwrap();
+    tokio::time::timeout(A_MINUTE, run)
+        .await
+        .expect("retired")
+        .unwrap();
+}
+
+/// A watcher that gave up says nothing: its last word stands.
+#[tokio::test(start_paused = true)]
+async fn a_gone_retire_sender_never_ends_the_controller() {
+    let (mut controller, _edges, retire, _log) = retiring(Arc::default());
+    drop(retire);
+    let run = tokio::spawn(async move { controller.run().await });
+    tokio::time::sleep(A_MINUTE).await;
+    assert!(!run.is_finished());
+}
