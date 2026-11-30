@@ -2,6 +2,11 @@
   {
     "task": "text.translate",
     "label": "Translate",
-    "description": "Types what you say in another language."
+    "description": "Types what you say in another language.",
+    "category": "language",
+    "example": {
+      "before": "Where is the station?",
+      "after": "Où est la gare ?"
+    }
   }
 ]

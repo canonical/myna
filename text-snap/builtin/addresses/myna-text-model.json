@@ -1,0 +1,17 @@
+{
+  "kind": "format",
+  "rule": "addresses",
+  "id": "myna-addresses-en",
+  "task": "text.addresses",
+  "class": "format",
+  "covers": {
+    "language": [
+      "en"
+    ]
+  },
+  "latency_ms": 1,
+  "quality": 0.9,
+  "license": "AGPL-3.0-only",
+  "attribution": "Canonical Ltd",
+  "source": "https://github.com/canonical/myna"
+}

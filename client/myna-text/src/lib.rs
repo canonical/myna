@@ -2,6 +2,7 @@
 //! to the Myna daemon over a Unix socket.
 
 pub mod bergamot;
+mod format;
 pub mod models;
 pub mod opencc;
 pub mod provider;
@@ -16,4 +17,5 @@ pub const KINDS: &[(&str, Build)] = &[
     ("opencc", opencc::build),
     ("disfluency-tagger", tagger::build),
     ("bergamot", bergamot::build),
+    ("format", format::build),
 ];

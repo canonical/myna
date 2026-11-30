@@ -2,11 +2,61 @@
   {
     "task": "text.cleanup",
     "label": "Tidy up speech",
-    "description": "Removes filler words, repeats and false starts."
+    "description": "Removes filler words, repeats and false starts.",
+    "category": "cleanup",
+    "example": {
+      "before": "Um, let's meet on on Tuesday.",
+      "after": "Let's meet on Tuesday."
+    }
+  },
+  {
+    "task": "text.numbers",
+    "label": "Numbers as digits",
+    "description": "Writes amounts, dates and times in figures.",
+    "category": "formatting",
+    "example": {
+      "before": "It costs twenty five euros.",
+      "after": "It costs €25."
+    }
+  },
+  {
+    "task": "text.addresses",
+    "label": "Email and web addresses",
+    "description": "Joins a spoken address into one.",
+    "category": "formatting",
+    "example": {
+      "before": "Write to john at example dot com.",
+      "after": "Write to john@example.com."
+    }
+  },
+  {
+    "task": "text.punctuation",
+    "label": "Spoken punctuation",
+    "description": "Types the marks and new lines you say.",
+    "category": "commands",
+    "example": {
+      "before": "Hello comma how are you question mark",
+      "after": "Hello, how are you?"
+    }
+  },
+  {
+    "task": "text.emoji",
+    "label": "Emoji",
+    "description": "Say an emoji's name, then \"emoji\".",
+    "category": "commands",
+    "example": {
+      "before": "Great job, thumbs up emoji.",
+      "after": "Great job, 👍."
+    }
   },
   {
     "task": "text.script",
-    "label": "Chinese script",
-    "description": "Writes Chinese in the script you choose."
+    "label": "Convert Chinese characters",
+    "description": "Switches between Simplified and Traditional characters.",
+    "category": "language",
+    "example": {
+      "before": "软件",
+      "after": "軟體"
+    }
   }
 ]

@@ -1,0 +1,220 @@
+//! "john at example dot com" as an email address, and "example dot com" as
+//! a web address. Only a known ending makes an address.
+
+use super::{joined, splice, tokens, Change, Tok};
+
+const ENDINGS: [&str; 14] = [
+    "com", "org", "net", "io", "uk", "de", "fr", "es", "ai", "dev", "app", "edu", "gov", "co",
+];
+
+/// Words before "at" that are not a mailbox: "look at google dot com".
+const NOT_A_NAME: &[&str] = &[
+    "a",
+    "again",
+    "am",
+    "and",
+    "are",
+    "at",
+    "available",
+    "be",
+    "browse",
+    "check",
+    "details",
+    "find",
+    "found",
+    "go",
+    "here",
+    "him",
+    "her",
+    "i'm",
+    "info",
+    "information",
+    "is",
+    "it",
+    "listed",
+    "live",
+    "look",
+    "looking",
+    "me",
+    "more",
+    "now",
+    "online",
+    "or",
+    "order",
+    "out",
+    "page",
+    "read",
+    "register",
+    "search",
+    "see",
+    "shop",
+    "sign",
+    "site",
+    "stay",
+    "store",
+    "that",
+    "them",
+    "there",
+    "this",
+    "up",
+    "us",
+    "visit",
+    "was",
+    "we",
+    "we're",
+    "website",
+    "work",
+    "working",
+    "works",
+    "you",
+];
+
+/// Words before "dot com" that name no site: "the dot com boom".
+const NOT_A_SITE: &[&str] = &[
+    "a", "an", "and", "every", "of", "one", "polka", "that", "the", "this",
+];
+
+fn label(word: &str) -> bool {
+    !word.is_empty()
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Whether `word` is a domain a speech model already wrote: "example.com".
+fn written(word: &str) -> bool {
+    let labels: Vec<&str> = word.split('.').collect();
+    labels.len() >= 2
+        && labels.iter().all(|l| label(l))
+        && ENDINGS.contains(&labels[labels.len() - 1])
+}
+
+/// `label (dot label)*` from token `at`: the labels and the tokens taken.
+fn dotted(toks: &[Tok<'_>], at: usize) -> Option<(Vec<String>, usize)> {
+    let word = &toks.get(at)?.key;
+    if !label(word) && !written(word) {
+        return None;
+    }
+    let mut labels = vec![word.clone()];
+    let mut end = at + 1;
+    while end + 1 < toks.len()
+        && toks[end].key == "dot"
+        && joined(toks, end - 1)
+        && joined(toks, end)
+        && label(&toks[end + 1].key)
+    {
+        labels.push(toks[end + 1].key.clone());
+        end += 2;
+    }
+    Some((labels, end - at))
+}
+
+/// The domain at `at`, ending in a known ending.
+fn domain(toks: &[Tok<'_>], at: usize) -> Option<(String, usize)> {
+    let (labels, len) = dotted(toks, at)?;
+    let joined_up = labels.join(".");
+    written(&joined_up).then_some((joined_up, len))
+}
+
+fn email(toks: &[Tok<'_>], at: usize) -> Option<Change> {
+    let (name, len) = dotted(toks, at)?;
+    let sign = at + len;
+    if toks.get(sign)?.key != "at" || !joined(toks, sign - 1) || !joined(toks, sign) {
+        return None;
+    }
+    if NOT_A_NAME.contains(&name.last()?.as_str()) {
+        return None;
+    }
+    let (host, rest) = domain(toks, sign + 1)?;
+    Some(Change {
+        from: at,
+        len: len + 1 + rest,
+        word: format!("{}@{host}", name.join(".")),
+    })
+}
+
+fn web(toks: &[Tok<'_>], at: usize) -> Option<Change> {
+    let (mut host, mut len) = domain(toks, at)?;
+    // A single token was already written as an address: leave it.
+    let mut spoken = len > 1;
+    if NOT_A_SITE.contains(&host.split('.').next()?) {
+        return None;
+    }
+    while at + len + 1 < toks.len()
+        && toks[at + len].key == "slash"
+        && joined(toks, at + len - 1)
+        && joined(toks, at + len)
+        && label(&toks[at + len + 1].key)
+    {
+        host = format!("{host}/{}", toks[at + len + 1].key);
+        len += 2;
+        spoken = true;
+    }
+    spoken.then_some(Change {
+        from: at,
+        len,
+        word: host,
+    })
+}
+
+pub fn apply(text: &str) -> String {
+    let toks = tokens(text);
+    let mut changes = Vec::new();
+    let mut at = 0;
+    while at < toks.len() {
+        match email(&toks, at).or_else(|| web(&toks, at)) {
+            Some(change) => {
+                at += change.len;
+                changes.push(change);
+            }
+            None => at += 1,
+        }
+    }
+    splice(text, &toks, changes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::apply;
+
+    #[test]
+    fn spoken_addresses_are_written_out() {
+        for (said, typed) in [
+            (
+                "Write to john at example dot com.",
+                "Write to john@example.com.",
+            ),
+            (
+                "Mail John dot Smith at Example dot co dot uk, please.",
+                "Mail john.smith@example.co.uk, please.",
+            ),
+            (
+                "Mail jane at example.com today",
+                "Mail jane@example.com today",
+            ),
+            ("Look at google dot com.", "Look at google.com."),
+            (
+                "Go to www dot ubuntu dot com slash download",
+                "Go to www.ubuntu.com/download",
+            ),
+            ("It is on github dot io", "It is on github.io"),
+        ] {
+            assert_eq!(apply(said), typed, "{said}");
+        }
+    }
+
+    #[test]
+    fn talk_of_places_and_dots_is_left_alone() {
+        for said in [
+            "Meet me at the station.",
+            "He was a child of the dot com boom.",
+            "Connect the dot to the line.",
+            "Look at example.com now.",
+            "Meet at noon. Com is short for commercial.",
+            "We are at dot, com is next.",
+            "A polka dot dress at home.",
+        ] {
+            assert_eq!(apply(said), said);
+        }
+    }
+}
