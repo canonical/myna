@@ -132,9 +132,11 @@ fn connections_discover_a_provider_whose_slot_is_not_named_provider() {
 #[test]
 fn connections_count_only_providers_that_transcribe_speech() {
     // gemma4, an LLM inference snap, shares the same content id with no task;
-    // a connection to it is no model at all.
+    // a connection to it is no model at all. A text model provider is no
+    // model either, and stays connected.
     let snapshot = snapshot_of(json!([
         slot("gemma4", "provider", provider(), true),
+        slot("myna-text", "provider", provider(), true),
         slot("community-asr", "provider", speech_provider(), false),
         slot(
             "other-llm",
