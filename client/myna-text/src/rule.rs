@@ -40,9 +40,53 @@ impl Lang {
 /// (capitalised both times, which a speech model never does for a stutter)
 /// and a run of three or more content words (a chant).
 const REDUPLICATION: &[&str] = &[
-    "very", "so", "really", "had", "that", "bye", "no", "way", "fifty", "night", "knock", "la",
-    "ha", "now", "there", "well", "yes", "not", "never", "nor",
+    "very", "so", "really", "had", "that", "bye", "no", "way", "night", "knock", "la", "ha", "now",
+    "there", "well", "yes", "not", "never", "nor",
 ];
+
+/// Spoken digits and numbers: said twice they are a year or a code
+/// ("twenty twenty six", "five five one two"), and a stutter left in does
+/// less harm than a digit dropped.
+const NUMBERS: &[&str] = &[
+    "zero",
+    "oh",
+    "nought",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+    "twenty",
+    "thirty",
+    "forty",
+    "fifty",
+    "sixty",
+    "seventy",
+    "eighty",
+    "ninety",
+    "hundred",
+    "thousand",
+    "million",
+];
+
+fn number(word: &str) -> bool {
+    NUMBERS.contains(&word.to_lowercase().as_str())
+        || (!word.is_empty() && word.chars().all(|c| c.is_ascii_digit()))
+}
 
 const FUNCTION_WORDS: &[&str] = &[
     "i", "we", "you", "he", "she", "it", "they", "the", "a", "an", "and", "but", "or", "to", "of",
@@ -97,6 +141,9 @@ fn stutter(toks: &[Tok], at: usize, k: usize) -> bool {
         .zip(b)
         .all(|(x, y)| !x.word.is_empty() && x.word.to_lowercase() == y.word.to_lowercase());
     if !same || a.iter().any(Tok::closes_sentence) || b.iter().all(|t| name(&t.word)) {
+        return false;
+    }
+    if a.iter().all(|t| number(&t.word)) {
         return false;
     }
     if k > 1 {
@@ -221,6 +268,23 @@ mod tests {
         ] {
             assert_eq!(en(kept), kept);
         }
+    }
+
+    #[test]
+    fn a_repeated_number_is_a_year_or_a_code_not_a_stutter() {
+        for kept in [
+            "The year is twenty twenty six.",
+            "We met in nineteen nineteen.",
+            "My code is five five one two.",
+            "Room one one four, please.",
+            "Dial oh oh seven.",
+            "It is twenty five twenty five.",
+            "Press 4 4 now.",
+        ] {
+            assert_eq!(en(kept), kept);
+        }
+        // A number among other words is still part of a repeated phrase.
+        assert_eq!(en("We need two cups two cups."), "We need two cups.");
     }
 
     #[test]
