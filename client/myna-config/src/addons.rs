@@ -218,6 +218,35 @@ mod tests {
     }
 
     #[test]
+    fn after_a_translation_the_english_steps_are_still_offered_above_it() {
+        let served = [
+            serving("myna-text", &["model-disfluency-en"]),
+            serving("myna-translation", &["model-translate-en-es"]),
+        ];
+        let chain = Chain {
+            id: "c".into(),
+            name: "C".into(),
+            steps: vec![
+                ChainStep::new("text.cleanup"),
+                ChainStep::new("text.translate").with("to", "es"),
+            ],
+        };
+        let world = World::new(&merged(&served));
+        let offers = chain_view::offers(&chain, &Tongue::parse("en"), &world, "en");
+        let at = |task: &str| offers.iter().find(|o| o.task.task == task).map(|o| o.at);
+        for task in [
+            "text.numbers",
+            "text.addresses",
+            "text.punctuation",
+            "text.emoji",
+        ] {
+            assert_eq!(at(task), Some(1), "{task}");
+        }
+        assert_eq!(at("text.translate"), Some(2));
+        assert_eq!(at("text.cleanup"), None);
+    }
+
+    #[test]
     fn an_older_provider_still_has_headings_and_examples() {
         let mut old = serving("myna-translation", &[]);
         old.tasks[0].category.clear();

@@ -177,7 +177,8 @@ fn offer_row(ui: &Rc<ProcessingUi>, chain: &str, offer: &Offer, world: &World) -
         row.add_suffix(&add);
         row.connect_activated({
             let (ui, chain, step) = (Rc::downgrade(ui), chain.to_owned(), offer.step.clone());
-            move |_| append(&ui, &chain, step.clone())
+            let at = offer.at;
+            move |_| insert(&ui, &chain, at, step.clone())
         });
         return row;
     };
@@ -227,13 +228,13 @@ fn offer_row(ui: &Rc<ProcessingUi>, chain: &str, offer: &Offer, world: &World) -
     row
 }
 
-fn append(ui: &Weak<ProcessingUi>, chain: &str, step: myna_core::chains::ChainStep) {
+fn insert(ui: &Weak<ProcessingUi>, chain: &str, at: usize, step: myna_core::chains::ChainStep) {
     let Some(ui) = ui.upgrade() else { return };
     let mut processing = ui.processing();
     let Some(chain) = processing.chains.iter_mut().find(|c| c.id == chain) else {
         return;
     };
-    chain.steps.push(step);
+    chain.steps.insert(at.min(chain.steps.len()), step);
     ui.nav.pop();
     ui.write(&processing);
 }

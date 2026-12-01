@@ -173,18 +173,42 @@ fn useful(state: &State) -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
     pub task: Task,
-    /// The step as it would be appended, with its first target.
+    /// The step as it would be added, with its first target.
     pub step: ChainStep,
-    /// How it would stand at the end of the chain.
+    /// Where in the chain it goes.
+    pub at: usize,
+    /// How it would stand there.
     pub line: Line,
 }
 
 /// Targets users most often want, tried after the desktop's own language.
 const COMMON: [&str; 5] = ["es", "fr", "de", "zh-Hans", "en"];
 
-/// The tasks whose step, appended to `chain`, would change its text, each
-/// with the target to start from: one already installed, else the
-/// desktop's `language`, else a common one.
+/// `step` as it would stand put into `chain` at `at`, if it changes the
+/// text there and every step that changes it now (`before`) still does so
+/// the same way.
+fn placed(
+    chain: &Chain,
+    before: &[Line],
+    step: &ChainStep,
+    at: usize,
+    dictated: &Tongue,
+    world: &World,
+) -> Option<Line> {
+    let mut longer = chain.clone();
+    longer.steps.insert(at, step.clone());
+    let mut after = lines(&longer, dictated, world);
+    let line = after.remove(at);
+    let kept = before
+        .iter()
+        .zip(&after)
+        .all(|(b, a)| !useful(&b.state) || a.state == b.state);
+    (useful(&line.state) && kept).then_some(line)
+}
+
+/// The tasks whose step would change `chain`'s text somewhere in it, each
+/// as late as it can go and with the target to start from: one already
+/// installed, else the desktop's `language`, else a common one.
 pub fn offers(chain: &Chain, dictated: &Tongue, world: &World, language: &str) -> Vec<Offer> {
     let rank = |target: &str| {
         let tongue = Tongue::parse(target).language;
@@ -194,6 +218,7 @@ pub fn offers(chain: &Chain, dictated: &Tongue, world: &World, language: &str) -
         let common = COMMON.iter().position(|c| *c == target);
         common.map_or(COMMON.len() + 1, |at| at + 1)
     };
+    let before = lines(chain, dictated, world);
     let offer = |task: &Task| {
         let mut targets = world.targets(&task.task);
         targets.sort_by_key(|t| rank(t));
@@ -208,17 +233,19 @@ pub fn offers(chain: &Chain, dictated: &Tongue, world: &World, language: &str) -
             let with = |to: &String| plain.clone().with("to", to);
             targets.iter().map(with).collect()
         };
-        let appended = candidates.into_iter().filter_map(|step| {
-            let mut longer = chain.clone();
-            longer.steps.push(step.clone());
-            let line = lines(&longer, dictated, world).pop()?;
-            useful(&line.state).then(|| Offer {
-                task: task.clone(),
-                step,
-                line,
-            })
-        });
-        appended.min_by_key(|offer| offer.line.state != State::Ready)
+        let places = (0..=chain.steps.len()).rev();
+        places.into_iter().find_map(|at| {
+            let here = candidates.iter().filter_map(|step| {
+                let line = placed(chain, &before, step, at, dictated, world)?;
+                Some(Offer {
+                    task: task.clone(),
+                    step: step.clone(),
+                    at,
+                    line,
+                })
+            });
+            here.min_by_key(|offer| offer.line.state != State::Ready)
+        })
     };
     world.tasks().iter().filter_map(offer).collect()
 }
@@ -513,19 +540,20 @@ mod tests {
             offered(vec![], "zh"),
             [("text.script".into(), "zh-Hans".into())]
         );
-        // A tidy already there is not offered twice; after German nothing
-        // reads the text.
+        // A tidy already there is not offered twice.
         assert_eq!(
             offered(vec![ChainStep::new("text.cleanup")], "en"),
             [("text.translate".into(), "de".into())]
         );
-        assert_eq!(
-            offered(
-                vec![ChainStep::new("text.translate").with("to", "de")],
-                "en"
-            ),
-            []
-        );
+        // Nothing reads German, so the tidy goes above the translation; no
+        // second translation fits without stopping the first.
+        let german = chain(vec![ChainStep::new("text.translate").with("to", "de")]);
+        let offers = offers(&german, &Tongue::parse("en"), &world(), "de");
+        let placed: Vec<(&str, usize)> = offers
+            .iter()
+            .map(|o| (o.task.task.as_str(), o.at))
+            .collect();
+        assert_eq!(placed, [("text.cleanup", 0)]);
     }
 
     #[test]
@@ -545,6 +573,7 @@ mod tests {
                 ..task("t", label)
             },
             step: ChainStep::new("t"),
+            at: 0,
             line: Line {
                 state,
                 reads: Tongue::parse("en"),
