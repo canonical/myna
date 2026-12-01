@@ -25,6 +25,7 @@ exec "$SNAP/bin/python3" -m myna.server \
     --share-provider \
     --adapter parakeet \
     --device cuda \
+    --restart-if-late-device /dev/nvidia-uvm \
     --model "${MODEL_DIR:?MODEL_DIR unset - is a model component installed? try: myna-parakeet.parakeet use-model parakeet-tdt-0.6b-v3-fp32}" \
     "${stream_args[@]}" \
     --stream-arm-s "${stream_arm:-15}" \

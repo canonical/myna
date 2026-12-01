@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("myna.server")
 
+LATE_DEVICE_TIMEOUT_S = 30.0
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="myna-server", description=__doc__)
@@ -67,6 +69,15 @@ def build_parser() -> argparse.ArgumentParser:
         "socket for the inference-provider content interface; needs the snap environment",
     )
     parser.add_argument("--preload", action="store_true", help="load the model at startup")
+    parser.add_argument(
+        "--restart-if-late-device",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="exit 1 if PATH is missing at start and appears within "
+        f"{LATE_DEVICE_TIMEOUT_S:.0f} s, so systemd restarts the snap service with the "
+        "device allowed (LP: #2178218)",
+    )
     parser.add_argument(
         "--streaming",
         action="store_true",
@@ -388,6 +399,15 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     args = build_parser().parse_args(argv)
     _validate_streaming_args(args)
+    if args.restart_if_late_device is not None:
+        from myna.server.late_device import appeared_late
+
+        if appeared_late(args.restart_if_late_device, LATE_DEVICE_TIMEOUT_S):
+            log.warning(
+                "%s appeared after start; exiting to be restarted with it",
+                args.restart_if_late_device,
+            )
+            return 1
     try:
         asyncio.run(serve(args))
     except KeyboardInterrupt:

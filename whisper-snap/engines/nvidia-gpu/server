@@ -33,6 +33,7 @@ exec "$SNAP/bin/python3" -m myna.server \
     --share-provider \
     --model "${MODEL_DIR:?MODEL_DIR unset — is a model component installed? try: myna-whisper.whisper use-model small}" \
     --device cuda \
+    --restart-if-late-device /dev/nvidia-uvm \
     --compute-type "${compute_type:-float16}" \
     --sleep-idle-seconds "${idle:-0}" \
     --idle-action unload \

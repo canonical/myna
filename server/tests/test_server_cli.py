@@ -308,3 +308,18 @@ def test_indicconformer_takes_its_head_and_the_chunked_streaming_flags():
     assert adapter.candidate.engine == "onnxruntime-cpu-rnnt"
     assert (adapter._stream_arm_s, adapter._stream_silence_cut_s) == (8.0, 0.3)
     assert (adapter._stream_force_cut_s, adapter._stream_partial_cadence_s) == (30.0, 0.0)
+
+
+def test_a_device_that_appears_after_start_exits_to_be_restarted(tmp_path, monkeypatch):
+    waited: list[tuple[str, float]] = []
+
+    def appeared_late(path, timeout_s):
+        waited.append((str(path), timeout_s))
+        return True
+
+    monkeypatch.setattr("myna.server.late_device.appeared_late", appeared_late)
+
+    socket = tmp_path / "myna.sock"
+    assert main(["--socket", str(socket), "--restart-if-late-device", "/dev/nvidia-uvm"]) == 1
+    assert waited == [("/dev/nvidia-uvm", 30.0)]
+    assert not socket.exists()
