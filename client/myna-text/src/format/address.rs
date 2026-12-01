@@ -1,11 +1,20 @@
 //! "john at example dot com" as an email address, and "example dot com" as
-//! a web address. Only a known ending makes an address.
+//! a web address. Only a known ending makes an address: a short list for a
+//! spoken "dot", any real one in a mailbox's domain the speech model itself
+//! wrote with its dots.
 
 use super::{joined, splice, tokens, Change, Tok};
 
 const ENDINGS: [&str; 14] = [
     "com", "org", "net", "io", "uk", "de", "fr", "es", "ai", "dev", "app", "edu", "gov", "co",
 ];
+
+/// Every top-level domain, from IANA's tlds-alpha-by-domain.txt, version
+/// 2026120100. Too many are words ("in", "am") to trust after a spoken dot.
+const REAL_ENDINGS: &str = include_str!("tlds.txt");
+
+/// Real endings that after "at" more likely end a file's name: "at main.rs".
+const FILE_ENDINGS: [&str; 7] = ["md", "mov", "pl", "py", "rs", "sh", "zip"];
 
 /// Words before "at" that are not a mailbox: "look at google dot com".
 const NOT_A_NAME: &[&str] = &[
@@ -116,6 +125,20 @@ fn domain(toks: &[Tok<'_>], at: usize) -> Option<(String, usize)> {
     written(&joined_up).then_some((joined_up, len))
 }
 
+/// A domain with any real ending, written as one word by the speech model.
+/// What comes before the ending must read as a name, unlike "3.am".
+fn written_mail_domain(toks: &[Tok<'_>], at: usize) -> Option<(String, usize)> {
+    let word = &toks.get(at)?.key;
+    let (rest, ending) = word.rsplit_once('.')?;
+    let name = rest.rsplit('.').next()?;
+    let real = rest.split('.').all(label)
+        && name.len() > 1
+        && name.contains(|c: char| c.is_ascii_alphabetic())
+        && !FILE_ENDINGS.contains(&ending)
+        && REAL_ENDINGS.lines().any(|known| known == ending);
+    real.then(|| (word.clone(), 1))
+}
+
 fn email(toks: &[Tok<'_>], at: usize) -> Option<Change> {
     let (name, len) = dotted(toks, at)?;
     let sign = at + len;
@@ -125,7 +148,7 @@ fn email(toks: &[Tok<'_>], at: usize) -> Option<Change> {
     if NOT_A_NAME.contains(&name.last()?.as_str()) {
         return None;
     }
-    let (host, rest) = domain(toks, sign + 1)?;
+    let (host, rest) = domain(toks, sign + 1).or_else(|| written_mail_domain(toks, sign + 1))?;
     Some(Change {
         from: at,
         len: len + 1 + rest,
@@ -192,6 +215,14 @@ mod tests {
                 "Mail jane at example.com today",
                 "Mail jane@example.com today",
             ),
+            (
+                "Go ahead and write to Charles at example.com.",
+                "Go ahead and write to charles@example.com.",
+            ),
+            (
+                "Go ahead and write to Charles at turner.earth.",
+                "Go ahead and write to charles@turner.earth.",
+            ),
             ("Look at google dot com.", "Look at google.com."),
             (
                 "Go to www dot ubuntu dot com slash download",
@@ -213,6 +244,10 @@ mod tests {
             "Meet at noon. Com is short for commercial.",
             "We are at dot, com is next.",
             "A polka dot dress at home.",
+            "He pointed at the dot in the corner.",
+            "The bug is in the parser at main.rs today.",
+            "Open the notes at README.md now.",
+            "We met at 3.am sharp.",
         ] {
             assert_eq!(apply(said), said);
         }
