@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-10-11 11:54+0100\n"
-"PO-Revision-Date: 2026-11-30 02:51+0000\n"
+"PO-Revision-Date: 2026-12-01 09:51+0000\n"
 "Last-Translator: \"David D.\" <dadu042@users.noreply.hosted.weblate.org>\n"
 "Language-Team: French <https://hosted.weblate.org/projects/ubuntu-desktop-"
 "translations/myna-config/fr/>\n"
@@ -1193,7 +1193,7 @@ msgstr "Non connecté(e)"
 
 #: src/diagnostics.rs:447
 msgid "Onboarding"
-msgstr ""
+msgstr "Intégration"
 
 #: src/diagnostics.rs:454
 msgid "System"
@@ -1205,11 +1205,11 @@ msgstr ""
 
 #: src/diagnostics.rs:462
 msgid "kernel"
-msgstr ""
+msgstr "noyau"
 
 #: src/diagnostics.rs:470
 msgid "Desktop"
-msgstr ""
+msgstr "Bureau"
 
 #: src/diagnostics.rs:481
 msgid "Machine"
@@ -1217,7 +1217,7 @@ msgstr "Machine"
 
 #: src/diagnostics.rs:485 src/diagnostics.rs:500
 msgid "CPU"
-msgstr ""
+msgstr "CPU"
 
 #: src/diagnostics.rs:486 src/diagnostics.rs:563 src/diagnostics.rs:648
 msgid "Memory"
@@ -1225,7 +1225,7 @@ msgstr "Mémoire"
 
 #: src/diagnostics.rs:490 src/diagnostics.rs:495
 msgid "GPU"
-msgstr ""
+msgstr "GPU"
 
 #: src/diagnostics.rs:491 src/diagnostics.rs:856
 msgid "none"
@@ -1257,12 +1257,14 @@ msgstr "Alimentation"
 
 #: src/diagnostics.rs:533
 msgid "Pressure"
-msgstr ""
+msgstr "Pression"
 
 #. TRANSLATORS: {cpu}, {memory} and {io} are shares such as "0.03%"; cpu, memory and io are kernel resource names, keep them.
 #: src/diagnostics.rs:536
 msgid "cpu {cpu}, memory {memory}, io {io} of the last 10 s stalled"
 msgstr ""
+"CPU {cpu}, mémoire {memory}, E/S {io} : blocage constaté sur les 10 "
+"dernières secondes"
 
 #: src/diagnostics.rs:547
 msgid "(not measured yet)"
@@ -1346,11 +1348,11 @@ msgstr "politique permet"
 
 #: src/diagnostics.rs:728
 msgid "cores in this class"
-msgstr ""
+msgstr "cœurs dans cette classe"
 
 #: src/diagnostics.rs:735
 msgid "mains"
-msgstr ""
+msgstr "principaux"
 
 #: src/diagnostics.rs:736 src/diagnostics.rs:741
 msgid "battery"
@@ -1358,7 +1360,7 @@ msgstr "batterie"
 
 #: src/diagnostics.rs:790
 msgid "chunks dropped this session"
-msgstr ""
+msgstr "blocs perdus lors de cette session"
 
 #: src/diagnostics.rs:796
 msgid "Input method"
@@ -1366,11 +1368,11 @@ msgstr "Méthode de saisie"
 
 #: src/diagnostics.rs:797
 msgid "Indicator host"
-msgstr ""
+msgstr "Hôte d'indicateur"
 
 #: src/diagnostics.rs:803
 msgid "active"
-msgstr ""
+msgstr "actif"
 
 #: src/diagnostics.rs:805
 msgid "set up, starts at the next login"
@@ -1426,7 +1428,7 @@ msgstr "Paquet Ubuntu"
 
 #: src/diagnostics.rs:839
 msgid "development override"
-msgstr ""
+msgstr "dérogation développement"
 
 #: src/diagnostics.rs:840
 msgid "user copy"
@@ -1615,12 +1617,14 @@ msgstr "Durée de silence qui valide le segment de transcription actuel."
 
 #: src/presentation.rs:211
 msgid "Maximum uncommitted audio (seconds)"
-msgstr ""
+msgstr "Durée maximale d'audio non alloué (sec)"
 
 #: src/presentation.rs:212
 msgid ""
 "Maximum speech window retained before a transcript chunk is forced to commit."
 msgstr ""
+"Fenêtre temporelle maximale conservée avant qu’un segment de transcription "
+"ne soit contraint d’être validé."
 
 #: src/presentation.rs:217
 msgid "Partial result interval (seconds)"
@@ -1642,6 +1646,8 @@ msgid ""
 "Recent uncommitted audio used for partial results; zero uses the whole "
 "window."
 msgstr ""
+"Des données audio récentes non validées sont utilisées pour des résultats "
+"partiels ; le mode « zéro » exploite la totalité de la fenêtre."
 
 #: src/presentation.rs:229
 msgid "Compute type"
