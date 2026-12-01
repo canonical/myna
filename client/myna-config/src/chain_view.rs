@@ -249,8 +249,11 @@ pub fn offers(chain: &Chain, dictated: &Tongue, world: &World, language: &str) -
             let with = |to: &String| plain.clone().with("to", to);
             targets.iter().map(with).collect()
         };
-        let places = (0..=chain.steps.len()).rev();
-        let place = places.filter(|_| !done).find_map(|at| {
+        let mut places: Vec<usize> = (0..=chain.steps.len()).collect();
+        if task.category != COMMANDS {
+            places.reverse();
+        }
+        let place = places.into_iter().filter(|_| !done).find_map(|at| {
             let here = candidates.iter().filter_map(|step| {
                 let line = placed(chain, &before, step, at, dictated, world)?;
                 Some(Placement {
@@ -289,6 +292,10 @@ pub fn targets_at(chain: &Chain, index: usize, dictated: &Tongue, world: &World)
     });
     targets
 }
+
+/// The heading whose steps act on what was said, so they go first: a
+/// tidy before them would take "new line new line" for a stutter.
+const COMMANDS: &str = "commands";
 
 /// The headings steps are offered under, in order. Providers pick one by
 /// its key; anything else is listed under the last.
@@ -602,6 +609,28 @@ mod tests {
             .filter_map(|o| Some((o.task.task.as_str(), o.add.as_ref().ok()?.at)))
             .collect();
         assert_eq!(placed, [("text.cleanup", 0)]);
+    }
+
+    #[test]
+    fn spoken_commands_go_before_the_edits_that_could_eat_them() {
+        let world = World::new(&[Served {
+            snap: "s".into(),
+            models: vec![
+                model("text.cleanup", "edit", "en", &[], None),
+                model("text.punctuation", "format", "en", &[], None),
+            ],
+            tasks: vec![
+                task("text.cleanup", "Tidy"),
+                Task {
+                    category: "commands".into(),
+                    ..task("text.punctuation", "Punctuation")
+                },
+            ],
+        }]);
+        let steps = chain(vec![ChainStep::new("text.cleanup")]);
+        let offers = offers(&steps, &Tongue::parse("en"), &world, "en");
+        let at = offers[1].add.as_ref().unwrap().at;
+        assert_eq!(at, 0);
     }
 
     #[test]

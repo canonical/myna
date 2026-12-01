@@ -237,13 +237,12 @@ mod tests {
             let offer = offers.iter().find(|o| o.task.task == task)?;
             Some(offer.add.as_ref().ok()?.at)
         };
-        for task in [
-            "text.numbers",
-            "text.addresses",
-            "text.punctuation",
-            "text.emoji",
-        ] {
+        for task in ["text.numbers", "text.addresses"] {
             assert_eq!(at(task), Some(1), "{task}");
+        }
+        // Commands act on what was said, so they go first.
+        for task in ["text.punctuation", "text.emoji"] {
+            assert_eq!(at(task), Some(0), "{task}");
         }
         assert_eq!(at("text.translate"), Some(2));
         assert_eq!(at("text.cleanup"), None);
