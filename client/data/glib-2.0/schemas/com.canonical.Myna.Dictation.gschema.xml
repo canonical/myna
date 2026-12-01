@@ -51,7 +51,7 @@
       <summary>Keep a record of past dictations</summary>
       <description>
         Record each dictation, as it was heard and as it was typed,
-        readable only by you.
+        readable only by you. A dictation is forgotten after 30 days.
       </description>
     </key>
     <key name="active-chain" type="s">

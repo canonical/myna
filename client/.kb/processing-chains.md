@@ -43,7 +43,7 @@ Settings calls `ScanTextModels` when the tab opens and whenever the window regai
 
 `hold.rs`: while the processor holds (the chain has a step on), the controller keeps text out of the field until settled, everything but the last finished sentence and the one being said, processes it and types it; the rest at the end, also after a failure, dropped only on a cancel. The draft view shows held text instead of the preedit. Without a chain nothing changes: text streams as heard.
 
-The bus publishes `ActiveChain` (writable: writes the store, which stays the source of truth; an unknown id is `InvalidArgs`), `TextModels` (JSON, one `text_wire::Served` per connected provider: its snap, its models with those not installed, its tasks) and the draft. The record (`history::path`, beside the store, mode 600) gets one entry per dictation, with or without a chain, however many pieces it was typed in, held text a lost field or a cancel never received kept as heard.
+The bus publishes `ActiveChain` (writable: writes the store, which stays the source of truth; an unknown id is `InvalidArgs`), `TextModels` (JSON, one `text_wire::Served` per connected provider: its snap, its models with those not installed, its tasks) and the draft. The record (`history::path`, beside the store, mode 600, entries older than `history::KEEP_DAYS` = 30 dropped on each append) gets one entry per dictation, with or without a chain, however many pieces it was typed in, held text a lost field or a cancel never received kept as heard.
 
 ## The provider
 

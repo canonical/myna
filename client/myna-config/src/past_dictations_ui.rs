@@ -44,7 +44,7 @@ pub fn install(ui: &Rc<ProcessingUi>, page: &adw::PreferencesPage) {
     let keep = adw::SwitchRow::builder()
         .title(gettextrs::gettext("Keep a Record"))
         .subtitle(gettextrs::gettext(
-            "Saves what you dictate, on this computer only",
+            "Saves what you dictate for 30 days, on this computer only",
         ))
         .build();
     ui.settings

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 21:26+0000\n"
+"POT-Creation-Date: 2026-12-01 23:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1933,7 +1933,7 @@ msgid "Keep a Record"
 msgstr ""
 
 #: src/past_dictations_ui.rs:47
-msgid "Saves what you dictate, on this computer only"
+msgid "Saves what you dictate for 30 days, on this computer only"
 msgstr ""
 
 #: src/past_dictations_ui.rs:114
@@ -2076,7 +2076,7 @@ msgstr ""
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:52
 msgid ""
 "Record each dictation, as it was heard and as it was typed, readable only by "
-"you."
+"you. A dictation is forgotten after 30 days."
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:59

@@ -1,6 +1,7 @@
 //! The record of past dictations: one JSON line per dictation, as
 //! heard and as typed, beside the settings store and readable by its owner
-//! alone. The daemon appends while `processing-history` is on.
+//! alone. The daemon appends while `processing-history` is on, and each
+//! append forgets what is older than [`KEEP_DAYS`].
 
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
@@ -9,6 +10,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub const KEY_PROCESSING_HISTORY: &str = "processing-history";
+
+/// How long a dictation stays in the record.
+pub const KEEP_DAYS: u64 = 30;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
@@ -50,11 +54,45 @@ pub fn path() -> Option<PathBuf> {
     Some(crate::settings::store_path()?.with_file_name("history.jsonl"))
 }
 
-/// Add `entry` to the record at `path`, creating it for its owner alone.
+/// Drop the lines of the record at `path` older than [`KEEP_DAYS`] before
+/// `now`. A line this reader cannot parse is kept: its age is unknown.
+fn expire(path: &Path, now: u64) -> std::io::Result<()> {
+    #[derive(Deserialize)]
+    struct Time {
+        time: u64,
+    }
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Ok(());
+    };
+    let cutoff = now.saturating_sub(KEEP_DAYS * 24 * 3600);
+    let current =
+        |line: &&str| serde_json::from_str::<Time>(line).map_or(true, |entry| entry.time >= cutoff);
+    let kept: Vec<&str> = text.lines().filter(current).collect();
+    if kept.len() == text.lines().count() {
+        return Ok(());
+    }
+    let mut rest = kept.join("\n");
+    if !rest.is_empty() {
+        rest.push('\n');
+    }
+    let scratch = path.with_extension("jsonl.new");
+    std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&scratch)?
+        .write_all(rest.as_bytes())?;
+    std::fs::rename(scratch, path)
+}
+
+/// Add `entry` to the record at `path`, creating it for its owner alone,
+/// after forgetting what is too old.
 pub fn append(path: &Path, entry: &Entry) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
+    expire(path, entry.time)?;
     let mut line = serde_json::to_string(entry)?;
     line.push('\n');
     std::fs::OpenOptions::new()
@@ -134,5 +172,32 @@ mod tests {
         clear(&path).unwrap();
         assert!(super::read(&path).is_empty());
         clear(&path).unwrap();
+    }
+
+    #[test]
+    fn an_append_forgets_dictations_older_than_the_keep_period() {
+        let dir = std::env::temp_dir().join(format!("myna-expire-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("history.jsonl");
+        let day = 24 * 3600;
+        let now = 100 * day;
+        let at = |days_ago: u64, heard: &str| Entry {
+            time: now - days_ago * day,
+            heard: heard.into(),
+            ..Entry::default()
+        };
+        for entry in [at(31, "old"), at(29, "recent"), at(30, "edge")] {
+            append(&path, &entry).unwrap();
+        }
+        // Not parseable here, so of unknown age and kept.
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, format!("{text}{{\"newer\":true}}\n")).unwrap();
+        append(&path, &at(0, "now")).unwrap();
+        let heard: Vec<String> = read(&path).into_iter().map(|e| e.heard).collect();
+        assert_eq!(heard, ["now", "edge", "recent"]);
+        assert!(std::fs::read_to_string(&path).unwrap().contains("newer"));
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
