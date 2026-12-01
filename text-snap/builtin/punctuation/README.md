@@ -35,4 +35,4 @@ Dear Sam, new line, thanks. = Dear Sam\nThanks.
 - Any `[section]` other than `meta`, `literal` and `examples` is a group of commands; a step turns groups on with its `groups` setting, and `default` is the start. Put what the speech model already writes well in a group that is off by default.
 - A command works only when it stands alone between the speech model's own marks or the ends of the text ("Hi Sam, new line. How are you?"). Said in the middle of a sentence it is typed as said.
 - `[examples]` are checked by `cargo test -p myna-text`: every file needs some, and each must produce its right side.
-- `status = draft` files ship but are not offered; only `reviewed` ones are, and the manifest's `covers.language` must list exactly those (a test checks it). Try a draft with `MYNA_COMMANDS_DRAFT=1` in the provider's environment.
+- `status` is `draft` until a speaker of the language has read the file, then `reviewed`. Both are offered while Myna is in beta, so users can report mistakes; the manifest's `covers.language` must list every file (a test checks it).

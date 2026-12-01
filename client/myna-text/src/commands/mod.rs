@@ -1,7 +1,8 @@
 //! Spoken layout and the marks a speech model cannot guess, from a data
 //! file per language (`table`): new lines, quotes, brackets and, if a step
 //! turns them on, marks. The engine (`engine`) knows no language; adding
-//! one is adding a `<tag>.conf` beside the manifest.
+//! one is adding a `<tag>.conf` beside the manifest. A table is offered
+//! whatever its status: a draft only says no speaker has read it yet.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -15,11 +16,7 @@ use crate::provider::{Model, Params, Refused};
 mod engine;
 pub mod table;
 
-use table::{Status, Table};
-
-/// Draft tables are offered only where this is set, to try one before a
-/// speaker of its language has read it.
-const DRAFTS: &str = "MYNA_COMMANDS_DRAFT";
+use table::Table;
 
 struct Commands {
     capability: Capability,
@@ -53,12 +50,9 @@ fn load(dir: &Path) -> BTreeMap<String, Table> {
 }
 
 /// The model of a `commands` manifest, over the tables in its `commands`
-/// directory. It covers every language with a reviewed table.
+/// directory. It covers every language with a table.
 pub fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
-    let mut tables = load(&dir.join("commands"));
-    if std::env::var_os(DRAFTS).is_none() {
-        tables.retain(|_, table| table.status == Status::Reviewed);
-    }
+    let tables = load(&dir.join("commands"));
     if tables.is_empty() {
         return Err("no table to offer".into());
     }
@@ -112,7 +106,7 @@ mod tests {
     }
 
     /// Every table the snap ships parses, and does what its own examples
-    /// say; the manifest names the reviewed ones.
+    /// say; the manifest names them all.
     #[test]
     fn every_shipped_table_does_what_its_examples_say() {
         let Some(dir) = shipped() else {
@@ -130,12 +124,8 @@ mod tests {
         }
         let manifest = std::fs::read_to_string(dir.join(crate::models::MANIFEST)).unwrap();
         let manifest: Manifest = serde_json::from_str(&manifest).unwrap();
-        let reviewed: Vec<String> = tables
-            .iter()
-            .filter(|(_, t)| t.status == Status::Reviewed)
-            .map(|(tag, _)| tag.clone())
-            .collect();
-        assert_eq!(manifest.capability.covers["language"], reviewed);
+        let tags: Vec<String> = tables.keys().cloned().collect();
+        assert_eq!(manifest.capability.covers["language"], tags);
     }
 
     fn english() -> Table {

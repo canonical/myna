@@ -5,7 +5,16 @@
   "class": "format",
   "covers": {
     "language": [
-      "en"
+      "ar",
+      "bn",
+      "en",
+      "es",
+      "fr",
+      "hi",
+      "pt",
+      "ru",
+      "ur",
+      "zh"
     ]
   },
   "latency_ms": 1,
