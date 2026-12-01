@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 11:09+0000\n"
+"POT-Creation-Date: 2026-12-01 13:08+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -142,7 +142,7 @@ msgid "Press a shortcut…"
 msgstr ""
 
 #: data/myna-page.blp:57 data/onboarding-shortcut.blp:134
-#: src/shortcut_ui.rs:501 src/addons_ui.rs:185
+#: src/shortcut_ui.rs:501 src/addons_ui.rs:228
 msgid "Cancel"
 msgstr ""
 
@@ -456,7 +456,8 @@ msgstr ""
 msgid "Changing model"
 msgstr ""
 
-#: src/backend_ui.rs:1146 src/chain_editor_ui.rs:352 src/add_step_ui.rs:200
+#: src/backend_ui.rs:1146 src/chain_editor_ui.rs:352 src/add_step_ui.rs:201
+#: src/addons_ui.rs:172
 msgid "Install"
 msgstr ""
 
@@ -618,7 +619,7 @@ msgstr ""
 msgid "Post-failure surface errors:"
 msgstr ""
 
-#: src/backend_ui.rs:2713 src/chain_view.rs:259
+#: src/backend_ui.rs:2713 src/chain_view.rs:286
 msgid "Language"
 msgstr ""
 
@@ -1055,8 +1056,8 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
-#: src/list_editor_ui.rs:150 src/chain_editor_ui.rs:316 src/addons_ui.rs:89
-#: src/addons_ui.rs:186
+#: src/list_editor_ui.rs:150 src/chain_editor_ui.rs:316 src/addons_ui.rs:92
+#: src/addons_ui.rs:229
 msgid "Remove"
 msgstr ""
 
@@ -1705,28 +1706,28 @@ msgstr ""
 msgid "Installing {percent}%"
 msgstr ""
 
-#: src/chain_view.rs:256
+#: src/chain_view.rs:283
 msgid "Clean Up"
 msgstr ""
 
-#: src/chain_view.rs:257
+#: src/chain_view.rs:284
 msgid "Formatting"
 msgstr ""
 
-#: src/chain_view.rs:258
+#: src/chain_view.rs:285
 msgid "Spoken Commands"
 msgstr ""
 
-#: src/chain_view.rs:260
+#: src/chain_view.rs:287
 msgid "Rewriting"
 msgstr ""
 
-#: src/chain_view.rs:261
+#: src/chain_view.rs:288
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:127
 msgid "Vocabulary"
 msgstr ""
 
-#: src/chain_view.rs:262
+#: src/chain_view.rs:289
 msgid "Other"
 msgstr ""
 
@@ -1794,7 +1795,7 @@ msgstr ""
 msgid "Add Step"
 msgstr ""
 
-#: src/chain_editor_ui.rs:74 src/addons_ui.rs:109
+#: src/chain_editor_ui.rs:74 src/addons_ui.rs:107
 msgid "Steps"
 msgstr ""
 
@@ -1823,7 +1824,7 @@ msgid "Move Down"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, such as "Translate".
-#: src/chain_editor_ui.rs:357 src/add_step_ui.rs:205
+#: src/chain_editor_ui.rs:357 src/add_step_ui.rs:206
 msgid "Install {step}"
 msgstr ""
 
@@ -1874,42 +1875,48 @@ msgstr ""
 msgid "No other step would change what this chain types"
 msgstr ""
 
-#: src/add_step_ui.rs:114 src/addons_ui.rs:25
+#: src/add_step_ui.rs:114 src/addons_ui.rs:26
 msgid "Manage Add-ons"
 msgstr ""
 
 #: src/add_step_ui.rs:115
-msgid "See what is installed and remove it"
+msgid "Install or remove add-ons"
 msgstr ""
 
-#: src/addons_ui.rs:52
-msgid "No add-ons installed"
+#: src/addons_ui.rs:55
+msgid "Available"
 msgstr ""
 
-#: src/addons_ui.rs:53
-msgid "Add a step to a chain to install one"
-msgstr ""
-
-#: src/addons_ui.rs:78
+#: src/addons_ui.rs:81
 msgid "It can reach the internet."
 msgstr ""
 
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
-#: src/addons_ui.rs:95 src/addons_ui.rs:134
+#: src/addons_ui.rs:98 src/addons_ui.rs:132
 msgid "Remove {name}"
 msgstr ""
 
-#: src/addons_ui.rs:125
+#: src/addons_ui.rs:123
 msgid "Downloaded model"
 msgstr ""
 
+#. TRANSLATORS: {steps} is a list of processing steps.
+#: src/addons_ui.rs:160
+msgid "Steps: {steps}"
+msgstr ""
+
+#. TRANSLATORS: {name} is an add-on, such as "Translation".
+#: src/addons_ui.rs:177
+msgid "Install {name}"
+msgstr ""
+
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
-#: src/addons_ui.rs:180
+#: src/addons_ui.rs:223
 msgid "Remove {name}?"
 msgstr ""
 
 #. TRANSLATORS: {chains} is a list of chain names.
-#: src/addons_ui.rs:182
+#: src/addons_ui.rs:225
 msgid "Used by {chains}. Its steps will need a download again."
 msgstr ""
 

@@ -1,6 +1,7 @@
 //! The Manage Add-ons page: each installed add-on with the steps it gives
-//! and what it has downloaded, either removable. A removal that would stop
-//! a chain running asks first, naming the chain.
+//! and what it has downloaded, either removable, then the catalog's rest to
+//! install. A removal that would stop a chain running asks first, naming
+//! the chain.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -42,19 +43,21 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         manage.content.remove(&group);
     }
     let world = ui.world();
-    let mut groups: Vec<adw::PreferencesGroup> = addons::catalog()
+    let (installed, rest): (Vec<_>, Vec<_>) = addons::catalog()
         .iter()
-        .filter(|addon| ui.has_addon(&addon.snap))
+        .partition(|addon| ui.has_addon(&addon.snap));
+    let mut groups: Vec<adw::PreferencesGroup> = installed
+        .into_iter()
         .map(|addon| group(ui, addon, &world))
         .collect();
-    if groups.is_empty() {
-        let none = adw::ActionRow::builder()
-            .title(gettextrs::gettext("No add-ons installed"))
-            .subtitle(gettextrs::gettext("Add a step to a chain to install one"))
+    if !rest.is_empty() {
+        let available = adw::PreferencesGroup::builder()
+            .title(gettextrs::gettext("Available"))
             .build();
-        let group = adw::PreferencesGroup::new();
-        group.add(&none);
-        groups.push(group);
+        for addon in rest {
+            available.add(&available_row(ui, addon));
+        }
+        groups.push(available);
     }
     for group in &groups {
         manage.content.add(group);
@@ -100,14 +103,9 @@ fn group(ui: &Rc<ProcessingUi>, addon: &'static Addon, world: &World) -> adw::Pr
         });
         group.set_header_suffix(Some(&remove));
     }
-    let steps: Vec<String> = addon
-        .tasks
-        .iter()
-        .map(|task| gettextrs::gettext(&task.label))
-        .collect();
     let gives = adw::ActionRow::builder()
         .title(gettextrs::gettext("Steps"))
-        .subtitle(steps.join(", "))
+        .subtitle(steps(addon))
         .subtitle_lines(0)
         .use_markup(false)
         .build();
@@ -143,6 +141,51 @@ fn group(ui: &Rc<ProcessingUi>, addon: &'static Addon, world: &World) -> adw::Pr
         group.add(&row);
     }
     group
+}
+
+/// The labels of the steps `addon` gives, in a line.
+fn steps(addon: &Addon) -> String {
+    let labels: Vec<String> = addon
+        .tasks
+        .iter()
+        .map(|task| gettextrs::gettext(&task.label))
+        .collect();
+    labels.join(", ")
+}
+
+/// An add-on that is not installed: what it gives, and the way to get it.
+fn available_row(ui: &Rc<ProcessingUi>, addon: &'static Addon) -> adw::ActionRow {
+    let name = gettextrs::gettext(&addon.name);
+    // TRANSLATORS: {steps} is a list of processing steps.
+    let gives = gettextrs::gettext("Steps: {steps}").replace("{steps}", &steps(addon));
+    let row = adw::ActionRow::builder()
+        .title(&name)
+        .subtitle(format!("{}\n{gives}", gettextrs::gettext(&addon.summary)))
+        .subtitle_lines(0)
+        .use_markup(false)
+        .build();
+    if ui.busy_with(&addon.snap) {
+        row.add_suffix(&ui.meter());
+        return row;
+    }
+    let button = gtk::Button::builder()
+        .label(gettextrs::gettext("Install"))
+        .valign(gtk::Align::Center)
+        .sensitive(!ui.busy())
+        .build();
+    // TRANSLATORS: {name} is an add-on, such as "Translation".
+    let what = gettextrs::gettext("Install {name}").replace("{name}", &name);
+    crate::processing_ui::name_button(&button, &what);
+    button.connect_clicked({
+        let ui = Rc::downgrade(ui);
+        move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.change_addon(&addon.snap, Action::Install(Vec::new()));
+            }
+        }
+    });
+    row.add_suffix(&button);
+    row
 }
 
 /// "English → Français", or the step a model that keeps the language is

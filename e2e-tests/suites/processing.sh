@@ -6,7 +6,8 @@
 #   1. a new chain's Add Step page offers every step that would change
 #      English, so not the Chinese conversion; installing a step there
 #      installs its add-on through one set-up (install + connect), and the
-#      daemon, restarted, lists its models and tasks
+#      daemon, restarted, lists its models and tasks; the other installs
+#      from Manage Add-ons, which lists it as available
 #   1b. a provider that came back after the daemon last asked shows as soon
 #      as Settings opens, with no dictation in between (ScanTextModels)
 #   2. the chain gets Tidy up speech, Numbers as digits and Translate;
@@ -82,10 +83,12 @@ shot --polkit allow --monitor "processing-providers-$REL" \
     waitfor:General tab:Processing shot:$S/01-tab.png "click:New Chain" "waitfor:Delete Chain" \
     "click:Add Step" "waitfor:Install Numbers as digits" "waitfor:Install Translate" \
     "gone:Convert Chinese characters" shot:$S/02-add-step.png \
+    "click:Manage Add-ons" "waitfor:Install Writing Tools" shot:$S/02b-available.png \
+    "click:Install Translation" "$(slowpoll "$(installed myna-translation text.translate)")" \
+    "gone:Install Translation" "waitfor:Remove Translation" key:alt+Left \
+    "waitfor:Install Numbers as digits" "gone:Install Translate" "enabled:Install Numbers as digits" \
     "click:Install Numbers as digits" "$(slowpoll "$(installed myna-text text.numbers)")" \
-    "gone:Install Numbers as digits" "enabled:Install Translate" \
-    "click:Install Translate" "$(slowpoll "$(installed myna-translation text.translate)")" \
-    "gone:Install Translate" shot:$S/03-add-installed.png \
+    "gone:Install Numbers as digits" shot:$S/03-add-installed.png \
     || { echo "add-on installs failed" >&2; FAILED=1; }
 assert_on "myna-text is connected" "snap connections myna | grep -q 'myna:backend.*myna-text:provider'"
 assert_on "myna-translation is connected" "snap connections myna | grep -q 'myna:backend.*myna-translation:provider'"

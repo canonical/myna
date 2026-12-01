@@ -112,7 +112,7 @@ impl AddStep {
         }
         let manage = adw::ActionRow::builder()
             .title(gettextrs::gettext("Manage Add-ons"))
-            .subtitle(gettextrs::gettext("See what is installed and remove it"))
+            .subtitle(gettextrs::gettext("Install or remove add-ons"))
             .activatable(true)
             .build();
         manage.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
