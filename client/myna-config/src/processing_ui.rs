@@ -4,7 +4,7 @@
 //! daemon reads, and the list follows the store and the daemon's
 //! `TextModels` whoever changes them.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -24,8 +24,9 @@ use crate::adapters::system_configurator::PkexecSystemConfigurator;
 use crate::chain_view::{self, State, World};
 use crate::command::{CancellationToken, GioCommandRunner};
 use crate::markup::escape_markup;
-use crate::ports::SystemConfiguratorError;
+use crate::ports::{SystemConfigurator, SystemConfiguratorError};
 use crate::text_install::{self, Standing};
+use crate::ui::installing_text;
 
 /// What to do to an add-on.
 pub enum Action {
@@ -47,6 +48,10 @@ pub struct ProcessingUi {
     pub(crate) standings: RefCell<BTreeMap<String, Standing>>,
     /// The add-on being installed or removed; one at a time.
     busy: RefCell<Option<String>>,
+    /// The percentage of the busy add-on's current download, and the
+    /// labels showing it.
+    progress: Cell<Option<u8>>,
+    meters: RefCell<Vec<glib::WeakRef<gtk::Label>>>,
     pub(crate) managing: RefCell<Option<Rc<crate::addons_ui::Manage>>>,
     /// Never shown: every row's radio joins its group, so None draws as a
     /// radio even with no chain beside it.
@@ -76,10 +81,8 @@ impl ProcessingUi {
             ))
             .header_suffix(&add)
             .build();
-        let past = adw::PreferencesGroup::new();
         let page = adw::PreferencesPage::new();
         page.add(&group);
-        page.add(&past);
         nav.replace(&[adw::NavigationPage::builder()
             .title(gettextrs::gettext("Processing"))
             .child(&page)
@@ -94,6 +97,8 @@ impl ProcessingUi {
             editor: RefCell::default(),
             standings: RefCell::default(),
             busy: RefCell::default(),
+            progress: Cell::default(),
+            meters: RefCell::default(),
             managing: RefCell::default(),
             radios: gtk::CheckButton::new(),
         });
@@ -124,7 +129,6 @@ impl ProcessingUi {
                 }
             }
         });
-        past.add(&crate::past_dictations_ui::link(&ui));
         ui.refresh();
         ui.rediscover();
         ui
@@ -162,6 +166,55 @@ impl ProcessingUi {
         self.busy.borrow().as_deref() == Some(snap)
     }
 
+    /// What an install under way shows: how much of its current download
+    /// has arrived, while one runs, and a spinner.
+    pub fn meter(&self) -> gtk::Box {
+        let label = gtk::Label::new(Some(&installing_text(self.progress.get())));
+        label.add_css_class("caption");
+        label.add_css_class("numeric");
+        label.add_css_class("dim-label");
+        self.meters.borrow_mut().push(label.downgrade());
+        let meter = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        meter.append(&label);
+        meter.append(&gtk::Spinner::builder().spinning(true).build());
+        meter
+    }
+
+    fn set_progress(&self, percent: Option<u8>) {
+        if self.progress.replace(percent) == percent {
+            return;
+        }
+        let text = installing_text(percent);
+        self.meters.borrow_mut().retain(|label| {
+            let Some(label) = label.upgrade() else {
+                return false;
+            };
+            label.set_label(&text);
+            true
+        });
+    }
+
+    /// Follow snapd's download while `snap` installs, whether snapd was
+    /// asked as the user or by the root set-up.
+    fn watch_progress(self: &Rc<Self>, snap: String) {
+        let ui = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let configurator = PkexecSystemConfigurator::new(Arc::new(GioCommandRunner));
+            loop {
+                crate::backend_ui::glib_sleep(std::time::Duration::from_millis(500)).await;
+                let changes = configurator
+                    .changes_in_progress(CancellationToken::new())
+                    .await;
+                let Some(ui) = ui.upgrade().filter(|ui| ui.busy_with(&snap)) else {
+                    return;
+                };
+                if let Ok(changes) = changes {
+                    ui.set_progress(text_install::download_percent(&changes, &snap));
+                }
+            }
+        });
+    }
+
     /// Whether the add-on `snap` is installed and Myna is connected to it.
     pub fn has_addon(&self, snap: &str) -> bool {
         let standings = self.standings.borrow();
@@ -177,6 +230,10 @@ impl ProcessingUi {
             return;
         }
         *self.busy.borrow_mut() = Some(snap.to_owned());
+        self.progress.set(None);
+        if matches!(action, Action::Install(_)) {
+            self.watch_progress(snap.to_owned());
+        }
         self.refresh();
         let standing = self
             .standings

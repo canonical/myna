@@ -183,7 +183,7 @@ fn offer_row(ui: &Rc<ProcessingUi>, chain: &str, offer: &Offer, world: &World) -
     };
     let snap = missing.snap.clone();
     if ui.busy_with(&snap) {
-        row.add_suffix(&gtk::Spinner::builder().spinning(true).build());
+        row.add_suffix(&ui.meter());
         return row;
     }
     // A step with a language downloads it once chosen; any other needs its

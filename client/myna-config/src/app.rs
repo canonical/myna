@@ -1501,6 +1501,12 @@ fn build_settings_window(application: &adw::Application) {
                     settings.gio().clone(),
                 )
             });
+            if let (Some(processing), Ok(general)) = (
+                &processing,
+                myna_page.clone().downcast::<crate::ui::MynaPage>(),
+            ) {
+                crate::past_dictations_ui::install(processing, &general.preferences_page());
+            }
             if let Some(processing) = &processing {
                 let processing = Rc::downgrade(processing);
                 window.connect_is_active_notify(move |window| {

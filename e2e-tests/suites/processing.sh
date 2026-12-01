@@ -13,10 +13,11 @@
 #      Translate set to Français (searched for) needs a download, as Tidy up
 #      speech does, and each Install puts its model in over snapd's REST as
 #      the user
-#   3. the chain picked from its row is the one in use, and Keep a Record is on
+#   3. Keep a Record is switched on from General, and the chain picked from
+#      its row is the one in use
 #   4. a share taken from the running daemon (disconnect) costs no press
 #   5. a dictation types French into the field, through every step
-#   6. Past Dictations shows it, and Clear forgets it
+#   6. Past Dictations on General shows it to copy, and Clear forgets it
 #   7. Manage Add-ons removes the French model, naming the chain first
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -129,10 +130,10 @@ assert_on "the tagger is installed" "$(component_in myna-text model-disfluency-e
 evidence chain
 
 step 3 "the chain is picked and the record kept"
-shot waitfor:General tab:Processing "click:New chain" \
-    "$(poll "grep -q \"^active-chain='[0-9a-f-]\\{36\\}'\" $STORE")" \
-    "click:Past Dictations" "click:Keep a Record" \
+shot waitfor:General "click:Keep a Record" \
     "$(poll "grep -q '^processing-history=true' $STORE")" \
+    tab:Processing "click:New chain" \
+    "$(poll "grep -q \"^active-chain='[0-9a-f-]\\{36\\}'\" $STORE")" \
     || { echo "picking the chain failed" >&2; FAILED=1; }
 assert_on "a chain is in use" "grep -q \"^active-chain='[0-9a-f-]\\{36\\}'\" $STORE"
 
@@ -173,11 +174,11 @@ assert_dict "French is in the field" "french() { field_get plain | grep -qi '$FR
 assert_dict "the English never landed" "! field_is plain '$FULL'"
 evidence dictated
 
-step 6 "Past Dictations shows it, and Clear forgets it"
+step 6 "General lists it to copy, and Clear forgets it"
 assert_on "the record has the dictation" "grep -q 'renard' $HISTORY"
 assert_on "the dictation went through Numbers as digits" "grep -q 'myna-numbers-en' $HISTORY"
-shot waitfor:General tab:Processing "click:Past Dictations" "waitfor:Keep a Record" \
-    shot:$S/06-past.png "click:Clear" "waitfor:Nothing recorded yet" shot:$S/07-cleared.png \
+shot waitfor:General "waitfor:Copy" "activate:Copy" "waitfor:Copied" \
+    shot:$S/06-past.png "activate:Clear" "waitfor:Nothing recorded yet" shot:$S/07-cleared.png \
     || { echo "past dictations failed" >&2; FAILED=1; }
 assert_on "the record is gone" "! test -s $HISTORY"
 

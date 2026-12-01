@@ -1,10 +1,10 @@
-//! Past dictations, a page of the Processing tab: the switch that keeps a
-//! record, then what was recorded, newest first, each dictation as typed
-//! with what was heard and what each step did underneath. The record is
-//! the daemon's (`myna_core::history`), followed as it grows.
+//! Past Dictations, the last group of General: the switch that keeps a
+//! record, then what was recorded, newest first, each dictation to copy and,
+//! opened, what was heard and what each step did. The record is the daemon's
+//! (`myna_core::history`), followed as it grows.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 
 use gio::prelude::*;
 use gtk4 as gtk;
@@ -16,55 +16,42 @@ use myna_core::history::{self, Entry, Outcome};
 
 use crate::processing_ui::ProcessingUi;
 
-struct Page {
+/// How many dictations show at first, and how many each Show More adds.
+const FIRST: usize = 5;
+const MORE: usize = 20;
+
+struct Group {
     group: adw::PreferencesGroup,
-    rows: RefCell<Vec<adw::PreferencesRow>>,
+    clear: gtk::Button,
+    rows: RefCell<Vec<gtk::Widget>>,
+    shown: Cell<usize>,
     path: Option<std::path::PathBuf>,
-    /// Kept so the record stays followed while the page lives.
-    _monitor: Option<gio::FileMonitor>,
+    /// Kept so the record stays followed while the group lives.
+    monitor: Option<gio::FileMonitor>,
 }
 
-/// The row on the Processing tab that opens the page.
-pub fn link(ui: &Rc<ProcessingUi>) -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title(gettextrs::gettext("Past Dictations"))
-        .subtitle(gettextrs::gettext("What you said and what was typed"))
-        .activatable(true)
-        .build();
-    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-    row.connect_activated({
-        let ui = Rc::downgrade(ui);
-        move |_| {
-            if let Some(ui) = ui.upgrade() {
-                ui.nav.push(&page(&ui));
-            }
-        }
-    });
-    row
-}
-
-fn page(ui: &Rc<ProcessingUi>) -> adw::NavigationPage {
-    let keep = adw::SwitchRow::builder()
-        .title(gettextrs::gettext("Keep a Record"))
-        .subtitle(gettextrs::gettext(
-            "Saves each processed dictation on this computer only",
-        ))
-        .build();
-    ui.settings
-        .bind(history::KEY_PROCESSING_HISTORY, &keep, "active")
-        .build();
-    let keeping = adw::PreferencesGroup::new();
-    keeping.add(&keep);
-
+/// Add the group to the end of `page`.
+pub fn install(ui: &Rc<ProcessingUi>, page: &adw::PreferencesPage) {
     let clear = gtk::Button::builder()
         .label(gettextrs::gettext("Clear"))
         .valign(gtk::Align::Center)
         .build();
     clear.add_css_class("flat");
     let group = adw::PreferencesGroup::builder()
-        .title(gettextrs::gettext("Dictations"))
+        .title(gettextrs::gettext("Past Dictations"))
         .header_suffix(&clear)
         .build();
+    let keep = adw::SwitchRow::builder()
+        .title(gettextrs::gettext("Keep a Record"))
+        .subtitle(gettextrs::gettext(
+            "Saves what you dictate, on this computer only",
+        ))
+        .build();
+    ui.settings
+        .bind(history::KEY_PROCESSING_HISTORY, &keep, "active")
+        .build();
+    group.add(&keep);
+    page.add(&group);
 
     let path = history::path();
     let monitor = path.as_ref().and_then(|path| {
@@ -72,102 +59,170 @@ fn page(ui: &Rc<ProcessingUi>) -> adw::NavigationPage {
             .monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
             .ok()
     });
-    let page = Rc::new(Page {
+    let this = Rc::new(Group {
         group: group.clone(),
+        clear: clear.clone(),
         rows: RefCell::default(),
+        shown: Cell::new(FIRST),
         path,
-        _monitor: monitor.clone(),
+        monitor,
     });
-    if let Some(monitor) = &monitor {
-        let (page, ui) = (Rc::downgrade(&page), Rc::downgrade(ui));
-        monitor.connect_changed(move |_, _, _, _| {
-            if let (Some(page), Some(ui)) = (page.upgrade(), ui.upgrade()) {
-                show(&page, &ui);
-            }
-        });
+    if let Some(monitor) = &this.monitor {
+        let (this, ui) = (Rc::downgrade(&this), Rc::downgrade(ui));
+        monitor.connect_changed(move |_, _, _, _| refresh(&this, &ui));
     }
+    ui.settings
+        .connect_changed(Some(history::KEY_PROCESSING_HISTORY), {
+            let (this, ui) = (Rc::downgrade(&this), Rc::downgrade(ui));
+            move |_, _| refresh(&this, &ui)
+        });
     clear.connect_clicked({
-        let page = page.clone();
-        let ui = Rc::downgrade(ui);
+        let (this, ui) = (Rc::downgrade(&this), Rc::downgrade(ui));
         move |_| {
-            if let Some(Err(e)) = page.path.as_deref().map(history::clear) {
+            if let Some(Some(Err(e))) = this
+                .upgrade()
+                .map(|t| t.path.as_deref().map(history::clear))
+            {
                 glib::g_warning!(crate::LOG_DOMAIN, "record not cleared: {e}");
             }
+            refresh(&this, &ui);
+        }
+    });
+    show(&this, ui);
+    // The group, and with it the monitor, lives as long as its widget.
+    group.connect_destroy(move |_| {
+        let _ = &this;
+    });
+}
+
+fn refresh(group: &Weak<Group>, ui: &Weak<ProcessingUi>) {
+    if let (Some(group), Some(ui)) = (group.upgrade(), ui.upgrade()) {
+        show(&group, &ui);
+    }
+}
+
+fn show(this: &Rc<Group>, ui: &Rc<ProcessingUi>) {
+    for row in this.rows.borrow_mut().drain(..) {
+        this.group.remove(&row);
+    }
+    let entries = this.path.as_deref().map(history::read).unwrap_or_default();
+    this.clear.set_visible(!entries.is_empty());
+    let mut rows: Vec<gtk::Widget> = Vec::new();
+    if entries.is_empty() {
+        if ui.settings.boolean(history::KEY_PROCESSING_HISTORY) {
+            let none = adw::ActionRow::builder()
+                .title(gettextrs::gettext("Nothing recorded yet"))
+                .build();
+            rows.push(none.upcast());
+        }
+    } else {
+        let world = ui.world();
+        let shown = entries.iter().take(this.shown.get());
+        rows.extend(shown.map(|entry| entry_row(ui, entry, &world).upcast()));
+    }
+    if entries.len() > this.shown.get() {
+        let more = adw::ActionRow::builder()
+            .title(gettextrs::gettext("Show More"))
+            .activatable(true)
+            .build();
+        more.add_suffix(&gtk::Image::from_icon_name("pan-down-symbolic"));
+        more.connect_activated({
+            let (this, ui) = (Rc::downgrade(this), Rc::downgrade(ui));
+            move |_| {
+                if let Some(this) = this.upgrade() {
+                    this.shown.set(this.shown.get() + MORE);
+                }
+                refresh(&this, &ui);
+            }
+        });
+        rows.push(more.upcast());
+    }
+    for row in &rows {
+        this.group.add(row);
+    }
+    *this.rows.borrow_mut() = rows;
+}
+
+/// A button that puts `text` on the clipboard, named `name`.
+fn copy_button(ui: &Rc<ProcessingUi>, text: &str, name: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .icon_name("edit-copy-symbolic")
+        .tooltip_text(name)
+        .valign(gtk::Align::Center)
+        .build();
+    button.add_css_class("flat");
+    button.update_property(&[gtk::accessible::Property::Label(name)]);
+    button.connect_clicked({
+        let (ui, text) = (Rc::downgrade(ui), text.to_owned());
+        move |button| {
+            button.clipboard().set_text(&text);
             if let Some(ui) = ui.upgrade() {
-                show(&page, &ui);
+                ui.overlay
+                    .add_toast(adw::Toast::new(&gettextrs::gettext("Copied")));
             }
         }
     });
-    show(&page, ui);
-
-    let content = adw::PreferencesPage::new();
-    content.add(&keeping);
-    content.add(&group);
-    let navigation =
-        crate::processing_ui::subpage(&gettextrs::gettext("Past Dictations"), &content);
-    // The page, and with it the monitor, lives as long as its widget.
-    navigation.connect_destroy(move |_| {
-        let _ = &page;
-    });
-    navigation
+    button
 }
 
-fn show(page: &Page, ui: &ProcessingUi) {
-    for row in page.rows.borrow_mut().drain(..) {
-        page.group.remove(&row);
-    }
-    let entries = page.path.as_deref().map(history::read).unwrap_or_default();
-    if entries.is_empty() {
-        let none = adw::ActionRow::builder()
-            .title(gettextrs::gettext("Nothing recorded yet"))
-            .build();
-        page.group.add(&none);
-        page.rows.borrow_mut().push(none.upcast());
-        return;
-    }
-    let world = ui.world();
-    for entry in entries {
-        let row = entry_row(&entry, &world);
-        page.group.add(&row);
-        page.rows.borrow_mut().push(row.upcast());
-    }
-}
-
-fn entry_row(entry: &Entry, world: &crate::chain_view::World) -> adw::ExpanderRow {
+fn entry_row(
+    ui: &Rc<ProcessingUi>,
+    entry: &Entry,
+    world: &crate::chain_view::World,
+) -> adw::ExpanderRow {
     let when = i64::try_from(entry.time)
         .ok()
         .and_then(|time| glib::DateTime::from_unix_local(time).ok())
         .and_then(|time| time.format("%x %R").ok())
         .map(|time| time.to_string())
         .unwrap_or_default();
-    let mut subtitle = format!("{when} · {}", entry.chain.1);
+    let mut about = vec![when];
+    if !entry.chain.1.is_empty() {
+        about.push(entry.chain.1.clone());
+    }
     match entry.outcome {
         Outcome::Typed => {}
-        Outcome::FocusLost => {
-            subtitle = format!(
-                "{subtitle} · {}",
-                gettextrs::gettext("Not all typed: the field lost focus")
-            );
-        }
-        Outcome::Cancelled => {
-            subtitle = format!("{subtitle} · {}", gettextrs::gettext("Cancelled"));
-        }
+        Outcome::FocusLost => about.push(gettextrs::gettext("Not all typed: the field lost focus")),
+        Outcome::Cancelled => about.push(gettextrs::gettext("Cancelled")),
     }
+    // A cancelled dictation may have typed nothing: show what was heard.
+    let text = if entry.typed.is_empty() {
+        &entry.heard
+    } else {
+        &entry.typed
+    };
     let row = adw::ExpanderRow::builder()
-        .title(&entry.typed)
-        .subtitle(&subtitle)
+        .title(text)
+        .subtitle(about.join(" · "))
+        .title_lines(2)
         .use_markup(false)
         .build();
-    let line = |title: String, subtitle: String| {
+    row.add_suffix(&copy_button(ui, text, &gettextrs::gettext("Copy")));
+    let line = |title: String, subtitle: &str, copy: Option<String>| {
         let line = adw::ActionRow::builder()
             .title(title)
             .subtitle(subtitle)
+            .subtitle_lines(0)
             .use_markup(false)
             .subtitle_selectable(true)
             .build();
+        if let Some(name) = copy {
+            line.add_suffix(&copy_button(ui, subtitle, &name));
+        }
         row.add_row(&line);
     };
-    line(gettextrs::gettext("Heard"), entry.heard.clone());
+    line(
+        gettextrs::gettext("Text"),
+        text,
+        Some(gettextrs::gettext("Copy Text")),
+    );
+    if !entry.heard.is_empty() && &entry.heard != text {
+        line(
+            gettextrs::gettext("Heard"),
+            &entry.heard,
+            Some(gettextrs::gettext("Copy What Was Heard")),
+        );
+    }
     for step in &entry.steps {
         // TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
         let done = gettextrs::gettext("{model}, {ms} ms");
@@ -177,7 +232,7 @@ fn entry_row(entry: &Entry, world: &crate::chain_view::World) -> adw::ExpanderRo
         if step.skipped.is_some() {
             what = format!("{what} · {}", gettextrs::gettext("not used"));
         }
-        line(world.label(&step.task), what);
+        line(world.label(&step.task), &what, None);
     }
     row
 }

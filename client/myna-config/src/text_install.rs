@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::diagnostics::InstalledSnap;
 use crate::domain::ContentConnections;
 use crate::ports::{SetUpPlan, SystemConfigurator, SystemConfiguratorError};
+use crate::snap_changes::{apply_progress, ApplyProgress, ChangeInProgress};
 use crate::snap_install::{components_request, follow_change, ChangeFailure, Follow};
 
 /// Where a curated provider snap stands on this machine.
@@ -53,6 +54,20 @@ pub fn dictating(state: &str) -> bool {
         state,
         "loading" | "recording" | "transcribing" | "finalizing"
     )
+}
+
+/// How much of the download snapd is running for `snap` has arrived, in
+/// percent. Each download is counted by itself: snapd names the size of
+/// the next only once it starts, so a sum would have to guess. None while
+/// nothing downloads.
+pub fn download_percent(changes: &[ChangeInProgress], snap: &str) -> Option<u8> {
+    match apply_progress(changes, snap)? {
+        // snapd's placeholder for a size it does not know yet is 1.
+        ApplyProgress::Download { done, total, .. } if total > 1 => {
+            u8::try_from(u128::from(done) * 100 / u128::from(total)).ok()
+        }
+        _ => None,
+    }
 }
 
 /// Install `components` of `snap`, or with none the snap alone, and restart
@@ -133,6 +148,25 @@ async fn finish(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progress_is_the_running_download_of_a_change_on_the_snap() {
+        let changes = |status: &str, done: u64, total: u64| {
+            let task = serde_json::json!({"kind": "download-component", "status": status,
+                "progress": {"label": "myna-text+model-x", "done": done, "total": total}});
+            crate::snap_changes::parse_changes(serde_json::json!([{"id": "1",
+                "summary": "Install \"myna-text\" snap with component", "tasks": [task]}]))
+            .unwrap()
+        };
+        let of = |status, done, total| download_percent(&changes(status, done, total), "myna-text");
+        assert_eq!(of("Doing", 43, 100), Some(43));
+        assert_eq!(of("Doing", 0, 1), None);
+        assert_eq!(of("Done", 100, 100), None);
+        assert_eq!(
+            download_percent(&changes("Doing", 1, 2), "myna-translation"),
+            None
+        );
+    }
 
     #[test]
     fn a_dictation_under_way_is_any_state_but_idle_and_its_notices() {

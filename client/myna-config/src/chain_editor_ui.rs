@@ -340,7 +340,7 @@ fn install_button(
         return;
     };
     if ui.busy_with(&snap) {
-        row.add_suffix(&gtk::Spinner::builder().spinning(true).build());
+        row.add_suffix(&ui.meter());
         return;
     }
     let wanted: Vec<String> = components
