@@ -2219,6 +2219,13 @@ impl myna_desktop::process::pipeline::Processor for Shout {
     async fn process(&mut self, text: String) -> String {
         text.to_uppercase()
     }
+    fn passed(&mut self, text: &str) {
+        let passed = myna_core::history::Outcome::Typed;
+        self.1
+            .lock()
+            .unwrap()
+            .push((passed, format!("passed {text}")));
+    }
     fn finished(&mut self, ending: myna_core::history::Outcome, unprocessed: &str) {
         self.1.lock().unwrap().push((ending, unprocessed.into()));
     }
@@ -2325,11 +2332,15 @@ fn a_held_dictation_ends_once_with_what_it_never_typed() {
     held_dictation_ending(done, true, endings.clone());
     held_dictation_ending(SessionOutcome::Aborted, true, endings.clone());
     held_dictation_ending(SessionOutcome::Aborted, false, endings.clone());
+    // Without a chain, what streamed is reported as it went.
     assert_eq!(
         *endings.lock().unwrap(),
         [
             (Outcome::Typed, String::new()),
-            (Outcome::Cancelled, "Three. Fo".into())
+            (Outcome::Cancelled, "Three. Fo".into()),
+            (Outcome::Typed, "passed One. Two.".into()),
+            (Outcome::Typed, "passed  Three. Fo".into()),
+            (Outcome::Cancelled, String::new()),
         ]
     );
 }

@@ -1,4 +1,4 @@
-//! The record of processed dictations: one JSON line per dictation, as
+//! The record of past dictations: one JSON line per dictation, as
 //! heard and as typed, beside the settings store and readable by its owner
 //! alone. The daemon appends while `processing-history` is on.
 
@@ -17,7 +17,7 @@ pub struct Entry {
     pub heard: String,
     /// What was typed, or would have been.
     pub typed: String,
-    /// The chain that ran: its id, and its name then.
+    /// The chain that ran: its id, and its name then; empty for none.
     pub chain: (String, String),
     /// What each step did, in order, every piece of the dictation.
     pub steps: Vec<Step>,

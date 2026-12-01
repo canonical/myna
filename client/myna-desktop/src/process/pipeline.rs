@@ -38,6 +38,9 @@ pub trait Processor: Send {
     /// passes its input on, so a dictation is never lost to processing.
     async fn process(&mut self, text: String) -> String;
 
+    /// `text` was typed as heard, without being held for processing.
+    fn passed(&mut self, _text: &str) {}
+
     /// The dictation ended so: `unprocessed` is held text it never typed.
     fn finished(&mut self, _ending: Ending, _unprocessed: &str) {}
 }
@@ -189,12 +192,19 @@ impl Processor for Pipeline {
         text
     }
 
+    fn passed(&mut self, text: &str) {
+        crate::hold::append(&mut self.record.heard, text);
+        crate::hold::append(&mut self.record.typed, text);
+    }
+
     /// One entry for the whole dictation, however many pieces it was typed
-    /// in.
+    /// in, with or without a chain.
     fn finished(&mut self, ending: Ending, unprocessed: &str) {
         let mut entry = std::mem::take(&mut self.record);
-        crate::hold::append(&mut entry.heard, unprocessed.trim());
-        let (Some(chain), Some(path)) = (&self.started.0, &self.record_to) else {
+        if !unprocessed.trim().is_empty() {
+            crate::hold::append(&mut entry.heard, unprocessed.trim());
+        }
+        let Some(path) = &self.record_to else {
             return;
         };
         if !self.history.get() || entry.heard.trim().is_empty() {
@@ -203,7 +213,9 @@ impl Processor for Pipeline {
         entry.time = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
-        entry.chain = (chain.id.clone(), chain.name.clone());
+        if let Some(chain) = &self.started.0 {
+            entry.chain = (chain.id.clone(), chain.name.clone());
+        }
         entry.outcome = ending;
         if let Err(e) = history::append(path, &entry) {
             myna_core::info_log!("process", "dictation not recorded: {e}");
@@ -381,6 +393,28 @@ mod tests {
         let mut off = pipeline(Some(provider("off", "hi")), off).await;
         assert!(!off.holds());
         assert_eq!(off.process("um hi".into()).await, "um hi");
+    }
+
+    #[tokio::test]
+    async fn a_dictation_without_a_chain_is_recorded_as_heard() {
+        let mut p = pipeline(None, Vec::new()).await;
+        let path = std::env::temp_dir().join(format!("myna-plain-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        p.record_to = Some(path.clone());
+        p.history.set(true);
+        p.chain = tokio::sync::watch::channel(None).1;
+        p.prepare();
+        p.passed("One.");
+        p.passed(" Two.");
+        p.finished(Ending::Typed, "");
+        let entries = history::read(&path);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(
+            (entries[0].heard.as_str(), entries[0].typed.as_str()),
+            ("One. Two.", "One. Two.")
+        );
+        assert_eq!(entries[0].chain, Default::default());
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[tokio::test]

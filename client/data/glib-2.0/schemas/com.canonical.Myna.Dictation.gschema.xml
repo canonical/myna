@@ -48,10 +48,10 @@
     </key>
     <key name="processing-history" type="b">
       <default>false</default>
-      <summary>Keep a record of processed dictations</summary>
+      <summary>Keep a record of past dictations</summary>
       <description>
-        Record each dictation a processing chain changed, as it was heard
-        and as it was typed, readable only by you.
+        Record each dictation, as it was heard and as it was typed,
+        readable only by you.
       </description>
     </key>
     <key name="active-chain" type="s">

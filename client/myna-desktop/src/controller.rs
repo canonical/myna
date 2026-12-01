@@ -804,17 +804,17 @@ impl DesktopController {
         }
         if held.on {
             held.draft.show("", "").await;
-            let mut unprocessed = std::mem::take(&mut held.lost);
-            let ending = match (&outcome, ending) {
-                (Ok(SessionOutcome::Aborted), _) => {
-                    crate::hold::append(&mut unprocessed, &utterance.buffer.pending);
-                    history::Outcome::Cancelled
-                }
-                (_, Ending::FocusLost | Ending::TargetGone) => history::Outcome::FocusLost,
-                _ => history::Outcome::Typed,
-            };
-            held.processor.finished(ending, &unprocessed);
         }
+        let mut unprocessed = std::mem::take(&mut held.lost);
+        let recorded = match (&outcome, ending) {
+            (Ok(SessionOutcome::Aborted), _) => {
+                crate::hold::append(&mut unprocessed, &utterance.buffer.pending);
+                history::Outcome::Cancelled
+            }
+            (_, Ending::FocusLost | Ending::TargetGone) => history::Outcome::FocusLost,
+            _ => history::Outcome::Typed,
+        };
+        held.processor.finished(recorded, &unprocessed);
         // Release settles any commit held for an unresolved blip before
         // publishing the completion disposition.
         if let Err(err) = target.release().await {
@@ -1164,7 +1164,7 @@ struct Held<'a> {
     draft: &'a mut dyn DraftView,
     /// The recogniser's current guess after the held text.
     tail: String,
-    /// Held text a lost field never received, for the record.
+    /// Text a lost field never received, for the record.
     lost: String,
 }
 
@@ -1258,9 +1258,7 @@ impl CommitBuffer {
             return Ending::None;
         }
         if !allowed {
-            if held.on {
-                crate::hold::append(&mut held.lost, &self.pending);
-            }
+            crate::hold::append(&mut held.lost, &self.pending);
             self.pending.clear();
             self.dropped = true;
             return Ending::None;
@@ -1273,7 +1271,9 @@ impl CommitBuffer {
             }
             held.processor.process(heard.trim().to_owned()).await
         } else {
-            std::mem::take(&mut self.pending)
+            let text = std::mem::take(&mut self.pending);
+            held.processor.passed(&text);
+            text
         };
         let separate = if self.committed_any {
             !text.starts_with(char::is_whitespace)
