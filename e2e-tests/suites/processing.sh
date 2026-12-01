@@ -1,25 +1,23 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# The Processing tab end to end, from the store's text providers to the text
-# field: nothing in Settings names a step, so every label and choice below
-# comes from what myna-text and myna-translation declare.
+# The Processing tab end to end, from the store's text snaps to the text
+# field.
 #
-#   1. the Text Model Providers group installs myna-text and myna-translation
-#      from edge, each through one set-up (install + connect), and the daemon,
-#      restarted, lists their models, installed or not, and their tasks
+#   1. a new chain's Add Step page offers every step that would change
+#      English, so not the Chinese conversion; installing a step there
+#      installs its add-on through one set-up (install + connect), and the
+#      daemon, restarted, lists its models and tasks
 #   1b. a provider that came back after the daemon last asked shows as soon
 #      as Settings opens, with no dictation in between (ScanTextModels)
-#   2. a new chain gets Tidy up speech and Translate from the Add Step page;
+#   2. the chain gets Tidy up speech, Numbers as digits and Translate;
 #      Translate set to Français (searched for) needs a download, as Tidy up
 #      speech does, and each Install puts its model in over snapd's REST as
 #      the user
 #   3. the chain picked from its row is the one in use, and Keep a Record is on
-#   4. a share taken from the running daemon, as snapd takes every one when it
-#      renumbers them (LP: #2175592), has the daemon restart by itself, and
-#      the next press dictates
-#   5. a dictation types French into the field, tidied and translated by the
-#      models the store delivered
+#   4. a share taken from the running daemon (disconnect) costs no press
+#   5. a dictation types French into the field, through every step
 #   6. Past Dictations shows it, and Clear forgets it
+#   7. Manage Add-ons removes the French model, naming the chain first
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -76,15 +74,18 @@ dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 assert_on "the dictation language is English" "snap run myna.config set language en"
 
-step 1 "the providers group installs both text providers"
+step 1 "Add Step offers what would change English, and installs its add-on"
+# installed <snap> <task>: connected, and the daemon lists the task.
+installed() { printf "snap connections myna | grep -q 'myna:backend.*%s:provider' && %s | grep -q %s" "$1" "$MODELS" "$2"; }
 shot --polkit allow --monitor "processing-providers-$REL" \
-    waitfor:General tab:Processing waitfor:myna-text shot:$S/01-providers.png \
-    "click:Install myna-text" \
-    "$(slowpoll "snap connections myna | grep -q 'myna:backend.*myna-text:provider' && $MODELS | grep -q text.cleanup")" \
-    "click:Install myna-translation" \
-    "$(slowpoll "snap connections myna | grep -q 'myna:backend.*myna-translation:provider' && $MODELS | grep -q text.translate")" \
-    shot:$S/02-installed.png \
-    || { echo "provider installs failed" >&2; FAILED=1; }
+    waitfor:General tab:Processing shot:$S/01-tab.png "click:New Chain" "waitfor:Delete Chain" \
+    "click:Add Step" "waitfor:Install Numbers as digits" "waitfor:Install Translate" \
+    "gone:Convert Chinese characters" shot:$S/02-add-step.png \
+    "click:Install Numbers as digits" "$(slowpoll "$(installed myna-text text.numbers)")" \
+    "gone:Install Numbers as digits" "enabled:Install Translate" \
+    "click:Install Translate" "$(slowpoll "$(installed myna-translation text.translate)")" \
+    "gone:Install Translate" shot:$S/03-add-installed.png \
+    || { echo "add-on installs failed" >&2; FAILED=1; }
 assert_on "myna-text is connected" "snap connections myna | grep -q 'myna:backend.*myna-text:provider'"
 assert_on "myna-translation is connected" "snap connections myna | grep -q 'myna:backend.*myna-translation:provider'"
 assert_on "the speech backend stays connected" \
@@ -102,23 +103,26 @@ shot waitfor:General tab:Processing "$(poll "$MODELS | grep -q text.cleanup")" \
     || { echo "Settings did not have the daemon ask again" >&2; FAILED=1; }
 assert_on "opening Settings had the daemon ask its providers again" "$MODELS | grep -q text.cleanup"
 
-step 2 "a chain of Tidy up speech and Translate into Français"
+step 2 "a chain of Tidy up speech, Numbers as digits and Translate into Français"
+# The chain step 1 left empty.
 shot --polkit allow --monitor "processing-chain-$REL" \
-    waitfor:General tab:Processing "click:New Chain" "waitfor:Delete Chain" \
+    waitfor:General tab:Processing "activate:Edit Chain" "waitfor:Delete Chain" \
     "click:Add Step" "click:Tidy up speech" "waitfor:Delete Chain" \
+    "click:Add Step" "click:Numbers as digits" "waitfor:Delete Chain" \
     "click:Add Step" "click:Translate" \
     "$(poll "grep -qF \"('text.translate', true, {'to':\" $STORE")" \
     "click:Translate" wait:1 type:Fran wait:1 key:Down key:Return \
     "$(poll "grep -qF \"('text.translate', true, {'to': 'fr'})\" $STORE")" \
-    "waitfor:Needs a download" shot:$S/03-needs.png \
+    "waitfor:Needs a download" shot:$S/04-needs.png \
     "click:Install Translate" \
     "$(slowpoll "$(component_in myna-translation model-translate-en-fr)")" \
     "enabled:Install Tidy up speech" \
     "click:Install Tidy up speech" \
     "$(slowpoll "$(component_in myna-text model-disfluency-en)")" \
-    "gone:Needs a download" shot:$S/04-ready.png \
+    "gone:Needs a download" shot:$S/05-ready.png \
     || { echo "chain editing failed" >&2; FAILED=1; }
 assert_on "the chain holds Tidy up speech" "grep -qF \"('text.cleanup', true\" $STORE"
+assert_on "the chain holds Numbers as digits" "grep -qF \"('text.numbers', true\" $STORE"
 assert_on "Translate is set to French" "grep -qF \"('text.translate', true, {'to': 'fr'})\" $STORE"
 assert_on "the en-fr pair is installed" "$(component_in myna-translation model-translate-en-fr)"
 assert_on "the tagger is installed" "$(component_in myna-text model-disfluency-en)"
@@ -171,8 +175,23 @@ evidence dictated
 
 step 6 "Past Dictations shows it, and Clear forgets it"
 assert_on "the record has the dictation" "grep -q 'renard' $HISTORY"
+assert_on "the dictation went through Numbers as digits" "grep -q 'myna-numbers-en' $HISTORY"
 shot waitfor:General tab:Processing "click:Past Dictations" "waitfor:Keep a Record" \
-    shot:$S/05-past.png "click:Clear" "waitfor:Nothing recorded yet" shot:$S/06-cleared.png \
+    shot:$S/06-past.png "click:Clear" "waitfor:Nothing recorded yet" shot:$S/07-cleared.png \
     || { echo "past dictations failed" >&2; FAILED=1; }
 assert_on "the record is gone" "! test -s $HISTORY"
+
+step 7 "Manage Add-ons removes the French model, naming the chain"
+shot --polkit allow --monitor "processing-remove-$REL" \
+    waitfor:General tab:Processing "activate:Edit Chain" "waitfor:Delete Chain" \
+    "click:Add Step" "waitfor:Manage Add-ons" "click:Manage Add-ons" wait:1 shot:$S/08a-manage-open.png \
+    "waitfor:Remove English → Français" shot:$S/08-manage.png \
+    "activate:Remove English → Français" "waitfor:Used by New chain" shot:$S/09-confirm.png \
+    "click:Remove@$BTN" \
+    "$(slowpoll "! $(component_in myna-translation model-translate-en-fr)")" \
+    "gone:Remove English → Français" shot:$S/10-removed.png \
+    || { echo "removing a model failed" >&2; FAILED=1; }
+assert_on "the French model is gone" "! $(component_in myna-translation model-translate-en-fr)"
+assert_on "the translation add-on stays" "snap list myna-translation"
+assert_soon "the daemon still has its providers" "$MODELS | grep -q text.numbers"
 suite_status
