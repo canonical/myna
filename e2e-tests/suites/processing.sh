@@ -19,7 +19,8 @@
 #   4. a share taken from the running daemon (disconnect) costs no press
 #   5. a dictation types French into the field, through every step
 #   6. Past Dictations on General shows it to copy, and Clear forgets it
-#   7. Manage Add-ons removes the French model, naming the chain first
+#   7. Manage Add-ons, from the Processing tab, removes the French model,
+#      naming the chain first
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -187,8 +188,7 @@ assert_on "the record is gone" "! test -s $HISTORY"
 
 step 7 "Manage Add-ons removes the French model, naming the chain"
 shot --polkit allow --monitor "processing-remove-$REL" \
-    waitfor:General tab:Processing "activate:Edit Chain" "waitfor:Delete Chain" \
-    "click:Add Step" "waitfor:Manage Add-ons" "click:Manage Add-ons" wait:1 shot:$S/08a-manage-open.png \
+    waitfor:General tab:Processing "click:Manage Add-ons" wait:1 shot:$S/08a-manage-open.png \
     "waitfor:Remove English → Français" shot:$S/08-manage.png \
     "activate:Remove English → Français" "waitfor:Used by New chain" shot:$S/09-confirm.png \
     "click:Remove@$BTN" \

@@ -2,7 +2,7 @@
 //! saying what it does and whether it runs as things stand. Picking one
 //! writes `active-chain`; every write goes straight to the store, which the
 //! daemon reads, and the list follows the store and the daemon's
-//! `TextModels` whoever changes them.
+//! `TextModels` whoever changes them. Below it, the way to the add-ons.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -102,6 +102,9 @@ impl ProcessingUi {
             managing: RefCell::default(),
             radios: gtk::CheckButton::new(),
         });
+        let addons = adw::PreferencesGroup::new();
+        addons.add(&crate::addons_ui::entry_row(&ui));
+        page.add(&addons);
         add.connect_clicked({
             let ui = Rc::downgrade(&ui);
             move |_| {

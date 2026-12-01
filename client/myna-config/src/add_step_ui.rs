@@ -110,22 +110,8 @@ impl AddStep {
             group.add(&none);
             groups.push(group);
         }
-        let manage = adw::ActionRow::builder()
-            .title(gettextrs::gettext("Manage Add-ons"))
-            .subtitle(gettextrs::gettext("Install or remove add-ons"))
-            .activatable(true)
-            .build();
-        manage.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-        manage.connect_activated({
-            let ui = Rc::downgrade(ui);
-            move |_| {
-                if let Some(ui) = ui.upgrade() {
-                    crate::addons_ui::open(&ui);
-                }
-            }
-        });
         let footer = adw::PreferencesGroup::new();
-        footer.add(&manage);
+        footer.add(&crate::addons_ui::entry_row(ui));
         groups.push(footer);
         for group in &groups {
             self.content.add(group);

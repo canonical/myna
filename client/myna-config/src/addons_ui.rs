@@ -20,6 +20,25 @@ pub struct Manage {
     groups: RefCell<Vec<adw::PreferencesGroup>>,
 }
 
+/// The row that leads to the page.
+pub fn entry_row(ui: &Rc<ProcessingUi>) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(gettextrs::gettext("Manage Add-ons"))
+        .subtitle(gettextrs::gettext("Install or remove add-ons"))
+        .activatable(true)
+        .build();
+    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    row.connect_activated({
+        let ui = Rc::downgrade(ui);
+        move |_| {
+            if let Some(ui) = ui.upgrade() {
+                open(&ui);
+            }
+        }
+    });
+    row
+}
+
 /// Push the page.
 pub fn open(ui: &Rc<ProcessingUi>) {
     let content = adw::PreferencesPage::new();
