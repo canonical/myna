@@ -3,8 +3,8 @@
 # The Processing tab end to end, from the store's text snaps to the text
 # field.
 #
-#   1. a new chain's Add Step page offers every step that would change
-#      English, so not the Chinese conversion; installing a step there
+#   1. a new chain's Add Step page lists every step, those that would change
+#      English with an Install; installing a step there
 #      installs its add-on through one set-up (install + connect), and the
 #      daemon, restarted, lists its models and tasks; the other installs
 #      from Manage Add-ons, which lists it as available
@@ -83,7 +83,7 @@ installed() { printf "snap connections myna | grep -q 'myna:backend.*%s:provider
 shot --polkit allow --monitor "processing-providers-$REL" \
     waitfor:General tab:Processing shot:$S/01-tab.png "click:New Chain" "waitfor:Delete Chain" \
     "click:Add Step" "waitfor:Install Numbers as digits" "waitfor:Install Translate" \
-    "gone:Convert Chinese characters" shot:$S/02-add-step.png \
+    "waitfor:Convert Chinese characters" shot:$S/02-add-step.png \
     "click:Manage Add-ons" "waitfor:Install Writing Tools" shot:$S/02b-available.png \
     "click:Install Translation" "$(slowpoll "$(installed myna-translation text.translate)")" \
     "gone:Install Translation" "waitfor:Remove Translation" key:alt+Left \

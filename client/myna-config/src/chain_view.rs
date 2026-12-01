@@ -169,10 +169,26 @@ fn useful(state: &State) -> bool {
     matches!(state, State::Ready | State::Needs(_))
 }
 
-/// A step that can be added: it would change what the chain types.
+/// A step as Add Step lists it: every task is, addable or not, so what it
+/// does can always be read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
     pub task: Task,
+    pub add: Result<Placement, Blocked>,
+}
+
+/// Why a step cannot be added.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blocked {
+    /// The chain has it, and another would add nothing.
+    InChain,
+    /// Nowhere in the chain would it change the text.
+    NoEffect,
+}
+
+/// How an addable step goes in: it would change what the chain types.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placement {
     /// The step as it would be added, with its first target.
     pub step: ChainStep,
     /// Where in the chain it goes.
@@ -206,9 +222,10 @@ fn placed(
     (useful(&line.state) && kept).then_some(line)
 }
 
-/// The tasks whose step would change `chain`'s text somewhere in it, each
-/// as late as it can go and with the target to start from: one already
-/// installed, else the desktop's `language`, else a common one.
+/// Every task, in the providers' order. A step that would change `chain`'s
+/// text somewhere in it comes placed as late as it can go and with the
+/// target to start from: one already installed, else the desktop's
+/// `language`, else a common one.
 pub fn offers(chain: &Chain, dictated: &Tongue, world: &World, language: &str) -> Vec<Offer> {
     let rank = |target: &str| {
         let tongue = Tongue::parse(target).language;
@@ -223,31 +240,38 @@ pub fn offers(chain: &Chain, dictated: &Tongue, world: &World, language: &str) -
         let mut targets = world.targets(&task.task);
         targets.sort_by_key(|t| rank(t));
         let plain = ChainStep::new(&task.task);
+        let in_chain = chain.steps.iter().any(|s| s.task == task.task);
+        // An edit in the chain, on or off, has nothing left to add.
+        let done = in_chain && targets.is_empty();
         let candidates = if targets.is_empty() {
-            // An edit already in the chain has nothing left to do.
-            if chain.steps.iter().any(|s| s.on && s.task == task.task) {
-                return None;
-            }
             vec![plain]
         } else {
             let with = |to: &String| plain.clone().with("to", to);
             targets.iter().map(with).collect()
         };
         let places = (0..=chain.steps.len()).rev();
-        places.into_iter().find_map(|at| {
+        let place = places.filter(|_| !done).find_map(|at| {
             let here = candidates.iter().filter_map(|step| {
                 let line = placed(chain, &before, step, at, dictated, world)?;
-                Some(Offer {
-                    task: task.clone(),
+                Some(Placement {
                     step: step.clone(),
                     at,
                     line,
                 })
             });
-            here.min_by_key(|offer| offer.line.state != State::Ready)
-        })
+            here.min_by_key(|place| place.line.state != State::Ready)
+        });
+        let blocked = if in_chain {
+            Blocked::InChain
+        } else {
+            Blocked::NoEffect
+        };
+        Offer {
+            task: task.clone(),
+            add: place.ok_or(blocked),
+        }
     };
-    world.tasks().iter().filter_map(offer).collect()
+    world.tasks().iter().map(offer).collect()
 }
 
 /// The targets that would make step `index` of `chain` change its text
@@ -291,7 +315,8 @@ pub fn category_title(category: &str) -> String {
 }
 
 /// `offers` under their headings, in [`CATEGORIES`]' order and within one
-/// those that need no download first; empty headings are left out.
+/// those that need no download first and those that cannot be added last;
+/// empty headings are left out.
 pub fn grouped(offers: &[Offer]) -> Vec<(&'static str, Vec<&Offer>)> {
     let key = |offer: &Offer| {
         let known = CATEGORIES.iter().find(|c| **c == offer.task.category);
@@ -301,7 +326,10 @@ pub fn grouped(offers: &[Offer]) -> Vec<(&'static str, Vec<&Offer>)> {
         .iter()
         .filter_map(|&category| {
             let mut under: Vec<&Offer> = offers.iter().filter(|o| key(o) == category).collect();
-            under.sort_by_key(|o| o.line.state != State::Ready);
+            under.sort_by_key(|o| match &o.add {
+                Ok(place) => u8::from(place.line.state != State::Ready),
+                Err(_) => 2,
+            });
             (!under.is_empty()).then_some((category, under))
         })
         .collect()
@@ -517,11 +545,31 @@ mod tests {
         let offers = offers(&chain(steps), &Tongue::parse(dictated), &world(), "de");
         offers
             .iter()
-            .map(|o| {
-                let to = o.step.params.get("to").cloned().unwrap_or_default();
-                (o.task.task.clone(), to)
+            .filter_map(|o| {
+                let step = &o.add.as_ref().ok()?.step;
+                let to = step.params.get("to").cloned().unwrap_or_default();
+                Some((o.task.task.clone(), to))
             })
             .collect()
+    }
+
+    #[test]
+    fn a_step_that_cannot_be_added_is_listed_with_why() {
+        let mut off = ChainStep::new("text.cleanup");
+        off.on = false;
+        let offers = offers(&chain(vec![off]), &Tongue::parse("en"), &world(), "de");
+        let shown: Vec<(&str, Option<Blocked>)> = offers
+            .iter()
+            .map(|o| (o.task.task.as_str(), o.add.as_ref().err().copied()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("text.cleanup", Some(Blocked::InChain)),
+                ("text.script", Some(Blocked::NoEffect)),
+                ("text.translate", None)
+            ]
+        );
     }
 
     #[test]
@@ -551,7 +599,7 @@ mod tests {
         let offers = offers(&german, &Tongue::parse("en"), &world(), "de");
         let placed: Vec<(&str, usize)> = offers
             .iter()
-            .map(|o| (o.task.task.as_str(), o.at))
+            .filter_map(|o| Some((o.task.task.as_str(), o.add.as_ref().ok()?.at)))
             .collect();
         assert_eq!(placed, [("text.cleanup", 0)]);
     }
@@ -567,23 +615,26 @@ mod tests {
 
     #[test]
     fn offers_group_by_known_heading_and_search_by_every_word() {
-        let offer = |label: &str, category: &str, state| Offer {
+        let offer = |label: &str, category: &str, state: Option<State>| Offer {
             task: Task {
                 category: category.into(),
                 ..task("t", label)
             },
-            step: ChainStep::new("t"),
-            at: 0,
-            line: Line {
-                state,
-                reads: Tongue::parse("en"),
-                snaps: BTreeSet::new(),
-            },
+            add: state.ok_or(Blocked::NoEffect).map(|state| Placement {
+                step: ChainStep::new("t"),
+                at: 0,
+                line: Line {
+                    state,
+                    reads: Tongue::parse("en"),
+                    snaps: BTreeSet::new(),
+                },
+            }),
         };
         let offers = [
-            offer("Odd", "weather", State::Ready),
-            offer("Later", "formatting", State::Needs(vec![])),
-            offer("Now", "formatting", State::Ready),
+            offer("Odd", "weather", Some(State::Ready)),
+            offer("Later", "formatting", Some(State::Needs(vec![]))),
+            offer("Now", "formatting", Some(State::Ready)),
+            offer("Never", "formatting", None),
         ];
         let shown: Vec<(&str, Vec<&str>)> = grouped(&offers)
             .into_iter()
@@ -591,7 +642,10 @@ mod tests {
             .collect();
         assert_eq!(
             shown,
-            [("formatting", vec!["Now", "Later"]), ("", vec!["Odd"])]
+            [
+                ("formatting", vec!["Now", "Later", "Never"]),
+                ("", vec!["Odd"])
+            ]
         );
         assert!(matches(&offers[2], "format NOW"));
         assert!(!matches(&offers[2], "now weather"));

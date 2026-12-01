@@ -1,7 +1,7 @@
-//! The Add Step page: every step that would change what the open chain
-//! types, installed or not, under its heading with an example of what it
-//! does, searchable, and the way to the installed add-ons. What is offered
-//! and in what order is `chain_view`'s.
+//! The Add Step page: every step, installed or not, under its heading with
+//! an example of what it does, searchable, one that cannot be added greyed
+//! with why, and the way to the installed add-ons. What can be added and in
+//! what order is `chain_view`'s.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -15,7 +15,7 @@ use myna_core::chains::{Chain, ChainStep};
 use myna_core::text_wire::Example;
 
 use crate::chain_edit::{self, Edit};
-use crate::chain_view::{self, Offer, World};
+use crate::chain_view::{self, Blocked, Offer, World};
 use crate::processing_ui::ProcessingUi;
 
 pub struct AddStep {
@@ -79,7 +79,6 @@ impl AddStep {
         }
         let query = self.search.text();
         let mut offers = chain_view::offers(chain, &ui.dictated(), world, &desktop_language());
-        let any = !offers.is_empty();
         offers.retain(|offer| chain_view::matches(offer, &query));
         let mut groups = Vec::new();
         for (category, under) in chain_view::grouped(&offers) {
@@ -92,20 +91,9 @@ impl AddStep {
             groups.push(group);
         }
         if offers.is_empty() {
-            let (title, subtitle) = if any {
-                (
-                    gettextrs::gettext("No steps match"),
-                    gettextrs::gettext("Try another word"),
-                )
-            } else {
-                (
-                    gettextrs::gettext("Nothing more to add"),
-                    gettextrs::gettext("No other step would change what this chain types"),
-                )
-            };
             let none = adw::ActionRow::builder()
-                .title(title)
-                .subtitle(subtitle)
+                .title(gettextrs::gettext("No steps match"))
+                .subtitle(gettextrs::gettext("Try another word"))
                 .build();
             let group = adw::PreferencesGroup::new();
             group.add(&none);
@@ -152,14 +140,29 @@ fn offer_row(ui: &Rc<ProcessingUi>, chain: &str, offer: &Offer, world: &World) -
         .subtitle_lines(0)
         .use_markup(false)
         .build();
-    let Some(install) = chain_edit::offer_install(offer, |snap| ui.has_addon(snap)) else {
+    let place = match &offer.add {
+        Ok(place) => place,
+        Err(why) => {
+            let why = match why {
+                Blocked::InChain => gettextrs::gettext("Already added"),
+                Blocked::NoEffect => gettextrs::gettext("No effect here"),
+            };
+            let why = gtk::Label::new(Some(&why));
+            why.add_css_class("caption");
+            row.add_suffix(&why);
+            row.add_css_class("blocked");
+            row.update_state(&[gtk::accessible::State::Disabled(true)]);
+            return row;
+        }
+    };
+    let Some(install) = chain_edit::offer_install(place, |snap| ui.has_addon(snap)) else {
         row.set_activatable(true);
         let add = gtk::Image::from_icon_name("list-add-symbolic");
         add.add_css_class("dim-label");
         row.add_suffix(&add);
         row.connect_activated({
-            let (ui, chain, step) = (Rc::downgrade(ui), chain.to_owned(), offer.step.clone());
-            let at = offer.at;
+            let (ui, chain, step) = (Rc::downgrade(ui), chain.to_owned(), place.step.clone());
+            let at = place.at;
             move |_| insert(&ui, &chain, at, step.clone())
         });
         return row;

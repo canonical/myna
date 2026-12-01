@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use myna_core::chains::{Chain, ChainStep, Processing};
 use myna_core::text::Tongue;
 
-use crate::chain_view::{self, Component, Line, Offer, State, World};
+use crate::chain_view::{self, Component, Line, Placement, State, World};
 
 /// Which editor draws a chain's steps. A developer's switch while the
 /// design is open, never offered to users.
@@ -132,7 +132,7 @@ fn step_install(state: &State) -> Option<Install> {
 /// What an offered step needs before it can be added: the first add-on of
 /// its route that is not on this machine. A step with a language downloads
 /// it once chosen; any other needs its model with the add-on.
-pub fn offer_install(offer: &Offer, has_addon: impl Fn(&str) -> bool) -> Option<Install> {
+pub fn offer_install(offer: &Placement, has_addon: impl Fn(&str) -> bool) -> Option<Install> {
     let State::Needs(needed) = &offer.line.state else {
         return None;
     };
@@ -381,16 +381,19 @@ mod tests {
             steps: Vec::new(),
         };
         let offers = chain_view::offers(&chain, &Tongue::parse("en"), &world(), "fr");
-        let of = |task: &str| offers.iter().find(|o| o.task.task == task).unwrap();
+        let of = |task: &str| {
+            let offer = offers.iter().find(|o| o.task.task == task).unwrap();
+            offer.add.clone().unwrap()
+        };
         // With the add-on here, the row adds the step.
-        assert_eq!(offer_install(of("text.cleanup"), |_| true), None);
-        let tidy = offer_install(of("text.cleanup"), |_| false).unwrap();
+        assert_eq!(offer_install(&of("text.cleanup"), |_| true), None);
+        let tidy = offer_install(&of("text.cleanup"), |_| false).unwrap();
         assert_eq!(tidy.components, ["tagger"]);
         // German is served, so the offered translation needs nothing.
-        assert_eq!(offer_install(of("text.translate"), |_| false), None);
-        let mut french = of("text.translate").clone();
+        assert_eq!(offer_install(&of("text.translate"), |_| false), None);
+        let mut french = of("text.translate");
         french.step = ChainStep::new("text.translate").with("to", "fr");
-        french.line.state = of("text.cleanup").line.state.clone();
+        french.line.state = of("text.cleanup").line.state;
         let french = offer_install(&french, |_| false).unwrap();
         assert!(french.components.is_empty());
     }

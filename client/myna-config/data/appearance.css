@@ -77,3 +77,9 @@ button.outlined:active {
   color: @error_color;
   opacity: 1;
 }
+
+/* A step that cannot be added: only its name is greyed, so what it does
+   stays readable. */
+row.blocked label.title {
+    opacity: 0.5;
+}

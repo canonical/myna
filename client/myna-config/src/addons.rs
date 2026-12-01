@@ -187,7 +187,7 @@ mod tests {
         let world = World::new(&merged(served));
         chain_view::offers(&chain, &Tongue::parse(dictated), &world, "en")
             .into_iter()
-            .map(|o| (o.task.task, o.line.state))
+            .filter_map(|o| Some((o.task.task, o.add.ok()?.line.state)))
             .collect()
     }
 
@@ -233,7 +233,10 @@ mod tests {
         };
         let world = World::new(&merged(&served));
         let offers = chain_view::offers(&chain, &Tongue::parse("en"), &world, "en");
-        let at = |task: &str| offers.iter().find(|o| o.task.task == task).map(|o| o.at);
+        let at = |task: &str| {
+            let offer = offers.iter().find(|o| o.task.task == task)?;
+            Some(offer.add.as_ref().ok()?.at)
+        };
         for task in [
             "text.numbers",
             "text.addresses",

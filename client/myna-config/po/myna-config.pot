@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 17:38+0000\n"
+"POT-Creation-Date: 2026-12-01 17:53+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -456,7 +456,7 @@ msgstr ""
 msgid "Changing model"
 msgstr ""
 
-#: src/backend_ui.rs:1146 src/chain_list_view.rs:131 src/add_step_ui.rs:172
+#: src/backend_ui.rs:1146 src/chain_list_view.rs:131 src/add_step_ui.rs:174
 #: src/addons_ui.rs:191
 msgid "Install"
 msgstr ""
@@ -619,7 +619,7 @@ msgstr ""
 msgid "Post-failure surface errors:"
 msgstr ""
 
-#: src/backend_ui.rs:2713 src/chain_view.rs:286
+#: src/backend_ui.rs:2713 src/chain_view.rs:310
 msgid "Language"
 msgstr ""
 
@@ -1706,28 +1706,28 @@ msgstr ""
 msgid "Installing {percent}%"
 msgstr ""
 
-#: src/chain_view.rs:283
+#: src/chain_view.rs:307
 msgid "Clean Up"
 msgstr ""
 
-#: src/chain_view.rs:284
+#: src/chain_view.rs:308
 msgid "Formatting"
 msgstr ""
 
-#: src/chain_view.rs:285
+#: src/chain_view.rs:309
 msgid "Spoken Commands"
 msgstr ""
 
-#: src/chain_view.rs:287
+#: src/chain_view.rs:311
 msgid "Rewriting"
 msgstr ""
 
-#: src/chain_view.rs:288
+#: src/chain_view.rs:312
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:127
 msgid "Vocabulary"
 msgstr ""
 
-#: src/chain_view.rs:289
+#: src/chain_view.rs:313
 msgid "Other"
 msgstr ""
 
@@ -1851,7 +1851,7 @@ msgid "Move Down"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, such as "Translate".
-#: src/chain_list_view.rs:136 src/add_step_ui.rs:177
+#: src/chain_list_view.rs:136 src/add_step_ui.rs:179
 msgid "Install {step}"
 msgstr ""
 
@@ -1859,20 +1859,20 @@ msgstr ""
 msgid "Search steps"
 msgstr ""
 
-#: src/add_step_ui.rs:97
+#: src/add_step_ui.rs:95
 msgid "No steps match"
 msgstr ""
 
-#: src/add_step_ui.rs:98
+#: src/add_step_ui.rs:96
 msgid "Try another word"
 msgstr ""
 
-#: src/add_step_ui.rs:102
-msgid "Nothing more to add"
+#: src/add_step_ui.rs:147
+msgid "Already added"
 msgstr ""
 
-#: src/add_step_ui.rs:103
-msgid "No other step would change what this chain types"
+#: src/add_step_ui.rs:148
+msgid "No effect here"
 msgstr ""
 
 #: src/addons_ui.rs:26 src/addons_ui.rs:45
