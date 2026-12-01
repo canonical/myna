@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 13:40+0000\n"
+"POT-Creation-Date: 2026-12-01 17:38+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -283,7 +283,7 @@ msgstr ""
 
 #: src/app.rs:3707 src/app.rs:4260 src/app.rs:4269 src/app.rs:4654
 #: src/app.rs:5467 src/app.rs:5473 src/backend_ui.rs:1361
-#: src/onboarding_ui.rs:622 src/ui/status_page.rs:70 src/processing_ui.rs:318
+#: src/onboarding_ui.rs:622 src/ui/status_page.rs:70 src/processing_ui.rs:322
 msgid "Details"
 msgstr ""
 
@@ -456,7 +456,7 @@ msgstr ""
 msgid "Changing model"
 msgstr ""
 
-#: src/backend_ui.rs:1146 src/chain_editor_ui.rs:352 src/add_step_ui.rs:187
+#: src/backend_ui.rs:1146 src/chain_list_view.rs:131 src/add_step_ui.rs:172
 #: src/addons_ui.rs:191
 msgid "Install"
 msgstr ""
@@ -1056,7 +1056,7 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
-#: src/list_editor_ui.rs:150 src/chain_editor_ui.rs:316 src/addons_ui.rs:111
+#: src/list_editor_ui.rs:150 src/chain_list_view.rs:115 src/addons_ui.rs:111
 #: src/addons_ui.rs:248
 msgid "Remove"
 msgstr ""
@@ -1731,6 +1731,37 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
+#: src/chain_edit.rs:194
+msgid "Can reach the internet"
+msgstr ""
+
+#: src/chain_edit.rs:230
+msgid "Off"
+msgstr ""
+
+#: src/chain_edit.rs:231
+msgid "Needs a download"
+msgstr ""
+
+#: src/chain_edit.rs:232
+msgid "No installed provider offers this step"
+msgstr ""
+
+#. TRANSLATORS: {language} is the language the step's text is in.
+#: src/chain_edit.rs:234
+msgid "Reads {language}"
+msgstr ""
+
+#. TRANSLATORS: {language} is the language the step's text is in.
+#: src/chain_edit.rs:236
+msgid "Nothing to do: already {language}"
+msgstr ""
+
+#. TRANSLATORS: {language} is the language the step's text is in.
+#: src/chain_edit.rs:238
+msgid "Cannot run on {language}"
+msgstr ""
+
 #: src/processing_ui.rs:70 src/processing_ui.rs:75
 msgid "New Chain"
 msgstr ""
@@ -1744,134 +1775,103 @@ msgid "What Myna does to your words before typing them."
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:271
+#: src/processing_ui.rs:275
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:283
+#: src/processing_ui.rs:287
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:345
+#: src/processing_ui.rs:349
 msgid "Could not save the change"
 msgstr ""
 
-#: src/processing_ui.rs:366
+#: src/processing_ui.rs:370
 msgid "New chain"
 msgstr ""
 
-#: src/processing_ui.rs:380
+#: src/processing_ui.rs:384
 msgid "None"
 msgstr ""
 
-#: src/processing_ui.rs:381
+#: src/processing_ui.rs:385
 msgid "Types your words as heard"
 msgstr ""
 
-#: src/processing_ui.rs:398 src/processing_ui.rs:403
+#: src/processing_ui.rs:402 src/processing_ui.rs:407
 msgid "Edit Chain"
 msgstr ""
 
-#: src/processing_ui.rs:493
+#: src/processing_ui.rs:497
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why it does not run yet.
-#: src/processing_ui.rs:504
+#: src/processing_ui.rs:508
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why some do not run.
-#: src/processing_ui.rs:508
+#: src/processing_ui.rs:512
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
-#: src/chain_editor_ui.rs:35
+#: src/chain_editor_ui.rs:34
 msgid "Name"
 msgstr ""
 
-#: src/chain_editor_ui.rs:56 src/chain_editor_ui.rs:61 src/add_step_ui.rs:41
+#: src/chain_editor_ui.rs:50 src/chain_editor_ui.rs:55 src/add_step_ui.rs:42
 msgid "Add Step"
 msgstr ""
 
-#: src/chain_editor_ui.rs:74 src/addons_ui.rs:126
+#: src/chain_editor_ui.rs:68 src/addons_ui.rs:126
 msgid "Steps"
 msgstr ""
 
-#: src/chain_editor_ui.rs:76
+#: src/chain_editor_ui.rs:70
 msgid "Each step works on what the one above it wrote."
 msgstr ""
 
-#: src/chain_editor_ui.rs:82
+#: src/chain_editor_ui.rs:76
 msgid "Delete Chain"
 msgstr ""
 
-#: src/chain_editor_ui.rs:213
-msgid "Can reach the internet"
-msgstr ""
-
-#: src/chain_editor_ui.rs:264
+#: src/chain_list_view.rs:66
 msgid "Use This Step"
 msgstr ""
 
-#: src/chain_editor_ui.rs:292
+#: src/chain_list_view.rs:95
 msgid "Move Up"
 msgstr ""
 
-#: src/chain_editor_ui.rs:301
+#: src/chain_list_view.rs:105
 msgid "Move Down"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, such as "Translate".
-#: src/chain_editor_ui.rs:357 src/add_step_ui.rs:192
+#: src/chain_list_view.rs:136 src/add_step_ui.rs:177
 msgid "Install {step}"
 msgstr ""
 
-#: src/chain_editor_ui.rs:374
-msgid "Off"
-msgstr ""
-
-#: src/chain_editor_ui.rs:375
-msgid "Needs a download"
-msgstr ""
-
-#: src/chain_editor_ui.rs:376
-msgid "No installed provider offers this step"
-msgstr ""
-
-#. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_editor_ui.rs:378
-msgid "Reads {language}"
-msgstr ""
-
-#. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_editor_ui.rs:380
-msgid "Nothing to do: already {language}"
-msgstr ""
-
-#. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_editor_ui.rs:382
-msgid "Cannot run on {language}"
-msgstr ""
-
-#: src/add_step_ui.rs:31 src/add_step_ui.rs:35
+#: src/add_step_ui.rs:32 src/add_step_ui.rs:36
 msgid "Search steps"
 msgstr ""
 
-#: src/add_step_ui.rs:96
+#: src/add_step_ui.rs:97
 msgid "No steps match"
 msgstr ""
 
-#: src/add_step_ui.rs:97
+#: src/add_step_ui.rs:98
 msgid "Try another word"
 msgstr ""
 
-#: src/add_step_ui.rs:101
+#: src/add_step_ui.rs:102
 msgid "Nothing more to add"
 msgstr ""
 
-#: src/add_step_ui.rs:102
+#: src/add_step_ui.rs:103
 msgid "No other step would change what this chain types"
 msgstr ""
 

@@ -1,0 +1,147 @@
+//! The `list` editor view: one row per step, with its target, switch and
+//! buttons. What it shows and what its controls change is `chain_edit`'s.
+
+use std::rc::Rc;
+
+use gtk4 as gtk;
+use libadwaita as adw;
+use libadwaita::prelude::*;
+
+use crate::chain_edit::{Edit, Install, ShownStep};
+use crate::chain_editor_ui::edit;
+use crate::processing_ui::ProcessingUi;
+
+/// A row for each of chain `id`'s `steps`.
+pub fn rows(ui: &Rc<ProcessingUi>, id: &str, steps: Vec<ShownStep>) -> Vec<adw::PreferencesRow> {
+    let rows = steps.into_iter().enumerate();
+    rows.map(|(index, step)| step_row(ui, id, index, step))
+        .collect()
+}
+
+/// A step's row: a combo of its targets when it has one, else a plain row.
+fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> adw::PreferencesRow {
+    // Makes the edit a control asks for.
+    let send = || {
+        let (ui, id) = (Rc::downgrade(ui), id.to_owned());
+        move |change| edit(&ui, &id, change)
+    };
+    let row: adw::ActionRow = match step.targets {
+        Some(targets) => {
+            let names = targets.names();
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            let combo = adw::ComboRow::builder()
+                .title(&step.title)
+                .subtitle(&step.status)
+                .model(&gtk::StringList::new(&names))
+                .enable_search(true)
+                .expression(gtk::PropertyExpression::new(
+                    gtk::StringObject::static_type(),
+                    None::<gtk::Expression>,
+                    "string",
+                ))
+                .build();
+            combo.set_selected(u32::try_from(targets.selected).unwrap_or_default());
+            combo.set_widget_name(&format!("step-{index}-to"));
+            let send = send();
+            combo.connect_selected_notify(move |combo| {
+                if let Some(to) = targets.tags.get(combo.selected() as usize).cloned() {
+                    send(Edit::Target { step: index, to });
+                }
+            });
+            combo.upcast()
+        }
+        None => adw::ActionRow::builder()
+            .title(&step.title)
+            .subtitle(&step.status)
+            .build(),
+    };
+    row.set_use_markup(false);
+    if let Some(install) = step.install {
+        install_button(ui, &row, &step.title, install);
+    }
+
+    let switch = gtk::Switch::builder()
+        .active(step.on)
+        .valign(gtk::Align::Center)
+        .tooltip_text(gettextrs::gettext("Use This Step"))
+        .name(format!("step-{index}-on"))
+        .build();
+    switch.connect_active_notify({
+        let send = send();
+        move |switch| {
+            send(Edit::Switch {
+                step: index,
+                on: switch.is_active(),
+            })
+        }
+    });
+    row.add_suffix(&switch);
+    let button = |icon: &str, tooltip: String, name: &str, sensitive: bool, change: Edit| {
+        let button = gtk::Button::builder()
+            .icon_name(icon)
+            .tooltip_text(&tooltip)
+            .valign(gtk::Align::Center)
+            .sensitive(sensitive)
+            .name(format!("step-{index}-{name}"))
+            .build();
+        button.add_css_class("flat");
+        button.update_property(&[gtk::accessible::Property::Label(&tooltip)]);
+        let send = send();
+        button.connect_clicked(move |_| send(change.clone()));
+        row.add_suffix(&button);
+    };
+    button(
+        "go-up-symbolic",
+        gettextrs::gettext("Move Up"),
+        "up",
+        step.can_move_up,
+        Edit::Move {
+            from: index,
+            to: index.saturating_sub(1),
+        },
+    );
+    button(
+        "go-down-symbolic",
+        gettextrs::gettext("Move Down"),
+        "down",
+        step.can_move_down,
+        Edit::Move {
+            from: index,
+            to: index + 1,
+        },
+    );
+    button(
+        "user-trash-symbolic",
+        gettextrs::gettext("Remove"),
+        "remove",
+        true,
+        Edit::Remove(index),
+    );
+    row.upcast()
+}
+
+/// The button that installs what a step needs, or a spinner while its
+/// add-on's install runs.
+fn install_button(ui: &Rc<ProcessingUi>, row: &adw::ActionRow, step: &str, install: Install) {
+    if ui.busy_with(&install.snap) {
+        row.add_suffix(&ui.meter());
+        return;
+    }
+    let button = gtk::Button::builder()
+        .label(gettextrs::gettext("Install"))
+        .valign(gtk::Align::Center)
+        .sensitive(!ui.busy())
+        .build();
+    // TRANSLATORS: {step} is a processing step, such as "Translate".
+    let name = gettextrs::gettext("Install {step}").replace("{step}", step);
+    crate::processing_ui::name_button(&button, &name);
+    button.connect_clicked({
+        let ui = Rc::downgrade(ui);
+        move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.run_install(install.clone());
+            }
+        }
+    });
+    row.add_suffix(&button);
+}

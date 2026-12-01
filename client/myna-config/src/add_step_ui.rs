@@ -11,11 +11,12 @@ use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::chains::Chain;
+use myna_core::chains::{Chain, ChainStep};
 use myna_core::text_wire::Example;
 
-use crate::chain_view::{self, Offer, State, World};
-use crate::processing_ui::{Action, ProcessingUi};
+use crate::chain_edit::{self, Edit};
+use crate::chain_view::{self, Offer, World};
+use crate::processing_ui::ProcessingUi;
 
 pub struct AddStep {
     pub page: adw::NavigationPage,
@@ -151,12 +152,7 @@ fn offer_row(ui: &Rc<ProcessingUi>, chain: &str, offer: &Offer, world: &World) -
         .subtitle_lines(0)
         .use_markup(false)
         .build();
-    // The first add-on the step needs that is not on this machine.
-    let missing = match &offer.line.state {
-        State::Needs(components) => components.iter().find(|c| !ui.has_addon(&c.snap)),
-        _ => None,
-    };
-    let Some(missing) = missing else {
+    let Some(install) = chain_edit::offer_install(offer, |snap| ui.has_addon(snap)) else {
         row.set_activatable(true);
         let add = gtk::Image::from_icon_name("list-add-symbolic");
         add.add_css_class("dim-label");
@@ -168,21 +164,10 @@ fn offer_row(ui: &Rc<ProcessingUi>, chain: &str, offer: &Offer, world: &World) -
         });
         return row;
     };
-    let snap = missing.snap.clone();
-    if ui.busy_with(&snap) {
+    if ui.busy_with(&install.snap) {
         row.add_suffix(&ui.meter());
         return row;
     }
-    // A step with a language downloads it once chosen; any other needs its
-    // model with the add-on.
-    let components: Vec<String> = match &offer.line.state {
-        State::Needs(all) if !offer.step.params.contains_key("to") => all
-            .iter()
-            .filter(|c| c.snap == snap && !c.component.is_empty())
-            .map(|c| c.component.clone())
-            .collect(),
-        _ => Vec::new(),
-    };
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
         .valign(gtk::Align::Center)
@@ -191,12 +176,12 @@ fn offer_row(ui: &Rc<ProcessingUi>, chain: &str, offer: &Offer, world: &World) -
     // TRANSLATORS: {step} is a processing step, such as "Translate".
     let name = gettextrs::gettext("Install {step}").replace("{step}", &label);
     crate::processing_ui::name_button(&button, &name);
-    let from = crate::addons::addon(&snap).map(|addon| gettextrs::gettext(&addon.name));
+    let from = crate::addons::addon(&install.snap).map(|addon| gettextrs::gettext(&addon.name));
     button.connect_clicked({
         let ui = Rc::downgrade(ui);
         move |_| {
             if let Some(ui) = ui.upgrade() {
-                ui.change_addon(&snap, Action::Install(components.clone()));
+                ui.run_install(install.clone());
             }
         }
     });
@@ -214,13 +199,9 @@ fn offer_row(ui: &Rc<ProcessingUi>, chain: &str, offer: &Offer, world: &World) -
     row
 }
 
-fn insert(ui: &Weak<ProcessingUi>, chain: &str, at: usize, step: myna_core::chains::ChainStep) {
-    let Some(ui) = ui.upgrade() else { return };
-    let mut processing = ui.processing();
-    let Some(chain) = processing.chains.iter_mut().find(|c| c.id == chain) else {
-        return;
-    };
-    chain.steps.insert(at.min(chain.steps.len()), step);
-    ui.nav.pop();
-    ui.write(&processing);
+fn insert(ui: &Weak<ProcessingUi>, chain: &str, at: usize, step: ChainStep) {
+    if let Some(page) = ui.upgrade() {
+        page.nav.pop();
+    }
+    crate::chain_editor_ui::edit(ui, chain, Edit::Add { at, step });
 }

@@ -26,8 +26,10 @@ src/presentation.rs
 src/ui/install_control.rs
 src/ui/status_page.rs
 src/chain_view.rs
+src/chain_edit.rs
 src/processing_ui.rs
 src/chain_editor_ui.rs
+src/chain_list_view.rs
 src/add_step_ui.rs
 src/addons_ui.rs
 src/addons.rs

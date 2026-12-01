@@ -226,6 +226,10 @@ impl ProcessingUi {
             .is_some_and(|s| s.installed && s.connected)
     }
 
+    pub fn run_install(self: &Rc<Self>, install: crate::chain_edit::Install) {
+        self.change_addon(&install.snap, Action::Install(install.components));
+    }
+
     /// Install or remove part of the add-on `snap`. One prompt; a
     /// dismissed one changes nothing and says nothing.
     pub fn change_addon(self: &Rc<Self>, snap: &str, action: Action) {
