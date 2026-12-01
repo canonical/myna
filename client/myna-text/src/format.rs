@@ -1,5 +1,5 @@
 //! English formatting rules: numbers as digits, email and web addresses,
-//! emoji and spoken punctuation. Each reads what a speech model wrote, with
+//! and emoji. Each reads what a speech model wrote, with
 //! its capitals and punctuation, and changes only what it is sure was meant:
 //! a missed conversion is typed as said, a wrong one corrupts the text.
 //!
@@ -17,7 +17,6 @@ use crate::provider::{Model, Params, Refused};
 mod address;
 mod emoji;
 mod number;
-mod punctuation;
 
 type Rule = fn(&str) -> String;
 
@@ -40,7 +39,6 @@ fn by_name(name: &str) -> Option<Rule> {
         "numbers" => Some(number::apply),
         "addresses" => Some(address::apply),
         "emoji" => Some(emoji::apply),
-        "punctuation" => Some(punctuation::apply),
         _ => None,
     }
 }
@@ -154,6 +152,6 @@ mod tests {
             assert_eq!(rule(&example.before), example.after, "{}", task.task);
             checked += 1;
         }
-        assert_eq!(checked, 4);
+        assert_eq!(checked, 3);
     }
 }

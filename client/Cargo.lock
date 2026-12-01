@@ -1633,6 +1633,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokenizers",
+ "unicode_categories",
 ]
 
 [[package]]

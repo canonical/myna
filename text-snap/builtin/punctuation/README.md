@@ -1,0 +1,38 @@
+# Spoken commands
+
+One `commands/<tag>.conf` file per language: what a person says to type a
+new line, a quote or a bracket. The engine (`client/myna-text/src/commands/`)
+knows no language, so adding one is adding a file.
+
+```
+# Left: what you say. Right: what Myna types.
+# ~ glues the text to the neighbouring word, with no space on that side.
+# ^ makes the next word start with a capital.
+
+[meta]
+default = layout quotes brackets marks   # groups on unless a step says otherwise
+status  = draft                          # draft, or reviewed once a speaker read it
+spaces  = no                             # only for languages written without word spaces
+
+[layout]
+new line      = ~\n~^
+new paragraph = ~\n\n~^
+
+[brackets]
+open bracket  = (~
+close bracket = ~)
+
+[literal]
+literal                                  # "literal colon" types the word
+
+[examples]
+Dear Sam, new line, thanks. = Dear Sam\nThanks.
+```
+
+- `#` starts a comment on a line of its own; after a `[section]`, in `[meta]` and in `[literal]` it may also follow a space.
+- Right-hand escapes: `\n`, `\t`, `\\`, `\~`, `\^`, `\#`, `\=`, `\uXXXX` (for example ` `, the no-break space French puts before `?`).
+- Variants (plurals, synonyms) are separate lines. A phrase may appear once per file.
+- Any `[section]` other than `meta`, `literal` and `examples` is a group of commands; a step turns groups on with its `groups` setting, and `default` is the start. Put what the speech model already writes well in a group that is off by default.
+- A command works only when it stands alone between the speech model's own marks or the ends of the text ("Hi Sam, new line. How are you?"). Said in the middle of a sentence it is typed as said.
+- `[examples]` are checked by `cargo test -p myna-text`: every file needs some, and each must produce its right side.
+- `status = draft` files ship but are not offered; only `reviewed` ones are, and the manifest's `covers.language` must list exactly those (a test checks it). Try a draft with `MYNA_COMMANDS_DRAFT=1` in the provider's environment.

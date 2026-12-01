@@ -1,7 +1,6 @@
 {
-  "kind": "format",
-  "rule": "punctuation",
-  "id": "myna-punctuation-en",
+  "kind": "commands",
+  "id": "myna-commands",
   "task": "text.punctuation",
   "class": "format",
   "covers": {
