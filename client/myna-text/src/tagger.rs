@@ -277,15 +277,26 @@ pub fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
     }))
 }
 
+/// `text` with `f` run on each of its lines: both the rule and the model
+/// rejoin words with spaces, and a line break an earlier step wrote must
+/// stay.
+fn by_line(text: &str, f: impl FnMut(&str) -> Result<String, Refused>) -> Result<String, Refused> {
+    let lines: Result<Vec<_>, _> = text.split('\n').map(f).collect();
+    Ok(lines?.join("\n"))
+}
+
 impl Tagger {
     /// The rule's stutters and pauses go first, then what the model tags.
     fn edit(&mut self, text: &str, params: &Params) -> Result<String, Refused> {
-        let text = rule::clean(text, Lang::of(params.get("language").map(String::as_str)));
+        let lang = Lang::of(params.get("language").map(String::as_str));
         let loaded = match &mut self.loaded {
             Some(loaded) => loaded,
             empty => empty.insert(Loaded::load(&self.dir)?),
         };
-        edit(&text, self.tau, |words| loaded.logits(words))
+        by_line(text, |line| {
+            let line = rule::clean(line, lang);
+            edit(&line, self.tau, |words| loaded.logits(words))
+        })
     }
 }
 
@@ -435,5 +446,11 @@ mod tests {
             "w0 w2"
         );
         assert_eq!(edit("  ", 0.9, fake(plan, &mut windows)).unwrap(), "  ");
+    }
+
+    #[test]
+    fn line_breaks_survive_editing_each_line() {
+        let drop_x = |line: &str| Ok(line.replace('x', ""));
+        assert_eq!(by_line("ax\n\nxb\n", drop_x).unwrap(), "a\n\nb\n");
     }
 }

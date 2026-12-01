@@ -40,6 +40,14 @@ fn the_tagger_drops_fillers_and_keeps_what_was_meant() {
     ] {
         assert_eq!(run(&mut model, said), meant);
     }
+    // Line breaks an earlier step wrote stay, whatever else is edited.
+    for (said, meant) in [
+        ("Hello\n\nMy name is James.", "Hello\n\nMy name is James."),
+        ("Dear Sam,\nUm, thanks.", "Dear Sam,\nThanks."),
+        ("\n\n", "\n\n"),
+    ] {
+        assert_eq!(run(&mut model, said), meant);
+    }
     // 192 words: tagged in windows.
     let said = "We can meet on Monday, no, Tuesday. I want the red, I mean the blue one. ";
     let meant = "We can meet on Tuesday. I want the blue one. ";
