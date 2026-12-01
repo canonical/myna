@@ -1,14 +1,17 @@
-//! Spoken punctuation and layout. The speech model punctuates the pause
-//! around a command ("Hello, comma, how are you."), so the command's mark
-//! replaces those. "literal comma" types the word, and a command named as
-//! a thing ("a comma", "the trial period") stays a word.
+//! Spoken layout and the marks a speech model cannot guess: new lines,
+//! quotes, brackets, semicolons and colons. The model punctuates the pause
+//! around a command ("Dear Sam, new line, thanks."), so the command
+//! replaces those. Commas and sentence ends are left to the model, which
+//! writes them well; saying them fought its own marks. "literal colon"
+//! types the word, and a command named as a thing ("a new line of
+//! products") stays a word.
 
 use super::{keep_ends, tokens, Tok};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Command {
-    /// Attaches to the word before; `true` when it ends a sentence.
-    Mark(&'static str, bool),
+    /// Attaches to the word before.
+    Mark(&'static str),
     Open(&'static str),
     Close(&'static str),
     Break(&'static str),
@@ -17,15 +20,9 @@ enum Command {
 use Command::{Break, Close, Mark, Open};
 
 const COMMANDS: &[(&str, Command)] = &[
-    ("comma", Mark(",", false)),
-    ("full stop", Mark(".", true)),
-    ("period", Mark(".", true)),
-    ("question mark", Mark("?", true)),
-    ("exclamation mark", Mark("!", true)),
-    ("exclamation point", Mark("!", true)),
-    ("semicolon", Mark(";", false)),
-    ("semi colon", Mark(";", false)),
-    ("colon", Mark(":", false)),
+    ("semicolon", Mark(";")),
+    ("semi colon", Mark(";")),
+    ("colon", Mark(":")),
     ("new paragraph", Break("\n\n")),
     ("new line", Break("\n")),
     ("newline", Break("\n")),
@@ -46,17 +43,11 @@ const DETERMINERS: &[&str] = &[
     "their", "his", "her", "its", "our", "oxford", "missing", "extra", "whole",
 ];
 
-/// Words "period" follows as a noun even without a determiner next to it.
-const PERIODS: &[&str] = &[
-    "trial", "time", "same", "long", "short", "grace", "notice", "waiting", "cooling", "off",
-    "first", "last", "next", "which",
-];
-
 /// The command at token `at`, and the tokens it takes.
 fn command(toks: &[Tok<'_>], at: usize) -> Option<(Command, usize)> {
     let word = |i: usize| toks.get(i).map_or("", |t| t.key.as_str());
     let pair = format!("{} {}", word(at), word(at + 1));
-    let (name, len, command) = COMMANDS.iter().find_map(|(name, command)| {
+    let (_, len, command) = COMMANDS.iter().find_map(|(name, command)| {
         if *name == word(at) {
             Some((*name, 1, *command))
         } else if *name == pair && toks[at].trail.is_empty() {
@@ -69,13 +60,6 @@ fn command(toks: &[Tok<'_>], at: usize) -> Option<(Command, usize)> {
     let clause_start = at.checked_sub(1).is_none_or(|i| !toks[i].trail.is_empty());
     if !clause_start && DETERMINERS.contains(&before) {
         return None;
-    }
-    // "a period of time" and "the trial period ends" are not full stops.
-    if name == "period" {
-        let ends = at + len == toks.len() || !toks[at + len - 1].trail.is_empty();
-        if !ends || PERIODS.contains(&before) {
-            return None;
-        }
     }
     Some((command, len))
 }
@@ -119,12 +103,11 @@ impl Out {
 
     fn apply(&mut self, command: Command, opening: bool) {
         match command {
-            Mark(mark, ends) => {
+            Mark(mark) => {
                 self.unmark(&['.', ',', ';', ':', '!', '?']);
                 self.text.push_str(mark);
                 self.spoken = self.text.len();
                 self.glued = false;
-                self.capital = ends;
             }
             Close(mark) => {
                 self.unmark(&[',', ';', ':']);
@@ -214,22 +197,16 @@ mod tests {
     use super::apply;
 
     #[test]
-    fn a_spoken_mark_replaces_the_ones_the_model_put_around_it() {
+    fn a_spoken_command_replaces_the_marks_the_model_put_around_it() {
         for (said, typed) in [
-            (
-                "Hello comma how are you question mark",
-                "Hello, how are you?",
-            ),
-            ("Hello, comma, how are you.", "Hello, how are you."),
-            ("How are you, question mark.", "How are you?"),
-            ("That is all full stop thank you", "That is all. Thank you"),
-            ("I am done, period.", "I am done."),
-            ("Dear Sam comma new line thanks", "Dear Sam,\nThanks"),
+            ("Dear Sam, new line, thanks.", "Dear Sam\nThanks."),
             (
                 "First part. New paragraph. second part",
                 "First part.\n\nSecond part",
             ),
             ("New paragraph.", "\n\n"),
+            ("Note colon buy milk", "Note: buy milk"),
+            ("One semicolon two", "One; two"),
             (
                 "He said open quote hi close quote.",
                 "He said \u{201c}hi\u{201d}.",
@@ -238,19 +215,26 @@ mod tests {
                 "Call me open bracket later close bracket",
                 "Call me (later)",
             ),
-            ("Type literal comma here", "Type comma here"),
-            ("Wow exclamation mark", "Wow!"),
+            ("Type literal colon here", "Type colon here"),
         ] {
             assert_eq!(apply(said), typed, "{said}");
         }
     }
 
     #[test]
+    fn what_the_model_punctuates_is_left_as_it_wrote_it() {
+        for said in [
+            "Hello, comma, how are you question mark.",
+            "I am done full stop.",
+            "Wow exclamation mark",
+        ] {
+            assert_eq!(apply(said), said);
+        }
+    }
+
+    #[test]
     fn a_command_talked_about_stays_a_word() {
         for said in [
-            "Add a comma after that.",
-            "The trial period ends today.",
-            "It was a long period of time.",
             "We start a new line of products.",
             "The colon is part of the gut.",
             "That period was hard.",

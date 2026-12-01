@@ -15,7 +15,7 @@ gettext("Email and web addresses");
 gettext("Joins a spoken address into one.");
 // TRANSLATORS: the name of a processing step.
 gettext("Spoken punctuation");
-gettext("Types the marks and new lines you say.");
+gettext("Types the new lines, quotes and brackets you say.");
 // TRANSLATORS: the name of a processing step.
 gettext("Emoji");
 gettext("Say an emoji's name, then \"emoji\".");

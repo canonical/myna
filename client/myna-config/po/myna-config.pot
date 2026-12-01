@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 17:53+0000\n"
+"POT-Creation-Date: 2026-12-01 21:26+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -456,7 +456,7 @@ msgstr ""
 msgid "Changing model"
 msgstr ""
 
-#: src/backend_ui.rs:1146 src/chain_list_view.rs:131 src/add_step_ui.rs:174
+#: src/backend_ui.rs:1146 src/chain_list_view.rs:131 src/add_step_ui.rs:175
 #: src/addons_ui.rs:191
 msgid "Install"
 msgstr ""
@@ -619,7 +619,7 @@ msgstr ""
 msgid "Post-failure surface errors:"
 msgstr ""
 
-#: src/backend_ui.rs:2713 src/chain_view.rs:310
+#: src/backend_ui.rs:2713 src/chain_view.rs:317
 msgid "Language"
 msgstr ""
 
@@ -1706,28 +1706,28 @@ msgstr ""
 msgid "Installing {percent}%"
 msgstr ""
 
-#: src/chain_view.rs:307
+#: src/chain_view.rs:314
 msgid "Clean Up"
 msgstr ""
 
-#: src/chain_view.rs:308
+#: src/chain_view.rs:315
 msgid "Formatting"
 msgstr ""
 
-#: src/chain_view.rs:309
+#: src/chain_view.rs:316
 msgid "Spoken Commands"
 msgstr ""
 
-#: src/chain_view.rs:311
+#: src/chain_view.rs:318
 msgid "Rewriting"
 msgstr ""
 
-#: src/chain_view.rs:312
+#: src/chain_view.rs:319
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:127
 msgid "Vocabulary"
 msgstr ""
 
-#: src/chain_view.rs:313
+#: src/chain_view.rs:320
 msgid "Other"
 msgstr ""
 
@@ -1851,7 +1851,7 @@ msgid "Move Down"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, such as "Translate".
-#: src/chain_list_view.rs:136 src/add_step_ui.rs:179
+#: src/chain_list_view.rs:136 src/add_step_ui.rs:180
 msgid "Install {step}"
 msgstr ""
 
@@ -2023,7 +2023,7 @@ msgid "Spoken punctuation"
 msgstr ""
 
 #: po/task-labels.rs:18
-msgid "Types the marks and new lines you say."
+msgid "Types the new lines, quotes and brackets you say."
 msgstr ""
 
 #. TRANSLATORS: the name of a processing step.

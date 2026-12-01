@@ -32,11 +32,11 @@
   {
     "task": "text.punctuation",
     "label": "Spoken punctuation",
-    "description": "Types the marks and new lines you say.",
+    "description": "Types the new lines, quotes and brackets you say.",
     "category": "commands",
     "example": {
-      "before": "Hello comma how are you question mark",
-      "after": "Hello, how are you?"
+      "before": "Dear Sam, new line, thanks.",
+      "after": "Dear Sam\nThanks."
     }
   },
   {
