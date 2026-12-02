@@ -1291,8 +1291,6 @@ fn template_probe() -> glib::ExitCode {
         window.overlay(),
         window.view_stack(),
         window.general_nav(),
-        window.backend_nav(),
-        window.processing_nav(),
         window.diagnostics_nav(),
     );
     println!("MainWindow");
@@ -1434,8 +1432,11 @@ fn build_window(application: &adw::Application) {
 fn build_settings_window(application: &adw::Application) {
     let window = ui::MainWindow::new(application);
     let general_nav = window.general_nav();
-    let backend_nav = window.backend_nav();
-    let processing_nav = window.processing_nav();
+    // The model's settings: a page pushed over the Dictation tab from a
+    // setup's model, holding the backend's own navigation.
+    let backend_nav = adw::NavigationView::new();
+    let model_page =
+        crate::processing_ui::subpage(&gettextrs::gettext("Model Settings"), &backend_nav);
     let diagnostics_nav = window.diagnostics_nav();
     let view_stack = window.view_stack();
     let overlay = window.overlay();
@@ -1464,8 +1465,8 @@ fn build_settings_window(application: &adw::Application) {
         general_nav,
         #[weak]
         backend_nav,
-        #[weak]
-        processing_nav,
+        #[strong]
+        model_page,
         #[weak]
         diagnostics_nav,
         #[weak]
@@ -1494,24 +1495,39 @@ fn build_settings_window(application: &adw::Application) {
                 Err(error) => (error_page(&error.to_string()), None),
             };
             general_nav.replace(std::slice::from_ref(&myna_page));
-            let processing = GioClientSettings::open().ok().map(|settings| {
-                crate::processing_ui::ProcessingUi::install(
-                    &processing_nav,
-                    &overlay,
-                    settings.gio().clone(),
-                )
-            });
-            if let (Some(processing), Ok(general)) = (
-                &processing,
-                myna_page.clone().downcast::<crate::ui::MynaPage>(),
-            ) {
-                crate::past_dictations_ui::install(processing, &general.preferences_page());
-            }
+            let general = myna_page.clone().downcast::<crate::ui::MynaPage>().ok();
+            let processing =
+                GioClientSettings::open()
+                    .ok()
+                    .zip(general.as_ref())
+                    .map(|(settings, general)| {
+                        let processing = crate::processing_ui::ProcessingUi::install(
+                            &general_nav,
+                            &general.preferences_page(),
+                            &general.model_group(),
+                            &overlay,
+                            settings.gio().clone(),
+                        );
+                        crate::past_dictations_ui::install(
+                            &processing,
+                            &general.preferences_page(),
+                        );
+                        processing
+                    });
             if let Some(processing) = &processing {
-                let stack = view_stack.downgrade();
+                // Holds the page: nothing else does while it is not pushed.
+                let (nav, page) = (general_nav.downgrade(), model_page.clone());
                 processing.set_open_model(move || {
-                    if let Some(stack) = stack.upgrade() {
-                        stack.set_visible_child_name("model");
+                    let Some(nav) = nav.upgrade() else {
+                        return;
+                    };
+                    let stack = nav.navigation_stack();
+                    let pushed = (0..stack.n_items())
+                        .any(|i| stack.item(i).as_ref() == Some(page.upcast_ref()));
+                    if pushed {
+                        nav.pop_to_page(&page);
+                    } else {
+                        nav.push(&page);
                     }
                 });
                 let processing = Rc::downgrade(processing);
@@ -1532,6 +1548,22 @@ fn build_settings_window(application: &adw::Application) {
                 diagnostics_page,
             );
             ui.install_window_actions(&window);
+            model_page.connect_shown({
+                let ui = Rc::downgrade(&ui);
+                move |_| {
+                    if let Some(ui) = ui.upgrade() {
+                        ui.set_backend_shown(true);
+                    }
+                }
+            });
+            model_page.connect_hidden({
+                let ui = Rc::downgrade(&ui);
+                move |_| {
+                    if let Some(ui) = ui.upgrade() {
+                        ui.set_backend_shown(false);
+                    }
+                }
+            });
             if let Some(processing) = &processing {
                 let hub: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
                     Rc::downgrade(&ui) as std::rc::Weak<crate::backend_ui::BackendUi>;
@@ -3230,7 +3262,8 @@ fn backends_probe() -> glib::ExitCode {
     let window = ui::MainWindow::new(&application);
     let view_stack = window.view_stack();
     let general_nav = window.general_nav();
-    let backend_nav = window.backend_nav();
+    let backend_nav = adw::NavigationView::new();
+    let model_page = crate::processing_ui::subpage("Model Settings", &backend_nav);
     let diagnostics_nav = window.diagnostics_nav();
     let overlay = window.overlay();
     let spoken_language = crate::backend_ui::spoken_language_group();
@@ -3764,17 +3797,10 @@ fn backends_probe() -> glib::ExitCode {
     quiesce();
     println!("model-group: a refused switch reverts with a toast");
 
-    if view_stack
-        .child_by_name("model")
-        .map(|child| view_stack.page(&child).title())
-        .is_none_or(|title| title.as_deref() != Some(gettextrs::gettext("Model").as_str()))
-    {
-        eprintln!("the second tab is not the Model tab");
-        return glib::ExitCode::FAILURE;
-    }
-
-    // The Model tab shows the one active backend, and opening it reads it.
-    view_stack.set_visible_child_name("model");
+    // The model's settings open over the Dictation tab, and opening them
+    // reads the active backend.
+    general_nav.push(&model_page);
+    ui.set_backend_shown(true);
 
     let idle_entry = || {
         content()
@@ -3892,7 +3918,7 @@ fn backends_probe() -> glib::ExitCode {
         eprintln!("Ctrl+R does not refresh");
         return glib::ExitCode::FAILURE;
     }
-    for tab in ["diagnostics", "model"] {
+    for tab in ["diagnostics", "general"] {
         view_stack.set_visible_child_name(tab);
         let reads = quiesce();
         ActionGroupExt::activate_action(&window, "refresh", None);

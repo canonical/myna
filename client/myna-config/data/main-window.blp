@@ -29,23 +29,9 @@ template $MainWindow: Adw.ApplicationWindow {
       content: Adw.ViewStack view_stack {
         Adw.ViewStackPage {
           name: "general";
-          title: _("General");
+          title: _("Dictation");
           icon-name: "audio-input-microphone-symbolic";
           child: Adw.NavigationView general_nav {};
-        }
-
-        Adw.ViewStackPage {
-          name: "model";
-          title: _("Model");
-          icon-name: "emblem-system-symbolic";
-          child: Adw.NavigationView backend_nav {};
-        }
-
-        Adw.ViewStackPage {
-          name: "processing";
-          title: _("Processing");
-          icon-name: "document-edit-symbolic";
-          child: Adw.NavigationView processing_nav {};
         }
 
         Adw.ViewStackPage {

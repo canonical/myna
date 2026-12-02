@@ -636,9 +636,7 @@ impl BackendUi {
             backend_pages: RefCell::new(BTreeMap::new()),
             apply_state: RefCell::new(BTreeMap::new()),
             shown_state: RefCell::new(None),
-            backend_tab_shown: std::cell::Cell::new(
-                view_stack.visible_child_name().as_deref() == Some("model"),
-            ),
+            backend_tab_shown: std::cell::Cell::new(false),
             installed_snaps: RefCell::new(Vec::new()),
             inventory_complete: std::cell::Cell::new(false),
             inventory_failure: RefCell::new(None),
@@ -1393,25 +1391,25 @@ impl BackendUi {
                 let Some(ui) = ui.upgrade() else {
                     return;
                 };
-                let tab = stack.visible_child_name();
-                let backend_shown = tab.as_deref() == Some("model");
-                let shown = ui.shown_backend();
-                if ui.backend_tab_shown.replace(backend_shown) && !backend_shown {
-                    if let Some(name) = &shown {
-                        ui.controller.cancel_page(name);
-                    }
-                }
-                match tab.as_deref() {
-                    Some("diagnostics") => ui.on_diagnostics_page_shown(),
-                    Some("model") => {
-                        if let Some(name) = shown {
-                            ui.trigger_snapshot(&name);
-                        }
-                    }
-                    _ => {}
+                if stack.visible_child_name().as_deref() == Some("diagnostics") {
+                    ui.on_diagnostics_page_shown();
                 }
             }
         });
+    }
+
+    /// The model settings page, pushed over the Dictation tab, was shown or
+    /// left: showing reads the model's settings, leaving cancels the read.
+    pub fn set_backend_shown(self: &Rc<Self>, shown: bool) {
+        let name = self.shown_backend();
+        if self.backend_tab_shown.replace(shown) && !shown {
+            if let Some(name) = &name {
+                self.controller.cancel_page(name);
+            }
+        }
+        if let Some(name) = name.filter(|_| shown) {
+            self.trigger_snapshot(&name);
+        }
     }
 
     /// The settings window's own actions: `win.setup` reopens the onboarding
@@ -1533,7 +1531,7 @@ impl BackendUi {
     fn refresh_visible_tab(self: &Rc<Self>) {
         match self.view_stack.visible_child_name().as_deref() {
             Some("diagnostics") => self.on_diagnostics_requested(),
-            Some("model") => {
+            _ if self.backend_tab_shown.get() => {
                 if let Some(page) = self.backend_nav.visible_page() {
                     let _ = WidgetExt::activate_action(&page, "backend.refresh", None);
                 }
@@ -3679,7 +3677,7 @@ mod tests {
         let backend_nav = adw::NavigationView::new();
         let diagnostics_nav = adw::NavigationView::new();
         view_stack.add_named(&gtk::Label::new(None), Some("general"));
-        view_stack.add_named(&backend_nav, Some("model"));
+        view_stack.add_named(&backend_nav, Some("model-settings"));
         view_stack.add_named(&diagnostics_nav, Some("diagnostics"));
         let page = |title: &str| {
             adw::NavigationPage::builder()
@@ -3715,9 +3713,7 @@ mod tests {
             backend_pages: RefCell::new(BTreeMap::new()),
             apply_state: RefCell::new(BTreeMap::new()),
             shown_state: RefCell::new(None),
-            backend_tab_shown: std::cell::Cell::new(
-                view_stack.visible_child_name().as_deref() == Some("model"),
-            ),
+            backend_tab_shown: std::cell::Cell::new(false),
             installed_snaps: RefCell::new(Vec::new()),
             inventory_complete: std::cell::Cell::new(false),
             inventory_failure: RefCell::new(None),
@@ -3789,7 +3785,7 @@ mod tests {
             None,
             vec![FollowsModel::spoken_language(group)],
         );
-        view_stack.set_visible_child_name("model");
+        view_stack.set_visible_child_name("model-settings");
         let window = gtk::Window::builder().child(&view_stack).build();
         window.present();
         ui.sync_active_backend();
@@ -3896,11 +3892,11 @@ mod tests {
     #[test]
     fn the_active_backend_is_read_only_once_its_tab_is_shown() {
         on_gtk_thread(|| {
-            let TestUi { ui, view_stack } = test_ui(discovered(PARAKEET_CONNECTED));
+            let TestUi { ui, .. } = test_ui(discovered(PARAKEET_CONNECTED));
             ui.sync_active_backend();
             assert!(!parakeet_loading(&ui));
 
-            view_stack.set_visible_child_name("model");
+            ui.set_backend_shown(true);
             assert!(parakeet_loading(&ui));
         });
     }
@@ -3908,12 +3904,12 @@ mod tests {
     #[test]
     fn leaving_the_backend_tab_cancels_its_read() {
         on_gtk_thread(|| {
-            let TestUi { ui, view_stack } = test_ui(discovered(PARAKEET_CONNECTED));
+            let TestUi { ui, .. } = test_ui(discovered(PARAKEET_CONNECTED));
             ui.sync_active_backend();
-            view_stack.set_visible_child_name("model");
+            ui.set_backend_shown(true);
             assert!(parakeet_loading(&ui));
 
-            view_stack.set_visible_child_name("general");
+            ui.set_backend_shown(false);
             assert!(!parakeet_loading(&ui));
         });
     }
@@ -5750,7 +5746,8 @@ mod tests {
     fn an_unchanged_machine_leaves_the_model_tab_alone() {
         on_gtk_thread(|| {
             let (ui, repository, window) = refocusable_ui();
-            ui.view_stack.set_visible_child_name("model");
+            ui.view_stack.set_visible_child_name("model-settings");
+            ui.set_backend_shown(true);
             for _ in 0..20 {
                 glib::MainContext::default().iteration(false);
             }
@@ -5762,7 +5759,10 @@ mod tests {
             }
             assert_eq!(repository.reads.get(), 1);
             assert_eq!(ui.backend_nav.visible_page(), shown, "the page was rebuilt");
-            assert_eq!(ui.view_stack.visible_child_name().as_deref(), Some("model"));
+            assert_eq!(
+                ui.view_stack.visible_child_name().as_deref(),
+                Some("model-settings")
+            );
             window.destroy();
         });
     }
@@ -5975,7 +5975,8 @@ mod tests {
             .content(&ui.overlay)
             .build();
         window.present();
-        view_stack.set_visible_child_name("model");
+        view_stack.set_visible_child_name("model-settings");
+        ui.set_backend_shown(true);
         let request = ui.controller.begin_discovery();
         ui.controller
             .complete_discovery(request, Ok(wired(PARAKEET_CONNECTED)));

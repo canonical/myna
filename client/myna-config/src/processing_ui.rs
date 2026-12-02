@@ -91,24 +91,23 @@ pub trait ModelHub {
 }
 
 impl ProcessingUi {
-    /// Fill `nav` with the tab, following `settings` and the daemon.
+    /// Add the setups to the Dictation tab's `page`, above its `model`
+    /// group, pushing their subpages on `nav`; following `settings` and
+    /// the daemon.
     pub fn install(
         nav: &adw::NavigationView,
+        page: &adw::PreferencesPage,
+        model: &adw::PreferencesGroup,
         overlay: &adw::ToastOverlay,
         settings: gio::Settings,
     ) -> Rc<Self> {
         let group = adw::PreferencesGroup::builder()
-            .title(gettextrs::gettext("Dictation"))
+            .title(gettextrs::gettext("What Myna Does to Your Words"))
             .description(gettextrs::gettext(
-                "What Myna does to your words before typing them.",
+                "Before typing them, Myna can tidy them up, format them or translate them.",
             ))
             .build();
-        let page = adw::PreferencesPage::new();
         page.add(&group);
-        nav.replace(&[adw::NavigationPage::builder()
-            .title(gettextrs::gettext("Processing"))
-            .child(&page)
-            .build()]);
         let ui = Rc::new(Self {
             settings,
             nav: nav.clone(),
@@ -150,6 +149,9 @@ impl ProcessingUi {
         more.add(&advanced);
         more.add(&crate::addons_ui::entry_row(&ui));
         page.add(&more);
+        // The setups follow the Dictation settings, the model after them.
+        page.remove(model);
+        page.add(model);
         myna_core::chains::on_change_event(&ui.settings, {
             let ui = Rc::downgrade(&ui);
             move |_| {
