@@ -496,7 +496,8 @@ impl ProcessingUi {
         row.add_suffix(&reset);
         // TRANSLATORS: appended to a setup's description for screen readers.
         let described = gettextrs::gettext("Modified from the ready-made setup.");
-        check.update_property(&[gtk::accessible::Property::Description(&described)]);
+        let subtitle = row.subtitle().unwrap_or_default();
+        describe(check.upcast_ref(), &format!("{subtitle} {described}"));
     }
 
     fn focused_name(&self) -> Option<String> {
@@ -532,6 +533,8 @@ impl ProcessingUi {
             .name(id)
             .build();
         row.add_prefix(&check);
+        // GTK 4.14's AT-SPI reads the row's subtitle relation as empty.
+        describe(check.upcast_ref(), subtitle);
         self.group.add(&row);
         (row, check)
     }
@@ -594,4 +597,12 @@ pub(crate) fn summary(chain: &Chain, lines: &[chain_view::Line], world: &World) 
 pub fn name_button(button: &gtk::Button, name: &str) {
     button.reset_relation(gtk::AccessibleRelation::LabelledBy);
     button.update_property(&[gtk::accessible::Property::Label(name)]);
+}
+
+/// Give `widget` this accessible description, in place of the one a
+/// described-by relation would give: libadwaita sets that relation, which
+/// wins over the property and reads as empty through GTK 4.14's AT-SPI.
+pub fn describe(widget: &gtk::Accessible, description: &str) {
+    widget.reset_relation(gtk::AccessibleRelation::DescribedBy);
+    widget.update_property(&[gtk::accessible::Property::Description(description)]);
 }

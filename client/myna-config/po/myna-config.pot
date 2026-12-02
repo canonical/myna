@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 13:23+0000\n"
+"POT-Creation-Date: 2026-12-02 13:27+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1220,7 +1220,7 @@ msgid "CPU"
 msgstr ""
 
 #: src/diagnostics.rs:473 src/diagnostics.rs:550 src/diagnostics.rs:642
-#: src/graphs_ui.rs:202
+#: src/graphs_ui.rs:201
 msgid "Memory"
 msgstr ""
 
@@ -1794,41 +1794,41 @@ msgstr ""
 msgid "Modified"
 msgstr ""
 
-#: src/graphs_ui.rs:151
+#: src/graphs_ui.rs:152
 msgid "Source"
 msgstr ""
 
-#: src/graphs_ui.rs:156
+#: src/graphs_ui.rs:157
 msgid "Speech model"
 msgstr ""
 
-#: src/graphs_ui.rs:160
+#: src/graphs_ui.rs:161
 msgid "Open model settings"
 msgstr ""
 
-#: src/graphs_ui.rs:169 src/chain_editor_ui.rs:67 src/addons_ui.rs:126
+#: src/graphs_ui.rs:170 src/chain_editor_ui.rs:67 src/addons_ui.rs:126
 msgid "Steps"
 msgstr ""
 
-#: src/graphs_ui.rs:170
+#: src/graphs_ui.rs:171
 msgid "Edit steps"
 msgstr ""
 
-#: src/graphs_ui.rs:180
+#: src/graphs_ui.rs:181
 msgid "Output"
 msgstr ""
 
-#: src/graphs_ui.rs:204
+#: src/graphs_ui.rs:203
 msgid ""
 "A speech model loads once, however many graphs use it, and lets go of its "
 "memory after five minutes unused."
 msgstr ""
 
-#: src/graphs_ui.rs:210
+#: src/graphs_ui.rs:209
 msgid "No speech model is connected"
 msgstr ""
 
-#: src/graphs_ui.rs:216
+#: src/graphs_ui.rs:215
 msgid "Not running"
 msgstr ""
 
@@ -1893,21 +1893,24 @@ msgstr ""
 msgid "Nowhere"
 msgstr ""
 
-#: src/graphs_view.rs:98
-msgid "{name}, {kind}: {source}, then {model}, then {steps}, then {outputs}."
+#. TRANSLATORS: a processing graph read aloud after its name. {kind} is
+#. "Dictation" or "Captions", {source} where audio comes from, {model}
+#. the speech model, {steps} its steps, {outputs} where text goes.
+#: src/graphs_view.rs:97
+msgid "{kind}: {source}, then {model}, then {steps}, then {outputs}."
 msgstr ""
 
-#: src/graphs_view.rs:108
+#: src/graphs_view.rs:106
 msgid "In use."
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:136
+#: src/graphs_view.rs:134
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:139
+#: src/graphs_view.rs:137
 msgid "{n} MB"
 msgstr ""
 
@@ -1956,17 +1959,17 @@ msgstr ""
 msgid "Modified from the ready-made setup."
 msgstr ""
 
-#: src/processing_ui.rs:572
+#: src/processing_ui.rs:575
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why it does not run yet.
-#: src/processing_ui.rs:583
+#: src/processing_ui.rs:586
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why some do not run.
-#: src/processing_ui.rs:587
+#: src/processing_ui.rs:590
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 

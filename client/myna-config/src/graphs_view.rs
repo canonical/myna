@@ -88,16 +88,14 @@ pub fn outputs(graph: &Chain) -> String {
     }
 }
 
-/// The whole graph in one sentence, for a screen reader: the arrows of the
-/// card are decorative.
+/// The whole graph in one sentence, for a screen reader after the graph's
+/// name: the card's order is the only arrow.
 pub fn path(graph: &Chain, model: &str, steps: &str, active: bool) -> String {
-    // TRANSLATORS: a processing graph read aloud. {name} is its name, {kind}
+    // TRANSLATORS: a processing graph read aloud after its name. {kind} is
     // "Dictation" or "Captions", {source} where audio comes from, {model}
     // the speech model, {steps} its steps, {outputs} where text goes.
-    let frame =
-        gettextrs::gettext("{name}, {kind}: {source}, then {model}, then {steps}, then {outputs}.");
+    let frame = gettextrs::gettext("{kind}: {source}, then {model}, then {steps}, then {outputs}.");
     let mut said = frame
-        .replace("{name}", &name(graph))
         .replace("{kind}", &kind(graph.kind))
         .replace("{source}", &source(&graph.source))
         .replace("{model}", model)
@@ -170,7 +168,7 @@ mod tests {
             said.find(part)
                 .unwrap_or_else(|| panic!("{part} in {said}"))
         };
-        assert!(at("Clean and tidy") < at("Default microphone"));
+        assert!(at("Dictation") < at("Default microphone"));
         assert!(at("Parakeet") < at("Tidy up speech"));
         assert!(at("Type into the app") < at("In use."));
         assert!(!path(&tidy, "Parakeet", "x", false).contains("In use."));

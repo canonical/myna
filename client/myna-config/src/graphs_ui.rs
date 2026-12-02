@@ -126,9 +126,10 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, model: &str, on: bool) -> adw::Pre
         .title(glib_escape(&graphs_view::name(graph)))
         .description(glib_escape(&description))
         .build();
-    group.update_property(&[gtk::accessible::Property::Label(&graphs_view::path(
-        graph, model, &steps, on,
-    ))]);
+    crate::processing_ui::describe(
+        group.upcast_ref(),
+        &graphs_view::path(graph, model, &steps, on),
+    );
 
     let part = |title: &str, value: &str, icon: &str| {
         // `property` draws the title small above the subtitle: the part's
@@ -140,7 +141,7 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, model: &str, on: bool) -> adw::Pre
             .build();
         row.add_css_class("property");
         // GTK 4.14's AT-SPI reads the subtitle relation as empty.
-        row.update_property(&[gtk::accessible::Property::Description(value)]);
+        crate::processing_ui::describe(row.upcast_ref(), value);
         let image = gtk::Image::from_icon_name(icon);
         image.set_accessible_role(gtk::AccessibleRole::Presentation);
         row.add_prefix(&image);
@@ -191,9 +192,7 @@ fn opens(row: &adw::ActionRow, what: &str) {
     arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
     row.add_suffix(&arrow);
     let value = row.subtitle().unwrap_or_default();
-    row.update_property(&[gtk::accessible::Property::Description(&format!(
-        "{value}. {what}"
-    ))]);
+    crate::processing_ui::describe(row.upcast_ref(), &format!("{value}. {what}"));
 }
 
 /// Each speech model in use and its memory now.
@@ -222,7 +221,7 @@ fn memory_group(models: &[String]) -> adw::PreferencesGroup {
         label.add_css_class("numeric");
         label.add_css_class("dim-label");
         row.add_suffix(&label);
-        row.update_property(&[gtk::accessible::Property::Description(&value)]);
+        crate::processing_ui::describe(row.upcast_ref(), &value);
         group.add(&row);
     }
     group
