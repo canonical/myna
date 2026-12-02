@@ -44,9 +44,8 @@ pub fn real_home() -> Option<PathBuf> {
 /// when it has no file, clipboard or speak output (the other kinds are not
 /// delivered yet, and a dictation is never silently dropped).
 pub fn types(chain: &Chain) -> bool {
-    let elsewhere = |o: &chains::Output| {
-        matches!(o.sink, Sink::File { .. } | Sink::Speak | Sink::Clipboard)
-    };
+    let elsewhere =
+        |o: &chains::Output| matches!(o.sink, Sink::File { .. } | Sink::Speak | Sink::Clipboard);
     chain.outputs.iter().any(|o| o.sink == Sink::Type) || !chain.outputs.iter().any(elsewhere)
 }
 

@@ -601,7 +601,10 @@ impl ZbusBus {
         let served = Arc::clone(&self.served);
         tokio::spawn(async move {
             while let Some(id) = rx.recv().await {
-                served.lock().expect("served state poisoned").clipboard_request = id;
+                served
+                    .lock()
+                    .expect("served state poisoned")
+                    .clipboard_request = id;
                 let Ok(iface_ref) = conn
                     .object_server()
                     .interface::<_, DictationObject>(OBJECT_PATH)
@@ -610,7 +613,10 @@ impl ZbusBus {
                     continue;
                 };
                 let iface = iface_ref.get().await;
-                if let Err(e) = iface.clipboard_request_changed(iface_ref.signal_emitter()).await {
+                if let Err(e) = iface
+                    .clipboard_request_changed(iface_ref.signal_emitter())
+                    .await
+                {
                     myna_core::dbg_log!("dbus", "clipboard request publish failed: {e}");
                 }
             }

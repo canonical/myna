@@ -115,7 +115,9 @@ impl Clipboard for Broker {
             match tokio::time::timeout(self.within, done_rx).await {
                 Ok(Ok(true)) => Ok(()),
                 Ok(Ok(false)) => Err(ClipboardError::Refused("the desktop refused it".into())),
-                _ => Err(ClipboardError::Unavailable("no answer after taking it".into())),
+                _ => Err(ClipboardError::Unavailable(
+                    "no answer after taking it".into(),
+                )),
             }
         }
         .await;
@@ -195,7 +197,10 @@ mod tests {
             broker.set_text("Hi.").await,
             Err(ClipboardError::Refused(_))
         ));
-        assert!(broker.requests.lock().unwrap().is_empty(), "nothing lingers");
+        assert!(
+            broker.requests.lock().unwrap().is_empty(),
+            "nothing lingers"
+        );
     }
 
     #[test]
