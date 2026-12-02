@@ -21,7 +21,7 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 ## Settings
 
-`chains` (`a(ssa(sba{ss}))`: id, name, steps of task, on, params) and `active-chain` (`s`, empty for none) are written together in one apply (`Processing::write`), and the settings watch listens to `change-event`, so a chain edit is one wake. `processing-history` (`b`, off) turns the record on. None of the three has a generic row in Myna Settings (`chains::KEYS`).
+A chain is now a dictation graph: source, speech model, steps, outputs (design: `~/myna-processing-graphs/design/n-graphs.md`). `graphs` (`s`) holds them as a versioned JSON document (`{"version": 1, "graphs": [...]}`, serde in `myna_core::chains`; a newer version or unreadable text reads as unset) and `active-dictation-graph` (`s`) names the dictation graph in use, kept out of the document so switching never rewrites the list. `Processing::write` sets both in one apply, and the settings watch listens to `change-event`, so a graph edit is one wake; `activate_in` writes the active key alone once graphs are stored. Unset `graphs` reads as the ready-made setups (`chains::presets`: Just my words, Clean and tidy, Write it in another language), with Clean and tidy active while the active key is empty; once graphs are stored, an empty or dangling active id is none. A graph keeps the `preset` it came from, so Settings shows "Modified" and can Reset it. Only the dictation kind runs; captions and file graphs read but are never active. `processing-history` (`b`, off) turns the record on. None of the three has a generic row in Myna Settings (`chains::KEYS`).
 
 ## Myna Settings
 

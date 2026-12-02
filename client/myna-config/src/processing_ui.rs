@@ -365,11 +365,9 @@ impl ProcessingUi {
     fn add_chain(self: &Rc<Self>) {
         let mut processing = self.processing();
         let id = glib::uuid_string_random().to_string();
-        processing.chains.push(Chain {
-            id: id.clone(),
-            name: gettextrs::gettext("New chain"),
-            steps: Vec::new(),
-        });
+        processing
+            .chains
+            .push(Chain::new(&id, &gettextrs::gettext("New chain"), vec![]));
         self.write(&processing);
         crate::chain_editor_ui::open(self, &id);
     }

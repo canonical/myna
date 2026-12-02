@@ -466,11 +466,7 @@ mod tests {
     }
 
     fn chain(steps: Vec<ChainStep>) -> Chain {
-        Chain {
-            id: "c".into(),
-            name: "C".into(),
-            steps,
-        }
+        Chain::new("c", "C", steps)
     }
 
     #[test]

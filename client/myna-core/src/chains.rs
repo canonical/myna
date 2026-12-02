@@ -1,38 +1,50 @@
-//! Saved processing chains, and the one in use.
+//! The processing graphs, and the dictation graph in use.
 //!
-//! A chain is a name and an ordered list of steps; a step is a task and its
-//! parameters (`to` for a translation's target). Stored as two keys that
-//! [`Processing::write`] sets in one apply, so a watcher on `change-event`
-//! wakes once per change. A chain's id never changes, so renaming it keeps
-//! the active pointer.
+//! A graph is source -> speech model -> steps -> outputs. Only the
+//! dictation kind runs today; the shape holds captions and file import so
+//! they need no schema change. Stored as a versioned JSON string in
+//! `graphs`, plus `active-dictation-graph` on its own, so switching the
+//! active graph never rewrites the list another writer may be saving.
+//! [`Processing::write`] sets both in one apply, so a watcher on
+//! `change-event` wakes once per change. A graph's id never changes, so
+//! renaming it keeps the active pointer.
+//!
+//! With `graphs` unset, the ready-made setups ([`presets`]) stand in, with
+//! Clean and tidy active until the user picks another.
 
 use std::collections::BTreeMap;
 
-use gio::glib::{self, prelude::ObjectExt, value::ToValue, variant::ToVariant};
+use gio::glib::{self, prelude::ObjectExt, value::ToValue};
 use gio::prelude::SettingsExt;
+use serde::{Deserialize, Serialize};
 
-pub const KEY_CHAINS: &str = "chains";
-pub const KEY_ACTIVE_CHAIN: &str = "active-chain";
+pub const KEY_GRAPHS: &str = "graphs";
+pub const KEY_ACTIVE_DICTATION_GRAPH: &str = "active-dictation-graph";
 
 /// The processing keys; no generic settings row shows them.
 pub const KEYS: [&str; 3] = [
-    KEY_CHAINS,
-    KEY_ACTIVE_CHAIN,
+    KEY_GRAPHS,
+    KEY_ACTIVE_DICTATION_GRAPH,
     crate::history::KEY_PROCESSING_HISTORY,
 ];
 
-/// The stored shape: `a(ssa(sba{ss}))`.
-type Raw = Vec<(
-    String,
-    String,
-    Vec<(String, bool, BTreeMap<String, String>)>,
-)>;
+/// The stored document's version; a newer one reads as unset.
+pub const VERSION: u32 = 1;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The ready-made setup active when the user has picked none.
+pub const DEFAULT_PRESET: &str = "clean-and-tidy";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChainStep {
     pub task: String,
+    #[serde(default = "yes")]
     pub on: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, String>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl ChainStep {
@@ -50,14 +62,175 @@ impl ChainStep {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Chain {
-    pub id: String,
-    pub name: String,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    #[default]
+    Dictation,
+    Captions,
+    File,
+}
+
+/// Where a graph's audio comes from.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Source {
+    #[default]
+    DefaultMic,
+    Mic {
+        node: String,
+    },
+    /// An application's output, followed across its streams.
+    App {
+        name: String,
+    },
+    /// An output device's monitor.
+    Output {
+        sink: String,
+    },
+    /// The file the user chose (file kind only).
+    File,
+}
+
+/// The speech model: a backend snap, or none for whichever is connected.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Model {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snap: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Sink {
+    /// Type into the focused field.
+    #[default]
+    Type,
+    Captions,
+    Clipboard,
+    File {
+        path: String,
+    },
+    Speak,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Output {
+    pub sink: Sink,
+    /// Steps that run only for this output, after the graph's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<ChainStep>,
 }
 
-/// The saved chains and the one in use; by default none of either.
+fn typing() -> Vec<Output> {
+    vec![Output::default()]
+}
+
+/// A processing graph. Named `Chain` while the editor code still says
+/// chain; the steps are what a chain was.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Chain {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub kind: Kind,
+    /// The ready-made setup this graph came from; none for the user's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+    #[serde(default)]
+    pub source: Source,
+    #[serde(default)]
+    pub model: Model,
+    /// The language the graph assumes; empty for the dictation language.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub language: String,
+    #[serde(default)]
+    pub steps: Vec<ChainStep>,
+    #[serde(default = "typing")]
+    pub outputs: Vec<Output>,
+}
+
+impl Chain {
+    /// A dictation graph of the user's own, typing into the focused field.
+    pub fn new(id: &str, name: &str, steps: Vec<ChainStep>) -> Self {
+        Self {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            kind: Kind::Dictation,
+            preset: None,
+            source: Source::DefaultMic,
+            model: Model::default(),
+            language: String::new(),
+            steps,
+            outputs: typing(),
+        }
+    }
+
+    /// The ready-made setup this graph came from, as shipped.
+    pub fn origin(&self) -> Option<Chain> {
+        let preset = self.preset.as_deref()?;
+        presets()
+            .into_iter()
+            .find(|p| p.preset.as_deref() == Some(preset))
+    }
+
+    /// Whether this ready-made setup was changed since it shipped. The name
+    /// is not compared: a shipped name is translated when shown.
+    pub fn modified(&self) -> bool {
+        self.origin().is_some_and(|origin| {
+            (
+                &origin.steps,
+                &origin.outputs,
+                &origin.source,
+                &origin.model,
+            ) != (&self.steps, &self.outputs, &self.source, &self.model)
+        })
+    }
+
+    /// Put a ready-made setup back as shipped, keeping its id.
+    pub fn reset(&mut self) {
+        if let Some(origin) = self.origin() {
+            *self = Chain {
+                id: self.id.clone(),
+                ..origin
+            };
+        }
+    }
+}
+
+/// The ready-made dictation setups, as shipped. Their names are English
+/// msgids, translated where shown; their ids are their preset names, so a
+/// fresh install's active pointer is stable.
+pub fn presets() -> Vec<Chain> {
+    let preset = |id: &str, name: &str, steps| Chain {
+        preset: Some(id.to_owned()),
+        ..Chain::new(id, name, steps)
+    };
+    vec![
+        preset("just-my-words", "Just my words", vec![]),
+        preset(
+            DEFAULT_PRESET,
+            "Clean and tidy",
+            vec![
+                ChainStep::new("text.cleanup"),
+                ChainStep::new("text.numbers"),
+                ChainStep::new("text.punctuation"),
+            ],
+        ),
+        preset(
+            "another-language",
+            "Write it in another language",
+            vec![ChainStep::new("text.translate").with("to", "es")],
+        ),
+    ]
+}
+
+#[derive(Serialize, Deserialize)]
+struct Document {
+    version: u32,
+    graphs: Vec<Chain>,
+}
+
+/// The saved graphs and the dictation graph in use.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Processing {
     pub chains: Vec<Chain>,
@@ -66,62 +239,81 @@ pub struct Processing {
 }
 
 impl Processing {
+    /// The ready-made setups, Clean and tidy active: what an install that
+    /// never saved a graph runs.
+    pub fn shipped() -> Self {
+        Self {
+            chains: presets(),
+            active: Some(DEFAULT_PRESET.to_owned()),
+        }
+    }
+
     pub fn chain(&self, id: &str) -> Option<&Chain> {
         self.chains.iter().find(|chain| chain.id == id)
     }
 
-    pub fn active(&self) -> Option<&Chain> {
-        self.chain(self.active.as_deref()?)
+    pub fn chain_mut(&mut self, id: &str) -> Option<&mut Chain> {
+        self.chains.iter_mut().find(|chain| chain.id == id)
     }
 
-    /// Make `id` the chain in use, or none. False for an id no chain has.
+    /// The dictation graph in use.
+    pub fn active(&self) -> Option<&Chain> {
+        self.chain(self.active.as_deref()?)
+            .filter(|chain| chain.kind == Kind::Dictation)
+    }
+
+    /// Make `id` the dictation graph in use, or none. False for an id no
+    /// dictation graph has.
     pub fn activate(&mut self, id: Option<&str>) -> bool {
-        if id.is_some_and(|id| self.chain(id).is_none()) {
+        if id.is_some_and(|id| self.chain(id).is_none_or(|c| c.kind != Kind::Dictation)) {
             return false;
         }
         self.active = id.map(str::to_owned);
         true
     }
 
-    /// Read both keys; one the installed schema lacks reads as empty.
+    /// Parse the stored document; none for empty, unreadable or newer.
+    pub fn parse(json: &str) -> Option<Vec<Chain>> {
+        let document: Document = serde_json::from_str(json).ok()?;
+        (document.version <= VERSION).then_some(document.graphs)
+    }
+
+    pub fn to_json(&self) -> String {
+        let document = Document {
+            version: VERSION,
+            graphs: self.chains.clone(),
+        };
+        serde_json::to_string(&document).expect("graphs serialize")
+    }
+
+    /// Read both keys. A schema without them reads as no graphs; an unset
+    /// `graphs` as the ready-made setups, and an unset active id as Clean
+    /// and tidy while those stand in.
     pub fn read(settings: &gio::Settings) -> Self {
         let has = |key| {
             settings
                 .settings_schema()
                 .is_some_and(|schema| schema.has_key(key))
         };
-        let chains = has(KEY_CHAINS)
-            .then(|| settings.value(KEY_CHAINS).get::<Raw>())
-            .flatten()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(id, name, steps)| Chain {
-                id,
-                name,
-                steps: steps
-                    .into_iter()
-                    .map(|(task, on, params)| ChainStep { task, on, params })
-                    .collect(),
-            })
-            .collect();
-        let active = has(KEY_ACTIVE_CHAIN)
-            .then(|| settings.string(KEY_ACTIVE_CHAIN).to_string())
+        if !has(KEY_GRAPHS) {
+            return Self::default();
+        }
+        let stored = Self::parse(&settings.string(KEY_GRAPHS));
+        let active = has(KEY_ACTIVE_DICTATION_GRAPH)
+            .then(|| settings.string(KEY_ACTIVE_DICTATION_GRAPH).to_string())
             .filter(|id| !id.is_empty());
-        Self { chains, active }
+        match stored {
+            Some(chains) => Self { chains, active },
+            None => Self {
+                active: active.or_else(|| Some(DEFAULT_PRESET.to_owned())),
+                ..Self::shipped()
+            },
+        }
     }
 
     /// Write both keys in one apply: watchers see one event, and no reader
     /// sees half of it.
     pub fn write(&self, settings: &gio::Settings) -> Result<(), glib::BoolError> {
-        let raw: Raw = self
-            .chains
-            .iter()
-            .map(|chain| {
-                let steps = chain.steps.iter();
-                let steps = steps.map(|s| (s.task.clone(), s.on, s.params.clone()));
-                (chain.id.clone(), chain.name.clone(), steps.collect())
-            })
-            .collect();
         // Delay mode never ends on an object, so a throwaway one over the
         // same backend takes the batch.
         let schema = settings
@@ -131,21 +323,31 @@ impl Processing {
         let path = settings.property::<String>("path");
         let batch = gio::Settings::new_full(&schema, Some(&backend), Some(&path));
         batch.delay();
-        batch.set_value(KEY_CHAINS, &raw.to_variant())?;
-        batch.set_string(KEY_ACTIVE_CHAIN, self.active.as_deref().unwrap_or_default())?;
+        batch.set_string(KEY_GRAPHS, &self.to_json())?;
+        batch.set_string(
+            KEY_ACTIVE_DICTATION_GRAPH,
+            self.active.as_deref().unwrap_or_default(),
+        )?;
         batch.apply();
         Ok(())
     }
 }
 
-/// Make `id` (or none) the active chain in `settings`; refused for an id no
-/// saved chain has.
+/// Make `id` (or none) the active dictation graph in `settings`; refused for
+/// an id no dictation graph has. Writes only the active key while the
+/// graphs are stored, so it never races a writer of the list.
 pub fn activate_in(settings: &gio::Settings, id: Option<&str>) -> Result<(), String> {
     let mut processing = Processing::read(settings);
     if !processing.activate(id) {
-        return Err(format!("no chain {}", id.unwrap_or_default()));
+        return Err(format!("no graph {}", id.unwrap_or_default()));
     }
-    processing.write(settings).map_err(|e| e.to_string())?;
+    if Processing::parse(&settings.string(KEY_GRAPHS)).is_some() {
+        settings
+            .set_string(KEY_ACTIVE_DICTATION_GRAPH, id.unwrap_or_default())
+            .map_err(|e| e.to_string())?;
+    } else {
+        processing.write(settings).map_err(|e| e.to_string())?;
+    }
     gio::Settings::sync();
     Ok(())
 }
@@ -164,4 +366,77 @@ pub fn on_change_event(
         // Not handled: `changed` still fires for each key.
         Some(false.to_value())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A stored document round-trips, and fields left out read as a
+    /// dictation graph on the default mic typing into the focused field.
+    #[test]
+    fn a_minimal_graph_reads_with_its_kind_defaults() {
+        let chains = Processing::parse(
+            r#"{"version":1,"graphs":[{"id":"g","name":"Mine","steps":[{"task":"text.numbers"}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            chains,
+            vec![Chain::new(
+                "g",
+                "Mine",
+                vec![ChainStep::new("text.numbers")]
+            )]
+        );
+        let processing = Processing {
+            chains,
+            active: None,
+        };
+        assert_eq!(
+            Processing::parse(&processing.to_json()).unwrap(),
+            processing.chains
+        );
+    }
+
+    /// A document from a newer Myna, or garbage, reads as unset rather than
+    /// as something half understood.
+    #[test]
+    fn a_newer_or_broken_document_reads_as_unset() {
+        assert_eq!(Processing::parse(r#"{"version":2,"graphs":[]}"#), None);
+        assert_eq!(Processing::parse("not json"), None);
+        assert_eq!(Processing::parse(""), None);
+    }
+
+    /// A setup changed since it shipped says so, and Reset puts it back
+    /// under the same id; a graph of the user's own is never modified.
+    #[test]
+    fn a_ready_made_setup_knows_it_was_changed_and_resets() {
+        let mut tidy = presets().remove(1);
+        tidy.id = "kept".into();
+        assert!(!tidy.modified());
+        tidy.steps.pop();
+        tidy.name = "Renamed".into();
+        assert!(tidy.modified());
+        tidy.reset();
+        assert!(!tidy.modified());
+        assert_eq!(
+            (tidy.id.as_str(), tidy.name.as_str()),
+            ("kept", "Clean and tidy")
+        );
+        assert!(!Chain::new("u", "Mine", vec![]).modified());
+    }
+
+    /// Only a dictation graph can be the one dictation runs.
+    #[test]
+    fn only_a_dictation_graph_can_be_active() {
+        let mut processing = Processing::shipped();
+        processing.chains.push(Chain {
+            kind: Kind::Captions,
+            ..Chain::new("cap", "Captions", vec![])
+        });
+        assert!(!processing.activate(Some("cap")));
+        assert!(processing.activate(Some("just-my-words")));
+        processing.active = Some("cap".into());
+        assert_eq!(processing.active(), None);
+    }
 }

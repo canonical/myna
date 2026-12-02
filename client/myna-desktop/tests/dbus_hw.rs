@@ -417,11 +417,7 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
 
     let store = myna_core::settings::Store::open().expect("the schema is installed");
     let saved = Processing {
-        chains: vec![Chain {
-            id: "mine".into(),
-            name: "Mine".into(),
-            steps: vec![],
-        }],
+        chains: vec![Chain::new("mine", "Mine", vec![])],
         active: None,
     };
     saved.write(store.gio()).expect("a chain is saved");

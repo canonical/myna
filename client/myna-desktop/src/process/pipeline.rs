@@ -340,11 +340,7 @@ mod tests {
     }
 
     async fn pipeline(socket: Option<PathBuf>, steps: Vec<ChainStep>) -> Pipeline {
-        let chain = Chain {
-            id: "c".into(),
-            name: "C".into(),
-            steps,
-        };
+        let chain = Chain::new("c", "C", steps);
         let (_, chain) = tokio::sync::watch::channel(Some(chain));
         let mut pipeline = Pipeline::new(
             chain,

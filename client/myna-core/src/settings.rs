@@ -802,28 +802,28 @@ mod tests {
         assert!(watch_with(|| None, |_| unreachable!()).is_none());
     }
 
-    /// Chains round-trip through the store with steps of any task, and the
-    /// default is no chain and none active.
+    /// Graphs round-trip through the store with steps of any task, and an
+    /// unset store reads as the ready-made setups, Clean and tidy active.
     #[test]
     fn chains_round_trip_through_the_store() {
         use crate::chains::{Chain, ChainStep};
         let store = test_store();
         assert_eq!(
             Settings::from_store(&store).processing,
-            Processing::default()
+            Processing::shipped()
         );
         let processing = Processing {
-            chains: vec![Chain {
-                id: "c1".into(),
-                name: "Mine".into(),
-                steps: vec![
+            chains: vec![Chain::new(
+                "c1",
+                "Mine",
+                vec![
                     ChainStep::new("text.from-the-future").with("knob", "11"),
                     ChainStep {
                         on: false,
                         ..ChainStep::new("text.translate").with("to", "de")
                     },
                 ],
-            }],
+            )],
             active: Some("c1".into()),
         };
         processing.write(&store.settings).unwrap();
@@ -837,11 +837,7 @@ mod tests {
         use crate::chains::{activate_in, Chain};
         let store = test_store();
         let saved = Processing {
-            chains: vec![Chain {
-                id: "c1".into(),
-                name: "A".into(),
-                steps: vec![],
-            }],
+            chains: vec![Chain::new("c1", "A", vec![])],
             active: None,
         };
         saved.write(&store.settings).unwrap();
@@ -853,7 +849,10 @@ mod tests {
         );
         activate_in(&store.settings, None).unwrap();
         assert_eq!(Settings::from_store(&store).processing.active, None);
-        store.settings.set_string("active-chain", "gone").unwrap();
+        store
+            .settings
+            .set_string(crate::chains::KEY_ACTIVE_DICTATION_GRAPH, "gone")
+            .unwrap();
         assert_eq!(Settings::from_store(&store).processing.active(), None);
     }
 }

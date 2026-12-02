@@ -179,11 +179,7 @@ mod tests {
     }
 
     fn offered(served: &[Served], dictated: &str) -> Vec<(String, State)> {
-        let chain = Chain {
-            id: "c".into(),
-            name: "C".into(),
-            steps: Vec::new(),
-        };
+        let chain = Chain::new("c", "C", vec![]);
         let world = World::new(&merged(served));
         chain_view::offers(&chain, &Tongue::parse(dictated), &world, "en")
             .into_iter()
@@ -223,14 +219,14 @@ mod tests {
             serving("myna-text", &["model-disfluency-en"]),
             serving("myna-translation", &["model-translate-en-es"]),
         ];
-        let chain = Chain {
-            id: "c".into(),
-            name: "C".into(),
-            steps: vec![
+        let chain = Chain::new(
+            "c",
+            "C",
+            vec![
                 ChainStep::new("text.cleanup"),
                 ChainStep::new("text.translate").with("to", "es"),
             ],
-        };
+        );
         let world = World::new(&merged(&served));
         let offers = chain_view::offers(&chain, &Tongue::parse("en"), &world, "en");
         let at = |task: &str| {
@@ -269,10 +265,12 @@ mod tests {
             2,
             "{served:?}"
         );
-        let chain = |name: &str, to: &str| Chain {
-            id: name.into(),
-            name: name.into(),
-            steps: vec![ChainStep::new("text.translate").with("to", to)],
+        let chain = |name: &str, to: &str| {
+            Chain::new(
+                name,
+                name,
+                vec![ChainStep::new("text.translate").with("to", to)],
+            )
         };
         let processing = Processing {
             chains: vec![chain("French", "fr"), chain("German", "de")],

@@ -36,14 +36,14 @@
   </enum>
 
   <schema id="com.canonical.Myna.Dictation" path="/com/canonical/myna/dictation/">
-    <key name="chains" type="a(ssa(sba{ss}))">
-      <default>[]</default>
-      <summary>Saved processing chains</summary>
+    <key name="graphs" type="s">
+      <default>''</default>
+      <summary>Processing graphs</summary>
       <description>
-        Each chain is an id that never changes, the name shown for it, and
-        its steps in the order they run. A step is its task, whether it is
-        on, and its settings, for example to for the language a translation
-        writes.
+        A versioned JSON document listing every processing graph: where its
+        audio comes from, its speech model, its steps in the order they run
+        and where its text goes. Empty for the ready-made setups as shipped.
+        Edited by Myna Settings.
       </description>
     </key>
     <key name="processing-history" type="b">
@@ -54,12 +54,13 @@
         readable only by you. A dictation is forgotten after 30 days.
       </description>
     </key>
-    <key name="active-chain" type="s">
+    <key name="active-dictation-graph" type="s">
       <default>''</default>
-      <summary>The processing chain in use</summary>
+      <summary>The dictation graph in use</summary>
       <description>
-        The id of the chain dictated text goes through; empty for none, so
-        text is typed exactly as it was heard.
+        The id of the dictation graph dictated text goes through. Empty
+        means Clean and tidy while no graph has been saved, and none once
+        one has.
       </description>
     </key>
     <key name="sounds" type="b">

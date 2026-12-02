@@ -220,11 +220,7 @@ mod tests {
     use myna_core::text_wire::{Capability, Served, Task};
 
     fn two_chains() -> Processing {
-        let chain = |id: &str| Chain {
-            id: id.into(),
-            name: id.into(),
-            steps: vec![ChainStep::new("a"), ChainStep::new("b")],
-        };
+        let chain = |id: &str| Chain::new(id, id, vec![ChainStep::new("a"), ChainStep::new("b")]);
         Processing {
             chains: vec![chain("one"), chain("two")],
             active: Some("one".into()),
@@ -321,14 +317,14 @@ mod tests {
 
     #[test]
     fn a_shown_step_says_what_a_view_can_do_with_it() {
-        let chain = Chain {
-            id: "c".into(),
-            name: "C".into(),
-            steps: vec![
+        let chain = Chain::new(
+            "c",
+            "C",
+            vec![
                 ChainStep::new("text.cleanup"),
                 ChainStep::new("text.translate").with("to", "en"),
             ],
-        };
+        );
         let shown = steps(&chain, &Tongue::parse("en"), &world(), |_| true);
         assert_eq!(shown[0].title, "Tidy");
         assert_eq!(shown[0].status, "Needs a download · Can reach the internet");
@@ -349,11 +345,7 @@ mod tests {
 
     #[test]
     fn an_offer_installs_what_it_lacks() {
-        let chain = Chain {
-            id: "c".into(),
-            name: "C".into(),
-            steps: Vec::new(),
-        };
+        let chain = Chain::new("c", "C", vec![]);
         let offers = chain_view::offers(&chain, &Tongue::parse("en"), &world(), "fr");
         let of = |task: &str| {
             let offer = offers.iter().find(|o| o.task.task == task).unwrap();
