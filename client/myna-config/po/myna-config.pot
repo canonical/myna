@@ -413,8 +413,9 @@ msgstr ""
 msgid "Recommended"
 msgstr ""
 
-#: src/backend_ui.rs:188 src/diagnostics.rs:461
-msgid "Languages"
+#. TRANSLATORS: names a button listing a model's languages; {languages} is a summary such as "English, Deutsch +23".
+#: src/backend_ui.rs:200
+msgid "Languages: {languages}"
 msgstr ""
 
 #: src/backend_ui.rs:223
@@ -1214,6 +1215,10 @@ msgstr ""
 
 #: src/diagnostics.rs:457
 msgid "Desktop"
+msgstr ""
+
+#: src/diagnostics.rs:461
+msgid "Languages"
 msgstr ""
 
 #: src/diagnostics.rs:468

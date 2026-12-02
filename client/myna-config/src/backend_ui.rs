@@ -183,11 +183,6 @@ fn languages_button(
         let coverage = coverage(family, user_language().as_deref());
         button.set_popover(Some(&languages_popover(&coverage)));
     });
-    button.update_property(
-        &[gtk::accessible::Property::Description(&gettextrs::gettext(
-            "Languages",
-        ))],
-    );
     show_languages(&button, family, None);
     button
 }
@@ -199,8 +194,13 @@ fn show_languages(
 ) {
     let summary = coverage_summary(&coverage(family, user_language));
     button.set_tooltip_markup(Some(&named_markup(&summary)));
-    // Otherwise the name takes in the open popover's text too.
-    button.update_property(&[gtk::accessible::Property::Label(&summary.text)]);
+    // Otherwise the name takes in the open popover's text too. It says what
+    // the button holds, not only the summary, which reads as a value.
+    // TRANSLATORS: names a button listing a model's languages; {languages} is a summary such as "English, Deutsch +23".
+    let frame = gettextrs::gettext("Languages: {languages}");
+    button.update_property(&[gtk::accessible::Property::Label(
+        &frame.replace("{languages}", &summary.text),
+    )]);
 }
 
 fn languages_popover(coverage: &Coverage) -> gtk::Popover {
