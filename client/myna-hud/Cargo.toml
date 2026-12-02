@@ -77,6 +77,7 @@ x11rb = { version = "0.13", features = ["shape"] }
 gtk4-layer-shell = "0.7"
 myna-freedesktop = { path = "../myna-freedesktop" }
 myna-platform = { path = "../myna-platform" }
+async-trait = { workspace = true }
 
 [build-dependencies]
 glib-build-tools = "0.21"

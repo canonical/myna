@@ -30,6 +30,7 @@ pub mod accent;
 pub mod appearance;
 pub mod bar;
 pub mod bus;
+pub mod clipboard;
 pub mod dbus_consumer;
 pub mod gl;
 pub mod host;

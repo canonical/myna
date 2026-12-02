@@ -227,6 +227,9 @@ fn activate_hosted(app: &adw::Application, host: Option<host::Kind>, profile: Pr
 
     let (sender, receiver) = async_channel::unbounded::<BusEvent>();
     bus::spawn(sender);
+    if myna_hud::clipboard::hosted::owns(profile) {
+        myna_hud::clipboard::hosted::spawn();
+    }
 
     // The consumer's rules run on the main thread beside the widgets, so a
     // state change and its redraw can never interleave.

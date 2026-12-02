@@ -36,11 +36,13 @@ pub fn wait_for<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
 /// something on a bus the test controls: on the developer's own bus a
 /// running HUD already owns the name and the spawned singleton would forward
 /// its activation and exit.
+#[allow(dead_code)] // Not every suite uses a bus.
 pub struct PrivateBus {
     daemon: Child,
     pub address: String,
 }
 
+#[allow(dead_code)]
 impl PrivateBus {
     /// Spawn one, or `None` where there is no `dbus-daemon` to spawn.
     pub fn spawn() -> Option<Self> {
