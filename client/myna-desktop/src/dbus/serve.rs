@@ -219,6 +219,14 @@ impl DictationObject {
         }
     }
 
+    /// `ToggleSetup`: `Toggle`, running the dictation setup `id` instead of
+    /// the one in use when it starts a session. A setup's own keys call it.
+    async fn toggle_setup(&self, id: &str) {
+        if let Some(trigger) = &self.trigger {
+            trigger.poke_setup(Some(id.to_owned()));
+        }
+    }
+
     /// `ScanTextModels`: ask the text providers again what they serve, as a
     /// press does; `TextModels` follows once they have answered, if it
     /// changed. Myna Settings calls it so a provider installed or refreshed

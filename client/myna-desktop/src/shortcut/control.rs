@@ -86,13 +86,42 @@ pub struct Poke {
     last: Arc<Mutex<Option<Instant>>>,
     /// Told of every poke, set once the backend exists ([`ControlTrigger::hear`]).
     activation: Arc<Mutex<Activation>>,
+    requested: Requested,
+}
+
+/// The setup the latest poke named, none for the dictation shortcut's. A
+/// press reads it as the session starts; the poke that stops a session
+/// overwrites it only after that read.
+#[derive(Clone, Default)]
+pub struct Requested(Arc<Mutex<Option<String>>>);
+
+impl Requested {
+    pub fn get(&self) -> Option<String> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn set(&self, setup: Option<String>) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = setup;
+    }
 }
 
 impl Poke {
+    /// The setup the latest poke named.
+    pub fn requested(&self) -> Requested {
+        self.requested.clone()
+    }
+
+    /// A poke for the dictation shortcut's setup.
+    pub fn poke(&self) {
+        self.poke_setup(None);
+    }
+
     /// Never blocks: a full backlog drops the poke. Every poke is the user's
     /// activation, a repeat too, and the backend hears it at once: a held key
     /// may keep focus off the field while the controller is busy elsewhere.
-    pub fn poke(&self) {
+    /// `setup` names the setup that should run if this poke starts a session.
+    pub fn poke_setup(&self, setup: Option<String>) {
+        self.requested.set(setup);
         let activation = self
             .activation
             .lock()
@@ -120,6 +149,7 @@ impl ControlTrigger {
                 tx,
                 last: Arc::new(Mutex::new(None)),
                 activation: Arc::new(Mutex::new(Activation::none())),
+                requested: Requested::default(),
             },
             rx,
             pressed: false,
@@ -302,6 +332,17 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         panic!("the control socket never came up");
+    }
+
+    #[test]
+    fn a_poke_names_the_setup_it_starts() {
+        let trigger = ControlTrigger::new();
+        let (poke, requested) = (trigger.poke(), trigger.poke().requested());
+        assert_eq!(requested.get(), None);
+        poke.poke_setup(Some("mine".into()));
+        assert_eq!(requested.get().as_deref(), Some("mine"));
+        poke.poke();
+        assert_eq!(requested.get(), None);
     }
 
     #[tokio::test]

@@ -296,6 +296,16 @@ impl Processing {
             .filter(|chain| chain.kind == Kind::Dictation)
     }
 
+    /// The graph a press runs: dictation graph `requested` (a setup's own
+    /// keys named it), else the one in use. An unknown or non-dictation id
+    /// falls back to the one in use.
+    pub fn for_press(&self, requested: Option<&str>) -> Option<&Chain> {
+        requested
+            .and_then(|id| self.chain(id))
+            .filter(|chain| chain.kind == Kind::Dictation)
+            .or_else(|| self.active())
+    }
+
     /// Make `id` the dictation graph in use, or none. False for an id no
     /// dictation graph has.
     pub fn activate(&mut self, id: Option<&str>) -> bool {
@@ -524,6 +534,22 @@ mod tests {
         let mut words = presets().remove(0);
         words.trigger = Some(Trigger::WhileOn);
         assert!(words.modified());
+    }
+
+    /// A press named by a setup's own keys runs that setup, whichever one
+    /// is in use; a stale or foreign name runs the one in use.
+    #[test]
+    fn a_requested_setup_runs_instead_of_the_one_in_use() {
+        let mut processing = Processing::shipped();
+        processing.activate(Some("clean-and-tidy"));
+        let mut captions = Chain::new("cap", "Cap", vec![]);
+        captions.kind = Kind::Captions;
+        processing.chains.push(captions);
+        let id = |requested| processing.for_press(requested).map(|c| c.id.as_str());
+        assert_eq!(id(None), Some("clean-and-tidy"));
+        assert_eq!(id(Some(DEFAULT_PRESET)), Some(DEFAULT_PRESET));
+        assert_eq!(id(Some("gone")), Some("clean-and-tidy"));
+        assert_eq!(id(Some("cap")), Some("clean-and-tidy"));
     }
 
     /// Turning off the setup in use hands over to Nothing; Nothing stays

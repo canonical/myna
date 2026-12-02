@@ -144,6 +144,8 @@ struct Resolved {
     sound_set: SoundSet,
     /// The processing chain in use, if any.
     chain: Option<myna_core::chains::Chain>,
+    /// Every saved graph: a press may run one other than the one in use.
+    processing: myna_core::chains::Processing,
 }
 
 impl Resolved {
@@ -166,6 +168,7 @@ impl Resolved {
             history: settings.processing_history.then_some(settings.history_keep),
             sound_set: settings.sound_set,
             chain: settings.processing.active().cloned(),
+            processing: settings.processing.clone(),
         }
     }
 }
@@ -232,6 +235,10 @@ struct LiveSettings {
     hud_style: Arc<tokio::sync::watch::Sender<String>>,
     /// Read at each press, and published as `ActiveChain`.
     chain: Arc<tokio::sync::watch::Sender<Option<myna_core::chains::Chain>>>,
+    /// Every saved graph, for a press a setup's own keys started.
+    processing: Arc<std::sync::Mutex<myna_core::chains::Processing>>,
+    /// The setup the latest poke named.
+    requested: myna_desktop::shortcut::control::Requested,
 }
 
 impl LiveSettings {
@@ -252,7 +259,22 @@ impl LiveSettings {
                 myna_core::settings::DEFAULT_HUD_STYLE.to_string(),
             )),
             chain: Arc::new(tokio::sync::watch::Sender::new(resolved.chain.clone())),
+            processing: Arc::new(std::sync::Mutex::new(resolved.processing.clone())),
+            requested: Default::default(),
         }
+    }
+
+    fn with_requested(mut self, requested: myna_desktop::shortcut::control::Requested) -> Self {
+        self.requested = requested;
+        self
+    }
+
+    /// The graph this press runs: the setup whose own keys started it, else
+    /// the one in use. Read as the session starts.
+    fn press_chain(&self) -> Option<myna_core::chains::Chain> {
+        let requested = self.requested.get();
+        let processing = self.processing.lock().unwrap_or_else(|p| p.into_inner());
+        processing.for_press(requested.as_deref()).cloned()
     }
 
     /// Subscribe to the settings store, writing every change through these
@@ -369,6 +391,7 @@ impl LiveSettings {
             );
             self.auto_stop.set(resolved.auto_stop);
         }
+        *self.processing.lock().unwrap_or_else(|p| p.into_inner()) = resolved.processing.clone();
         if *self.chain.borrow() != resolved.chain {
             myna_core::info_log!(
                 "settings",
@@ -585,11 +608,7 @@ fn make_session(
         // Re-resolved per Press, so a backend connected (or refreshed, or
         // swapped) after the daemon started is picked up without a restart,
         // and a switch to a graph on another model applies at once.
-        let wanted = live
-            .chain
-            .borrow()
-            .as_ref()
-            .and_then(|g| g.model.snap.clone());
+        let wanted = live.press_chain().and_then(|g| g.model.snap);
         let socket = match backend_socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => provider.socket,
             Err(e) => {
@@ -739,7 +758,7 @@ async fn run_controller(
         sounds,
         rescan,
     } = handles;
-    let live = LiveSettings::new(&resolved, sounds.set);
+    let live = LiveSettings::new(&resolved, sounds.set).with_requested(trigger.poke().requested());
     // Held for the controller's whole life, and no longer: the subscription
     // exists to serve this controller, and dropping the handle stops it.
     let _settings_watch = live.follow(&args, pump_bus.clone());
@@ -762,6 +781,10 @@ async fn run_controller(
                 .unwrap_or_default()
         },
     );
+    let pipeline = pipeline.per_press({
+        let live = live.clone();
+        move || live.press_chain()
+    });
     pipeline.rescan_on(rescan);
     if let Some(bus) = &pump_bus {
         tokio::spawn(publish_processing(
@@ -1658,6 +1681,29 @@ mod tests {
         };
         live.apply(&resolved(&Args::default(), &changed), "test");
         assert_eq!(live.vocabulary.get(), vec!["Siobhan".to_string()]);
+    }
+
+    #[test]
+    fn a_press_runs_the_setup_the_poke_named() {
+        let poke = myna_desktop::shortcut::control::ControlTrigger::new().poke();
+        let settings = myna_core::Settings {
+            processing: myna_core::chains::Processing::shipped(),
+            ..Default::default()
+        };
+        let live = LiveSettings::new(&resolved(&Args::default(), &settings), Live::default())
+            .with_requested(poke.requested());
+        let id = |live: &LiveSettings| live.press_chain().map(|c| c.id);
+        assert_eq!(
+            id(&live).as_deref(),
+            Some(myna_core::chains::DEFAULT_PRESET)
+        );
+        poke.poke_setup(Some("clean-and-tidy".into()));
+        assert_eq!(id(&live).as_deref(), Some("clean-and-tidy"));
+        poke.poke();
+        assert_eq!(
+            id(&live).as_deref(),
+            Some(myna_core::chains::DEFAULT_PRESET)
+        );
     }
 
     #[test]

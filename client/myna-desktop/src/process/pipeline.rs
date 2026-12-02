@@ -57,6 +57,8 @@ impl Processor for Unprocessed {
 
 pub struct Pipeline {
     chain: tokio::sync::watch::Receiver<Option<Chain>>,
+    /// The graph a press runs, when it is not just the one in use.
+    per_press: Option<std::sync::Arc<dyn Fn() -> Option<Chain> + Send + Sync>>,
     language: Live<Option<String>>,
     sources: std::sync::Arc<dyn Fn() -> Vec<Source> + Send + Sync>,
     catalog: std::sync::Arc<tokio::sync::watch::Sender<Catalog>>,
@@ -80,6 +82,7 @@ impl Pipeline {
     ) -> Self {
         let mut pipeline = Self {
             chain,
+            per_press: None,
             language,
             sources: std::sync::Arc::new(sources),
             catalog: std::sync::Arc::new(tokio::sync::watch::Sender::new(Catalog::default())),
@@ -90,6 +93,15 @@ impl Pipeline {
         };
         pipeline.prepare();
         pipeline
+    }
+
+    /// Read the graph at each press from `chain`, not the one in use.
+    pub fn per_press(
+        mut self,
+        chain: impl Fn() -> Option<Chain> + Send + Sync + 'static,
+    ) -> Self {
+        self.per_press = Some(std::sync::Arc::new(chain));
+        self
     }
 
     /// Ask the providers afresh each time `requests` is notified, as a press
@@ -148,7 +160,11 @@ fn plan(chain: &Chain, language: Option<&str>, catalog: &Catalog) -> Vec<Vec<usi
 #[async_trait]
 impl Processor for Pipeline {
     fn prepare(&mut self) {
-        self.started = (self.chain.borrow().clone(), self.language.get());
+        let chain = match &self.per_press {
+            Some(chain) => chain(),
+            None => self.chain.borrow().clone(),
+        };
+        self.started = (chain, self.language.get());
         self.record = Entry::default();
         let (sources, catalog) = ((self.sources)(), self.catalog.clone());
         let (chain, language) = self.started.clone();
@@ -393,6 +409,22 @@ mod tests {
         let mut off = pipeline(Some(provider("off", "hi")), off).await;
         assert!(!off.holds());
         assert_eq!(off.process("um hi".into()).await, "um hi");
+    }
+
+    #[tokio::test]
+    async fn a_press_runs_the_graph_it_is_given() {
+        let mut p = pipeline(None, Vec::new()).await;
+        assert!(!p.holds());
+        let named = std::sync::Arc::new(std::sync::Mutex::new(None::<Chain>));
+        let mut p = std::mem::replace(&mut p, pipeline(None, Vec::new()).await).per_press({
+            let named = named.clone();
+            move || named.lock().unwrap().clone()
+        });
+        p.prepare();
+        assert!(!p.holds(), "a press naming none runs none");
+        *named.lock().unwrap() = Some(Chain::new("own", "Own", vec![ChainStep::new("text.cleanup")]));
+        p.prepare();
+        assert!(p.holds());
     }
 
     #[tokio::test]
