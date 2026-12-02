@@ -100,15 +100,14 @@ pub enum Source {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Trigger {
-    /// The dictation shortcut.
-    Shortcut,
+    /// A shortcut: `keys` as a GTK accelerator such as `<Super>k`, or none
+    /// for the dictation shortcut.
+    Shortcut {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keys: Option<String>,
+    },
     /// Whenever the graph is switched on.
     WhileOn,
-    /// When an application or output whose name contains `name` starts
-    /// playing.
-    AudioAppears { name: String },
-    /// When a program connects to the Unix socket at `path`.
-    Socket { path: String },
 }
 
 /// The speech model: a backend snap, or none for whichever is connected.
@@ -241,7 +240,7 @@ pub fn presets() -> Vec<Chain> {
         ..Chain::new(id, name, steps)
     };
     vec![
-        preset(DEFAULT_PRESET, "Just my words", vec![]),
+        preset(DEFAULT_PRESET, "Nothing", vec![]),
         preset(
             "clean-and-tidy",
             "Clean and tidy",
@@ -253,7 +252,7 @@ pub fn presets() -> Vec<Chain> {
         ),
         preset(
             "another-language",
-            "Write it in another language",
+            "Translate",
             vec![ChainStep::new("text.translate").with("to", "es")],
         ),
     ]
@@ -485,21 +484,22 @@ mod tests {
     #[test]
     fn a_trigger_round_trips_and_marks_a_change() {
         let mut graph = Chain::new("g", "Mine", vec![]);
-        graph.trigger = Some(Trigger::AudioAppears {
-            name: "Firefox".into(),
+        graph.trigger = Some(Trigger::Shortcut {
+            keys: Some("<Super>k".into()),
         });
         let json = serde_json::to_string(&graph).unwrap();
         assert!(
-            json.contains(r#""trigger":{"kind":"audio-appears","name":"Firefox"}"#),
+            json.contains(r#""trigger":{"kind":"shortcut","keys":"<Super>k"}"#),
             "{json}"
         );
         assert_eq!(serde_json::from_str::<Chain>(&json).unwrap(), graph);
+        let bare: Chain =
+            serde_json::from_str(r#"{"id":"g","name":"M","trigger":{"kind":"shortcut"}}"#).unwrap();
+        assert_eq!(bare.trigger, Some(Trigger::Shortcut { keys: None }));
         let plain = serde_json::to_string(&Chain::new("g", "Mine", vec![])).unwrap();
         assert!(!plain.contains("trigger"), "{plain}");
         let mut words = presets().remove(0);
-        words.trigger = Some(Trigger::Socket {
-            path: "/run/user/1000/myna.sock".into(),
-        });
+        words.trigger = Some(Trigger::WhileOn);
         assert!(words.modified());
     }
 }
