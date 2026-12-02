@@ -64,7 +64,8 @@ pub struct Pipeline {
     /// from the next dictation.
     started: (Option<Chain>, Option<String>),
     /// Whether dictations are recorded, and this one so far.
-    history: Live<bool>,
+    /// Seconds a dictation is kept in the record; none while not recording.
+    history: Live<Option<u64>>,
     record: Entry,
     record_to: Option<PathBuf>,
 }
@@ -74,7 +75,7 @@ impl Pipeline {
     pub fn new(
         chain: tokio::sync::watch::Receiver<Option<Chain>>,
         language: Live<Option<String>>,
-        history: Live<bool>,
+        history: Live<Option<u64>>,
         sources: impl Fn() -> Vec<Source> + Send + Sync + 'static,
     ) -> Self {
         let mut pipeline = Self {
@@ -207,7 +208,10 @@ impl Processor for Pipeline {
         let Some(path) = &self.record_to else {
             return;
         };
-        if !self.history.get() || entry.heard.trim().is_empty() {
+        let Some(keep) = self.history.get() else {
+            return;
+        };
+        if entry.heard.trim().is_empty() {
             return;
         }
         entry.time = std::time::SystemTime::now()
@@ -217,7 +221,7 @@ impl Processor for Pipeline {
             entry.chain = (chain.id.clone(), chain.name.clone());
         }
         entry.outcome = ending;
-        if let Err(e) = history::append(path, &entry) {
+        if let Err(e) = history::append(path, &entry, keep) {
             myna_core::info_log!("process", "dictation not recorded: {e}");
         }
     }
@@ -317,7 +321,7 @@ mod tests {
         let socket = provider("rescan", "unused");
         let found: std::sync::Arc<std::sync::Mutex<Vec<Source>>> = Default::default();
         let (_, chain) = tokio::sync::watch::channel(None);
-        let pipeline = Pipeline::new(chain, Live::new(None), Live::new(false), {
+        let pipeline = Pipeline::new(chain, Live::new(None), Live::new(None), {
             let found = found.clone();
             move || found.lock().unwrap().clone()
         });
@@ -345,7 +349,7 @@ mod tests {
         let mut pipeline = Pipeline::new(
             chain,
             Live::new(Some("en".into())),
-            Live::new(false),
+            Live::new(None),
             move || {
                 let socket = socket.iter().cloned();
                 let snap = || "myna-text".to_owned();
@@ -397,7 +401,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("myna-plain-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&path);
         p.record_to = Some(path.clone());
-        p.history.set(true);
+        p.history.set(Some(history::DEFAULT_KEEP_SECS));
         p.chain = tokio::sync::watch::channel(None).1;
         p.prepare();
         p.passed("One.");
@@ -423,7 +427,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("myna-record-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&path);
         p.record_to = Some(path.clone());
-        p.history.set(true);
+        p.history.set(Some(history::DEFAULT_KEEP_SECS));
         p.prepare();
         p.process("um so".into()).await;
         p.process("uh so".into()).await;
@@ -438,7 +442,7 @@ mod tests {
         assert_eq!(entries[0].typed, "So. So.");
         assert_eq!(entries[0].steps.len(), 2);
         assert_eq!(entries[0].outcome, Ending::FocusLost);
-        p.history.set(false);
+        p.history.set(None);
         p.prepare();
         p.process("um so".into()).await;
         p.finished(Ending::Typed, "");

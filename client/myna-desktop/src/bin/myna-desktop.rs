@@ -140,7 +140,7 @@ struct Resolved {
     mode: ModeInputs,
     auto_stop: AutoStop,
     sounds: bool,
-    history: bool,
+    history: Option<u64>,
     sound_set: SoundSet,
     /// The processing chain in use, if any.
     chain: Option<myna_core::chains::Chain>,
@@ -163,7 +163,7 @@ impl Resolved {
             mode,
             auto_stop: resolve_auto_stop(activation, settings.silence_timeout),
             sounds: settings.sounds,
-            history: settings.processing_history,
+            history: settings.processing_history.then_some(settings.history_keep),
             sound_set: settings.sound_set,
             chain: settings.processing.active().cloned(),
         }
@@ -224,8 +224,9 @@ struct LiveSettings {
     /// applies to the session in progress.
     auto_stop: Live<AutoStop>,
     sounds: Live<bool>,
-    /// Whether processed dictations are recorded; read as each ends.
-    history: Live<bool>,
+    /// Seconds the record keeps a dictation, none while it is off; read as
+    /// each ends.
+    history: Live<Option<u64>>,
     /// Shared with the [`Player`], which reads it at every cue.
     sound_set: Live<SoundSet>,
     hud_style: Arc<tokio::sync::watch::Sender<String>>,
@@ -381,7 +382,7 @@ impl LiveSettings {
             self.sounds.set(resolved.sounds);
         }
         if self.history.get() != resolved.history {
-            myna_core::info_log!("settings", "processing history -> {}", resolved.history);
+            myna_core::info_log!("settings", "processing history -> {:?}", resolved.history);
             self.history.set(resolved.history);
         }
         if self.sound_set.get() != resolved.sound_set {

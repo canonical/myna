@@ -23,10 +23,12 @@ pub const KEY_GRAPHS: &str = "graphs";
 pub const KEY_ACTIVE_DICTATION_GRAPH: &str = "active-dictation-graph";
 
 /// The processing keys; no generic settings row shows them.
-pub const KEYS: [&str; 3] = [
+pub const KEYS: [&str; 5] = [
     KEY_GRAPHS,
     KEY_ACTIVE_DICTATION_GRAPH,
     crate::history::KEY_PROCESSING_HISTORY,
+    crate::history::KEY_KEEP,
+    crate::history::KEY_KEEP_UNIT,
 ];
 
 /// The stored document's version; a newer one reads as unset.

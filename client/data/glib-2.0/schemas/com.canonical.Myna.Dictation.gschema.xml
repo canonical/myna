@@ -51,7 +51,30 @@
       <summary>Keep a record of past dictations</summary>
       <description>
         Record each dictation, as it was heard and as it was typed,
-        readable only by you. A dictation is forgotten after 30 days.
+        readable only by you. A dictation is forgotten once older than
+        processing-history-keep processing-history-keep-unit.
+      </description>
+    </key>
+    <key name="processing-history-keep" type="u">
+      <default>30</default>
+      <range min="1" max="1000"/>
+      <summary>How long the record keeps a dictation</summary>
+      <description>
+        A number of processing-history-keep-unit.
+      </description>
+    </key>
+    <key name="processing-history-keep-unit" type="s">
+      <choices>
+        <choice value="minutes"/>
+        <choice value="days"/>
+        <choice value="weeks"/>
+        <choice value="months"/>
+        <choice value="years"/>
+      </choices>
+      <default>'days'</default>
+      <summary>The unit of processing-history-keep</summary>
+      <description>
+        A month counts as 30 days, a year as 365.
       </description>
     </key>
     <key name="active-dictation-graph" type="s">

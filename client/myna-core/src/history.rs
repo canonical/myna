@@ -1,7 +1,7 @@
 //! The record of past dictations: one JSON line per dictation, as
 //! heard and as typed, beside the settings store and readable by its owner
 //! alone. The daemon appends while `processing-history` is on, and each
-//! append forgets what is older than [`KEEP_DAYS`].
+//! append forgets what is older than the user keeps it for ([`keep`]).
 
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
@@ -11,8 +11,29 @@ use serde::{Deserialize, Serialize};
 
 pub const KEY_PROCESSING_HISTORY: &str = "processing-history";
 
-/// How long a dictation stays in the record.
-pub const KEEP_DAYS: u64 = 30;
+pub const KEY_KEEP: &str = "processing-history-keep";
+pub const KEY_KEEP_UNIT: &str = "processing-history-keep-unit";
+
+/// How long a dictation stays in the record unless the user says otherwise.
+pub const DEFAULT_KEEP_SECS: u64 = 30 * DAY;
+
+const DAY: u64 = 24 * 3600;
+
+/// The units the keep time is counted in, as stored.
+pub const UNITS: [&str; 5] = ["minutes", "days", "weeks", "months", "years"];
+
+/// Seconds `count` of `unit` last: a month is 30 days, a year 365. An
+/// unknown unit counts days, a count below one counts one.
+pub fn keep(count: u32, unit: &str) -> u64 {
+    let per = match unit {
+        "minutes" => 60,
+        "weeks" => 7 * DAY,
+        "months" => 30 * DAY,
+        "years" => 365 * DAY,
+        _ => DAY,
+    };
+    u64::from(count.max(1)) * per
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
@@ -54,9 +75,9 @@ pub fn path() -> Option<PathBuf> {
     Some(crate::settings::store_path()?.with_file_name("history.jsonl"))
 }
 
-/// Drop the lines of the record at `path` older than [`KEEP_DAYS`] before
+/// Drop the lines of the record at `path` older than `keep` seconds before
 /// `now`. A line this reader cannot parse is kept: its age is unknown.
-fn expire(path: &Path, now: u64) -> std::io::Result<()> {
+fn expire(path: &Path, now: u64, keep: u64) -> std::io::Result<()> {
     #[derive(Deserialize)]
     struct Time {
         time: u64,
@@ -64,7 +85,7 @@ fn expire(path: &Path, now: u64) -> std::io::Result<()> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Ok(());
     };
-    let cutoff = now.saturating_sub(KEEP_DAYS * 24 * 3600);
+    let cutoff = now.saturating_sub(keep);
     let current =
         |line: &&str| serde_json::from_str::<Time>(line).map_or(true, |entry| entry.time >= cutoff);
     let kept: Vec<&str> = text.lines().filter(current).collect();
@@ -87,12 +108,12 @@ fn expire(path: &Path, now: u64) -> std::io::Result<()> {
 }
 
 /// Add `entry` to the record at `path`, creating it for its owner alone,
-/// after forgetting what is too old.
-pub fn append(path: &Path, entry: &Entry) -> std::io::Result<()> {
+/// after forgetting what is older than `keep` seconds.
+pub fn append(path: &Path, entry: &Entry, keep: u64) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    expire(path, entry.time)?;
+    expire(path, entry.time, keep)?;
     let mut line = serde_json::to_string(entry)?;
     line.push('\n');
     std::fs::OpenOptions::new()
@@ -139,13 +160,14 @@ mod tests {
             chain: ("c1".into(), "Tidy".into()),
             ..Entry::default()
         };
-        append(&path, &entry).unwrap();
+        append(&path, &entry, DEFAULT_KEEP_SECS).unwrap();
         append(
             &path,
             &Entry {
                 outcome: Outcome::FocusLost,
                 ..entry.clone()
             },
+            DEFAULT_KEEP_SECS,
         )
         .unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
@@ -187,17 +209,30 @@ mod tests {
             ..Entry::default()
         };
         for entry in [at(31, "old"), at(29, "recent"), at(30, "edge")] {
-            append(&path, &entry).unwrap();
+            append(&path, &entry, keep(30, "days")).unwrap();
         }
         // Not parseable here, so of unknown age and kept.
         let text = std::fs::read_to_string(&path).unwrap();
         std::fs::write(&path, format!("{text}{{\"newer\":true}}\n")).unwrap();
-        append(&path, &at(0, "now")).unwrap();
+        append(&path, &at(0, "now"), keep(30, "days")).unwrap();
         let heard: Vec<String> = read(&path).into_iter().map(|e| e.heard).collect();
         assert_eq!(heard, ["now", "edge", "recent"]);
         assert!(std::fs::read_to_string(&path).unwrap().contains("newer"));
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A keep time is its count in its unit; months and years are fixed
+    /// lengths, and nonsense reads as days.
+    #[test]
+    fn a_keep_time_counts_its_unit() {
+        assert_eq!(keep(30, "days"), DEFAULT_KEEP_SECS);
+        assert_eq!(keep(90, "minutes"), 90 * 60);
+        assert_eq!(keep(2, "weeks"), 14 * DAY);
+        assert_eq!(keep(1, "months"), 30 * DAY);
+        assert_eq!(keep(1, "years"), 365 * DAY);
+        assert_eq!(keep(3, "fortnights"), 3 * DAY);
+        assert_eq!(keep(0, "days"), DAY);
     }
 }

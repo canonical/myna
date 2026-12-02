@@ -149,6 +149,8 @@ pub struct Settings {
     pub processing: Processing,
     /// Whether processed dictations are recorded, as heard and as typed.
     pub processing_history: bool,
+    /// Seconds the record keeps a dictation.
+    pub history_keep: u64,
 }
 
 /// What a machine with no schema installed reads: every key's schema default.
@@ -164,6 +166,7 @@ impl Default for Settings {
             vocabulary: Vec::new(),
             processing: Processing::default(),
             processing_history: false,
+            history_keep: crate::history::DEFAULT_KEEP_SECS,
         }
     }
 }
@@ -202,6 +205,13 @@ impl Settings {
             processing_history: store
                 .flag(crate::history::KEY_PROCESSING_HISTORY)
                 .unwrap_or(default.processing_history),
+            history_keep: match (
+                store.seconds(crate::history::KEY_KEEP),
+                store.text(crate::history::KEY_KEEP_UNIT),
+            ) {
+                (Some(count), Some(unit)) => crate::history::keep(count, &unit),
+                _ => default.history_keep,
+            },
         }
     }
 }
