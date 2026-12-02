@@ -726,17 +726,26 @@ fn sink_menu(
             }
         }
     };
+    let clipboard = crate::platform::Platform::current().clipboard();
     for sink in [Sink::Type, Sink::Clipboard, Sink::Captions, Sink::Speak] {
-        let note = (sink == Sink::Speak).then(graphs_view::speak_note);
+        let note = match (&sink, clipboard) {
+            (Sink::Speak, _) => Some(graphs_view::speak_note()),
+            (Sink::Clipboard, Err(why)) => Some(graphs_view::clipboard_why(why)),
+            _ => None,
+        };
         let item = menu_item_noted(
             &graphs_view::sink(&sink),
             note.as_deref(),
             sink_icon(&sink),
             current == Some(&sink),
         );
-        // Typing, files and reading aloud run today: the rest are shown,
-        // not offered.
-        item.set_sensitive(matches!(sink, Sink::Type | Sink::Speak));
+        // Typing, files, reading aloud and, where something owns it, the
+        // clipboard run today: the rest are shown, not offered.
+        item.set_sensitive(match sink {
+            Sink::Type | Sink::Speak => true,
+            Sink::Clipboard => clipboard.is_ok(),
+            _ => false,
+        });
         let (picked, popover) = (set(sink), popover.clone());
         item.connect_clicked(move |_| {
             popover.popdown();
@@ -786,7 +795,7 @@ fn sink_menu(
         list.append(&remove);
     }
     list.append(&popover_note(&gettextrs::gettext(
-        "Typing into the app, saving to a file and reading aloud work today; the others come later.",
+        "Typing into the app, saving to a file, copying and reading aloud work today; the others come later.",
     )));
     list
 }

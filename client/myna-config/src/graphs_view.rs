@@ -103,6 +103,45 @@ pub fn speak_note() -> String {
     gettextrs::gettext("Spoken out loud, so people nearby can hear it")
 }
 
+/// Why copying to the clipboard cannot be chosen here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipboardWhy {
+    /// Nothing on this desktop can own the clipboard for Myna yet.
+    Desktop,
+    /// The Myna extension is not running in GNOME Shell.
+    Extension,
+    /// Myna's status surface, which owns the clipboard here, is not running.
+    StatusSurface,
+}
+
+/// Whether a clipboard output can be chosen: the desktop must have an owner
+/// for it (`host`) and that owner must be running.
+pub fn clipboard_offer(
+    host: Option<myna_platform::clipboard::Host>,
+    running: bool,
+) -> Result<(), ClipboardWhy> {
+    use myna_platform::clipboard::Host;
+    match (host, running) {
+        (None, _) => Err(ClipboardWhy::Desktop),
+        (Some(_), true) => Ok(()),
+        (Some(Host::ShellExtension), false) => Err(ClipboardWhy::Extension),
+        (Some(Host::StatusSurface), false) => Err(ClipboardWhy::StatusSurface),
+    }
+}
+
+/// The plain reason a clipboard output is greyed.
+pub fn clipboard_why(why: ClipboardWhy) -> String {
+    match why {
+        ClipboardWhy::Desktop => gettextrs::gettext("Not available on this desktop yet"),
+        ClipboardWhy::Extension => {
+            gettextrs::gettext("Needs the Myna extension turned on in GNOME Shell")
+        }
+        ClipboardWhy::StatusSurface => {
+            gettextrs::gettext("Needs Myna's status indicator, which is not running")
+        }
+    }
+}
+
 /// Where a file output saves, in words.
 pub fn saved_in() -> String {
     // TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
@@ -309,6 +348,29 @@ pub fn bytes(bytes: u64) -> String {
 mod tests {
     use super::*;
     use myna_core::chains::{presets, ChainStep};
+
+    #[test]
+    fn the_clipboard_is_offered_only_where_its_owner_runs() {
+        use myna_platform::clipboard::Host;
+        assert_eq!(clipboard_offer(Some(Host::ShellExtension), true), Ok(()));
+        assert_eq!(clipboard_offer(Some(Host::StatusSurface), true), Ok(()));
+        assert_eq!(
+            clipboard_offer(Some(Host::ShellExtension), false),
+            Err(ClipboardWhy::Extension)
+        );
+        assert_eq!(
+            clipboard_offer(Some(Host::StatusSurface), false),
+            Err(ClipboardWhy::StatusSurface)
+        );
+        assert_eq!(clipboard_offer(None, true), Err(ClipboardWhy::Desktop));
+        for why in [
+            ClipboardWhy::Desktop,
+            ClipboardWhy::Extension,
+            ClipboardWhy::StatusSurface,
+        ] {
+            assert!(!clipboard_why(why).is_empty());
+        }
+    }
 
     #[test]
     fn reading_aloud_warns_that_it_is_audible() {

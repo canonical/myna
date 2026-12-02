@@ -131,6 +131,27 @@ impl Platform {
         }
     }
 
+    /// Whether a clipboard output can be chosen here, or why not: the
+    /// desktop's owner for it (`myna_platform::clipboard::host`) must be
+    /// running.
+    pub fn clipboard(&self) -> Result<(), crate::graphs_view::ClipboardWhy> {
+        use myna_platform::clipboard::Host;
+        let host = myna_platform::clipboard::host(self.profile);
+        let running = match host {
+            Some(Host::ShellExtension) => matches!(
+                gnome::components::extension_report(crate::onboarding::SHELL_EXTENSION_UUID),
+                ExtensionReport::Known { ref state, .. } if state == "active"
+            ),
+            Some(Host::StatusSurface) => self.components.required().iter().any(|component| {
+                component.purpose == Purpose::StatusSurface
+                    && immediately(self.components.status(&component.id))
+                        == Some(ComponentStatus::Active)
+            }),
+            None => false,
+        };
+        crate::graphs_view::clipboard_offer(host, running)
+    }
+
     /// What this desktop needs outside Myna's own processes.
     pub fn components(&self) -> Rc<dyn Components> {
         self.components.clone()
