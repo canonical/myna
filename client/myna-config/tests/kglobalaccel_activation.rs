@@ -410,6 +410,10 @@ mod conformance {
             [TOGGLE_COMMAND, LEGACY]
         }
 
+        fn setup_command(&self, id: &str) -> String {
+            myna_config::shortcut::setup_command(id)
+        }
+
         /// The user sets Myna's key in Plasma's Shortcuts settings.
         fn change_outside(&mut self, binding: Option<&Accelerator>) {
             let desktop = self.desktop();
@@ -432,7 +436,7 @@ mod conformance {
         on_own_context(|| {
             let report = run(&mut Kde { desktop: None });
             assert_eq!(report.not_applicable, ["reserved_keys_are_not_released"]);
-            assert_eq!(report.passed.len(), 8);
+            assert_eq!(report.passed.len(), 9);
         });
     }
 }

@@ -10,6 +10,9 @@ const MEDIA_KEYS: &str = "org.gnome.settings-daemon.plugins.media-keys";
 const CUSTOM_KEYBINDING: &str = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding";
 const LIST_KEY: &str = "custom-keybindings";
 const PATH: &str = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/myna/";
+/// A setup's entry is this plus its id and a slash, beside the dictation one.
+const SETUP_PATH: &str =
+    "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/myna-setup-";
 /// Where the desktop keeps the shortcuts it handles itself, as GNOME
 /// Settings' Keyboard panel lists them.
 const KEYBINDING_SCHEMAS: [&str; 5] = [
@@ -51,6 +54,26 @@ impl GnomeActivation {
 
     fn listed(&self) -> bool {
         self.list.strv(LIST_KEY).iter().any(|path| path == PATH)
+    }
+
+    fn setup_entry(&self, id: &str) -> gio::Settings {
+        let schema = self
+            .source
+            .lookup(CUSTOM_KEYBINDING, true)
+            .expect("looked up when opened");
+        gio::Settings::new_full(&schema, self.backend.as_ref(), Some(&setup_path(id)))
+    }
+
+    /// The paths in the list that are setups' entries, with their ids.
+    fn setup_paths(&self) -> Vec<(String, String)> {
+        self.list
+            .strv(LIST_KEY)
+            .iter()
+            .filter_map(|path| {
+                let id = path.strip_prefix(SETUP_PATH)?.strip_suffix('/')?;
+                Some((id.to_owned(), path.to_string()))
+            })
+            .collect()
     }
 
     fn set_list(&self, paths: Vec<String>) -> Result<(), ActivationError> {
@@ -98,7 +121,7 @@ impl GnomeActivation {
         self.list
             .strv(LIST_KEY)
             .iter()
-            .filter(|path| *path != PATH)
+            .filter(|path| *path != PATH && !path.starts_with(SETUP_PATH))
             .filter_map(|path| {
                 let entry = gio::Settings::new_full(&schema, self.backend.as_ref(), Some(path));
                 let held = entry.string("binding");
@@ -110,6 +133,10 @@ impl GnomeActivation {
             })
             .collect()
     }
+}
+
+fn setup_path(id: &str) -> String {
+    format!("{SETUP_PATH}{id}/")
 }
 
 fn refused(error: glib::BoolError) -> ActivationError {
@@ -174,6 +201,68 @@ impl Activation for GnomeActivation {
         }
         for key in ["name", "command", "binding"] {
             self.entry.reset(key);
+        }
+        Ok(())
+    }
+
+    fn setups(&self) -> Result<Vec<(String, Accelerator)>, ActivationError> {
+        let mut found = Vec::new();
+        for (id, _) in self.setup_paths() {
+            let binding = self.setup_entry(&id).string("binding");
+            if !binding.is_empty() {
+                found.push((id, Accelerator::parse(&binding)?));
+            }
+        }
+        Ok(found)
+    }
+
+    fn bind_setup(
+        &self,
+        id: &str,
+        accelerator: &Accelerator,
+        action: &Action,
+    ) -> Result<(), ActivationError> {
+        if !crate::shortcut::is_setup_id(id) {
+            return Err(ActivationError::Refused(format!(
+                "{id:?} is not a setup id"
+            )));
+        }
+        let entry = self.setup_entry(id);
+        entry.set_string("name", &action.name).map_err(refused)?;
+        entry
+            .set_string("command", &action.command)
+            .map_err(refused)?;
+        entry
+            .set_string("binding", accelerator.as_str())
+            .map_err(refused)?;
+        let path = setup_path(id);
+        let mut paths: Vec<String> = self
+            .list
+            .strv(LIST_KEY)
+            .iter()
+            .map(|p| p.to_string())
+            .collect();
+        if !paths.contains(&path) {
+            paths.push(path);
+            self.set_list(paths)?;
+        }
+        Ok(())
+    }
+
+    fn clear_setup(&self, id: &str) -> Result<(), ActivationError> {
+        let path = setup_path(id);
+        let paths: Vec<String> = self
+            .list
+            .strv(LIST_KEY)
+            .iter()
+            .map(|p| p.to_string())
+            .collect();
+        if paths.contains(&path) {
+            self.set_list(paths.into_iter().filter(|p| *p != path).collect())?;
+        }
+        let entry = self.setup_entry(id);
+        for key in ["name", "command", "binding"] {
+            entry.reset(key);
         }
         Ok(())
     }

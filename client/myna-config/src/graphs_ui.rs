@@ -542,7 +542,7 @@ fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Chain) -> gtk::Widget {
     });
     list.append(&record);
     list.append(&popover_note(&gettextrs::gettext(
-        "Myna listens for the dictation shortcut only, for now; a recorded one is kept for when it runs several.",
+        "Pressing a recorded shortcut starts a dictation with this setup, whichever one the dictation shortcut runs.",
     )));
     popover.set_child(Some(&list));
     let button = gtk::MenuButton::builder()
@@ -594,14 +594,7 @@ fn record_shortcut(ui: &std::rc::Weak<ProcessingUi>, id: &str, over: &gtk::Widge
                 crate::shortcut_ui::Capture::Take(keys) => {
                     dialog.close();
                     if let Some(ui) = ui.upgrade() {
-                        let mut processing = ui.processing();
-                        // Its own keys run it; the dictation shortcut then
-                        // runs Nothing rather than it twice.
-                        processing.deactivate(&id);
-                        if let Some(graph) = processing.chain_mut(&id) {
-                            graph.trigger = Some(Trigger::Shortcut { keys: Some(keys) });
-                            ui.write(&processing);
-                        }
+                        claim_keys(&ui, &id, keys);
                     }
                 }
             }
@@ -610,6 +603,89 @@ fn record_shortcut(ui: &std::rc::Weak<ProcessingUi>, id: &str, over: &gtk::Widge
     });
     dialog.add_controller(keys);
     dialog.present(Some(over));
+}
+
+/// Give graph `id` the recorded `keys`, unless Myna or the desktop holds
+/// them: another of Myna's shortcuts refuses, a reserved desktop key
+/// refuses, and one the desktop gives up is replaced once the user agrees.
+fn claim_keys(ui: &Rc<ProcessingUi>, id: &str, keys: String) {
+    let desktop = crate::platform::Platform::current().activation();
+    let Ok(chord) = myna_platform::activation::Accelerator::parse(&keys) else {
+        return;
+    };
+    let label = crate::shortcut_ui::key_label(&keys);
+    let dictation = desktop.as_ref().and_then(|d| d.binding().ok().flatten());
+    let toast = |text: String| ui.toast(adw::Toast::new(&text));
+    match crate::setup_keys::taken(&ui.processing(), dictation.as_ref(), id, &chord) {
+        Some(crate::setup_keys::Taken::Dictation) => {
+            return toast(
+                gettextrs::gettext("{keys} is the dictation shortcut. Press a different shortcut.")
+                    .replace("{keys}", &label),
+            );
+        }
+        Some(crate::setup_keys::Taken::Setup(name)) => {
+            return toast(
+                gettextrs::gettext("{keys} already starts “{setup}”. Press a different shortcut.")
+                    .replace("{keys}", &label)
+                    .replace("{setup}", &name),
+            );
+        }
+        None => {}
+    }
+    let conflict = desktop
+        .as_ref()
+        .and_then(|d| d.conflicts(&chord).ok())
+        .and_then(|found| found.into_iter().next());
+    let Some(conflict) = conflict else {
+        return store_keys(ui, id, keys);
+    };
+    if conflict.reserved {
+        return toast(
+            gettextrs::gettext("{keys} is reserved for “{action}”. Press a different shortcut.")
+                .replace("{keys}", &label)
+                .replace("{action}", &conflict.action),
+        );
+    }
+    let body = gettextrs::gettext(
+        "{keys} is already used for “{action}”. Replacing it removes it from there.",
+    )
+    .replace("{keys}", &label)
+    .replace("{action}", &conflict.action);
+    let alert = adw::AlertDialog::new(Some(&gettextrs::gettext("Replace Shortcut?")), Some(&body));
+    alert.add_response("cancel", &gettextrs::gettext("Cancel"));
+    alert.add_response("replace", &gettextrs::gettext("Replace"));
+    alert.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
+    alert.set_close_response("cancel");
+    alert.connect_response(None, {
+        let (ui, id) = (Rc::downgrade(ui), id.to_owned());
+        move |_, response| {
+            let Some(ui) = ui.upgrade().filter(|_| response == "replace") else {
+                return;
+            };
+            if desktop
+                .as_ref()
+                .is_some_and(|d| d.release(&conflict).is_ok())
+            {
+                store_keys(&ui, &id, keys.clone());
+            } else {
+                ui.toast(adw::Toast::new(&gettextrs::gettext(
+                    "Could not set up the shortcut",
+                )));
+            }
+        }
+    });
+    alert.present(ui.root().as_ref());
+}
+
+/// Store `keys` as graph `id`'s trigger. Its own keys run it; the dictation
+/// shortcut then runs Nothing rather than it twice.
+fn store_keys(ui: &Rc<ProcessingUi>, id: &str, keys: String) {
+    let mut processing = ui.processing();
+    processing.deactivate(id);
+    if let Some(graph) = processing.chain_mut(id) {
+        graph.trigger = Some(Trigger::Shortcut { keys: Some(keys) });
+        ui.write(&processing);
+    }
 }
 
 /// Every output a graph can send its text to, as a menu: picking one sets

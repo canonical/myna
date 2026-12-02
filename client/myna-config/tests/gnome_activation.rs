@@ -310,6 +310,10 @@ mod conformance {
             ["/snap/bin/myna.toggle", "gdbus call"]
         }
 
+        fn setup_command(&self, id: &str) -> String {
+            myna_config::shortcut::setup_command(id)
+        }
+
         fn change_outside(&mut self, binding: Option<&Accelerator>) {
             let entry = self.entry(OURS);
             entry
@@ -348,7 +352,7 @@ mod conformance {
                     holds: 0,
                 });
                 assert!(report.not_applicable.is_empty(), "{report:?}");
-                assert_eq!(report.passed.len(), 9);
+                assert_eq!(report.passed.len(), 10);
             })
             .unwrap();
     }

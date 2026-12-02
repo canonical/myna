@@ -21,11 +21,13 @@ enum Flaw {
     NeverNotifiesOutside,
     NotifiesAfterDrop,
     BindDropsOthers,
+    ClearWipesSetups,
 }
 
 #[derive(Default)]
 struct Desk {
     myna: Vec<(Accelerator, String)>,
+    setups: Vec<(String, Accelerator)>,
     others: Vec<(Accelerator, bool)>,
     listeners: Vec<(u64, Rc<dyn Fn()>)>,
     next: u64,
@@ -86,7 +88,35 @@ impl Activation for Reference {
             if self.flaw == Flaw::ClearWipesOthers {
                 desk.others.clear();
             }
+            if self.flaw == Flaw::ClearWipesSetups {
+                desk.setups.clear();
+            }
         }
+        notify(&self.desk);
+        Ok(())
+    }
+
+    fn setups(&self) -> Result<Vec<(String, Accelerator)>, ActivationError> {
+        Ok(self.desk.borrow().setups.clone())
+    }
+
+    fn bind_setup(
+        &self,
+        id: &str,
+        accelerator: &Accelerator,
+        _: &Action,
+    ) -> Result<(), ActivationError> {
+        {
+            let mut desk = self.desk.borrow_mut();
+            desk.setups.retain(|(held, _)| held != id);
+            desk.setups.push((id.to_owned(), accelerator.clone()));
+        }
+        notify(&self.desk);
+        Ok(())
+    }
+
+    fn clear_setup(&self, id: &str) -> Result<(), ActivationError> {
+        self.desk.borrow_mut().setups.retain(|(held, _)| held != id);
         notify(&self.desk);
         Ok(())
     }
@@ -184,6 +214,10 @@ impl Fixture for Fixtures {
         ["toggle-dictation", "other"]
     }
 
+    fn setup_command(&self, id: &str) -> String {
+        format!("setup {id}")
+    }
+
     fn change_outside(&mut self, binding: Option<&Accelerator>) {
         {
             let mut desk = self.desk.borrow_mut();
@@ -209,7 +243,7 @@ fn suite(flaw: Flaw, reserved_keys: bool) -> Report {
 #[test]
 fn a_desktop_with_reserved_keys_passes_every_check() {
     let report = suite(Flaw::None, true);
-    assert_eq!(report.passed.len(), 9, "{report:?}");
+    assert_eq!(report.passed.len(), 10, "{report:?}");
     assert!(report.not_applicable.is_empty());
 }
 
@@ -217,7 +251,7 @@ fn a_desktop_with_reserved_keys_passes_every_check() {
 fn a_desktop_without_reserved_keys_skips_that_check() {
     let report = suite(Flaw::None, false);
     assert_eq!(report.not_applicable, ["reserved_keys_are_not_released"]);
-    assert_eq!(report.passed.len(), 8);
+    assert_eq!(report.passed.len(), 9);
 }
 
 macro_rules! rejected {
@@ -274,4 +308,9 @@ rejected!(
     a_watch_that_outlives_its_subscription,
     Flaw::NotifiesAfterDrop,
     "watch_hears_both_sides_until_dropped"
+);
+rejected!(
+    clear_taking_the_setups_bindings,
+    Flaw::ClearWipesSetups,
+    "setups_are_bound_apart"
 );

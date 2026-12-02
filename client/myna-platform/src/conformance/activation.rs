@@ -25,6 +25,10 @@ pub trait Fixture {
     /// stores no label, so it finds Myna's binding by what it runs.
     fn commands(&self) -> [&'static str; 2];
 
+    /// The command Myna's shortcut for setup `id` runs, as the backend reads
+    /// back as that setup's own.
+    fn setup_command(&self, id: &str) -> String;
+
     /// Let queued notifications arrive.
     fn settle(&mut self) {}
 }
@@ -68,6 +72,10 @@ pub fn run(fixture: &mut dyn Fixture) -> Report {
     });
     check("bind_keeps_other_shortcuts", &mut |f| {
         bind_keeps_other_shortcuts(f);
+        true
+    });
+    check("setups_are_bound_apart", &mut |f| {
+        setups_are_bound_apart(f);
         true
     });
     check("conflicts_ignore_spelling_and_myna", &mut |f| {
@@ -153,6 +161,93 @@ fn rebinding_replaces_the_binding(fixture: &mut dyn Fixture) {
         bound(&*activation),
         None,
         "rebinding_replaces_the_binding: the old binding came back"
+    );
+}
+
+fn setup_action(fixture: &dyn Fixture, id: &str) -> Action {
+    Action {
+        name: format!("Setup {id}"),
+        command: fixture.setup_command(id),
+    }
+}
+
+fn setups_are_bound_apart(fixture: &mut dyn Fixture) {
+    let activation = fixture.setup();
+    let setups = |activation: &dyn Activation| {
+        let mut found: Vec<(String, String)> = activation
+            .setups()
+            .expect("setups_are_bound_apart: readable")
+            .into_iter()
+            .map(|(id, keys)| (id, keys.to_string().to_lowercase()))
+            .collect();
+        found.sort();
+        found
+    };
+    let pair = |id: &str, keys: &str| (id.to_owned(), keys.to_owned());
+    assert!(fixture.hold(&key("<Super>t"), false));
+    assert!(
+        setups(&*activation).is_empty(),
+        "setups_are_bound_apart: first"
+    );
+    activation
+        .bind_setup("a", &key("<Super>F9"), &setup_action(fixture, "a"))
+        .expect("setups_are_bound_apart: bind");
+    activation
+        .bind_setup("b", &key("<Super>F10"), &setup_action(fixture, "b"))
+        .unwrap();
+    assert_eq!(
+        setups(&*activation),
+        [pair("a", "<super>f9"), pair("b", "<super>f10")],
+        "setups_are_bound_apart: read back"
+    );
+    assert_eq!(
+        bound(&*activation),
+        None,
+        "setups_are_bound_apart: a setup is not the dictation binding"
+    );
+    activation.bind(&key("<Super>j"), &toggle(fixture)).unwrap();
+    activation.clear_setup("a").unwrap();
+    assert_eq!(
+        setups(&*activation),
+        [pair("b", "<super>f10")],
+        "setups_are_bound_apart: clear_setup takes one"
+    );
+    assert!(
+        bound(&*activation).is_some_and(|binding| binding.same_keys("<Super>j")),
+        "setups_are_bound_apart: clear_setup took the dictation binding"
+    );
+    activation
+        .bind_setup("b", &key("<Super>F11"), &setup_action(fixture, "b"))
+        .unwrap();
+    assert_eq!(
+        setups(&*activation),
+        [pair("b", "<super>f11")],
+        "setups_are_bound_apart: rebinding replaces"
+    );
+    assert!(
+        activation.conflicts(&key("<Super>F10")).unwrap().is_empty(),
+        "setups_are_bound_apart: the old key is held on"
+    );
+    assert!(
+        activation.conflicts(&key("<Super>F11")).unwrap().is_empty(),
+        "setups_are_bound_apart: a setup's key conflicts with itself"
+    );
+    activation.clear().unwrap();
+    assert_eq!(
+        setups(&*activation).len(),
+        1,
+        "setups_are_bound_apart: clear took a setup"
+    );
+    assert_eq!(
+        activation.conflicts(&key("<Super>t")).unwrap().len(),
+        1,
+        "setups_are_bound_apart: another shortcut went"
+    );
+    activation.clear_setup("b").unwrap();
+    activation.clear_setup("b").expect("clearing nothing");
+    assert!(
+        setups(&*activation).is_empty(),
+        "setups_are_bound_apart: last"
     );
 }
 

@@ -1,7 +1,9 @@
 //! Activation: the desktop shortcut that toggles dictation.
 //!
 //! The desktop owns the key; Myna asks it to run a command. A backend reads,
-//! binds and clears Myna's one binding, and reports what else holds a key.
+//! binds and clears Myna's dictation binding and one binding per setup that
+//! has keys of its own (named by the setup's id), and reports what else
+//! holds a key.
 
 use std::fmt;
 
@@ -102,7 +104,7 @@ pub enum ActivationError {
     Refused(String),
 }
 
-/// Myna's toggle shortcut on one desktop.
+/// Myna's shortcuts on one desktop: the dictation toggle, and one per setup.
 ///
 /// Calls are synchronous and made from the caller's main loop; `watch`
 /// callbacks arrive there too.
@@ -120,15 +122,31 @@ pub trait Activation {
     /// Remove Myna's binding, keeping every other shortcut.
     fn clear(&self) -> Result<(), ActivationError>;
 
-    /// Every shortcut other than Myna's that holds `accelerator`, reserved
-    /// ones included.
+    /// The setups holding keys of their own, by id.
+    fn setups(&self) -> Result<Vec<(String, Accelerator)>, ActivationError>;
+
+    /// Bind `accelerator` to `action` for setup `id`, replacing that setup's
+    /// previous binding and keeping every other shortcut, Myna's other
+    /// bindings included. `id` is lowercase letters, digits, `-` and `_`.
+    fn bind_setup(
+        &self,
+        id: &str,
+        accelerator: &Accelerator,
+        action: &Action,
+    ) -> Result<(), ActivationError>;
+
+    /// Remove setup `id`'s binding, keeping every other shortcut.
+    fn clear_setup(&self, id: &str) -> Result<(), ActivationError>;
+
+    /// Every shortcut other than Myna's own (the dictation toggle and every
+    /// setup's) that holds `accelerator`, reserved ones included.
     fn conflicts(&self, accelerator: &Accelerator) -> Result<Vec<Conflict>, ActivationError>;
 
     /// Take the conflicting key away from what holds it.
     /// `Err(Reserved)` for a reserved one.
     fn release(&self, conflict: &Conflict) -> Result<(), ActivationError>;
 
-    /// Call `changed` whenever Myna's binding may have changed, from Myna or
+    /// Call `changed` whenever any of Myna's bindings may have changed, from Myna or
     /// from the desktop's own keyboard settings.
     fn watch(&self, changed: Box<dyn Fn()>) -> Subscription;
 }

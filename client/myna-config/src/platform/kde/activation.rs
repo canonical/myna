@@ -25,7 +25,7 @@ use myna_platform::Subscription;
 use super::keys;
 use crate::platform::applications::{self, Entry};
 use crate::platform::dbus::{self, unavailable};
-use crate::shortcut::is_toggle_command;
+use crate::shortcut::{is_myna_command, is_toggle_command, setup_of_command};
 
 const SERVICE: &str = "org.kde.kglobalaccel";
 const PATH: &str = "/kglobalaccel";
@@ -42,10 +42,18 @@ pub struct KglobalaccelActivation {
     applications: Vec<PathBuf>,
 }
 
-/// One of Myna's command shortcuts: its component and the keys it holds.
+/// One of Myna's command shortcuts: its component, what it runs and the
+/// keys it holds.
 struct Ours {
     component: String,
+    command: String,
     keys: Vec<i32>,
+}
+
+impl Ours {
+    fn setup(&self) -> Option<String> {
+        setup_of_command(&self.command)
+    }
 }
 
 impl KglobalaccelActivation {
@@ -90,21 +98,47 @@ impl KglobalaccelActivation {
 
     fn is_ours(&self, component: &str) -> bool {
         self.entry(component)
-            .is_some_and(|entry| is_toggle_command(&unescape(&entry.exec)))
+            .is_some_and(|entry| is_myna_command(&unescape(&entry.exec)))
     }
 
-    /// Every component whose entry runs Myna's toggle, bound or not.
+    /// The dictation toggle's components, bound or not.
     fn ours(&self) -> Result<Vec<Ours>, ActivationError> {
+        let mut ours = self.all_ours()?;
+        ours.retain(|ours| is_toggle_command(&ours.command));
+        Ok(ours)
+    }
+
+    /// The components of setup `id` (every setup's when none), bound or not.
+    fn setups_ours(&self, id: Option<&str>) -> Result<Vec<Ours>, ActivationError> {
+        let mut ours = self.all_ours()?;
+        ours.retain(|ours| {
+            ours.setup()
+                .is_some_and(|found| id.is_none_or(|id| id == found))
+        });
+        Ok(ours)
+    }
+
+    /// Every component whose entry runs one of Myna's commands.
+    fn all_ours(&self) -> Result<Vec<Ours>, ActivationError> {
         let reply = self.call("allMainComponents", ().to_variant(), "(aas)")?;
         let mut found = Vec::new();
         for id in reply.child_value(0).iter() {
             let Some(component) = id.child_value(0).str().map(str::to_owned) else {
                 continue;
             };
-            if self.is_ours(&component) {
-                let keys = self.keys(&component, LAUNCH)?;
-                found.push(Ours { component, keys });
-            }
+            let Some(command) = self
+                .entry(&component)
+                .map(|entry| unescape(&entry.exec))
+                .filter(|command| is_myna_command(command))
+            else {
+                continue;
+            };
+            let keys = self.keys(&component, LAUNCH)?;
+            found.push(Ours {
+                component,
+                command,
+                keys,
+            });
         }
         Ok(found)
     }
@@ -264,6 +298,59 @@ impl Activation for KglobalaccelActivation {
 
     fn clear(&self) -> Result<(), ActivationError> {
         for ours in self.ours()? {
+            self.retire(&ours.component)?;
+        }
+        Ok(())
+    }
+
+    fn setups(&self) -> Result<Vec<(String, Accelerator)>, ActivationError> {
+        let mut found = Vec::new();
+        for ours in self.setups_ours(None)? {
+            let (Some(id), Some(key)) = (ours.setup(), ours.keys.first()) else {
+                continue;
+            };
+            let accelerator = keys::from_qt(*key).ok_or_else(|| {
+                ActivationError::Unavailable(format!("setup {id} is bound to Qt key {key:#x}"))
+            })?;
+            found.push((id, accelerator));
+        }
+        Ok(found)
+    }
+
+    fn bind_setup(
+        &self,
+        id: &str,
+        accelerator: &Accelerator,
+        action: &Action,
+    ) -> Result<(), ActivationError> {
+        if setup_of_command(&action.command).as_deref() != Some(id) {
+            return Err(ActivationError::Refused(format!(
+                "{:?} does not run setup {id:?}",
+                action.command
+            )));
+        }
+        let key = keys::to_qt(accelerator).ok_or_else(|| {
+            ActivationError::Refused(format!("Plasma has no key for {accelerator}"))
+        })?;
+        let component = component_for(&action.command);
+        for stale in self.setups_ours(Some(id))? {
+            if stale.component != component {
+                self.retire(&stale.component)?;
+            }
+        }
+        self.write_entry(&component, action)?;
+        self.register(&component, &action.name)?;
+        self.set_keys(&component, LAUNCH, &[key])?;
+        if self.keys(&component, LAUNCH)? != [key] {
+            return Err(ActivationError::Refused(format!(
+                "kglobalaccel did not take {accelerator}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn clear_setup(&self, id: &str) -> Result<(), ActivationError> {
+        for ours in self.setups_ours(Some(id))? {
             self.retire(&ours.component)?;
         }
         Ok(())

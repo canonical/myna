@@ -96,10 +96,7 @@ impl Pipeline {
     }
 
     /// Read the graph at each press from `chain`, not the one in use.
-    pub fn per_press(
-        mut self,
-        chain: impl Fn() -> Option<Chain> + Send + Sync + 'static,
-    ) -> Self {
+    pub fn per_press(mut self, chain: impl Fn() -> Option<Chain> + Send + Sync + 'static) -> Self {
         self.per_press = Some(std::sync::Arc::new(chain));
         self
     }
@@ -422,7 +419,11 @@ mod tests {
         });
         p.prepare();
         assert!(!p.holds(), "a press naming none runs none");
-        *named.lock().unwrap() = Some(Chain::new("own", "Own", vec![ChainStep::new("text.cleanup")]));
+        *named.lock().unwrap() = Some(Chain::new(
+            "own",
+            "Own",
+            vec![ChainStep::new("text.cleanup")],
+        ));
         p.prepare();
         assert!(p.holds());
     }

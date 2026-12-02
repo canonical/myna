@@ -160,6 +160,7 @@ impl ProcessingUi {
             move |_| {
                 if let Some(ui) = ui.upgrade() {
                     ui.refresh();
+                    ui.bind_setup_keys(true);
                 }
             }
         });
@@ -175,8 +176,34 @@ impl ProcessingUi {
             }
         });
         ui.refresh();
+        ui.bind_setup_keys(false);
         ui.rediscover();
         ui
+    }
+
+    pub(crate) fn toast(&self, toast: adw::Toast) {
+        self.overlay.add_toast(toast);
+    }
+
+    pub(crate) fn root(&self) -> Option<gtk::Root> {
+        self.overlay.root()
+    }
+
+    /// Give the desktop the shortcuts the setups' own keys ask for, and
+    /// take away those no setup stores any more. `say` toasts a failure.
+    fn bind_setup_keys(&self, say: bool) {
+        let Some(desktop) = crate::platform::Platform::current().activation() else {
+            return;
+        };
+        let failed = crate::setup_keys::reconcile(desktop.as_ref(), &self.processing());
+        if !failed.is_empty() {
+            glib::g_warning!(crate::LOG_DOMAIN, "shortcuts not set for {failed:?}");
+            if say {
+                self.overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                    "Could not set up the shortcut",
+                )));
+            }
+        }
     }
 
     /// Ask snapd where each curated provider snap stands, then show it.

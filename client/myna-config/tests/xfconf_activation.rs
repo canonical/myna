@@ -396,6 +396,10 @@ mod conformance {
             [TOGGLE_COMMAND, "/snap/bin/myna.toggle"]
         }
 
+        fn setup_command(&self, id: &str) -> String {
+            myna_config::shortcut::setup_command(id)
+        }
+
         fn change_outside(&mut self, binding: Option<&Accelerator>) {
             let desktop = self.desktop();
             for (property, value) in desktop.other.all("/commands/custom").unwrap() {
@@ -421,7 +425,7 @@ mod conformance {
         on_own_context(|| {
             let report = run(&mut Xfce { desktop: None });
             assert_eq!(report.not_applicable, ["reserved_keys_are_not_released"]);
-            assert_eq!(report.passed.len(), 8);
+            assert_eq!(report.passed.len(), 9);
         });
     }
 }

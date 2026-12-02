@@ -47,6 +47,35 @@ pub fn is_toggle_command(command: &str) -> bool {
     snap_app || unpackaged
 }
 
+/// The daemon's `ToggleSetup` for setup `id`, which a setup's own keys run.
+pub fn setup_command(id: &str) -> String {
+    format!("{TOGGLE_COMMAND}Setup {id}")
+}
+
+/// The setup a command made by [`setup_command`] runs.
+pub fn setup_of_command(command: &str) -> Option<String> {
+    let id = command
+        .trim()
+        .strip_prefix(TOGGLE_COMMAND)?
+        .strip_prefix("Setup ")?;
+    is_setup_id(id).then(|| id.to_owned())
+}
+
+/// Whether `command` is one of Myna's own shortcuts', the dictation
+/// toggle's or a setup's.
+pub fn is_myna_command(command: &str) -> bool {
+    is_toggle_command(command) || setup_of_command(command).is_some()
+}
+
+/// An id a setup's shortcut can carry into a command line and a desktop's
+/// key paths unquoted: lowercase letters, digits, `-` and `_`.
+pub fn is_setup_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShortcutState {
     /// The desktop has no shortcut Myna can manage.
@@ -156,6 +185,25 @@ mod tests {
         ] {
             assert!(!is_toggle_command(theirs), "{theirs}");
         }
+    }
+
+    #[test]
+    fn a_setups_command_names_it_and_is_myna_s_but_not_the_toggle() {
+        let command = setup_command("my-setup_2");
+        assert!(command.ends_with(".ToggleSetup my-setup_2"), "{command}");
+        assert_eq!(setup_of_command(&command).as_deref(), Some("my-setup_2"));
+        assert!(is_myna_command(&command) && !is_toggle_command(&command));
+        assert!(is_myna_command(TOGGLE_COMMAND) && setup_of_command(TOGGLE_COMMAND).is_none());
+        for theirs in [
+            format!("{TOGGLE_COMMAND}Setup "),
+            format!("{TOGGLE_COMMAND}Setup A"),
+            format!("{TOGGLE_COMMAND}Setup a b"),
+            format!("{TOGGLE_COMMAND}Setup 'a'"),
+            "rm -rf Setup a".to_owned(),
+        ] {
+            assert_eq!(setup_of_command(&theirs), None, "{theirs}");
+        }
+        assert!(!is_setup_id("") && !is_setup_id("a/b") && !is_setup_id("Up"));
     }
 
     #[test]

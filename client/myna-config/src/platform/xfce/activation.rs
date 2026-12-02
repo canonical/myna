@@ -13,7 +13,7 @@ use myna_platform::activation::{Accelerator, Action, Activation, ActivationError
 use myna_platform::Subscription;
 
 use super::xfconf::Xfconf;
-use crate::shortcut::is_toggle_command;
+use crate::shortcut::{is_myna_command, is_toggle_command, setup_of_command};
 
 pub const CHANNEL: &str = "xfce4-keyboard-shortcuts";
 const COMMANDS: &str = "/commands";
@@ -82,6 +82,22 @@ impl XfconfActivation {
         Ok(ours)
     }
 
+    /// Setup `id`'s entries in the custom tree.
+    fn setup_entries(
+        &self,
+        id: Option<&str>,
+    ) -> Result<Vec<(String, String, String)>, ActivationError> {
+        Ok(self
+            .entries(&format!("{COMMANDS}/custom"))?
+            .into_iter()
+            .filter_map(|(accelerator, command)| {
+                let found = setup_of_command(&command)?;
+                id.is_none_or(|id| id == found)
+                    .then_some((found, accelerator, command))
+            })
+            .collect())
+    }
+
     /// Bindings are written to the custom tree, which xfsettingsd ignores
     /// until it has made it its own.
     fn require_custom(&self) -> Result<(), ActivationError> {
@@ -131,6 +147,48 @@ impl Activation for XfconfActivation {
         Ok(())
     }
 
+    fn setups(&self) -> Result<Vec<(String, Accelerator)>, ActivationError> {
+        self.setup_entries(None)?
+            .into_iter()
+            .map(|(id, accelerator, _)| Ok((id, Accelerator::parse(&accelerator)?)))
+            .collect()
+    }
+
+    /// As [`bind`](Self::bind) does for the dictation entry: the new entry
+    /// first, then the setup's old ones.
+    fn bind_setup(
+        &self,
+        id: &str,
+        accelerator: &Accelerator,
+        action: &Action,
+    ) -> Result<(), ActivationError> {
+        if setup_of_command(&action.command).as_deref() != Some(id) {
+            return Err(ActivationError::Refused(format!(
+                "{:?} does not run setup {id:?}",
+                action.command
+            )));
+        }
+        self.require_custom()?;
+        let wanted = custom(accelerator.as_str());
+        let previous = self.setup_entries(Some(id))?;
+        self.xfconf
+            .set(&wanted, &Variant::from(action.command.as_str()))?;
+        for (_, stale, _) in previous {
+            let stale = custom(&stale);
+            if stale != wanted {
+                self.xfconf.reset(&stale, true)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn clear_setup(&self, id: &str) -> Result<(), ActivationError> {
+        for (_, accelerator, _) in self.setup_entries(Some(id))? {
+            self.xfconf.reset(&custom(&accelerator), true)?;
+        }
+        Ok(())
+    }
+
     /// Other commands of xfsettingsd, then the window manager's own keys.
     /// Nothing is reserved: xfsettingsd and xfwm4 give up any key.
     fn conflicts(&self, accelerator: &Accelerator) -> Result<Vec<Conflict>, ActivationError> {
@@ -138,7 +196,7 @@ impl Activation for XfconfActivation {
         for provider in [COMMANDS, WINDOW_MANAGER] {
             let base = self.live(provider)?;
             for (held, what) in self.entries(&base)? {
-                if !accelerator.same_keys(&held) || is_toggle_command(&what) {
+                if !accelerator.same_keys(&held) || is_myna_command(&what) {
                     continue;
                 }
                 found.push(Conflict {

@@ -147,6 +147,11 @@ on a control socket that `myna.toggle` pokes, slower by `snap run`'s
 startup; `myna.install-shortcut '<Super>t'` binds that without Myna
 Settings, on GNOME only.
 
+A setup with keys of its own (recorded in Myna Settings) gets one more
+custom shortcut, calling `ToggleSetup` with the setup's id: it starts, and
+stops, a dictation with that setup whichever one the dictation shortcut
+runs. The dictation shortcut still stops any running dictation.
+
 The GlobalShortcuts portal was the packaged default until 2026-10 and is gone:
 stacked and duplicate consent dialogs, consent and retry races, an app id that
 drifted between `myna_myna` and `.`, grants that survived `snap remove
