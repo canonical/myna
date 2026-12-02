@@ -10,7 +10,8 @@
 //! renaming it keeps the active pointer.
 //!
 //! With `graphs` unset, the ready-made setups ([`presets`]) stand in, with
-//! Clean and tidy active until the user picks another.
+//! Just my words active until the user picks another: an upgrade keeps
+//! typing what was said, as before setups existed.
 
 use std::collections::BTreeMap;
 
@@ -32,7 +33,7 @@ pub const KEYS: [&str; 3] = [
 pub const VERSION: u32 = 1;
 
 /// The ready-made setup active when the user has picked none.
-pub const DEFAULT_PRESET: &str = "clean-and-tidy";
+pub const DEFAULT_PRESET: &str = "just-my-words";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChainStep {
@@ -211,9 +212,9 @@ pub fn presets() -> Vec<Chain> {
         ..Chain::new(id, name, steps)
     };
     vec![
-        preset("just-my-words", "Just my words", vec![]),
+        preset(DEFAULT_PRESET, "Just my words", vec![]),
         preset(
-            DEFAULT_PRESET,
+            "clean-and-tidy",
             "Clean and tidy",
             vec![
                 ChainStep::new("text.cleanup"),
@@ -244,7 +245,7 @@ pub struct Processing {
 }
 
 impl Processing {
-    /// The ready-made setups, Clean and tidy active: what an install that
+    /// The ready-made setups, Just my words active: what an install that
     /// never saved a graph runs.
     pub fn shipped() -> Self {
         Self {
