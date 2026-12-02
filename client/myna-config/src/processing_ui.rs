@@ -1,8 +1,10 @@
-//! The Processing tab: the saved chains as a radio list, None first, each
-//! saying what it does and whether it runs as things stand. Picking one
-//! writes `active-chain`; every write goes straight to the store, which the
-//! daemon reads, and the list follows the store and the daemon's
-//! `TextModels` whoever changes them. Below it, the way to the add-ons.
+//! The Processing tab: the dictation setups as a radio list, each saying
+//! what it does and whether it runs as things stand, a ready-made one that
+//! was changed marked Modified with a Reset. Picking one writes
+//! `active-dictation-graph`; every write goes straight to the store, which
+//! the daemon reads, and the list follows the store and the daemon's
+//! `TextModels` whoever changes them. Below it, the way to the graphs
+//! (Advanced, `graphs_ui`) and to the add-ons.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -15,7 +17,7 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use gio::prelude::SettingsExt;
-use myna_core::chains::{Chain, Processing};
+use myna_core::chains::{Chain, Kind, Processing};
 use myna_core::text::Tongue;
 use myna_core::text_wire::Served;
 
@@ -53,9 +55,14 @@ pub struct ProcessingUi {
     progress: Cell<Option<u8>>,
     meters: RefCell<Vec<glib::WeakRef<gtk::Label>>>,
     pub(crate) managing: RefCell<Option<Rc<crate::addons_ui::Manage>>>,
-    /// Never shown: every row's radio joins its group, so None draws as a
-    /// radio even with no chain beside it.
+    /// Never shown: every row's radio joins its group, so a lone setup
+    /// still draws as a radio.
     radios: gtk::CheckButton,
+    /// The speech model snaps Myna is connected to, as snapd last said.
+    pub(crate) models: RefCell<Vec<String>>,
+    pub(crate) advanced: RefCell<Option<crate::graphs_ui::Advanced>>,
+    /// Shows the Model tab; the window sets it.
+    open_model: RefCell<Option<Box<dyn Fn()>>>,
 }
 
 impl ProcessingUi {
@@ -65,21 +72,11 @@ impl ProcessingUi {
         overlay: &adw::ToastOverlay,
         settings: gio::Settings,
     ) -> Rc<Self> {
-        let add = gtk::Button::builder()
-            .icon_name("list-add-symbolic")
-            .tooltip_text(gettextrs::gettext("New Chain"))
-            .valign(gtk::Align::Center)
-            .build();
-        add.add_css_class("flat");
-        add.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
-            "New Chain",
-        ))]);
         let group = adw::PreferencesGroup::builder()
-            .title(gettextrs::gettext("Chains"))
+            .title(gettextrs::gettext("Dictation"))
             .description(gettextrs::gettext(
                 "What Myna does to your words before typing them.",
             ))
-            .header_suffix(&add)
             .build();
         let page = adw::PreferencesPage::new();
         page.add(&group);
@@ -101,18 +98,32 @@ impl ProcessingUi {
             meters: RefCell::default(),
             managing: RefCell::default(),
             radios: gtk::CheckButton::new(),
+            models: RefCell::default(),
+            advanced: RefCell::default(),
+            open_model: RefCell::default(),
         });
-        let addons = adw::PreferencesGroup::new();
-        addons.add(&crate::addons_ui::entry_row(&ui));
-        page.add(&addons);
-        add.connect_clicked({
+        let more = adw::PreferencesGroup::new();
+        let advanced = adw::ActionRow::builder()
+            .title(gettextrs::gettext("Advanced"))
+            .subtitle(gettextrs::gettext(
+                "Make your own setups, or change what one does",
+            ))
+            .activatable(true)
+            .build();
+        let arrow = gtk::Image::from_icon_name("go-next-symbolic");
+        arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
+        advanced.add_suffix(&arrow);
+        advanced.connect_activated({
             let ui = Rc::downgrade(&ui);
             move |_| {
                 if let Some(ui) = ui.upgrade() {
-                    ui.add_chain();
+                    crate::graphs_ui::open(&ui);
                 }
             }
         });
+        more.add(&advanced);
+        more.add(&crate::addons_ui::entry_row(&ui));
+        page.add(&more);
         myna_core::chains::on_change_event(&ui.settings, {
             let ui = Rc::downgrade(&ui);
             move |_| {
@@ -148,6 +159,11 @@ impl ProcessingUi {
             let Some(ui) = ui.upgrade() else { return };
             match (installed, connections) {
                 (Ok(installed), Ok(connections)) => {
+                    let models = connections.speech_models();
+                    if *ui.models.borrow() != models {
+                        *ui.models.borrow_mut() = models;
+                        crate::graphs_ui::refresh(&ui);
+                    }
                     let standings = text_install::standings(&installed, &connections, &network);
                     if *ui.standings.borrow() != standings {
                         *ui.standings.borrow_mut() = standings;
@@ -362,57 +378,51 @@ impl ProcessingUi {
         World::new(&crate::addons::merged(&self.served.borrow()))
     }
 
-    fn add_chain(self: &Rc<Self>) {
+    /// Have the window show the Model tab with `open`.
+    pub fn set_open_model(&self, open: impl Fn() + 'static) {
+        *self.open_model.borrow_mut() = Some(Box::new(open));
+    }
+
+    pub fn open_model(&self) {
+        if let Some(open) = self.open_model.borrow().as_ref() {
+            open();
+        }
+    }
+
+    pub(crate) fn add_chain(self: &Rc<Self>) {
         let mut processing = self.processing();
         let id = glib::uuid_string_random().to_string();
         processing
             .chains
-            .push(Chain::new(&id, &gettextrs::gettext("New chain"), vec![]));
+            .push(Chain::new(&id, &gettextrs::gettext("New setup"), vec![]));
         self.write(&processing);
         crate::chain_editor_ui::open(self, &id);
     }
 
     fn refresh(self: &Rc<Self>) {
+        let focused = self.focused_name();
         for row in self.rows.borrow_mut().drain(..) {
             self.group.remove(&row);
         }
         let processing = self.processing();
         let (world, dictated) = (self.world(), self.dictated());
-        let none = self.row(
-            &gettextrs::gettext("None"),
-            &gettextrs::gettext("Types your words as heard"),
-            None,
-        );
         let active = processing.active().map(|chain| chain.id.clone());
-        none.1.set_active(active.is_none());
-        let mut rows = vec![none];
-        for chain in &processing.chains {
+        let mut rows = Vec::new();
+        for chain in processing
+            .chains
+            .iter()
+            .filter(|c| c.kind == Kind::Dictation)
+        {
             let lines = chain_view::lines(chain, &dictated, &world);
-            let row = self.row(
-                &chain.name,
-                &summary(chain, &lines, &world),
-                Some(&chain.id),
-            );
+            let what = crate::graphs_view::blurb(chain)
+                .filter(|_| chain_view::ready(&lines))
+                .unwrap_or_else(|| summary(chain, &lines, &world));
+            let row = self.row(&crate::graphs_view::name(chain), &what, &chain.id);
             row.1
                 .set_active(active.as_deref() == Some(chain.id.as_str()));
-            let edit = gtk::Button::builder()
-                .icon_name("go-next-symbolic")
-                .tooltip_text(gettextrs::gettext("Edit Chain"))
-                .valign(gtk::Align::Center)
-                .build();
-            edit.add_css_class("flat");
-            edit.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
-                "Edit Chain",
-            ))]);
-            edit.connect_clicked({
-                let (ui, id) = (Rc::downgrade(self), chain.id.clone());
-                move |_| {
-                    if let Some(ui) = ui.upgrade() {
-                        crate::chain_editor_ui::open(&ui, &id);
-                    }
-                }
-            });
-            row.0.add_suffix(&edit);
+            if chain.modified() {
+                self.mark_modified(&row.0, &row.1, chain);
+            }
             rows.push(row);
         }
         for (row, check) in &rows {
@@ -423,26 +433,93 @@ impl ProcessingUi {
                     let Some(ui) = ui.upgrade().filter(|_| check.is_active()) else {
                         return;
                     };
-                    let mut processing = ui.processing();
-                    let id = Some(id.as_str()).filter(|id| !id.is_empty());
-                    if processing.active.as_deref() != id && processing.activate(id) {
-                        ui.write(&processing);
+                    if ui.processing().active.as_deref() == Some(id.as_str()) {
+                        return;
+                    }
+                    if let Err(e) = myna_core::chains::activate_in(&ui.settings, Some(&id)) {
+                        glib::g_warning!(crate::LOG_DOMAIN, "setup not picked: {e}");
                     }
                 }
             });
         }
         *self.rows.borrow_mut() = rows.into_iter().map(|(row, _)| row).collect();
+        if let Some(name) = focused {
+            self.refocus(&name);
+        }
         crate::chain_editor_ui::refresh(self);
+        crate::graphs_ui::refresh(self);
         crate::addons_ui::refresh(self);
     }
 
-    /// A radio row; one for a chain is named by its id.
-    fn row(
-        &self,
-        title: &str,
-        subtitle: &str,
-        id: Option<&str>,
-    ) -> (adw::ActionRow, gtk::CheckButton) {
+    /// "Modified" in words, not a dot, and the Reset that undoes it.
+    fn mark_modified(
+        self: &Rc<Self>,
+        row: &adw::ActionRow,
+        check: &gtk::CheckButton,
+        chain: &Chain,
+    ) {
+        let modified = gtk::Label::new(Some(&gettextrs::gettext("Modified")));
+        modified.add_css_class("caption");
+        modified.add_css_class("dim-label");
+        modified.set_valign(gtk::Align::Center);
+        row.add_suffix(&modified);
+        let name = crate::graphs_view::name(chain);
+        let reset = gtk::Button::builder()
+            .label(gettextrs::gettext("Reset"))
+            .valign(gtk::Align::Center)
+            .name(format!("reset-{}", chain.id))
+            .build();
+        reset.add_css_class("flat");
+        // TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
+        let frame = gettextrs::gettext("Reset {setup} to how it shipped");
+        name_button(&reset, &frame.replace("{setup}", &name));
+        reset.connect_clicked({
+            let (ui, id, check) = (Rc::downgrade(self), chain.id.clone(), check.downgrade());
+            move |button| {
+                let Some(ui) = ui.upgrade() else { return };
+                let mut processing = ui.processing();
+                let Some(chain) = processing.chain_mut(&id) else {
+                    return;
+                };
+                chain.reset();
+                // TRANSLATORS: said by the screen reader; {setup} is a setup's name.
+                let said = gettextrs::gettext("{setup} reset")
+                    .replace("{setup}", &crate::graphs_view::name(chain));
+                // The button goes with the refresh: focus its row's radio.
+                if let Some(check) = check.upgrade() {
+                    check.grab_focus();
+                }
+                button.announce(&said, gtk::AccessibleAnnouncementPriority::Medium);
+                ui.write(&processing);
+            }
+        });
+        row.add_suffix(&reset);
+        // TRANSLATORS: appended to a setup's description for screen readers.
+        let described = gettextrs::gettext("Modified from the ready-made setup.");
+        check.update_property(&[gtk::accessible::Property::Description(&described)]);
+    }
+
+    fn focused_name(&self) -> Option<String> {
+        let root = self.group.root()?;
+        let window = root.downcast_ref::<gtk::Window>()?;
+        Some(
+            gtk::prelude::GtkWindowExt::focus(window)?
+                .widget_name()
+                .to_string(),
+        )
+        .filter(|name| !name.is_empty())
+    }
+
+    /// Give focus back to the row named `name` after a rebuild.
+    fn refocus(&self, name: &str) {
+        let id = name.strip_prefix("reset-").unwrap_or(name);
+        if let Some(row) = self.rows.borrow().iter().find(|r| r.widget_name() == id) {
+            row.grab_focus();
+        }
+    }
+
+    /// A radio row, named by its graph's id.
+    fn row(&self, title: &str, subtitle: &str, id: &str) -> (adw::ActionRow, gtk::CheckButton) {
         let check = gtk::CheckButton::builder()
             .valign(gtk::Align::Center)
             .group(&self.radios)
@@ -452,7 +529,7 @@ impl ProcessingUi {
             .subtitle(subtitle)
             .use_markup(false)
             .activatable_widget(&check)
-            .name(id.unwrap_or_default())
+            .name(id)
             .build();
         row.add_prefix(&check);
         self.group.add(&row);
@@ -477,7 +554,7 @@ pub fn subpage(title: &str, content: &adw::PreferencesPage) -> adw::NavigationPa
 }
 
 /// A chain's steps in a line, and what stops it running, if anything.
-fn summary(chain: &Chain, lines: &[chain_view::Line], world: &World) -> String {
+pub(crate) fn summary(chain: &Chain, lines: &[chain_view::Line], world: &World) -> String {
     let steps: Vec<String> = chain
         .steps
         .iter()

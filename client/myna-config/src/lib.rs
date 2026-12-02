@@ -20,6 +20,8 @@ pub mod chain_view;
 pub mod command;
 pub mod diagnostics;
 pub mod domain;
+pub mod graphs_ui;
+pub mod graphs_view;
 pub mod hud_host;
 pub mod list_editor_ui;
 pub mod machine;

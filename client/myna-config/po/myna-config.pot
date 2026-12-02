@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 23:23+0000\n"
+"POT-Creation-Date: 2026-12-02 13:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -81,7 +81,7 @@ msgid "Read-only privacy-safe diagnostic text."
 msgstr ""
 
 #: data/install-control.blp:54 data/onboarding-components.blp:60
-#: src/app.rs:4136
+#: src/app.rs:4142
 msgid "Installed"
 msgstr ""
 
@@ -104,12 +104,12 @@ msgid "General"
 msgstr ""
 
 #: data/main-window.blp:39 data/myna-page.blp:71 src/app.rs:1449
-#: src/app.rs:3321 src/app.rs:3759 src/backend_apply.rs:384
+#: src/app.rs:3327 src/app.rs:3765 src/backend_apply.rs:384
 #: src/diagnostics.rs:630 src/presentation.rs:157
 msgid "Model"
 msgstr ""
 
-#: data/main-window.blp:46 src/processing_ui.rs:87
+#: data/main-window.blp:46 src/processing_ui.rs:84
 msgid "Processing"
 msgstr ""
 
@@ -146,32 +146,33 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: data/myna-page.blp:67 data/onboarding-window.blp:7 src/app.rs:1975
-#: src/app.rs:5370 src/onboarding_ui.rs:1426 src/shortcut_ui.rs:591
+#: data/myna-page.blp:67 data/onboarding-window.blp:7 src/app.rs:1981
+#: src/app.rs:5376 src/onboarding_ui.rs:1426 src/shortcut_ui.rs:591
+#: src/graphs_view.rs:55 src/processing_ui.rs:76
 msgid "Dictation"
 msgstr ""
 
-#: data/onboarding-components.blp:18 src/app.rs:4082 src/onboarding_ui.rs:1427
+#: data/onboarding-components.blp:18 src/app.rs:4088 src/onboarding_ui.rs:1427
 msgid "Install components"
 msgstr ""
 
-#: data/onboarding-components.blp:27 src/app.rs:4086
+#: data/onboarding-components.blp:27 src/app.rs:4092
 msgid ""
 "Dictation requires some additional components, including the optimal speech-"
 "to-text model for your computer. Installation might take a few minutes."
 msgstr ""
 
-#: data/onboarding-components.blp:44 src/app.rs:507 src/app.rs:4164
-#: src/app.rs:4228 src/app.rs:4634
+#: data/onboarding-components.blp:44 src/app.rs:507 src/app.rs:4170
+#: src/app.rs:4234 src/app.rs:4640
 msgid "Install all components"
 msgstr ""
 
-#: data/onboarding-components.blp:52 src/app.rs:4153
+#: data/onboarding-components.blp:52 src/app.rs:4159
 #: src/ui/install_control.rs:134
 msgid "Installing…"
 msgstr ""
 
-#: data/onboarding-shortcut.blp:18 src/app.rs:5102 src/onboarding_ui.rs:1428
+#: data/onboarding-shortcut.blp:18 src/app.rs:5108 src/onboarding_ui.rs:1428
 msgid "How to dictate"
 msgstr ""
 
@@ -215,7 +216,7 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: data/operation-error-dialog.blp:34 src/app.rs:4304
+#: data/operation-error-dialog.blp:34 src/app.rs:4310
 msgid "Copy Details"
 msgstr ""
 
@@ -223,11 +224,11 @@ msgstr ""
 msgid "Copy the full failure details to the clipboard"
 msgstr ""
 
-#: data/status-page.blp:8 src/app.rs:1444 src/app.rs:5669
+#: data/status-page.blp:8 src/app.rs:1444 src/app.rs:5675
 msgid "Loading Myna Settings"
 msgstr ""
 
-#: data/status-page.blp:9 src/app.rs:1445 src/app.rs:5670
+#: data/status-page.blp:9 src/app.rs:1445 src/app.rs:5676
 msgid "Reading the installed settings schema…"
 msgstr ""
 
@@ -247,148 +248,148 @@ msgstr ""
 msgid "Diagnostics appear once Myna finds your models."
 msgstr ""
 
-#: src/app.rs:1743 src/list_editor_ui.rs:135
+#: src/app.rs:1749 src/list_editor_ui.rs:135
 msgid "{count} word or phrase"
 msgid_plural "{count} words or phrases"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/app.rs:3359 src/backend_ui.rs:3912 src/model_family.rs:27
+#: src/app.rs:3365 src/backend_ui.rs:3912 src/model_family.rs:27
 msgid "Fastest and most accurate in its 25 languages"
 msgstr ""
 
-#: src/app.rs:3363 src/backend_ui.rs:4420 src/model_family.rs:31
+#: src/app.rs:3369 src/backend_ui.rs:4420 src/model_family.rs:31
 msgid "Most languages, with uneven accuracy"
 msgstr ""
 
-#: src/app.rs:3496 src/myna_settings.rs:193
+#: src/app.rs:3502 src/myna_settings.rs:193
 msgid "As you speak"
 msgstr ""
 
-#: src/app.rs:3497 src/myna_settings.rs:194
+#: src/app.rs:3503 src/myna_settings.rs:194
 msgid "When you stop"
 msgstr ""
 
-#: src/app.rs:3637 src/app.rs:6184
+#: src/app.rs:3643 src/app.rs:6190
 msgid "Preview"
 msgstr ""
 
-#: src/app.rs:3651 src/sound_preview.rs:69
+#: src/app.rs:3657 src/sound_preview.rs:69
 msgid "Could not preview sounds"
 msgstr ""
 
-#: src/app.rs:3706 src/backend_ui.rs:763
+#: src/app.rs:3712 src/backend_ui.rs:763
 msgid "Changing to {model} failed"
 msgstr ""
 
-#: src/app.rs:3707 src/app.rs:4260 src/app.rs:4269 src/app.rs:4654
-#: src/app.rs:5467 src/app.rs:5473 src/backend_ui.rs:1361
-#: src/onboarding_ui.rs:622 src/ui/status_page.rs:70 src/processing_ui.rs:322
+#: src/app.rs:3713 src/app.rs:4266 src/app.rs:4275 src/app.rs:4660
+#: src/app.rs:5473 src/app.rs:5479 src/backend_ui.rs:1361
+#: src/onboarding_ui.rs:622 src/ui/status_page.rs:70 src/processing_ui.rs:338
 msgid "Details"
 msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name on the Model tab, such as "Unload when idle (seconds)".
-#: src/app.rs:3826 src/backend_ui.rs:1767
+#: src/app.rs:3832 src/backend_ui.rs:1767
 msgid "Changing “{setting}” failed"
 msgstr ""
 
-#: src/app.rs:3828 src/presentation.rs:178
+#: src/app.rs:3834 src/presentation.rs:178
 msgid "Unload when idle (seconds)"
 msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "4.2 GB".
-#: src/app.rs:4126 src/onboarding_ui.rs:928
+#: src/app.rs:4132 src/onboarding_ui.rs:928
 msgid "Up to {size}"
 msgstr ""
 
-#: src/app.rs:4261 src/onboarding_ui.rs:1087
+#: src/app.rs:4267 src/onboarding_ui.rs:1087
 msgid "Could not let Myna run in the background"
 msgstr ""
 
-#: src/app.rs:4288 src/app.rs:4436 src/backend_ui.rs:2532
+#: src/app.rs:4294 src/app.rs:4442 src/backend_ui.rs:2532
 msgid "Executable:"
 msgstr ""
 
-#: src/app.rs:4289 src/app.rs:4437 src/backend_ui.rs:2536
+#: src/app.rs:4295 src/app.rs:4443 src/backend_ui.rs:2536
 msgid "Arguments:"
 msgstr ""
 
-#: src/app.rs:4290 src/app.rs:4438 src/backend_ui.rs:2545
+#: src/app.rs:4296 src/app.rs:4444 src/backend_ui.rs:2545
 #: src/backend_ui.rs:2623 src/backend_ui.rs:3388
 msgid "Exit status:"
 msgstr ""
 
-#: src/app.rs:4291 src/app.rs:4439 src/app.rs:4666 src/backend_ui.rs:2590
+#: src/app.rs:4297 src/app.rs:4445 src/app.rs:4672 src/backend_ui.rs:2590
 msgid "Message:"
 msgstr ""
 
-#: src/app.rs:4356 src/onboarding_ui.rs:1066
+#: src/app.rs:4362 src/onboarding_ui.rs:1066
 msgid "Enabling user daemons support"
 msgstr ""
 
-#: src/app.rs:4378 src/onboarding_ui.rs:1067
+#: src/app.rs:4384 src/onboarding_ui.rs:1067
 msgid "Installing Dictation app"
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
-#: src/app.rs:4388 src/app.rs:4451 src/app.rs:4556 src/onboarding_ui.rs:1075
+#: src/app.rs:4394 src/app.rs:4457 src/app.rs:4562 src/onboarding_ui.rs:1075
 msgid "{step} ({percent}%)"
 msgstr ""
 
-#: src/app.rs:4402 src/onboarding_ui.rs:1068
+#: src/app.rs:4408 src/onboarding_ui.rs:1068
 msgid "Installing speech-to-text model"
 msgstr ""
 
-#: src/app.rs:4416 src/onboarding_ui.rs:1089
+#: src/app.rs:4422 src/onboarding_ui.rs:1089
 msgid "Installing the speech-to-text model failed"
 msgstr ""
 
-#: src/app.rs:4479 src/onboarding_ui.rs:1070
+#: src/app.rs:4485 src/onboarding_ui.rs:1070
 msgid "Setting up the dictation indicator"
 msgstr ""
 
-#: src/app.rs:4652 src/onboarding_ui.rs:1092
+#: src/app.rs:4658 src/onboarding_ui.rs:1092
 msgid "Setting up the dictation indicator failed"
 msgstr ""
 
-#: src/app.rs:4665 src/backend_ui.rs:2576
+#: src/app.rs:4671 src/backend_ui.rs:2576
 msgid "D-Bus call:"
 msgstr ""
 
-#: src/app.rs:5117 src/shortcut_ui.rs:669
+#: src/app.rs:5123 src/shortcut_ui.rs:669
 msgid "You can trigger Dictation anytime by using the keyboard shortcut:"
 msgstr ""
 
-#: src/app.rs:5466 src/onboarding_ui.rs:743 src/onboarding_ui.rs:750
+#: src/app.rs:5472 src/onboarding_ui.rs:743 src/onboarding_ui.rs:750
 #: src/onboarding_ui.rs:1001
 msgid "Could not set up Dictation"
 msgstr ""
 
-#: src/app.rs:5499 src/onboarding_ui.rs:952
+#: src/app.rs:5505 src/onboarding_ui.rs:952
 msgid "Dictation is not set up yet. Select Next to try again."
 msgstr ""
 
-#: src/app.rs:5674
+#: src/app.rs:5680
 msgid "No Myna Settings"
 msgstr ""
 
-#: src/app.rs:5675
+#: src/app.rs:5681
 msgid "The installed schema does not declare any settings."
 msgstr ""
 
-#: src/app.rs:5695
+#: src/app.rs:5701
 msgid "Myna Settings Unavailable"
 msgstr ""
 
-#: src/app.rs:5696
+#: src/app.rs:5702
 msgid "Myna Settings could not start."
 msgstr ""
 
-#: src/app.rs:6152
+#: src/app.rs:6158
 msgid "Could not save the setting"
 msgstr ""
 
-#: src/app.rs:6189
+#: src/app.rs:6195
 msgid "Preview sound style"
 msgstr ""
 
@@ -699,7 +700,7 @@ msgstr ""
 msgid "Runtime"
 msgstr ""
 
-#: src/backend_ui.rs:2930
+#: src/backend_ui.rs:2930 src/graphs_ui.rs:36 src/processing_ui.rs:107
 msgid "Advanced"
 msgstr ""
 
@@ -1219,6 +1220,7 @@ msgid "CPU"
 msgstr ""
 
 #: src/diagnostics.rs:473 src/diagnostics.rs:550 src/diagnostics.rs:642
+#: src/graphs_ui.rs:202
 msgid "Memory"
 msgstr ""
 
@@ -1723,7 +1725,7 @@ msgid "Rewriting"
 msgstr ""
 
 #: src/chain_view.rs:319
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:127
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:128
 msgid "Vocabulary"
 msgstr ""
 
@@ -1731,111 +1733,257 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
-#: src/chain_edit.rs:194
+#: src/chain_edit.rs:168
 msgid "Can reach the internet"
 msgstr ""
 
-#: src/chain_edit.rs:230
+#: src/chain_edit.rs:204
 msgid "Off"
 msgstr ""
 
-#: src/chain_edit.rs:231
+#: src/chain_edit.rs:205
 msgid "Needs a download"
 msgstr ""
 
-#: src/chain_edit.rs:232
+#: src/chain_edit.rs:206
 msgid "No installed provider offers this step"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_edit.rs:234
+#: src/chain_edit.rs:208
 msgid "Reads {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_edit.rs:236
+#: src/chain_edit.rs:210
 msgid "Nothing to do: already {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_edit.rs:238
+#: src/chain_edit.rs:212
 msgid "Cannot run on {language}"
 msgstr ""
 
-#: src/processing_ui.rs:70 src/processing_ui.rs:75
-msgid "New Chain"
+#: src/graphs_ui.rs:34
+msgid ""
+"Each graph takes audio from a source, turns it into words with a speech "
+"model, runs its steps, then sends the text on."
+msgstr ""
+
+#: src/graphs_ui.rs:82
+msgid "New Graph"
+msgstr ""
+
+#: src/graphs_ui.rs:106
+msgid "No speech model"
+msgstr ""
+
+#: src/graphs_ui.rs:116
+msgid "In use"
+msgstr ""
+
+#: src/graphs_ui.rs:117
+msgid "Not in use"
+msgstr ""
+
+#: src/graphs_ui.rs:118
+msgid "Does not run yet"
+msgstr ""
+
+#: src/graphs_ui.rs:123 src/processing_ui.rs:461
+msgid "Modified"
+msgstr ""
+
+#: src/graphs_ui.rs:151
+msgid "Source"
+msgstr ""
+
+#: src/graphs_ui.rs:156
+msgid "Speech model"
+msgstr ""
+
+#: src/graphs_ui.rs:160
+msgid "Open model settings"
+msgstr ""
+
+#: src/graphs_ui.rs:169 src/chain_editor_ui.rs:67 src/addons_ui.rs:126
+msgid "Steps"
+msgstr ""
+
+#: src/graphs_ui.rs:170
+msgid "Edit steps"
+msgstr ""
+
+#: src/graphs_ui.rs:180
+msgid "Output"
+msgstr ""
+
+#: src/graphs_ui.rs:204
+msgid ""
+"A speech model loads once, however many graphs use it, and lets go of its "
+"memory after five minutes unused."
+msgstr ""
+
+#: src/graphs_ui.rs:210
+msgid "No speech model is connected"
+msgstr ""
+
+#: src/graphs_ui.rs:216
+msgid "Not running"
+msgstr ""
+
+#: src/graphs_view.rs:22
+msgid "Just my words"
+msgstr ""
+
+#: src/graphs_view.rs:23
+msgid "Clean and tidy"
+msgstr ""
+
+#: src/graphs_view.rs:24
+msgid "Write it in another language"
+msgstr ""
+
+#: src/graphs_view.rs:36
+msgid "Types what you say, as you say it"
+msgstr ""
+
+#: src/graphs_view.rs:37
+msgid "Drops “um”s and repeats, writes numbers as digits"
+msgstr ""
+
+#. TRANSLATORS: {language} is the language typed, such as "Español".
+#: src/graphs_view.rs:46
+msgid "Types your words in {language}"
+msgstr ""
+
+#: src/graphs_view.rs:56
+msgid "Captions"
+msgstr ""
+
+#: src/graphs_view.rs:57
+msgid "Files"
+msgstr ""
+
+#: src/graphs_view.rs:63
+msgid "Default microphone"
+msgstr ""
+
+#: src/graphs_view.rs:67
+msgid "The file you chose"
+msgstr ""
+
+#: src/graphs_view.rs:73
+msgid "Type into the app"
+msgstr ""
+
+#: src/graphs_view.rs:74
+msgid "Caption overlay"
+msgstr ""
+
+#: src/graphs_view.rs:75
+msgid "Copy to the clipboard"
+msgstr ""
+
+#: src/graphs_view.rs:77
+msgid "Read aloud"
+msgstr ""
+
+#: src/graphs_view.rs:85
+msgid "Nowhere"
+msgstr ""
+
+#: src/graphs_view.rs:98
+msgid "{name}, {kind}: {source}, then {model}, then {steps}, then {outputs}."
+msgstr ""
+
+#: src/graphs_view.rs:108
+msgid "In use."
+msgstr ""
+
+#. TRANSLATORS: gigabytes of memory in use.
+#: src/graphs_view.rs:136
+msgid "{n} GB"
+msgstr ""
+
+#. TRANSLATORS: megabytes of memory in use.
+#: src/graphs_view.rs:139
+msgid "{n} MB"
 msgstr ""
 
 #: src/processing_ui.rs:78
-msgid "Chains"
-msgstr ""
-
-#: src/processing_ui.rs:80
 msgid "What Myna does to your words before typing them."
 msgstr ""
 
+#: src/processing_ui.rs:109
+msgid "Make your own setups, or change what one does"
+msgstr ""
+
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:275
+#: src/processing_ui.rs:291
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:287
+#: src/processing_ui.rs:303
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:349
+#: src/processing_ui.rs:365
 msgid "Could not save the change"
 msgstr ""
 
-#: src/processing_ui.rs:370
-msgid "New chain"
+#: src/processing_ui.rs:397
+msgid "New setup"
 msgstr ""
 
-#: src/processing_ui.rs:384
-msgid "None"
+#: src/processing_ui.rs:468
+msgid "Reset"
 msgstr ""
 
-#: src/processing_ui.rs:385
-msgid "Types your words as heard"
+#. TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
+#: src/processing_ui.rs:474
+msgid "Reset {setup} to how it shipped"
 msgstr ""
 
-#: src/processing_ui.rs:402 src/processing_ui.rs:407
-msgid "Edit Chain"
+#. TRANSLATORS: said by the screen reader; {setup} is a setup's name.
+#: src/processing_ui.rs:486
+msgid "{setup} reset"
 msgstr ""
 
-#: src/processing_ui.rs:497
+#. TRANSLATORS: appended to a setup's description for screen readers.
+#: src/processing_ui.rs:498
+msgid "Modified from the ready-made setup."
+msgstr ""
+
+#: src/processing_ui.rs:572
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why it does not run yet.
-#: src/processing_ui.rs:508
+#: src/processing_ui.rs:583
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why some do not run.
-#: src/processing_ui.rs:512
+#: src/processing_ui.rs:587
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
-#: src/chain_editor_ui.rs:34
+#: src/chain_editor_ui.rs:33
 msgid "Name"
 msgstr ""
 
-#: src/chain_editor_ui.rs:50 src/chain_editor_ui.rs:55 src/add_step_ui.rs:42
+#: src/chain_editor_ui.rs:49 src/chain_editor_ui.rs:54 src/add_step_ui.rs:42
 msgid "Add Step"
 msgstr ""
 
-#: src/chain_editor_ui.rs:68 src/addons_ui.rs:126
-msgid "Steps"
-msgstr ""
-
-#: src/chain_editor_ui.rs:70
+#: src/chain_editor_ui.rs:69
 msgid "Each step works on what the one above it wrote."
 msgstr ""
 
-#: src/chain_editor_ui.rs:76
-msgid "Delete Chain"
+#: src/chain_editor_ui.rs:75
+msgid "Delete Graph"
 msgstr ""
 
 #: src/chain_list_view.rs:66
@@ -2059,14 +2207,15 @@ msgid "Translate"
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:41
-msgid "Saved processing chains"
+msgid "Processing graphs"
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:42
 msgid ""
-"Each chain is an id that never changes, the name shown for it, and its steps "
-"in the order they run. A step is its task, whether it is on, and its "
-"settings, for example to for the language a translation writes."
+"A versioned JSON document listing every processing graph: where its audio "
+"comes from, its speech model, its steps in the order they run and where its "
+"text goes. Empty for the ready-made setups as shipped. Edited by Myna "
+"Settings."
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:51
@@ -2080,79 +2229,79 @@ msgid ""
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:59
-msgid "The processing chain in use"
+msgid "The dictation graph in use"
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:60
 msgid ""
-"The id of the chain dictated text goes through; empty for none, so text is "
-"typed exactly as it was heard."
-msgstr ""
-
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:67
-msgid "Sounds on start, stop and error"
+"The id of the dictation graph dictated text goes through. Empty means Clean "
+"and tidy while no graph has been saved, and none once one has."
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:68
+msgid "Sounds on start, stop and error"
+msgstr ""
+
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:69
 msgid ""
 "Play a short sound when dictation starts listening, when it stops, and when "
 "it fails."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:76
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:77
 msgid "Sound style"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:77
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:78
 msgid ""
 "Which sounds play: Chime is a struck bar, Bird whistled chirps, Voice the "
 "hums people make while listening, Marimba a rising fifth, Water falling "
 "drops, Radio a walkie-talkie and Strings a plucked koto."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:86
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:87
 msgid "When to transcribe"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:87
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:88
 msgid ""
 "As you speak shows partial text in the field while you talk; When you stop "
 "injects the whole transcript once the utterance ends."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:95
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:96
 msgid "Spoken language"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:96
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:97
 msgid ""
 "A BCP-47-ish code (en, fr, zh) for the language you dictate in. The model "
 "skips language detection and decodes in this language; a code that does not "
 "match what is spoken degrades the transcript. Empty lets the model decide."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:106
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:107
 msgid "Indicator style"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:107
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:108
 msgid ""
 "All three render the same calibrated audio envelope: Default is a level bar "
 "in the accent colour, Ribbon a flowing GPU wave, VU meter a segmented meter."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:117
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:118
 msgid "Stop after silence (seconds)"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:118
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:119
 msgid ""
 "With tap-to-start activation, end the dictation session on its own after "
 "this many seconds without speech. 0 keeps it running until the next tap. "
 "Hold-to-talk always ends with the key."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:128
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:129
 msgid ""
 "Names and terms you use that speech recognition might get wrong, such as a "
 "colleague's name, a product or a term from your field: \"Nguyen\", "

@@ -293,6 +293,18 @@ impl ContentConnections {
     pub fn feeds_myna(&self, snap: &str) -> bool {
         self.slots.iter().any(|s| s.snap == snap && s.feeds_myna())
     }
+
+    /// The speech model snaps `myna:backend` is connected to.
+    pub fn speech_models(&self) -> Vec<String> {
+        let mut snaps: Vec<String> = self
+            .slots
+            .iter()
+            .filter(|s| s.is_model() && s.feeds_myna())
+            .map(|s| s.snap.clone())
+            .collect();
+        snaps.dedup();
+        snaps
+    }
 }
 
 impl ContentSlot {

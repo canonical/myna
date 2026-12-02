@@ -72,7 +72,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         .build();
 
     let delete = gtk::Button::builder()
-        .label(gettextrs::gettext("Delete Chain"))
+        .label(gettextrs::gettext("Delete Graph"))
         .halign(gtk::Align::Center)
         .build();
     delete.add_css_class("destructive-action");

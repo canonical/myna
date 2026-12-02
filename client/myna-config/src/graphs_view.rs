@@ -1,0 +1,197 @@
+//! What the setups screen and the Advanced page show of a graph, without
+//! GTK: its name as shown, what it does in a line, the path it reads as
+//! to a screen reader, and a speech model's memory in use.
+
+use std::path::Path;
+
+use myna_core::chains::{Chain, Kind, Sink, Source};
+
+use crate::chain_view;
+
+/// A graph's name as shown: a ready-made setup under its shipped name is
+/// translated; anything renamed is the user's own words.
+pub fn name(graph: &Chain) -> String {
+    match (graph.origin(), preset_name(graph.preset.as_deref())) {
+        (Some(origin), Some(shipped)) if origin.name == graph.name => shipped,
+        _ => graph.name.clone(),
+    }
+}
+
+fn preset_name(preset: Option<&str>) -> Option<String> {
+    Some(match preset? {
+        "just-my-words" => gettextrs::gettext("Just my words"),
+        "clean-and-tidy" => gettextrs::gettext("Clean and tidy"),
+        "another-language" => gettextrs::gettext("Write it in another language"),
+        _ => return None,
+    })
+}
+
+/// What an unmodified ready-made setup does, in the words of the setups
+/// screen; none for anything else, which lists its steps instead.
+pub fn blurb(graph: &Chain) -> Option<String> {
+    if graph.modified() {
+        return None;
+    }
+    Some(match graph.preset.as_deref()? {
+        "just-my-words" => gettextrs::gettext("Types what you say, as you say it"),
+        "clean-and-tidy" => gettextrs::gettext("Drops “um”s and repeats, writes numbers as digits"),
+        "another-language" => {
+            let to = graph
+                .steps
+                .iter()
+                .find_map(|step| step.params.get("to"))
+                .map(|to| chain_view::tongue_name(to))
+                .unwrap_or_default();
+            // TRANSLATORS: {language} is the language typed, such as "Español".
+            let frame = gettextrs::gettext("Types your words in {language}");
+            frame.replace("{language}", &to)
+        }
+        _ => return None,
+    })
+}
+
+pub fn kind(kind: Kind) -> String {
+    match kind {
+        Kind::Dictation => gettextrs::gettext("Dictation"),
+        Kind::Captions => gettextrs::gettext("Captions"),
+        Kind::File => gettextrs::gettext("Files"),
+    }
+}
+
+pub fn source(source: &Source) -> String {
+    match source {
+        Source::DefaultMic => gettextrs::gettext("Default microphone"),
+        Source::Mic { node } => node.clone(),
+        Source::App { name } => name.clone(),
+        Source::Output { sink } => sink.clone(),
+        Source::File => gettextrs::gettext("The file you chose"),
+    }
+}
+
+pub fn sink(sink: &Sink) -> String {
+    match sink {
+        Sink::Type => gettextrs::gettext("Type into the app"),
+        Sink::Captions => gettextrs::gettext("Caption overlay"),
+        Sink::Clipboard => gettextrs::gettext("Copy to the clipboard"),
+        Sink::File { path } => path.clone(),
+        Sink::Speak => gettextrs::gettext("Read aloud"),
+    }
+}
+
+/// The outputs in a line.
+pub fn outputs(graph: &Chain) -> String {
+    let sinks: Vec<String> = graph.outputs.iter().map(|o| sink(&o.sink)).collect();
+    if sinks.is_empty() {
+        gettextrs::gettext("Nowhere")
+    } else {
+        sinks.join(", ")
+    }
+}
+
+/// The whole graph in one sentence, for a screen reader: the arrows of the
+/// card are decorative.
+pub fn path(graph: &Chain, model: &str, steps: &str, active: bool) -> String {
+    // TRANSLATORS: a processing graph read aloud. {name} is its name, {kind}
+    // "Dictation" or "Captions", {source} where audio comes from, {model}
+    // the speech model, {steps} its steps, {outputs} where text goes.
+    let frame =
+        gettextrs::gettext("{name}, {kind}: {source}, then {model}, then {steps}, then {outputs}.");
+    let mut said = frame
+        .replace("{name}", &name(graph))
+        .replace("{kind}", &kind(graph.kind))
+        .replace("{source}", &source(&graph.source))
+        .replace("{model}", model)
+        .replace("{steps}", steps)
+        .replace("{outputs}", &outputs(graph));
+    if active {
+        said.push(' ');
+        said.push_str(&gettextrs::gettext("In use."));
+    }
+    said
+}
+
+/// Bytes of memory the services of `snap` use now, from their cgroups under
+/// `root` (`/sys/fs/cgroup/system.slice`); none when it runs none.
+pub fn memory_in_use(root: &Path, snap: &str) -> Option<u64> {
+    let prefix = format!("snap.{snap}.");
+    let mut total = None;
+    for entry in std::fs::read_dir(root).ok()?.flatten() {
+        let name = entry.file_name();
+        if !name.to_string_lossy().starts_with(&prefix) {
+            continue;
+        }
+        let read = std::fs::read_to_string(entry.path().join("memory.current"));
+        if let Some(bytes) = read.ok().and_then(|s| s.trim().parse::<u64>().ok()) {
+            *total.get_or_insert(0) += bytes;
+        }
+    }
+    total
+}
+
+/// "2.1 GB", "52 MB".
+pub fn bytes(bytes: u64) -> String {
+    let mb = bytes as f64 / 1_000_000.0;
+    if mb >= 1000.0 {
+        // TRANSLATORS: gigabytes of memory in use.
+        gettextrs::gettext("{n} GB").replace("{n}", &format!("{:.1}", mb / 1000.0))
+    } else {
+        // TRANSLATORS: megabytes of memory in use.
+        gettextrs::gettext("{n} MB").replace("{n}", &format!("{mb:.0}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use myna_core::chains::{presets, ChainStep};
+
+    /// A shipped setup shows its shipped name and blurb until changed; a
+    /// renamed one keeps the user's name, a changed one lists its steps.
+    #[test]
+    fn a_setup_reads_as_shipped_until_changed() {
+        let tidy = presets().remove(1);
+        assert_eq!(name(&tidy), "Clean and tidy");
+        assert!(blurb(&tidy).is_some());
+        let mut renamed = tidy.clone();
+        renamed.name = "Mine".into();
+        assert_eq!(name(&renamed), "Mine");
+        let mut changed = tidy;
+        changed.steps.push(ChainStep::new("text.emoji"));
+        assert_eq!(blurb(&changed), None);
+        assert_eq!(blurb(&Chain::new("u", "U", vec![])), None);
+    }
+
+    /// The spoken path names every part in order and says when in use.
+    #[test]
+    fn the_path_reads_the_whole_graph() {
+        let tidy = presets().remove(1);
+        let said = path(&tidy, "Parakeet", "Tidy up speech", true);
+        let at = |part: &str| {
+            said.find(part)
+                .unwrap_or_else(|| panic!("{part} in {said}"))
+        };
+        assert!(at("Clean and tidy") < at("Default microphone"));
+        assert!(at("Parakeet") < at("Tidy up speech"));
+        assert!(at("Type into the app") < at("In use."));
+        assert!(!path(&tidy, "Parakeet", "x", false).contains("In use."));
+    }
+
+    /// Memory sums every service and scope of the snap, and only its own.
+    #[test]
+    fn memory_sums_the_snaps_cgroups() {
+        let root = std::env::temp_dir().join(format!("graphs-view-{}", std::process::id()));
+        for (dir, bytes) in [
+            ("snap.myna-whisper.server.service", "100"),
+            ("snap.myna-whisper.server-abc.scope", "20"),
+            ("snap.myna-whisperx.server.service", "999"),
+        ] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+            std::fs::write(root.join(dir).join("memory.current"), bytes).unwrap();
+        }
+        assert_eq!(memory_in_use(&root, "myna-whisper"), Some(120));
+        assert_eq!(memory_in_use(&root, "myna-parakeet"), None);
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(bytes(2_140_000_000), "2.1 GB");
+        assert_eq!(bytes(51_810_304), "52 MB");
+    }
+}

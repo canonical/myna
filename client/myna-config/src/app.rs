@@ -1508,6 +1508,12 @@ fn build_settings_window(application: &adw::Application) {
                 crate::past_dictations_ui::install(processing, &general.preferences_page());
             }
             if let Some(processing) = &processing {
+                let stack = view_stack.downgrade();
+                processing.set_open_model(move || {
+                    if let Some(stack) = stack.upgrade() {
+                        stack.set_visible_child_name("model");
+                    }
+                });
                 let processing = Rc::downgrade(processing);
                 window.connect_is_active_notify(move |window| {
                     if let Some(processing) = processing.upgrade().filter(|_| window.is_active()) {
