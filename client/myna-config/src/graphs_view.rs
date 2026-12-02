@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use myna_core::chains::{Chain, Kind, Sink, Source, Trigger};
+use myna_core::chains::{self, Chain, Kind, Sink, Source, Trigger};
 
 use crate::chain_view;
 
@@ -96,6 +96,18 @@ pub fn sink(sink: &Sink) -> String {
         Sink::File { path } => path.clone(),
         Sink::Speak => gettextrs::gettext("Read aloud"),
     }
+}
+
+/// Where a file output saves, in words.
+pub fn saved_in() -> String {
+    // TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
+    gettextrs::gettext("Saved in {folder}").replace("{folder}", chains::OUTPUT_DIR)
+}
+
+/// Make the folder file outputs save into, under `home`. The daemon cannot
+/// create it past its plug, so choosing a file output does.
+pub fn make_output_folder(home: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(home.join(chains::OUTPUT_DIR))
 }
 
 /// What starts `graph`: its own trigger, else its kind's; none for a
@@ -366,6 +378,18 @@ mod tests {
             path: "/home/u/notes.md".into(),
         };
         assert_eq!(sink_short(&file), "Save to notes.md");
+    }
+
+    /// Choosing a file output makes the folder, once and quietly again.
+    #[test]
+    fn the_output_folder_is_made() {
+        let home = std::env::temp_dir().join(format!("myna-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        make_output_folder(&home).unwrap();
+        make_output_folder(&home).unwrap();
+        assert!(home.join("Documents/Myna").is_dir());
+        assert_eq!(saved_in(), "Saved in Documents/Myna");
+        std::fs::remove_dir_all(&home).unwrap();
     }
 
     /// A setup stored under a name it shipped with before shows today's.

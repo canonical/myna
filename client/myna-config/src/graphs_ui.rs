@@ -10,11 +10,11 @@ use std::path::Path;
 use std::rc::Rc;
 
 use gtk4 as gtk;
-use gtk4::{gio, glib};
+use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::chains::{Chain, Kind, Output, Sink, Source, Trigger};
+use myna_core::chains::{self, Chain, Kind, Output, Sink, Source, Trigger};
 
 use crate::chain_view;
 use crate::graphs_view;
@@ -718,7 +718,7 @@ fn sink_menu(
             sink_icon(&sink),
             current == Some(&sink),
         );
-        // Only typing runs today: the rest are shown, not offered.
+        // Only typing and files run today: the rest are shown, not offered.
         item.set_sensitive(sink == Sink::Type);
         let (picked, popover) = (set(sink), popover.clone());
         item.connect_clicked(move |_| {
@@ -727,7 +727,7 @@ fn sink_menu(
         });
         list.append(&item);
     }
-    // A file is chosen in the save dialog, once the menu is closed.
+    // A file name in the one folder; asked in this same popover.
     let file = match current {
         Some(Sink::File { path }) => graphs_view::sink_short(&Sink::File { path: path.clone() }),
         _ => gettextrs::gettext("Save to a File…"),
@@ -737,34 +737,13 @@ fn sink_menu(
         "document-save-symbolic",
         matches!(current, Some(Sink::File { .. })),
     );
-    item.set_sensitive(false);
     item.connect_clicked({
         let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
-        move |item| {
-            popover.popdown();
-            let dialog = gtk::FileDialog::builder()
-                .title(gettextrs::gettext("Save What You Say To"))
-                .initial_name("dictation.txt")
-                .build();
-            let window = item.root().and_downcast::<gtk::Window>();
-            let (ui, id) = (ui.clone(), id.clone());
-            dialog.save(window.as_ref(), gio::Cancellable::NONE, move |chosen| {
-                let Some(path) = chosen.ok().and_then(|f| f.path()) else {
-                    return;
-                };
-                let Some(ui) = ui.upgrade() else { return };
-                let sink = Sink::File {
-                    path: path.to_string_lossy().into_owned(),
-                };
-                change(&ui, &id, |graph| match index {
-                    Some(i) if i < graph.outputs.len() => graph.outputs[i].sink = sink,
-                    _ => graph.outputs.push(Output {
-                        sink,
-                        steps: Vec::new(),
-                    }),
-                });
-            });
-        }
+        let name = match current {
+            Some(Sink::File { path }) => path.clone(),
+            _ => chains::DEFAULT_OUTPUT_FILE.to_owned(),
+        };
+        move |_| popover.set_child(Some(&file_name_page(&ui, &id, index, &popover, &name)))
     });
     list.append(&item);
     if let Some(i) = index.filter(|_| graph.outputs.len() > 1) {
@@ -790,9 +769,64 @@ fn sink_menu(
         list.append(&remove);
     }
     list.append(&popover_note(&gettextrs::gettext(
-        "Only typing into the app works today; the others come later.",
+        "Only typing into the app and saving to a file work today; the others come later.",
     )));
     list
+}
+
+/// The popover's second page: the name of the file in the output folder.
+fn file_name_page(
+    ui: &std::rc::Weak<ProcessingUi>,
+    id: &str,
+    index: Option<usize>,
+    popover: &gtk::Popover,
+    name: &str,
+) -> gtk::Box {
+    let page = popover_list();
+    let entry = gtk::Entry::builder()
+        .text(name)
+        .width_chars(24)
+        .activates_default(false)
+        .build();
+    entry.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+        "File name",
+    ))]);
+    page.append(&entry);
+    page.append(&popover_note(&graphs_view::saved_in()));
+    let save = gtk::Button::builder()
+        .label(gettextrs::gettext("Save to This File"))
+        .css_classes(["suggested-action"])
+        .build();
+    page.append(&save);
+    let commit = {
+        let (ui, id, popover, entry) = (ui.clone(), id.to_owned(), popover.clone(), entry.clone());
+        move || {
+            let Some(name) = chains::output_file_name(&entry.text()).map(str::to_owned) else {
+                entry.add_css_class("error");
+                return;
+            };
+            let Some(ui) = ui.upgrade() else { return };
+            if let Err(e) = graphs_view::make_output_folder(&glib::home_dir()) {
+                eprintln!("myna-config: output folder not made: {e}");
+            }
+            popover.popdown();
+            let sink = Sink::File { path: name };
+            change(&ui, &id, |graph| match index {
+                Some(i) if i < graph.outputs.len() => graph.outputs[i].sink = sink,
+                _ => graph.outputs.push(Output {
+                    sink,
+                    steps: Vec::new(),
+                }),
+            });
+        }
+    };
+    entry.connect_changed(|entry| entry.remove_css_class("error"));
+    entry.connect_activate({
+        let commit = commit.clone();
+        move |_| commit()
+    });
+    save.connect_clicked(move |_| commit());
+    page
 }
 
 /// Where the text goes; its menu switches it to another output.

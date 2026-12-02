@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 22:50+0000\n"
+"POT-Creation-Date: 2026-12-02 22:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -226,7 +226,7 @@ msgstr ""
 msgid "Done"
 msgstr ""
 
-#: src/app.rs:1436 src/graphs_ui.rs:1011
+#: src/app.rs:1436 src/graphs_ui.rs:1045
 msgid "Model Settings"
 msgstr ""
 
@@ -1274,7 +1274,7 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:579 src/diagnostics.rs:828 src/graphs_ui.rs:1033
+#: src/diagnostics.rs:579 src/diagnostics.rs:828 src/graphs_ui.rs:1067
 msgid "not running"
 msgstr ""
 
@@ -1726,7 +1726,7 @@ msgstr ""
 msgid "Can reach the internet"
 msgstr ""
 
-#: src/chain_edit.rs:203 src/graphs_view.rs:178
+#: src/chain_edit.rs:203 src/graphs_view.rs:190
 msgid "Off"
 msgstr ""
 
@@ -1837,59 +1837,65 @@ msgstr ""
 msgid "Save to a File…"
 msgstr ""
 
-#: src/graphs_ui.rs:746
-msgid "Save What You Say To"
-msgstr ""
-
-#: src/graphs_ui.rs:773
+#: src/graphs_ui.rs:752
 msgid "Remove This Output"
 msgstr ""
 
-#: src/graphs_ui.rs:793
-msgid "Only typing into the app works today; the others come later."
+#: src/graphs_ui.rs:772
+msgid ""
+"Only typing into the app and saving to a file work today; the others come "
+"later."
+msgstr ""
+
+#: src/graphs_ui.rs:792
+msgid "File name"
+msgstr ""
+
+#: src/graphs_ui.rs:797
+msgid "Save to This File"
 msgstr ""
 
 #. TRANSLATORS: an output's chip read aloud; {output} is where text goes.
-#: src/graphs_ui.rs:810
+#: src/graphs_ui.rs:844
 msgid "{output}, output, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:824
+#: src/graphs_ui.rs:858
 msgid "Microphone"
 msgstr ""
 
-#: src/graphs_ui.rs:837
+#: src/graphs_ui.rs:871
 msgid "Other sources come with captions"
 msgstr ""
 
 #. TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
-#: src/graphs_ui.rs:850
+#: src/graphs_ui.rs:884
 msgid "{source}, source, choose another"
 msgstr ""
 
 #. TRANSLATORS: the model chip read aloud; {model} is the speech model.
-#: src/graphs_ui.rs:887
+#: src/graphs_ui.rs:921
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:931
+#: src/graphs_ui.rs:965
 msgid "Changing model…"
 msgstr ""
 
-#: src/graphs_ui.rs:985
+#: src/graphs_ui.rs:1019
 msgid "Install More Models…"
 msgstr ""
 
-#: src/graphs_ui.rs:1038
+#: src/graphs_ui.rs:1072
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:1041
+#: src/graphs_ui.rs:1075
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:1047
+#: src/graphs_ui.rs:1081
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
@@ -1957,93 +1963,98 @@ msgstr ""
 msgid "Read aloud"
 msgstr ""
 
-#: src/graphs_view.rs:115
+#. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
+#: src/graphs_view.rs:104
+msgid "Saved in {folder}"
+msgstr ""
+
+#: src/graphs_view.rs:127
 msgid "Shortcut"
 msgstr ""
 
-#: src/graphs_view.rs:117
+#: src/graphs_view.rs:129
 msgid "While on"
 msgstr ""
 
-#: src/graphs_view.rs:118
+#: src/graphs_view.rs:130
 msgid "Opened with Myna"
 msgstr ""
 
 #. TRANSLATORS: an output; {file} is a file's name, such as "notes.md".
-#: src/graphs_view.rs:130
+#: src/graphs_view.rs:142
 msgid "Save to {file}"
 msgstr ""
 
-#: src/graphs_view.rs:141
+#: src/graphs_view.rs:153
 msgid "Nowhere"
 msgstr ""
 
-#: src/graphs_view.rs:155
+#: src/graphs_view.rs:167
 msgid ""
 "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}."
 msgstr ""
 
-#: src/graphs_view.rs:166 src/processing_ui.rs:540
+#: src/graphs_view.rs:178 src/processing_ui.rs:540
 msgid "In use."
 msgstr ""
 
-#: src/graphs_view.rs:175
+#: src/graphs_view.rs:187
 msgid "Press your shortcut and speak · types into the app you are in"
 msgstr ""
 
-#: src/graphs_view.rs:177
+#: src/graphs_view.rs:189
 msgid "Press your shortcut and speak"
 msgstr ""
 
-#: src/graphs_view.rs:179
+#: src/graphs_view.rs:191
 msgid "Drop audio or video on this card"
 msgstr ""
 
-#: src/graphs_view.rs:180
+#: src/graphs_view.rs:192
 msgid "Off · does not run yet"
 msgstr ""
 
-#: src/graphs_view.rs:184 src/processing_ui.rs:710
+#: src/graphs_view.rs:196 src/processing_ui.rs:710
 msgid "Modified"
 msgstr ""
 
 #. TRANSLATORS: {keys} is a shortcut, such as "Super + K".
-#: src/graphs_view.rs:202
+#: src/graphs_view.rs:214
 msgid "Press {keys} and speak"
 msgstr ""
 
-#: src/graphs_view.rs:206
+#: src/graphs_view.rs:218
 msgid "types into the app you are in"
 msgstr ""
 
-#: src/graphs_view.rs:223
+#: src/graphs_view.rs:235
 msgid "Runs whenever you press its keys"
 msgstr ""
 
-#: src/graphs_view.rs:226
+#: src/graphs_view.rs:238
 msgid "One dictation setup is always on"
 msgstr ""
 
-#: src/graphs_view.rs:228
+#: src/graphs_view.rs:240
 msgid "Shares the microphone with dictation; each has its own session"
 msgstr ""
 
-#: src/graphs_view.rs:240
+#: src/graphs_view.rs:252
 msgid "English, because no spoken language is set"
 msgstr ""
 
 #. TRANSLATORS: {language} is a language, such as "Deutsch".
-#: src/graphs_view.rs:245
+#: src/graphs_view.rs:257
 msgid "{language}, from the spoken language setting"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:284
+#: src/graphs_view.rs:296
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:287
+#: src/graphs_view.rs:299
 msgid "{n} MB"
 msgstr ""
 
