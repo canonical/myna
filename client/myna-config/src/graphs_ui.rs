@@ -205,7 +205,12 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
         .css_classes(["heading"])
         .build();
     let status = gtk::Label::builder()
-        .label(graphs_view::status(graph, on))
+        .label(match graphs_view::own_keys(graph) {
+            Some(keys) => {
+                graphs_view::status_with_keys(graph, &crate::shortcut_ui::key_label(keys))
+            }
+            None => graphs_view::status(graph, on),
+        })
         .xalign(0.0)
         .wrap(true)
         .css_classes(["dim-label"])
@@ -237,7 +242,8 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
         }
     });
     head.append(&delete);
-    if graph.kind != Kind::File {
+    // A setup with keys of its own runs on them: nothing to switch.
+    if graph.kind != Kind::File && graphs_view::own_keys(graph).is_none() {
         let switch = gtk::Switch::builder()
             .active(on)
             .valign(gtk::Align::Center)
@@ -283,57 +289,51 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
     flow.append(&arrow());
     flow.append(&model_chip(ui, graph, models, snap.as_deref(), &model));
     flow.append(&arrow());
-    let on_steps: Vec<_> = graph.steps.iter().filter(|s| s.on).collect();
-    for (i, step) in on_steps.iter().enumerate() {
-        let label = match step.params.get("to") {
+    // One chip for every step, so a long setup still fits a line; it
+    // opens the editor, which orders, adds and removes them.
+    let labels: Vec<String> = graph
+        .steps
+        .iter()
+        .filter(|s| s.on)
+        .map(|step| match step.params.get("to") {
             Some(to) => format!(
                 "{} · {}",
                 world.label(&step.task),
                 chain_view::tongue_name(to)
             ),
             None => world.label(&step.task),
-        };
-        let chip = chip(&label, None, "step");
-        // TRANSLATORS: a step's chip read aloud; {step} is its name, {n} and
-        // {count} its place among the graph's steps.
-        let frame = gettextrs::gettext("{step}, step {n} of {count}, opens the steps");
-        name_button(
-            &chip,
-            &frame
-                .replace("{step}", &label)
-                .replace("{n}", &(i + 1).to_string())
-                .replace("{count}", &on_steps.len().to_string()),
-        );
-        opens_editor(ui, &chip, &graph.id);
-        flow.append(&chip);
-    }
-    // Adding a step is one click from here: the editor with Add Step open.
-    let add = if on_steps.is_empty() {
-        chip(
-            &gettextrs::gettext("Add a step"),
-            Some("list-add-symbolic"),
-            "add",
-        )
-    } else {
-        let add = gtk::Button::builder()
-            .icon_name("list-add-symbolic")
-            .css_classes(["chip", "add"])
-            .build();
-        add.set_tooltip_text(Some(&gettextrs::gettext("Add a step")));
-        add
-    };
-    // TRANSLATORS: the add-step chip read aloud; {setup} is the setup's name.
-    let frame = gettextrs::gettext("Add a step to {setup}");
-    name_button(&add, &frame.replace("{setup}", &name));
-    add.connect_clicked({
-        let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
-        move |_| {
-            if let Some(ui) = ui.upgrade() {
-                crate::chain_editor_ui::open_adding(&ui, &id);
-            }
+        })
+        .collect();
+    let steps_chip = match graphs_view::steps_chip(&labels) {
+        Some(label) => {
+            let chip = chip(&label, Some("view-list-symbolic"), "step");
+            // TRANSLATORS: the steps chip read aloud; {steps} lists them in order.
+            let frame = gettextrs::gettext("Steps: {steps}. Opens the steps");
+            name_button(&chip, &frame.replace("{steps}", &labels.join(", ")));
+            opens_editor(ui, &chip, &graph.id);
+            chip
         }
-    });
-    flow.append(&add);
+        None => {
+            let add = chip(
+                &gettextrs::gettext("Add a step"),
+                Some("list-add-symbolic"),
+                "add",
+            );
+            // TRANSLATORS: the add-step chip read aloud; {setup} is the setup's name.
+            let frame = gettextrs::gettext("Add a step to {setup}");
+            name_button(&add, &frame.replace("{setup}", &name));
+            add.connect_clicked({
+                let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
+                move |_| {
+                    if let Some(ui) = ui.upgrade() {
+                        crate::chain_editor_ui::open_adding(&ui, &id);
+                    }
+                }
+            });
+            add
+        }
+    };
+    flow.append(&steps_chip);
     flow.append(&arrow());
     for (index, output) in graph.outputs.iter().enumerate() {
         flow.append(&output_chip(ui, graph, index, &output.sink));
@@ -594,9 +594,14 @@ fn record_shortcut(ui: &std::rc::Weak<ProcessingUi>, id: &str, over: &gtk::Widge
                 crate::shortcut_ui::Capture::Take(keys) => {
                     dialog.close();
                     if let Some(ui) = ui.upgrade() {
-                        change(&ui, &id, |graph| {
-                            graph.trigger = Some(Trigger::Shortcut { keys: Some(keys) })
-                        });
+                        let mut processing = ui.processing();
+                        // Its own keys run it; the dictation shortcut then
+                        // runs Nothing rather than it twice.
+                        processing.deactivate(&id);
+                        if let Some(graph) = processing.chain_mut(&id) {
+                            graph.trigger = Some(Trigger::Shortcut { keys: Some(keys) });
+                            ui.write(&processing);
+                        }
                     }
                 }
             }

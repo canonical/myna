@@ -186,8 +186,42 @@ pub fn status(graph: &Chain, on: bool) -> String {
     said
 }
 
+/// The keys a setup was given of its own, as stored: such a setup runs
+/// whenever they are pressed, beside whichever one the dictation shortcut
+/// runs.
+pub fn own_keys(graph: &Chain) -> Option<&str> {
+    match &graph.trigger {
+        Some(Trigger::Shortcut { keys: Some(keys) }) => Some(keys),
+        _ => None,
+    }
+}
+
+/// The status line of a setup with keys of its own, `keys` as shown.
+pub fn status_with_keys(graph: &Chain, keys: &str) -> String {
+    // TRANSLATORS: {keys} is a shortcut, such as "Super + K".
+    let frame = gettextrs::gettext("Press {keys} and speak");
+    let mut said = frame.replace("{keys}", keys);
+    if graph.outputs.iter().any(|o| o.sink == Sink::Type) {
+        said.push_str(" · ");
+        said.push_str(&gettextrs::gettext("types into the app you are in"));
+    }
+    said
+}
+
+/// The steps chip: the first step, and how many more.
+pub fn steps_chip(steps: &[String]) -> Option<String> {
+    let first = steps.first()?;
+    Some(match steps.len() - 1 {
+        0 => first.clone(),
+        more => format!("{first} +{more}"),
+    })
+}
+
 /// The small print under a graph's chips, if any.
 pub fn note(graph: &Chain) -> Option<String> {
+    if own_keys(graph).is_some() {
+        return Some(gettextrs::gettext("Runs whenever you press its keys"));
+    }
     match (graph.kind, &graph.source) {
         (Kind::Dictation, _) => Some(gettextrs::gettext("One dictation setup is always on")),
         (Kind::Captions, Source::DefaultMic | Source::Mic { .. }) => Some(gettextrs::gettext(
@@ -345,6 +379,22 @@ mod tests {
         assert_eq!(name(&words), "Mine");
         assert!(caveat(&presets().remove(1)).is_some());
         assert!(caveat(&presets().remove(0)).is_none());
+    }
+
+    /// The steps chip names the first step and counts the rest.
+    #[test]
+    fn the_steps_chip_counts_the_rest() {
+        assert_eq!(steps_chip(&[]), None);
+        assert_eq!(steps_chip(&["Tidy".into()]).as_deref(), Some("Tidy"));
+        let three = ["Tidy".into(), "Numbers".into(), "Emoji".into()];
+        assert_eq!(steps_chip(&three).as_deref(), Some("Tidy +2"));
+        let mut graph = Chain::new("g", "Mine", vec![]);
+        assert_eq!(own_keys(&graph), None);
+        graph.trigger = Some(Trigger::Shortcut {
+            keys: Some("<Super>k".into()),
+        });
+        assert_eq!(own_keys(&graph), Some("<Super>k"));
+        assert!(status_with_keys(&graph, "Super + K").starts_with("Press Super + K"));
     }
 
     /// Memory sums every service and scope of the snap, and only its own.

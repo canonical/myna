@@ -490,6 +490,17 @@ impl ProcessingUi {
             if let Some(caveat) = crate::graphs_view::caveat(chain) {
                 row.0.add_suffix(&caveat_pill(&caveat));
             }
+            // A setup with keys of its own runs on them, not on the
+            // dictation shortcut the radios choose for: its keys instead.
+            if let Some(keys) = crate::graphs_view::own_keys(chain) {
+                row.1.set_visible(false);
+                row.1.set_sensitive(false);
+                row.0.set_activatable(false);
+                let shown = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+                shown.set_valign(gtk::Align::Center);
+                crate::shortcut_ui::fill_keys(&shown, keys, crate::shortcut_ui::Surface::Row);
+                row.0.add_suffix(&shown);
+            }
             if chain.modified() {
                 self.mark_modified(&row.0, &row.1, chain);
             }
