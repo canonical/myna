@@ -108,6 +108,35 @@ pub fn path(graph: &Chain, model: &str, steps: &str, active: bool) -> String {
     said
 }
 
+/// The line under a graph's name: what it does now, never a dot alone.
+pub fn status(graph: &Chain, on: bool) -> String {
+    let mut said = match (graph.kind, on) {
+        (Kind::Dictation, true) if graph.outputs.iter().any(|o| o.sink == Sink::Type) => {
+            gettextrs::gettext("Press your shortcut and speak · types into the app you are in")
+        }
+        (Kind::Dictation, true) => gettextrs::gettext("Press your shortcut and speak"),
+        (Kind::Dictation, false) => gettextrs::gettext("Off"),
+        (Kind::File, _) => gettextrs::gettext("Drop audio or video on this card"),
+        (Kind::Captions, _) => gettextrs::gettext("Off · does not run yet"),
+    };
+    if graph.modified() {
+        said.push_str(" · ");
+        said.push_str(&gettextrs::gettext("Modified"));
+    }
+    said
+}
+
+/// The small print under a graph's chips, if any.
+pub fn note(graph: &Chain) -> Option<String> {
+    match (graph.kind, &graph.source) {
+        (Kind::Dictation, _) => Some(gettextrs::gettext("Only one dictation graph can be on")),
+        (Kind::Captions, Source::DefaultMic | Source::Mic { .. }) => Some(gettextrs::gettext(
+            "Shares the microphone with dictation; each has its own session",
+        )),
+        _ => None,
+    }
+}
+
 /// The language a graph assumes the dictation is in, and why, from the
 /// spoken-language setting as stored (`language`): unset reads as English,
 /// as the daemon reads it (`myna_core::language::dictated`). Never a
@@ -215,6 +244,18 @@ mod tests {
         let mut unique = languages.clone();
         unique.dedup();
         assert_eq!(unique.len(), languages.len());
+    }
+
+    /// The status says what the graph does now, in words.
+    #[test]
+    fn the_status_is_words() {
+        let tidy = presets().remove(1);
+        assert!(status(&tidy, true).contains("types into the app"));
+        assert_eq!(status(&tidy, false), "Off");
+        let mut changed = tidy;
+        changed.steps.push(ChainStep::new("text.emoji"));
+        assert!(status(&changed, false).ends_with("Modified"));
+        assert!(note(&changed).is_some());
     }
 
     /// Memory sums every service and scope of the snap, and only its own.

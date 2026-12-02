@@ -5,6 +5,7 @@ use gtk4 as gtk;
 
 mod backend_page;
 mod balanced_label;
+mod chip_flow;
 mod diagnostics_page;
 mod install_control;
 mod install_models_dialog;
@@ -19,6 +20,7 @@ mod status_page;
 
 pub use backend_page::BackendPage;
 pub use balanced_label::BalancedLabel;
+pub use chip_flow::ChipFlow;
 pub use diagnostics_page::DiagnosticsPage;
 pub use install_control::{installing_text, InstallControl, RowProgress};
 pub use install_models_dialog::InstallModelsDialog;
