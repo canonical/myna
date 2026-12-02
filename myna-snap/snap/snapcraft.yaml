@@ -201,14 +201,14 @@ apps:
       # would silently be the one capture path left at SCHED_OTHER.
       - desktop
 
-# The backend session socket, shared by an inference snap's
-# inference-provider slot. Manual connect (different publishers):
-#   sudo snap connect myna:backend myna-whisper:provider
-# snapd appends the slot's source basename, so each share lands at
-# $SNAP_DATA/backend/provider (provider-2, ... for further connections),
-# holding provider.env and the socket it names. One active backend at a
-# time; multi-backend discovery/selection is T48.
 plugs:
+  # The backend session socket, shared by an inference snap's
+  # inference-provider slot. Manual connect (different publishers):
+  #   sudo snap connect myna:backend myna-whisper:provider
+  # snapd appends the slot's source basename, so each share lands at
+  # $SNAP_DATA/backend/provider (provider-2, ... for further connections),
+  # holding provider.env and the socket it names. One active backend at a
+  # time; multi-backend discovery/selection is T48.
   backend:
     interface: content
     content: inference-provider
