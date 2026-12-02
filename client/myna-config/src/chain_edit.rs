@@ -41,10 +41,9 @@ pub fn apply(processing: &mut Processing, id: &str, edit: Edit) -> bool {
         return false;
     };
     if edit == Edit::Delete {
+        // One dictation setup stays in use: another takes over first.
+        processing.hand_over(id);
         processing.chains.remove(index);
-        if processing.active.as_deref() == Some(id) {
-            processing.active = None;
-        }
         return true;
     }
     let chain = &mut processing.chains[index];
@@ -257,7 +256,11 @@ mod tests {
 
         assert!(apply(&mut processing, "one", Edit::Delete));
         assert_eq!(processing.chains.len(), 1);
-        assert_eq!(processing.active, None);
+        assert_eq!(
+            processing.active.as_deref(),
+            Some("two"),
+            "deleting the setup in use hands dictation to another"
+        );
     }
 
     #[test]

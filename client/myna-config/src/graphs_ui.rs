@@ -250,12 +250,24 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
         )]);
         switch.connect_state_set({
             let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
-            move |_, state| {
-                if let Some(ui) = ui.upgrade() {
-                    let mut processing = ui.processing();
-                    if processing.activate(state.then_some(id.as_str())) {
-                        ui.write(&processing);
-                    }
+            move |switch, state| {
+                let Some(ui) = ui.upgrade() else {
+                    return gtk::glib::Propagation::Proceed;
+                };
+                let mut processing = ui.processing();
+                // Off hands dictation to another setup; the last one stays on.
+                let changed = if state {
+                    processing.activate(Some(&id))
+                } else {
+                    processing.deactivate(&id)
+                };
+                if changed {
+                    ui.write(&processing);
+                    return gtk::glib::Propagation::Proceed;
+                }
+                if !state {
+                    switch.set_active(true);
+                    return gtk::glib::Propagation::Stop;
                 }
                 gtk::glib::Propagation::Proceed
             }
@@ -326,7 +338,6 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
     for (index, output) in graph.outputs.iter().enumerate() {
         flow.append(&output_chip(ui, graph, index, &output.sink));
     }
-    flow.append(&add_output_chip(ui, graph));
     card.append(&flow);
 
     if graph.kind == Kind::File {
@@ -626,6 +637,8 @@ fn sink_menu(
             sink_icon(&sink),
             current == Some(&sink),
         );
+        // Only typing runs today: the rest are shown, not offered.
+        item.set_sensitive(sink == Sink::Type);
         let (picked, popover) = (set(sink), popover.clone());
         item.connect_clicked(move |_| {
             popover.popdown();
@@ -643,6 +656,7 @@ fn sink_menu(
         "document-save-symbolic",
         matches!(current, Some(Sink::File { .. })),
     );
+    item.set_sensitive(false);
     item.connect_clicked({
         let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
         move |item| {
@@ -695,7 +709,7 @@ fn sink_menu(
         list.append(&remove);
     }
     list.append(&popover_note(&gettextrs::gettext(
-        "Myna types into the app only, for now; the others are kept for when it runs them.",
+        "Only typing into the app works today; the others come later.",
     )));
     list
 }
@@ -716,25 +730,6 @@ fn output_chip(ui: &Rc<ProcessingUi>, graph: &Chain, index: usize, sink: &Sink) 
     name_menu(
         &button,
         &frame.replace("{output}", &graphs_view::sink(sink)),
-    );
-    button
-}
-
-/// Another output, sent the same text.
-fn add_output_chip(ui: &Rc<ProcessingUi>, graph: &Chain) -> gtk::MenuButton {
-    let popover = gtk::Popover::new();
-    popover.set_child(Some(&sink_menu(ui, graph, None, &popover)));
-    let button = gtk::MenuButton::builder()
-        .icon_name("list-add-symbolic")
-        .popover(&popover)
-        .css_classes(["chip", "add"])
-        .tooltip_text(gettextrs::gettext("Add an output"))
-        .build();
-    // TRANSLATORS: read aloud; {setup} is the setup's name.
-    let frame = gettextrs::gettext("Add an output to {setup}");
-    name_menu(
-        &button,
-        &frame.replace("{setup}", &graphs_view::name(graph)),
     );
     button
 }

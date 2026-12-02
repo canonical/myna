@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 18:45+0000\n"
+"POT-Creation-Date: 2026-12-02 19:46+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -58,7 +58,7 @@ msgstr ""
 msgid "Check this computer, Myna and every model again."
 msgstr ""
 
-#: data/diagnostics-page.blp:60 src/past_dictations_ui.rs:201
+#: data/diagnostics-page.blp:60 src/past_dictations_ui.rs:243
 msgid "Copy"
 msgstr ""
 
@@ -226,7 +226,7 @@ msgstr ""
 msgid "Done"
 msgstr ""
 
-#: src/app.rs:1436 src/graphs_ui.rs:935
+#: src/app.rs:1436 src/graphs_ui.rs:930
 msgid "Model Settings"
 msgstr ""
 
@@ -1274,7 +1274,7 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:579 src/diagnostics.rs:828 src/graphs_ui.rs:957
+#: src/diagnostics.rs:579 src/diagnostics.rs:828 src/graphs_ui.rs:952
 msgid "not running"
 msgstr ""
 
@@ -1722,34 +1722,34 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
-#: src/chain_edit.rs:168
+#: src/chain_edit.rs:167
 msgid "Can reach the internet"
 msgstr ""
 
-#: src/chain_edit.rs:204 src/graphs_view.rs:178
+#: src/chain_edit.rs:203 src/graphs_view.rs:178
 msgid "Off"
 msgstr ""
 
-#: src/chain_edit.rs:205
+#: src/chain_edit.rs:204
 msgid "Needs a download"
 msgstr ""
 
-#: src/chain_edit.rs:206
+#: src/chain_edit.rs:205
 msgid "No installed provider offers this step"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_edit.rs:208
+#: src/chain_edit.rs:207
 msgid "Reads {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_edit.rs:210
+#: src/chain_edit.rs:209
 msgid "Nothing to do: already {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_edit.rs:212
+#: src/chain_edit.rs:211
 msgid "Cannot run on {language}"
 msgstr ""
 
@@ -1777,123 +1777,112 @@ msgstr ""
 
 #. TRANSLATORS: a step's chip read aloud; {step} is its name, {n} and
 #. {count} its place among the graph's steps.
-#: src/graphs_ui.rs:287
+#: src/graphs_ui.rs:299
 msgid "{step}, step {n} of {count}, opens the steps"
 msgstr ""
 
-#: src/graphs_ui.rs:301 src/graphs_ui.rs:310
+#: src/graphs_ui.rs:313 src/graphs_ui.rs:322
 msgid "Add a step"
 msgstr ""
 
 #. TRANSLATORS: the add-step chip read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:314
+#: src/graphs_ui.rs:326
 msgid "Add a step to {setup}"
 msgstr ""
 
-#: src/graphs_ui.rs:334
+#: src/graphs_ui.rs:345
 msgid "Drop audio or video here"
 msgstr ""
 
 #. TRANSLATORS: a menu item read aloud when it is the one in use.
-#: src/graphs_ui.rs:447
+#: src/graphs_ui.rs:458
 msgid "{item}, in use"
 msgstr ""
 
 #. TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
-#: src/graphs_ui.rs:489
+#: src/graphs_ui.rs:500
 msgid "{trigger}, trigger, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:499
+#: src/graphs_ui.rs:510
 msgid "Dictation Shortcut"
 msgstr ""
 
-#: src/graphs_ui.rs:519
+#: src/graphs_ui.rs:530
 msgid "Record Shortcut…"
 msgstr ""
 
-#: src/graphs_ui.rs:534
+#: src/graphs_ui.rs:545
 msgid ""
 "Myna listens for the dictation shortcut only, for now; a recorded one is "
 "kept for when it runs several."
 msgstr ""
 
-#: src/graphs_ui.rs:553
+#: src/graphs_ui.rs:564
 msgid "Press the keys to use, or Escape to cancel."
 msgstr ""
 
-#: src/graphs_ui.rs:566
+#: src/graphs_ui.rs:577
 msgid "Record Shortcut"
 msgstr ""
 
-#: src/graphs_ui.rs:639
+#: src/graphs_ui.rs:652
 msgid "Save to a File…"
 msgstr ""
 
-#: src/graphs_ui.rs:651
+#: src/graphs_ui.rs:665
 msgid "Save What You Say To"
 msgstr ""
 
-#: src/graphs_ui.rs:678
+#: src/graphs_ui.rs:692
 msgid "Remove This Output"
 msgstr ""
 
-#: src/graphs_ui.rs:698
-msgid ""
-"Myna types into the app only, for now; the others are kept for when it runs "
-"them."
+#: src/graphs_ui.rs:712
+msgid "Only typing into the app works today; the others come later."
 msgstr ""
 
 #. TRANSLATORS: an output's chip read aloud; {output} is where text goes.
-#: src/graphs_ui.rs:715
+#: src/graphs_ui.rs:729
 msgid "{output}, output, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:731
-msgid "Add an output"
-msgstr ""
-
-#. TRANSLATORS: read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:734
-msgid "Add an output to {setup}"
-msgstr ""
-
-#: src/graphs_ui.rs:748
+#: src/graphs_ui.rs:743
 msgid "Microphone"
 msgstr ""
 
-#: src/graphs_ui.rs:761
+#: src/graphs_ui.rs:756
 msgid "Other sources come with captions"
 msgstr ""
 
 #. TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
-#: src/graphs_ui.rs:774
+#: src/graphs_ui.rs:769
 msgid "{source}, source, choose another"
 msgstr ""
 
 #. TRANSLATORS: the model chip read aloud; {model} is the speech model.
-#: src/graphs_ui.rs:811
+#: src/graphs_ui.rs:806
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:855
+#: src/graphs_ui.rs:850
 msgid "Changing model…"
 msgstr ""
 
-#: src/graphs_ui.rs:909
+#: src/graphs_ui.rs:904
 msgid "Install More Models…"
 msgstr ""
 
-#: src/graphs_ui.rs:962
+#: src/graphs_ui.rs:957
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:965
+#: src/graphs_ui.rs:960
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:971
+#: src/graphs_ui.rs:966
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
@@ -2012,7 +2001,7 @@ msgid "Modified"
 msgstr ""
 
 #: src/graphs_view.rs:192
-msgid "Only one dictation setup can be on"
+msgid "One dictation setup is always on"
 msgstr ""
 
 #: src/graphs_view.rs:194
@@ -2242,96 +2231,108 @@ msgstr ""
 msgid "Used by {chains}. Its steps will need a download again."
 msgstr ""
 
-#: src/past_dictations_ui.rs:36
-msgid "Clear"
-msgstr ""
-
-#: src/past_dictations_ui.rs:41
+#: src/past_dictations_ui.rs:37 src/past_dictations_ui.rs:39
 msgid "Past Dictations"
 msgstr ""
 
-#: src/past_dictations_ui.rs:45
+#: src/past_dictations_ui.rs:58
+msgid "Kept on this computer"
+msgstr ""
+
+#: src/past_dictations_ui.rs:60
+msgid "Not kept"
+msgstr ""
+
+#: src/past_dictations_ui.rs:78
+msgid "Clear"
+msgstr ""
+
+#: src/past_dictations_ui.rs:83
+msgid "Record"
+msgstr ""
+
+#: src/past_dictations_ui.rs:87
 msgid "Keep a Record"
 msgstr ""
 
-#: src/past_dictations_ui.rs:47
+#: src/past_dictations_ui.rs:89
 msgid "Saves what you dictate on this computer only"
 msgstr ""
 
-#: src/past_dictations_ui.rs:115
+#: src/past_dictations_ui.rs:157
 msgid "Nothing recorded yet"
 msgstr ""
 
-#: src/past_dictations_ui.rs:126
+#: src/past_dictations_ui.rs:168
 msgid "Show More"
 msgstr ""
 
-#: src/past_dictations_ui.rs:162
+#: src/past_dictations_ui.rs:204
 msgid "Copied"
 msgstr ""
 
-#: src/past_dictations_ui.rs:186
+#: src/past_dictations_ui.rs:228
 msgid "Not all typed: the field lost focus"
 msgstr ""
 
-#: src/past_dictations_ui.rs:187
+#: src/past_dictations_ui.rs:229
 msgid "Cancelled"
 msgstr ""
 
-#: src/past_dictations_ui.rs:216
+#: src/past_dictations_ui.rs:258
 msgid "Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:218
+#: src/past_dictations_ui.rs:260
 msgid "Copy Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:222
+#: src/past_dictations_ui.rs:264
 msgid "Heard"
 msgstr ""
 
-#: src/past_dictations_ui.rs:224
+#: src/past_dictations_ui.rs:266
 msgid "Copy What Was Heard"
 msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
-#: src/past_dictations_ui.rs:229
+#: src/past_dictations_ui.rs:271
 msgid "{model}, {ms} ms"
 msgstr ""
 
-#: src/past_dictations_ui.rs:234
+#: src/past_dictations_ui.rs:276
 msgid "not used"
 msgstr ""
 
-#: src/past_dictations_ui.rs:245
+#: src/past_dictations_ui.rs:287
 msgid "Keep For"
 msgstr ""
 
-#: src/past_dictations_ui.rs:250
+#: src/past_dictations_ui.rs:292
 msgid "How many"
 msgstr ""
 
-#: src/past_dictations_ui.rs:254
+#: src/past_dictations_ui.rs:296
 msgid "Minutes"
 msgstr ""
 
-#: src/past_dictations_ui.rs:255
+#: src/past_dictations_ui.rs:297
 msgid "Days"
 msgstr ""
 
-#: src/past_dictations_ui.rs:256
+#: src/past_dictations_ui.rs:298
 msgid "Weeks"
 msgstr ""
 
-#: src/past_dictations_ui.rs:257
+#: src/past_dictations_ui.rs:299
 msgid "Months"
 msgstr ""
 
-#: src/past_dictations_ui.rs:258
+#: src/past_dictations_ui.rs:300
 msgid "Years"
 msgstr ""
 
-#: src/past_dictations_ui.rs:264
+#: src/past_dictations_ui.rs:306
 msgid "Unit"
 msgstr ""
 

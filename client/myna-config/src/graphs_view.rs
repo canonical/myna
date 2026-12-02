@@ -189,7 +189,7 @@ pub fn status(graph: &Chain, on: bool) -> String {
 /// The small print under a graph's chips, if any.
 pub fn note(graph: &Chain) -> Option<String> {
     match (graph.kind, &graph.source) {
-        (Kind::Dictation, _) => Some(gettextrs::gettext("Only one dictation setup can be on")),
+        (Kind::Dictation, _) => Some(gettextrs::gettext("One dictation setup is always on")),
         (Kind::Captions, Source::DefaultMic | Source::Mic { .. }) => Some(gettextrs::gettext(
             "Shares the microphone with dictation; each has its own session",
         )),

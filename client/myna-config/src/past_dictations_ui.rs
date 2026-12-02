@@ -1,5 +1,6 @@
-//! Past Dictations, the last group of General: the switch that keeps a
-//! record, then what was recorded, newest first, each dictation to copy and,
+//! Past Dictations, a page of its own reached from the last row of the
+//! Dictation tab, apart from the settings: the switch that keeps a record,
+//! how long, then what was recorded, newest first, each dictation to copy and,
 //! opened, what was heard and what each step did. The record is the daemon's
 //! (`myna_core::history`), followed as it grows.
 
@@ -17,7 +18,7 @@ use myna_core::history::{self, Entry, Outcome};
 use crate::processing_ui::ProcessingUi;
 
 /// How many dictations show at first, and how many each Show More adds.
-const FIRST: usize = 5;
+const FIRST: usize = 20;
 const MORE: usize = 20;
 
 struct Group {
@@ -30,15 +31,56 @@ struct Group {
     monitor: Option<gio::FileMonitor>,
 }
 
-/// Add the group to the end of `page`.
-pub fn install(ui: &Rc<ProcessingUi>, page: &adw::PreferencesPage) {
+/// Add the row that opens Past Dictations to the end of `settings`.
+pub fn install(ui: &Rc<ProcessingUi>, settings: &adw::PreferencesPage) {
+    let page = adw::PreferencesPage::new();
+    let pushed = crate::processing_ui::subpage(&gettextrs::gettext("Past Dictations"), &page);
+    let row = adw::ActionRow::builder()
+        .title(gettextrs::gettext("Past Dictations"))
+        .activatable(true)
+        .build();
+    let arrow = gtk::Image::from_icon_name("go-next-symbolic");
+    arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
+    row.add_suffix(&arrow);
+    row.connect_activated({
+        let (ui, pushed) = (Rc::downgrade(ui), pushed.clone());
+        move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.nav.push(&pushed);
+            }
+        }
+    });
+    let says = {
+        let (row, settings) = (row.downgrade(), ui.settings.clone());
+        move || {
+            let Some(row) = row.upgrade() else { return };
+            let said = if settings.boolean(history::KEY_PROCESSING_HISTORY) {
+                gettextrs::gettext("Kept on this computer")
+            } else {
+                gettextrs::gettext("Not kept")
+            };
+            row.set_subtitle(&said);
+            crate::processing_ui::describe(row.upcast_ref(), &said);
+        }
+    };
+    says();
+    ui.settings
+        .connect_changed(Some(history::KEY_PROCESSING_HISTORY), move |_, _| says());
+    let link = adw::PreferencesGroup::new();
+    link.add(&row);
+    settings.add(&link);
+    fill(ui, &page);
+}
+
+/// The record's switch, how long it keeps, and the dictations, on `page`.
+fn fill(ui: &Rc<ProcessingUi>, page: &adw::PreferencesPage) {
     let clear = gtk::Button::builder()
         .label(gettextrs::gettext("Clear"))
         .valign(gtk::Align::Center)
         .build();
     clear.add_css_class("flat");
     let group = adw::PreferencesGroup::builder()
-        .title(gettextrs::gettext("Past Dictations"))
+        .title(gettextrs::gettext("Record"))
         .header_suffix(&clear)
         .build();
     let keep = adw::SwitchRow::builder()
