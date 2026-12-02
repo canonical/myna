@@ -62,7 +62,6 @@ def test_wer_counts_one_substitution():
     assert er.substitutions == 1
     assert er.deletions == 0 and er.insertions == 0
     assert er.rate == 1 / 4
-    assert er.hits == 3
 
 
 def test_wer_counts_deletion_and_insertion():

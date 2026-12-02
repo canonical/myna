@@ -19,7 +19,6 @@ from myna.benchmarker.guard import (
     WARN,
     Violation,
     check,
-    check_page_faults,
     check_sweep_environment,
     cmd_check,
 )
@@ -97,28 +96,6 @@ def test_every_profile_names_the_weights_its_memory_floor_was_measured_on():
     for profile in PROFILES.values():
         assert profile.weights_note
         assert profile.min_cgroup_bytes > profile.peak_rss_bytes
-
-
-# ─── page faults ─────────────────────────────────────────────────────────────
-
-
-def test_a_quiet_measured_region_reports_nothing():
-    assert check_page_faults(100, 150) is None
-
-
-def test_page_fault_thrashing_is_hard_and_names_the_fix():
-    violation = check_page_faults(0, 200_000)
-    assert violation is not None
-    assert violation.severity == HARD
-    assert "memory.high" in violation.message
-
-
-def test_the_page_fault_threshold_is_the_runtime_detectors():
-    """Shared with myna.server.lifecycle so the dev-time guard and the runtime
-    memory-pressure detector cannot drift on what 'a major fault' means."""
-    from myna.server.lifecycle import MAJOR_PAGE_FAULT_THRESHOLD
-
-    assert guard.MAX_MAJOR_PAGE_FAULTS == MAJOR_PAGE_FAULT_THRESHOLD
 
 
 # ─── cmd_check ───────────────────────────────────────────────────────────────

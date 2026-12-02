@@ -15,18 +15,10 @@ Everything except the memory floor and the competing service is machine
 policy, not model policy, so the checks are shared and only those two vary:
 a ``Profile`` carries them per model family (see ``PROFILES``).
 
-``sample_majflt`` (the page-fault sampling primitive) and its threshold live
-in ``myna.server.lifecycle`` instead of here (T10, runtime memory-pressure
-detection). Importing them from there, rather than each keeping its own copy,
-is what keeps this guard and the runtime detector from drifting on what "a
-major fault" means.
-
 Public surface:
     Violation                 -- one failed or warned check, with its one-line fix.
     check()                   -- all pre-run checks for an in-process model run.
     check_sweep_environment() -- the subset that applies to a snap sweep.
-    sample_majflt()           -- current process's major-fault counter (re-exported).
-    check_page_faults()       -- post-run check: call with before/after samples.
 
 Fixing the environment is out of scope on purpose: writing to
 ``scaling_governor`` or ``memory.high`` from a benchmark tool is a surprising
@@ -43,18 +35,8 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from myna.server.lifecycle import MAJOR_PAGE_FAULT_THRESHOLD, sample_majflt  # noqa: F401
-
 HARD = "hard"
 WARN = "warn"
-
-# Healthy is order 10^2 major faults per decode; the throttled baseline hit
-# 202,792. 1000 sits comfortably above noise and far below the failure mode.
-# Kept as an alias of the shared threshold (myna.server.lifecycle, T10) rather
-# than a second literal, so the dev guard and the runtime detector agree by
-# construction. Page-fault thrashing looks the same whatever the model, so
-# this one is not per-profile.
-MAX_MAJOR_PAGE_FAULTS = MAJOR_PAGE_FAULT_THRESHOLD
 
 MEMORY_HEADROOM_BYTES = 512 * 1024**2
 
@@ -457,8 +439,7 @@ def check_available_memory(profile: Profile) -> list[Violation]:
 
 
 def check(profile: Profile, cpus: set[int] | None = None) -> list[Violation]:
-    """All pre-run checks. Does not include major page faults, which can only
-    be judged after the measured region -- see ``check_page_faults``.
+    """All pre-run checks.
 
     ``profile`` is required rather than defaulted: a caller that inherits
     another model's memory floor by omission gets a guard that passes on a
@@ -502,27 +483,6 @@ def check_sweep_environment(profile: Profile | None = None) -> list[Violation]:
     if profile is not None:
         violations += check_available_memory(profile)
     return violations
-
-
-def check_page_faults(before: int, after: int) -> Violation | None:
-    """Necessarily post-run: pass ``sample_majflt()`` taken immediately before
-    and immediately after the measured region."""
-    delta = after - before
-    if delta <= MAX_MAJOR_PAGE_FAULTS:
-        return None
-    return Violation(
-        check="major_page_faults",
-        severity=HARD,
-        message=(
-            f"{delta} major page faults during the measured region, over the "
-            f"{MAX_MAJOR_PAGE_FAULTS} limit (healthy is order 10^2; the throttled 2026-08-28 "
-            "baseline hit 202,792). This is the fingerprint of a memory cap the process "
-            "cannot fit under. Fix: re-run check_cgroup_memory -- lift it with "
-            "CG=/sys/fs/cgroup$(awk -F: '{print $3}' /proc/self/cgroup | head -1); "
-            "echo max | sudo tee $CG/memory.high -- and if that is already lifted, check "
-            "free -h for real memory pressure."
-        ),
-    )
 
 
 def cmd_check(args: argparse.Namespace) -> None:

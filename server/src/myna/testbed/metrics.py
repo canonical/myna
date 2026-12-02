@@ -115,10 +115,6 @@ class ErrorRate:
     insertions: int
     reference_length: int
 
-    @property
-    def hits(self) -> int:
-        return self.reference_length - self.substitutions - self.deletions
-
 
 # Subproblems at or under this many cells are cheap enough (tens of KiB at
 # worst) to solve with the direct O(n*m) table below; checkpointing them too
