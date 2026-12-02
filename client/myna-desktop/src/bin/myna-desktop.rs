@@ -582,8 +582,14 @@ fn make_session(
         // press with no model to reach is a session that never got Ready.
         readiness.reset();
         // Re-resolved per Press, so a backend connected (or refreshed, or
-        // swapped) after the daemon started is picked up without a restart.
-        let socket = match backend_socket.resolve() {
+        // swapped) after the daemon started is picked up without a restart,
+        // and a switch to a graph on another model applies at once.
+        let wanted = live
+            .chain
+            .borrow()
+            .as_ref()
+            .and_then(|g| g.model.snap.clone());
+        let socket = match backend_socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => provider.socket,
             Err(e) => {
                 if e.needs_restart() {

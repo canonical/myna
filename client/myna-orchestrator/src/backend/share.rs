@@ -76,6 +76,8 @@ pub enum ResolveError {
     /// decided by the order they were connected, and can change when a backend
     /// is reinstalled, so this is an error rather than a guess.
     Ambiguous(Vec<String>),
+    /// The dictation graph names a model snap that is not serving here.
+    Absent(String),
 }
 
 impl ResolveError {
@@ -95,6 +97,7 @@ impl ResolveError {
             }
             ResolveError::NotConnected(_) => tr("Model not compatible"),
             ResolveError::Ambiguous(_) => tr("Several models connected"),
+            ResolveError::Absent(_) => tr("This setup's model is not connected"),
         }
     }
 }
@@ -138,6 +141,12 @@ impl fmt::Display for ResolveError {
                 names.len(),
                 names.join(", ")
             ),
+            ResolveError::Absent(name) => {
+                write!(
+                    f,
+                    "the setup in use asks for {name}, which is not connected"
+                )
+            }
         }
     }
 }
@@ -148,16 +157,38 @@ impl std::error::Error for ResolveError {}
 /// for every subdirectory in name order. Missing `dir` reads as "not
 /// connected": before the first `snap connect` there is no mount point at all.
 pub fn resolve(dir: &Path) -> Result<Provider, ResolveError> {
-    resolve_with(dir, is_mount_point)
+    resolve_with(dir, None, is_mount_point)
 }
 
-/// [`resolve`], asking `mounted` whether an empty share is a mount point.
-fn resolve_with(dir: &Path, mounted: impl Fn(&Path) -> bool) -> Result<Provider, ResolveError> {
+/// [`resolve`], or with `wanted` the speech model snap a graph names: that
+/// one, among however many are connected, and never another in its place.
+pub fn resolve_for(dir: &Path, wanted: Option<&str>) -> Result<Provider, ResolveError> {
+    resolve_with(dir, wanted, is_mount_point)
+}
+
+/// [`resolve_for`], asking `mounted` whether an empty share is a mount point.
+fn resolve_with(
+    dir: &Path,
+    wanted: Option<&str>,
+    mounted: impl Fn(&Path) -> bool,
+) -> Result<Provider, ResolveError> {
     let (serving, unusable) = serving(dir, mounted)?;
     let mut found: Vec<Provider> = serving
         .into_iter()
         .filter_map(|(provider, role)| (role.as_deref() != Some(ROLE_TEXT)).then_some(provider))
         .collect();
+    if let Some(wanted) = wanted {
+        return found
+            .into_iter()
+            .find(|p| p.snap_name.as_deref() == Some(wanted))
+            .ok_or_else(|| {
+                if unusable.unmounted > 0 {
+                    ResolveError::NotConnected(unusable)
+                } else {
+                    ResolveError::Absent(wanted.to_owned())
+                }
+            });
+    }
     match found.len() {
         0 => Err(ResolveError::NotConnected(unusable)),
         1 => Ok(found.pop().expect("length checked")),
@@ -368,12 +399,18 @@ impl BackendSocket {
 
     /// The socket to connect this utterance to.
     pub fn resolve(&self) -> Result<Provider, ResolveError> {
+        self.resolve_for(None)
+    }
+
+    /// The socket for a graph that names its model snap, or any one model
+    /// when it names none. A fixed socket is used whatever is named.
+    pub fn resolve_for(&self, wanted: Option<&str>) -> Result<Provider, ResolveError> {
         match self {
             Self::Fixed(path) => Ok(Provider {
                 socket: path.clone(),
                 snap_name: None,
             }),
-            Self::Search(dir) => resolve(dir),
+            Self::Search(dir) => resolve_for(dir, wanted),
         }
     }
 
@@ -426,6 +463,24 @@ mod tests {
         }
     }
 
+    /// A graph that names its model gets that one among several connected,
+    /// never another in its place; naming none keeps the one-model rule.
+    #[test]
+    fn a_named_model_is_picked_among_several_and_never_substituted() {
+        let dir = tmpdir();
+        let _parakeet = serving(&dir, "provider", "myna-parakeet");
+        let _whisper = serving(&dir, "provider-2", "myna-whisper");
+        let picked = resolve_with(&dir, Some("myna-whisper"), |_| true).expect("named");
+        assert_eq!(picked.snap_name.as_deref(), Some("myna-whisper"));
+        assert!(matches!(
+            resolve_with(&dir, None, |_| true),
+            Err(ResolveError::Ambiguous(_))
+        ));
+        let absent = resolve_with(&dir, Some("myna-funasr"), |_| true).expect_err("absent");
+        assert!(matches!(&absent, ResolveError::Absent(name) if name == "myna-funasr"));
+        assert!(!absent.needs_restart());
+    }
+
     /// A text provider shares the plug but is never the speech backend.
     #[test]
     fn a_text_provider_is_passed_over_for_speech_and_listed_as_text() {
@@ -437,7 +492,7 @@ mod tests {
             &format!("{}MYNA_ROLE=text\n", env("myna-text")),
         );
         let _text = UnixListener::bind(text.join("myna.sock")).expect("bind");
-        let speech = resolve_with(&dir, |_| true).expect("one speech backend");
+        let speech = resolve_with(&dir, None, |_| true).expect("one speech backend");
         assert_eq!(speech.snap_name.as_deref(), Some("myna-parakeet"));
         let texts = text_providers(&dir);
         assert_eq!(texts.len(), 1);
@@ -481,7 +536,7 @@ mod tests {
     fn an_empty_share_this_process_cannot_see_mounted_needs_a_restart() {
         let dir = tmpdir();
         std::fs::create_dir_all(dir.join("provider")).expect("mount point");
-        let error = resolve_with(&dir, |_| false).expect_err("nothing to connect to");
+        let error = resolve_with(&dir, None, |_| false).expect_err("nothing to connect to");
         assert!(error.needs_restart(), "{error:?}");
         assert_eq!(
             not_connected(Err(error)),
@@ -490,7 +545,7 @@ mod tests {
                 ..Unusable::default()
             }
         );
-        let error = resolve_with(&dir, |_| false).expect_err("still nothing");
+        let error = resolve_with(&dir, None, |_| false).expect_err("still nothing");
         assert_eq!(error.headline(), "Model connected. Retry shortly");
         assert_eq!(
             error.to_string(),
@@ -503,7 +558,7 @@ mod tests {
     fn an_empty_mounted_share_is_not_a_missed_connection() {
         let dir = tmpdir();
         std::fs::create_dir_all(dir.join("provider")).expect("mount point");
-        let error = resolve_with(&dir, |_| true).expect_err("nothing to connect to");
+        let error = resolve_with(&dir, None, |_| true).expect_err("nothing to connect to");
         assert!(!error.needs_restart());
         assert_eq!(not_connected(Err(error)), Unusable::default());
     }
