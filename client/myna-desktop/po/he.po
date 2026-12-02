@@ -8,93 +8,96 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-10-13 00:41+0100\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"Last-Translator: Automatically generated\n"
-"Language-Team: none\n"
+"PO-Revision-Date: 2026-12-02 06:00+0000\n"
+"Last-Translator: \"Omer I.S.\" <omeritzics@users.noreply.hosted.weblate.org>"
+"\n"
+"Language-Team: Hebrew <https://hosted.weblate.org/projects/ubuntu-desktop-"
+"translations/myna-desktop/he/>\n"
 "Language: he\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=4; plural=(n == 1) ? 0 : ((n == 2) ? 1 : ((n > 10 && "
 "n % 10 == 0) ? 2 : 3));\n"
+"X-Generator: Weblate 2026.12.1.dev0\n"
 
 #: src/indicator/mod.rs:80
 msgid "Loading model…"
-msgstr ""
+msgstr "המודל בטעינה…"
 
 #: src/indicator/mod.rs:81
 msgid "Listening"
-msgstr ""
+msgstr "בהקשבה"
 
 #: src/indicator/mod.rs:82
 msgid "Transcribing"
-msgstr ""
+msgstr "מתבצע תמלול"
 
 #: src/indicator/mod.rs:83
 msgid "Finishing"
-msgstr ""
+msgstr "מתבצע גימור"
 
 #: src/indicator/mod.rs:87
 #, c-format
 msgid "Error: %s"
-msgstr ""
+msgstr "שגיאה: %s"
 
 #: src/indicator/notify.rs:42
 msgid "🎤 Dictation: listening"
-msgstr ""
+msgstr "🎤 הכתבה: בהקשבה"
 
 #: src/indicator/notify.rs:43
 msgid "Speak now. Press your shortcut again to stop."
-msgstr ""
+msgstr "נא לדבר כעת. אפשר ללחוץ שוב על קיצור המקשים כדי להפסיק."
 
 #: src/indicator/notify.rs:46
 msgid "💬 Dictation: transcribing"
-msgstr ""
+msgstr "💬 הכתבה: מתבצע תמלול"
 
 #: src/indicator/notify.rs:47
 msgid "Converting speech to text…"
-msgstr ""
+msgstr "מתבצעת המרה של הדיבור לטקסט"
 
 #: src/indicator/notify.rs:50
 msgid "⏳ Dictation: finishing"
-msgstr ""
+msgstr "⏳ הכתבה: מתבצע גימור"
 
 #: src/indicator/notify.rs:51
 msgid "Inserting the final text…"
-msgstr ""
+msgstr "מתבצעת כתיבה של הטקסט הסופי…"
 
 #: src/indicator/notify.rs:54
 msgid "⚠️ Dictation error"
-msgstr ""
+msgstr "⚠️ שגיאת תמלול"
 
 #: src/controller.rs:228 src/controller.rs:918
 msgid "Focus lost"
-msgstr ""
+msgstr "המיקוד אבד"
 
 #: src/controller.rs:230
 msgid "No speech detected"
-msgstr ""
+msgstr "לא זוהה דיבור"
 
 #: src/controller.rs:234
 msgid "Background noise is high"
-msgstr ""
+msgstr "רעשים חזקים ברקע"
 
 #: src/controller.rs:791
 msgid "Text field closed"
-msgstr ""
+msgstr "שדה הטקסט נסגר"
 
 #: src/controller.rs:916
 msgid "Password field skipped"
-msgstr ""
+msgstr "שדה הסיסמה דולג"
 
 #: src/controller.rs:917
 msgid "No text field focused"
-msgstr ""
+msgstr "אין מיקוד על שדה טקסט"
 
 #: src/controller.rs:919
 msgid "Typing unavailable"
-msgstr ""
+msgstr "ההקלדה לא זמינה"
 
 #: src/controller.rs:920
 msgid "Typing failed"
-msgstr ""
+msgstr "ההקלדה נכשלה"
