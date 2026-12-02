@@ -34,7 +34,7 @@ def start_time(pid):
         return int(f.read().rsplit(")", 1)[1].split()[19])
 
 
-def on_call(conn, sender, path, iface, method, params, invocation):
+def on_call(_conn, _sender, _path, _iface, method, params, invocation):
     if method == "BeginAuthentication":
         print(f"cancel-agent: dismissing {params[0]}", flush=True)
         invocation.return_dbus_error(
