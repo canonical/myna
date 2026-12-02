@@ -32,9 +32,9 @@ pub mod inject;
 pub mod live;
 pub mod platform;
 pub mod process;
-pub mod speech;
 pub mod shortcut;
 pub mod sound;
+pub mod speech;
 
 pub use controller::{
     auto_stop_due, event_to_indicator, input_quality, AutoStop, ChannelSink, Delivery,

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 22:55+0000\n"
+"POT-Creation-Date: 2026-12-02 23:12+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -98,10 +98,22 @@ msgstr ""
 msgid "Typing failed"
 msgstr ""
 
-#: src/process/deliver.rs:84
+#: src/process/deliver.rs:125
+msgid "Not spoken: Myna cannot reach the speech service"
+msgstr ""
+
+#: src/process/deliver.rs:128
+msgid "Not spoken: the speech service did not take the text"
+msgstr ""
+
+#: src/process/deliver.rs:140
 msgid "Not saved: the output's file name is not valid"
 msgstr ""
 
-#: src/process/deliver.rs:85
+#: src/process/deliver.rs:142
+msgid "Not saved: Myna is not allowed to use the folder Documents/Myna"
+msgstr ""
+
+#: src/process/deliver.rs:144
 msgid "Not saved: Myna cannot use the folder Documents/Myna"
 msgstr ""
