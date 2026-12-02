@@ -155,7 +155,7 @@ fn user_visible_strings_say_model_and_use_no_em_dash() {
     }
 }
 
-/// The Model tab's rows are built from `presentation.rs`, and an apply
+/// Model Settings' rows are built from `presentation.rs`, and an apply
 /// reports in `backend_apply.rs`: both reach the template.
 #[test]
 fn the_model_tab_settings_and_apply_reports_are_translatable() {

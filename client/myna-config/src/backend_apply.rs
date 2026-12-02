@@ -228,7 +228,7 @@ impl ApplySuccess {
     }
 }
 
-/// The plan for the one change the user just made on the Model tab: `key`
+/// The plan for the one change the user just made on Model Settings: `key`
 /// becomes `value`, replacing what the page last read.
 pub fn prepare_change(
     page: &BackendPage,

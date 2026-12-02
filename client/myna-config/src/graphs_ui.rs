@@ -2,7 +2,7 @@
 //! chips (source, speech model, steps, outputs) in reading order, so it
 //! reads by keyboard and screen reader as it reads by eye. Steps and
 //! outputs open the graph's editor; the model chip picks a model or opens
-//! the Model tab, since a model's settings are its snap's. Below, the
+//! Model Settings, since a model's settings are its snap's. Below, the
 //! memory each speech model uses now.
 
 use std::cell::RefCell;
@@ -901,7 +901,7 @@ fn model_chip(
         .popover(&popover)
         .css_classes(["chip", "model"])
         .build();
-    // Filled on every open: the Model tab's list moves while a switch or
+    // Filled on every open: Model Settings' list moves while a switch or
     // an install runs, and the recommendation arrives late.
     let fill = {
         let (ui, id, own) = (
@@ -923,8 +923,8 @@ fn model_chip(
     button
 }
 
-/// The installed models as the Model tab lists them, each with its
-/// recommendation; then Install more models and the Model tab. A setup
+/// The installed models as Model Settings lists them, each with its
+/// recommendation; then Install more models and Model Settings. A setup
 /// with no model of its own (dictation) uses the one Myna is switched to,
 /// so picking one switches Myna; one naming its own model keeps its pick.
 fn model_list(

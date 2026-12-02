@@ -1,4 +1,4 @@
-//! The Processing tab: the dictation setups as a radio list, each saying
+//! The dictation setups as a radio list, each saying
 //! what it does and whether it runs as things stand, a ready-made one that
 //! was changed marked Modified with a Reset. Picking one writes
 //! `active-dictation-graph`; every write goes straight to the store, which
@@ -61,16 +61,16 @@ pub struct ProcessingUi {
     /// The speech model snaps Myna is connected to, as snapd last said.
     pub(crate) models: RefCell<Vec<String>>,
     pub(crate) advanced: RefCell<Option<crate::graphs_ui::Advanced>>,
-    /// Shows the Model tab; the window sets it.
+    /// Shows Model Settings; the window sets it.
     open_model: RefCell<Option<Box<dyn Fn()>>>,
-    /// The Model tab's installed models, its switch and its installs.
+    /// Model Settings' installed models, its switch and its installs.
     pub(crate) model_hub: RefCell<Option<std::rc::Weak<dyn ModelHub>>>,
     /// Each model's name, whether in use and whether switching to, as the
     /// Advanced page last drew them.
     model_summary: RefCell<Vec<(String, bool, bool)>>,
 }
 
-/// An installed speech model as the Model tab lists it.
+/// An installed speech model as Model Settings lists it.
 pub struct ModelChoice {
     pub snap: String,
     pub name: String,
@@ -84,12 +84,12 @@ pub struct ModelChoice {
     pub best: Option<String>,
 }
 
-/// What the Model tab offers the Advanced page's model chips: the same
+/// What Model Settings offers the Advanced page's model chips: the same
 /// list, the same switch and the same Install more models.
 pub trait ModelHub {
     /// Installed models, the recommended first.
     fn choices(&self) -> Vec<ModelChoice>;
-    /// Switch Myna to `snap`, as picking its row on the Model tab does.
+    /// Switch Myna to `snap`, as picking its row on Model Settings does.
     fn switch_to(&self, snap: &str);
     fn install_more(&self);
     /// What Install more models says under it: a better model, an install.
@@ -436,7 +436,7 @@ impl ProcessingUi {
         World::new(&crate::addons::merged(&self.served.borrow()))
     }
 
-    /// Have the window show the Model tab with `open`.
+    /// Have the window show Model Settings with `open`.
     pub fn set_open_model(&self, open: impl Fn() + 'static) {
         *self.open_model.borrow_mut() = Some(Box::new(open));
     }

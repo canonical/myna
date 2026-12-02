@@ -1675,7 +1675,7 @@ fn typing_probe() -> glib::ExitCode {
         eprintln!("myna-config typing probe found no settings rows");
         return glib::ExitCode::FAILURE;
     };
-    // The only text row is the spoken language, which the Model tab shows.
+    // The only text row is the spoken language, which Model Settings shows.
     let model_settings = adw::PreferencesGroup::new();
     let _page = ready_page(controller.clone(), writer, rows, &overlay, &model_settings);
     overlay.set_child(Some(&model_settings));
@@ -3848,7 +3848,7 @@ fn backends_probe() -> glib::ExitCode {
     let reads = quiesce();
     ActionGroupExt::activate_action(&window, "refresh", None);
     if quiesce() != reads {
-        eprintln!("refreshing the General tab read the machine");
+        eprintln!("refreshing the Dictation tab read the machine");
         return glib::ExitCode::FAILURE;
     }
     if !application
@@ -5639,7 +5639,7 @@ fn close_dialog(window: &impl IsA<adw::ApplicationWindow>, dialog: &impl IsA<adw
 }
 
 /// Rows placed with the active model go into `model_settings`, which the
-/// Model tab shows.
+/// Model Settings shows.
 fn build_myna_page(
     controller: Rc<MynaSettingsController>,
     writer: PersistenceWriter,

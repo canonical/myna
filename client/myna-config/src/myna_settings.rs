@@ -29,7 +29,7 @@ pub enum WidgetKind {
 pub enum Placement {
     /// The Dictation group on General.
     Dictation,
-    /// The Model tab, and only while the active backend takes the setting.
+    /// Model Settings, and only while the active backend takes the setting.
     ActiveModel,
 }
 

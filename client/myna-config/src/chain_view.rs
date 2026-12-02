@@ -1,4 +1,4 @@
-//! What the Processing tab shows of a chain, GTK-free: each step's label,
+//! What Settings shows of a setup, GTK-free: each step's label,
 //! the text it reads and whether it runs, needs a download or cannot run,
 //! from what the daemon's providers declare (`text_models`) through the
 //! daemon's own solver. Nothing here knows a step by name.

@@ -783,7 +783,7 @@ mod tests {
     }
 
     /// pkexec exits 126 only when the user dismissed its prompt, which the
-    /// Model tab treats like General's dismissed switch: nothing to report.
+    /// Model Settings treats like General's dismissed switch: nothing to report.
     #[test]
     fn a_dismissed_pkexec_prompt_is_a_cancellation() {
         let runner = FakeCommandRunner::scripted([Err(CommandError::NonZero {

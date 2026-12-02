@@ -373,7 +373,7 @@ fn listed_families(
 }
 
 /// Runtime coordinator that keeps the Backend/Diagnostics tabs in sync with a
-/// [`BackendController`]. The Model tab always shows the single active
+/// [`BackendController`]. Model Settings always shows the single active
 /// backend; there is no chooser or per-backend list to maintain.
 pub struct BackendUi {
     controller: Rc<BackendController>,
@@ -382,7 +382,7 @@ pub struct BackendUi {
     backend_nav: adw::NavigationView,
     diagnostics_nav: adw::NavigationView,
     overlay: adw::ToastOverlay,
-    /// Groups built with General's rows and shown on the Model tab while the
+    /// Groups built with General's rows and shown on Model Settings while the
     /// active backend's family takes them: the spoken language.
     follows_model: Vec<FollowsModel>,
     /// General's settings, told what the active backend does by default so
@@ -400,7 +400,7 @@ pub struct BackendUi {
     diagnostics_page: RefCell<Option<adw::NavigationPage>>,
     backend_pages: RefCell<BTreeMap<String, ui::BackendPage>>,
     apply_state: RefCell<BTreeMap<String, PendingChange>>,
-    /// The active-backend state the Model tab last rendered.
+    /// The active-backend state Model Settings last rendered.
     shown_state: RefCell<Option<ActiveBackendState>>,
     backend_tab_shown: std::cell::Cell<bool>,
     installed_snaps: RefCell<Vec<InstalledSnap>>,
@@ -443,7 +443,7 @@ struct EntryFocus {
     cursor_position: i32,
 }
 
-/// The one Model tab change being applied, from the user's change until the
+/// The one Model Settings change being applied, from the user's change until the
 /// read-back: every change applies on its own.
 struct PendingChange {
     key: String,
@@ -500,7 +500,7 @@ fn abandon_all_apply_state(
     }
 }
 
-/// A group the Model tab shows while the active backend's family `takes` it.
+/// A group Model Settings shows while the active backend's family `takes` it.
 #[derive(Clone)]
 pub(crate) struct FollowsModel {
     group: adw::PreferencesGroup,
@@ -1486,10 +1486,10 @@ impl BackendUi {
 
     fn present_apply_notice(&self, setting: &str, notice: ApplyNotice) {
         let frame = if notice.failed {
-            // TRANSLATORS: {setting} is a setting's name on the Model tab, such as "Unload when idle (seconds)".
+            // TRANSLATORS: {setting} is a setting's name on Model Settings, such as "Unload when idle (seconds)".
             gettextrs::gettext("Changing “{setting}” failed")
         } else {
-            // TRANSLATORS: {setting} is a setting's name on the Model tab, such as "Unload when idle (seconds)".
+            // TRANSLATORS: {setting} is a setting's name on Model Settings, such as "Unload when idle (seconds)".
             gettextrs::gettext("Changing “{setting}” could not be confirmed")
         };
         let heading = frame.replace("{setting}", setting);
@@ -1533,7 +1533,7 @@ impl BackendUi {
     }
 
     /// Drops cached pages and staged-apply state for backends that
-    /// disappeared from discovery. The Model tab itself is kept in sync
+    /// disappeared from discovery. Model Settings itself is kept in sync
     /// separately by [`Self::sync_backend_tab`].
     fn prune_missing_backends(self: &Rc<Self>) {
         let known: Vec<String> = self
@@ -1560,7 +1560,7 @@ impl BackendUi {
         }
     }
 
-    /// Keeps the Model tab showing the single active backend, or why there
+    /// Keeps Model Settings showing the single active backend, or why there
     /// is none. Called whenever the active-backend snapshot changes.
     fn sync_backend_tab(self: &Rc<Self>) {
         let state = self.active_backend.snapshot().active_state();
@@ -1582,11 +1582,11 @@ impl BackendUi {
             }
             ActiveBackendState::Disconnected => (
                 gettextrs::gettext("No active model"),
-                gettextrs::gettext("Choose a model on the General tab."),
+                gettextrs::gettext("Choose a model in a setup's model menu, under Advanced."),
             ),
             ActiveBackendState::MultiplyConnected(_) => (
                 gettextrs::gettext("Several models are connected"),
-                gettextrs::gettext("Choose one model on the General tab."),
+                gettextrs::gettext("Choose one model in a setup's model menu, under Advanced."),
             ),
         };
         self.detach_model_groups();
@@ -1619,7 +1619,7 @@ impl BackendUi {
         }
     }
 
-    /// The snap whose page the Model tab shows, if any.
+    /// The snap whose page Model Settings shows, if any.
     fn shown_backend(&self) -> Option<String> {
         match self.shown_state.borrow().as_ref() {
             Some(ActiveBackendState::Connected(identity)) => Some(identity.snap_name().to_owned()),
@@ -2429,7 +2429,7 @@ fn setting_widget_name(key: &str) -> String {
     format!("myna-setting-{}", key.replace('.', "-"))
 }
 
-/// The Model tab's group for the spoken-language row, which General's
+/// Model Settings' group for the spoken-language row, which General's
 /// settings page fills.
 pub(crate) fn spoken_language_group() -> adw::PreferencesGroup {
     adw::PreferencesGroup::builder()
@@ -2440,7 +2440,7 @@ pub(crate) fn spoken_language_group() -> adw::PreferencesGroup {
         .build()
 }
 
-/// Widget name of a row General builds from GSettings and the Model tab
+/// Widget name of a row General builds from GSettings and Model Settings
 /// shows, so a page rebuild hands focus back to it.
 pub(crate) fn client_setting_widget_name(key: &str) -> String {
     setting_widget_name(&format!("client-{key}"))
@@ -3477,7 +3477,7 @@ mod tests {
 
     const NEITHER_CONNECTED: Wiring = (&["myna-parakeet", "myna-whisper"], &[]);
 
-    /// The Model tab over `connections`, with a spoken-language group holding
+    /// Model Settings over `connections`, with a spoken-language group holding
     /// one entry row, shown on screen.
     fn spoken_language_ui(connections: Wiring) -> (Rc<BackendUi>, adw::EntryRow, gtk::Window) {
         ui::register_resources();
@@ -3649,7 +3649,7 @@ mod tests {
             assert_eq!(
                 page.status().icon_name().as_deref(),
                 Some("emblem-system-symbolic"),
-                "the status page wears the Model tab's gear"
+                "the status page wears Model Settings' gear"
             );
         });
     }
@@ -4036,7 +4036,7 @@ mod tests {
                     ("FunASR".to_owned(), funasr, false),
                     ("IndicConformer".to_owned(), indicconformer, false),
                 ],
-                "the installed Parakeet keeps the pill on the General tab"
+                "the installed Parakeet keeps the pill on the Dictation tab"
             );
         });
     }
@@ -5320,7 +5320,7 @@ mod tests {
             _snap: &str,
             _cancellation: CancellationToken,
         ) -> Result<Option<String>, crate::ports::SystemConfiguratorError> {
-            unreachable!("the Model tab never installs a snap")
+            unreachable!("Model Settings never installs a snap")
         }
 
         async fn snap_change(
@@ -5328,7 +5328,7 @@ mod tests {
             _change_id: &str,
             _cancellation: CancellationToken,
         ) -> Result<crate::snap_changes::ChangeInProgress, String> {
-            unreachable!("the Model tab never follows an install")
+            unreachable!("Model Settings never follows an install")
         }
 
         async fn execute_backend_switch(
@@ -5337,14 +5337,14 @@ mod tests {
             _cancellation: CancellationToken,
         ) -> Result<Vec<crate::domain::CommandResult>, crate::ports::SystemConfiguratorFailure>
         {
-            unreachable!("the Model tab never switches models")
+            unreachable!("Model Settings never switches models")
         }
 
         async fn restart_myna(
             &self,
             _cancellation: CancellationToken,
         ) -> Result<(), crate::ports::SystemConfiguratorError> {
-            unreachable!("the Model tab never restarts Myna")
+            unreachable!("Model Settings never restarts Myna")
         }
 
         async fn apply_backend_config(
@@ -5397,7 +5397,7 @@ mod tests {
         }
     }
 
-    /// The Model tab over [`ApplyMachine`], on screen with its page read.
+    /// Model Settings over [`ApplyMachine`], on screen with its page read.
     fn applying_ui() -> (Rc<BackendUi>, Rc<ApplyMachine>, adw::Window) {
         applying_ui_of_height(600)
     }
