@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 18:27+0000\n"
+"POT-Creation-Date: 2026-12-02 18:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: data/diagnostics-page.blp:5 data/diagnostics-page.blp:8 src/app.rs:1453
+#: data/diagnostics-page.blp:5 data/diagnostics-page.blp:8 src/app.rs:1452
 msgid "About and Diagnostics"
 msgstr ""
 
@@ -99,9 +99,9 @@ msgstr ""
 msgid "Main Menu"
 msgstr ""
 
-#: data/main-window.blp:32 data/myna-page.blp:67 data/onboarding-window.blp:7
-#: src/app.rs:2022 src/app.rs:5352 src/onboarding_ui.rs:1426
-#: src/shortcut_ui.rs:591 src/graphs_view.rs:55
+#: data/main-window.blp:32 data/onboarding-window.blp:7 src/app.rs:2021
+#: src/app.rs:5352 src/onboarding_ui.rs:1426 src/shortcut_ui.rs:591
+#: src/graphs_view.rs:55
 msgid "Dictation"
 msgstr ""
 
@@ -122,7 +122,7 @@ msgid "Myna"
 msgstr ""
 
 #: data/myna-page.blp:12
-msgid "Keyboard shortcut"
+msgid "Settings"
 msgstr ""
 
 #: data/myna-page.blp:15
@@ -210,11 +210,11 @@ msgstr ""
 msgid "Copy the full failure details to the clipboard"
 msgstr ""
 
-#: data/status-page.blp:8 src/app.rs:1443 src/app.rs:5651
+#: data/status-page.blp:8 src/app.rs:1442 src/app.rs:5651
 msgid "Loading Myna Settings"
 msgstr ""
 
-#: data/status-page.blp:9 src/app.rs:1444 src/app.rs:5652
+#: data/status-page.blp:9 src/app.rs:1443 src/app.rs:5652
 msgid "Reading the installed settings schema…"
 msgstr ""
 
@@ -226,24 +226,24 @@ msgstr ""
 msgid "Done"
 msgstr ""
 
-#: src/app.rs:1437 src/graphs_ui.rs:923
+#: src/app.rs:1436 src/graphs_ui.rs:923
 msgid "Model Settings"
 msgstr ""
 
-#: src/app.rs:1448 src/backend_apply.rs:384 src/diagnostics.rs:630
+#: src/app.rs:1447 src/backend_apply.rs:384 src/diagnostics.rs:630
 #: src/presentation.rs:157
 msgid "Model"
 msgstr ""
 
-#: src/app.rs:1449
+#: src/app.rs:1448
 msgid "Model details appear once Myna finds your models."
 msgstr ""
 
-#: src/app.rs:1454
+#: src/app.rs:1453
 msgid "Diagnostics appear once Myna finds your models."
 msgstr ""
 
-#: src/app.rs:1790 src/list_editor_ui.rs:135
+#: src/app.rs:1789 src/list_editor_ui.rs:135
 msgid "{count} word or phrase"
 msgid_plural "{count} words or phrases"
 msgstr[0] ""

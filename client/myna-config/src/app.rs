@@ -1298,7 +1298,6 @@ fn template_probe() -> glib::ExitCode {
     let _ = (
         myna.preferences_page(),
         myna.settings_group(),
-        myna.shortcut_group(),
         myna.shortcut_row(),
         myna.shortcut_keys(),
         myna.shortcut_button(),
@@ -2361,12 +2360,12 @@ fn shortcut_probe() -> glib::ExitCode {
         text.join("")
     };
 
-    if myna.shortcut_group().title() != "Keyboard shortcut"
+    if myna.settings_group().title() != "Settings"
         || myna.shortcut_row().title() != "Press to start and stop"
     {
         eprintln!(
             "the shortcut row reads {:?} / {:?}",
-            myna.shortcut_group().title(),
+            myna.settings_group().title(),
             myna.shortcut_row().title()
         );
         return glib::ExitCode::FAILURE;
@@ -3332,11 +3331,11 @@ fn backends_probe() -> glib::ExitCode {
         .iter()
         .map(|group| group.title().to_string())
         .collect();
-    if group_titles != ["Keyboard shortcut", "Dictation"] {
+    if group_titles != ["Settings"] {
         eprintln!("General's groups read {group_titles:?}");
         return glib::ExitCode::FAILURE;
     }
-    let dictation_rows: Vec<_> = descendants(groups[1].upcast_ref(), &|widget| {
+    let dictation_rows: Vec<_> = descendants(groups[0].upcast_ref(), &|widget| {
         widget.is::<adw::PreferencesRow>()
     })
     .into_iter()
@@ -3345,6 +3344,7 @@ fn backends_probe() -> glib::ExitCode {
     .collect();
     if dictation_rows
         != [
+            "Press to start and stop",
             "When to transcribe",
             "Indicator style",
             "Sounds on start, stop and error",

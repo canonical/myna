@@ -13,8 +13,6 @@ mod imp {
         #[template_child]
         pub preferences_page: gtk::TemplateChild<adw::PreferencesPage>,
         #[template_child]
-        pub shortcut_group: gtk::TemplateChild<adw::PreferencesGroup>,
-        #[template_child]
         pub shortcut_row: gtk::TemplateChild<adw::ActionRow>,
         #[template_child]
         pub shortcut_keys: gtk::TemplateChild<gtk::Box>,
@@ -68,10 +66,6 @@ impl MynaPage {
 
     pub fn settings_group(&self) -> adw::PreferencesGroup {
         self.imp().settings_group.get()
-    }
-
-    pub fn shortcut_group(&self) -> adw::PreferencesGroup {
-        self.imp().shortcut_group.get()
     }
 
     pub fn shortcut_row(&self) -> adw::ActionRow {

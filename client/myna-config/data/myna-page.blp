@@ -8,8 +8,8 @@ template $MynaPage: Adw.NavigationPage {
     title: _("Myna");
     icon-name: "audio-input-microphone-symbolic";
 
-    Adw.PreferencesGroup shortcut_group {
-      title: _("Keyboard shortcut");
+    Adw.PreferencesGroup settings_group {
+      title: _("Settings");
 
       Adw.ActionRow shortcut_row {
         title: _("Press to start and stop");
@@ -61,10 +61,6 @@ template $MynaPage: Adw.NavigationPage {
           }
         }
       }
-    }
-
-    Adw.PreferencesGroup settings_group {
-      title: _("Dictation");
     }
   };
 }
