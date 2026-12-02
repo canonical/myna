@@ -12,7 +12,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::chains::{Chain, Kind};
+use myna_core::chains::{Chain, Kind, Sink, Source};
 
 use crate::chain_view;
 use crate::graphs_view;
@@ -69,10 +69,10 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     let processing = ui.processing();
     let active = processing.active().map(|g| g.id.clone());
     let models = ui.models.borrow().clone();
-    let model = model_name(&models);
     let mut groups = Vec::new();
     for graph in &processing.chains {
         let on = active.as_deref() == Some(graph.id.as_str());
+        let model = model_name(graph, &models);
         let group = card(ui, graph, &model, on);
         advanced.content.add(&group);
         groups.push(group);
@@ -94,14 +94,23 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     adding.add(&add);
     advanced.content.add(&adding);
     groups.push(adding);
-    let memory = memory_group(&models);
+    let mut snaps = models.clone();
+    for graph in &processing.chains {
+        if let Some(snap) = &graph.model.snap {
+            if !snaps.contains(snap) {
+                snaps.push(snap.clone());
+            }
+        }
+    }
+    let memory = memory_group(&snaps);
     advanced.content.add(&memory);
     groups.push(memory);
     *advanced.groups.borrow_mut() = groups;
 }
 
-fn model_name(models: &[String]) -> String {
-    match models.first() {
+/// The graph's own model snap, or else the one Myna is connected to.
+fn model_name(graph: &Chain, models: &[String]) -> String {
+    match graph.model.snap.as_ref().or(models.first()) {
         Some(snap) => crate::model_family::model_family(snap).name,
         None => gettextrs::gettext("No speech model"),
     }
@@ -151,7 +160,7 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, model: &str, on: bool) -> adw::Pre
     part(
         &gettextrs::gettext("Source"),
         &graphs_view::source(&graph.source),
-        "audio-input-microphone-symbolic",
+        source_icon(&graph.source),
     );
     let model_row = part(
         &gettextrs::gettext("Speech model"),
@@ -180,7 +189,7 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, model: &str, on: bool) -> adw::Pre
     part(
         &gettextrs::gettext("Output"),
         &graphs_view::outputs(graph),
-        "input-keyboard-symbolic",
+        sink_icon(graph),
     );
     group
 }
@@ -229,4 +238,23 @@ fn memory_group(models: &[String]) -> adw::PreferencesGroup {
 
 fn glib_escape(text: &str) -> String {
     crate::markup::escape_markup(text)
+}
+
+fn source_icon(source: &Source) -> &'static str {
+    match source {
+        Source::DefaultMic | Source::Mic { .. } => "audio-input-microphone-symbolic",
+        Source::App { .. } => "application-x-executable-symbolic",
+        Source::Output { .. } => "audio-speakers-symbolic",
+        Source::File => "folder-symbolic",
+    }
+}
+
+fn sink_icon(graph: &Chain) -> &'static str {
+    match graph.outputs.first().map(|o| &o.sink) {
+        Some(Sink::Type) | None => "input-keyboard-symbolic",
+        Some(Sink::Captions) => "media-view-subtitles-symbolic",
+        Some(Sink::Clipboard) => "edit-copy-symbolic",
+        Some(Sink::File { .. }) => "document-save-symbolic",
+        Some(Sink::Speak) => "audio-volume-high-symbolic",
+    }
 }
