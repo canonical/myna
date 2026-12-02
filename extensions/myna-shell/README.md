@@ -17,6 +17,8 @@ HUD or consume `com.canonical.Myna.Dictation` itself — the standalone
   list, on all workspaces, above normal windows, never focused),
 - positions it bottom-centre of the primary work area (and keeps it clear
   of an auto-hide bottom dash-to-dock via `Main.layoutManager.dashToDockStruts`),
+- sets the clipboard for the daemon's Clipboard output (`clipboard.js`), which
+  a confined, unfocused process cannot do itself,
 - supervises it (respawn on unexpected exit with bounded backoff, terminated
   when the daemon goes),
 - owns the "a pill is coming" registration (`registration.js`): it calls the
@@ -92,6 +94,10 @@ Driven entirely by `com.canonical.Myna.Dictation` (served by `myna-desktop`):
 - `extension.js` — entry point: wires the host.
 - `host.js` — the stateful glue: spawn, adopt, dock-type, position,
   supervise. Composes the pure modules below.
+- `clipboard.js` — owns the clipboard for the daemon's Clipboard output: on
+  a `ClipboardRequest` id it fetches the text once with `TakeClipboard(id)`,
+  sets `St.Clipboard` and answers `ClipboardOwned(id, ok)`. Runs on Wayland
+  and X11 alike; the text is never broadcast.
 - `place.js` — pure placement math (bottom-centre + shrink-above-dock).
 - `resolve.js` — pure launch resolution (`$MYNA_HUD_BINARY` →
   `snap run myna.hud`).

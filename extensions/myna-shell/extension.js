@@ -18,7 +18,9 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import Meta from 'gi://Meta';
+import St from 'gi://St';
 
+import {ClipboardOwner} from './clipboard.js';
 import {DictationProxy} from './dictationProxy.js';
 import {watchDashToDockStruts} from './dockStrutsConsumer.js';
 import {DictationDraft} from './draft.js';
@@ -27,22 +29,32 @@ import {chooseMonitorIndex} from './place.js';
 
 export default class MynaShellExtension extends Extension {
     enable() {
-        // The overlay host adopts the renderer window through
-        // Meta.WaylandClient, which only exists under Wayland. On X11 (mutter
-        // that still supports it) we leave `this._host` unset and do nothing —
-        // the daemon falls back to desktop notifications — rather than retry a
-        // Wayland-only API. Mutter 17+/Shell 49+ dropped X11, so an absent
-        // probe means Wayland.
-        const isWayland = Meta.is_wayland_compositor?.() ?? true;
-        if (!isWayland)
-            return;
-
         // One proxy for the daemon, shared by the host (renderer lifetime
-        // from `g-name-owner`) and the announcer (State/StatusMessage). A
-        // single name watch; avoid a second bus_watch_name.
+        // from `g-name-owner`), the announcer (State/StatusMessage) and the
+        // clipboard. A single name watch; avoid a second bus_watch_name.
         this._proxy = new DictationProxy({log: msg =>
             console.log(`[myna-shell] ${msg}`)});
         this._proxy.start();
+
+        // The daemon's Clipboard output: this sets the selection from inside
+        // the compositor, on Wayland and X11 alike, focus-independent.
+        this._clipboard = new ClipboardOwner({
+            proxy: this._proxy,
+            setText: text => St.Clipboard.get_default()
+                .set_text(St.ClipboardType.CLIPBOARD, text),
+            log: msg => console.log(`[myna-shell] ${msg}`),
+        });
+        this._clipboard.enable();
+
+        // The overlay host adopts the renderer window through
+        // Meta.WaylandClient, which only exists under Wayland. On X11 (mutter
+        // that still supports it) we leave `this._host` unset and do nothing
+        // more - the daemon falls back to desktop notifications - rather than
+        // retry a Wayland-only API. Mutter 17+/Shell 49+ dropped X11, so an
+        // absent probe means Wayland.
+        const isWayland = Meta.is_wayland_compositor?.() ?? true;
+        if (!isWayland)
+            return;
 
         // The monitor the user is working on: the focused window's, NOT
         // the primary one. Dictated text lands in the focused window, so
@@ -112,16 +124,18 @@ export default class MynaShellExtension extends Extension {
     }
 
     disable() {
-        if (!this._host)
-            return;
-        Main.layoutManager.disconnectObject(this);
-        this._dockWatch?.disconnect();
-        this._dockWatch = null;
-        this._dockMonitors = null;
-        this._host.disable();
-        this._host = null;
-        this._draft?.disable();
-        this._draft = null;
+        this._clipboard?.disable();
+        this._clipboard = null;
+        if (this._host) {
+            Main.layoutManager.disconnectObject(this);
+            this._dockWatch?.disconnect();
+            this._dockWatch = null;
+            this._dockMonitors = null;
+            this._host.disable();
+            this._host = null;
+            this._draft?.disable();
+            this._draft = null;
+        }
         this._proxy?.stop();
         this._proxy = null;
     }
