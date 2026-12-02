@@ -63,6 +63,31 @@ pub struct ProcessingUi {
     pub(crate) advanced: RefCell<Option<crate::graphs_ui::Advanced>>,
     /// Shows the Model tab; the window sets it.
     open_model: RefCell<Option<Box<dyn Fn()>>>,
+    /// The Model tab's installed models, its switch and its installs.
+    pub(crate) model_hub: RefCell<Option<std::rc::Weak<dyn ModelHub>>>,
+}
+
+/// An installed speech model as the Model tab lists it.
+pub struct ModelChoice {
+    pub snap: String,
+    pub name: String,
+    pub in_use: bool,
+    /// The recommendation's pill, such as "Best for Deutsch".
+    pub best: Option<String>,
+}
+
+/// What the Model tab offers the Advanced page's model chips: the same
+/// list, the same switch and the same Install more models.
+pub trait ModelHub {
+    /// Installed models, the recommended first.
+    fn choices(&self) -> Vec<ModelChoice>;
+    /// Switch Myna to `snap`, as picking its row on the Model tab does.
+    fn switch_to(&self, snap: &str);
+    fn install_more(&self);
+    /// What Install more models says under it: a better model, an install.
+    fn hint(&self) -> Option<String>;
+    /// Whether any known model is not installed.
+    fn can_install(&self) -> bool;
 }
 
 impl ProcessingUi {
@@ -101,6 +126,7 @@ impl ProcessingUi {
             models: RefCell::default(),
             advanced: RefCell::default(),
             open_model: RefCell::default(),
+            model_hub: RefCell::default(),
         });
         let more = adw::PreferencesGroup::new();
         let advanced = adw::ActionRow::builder()
@@ -383,6 +409,14 @@ impl ProcessingUi {
         *self.open_model.borrow_mut() = Some(Box::new(open));
     }
 
+    pub fn set_model_hub(&self, hub: std::rc::Weak<dyn ModelHub>) {
+        *self.model_hub.borrow_mut() = Some(hub);
+    }
+
+    pub fn model_hub(&self) -> Option<Rc<dyn ModelHub>> {
+        self.model_hub.borrow().as_ref()?.upgrade()
+    }
+
     pub fn open_model(&self) {
         if let Some(open) = self.open_model.borrow().as_ref() {
             open();
@@ -424,13 +458,19 @@ impl ProcessingUi {
             let target = shown
                 .into_iter()
                 .enumerate()
-                .find_map(|(index, step)| Some((index, step.targets?)));
-            if let Some((index, targets)) = target {
+                .find_map(|(index, step)| Some((index, step.targets.clone()?, step)));
+            if let Some((index, targets, step)) = target {
                 self.add_target(&row.0, chain, index, targets);
+                // A language picked that is not installed yet: offer it here,
+                // not only in the editor.
+                if let Some(install) = step.install {
+                    crate::chain_list_view::install_button(self, &row.0, &step.title, install);
+                }
             }
             if chain.modified() {
                 self.mark_modified(&row.0, &row.1, chain);
             }
+            self.add_delete(&row.0, chain);
             // Focus lands on the row, not its radio, so the row says which
             // setup is on: a screen reader hears no checked state otherwise.
             let on = active.as_deref() == Some(chain.id.as_str());
@@ -536,6 +576,59 @@ impl ProcessingUi {
         row.add_suffix(&dropdown);
     }
 
+    /// A button that deletes the setup, undone from the toast it leaves.
+    fn add_delete(self: &Rc<Self>, row: &adw::ActionRow, chain: &Chain) {
+        let delete = gtk::Button::builder()
+            .icon_name("user-trash-symbolic")
+            .valign(gtk::Align::Center)
+            .name(format!("delete-{}", chain.id))
+            .build();
+        delete.add_css_class("flat");
+        // TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
+        let frame = gettextrs::gettext("Delete {setup}");
+        let named = frame.replace("{setup}", &crate::graphs_view::name(chain));
+        name_button(&delete, &named);
+        delete.set_tooltip_text(Some(&named));
+        delete.connect_clicked({
+            let (ui, id) = (Rc::downgrade(self), chain.id.clone());
+            move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    ui.delete(&id);
+                }
+            }
+        });
+        row.add_suffix(&delete);
+    }
+
+    /// Delete setup `id`, with a toast whose Undo puts every setup back as
+    /// it was, the one in use included.
+    pub(crate) fn delete(self: &Rc<Self>, id: &str) {
+        let before = self.processing();
+        let Some(name) = before.chain(id).map(crate::graphs_view::name) else {
+            return;
+        };
+        let mut after = before.clone();
+        if !crate::chain_edit::apply(&mut after, id, crate::chain_edit::Edit::Delete) {
+            return;
+        }
+        self.write(&after);
+        // TRANSLATORS: a toast after deleting a setup; {setup} is its name.
+        let frame = gettextrs::gettext("Deleted {setup}");
+        let toast = adw::Toast::builder()
+            .title(frame.replace("{setup}", &name))
+            .button_label(gettextrs::gettext("Undo"))
+            .build();
+        toast.connect_button_clicked({
+            let ui = Rc::downgrade(self);
+            move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    ui.write(&before);
+                }
+            }
+        });
+        self.overlay.add_toast(toast);
+    }
+
     /// "Modified" in words, not a dot, and the Reset that undoes it.
     fn mark_modified(
         self: &Rc<Self>,
@@ -629,7 +722,7 @@ impl ProcessingUi {
 
 /// A page pushed over the tab. The window's header holds the tab switcher,
 /// so this one holds only the way back.
-pub fn subpage(title: &str, content: &adw::PreferencesPage) -> adw::NavigationPage {
+pub fn subpage(title: &str, content: &impl IsA<gtk::Widget>) -> adw::NavigationPage {
     let header = adw::HeaderBar::builder()
         .show_start_title_buttons(false)
         .show_end_title_buttons(false)

@@ -120,7 +120,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         .build();
 
     let delete = gtk::Button::builder()
-        .label(gettextrs::gettext("Delete Graph"))
+        .label(gettextrs::gettext("Delete Setup"))
         .halign(gtk::Align::Center)
         .build();
     delete.add_css_class("destructive-action");
@@ -130,7 +130,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         move |_| {
             if let Some(ui) = ui.upgrade() {
                 ui.nav.pop();
-                edit(&Rc::downgrade(&ui), &id, Edit::Delete);
+                ui.delete(&id);
             }
         }
     });
@@ -172,6 +172,17 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
 }
 
 /// Make `change` to chain `id` and write it.
+/// Push the editor of chain `id` and its Add Step page over it, so Back
+/// lands on the steps with the one just added.
+pub fn open_adding(ui: &Rc<ProcessingUi>, id: &str) {
+    open(ui, id);
+    let adding = ui.editor.borrow().as_ref().map(|e| e.adding.clone());
+    if let Some(adding) = adding {
+        adding.reset();
+        ui.nav.push(&adding.page);
+    }
+}
+
 pub fn edit(ui: &Weak<ProcessingUi>, id: &str, change: Edit) {
     let Some(ui) = ui.upgrade() else { return };
     let mut processing = ui.processing();

@@ -23,7 +23,7 @@ use crate::ui::ChipFlow;
 /// The open Advanced page and the groups a refresh refills.
 pub struct Advanced {
     page: adw::NavigationPage,
-    content: adw::PreferencesPage,
+    content: gtk::Box,
     groups: RefCell<Vec<adw::PreferencesGroup>>,
 }
 
@@ -31,8 +31,26 @@ const CGROUPS: &str = "/sys/fs/cgroup/system.slice";
 
 /// Push the Advanced page.
 pub fn open(ui: &Rc<ProcessingUi>) {
-    let content = adw::PreferencesPage::new();
-    let page = crate::processing_ui::subpage(&gettextrs::gettext("Advanced"), &content);
+    // Wider than a PreferencesPage's 600 px clamp, so a graph's chips fit
+    // on one line in a default-sized window.
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .margin_top(18)
+        .margin_bottom(18)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    let clamp = adw::Clamp::builder()
+        .maximum_size(1100)
+        .tightening_threshold(1100)
+        .child(&content)
+        .build();
+    let scrolled = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&clamp)
+        .build();
+    let page = crate::processing_ui::subpage(&gettextrs::gettext("Advanced"), &scrolled);
     page.connect_hidden({
         let ui = Rc::downgrade(ui);
         move |page| {
@@ -80,13 +98,13 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     let models = ui.models.borrow().clone();
 
     let graphs = adw::PreferencesGroup::builder()
-        .title(gettextrs::gettext("Your graphs"))
+        .title(gettextrs::gettext("Your setups"))
         .build();
     let add = gtk::Button::builder()
         .child(
             &adw::ButtonContent::builder()
                 .icon_name("list-add-symbolic")
-                .label(gettextrs::gettext("Add graph"))
+                .label(gettextrs::gettext("Add Setup"))
                 .build(),
         )
         .valign(gtk::Align::Center)
@@ -107,7 +125,7 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         cards.append(&card(ui, graph, &models, on));
     }
     graphs.add(&cards);
-    advanced.content.add(&graphs);
+    advanced.content.append(&graphs);
 
     let mut snaps = models.clone();
     for graph in &processing.chains {
@@ -119,13 +137,23 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     }
     let footer = adw::PreferencesGroup::new();
     footer.add(&memory(&snaps));
-    advanced.content.add(&footer);
+    advanced.content.append(&footer);
     *advanced.groups.borrow_mut() = vec![graphs, footer];
 }
 
 /// The graph's own model snap, or else the one Myna is connected to.
-fn model_snap(graph: &Chain, models: &[String]) -> Option<String> {
-    graph.model.snap.clone().or_else(|| models.first().cloned())
+fn model_snap(ui: &ProcessingUi, graph: &Chain, models: &[String]) -> Option<String> {
+    let switched = || {
+        let hub = ui.model_hub()?;
+        let choices = hub.choices();
+        Some(choices.into_iter().find(|c| c.in_use)?.snap)
+    };
+    graph
+        .model
+        .snap
+        .clone()
+        .or_else(switched)
+        .or_else(|| models.first().cloned())
 }
 
 fn model_name(snap: Option<&str>) -> String {
@@ -140,7 +168,7 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
     let world = ui.world();
     let lines = chain_view::lines(graph, &ui.dictated(), &world);
     let steps = crate::processing_ui::summary(graph, &lines, &world);
-    let snap = model_snap(graph, models);
+    let snap = model_snap(ui, graph, models);
     let model = model_name(snap.as_deref());
     let name = graphs_view::name(graph);
 
@@ -181,6 +209,25 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
     titles.append(&title);
     titles.append(&status);
     head.append(&titles);
+    let delete = gtk::Button::builder()
+        .icon_name("user-trash-symbolic")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    // TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
+    let frame = gettextrs::gettext("Delete {setup}");
+    let named = frame.replace("{setup}", &name);
+    name_button(&delete, &named);
+    delete.set_tooltip_text(Some(&named));
+    delete.connect_clicked({
+        let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
+        move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.delete(&id);
+            }
+        }
+    });
+    head.append(&delete);
     if graph.kind != Kind::File {
         let switch = gtk::Switch::builder()
             .active(on)
@@ -214,15 +261,6 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
     flow.append(&model_chip(ui, graph, models, snap.as_deref(), &model));
     flow.append(&arrow());
     let on_steps: Vec<_> = graph.steps.iter().filter(|s| s.on).collect();
-    if on_steps.is_empty() {
-        let add = chip(
-            &gettextrs::gettext("Add a step"),
-            Some("list-add-symbolic"),
-            "add",
-        );
-        opens_editor(ui, &add, &graph.id);
-        flow.append(&add);
-    }
     for (i, step) in on_steps.iter().enumerate() {
         let label = match step.params.get("to") {
             Some(to) => format!(
@@ -246,6 +284,33 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
         opens_editor(ui, &chip, &graph.id);
         flow.append(&chip);
     }
+    // Adding a step is one click from here: the editor with Add Step open.
+    let add = if on_steps.is_empty() {
+        chip(
+            &gettextrs::gettext("Add a step"),
+            Some("list-add-symbolic"),
+            "add",
+        )
+    } else {
+        let add = gtk::Button::builder()
+            .icon_name("list-add-symbolic")
+            .css_classes(["chip", "add"])
+            .build();
+        add.set_tooltip_text(Some(&gettextrs::gettext("Add a step")));
+        add
+    };
+    // TRANSLATORS: the add-step chip read aloud; {setup} is the setup's name.
+    let frame = gettextrs::gettext("Add a step to {setup}");
+    name_button(&add, &frame.replace("{setup}", &name));
+    add.connect_clicked({
+        let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
+        move |_| {
+            if let Some(ui) = ui.upgrade() {
+                crate::chain_editor_ui::open_adding(&ui, &id);
+            }
+        }
+    });
+    flow.append(&add);
     flow.append(&arrow());
     for output in &graph.outputs {
         let label = graphs_view::sink(&output.sink);
@@ -335,6 +400,12 @@ fn name_menu(button: &gtk::MenuButton, name: &str) {
 /// Where the audio comes from: today only what the graph has.
 fn source_chip(graph: &Chain) -> gtk::MenuButton {
     let label = graphs_view::source(&graph.source);
+    // Short on the chip, so a whole graph fits a line; the menu and the
+    // spoken name keep the full words.
+    let short = match graph.source {
+        Source::DefaultMic => gettextrs::gettext("Microphone"),
+        _ => label.clone(),
+    };
     let list = gtk::Box::new(gtk::Orientation::Vertical, 6);
     list.set_margin_top(6);
     list.set_margin_bottom(6);
@@ -352,7 +423,7 @@ fn source_chip(graph: &Chain) -> gtk::MenuButton {
             .build(),
     );
     let button = gtk::MenuButton::builder()
-        .child(&chip_content(&label, Some(source_icon(&graph.source))))
+        .child(&chip_content(&short, None))
         .always_show_arrow(true)
         .popover(&gtk::Popover::builder().child(&list).build())
         .css_classes(["chip", "source"])
@@ -367,27 +438,87 @@ fn source_chip(graph: &Chain) -> gtk::MenuButton {
 fn model_chip(
     ui: &Rc<ProcessingUi>,
     graph: &Chain,
-    models: &[String],
-    current: Option<&str>,
+    _models: &[String],
+    _current: Option<&str>,
     name: &str,
 ) -> gtk::MenuButton {
+    let popover = gtk::Popover::new();
+    let button = gtk::MenuButton::builder()
+        .child(&chip_content(name, None))
+        .always_show_arrow(true)
+        .popover(&popover)
+        .css_classes(["chip", "model"])
+        .build();
+    // Filled on every open: the Model tab's list moves while a switch or
+    // an install runs, and the recommendation arrives late.
+    let fill = {
+        let (ui, id, own) = (
+            Rc::downgrade(ui),
+            graph.id.clone(),
+            graph.model.snap.clone(),
+        );
+        move |popover: &gtk::Popover| {
+            if let Some(ui) = ui.upgrade() {
+                popover.set_child(Some(&model_list(&ui, &id, own.as_deref(), popover)));
+            }
+        }
+    };
+    fill(&popover);
+    popover.connect_show(fill);
+    // TRANSLATORS: the model chip read aloud; {model} is the speech model.
+    let frame = gettextrs::gettext("{model}, speech model, choose another or open its settings");
+    name_menu(&button, &frame.replace("{model}", name));
+    button
+}
+
+/// The installed models as the Model tab lists them, each with its
+/// recommendation; then Install more models and the Model tab. A setup
+/// with no model of its own (dictation) uses the one Myna is switched to,
+/// so picking one switches Myna; one naming its own model keeps its pick.
+fn model_list(
+    ui: &Rc<ProcessingUi>,
+    id: &str,
+    own: Option<&str>,
+    popover: &gtk::Popover,
+) -> gtk::Box {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 6);
     list.set_margin_top(6);
     list.set_margin_bottom(6);
-    let popover = gtk::Popover::builder().child(&list).build();
+    list.set_margin_start(6);
+    list.set_margin_end(6);
+    let Some(hub) = ui.model_hub() else {
+        return list;
+    };
     let mut group: Option<gtk::CheckButton> = None;
-    for snap in models {
+    for choice in hub.choices() {
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let picked = match own {
+            Some(own) => own == choice.snap,
+            None => choice.in_use,
+        };
         let radio = gtk::CheckButton::builder()
-            .label(model_name(Some(snap)))
-            .active(current == Some(snap.as_str()))
+            .label(&choice.name)
+            .active(picked)
+            .hexpand(true)
             .build();
         radio.set_group(group.as_ref());
         group.get_or_insert_with(|| radio.clone());
+        line.append(&radio);
+        if let Some(best) = &choice.best {
+            let pill = gtk::Label::builder()
+                .label(best)
+                .valign(gtk::Align::Center)
+                .css_classes(["recommended-pill"])
+                .build();
+            line.append(&pill);
+            crate::processing_ui::describe(radio.upcast_ref(), best);
+        }
         radio.connect_toggled({
-            let (ui, id, snap, popover) = (
+            let (ui, id, own, snap, popover) = (
                 Rc::downgrade(ui),
-                graph.id.clone(),
-                snap.clone(),
+                id.to_owned(),
+                own.is_some(),
+                choice.snap.clone(),
                 popover.clone(),
             );
             move |radio| {
@@ -395,6 +526,12 @@ fn model_chip(
                     return;
                 };
                 popover.popdown();
+                if !own {
+                    if let Some(hub) = ui.model_hub() {
+                        hub.switch_to(&snap);
+                    }
+                    return;
+                }
                 let mut processing = ui.processing();
                 if let Some(graph) = processing.chain_mut(&id) {
                     if graph.model.snap.as_deref() != Some(snap.as_str()) {
@@ -404,10 +541,38 @@ fn model_chip(
                 }
             }
         });
-        list.append(&radio);
+        list.append(&line);
+    }
+    list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    if hub.can_install() {
+        let install = gtk::Button::builder()
+            .label(gettextrs::gettext("Install More Models…"))
+            .css_classes(["flat"])
+            .build();
+        install.connect_clicked({
+            let (ui, popover) = (Rc::downgrade(ui), popover.clone());
+            move |_| {
+                popover.popdown();
+                if let Some(hub) = ui.upgrade().and_then(|ui| ui.model_hub()) {
+                    hub.install_more();
+                }
+            }
+        });
+        list.append(&install);
+        if let Some(hint) = hub.hint() {
+            crate::processing_ui::describe(install.upcast_ref(), &hint);
+            list.append(
+                &gtk::Label::builder()
+                    .label(hint)
+                    .wrap(true)
+                    .max_width_chars(32)
+                    .css_classes(["dim-label", "caption"])
+                    .build(),
+            );
+        }
     }
     let settings = gtk::Button::builder()
-        .label(gettextrs::gettext("Model settings"))
+        .label(gettextrs::gettext("Model Settings"))
         .css_classes(["flat"])
         .build();
     settings.connect_clicked({
@@ -420,16 +585,7 @@ fn model_chip(
         }
     });
     list.append(&settings);
-    let button = gtk::MenuButton::builder()
-        .child(&chip_content(name, None))
-        .always_show_arrow(true)
-        .popover(&popover)
-        .css_classes(["chip", "model"])
-        .build();
-    // TRANSLATORS: the model chip read aloud; {model} is the speech model.
-    let frame = gettextrs::gettext("{model}, speech model, choose another or open its settings");
-    name_menu(&button, &frame.replace("{model}", name));
-    button
+    list
 }
 
 /// Each speech model in use and its memory now, in a line.
@@ -452,7 +608,7 @@ fn memory(models: &[String]) -> gtk::Label {
     let text = format!(
         "{loaded} {}",
         gettextrs::gettext(
-            "A model loads once, however many graphs use it, and lets go of its memory after five minutes unused."
+            "A model loads once, however many setups use it, and lets go of its memory after five minutes unused."
         )
     );
     gtk::Label::builder()
@@ -468,15 +624,6 @@ fn kind_icon(kind: Kind) -> &'static str {
         Kind::Dictation => "audio-input-microphone-symbolic",
         Kind::Captions => "media-view-subtitles-symbolic",
         Kind::File => "text-x-generic-symbolic",
-    }
-}
-
-fn source_icon(source: &Source) -> &'static str {
-    match source {
-        Source::DefaultMic | Source::Mic { .. } => "audio-input-microphone-symbolic",
-        Source::App { .. } => "application-x-executable-symbolic",
-        Source::Output { .. } => "audio-speakers-symbolic",
-        Source::File => "folder-symbolic",
     }
 }
 

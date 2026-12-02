@@ -691,7 +691,7 @@ impl BackendUi {
 
     /// Choosing a model is the go-ahead: snapd's own authorization prompt is
     /// the only question asked.
-    fn begin_backend_switch(self: &Rc<Self>, selected: BackendIdentity) {
+    pub(crate) fn begin_backend_switch(self: &Rc<Self>, selected: BackendIdentity) {
         if self.installing(&selected).is_some() {
             self.render_model_group();
             return;
@@ -1075,7 +1075,7 @@ impl BackendUi {
         dialog
     }
 
-    fn present_install_models(self: &Rc<Self>) {
+    pub(crate) fn present_install_models(self: &Rc<Self>) {
         let dialog = self.install_models();
         dialog.connect_closed({
             let ui = self.this.clone();
@@ -3522,6 +3522,74 @@ fn host_facts() -> HostFacts {
         daemon: crate::machine::snap_process("myna"),
         daemon_report: crate::machine::daemon_report(),
         desktop,
+    }
+}
+
+impl crate::processing_ui::ModelHub for BackendUi {
+    fn choices(&self) -> Vec<crate::processing_ui::ModelChoice> {
+        let snapshot = self.active_backend.snapshot();
+        let recommended = self.recommendation().and_then(|found| found.installed);
+        let chosen = self.active_backend.chosen();
+        let language = self.user_language();
+        recommended_first(snapshot.backends(), recommended)
+            .into_iter()
+            .map(|backend| {
+                let family = myna_core::language::ModelFamily::from_snap_name(backend.snap_name());
+                let best = family
+                    .filter(|_| is_recommended(&backend, recommended))
+                    .map(|family| recommendation_label(family, language.as_deref()).text);
+                crate::processing_ui::ModelChoice {
+                    snap: backend.snap_name().to_owned(),
+                    name: model_family(backend.snap_name()).name,
+                    in_use: chosen.as_ref() == Some(&backend),
+                    best,
+                }
+            })
+            .collect()
+    }
+
+    fn switch_to(&self, snap: &str) {
+        let Some(ui) = self.this.upgrade() else {
+            return;
+        };
+        let snapshot = self.active_backend.snapshot();
+        let backend = snapshot
+            .backends()
+            .iter()
+            .find(|backend| backend.snap_name() == snap)
+            .cloned();
+        if let Some(backend) = backend {
+            ui.begin_backend_switch(backend);
+        }
+    }
+
+    fn install_more(&self) {
+        if let Some(ui) = self.this.upgrade() {
+            ui.present_install_models();
+        }
+    }
+
+    fn hint(&self) -> Option<String> {
+        let running =
+            self.model_installs
+                .borrow()
+                .iter()
+                .find_map(|(family, install)| match install {
+                    ModelInstall::Running(percent) => Some((*family, *percent)),
+                    ModelInstall::Confirming => None,
+                });
+        let better = self.recommendation().and_then(|found| found.better);
+        match (running, better) {
+            (Some((family, percent)), _) => Some(installing_hint(family, percent).text),
+            (None, Some(family)) => {
+                Some(better_model_hint(family, self.user_language().as_deref()).text)
+            }
+            (None, None) => None,
+        }
+    }
+
+    fn can_install(&self) -> bool {
+        !installable_families(self.active_backend.snapshot().backends(), None).is_empty()
     }
 }
 

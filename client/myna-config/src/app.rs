@@ -1532,6 +1532,11 @@ fn build_settings_window(application: &adw::Application) {
                 diagnostics_page,
             );
             ui.install_window_actions(&window);
+            if let Some(processing) = &processing {
+                let hub: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
+                    Rc::downgrade(&ui) as std::rc::Weak<crate::backend_ui::BackendUi>;
+                processing.set_model_hub(hub);
+            }
             window.connect_close_request(move |_| {
                 ui.shutdown();
                 // The tab lives as long as the window.

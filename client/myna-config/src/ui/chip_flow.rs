@@ -8,7 +8,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk4 as gtk;
 
-const GAP: i32 = 8;
+const GAP: i32 = 5;
 
 /// Where each of `widths` starts, as (x, line), wrapping at `width`. A
 /// child wider than the line gets a line of its own.

@@ -87,7 +87,7 @@ row.blocked label.title {
 /* The Advanced page's graph cards, as the agreed mockup: a flow of chips,
    the source tinted, the model outlined, steps light and outputs dark. */
 .graph-card {
-  padding: 14px 18px;
+  padding: 12px;
 }
 
 .graph-card .heading {
@@ -97,9 +97,10 @@ row.blocked label.title {
 button.chip,
 menubutton.chip > button {
   border-radius: 9999px;
-  padding: 3px 14px;
+  padding: 2px 9px;
   min-height: 24px;
   font-weight: normal;
+  font-size: 0.93em;
 }
 
 button.chip.step {
@@ -109,6 +110,10 @@ button.chip.step {
 button.chip.output {
   background-color: @view_fg_color;
   color: @view_bg_color;
+}
+
+button.chip.add.image-button {
+  padding: 2px 5px;
 }
 
 button.chip.add {

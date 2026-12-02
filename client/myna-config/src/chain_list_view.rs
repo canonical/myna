@@ -122,7 +122,12 @@ fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> a
 
 /// The button that installs what a step needs, or a spinner while its
 /// add-on's install runs.
-fn install_button(ui: &Rc<ProcessingUi>, row: &adw::ActionRow, step: &str, install: Install) {
+pub(crate) fn install_button(
+    ui: &Rc<ProcessingUi>,
+    row: &adw::ActionRow,
+    step: &str,
+    install: Install,
+) {
     if ui.busy_with(&install.snap) {
         row.add_suffix(&ui.meter());
         return;
