@@ -57,7 +57,7 @@ fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> a
     };
     row.set_use_markup(false);
     if let Some(install) = step.install {
-        install_button(ui, &row, &step.title, install);
+        row.add_suffix(&install_control(ui, &step.title, install));
     }
 
     let switch = gtk::Switch::builder()
@@ -122,10 +122,9 @@ fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> a
 
 /// The button that installs what a step needs, or a spinner while its
 /// add-on's install runs.
-fn install_button(ui: &Rc<ProcessingUi>, row: &adw::ActionRow, step: &str, install: Install) {
+pub fn install_control(ui: &Rc<ProcessingUi>, step: &str, install: Install) -> gtk::Widget {
     if ui.busy_with(&install.snap) {
-        row.add_suffix(&ui.meter());
-        return;
+        return ui.meter().upcast();
     }
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
@@ -143,5 +142,5 @@ fn install_button(ui: &Rc<ProcessingUi>, row: &adw::ActionRow, step: &str, insta
             }
         }
     });
-    row.add_suffix(&button);
+    button.upcast()
 }

@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use myna_core::chains::{Chain, ChainStep, Processing};
 use myna_core::text::Tongue;
+use myna_core::text_wire::Example;
 
 use crate::chain_view::{self, Component, Line, Placement, State, World};
 
@@ -174,6 +175,8 @@ pub struct ShownStep {
     pub can_move_up: bool,
     pub can_move_down: bool,
     pub install: Option<Install>,
+    /// What its provider says it does, as text before and after.
+    pub example: Option<Example>,
 }
 
 /// Each step of `chain` as it stands, `networked` saying whether any of a
@@ -212,6 +215,11 @@ pub fn steps(
             targets,
             can_move_up: index > 0,
             can_move_down: index + 1 < count,
+            example: world
+                .tasks()
+                .iter()
+                .find(|task| task.task == step.task)
+                .and_then(|task| task.example.clone()),
         }
     };
     chain
@@ -371,6 +379,7 @@ mod tests {
         assert_eq!(targets.selected, 0);
         assert_eq!(targets.names()[2], "Français");
         assert_eq!(shown[1].install, None);
+        assert_eq!(shown[0].example, None);
     }
 
     #[test]

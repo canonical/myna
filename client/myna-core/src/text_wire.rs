@@ -69,7 +69,7 @@ pub struct Task {
 }
 
 /// What a step does, shown as text before and after it.
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Example {
     pub before: String,
     pub after: String,

@@ -12,6 +12,7 @@ use libadwaita::prelude::*;
 use crate::add_step_ui::AddStep;
 use crate::chain_edit::{self, Edit, View};
 use crate::chain_list_view;
+use crate::chain_sentence_view;
 use crate::processing_ui::ProcessingUi;
 
 /// The open editor: the chain it edits and the group its steps fill.
@@ -64,11 +65,14 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
             }
         }
     });
+    let view = View::from_env();
+    let description = match view {
+        View::List => gettextrs::gettext("Each step works on what the one above it wrote."),
+        View::Sentences => chain_sentence_view::description(),
+    };
     let steps = adw::PreferencesGroup::builder()
         .title(gettextrs::gettext("Steps"))
-        .description(gettextrs::gettext(
-            "Each step works on what the one above it wrote.",
-        ))
+        .description(description)
         .header_suffix(&add)
         .build();
 
@@ -113,7 +117,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     *ui.editor.borrow_mut() = Some(Editor {
         id: id.to_owned(),
         page: page.clone(),
-        view: View::from_env(),
+        view,
         steps,
         rows: RefCell::default(),
         adding,
@@ -163,8 +167,8 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         ui.reaches_network(snaps.iter())
     });
     let rows = match editor.view {
-        // `sentences` is not drawn yet.
-        View::List | View::Sentences => chain_list_view::rows(ui, &editor.id, shown),
+        View::List => chain_list_view::rows(ui, &editor.id, shown),
+        View::Sentences => chain_sentence_view::rows(ui, &editor.id, shown),
     };
     for row in rows {
         editor.steps.add(&row);
