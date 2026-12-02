@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: installed
-# Backend switching on General: with parakeet connected and whisper also
-# installed, activating Whisper's radio raises snapd's polkit prompt; a
+# Backend switching from a setup's model chip (Dictation > Advanced): with
+# parakeet connected and whisper also installed, picking Whisper raises snapd's polkit prompt; a
 # dismissed prompt silently reverts the radio and changes nothing, an
 # allowed one connects myna:backend to whisper and restarts the daemon.
 set -uo pipefail
@@ -16,18 +16,19 @@ assert_on "precondition: backend is parakeet" \
 
 # A dismissed prompt reverts silently: the connection must not move.
 shot --polkit cancel \
-    waitfor:General "waitfor:Parakeet@radio button" shot:$S/01-general.png \
-    click:Whisper "$PROMPT_DISMISSED" "checked:Parakeet@radio button" shot:$S/02-cancelled.png \
+    waitfor:Diagnostics click:Advanced "click:speech model, choose another" "waitfor:Parakeet@radio button" shot:$S/01-general.png \
+    click:Whisper "$PROMPT_DISMISSED" "click:speech model, choose another" "checked:Parakeet@radio button" shot:$S/02-cancelled.png \
     || { echo "cancel run failed" >&2; exit 1; }
 assert_on "cancel left backend on parakeet" \
     'snap connections myna | grep -q "myna:backend.*myna-parakeet:provider"'
 
 # An allowed prompt switches: connection moves, daemon comes back active.
 shot --polkit allow --monitor "$P" \
-    waitfor:General \
-    click:Whisper "checked:Whisper@radio button" \
+    waitfor:Diagnostics click:Advanced "click:speech model, choose another" \
+    click:Whisper \
     "$(poll 'snap connections myna | grep -q "myna:backend.*myna-whisper:provider"')" \
-    shot:$S/03-switched.png \
+    "click:speech model, choose another" "checked:Whisper@radio button" \
+    shot:$S/03-switched.png key:Escape \
     "tab:Diagnostics" "waittext:Diagnostic report=Onboarding:" shot:$S/04-diagnostics.png \
     || { echo "allow run failed" >&2; exit 1; }
 assert_on "backend connected to whisper" \

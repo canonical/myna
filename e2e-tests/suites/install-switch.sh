@@ -38,7 +38,7 @@ done; exit 1' >/dev/null \
 # The click is a negative check: the wait is how long a switch's disconnect
 # took to land when the row still took it.
 shot --polkit allow --monitor install-switch \
-    waitfor:General "waitfor:Whisper@radio button" "waitfor:Installing" \
+    waitfor:Diagnostics click:Advanced "click:speech model, choose another" "waitfor:Whisper@radio button" "waitfor:Installing" \
     shot:$S/01-installing.png \
     click:Whisper wait:5 shot:$S/02-clicked.png \
     || { echo "Whisper never showed installing" >&2; FAILED=1; }
@@ -53,9 +53,10 @@ on 'sudo snap watch --last=install' >/dev/null \
 
 # Once done it is a model like any other.
 shot --polkit allow \
-    waitfor:General \
-    click:Whisper "checked:Whisper@radio button" \
+    waitfor:Diagnostics click:Advanced "click:speech model, choose another" \
+    click:Whisper \
     "$(poll 'snap connections myna | grep -q "myna:backend.*myna-whisper:provider"')" \
+    "click:speech model, choose another" "checked:Whisper@radio button" \
     shot:$S/03-switched.png \
     || { echo "switch after install failed" >&2; FAILED=1; }
 assert_on "backend connected to whisper once installed" \
