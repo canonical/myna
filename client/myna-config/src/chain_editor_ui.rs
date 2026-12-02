@@ -172,7 +172,7 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     }
 }
 
-fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+pub(crate) fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
     find(root, &|w| w.widget_name() == name)
 }
 

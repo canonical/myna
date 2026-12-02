@@ -173,16 +173,21 @@ impl Chain {
             .find(|p| p.preset.as_deref() == Some(preset))
     }
 
-    /// Whether this ready-made setup was changed since it shipped. The name
-    /// is not compared: a shipped name is translated when shown.
+    /// Whether this ready-made setup was changed since it shipped. Neither
+    /// the name (a shipped name is translated when shown) nor a step's
+    /// parameters count: picking the language a setup writes is using it,
+    /// not changing it.
     pub fn modified(&self) -> bool {
+        let shape = |chain: &Chain| -> Vec<(String, bool)> {
+            chain.steps.iter().map(|s| (s.task.clone(), s.on)).collect()
+        };
         self.origin().is_some_and(|origin| {
             (
-                &origin.steps,
+                shape(&origin),
                 &origin.outputs,
                 &origin.source,
                 &origin.model,
-            ) != (&self.steps, &self.outputs, &self.source, &self.model)
+            ) != (shape(self), &self.outputs, &self.source, &self.model)
         })
     }
 
@@ -424,6 +429,11 @@ mod tests {
             ("kept", "Clean and tidy")
         );
         assert!(!Chain::new("u", "Mine", vec![]).modified());
+        let mut spanish = presets().remove(2);
+        spanish.steps[0].params.insert("to".into(), "fr".into());
+        assert!(!spanish.modified());
+        spanish.reset();
+        assert_eq!(spanish.steps[0].params["to"], "es");
     }
 
     /// Only a dictation graph can be the one dictation runs.

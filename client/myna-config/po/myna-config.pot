@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 13:27+0000\n"
+"POT-Creation-Date: 2026-12-02 13:33+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1790,7 +1790,7 @@ msgstr ""
 msgid "Does not run yet"
 msgstr ""
 
-#: src/graphs_ui.rs:123 src/processing_ui.rs:461
+#: src/graphs_ui.rs:123 src/processing_ui.rs:514
 msgid "Modified"
 msgstr ""
 
@@ -1940,36 +1940,41 @@ msgstr ""
 msgid "New setup"
 msgstr ""
 
-#: src/processing_ui.rs:468
+#. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
+#: src/processing_ui.rs:484
+msgid "Language for {setup}"
+msgstr ""
+
+#: src/processing_ui.rs:521
 msgid "Reset"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
-#: src/processing_ui.rs:474
+#: src/processing_ui.rs:527
 msgid "Reset {setup} to how it shipped"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader; {setup} is a setup's name.
-#: src/processing_ui.rs:486
+#: src/processing_ui.rs:539
 msgid "{setup} reset"
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:498
+#: src/processing_ui.rs:551
 msgid "Modified from the ready-made setup."
 msgstr ""
 
-#: src/processing_ui.rs:575
+#: src/processing_ui.rs:633
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why it does not run yet.
-#: src/processing_ui.rs:586
+#: src/processing_ui.rs:644
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why some do not run.
-#: src/processing_ui.rs:590
+#: src/processing_ui.rs:648
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 

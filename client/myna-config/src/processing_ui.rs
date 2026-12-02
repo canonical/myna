@@ -420,6 +420,14 @@ impl ProcessingUi {
             let row = self.row(&crate::graphs_view::name(chain), &what, &chain.id);
             row.1
                 .set_active(active.as_deref() == Some(chain.id.as_str()));
+            let shown = crate::chain_edit::steps(chain, &dictated, &world, |_| false);
+            let target = shown
+                .into_iter()
+                .enumerate()
+                .find_map(|(index, step)| Some((index, step.targets?)));
+            if let Some((index, targets)) = target {
+                self.add_target(&row.0, chain, index, targets);
+            }
             if chain.modified() {
                 self.mark_modified(&row.0, &row.1, chain);
             }
@@ -449,6 +457,51 @@ impl ProcessingUi {
         crate::chain_editor_ui::refresh(self);
         crate::graphs_ui::refresh(self);
         crate::addons_ui::refresh(self);
+    }
+
+    /// The language a setup writes, picked in place: using the setup, so
+    /// not a change that marks it Modified.
+    fn add_target(
+        self: &Rc<Self>,
+        row: &adw::ActionRow,
+        chain: &Chain,
+        index: usize,
+        targets: crate::chain_edit::Targets,
+    ) {
+        let names = targets.names();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let dropdown = gtk::DropDown::from_strings(&names);
+        dropdown.set_selected(u32::try_from(targets.selected).unwrap_or_default());
+        dropdown.set_valign(gtk::Align::Center);
+        dropdown.set_enable_search(true);
+        dropdown.set_expression(Some(gtk::PropertyExpression::new(
+            gtk::StringObject::static_type(),
+            None::<gtk::Expression>,
+            "string",
+        )));
+        dropdown.set_widget_name(&format!("target-{}", chain.id));
+        // TRANSLATORS: names the language picker of a setup such as "Write it in another language".
+        let frame = gettextrs::gettext("Language for {setup}");
+        // Its name would otherwise be the language it shows.
+        dropdown.reset_relation(gtk::AccessibleRelation::LabelledBy);
+        dropdown.update_property(&[gtk::accessible::Property::Label(
+            &frame.replace("{setup}", &crate::graphs_view::name(chain)),
+        )]);
+        dropdown.connect_selected_notify({
+            let (ui, id) = (Rc::downgrade(self), chain.id.clone());
+            move |dropdown| {
+                let Some(ui) = ui.upgrade() else { return };
+                let Some(to) = targets.tags.get(dropdown.selected() as usize).cloned() else {
+                    return;
+                };
+                let mut processing = ui.processing();
+                let change = crate::chain_edit::Edit::Target { step: index, to };
+                if crate::chain_edit::apply(&mut processing, &id, change) {
+                    ui.write(&processing);
+                }
+            }
+        });
+        row.add_suffix(&dropdown);
     }
 
     /// "Modified" in words, not a dot, and the Reset that undoes it.
@@ -511,8 +564,13 @@ impl ProcessingUi {
         .filter(|name| !name.is_empty())
     }
 
-    /// Give focus back to the row named `name` after a rebuild.
+    /// Give focus back to the control named `name` after a rebuild, or to
+    /// its row once the control is gone (a Reset after resetting).
     fn refocus(&self, name: &str) {
+        if let Some(widget) = crate::chain_editor_ui::find_named(self.group.upcast_ref(), name) {
+            widget.grab_focus();
+            return;
+        }
         let id = name.strip_prefix("reset-").unwrap_or(name);
         if let Some(row) = self.rows.borrow().iter().find(|r| r.widget_name() == id) {
             row.grab_focus();
