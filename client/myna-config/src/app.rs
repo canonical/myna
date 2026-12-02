@@ -1298,8 +1298,6 @@ fn template_probe() -> glib::ExitCode {
     let _ = (
         myna.preferences_page(),
         myna.settings_group(),
-        myna.model_group(),
-        myna.install_button(),
         myna.shortcut_group(),
         myna.shortcut_row(),
         myna.shortcut_keys(),
@@ -1504,7 +1502,6 @@ fn build_settings_window(application: &adw::Application) {
                         let processing = crate::processing_ui::ProcessingUi::install(
                             &general_nav,
                             &general.preferences_page(),
-                            &general.model_group(),
                             &overlay,
                             settings.gio().clone(),
                         );
@@ -1543,7 +1540,6 @@ fn build_settings_window(application: &adw::Application) {
                 &backend_nav,
                 &diagnostics_nav,
                 &overlay,
-                myna_page,
                 general_settings,
                 diagnostics_page,
             );
@@ -1568,6 +1564,14 @@ fn build_settings_window(application: &adw::Application) {
                 let hub: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
                     Rc::downgrade(&ui) as std::rc::Weak<crate::backend_ui::BackendUi>;
                 processing.set_model_hub(hub);
+                ui.on_models_changed({
+                    let processing = Rc::downgrade(processing);
+                    move || {
+                        if let Some(processing) = processing.upgrade() {
+                            processing.models_changed();
+                        }
+                    }
+                });
             }
             window.connect_close_request(move |_| {
                 ui.shutdown();
@@ -3295,7 +3299,6 @@ fn backends_probe() -> glib::ExitCode {
         &backend_nav,
         &diagnostics_nav,
         &overlay,
-        myna_page,
         Some(crate::backend_ui::GeneralSettings {
             spoken_language,
             controller: client_settings,
@@ -3329,7 +3332,7 @@ fn backends_probe() -> glib::ExitCode {
         .iter()
         .map(|group| group.title().to_string())
         .collect();
-    if group_titles != ["Keyboard shortcut", "Dictation", "Model"] {
+    if group_titles != ["Keyboard shortcut", "Dictation"] {
         eprintln!("General's groups read {group_titles:?}");
         return glib::ExitCode::FAILURE;
     }
@@ -3355,67 +3358,38 @@ fn backends_probe() -> glib::ExitCode {
     }
     println!("general-order: ok");
 
-    // General lists the installed models after Dictation, each a radio row that
-    // describes its family, with the connected one chosen.
-    let model_rows = || {
-        let groups = descendants(&general, &|widget| widget.is::<adw::PreferencesGroup>());
-        let Some(group) = groups
-            .iter()
-            .filter_map(|group| group.downcast_ref::<adw::PreferencesGroup>())
-            .find(|group| group.title() == gettextrs::gettext("Model").as_str())
-            .cloned()
-        else {
-            return Vec::new();
-        };
-        descendants(group.upcast_ref(), &|widget| widget.is::<adw::ActionRow>())
+    // The setups' model chip lists the installed models, the connected one
+    // chosen: the probe asks the same list the chip shows.
+    use crate::processing_ui::ModelHub;
+    let listed = || {
+        ModelHub::choices(&*ui)
             .into_iter()
-            .filter_map(|row| {
-                let row = row.downcast::<adw::ActionRow>().ok()?;
-                let radio =
-                    find_descendant(row.upcast_ref(), &|widget| widget.is::<gtk::CheckButton>())?
-                        .downcast::<gtk::CheckButton>()
-                        .ok()
-                        .filter(|radio| radio.accessible_role() == gtk::AccessibleRole::Radio)?;
-                Some((row, radio))
-            })
+            .map(|c| c.name)
             .collect::<Vec<_>>()
     };
     let chosen = || {
-        model_rows()
-            .iter()
-            .filter(|(_, radio)| radio.is_active())
-            .map(|(row, _)| row.title().to_string())
+        ModelHub::choices(&*ui)
+            .into_iter()
+            .filter(|c| c.in_use)
+            .map(|c| c.name)
             .collect::<Vec<_>>()
     };
-    let described = |rows: &[(adw::ActionRow, gtk::CheckButton)]| {
-        rows.iter()
-            .map(|(row, _)| {
-                (
-                    row.title().to_string(),
-                    row.subtitle().unwrap_or_default().to_string(),
-                )
-            })
+    let spinning = || {
+        ModelHub::choices(&*ui)
+            .into_iter()
+            .filter(|c| c.switching)
+            .map(|c| c.name)
             .collect::<Vec<_>>()
     };
-    let expected = vec![
-        (
-            "Parakeet".to_owned(),
-            gettextrs::gettext("Fastest and most accurate in its 25 languages"),
-        ),
-        (
-            "Whisper".to_owned(),
-            gettextrs::gettext("Most languages, with uneven accuracy"),
-        ),
-    ];
-    if !settles(&|| described(&model_rows()) == expected && chosen() == ["Parakeet"]) {
+    if !settles(&|| listed() == ["Parakeet", "Whisper"] && chosen() == ["Parakeet"]) {
         eprintln!(
-            "the General tab's Model group does not list the models as radio rows with Parakeet chosen: {:?}, chosen {:?}",
-            described(&model_rows()),
+            "the model chip does not list the models with Parakeet chosen: {:?}, chosen {:?}",
+            listed(),
             chosen()
         );
         return glib::ExitCode::FAILURE;
     }
-    println!("model-group: lists the installed models");
+    println!("model-chip: lists the installed models");
 
     // Reads already in flight finish on their own; only a read after they
     // settle is one the step under test started: no discovery running, and
@@ -3430,14 +3404,7 @@ fn backends_probe() -> glib::ExitCode {
     };
 
     // Choosing another model switches at once. Dismissing snapd's
-    // authorization prompt puts the radio back without a word.
-    let whisper_row = || {
-        model_rows()
-            .into_iter()
-            .find(|(row, _)| row.title() == "Whisper")
-            .map(|(row, _)| row)
-            .expect("whisper row")
-    };
+    // authorization prompt puts the choice back without a word.
     let toasts = || {
         descendants(overlay.upcast_ref(), &|widget| {
             widget.type_().name() == "AdwToastWidget"
@@ -3455,7 +3422,7 @@ fn backends_probe() -> glib::ExitCode {
     };
     let idle = || ui.operation_coordinator().active().is_none();
     machine.dismiss_authorization(true);
-    adw::prelude::ActionRowExt::activate(&whisper_row());
+    ModelHub::switch_to(&*ui, "myna-whisper");
     if !settles_unasked(&|| machine.switches_attempted() == 1 && idle() && chosen() == ["Parakeet"])
         || asked.get()
     {
@@ -3471,45 +3438,25 @@ fn backends_probe() -> glib::ExitCode {
         eprintln!("dismissing the prompt was reported");
         return glib::ExitCode::FAILURE;
     }
-    println!("model-group: a dismissed prompt reverts silently");
+    println!("model-chip: a dismissed prompt reverts silently");
 
-    // While the switch runs, the target stays marked, the rows are
-    // insensitive and a spinner turns at the end of the target row only.
-    let spinning = || {
-        model_rows()
-            .iter()
-            .filter(|(row, _)| {
-                find_descendant(row.upcast_ref(), &|widget| {
-                    widget
-                        .downcast_ref::<gtk::Spinner>()
-                        .is_some_and(|spinner| spinner.is_visible() && spinner.is_spinning())
-                })
-                .is_some()
-            })
-            .map(|(row, _)| row.title().to_string())
-            .collect::<Vec<_>>()
-    };
-    let insensitive = || model_rows().iter().all(|(row, _)| !row.is_sensitive());
+    // While the switch runs, the target is marked as the one switched to.
     machine.dismiss_authorization(false);
     machine.hold_restart(true);
-    adw::prelude::ActionRowExt::activate(&whisper_row());
+    ModelHub::switch_to(&*ui, "myna-whisper");
     if !settles_unasked(&|| {
-        machine.switches_attempted() == 2
-            && chosen() == ["Whisper"]
-            && insensitive()
-            && spinning() == ["Whisper"]
+        machine.switches_attempted() == 2 && chosen() == ["Whisper"] && spinning() == ["Whisper"]
     }) || asked.get()
     {
         eprintln!(
-            "a pending switch shows {:?} chosen, spinners on {:?}, rows insensitive: {}",
+            "a pending switch shows {:?} chosen, switching to {:?}",
             chosen(),
             spinning(),
-            insensitive()
         );
         machine.hold_restart(false);
         return glib::ExitCode::FAILURE;
     }
-    println!("model-group: a pending switch spins on its target");
+    println!("model-chip: a pending switch spins on its target");
     machine.hold_restart(false);
     let connected_whisper = || {
         machine
@@ -3553,20 +3500,11 @@ fn backends_probe() -> glib::ExitCode {
         eprintln!("with Whisper active the mode shows {:?}", mode_shown());
         return glib::ExitCode::FAILURE;
     }
-    if !spinning().is_empty() || insensitive() {
-        eprintln!(
-            "a finished switch left spinners on {:?}, rows insensitive: {}",
-            spinning(),
-            insensitive()
-        );
+    if !spinning().is_empty() {
+        eprintln!("a finished switch is still switching to {:?}", spinning());
         return glib::ExitCode::FAILURE;
     }
-    let parakeet_row = model_rows()
-        .into_iter()
-        .find(|(row, _)| row.title() == "Parakeet")
-        .map(|(row, _)| row)
-        .expect("parakeet row");
-    adw::prelude::ActionRowExt::activate(&parakeet_row);
+    ModelHub::switch_to(&*ui, "myna-parakeet");
     let connected_parakeet = || {
         machine
             .applied()
@@ -3584,7 +3522,7 @@ fn backends_probe() -> glib::ExitCode {
         return glib::ExitCode::FAILURE;
     }
     quiesce();
-    println!("model-group: choosing a model switches to it");
+    println!("model-chip: choosing a model switches to it");
     if !settles(&|| mode_shown() == as_you_speak) {
         eprintln!("with Parakeet active the mode shows {:?}", mode_shown());
         return glib::ExitCode::FAILURE;
@@ -3730,7 +3668,7 @@ fn backends_probe() -> glib::ExitCode {
         return glib::ExitCode::FAILURE;
     }
 
-    // A refused switch puts the radio back and says so in a toast whose
+    // A refused switch puts the choice back and says so in a toast whose
     // Details button opens the full report.
     let toast_texts = || {
         descendants(overlay.upcast_ref(), &|widget| {
@@ -3750,7 +3688,7 @@ fn backends_probe() -> glib::ExitCode {
         gettextrs::gettext("Changing to {model} failed").replace("{model}", "Whisper");
     let details_label = gettextrs::gettext("Details");
     machine.deny_switches(true);
-    adw::prelude::ActionRowExt::activate(&whisper_row());
+    ModelHub::switch_to(&*ui, "myna-whisper");
     let announced = || toast_texts() == [failed_title.clone(), details_label.clone()];
     if !settles_unasked(&|| {
         machine.switches_attempted() == 4 && idle() && chosen() == ["Parakeet"] && announced()
@@ -3795,7 +3733,7 @@ fn backends_probe() -> glib::ExitCode {
         return glib::ExitCode::FAILURE;
     }
     quiesce();
-    println!("model-group: a refused switch reverts with a toast");
+    println!("model-chip: a refused switch reverts with a toast");
 
     // The model's settings open over the Dictation tab, and opening them
     // reads the active backend.
@@ -3902,7 +3840,10 @@ fn backends_probe() -> glib::ExitCode {
     }
     println!("diagnostics-report: lists backends");
 
-    // Ctrl+R refreshes whichever tab is showing; General reads nothing.
+    // Ctrl+R refreshes whichever tab is showing; Dictation reads nothing
+    // unless Model Settings is open over it.
+    general_nav.pop();
+    ui.set_backend_shown(false);
     view_stack.set_visible_child_name("general");
     let reads = quiesce();
     ActionGroupExt::activate_action(&window, "refresh", None);
@@ -3920,6 +3861,10 @@ fn backends_probe() -> glib::ExitCode {
     }
     for tab in ["diagnostics", "general"] {
         view_stack.set_visible_child_name(tab);
+        if tab == "general" {
+            general_nav.push(&model_page);
+            ui.set_backend_shown(true);
+        }
         let reads = quiesce();
         ActionGroupExt::activate_action(&window, "refresh", None);
         if !settles(&|| machine.reads() > reads) {

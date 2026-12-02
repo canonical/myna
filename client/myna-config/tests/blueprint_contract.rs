@@ -16,15 +16,6 @@ const BLUEPRINTS: &[(&str, &str)] = &[
     ("status-page.blp", "status-page.ui"),
 ];
 
-#[test]
-fn the_model_list_is_a_static_blueprint_shell() {
-    let root = crate_root();
-    let page = fs::read_to_string(root.join("data/myna-page.blp")).unwrap();
-    assert!(page.contains("model_group"));
-    assert!(!page.contains("active_backend_row"));
-    assert!(page.contains("sensitive: false;"));
-}
-
 fn crate_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }

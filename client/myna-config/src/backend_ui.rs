@@ -48,30 +48,6 @@ use crate::presentation::{ControlType, PresentationRow, Sensitivity};
 use crate::snap_changes::ApplyProgress;
 use crate::ui;
 
-struct ModelRow {
-    backend: BackendIdentity,
-    row: adw::ActionRow,
-    /// None when the row is the only model and already connected.
-    radio: Option<gtk::CheckButton>,
-    pill: gtk::Label,
-    /// None for a backend of no known family.
-    languages: Option<gtk::MenuButton>,
-    spinner: gtk::Spinner,
-    /// Shown while snapd is still installing the model, which cannot be
-    /// chosen until it is done.
-    install: ui::InstallControl,
-}
-
-impl ModelRow {
-    /// What a screen reader lands on: the radio, or the row when there is none.
-    fn focus_target(&self) -> gtk::Widget {
-        self.radio
-            .clone()
-            .map(Cast::upcast)
-            .unwrap_or_else(|| self.row.clone().upcast())
-    }
-}
-
 /// Indents each line's wrapped continuation to `columns[line]` characters of
 /// the view's monospace font, so a long value wraps under itself.
 fn hang_continuations(view: &gtk::TextView, columns: &[usize]) {
@@ -406,24 +382,19 @@ pub struct BackendUi {
     backend_nav: adw::NavigationView,
     diagnostics_nav: adw::NavigationView,
     overlay: adw::ToastOverlay,
-    myna_selector: Option<ui::MynaPage>,
     /// Groups built with General's rows and shown on the Model tab while the
     /// active backend's family takes them: the spoken language.
     follows_model: Vec<FollowsModel>,
     /// General's settings, told what the active backend does by default so
     /// "When to transcribe" can show it.
     client_settings: Option<Rc<crate::myna_settings::MynaSettingsController>>,
-    /// The General tab's model rows and the backend each one chooses.
-    model_rows: RefCell<Vec<ModelRow>>,
-    /// Never shown. GTK draws a check button as a radio only while it is in a
-    /// group, so a lone model's radio needs this partner to look like one.
-    model_radio_group: gtk::CheckButton,
-    /// Set while rendering marks a radio, so the mark is not taken as a choice.
-    marking_models: std::cell::Cell<bool>,
     /// The user's languages, most preferred first, once read off the main
     /// thread; no model is recommended until then.
     preferred_languages: RefCell<Option<Vec<String>>>,
     this: std::rc::Weak<Self>,
+    /// Told when the models, the one in use or a switch change, so the
+    /// setups' model chips follow.
+    models_changed: RefCell<Option<Box<dyn Fn()>>>,
     operation_coordinator: OperationCoordinator,
     active_backend: ActiveBackendController,
     diagnostics_page: RefCell<Option<adw::NavigationPage>>,
@@ -557,7 +528,6 @@ impl BackendUi {
         backend_nav: &adw::NavigationView,
         diagnostics_nav: &adw::NavigationView,
         overlay: &adw::ToastOverlay,
-        myna_page: adw::NavigationPage,
         general_settings: Option<GeneralSettings>,
         diagnostics_page: adw::NavigationPage,
     ) -> Rc<Self> {
@@ -574,7 +544,6 @@ impl BackendUi {
             backend_nav,
             diagnostics_nav,
             overlay,
-            myna_page,
             general_settings,
             diagnostics_page,
         );
@@ -592,7 +561,6 @@ impl BackendUi {
         backend_nav: &adw::NavigationView,
         diagnostics_nav: &adw::NavigationView,
         overlay: &adw::ToastOverlay,
-        myna_page: adw::NavigationPage,
         general_settings: Option<GeneralSettings>,
         diagnostics_page: adw::NavigationPage,
     ) -> Rc<Self> {
@@ -606,14 +574,11 @@ impl BackendUi {
             })
             .unzip();
         let follows_model = follows_model.unwrap_or_default();
-        let myna_selector = myna_page.downcast::<ui::MynaPage>().ok();
         let operation_coordinator = OperationCoordinator::new();
         diagnostics_nav.replace(std::slice::from_ref(&diagnostics_page));
         let ui = Rc::new_cyclic(|this| BackendUi {
             this: this.clone(),
-            model_rows: RefCell::new(Vec::new()),
-            model_radio_group: gtk::CheckButton::new(),
-            marking_models: std::cell::Cell::new(false),
+            models_changed: RefCell::default(),
             preferred_languages: RefCell::new(None),
             controller,
             configurator,
@@ -621,7 +586,6 @@ impl BackendUi {
             backend_nav: backend_nav.clone(),
             diagnostics_nav: diagnostics_nav.clone(),
             overlay: overlay.clone(),
-            myna_selector,
             follows_model,
             client_settings,
             active_backend: ActiveBackendController::with_coordinator(
@@ -651,7 +615,6 @@ impl BackendUi {
         });
 
         ui.connect_view_stack_selection();
-        ui.connect_install_button();
 
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
@@ -684,20 +647,20 @@ impl BackendUi {
 
     pub(crate) fn set_preferred_languages(&self, languages: Vec<String>) {
         *self.preferred_languages.borrow_mut() = Some(languages);
-        self.render_model_group();
+        self.render_models();
     }
 
     /// Choosing a model is the go-ahead: snapd's own authorization prompt is
     /// the only question asked.
     pub(crate) fn begin_backend_switch(self: &Rc<Self>, selected: BackendIdentity) {
         if self.installing(&selected).is_some() {
-            self.render_model_group();
+            self.render_models();
             return;
         }
         let request = match self.active_backend.begin(selected) {
             Ok(request) => request,
             Err(PrepareSwitchError::BackendUnavailable(_)) => {
-                self.render_model_group();
+                self.render_models();
                 self.overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
                     "This model is no longer installed.",
                 )));
@@ -705,18 +668,18 @@ impl BackendUi {
                 return;
             }
             Err(PrepareSwitchError::Busy) => {
-                self.render_model_group();
+                self.render_models();
                 return;
             }
         };
-        self.render_model_group();
+        self.render_models();
         self.run_backend_switch(request);
     }
 
     fn run_backend_switch(self: &Rc<Self>, request: crate::active_backend::SwitchRequest) {
         let Some(repository) = self.controller.repository().cloned() else {
             self.active_backend.abandon();
-            self.render_model_group();
+            self.render_models();
             return;
         };
         let configurator = Rc::clone(&self.configurator);
@@ -744,7 +707,7 @@ impl BackendUi {
             }
             if let Some(ui) = ui.upgrade() {
                 if ui.active_backend.complete(operation_token, outcome.clone()) {
-                    ui.render_model_group();
+                    ui.render_models();
                     ui.present_switch_outcome(plan.selected(), &outcome);
                     ui.trigger_discovery();
                 }
@@ -775,7 +738,7 @@ impl BackendUi {
         {
             return;
         }
-        self.render_model_group();
+        self.render_models();
         self.sync_backend_tab();
     }
 
@@ -791,188 +754,18 @@ impl BackendUi {
         });
     }
 
-    fn render_model_group(&self) {
+    /// Tell the setups' model chips; keep an open install dialog current.
+    fn render_models(&self) {
         self.sync_backend_streams();
-        let Some(page) = self.myna_selector.as_ref() else {
-            return;
-        };
-        let group = page.model_group();
-        let snapshot = self.active_backend.snapshot();
-        let recommendation = self.recommendation();
-        let recommended = recommendation.and_then(|found| found.installed);
-        let ordered = recommended_first(snapshot.backends(), recommended);
-        let backends = ordered.as_slice();
-        page.install_button()
-            .set_visible(!installable_families(backends, None).is_empty());
-        self.show_install_hint(page, recommendation.and_then(|found| found.better));
-        let selectable = backends.len() > 1
-            || !matches!(snapshot.active_state(), ActiveBackendState::Connected(_));
-        let (listed, listed_selectable) = {
-            let rows = self.model_rows.borrow();
-            (
-                rows.iter()
-                    .map(|row| row.backend.clone())
-                    .collect::<Vec<_>>(),
-                rows.iter().all(|row| row.radio.is_some()),
-            )
-        };
-        if listed.as_slice() != backends || listed_selectable != selectable {
-            self.list_models(&group, backends, selectable);
-        }
-        group.set_visible(!backends.is_empty());
-
-        let status = if !self.active_backend.verified() {
-            Some(gettextrs::gettext(
-                "Final connections could not be verified. Switching is disabled until refresh succeeds.",
-            ))
-        } else {
-            match snapshot.active_state() {
-                ActiveBackendState::Disconnected => Some(gettextrs::gettext(
-                    "No model is connected. Choose one to use for dictation.",
-                )),
-                ActiveBackendState::MultiplyConnected(_) => Some(gettextrs::gettext(
-                    "Several models are connected. Choose one to use for dictation.",
-                )),
-                ActiveBackendState::Connected(_) => None,
-            }
-        };
-        group.set_description(status.map(|status| escape_markup(&status)).as_deref());
-
-        let chosen = self.active_backend.chosen();
-        let switching_to = self.active_backend.switching_to();
-        let user_language = self.user_language();
-        self.marking_models.set(true);
-        for row in self.model_rows.borrow().iter() {
-            let in_use = chosen.as_ref() == Some(&row.backend);
-            if let Some(radio) = &row.radio {
-                radio.set_active(in_use);
-            }
-            // Focus lands on the row, and Orca reads its name and labels,
-            // not the radio's state: the name says which model is in use.
-            let title = row.row.title();
-            let named = if in_use {
-                // TRANSLATORS: a model's name for screen readers when it is the one in use.
-                gettextrs::gettext("{model}, in use").replace("{model}", &title)
-            } else {
-                title.to_string()
-            };
-            row.row.reset_relation(gtk::AccessibleRelation::LabelledBy);
-            row.row
-                .update_property(&[gtk::accessible::Property::Label(&named)]);
-            let family = myna_core::language::ModelFamily::from_snap_name(row.backend.snap_name());
-            if let (Some(languages), Some(family)) = (&row.languages, family) {
-                show_languages(languages, family, user_language.as_deref());
-            }
-            let recommended = is_recommended(&row.backend, recommended);
-            if let (true, Some(family)) = (recommended, family) {
-                set_named(
-                    &row.pill,
-                    &recommendation_label(family, user_language.as_deref()),
-                );
-            }
-            row.pill.set_visible(recommended);
-            let switching = switching_to.as_ref() == Some(&row.backend);
-            row.spinner.set_visible(switching);
-            row.spinner.set_spinning(switching);
-        }
-        self.marking_models.set(false);
-        self.render_model_installs();
-
-        let apply_active = self.operation_coordinator.active() == Some(OperationKind::BackendApply);
-        group.set_sensitive(
-            self.active_backend.verified() && !apply_active && switching_to.is_none(),
-        );
         self.sync_install_dialog();
+        if let Some(changed) = self.models_changed.borrow().as_ref() {
+            changed();
+        }
     }
 
-    /// One row per installed backend, named and described by family, with a
-    /// radio to choose it when there is a choice to make.
-    fn list_models(
-        &self,
-        group: &adw::PreferencesGroup,
-        backends: &[BackendIdentity],
-        selectable: bool,
-    ) {
-        for row in self.model_rows.take() {
-            group.remove(&row.row);
-        }
-        let mut rows = Vec::new();
-        for backend in backends {
-            let family = model_family(backend.snap_name());
-            let row = adw::ActionRow::builder()
-                .title(&family.name)
-                .use_markup(false)
-                .build();
-            if let Some(description) = &family.description {
-                row.set_subtitle(description);
-            }
-            let radio = selectable.then(|| {
-                // Not a Tab stop of its own: the row activates it and says
-                // whether it is in use.
-                let radio = gtk::CheckButton::builder()
-                    .accessible_role(gtk::AccessibleRole::Radio)
-                    .valign(gtk::Align::Center)
-                    .focusable(false)
-                    .build();
-                radio.set_group(Some(&self.model_radio_group));
-                radio.update_property(&[gtk::accessible::Property::Label(&family.name)]);
-                radio.connect_toggled({
-                    let ui = self.this.clone();
-                    let backend = backend.clone();
-                    move |radio| {
-                        let Some(ui) = ui.upgrade() else {
-                            return;
-                        };
-                        if radio.is_active() && !ui.marking_models.get() {
-                            ui.begin_backend_switch(backend.clone());
-                        }
-                    }
-                });
-                radio
-            });
-            let pill = recommended_pill();
-            pill.set_visible(false);
-            let spinner = gtk::Spinner::builder()
-                .valign(gtk::Align::Center)
-                .visible(false)
-                .build();
-            spinner.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
-                "Changing model",
-            ))]);
-            if let Some(radio) = &radio {
-                row.add_prefix(radio);
-                row.set_activatable_widget(Some(radio));
-                radio.reset_relation(gtk::AccessibleRelation::DescribedBy);
-            } else {
-                row.reset_relation(gtk::AccessibleRelation::DescribedBy);
-            }
-            let languages = myna_core::language::ModelFamily::from_snap_name(backend.snap_name())
-                .map(|family| {
-                    let ui = self.this.clone();
-                    languages_button(family, move || {
-                        ui.upgrade().and_then(|ui| ui.user_language())
-                    })
-                });
-            row.add_suffix(&pill);
-            if let Some(languages) = &languages {
-                row.add_suffix(languages);
-            }
-            let install = ui::InstallControl::new();
-            install.set_visible(false);
-            row.add_suffix(&install);
-            row.add_suffix(&spinner);
-            group.add(&row);
-            rows.push(ModelRow {
-                backend: backend.clone(),
-                row,
-                radio,
-                pill,
-                languages,
-                spinner,
-                install,
-            });
-        }
-        *self.model_rows.borrow_mut() = rows;
+    /// Call `changed` whenever the models, the one in use or a switch change.
+    pub fn on_models_changed(&self, changed: impl Fn() + 'static) {
+        *self.models_changed.borrow_mut() = Some(Box::new(changed));
     }
 
     /// The recommendation among the installed models, once the language is
@@ -985,61 +778,12 @@ impl BackendUi {
             .map(|preferred| recommendation(preferred, snapshot.backends()))
     }
 
-    /// The second line of Install more models: the install running from its
-    /// dialog, else that `better` would serve the user's language better
-    /// than anything installed.
-    fn show_install_hint(
-        &self,
-        page: &ui::MynaPage,
-        better: Option<myna_core::language::ModelFamily>,
-    ) {
-        let button = page.install_button();
-        let hint = page.install_hint();
-        let running =
-            self.model_installs
-                .borrow()
-                .iter()
-                .find_map(|(family, install)| match install {
-                    ModelInstall::Running(percent) => Some((*family, *percent)),
-                    ModelInstall::Confirming => None,
-                });
-        let text = match (running, better) {
-            (Some((family, percent)), _) => Some(installing_hint(family, percent)),
-            (None, Some(family)) => {
-                Some(better_model_hint(family, self.user_language().as_deref()))
-            }
-            (None, None) => None,
-        };
-        match &text {
-            Some(named) => {
-                set_named(&hint, named);
-                button.update_property(&[gtk::accessible::Property::Description(&hint.label())]);
-            }
-            None => button.reset_property(gtk::AccessibleProperty::Description),
-        }
-        hint.set_visible(text.is_some());
-    }
-
     /// The language the recommendation is for, once it is known.
     fn user_language(&self) -> Option<String> {
         self.preferred_languages
             .borrow()
             .as_deref()
             .and_then(myna_core::language::user_language)
-    }
-
-    fn connect_install_button(self: &Rc<Self>) {
-        let Some(page) = self.myna_selector.as_ref() else {
-            return;
-        };
-        page.install_button().connect_clicked({
-            let ui = Rc::downgrade(self);
-            move |_| {
-                if let Some(ui) = ui.upgrade() {
-                    ui.present_install_models();
-                }
-            }
-        });
     }
 
     fn install_offer(&self) -> InstallOffer {
@@ -1127,11 +871,9 @@ impl BackendUi {
     /// Show where each install stands: on its row in the open dialog, and on
     /// Install more models, which says what is installing while it runs.
     fn render_installs(&self) {
-        if let Some(page) = self.myna_selector.as_ref() {
-            let better = self.recommendation().and_then(|found| found.better);
-            self.show_install_hint(page, better);
+        if let Some(changed) = self.models_changed.borrow().as_ref() {
+            changed();
         }
-        self.render_model_installs();
         let open = self.install_dialog.borrow();
         let Some(open) = open.as_ref() else {
             return;
@@ -1172,39 +914,6 @@ impl BackendUi {
     fn installing(&self, backend: &BackendIdentity) -> Option<ModelInstall> {
         let family = myna_core::language::ModelFamily::from_snap_name(backend.snap_name())?;
         self.model_installs.borrow().get(&family).copied()
-    }
-
-    /// A model snapd lists before its install is done shows the install's
-    /// progress and cannot be chosen: snapd would refuse the connect (#51).
-    /// Its accessible description is its subtitle, the install, then the
-    /// pill's text when it shows.
-    fn render_model_installs(&self) {
-        for row in self.model_rows.borrow().iter() {
-            let install = self.installing(&row.backend);
-            let progress = install.map(|install| match install {
-                ModelInstall::Running(percent) => percent,
-                ModelInstall::Confirming => None,
-            });
-            if let Some(percent) = progress {
-                row.install.show_installing(percent);
-            }
-            row.install.set_visible(progress.is_some());
-            if let Some(radio) = &row.radio {
-                radio.set_sensitive(install.is_none());
-            }
-            let target = row.focus_target();
-            target.update_state(&[gtk::accessible::State::Busy(install.is_some())]);
-            let subtitle = row.row.subtitle();
-            let installing = progress.map(ui::installing_text);
-            let pill = row.pill.is_visible().then(|| row.pill.label());
-            match model_description(&[subtitle.as_deref(), installing.as_deref(), pill.as_deref()])
-            {
-                Some(description) => {
-                    target.update_property(&[gtk::accessible::Property::Description(&description)])
-                }
-                None => target.reset_property(gtk::AccessibleProperty::Description),
-            }
-        }
     }
 
     /// Install `family` through snapd as the user, one at a time, as the
@@ -1638,7 +1347,7 @@ impl BackendUi {
             },
         );
         self.rebuild_backend_page(snap_name);
-        self.render_model_group();
+        self.render_models();
         self.run_apply(preview, operation.token(), operation.cancellation());
     }
 
@@ -1653,7 +1362,7 @@ impl BackendUi {
             self.operation_coordinator.abandon(operation_token);
             self.apply_state.borrow_mut().remove(&snap_name);
             self.rebuild_backend_page(&snap_name);
-            self.render_model_group();
+            self.render_models();
             return;
         };
         let configurator = Rc::clone(&self.configurator);
@@ -1747,7 +1456,7 @@ impl BackendUi {
             return;
         };
         let Some(page) = self.controller.page(snap_name) else {
-            self.render_model_group();
+            self.render_models();
             return;
         };
         let setting = page
@@ -1769,7 +1478,7 @@ impl BackendUi {
         ) {
             self.restore_backend_focus(&focus);
         }
-        self.render_model_group();
+        self.render_models();
         if let Some(notice) = notice {
             self.present_apply_notice(&setting, notice);
         }
@@ -1803,7 +1512,7 @@ impl BackendUi {
             }
             ControllerEvent::BackendChanged(identity) => {
                 if self.controller.page(identity.snap_name()).is_some() {
-                    self.render_model_group();
+                    self.render_models();
                 }
                 self.rebuild_backend_page(identity.snap_name());
                 self.rebuild_diagnostics_page();
@@ -3528,6 +3237,7 @@ impl crate::processing_ui::ModelHub for BackendUi {
         let snapshot = self.active_backend.snapshot();
         let recommended = self.recommendation().and_then(|found| found.installed);
         let chosen = self.active_backend.chosen();
+        let switching_to = self.active_backend.switching_to();
         let language = self.user_language();
         recommended_first(snapshot.backends(), recommended)
             .into_iter()
@@ -3536,10 +3246,20 @@ impl crate::processing_ui::ModelHub for BackendUi {
                 let best = family
                     .filter(|_| is_recommended(&backend, recommended))
                     .map(|family| recommendation_label(family, language.as_deref()).text);
+                // A model snapd lists before its install is done cannot be
+                // chosen: snapd would refuse the connect (#51).
+                let installing = self.installing(&backend).map(|install| {
+                    ui::installing_text(match install {
+                        ModelInstall::Running(percent) => percent,
+                        ModelInstall::Confirming => None,
+                    })
+                });
                 crate::processing_ui::ModelChoice {
                     snap: backend.snap_name().to_owned(),
                     name: model_family(backend.snap_name()).name,
                     in_use: chosen.as_ref() == Some(&backend),
+                    switching: switching_to.as_ref() == Some(&backend),
+                    installing,
                     best,
                 }
             })
@@ -3644,24 +3364,16 @@ mod tests {
     }
 
     fn test_ui(controller: Rc<BackendController>) -> TestUi {
-        test_ui_with(controller, None)
+        test_ui_with(controller)
     }
 
-    fn test_ui_with(
-        controller: Rc<BackendController>,
-        myna_selector: Option<ui::MynaPage>,
-    ) -> TestUi {
-        test_ui_full(controller, myna_selector, Vec::new())
+    fn test_ui_with(controller: Rc<BackendController>) -> TestUi {
+        test_ui_full(controller, Vec::new())
     }
 
-    fn test_ui_full(
-        controller: Rc<BackendController>,
-        myna_selector: Option<ui::MynaPage>,
-        follows_model: Vec<FollowsModel>,
-    ) -> TestUi {
+    fn test_ui_full(controller: Rc<BackendController>, follows_model: Vec<FollowsModel>) -> TestUi {
         test_ui_ports(
             controller,
-            myna_selector,
             follows_model,
             Rc::new(PkexecSystemConfigurator::new(Arc::new(GioCommandRunner))),
         )
@@ -3669,7 +3381,6 @@ mod tests {
 
     fn test_ui_ports(
         controller: Rc<BackendController>,
-        myna_selector: Option<ui::MynaPage>,
         follows_model: Vec<FollowsModel>,
         configurator: Rc<dyn SystemConfigurator>,
     ) -> TestUi {
@@ -3688,9 +3399,7 @@ mod tests {
         let operation_coordinator = OperationCoordinator::new();
         let ui = Rc::new_cyclic(|this| BackendUi {
             this: this.clone(),
-            model_rows: RefCell::new(Vec::new()),
-            model_radio_group: gtk::CheckButton::new(),
-            marking_models: std::cell::Cell::new(false),
+            models_changed: RefCell::default(),
             preferred_languages: RefCell::new(None),
             controller,
             configurator,
@@ -3698,7 +3407,6 @@ mod tests {
             backend_nav,
             diagnostics_nav,
             overlay: adw::ToastOverlay::new(),
-            myna_selector,
             follows_model,
             client_settings: None,
             active_backend: ActiveBackendController::with_coordinator(
@@ -3727,7 +3435,6 @@ mod tests {
             nvidia_gpu: false,
         });
         ui.connect_view_stack_selection();
-        ui.connect_install_button();
         TestUi { ui, view_stack }
     }
 
@@ -3782,7 +3489,6 @@ mod tests {
         group.add(&row);
         let TestUi { ui, view_stack } = test_ui_full(
             discovered(connections),
-            None,
             vec![FollowsModel::spoken_language(group)],
         );
         view_stack.set_visible_child_name("model-settings");
@@ -3948,117 +3654,47 @@ mod tests {
         });
     }
 
-    /// The General tab's model rows as (title, subtitle, the CSS node its
-    /// check button draws: "radio" or "check").
-    fn listed_models(ui: &BackendUi) -> Vec<(String, String, Option<String>)> {
-        let group = ui
-            .myna_selector
-            .as_ref()
-            .expect("general page")
-            .model_group();
-        descendants(group.upcast_ref())
+    use crate::processing_ui::ModelHub;
+
+    /// The models the setups' model chip lists, in its order.
+    fn model_titles(ui: &BackendUi) -> Vec<String> {
+        ModelHub::choices(ui).into_iter().map(|c| c.name).collect()
+    }
+
+    /// Each listed model with whether it carries the recommendation.
+    fn recommended_rows(ui: &BackendUi) -> Vec<(String, bool)> {
+        ModelHub::choices(ui)
             .into_iter()
-            .filter_map(|widget| widget.downcast::<adw::ActionRow>().ok())
-            .map(|row| {
-                let indicator = descendants(row.upcast_ref())
-                    .into_iter()
-                    .find(|widget| widget.is::<gtk::CheckButton>())
-                    .and_then(|button| button.first_child())
-                    .map(|node| node.css_name().to_string());
-                (
-                    row.title().to_string(),
-                    row.subtitle().unwrap_or_default().to_string(),
-                    indicator,
-                )
-            })
+            .map(|c| (c.name, c.best.is_some()))
             .collect()
     }
 
-    fn general_ui(connections: Wiring) -> Rc<BackendUi> {
-        ui::register_resources();
-        let TestUi { ui, .. } = test_ui_with(discovered(connections), Some(ui::MynaPage::new()));
-        ui.sync_active_backend();
-        ui
+    /// Each listed model with its recommendation's text.
+    fn pills(ui: &BackendUi) -> Vec<(String, Option<String>)> {
+        ModelHub::choices(ui)
+            .into_iter()
+            .map(|c| (c.name, c.best))
+            .collect()
     }
 
-    #[test]
-    fn a_single_connected_model_is_a_plain_row() {
-        on_gtk_thread(|| {
-            let ui = general_ui(PARAKEET_CONNECTED);
-            assert_eq!(
-                listed_models(&ui),
-                [(
-                    "Parakeet".to_owned(),
-                    gettextrs::gettext("Fastest and most accurate in its 25 languages"),
-                    None,
-                )]
-            );
-        });
+    /// The models in use.
+    fn in_use(ui: &BackendUi) -> Vec<String> {
+        ModelHub::choices(ui)
+            .into_iter()
+            .filter(|c| c.in_use)
+            .map(|c| c.name)
+            .collect()
     }
 
-    #[test]
-    fn a_single_unconnected_model_keeps_its_radio_to_connect_it() {
-        on_gtk_thread(|| {
-            let ui = general_ui(PARAKEET_DISCONNECTED);
-            assert_eq!(
-                listed_models(&ui)
-                    .into_iter()
-                    .map(|(title, _, radio)| (title, radio))
-                    .collect::<Vec<_>>(),
-                [("Parakeet".to_owned(), Some("radio".to_owned()))]
-            );
-        });
+    /// What Install More Models says under it, while it is offered.
+    fn install_hint(ui: &BackendUi) -> Option<String> {
+        ModelHub::can_install(ui)
+            .then(|| ModelHub::hint(ui))
+            .flatten()
     }
 
-    #[test]
-    fn two_models_are_exclusive_radios() {
-        on_gtk_thread(|| {
-            let ui = general_ui(PARAKEET_CONNECTED_WHISPER_INSTALLED);
-            assert_eq!(
-                listed_models(&ui)
-                    .into_iter()
-                    .map(|(title, _, radio)| (title, radio))
-                    .collect::<Vec<_>>(),
-                [
-                    ("Parakeet".to_owned(), Some("radio".to_owned())),
-                    ("Whisper".to_owned(), Some("radio".to_owned())),
-                ]
-            );
-            let marked = || {
-                ui.model_rows
-                    .borrow()
-                    .iter()
-                    .map(|row| row.radio.as_ref().expect("radio").is_active())
-                    .collect::<Vec<_>>()
-            };
-            assert_eq!(marked(), [true, false]);
-            ui.marking_models.set(true);
-            ui.model_rows.borrow()[1]
-                .radio
-                .as_ref()
-                .expect("radio")
-                .set_active(true);
-            ui.marking_models.set(false);
-            assert_eq!(marked(), [false, true]);
-        });
-    }
-
-    #[test]
-    fn connecting_the_only_model_drops_its_radio() {
-        on_gtk_thread(|| {
-            let ui = general_ui(PARAKEET_DISCONNECTED);
-            let request = ui.controller.begin_discovery();
-            let snapshot = wired(PARAKEET_CONNECTED);
-            ui.controller.complete_discovery(request, Ok(snapshot));
-            ui.sync_active_backend();
-            assert_eq!(
-                listed_models(&ui)
-                    .into_iter()
-                    .map(|(title, _, radio)| (title, radio))
-                    .collect::<Vec<_>>(),
-                [("Parakeet".to_owned(), None)]
-            );
-        });
+    fn install_button_shown(ui: &BackendUi) -> bool {
+        ModelHub::can_install(ui)
     }
 
     /// The pill's text when `row` shows one.
@@ -4070,34 +3706,27 @@ mod tests {
             .map(|label| label.label().to_string())
     }
 
+    /// Whether Whisper can be chosen, and what its install says while it runs.
+    fn whisper_row(ui: &BackendUi) -> (bool, Option<String>) {
+        let whisper = ModelHub::choices(ui)
+            .into_iter()
+            .find(|c| c.snap == "myna-whisper")
+            .expect("Whisper listed");
+        (whisper.installing.is_none(), whisper.installing)
+    }
+
+    fn general_ui(connections: Wiring) -> Rc<BackendUi> {
+        ui::register_resources();
+        let TestUi { ui, .. } = test_ui_with(discovered(connections));
+        ui.sync_active_backend();
+        ui
+    }
+
     /// The button naming `row`'s languages, when its family is known.
     fn languages_button(row: &adw::ActionRow) -> Option<gtk::MenuButton> {
         descendants(row.upcast_ref())
             .into_iter()
             .find_map(|widget| widget.downcast::<gtk::MenuButton>().ok())
-    }
-
-    /// The General tab's model rows in order, each with whether it shows the
-    /// Recommended pill.
-    fn recommended_rows(ui: &BackendUi) -> Vec<(String, bool)> {
-        listed_rows(ui)
-            .into_iter()
-            .map(|row| (row.title().to_string(), shown_pill(&row).is_some()))
-            .collect()
-    }
-
-    /// The General tab's model rows: title, pill text, languages summary.
-    fn pills_and_languages(ui: &BackendUi) -> Vec<(String, Option<String>, Option<String>)> {
-        listed_rows(ui)
-            .into_iter()
-            .map(|row| {
-                (
-                    row.title().to_string(),
-                    shown_pill(&row),
-                    languages_button(&row).map(|button| summary_of(&button)),
-                )
-            })
-            .collect()
     }
 
     /// The languages `button` summarises in its tooltip. Its child must be
@@ -4111,48 +3740,6 @@ mod tests {
             .tooltip_text()
             .expect("a summary tooltip")
             .to_string()
-    }
-
-    /// The names the popover of `button` lists, each with whether it stands out.
-    fn open_languages(button: &gtk::MenuButton) -> (String, Vec<(String, bool)>) {
-        button.popup();
-        let popover = button.popover().expect("languages popover");
-        let labels: Vec<gtk::Label> = descendants(popover.upcast_ref())
-            .into_iter()
-            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-            .collect();
-        let heading = labels
-            .iter()
-            .find(|label| {
-                !label
-                    .parent()
-                    .is_some_and(|names| names.has_css_class("language-columns"))
-            })
-            .map(|label| label.label().to_string())
-            .unwrap_or_default();
-        let names = labels
-            .iter()
-            .filter(|label| {
-                label
-                    .parent()
-                    .is_some_and(|names| names.has_css_class("language-columns"))
-            })
-            .map(|label| (label.label().to_string(), label.has_css_class("accent")))
-            .collect();
-        button.popdown();
-        (heading, names)
-    }
-
-    fn listed_rows(ui: &BackendUi) -> Vec<adw::ActionRow> {
-        let group = ui
-            .myna_selector
-            .as_ref()
-            .expect("general page")
-            .model_group();
-        descendants(group.upcast_ref())
-            .into_iter()
-            .filter_map(|widget| widget.downcast::<adw::ActionRow>().ok())
-            .collect()
     }
 
     fn two_models_for(languages: &[&str]) -> Rc<BackendUi> {
@@ -4180,13 +3767,11 @@ mod tests {
                 recommended_rows(&ui),
                 [("Whisper".to_owned(), true), ("Parakeet".to_owned(), false)]
             );
-            let marked = ui
-                .model_rows
-                .borrow()
-                .iter()
-                .map(|row| row.radio.as_ref().expect("radio").is_active())
-                .collect::<Vec<_>>();
-            assert_eq!(marked, [false, true], "the connected Parakeet stays chosen");
+            assert_eq!(
+                in_use(&ui),
+                ["Parakeet"],
+                "the connected Parakeet stays chosen"
+            );
         });
     }
 
@@ -4196,105 +3781,27 @@ mod tests {
     );
 
     #[test]
-    fn the_pill_and_the_languages_name_the_user_language_in_itself() {
+    fn the_pill_names_the_user_language_in_itself() {
         on_gtk_thread(|| {
             let ui = general_ui(PARAKEET_CONNECTED_TWO_MORE_INSTALLED);
             assert_eq!(
-                pills_and_languages(&ui),
+                pills(&ui),
                 [
-                    ("Fake Backend".to_owned(), None, None),
-                    (
-                        "Parakeet".to_owned(),
-                        None,
-                        Some("English, Deutsch +23".to_owned())
-                    ),
-                    (
-                        "Whisper".to_owned(),
-                        None,
-                        Some("English, 中文 +97".to_owned())
-                    ),
+                    ("Fake Backend".to_owned(), None),
+                    ("Parakeet".to_owned(), None),
+                    ("Whisper".to_owned(), None),
                 ],
                 "before the language is known"
             );
             ui.set_preferred_languages(vec!["de_DE".to_owned(), "en".to_owned()]);
             assert_eq!(
-                pills_and_languages(&ui),
+                pills(&ui),
                 [
-                    (
-                        "Parakeet".to_owned(),
-                        Some("Best for Deutsch".to_owned()),
-                        Some("Deutsch, English +23".to_owned())
-                    ),
-                    ("Fake Backend".to_owned(), None, None),
-                    (
-                        "Whisper".to_owned(),
-                        None,
-                        Some("Deutsch, English +97".to_owned())
-                    ),
+                    ("Parakeet".to_owned(), Some("Best for Deutsch".to_owned())),
+                    ("Fake Backend".to_owned(), None),
+                    ("Whisper".to_owned(), None),
                 ]
             );
-        });
-    }
-
-    #[test]
-    fn a_model_lists_its_languages_on_demand_the_user_language_first() {
-        on_gtk_thread(|| {
-            let ui = two_models_for(&["de_DE"]);
-            let window = adw::Window::builder()
-                .default_width(800)
-                .default_height(600)
-                .content(ui.myna_selector.as_ref().expect("general page"))
-                .build();
-            window.present();
-            let rows = listed_rows(&ui);
-            let (heading, names) = open_languages(&languages_button(&rows[0]).expect("button"));
-            assert_eq!(heading, "25 languages");
-            assert_eq!(names.len(), 25);
-            assert_eq!(names[0], ("Deutsch".to_owned(), true));
-            assert_eq!(names[1], ("Čeština".to_owned(), false));
-            assert_eq!(names.iter().filter(|(_, mine)| *mine).count(), 1);
-            let button = languages_button(&rows[0]).expect("button");
-            button.popup();
-            let grid = descendants(button.popover().expect("popover").upcast_ref())
-                .into_iter()
-                .find(|widget| widget.has_css_class("language-columns"))
-                .and_then(|widget| widget.downcast::<gtk::Grid>().ok())
-                .expect("language grid");
-            let mut cells: Vec<(i32, i32, gtk::Label)> = descendants(grid.upcast_ref())
-                .into_iter()
-                .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-                .map(|label| {
-                    let (column, row, _, _) = grid.query_child(&label);
-                    (column, row, label)
-                })
-                .collect();
-            cells.sort_by_key(|(column, row, _)| (*column, *row));
-            let columns: Vec<Vec<String>> = (0..2)
-                .map(|column| {
-                    cells
-                        .iter()
-                        .filter(|(c, _, _)| *c == column)
-                        .map(|(_, _, label)| label.label().to_string())
-                        .collect()
-                })
-                .collect();
-            assert!(grid.is_row_homogeneous(), "even rhythm down each column");
-            assert_eq!(columns.len(), 2);
-            assert_eq!(columns[0][..2], ["Deutsch", "Čeština"], "down the column");
-            assert_eq!(columns[1][0], names[13].0, "then the next");
-            button.popdown();
-
-            ui.set_preferred_languages(vec!["ja_JP".to_owned()]);
-            let parakeet = listed_rows(&ui)
-                .into_iter()
-                .find(|row| row.title() == "Parakeet")
-                .expect("Parakeet listed");
-            let (_, names) = open_languages(&languages_button(&parakeet).expect("button"));
-            assert!(
-                names.iter().all(|(_, mine)| !mine),
-                "Parakeet lacks Japanese, so nothing stands out"
-            );
-            window.destroy();
         });
     }
 
@@ -4375,13 +3882,6 @@ mod tests {
     const PARAKEET_CONNECTED_FUNASR_INSTALLED: Wiring =
         (&["myna-parakeet", "myna-funasr"], &["myna-parakeet"]);
 
-    /// The hint Install more models shows, when it is shown.
-    fn install_hint(ui: &BackendUi) -> Option<String> {
-        let page = ui.myna_selector.as_ref().expect("general page");
-        let hint = page.install_hint();
-        (page.install_button().is_visible() && hint.is_visible()).then(|| hint.label().to_string())
-    }
-
     #[test]
     fn install_more_models_hints_a_better_model_for_the_user_language() {
         on_gtk_thread(|| {
@@ -4413,14 +3913,6 @@ mod tests {
                 "Whisper is still offered"
             );
         });
-    }
-
-    fn install_button_shown(ui: &BackendUi) -> bool {
-        ui.myna_selector
-            .as_ref()
-            .expect("general page")
-            .install_button()
-            .is_visible()
     }
 
     #[test]
@@ -4555,11 +4047,7 @@ mod tests {
             let (ui, _, window) = refocusable_ui();
             let opened = open_install_dialogs;
             assert!(opened().is_empty());
-            ui.myna_selector
-                .as_ref()
-                .expect("general page")
-                .install_button()
-                .emit_clicked();
+            ModelHub::install_more(&*ui);
             let dialogs = opened();
             assert_eq!(dialogs.len(), 1);
             assert_eq!(offered(&dialogs[0]).len(), 3);
@@ -5100,8 +4588,7 @@ mod tests {
         });
         let controller = BackendController::new(repository.clone());
         let snapd = Rc::new(InstallMachine::new(Rc::clone(&repository)));
-        let TestUi { ui, .. } =
-            test_ui_ports(controller, Some(ui::MynaPage::new()), Vec::new(), snapd);
+        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), snapd);
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
             move |event| {
@@ -5270,12 +4757,7 @@ mod tests {
         });
         let snapd = Rc::new(InstallMachine::new(Rc::clone(&repository)));
         let controller = BackendController::new(repository);
-        let TestUi { ui, .. } = test_ui_ports(
-            controller,
-            Some(ui::MynaPage::new()),
-            Vec::new(),
-            snapd.clone(),
-        );
+        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), snapd.clone());
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
             move |event| {
@@ -5482,22 +4964,6 @@ mod tests {
         });
     }
 
-    /// The Whisper row's radio, and what its install control says while it
-    /// shows.
-    fn whisper_row(ui: &BackendUi) -> (gtk::CheckButton, Option<String>) {
-        let rows = ui.model_rows.borrow();
-        let row = rows
-            .iter()
-            .find(|row| row.backend.snap_name() == "myna-whisper")
-            .expect("Whisper listed");
-        let progress = row.install.progress();
-        let shown = (row.install.is_visible() && progress.container.is_visible()).then(|| {
-            assert!(progress.spinner.is_spinning());
-            progress.label.label().to_string()
-        });
-        (row.radio.clone().expect("a radio"), shown)
-    }
-
     /// Issue #51: Whisper's slot lists while snapd is still installing it.
     /// Choosing it then disconnected Parakeet and left no model, since snapd
     /// refuses the connect until the install is done. On (re)opening, the
@@ -5514,12 +4980,7 @@ mod tests {
             snapd.pending.borrow_mut().push("myna-whisper".to_owned());
             snapd.downloading.set(Some(23));
             let controller = BackendController::new(repository);
-            let TestUi { ui, .. } = test_ui_ports(
-                controller,
-                Some(ui::MynaPage::new()),
-                Vec::new(),
-                snapd.clone(),
-            );
+            let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), snapd.clone());
             ui.controller.observe({
                 let ui = Rc::downgrade(&ui);
                 move |event| {
@@ -5536,12 +4997,9 @@ mod tests {
                 model_titles(&ui) == ["Parakeet", "Whisper"]
                     && whisper_row(&ui).1.as_deref() == Some("Installing 23%")
             });
-            let (radio, shown) = whisper_row(&ui);
+            let (selectable, shown) = whisper_row(&ui);
             assert_eq!(shown.as_deref(), Some("Installing 23%"));
-            assert!(
-                !radio.is_sensitive(),
-                "an installing model cannot be chosen"
-            );
+            assert!(!selectable, "an installing model cannot be chosen");
             assert_eq!(install_hint(&ui).as_deref(), Some("Installing Whisper 23%"));
 
             // Even asked directly, nothing switches: the fake panics if it does.
@@ -5549,20 +5007,13 @@ mod tests {
             assert_eq!(ui.active_backend.switching_to(), None);
 
             snapd.downloading.set(None);
-            settle(|| whisper_row(&ui).1.is_none() && whisper_row(&ui).0.is_sensitive());
-            let (radio, shown) = whisper_row(&ui);
+            settle(|| whisper_row(&ui).0);
+            let (selectable, shown) = whisper_row(&ui);
             assert_eq!(shown, None);
-            assert!(radio.is_sensitive(), "chosen like any other once installed");
+            assert!(selectable, "chosen like any other once installed");
             assert_eq!(install_hint(&ui), None);
             window.destroy();
         });
-    }
-
-    fn model_titles(ui: &BackendUi) -> Vec<String> {
-        listed_models(ui)
-            .into_iter()
-            .map(|(title, ..)| title)
-            .collect()
     }
 
     fn open_install_dialogs() -> Vec<ui::InstallModelsDialog> {
@@ -5648,10 +5099,7 @@ mod tests {
             settle(|| model_titles(&ui).len() == 2);
             ui.set_preferred_languages(vec!["zh_CN".to_owned()]);
             assert_eq!(
-                pills_and_languages(&ui)
-                    .into_iter()
-                    .map(|(title, pill, _)| (title, pill))
-                    .collect::<Vec<_>>(),
+                pills(&ui),
                 [
                     ("Whisper".to_owned(), Some("Best for 中文".to_owned())),
                     ("Parakeet".to_owned(), None),
@@ -5958,8 +5406,7 @@ mod tests {
         ui::register_resources();
         let machine = Rc::new(ApplyMachine::new());
         let controller = BackendController::new(machine.clone());
-        let TestUi { ui, view_stack } =
-            test_ui_ports(controller, None, Vec::new(), machine.clone());
+        let TestUi { ui, view_stack } = test_ui_ports(controller, Vec::new(), machine.clone());
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
             move |event| {

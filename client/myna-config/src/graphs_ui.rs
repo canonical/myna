@@ -490,7 +490,10 @@ fn model_list(
         return list;
     };
     let mut group: Option<gtk::CheckButton> = None;
-    for choice in hub.choices() {
+    let choices = hub.choices();
+    // One switch at a time: the others wait until it is done.
+    let switching = choices.iter().any(|c| c.switching);
+    for choice in choices {
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let picked = match own {
             Some(own) => own == choice.snap,
@@ -500,10 +503,25 @@ fn model_list(
             .label(&choice.name)
             .active(picked)
             .hexpand(true)
+            .sensitive(choice.installing.is_none() && !switching)
             .build();
         radio.set_group(group.as_ref());
         group.get_or_insert_with(|| radio.clone());
         line.append(&radio);
+        let state = match (&choice.installing, choice.switching) {
+            (Some(installing), _) => Some(installing.clone()),
+            (None, true) => Some(gettextrs::gettext("Changing model…")),
+            (None, false) => None,
+        };
+        if let Some(state) = &state {
+            line.append(
+                &gtk::Label::builder()
+                    .label(state)
+                    .css_classes(["dim-label", "caption"])
+                    .build(),
+            );
+            crate::processing_ui::describe(radio.upcast_ref(), state);
+        }
         if let Some(best) = &choice.best {
             let pill = gtk::Label::builder()
                 .label(best)

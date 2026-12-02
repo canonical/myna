@@ -66,56 +66,5 @@ template $MynaPage: Adw.NavigationPage {
     Adw.PreferencesGroup settings_group {
       title: _("Dictation");
     }
-
-    Adw.PreferencesGroup model_group {
-      title: _("Model");
-      visible: false;
-
-      Gtk.Button install_button {
-        visible: false;
-        margin-top: 12;
-
-        accessibility {
-          label: _("Install more models");
-        }
-
-        child: Gtk.Box {
-          orientation: vertical;
-          halign: center;
-          spacing: 2;
-          margin-top: 8;
-          margin-bottom: 8;
-
-          Gtk.Box {
-            halign: center;
-            spacing: 6;
-
-            Gtk.Label {
-              label: _("Install more models");
-            }
-
-            Gtk.Image {
-              icon-name: "go-next-symbolic";
-            }
-          }
-
-          Gtk.Label install_hint {
-            visible: false;
-            justify: center;
-            wrap: true;
-            wrap-mode: word_char;
-
-            styles [
-              "caption",
-              "dim-label",
-            ]
-          }
-        };
-
-        styles [
-          "card",
-        ]
-      }
-    }
   };
 }

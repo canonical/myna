@@ -65,6 +65,9 @@ pub struct ProcessingUi {
     open_model: RefCell<Option<Box<dyn Fn()>>>,
     /// The Model tab's installed models, its switch and its installs.
     pub(crate) model_hub: RefCell<Option<std::rc::Weak<dyn ModelHub>>>,
+    /// Each model's name, whether in use and whether switching to, as the
+    /// Advanced page last drew them.
+    model_summary: RefCell<Vec<(String, bool, bool)>>,
 }
 
 /// An installed speech model as the Model tab lists it.
@@ -72,6 +75,11 @@ pub struct ModelChoice {
     pub snap: String,
     pub name: String,
     pub in_use: bool,
+    /// Myna is switching to it now.
+    pub switching: bool,
+    /// What its install says while snapd still installs it; it cannot be
+    /// chosen until done.
+    pub installing: Option<String>,
     /// The recommendation's pill, such as "Best for Deutsch".
     pub best: Option<String>,
 }
@@ -91,13 +99,11 @@ pub trait ModelHub {
 }
 
 impl ProcessingUi {
-    /// Add the setups to the Dictation tab's `page`, above its `model`
-    /// group, pushing their subpages on `nav`; following `settings` and
-    /// the daemon.
+    /// Add the setups to the Dictation tab's `page`, pushing their
+    /// subpages on `nav`; following `settings` and the daemon.
     pub fn install(
         nav: &adw::NavigationView,
         page: &adw::PreferencesPage,
-        model: &adw::PreferencesGroup,
         overlay: &adw::ToastOverlay,
         settings: gio::Settings,
     ) -> Rc<Self> {
@@ -126,6 +132,7 @@ impl ProcessingUi {
             advanced: RefCell::default(),
             open_model: RefCell::default(),
             model_hub: RefCell::default(),
+            model_summary: RefCell::default(),
         });
         let more = adw::PreferencesGroup::new();
         let advanced = adw::ActionRow::builder()
@@ -149,9 +156,6 @@ impl ProcessingUi {
         more.add(&advanced);
         more.add(&crate::addons_ui::entry_row(&ui));
         page.add(&more);
-        // The setups follow the Dictation settings, the model after them.
-        page.remove(model);
-        page.add(model);
         myna_core::chains::on_change_event(&ui.settings, {
             let ui = Rc::downgrade(&ui);
             move |_| {
@@ -413,6 +417,21 @@ impl ProcessingUi {
 
     pub fn set_model_hub(&self, hub: std::rc::Weak<dyn ModelHub>) {
         *self.model_hub.borrow_mut() = Some(hub);
+    }
+
+    /// The models or the one in use changed: redraw the Advanced page when
+    /// what its chips show did, not on every install percentage.
+    pub fn models_changed(self: &Rc<Self>) {
+        let Some(hub) = self.model_hub() else { return };
+        let summary: Vec<_> = hub
+            .choices()
+            .into_iter()
+            .map(|c| (c.snap, c.in_use, c.switching))
+            .collect();
+        if *self.model_summary.borrow() != summary {
+            *self.model_summary.borrow_mut() = summary;
+            crate::graphs_ui::refresh(self);
+        }
     }
 
     pub fn model_hub(&self) -> Option<Rc<dyn ModelHub>> {
