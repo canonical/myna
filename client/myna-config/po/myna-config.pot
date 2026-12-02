@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 23:28+0000\n"
+"POT-Creation-Date: 2026-12-02 23:31+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -244,7 +244,6 @@ msgid "Diagnostics appear once Myna finds your models."
 msgstr ""
 
 #: src/app.rs:1789 src/list_editor_ui.rs:135
-#, rust-format
 msgid "{count} word or phrase"
 msgid_plural "{count} words or phrases"
 msgstr[0] ""
@@ -267,7 +266,6 @@ msgid "Could not preview sounds"
 msgstr ""
 
 #: src/app.rs:3688 src/backend_ui.rs:724
-#, rust-format
 msgid "Changing to {model} failed"
 msgstr ""
 
@@ -279,7 +277,6 @@ msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name on Model Settings, such as "Unload when idle (seconds)".
 #: src/app.rs:3801 src/backend_ui.rs:1490
-#, rust-format
 msgid "Changing “{setting}” failed"
 msgstr ""
 
@@ -289,7 +286,6 @@ msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "4.2 GB".
 #: src/app.rs:4108 src/onboarding_ui.rs:928
-#, rust-format
 msgid "Up to {size}"
 msgstr ""
 
@@ -324,7 +320,6 @@ msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
 #: src/app.rs:4370 src/app.rs:4433 src/app.rs:4538 src/onboarding_ui.rs:1075
-#, rust-format
 msgid "{step} ({percent}%)"
 msgstr ""
 
@@ -407,7 +402,6 @@ msgstr ""
 
 #. TRANSLATORS: names a button listing a model's languages; {languages} is a summary such as "English, Deutsch +23".
 #: src/backend_ui.rs:176
-#, rust-format
 msgid "Languages: {languages}"
 msgstr ""
 
@@ -417,14 +411,12 @@ msgstr ""
 
 #. TRANSLATORS: an upper bound on a download size, such as "up to 1.4 GB": it is less on a machine whose GPU cannot be used.
 #: src/backend_ui.rs:347
-#, rust-format
 msgid "up to {size}"
 msgstr ""
 
 #. TRANSLATORS: {description} says what a model is good at, such as "Most languages, with uneven accuracy", and {size} what installing it downloads, such as "198 MB" or "up to 1.4 GB". The spaces around the dot are no-break spaces, so the size never starts a line of its own.
 #: src/backend_ui.rs:353
-#, rust-format
-msgid "{description} · {size}"
+msgid "{description}\\u{a0}·\\u{a0}{size}"
 msgstr ""
 
 #: src/backend_ui.rs:665
@@ -432,7 +424,6 @@ msgid "This model is no longer installed."
 msgstr ""
 
 #: src/backend_ui.rs:726
-#, rust-format
 msgid "Changing to {model} could not be confirmed"
 msgstr ""
 
@@ -443,12 +434,10 @@ msgstr ""
 
 #. TRANSLATORS: the Install button's name to assistive technology; {model} is a model family, such as "Whisper".
 #: src/backend_ui.rs:904
-#, rust-format
 msgid "Install {model}"
 msgstr ""
 
 #: src/backend_ui.rs:1068
-#, rust-format
 msgid "Installing {model} failed"
 msgstr ""
 
@@ -462,7 +451,6 @@ msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name on Model Settings, such as "Unload when idle (seconds)".
 #: src/backend_ui.rs:1493
-#, rust-format
 msgid "Changing “{setting}” could not be confirmed"
 msgstr ""
 
@@ -716,7 +704,6 @@ msgstr ""
 
 #. TRANSLATORS: {name} is the model part or snap being downloaded, such as "model-small"; {done} and {total} are sizes such as "210.0 MB".
 #: src/backend_ui.rs:2842
-#, rust-format
 msgid "Downloading {name}: {done} of {total}"
 msgstr ""
 
@@ -778,7 +765,6 @@ msgstr ""
 
 #. TRANSLATORS: {key} is a setting's key, such as "streaming"; {requested} and {actual} are its values.
 #: src/backend_ui.rs:2971
-#, rust-format
 msgid "{key}: asked for {requested}, read back {actual}"
 msgstr ""
 
@@ -958,7 +944,6 @@ msgstr ""
 
 #. TRANSLATORS: a download size in megabytes, such as "776 MB"; the space is a no-break space.
 #: src/onboarding_ui.rs:1372
-#, rust-format
 msgid "{megabytes} MB"
 msgstr ""
 
@@ -992,7 +977,6 @@ msgstr ""
 
 #. TRANSLATORS: {shortcut} is a key combination, such as "Super + J".
 #: src/shortcut_ui.rs:294
-#, rust-format
 msgid "Current shortcut: {shortcut}."
 msgstr ""
 
@@ -1001,12 +985,10 @@ msgid "Keep the shortcut as it was."
 msgstr ""
 
 #: src/shortcut_ui.rs:477 src/graphs_ui.rs:658
-#, rust-format
 msgid "{keys} is reserved for “{action}”. Press a different shortcut."
 msgstr ""
 
 #: src/shortcut_ui.rs:495 src/graphs_ui.rs:664
-#, rust-format
 msgid ""
 "{keys} is already used for “{action}”. Replacing it removes it from there."
 msgstr ""
@@ -1032,7 +1014,6 @@ msgid "Myna is not running yet. The shortcut can be set up once it starts."
 msgstr ""
 
 #: src/shortcut_ui.rs:680
-#, rust-format
 msgid ""
 "This desktop cannot set up the shortcut. Bind this command to a key in its "
 "settings: {command}"
@@ -1060,7 +1041,6 @@ msgid "Remove"
 msgstr ""
 
 #: src/list_editor_ui.rs:156
-#, rust-format
 msgid "Remove {word}"
 msgstr ""
 
@@ -1263,7 +1243,6 @@ msgstr ""
 
 #. TRANSLATORS: {cpu}, {memory} and {io} are shares such as "0.03%"; cpu, memory and io are kernel resource names, keep them.
 #: src/diagnostics.rs:523
-#, rust-format
 msgid "cpu {cpu}, memory {memory}, io {io} of the last 10 s stalled"
 msgstr ""
 
@@ -1479,12 +1458,10 @@ msgid "That word is already in the list."
 msgstr ""
 
 #: src/myna_settings.rs:80
-#, rust-format
 msgid "A word or phrase can be at most {limit} characters long."
 msgstr ""
 
 #: src/myna_settings.rs:84
-#, rust-format
 msgid "The list holds at most {limit} words. Remove one to add another."
 msgstr ""
 
@@ -1540,12 +1517,10 @@ msgstr ""
 
 #. TRANSLATORS: {languages} is a short list of language names, {count} how many more there are.
 #: src/model_family.rs:237
-#, rust-format
 msgid "{languages} +{count}"
 msgstr ""
 
 #: src/model_family.rs:246
-#, rust-format
 msgid "{count} language"
 msgid_plural "{count} languages"
 msgstr[0] ""
@@ -1553,13 +1528,11 @@ msgstr[1] ""
 
 #. TRANSLATORS: {language} is the user's language named in that language, such as "Deutsch" or "中文", inserted as-is in the nominative. If your grammar would inflect it, rephrase, e.g. "Najlepszy dla języka: {language}".
 #: src/model_family.rs:283
-#, rust-format
 msgid "Best for {language}"
 msgstr ""
 
 #. TRANSLATORS: Shown under "Install more models" when a model not installed would transcribe the user's language better. {language} is that language named in itself, such as "Deutsch" or "中文", inserted as-is in the nominative. If your grammar would inflect it, rephrase, e.g. "Dostępny jest lepszy model dla języka: {language}".
 #: src/model_family.rs:296
-#, rust-format
 msgid "A better model for {language} is available"
 msgstr ""
 
@@ -1569,13 +1542,11 @@ msgstr ""
 
 #. TRANSLATORS: Shown under "Install more models" while a model installs. {model} is a model family, such as "Whisper", and {percent} how much of its download has arrived, a number from 0 to 100.
 #: src/model_family.rs:309
-#, rust-format
 msgid "Installing {model} {percent}%"
 msgstr ""
 
 #. TRANSLATORS: Shown under "Install more models" while a model installs. {model} is a model family, such as "Whisper".
 #: src/model_family.rs:312
-#, rust-format
 msgid "Installing {model}…"
 msgstr ""
 
@@ -1609,7 +1580,6 @@ msgstr ""
 
 #. TRANSLATORS: {choices} lists the allowed values, such as "cpu, cuda".
 #: src/presentation.rs:56
-#, rust-format
 msgid "value must be one of {choices}"
 msgstr ""
 
@@ -1724,7 +1694,6 @@ msgstr ""
 
 #. TRANSLATORS: {percent} is how much of the download has arrived, a number from 0 to 100.
 #: src/ui/install_control.rs:131
-#, rust-format
 msgid "Installing {percent}%"
 msgstr ""
 
@@ -1771,19 +1740,16 @@ msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
 #: src/chain_edit.rs:207
-#, rust-format
 msgid "Reads {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
 #: src/chain_edit.rs:209
-#, rust-format
 msgid "Nothing to do: already {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
 #: src/chain_edit.rs:211
-#, rust-format
 msgid "Cannot run on {language}"
 msgstr ""
 
@@ -1801,19 +1767,16 @@ msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
 #: src/graphs_ui.rs:232 src/processing_ui.rs:659
-#, rust-format
 msgid "Delete {setup}"
 msgstr ""
 
 #. TRANSLATORS: the switch on a graph's card; {name} is the graph.
 #: src/graphs_ui.rs:253
-#, rust-format
 msgid "Use {name}"
 msgstr ""
 
 #. TRANSLATORS: the steps chip read aloud; {steps} lists them in order.
 #: src/graphs_ui.rs:311
-#, rust-format
 msgid "Steps: {steps}. Opens the steps"
 msgstr ""
 
@@ -1823,7 +1786,6 @@ msgstr ""
 
 #. TRANSLATORS: the add-step chip read aloud; {setup} is the setup's name.
 #: src/graphs_ui.rs:323
-#, rust-format
 msgid "Add a step to {setup}"
 msgstr ""
 
@@ -1833,13 +1795,11 @@ msgstr ""
 
 #. TRANSLATORS: a menu item read aloud when it is the one in use.
 #: src/graphs_ui.rs:472
-#, rust-format
 msgid "{item}, in use"
 msgstr ""
 
 #. TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
 #: src/graphs_ui.rs:514
-#, rust-format
 msgid "{trigger}, trigger, choose another"
 msgstr ""
 
@@ -1866,12 +1826,10 @@ msgid "Record Shortcut"
 msgstr ""
 
 #: src/graphs_ui.rs:636
-#, rust-format
 msgid "{keys} is the dictation shortcut. Press a different shortcut."
 msgstr ""
 
 #: src/graphs_ui.rs:642
-#, rust-format
 msgid "{keys} already starts “{setup}”. Press a different shortcut."
 msgstr ""
 
@@ -1899,7 +1857,6 @@ msgstr ""
 
 #. TRANSLATORS: an output's chip read aloud; {output} is where text goes.
 #: src/graphs_ui.rs:870
-#, rust-format
 msgid "{output}, output, choose another"
 msgstr ""
 
@@ -1913,13 +1870,11 @@ msgstr ""
 
 #. TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
 #: src/graphs_ui.rs:910
-#, rust-format
 msgid "{source}, source, choose another"
 msgstr ""
 
 #. TRANSLATORS: the model chip read aloud; {model} is the speech model.
 #: src/graphs_ui.rs:947
-#, rust-format
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
@@ -1937,7 +1892,6 @@ msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
 #: src/graphs_ui.rs:1101
-#, rust-format
 msgid "Loaded: {models}."
 msgstr ""
 
@@ -1974,7 +1928,6 @@ msgstr ""
 
 #. TRANSLATORS: {language} is the language typed, such as "Español".
 #: src/graphs_view.rs:66
-#, rust-format
 msgid "Types your words in {language}"
 msgstr ""
 
@@ -2028,7 +1981,6 @@ msgstr ""
 
 #. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
 #: src/graphs_view.rs:148
-#, rust-format
 msgid "Saved in {folder}"
 msgstr ""
 
@@ -2046,7 +1998,6 @@ msgstr ""
 
 #. TRANSLATORS: an output; {file} is a file's name, such as "notes.md".
 #: src/graphs_view.rs:186
-#, rust-format
 msgid "Save to {file}"
 msgstr ""
 
@@ -2055,7 +2006,6 @@ msgid "Nowhere"
 msgstr ""
 
 #: src/graphs_view.rs:211
-#, rust-format
 msgid ""
 "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}."
 msgstr ""
@@ -2086,7 +2036,6 @@ msgstr ""
 
 #. TRANSLATORS: {keys} is a shortcut, such as "Super + K".
 #: src/graphs_view.rs:258
-#, rust-format
 msgid "Press {keys} and speak"
 msgstr ""
 
@@ -2112,19 +2061,16 @@ msgstr ""
 
 #. TRANSLATORS: {language} is a language, such as "Deutsch".
 #: src/graphs_view.rs:301
-#, rust-format
 msgid "{language}, from the spoken language setting"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
 #: src/graphs_view.rs:340
-#, rust-format
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
 #: src/graphs_view.rs:343
-#, rust-format
 msgid "{n} MB"
 msgstr ""
 
@@ -2142,13 +2088,11 @@ msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
 #: src/processing_ui.rs:349
-#, rust-format
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
 #: src/processing_ui.rs:361
-#, rust-format
 msgid "Could not remove {addon}"
 msgstr ""
 
@@ -2167,30 +2111,25 @@ msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
 #: src/processing_ui.rs:554
-#, rust-format
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
 #: src/processing_ui.rs:579
-#, rust-format
 msgid "{setup} in use"
 msgstr ""
 
 #: src/processing_ui.rs:585
-#, rust-format
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
 #: src/processing_ui.rs:627
-#, rust-format
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
 #: src/processing_ui.rs:687
-#, rust-format
 msgid "Deleted {setup}"
 msgstr ""
 
@@ -2204,25 +2143,21 @@ msgstr ""
 
 #. TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
 #: src/processing_ui.rs:723
-#, rust-format
 msgid "Reset {setup} to how it shipped"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader; {setup} is a setup's name.
 #: src/processing_ui.rs:735
-#, rust-format
 msgid "{setup} reset"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why it does not run yet.
 #: src/processing_ui.rs:846
-#, rust-format
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why some do not run.
 #: src/processing_ui.rs:850
-#, rust-format
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
@@ -2275,7 +2210,6 @@ msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, such as "Translate".
 #: src/chain_list_view.rs:141 src/add_step_ui.rs:180
-#, rust-format
 msgid "Install {step}"
 msgstr ""
 
@@ -2317,7 +2251,6 @@ msgstr ""
 
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
 #: src/addons_ui.rs:117 src/addons_ui.rs:151
-#, rust-format
 msgid "Remove {name}"
 msgstr ""
 
@@ -2327,25 +2260,21 @@ msgstr ""
 
 #. TRANSLATORS: {steps} is a list of processing steps.
 #: src/addons_ui.rs:179
-#, rust-format
 msgid "Steps: {steps}"
 msgstr ""
 
 #. TRANSLATORS: {name} is an add-on, such as "Translation".
 #: src/addons_ui.rs:196
-#, rust-format
 msgid "Install {name}"
 msgstr ""
 
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
 #: src/addons_ui.rs:242
-#, rust-format
 msgid "Remove {name}?"
 msgstr ""
 
 #. TRANSLATORS: {chains} is a list of chain names.
 #: src/addons_ui.rs:244
-#, rust-format
 msgid "Used by {chains}. Its steps will need a download again."
 msgstr ""
 
@@ -2415,7 +2344,6 @@ msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
 #: src/past_dictations_ui.rs:271
-#, rust-format
 msgid "{model}, {ms} ms"
 msgstr ""
 
