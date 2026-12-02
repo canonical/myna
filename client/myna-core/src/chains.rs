@@ -306,6 +306,29 @@ impl Processing {
         true
     }
 
+    /// Stop using `id` for dictation: one dictation graph is always in use,
+    /// so Nothing takes over. False when `id` is not the one in use, is
+    /// Nothing itself, or Nothing is gone.
+    pub fn deactivate(&mut self, id: &str) -> bool {
+        if self.active.as_deref() != Some(id) || id == DEFAULT_PRESET {
+            return false;
+        }
+        self.activate(Some(DEFAULT_PRESET))
+    }
+
+    /// Before deleting `id`: when it is in use, Nothing takes over, or else
+    /// the first other dictation graph, or none is left in use.
+    pub fn hand_over(&mut self, id: &str) {
+        if self.active.as_deref() != Some(id) || self.deactivate(id) {
+            return;
+        }
+        self.active = self
+            .chains
+            .iter()
+            .find(|c| c.kind == Kind::Dictation && c.id != id)
+            .map(|c| c.id.clone());
+    }
+
     /// Parse the stored document; none for empty, unreadable or newer.
     pub fn parse(json: &str) -> Option<Vec<Chain>> {
         let document: Document = serde_json::from_str(json).ok()?;
@@ -321,8 +344,8 @@ impl Processing {
     }
 
     /// Read both keys. A schema without them reads as no graphs; an unset
-    /// `graphs` as the ready-made setups, and an unset active id as Clean
-    /// and tidy while those stand in.
+    /// `graphs` as the ready-made setups, and an unset active id as Nothing
+    /// while those stand in.
     pub fn read(settings: &gio::Settings) -> Self {
         let has = |key| {
             settings
@@ -501,5 +524,26 @@ mod tests {
         let mut words = presets().remove(0);
         words.trigger = Some(Trigger::WhileOn);
         assert!(words.modified());
+    }
+
+    /// Turning off the setup in use hands over to Nothing; Nothing stays
+    /// on. Deleting the one in use hands over to Nothing, else another.
+    #[test]
+    fn turning_off_the_setup_in_use_hands_over_to_nothing() {
+        let mut processing = Processing::shipped();
+        assert!(processing.activate(Some("clean-and-tidy")));
+        assert!(!processing.deactivate("another-language"), "not in use");
+        assert!(processing.deactivate("clean-and-tidy"));
+        assert_eq!(processing.active.as_deref(), Some(DEFAULT_PRESET));
+        assert!(!processing.deactivate(DEFAULT_PRESET));
+        assert_eq!(processing.active.as_deref(), Some(DEFAULT_PRESET));
+        processing.hand_over(DEFAULT_PRESET);
+        assert_eq!(processing.active.as_deref(), Some("clean-and-tidy"));
+        let mut alone = Processing {
+            chains: vec![Chain::new("only", "Only", vec![])],
+            active: Some("only".into()),
+        };
+        alone.hand_over("only");
+        assert_eq!(alone.active, None);
     }
 }
