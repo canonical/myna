@@ -716,7 +716,7 @@ pub(crate) fn fill_keys(keys: &gtk::Box, accelerator: &str, surface: Surface) {
 }
 
 /// `accelerator` the way the settings row reads it, such as `Super + L`.
-fn key_label(accelerator: &str) -> String {
+pub(crate) fn key_label(accelerator: &str) -> String {
     key_caps(accelerator).map_or_else(|| accelerator.to_owned(), |caps| caps.join(" + "))
 }
 

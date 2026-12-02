@@ -169,3 +169,12 @@ menubutton.chip.add > button {
   border: 1px dashed alpha(currentColor, 0.35);
   padding: 2px 5px;
 }
+
+/* What a ready-made setup's user should know first, such as English only. */
+.caveat-pill {
+  border: 1px solid alpha(currentColor, 0.3);
+  border-radius: 9999px;
+  padding: 1px 8px;
+  font-size: smaller;
+  opacity: 0.8;
+}

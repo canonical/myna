@@ -11,19 +11,39 @@ use crate::chain_view;
 /// A graph's name as shown: a ready-made setup under its shipped name is
 /// translated; anything renamed is the user's own words.
 pub fn name(graph: &Chain) -> String {
-    match (graph.origin(), preset_name(graph.preset.as_deref())) {
-        (Some(origin), Some(shipped)) if origin.name == graph.name => shipped,
+    let shipped_as = |name: &str| {
+        graph.origin().is_some_and(|origin| origin.name == name)
+            || SHIPPED_BEFORE
+                .iter()
+                .any(|(preset, was)| graph.preset.as_deref() == Some(preset) && *was == name)
+    };
+    match preset_name(graph.preset.as_deref()) {
+        Some(shipped) if shipped_as(&graph.name) => shipped,
         _ => graph.name.clone(),
     }
 }
 
+/// Names ready-made setups shipped under before, still stored by setups
+/// saved then: shown under today's name, not as the user's own.
+const SHIPPED_BEFORE: [(&str, &str); 2] = [
+    ("just-my-words", "Just my words"),
+    ("another-language", "Write it in another language"),
+];
+
 fn preset_name(preset: Option<&str>) -> Option<String> {
     Some(match preset? {
-        "just-my-words" => gettextrs::gettext("Just my words"),
+        "just-my-words" => gettextrs::gettext("Nothing"),
         "clean-and-tidy" => gettextrs::gettext("Clean and tidy"),
-        "another-language" => gettextrs::gettext("Write it in another language"),
+        "another-language" => gettextrs::gettext("Translate"),
         _ => return None,
     })
+}
+
+/// What a ready-made setup asks the user to know first: it is experimental
+/// and English only.
+pub fn caveat(graph: &Chain) -> Option<String> {
+    (graph.preset.as_deref() == Some("clean-and-tidy"))
+        .then(|| gettextrs::gettext("Experimental · English only"))
 }
 
 /// What an unmodified ready-made setup does, in the words of the setups
@@ -33,7 +53,7 @@ pub fn blurb(graph: &Chain) -> Option<String> {
         return None;
     }
     Some(match graph.preset.as_deref()? {
-        "just-my-words" => gettextrs::gettext("Types what you say, as you say it"),
+        "just-my-words" => gettextrs::gettext("Your words, unchanged"),
         "clean-and-tidy" => gettextrs::gettext("Drops “um”s and repeats, writes numbers as digits"),
         "another-language" => {
             let to = graph
@@ -82,33 +102,19 @@ pub fn sink(sink: &Sink) -> String {
 /// file graph, which runs when a file is opened with Myna.
 pub fn trigger_of(graph: &Chain) -> Option<Trigger> {
     graph.trigger.clone().or(match graph.kind {
-        Kind::Dictation => Some(Trigger::Shortcut),
+        Kind::Dictation => Some(Trigger::Shortcut { keys: None }),
         Kind::Captions => Some(Trigger::WhileOn),
         Kind::File => None,
     })
 }
 
-/// A trigger in a few words; none is a file opened with Myna.
+/// A trigger in a few words; a recorded shortcut by its keys as stored,
+/// which the page shows by their labels. None is a file opened with Myna.
 pub fn trigger(trigger: Option<&Trigger>) -> String {
     match trigger {
-        Some(Trigger::Shortcut) => gettextrs::gettext("Shortcut"),
+        Some(Trigger::Shortcut { keys: None }) => gettextrs::gettext("Shortcut"),
+        Some(Trigger::Shortcut { keys: Some(keys) }) => keys.clone(),
         Some(Trigger::WhileOn) => gettextrs::gettext("While on"),
-        Some(Trigger::AudioAppears { name }) if name.trim().is_empty() => {
-            gettextrs::gettext("When a sound plays")
-        }
-        Some(Trigger::AudioAppears { name }) => {
-            // TRANSLATORS: a trigger; {name} is an app or output, such as "Firefox".
-            let frame = gettextrs::gettext("When {name} plays");
-            frame.replace("{name}", name.trim())
-        }
-        Some(Trigger::Socket { path }) => {
-            let file = Path::new(path)
-                .file_name()
-                .map_or_else(|| path.clone(), |f| f.to_string_lossy().into_owned());
-            // TRANSLATORS: a trigger; {socket} is a socket's file name.
-            let frame = gettextrs::gettext("On socket {socket}");
-            frame.replace("{socket}", &file)
-        }
         None => gettextrs::gettext("Opened with Myna"),
     }
 }
@@ -316,23 +322,29 @@ mod tests {
     #[test]
     fn a_trigger_falls_back_to_the_kind() {
         let mut graph = Chain::new("g", "Mine", vec![]);
-        assert_eq!(trigger_of(&graph), Some(Trigger::Shortcut));
+        assert_eq!(trigger_of(&graph), Some(Trigger::Shortcut { keys: None }));
+        assert_eq!(trigger(trigger_of(&graph).as_ref()), "Shortcut");
         graph.kind = Kind::Captions;
         assert_eq!(trigger_of(&graph), Some(Trigger::WhileOn));
         graph.kind = Kind::File;
         assert_eq!(trigger(trigger_of(&graph).as_ref()), "Opened with Myna");
-        graph.trigger = Some(Trigger::AudioAppears {
-            name: " Zoom ".into(),
-        });
-        assert_eq!(trigger(trigger_of(&graph).as_ref()), "When Zoom plays");
-        let socket = Trigger::Socket {
-            path: "/run/user/1000/myna/notes.sock".into(),
-        };
-        assert_eq!(trigger(Some(&socket)), "On socket notes.sock");
         let file = Sink::File {
             path: "/home/u/notes.md".into(),
         };
         assert_eq!(sink_short(&file), "Save to notes.md");
+    }
+
+    /// A setup stored under a name it shipped with before shows today's.
+    #[test]
+    fn an_old_shipped_name_reads_as_today_s() {
+        let mut words = presets().remove(0);
+        assert_eq!(name(&words), "Nothing");
+        words.name = "Just my words".into();
+        assert_eq!(name(&words), "Nothing");
+        words.name = "Mine".into();
+        assert_eq!(name(&words), "Mine");
+        assert!(caveat(&presets().remove(1)).is_some());
+        assert!(caveat(&presets().remove(0)).is_none());
     }
 
     /// Memory sums every service and scope of the snap, and only its own.

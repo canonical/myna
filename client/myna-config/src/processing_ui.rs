@@ -110,7 +110,7 @@ impl ProcessingUi {
         let group = adw::PreferencesGroup::builder()
             .title(gettextrs::gettext("What Myna Does to Your Words"))
             .description(gettextrs::gettext(
-                "Before typing them, Myna can tidy them up, format them or translate them.",
+                "Configure how Myna behaves with your audio.",
             ))
             .build();
         page.add(&group);
@@ -138,7 +138,7 @@ impl ProcessingUi {
         let advanced = adw::ActionRow::builder()
             .title(gettextrs::gettext("Advanced"))
             .subtitle(gettextrs::gettext(
-                "Make your own setups, or change what one does",
+                "Make your own setups, change what one does, or manage add-ons",
             ))
             .activatable(true)
             .build();
@@ -154,7 +154,6 @@ impl ProcessingUi {
             }
         });
         more.add(&advanced);
-        more.add(&crate::addons_ui::entry_row(&ui));
         page.add(&more);
         myna_core::chains::on_change_event(&ui.settings, {
             let ui = Rc::downgrade(&ui);
@@ -488,6 +487,9 @@ impl ProcessingUi {
                     crate::chain_list_view::install_button(self, &row.0, &step.title, install);
                 }
             }
+            if let Some(caveat) = crate::graphs_view::caveat(chain) {
+                row.0.add_suffix(&caveat_pill(&caveat));
+            }
             if chain.modified() {
                 self.mark_modified(&row.0, &row.1, chain);
             }
@@ -539,6 +541,16 @@ impl ProcessingUi {
                         let frame = gettextrs::gettext("{setup} in use");
                         let said = frame.replace("{setup}", &crate::graphs_view::name(chain));
                         check.announce(&said, gtk::AccessibleAnnouncementPriority::Medium);
+                        if crate::graphs_view::caveat(chain).is_some() {
+                            // TRANSLATORS: a toast; {setup} is a setup's name.
+                            let frame = gettextrs::gettext(
+                                "{setup} is experimental and works on English only",
+                            );
+                            let toast = adw::Toast::new(
+                                &frame.replace("{setup}", &crate::graphs_view::name(chain)),
+                            );
+                            ui.overlay.add_toast(toast);
+                        }
                     }
                 }
             });
@@ -741,6 +753,15 @@ impl ProcessingUi {
     }
 }
 
+/// A small dimmed pill saying what a setup's user should know first.
+pub(crate) fn caveat_pill(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .valign(gtk::Align::Center)
+        .css_classes(["caveat-pill"])
+        .build()
+}
+
 /// A page pushed over the tab. The window's header holds the tab switcher,
 /// so this one holds only the way back.
 pub fn subpage(title: &str, content: &impl IsA<gtk::Widget>) -> adw::NavigationPage {
@@ -773,7 +794,7 @@ pub(crate) fn summary(chain: &Chain, lines: &[chain_view::Line], world: &World) 
         })
         .collect();
     let what = if steps.is_empty() {
-        gettextrs::gettext("No steps")
+        gettextrs::gettext("Nothing")
     } else {
         steps.join(" → ")
     };

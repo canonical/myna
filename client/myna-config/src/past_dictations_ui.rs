@@ -44,13 +44,14 @@ pub fn install(ui: &Rc<ProcessingUi>, page: &adw::PreferencesPage) {
     let keep = adw::SwitchRow::builder()
         .title(gettextrs::gettext("Keep a Record"))
         .subtitle(gettextrs::gettext(
-            "Saves what you dictate for 30 days, on this computer only",
+            "Saves what you dictate on this computer only",
         ))
         .build();
     ui.settings
         .bind(history::KEY_PROCESSING_HISTORY, &keep, "active")
         .build();
     group.add(&keep);
+    group.add(&keep_for(&ui.settings));
     page.add(&group);
 
     let path = history::path();
@@ -234,5 +235,53 @@ fn entry_row(
         }
         line(world.label(&step.task), &what, None);
     }
+    row
+}
+
+/// How long the record keeps a dictation: a count and a unit, applied as
+/// they change, and only while the record is kept.
+fn keep_for(settings: &gio::Settings) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(gettextrs::gettext("Keep For"))
+        .build();
+    let count = gtk::SpinButton::with_range(1.0, 1000.0, 1.0);
+    count.set_valign(gtk::Align::Center);
+    count.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+        "How many",
+    ))]);
+    settings.bind(history::KEY_KEEP, &count, "value").build();
+    let names = [
+        gettextrs::gettext("Minutes"),
+        gettextrs::gettext("Days"),
+        gettextrs::gettext("Weeks"),
+        gettextrs::gettext("Months"),
+        gettextrs::gettext("Years"),
+    ];
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let unit = gtk::DropDown::from_strings(&names);
+    unit.set_valign(gtk::Align::Center);
+    unit.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+        "Unit",
+    ))]);
+    let stored = settings.string(history::KEY_KEEP_UNIT);
+    let at = history::UNITS
+        .iter()
+        .position(|u| *u == stored.as_str())
+        .unwrap_or(1);
+    unit.set_selected(u32::try_from(at).unwrap_or(1));
+    unit.connect_selected_notify({
+        let settings = settings.clone();
+        move |unit| {
+            if let Some(name) = history::UNITS.get(unit.selected() as usize) {
+                let _ = settings.set_string(history::KEY_KEEP_UNIT, name);
+            }
+        }
+    });
+    row.add_suffix(&count);
+    row.add_suffix(&unit);
+    settings
+        .bind(history::KEY_PROCESSING_HISTORY, &row, "sensitive")
+        .get_only()
+        .build();
     row
 }

@@ -136,10 +136,13 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
             }
         }
     }
+    let addons = adw::PreferencesGroup::new();
+    addons.add(&crate::addons_ui::entry_row(ui));
+    advanced.content.append(&addons);
     let footer = adw::PreferencesGroup::new();
     footer.add(&memory(&snaps));
     advanced.content.append(&footer);
-    *advanced.groups.borrow_mut() = vec![graphs, footer];
+    *advanced.groups.borrow_mut() = vec![graphs, addons, footer];
 }
 
 /// The graph's own model snap, or else the one Myna is connected to.
@@ -207,7 +210,12 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
         .wrap(true)
         .css_classes(["dim-label"])
         .build();
-    titles.append(&title);
+    let named = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    named.append(&title);
+    if let Some(caveat) = graphs_view::caveat(graph) {
+        named.append(&crate::processing_ui::caveat_pill(&caveat));
+    }
+    titles.append(&named);
     titles.append(&status);
     head.append(&titles);
     let delete = gtk::Button::builder()
@@ -457,121 +465,73 @@ fn popover_note(text: &str) -> gtk::Label {
 
 fn trigger_icon(trigger: Option<&Trigger>) -> &'static str {
     match trigger {
-        Some(Trigger::Shortcut) => "input-keyboard-symbolic",
+        Some(Trigger::Shortcut { .. }) => "input-keyboard-symbolic",
         Some(Trigger::WhileOn) => "media-playback-start-symbolic",
-        Some(Trigger::AudioAppears { .. }) => "audio-speakers-symbolic",
-        Some(Trigger::Socket { .. }) => "network-wired-symbolic",
         None => "document-open-symbolic",
     }
 }
 
-/// What starts the graph: the shortcut (dictation) or being on (captions),
-/// a sound starting to play, or a program connecting to a socket. A file
-/// graph runs when a file is opened with Myna, so its chip is no menu.
+/// A trigger as the chip says it: a recorded shortcut by its keys.
+fn trigger_label(trigger: Option<&Trigger>) -> String {
+    match trigger {
+        Some(Trigger::Shortcut { keys: Some(keys) }) => crate::shortcut_ui::key_label(keys),
+        other => graphs_view::trigger(other),
+    }
+}
+
+/// What starts the graph: the dictation shortcut, or one recorded for it
+/// alone (captions: while on). A file graph runs when a file is opened with
+/// Myna, so its chip is no menu.
 fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Chain) -> gtk::Widget {
     let current = graphs_view::trigger_of(graph);
-    let label = graphs_view::trigger(current.as_ref());
+    let label = trigger_label(current.as_ref());
     // TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
     let frame = gettextrs::gettext("{trigger}, trigger, choose another");
-    if graph.kind == Kind::File {
-        let chip = chip(&label, Some(trigger_icon(None)), "trigger");
+    if graph.kind != Kind::Dictation {
+        let chip = chip(&label, Some(trigger_icon(current.as_ref())), "trigger");
         chip.set_can_target(false);
         chip.set_focusable(false);
         return chip.upcast();
     }
     let popover = gtk::Popover::new();
     let list = popover_list();
-    let own = match graph.kind {
-        Kind::Captions => Trigger::WhileOn,
-        _ => Trigger::Shortcut,
-    };
-    let pick = |trigger: Option<Trigger>| {
+    let own = menu_item(
+        &gettextrs::gettext("Dictation Shortcut"),
+        "input-keyboard-symbolic",
+        matches!(current, Some(Trigger::Shortcut { keys: None })),
+    );
+    own.connect_clicked({
         let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
-        move || {
+        move |_| {
             popover.popdown();
             if let Some(ui) = ui.upgrade() {
-                change(&ui, &id, |graph| graph.trigger = trigger.clone());
-            }
-        }
-    };
-    let own_item = menu_item(
-        &graphs_view::trigger(Some(&own)),
-        trigger_icon(Some(&own)),
-        current.as_ref() == Some(&own),
-    );
-    let picked = pick(None);
-    own_item.connect_clicked(move |_| picked());
-    list.append(&own_item);
-
-    // A sound starting to play, matched by its app or output's name.
-    let playing = match &current {
-        Some(Trigger::AudioAppears { name }) => name.clone(),
-        _ => String::new(),
-    };
-    list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    list.append(
-        &gtk::Label::builder()
-            .label(gettextrs::gettext("When a Sound Plays"))
-            .xalign(0.0)
-            .css_classes(["heading"])
-            .build(),
-    );
-    let name = gtk::Entry::builder()
-        .text(&playing)
-        .placeholder_text(gettextrs::gettext("App or output, such as Firefox"))
-        .build();
-    name.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
-        "Start when this app or output plays",
-    ))]);
-    name.connect_activate({
-        let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
-        move |entry| {
-            let name = entry.text().to_string();
-            popover.popdown();
-            if let Some(ui) = ui.upgrade() {
-                change(&ui, &id, |graph| {
-                    graph.trigger = Some(Trigger::AudioAppears { name })
-                });
+                change(&ui, &id, |graph| graph.trigger = None);
             }
         }
     });
-    list.append(&name);
-
-    // A program connecting to a socket of the graph's own.
-    let socket = match &current {
-        Some(Trigger::Socket { path }) => path.clone(),
-        _ => format!(
-            "{}/myna/{}.sock",
-            glib::user_runtime_dir().display(),
-            graph.id
+    list.append(&own);
+    let recorded = match &current {
+        Some(Trigger::Shortcut { keys: Some(keys) }) => Some(keys.clone()),
+        _ => None,
+    };
+    let record = menu_item(
+        &recorded.as_deref().map_or_else(
+            || gettextrs::gettext("Record Shortcut…"),
+            crate::shortcut_ui::key_label,
         ),
-    };
-    list.append(
-        &gtk::Label::builder()
-            .label(gettextrs::gettext("When a Program Connects"))
-            .xalign(0.0)
-            .css_classes(["heading"])
-            .build(),
+        "media-record-symbolic",
+        recorded.is_some(),
     );
-    let path = gtk::Entry::builder().text(&socket).build();
-    path.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
-        "Start when a program connects to this socket",
-    ))]);
-    path.connect_activate({
+    record.connect_clicked({
         let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
-        move |entry| {
-            let path = entry.text().to_string();
+        move |button| {
             popover.popdown();
-            if let Some(ui) = ui.upgrade() {
-                change(&ui, &id, |graph| {
-                    graph.trigger = Some(Trigger::Socket { path })
-                });
-            }
+            record_shortcut(&ui, &id, button.upcast_ref());
         }
     });
-    list.append(&path);
+    list.append(&record);
     list.append(&popover_note(&gettextrs::gettext(
-        "Press Enter to use a sound or a socket. Myna starts on the shortcut only, for now; the others are kept for when it runs them.",
+        "Myna listens for the dictation shortcut only, for now; a recorded one is kept for when it runs several.",
     )));
     popover.set_child(Some(&list));
     let button = gtk::MenuButton::builder()
@@ -582,6 +542,58 @@ fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Chain) -> gtk::Widget {
         .build();
     name_menu(&button, &frame.replace("{trigger}", &label));
     button.upcast()
+}
+
+/// Ask for the keys that start graph `id`: a chord with Ctrl, Alt or Super,
+/// or a function or media key, as the dictation shortcut takes. Escape or
+/// closing keeps what there was.
+fn record_shortcut(ui: &std::rc::Weak<ProcessingUi>, id: &str, over: &gtk::Widget) {
+    let prompt = gtk::Label::builder()
+        .label(gettextrs::gettext(
+            "Press the keys to use, or Escape to cancel.",
+        ))
+        .wrap(true)
+        .margin_top(24)
+        .margin_bottom(24)
+        .margin_start(24)
+        .margin_end(24)
+        .build();
+    let header = adw::HeaderBar::new();
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&header);
+    toolbar.set_content(Some(&prompt));
+    let dialog = adw::Dialog::builder()
+        .title(gettextrs::gettext("Record Shortcut"))
+        .child(&toolbar)
+        .content_width(360)
+        .build();
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed({
+        let (ui, id, dialog) = (ui.clone(), id.to_owned(), dialog.downgrade());
+        move |_, key, _, state| {
+            let Some(dialog) = dialog.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            match crate::shortcut_ui::capture_key(key, state) {
+                crate::shortcut_ui::Capture::Cancel => {
+                    dialog.close();
+                }
+                crate::shortcut_ui::Capture::Ignore => return glib::Propagation::Stop,
+                crate::shortcut_ui::Capture::Take(keys) => {
+                    dialog.close();
+                    if let Some(ui) = ui.upgrade() {
+                        change(&ui, &id, |graph| {
+                            graph.trigger = Some(Trigger::Shortcut { keys: Some(keys) })
+                        });
+                    }
+                }
+            }
+            glib::Propagation::Stop
+        }
+    });
+    dialog.add_controller(keys);
+    dialog.present(Some(over));
 }
 
 /// Every output a graph can send its text to, as a menu: picking one sets
