@@ -18,6 +18,14 @@ bergamot-translator commit with `USE_MKL=OFF` (the PyPI `bergamot` wheel
 embeds Intel MKL, which is proprietary), and packs. The snap carries no ONNX
 Runtime.
 
+## Models
+
+`pairs.tsv` is the single source of the 114 components: one row per directed
+pair with its sha256 pins and CDN files. `dev/gen-models.py` writes each
+`models/model-translate-<pair>/` (manifest, `config.yml`, NOTICE) from it;
+those directories are untracked. `dev/prepare.sh`, `dev/download-models.sh`
+and `make lint-snaps` run it first, so edit the table, never the output.
+
 ## Install
 
 ```bash
