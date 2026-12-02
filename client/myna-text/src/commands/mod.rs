@@ -153,6 +153,23 @@ mod tests {
         }
     }
 
+    /// A spoken mark replaces the model's mark before it, even one that ends
+    /// a sentence; a bracket after a full stop keeps it. From a real
+    /// dictation, with the sentence group on.
+    #[test]
+    fn a_spoken_mark_replaces_the_models_mark() {
+        let table = english();
+        let mut groups = table.default.clone();
+        groups.push("sentence".to_owned());
+        let said = |text: &str| engine::apply(&table, &groups, text);
+        assert_eq!(said("Tab. Comma. Good thanks."), "Tab, Good thanks.");
+        assert_eq!(said("Fine, full stop."), "Fine.");
+        assert_eq!(
+            say("Hello. Open brackets. Hi. Close brackets."),
+            "Hello. (Hi.)"
+        );
+    }
+
     #[test]
     fn a_command_among_other_words_is_typed_as_said() {
         for said in [

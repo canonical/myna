@@ -16,6 +16,20 @@ const STOPS: &[char] = &[
     '\u{0965}', '\u{061f}', '\u{06d4}', '\u{203c}', '\u{2047}', '\u{2048}', '\u{2049}',
 ];
 
+/// Marks inside a clause. A run that types only these or [`STOPS`] is
+/// punctuation the speaker asked for, so it takes the place of the model's
+/// mark before it: "Tab. Comma. Good" is "Tab, Good", not "Tab., Good".
+const CLAUSE: &[char] = &[
+    ',', ';', ':', '\u{3001}', '\u{ff0c}', '\u{ff1b}', '\u{ff1a}', '\u{060c}', '\u{061b}',
+];
+
+fn is_punctuation(run: &[&Entry]) -> bool {
+    run.iter().all(|entry| {
+        let mut chars = entry.text.chars().filter(|c| !c.is_whitespace()).peekable();
+        chars.peek().is_some() && chars.all(|c| STOPS.contains(&c) || CLAUSE.contains(&c))
+    })
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     Space,
@@ -159,15 +173,16 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
         }
         if let Some(run) = decompose(&words, &commands) {
             let (first, last) = (clause[0], clause[clause.len() - 1]);
-            // The mark before stays if it ends a sentence; the one after
-            // goes. The spaces between are the commands' own.
+            // The mark before stays if it ends a sentence, unless the run is
+            // punctuation that replaces it; the one after goes. The spaces
+            // between are the commands' own.
             let mut before = first;
             while before > 0 && toks[before - 1].kind == Kind::Space {
                 before -= 1;
             }
             if before > 0 && toks[before - 1].kind == Kind::Mark {
                 let mark = &toks[before - 1];
-                if !text[mark.start..mark.end].contains(STOPS) {
+                if !text[mark.start..mark.end].contains(STOPS) || is_punctuation(&run) {
                     before -= 1;
                 }
             }
