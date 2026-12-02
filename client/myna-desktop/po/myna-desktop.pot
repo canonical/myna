@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 23:23+0000\n"
+"POT-Creation-Date: 2026-12-02 22:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -66,7 +66,7 @@ msgstr ""
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: src/controller.rs:186 src/controller.rs:961
+#: src/controller.rs:186 src/controller.rs:966
 msgid "Focus lost"
 msgstr ""
 
@@ -78,22 +78,30 @@ msgstr ""
 msgid "Background noise is high"
 msgstr ""
 
-#: src/controller.rs:840
+#: src/controller.rs:841
 msgid "Text field closed"
 msgstr ""
 
-#: src/controller.rs:959
+#: src/controller.rs:964
 msgid "Password field skipped"
 msgstr ""
 
-#: src/controller.rs:960
+#: src/controller.rs:965
 msgid "No text field focused"
 msgstr ""
 
-#: src/controller.rs:962
+#: src/controller.rs:967
 msgid "Typing unavailable"
 msgstr ""
 
-#: src/controller.rs:963
+#: src/controller.rs:968
 msgid "Typing failed"
+msgstr ""
+
+#: src/process/deliver.rs:84
+msgid "Not saved: the output's file name is not valid"
+msgstr ""
+
+#: src/process/deliver.rs:85
+msgid "Not saved: Myna cannot use the folder Documents/Myna"
 msgstr ""

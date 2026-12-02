@@ -121,6 +121,7 @@ apps:
       - desktop-legacy # the IBus daemon's private socket (text injection)
       - network-bind # seccomp bind(2) for the control socket - no other interface grants it
       - backend # content share → the backend snap's session socket
+      - dictations # file outputs: ~/Documents/Myna - `snap connect myna:dictations`
     slots:
       - dictation # com.canonical.Myna.Dictation for the GNOME Shell indicator
 
@@ -197,6 +198,14 @@ plugs:
     interface: content
     content: inference-provider
     target: $SNAP_DATA/backend
+
+  # File outputs write into this one folder. personal-files reaches the
+  # folder and what is inside it, not its parent, so Myna Settings creates
+  # it when an output is set to save and the daemon only makes it if
+  # Documents is there to hold it. Never auto-connects from a sideload.
+  dictations:
+    interface: personal-files
+    write: [$HOME/Documents/Myna]
 
 slots:
   dictation:

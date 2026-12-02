@@ -771,7 +771,7 @@ impl DesktopController {
                             state,
                             RouteFlags {
                                 ending,
-                                preedit: preedit.get() && supports_preedit,
+                                preedit: preedit.get() && supports_preedit && held.processor.types(),
                                 warned,
                             },
                             &mut utterance,
@@ -815,6 +815,7 @@ impl DesktopController {
             _ => history::Outcome::Typed,
         };
         held.processor.finished(recorded, &unprocessed);
+        let saved = held.processor.notice();
         // Release settles any commit held for an unresolved blip before
         // publishing the completion disposition.
         if let Err(err) = target.release().await {
@@ -864,6 +865,10 @@ impl DesktopController {
                             self.warned.insert(warning.key.clone());
                         }
                     }
+                    let completion = match saved {
+                        Some(notice) => IndicatorState::recoverable(notice),
+                        None => completion,
+                    };
                     self.indicator.set_state(completion).await;
                     finalize_state(&mut self.state, DictationState::Completed);
                 }
@@ -1275,6 +1280,9 @@ impl CommitBuffer {
             held.processor.passed(&text);
             text
         };
+        if !held.processor.types() {
+            return Ending::None;
+        }
         let separate = if self.committed_any {
             !text.starts_with(char::is_whitespace)
         } else {

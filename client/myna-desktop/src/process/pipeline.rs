@@ -14,6 +14,7 @@ use myna_core::text::{self, Outcome, Step, Tongue};
 use myna_core::text_wire::Call;
 
 use super::check;
+use super::deliver;
 use super::providers::{self, Catalog, Source};
 use super::wire;
 use crate::live::Live;
@@ -37,6 +38,17 @@ pub trait Processor: Send {
     /// Never fails: a step that cannot run, is too slow or answers nonsense
     /// passes its input on, so a dictation is never lost to processing.
     async fn process(&mut self, text: String) -> String;
+
+    /// Whether text goes into the field; not when the dictation only saves.
+    fn types(&self) -> bool {
+        true
+    }
+
+    /// What to tell the user about a failed delivery of the dictation that
+    /// just `finished`, once.
+    fn notice(&mut self) -> Option<String> {
+        None
+    }
 
     /// `text` was typed as heard, without being held for processing.
     fn passed(&mut self, _text: &str) {}
@@ -70,6 +82,9 @@ pub struct Pipeline {
     history: Live<Option<u64>>,
     record: Entry,
     record_to: Option<PathBuf>,
+    /// The home file outputs write under.
+    home: Option<PathBuf>,
+    notice: Option<String>,
 }
 
 impl Pipeline {
@@ -90,6 +105,8 @@ impl Pipeline {
             history,
             record: Entry::default(),
             record_to: history::path(),
+            home: deliver::real_home(),
+            notice: None,
         };
         pipeline.prepare();
         pipeline
@@ -206,6 +223,14 @@ impl Processor for Pipeline {
         text
     }
 
+    fn types(&self) -> bool {
+        self.started.0.as_ref().is_none_or(deliver::types)
+    }
+
+    fn notice(&mut self) -> Option<String> {
+        self.notice.take()
+    }
+
     fn passed(&mut self, text: &str) {
         crate::hold::append(&mut self.record.heard, text);
         crate::hold::append(&mut self.record.typed, text);
@@ -217,6 +242,13 @@ impl Processor for Pipeline {
         let mut entry = std::mem::take(&mut self.record);
         if !unprocessed.trim().is_empty() {
             crate::hold::append(&mut entry.heard, unprocessed.trim());
+        }
+        // Outputs come before the record: a dictation is saved even when
+        // it is not kept in the history.
+        if ending != Ending::Cancelled {
+            if let Some(chain) = &self.started.0 {
+                self.notice = deliver::save(self.home.as_deref(), chain, &entry.typed);
+            }
         }
         let Some(path) = &self.record_to else {
             return;
@@ -484,5 +516,39 @@ mod tests {
             text,
             "off records nothing"
         );
+    }
+
+    #[tokio::test]
+    async fn a_file_output_saves_the_dictation_and_types_nothing() {
+        use myna_core::chains::{Output, Sink};
+        let home = std::env::temp_dir().join(format!("myna-saves-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        let mut p = pipeline(None, Vec::new()).await;
+        let mut chain = Chain::new("s", "S", Vec::new());
+        chain.outputs = vec![Output {
+            sink: Sink::File {
+                path: "d.txt".into(),
+            },
+            steps: Vec::new(),
+        }];
+        p.chain = tokio::sync::watch::channel(Some(chain)).1;
+        p.home = Some(home.clone());
+        p.record_to = None;
+        p.prepare();
+        assert!(!p.types());
+        p.passed("One.");
+        p.passed(" Two.");
+        p.finished(Ending::Typed, "");
+        assert_eq!(p.notice(), None);
+        let saved = std::fs::read_to_string(home.join("Documents/Myna/d.txt")).unwrap();
+        assert_eq!(saved, "One. Two.\n");
+        p.home = Some(home.join("nowhere"));
+        p.prepare();
+        p.passed("Lost?");
+        p.finished(Ending::Typed, "");
+        assert!(p.notice().is_some());
+        assert_eq!(p.notice(), None, "told once");
+        std::fs::remove_dir_all(&home).unwrap();
     }
 }
