@@ -17,7 +17,7 @@ assert_on "precondition: backend is parakeet" \
 # A dismissed prompt reverts silently: the connection must not move.
 shot --polkit cancel \
     waitfor:Diagnostics click:Advanced "click:speech model, choose another" "waitfor:Parakeet@radio button" shot:$S/01-general.png \
-    click:Whisper "$PROMPT_DISMISSED" "click:speech model, choose another" "checked:Parakeet@radio button" shot:$S/02-cancelled.png \
+    "popclick:Whisper@radio button" "$PROMPT_DISMISSED" "click:speech model, choose another" "checked:Parakeet@radio button" shot:$S/02-cancelled.png \
     || { echo "cancel run failed" >&2; exit 1; }
 assert_on "cancel left backend on parakeet" \
     'snap connections myna | grep -q "myna:backend.*myna-parakeet:provider"'
@@ -25,7 +25,7 @@ assert_on "cancel left backend on parakeet" \
 # An allowed prompt switches: connection moves, daemon comes back active.
 shot --polkit allow --monitor "$P" \
     waitfor:Diagnostics click:Advanced "click:speech model, choose another" \
-    click:Whisper \
+    "popclick:Whisper@radio button" \
     "$(poll 'snap connections myna | grep -q "myna:backend.*myna-whisper:provider"')" \
     "click:speech model, choose another" "checked:Whisper@radio button" \
     shot:$S/03-switched.png key:Escape \

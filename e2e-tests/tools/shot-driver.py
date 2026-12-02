@@ -8,6 +8,8 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        accessible name (xdotool at its extents); falls back to
                        the AT-SPI action when extents are unknown
   activate:<name>      AT-SPI action only (no pointer)
+  popclick:<name>      real X click at the widget's screen extents, for the
+                       items of a popover, whose window extents miss
   waitfor:<name>       wait (<=30 s) until a showing widget has that name
   gone:<name>          wait (<=60 s) until no showing widget has that name
   enabled:<name>       wait (<=60 s) until the widget with that name takes input
@@ -317,6 +319,15 @@ def main(steps):
         elif verb == "click":
             node = wait_for(arg)
             x_click(node) or do_action(node)
+        elif verb == "popclick":
+            # A popover's extents are relative to the popover, which is no
+            # window to xdotool: use the screen's.
+            ext = wait_for(arg).get_extents(Atspi.CoordType.SCREEN)
+            subprocess.run(
+                ["xdotool", "mousemove", "--sync", str(ext.x + ext.width // 2),
+                 str(ext.y + ext.height // 2), "click", "1"],
+                check=True,
+            )
         elif verb == "scrollat":
             # scrollat:<x>,<y>[#clicks]: wheel down at root coordinates
             # (AT-SPI extents inside a popover are relative to the popover)

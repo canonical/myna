@@ -158,6 +158,10 @@ manual-test VM; it only ever copies the `installed` snapshot of an e2e VM.
 - Accessible names are translated strings: a copy change breaks a selector
   by design, and the fix is the selector. Plain buttons are `push button` on
   noble's GTK 4.14 and `button` later (`$BTN`).
+- Settings has two tabs, Dictation and Diagnostics. Suites reach a model
+  through Advanced, a setup's model chip and the chip's popover, whose
+  items take `popclick:` (their window extents miss, so `click:` does
+  nothing there), and the model's own pages through its Model Settings.
 - The binary is built once in `myna-noble` (the GTK 4.14/adw 1.5 floor) and
   runs on every series, so Noble's bugs cannot hide behind a newer build host.
 - A dictation case ends when the daemon says so (`State`), never after a
