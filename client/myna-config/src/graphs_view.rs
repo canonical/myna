@@ -98,6 +98,11 @@ pub fn sink(sink: &Sink) -> String {
     }
 }
 
+/// What to say before reading a dictation aloud is chosen.
+pub fn speak_note() -> String {
+    gettextrs::gettext("Spoken out loud, so people nearby can hear it")
+}
+
 /// Where a file output saves, in words.
 pub fn saved_in() -> String {
     // TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
@@ -304,6 +309,12 @@ pub fn bytes(bytes: u64) -> String {
 mod tests {
     use super::*;
     use myna_core::chains::{presets, ChainStep};
+
+    #[test]
+    fn reading_aloud_warns_that_it_is_audible() {
+        assert!(speak_note().contains("nearby"));
+        assert_eq!(sink(&Sink::Speak), "Read aloud");
+    }
 
     /// A shipped setup shows its shipped name and blurb until changed; a
     /// renamed one keeps the user's name, a changed one lists its steps.

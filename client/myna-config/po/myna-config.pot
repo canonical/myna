@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 23:05+0000\n"
+"POT-Creation-Date: 2026-12-02 23:12+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -134,7 +134,7 @@ msgid "Press a shortcut…"
 msgstr ""
 
 #: data/myna-page.blp:57 data/onboarding-shortcut.blp:134
-#: src/shortcut_ui.rs:501 src/graphs_ui.rs:655 src/addons_ui.rs:247
+#: src/shortcut_ui.rs:501 src/graphs_ui.rs:669 src/addons_ui.rs:247
 msgid "Cancel"
 msgstr ""
 
@@ -226,7 +226,7 @@ msgstr ""
 msgid "Done"
 msgstr ""
 
-#: src/app.rs:1436 src/graphs_ui.rs:1045
+#: src/app.rs:1436 src/graphs_ui.rs:1062
 msgid "Model Settings"
 msgstr ""
 
@@ -984,24 +984,24 @@ msgstr ""
 msgid "Keep the shortcut as it was."
 msgstr ""
 
-#: src/shortcut_ui.rs:477 src/graphs_ui.rs:644
+#: src/shortcut_ui.rs:477 src/graphs_ui.rs:658
 msgid "{keys} is reserved for “{action}”. Press a different shortcut."
 msgstr ""
 
-#: src/shortcut_ui.rs:495 src/graphs_ui.rs:650
+#: src/shortcut_ui.rs:495 src/graphs_ui.rs:664
 msgid ""
 "{keys} is already used for “{action}”. Replacing it removes it from there."
 msgstr ""
 
-#: src/shortcut_ui.rs:500 src/graphs_ui.rs:654
+#: src/shortcut_ui.rs:500 src/graphs_ui.rs:668
 msgid "Replace Shortcut?"
 msgstr ""
 
-#: src/shortcut_ui.rs:502 src/graphs_ui.rs:656
+#: src/shortcut_ui.rs:502 src/graphs_ui.rs:670
 msgid "Replace"
 msgstr ""
 
-#: src/shortcut_ui.rs:562 src/graphs_ui.rs:672 src/processing_ui.rs:203
+#: src/shortcut_ui.rs:562 src/graphs_ui.rs:686 src/processing_ui.rs:203
 msgid "Could not set up the shortcut"
 msgstr ""
 
@@ -1274,7 +1274,7 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:579 src/diagnostics.rs:828 src/graphs_ui.rs:1067
+#: src/diagnostics.rs:579 src/diagnostics.rs:828 src/graphs_ui.rs:1084
 msgid "not running"
 msgstr ""
 
@@ -1726,7 +1726,7 @@ msgstr ""
 msgid "Can reach the internet"
 msgstr ""
 
-#: src/chain_edit.rs:203 src/graphs_view.rs:190
+#: src/chain_edit.rs:203 src/graphs_view.rs:195
 msgid "Off"
 msgstr ""
 
@@ -1794,108 +1794,108 @@ msgid "Drop audio or video here"
 msgstr ""
 
 #. TRANSLATORS: a menu item read aloud when it is the one in use.
-#: src/graphs_ui.rs:458
+#: src/graphs_ui.rs:472
 msgid "{item}, in use"
 msgstr ""
 
 #. TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
-#: src/graphs_ui.rs:500
+#: src/graphs_ui.rs:514
 msgid "{trigger}, trigger, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:510
+#: src/graphs_ui.rs:524
 msgid "Dictation Shortcut"
 msgstr ""
 
-#: src/graphs_ui.rs:530
+#: src/graphs_ui.rs:544
 msgid "Record Shortcut…"
 msgstr ""
 
-#: src/graphs_ui.rs:545
+#: src/graphs_ui.rs:559
 msgid ""
 "Pressing a recorded shortcut starts a dictation with this setup, whichever "
 "one the dictation shortcut runs."
 msgstr ""
 
-#: src/graphs_ui.rs:564
+#: src/graphs_ui.rs:578
 msgid "Press the keys to use, or Escape to cancel."
 msgstr ""
 
-#: src/graphs_ui.rs:577
+#: src/graphs_ui.rs:591
 msgid "Record Shortcut"
 msgstr ""
 
-#: src/graphs_ui.rs:622
+#: src/graphs_ui.rs:636
 msgid "{keys} is the dictation shortcut. Press a different shortcut."
 msgstr ""
 
-#: src/graphs_ui.rs:628
+#: src/graphs_ui.rs:642
 msgid "{keys} already starts “{setup}”. Press a different shortcut."
 msgstr ""
 
-#: src/graphs_ui.rs:733
+#: src/graphs_ui.rs:750
 msgid "Save to a File…"
 msgstr ""
 
-#: src/graphs_ui.rs:752
+#: src/graphs_ui.rs:769
 msgid "Remove This Output"
 msgstr ""
 
-#: src/graphs_ui.rs:772
+#: src/graphs_ui.rs:789
 msgid ""
-"Only typing into the app and saving to a file work today; the others come "
-"later."
+"Typing into the app, saving to a file and reading aloud work today; the "
+"others come later."
 msgstr ""
 
-#: src/graphs_ui.rs:792
+#: src/graphs_ui.rs:809
 msgid "File name"
 msgstr ""
 
-#: src/graphs_ui.rs:797
+#: src/graphs_ui.rs:814
 msgid "Save to This File"
 msgstr ""
 
 #. TRANSLATORS: an output's chip read aloud; {output} is where text goes.
-#: src/graphs_ui.rs:844
+#: src/graphs_ui.rs:861
 msgid "{output}, output, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:858
+#: src/graphs_ui.rs:875
 msgid "Microphone"
 msgstr ""
 
-#: src/graphs_ui.rs:871
+#: src/graphs_ui.rs:888
 msgid "Other sources come with captions"
 msgstr ""
 
 #. TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
-#: src/graphs_ui.rs:884
+#: src/graphs_ui.rs:901
 msgid "{source}, source, choose another"
 msgstr ""
 
 #. TRANSLATORS: the model chip read aloud; {model} is the speech model.
-#: src/graphs_ui.rs:921
+#: src/graphs_ui.rs:938
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:965
+#: src/graphs_ui.rs:982
 msgid "Changing model…"
 msgstr ""
 
-#: src/graphs_ui.rs:1019
+#: src/graphs_ui.rs:1036
 msgid "Install More Models…"
 msgstr ""
 
-#: src/graphs_ui.rs:1072
+#: src/graphs_ui.rs:1089
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:1075
+#: src/graphs_ui.rs:1092
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:1081
+#: src/graphs_ui.rs:1098
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
@@ -1963,98 +1963,102 @@ msgstr ""
 msgid "Read aloud"
 msgstr ""
 
+#: src/graphs_view.rs:103
+msgid "Spoken out loud, so people nearby can hear it"
+msgstr ""
+
 #. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
-#: src/graphs_view.rs:104
+#: src/graphs_view.rs:109
 msgid "Saved in {folder}"
 msgstr ""
 
-#: src/graphs_view.rs:127
+#: src/graphs_view.rs:132
 msgid "Shortcut"
 msgstr ""
 
-#: src/graphs_view.rs:129
+#: src/graphs_view.rs:134
 msgid "While on"
 msgstr ""
 
-#: src/graphs_view.rs:130
+#: src/graphs_view.rs:135
 msgid "Opened with Myna"
 msgstr ""
 
 #. TRANSLATORS: an output; {file} is a file's name, such as "notes.md".
-#: src/graphs_view.rs:142
+#: src/graphs_view.rs:147
 msgid "Save to {file}"
 msgstr ""
 
-#: src/graphs_view.rs:153
+#: src/graphs_view.rs:158
 msgid "Nowhere"
 msgstr ""
 
-#: src/graphs_view.rs:167
+#: src/graphs_view.rs:172
 msgid ""
 "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}."
 msgstr ""
 
-#: src/graphs_view.rs:178 src/processing_ui.rs:540
+#: src/graphs_view.rs:183 src/processing_ui.rs:540
 msgid "In use."
 msgstr ""
 
-#: src/graphs_view.rs:187
+#: src/graphs_view.rs:192
 msgid "Press your shortcut and speak · types into the app you are in"
 msgstr ""
 
-#: src/graphs_view.rs:189
+#: src/graphs_view.rs:194
 msgid "Press your shortcut and speak"
 msgstr ""
 
-#: src/graphs_view.rs:191
+#: src/graphs_view.rs:196
 msgid "Drop audio or video on this card"
 msgstr ""
 
-#: src/graphs_view.rs:192
+#: src/graphs_view.rs:197
 msgid "Off · does not run yet"
 msgstr ""
 
-#: src/graphs_view.rs:196 src/processing_ui.rs:710
+#: src/graphs_view.rs:201 src/processing_ui.rs:710
 msgid "Modified"
 msgstr ""
 
 #. TRANSLATORS: {keys} is a shortcut, such as "Super + K".
-#: src/graphs_view.rs:214
+#: src/graphs_view.rs:219
 msgid "Press {keys} and speak"
 msgstr ""
 
-#: src/graphs_view.rs:218
+#: src/graphs_view.rs:223
 msgid "types into the app you are in"
 msgstr ""
 
-#: src/graphs_view.rs:235
+#: src/graphs_view.rs:240
 msgid "Runs whenever you press its keys"
 msgstr ""
 
-#: src/graphs_view.rs:238
+#: src/graphs_view.rs:243
 msgid "One dictation setup is always on"
 msgstr ""
 
-#: src/graphs_view.rs:240
+#: src/graphs_view.rs:245
 msgid "Shares the microphone with dictation; each has its own session"
 msgstr ""
 
-#: src/graphs_view.rs:252
+#: src/graphs_view.rs:257
 msgid "English, because no spoken language is set"
 msgstr ""
 
 #. TRANSLATORS: {language} is a language, such as "Deutsch".
-#: src/graphs_view.rs:257
+#: src/graphs_view.rs:262
 msgid "{language}, from the spoken language setting"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:296
+#: src/graphs_view.rs:301
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:299
+#: src/graphs_view.rs:304
 msgid "{n} MB"
 msgstr ""
 

@@ -434,17 +434,30 @@ fn popover_list() -> gtk::Box {
 
 /// A flat menu item in a chip's popover, ticked when it is the current one.
 fn menu_item(label: &str, icon: &str, current: bool) -> gtk::Button {
+    menu_item_noted(label, None, icon, current)
+}
+
+/// A menu item with a dimmed line under its label, read with it.
+fn menu_item_noted(label: &str, note: Option<&str>, icon: &str, current: bool) -> gtk::Button {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let image = gtk::Image::from_icon_name(icon);
     image.set_accessible_role(gtk::AccessibleRole::Presentation);
     content.append(&image);
-    content.append(
-        &gtk::Label::builder()
-            .label(label)
-            .xalign(0.0)
-            .hexpand(true)
-            .build(),
-    );
+    let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    text.set_hexpand(true);
+    text.append(&gtk::Label::builder().label(label).xalign(0.0).build());
+    if let Some(note) = note {
+        text.append(
+            &gtk::Label::builder()
+                .label(note)
+                .xalign(0.0)
+                .wrap(true)
+                .max_width_chars(30)
+                .css_classes(["dim-label", "caption"])
+                .build(),
+        );
+    }
+    content.append(&text);
     let tick = gtk::Image::from_icon_name("object-select-symbolic");
     tick.set_accessible_role(gtk::AccessibleRole::Presentation);
     tick.set_opacity(if current { 1.0 } else { 0.0 });
@@ -453,11 +466,12 @@ fn menu_item(label: &str, icon: &str, current: bool) -> gtk::Button {
         .child(&content)
         .css_classes(["flat"])
         .build();
+    let said = note.map_or_else(|| label.to_owned(), |note| format!("{label}, {note}"));
     let named = if current {
         // TRANSLATORS: a menu item read aloud when it is the one in use.
-        gettextrs::gettext("{item}, in use").replace("{item}", label)
+        gettextrs::gettext("{item}, in use").replace("{item}", &said)
     } else {
-        label.to_owned()
+        said
     };
     name_button(&button, &named);
     button
@@ -713,13 +727,16 @@ fn sink_menu(
         }
     };
     for sink in [Sink::Type, Sink::Clipboard, Sink::Captions, Sink::Speak] {
-        let item = menu_item(
+        let note = (sink == Sink::Speak).then(graphs_view::speak_note);
+        let item = menu_item_noted(
             &graphs_view::sink(&sink),
+            note.as_deref(),
             sink_icon(&sink),
             current == Some(&sink),
         );
-        // Only typing and files run today: the rest are shown, not offered.
-        item.set_sensitive(sink == Sink::Type);
+        // Typing, files and reading aloud run today: the rest are shown,
+        // not offered.
+        item.set_sensitive(matches!(sink, Sink::Type | Sink::Speak));
         let (picked, popover) = (set(sink), popover.clone());
         item.connect_clicked(move |_| {
             popover.popdown();
@@ -769,7 +786,7 @@ fn sink_menu(
         list.append(&remove);
     }
     list.append(&popover_note(&gettextrs::gettext(
-        "Only typing into the app and saving to a file work today; the others come later.",
+        "Typing into the app, saving to a file and reading aloud work today; the others come later.",
     )));
     list
 }
