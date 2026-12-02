@@ -431,6 +431,31 @@ impl ProcessingUi {
             if chain.modified() {
                 self.mark_modified(&row.0, &row.1, chain);
             }
+            // Focus lands on the row, not its radio, so the row says which
+            // setup is on: a screen reader hears no checked state otherwise.
+            let on = active.as_deref() == Some(chain.id.as_str());
+            let mut said = Vec::new();
+            if on {
+                said.push(gettextrs::gettext("In use."));
+            }
+            said.push(what.clone());
+            if chain.modified() {
+                // TRANSLATORS: appended to a setup's description for screen readers.
+                said.push(gettextrs::gettext("Modified from the ready-made setup."));
+            }
+            let said = said.join(" ");
+            describe(row.0.upcast_ref(), &said);
+            describe(row.1.upcast_ref(), &said);
+            if on {
+                // Orca reads a row by its name and labels, not its
+                // description: the state has to be in the name.
+                // TRANSLATORS: a setup's name for screen readers when it is the one on.
+                let frame = gettextrs::gettext("{setup}, in use");
+                let named = frame.replace("{setup}", &crate::graphs_view::name(chain));
+                row.0.reset_relation(gtk::AccessibleRelation::LabelledBy);
+                row.0
+                    .update_property(&[gtk::accessible::Property::Label(&named)]);
+            }
             rows.push(row);
         }
         for (row, check) in &rows {
@@ -446,6 +471,13 @@ impl ProcessingUi {
                     }
                     if let Err(e) = myna_core::chains::activate_in(&ui.settings, Some(&id)) {
                         glib::g_warning!(crate::LOG_DOMAIN, "setup not picked: {e}");
+                        return;
+                    }
+                    if let Some(chain) = ui.processing().chain(&id) {
+                        // TRANSLATORS: said by the screen reader when a setup is picked.
+                        let frame = gettextrs::gettext("{setup} in use");
+                        let said = frame.replace("{setup}", &crate::graphs_view::name(chain));
+                        check.announce(&said, gtk::AccessibleAnnouncementPriority::Medium);
                     }
                 }
             });
@@ -547,10 +579,6 @@ impl ProcessingUi {
             }
         });
         row.add_suffix(&reset);
-        // TRANSLATORS: appended to a setup's description for screen readers.
-        let described = gettextrs::gettext("Modified from the ready-made setup.");
-        let subtitle = row.subtitle().unwrap_or_default();
-        describe(check.upcast_ref(), &format!("{subtitle} {described}"));
     }
 
     fn focused_name(&self) -> Option<String> {
@@ -579,9 +607,12 @@ impl ProcessingUi {
 
     /// A radio row, named by its graph's id.
     fn row(&self, title: &str, subtitle: &str, id: &str) -> (adw::ActionRow, gtk::CheckButton) {
+        // Not a Tab stop of its own: the row activates it and says its
+        // state, so a second stop per setup would only repeat the row.
         let check = gtk::CheckButton::builder()
             .valign(gtk::Align::Center)
             .group(&self.radios)
+            .focusable(false)
             .build();
         let row = adw::ActionRow::builder()
             .title(title)
@@ -591,8 +622,6 @@ impl ProcessingUi {
             .name(id)
             .build();
         row.add_prefix(&check);
-        // GTK 4.14's AT-SPI reads the row's subtitle relation as empty.
-        describe(check.upcast_ref(), subtitle);
         self.group.add(&row);
         (row, check)
     }

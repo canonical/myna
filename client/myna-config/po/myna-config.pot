@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 13:39+0000\n"
+"POT-Creation-Date: 2026-12-02 13:53+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1220,7 +1220,7 @@ msgid "CPU"
 msgstr ""
 
 #: src/diagnostics.rs:473 src/diagnostics.rs:550 src/diagnostics.rs:642
-#: src/graphs_ui.rs:210
+#: src/graphs_ui.rs:219
 msgid "Memory"
 msgstr ""
 
@@ -1770,65 +1770,65 @@ msgid ""
 "model, runs its steps, then sends the text on."
 msgstr ""
 
-#: src/graphs_ui.rs:82
+#: src/graphs_ui.rs:91
 msgid "New Graph"
 msgstr ""
 
-#: src/graphs_ui.rs:115
+#: src/graphs_ui.rs:124
 msgid "No speech model"
 msgstr ""
 
-#: src/graphs_ui.rs:125
+#: src/graphs_ui.rs:134
 msgid "In use"
 msgstr ""
 
-#: src/graphs_ui.rs:126
+#: src/graphs_ui.rs:135
 msgid "Not in use"
 msgstr ""
 
-#: src/graphs_ui.rs:127
+#: src/graphs_ui.rs:136
 msgid "Does not run yet"
 msgstr ""
 
-#: src/graphs_ui.rs:132 src/processing_ui.rs:514
+#: src/graphs_ui.rs:141 src/processing_ui.rs:546
 msgid "Modified"
 msgstr ""
 
-#: src/graphs_ui.rs:161
+#: src/graphs_ui.rs:170
 msgid "Source"
 msgstr ""
 
-#: src/graphs_ui.rs:166
+#: src/graphs_ui.rs:175
 msgid "Speech model"
 msgstr ""
 
-#: src/graphs_ui.rs:170
+#: src/graphs_ui.rs:179
 msgid "Open model settings"
 msgstr ""
 
-#: src/graphs_ui.rs:179 src/chain_editor_ui.rs:115 src/addons_ui.rs:126
+#: src/graphs_ui.rs:188 src/chain_editor_ui.rs:115 src/addons_ui.rs:126
 msgid "Steps"
 msgstr ""
 
-#: src/graphs_ui.rs:180
+#: src/graphs_ui.rs:189
 msgid "Edit steps"
 msgstr ""
 
-#: src/graphs_ui.rs:190
+#: src/graphs_ui.rs:199
 msgid "Output"
 msgstr ""
 
-#: src/graphs_ui.rs:212
+#: src/graphs_ui.rs:221
 msgid ""
 "A speech model loads once, however many graphs use it, and lets go of its "
 "memory after five minutes unused."
 msgstr ""
 
-#: src/graphs_ui.rs:218
+#: src/graphs_ui.rs:227
 msgid "No speech model is connected"
 msgstr ""
 
-#: src/graphs_ui.rs:224
+#: src/graphs_ui.rs:233
 msgid "Not running"
 msgstr ""
 
@@ -1900,7 +1900,7 @@ msgstr ""
 msgid "{kind}: {source}, then {model}, then {steps}, then {outputs}."
 msgstr ""
 
-#: src/graphs_view.rs:106
+#: src/graphs_view.rs:106 src/processing_ui.rs:439
 msgid "In use."
 msgstr ""
 
@@ -1949,41 +1949,51 @@ msgstr ""
 msgid "New setup"
 msgstr ""
 
+#. TRANSLATORS: appended to a setup's description for screen readers.
+#: src/processing_ui.rs:444
+msgid "Modified from the ready-made setup."
+msgstr ""
+
+#. TRANSLATORS: a setup's name for screen readers when it is the one on.
+#: src/processing_ui.rs:453
+msgid "{setup}, in use"
+msgstr ""
+
+#. TRANSLATORS: said by the screen reader when a setup is picked.
+#: src/processing_ui.rs:478
+msgid "{setup} in use"
+msgstr ""
+
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:484
+#: src/processing_ui.rs:516
 msgid "Language for {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:521
+#: src/processing_ui.rs:553
 msgid "Reset"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
-#: src/processing_ui.rs:527
+#: src/processing_ui.rs:559
 msgid "Reset {setup} to how it shipped"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader; {setup} is a setup's name.
-#: src/processing_ui.rs:539
+#: src/processing_ui.rs:571
 msgid "{setup} reset"
 msgstr ""
 
-#. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:551
-msgid "Modified from the ready-made setup."
-msgstr ""
-
-#: src/processing_ui.rs:633
+#: src/processing_ui.rs:662
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why it does not run yet.
-#: src/processing_ui.rs:644
+#: src/processing_ui.rs:673
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: a chain's steps, then why some do not run.
-#: src/processing_ui.rs:648
+#: src/processing_ui.rs:677
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 

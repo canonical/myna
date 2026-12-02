@@ -55,6 +55,15 @@ pub fn open(ui: &Rc<ProcessingUi>) {
     });
     ui.nav.push(&page);
     refresh(ui);
+    // Into the page, not left on its scroll pane: the next Tab would go
+    // back up to the window's tabs.
+    let first = ui.advanced.borrow().as_ref().and_then(|a| {
+        let group = a.groups.borrow().first().cloned()?;
+        crate::chain_editor_ui::find_activatable(group.upcast_ref())
+    });
+    if let Some(row) = first {
+        row.grab_focus();
+    }
 }
 
 /// Show the graphs as stored, if the page is open.

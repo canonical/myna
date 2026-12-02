@@ -248,6 +248,14 @@ pub(crate) fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> 
     find(root, &|w| w.widget_name() == name)
 }
 
+/// The first row under `root` that takes activation, for focus.
+pub(crate) fn find_activatable(root: &gtk::Widget) -> Option<gtk::Widget> {
+    find(root, &|w| {
+        w.downcast_ref::<gtk::ListBoxRow>()
+            .is_some_and(|row| row.is_activatable())
+    })
+}
+
 fn find(root: &gtk::Widget, wanted: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk::Widget> {
     let mut child = root.first_child();
     while let Some(widget) = child {
