@@ -6,6 +6,7 @@
 
 pub mod activation;
 pub mod appearance;
+pub mod speech;
 pub mod text_input;
 
 /// What a suite run established.
