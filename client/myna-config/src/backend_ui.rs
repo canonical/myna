@@ -845,9 +845,22 @@ impl BackendUi {
         let user_language = self.user_language();
         self.marking_models.set(true);
         for row in self.model_rows.borrow().iter() {
+            let in_use = chosen.as_ref() == Some(&row.backend);
             if let Some(radio) = &row.radio {
-                radio.set_active(chosen.as_ref() == Some(&row.backend));
+                radio.set_active(in_use);
             }
+            // Focus lands on the row, and Orca reads its name and labels,
+            // not the radio's state: the name says which model is in use.
+            let title = row.row.title();
+            let named = if in_use {
+                // TRANSLATORS: a model's name for screen readers when it is the one in use.
+                gettextrs::gettext("{model}, in use").replace("{model}", &title)
+            } else {
+                title.to_string()
+            };
+            row.row.reset_relation(gtk::AccessibleRelation::LabelledBy);
+            row.row
+                .update_property(&[gtk::accessible::Property::Label(&named)]);
             let family = myna_core::language::ModelFamily::from_snap_name(row.backend.snap_name());
             if let (Some(languages), Some(family)) = (&row.languages, family) {
                 show_languages(languages, family, user_language.as_deref());
@@ -896,9 +909,12 @@ impl BackendUi {
                 row.set_subtitle(description);
             }
             let radio = selectable.then(|| {
+                // Not a Tab stop of its own: the row activates it and says
+                // whether it is in use.
                 let radio = gtk::CheckButton::builder()
                     .accessible_role(gtk::AccessibleRole::Radio)
                     .valign(gtk::Align::Center)
+                    .focusable(false)
                     .build();
                 radio.set_group(Some(&self.model_radio_group));
                 radio.update_property(&[gtk::accessible::Property::Label(&family.name)]);
