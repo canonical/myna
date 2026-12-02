@@ -16,7 +16,6 @@ pub mod backend_ui;
 pub mod chain_edit;
 pub mod chain_editor_ui;
 mod chain_list_view;
-mod chain_sentence_view;
 pub mod chain_view;
 pub mod command;
 pub mod diagnostics;

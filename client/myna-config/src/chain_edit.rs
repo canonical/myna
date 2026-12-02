@@ -6,35 +6,8 @@ use std::collections::BTreeSet;
 
 use myna_core::chains::{Chain, ChainStep, Processing};
 use myna_core::text::Tongue;
-use myna_core::text_wire::Example;
 
 use crate::chain_view::{self, Component, Line, Placement, State, World};
-
-/// Which editor draws a chain's steps. A developer's switch while the
-/// design is open, never offered to users.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum View {
-    /// One row per step.
-    #[default]
-    List,
-    /// The chain read as a sentence.
-    Sentences,
-}
-
-impl View {
-    pub const ENV: &str = "MYNA_CONFIG_EDITOR";
-
-    pub fn named(name: &str) -> Self {
-        match name {
-            "sentences" => Self::Sentences,
-            _ => Self::List,
-        }
-    }
-
-    pub fn from_env() -> Self {
-        Self::named(&std::env::var(Self::ENV).unwrap_or_default())
-    }
-}
 
 /// A change to one chain.
 #[derive(Clone, Debug, PartialEq)]
@@ -175,8 +148,6 @@ pub struct ShownStep {
     pub can_move_up: bool,
     pub can_move_down: bool,
     pub install: Option<Install>,
-    /// What its provider says it does, as text before and after.
-    pub example: Option<Example>,
 }
 
 /// Each step of `chain` as it stands, `networked` saying whether any of a
@@ -215,11 +186,6 @@ pub fn steps(
             targets,
             can_move_up: index > 0,
             can_move_down: index + 1 < count,
-            example: world
-                .tasks()
-                .iter()
-                .find(|task| task.task == step.task)
-                .and_then(|task| task.example.clone()),
         }
     };
     chain
@@ -379,7 +345,6 @@ mod tests {
         assert_eq!(targets.selected, 0);
         assert_eq!(targets.names()[2], "Français");
         assert_eq!(shown[1].install, None);
-        assert_eq!(shown[0].example, None);
     }
 
     #[test]
@@ -405,13 +370,5 @@ mod tests {
         french.line.state = of("text.cleanup").line.state;
         let french = offer_install(&french, |_| false).unwrap();
         assert!(french.components.is_empty());
-    }
-
-    #[test]
-    fn only_a_known_name_leaves_the_list() {
-        assert_eq!(View::named("sentences"), View::Sentences);
-        for name in ["list", "", "Sentences", "canvas"] {
-            assert_eq!(View::named(name), View::List, "{name}");
-        }
     }
 }

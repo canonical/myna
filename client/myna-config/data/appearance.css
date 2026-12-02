@@ -83,17 +83,3 @@ button.outlined:active {
 row.blocked label.title {
     opacity: 0.5;
 }
-
-/* The sentences editor view: each step a chip in a sentence. */
-.step-chip {
-    border-radius: 9999px;
-    padding: 2px 10px;
-}
-
-.step-chip.idle {
-    opacity: 0.55;
-}
-
-.step-chip.stuck {
-    color: @warning_color;
-}

@@ -1,5 +1,5 @@
-//! A chain's editor: its name, then its steps as the chosen view draws them
-//! (`chain_edit::View`). Steps are added on the Add Step page. Every change
+//! A chain's editor: its name, then its steps, one row each
+//! (`chain_list_view`). Steps are added on the Add Step page. Every change
 //! is written at once.
 
 use std::cell::RefCell;
@@ -10,16 +10,14 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use crate::add_step_ui::AddStep;
-use crate::chain_edit::{self, Edit, View};
+use crate::chain_edit::{self, Edit};
 use crate::chain_list_view;
-use crate::chain_sentence_view;
 use crate::processing_ui::ProcessingUi;
 
 /// The open editor: the chain it edits and the group its steps fill.
 pub struct Editor {
     pub id: String,
     page: adw::NavigationPage,
-    view: View,
     steps: adw::PreferencesGroup,
     rows: RefCell<Vec<adw::PreferencesRow>>,
     /// The Add Step page, refilled with the steps.
@@ -65,14 +63,11 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
             }
         }
     });
-    let view = View::from_env();
-    let description = match view {
-        View::List => gettextrs::gettext("Each step works on what the one above it wrote."),
-        View::Sentences => chain_sentence_view::description(),
-    };
     let steps = adw::PreferencesGroup::builder()
         .title(gettextrs::gettext("Steps"))
-        .description(description)
+        .description(gettextrs::gettext(
+            "Each step works on what the one above it wrote.",
+        ))
         .header_suffix(&add)
         .build();
 
@@ -117,7 +112,6 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     *ui.editor.borrow_mut() = Some(Editor {
         id: id.to_owned(),
         page: page.clone(),
-        view,
         steps,
         rows: RefCell::default(),
         adding,
@@ -166,11 +160,7 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     let shown = chain_edit::steps(&chain, &ui.dictated(), &world, |snaps| {
         ui.reaches_network(snaps.iter())
     });
-    let rows = match editor.view {
-        View::List => chain_list_view::rows(ui, &editor.id, shown),
-        View::Sentences => chain_sentence_view::rows(ui, &editor.id, shown),
-    };
-    for row in rows {
+    for row in chain_list_view::rows(ui, &editor.id, shown) {
         editor.steps.add(&row);
         editor.rows.borrow_mut().push(row);
     }
