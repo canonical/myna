@@ -152,3 +152,20 @@ menubutton.chip.model > button {
   border-radius: 10px;
   padding: 12px 16px;
 }
+
+menubutton.chip.trigger > button,
+button.chip.trigger {
+  background-color: transparent;
+  border: 1px dashed alpha(currentColor, 0.35);
+}
+
+menubutton.chip.output > button {
+  background-color: @view_fg_color;
+  color: @view_bg_color;
+}
+
+menubutton.chip.add > button {
+  background-color: transparent;
+  border: 1px dashed alpha(currentColor, 0.35);
+  padding: 2px 5px;
+}

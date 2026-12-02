@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use myna_core::chains::{Chain, Kind, Sink, Source};
+use myna_core::chains::{Chain, Kind, Sink, Source, Trigger};
 
 use crate::chain_view;
 
@@ -78,6 +78,56 @@ pub fn sink(sink: &Sink) -> String {
     }
 }
 
+/// What starts `graph`: its own trigger, else its kind's; none for a
+/// file graph, which runs when a file is opened with Myna.
+pub fn trigger_of(graph: &Chain) -> Option<Trigger> {
+    graph.trigger.clone().or(match graph.kind {
+        Kind::Dictation => Some(Trigger::Shortcut),
+        Kind::Captions => Some(Trigger::WhileOn),
+        Kind::File => None,
+    })
+}
+
+/// A trigger in a few words; none is a file opened with Myna.
+pub fn trigger(trigger: Option<&Trigger>) -> String {
+    match trigger {
+        Some(Trigger::Shortcut) => gettextrs::gettext("Shortcut"),
+        Some(Trigger::WhileOn) => gettextrs::gettext("While on"),
+        Some(Trigger::AudioAppears { name }) if name.trim().is_empty() => {
+            gettextrs::gettext("When a sound plays")
+        }
+        Some(Trigger::AudioAppears { name }) => {
+            // TRANSLATORS: a trigger; {name} is an app or output, such as "Firefox".
+            let frame = gettextrs::gettext("When {name} plays");
+            frame.replace("{name}", name.trim())
+        }
+        Some(Trigger::Socket { path }) => {
+            let file = Path::new(path)
+                .file_name()
+                .map_or_else(|| path.clone(), |f| f.to_string_lossy().into_owned());
+            // TRANSLATORS: a trigger; {socket} is a socket's file name.
+            let frame = gettextrs::gettext("On socket {socket}");
+            frame.replace("{socket}", &file)
+        }
+        None => gettextrs::gettext("Opened with Myna"),
+    }
+}
+
+/// An output's chip: a file by its name, not its whole path.
+pub fn sink_short(sink: &Sink) -> String {
+    match sink {
+        Sink::File { path } => {
+            let file = Path::new(path)
+                .file_name()
+                .map_or_else(|| path.clone(), |f| f.to_string_lossy().into_owned());
+            // TRANSLATORS: an output; {file} is a file's name, such as "notes.md".
+            let frame = gettextrs::gettext("Save to {file}");
+            frame.replace("{file}", &file)
+        }
+        other => self::sink(other),
+    }
+}
+
 /// The outputs in a line.
 pub fn outputs(graph: &Chain) -> String {
     let sinks: Vec<String> = graph.outputs.iter().map(|o| sink(&o.sink)).collect();
@@ -92,11 +142,15 @@ pub fn outputs(graph: &Chain) -> String {
 /// name: the card's order is the only arrow.
 pub fn path(graph: &Chain, model: &str, steps: &str, active: bool) -> String {
     // TRANSLATORS: a processing graph read aloud after its name. {kind} is
-    // "Dictation" or "Captions", {source} where audio comes from, {model}
-    // the speech model, {steps} its steps, {outputs} where text goes.
-    let frame = gettextrs::gettext("{kind}: {source}, then {model}, then {steps}, then {outputs}.");
+    // "Dictation" or "Captions", {trigger} what starts it, {source} where
+    // audio comes from, {model} the speech model, {steps} its steps,
+    // {outputs} where text goes.
+    let frame = gettextrs::gettext(
+        "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}.",
+    );
     let mut said = frame
         .replace("{kind}", &kind(graph.kind))
+        .replace("{trigger}", &trigger(trigger_of(graph).as_ref()))
         .replace("{source}", &source(&graph.source))
         .replace("{model}", model)
         .replace("{steps}", steps)
@@ -256,6 +310,29 @@ mod tests {
         changed.steps.push(ChainStep::new("text.emoji"));
         assert!(status(&changed, false).ends_with("Modified"));
         assert!(note(&changed).is_some());
+    }
+
+    /// A graph's trigger is its own, else its kind's, in words.
+    #[test]
+    fn a_trigger_falls_back_to_the_kind() {
+        let mut graph = Chain::new("g", "Mine", vec![]);
+        assert_eq!(trigger_of(&graph), Some(Trigger::Shortcut));
+        graph.kind = Kind::Captions;
+        assert_eq!(trigger_of(&graph), Some(Trigger::WhileOn));
+        graph.kind = Kind::File;
+        assert_eq!(trigger(trigger_of(&graph).as_ref()), "Opened with Myna");
+        graph.trigger = Some(Trigger::AudioAppears {
+            name: " Zoom ".into(),
+        });
+        assert_eq!(trigger(trigger_of(&graph).as_ref()), "When Zoom plays");
+        let socket = Trigger::Socket {
+            path: "/run/user/1000/myna/notes.sock".into(),
+        };
+        assert_eq!(trigger(Some(&socket)), "On socket notes.sock");
+        let file = Sink::File {
+            path: "/home/u/notes.md".into(),
+        };
+        assert_eq!(sink_short(&file), "Save to notes.md");
     }
 
     /// Memory sums every service and scope of the snap, and only its own.

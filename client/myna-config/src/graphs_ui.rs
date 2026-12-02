@@ -10,10 +10,11 @@ use std::path::Path;
 use std::rc::Rc;
 
 use gtk4 as gtk;
+use gtk4::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::chains::{Chain, Kind, Sink, Source};
+use myna_core::chains::{Chain, Kind, Output, Sink, Source, Trigger};
 
 use crate::chain_view;
 use crate::graphs_view;
@@ -256,6 +257,8 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
     card.append(&head);
 
     let flow = ChipFlow::default();
+    flow.append(&trigger_chip(ui, graph));
+    flow.append(&arrow());
     flow.append(&source_chip(graph));
     flow.append(&arrow());
     flow.append(&model_chip(ui, graph, models, snap.as_deref(), &model));
@@ -312,15 +315,10 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
     });
     flow.append(&add);
     flow.append(&arrow());
-    for output in &graph.outputs {
-        let label = graphs_view::sink(&output.sink);
-        let chip = chip(&label, Some(sink_icon(&output.sink)), "output");
-        // TRANSLATORS: an output's chip read aloud; {output} is where text goes.
-        let frame = gettextrs::gettext("{output}, output, opens the steps");
-        name_button(&chip, &frame.replace("{output}", &label));
-        opens_editor(ui, &chip, &graph.id);
-        flow.append(&chip);
+    for (index, output) in graph.outputs.iter().enumerate() {
+        flow.append(&output_chip(ui, graph, index, &output.sink));
     }
+    flow.append(&add_output_chip(ui, graph));
     card.append(&flow);
 
     if graph.kind == Kind::File {
@@ -395,6 +393,338 @@ fn name_menu(button: &gtk::MenuButton, name: &str) {
     if let Some(inner) = button.first_child() {
         inner.update_property(&[gtk::accessible::Property::Label(name)]);
     }
+}
+
+/// Change graph `id` as `change` does and store it, if it is still there.
+fn change(ui: &ProcessingUi, id: &str, change: impl FnOnce(&mut Chain)) {
+    let mut processing = ui.processing();
+    if let Some(graph) = processing.chain_mut(id) {
+        change(graph);
+        ui.write(&processing);
+    }
+}
+
+fn popover_list() -> gtk::Box {
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    list.set_margin_top(6);
+    list.set_margin_bottom(6);
+    list.set_margin_start(6);
+    list.set_margin_end(6);
+    list
+}
+
+/// A flat menu item in a chip's popover, ticked when it is the current one.
+fn menu_item(label: &str, icon: &str, current: bool) -> gtk::Button {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let image = gtk::Image::from_icon_name(icon);
+    image.set_accessible_role(gtk::AccessibleRole::Presentation);
+    content.append(&image);
+    content.append(
+        &gtk::Label::builder()
+            .label(label)
+            .xalign(0.0)
+            .hexpand(true)
+            .build(),
+    );
+    let tick = gtk::Image::from_icon_name("object-select-symbolic");
+    tick.set_accessible_role(gtk::AccessibleRole::Presentation);
+    tick.set_opacity(if current { 1.0 } else { 0.0 });
+    content.append(&tick);
+    let button = gtk::Button::builder()
+        .child(&content)
+        .css_classes(["flat"])
+        .build();
+    let named = if current {
+        // TRANSLATORS: a menu item read aloud when it is the one in use.
+        gettextrs::gettext("{item}, in use").replace("{item}", label)
+    } else {
+        label.to_owned()
+    };
+    name_button(&button, &named);
+    button
+}
+
+/// Text in a popover: dimmed, wrapping.
+fn popover_note(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .xalign(0.0)
+        .wrap(true)
+        .max_width_chars(34)
+        .css_classes(["dim-label", "caption"])
+        .build()
+}
+
+fn trigger_icon(trigger: Option<&Trigger>) -> &'static str {
+    match trigger {
+        Some(Trigger::Shortcut) => "input-keyboard-symbolic",
+        Some(Trigger::WhileOn) => "media-playback-start-symbolic",
+        Some(Trigger::AudioAppears { .. }) => "audio-speakers-symbolic",
+        Some(Trigger::Socket { .. }) => "network-wired-symbolic",
+        None => "document-open-symbolic",
+    }
+}
+
+/// What starts the graph: the shortcut (dictation) or being on (captions),
+/// a sound starting to play, or a program connecting to a socket. A file
+/// graph runs when a file is opened with Myna, so its chip is no menu.
+fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Chain) -> gtk::Widget {
+    let current = graphs_view::trigger_of(graph);
+    let label = graphs_view::trigger(current.as_ref());
+    // TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
+    let frame = gettextrs::gettext("{trigger}, trigger, choose another");
+    if graph.kind == Kind::File {
+        let chip = chip(&label, Some(trigger_icon(None)), "trigger");
+        chip.set_can_target(false);
+        chip.set_focusable(false);
+        return chip.upcast();
+    }
+    let popover = gtk::Popover::new();
+    let list = popover_list();
+    let own = match graph.kind {
+        Kind::Captions => Trigger::WhileOn,
+        _ => Trigger::Shortcut,
+    };
+    let pick = |trigger: Option<Trigger>| {
+        let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
+        move || {
+            popover.popdown();
+            if let Some(ui) = ui.upgrade() {
+                change(&ui, &id, |graph| graph.trigger = trigger.clone());
+            }
+        }
+    };
+    let own_item = menu_item(
+        &graphs_view::trigger(Some(&own)),
+        trigger_icon(Some(&own)),
+        current.as_ref() == Some(&own),
+    );
+    let picked = pick(None);
+    own_item.connect_clicked(move |_| picked());
+    list.append(&own_item);
+
+    // A sound starting to play, matched by its app or output's name.
+    let playing = match &current {
+        Some(Trigger::AudioAppears { name }) => name.clone(),
+        _ => String::new(),
+    };
+    list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    list.append(
+        &gtk::Label::builder()
+            .label(gettextrs::gettext("When a Sound Plays"))
+            .xalign(0.0)
+            .css_classes(["heading"])
+            .build(),
+    );
+    let name = gtk::Entry::builder()
+        .text(&playing)
+        .placeholder_text(gettextrs::gettext("App or output, such as Firefox"))
+        .build();
+    name.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+        "Start when this app or output plays",
+    ))]);
+    name.connect_activate({
+        let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
+        move |entry| {
+            let name = entry.text().to_string();
+            popover.popdown();
+            if let Some(ui) = ui.upgrade() {
+                change(&ui, &id, |graph| {
+                    graph.trigger = Some(Trigger::AudioAppears { name })
+                });
+            }
+        }
+    });
+    list.append(&name);
+
+    // A program connecting to a socket of the graph's own.
+    let socket = match &current {
+        Some(Trigger::Socket { path }) => path.clone(),
+        _ => format!(
+            "{}/myna/{}.sock",
+            glib::user_runtime_dir().display(),
+            graph.id
+        ),
+    };
+    list.append(
+        &gtk::Label::builder()
+            .label(gettextrs::gettext("When a Program Connects"))
+            .xalign(0.0)
+            .css_classes(["heading"])
+            .build(),
+    );
+    let path = gtk::Entry::builder().text(&socket).build();
+    path.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+        "Start when a program connects to this socket",
+    ))]);
+    path.connect_activate({
+        let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
+        move |entry| {
+            let path = entry.text().to_string();
+            popover.popdown();
+            if let Some(ui) = ui.upgrade() {
+                change(&ui, &id, |graph| {
+                    graph.trigger = Some(Trigger::Socket { path })
+                });
+            }
+        }
+    });
+    list.append(&path);
+    list.append(&popover_note(&gettextrs::gettext(
+        "Press Enter to use a sound or a socket. Myna starts on the shortcut only, for now; the others are kept for when it runs them.",
+    )));
+    popover.set_child(Some(&list));
+    let button = gtk::MenuButton::builder()
+        .child(&chip_content(&label, Some(trigger_icon(current.as_ref()))))
+        .always_show_arrow(true)
+        .popover(&popover)
+        .css_classes(["chip", "trigger"])
+        .build();
+    name_menu(&button, &frame.replace("{trigger}", &label));
+    button.upcast()
+}
+
+/// Every output a graph can send its text to, as a menu: picking one sets
+/// output `index`, or adds one when there is no index.
+fn sink_menu(
+    ui: &Rc<ProcessingUi>,
+    graph: &Chain,
+    index: Option<usize>,
+    popover: &gtk::Popover,
+) -> gtk::Box {
+    let list = popover_list();
+    let current = index.and_then(|i| graph.outputs.get(i)).map(|o| &o.sink);
+    let set = |sink: Sink| {
+        let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
+        move || {
+            if let Some(ui) = ui.upgrade() {
+                change(&ui, &id, |graph| match index {
+                    Some(i) if i < graph.outputs.len() => graph.outputs[i].sink = sink.clone(),
+                    _ => graph.outputs.push(Output {
+                        sink: sink.clone(),
+                        steps: Vec::new(),
+                    }),
+                });
+            }
+        }
+    };
+    for sink in [Sink::Type, Sink::Clipboard, Sink::Captions, Sink::Speak] {
+        let item = menu_item(
+            &graphs_view::sink(&sink),
+            sink_icon(&sink),
+            current == Some(&sink),
+        );
+        let (picked, popover) = (set(sink), popover.clone());
+        item.connect_clicked(move |_| {
+            popover.popdown();
+            picked();
+        });
+        list.append(&item);
+    }
+    // A file is chosen in the save dialog, once the menu is closed.
+    let file = match current {
+        Some(Sink::File { path }) => graphs_view::sink_short(&Sink::File { path: path.clone() }),
+        _ => gettextrs::gettext("Save to a File…"),
+    };
+    let item = menu_item(
+        &file,
+        "document-save-symbolic",
+        matches!(current, Some(Sink::File { .. })),
+    );
+    item.connect_clicked({
+        let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
+        move |item| {
+            popover.popdown();
+            let dialog = gtk::FileDialog::builder()
+                .title(gettextrs::gettext("Save What You Say To"))
+                .initial_name("dictation.txt")
+                .build();
+            let window = item.root().and_downcast::<gtk::Window>();
+            let (ui, id) = (ui.clone(), id.clone());
+            dialog.save(window.as_ref(), gio::Cancellable::NONE, move |chosen| {
+                let Some(path) = chosen.ok().and_then(|f| f.path()) else {
+                    return;
+                };
+                let Some(ui) = ui.upgrade() else { return };
+                let sink = Sink::File {
+                    path: path.to_string_lossy().into_owned(),
+                };
+                change(&ui, &id, |graph| match index {
+                    Some(i) if i < graph.outputs.len() => graph.outputs[i].sink = sink,
+                    _ => graph.outputs.push(Output {
+                        sink,
+                        steps: Vec::new(),
+                    }),
+                });
+            });
+        }
+    });
+    list.append(&item);
+    if let Some(i) = index.filter(|_| graph.outputs.len() > 1) {
+        list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let remove = menu_item(
+            &gettextrs::gettext("Remove This Output"),
+            "user-trash-symbolic",
+            false,
+        );
+        remove.connect_clicked({
+            let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
+            move |_| {
+                popover.popdown();
+                if let Some(ui) = ui.upgrade() {
+                    change(&ui, &id, |graph| {
+                        if i < graph.outputs.len() {
+                            graph.outputs.remove(i);
+                        }
+                    });
+                }
+            }
+        });
+        list.append(&remove);
+    }
+    list.append(&popover_note(&gettextrs::gettext(
+        "Myna types into the app only, for now; the others are kept for when it runs them.",
+    )));
+    list
+}
+
+/// Where the text goes; its menu switches it to another output.
+fn output_chip(ui: &Rc<ProcessingUi>, graph: &Chain, index: usize, sink: &Sink) -> gtk::MenuButton {
+    let label = graphs_view::sink_short(sink);
+    let popover = gtk::Popover::new();
+    popover.set_child(Some(&sink_menu(ui, graph, Some(index), &popover)));
+    let button = gtk::MenuButton::builder()
+        .child(&chip_content(&label, Some(sink_icon(sink))))
+        .always_show_arrow(true)
+        .popover(&popover)
+        .css_classes(["chip", "output"])
+        .build();
+    // TRANSLATORS: an output's chip read aloud; {output} is where text goes.
+    let frame = gettextrs::gettext("{output}, output, choose another");
+    name_menu(
+        &button,
+        &frame.replace("{output}", &graphs_view::sink(sink)),
+    );
+    button
+}
+
+/// Another output, sent the same text.
+fn add_output_chip(ui: &Rc<ProcessingUi>, graph: &Chain) -> gtk::MenuButton {
+    let popover = gtk::Popover::new();
+    popover.set_child(Some(&sink_menu(ui, graph, None, &popover)));
+    let button = gtk::MenuButton::builder()
+        .icon_name("list-add-symbolic")
+        .popover(&popover)
+        .css_classes(["chip", "add"])
+        .tooltip_text(gettextrs::gettext("Add an output"))
+        .build();
+    // TRANSLATORS: read aloud; {setup} is the setup's name.
+    let frame = gettextrs::gettext("Add an output to {setup}");
+    name_menu(
+        &button,
+        &frame.replace("{setup}", &graphs_view::name(graph)),
+    );
+    button
 }
 
 /// Where the audio comes from: today only what the graph has.
