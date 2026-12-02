@@ -29,6 +29,7 @@ use zbus::message::Header;
 use zbus::names::BusName;
 use zbus::Connection;
 
+use crate::dbus::clipboard::Broker;
 use crate::dbus::{Bus, PropertyValue, BUS_NAME, OBJECT_PATH};
 use crate::indicator::dbus::wire_state;
 use crate::sound::player::Previewer;
@@ -88,6 +89,9 @@ struct ServedState {
     active_chain: String,
     /// The connected providers' models, as JSON capabilities.
     text_models: String,
+    /// The id of the latest clipboard request, for the component that owns
+    /// the clipboard to fetch; never the text.
+    clipboard_request: String,
 }
 
 impl ServedState {
@@ -170,6 +174,7 @@ struct DictationObject {
     preview: Option<Previewer>,
     clients: Arc<ClientRegistry>,
     rescan: Option<Arc<tokio::sync::Notify>>,
+    clipboard: Option<Arc<Broker>>,
 }
 
 /// Why `PreviewSounds` played nothing, as
@@ -250,6 +255,22 @@ impl DictationObject {
         let result = preview_sounds(&state, set, self.preview.as_ref());
         myna_core::info_log!("dbus", "PreviewSounds {set} -> {result:?}");
         result
+    }
+
+    /// `TakeClipboard`: the text of clipboard request `id`, for the one
+    /// component that owns the clipboard. Only the first caller gets it.
+    async fn take_clipboard(&self, id: &str) -> zbus::fdo::Result<String> {
+        self.clipboard
+            .as_ref()
+            .and_then(|broker| broker.take(id))
+            .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no clipboard request {id:?}")))
+    }
+
+    /// `ClipboardOwned`: whether the desktop now holds request `id`'s text.
+    async fn clipboard_owned(&self, id: &str, ok: bool) {
+        if let Some(broker) = &self.clipboard {
+            broker.owned(id, ok);
+        }
     }
 
     /// `RegisterClient`: a HUD client announces itself. The sender's unique
@@ -450,6 +471,17 @@ impl DictationObject {
             .clone()
     }
 
+    /// `ClipboardRequest`: the id of the latest request to put text on the
+    /// clipboard. The text is fetched with `TakeClipboard`, never broadcast.
+    #[zbus(property)]
+    async fn clipboard_request(&self) -> String {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .clipboard_request
+            .clone()
+    }
+
     /// `ActiveChain`: the id of the chain in use, empty for none. Setting it
     /// writes the settings store, which stays the source of truth: the value
     /// follows once the daemon has read the change back.
@@ -488,16 +520,17 @@ impl ZbusBus {
     /// and the caller falls back to `NotifyIndicator` (P15);
     /// [`ServeError::AlreadyRunning`] means a second daemon and is fatal.
     pub async fn serve() -> Result<Self, ServeError> {
-        Self::serve_with(None, None, None).await
+        Self::serve_with(None, None, None, None).await
     }
 
     /// Like [`serve`](Self::serve), with `Toggle` poking `trigger`,
     /// `PreviewSounds` playing through `preview` and `ScanTextModels`
-    /// notifying `rescan`.
+    /// notifying `rescan` and clipboard requests handled by `clipboard`.
     pub async fn serve_with(
         trigger: Option<crate::shortcut::control::Poke>,
         preview: Option<Previewer>,
         rescan: Option<Arc<tokio::sync::Notify>>,
+        clipboard: Option<Arc<Broker>>,
     ) -> Result<Self, ServeError> {
         let conn = connect_session().await?;
         let served = Arc::new(Mutex::new(ServedState::new()));
@@ -511,6 +544,7 @@ impl ZbusBus {
                     preview,
                     clients: Arc::clone(&clients),
                     rescan,
+                    clipboard: clipboard.clone(),
                 },
             )
             .await?;
@@ -546,6 +580,9 @@ impl ZbusBus {
                     lost: tokio::sync::watch::Sender::new(false),
                 };
                 bus.spawn_client_prune_task();
+                if let Some(broker) = clipboard {
+                    bus.spawn_clipboard_announcer(&broker);
+                }
                 Ok(bus)
             }
             RequestNameReply::Exists | RequestNameReply::InQueue => {
@@ -554,6 +591,30 @@ impl ZbusBus {
                 })
             }
         }
+    }
+
+    /// Publish each clipboard request's id as `ClipboardRequest`.
+    fn spawn_clipboard_announcer(&self, broker: &Broker) {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+        broker.announce_on(tx);
+        let conn = self.conn.clone();
+        let served = Arc::clone(&self.served);
+        tokio::spawn(async move {
+            while let Some(id) = rx.recv().await {
+                served.lock().expect("served state poisoned").clipboard_request = id;
+                let Ok(iface_ref) = conn
+                    .object_server()
+                    .interface::<_, DictationObject>(OBJECT_PATH)
+                    .await
+                else {
+                    continue;
+                };
+                let iface = iface_ref.get().await;
+                if let Err(e) = iface.clipboard_request_changed(iface_ref.signal_emitter()).await {
+                    myna_core::dbg_log!("dbus", "clipboard request publish failed: {e}");
+                }
+            }
+        });
     }
 
     /// Watch `NameOwnerChanged` for the life of the connection: prune HUD

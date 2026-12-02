@@ -705,6 +705,9 @@ struct Handles {
     sounds: Sounds,
     /// What `ScanTextModels` notifies.
     rescan: std::sync::Arc<tokio::sync::Notify>,
+    /// What `TakeClipboard` and `ClipboardOwned` answer for, and the
+    /// pipeline's Clipboard output asks through.
+    clipboard: std::sync::Arc<myna_desktop::dbus::clipboard::Broker>,
 }
 
 impl Handles {
@@ -713,6 +716,7 @@ impl Handles {
             trigger: ControlTrigger::new(),
             sounds: Sounds::spawn(resolved),
             rescan: Default::default(),
+            clipboard: Default::default(),
         }
     }
 }
@@ -757,6 +761,7 @@ async fn run_controller(
         trigger,
         sounds,
         rescan,
+        clipboard,
     } = handles;
     let live = LiveSettings::new(&resolved, sounds.set).with_requested(trigger.poke().requested());
     // Held for the controller's whole life, and no longer: the subscription
@@ -781,6 +786,7 @@ async fn run_controller(
                 .unwrap_or_default()
         },
     );
+    let pipeline = pipeline.clipboard(clipboard);
     let pipeline = pipeline.per_press({
         let live = live.clone();
         move || live.press_chain()
@@ -1349,6 +1355,7 @@ async fn run_headless_dbus(args: Args, resolved: Resolved, handles: Handles) -> 
         Some(handles.trigger.poke()),
         handles.sounds.previewer(),
         Some(handles.rescan.clone()),
+        Some(handles.clipboard.clone()),
     );
     match served.await {
         Ok(bus) => {
