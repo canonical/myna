@@ -93,6 +93,22 @@ pub enum Source {
     File,
 }
 
+/// What starts a graph listening. None stored means its kind's own: the
+/// dictation shortcut, captions while switched on, a file when opened.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Trigger {
+    /// The dictation shortcut.
+    Shortcut,
+    /// Whenever the graph is switched on.
+    WhileOn,
+    /// When an application or output whose name contains `name` starts
+    /// playing.
+    AudioAppears { name: String },
+    /// When a program connects to the Unix socket at `path`.
+    Socket { path: String },
+}
+
 /// The speech model: a backend snap, or none for whichever is connected.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Model {
@@ -137,6 +153,9 @@ pub struct Chain {
     /// The ready-made setup this graph came from; none for the user's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<String>,
+    /// What starts it; none for its kind's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger: Option<Trigger>,
     #[serde(default)]
     pub source: Source,
     #[serde(default)]
@@ -158,6 +177,7 @@ impl Chain {
             name: name.to_owned(),
             kind: Kind::Dictation,
             preset: None,
+            trigger: None,
             source: Source::DefaultMic,
             model: Model::default(),
             language: String::new(),
@@ -186,9 +206,16 @@ impl Chain {
             (
                 shape(&origin),
                 &origin.outputs,
+                &origin.trigger,
                 &origin.source,
                 &origin.model,
-            ) != (shape(self), &self.outputs, &self.source, &self.model)
+            ) != (
+                shape(self),
+                &self.outputs,
+                &self.trigger,
+                &self.source,
+                &self.model,
+            )
         })
     }
 
@@ -449,5 +476,28 @@ mod tests {
         assert!(processing.activate(Some("just-my-words")));
         processing.active = Some("cap".into());
         assert_eq!(processing.active(), None);
+    }
+
+    /// A trigger is stored by kind and read back; unset is left out, and
+    /// changing a ready-made setup's trigger is a change.
+    #[test]
+    fn a_trigger_round_trips_and_marks_a_change() {
+        let mut graph = Chain::new("g", "Mine", vec![]);
+        graph.trigger = Some(Trigger::AudioAppears {
+            name: "Firefox".into(),
+        });
+        let json = serde_json::to_string(&graph).unwrap();
+        assert!(
+            json.contains(r#""trigger":{"kind":"audio-appears","name":"Firefox"}"#),
+            "{json}"
+        );
+        assert_eq!(serde_json::from_str::<Chain>(&json).unwrap(), graph);
+        let plain = serde_json::to_string(&Chain::new("g", "Mine", vec![])).unwrap();
+        assert!(!plain.contains("trigger"), "{plain}");
+        let mut words = presets().remove(0);
+        words.trigger = Some(Trigger::Socket {
+            path: "/run/user/1000/myna.sock".into(),
+        });
+        assert!(words.modified());
     }
 }
