@@ -95,6 +95,7 @@ text-snap/*.snap
 text-snap/*.comp
 translation-snap/client/
 translation-snap/components/
+translation-snap/models/model-translate-*/
 translation-snap/*.snap
 translation-snap/*.comp
 
