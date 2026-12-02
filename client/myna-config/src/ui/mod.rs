@@ -16,6 +16,7 @@ mod onboarding_welcome;
 mod onboarding_window;
 mod operation_error_dialog;
 mod status_page;
+mod wrap_layout;
 
 pub use backend_page::BackendPage;
 pub use balanced_label::BalancedLabel;
@@ -30,6 +31,7 @@ pub use onboarding_welcome::OnboardingWelcome;
 pub use onboarding_window::OnboardingWindow;
 pub use operation_error_dialog::OperationErrorDialog;
 pub use status_page::StatusPage;
+pub use wrap_layout::WrapLayout;
 
 static RESOURCES: Once = Once::new();
 

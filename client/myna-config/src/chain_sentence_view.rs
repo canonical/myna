@@ -23,19 +23,13 @@ thread_local! {
 
 /// One row holding chain `id`'s `steps` as a sentence.
 pub fn rows(ui: &Rc<ProcessingUi>, id: &str, steps: Vec<ShownStep>) -> Vec<adw::PreferencesRow> {
-    let words = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .homogeneous(false)
-        .halign(gtk::Align::Start)
-        .css_classes(["step-sentence"])
-        .max_children_per_line(64)
-        .column_spacing(6)
-        .row_spacing(6)
+    let words = gtk::Box::builder()
         .margin_top(12)
         .margin_bottom(12)
         .margin_start(12)
         .margin_end(12)
         .build();
+    words.set_layout_manager(Some(crate::ui::WrapLayout::new()));
     let word = |text: String| {
         let label = gtk::Label::new(Some(&text));
         label.add_css_class("dim-label");
@@ -60,12 +54,6 @@ pub fn rows(ui: &Rc<ProcessingUi>, id: &str, steps: Vec<ShownStep>) -> Vec<adw::
     }
     if count > 0 {
         word(gettextrs::gettext("then type it."));
-    }
-    // FlowBox children take focus themselves; only the chips should.
-    let mut child = words.first_child();
-    while let Some(widget) = child {
-        widget.set_focusable(false);
-        child = widget.next_sibling();
     }
     let row = adw::PreferencesRow::builder()
         .activatable(false)

@@ -97,8 +97,3 @@ row.blocked label.title {
 .step-chip.stuck {
     color: @warning_color;
 }
-
-.step-sentence flowboxchild {
-    padding: 0;
-    background: none;
-}
