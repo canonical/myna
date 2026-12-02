@@ -47,6 +47,18 @@ pub struct Entry {
     /// What each step did, in order, every piece of the dictation.
     pub steps: Vec<Step>,
     pub outcome: Outcome,
+    /// Whether each output that is not typing took the text; empty when
+    /// the setup has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub delivered: Vec<Delivered>,
+}
+
+/// One output's handling of a dictation.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Delivered {
+    /// `file:<name>` or `speak`.
+    pub output: String,
+    pub ok: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

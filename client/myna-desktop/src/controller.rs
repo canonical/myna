@@ -814,7 +814,7 @@ impl DesktopController {
             (_, Ending::FocusLost | Ending::TargetGone) => history::Outcome::FocusLost,
             _ => history::Outcome::Typed,
         };
-        held.processor.finished(recorded, &unprocessed);
+        held.processor.finished(recorded, &unprocessed).await;
         let saved = held.processor.notice();
         // Release settles any commit held for an unresolved blip before
         // publishing the completion disposition.

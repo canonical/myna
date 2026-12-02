@@ -2226,7 +2226,7 @@ impl myna_desktop::process::pipeline::Processor for Shout {
             .unwrap()
             .push((passed, format!("passed {text}")));
     }
-    fn finished(&mut self, ending: myna_core::history::Outcome, unprocessed: &str) {
+    async fn finished(&mut self, ending: myna_core::history::Outcome, unprocessed: &str) {
         self.1.lock().unwrap().push((ending, unprocessed.into()));
     }
 }

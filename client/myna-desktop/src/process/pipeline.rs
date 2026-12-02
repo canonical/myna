@@ -12,6 +12,7 @@ use myna_core::chains::Chain;
 use myna_core::history::{self, Entry, Outcome as Ending};
 use myna_core::text::{self, Outcome, Step, Tongue};
 use myna_core::text_wire::Call;
+use myna_platform::speech::Speaker;
 
 use super::check;
 use super::deliver;
@@ -54,7 +55,7 @@ pub trait Processor: Send {
     fn passed(&mut self, _text: &str) {}
 
     /// The dictation ended so: `unprocessed` is held text it never typed.
-    fn finished(&mut self, _ending: Ending, _unprocessed: &str) {}
+    async fn finished(&mut self, _ending: Ending, _unprocessed: &str) {}
 }
 
 /// Types what was heard.
@@ -84,6 +85,7 @@ pub struct Pipeline {
     record_to: Option<PathBuf>,
     /// The home file outputs write under.
     home: Option<PathBuf>,
+    speaker: std::sync::Arc<dyn Speaker>,
     notice: Option<String>,
 }
 
@@ -106,10 +108,17 @@ impl Pipeline {
             record: Entry::default(),
             record_to: history::path(),
             home: deliver::real_home(),
+            speaker: std::sync::Arc::new(crate::speech::Ssip::user()),
             notice: None,
         };
         pipeline.prepare();
         pipeline
+    }
+
+    /// Read dictations aloud through `speaker`.
+    pub fn speaker(mut self, speaker: std::sync::Arc<dyn Speaker>) -> Self {
+        self.speaker = speaker;
+        self
     }
 
     /// Read the graph at each press from `chain`, not the one in use.
@@ -238,16 +247,28 @@ impl Processor for Pipeline {
 
     /// One entry for the whole dictation, however many pieces it was typed
     /// in, with or without a chain.
-    fn finished(&mut self, ending: Ending, unprocessed: &str) {
+    async fn finished(&mut self, ending: Ending, unprocessed: &str) {
         let mut entry = std::mem::take(&mut self.record);
         if !unprocessed.trim().is_empty() {
             crate::hold::append(&mut entry.heard, unprocessed.trim());
         }
         // Outputs come before the record: a dictation is saved even when
-        // it is not kept in the history.
+        // it is not kept in the history. The session is over, so the
+        // microphone is closed before anything is spoken.
         if ending != Ending::Cancelled {
             if let Some(chain) = &self.started.0 {
-                self.notice = deliver::save(self.home.as_deref(), chain, &entry.typed);
+                let mut report = deliver::save(self.home.as_deref(), chain, &entry.typed);
+                let spoken = deliver::speak(
+                    self.speaker.as_ref(),
+                    chain,
+                    self.started.1.as_deref(),
+                    &entry.typed,
+                )
+                .await;
+                report.delivered.extend(spoken.delivered);
+                report.notice = report.notice.or(spoken.notice);
+                self.notice = report.notice;
+                entry.delivered = report.delivered;
             }
         }
         let Some(path) = &self.record_to else {
@@ -471,7 +492,7 @@ mod tests {
         p.prepare();
         p.passed("One.");
         p.passed(" Two.");
-        p.finished(Ending::Typed, "");
+        p.finished(Ending::Typed, "").await;
         let entries = history::read(&path);
         assert_eq!(entries.len(), 1);
         assert_eq!(
@@ -496,7 +517,7 @@ mod tests {
         p.prepare();
         p.process("um so".into()).await;
         p.process("uh so".into()).await;
-        p.finished(Ending::FocusLost, "and then");
+        p.finished(Ending::FocusLost, "and then").await;
         let text = std::fs::read_to_string(&path).unwrap();
         let entries: Vec<Entry> = text
             .lines()
@@ -510,7 +531,7 @@ mod tests {
         p.history.set(None);
         p.prepare();
         p.process("um so".into()).await;
-        p.finished(Ending::Typed, "");
+        p.finished(Ending::Typed, "").await;
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
             text,
@@ -539,16 +560,77 @@ mod tests {
         assert!(!p.types());
         p.passed("One.");
         p.passed(" Two.");
-        p.finished(Ending::Typed, "");
+        p.finished(Ending::Typed, "").await;
         assert_eq!(p.notice(), None);
         let saved = std::fs::read_to_string(home.join("Documents/Myna/d.txt")).unwrap();
         assert_eq!(saved, "One. Two.\n");
         p.home = Some(home.join("nowhere"));
         p.prepare();
         p.passed("Lost?");
-        p.finished(Ending::Typed, "");
+        p.finished(Ending::Typed, "").await;
         assert!(p.notice().is_some());
         assert_eq!(p.notice(), None, "told once");
         std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    struct Voice(std::sync::Mutex<Vec<String>>, bool);
+
+    #[async_trait]
+    impl Speaker for Voice {
+        async fn speak(
+            &self,
+            text: &str,
+            _language: Option<&str>,
+        ) -> Result<(), myna_platform::speech::SpeakError> {
+            if self.1 {
+                return Err(myna_platform::speech::SpeakError::Unavailable("x".into()));
+            }
+            self.0.lock().unwrap().push(text.into());
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_read_aloud_output_speaks_after_the_end_and_is_recorded() {
+        use myna_core::chains::{Output, Sink};
+        let voice = std::sync::Arc::new(Voice(Default::default(), false));
+        let mut p = pipeline(None, Vec::new()).await.speaker(voice.clone());
+        let mut chain = Chain::new("s", "S", Vec::new());
+        chain.outputs = vec![Output {
+            sink: Sink::Speak,
+            steps: Vec::new(),
+        }];
+        let path = std::env::temp_dir().join(format!("myna-speak-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        p.chain = tokio::sync::watch::channel(Some(chain)).1;
+        p.record_to = Some(path.clone());
+        p.history.set(Some(history::DEFAULT_KEEP_SECS));
+        p.prepare();
+        assert!(!p.types(), "only speaking types nothing");
+        p.passed("One.");
+        assert!(voice.0.lock().unwrap().is_empty(), "not before the end");
+        p.finished(Ending::Typed, "").await;
+        assert_eq!(*voice.0.lock().unwrap(), ["One."]);
+        assert_eq!(p.notice(), None);
+        p.prepare();
+        p.passed("Cancelled.");
+        p.finished(Ending::Cancelled, "").await;
+        assert_eq!(voice.0.lock().unwrap().len(), 1, "a cancel speaks nothing");
+
+        let mute = std::sync::Arc::new(Voice(Default::default(), true));
+        p = p.speaker(mute);
+        p.prepare();
+        p.passed("Two.");
+        p.finished(Ending::Typed, "").await;
+        assert!(p.notice().unwrap().starts_with("Not spoken"));
+        let mut entries = history::read(&path);
+        entries.reverse();
+        assert_eq!(entries.len(), 3, "a failed speak keeps the dictation");
+        assert!(entries[0].delivered[0].ok);
+        assert!(entries[1].delivered.is_empty(), "a cancel delivers nothing");
+        assert_eq!(entries[2].typed, "Two.");
+        assert_eq!(entries[2].delivered[0].output, "speak");
+        assert!(!entries[2].delivered[0].ok);
+        std::fs::remove_file(&path).unwrap();
     }
 }

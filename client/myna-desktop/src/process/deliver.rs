@@ -1,11 +1,33 @@
-//! File outputs: a dictation appended to a file in the one folder the
-//! `dictations` plug opens.
+//! Outputs other than typing: a dictation appended to a file in the one
+//! folder the `dictations` plug opens, or read aloud.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use gettextrs::gettext;
 use myna_core::chains::{self, Chain, Sink};
+use myna_core::history::Delivered;
+use myna_platform::speech::{SpeakError, Speaker};
+
+/// What the outputs did with a dictation, and what to tell the user of the
+/// first that failed.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    pub delivered: Vec<Delivered>,
+    pub notice: Option<String>,
+}
+
+impl Report {
+    fn record(&mut self, output: String, failure: Option<String>) {
+        self.delivered.push(Delivered {
+            output,
+            ok: failure.is_none(),
+        });
+        if self.notice.is_none() {
+            self.notice = failure;
+        }
+    }
+}
 
 /// The real home: the snap's own `$HOME` is not where the user's folders
 /// are.
@@ -18,11 +40,11 @@ pub fn real_home() -> Option<PathBuf> {
 }
 
 /// Whether `chain` types into the field: when it has a Type output, or
-/// when it has no file output (the other kinds are not delivered yet, and
-/// a dictation is never silently dropped).
+/// when it has no file or speak output (the other kinds are not delivered
+/// yet, and a dictation is never silently dropped).
 pub fn types(chain: &Chain) -> bool {
-    let file = |o: &chains::Output| matches!(o.sink, Sink::File { .. });
-    chain.outputs.iter().any(|o| o.sink == Sink::Type) || !chain.outputs.iter().any(file)
+    let elsewhere = |o: &chains::Output| matches!(o.sink, Sink::File { .. } | Sink::Speak);
+    chain.outputs.iter().any(|o| o.sink == Sink::Type) || !chain.outputs.iter().any(elsewhere)
 }
 
 /// The distinct file names `chain` saves to, as stored.
@@ -57,31 +79,68 @@ fn append(home: &Path, name: &str, text: &str) -> io::Result<()> {
     file.write_all(format!("{}\n", text.trim()).as_bytes())
 }
 
-/// Save `text` to every file output of `chain`. Returns what to tell the
-/// user when any failed; the others are still written.
-pub fn save(home: Option<&Path>, chain: &Chain, text: &str) -> Option<String> {
-    let names = files(chain);
-    if names.is_empty() || text.trim().is_empty() {
-        return None;
+/// Save `text` to every file output of `chain`; the others are still
+/// written when one fails.
+pub fn save(home: Option<&Path>, chain: &Chain, text: &str) -> Report {
+    let mut report = Report::default();
+    if text.trim().is_empty() {
+        return report;
     }
-    let mut notice = None;
-    for name in names {
+    for name in files(chain) {
         let result = match home {
             Some(home) => append(home, name, text),
             None => Err(io::Error::from(io::ErrorKind::NotFound)),
         };
-        if let Err(e) = result {
+        let failure = result.err().map(|e| {
             myna_core::info_log!("process", "file output {name:?} failed: {e}");
-            notice.get_or_insert_with(|| failure(&e));
-        }
+            failure(&e)
+        });
+        report.record(format!("file:{name}"), failure);
     }
-    notice
+    report
+}
+
+/// Read `text` aloud when `chain` has a Speak output: in the language the
+/// graph names, else `dictated`.
+pub async fn speak(
+    speaker: &dyn Speaker,
+    chain: &Chain,
+    dictated: Option<&str>,
+    text: &str,
+) -> Report {
+    let mut report = Report::default();
+    if text.trim().is_empty() || !chain.outputs.iter().any(|o| o.sink == Sink::Speak) {
+        return report;
+    }
+    let language = Some(chain.language.as_str())
+        .filter(|l| !l.is_empty())
+        .or(dictated)
+        .map(|l| myna_core::text::Tongue::parse(l).language);
+    let failure = match speaker.speak(text, language.as_deref()).await {
+        Ok(()) => None,
+        Err(e) => {
+            myna_core::info_log!("process", "read aloud failed: {e}");
+            Some(match e {
+                SpeakError::Unavailable(_) => {
+                    gettext("Not spoken: Myna cannot reach the speech service")
+                }
+                SpeakError::Refused(_) => {
+                    gettext("Not spoken: the speech service did not take the text")
+                }
+            })
+        }
+    };
+    report.record("speak".into(), failure);
+    report
 }
 
 /// A failure in the words the user is shown.
 fn failure(error: &io::Error) -> String {
     match error.kind() {
         io::ErrorKind::InvalidInput => gettext("Not saved: the output's file name is not valid"),
+        io::ErrorKind::PermissionDenied => {
+            gettext("Not saved: Myna is not allowed to use the folder Documents/Myna")
+        }
         _ => gettext("Not saved: Myna cannot use the folder Documents/Myna"),
     }
 }
@@ -120,14 +179,17 @@ mod tests {
         assert!(types(&setup(vec![Sink::Type, file("a.txt")])));
         assert!(!types(&setup(vec![file("a.txt")])));
         assert!(types(&setup(vec![Sink::Clipboard])), "unsupported: typed");
+        assert!(!types(&setup(vec![Sink::Speak])));
+        assert!(!types(&setup(vec![Sink::Speak, Sink::Clipboard])));
+        assert!(types(&setup(vec![Sink::Speak, Sink::Type])));
     }
 
     #[test]
     fn each_dictation_is_a_line_and_the_folder_is_made() {
         let home = home("append");
         let chain = setup(vec![file("d.txt"), file("d.txt")]);
-        assert_eq!(save(Some(&home), &chain, "One. "), None);
-        assert_eq!(save(Some(&home), &chain, "Two."), None);
+        assert_eq!(save(Some(&home), &chain, "One. ").notice, None);
+        assert_eq!(save(Some(&home), &chain, "Two.").notice, None);
         let text = std::fs::read_to_string(home.join("Documents/Myna/d.txt")).unwrap();
         assert_eq!(text, "One.\nTwo.\n", "one entry per dictation");
         std::fs::remove_dir_all(&home).unwrap();
@@ -137,12 +199,78 @@ mod tests {
     fn a_failure_is_reported_and_the_other_files_still_written() {
         let home = home("fail");
         let chain = setup(vec![file("../x"), file("ok.txt")]);
-        assert!(save(Some(&home), &chain, "Hi.").is_some());
+        let report = save(Some(&home), &chain, "Hi.");
+        assert!(report.notice.is_some());
+        let ok: Vec<_> = report.delivered.iter().map(|d| d.ok).collect();
+        assert_eq!(ok, [false, true], "each file is recorded");
+        assert_eq!(report.delivered[1].output, "file:ok.txt");
         assert!(home.join("Documents/Myna/ok.txt").exists());
-        assert!(save(None, &setup(vec![file("a")]), "Hi.").is_some());
+        assert!(save(None, &setup(vec![file("a")]), "Hi.").notice.is_some());
         let missing = std::env::temp_dir().join("myna-deliver-no-such-home");
-        assert!(save(Some(&missing), &setup(vec![file("a")]), "Hi.").is_some());
-        assert_eq!(save(Some(&home), &chain, "  "), None, "nothing to save");
+        assert!(save(Some(&missing), &setup(vec![file("a")]), "Hi.")
+            .notice
+            .is_some());
+        assert_eq!(save(Some(&home), &chain, "  "), Report::default());
         std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn a_denied_folder_says_the_permission_is_off() {
+        let denied = io::Error::from(io::ErrorKind::PermissionDenied);
+        assert!(failure(&denied).contains("not allowed"));
+        assert!(!failure(&io::Error::from(io::ErrorKind::NotFound)).contains("not allowed"));
+    }
+
+    struct Said(std::sync::Mutex<Vec<(String, Option<String>)>>, bool);
+
+    #[async_trait::async_trait]
+    impl Speaker for Said {
+        async fn speak(&self, text: &str, language: Option<&str>) -> Result<(), SpeakError> {
+            if self.1 {
+                return Err(SpeakError::Unavailable("none".into()));
+            }
+            self.0
+                .lock()
+                .unwrap()
+                .push((text.into(), language.map(str::to_owned)));
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn read_aloud_uses_the_setups_language_else_the_dictated_one() {
+        let said = Said(Default::default(), false);
+        let mut chain = setup(vec![Sink::Speak]);
+        assert!(speak(&said, &setup(vec![Sink::Type]), None, "Hi.")
+            .await
+            .delivered
+            .is_empty());
+        speak(&said, &chain, Some("fr"), "Un.").await;
+        chain.language = "pt-BR".into();
+        let report = speak(&said, &chain, Some("fr"), "Dois.").await;
+        speak(&said, &chain, None, "  ").await;
+        assert_eq!(
+            *said.0.lock().unwrap(),
+            [
+                ("Un.".to_owned(), Some("fr".to_owned())),
+                ("Dois.".to_owned(), Some("pt".to_owned())),
+            ]
+        );
+        assert_eq!(
+            report.delivered,
+            [Delivered {
+                output: "speak".into(),
+                ok: true
+            }]
+        );
+        assert_eq!(report.notice, None);
+    }
+
+    #[tokio::test]
+    async fn read_aloud_that_fails_is_noted() {
+        let said = Said(Default::default(), true);
+        let report = speak(&said, &setup(vec![Sink::Speak]), None, "Hi.").await;
+        assert!(report.notice.unwrap().starts_with("Not spoken"));
+        assert!(!report.delivered[0].ok);
     }
 }
