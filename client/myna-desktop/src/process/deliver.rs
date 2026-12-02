@@ -1,5 +1,5 @@
 //! Outputs other than typing: a dictation appended to a file in the one
-//! folder the `dictations` plug opens, or read aloud.
+//! folder the `dictations` plug opens, put on the clipboard, or read aloud.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use gettextrs::gettext;
 use myna_core::chains::{self, Chain, Sink};
 use myna_core::history::Delivered;
+use myna_platform::clipboard::{Clipboard, ClipboardError};
 use myna_platform::speech::{SpeakError, Speaker};
 
 /// What the outputs did with a dictation, and what to tell the user of the
@@ -40,10 +41,12 @@ pub fn real_home() -> Option<PathBuf> {
 }
 
 /// Whether `chain` types into the field: when it has a Type output, or
-/// when it has no file or speak output (the other kinds are not delivered
-/// yet, and a dictation is never silently dropped).
+/// when it has no file, clipboard or speak output (the other kinds are not
+/// delivered yet, and a dictation is never silently dropped).
 pub fn types(chain: &Chain) -> bool {
-    let elsewhere = |o: &chains::Output| matches!(o.sink, Sink::File { .. } | Sink::Speak);
+    let elsewhere = |o: &chains::Output| {
+        matches!(o.sink, Sink::File { .. } | Sink::Speak | Sink::Clipboard)
+    };
     chain.outputs.iter().any(|o| o.sink == Sink::Type) || !chain.outputs.iter().any(elsewhere)
 }
 
@@ -97,6 +100,30 @@ pub fn save(home: Option<&Path>, chain: &Chain, text: &str) -> Report {
         });
         report.record(format!("file:{name}"), failure);
     }
+    report
+}
+
+/// Replace the clipboard with `text` when `chain` has a Clipboard output.
+pub async fn copy(clipboard: &dyn Clipboard, chain: &Chain, text: &str) -> Report {
+    let mut report = Report::default();
+    if text.trim().is_empty() || !chain.outputs.iter().any(|o| o.sink == Sink::Clipboard) {
+        return report;
+    }
+    let failure = match clipboard.set_text(text.trim()).await {
+        Ok(()) => None,
+        Err(e) => {
+            myna_core::info_log!("process", "clipboard output failed: {e}");
+            Some(match e {
+                ClipboardError::Unavailable(_) => {
+                    gettext("Not copied: Myna cannot reach the clipboard")
+                }
+                ClipboardError::Refused(_) => {
+                    gettext("Not copied: the desktop did not take the text")
+                }
+            })
+        }
+    };
+    report.record("clipboard".into(), failure);
     report
 }
 
@@ -178,7 +205,9 @@ mod tests {
         assert!(types(&setup(vec![Sink::Type])));
         assert!(types(&setup(vec![Sink::Type, file("a.txt")])));
         assert!(!types(&setup(vec![file("a.txt")])));
-        assert!(types(&setup(vec![Sink::Clipboard])), "unsupported: typed");
+        assert!(!types(&setup(vec![Sink::Clipboard])));
+        assert!(types(&setup(vec![Sink::Clipboard, Sink::Type])));
+        assert!(types(&setup(vec![Sink::Captions])), "unsupported: typed");
         assert!(!types(&setup(vec![Sink::Speak])));
         assert!(!types(&setup(vec![Sink::Speak, Sink::Clipboard])));
         assert!(types(&setup(vec![Sink::Speak, Sink::Type])));
@@ -271,6 +300,48 @@ mod tests {
         let said = Said(Default::default(), true);
         let report = speak(&said, &setup(vec![Sink::Speak]), None, "Hi.").await;
         assert!(report.notice.unwrap().starts_with("Not spoken"));
+        assert!(!report.delivered[0].ok);
+    }
+
+    struct Held(std::sync::Mutex<Vec<String>>, bool);
+
+    #[async_trait::async_trait]
+    impl Clipboard for Held {
+        async fn set_text(&self, text: &str) -> Result<(), ClipboardError> {
+            if self.1 {
+                return Err(ClipboardError::Unavailable("none".into()));
+            }
+            self.0.lock().unwrap().push(text.into());
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_clipboard_output_copies_the_trimmed_text_and_is_recorded() {
+        let held = Held(Default::default(), false);
+        let chain = setup(vec![Sink::Clipboard]);
+        assert_eq!(
+            copy(&held, &setup(vec![Sink::Type]), "Hi.").await,
+            Report::default()
+        );
+        assert_eq!(copy(&held, &chain, "  ").await, Report::default());
+        let report = copy(&held, &chain, " One. ").await;
+        assert_eq!(*held.0.lock().unwrap(), ["One."]);
+        assert_eq!(
+            report.delivered,
+            [Delivered {
+                output: "clipboard".into(),
+                ok: true
+            }]
+        );
+        assert_eq!(report.notice, None);
+    }
+
+    #[tokio::test]
+    async fn a_clipboard_that_fails_is_noted() {
+        let held = Held(Default::default(), true);
+        let report = copy(&held, &setup(vec![Sink::Clipboard]), "Hi.").await;
+        assert!(report.notice.unwrap().starts_with("Not copied"));
         assert!(!report.delivered[0].ok);
     }
 }

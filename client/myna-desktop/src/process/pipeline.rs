@@ -12,6 +12,7 @@ use myna_core::chains::Chain;
 use myna_core::history::{self, Entry, Outcome as Ending};
 use myna_core::text::{self, Outcome, Step, Tongue};
 use myna_core::text_wire::Call;
+use myna_platform::clipboard::Clipboard;
 use myna_platform::speech::Speaker;
 
 use super::check;
@@ -58,6 +59,18 @@ pub trait Processor: Send {
     async fn finished(&mut self, _ending: Ending, _unprocessed: &str) {}
 }
 
+/// The clipboard of a daemon that has no desktop component to ask.
+struct NoClipboard;
+
+#[async_trait]
+impl Clipboard for NoClipboard {
+    async fn set_text(&self, _text: &str) -> Result<(), myna_platform::clipboard::ClipboardError> {
+        Err(myna_platform::clipboard::ClipboardError::Unavailable(
+            "no desktop component".into(),
+        ))
+    }
+}
+
 /// Types what was heard.
 pub struct Unprocessed;
 
@@ -86,6 +99,7 @@ pub struct Pipeline {
     /// The home file outputs write under.
     home: Option<PathBuf>,
     speaker: std::sync::Arc<dyn Speaker>,
+    clipboard: Option<std::sync::Arc<dyn Clipboard>>,
     notice: Option<String>,
 }
 
@@ -109,6 +123,7 @@ impl Pipeline {
             record_to: history::path(),
             home: deliver::real_home(),
             speaker: std::sync::Arc::new(crate::speech::Ssip::user()),
+            clipboard: None,
             notice: None,
         };
         pipeline.prepare();
@@ -118,6 +133,13 @@ impl Pipeline {
     /// Read dictations aloud through `speaker`.
     pub fn speaker(mut self, speaker: std::sync::Arc<dyn Speaker>) -> Self {
         self.speaker = speaker;
+        self
+    }
+
+    /// Put dictations on the clipboard through `clipboard`; without one a
+    /// Clipboard output reports that it cannot.
+    pub fn clipboard(mut self, clipboard: std::sync::Arc<dyn Clipboard>) -> Self {
+        self.clipboard = Some(clipboard);
         self
     }
 
@@ -258,6 +280,12 @@ impl Processor for Pipeline {
         if ending != Ending::Cancelled {
             if let Some(chain) = &self.started.0 {
                 let mut report = deliver::save(self.home.as_deref(), chain, &entry.typed);
+                let copied = match &self.clipboard {
+                    Some(clipboard) => deliver::copy(clipboard.as_ref(), chain, &entry.typed).await,
+                    None => deliver::copy(&NoClipboard, chain, &entry.typed).await,
+                };
+                report.delivered.extend(copied.delivered);
+                report.notice = report.notice.or(copied.notice);
                 let spoken = deliver::speak(
                     self.speaker.as_ref(),
                     chain,
@@ -631,6 +659,68 @@ mod tests {
         assert_eq!(entries[2].typed, "Two.");
         assert_eq!(entries[2].delivered[0].output, "speak");
         assert!(!entries[2].delivered[0].ok);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    struct Board(std::sync::Mutex<Vec<String>>);
+
+    #[async_trait]
+    impl Clipboard for Board {
+        async fn set_text(
+            &self,
+            text: &str,
+        ) -> Result<(), myna_platform::clipboard::ClipboardError> {
+            self.0.lock().unwrap().push(text.into());
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_clipboard_output_copies_after_the_end_and_types_nothing() {
+        use myna_core::chains::{Output, Sink};
+        let board = std::sync::Arc::new(Board(Default::default()));
+        let mut p = pipeline(None, Vec::new()).await.clipboard(board.clone());
+        let mut chain = Chain::new("s", "S", Vec::new());
+        chain.outputs = vec![Output {
+            sink: Sink::Clipboard,
+            steps: Vec::new(),
+        }];
+        let path = std::env::temp_dir().join(format!("myna-clip-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        p.chain = tokio::sync::watch::channel(Some(chain)).1;
+        p.record_to = Some(path.clone());
+        p.history.set(Some(history::DEFAULT_KEEP_SECS));
+        p.prepare();
+        assert!(!p.types(), "only copying types nothing");
+        p.passed("One.");
+        assert!(board.0.lock().unwrap().is_empty(), "not before the end");
+        p.finished(Ending::Typed, "").await;
+        assert_eq!(*board.0.lock().unwrap(), ["One."]);
+        assert_eq!(p.notice(), None);
+        p.prepare();
+        p.passed("Cancelled.");
+        p.finished(Ending::Cancelled, "").await;
+        assert_eq!(board.0.lock().unwrap().len(), 1, "a cancel copies nothing");
+
+        let mut p = pipeline(None, Vec::new()).await;
+        p.chain = tokio::sync::watch::channel(Some(Chain {
+            outputs: vec![Output {
+                sink: Sink::Clipboard,
+                steps: Vec::new(),
+            }],
+            ..Chain::new("s", "S", Vec::new())
+        }))
+        .1;
+        p.record_to = Some(path.clone());
+        p.history.set(Some(history::DEFAULT_KEEP_SECS));
+        p.prepare();
+        p.passed("Two.");
+        p.finished(Ending::Typed, "").await;
+        assert!(p.notice().unwrap().starts_with("Not copied"));
+        let entries = history::read(&path);
+        assert_eq!(entries.len(), 3, "a failed copy keeps the dictation");
+        assert_eq!(entries[0].delivered[0].output, "clipboard");
+        assert!(!entries[0].delivered[0].ok);
         std::fs::remove_file(&path).unwrap();
     }
 }
