@@ -7,6 +7,7 @@
 
 pub mod activation;
 pub mod appearance;
+pub mod clipboard;
 pub mod components;
 pub mod session;
 pub mod speech;
