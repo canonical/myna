@@ -97,3 +97,7 @@ translation-snap/client/
 translation-snap/components/
 translation-snap/*.snap
 translation-snap/*.comp
+
+# Scratch logs and stamps agents leave in the tree.
+/steplog.txt
+/myna-snap/.e2e-stamp
