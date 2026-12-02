@@ -108,6 +108,33 @@ pub fn path(graph: &Chain, model: &str, steps: &str, active: bool) -> String {
     said
 }
 
+/// The language a graph assumes the dictation is in, and why, from the
+/// spoken-language setting as stored (`language`): unset reads as English,
+/// as the daemon reads it (`myna_core::language::dictated`). Never a
+/// detected language: none reaches Myna.
+pub fn assumed(language: &str) -> (String, String) {
+    if language.is_empty() {
+        let why = gettextrs::gettext("English, because no spoken language is set");
+        return ("en".to_owned(), why);
+    }
+    let name = chain_view::tongue_name(language);
+    // TRANSLATORS: {language} is a language, such as "Deutsch".
+    let frame = gettextrs::gettext("{language}, from the spoken language setting");
+    (language.to_owned(), frame.replace("{language}", &name))
+}
+
+/// The languages a dictation can be in: every one a known speech model
+/// transcribes, by name.
+pub fn spoken_languages() -> Vec<String> {
+    let mut tags: Vec<String> = myna_core::language::ModelFamily::ALL
+        .iter()
+        .flat_map(|family| family.languages().iter().map(|tag| (*tag).to_owned()))
+        .collect();
+    tags.sort_by_key(|tag| chain_view::tongue_name(tag).to_lowercase());
+    tags.dedup();
+    tags
+}
+
 /// Bytes of memory the services of `snap` use now, from their cgroups under
 /// `root` (`/sys/fs/cgroup/system.slice`); none when it runs none.
 pub fn memory_in_use(root: &Path, snap: &str) -> Option<u64> {
@@ -172,6 +199,22 @@ mod tests {
         assert!(at("Parakeet") < at("Tidy up speech"));
         assert!(at("Type into the app") < at("In use."));
         assert!(!path(&tidy, "Parakeet", "x", false).contains("In use."));
+    }
+
+    /// Unset says English and why; a setting is named as the setting.
+    #[test]
+    fn the_assumed_language_says_where_it_came_from() {
+        let (tag, why) = assumed("");
+        assert_eq!(tag, "en");
+        assert!(why.contains("no spoken language is set"), "{why}");
+        let (tag, why) = assumed("de");
+        assert_eq!(tag, "de");
+        assert!(why.starts_with("Deutsch"), "{why}");
+        let languages = spoken_languages();
+        assert!(languages.contains(&"en".to_owned()) && languages.contains(&"hi".to_owned()));
+        let mut unique = languages.clone();
+        unique.dedup();
+        assert_eq!(unique.len(), languages.len());
     }
 
     /// Memory sums every service and scope of the snap, and only its own.

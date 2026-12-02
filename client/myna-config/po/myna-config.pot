@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 13:33+0000\n"
+"POT-Creation-Date: 2026-12-02 13:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -620,7 +620,7 @@ msgstr ""
 msgid "Post-failure surface errors:"
 msgstr ""
 
-#: src/backend_ui.rs:2713 src/chain_view.rs:317
+#: src/backend_ui.rs:2713 src/chain_view.rs:317 src/chain_editor_ui.rs:88
 msgid "Language"
 msgstr ""
 
@@ -1220,7 +1220,7 @@ msgid "CPU"
 msgstr ""
 
 #: src/diagnostics.rs:473 src/diagnostics.rs:550 src/diagnostics.rs:642
-#: src/graphs_ui.rs:201
+#: src/graphs_ui.rs:210
 msgid "Memory"
 msgstr ""
 
@@ -1774,61 +1774,61 @@ msgstr ""
 msgid "New Graph"
 msgstr ""
 
-#: src/graphs_ui.rs:106
+#: src/graphs_ui.rs:115
 msgid "No speech model"
 msgstr ""
 
-#: src/graphs_ui.rs:116
+#: src/graphs_ui.rs:125
 msgid "In use"
 msgstr ""
 
-#: src/graphs_ui.rs:117
+#: src/graphs_ui.rs:126
 msgid "Not in use"
 msgstr ""
 
-#: src/graphs_ui.rs:118
+#: src/graphs_ui.rs:127
 msgid "Does not run yet"
 msgstr ""
 
-#: src/graphs_ui.rs:123 src/processing_ui.rs:514
+#: src/graphs_ui.rs:132 src/processing_ui.rs:514
 msgid "Modified"
 msgstr ""
 
-#: src/graphs_ui.rs:152
+#: src/graphs_ui.rs:161
 msgid "Source"
 msgstr ""
 
-#: src/graphs_ui.rs:157
+#: src/graphs_ui.rs:166
 msgid "Speech model"
 msgstr ""
 
-#: src/graphs_ui.rs:161
+#: src/graphs_ui.rs:170
 msgid "Open model settings"
 msgstr ""
 
-#: src/graphs_ui.rs:170 src/chain_editor_ui.rs:67 src/addons_ui.rs:126
+#: src/graphs_ui.rs:179 src/chain_editor_ui.rs:115 src/addons_ui.rs:126
 msgid "Steps"
 msgstr ""
 
-#: src/graphs_ui.rs:171
+#: src/graphs_ui.rs:180
 msgid "Edit steps"
 msgstr ""
 
-#: src/graphs_ui.rs:181
+#: src/graphs_ui.rs:190
 msgid "Output"
 msgstr ""
 
-#: src/graphs_ui.rs:203
+#: src/graphs_ui.rs:212
 msgid ""
 "A speech model loads once, however many graphs use it, and lets go of its "
 "memory after five minutes unused."
 msgstr ""
 
-#: src/graphs_ui.rs:209
+#: src/graphs_ui.rs:218
 msgid "No speech model is connected"
 msgstr ""
 
-#: src/graphs_ui.rs:215
+#: src/graphs_ui.rs:224
 msgid "Not running"
 msgstr ""
 
@@ -1904,13 +1904,22 @@ msgstr ""
 msgid "In use."
 msgstr ""
 
+#: src/graphs_view.rs:117
+msgid "English, because no spoken language is set"
+msgstr ""
+
+#. TRANSLATORS: {language} is a language, such as "Deutsch".
+#: src/graphs_view.rs:122
+msgid "{language}, from the spoken language setting"
+msgstr ""
+
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:134
+#: src/graphs_view.rs:161
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:137
+#: src/graphs_view.rs:164
 msgid "{n} MB"
 msgstr ""
 
@@ -1978,19 +1987,34 @@ msgstr ""
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
-#: src/chain_editor_ui.rs:33
+#: src/chain_editor_ui.rs:37
 msgid "Name"
 msgstr ""
 
-#: src/chain_editor_ui.rs:49 src/chain_editor_ui.rs:54 src/add_step_ui.rs:42
+#: src/chain_editor_ui.rs:52
+msgid "Not set"
+msgstr ""
+
+#: src/chain_editor_ui.rs:60
+msgid "You speak"
+msgstr ""
+
+#: src/chain_editor_ui.rs:90
+msgid ""
+"The steps take your words to be in this language. It is the spoken language "
+"setting, which Whisper also listens for; other models hear any language they "
+"know."
+msgstr ""
+
+#: src/chain_editor_ui.rs:97 src/chain_editor_ui.rs:102 src/add_step_ui.rs:42
 msgid "Add Step"
 msgstr ""
 
-#: src/chain_editor_ui.rs:69
+#: src/chain_editor_ui.rs:117
 msgid "Each step works on what the one above it wrote."
 msgstr ""
 
-#: src/chain_editor_ui.rs:75
+#: src/chain_editor_ui.rs:123
 msgid "Delete Graph"
 msgstr ""
 

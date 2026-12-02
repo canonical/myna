@@ -1,4 +1,5 @@
-//! A chain's editor: its name, then its steps, one row each
+//! A graph's editor: its name, the language its steps assume the
+//! dictation is in and why, then its steps, one row each
 //! (`chain_list_view`). Steps are added on the Add Step page. Every change
 //! is written at once.
 
@@ -22,6 +23,9 @@ pub struct Editor {
     rows: RefCell<Vec<adw::PreferencesRow>>,
     /// The Add Step page, refilled with the steps.
     adding: Rc<AddStep>,
+    /// The spoken language: none, then [`graphs_view::spoken_languages`].
+    language: adw::ComboRow,
+    languages: Vec<String>,
 }
 
 /// Push the editor of chain `id`.
@@ -43,6 +47,50 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     });
     let named = adw::PreferencesGroup::new();
     named.add(&name);
+
+    let languages = crate::graphs_view::spoken_languages();
+    let mut names = vec![gettextrs::gettext("Not set")];
+    names.extend(
+        languages
+            .iter()
+            .map(|tag| crate::chain_view::tongue_name(tag)),
+    );
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let language = adw::ComboRow::builder()
+        .title(gettextrs::gettext("You speak"))
+        .model(&gtk::StringList::new(&names))
+        .enable_search(true)
+        .expression(gtk::PropertyExpression::new(
+            gtk::StringObject::static_type(),
+            None::<gtk::Expression>,
+            "string",
+        ))
+        .use_subtitle(false)
+        .build();
+    language.set_widget_name("spoken-language");
+    language.connect_selected_notify({
+        let (ui, languages) = (Rc::downgrade(ui), languages.clone());
+        move |combo| {
+            let Some(ui) = ui.upgrade() else { return };
+            let tag = match combo.selected() {
+                0 => String::new(),
+                n => languages.get(n as usize - 1).cloned().unwrap_or_default(),
+            };
+            let key = myna_core::settings::KEY_LANGUAGE;
+            if ui.settings.string(key) != tag.as_str() {
+                if let Err(e) = ui.settings.set_string(key, &tag) {
+                    gtk::glib::g_warning!(crate::LOG_DOMAIN, "language not saved: {e}");
+                }
+            }
+        }
+    });
+    let assumed = adw::PreferencesGroup::builder()
+        .title(gettextrs::gettext("Language"))
+        .description(gettextrs::gettext(
+            "The steps take your words to be in this language. It is the spoken language setting, which Whisper also listens for; other models hear any language they know.",
+        ))
+        .build();
+    assumed.add(&language);
 
     let add = gtk::Button::builder()
         .icon_name("list-add-symbolic")
@@ -91,6 +139,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
 
     let content = adw::PreferencesPage::new();
     content.add(&named);
+    content.add(&assumed);
     content.add(&steps);
     content.add(&deleting);
     let page = crate::processing_ui::subpage(&chain.name, &content);
@@ -115,6 +164,8 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         steps,
         rows: RefCell::default(),
         adding,
+        language,
+        languages,
     });
     ui.nav.push(&page);
     refresh(ui);
@@ -165,6 +216,27 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         editor.rows.borrow_mut().push(row);
     }
     editor.adding.fill(ui, &chain, &world);
+
+    let stored = ui.settings.string(myna_core::settings::KEY_LANGUAGE);
+    let (_, why) = crate::graphs_view::assumed(&stored);
+    let selected = if stored.is_empty() {
+        Some(0)
+    } else {
+        editor
+            .languages
+            .iter()
+            .position(|tag| *tag == stored.as_str())
+            .map(|i| i + 1)
+    };
+    if let Some(selected) = selected.and_then(|i| u32::try_from(i).ok()) {
+        if editor.language.selected() != selected {
+            editor.language.set_selected(selected);
+        }
+    }
+    editor
+        .language
+        .set_subtitle(&crate::markup::escape_markup(&why));
+    crate::processing_ui::describe(editor.language.upcast_ref(), &why);
 
     let focused = focused.filter(|name| name.starts_with("step-"));
     if let Some(widget) = focused.and_then(|name| find_named(editor.steps.upcast_ref(), &name)) {
