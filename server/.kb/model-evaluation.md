@@ -73,7 +73,7 @@ can (it found the one damaging FFN node of eleven).
    of this; the balanced corpus has no speech-free clip, so hallucination on
    silence needs its own clips.
 
-Collapse is probed by `dev/parakeet/collapse_probe.py`, outside the
+Collapse was probed by `dev/parakeet/collapse_probe.py` (removed; `git show ee25a97a:dev/parakeet/collapse_probe.py`), outside the
 benchmarker (no guard, provenance or `compare`); fold failure-mode probes
 into the benchmarker when the next evaluation needs one.
 
@@ -87,7 +87,7 @@ It is a window-boundary effect, not a per-clip one.
 collapses 58/557 (10.4%), our ONNX fp32 60/557 (10.8%), 51 windows collapse
 in both. The port is not the cause; keep the adapter's retry
 (`_transcribe_guarded` in `myna/testbed/parakeet.py`) rather than chasing
-this as an export or runtime bug. Reproduce with `dev/parakeet/collapse_probe.py`
+this as an export or runtime bug. Reproduce with that probe (`git show ee25a97a:dev/parakeet/collapse_probe.py`)
 run once per backend and diff the collapsed-window sets.
 
 ## fp32 ONNX parity with NeMo PyTorch
@@ -553,7 +553,7 @@ method that commits every word within about a second and never rewrites one.
   `normalize: NA`. `dev/nemotron/raw_mel.py` cuts that graph before its
   normalisation tail: mean abs diff 0.0008 vs NeMo (the 16.6 maximum is
   NeMo's `log(2^-24)` floor in digital silence), WER unchanged.
-- Parity (`dev/nemotron/parity.py`, NeMo and the export stepped through the
+- Parity (`dev/nemotron/parity.py`, removed, `git show ee25a97a:dev/nemotron/parity.py`; NeMo and the export stepped through the
   same chunks): fp32 encoder within 7e-6 and token-identical over whole 5-6
   minute clips. The adapter fed in 100 ms pieces reproduces the harness's
   int8 transcript exactly, which pins the incremental mel and the chunking.
@@ -620,7 +620,7 @@ FLEURS hi_in against 27.51% for Whisper large-v3.
 - Mel: framing and FFT in numpy, the filterbank and log in `mel-model.onnx`.
   A numpy matmul wakes OpenBLAS, whose idle threads then spin on every core:
   0.21 CPU-s per audio-second instead of 0.065, and slower.
-- Parity (`dev/indicconformer/parity.py`): the fp32 export served by the
+- Parity (`dev/indicconformer/parity.py`, removed, `git show ee25a97a:dev/indicconformer/parity.py`): the fp32 export served by the
   adapter is identical to NeMo on all 418 test clips, both decoders.
 - Output is unpunctuated and uncased, as trained.
 
