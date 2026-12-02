@@ -14,6 +14,7 @@
 //! typing what was said, as before setups existed.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use gio::glib::{self, prelude::ObjectExt, value::ToValue};
 use gio::prelude::SettingsExt;
@@ -115,6 +116,31 @@ pub enum Trigger {
 pub struct Model {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snap: Option<String>,
+}
+
+/// The one folder file outputs write into, under the real home: the
+/// daemon's `dictations` plug names the same path.
+pub const OUTPUT_DIR: &str = "Documents/Myna";
+
+/// The file name a new file output starts with.
+pub const DEFAULT_OUTPUT_FILE: &str = "dictations.txt";
+
+/// A file output's stored value as a name inside [`OUTPUT_DIR`]: trimmed,
+/// and none when it is empty, hidden, or names a place rather than a file.
+pub fn output_file_name(stored: &str) -> Option<&str> {
+    let name = stored.trim();
+    let bad = name.is_empty()
+        || name.starts_with('.')
+        || name.len() > 255
+        || name
+            .chars()
+            .any(|c| c == '/' || c == '\\' || c.is_control());
+    (!bad).then_some(name)
+}
+
+/// Where a file output stored as `stored` writes, under `home`.
+pub fn output_file_path(home: &Path, stored: &str) -> Option<PathBuf> {
+    Some(home.join(OUTPUT_DIR).join(output_file_name(stored)?))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -571,5 +597,29 @@ mod tests {
         };
         alone.hand_over("only");
         assert_eq!(alone.active, None);
+    }
+
+    #[test]
+    fn a_file_output_is_a_name_inside_the_folder() {
+        let home = Path::new("/home/u");
+        assert_eq!(
+            output_file_path(home, " notes.txt "),
+            Some(PathBuf::from("/home/u/Documents/Myna/notes.txt"))
+        );
+        for bad in [
+            "",
+            "  ",
+            "..",
+            ".",
+            ".hidden",
+            "a/b",
+            "/etc/passwd",
+            "a\\b",
+            "a\nb",
+        ] {
+            assert_eq!(output_file_path(home, bad), None, "{bad:?}");
+        }
+        assert_eq!(output_file_name(&"x".repeat(256)), None);
+        assert!(output_file_name(DEFAULT_OUTPUT_FILE).is_some());
     }
 }
