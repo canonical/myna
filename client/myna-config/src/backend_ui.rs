@@ -379,7 +379,9 @@ pub struct BackendUi {
     controller: Rc<BackendController>,
     configurator: Rc<dyn SystemConfigurator>,
     view_stack: adw::ViewStack,
-    backend_nav: adw::NavigationView,
+    /// Holds Model Settings' content: the shown backend's page, or a status
+    /// page saying why there is none.
+    backend_slot: adw::Bin,
     diagnostics_nav: adw::NavigationView,
     overlay: adw::ToastOverlay,
     /// Groups built with General's rows and shown on Model Settings while the
@@ -398,7 +400,9 @@ pub struct BackendUi {
     operation_coordinator: OperationCoordinator,
     active_backend: ActiveBackendController,
     diagnostics_page: RefCell<Option<adw::NavigationPage>>,
-    backend_pages: RefCell<BTreeMap<String, ui::BackendPage>>,
+    /// The one page every backend's settings fill, kept so it stays where it
+    /// was scrolled.
+    backend_page: ui::BackendPage,
     apply_state: RefCell<BTreeMap<String, PendingChange>>,
     /// The active-backend state Model Settings last rendered.
     shown_state: RefCell<Option<ActiveBackendState>>,
@@ -525,7 +529,7 @@ pub struct GeneralSettings {
 impl BackendUi {
     pub fn install(
         view_stack: &adw::ViewStack,
-        backend_nav: &adw::NavigationView,
+        backend_slot: &adw::Bin,
         diagnostics_nav: &adw::NavigationView,
         overlay: &adw::ToastOverlay,
         general_settings: Option<GeneralSettings>,
@@ -541,7 +545,7 @@ impl BackendUi {
             repository,
             configurator,
             view_stack,
-            backend_nav,
+            backend_slot,
             diagnostics_nav,
             overlay,
             general_settings,
@@ -558,7 +562,7 @@ impl BackendUi {
         repository: Rc<dyn BackendRepository>,
         configurator: Rc<dyn SystemConfigurator>,
         view_stack: &adw::ViewStack,
-        backend_nav: &adw::NavigationView,
+        backend_slot: &adw::Bin,
         diagnostics_nav: &adw::NavigationView,
         overlay: &adw::ToastOverlay,
         general_settings: Option<GeneralSettings>,
@@ -583,7 +587,7 @@ impl BackendUi {
             controller,
             configurator,
             view_stack: view_stack.clone(),
-            backend_nav: backend_nav.clone(),
+            backend_slot: backend_slot.clone(),
             diagnostics_nav: diagnostics_nav.clone(),
             overlay: overlay.clone(),
             follows_model,
@@ -597,7 +601,7 @@ impl BackendUi {
             ),
             operation_coordinator,
             diagnostics_page: RefCell::new(Some(diagnostics_page)),
-            backend_pages: RefCell::new(BTreeMap::new()),
+            backend_page: ui::BackendPage::new(),
             apply_state: RefCell::new(BTreeMap::new()),
             shown_state: RefCell::new(None),
             backend_tab_shown: std::cell::Cell::new(false),
@@ -1241,7 +1245,7 @@ impl BackendUi {
         match self.view_stack.visible_child_name().as_deref() {
             Some("diagnostics") => self.on_diagnostics_requested(),
             _ if self.backend_tab_shown.get() => {
-                if let Some(page) = self.backend_nav.visible_page() {
+                if let Some(page) = self.backend_slot.child() {
                     let _ = WidgetExt::activate_action(&page, "backend.refresh", None);
                 }
             }
@@ -1421,10 +1425,11 @@ impl BackendUi {
             change.progress_detail = detail;
             (change.key.clone(), change.progress().to_owned())
         };
-        let Some(widget) = self.backend_pages.borrow().get(snap_name).cloned() else {
+        if self.shown_backend().as_deref() != Some(snap_name) {
             return;
-        };
-        let Some(row) = find_named_descendant(widget.upcast_ref(), &setting_widget_name(&key))
+        }
+        let Some(row) =
+            find_named_descendant(self.backend_page.upcast_ref(), &setting_widget_name(&key))
         else {
             return;
         };
@@ -1528,7 +1533,7 @@ impl BackendUi {
         }
     }
 
-    /// Drops cached pages and staged-apply state for backends that
+    /// Drops staged-apply state for backends that
     /// disappeared from discovery. Model Settings itself is kept in sync
     /// separately by [`Self::sync_backend_tab`].
     fn prune_missing_backends(self: &Rc<Self>) {
@@ -1539,14 +1544,13 @@ impl BackendUi {
             .map(|page| page.identity().snap_name().to_owned())
             .collect();
         let stale: Vec<String> = self
-            .backend_pages
+            .apply_state
             .borrow()
             .keys()
             .filter(|name| !known.contains(*name))
             .cloned()
             .collect();
         for name in stale {
-            self.backend_pages.borrow_mut().remove(&name);
             cancel_apply_state(
                 &mut self.apply_state.borrow_mut(),
                 &self.operation_coordinator,
@@ -1587,7 +1591,7 @@ impl BackendUi {
         };
         self.detach_model_groups();
         let page = model_status_page(&title, &description, "emblem-system-symbolic");
-        self.backend_nav.replace(&[page]);
+        self.backend_slot.set_child(Some(&page));
     }
 
     /// The groups `snap_name`'s family takes, off any page, for the shown
@@ -1629,29 +1633,18 @@ impl BackendUi {
             return;
         };
         // The page is kept and refilled, so it stays where it was scrolled.
-        let widget = self
-            .backend_pages
-            .borrow_mut()
-            .entry(snap_name.to_owned())
-            .or_default()
-            .clone();
+        let widget = self.backend_page.clone();
         if focus.is_some() {
             // Removed with the focus, a row makes GTK 4.14 focus the next
             // one it finds and scroll there.
-            if let Some(window) = self.backend_nav.root().and_downcast::<gtk::Window>() {
+            if let Some(window) = self.backend_slot.root().and_downcast::<gtk::Window>() {
                 gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
             }
         }
         populate_backend_page(&widget, &page, self);
         if self.shown_backend().as_deref() == Some(snap_name) {
-            let widget = widget.upcast::<adw::NavigationPage>();
-            // A page the user opened over this one stays open.
-            let visible = self.backend_nav.visible_page();
-            let under = visible
-                .as_ref()
-                .and_then(|page| self.backend_nav.previous_page(page));
-            if visible.as_ref() != Some(&widget) && under.as_ref() != Some(&widget) {
-                self.backend_nav.replace(&[widget]);
+            if self.backend_slot.child().as_ref() != Some(widget.upcast_ref()) {
+                self.backend_slot.set_child(Some(&widget));
             }
             if let Some(focus) = focus {
                 self.restore_backend_focus(&focus);
@@ -1660,8 +1653,11 @@ impl BackendUi {
     }
 
     fn backend_focus(&self, snap_name: &str) -> Option<BackendFocus> {
-        let page = self.backend_pages.borrow().get(snap_name)?.clone();
-        let window = self.backend_nav.root()?.downcast::<gtk::Window>().ok()?;
+        if self.shown_backend().as_deref() != Some(snap_name) {
+            return None;
+        }
+        let page = self.backend_page.clone();
+        let window = self.backend_slot.root()?.downcast::<gtk::Window>().ok()?;
         let mut current = gtk::prelude::GtkWindowExt::focus(&window);
         while let Some(widget) = current {
             let widget_name = widget.widget_name();
@@ -1685,10 +1681,10 @@ impl BackendUi {
     }
 
     fn restore_backend_focus(&self, focus: &BackendFocus) {
-        let Some(page) = self.backend_nav.visible_page() else {
+        let Some(page) = self.backend_slot.child() else {
             return;
         };
-        let Some(widget) = find_named_descendant(page.upcast_ref(), &focus.widget_name)
+        let Some(widget) = find_named_descendant(&page, &focus.widget_name)
             .filter(|widget| widget.can_focus() && widget.is_sensitive())
         else {
             return;
@@ -3381,10 +3377,10 @@ mod tests {
         configurator: Rc<dyn SystemConfigurator>,
     ) -> TestUi {
         let view_stack = adw::ViewStack::new();
-        let backend_nav = adw::NavigationView::new();
+        let backend_slot = adw::Bin::new();
         let diagnostics_nav = adw::NavigationView::new();
         view_stack.add_named(&gtk::Label::new(None), Some("general"));
-        view_stack.add_named(&backend_nav, Some("model-settings"));
+        view_stack.add_named(&backend_slot, Some("model-settings"));
         view_stack.add_named(&diagnostics_nav, Some("diagnostics"));
         let page = |title: &str| {
             adw::NavigationPage::builder()
@@ -3400,7 +3396,7 @@ mod tests {
             controller,
             configurator,
             view_stack: view_stack.clone(),
-            backend_nav,
+            backend_slot,
             diagnostics_nav,
             overlay: adw::ToastOverlay::new(),
             follows_model,
@@ -3414,7 +3410,7 @@ mod tests {
             ),
             operation_coordinator,
             diagnostics_page: RefCell::new(Some(page("Diagnostics"))),
-            backend_pages: RefCell::new(BTreeMap::new()),
+            backend_page: ui::BackendPage::new(),
             apply_state: RefCell::new(BTreeMap::new()),
             shown_state: RefCell::new(None),
             backend_tab_shown: std::cell::Cell::new(false),
@@ -3495,8 +3491,8 @@ mod tests {
     }
 
     fn on_model_tab(ui: &BackendUi, row: &adw::EntryRow) -> bool {
-        ui.backend_nav
-            .visible_page()
+        ui.backend_slot
+            .child()
             .is_some_and(|page| row.is_ancestor(&page))
     }
 
@@ -3636,8 +3632,8 @@ mod tests {
             ui.sync_active_backend();
 
             let page = ui
-                .backend_nav
-                .visible_page()
+                .backend_slot
+                .child()
                 .expect("the model tab shows a page")
                 .downcast::<ui::StatusPage>()
                 .expect("a status page");
@@ -5195,14 +5191,14 @@ mod tests {
             for _ in 0..20 {
                 glib::MainContext::default().iteration(false);
             }
-            let shown = ui.backend_nav.visible_page();
+            let shown = ui.backend_slot.child();
             ui.rediscover_on_focus(after_the_interval());
             settle(|| repository.reads.get() == 1 && !ui.controller.discovery_loading());
             for _ in 0..20 {
                 glib::MainContext::default().iteration(false);
             }
             assert_eq!(repository.reads.get(), 1);
-            assert_eq!(ui.backend_nav.visible_page(), shown, "the page was rebuilt");
+            assert_eq!(ui.backend_slot.child(), shown, "the page was rebuilt");
             assert_eq!(
                 ui.view_stack.visible_child_name().as_deref(),
                 Some("model-settings")
@@ -5428,7 +5424,7 @@ mod tests {
     }
 
     fn setting<T: IsA<gtk::Widget>>(ui: &BackendUi, key: &str) -> Option<T> {
-        let page = ui.backend_nav.visible_page()?;
+        let page = ui.backend_slot.child()?;
         find_named_descendant(page.upcast_ref(), &setting_widget_name(key))?
             .downcast()
             .ok()
@@ -5771,8 +5767,8 @@ mod tests {
     /// The scrolled window of the shown page, not of a row inside it.
     fn scrolled(ui: &BackendUi) -> gtk::ScrolledWindow {
         let page = ui
-            .backend_nav
-            .visible_page()
+            .backend_slot
+            .child()
             .and_downcast::<ui::BackendPage>()
             .expect("backend page shown");
         descendants(page.preferences_page().upcast_ref())
@@ -5789,18 +5785,14 @@ mod tests {
             let adjustment = scrolled(&ui).vadjustment();
             settle(|| adjustment.upper() > adjustment.page_size() + 100.0);
             adjustment.set_value(100.0);
-            let shown = ui.backend_nav.visible_page();
+            let shown = ui.backend_slot.child();
 
             ui.rebuild_backend_page("myna-parakeet");
             for _ in 0..20 {
                 glib::MainContext::default().iteration(false);
             }
 
-            assert_eq!(
-                ui.backend_nav.visible_page(),
-                shown,
-                "the page was replaced"
-            );
+            assert_eq!(ui.backend_slot.child(), shown, "the page was replaced");
             assert_eq!(scrolled(&ui).vadjustment().value(), 100.0);
             window.destroy();
         });

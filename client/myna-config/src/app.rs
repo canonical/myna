@@ -121,10 +121,10 @@ fn build_settings_window(application: &adw::Application) {
     let window = ui::MainWindow::new(application);
     let general_nav = window.general_nav();
     // The model's settings: a page pushed over the Dictation tab from a
-    // setup's model, holding the backend's own navigation.
-    let backend_nav = adw::NavigationView::new();
+    // setup's model, holding the shown backend's page.
+    let backend_slot = adw::Bin::new();
     let model_page =
-        crate::processing_ui::subpage(&gettextrs::gettext("Model Settings"), &backend_nav);
+        crate::processing_ui::subpage(&gettextrs::gettext("Model Settings"), &backend_slot);
     let diagnostics_nav = window.diagnostics_nav();
     let view_stack = window.view_stack();
     let overlay = window.overlay();
@@ -134,11 +134,11 @@ fn build_settings_window(application: &adw::Application) {
         &gettextrs::gettext("Reading the installed settings schema…"),
         "content-loading-symbolic",
     )]);
-    backend_nav.replace(&[status_page(
+    backend_slot.set_child(Some(&status_page(
         &gettextrs::gettext("Model"),
         &gettextrs::gettext("Model details appear once Myna finds your models."),
         "content-loading-symbolic",
-    )]);
+    )));
     let diagnostics_page = status_page(
         &gettextrs::gettext("About and Diagnostics"),
         &gettextrs::gettext("Diagnostics appear once Myna finds your models."),
@@ -152,7 +152,7 @@ fn build_settings_window(application: &adw::Application) {
         #[weak]
         general_nav,
         #[weak]
-        backend_nav,
+        backend_slot,
         #[strong]
         model_page,
         #[weak]
@@ -227,7 +227,7 @@ fn build_settings_window(application: &adw::Application) {
 
             let ui = crate::backend_ui::BackendUi::install(
                 &view_stack,
-                &backend_nav,
+                &backend_slot,
                 &diagnostics_nav,
                 &overlay,
                 general_settings,
