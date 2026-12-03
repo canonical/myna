@@ -3,7 +3,9 @@
 # of the snapshot it declares (a `# snapshot: NAME` header), push the binary
 # and tools, run it, pull artifacts. Local runs and CI share this entry point.
 #
-# Usage: run-suite.sh --release noble|resolute|stonking [--desktop gnome|xubuntu|kde] [--binary PATH] [SUITE ...]
+# Usage: run-suite.sh --release noble|resolute|stonking [--desktop gnome|xubuntu|kde] [--binary PATH | --build-only] [SUITE ...]
+#   --build-only   build the binaries into .run/ and stop (run-matrix.sh builds
+#                  once and passes the result to every target as --binary)
 #   --desktop D    the desktop VM to use (default $E2E_DESKTOP, else gnome)
 #   --binary PATH  test this myna-config instead of building one in the
 #                  myna-noble workshop
@@ -29,13 +31,14 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=e2e-tests/vm/lib.sh
 source "$HERE/vm/lib.sh"
 
-REL='' BINARY='' SUITES=()
+REL='' BINARY='' BUILD_ONLY='' SUITES=()
 while [ $# -gt 0 ]; do
     case $1 in
         --release) REL=$2; shift 2 ;;
         --desktop) E2E_DESKTOP=$2; shift 2 ;;
         --binary) BINARY=$2; shift 2 ;;
-        -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --build-only) BUILD_ONLY=1; shift ;;
+        -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) SUITES+=("$1"); shift ;;
     esac
 done
@@ -51,6 +54,13 @@ fi
 TAG=$REL; [ "$E2E_DESKTOP" = gnome ] || TAG=$E2E_DESKTOP-$REL
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 
+# However this ends, the suite's copy goes (a killed run left it running).
+STAGED=
+# shellcheck disable=SC2329 # runs on exit
+cleanup() { lxc delete --force "$VM-run" >/dev/null 2>&1 || true; [ -z "$STAGED" ] || rm -f "$REPO/client/.version"; }
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
 if [ -n "${E2E_COVERAGE:-}" ] && [ -n "$BINARY" ]; then
     echo "E2E_COVERAGE needs the binary run-suite builds, not --binary" >&2
     exit 2
@@ -61,7 +71,7 @@ if [ -z "$BINARY" ]; then
     # version is staged the way snap packaging does it.
     echo "== building myna-config in myna-noble"
     "$REPO/dev/version.sh" > "$REPO/client/.version"
-    trap 'rm -f "$REPO/client/.version"' EXIT
+    STAGED=1
     # Instrumented builds keep their own target dir. Counter relocation is
     # what lets continuous mode (%c in LLVM_PROFILE_FILE, lib.sh) write
     # profiles as the app runs: a suite that kills the app still counts.
@@ -79,6 +89,7 @@ if [ -z "$BINARY" ]; then
         (cd "$REPO" && workshop exec myna-noble -- cat "/home/workshop/$TARGET/release/$bin") > "$RUN_DIR/$bin"
     done
 fi
+[ -z "$BUILD_ONLY" ] || exit 0
 
 # One run of $SUITE from $SNAP into $ARTIFACTS; sets src, and rc on denials.
 attempt() {
@@ -168,6 +179,7 @@ for SUITE in "${SUITES[@]}"; do
         attempt
     fi
     "$REPO/dev/timed.sh" --record "e2e suite $SUITE" "$((EPOCHSECONDS - started))" "$src"
+    echo "== $SUITE: done rc=$src in $((EPOCHSECONDS - started))s"
     [ "$src" = 0 ] || rc=1
 done
 # This run's suites only: artifacts/ keeps earlier runs' too, from other
