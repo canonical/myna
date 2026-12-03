@@ -1149,6 +1149,16 @@ pub(crate) mod tests {
             let opened = ui.editor.borrow().as_ref().map(|e| e.id.clone());
             assert_eq!(opened.as_deref(), Some("another-language"));
             assert_eq!(ui.processing().active, before);
+            let page = ui.editor.borrow().as_ref().unwrap().page.clone();
+            let mut inside = Vec::new();
+            all(page.upcast_ref(), &mut inside);
+            assert!(
+                !inside
+                    .iter()
+                    .filter_map(|w| w.downcast_ref::<adw::PreferencesGroup>())
+                    .any(|g| g.title() == "Language"),
+                "the setup's page asks no language: the steps read the one spoken"
+            );
             let radio = radio_of(&row);
             assert!(radio.is_focusable());
             radio.set_active(true);

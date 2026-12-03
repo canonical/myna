@@ -390,64 +390,6 @@ pub fn note(graph: &Graph) -> Option<String> {
     }
 }
 
-/// The language a graph assumes the dictation is in, and why, from the
-/// spoken-language setting as stored (`language`): unset reads as the
-/// desktop's language, as the daemon reads it (`myna_core::language`).
-/// Never a detected language: none reaches Myna.
-pub fn assumed(language: &str) -> (String, String) {
-    assumed_in(language, &system_language_names())
-}
-
-/// `assumed` against the locale names `names`, as glib lists them.
-pub fn assumed_in(language: &str, names: &[String]) -> (String, String) {
-    // TRANSLATORS: {language} is a language, such as "Deutsch".
-    let frame = if language.is_empty() {
-        gettextrs::gettext("{language}, from your system language")
-    } else {
-        gettextrs::gettext("{language}, from the spoken language setting")
-    };
-    assumed_with(language, names, &frame)
-}
-
-/// `assumed_in` with its translated `frame` given.
-pub fn assumed_with(language: &str, names: &[String], frame: &str) -> (String, String) {
-    let tag = myna_core::language::resolve_spoken(Some(language), names);
-    let name = step_view::tongue_name(&tag);
-    (tag, frame.replace("{language}", &name))
-}
-
-/// The dropdown's first entry: the system language, named, short enough
-/// to show whole in the closed row.
-pub fn system_entry(names: &[String]) -> String {
-    // TRANSLATORS: {language} is a language, such as "Deutsch".
-    system_entry_with(names, &gettextrs::gettext("{language} (system)"))
-}
-
-/// `system_entry` with its translated `frame` given.
-pub fn system_entry_with(names: &[String], frame: &str) -> String {
-    let tag = myna_core::language::resolve_spoken(None, names);
-    frame.replace("{language}", &step_view::tongue_name(&tag))
-}
-
-pub fn system_language_names() -> Vec<String> {
-    gtk4::glib::language_names()
-        .into_iter()
-        .map(String::from)
-        .collect()
-}
-
-/// The languages a dictation can be in: every one a known speech model
-/// transcribes, by name.
-pub fn spoken_languages() -> Vec<String> {
-    let mut tags: Vec<String> = myna_core::language::ModelFamily::ALL
-        .iter()
-        .flat_map(|family| family.languages().iter().map(|tag| (*tag).to_owned()))
-        .collect();
-    tags.sort_by_key(|tag| step_view::tongue_name(tag).to_lowercase());
-    tags.dedup();
-    tags
-}
-
 /// Bytes of memory the services of `snap` use now, from their cgroups under
 /// `root` (`/sys/fs/cgroup/system.slice`); none when it runs none.
 pub fn memory_in_use(root: &Path, snap: &str) -> Option<u64> {
@@ -633,22 +575,6 @@ mod tests {
         assert!(!path(&tidy, "Parakeet", "x", false).contains("In use."));
         let words = presets().remove(0);
         assert!(path(&words, "Parakeet", "Nothing", false).contains("then no steps, then"));
-    }
-
-    /// Unset says English and why; a setting is named as the setting.
-    #[test]
-    fn the_assumed_language_says_where_it_came_from() {
-        let (tag, why) = assumed_in("", &["C".to_owned()]);
-        assert_eq!(tag, "en");
-        assert_eq!(why, "English, from your system language");
-        let (tag, why) = assumed("de");
-        assert_eq!(tag, "de");
-        assert!(why.starts_with("Deutsch"), "{why}");
-        let languages = spoken_languages();
-        assert!(languages.contains(&"en".to_owned()) && languages.contains(&"hi".to_owned()));
-        let mut unique = languages.clone();
-        unique.dedup();
-        assert_eq!(unique.len(), languages.len());
     }
 
     /// The status says what the graph does now, in words.

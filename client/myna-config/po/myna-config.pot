@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 16:23+0000\n"
+"POT-Creation-Date: 2026-12-03 16:27+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -525,7 +525,7 @@ msgstr ""
 msgid "Post-failure surface errors:"
 msgstr ""
 
-#: src/backend_ui.rs:2550 src/step_view.rs:341 src/graph_editor_ui.rs:93
+#: src/backend_ui.rs:2550 src/step_view.rs:341
 msgid "Language"
 msgstr ""
 
@@ -2124,26 +2124,13 @@ msgstr ""
 msgid "Shares the microphone with dictation; each has its own session"
 msgstr ""
 
-#: src/graphs_view.rs:405
-msgid "{language}, from your system language"
-msgstr ""
-
-#: src/graphs_view.rs:407
-msgid "{language}, from the spoken language setting"
-msgstr ""
-
-#. TRANSLATORS: {language} is a language, such as "Deutsch".
-#: src/graphs_view.rs:423
-msgid "{language} (system)"
-msgstr ""
-
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:474
+#: src/graphs_view.rs:416
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:477
+#: src/graphs_view.rs:419
 msgid "{n} MB"
 msgstr ""
 
@@ -2235,34 +2222,23 @@ msgstr ""
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
-#: src/graph_editor_ui.rs:40
+#: src/graph_editor_ui.rs:36
 msgid "Name"
 msgstr ""
 
-#: src/graph_editor_ui.rs:65
-msgid "You speak"
-msgstr ""
-
-#: src/graph_editor_ui.rs:95
-msgid ""
-"The steps take your words to be in this language. It is the spoken language "
-"setting, which Whisper also listens for; other models hear any language they "
-"know."
-msgstr ""
-
-#: src/graph_editor_ui.rs:102 src/graph_editor_ui.rs:107 src/add_step_ui.rs:42
+#: src/graph_editor_ui.rs:52 src/graph_editor_ui.rs:57 src/add_step_ui.rs:42
 msgid "Add Step"
 msgstr ""
 
-#: src/graph_editor_ui.rs:120
+#: src/graph_editor_ui.rs:70
 msgid "Steps"
 msgstr ""
 
-#: src/graph_editor_ui.rs:122
+#: src/graph_editor_ui.rs:72
 msgid "Each step works on what the one above it wrote."
 msgstr ""
 
-#: src/graph_editor_ui.rs:128
+#: src/graph_editor_ui.rs:78
 msgid "Delete Setup"
 msgstr ""
 
