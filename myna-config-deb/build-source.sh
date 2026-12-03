@@ -74,7 +74,8 @@ git -C "$root" archive HEAD extensions/myna-shell | tar -x -C "$ext_tmp"
 "$root/dev/stage-extension.sh" "$ext_tmp/extensions/myna-shell" "$stage/extensions" "$upstream" >/dev/null
 
 # Tests that read the repository (snapcraft.yaml, docs, dev/) have nothing to read here.
-rm "$stage/myna-config/tests/snap_packaging.rs" "$stage/myna-config/tests/client_version.rs"
+rm "$stage/myna-config/tests/snap_packaging.rs" "$stage/myna-config/tests/client_version.rs" \
+    "$stage/myna-config/tests/tree_build_translations.rs"
 
 members='members = ["myna-core", "myna-platform", "myna-freedesktop", "myna-config"]'
 if [ "$(grep -c '^members = ' "$stage/Cargo.toml")" != 1 ]; then
