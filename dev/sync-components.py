@@ -97,6 +97,8 @@ def option_labels(options: list) -> list[str]:
         say(option["label"], "the name of a setting of a processing step.")
         if option.get("help"):
             say(option["help"], "the explanation under a setting of a processing step.")
+        if option.get("add_label"):
+            say(option["add_label"], "the button that adds a row to a table in a step's settings.")
         for choice in option.get("choices", []):
             say(choice["label"], "a choice of a setting of a processing step.")
             if choice.get("help"):

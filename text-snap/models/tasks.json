@@ -15,13 +15,15 @@
         "label": "Model",
         "help": "The model that finds filler words, repeats and false starts.",
         "choices_from": "models",
-        "plugins": "task"
+        "plugins": "task",
+        "advanced": false
       },
       {
         "key": "remove",
         "type": "table",
         "label": "Remove these",
         "help": "Words and phrases Myna always scratches, such as one a speech model keeps adding.",
+        "add_label": "Add Phrase",
         "columns": [
           {
             "key": "pattern",
@@ -55,7 +57,7 @@
           },
           {
             "key": "regex",
-            "label": "Regular expression",
+            "label": "Regex",
             "type": "boolean",
             "default": false
           }
@@ -138,6 +140,7 @@
         "type": "table",
         "label": "Commands",
         "help": "What you say, and what Myna types. Yours are kept when Myna updates its own.",
+        "add_label": "Add Command",
         "rows_from": "data",
         "columns": [
           {
@@ -150,6 +153,7 @@
             "key": "types",
             "label": "Myna types",
             "type": "string",
+            "format": "command_output",
             "validate": {
               "pattern": "^(?:[^\\\\]|\\\\(?:[nt\\\\~^#=]|u[0-9a-fA-F]{4}))*$",
               "message": "Use \\n for a new line and \\\\ for a backslash."

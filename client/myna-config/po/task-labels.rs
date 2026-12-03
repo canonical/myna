@@ -17,6 +17,8 @@ gettext("The model that finds filler words, repeats and false starts.");
 gettext("Remove these");
 // TRANSLATORS: the explanation under a setting of a processing step.
 gettext("Words and phrases Myna always scratches, such as one a speech model keeps adding.");
+// TRANSLATORS: the button that adds a row to a table in a step's settings.
+gettext("Add Phrase");
 // TRANSLATORS: a column heading of a table in a step's settings.
 gettext("Remove");
 // TRANSLATORS: what a step's setting says when a value is not accepted.
@@ -30,7 +32,7 @@ gettext("At the end");
 // TRANSLATORS: a choice in a column of a table in a step's settings.
 gettext("At the start");
 // TRANSLATORS: a column heading of a table in a step's settings.
-gettext("Regular expression");
+gettext("Regex");
 // TRANSLATORS: the name of a setting of a processing step.
 gettext("Caution");
 // TRANSLATORS: the explanation under a setting of a processing step.
@@ -62,6 +64,8 @@ gettext("The speech model already punctuates; turn this on only if it does not."
 gettext("Commands");
 // TRANSLATORS: the explanation under a setting of a processing step.
 gettext("What you say, and what Myna types. Yours are kept when Myna updates its own.");
+// TRANSLATORS: the button that adds a row to a table in a step's settings.
+gettext("Add Command");
 // TRANSLATORS: a column heading of a table in a step's settings.
 gettext("You say");
 // TRANSLATORS: a column heading of a table in a step's settings.
