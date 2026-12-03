@@ -428,6 +428,8 @@ pub struct BackendUi {
     shown_state: RefCell<Option<ActiveBackendState>>,
     backend_tab_shown: std::cell::Cell<bool>,
     installed_snaps: RefCell<Vec<InstalledSnap>>,
+    /// Warns when the myna snap is not this build; set by the window.
+    version_banner: RefCell<Option<adw::Banner>>,
     inventory_complete: std::cell::Cell<bool>,
     inventory_failure: RefCell<Option<String>>,
     /// The last clock probe and pressure reading. Refreshed with every
@@ -630,6 +632,7 @@ impl BackendUi {
             shown_state: RefCell::new(None),
             backend_tab_shown: std::cell::Cell::new(false),
             installed_snaps: RefCell::new(Vec::new()),
+            version_banner: RefCell::default(),
             inventory_complete: std::cell::Cell::new(false),
             inventory_failure: RefCell::new(None),
             performance: RefCell::new(None),
@@ -1229,6 +1232,23 @@ impl BackendUi {
     /// The settings window's own actions: `win.setup` reopens the onboarding
     /// wizard over it, and `win.refresh` refreshes the tab on show. Regaining
     /// focus rediscovers the installed models.
+    /// Warn on `banner` whenever the myna snap snapd lists is not this build.
+    pub fn warn_version_skew_on(&self, banner: adw::Banner) {
+        *self.version_banner.borrow_mut() = Some(banner);
+        self.show_version_skew();
+    }
+
+    fn show_version_skew(&self) {
+        let Some(banner) = self.version_banner.borrow().clone() else {
+            return;
+        };
+        let skew = crate::version_skew::skew(env!("MYNA_VERSION"), &self.installed_snaps.borrow());
+        if let Some(skew) = &skew {
+            banner.set_title(&skew.text());
+        }
+        banner.set_revealed(skew.is_some());
+    }
+
     pub fn install_window_actions(self: &Rc<Self>, window: &ui::MainWindow) {
         let refresh = gio::SimpleAction::new("refresh", None);
         refresh.connect_activate({
@@ -2129,6 +2149,7 @@ impl BackendUi {
                     || *ui.inventory_failure.borrow() != failure;
                 *ui.installed_snaps.borrow_mut() = snaps;
                 *ui.inventory_failure.borrow_mut() = failure;
+                ui.show_version_skew();
                 ui.inventory_complete.set(true);
                 if quiet && !changed {
                     return;
@@ -3510,6 +3531,7 @@ mod tests {
             shown_state: RefCell::new(None),
             backend_tab_shown: std::cell::Cell::new(false),
             installed_snaps: RefCell::new(Vec::new()),
+            version_banner: RefCell::default(),
             inventory_complete: std::cell::Cell::new(false),
             inventory_failure: RefCell::new(None),
             performance: RefCell::new(None),
@@ -4948,6 +4970,28 @@ mod tests {
             .iter()
             .map(|(title, state)| ((*title).to_owned(), (*state).to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn a_myna_snap_of_another_build_raises_the_banner() {
+        crate::ui::on_gtk_thread(|| {
+            let controller = BackendController::new(Rc::new(UnansweredRepository));
+            let TestUi { ui, .. } = test_ui(controller);
+            let banner = adw::Banner::new("");
+            let myna = |version: &str| {
+                vec![InstalledSnap {
+                    name: "myna".into(),
+                    version: version.into(),
+                }]
+            };
+            *ui.installed_snaps.borrow_mut() = myna(env!("MYNA_VERSION"));
+            ui.warn_version_skew_on(banner.clone());
+            assert!(!banner.is_revealed(), "the same build says nothing");
+            *ui.installed_snaps.borrow_mut() = myna("999.0.0");
+            ui.show_version_skew();
+            assert!(banner.is_revealed());
+            assert!(banner.title().contains("999.0.0"), "{}", banner.title());
+        });
     }
 
     #[test]

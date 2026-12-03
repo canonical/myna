@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 16:10+0000\n"
+"POT-Creation-Date: 2026-12-03 16:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -38,7 +38,7 @@ msgstr ""
 msgid "Something on this machine can make dictation slow or inaccurate."
 msgstr ""
 
-#: data/diagnostics-page.blp:38 data/main-window.blp:39
+#: data/diagnostics-page.blp:38 data/main-window.blp:45
 msgid "Diagnostics"
 msgstr ""
 
@@ -46,11 +46,11 @@ msgstr ""
 msgid "No audio, transcript, or filesystem path is ever included."
 msgstr ""
 
-#: data/diagnostics-page.blp:49 src/backend_ui.rs:3043 src/backend_ui.rs:3440
+#: data/diagnostics-page.blp:49 src/backend_ui.rs:3064 src/backend_ui.rs:3461
 msgid "Refresh"
 msgstr ""
 
-#: data/diagnostics-page.blp:53 src/backend_ui.rs:1999 src/backend_ui.rs:2001
+#: data/diagnostics-page.blp:53 src/backend_ui.rs:2019 src/backend_ui.rs:2021
 msgid "Refresh diagnostics"
 msgstr ""
 
@@ -62,7 +62,7 @@ msgstr ""
 msgid "Copy"
 msgstr ""
 
-#: data/diagnostics-page.blp:64 src/backend_ui.rs:2014
+#: data/diagnostics-page.blp:64 src/backend_ui.rs:2034
 msgid "Copy diagnostics"
 msgstr ""
 
@@ -72,7 +72,7 @@ msgid ""
 "audio, transcripts, or filesystem paths."
 msgstr ""
 
-#: data/diagnostics-page.blp:94 src/backend_ui.rs:2047
+#: data/diagnostics-page.blp:94 src/backend_ui.rs:2067
 msgid "Diagnostic report"
 msgstr ""
 
@@ -94,20 +94,20 @@ msgstr ""
 msgid "Main Menu"
 msgstr ""
 
-#: data/main-window.blp:32 data/onboarding-window.blp:7
+#: data/main-window.blp:38 data/onboarding-window.blp:7
 #: src/onboarding_ui.rs:1426 src/shortcut_ui.rs:591 src/graphs_view.rs:88
 msgid "Dictation"
 msgstr ""
 
-#: data/main-window.blp:64
+#: data/main-window.blp:70
 msgid "_Set Up Dictation…"
 msgstr ""
 
-#: data/main-window.blp:68
+#: data/main-window.blp:74
 msgid "_Report an Issue…"
 msgstr ""
 
-#: data/main-window.blp:69
+#: data/main-window.blp:75
 msgid "_About Myna Settings"
 msgstr ""
 
@@ -203,11 +203,11 @@ msgstr ""
 msgid "Copy the full failure details to the clipboard"
 msgstr ""
 
-#: data/status-page.blp:8 src/app.rs:147 src/app.rs:362
+#: data/status-page.blp:8 src/app.rs:147 src/app.rs:363
 msgid "Loading Myna Settings"
 msgstr ""
 
-#: data/status-page.blp:9 src/app.rs:148 src/app.rs:363
+#: data/status-page.blp:9 src/app.rs:148 src/app.rs:364
 msgid "Reading the installed settings schema…"
 msgstr ""
 
@@ -233,31 +233,31 @@ msgstr ""
 msgid "Diagnostics appear once Myna finds your models."
 msgstr ""
 
-#: src/app.rs:367
+#: src/app.rs:368
 msgid "No Myna Settings"
 msgstr ""
 
-#: src/app.rs:368
+#: src/app.rs:369
 msgid "The installed schema does not declare any settings."
 msgstr ""
 
-#: src/app.rs:388
+#: src/app.rs:389
 msgid "Myna Settings Unavailable"
 msgstr ""
 
-#: src/app.rs:389
+#: src/app.rs:390
 msgid "Myna Settings could not start."
 msgstr ""
 
-#: src/app.rs:845
+#: src/app.rs:846
 msgid "Could not save the setting"
 msgstr ""
 
-#: src/app.rs:877
+#: src/app.rs:878
 msgid "Preview"
 msgstr ""
 
-#: src/app.rs:882
+#: src/app.rs:883
 msgid "Preview sound style"
 msgstr ""
 
@@ -311,485 +311,485 @@ msgstr ""
 msgid "{description} · {size}"
 msgstr ""
 
-#: src/backend_ui.rs:695
+#: src/backend_ui.rs:698
 msgid "This model is no longer installed."
 msgstr ""
 
-#: src/backend_ui.rs:754
+#: src/backend_ui.rs:757
 msgid "Changing to {model} failed"
 msgstr ""
 
-#: src/backend_ui.rs:756
+#: src/backend_ui.rs:759
 msgid "Changing to {model} could not be confirmed"
 msgstr ""
 
-#: src/backend_ui.rs:956
+#: src/backend_ui.rs:959
 msgid "Removing…"
 msgstr ""
 
-#: src/backend_ui.rs:961 src/step_list_view.rs:241 src/add_step_ui.rs:175
+#: src/backend_ui.rs:964 src/step_list_view.rs:241 src/add_step_ui.rs:175
 #: src/plugins_ui.rs:251
 msgid "Install"
 msgstr ""
 
 #. TRANSLATORS: the Install button's name to assistive technology; {model} is a model family, such as "Whisper".
-#: src/backend_ui.rs:963
+#: src/backend_ui.rs:966
 msgid "Install {model}"
 msgstr ""
 
 #. TRANSLATORS: {model} is a model family, such as "Whisper".
-#: src/backend_ui.rs:1005
+#: src/backend_ui.rs:1008
 msgid "Removing {model} failed"
 msgstr ""
 
-#: src/backend_ui.rs:1173
+#: src/backend_ui.rs:1176
 msgid "Installing {model} failed"
 msgstr ""
 
-#: src/backend_ui.rs:1189 src/onboarding_ui.rs:622 src/ui/status_page.rs:70
+#: src/backend_ui.rs:1192 src/onboarding_ui.rs:622 src/ui/status_page.rs:70
 #: src/processing_ui.rs:422
 msgid "Details"
 msgstr ""
 
-#: src/backend_ui.rs:1286 src/backend_ui.rs:1430
+#: src/backend_ui.rs:1306 src/backend_ui.rs:1450
 msgid "Wait for the current change to finish."
 msgstr ""
 
-#: src/backend_ui.rs:1445
+#: src/backend_ui.rs:1465
 msgid "Applying and restarting the model…"
 msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name on Model Settings, such as "Unload when idle (seconds)".
-#: src/backend_ui.rs:1592
+#: src/backend_ui.rs:1612
 msgid "Changing “{setting}” failed"
 msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name on Model Settings, such as "Unload when idle (seconds)".
-#: src/backend_ui.rs:1595
+#: src/backend_ui.rs:1615
 msgid "Changing “{setting}” could not be confirmed"
 msgstr ""
 
-#: src/backend_ui.rs:1631
+#: src/backend_ui.rs:1651
 msgid "Could not read the installed models."
 msgstr ""
 
-#: src/backend_ui.rs:1685
+#: src/backend_ui.rs:1705
 msgid "No active model"
 msgstr ""
 
-#: src/backend_ui.rs:1686
+#: src/backend_ui.rs:1706
 msgid "Choose a model in a setup's model menu, under Advanced."
 msgstr ""
 
-#: src/backend_ui.rs:1689
+#: src/backend_ui.rs:1709
 msgid "Several models are connected"
 msgstr ""
 
-#: src/backend_ui.rs:1690
+#: src/backend_ui.rs:1710
 msgid "Choose one model in a setup's model menu, under Advanced."
 msgstr ""
 
-#: src/backend_ui.rs:1921
+#: src/backend_ui.rs:1941
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui.rs:1932 src/processing_ui.rs:962
+#: src/backend_ui.rs:1952 src/processing_ui.rs:962
 msgid "Could not open the web browser"
 msgstr ""
 
-#: src/backend_ui.rs:2012
+#: src/backend_ui.rs:2032
 msgid "Copy privacy-safe diagnostics"
 msgstr ""
 
-#: src/backend_ui.rs:2023
+#: src/backend_ui.rs:2043
 msgid "Diagnostics copied to clipboard"
 msgstr ""
 
-#: src/backend_ui.rs:2052 src/diagnostics.rs:406
+#: src/backend_ui.rs:2072 src/diagnostics.rs:406
 msgid "Dictation is not installed"
 msgstr ""
 
-#: src/backend_ui.rs:2053 src/diagnostics.rs:407
+#: src/backend_ui.rs:2073 src/diagnostics.rs:407
 msgid "No model installed"
 msgstr ""
 
-#: src/backend_ui.rs:2054 src/diagnostics.rs:409
+#: src/backend_ui.rs:2074 src/diagnostics.rs:409
 msgid "No input method set up"
 msgstr ""
 
-#: src/backend_ui.rs:2243
+#: src/backend_ui.rs:2264
 msgid "The model kept a different value than the one you chose."
 msgstr ""
 
-#: src/backend_ui.rs:2250
+#: src/backend_ui.rs:2271
 msgid "The setting was saved, but the model did not start again."
 msgstr ""
 
-#: src/backend_ui.rs:2257
+#: src/backend_ui.rs:2278
 msgid "The setting was changed, but it could not be read back."
 msgstr ""
 
-#: src/backend_ui.rs:2264
+#: src/backend_ui.rs:2285
 msgid "The setting was changed, but reading it back was interrupted."
 msgstr ""
 
-#: src/backend_ui.rs:2282 src/backend_ui.rs:2309
+#: src/backend_ui.rs:2303 src/backend_ui.rs:2330
 msgid "The system did not allow the change."
 msgstr ""
 
-#: src/backend_ui.rs:2289 src/backend_ui.rs:2312
+#: src/backend_ui.rs:2310 src/backend_ui.rs:2333
 msgid "The model rejected the value."
 msgstr ""
 
-#: src/backend_ui.rs:2296 src/backend_ui.rs:2315 src/backend_ui.rs:3126
+#: src/backend_ui.rs:2317 src/backend_ui.rs:2336 src/backend_ui.rs:3147
 msgid "The change could not be made."
 msgstr ""
 
-#: src/backend_ui.rs:2306
+#: src/backend_ui.rs:2327
 msgid "The change was interrupted after it started."
 msgstr ""
 
-#: src/backend_ui.rs:2348
+#: src/backend_ui.rs:2369
 msgid "Executable:"
 msgstr ""
 
-#: src/backend_ui.rs:2352
+#: src/backend_ui.rs:2373
 msgid "Arguments:"
 msgstr ""
 
-#: src/backend_ui.rs:2361 src/backend_ui.rs:2439 src/backend_ui.rs:3204
+#: src/backend_ui.rs:2382 src/backend_ui.rs:2460 src/backend_ui.rs:3225
 msgid "Exit status:"
 msgstr ""
 
-#: src/backend_ui.rs:2369 src/backend_ui.rs:2448 src/backend_ui.rs:3213
+#: src/backend_ui.rs:2390 src/backend_ui.rs:2469 src/backend_ui.rs:3234
 msgid "Standard error:"
 msgstr ""
 
-#: src/backend_ui.rs:2379
+#: src/backend_ui.rs:2400
 msgid "Request:"
 msgstr ""
 
-#: src/backend_ui.rs:2385
+#: src/backend_ui.rs:2406
 msgid "HTTP status:"
 msgstr ""
 
-#: src/backend_ui.rs:2392
+#: src/backend_ui.rs:2413
 msgid "D-Bus call:"
 msgstr ""
 
-#: src/backend_ui.rs:2398
+#: src/backend_ui.rs:2419
 msgid "Setting:"
 msgstr ""
 
-#: src/backend_ui.rs:2406
+#: src/backend_ui.rs:2427
 msgid "Message:"
 msgstr ""
 
-#: src/backend_ui.rs:2423
+#: src/backend_ui.rs:2444
 msgid "Some operations completed before the apply failed.\n"
 msgstr ""
 
-#: src/backend_ui.rs:2427
+#: src/backend_ui.rs:2448
 msgid "No privileged operations completed.\n"
 msgstr ""
 
-#: src/backend_ui.rs:2429
+#: src/backend_ui.rs:2450
 msgid "Completed operations:\n"
 msgstr ""
 
-#: src/backend_ui.rs:2455
+#: src/backend_ui.rs:2476
 msgid "Failure:\n"
 msgstr ""
 
-#: src/backend_ui.rs:2459
+#: src/backend_ui.rs:2480
 msgid "Reconciliation read-back:\n"
 msgstr ""
 
-#: src/backend_ui.rs:2471
+#: src/backend_ui.rs:2492
 msgid "Model:"
 msgstr ""
 
-#: src/backend_ui.rs:2477
+#: src/backend_ui.rs:2498
 msgid "Services: none"
 msgstr ""
 
-#: src/backend_ui.rs:2479
+#: src/backend_ui.rs:2500
 msgid "Services:"
 msgstr ""
 
-#: src/backend_ui.rs:2491
+#: src/backend_ui.rs:2512
 msgid "Status: unavailable"
 msgstr ""
 
-#: src/backend_ui.rs:2498
+#: src/backend_ui.rs:2519
 msgid "Post-failure surface errors:"
 msgstr ""
 
-#: src/backend_ui.rs:2529 src/step_view.rs:341 src/graph_editor_ui.rs:93
+#: src/backend_ui.rs:2550 src/step_view.rs:341 src/graph_editor_ui.rs:93
 msgid "Language"
 msgstr ""
 
-#: src/backend_ui.rs:2531
+#: src/backend_ui.rs:2552
 msgid "A code such as en, fr or zh. Leave it empty to detect the language."
 msgstr ""
 
-#: src/backend_ui.rs:2584
+#: src/backend_ui.rs:2605
 msgid "Overview"
 msgstr ""
 
-#: src/backend_ui.rs:2594
+#: src/backend_ui.rs:2615
 msgid "Connection"
 msgstr ""
 
-#: src/backend_ui.rs:2597
+#: src/backend_ui.rs:2618
 msgid "Active. Myna uses this model for dictation."
 msgstr ""
 
-#: src/backend_ui.rs:2600
+#: src/backend_ui.rs:2621
 msgid "Several models are connected. Only one should be active."
 msgstr ""
 
-#: src/backend_ui.rs:2602
+#: src/backend_ui.rs:2623
 msgid "Not connected to Myna."
 msgstr ""
 
-#: src/backend_ui.rs:2608
+#: src/backend_ui.rs:2629
 msgid "Active model"
 msgstr ""
 
-#: src/backend_ui.rs:2614
+#: src/backend_ui.rs:2635
 msgid "Active engine"
 msgstr ""
 
-#: src/backend_ui.rs:2617
+#: src/backend_ui.rs:2638
 msgid "None selected. Choose one below."
 msgstr ""
 
-#: src/backend_ui.rs:2634 src/diagnostics.rs:635
+#: src/backend_ui.rs:2655 src/diagnostics.rs:635
 msgid "Services"
 msgstr ""
 
-#: src/backend_ui.rs:2636
+#: src/backend_ui.rs:2657
 msgid "No service health reported"
 msgstr ""
 
-#: src/backend_ui.rs:2650
+#: src/backend_ui.rs:2671
 msgid "Loading"
 msgstr ""
 
-#: src/backend_ui.rs:2651
+#: src/backend_ui.rs:2672
 msgid "Reading this model's settings…"
 msgstr ""
 
-#: src/backend_ui.rs:2660
+#: src/backend_ui.rs:2681
 msgid "No configuration reported"
 msgstr ""
 
-#: src/backend_ui.rs:2662
+#: src/backend_ui.rs:2683
 msgid "The model answered but reported no settings to change."
 msgstr ""
 
-#: src/backend_ui.rs:2672
+#: src/backend_ui.rs:2693
 msgid "Some data is unavailable"
 msgstr ""
 
-#: src/backend_ui.rs:2674
+#: src/backend_ui.rs:2695
 msgid "Raw failure details are recorded on the Diagnostics page."
 msgstr ""
 
-#: src/backend_ui.rs:2717 src/backend_ui.rs:3041 src/backend_ui.rs:3436
+#: src/backend_ui.rs:2738 src/backend_ui.rs:3062 src/backend_ui.rs:3457
 msgid "Refreshing…"
 msgstr ""
 
-#: src/backend_ui.rs:2744
+#: src/backend_ui.rs:2765
 msgid "General"
 msgstr ""
 
-#: src/backend_ui.rs:2745
+#: src/backend_ui.rs:2766
 msgid "Runtime"
 msgstr ""
 
-#: src/backend_ui.rs:2746 src/graphs_ui.rs:54 src/processing_ui.rs:146
+#: src/backend_ui.rs:2767 src/graphs_ui.rs:54 src/processing_ui.rs:146
 msgid "Advanced"
 msgstr ""
 
-#: src/backend_ui.rs:2747
+#: src/backend_ui.rs:2768
 msgid "Sensitive"
 msgstr ""
 
-#: src/backend_ui.rs:2754
+#: src/backend_ui.rs:2775
 msgid "Common settings for this model."
 msgstr ""
 
-#: src/backend_ui.rs:2757
+#: src/backend_ui.rs:2778
 msgid "Runtime and performance related settings."
 msgstr ""
 
-#: src/backend_ui.rs:2760
+#: src/backend_ui.rs:2781
 msgid "Advanced settings."
 msgstr ""
 
-#: src/backend_ui.rs:2763
+#: src/backend_ui.rs:2784
 msgid "Internal and sensitive values are shown for diagnostics only."
 msgstr ""
 
-#: src/backend_ui.rs:2787
+#: src/backend_ui.rs:2808
 msgid "Sensitive value (redacted)"
 msgstr ""
 
 #. TRANSLATORS: {name} is the model part or snap being downloaded, such as "model-small"; {done} and {total} are sizes such as "210.0 MB".
-#: src/backend_ui.rs:2935
+#: src/backend_ui.rs:2956
 msgid "Downloading {name}: {done} of {total}"
 msgstr ""
 
-#: src/backend_ui.rs:2947
+#: src/backend_ui.rs:2968
 msgid "Active"
 msgstr ""
 
-#: src/backend_ui.rs:2948
+#: src/backend_ui.rs:2969
 msgid "Inactive"
 msgstr ""
 
-#: src/backend_ui.rs:2949
+#: src/backend_ui.rs:2970
 msgid "Failed"
 msgstr ""
 
-#: src/backend_ui.rs:2951
+#: src/backend_ui.rs:2972
 msgid "Unknown"
 msgstr ""
 
-#: src/backend_ui.rs:3016
+#: src/backend_ui.rs:3037
 msgid "Installed snaps"
 msgstr ""
 
-#: src/backend_ui.rs:3017
+#: src/backend_ui.rs:3038
 msgid "Model connections"
 msgstr ""
 
-#: src/backend_ui.rs:3018
+#: src/backend_ui.rs:3039
 msgid "Model control command"
 msgstr ""
 
-#: src/backend_ui.rs:3019
+#: src/backend_ui.rs:3040
 msgid "Model settings"
 msgstr ""
 
-#: src/backend_ui.rs:3020
+#: src/backend_ui.rs:3041
 msgid "Model status"
 msgstr ""
 
-#: src/backend_ui.rs:3021
+#: src/backend_ui.rs:3042
 msgid "Available models"
 msgstr ""
 
-#: src/backend_ui.rs:3022
+#: src/backend_ui.rs:3043
 msgid "Available engines"
 msgstr ""
 
-#: src/backend_ui.rs:3028
+#: src/backend_ui.rs:3049
 msgid "Persisted values could not be read."
 msgstr ""
 
-#: src/backend_ui.rs:3039 src/backend_ui.rs:3444
+#: src/backend_ui.rs:3060 src/backend_ui.rs:3465
 msgid "Applying changes…"
 msgstr ""
 
-#: src/backend_ui.rs:3062
+#: src/backend_ui.rs:3083
 msgid "missing"
 msgstr ""
 
 #. TRANSLATORS: {key} is a setting's key, such as "streaming"; {requested} and {actual} are its values.
-#: src/backend_ui.rs:3064
+#: src/backend_ui.rs:3085
 msgid "{key}: asked for {requested}, read back {actual}"
 msgstr ""
 
-#: src/backend_ui.rs:3115
+#: src/backend_ui.rs:3136
 msgid "Error:\n"
 msgstr ""
 
-#: src/backend_ui.rs:3119
+#: src/backend_ui.rs:3140
 msgid ""
 "\n"
 "Reconnecting the model in use before also failed:\n"
 msgstr ""
 
-#: src/backend_ui.rs:3123
+#: src/backend_ui.rs:3144
 msgid ""
 "The change could not be made, and no model is connected now. Choose one "
 "again."
 msgstr ""
 
-#: src/backend_ui.rs:3134
+#: src/backend_ui.rs:3155
 msgid "snapd is still working on:\n"
 msgstr ""
 
-#: src/backend_ui.rs:3137
+#: src/backend_ui.rs:3158
 msgid ""
 "The system is still installing or updating this model or Myna. Try again "
 "once it is done."
 msgstr ""
 
-#: src/backend_ui.rs:3146
+#: src/backend_ui.rs:3167
 msgid "The change ran, but the connections do not match it."
 msgstr ""
 
-#: src/backend_ui.rs:3150
+#: src/backend_ui.rs:3171
 msgid "The connections changed before the change could start. Try again."
 msgstr ""
 
-#: src/backend_ui.rs:3154
+#: src/backend_ui.rs:3175
 msgid "Discovery error:\n"
 msgstr ""
 
-#: src/backend_ui.rs:3156
+#: src/backend_ui.rs:3177
 msgid "The change ran, but the connections could not be read back."
 msgstr ""
 
-#: src/backend_ui.rs:3173
+#: src/backend_ui.rs:3194
 msgid "Final connections:"
 msgstr ""
 
-#: src/backend_ui.rs:3178
+#: src/backend_ui.rs:3199
 msgid "Final connections could not be verified:"
 msgstr ""
 
-#: src/backend_ui.rs:3182
+#: src/backend_ui.rs:3203
 msgid "Final connections could not be verified.\n"
 msgstr ""
 
-#: src/backend_ui.rs:3190
+#: src/backend_ui.rs:3211
 msgid "No snapd operations completed.\n"
 msgstr ""
 
-#: src/backend_ui.rs:3194
+#: src/backend_ui.rs:3215
 msgid "Completed snapd operations:\n"
 msgstr ""
 
-#: src/backend_ui.rs:3223
+#: src/backend_ui.rs:3244
 msgid "no model connected"
 msgstr ""
 
-#: src/backend_ui.rs:3227
+#: src/backend_ui.rs:3248
 msgid "connected"
 msgstr ""
 
-#: src/backend_ui.rs:3237
+#: src/backend_ui.rs:3258
 msgid "several models"
 msgstr ""
 
-#: src/backend_ui.rs:4070 src/model_family.rs:31
+#: src/backend_ui.rs:4092 src/model_family.rs:31
 msgid "Most languages, with uneven accuracy"
 msgstr ""
 
-#: src/backend_ui.rs:4074 src/model_family.rs:35
+#: src/backend_ui.rs:4096 src/model_family.rs:35
 msgid "Best for Chinese, Japanese and Korean"
 msgstr ""
 
-#: src/backend_ui.rs:4078 src/model_family.rs:38
+#: src/backend_ui.rs:4100 src/model_family.rs:38
 msgid "Best for Hindi"
 msgstr ""
 
-#: src/backend_ui.rs:4082 src/model_family.rs:27
+#: src/backend_ui.rs:4104 src/model_family.rs:27
 msgid "Fastest and most accurate in its 25 languages"
 msgstr ""
 
@@ -3074,4 +3074,21 @@ msgstr ""
 
 #: src/step_options_ui.rs:1296 src/step_options_ui.rs:1297
 msgid "joins"
+msgstr ""
+
+#: src/version_skew.rs:59
+msgid ""
+"Myna Settings {settings} is older than Myna {myna}: install the system "
+"updates"
+msgstr ""
+
+#: src/version_skew.rs:67
+msgid ""
+"Myna {myna} is older than Myna Settings {settings}: Myna updates itself "
+"shortly"
+msgstr ""
+
+#. TRANSLATORS: a warning; {settings} and {myna} are versions such as 0.4.0.
+#: src/version_skew.rs:74
+msgid "Myna Settings {settings} does not match Myna {myna}"
 msgstr ""

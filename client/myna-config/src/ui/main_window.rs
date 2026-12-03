@@ -20,6 +20,8 @@ mod imp {
         pub diagnostics_nav: gtk::TemplateChild<adw::NavigationView>,
         #[template_child]
         pub view_switcher_bar: gtk::TemplateChild<adw::ViewSwitcherBar>,
+        #[template_child]
+        pub version_banner: gtk::TemplateChild<adw::Banner>,
     }
 
     #[glib::object_subclass]
@@ -77,5 +79,10 @@ impl MainWindow {
 
     pub fn view_switcher_bar(&self) -> adw::ViewSwitcherBar {
         self.imp().view_switcher_bar.get()
+    }
+
+    /// Says when Myna Settings and the myna snap are different builds.
+    pub fn version_banner(&self) -> adw::Banner {
+        self.imp().version_banner.get()
     }
 }

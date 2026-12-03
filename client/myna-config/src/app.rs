@@ -249,6 +249,7 @@ fn build_settings_window(application: &adw::Application) {
                 diagnostics_page,
             );
             ui.install_window_actions(&window);
+            ui.warn_version_skew_on(window.version_banner());
             model_page.connect_shown({
                 let ui = Rc::downgrade(&ui);
                 move |_| {

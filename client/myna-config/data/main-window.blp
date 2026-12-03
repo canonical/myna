@@ -26,6 +26,12 @@ template $MainWindow: Adw.ApplicationWindow {
         }
       }
 
+      // Myna Settings and the myna snap must be the same build.
+      [top]
+      Adw.Banner version_banner {
+        revealed: false;
+      }
+
       content: Adw.ViewStack view_stack {
         Adw.ViewStackPage {
           name: "general";
