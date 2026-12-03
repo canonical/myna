@@ -81,6 +81,10 @@ pub struct Column {
     pub kind: Kind,
     #[serde(default)]
     pub required: bool,
+    /// How Settings shows a cell: `command_output` reads the escapes of what
+    /// a command types as parts (`command_output::FORMAT`). Unset is plain.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub format: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub validate: Option<Validate>,
     /// For a choice column: what it offers.
@@ -179,6 +183,10 @@ pub struct OptionSpec {
     /// known by.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<Column>,
+    /// A table's button to add a row, a msgid its provider's catalog
+    /// translates; unset reads as a generic "Add Row".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub add_label: String,
     /// `data` for a table whose shipped rows the provider serves in `rows`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rows_from: String,

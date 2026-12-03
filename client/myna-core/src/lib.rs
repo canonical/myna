@@ -20,6 +20,7 @@ pub mod activity;
 pub mod audio;
 pub mod capabilities;
 pub mod capture;
+pub mod command_output;
 pub mod control;
 pub mod debug;
 pub mod events;
