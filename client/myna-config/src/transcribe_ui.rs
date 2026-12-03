@@ -244,14 +244,15 @@ impl Job {
             }
         });
         // What the daemon is doing, and what a screen reader is to be told:
-        // the dialog speaks for its own file, on its own focused label.
+        // the dialog speaks for its own file, asked of the dialog (a label
+        // emits nothing).
         let watch = {
-            let (waiting, status) = (waiting.clone(), status.clone());
+            let (waiting, dialog) = (waiting.clone(), dialog.clone());
             Rc::new(
                 move |activity: Option<Activity>, said: Option<Announcement>| {
                     *waiting.borrow_mut() = activity;
                     if let Some(said) = said.filter(|said| said.file) {
-                        status.announce(&said.text, gtk::AccessibleAnnouncementPriority::Medium);
+                        dialog.announce(&said.text, gtk::AccessibleAnnouncementPriority::Medium);
                     }
                 },
             )
