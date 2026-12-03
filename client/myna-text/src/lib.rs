@@ -9,6 +9,8 @@ pub mod opencc;
 pub mod provider;
 mod rule;
 pub mod share;
+#[cfg(feature = "test-steps")]
+mod slow;
 pub mod tagger;
 
 use models::Build;
@@ -20,4 +22,6 @@ pub const KINDS: &[(&str, Build)] = &[
     ("bergamot", bergamot::build),
     ("format", format::build),
     ("commands", commands::build),
+    #[cfg(feature = "test-steps")]
+    ("slow", slow::build),
 ];

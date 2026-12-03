@@ -7,7 +7,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use myna_core::text_wire::{Call, Capabilities, Capability, Reply, Task, PROTOCOL};
+use myna_core::text_wire::{Call, Capabilities, Capability, Reply, StepProgress, Task, PROTOCOL};
 
 pub type Params = BTreeMap<String, String>;
 
@@ -22,6 +22,18 @@ pub trait Model: Send {
     fn capability(&self) -> Capability;
     fn warm(&mut self, params: &Params, deadline: Instant) -> Result<(), Refused>;
     fn run(&mut self, text: &str, params: &Params, deadline: Instant) -> Result<String, Refused>;
+
+    /// `run`, for a model that reports what it is doing as it goes; one
+    /// that does not leaves the daemon to its own clock.
+    fn run_reporting(
+        &mut self,
+        text: &str,
+        params: &Params,
+        deadline: Instant,
+        _report: &mut dyn FnMut(StepProgress),
+    ) -> Result<String, Refused> {
+        self.run(text, params, deadline)
+    }
 }
 
 pub type Find = Box<dyn Fn() -> Vec<Box<dyn Model>> + Send + Sync>;
@@ -137,6 +149,12 @@ impl Provider {
     /// The reply to one request line. Logs what was asked of which model,
     /// how it ended and how long it took; never the text.
     pub fn handle(&self, line: &str) -> String {
+        self.handle_reporting(line, &mut |_| {})
+    }
+
+    /// `handle`, handing each line of progress a model reports to `said`
+    /// before the reply, if the daemon asked for them.
+    pub fn handle_reporting(&self, line: &str, said: &mut dyn FnMut(String)) -> String {
         let started = Instant::now();
         let call = serde_json::from_str::<Call>(line);
         let (op, model, reply) = match call {
@@ -168,19 +186,33 @@ impl Provider {
                 params,
                 text,
                 deadline_ms,
+                progress,
             }) => {
                 let deadline = started + Duration::from_millis(deadline_ms);
                 let ran = self.with(&model, &task, &params, |m| {
-                    m.run(&text, &params, deadline).map(Some)
+                    let mut report = |step: StepProgress| {
+                        if progress {
+                            let line = Reply {
+                                progress: Some(step),
+                                ..Default::default()
+                            };
+                            said(serde_json::to_string(&line).expect("a reply serialises"));
+                        }
+                    };
+                    m.run_reporting(&text, &params, deadline, &mut report)
+                        .map(Some)
                 });
                 ("run", model, ran)
             }
         };
         let reply = match reply {
-            Ok(text) => Reply { text, error: None },
+            Ok(text) => Reply {
+                text,
+                ..Default::default()
+            },
             Err(Refused(why)) => Reply {
-                text: None,
                 error: Some(why),
+                ..Default::default()
             },
         };
         let outcome = match (&reply.text, &reply.error) {
@@ -218,7 +250,9 @@ fn connection(stream: &UnixStream, provider: &Provider) {
         let too_long = !line.ends_with(b"\n") && line.len() as u64 > MAX_LINE;
         let reply = match std::str::from_utf8(&line) {
             _ if too_long => r#"{"error":"request too long"}"#.to_owned(),
-            Ok(line) => provider.handle(line),
+            Ok(line) => provider.handle_reporting(line, &mut |said| {
+                let _ = (&*stream).write_all(format!("{said}\n").as_bytes());
+            }),
             Err(_) => r#"{"error":"unreadable request"}"#.to_owned(),
         };
         if writer.write_all(format!("{reply}\n").as_bytes()).is_err() || too_long {
@@ -258,6 +292,67 @@ pub(crate) mod tests {
         fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<String, Refused> {
             Ok(text.to_uppercase())
         }
+    }
+
+    /// Says what it is doing before it answers.
+    struct Chatty;
+
+    impl Model for Chatty {
+        fn capability(&self) -> Capability {
+            Capability {
+                id: "chatty".into(),
+                task: "text.shout".into(),
+                class: "edit".into(),
+                ..Default::default()
+            }
+        }
+
+        fn warm(&mut self, _: &Params, _: Instant) -> Result<(), Refused> {
+            Ok(())
+        }
+
+        fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<String, Refused> {
+            Ok(text.to_owned())
+        }
+
+        fn run_reporting(
+            &mut self,
+            text: &str,
+            _: &Params,
+            _: Instant,
+            report: &mut dyn FnMut(StepProgress),
+        ) -> Result<String, Refused> {
+            for (status, percent) in [("Thinking", 10), ("Waiting for approval", 50)] {
+                report(StepProgress {
+                    status: status.into(),
+                    percent: Some(percent),
+                });
+            }
+            Ok(text.to_owned())
+        }
+    }
+
+    #[test]
+    fn progress_comes_before_the_reply_only_when_it_was_asked_for() {
+        let find = Box::new(|| vec![Box::new(Chatty) as Box<dyn Model>]);
+        let provider = Provider::new(find, Catalog::default());
+        let run = |progress: &str| {
+            format!(
+                r#"{{"op":"run","model":"chatty","task":"text.shout","text":"hi","deadline_ms":100{progress}}}"#
+            )
+        };
+        let (mut said, mut asked) = (Vec::new(), Vec::new());
+        let reply = provider.handle_reporting(&run(""), &mut |l| said.push(l));
+        assert_eq!((said.len(), reply.as_str()), (0, r#"{"text":"hi"}"#));
+        let reply = provider.handle_reporting(&run(r#","progress":true"#), &mut |l| asked.push(l));
+        assert_eq!(reply, r#"{"text":"hi"}"#);
+        assert_eq!(
+            asked,
+            [
+                r#"{"progress":{"status":"Thinking","percent":10}}"#,
+                r#"{"progress":{"status":"Waiting for approval","percent":50}}"#,
+            ]
+        );
     }
 
     fn provider(warmed: &Arc<Mutex<u32>>) -> Provider {
