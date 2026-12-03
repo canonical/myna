@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 23:31+0000\n"
+"POT-Creation-Date: 2026-12-03 03:53+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,23 +17,23 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/indicator/mod.rs:80
+#: src/indicator/mod.rs:81
 msgid "Loading model…"
 msgstr ""
 
-#: src/indicator/mod.rs:81
+#: src/indicator/mod.rs:82
 msgid "Listening"
 msgstr ""
 
-#: src/indicator/mod.rs:82
+#: src/indicator/mod.rs:83
 msgid "Transcribing"
 msgstr ""
 
-#: src/indicator/mod.rs:83
+#: src/indicator/mod.rs:84
 msgid "Finishing"
 msgstr ""
 
-#: src/indicator/mod.rs:87
+#: src/indicator/mod.rs:88
 #, c-format
 msgid "Error: %s"
 msgstr ""
@@ -106,22 +106,22 @@ msgstr ""
 msgid "Not copied: the desktop did not take the text"
 msgstr ""
 
-#: src/process/deliver.rs:151
+#: src/process/deliver.rs:148
 msgid "Not spoken: Myna cannot reach the speech service"
 msgstr ""
 
-#: src/process/deliver.rs:154
+#: src/process/deliver.rs:151
 msgid "Not spoken: the speech service did not take the text"
 msgstr ""
 
-#: src/process/deliver.rs:166
+#: src/process/deliver.rs:163
 msgid "Not saved: the output's file name is not valid"
 msgstr ""
 
-#: src/process/deliver.rs:168
+#: src/process/deliver.rs:165
 msgid "Not saved: Myna is not allowed to use the folder Documents/Myna"
 msgstr ""
 
-#: src/process/deliver.rs:170
+#: src/process/deliver.rs:167
 msgid "Not saved: Myna cannot use the folder Documents/Myna"
 msgstr ""
