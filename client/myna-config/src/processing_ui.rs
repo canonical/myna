@@ -597,6 +597,10 @@ impl ProcessingUi {
                 self.mark_modified(&row.0, &row.1, graph);
             }
             self.add_delete(&row.0, graph);
+            if !soon {
+                row.0
+                    .add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            }
             // Focus lands on the row, not its radio, so the row says which
             // setup is on: a screen reader hears no checked state otherwise.
             let on = !soon && active.as_deref() == Some(graph.id.as_str());
@@ -837,22 +841,38 @@ impl ProcessingUi {
         }
     }
 
-    /// A radio row, named by its graph's id.
-    fn row(&self, title: &str, subtitle: &str, id: &str) -> (adw::ActionRow, gtk::CheckButton) {
-        // Not a Tab stop of its own: the row activates it and says its
-        // state, so a second stop per setup would only repeat the row.
+    /// A row named by its graph's id: its radio picks the setup, the row
+    /// itself opens it.
+    fn row(
+        self: &Rc<Self>,
+        title: &str,
+        subtitle: &str,
+        id: &str,
+    ) -> (adw::ActionRow, gtk::CheckButton) {
         let check = gtk::CheckButton::builder()
             .valign(gtk::Align::Center)
             .group(&self.radios)
-            .focusable(false)
             .build();
+        // TRANSLATORS: names a setup's radio button; {setup} is its name.
+        let frame = gettextrs::gettext("Use {setup}");
+        check.update_property(&[gtk::accessible::Property::Label(
+            &frame.replace("{setup}", title),
+        )]);
         let row = adw::ActionRow::builder()
             .title(title)
             .subtitle(subtitle)
             .use_markup(false)
-            .activatable_widget(&check)
+            .activatable(true)
             .name(id)
             .build();
+        row.connect_activated({
+            let (ui, id) = (Rc::downgrade(self), id.to_owned());
+            move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    crate::graph_editor_ui::open(&ui, &id);
+                }
+            }
+        });
         row.add_prefix(&check);
         self.group.add(&row);
         (row, check)
@@ -1115,6 +1135,24 @@ pub(crate) mod tests {
                 .iter()
                 .any(|l| l == "Experimental · English only"));
             settings.set_gtk_xft_dpi(96 * 1024);
+        });
+    }
+
+    #[test]
+    fn a_row_opens_its_setup_and_only_the_radio_picks_it() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = installed(&Graphs::shipped());
+            let before = ui.processing().active.clone();
+            assert_ne!(before.as_deref(), Some("another-language"));
+            let row = row_of(&page, "another-language");
+            ActionRowExt::activate(&row);
+            let opened = ui.editor.borrow().as_ref().map(|e| e.id.clone());
+            assert_eq!(opened.as_deref(), Some("another-language"));
+            assert_eq!(ui.processing().active, before);
+            let radio = radio_of(&row);
+            assert!(radio.is_focusable());
+            radio.set_active(true);
+            assert_eq!(ui.processing().active.as_deref(), Some("another-language"));
         });
     }
 
