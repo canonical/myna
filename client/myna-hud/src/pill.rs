@@ -17,6 +17,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gtk::gdk;
+use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
@@ -498,6 +499,12 @@ impl Pill {
     /// for what is being said. Asked of the toplevel: the same call on the
     /// pill emitted no AT-SPI signal (GTK 4.24, X11).
     pub fn announce(&self, text: &str) {
+        // GTK 4.2x segfaults announcing from a toplevel when there is no
+        // accessibility bus to carry it, as in a bare test session; with no
+        // bus there is no screen reader to hear it either.
+        if !a11y_bus_available() {
+            return;
+        }
         let toplevel = self
             .pill
             .root()
@@ -896,4 +903,36 @@ fn load_resources() {
         );
         gtk::IconTheme::for_display(&display).add_resource_path("/com/canonical/Myna/Hud/icons");
     }
+}
+
+/// Whether the session bus has, or can start, the accessibility bus: what
+/// GTK asks for first. Read once.
+fn a11y_bus_available() -> bool {
+    static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+            return false;
+        };
+        let asks = |method: &str, args: Option<glib::Variant>| {
+            bus.call_sync(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                method,
+                args.as_ref(),
+                None,
+                gio::DBusCallFlags::NONE,
+                2000,
+                gio::Cancellable::NONE,
+            )
+            .ok()
+        };
+        let owned = asks("NameHasOwner", Some(("org.a11y.Bus",).to_variant()))
+            .and_then(|r| r.child_value(0).get::<bool>())
+            .unwrap_or(false);
+        owned
+            || asks("ListActivatableNames", None)
+                .and_then(|r| r.child_value(0).get::<Vec<String>>())
+                .is_some_and(|names| names.iter().any(|n| n == "org.a11y.Bus"))
+    })
 }
