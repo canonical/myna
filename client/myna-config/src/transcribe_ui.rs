@@ -322,6 +322,8 @@ fn media_pipeline(uri: &str) -> Vec<String> {
         "-q",
         "uridecodebin",
         &format!("uri={uri}"),
+        // The sound only: a video's pictures are never decoded.
+        "caps=audio/x-raw",
         "!",
         "audioconvert",
         "!",
@@ -475,7 +477,7 @@ mod tests {
     #[test]
     fn the_pipeline_asks_for_what_the_daemon_takes() {
         let argv = media_pipeline("file:///a%20b.mp3").join(" ");
-        assert!(argv.contains("uri=file:///a%20b.mp3"));
+        assert!(argv.contains("uri=file:///a%20b.mp3 caps=audio/x-raw !"));
         assert!(argv.contains("format=S16LE,rate=16000,channels=1"));
         assert!(argv.ends_with("fdsink fd=1"));
     }
