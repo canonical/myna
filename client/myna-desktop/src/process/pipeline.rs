@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use myna_core::chains::Chain;
 use myna_core::history::{self, Entry, Outcome as Ending};
-use myna_core::text::{self, Outcome, Step, Tongue};
+use myna_core::text::{self, Implementation, Outcome, Step, Tongue};
 use myna_core::text_wire::Call;
 use myna_platform::clipboard::Clipboard;
 use myna_platform::speech::Speaker;
@@ -202,6 +202,16 @@ fn plan(chain: &Chain, language: Option<&str>, catalog: &Catalog) -> Vec<Vec<usi
         .collect()
 }
 
+/// The language the text is in after the steps: the setup's, else the
+/// dictation's, carried through any translation.
+fn spoken_language(chain: &Chain, dictated: Option<&str>, impls: &[Implementation]) -> String {
+    let said = Some(chain.language.as_str())
+        .filter(|l| !l.is_empty())
+        .or(dictated);
+    let input = myna_core::language::dictated(said);
+    text::output(&steps(chain), &input, impls).language
+}
+
 #[async_trait]
 impl Processor for Pipeline {
     fn prepare(&mut self) {
@@ -286,13 +296,14 @@ impl Processor for Pipeline {
                 };
                 report.delivered.extend(copied.delivered);
                 report.notice = report.notice.or(copied.notice);
-                let spoken = deliver::speak(
-                    self.speaker.as_ref(),
+                let spoken_in = spoken_language(
                     chain,
                     self.started.1.as_deref(),
-                    &entry.typed,
-                )
-                .await;
+                    &self.catalog.borrow().implementations,
+                );
+                let spoken =
+                    deliver::speak(self.speaker.as_ref(), chain, Some(&spoken_in), &entry.typed)
+                        .await;
                 report.delivered.extend(spoken.delivered);
                 report.notice = report.notice.or(spoken.notice);
                 self.notice = report.notice;
@@ -599,6 +610,32 @@ mod tests {
         assert!(p.notice().is_some());
         assert_eq!(p.notice(), None, "told once");
         std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn the_voice_follows_a_translation() {
+        use myna_core::chains::ChainStep;
+        let pair = Implementation {
+            task: "text.translate".into(),
+            class: text::Class::Translate,
+            accepts: Tongue::parse("en"),
+            produces: Tongue::parse("fr"),
+            installed: true,
+            latency_ms: 1,
+            quality: 500,
+        };
+        let mut chain = Chain::new(
+            "t",
+            "T",
+            vec![ChainStep::new("text.translate").with("to", "fr")],
+        );
+        let impls = [pair];
+        assert_eq!(spoken_language(&chain, Some("en"), &impls), "fr");
+        assert_eq!(spoken_language(&chain, Some("en"), &[]), "en");
+        chain.language = "en-GB".into();
+        assert_eq!(spoken_language(&chain, Some("de"), &impls), "fr");
+        chain.steps.clear();
+        assert_eq!(spoken_language(&chain, Some("de"), &impls), "en");
     }
 
     struct Voice(std::sync::Mutex<Vec<String>>, bool);

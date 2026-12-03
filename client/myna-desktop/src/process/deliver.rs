@@ -126,22 +126,19 @@ pub async fn copy(clipboard: &dyn Clipboard, chain: &Chain, text: &str) -> Repor
     report
 }
 
-/// Read `text` aloud when `chain` has a Speak output: in the language the
-/// graph names, else `dictated`.
+/// Read `text` aloud when `chain` has a Speak output, in `language`, the
+/// one the text is in after the steps.
 pub async fn speak(
     speaker: &dyn Speaker,
     chain: &Chain,
-    dictated: Option<&str>,
+    language: Option<&str>,
     text: &str,
 ) -> Report {
     let mut report = Report::default();
     if text.trim().is_empty() || !chain.outputs.iter().any(|o| o.sink == Sink::Speak) {
         return report;
     }
-    let language = Some(chain.language.as_str())
-        .filter(|l| !l.is_empty())
-        .or(dictated)
-        .map(|l| myna_core::text::Tongue::parse(l).language);
+    let language = language.map(|l| myna_core::text::Tongue::parse(l).language);
     let failure = match speaker.speak(text, language.as_deref()).await {
         Ok(()) => None,
         Err(e) => {
@@ -266,16 +263,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn read_aloud_uses_the_setups_language_else_the_dictated_one() {
+    async fn read_aloud_uses_the_language_it_is_given() {
         let said = Said(Default::default(), false);
-        let mut chain = setup(vec![Sink::Speak]);
+        let chain = setup(vec![Sink::Speak]);
         assert!(speak(&said, &setup(vec![Sink::Type]), None, "Hi.")
             .await
             .delivered
             .is_empty());
         speak(&said, &chain, Some("fr"), "Un.").await;
-        chain.language = "pt-BR".into();
-        let report = speak(&said, &chain, Some("fr"), "Dois.").await;
+        let report = speak(&said, &chain, Some("pt-BR"), "Dois.").await;
         speak(&said, &chain, None, "  ").await;
         assert_eq!(
             *said.0.lock().unwrap(),

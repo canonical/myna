@@ -277,6 +277,17 @@ pub fn solve(chain: &[Step], input: &Tongue, impls: &[Implementation]) -> Vec<Ou
         .collect()
 }
 
+/// The type of the text after `chain` ran on text of type `input`: a step
+/// that runs leaves its own type, a skipped one leaves the text as it was.
+pub fn output(chain: &[Step], input: &Tongue, impls: &[Implementation]) -> Tongue {
+    solve(chain, input, impls)
+        .into_iter()
+        .fold(input.clone(), |at, outcome| match outcome {
+            Outcome::Runs { produces, .. } => produces,
+            Outcome::Skipped(_) => at,
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,6 +321,20 @@ mod tests {
             task: task.into(),
             to: to.map(Tongue::parse),
         }
+    }
+
+    #[test]
+    fn the_output_follows_translation_and_ignores_skipped_steps() {
+        let impls = [tidy("en"), pair("en", "fr")];
+        let en = Tongue::parse("en");
+        let chain = [
+            step("text.cleanup", None),
+            step("text.translate", Some("fr")),
+        ];
+        assert_eq!(output(&chain, &en, &impls), Tongue::parse("fr"));
+        assert_eq!(output(&chain[..1], &en, &impls), en);
+        assert_eq!(output(&chain, &en, &impls[..1]), en);
+        assert_eq!(output(&[], &en, &impls), en);
     }
 
     fn tasks(outcome: &Outcome, impls: &[Implementation]) -> Vec<String> {
