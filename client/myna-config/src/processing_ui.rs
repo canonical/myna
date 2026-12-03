@@ -495,9 +495,17 @@ impl ProcessingUi {
             .filter(|c| c.kind == Kind::Dictation)
         {
             let lines = step_view::lines(graph, &dictated, &world);
-            let what = crate::graphs_view::blurb(graph)
-                .filter(|_| step_view::ready(&lines))
-                .unwrap_or_else(|| summary(graph, &lines, &world));
+            let spoken = crate::graph_edit::spoken_steps(graph, &dictated, &world);
+            let spoken_install = spoken.iter().find_map(|step| step.install.clone());
+            let what = match crate::graphs_view::blurb(graph) {
+                Some(blurb) if step_view::ready(&lines) && spoken_install.is_none() => blurb,
+                Some(blurb) if step_view::ready(&lines) => {
+                    // TRANSLATORS: a graph's steps, then why it does not run yet.
+                    let frame = gettextrs::gettext("{steps} (needs a download)");
+                    frame.replace("{steps}", &blurb)
+                }
+                _ => summary(graph, &lines, &world),
+            };
             let row = self.row(&crate::graphs_view::name(graph), &what, &graph.id);
             row.1
                 .set_active(active.as_deref() == Some(graph.id.as_str()));
@@ -513,6 +521,10 @@ impl ProcessingUi {
                 if let Some(install) = step.install {
                     crate::step_list_view::install_button(self, &row.0, &step.title, install);
                 }
+            }
+            if let Some(install) = spoken_install {
+                let title = spoken.first().map(|s| s.title.clone()).unwrap_or_default();
+                crate::step_list_view::install_button(self, &row.0, &title, install);
             }
             if let Some(caveat) = crate::graphs_view::caveat(graph) {
                 row.0.add_suffix(&caveat_pill(&caveat));

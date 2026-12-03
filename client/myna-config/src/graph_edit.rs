@@ -91,6 +91,21 @@ fn downloads(snap: &str, needed: &[Component]) -> Vec<String> {
         .collect()
 }
 
+/// The steps of the graph's Read aloud output, which only that output runs,
+/// as [`steps`] shows them. The language they read is the one the graph's
+/// own steps leave, which is `dictated` when it has none.
+pub fn spoken_steps(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<ShownStep> {
+    let Some(own) = graph
+        .outputs
+        .iter()
+        .find(|o| o.sink == myna_core::graphs::Sink::Speak)
+    else {
+        return Vec::new();
+    };
+    let after = Graph::new("", "", own.steps.clone());
+    steps(&after, dictated, world, |_| false)
+}
+
 /// What a step in a graph still needs, from the first add-on it needs
 /// something of.
 fn step_install(state: &State) -> Option<Install> {
@@ -316,6 +331,26 @@ mod tests {
                 task("text.cleanup", "Tidy"),
             ],
         }])
+    }
+
+    #[test]
+    fn the_read_aloud_steps_are_shown_and_offer_what_they_lack() {
+        let mut graph = myna_core::graphs::presets().remove(3);
+        let shown = spoken_steps(&graph, &Tongue::parse("en"), &world());
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].title, "Translate");
+        assert_eq!(shown[0].install, None, "German is served");
+        graph.outputs[1].steps[0]
+            .params
+            .insert("to".into(), "fr".into());
+        let shown = spoken_steps(&graph, &Tongue::parse("en"), &world());
+        assert!(shown[0].install.is_some());
+        assert!(spoken_steps(
+            &Graph::new("c", "C", vec![]),
+            &Tongue::parse("en"),
+            &world()
+        )
+        .is_empty());
     }
 
     #[test]

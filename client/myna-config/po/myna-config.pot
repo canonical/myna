@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 01:32+0000\n"
+"POT-Creation-Date: 2026-12-03 01:37+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -99,7 +99,7 @@ msgid "Main Menu"
 msgstr ""
 
 #: data/main-window.blp:32 data/onboarding-window.blp:7
-#: src/onboarding_ui.rs:1426 src/shortcut_ui.rs:591 src/graphs_view.rs:75
+#: src/onboarding_ui.rs:1426 src/shortcut_ui.rs:591 src/graphs_view.rs:88
 msgid "Dictation"
 msgstr ""
 
@@ -1715,34 +1715,34 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
-#: src/graph_edit.rs:167
+#: src/graph_edit.rs:182
 msgid "Can reach the internet"
 msgstr ""
 
-#: src/graph_edit.rs:203 src/graphs_view.rs:234
+#: src/graph_edit.rs:218 src/graphs_view.rs:247
 msgid "Off"
 msgstr ""
 
-#: src/graph_edit.rs:204
+#: src/graph_edit.rs:219
 msgid "Needs a download"
 msgstr ""
 
-#: src/graph_edit.rs:205
+#: src/graph_edit.rs:220
 msgid "No installed provider offers this step"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:207
+#: src/graph_edit.rs:222
 msgid "Reads {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:209
+#: src/graph_edit.rs:224
 msgid "Nothing to do: already {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:211
+#: src/graph_edit.rs:226
 msgid "Cannot run on {language}"
 msgstr ""
 
@@ -1759,7 +1759,7 @@ msgid "No speech model"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
-#: src/graphs_ui.rs:232 src/processing_ui.rs:659
+#: src/graphs_ui.rs:232 src/processing_ui.rs:671
 msgid "Delete {setup}"
 msgstr ""
 
@@ -1894,7 +1894,7 @@ msgid ""
 "after five minutes unused."
 msgstr ""
 
-#: src/graphs_view.rs:35 src/processing_ui.rs:835
+#: src/graphs_view.rs:35 src/processing_ui.rs:847
 msgid "Nothing"
 msgstr ""
 
@@ -1907,163 +1907,172 @@ msgstr ""
 msgid "Translate"
 msgstr ""
 
-#: src/graphs_view.rs:46
+#: src/graphs_view.rs:38
+msgid "Interpreter"
+msgstr ""
+
+#: src/graphs_view.rs:47
 msgid "Experimental · English only"
 msgstr ""
 
-#: src/graphs_view.rs:56
+#: src/graphs_view.rs:57
 msgid "Your words, unchanged"
 msgstr ""
 
-#: src/graphs_view.rs:57
+#: src/graphs_view.rs:58
 msgid "Drops “um”s and repeats, writes numbers as digits"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language typed, such as "Español".
-#: src/graphs_view.rs:66
+#: src/graphs_view.rs:67
 msgid "Types your words in {language}"
 msgstr ""
 
-#: src/graphs_view.rs:76
+#. TRANSLATORS: {language} is the language read aloud, such as "Español".
+#: src/graphs_view.rs:79
+msgid "Types what you say, reads it aloud in {language}"
+msgstr ""
+
+#: src/graphs_view.rs:89
 msgid "Captions"
 msgstr ""
 
-#: src/graphs_view.rs:77
+#: src/graphs_view.rs:90
 msgid "Files"
 msgstr ""
 
-#: src/graphs_view.rs:83
+#: src/graphs_view.rs:96
 msgid "Default microphone"
 msgstr ""
 
-#: src/graphs_view.rs:87
+#: src/graphs_view.rs:100
 msgid "The file you chose"
 msgstr ""
 
-#: src/graphs_view.rs:93
+#: src/graphs_view.rs:106
 msgid "Type into the app"
 msgstr ""
 
-#: src/graphs_view.rs:94
+#: src/graphs_view.rs:107
 msgid "Caption overlay"
 msgstr ""
 
-#: src/graphs_view.rs:95
+#: src/graphs_view.rs:108
 msgid "Copy to the clipboard"
 msgstr ""
 
-#: src/graphs_view.rs:97
+#: src/graphs_view.rs:110
 msgid "Read aloud"
 msgstr ""
 
-#: src/graphs_view.rs:103
+#: src/graphs_view.rs:116
 msgid "Spoken out loud, so people nearby can hear it"
 msgstr ""
 
-#: src/graphs_view.rs:135
+#: src/graphs_view.rs:148
 msgid "Not available on this desktop yet"
 msgstr ""
 
-#: src/graphs_view.rs:137
+#: src/graphs_view.rs:150
 msgid "Needs the Myna extension turned on in GNOME Shell"
 msgstr ""
 
-#: src/graphs_view.rs:140
+#: src/graphs_view.rs:153
 msgid "Needs Myna's status indicator, which is not running"
 msgstr ""
 
 #. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
-#: src/graphs_view.rs:148
+#: src/graphs_view.rs:161
 msgid "Saved in {folder}"
 msgstr ""
 
-#: src/graphs_view.rs:171
+#: src/graphs_view.rs:184
 msgid "Shortcut"
 msgstr ""
 
-#: src/graphs_view.rs:173
+#: src/graphs_view.rs:186
 msgid "While on"
 msgstr ""
 
-#: src/graphs_view.rs:174
+#: src/graphs_view.rs:187
 msgid "Opened with Myna"
 msgstr ""
 
 #. TRANSLATORS: an output; {file} is a file's name, such as "notes.md".
-#: src/graphs_view.rs:186
+#: src/graphs_view.rs:199
 msgid "Save to {file}"
 msgstr ""
 
-#: src/graphs_view.rs:197
+#: src/graphs_view.rs:210
 msgid "Nowhere"
 msgstr ""
 
-#: src/graphs_view.rs:211
+#: src/graphs_view.rs:224
 msgid ""
 "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}."
 msgstr ""
 
-#: src/graphs_view.rs:222 src/processing_ui.rs:540
+#: src/graphs_view.rs:235 src/processing_ui.rs:552
 msgid "In use."
 msgstr ""
 
-#: src/graphs_view.rs:231
+#: src/graphs_view.rs:244
 msgid "Press your shortcut and speak · types into the app you are in"
 msgstr ""
 
-#: src/graphs_view.rs:233
+#: src/graphs_view.rs:246
 msgid "Press your shortcut and speak"
 msgstr ""
 
-#: src/graphs_view.rs:235
+#: src/graphs_view.rs:248
 msgid "Drop audio or video on this card"
 msgstr ""
 
-#: src/graphs_view.rs:236
+#: src/graphs_view.rs:249
 msgid "Off · does not run yet"
 msgstr ""
 
-#: src/graphs_view.rs:240 src/processing_ui.rs:710
+#: src/graphs_view.rs:253 src/processing_ui.rs:722
 msgid "Modified"
 msgstr ""
 
 #. TRANSLATORS: {keys} is a shortcut, such as "Super + K".
-#: src/graphs_view.rs:258
+#: src/graphs_view.rs:271
 msgid "Press {keys} and speak"
 msgstr ""
 
-#: src/graphs_view.rs:262
+#: src/graphs_view.rs:275
 msgid "types into the app you are in"
 msgstr ""
 
-#: src/graphs_view.rs:279
+#: src/graphs_view.rs:292
 msgid "Runs whenever you press its keys"
 msgstr ""
 
-#: src/graphs_view.rs:282
+#: src/graphs_view.rs:295
 msgid "One dictation setup is always on"
 msgstr ""
 
-#: src/graphs_view.rs:284
+#: src/graphs_view.rs:297
 msgid "Shares the microphone with dictation; each has its own session"
 msgstr ""
 
-#: src/graphs_view.rs:296
+#: src/graphs_view.rs:309
 msgid "English, because no spoken language is set"
 msgstr ""
 
 #. TRANSLATORS: {language} is a language, such as "Deutsch".
-#: src/graphs_view.rs:301
+#: src/graphs_view.rs:314
 msgid "{language}, from the spoken language setting"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:340
+#: src/graphs_view.rs:353
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:343
+#: src/graphs_view.rs:356
 msgid "{n} MB"
 msgstr ""
 
@@ -2097,60 +2106,60 @@ msgstr ""
 msgid "New setup"
 msgstr ""
 
+#. TRANSLATORS: a graph's steps, then why it does not run yet.
+#: src/processing_ui.rs:504 src/processing_ui.rs:858
+msgid "{steps} (needs a download)"
+msgstr ""
+
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:545
+#: src/processing_ui.rs:557
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:554
+#: src/processing_ui.rs:566
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:579
+#: src/processing_ui.rs:591
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:585
+#: src/processing_ui.rs:597
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:627
+#: src/processing_ui.rs:639
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:687
+#: src/processing_ui.rs:699
 msgid "Deleted {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:690
+#: src/processing_ui.rs:702
 msgid "Undo"
 msgstr ""
 
-#: src/processing_ui.rs:717
+#: src/processing_ui.rs:729
 msgid "Reset"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
-#: src/processing_ui.rs:723
+#: src/processing_ui.rs:735
 msgid "Reset {setup} to how it shipped"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader; {setup} is a setup's name.
-#: src/processing_ui.rs:735
+#: src/processing_ui.rs:747
 msgid "{setup} reset"
 msgstr ""
 
-#. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:846
-msgid "{steps} (needs a download)"
-msgstr ""
-
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:850
+#: src/processing_ui.rs:862
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 

@@ -280,6 +280,16 @@ pub fn presets() -> Vec<Graph> {
             "Translate",
             vec![GraphStep::new("text.translate").with("to", "es")],
         ),
+        Graph {
+            outputs: vec![
+                Output::default(),
+                Output {
+                    sink: Sink::Speak,
+                    steps: vec![GraphStep::new("text.translate").with("to", "es")],
+                },
+            ],
+            ..preset("interpreter", "Interpreter", vec![])
+        },
     ]
 }
 
@@ -466,6 +476,18 @@ mod tests {
 
     /// A stored document round-trips, and fields left out read as a
     /// dictation graph on the default mic typing into the focused field.
+    #[test]
+    fn the_interpreter_types_the_words_and_translates_only_what_it_says() {
+        let interpreter = presets().remove(3);
+        assert_eq!(interpreter.id, "interpreter");
+        assert!(interpreter.steps.is_empty());
+        assert_eq!(interpreter.outputs[0], Output::default());
+        assert_eq!(interpreter.outputs[1].sink, Sink::Speak);
+        assert_eq!(interpreter.outputs[1].steps[0].task, "text.translate");
+        assert!(!interpreter.modified());
+        assert_ne!(Graphs::shipped().active.as_deref(), Some("interpreter"));
+    }
+
     #[test]
     fn a_minimal_graph_reads_with_its_kind_defaults() {
         let graphs = Graphs::parse(

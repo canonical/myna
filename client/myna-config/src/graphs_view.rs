@@ -35,6 +35,7 @@ fn preset_name(preset: Option<&str>) -> Option<String> {
         "just-my-words" => gettextrs::gettext("Nothing"),
         "clean-and-tidy" => gettextrs::gettext("Clean and tidy"),
         "another-language" => gettextrs::gettext("Translate"),
+        "interpreter" => gettextrs::gettext("Interpreter"),
         _ => return None,
     })
 }
@@ -64,6 +65,18 @@ pub fn blurb(graph: &Graph) -> Option<String> {
                 .unwrap_or_default();
             // TRANSLATORS: {language} is the language typed, such as "Español".
             let frame = gettextrs::gettext("Types your words in {language}");
+            frame.replace("{language}", &to)
+        }
+        "interpreter" => {
+            let to = graph
+                .outputs
+                .iter()
+                .flat_map(|output| &output.steps)
+                .find_map(|step| step.params.get("to"))
+                .map(|to| step_view::tongue_name(to))
+                .unwrap_or_default();
+            // TRANSLATORS: {language} is the language read aloud, such as "Español".
+            let frame = gettextrs::gettext("Types what you say, reads it aloud in {language}");
             frame.replace("{language}", &to)
         }
         _ => return None,
@@ -392,6 +405,17 @@ mod tests {
         changed.steps.push(GraphStep::new("text.emoji"));
         assert_eq!(blurb(&changed), None);
         assert_eq!(blurb(&Graph::new("u", "U", vec![])), None);
+    }
+
+    #[test]
+    fn the_interpreter_says_what_it_types_and_reads() {
+        let interpreter = presets().remove(3);
+        assert_eq!(name(&interpreter), "Interpreter");
+        assert_eq!(
+            blurb(&interpreter).as_deref(),
+            Some("Types what you say, reads it aloud in Español")
+        );
+        assert_eq!(caveat(&interpreter), None);
     }
 
     /// The spoken path names every part in order and says when in use.
