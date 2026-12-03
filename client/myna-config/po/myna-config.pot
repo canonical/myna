@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 15:41+0000\n"
+"POT-Creation-Date: 2026-12-03 15:44+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -525,7 +525,7 @@ msgstr ""
 msgid "Post-failure surface errors:"
 msgstr ""
 
-#: src/backend_ui.rs:2520 src/step_view.rs:335 src/graph_editor_ui.rs:93
+#: src/backend_ui.rs:2520 src/step_view.rs:341 src/graph_editor_ui.rs:93
 msgid "Language"
 msgstr ""
 
@@ -1703,28 +1703,28 @@ msgstr ""
 msgid "Installing {percent}%"
 msgstr ""
 
-#: src/step_view.rs:332
+#: src/step_view.rs:338
 msgid "Clean Up"
 msgstr ""
 
-#: src/step_view.rs:333
+#: src/step_view.rs:339
 msgid "Formatting"
 msgstr ""
 
-#: src/step_view.rs:334
+#: src/step_view.rs:340
 msgid "Spoken Commands"
 msgstr ""
 
-#: src/step_view.rs:336
+#: src/step_view.rs:342
 msgid "Rewriting"
 msgstr ""
 
-#: src/step_view.rs:337
+#: src/step_view.rs:343
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:151
 msgid "Vocabulary"
 msgstr ""
 
-#: src/step_view.rs:338
+#: src/step_view.rs:344
 msgid "Other"
 msgstr ""
 
@@ -1748,18 +1748,23 @@ msgstr ""
 msgid "No installed provider offers this step"
 msgstr ""
 
+#. TRANSLATORS: a step that converts only {language}, such as 中文.
+#: src/graph_edit.rs:285
+msgid "Only for {language}"
+msgstr ""
+
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:284
+#: src/graph_edit.rs:289
 msgid "Reads {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:286
+#: src/graph_edit.rs:291
 msgid "Nothing to do: already {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:288
+#: src/graph_edit.rs:293
 msgid "Cannot run on {language}"
 msgstr ""
 

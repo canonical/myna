@@ -93,6 +93,9 @@ pub enum State {
     Unknown,
     /// Nothing reaches the step's target from the text it reads.
     Unavailable,
+    /// A script converter on text in another language: the language it
+    /// converts. Nothing to do, and nothing to ask for.
+    OtherLanguage(String),
 }
 
 /// One step as the editor shows it.
@@ -156,6 +159,9 @@ pub fn lines(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
                 }
                 Some(Outcome::Skipped(Skip::Already)) => (State::Already, BTreeSet::new()),
                 Some(Outcome::Skipped(Skip::Unknown)) => (State::Unknown, BTreeSet::new()),
+                Some(Outcome::Skipped(Skip::OtherLanguage(language))) => {
+                    (State::OtherLanguage(language), BTreeSet::new())
+                }
                 Some(Outcome::Skipped(Skip::Unreachable)) | None => {
                     (State::Unavailable, BTreeSet::new())
                 }
@@ -380,9 +386,12 @@ pub fn matches(offer: &Offer, query: &str) -> bool {
 
 /// Whether every step that is on runs as the graph stands.
 pub fn ready(lines: &[Line]) -> bool {
-    lines
-        .iter()
-        .all(|line| matches!(line.state, State::Off | State::Ready | State::Already))
+    lines.iter().all(|line| {
+        matches!(
+            line.state,
+            State::Off | State::Ready | State::Already | State::OtherLanguage(_)
+        )
+    })
 }
 
 /// The Chinese scripts by their own names; other tags read as their

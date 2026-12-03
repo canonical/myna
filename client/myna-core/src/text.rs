@@ -170,6 +170,9 @@ pub enum Skip {
     /// Nothing reaches the step's target, or the text is in a language no
     /// implementation of the task takes.
     Unreachable,
+    /// A script converter on text in another language, which has no script
+    /// for it to change: the language it converts.
+    OtherLanguage(String),
 }
 
 /// Downloads, model hops, converter hops, latency, lost quality, hops. The
@@ -225,6 +228,20 @@ fn route(impls: &[Implementation], step: &Step, at: &Tongue) -> Outcome {
     let Some(class) = impls.iter().find(|imp| own(imp)).map(|imp| imp.class) else {
         return Outcome::Skipped(Skip::Unknown);
     };
+    if class == Class::Transcode {
+        let mut own_languages = impls
+            .iter()
+            .filter(|imp| own(imp))
+            .map(|imp| &imp.accepts.language);
+        if !own_languages
+            .clone()
+            .any(|language| *language == at.language)
+        {
+            if let Some(language) = own_languages.next() {
+                return Outcome::Skipped(Skip::OtherLanguage(language.clone()));
+            }
+        }
+    }
     let converter = |imp: &Implementation| imp.class == Class::Transcode;
     let found = match (class, &step.to) {
         (Class::Edit | Class::Format, _) => impls
@@ -467,7 +484,7 @@ mod tests {
         let plan = solve(&graph, &Tongue::parse("zh-mixed"), &impls);
         assert_eq!(tasks(&plan[0], &impls), ["zh>zh-Hant-TW"]);
         let plan = solve(&graph, &Tongue::parse("en"), &impls);
-        assert_eq!(plan[0], Outcome::Skipped(Skip::Unreachable));
+        assert_eq!(plan[0], Outcome::Skipped(Skip::OtherLanguage("zh".into())));
     }
 
     #[test]

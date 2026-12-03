@@ -280,6 +280,11 @@ fn state_text(line: &Line) -> String {
         State::Off => return gettextrs::gettext("Off"),
         State::Needs(_) => return gettextrs::gettext("Needs a download"),
         State::Unknown => return gettextrs::gettext("No installed provider offers this step"),
+        State::OtherLanguage(language) => {
+            // TRANSLATORS: a step that converts only {language}, such as 中文.
+            let frame = gettextrs::gettext("Only for {language}");
+            return frame.replace("{language}", &step_view::tongue_name(language));
+        }
         // TRANSLATORS: {language} is the language the step's text is in.
         State::Ready => gettextrs::gettext("Reads {language}"),
         // TRANSLATORS: {language} is the language the step's text is in.
@@ -494,6 +499,30 @@ mod tests {
         let english = steps(&graph, &Tongue::parse("en"), &world(), |_| false);
         assert!(!english[0].cannot_run && english[0].shown_on());
         assert_eq!(idle(&english, &Tongue::parse("en")), None);
+    }
+
+    #[test]
+    fn a_script_converter_on_other_text_is_not_needed_and_asks_for_nothing() {
+        let mut script = model("text.script", "transcode", &["zh-Hant-TW"], None);
+        script.covers.insert("language".into(), vec!["zh".into()]);
+        let world = World::new(&[Served {
+            snap: "myna-translation".into(),
+            models: vec![model("text.translate", "translate", &["es"], None), script],
+            tasks: vec![],
+        }]);
+        let graph = Graph::new(
+            "t",
+            "T",
+            vec![
+                GraphStep::new("text.translate").with("to", "es"),
+                GraphStep::new("text.script").with("to", "zh-Hant-TW"),
+            ],
+        );
+        let shown = steps(&graph, &Tongue::parse("en"), &world, |_| false);
+        assert!(!shown[1].cannot_run && shown[1].shown_on());
+        assert_eq!(shown[1].request, None);
+        assert_eq!(shown[1].status, "Only for 中文");
+        assert_eq!(idle(&shown, &Tongue::parse("en")), None);
     }
 
     #[test]
