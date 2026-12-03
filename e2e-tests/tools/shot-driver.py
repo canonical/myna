@@ -350,6 +350,11 @@ def main(steps):
             # Return; Down from a radio group's focused item moves to the
             # next radio and selects it.
             node = wait_for(arg)
+            # The name may be a label inside the item that takes the focus.
+            while node.get_parent() is not None and not node.get_state_set().contains(
+                Atspi.StateType.FOCUSABLE
+            ):
+                node = node.get_parent()
             radio = node.get_role_name() == "radio button"
             for _ in range(12):
                 if node.get_state_set().contains(Atspi.StateType.FOCUSED):

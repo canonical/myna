@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# snapshot: dictation
+# A setup's own shortcut and its outputs, end to end: the keys recorded in
+# Settings, the desktop's binding, and a press that runs that setup.
+#
+#   1. a new setup records its own shortcut in Settings (Record Shortcut):
+#      it is stored, and bound in the desktop's own shortcut store to the
+#      daemon's ToggleSetup for that setup
+#   2. pressing the keys on the real seat starts a dictation with that
+#      setup, not the one the dictation shortcut runs
+#   3. its output set to Save to a File: the text lands in
+#      ~/Documents/Myna and nothing is typed
+#   4. its output set to Read aloud: the text reaches speech-dispatcher's
+#      socket (a stand-in that logs what it is sent), after the microphone
+#      closed, and the dictation says it was spoken
+set -uo pipefail
+# shellcheck source=e2e-tests/suites/lib.sh
+source "$(dirname "$0")/lib.sh"
+
+REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+FULL="The quick brown fox jumps over the lazy dog."
+LIB='. myna-shot/dictation-lib.sh'
+S=shots/triggers
+# shellcheck disable=SC2016 # expands in the VM
+STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
+# shellcheck disable=SC2016 # expands in the VM
+HISTORY='$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl'
+# shellcheck disable=SC2016 # expands in the VM
+SAVED='$HOME/Documents/Myna/dictations.txt'
+# The keys the setup records: Settings stores them as an accelerator.
+KEYS='<Super><Alt>n'
+
+dict() { on "$LIB; $1"; }
+assert_dict() { # description command
+    if dict "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
+}
+step() { echo "-- $1. $2"; }
+evidence() {
+    dict "cd myna-shot/out
+        cp field.json field-$1.json 2>/dev/null
+        grep -E '^(graphs|active-dictation-graph)=' $STORE > keyfile-$1.txt 2>&1
+        cp $HISTORY history-$1.jsonl 2>/dev/null
+        journalctl --user -u snap.myna.myna.service --no-pager -o short-precise > daemon.log 2>&1
+        true" >/dev/null 2>&1
+    return 0
+}
+# The desktop's own store holds a binding that runs ToggleSetup.
+# shellcheck disable=SC2016 # the commands expand in the VM
+assert_setup_bound() {
+    case $DESKTOP in
+        gnome) assert_on "$1" \
+            'dconf dump /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ | grep -q "ToggleSetup"' ;;
+        xubuntu) assert_on "$1" \
+            'xfconf-query -c xfce4-keyboard-shortcuts -lv | grep "^/commands/custom/<Super><Alt>" | grep -q ToggleSetup' ;;
+        kde) assert_on "$1" 'grep -rlq ToggleSetup "$HOME/.local/share/applications"' ;;
+    esac
+}
+
+step 0 "the rig: the fake speech backend, a virtual microphone, the field app"
+on 'mkdir -p myna-shot/out'
+lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" \
+    "$VM/home/ubuntu/myna-shot/speech.wav"
+assert_on "precondition: the speech backend is the fake" \
+    'snap connections myna | grep -q "myna:backend.*myna-fake-backend:provider"'
+assert_dict "the virtual microphone is made the default source" 'mic_make_default'
+dict 'mic_start myna-shot/speech.wav'
+assert_dict "the virtual keyboard is up" 'keys_start'
+dict 'key escape'
+assert_dict "the field app is up" 'field_start'
+assert_on "the dictation language is English" "snap run myna.config set language en"
+# A sideloaded snap does not auto-connect the plug the store will.
+assert_on "the dictations folder plug is connected" "sudo snap connect myna:dictations || snap connections myna | grep -q 'myna:dictations.*:personal-files'"
+
+# The setup's chips repeat per setup; the new one is the last.
+TRIGGER='Shortcut, trigger, choose another#last'
+OUTPUT='output, choose another#last'
+SPEECHD=/run/user/1000/speech-dispatcher/speechd.sock
+SPEECHLOG=myna-shot/out/speechd.log
+# setup_id: the new setup's id in the store.
+setup_id() { on 'python3 myna-shot/graph-id.py "New setup"'; }
+# chain_ran NAME: the newest history line ran the setup of that name.
+chain_ran() { printf "tail -n1 %s | jq -e '.chain[1] == \"%s\"'" "$HISTORY" "$1"; }
+# One dictation by the setup's own keys: press, record, press, idle.
+by_keys() {
+    dict 'key super+alt+n'
+    assert_dict "$1: the keys start a dictation" 'wait_until 10 dictation_state_is recording'
+    sleep 2
+}
+stop_by_keys() {
+    dict 'key super+alt+n'
+    assert_dict "$1: the keys end it" 'wait_until 30 dictation_state_is idle'
+}
+
+step 1 "a new setup records its own shortcut"
+shot --polkit allow --monitor "triggers-record-$REL" \
+    waitfor:Diagnostics "click:Past Dictations" "click:Keep a Record" \
+    "$(poll "grep -q '^processing-history=true' $STORE")" key:alt+Left \
+    "waitfor:Advanced" "click:Advanced" "click:Add Setup" "$(poll "grep -q '\"New setup\"' $STORE")" \
+    "click:Back" "waitfor:Add Setup" "click:$TRIGGER" "waitfor:Record Shortcut…" shot:$S/01-trigger.png \
+    "popclick:Record Shortcut…" "waitfor:Press the keys to use, or Escape to cancel." shot:$S/02-recording.png \
+    key:super+alt+n \
+    "$(poll "grep -q -E '<(Super|Alt)><(Super|Alt)>n' $STORE")" "gone:Press the keys to use, or Escape to cancel." \
+    "$(poll 'dconf dump /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ 2>/dev/null | grep -q ToggleSetup || xfconf-query -c xfce4-keyboard-shortcuts -lv 2>/dev/null | grep -q ToggleSetup || grep -rlq ToggleSetup $HOME/.local/share/applications')" \
+    shot:$S/03-recorded.png \
+    || { echo "recording the shortcut failed" >&2; FAILED=1; }
+ID=$(setup_id)
+assert_on "the setup has an id" "[ -n '$ID' ]"
+assert_on "the keys are stored with the setup" \
+    "grep -q -E '<(Super|Alt)><(Super|Alt)>n' $STORE"
+assert_setup_bound "the desktop's own store binds the keys to ToggleSetup"
+assert_on "the binding runs this setup" \
+    "{ dconf dump /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ 2>/dev/null; xfconf-query -c xfce4-keyboard-shortcuts -lv 2>/dev/null; cat \$HOME/.local/share/applications/*.desktop 2>/dev/null; } | grep -q 'ToggleSetup $ID'"
+evidence recorded
+
+step 2 "pressing the keys runs that setup, not the radio's"
+assert_dict "the field is cleared" 'field_clear'
+assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
+by_keys keys
+stop_by_keys keys
+assert_dict "its text is typed" "wait_until 10 field_is plain '$FULL'"
+assert_on "the history names that setup" "$(chain_ran 'New setup')"
+assert_on "the history holds its id" "tail -n1 $HISTORY | jq -e '.chain[0] == \"$ID\"'"
+evidence keys
+
+step 3 "a File output saves into Documents/Myna and types nothing"
+shot --polkit allow --monitor "triggers-file-$REL" \
+    waitfor:Diagnostics "click:Advanced" "waitfor:Delete New setup" \
+    "click:Type into the app, $OUTPUT" "waitfor:Save to a File…" \
+    "popclick:Save to a File…" "waitfor:Save to This File" shot:$S/04-file.png \
+    "popclick:Save to This File" \
+    "$(poll "grep -q 'dictations.txt' $STORE")" "waitfor:dictations.txt, $OUTPUT" shot:$S/05-file-set.png \
+    || { echo "choosing the file output failed" >&2; FAILED=1; }
+assert_on "the folder exists" 'test -d "$HOME/Documents/Myna"'
+assert_dict "the field is cleared" 'field_clear'
+assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
+by_keys file
+stop_by_keys file
+assert_on "the text was saved" "grep -q 'quick brown fox' $SAVED"
+assert_dict "nothing was typed" 'sleep 2; field_is plain ""'
+assert_on "the history says it was delivered to the file" \
+    "tail -n1 $HISTORY | jq -e '.delivered | any(.output == \"file:dictations.txt\" and .ok)'"
+evidence file
+
+step 4 "a Read aloud output reaches speech-dispatcher, once the microphone is closed"
+dict "systemctl --user stop speech-dispatcher.socket speech-dispatcher.service 2>/dev/null; rm -f $SPEECHLOG
+    setsid python3 myna-shot/fake-speechd.py $SPEECHD $SPEECHLOG </dev/null >myna-shot/out/fake-speechd.out 2>&1 &
+    wait_until 10 grep -q READY $SPEECHLOG"
+assert_on "the speech service stand-in is up" "grep -q READY $SPEECHLOG"
+shot --polkit allow --monitor "triggers-speak-$REL" \
+    waitfor:Diagnostics "click:Advanced" "waitfor:Delete New setup" \
+    "click:dictations.txt, $OUTPUT" "waitfor:Read aloud" \
+    "popclick:Read aloud" "waitfor:Read aloud, $OUTPUT" shot:$S/06-speak.png \
+    || { echo "choosing read aloud failed" >&2; FAILED=1; }
+assert_dict "the field is cleared" 'field_clear'
+by_keys speak
+assert_on "nothing was spoken while the microphone was open" "! grep -q SPEAK $SPEECHLOG"
+stop_by_keys speak
+assert_soon "the text reached speech-dispatcher" "grep -q 'DATA The quick brown fox' $SPEECHLOG"
+assert_on "it named itself and asked to speak" "grep -q 'CMD SET self CLIENT_NAME' $SPEECHLOG && grep -q 'CMD SPEAK' $SPEECHLOG && grep -q END $SPEECHLOG"
+assert_dict "nothing was typed" 'field_is plain ""'
+assert_on "the history says it was spoken" \
+    "tail -n1 $HISTORY | jq -e '.delivered | any(.output == \"speak\" and .ok)'"
+evidence speak
+dict 'pkill -f "[f]ake-speechd.py"; true'
+suite_status
