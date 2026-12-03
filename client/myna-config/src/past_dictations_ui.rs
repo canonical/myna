@@ -284,6 +284,7 @@ fn marked_row(title: &str, from: Option<&str>, text: &str, meta: &str) -> gtk::L
             .label(meta)
             .xalign(0.0)
             .wrap(true)
+            .selectable(true)
             .build();
         line.add_css_class("caption");
         line.add_css_class("dim-label");
@@ -584,8 +585,9 @@ mod tests {
                     .map(|l| l.label().to_string())
                     .collect::<Vec<_>>()
             };
-            assert!(footers("myna-disfluency-en")
-                .contains(&"Filler word tagger (English), 3 ms".to_owned()));
+            assert!(footers("myna-disfluency-en").contains(
+                &"Filler word tagger (English) \u{b7} myna-disfluency-en, 3 ms".to_owned()
+            ));
             assert!(footers("myna-cleanup-en").contains(&"myna-cleanup-en, 3 ms".to_owned()));
         });
     }

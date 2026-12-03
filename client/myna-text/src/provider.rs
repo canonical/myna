@@ -130,10 +130,11 @@ impl Provider {
             let task = tasks.iter_mut().find(|t| t.task == entry.capability.task);
             let Some(task) = task else { continue };
             let label = Some(entry.capability.label.clone()).filter(|l| !l.is_empty());
-            let title = model
-                .title()
-                .or(label)
-                .unwrap_or_else(|| entry.capability.id.clone());
+            let id = &entry.capability.id;
+            let title = match model.title().or(label) {
+                Some(name) if name != *id => format!("{name} \u{b7} {id}"),
+                _ => id.clone(),
+            };
             list_model(&mut task.options, &entry.capability.id, &title);
             for (key, by_language) in model.option_rows() {
                 if let Some(option) = step_options::find_mut(&mut task.options, &key) {
@@ -588,7 +589,7 @@ pub(crate) mod tests {
         let choices = &caps.tasks[0].options[0].choices;
         assert_eq!(
             (choices[0].value.as_str(), choices[0].label.as_str()),
-            ("echo", "Echo, for tests")
+            ("echo", "Echo, for tests \u{b7} echo")
         );
         let call = |chosen: &str| {
             format!(

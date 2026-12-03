@@ -48,14 +48,18 @@ pub fn addon_of(task: &str) -> Option<&'static Addon> {
         .find(|addon| addon.tasks.iter().any(|t| t.task == task))
 }
 
-/// What the user calls model `id`: the catalog's label, or the id itself
-/// for a model the catalog does not know.
+/// Model `id` as shown: the catalog's label, then the raw id so the model
+/// that ran is never in doubt; the id alone for a model the catalog does
+/// not know.
 pub fn model_label(id: &str) -> String {
     let known = catalog().iter().flat_map(|addon| &addon.models);
     known
         .into_iter()
         .find(|model| model.id == id && !model.label.is_empty())
-        .map_or_else(|| id.to_owned(), |model| model.label.clone())
+        .map_or_else(
+            || id.to_owned(),
+            |model| format!("{} \u{b7} {id}", model.label),
+        )
 }
 
 /// A request for a plugin to support a language, as the user sees it and
@@ -268,10 +272,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_model_is_called_by_its_catalog_label_and_an_unknown_one_by_its_id() {
+    fn a_model_reads_as_its_catalog_label_and_id_and_an_unknown_one_as_its_id() {
         assert_eq!(
             model_label("myna-disfluency-en"),
-            "Filler word tagger (English)"
+            "Filler word tagger (English) \u{b7} myna-disfluency-en"
         );
         assert_eq!(model_label("myna-cleanup-en"), "myna-cleanup-en");
     }
