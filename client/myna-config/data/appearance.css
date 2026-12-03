@@ -178,3 +178,20 @@ menubutton.chip.add > button {
   font-size: smaller;
   opacity: 0.8;
 }
+
+/* High contrast: every boundary that tells a control or a pill from the
+   page is drawn in the text colour, and nothing is faded. */
+.high-contrast .keycap,
+.high-contrast button.outlined,
+.high-contrast button.chip.add,
+.high-contrast menubutton.chip > button,
+.high-contrast .recommended-pill,
+.high-contrast .caveat-pill,
+.high-contrast .graph-drop {
+  border-color: currentColor;
+}
+
+.high-contrast .caveat-pill,
+.high-contrast .graph-arrow {
+  opacity: 1;
+}
