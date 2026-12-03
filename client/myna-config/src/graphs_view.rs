@@ -362,18 +362,39 @@ pub fn note(graph: &Graph) -> Option<String> {
 }
 
 /// The language a graph assumes the dictation is in, and why, from the
-/// spoken-language setting as stored (`language`): unset reads as English,
-/// as the daemon reads it (`myna_core::language::dictated`). Never a
-/// detected language: none reaches Myna.
+/// spoken-language setting as stored (`language`): unset reads as the
+/// desktop's language, as the daemon reads it (`myna_core::language`).
+/// Never a detected language: none reaches Myna.
 pub fn assumed(language: &str) -> (String, String) {
-    if language.is_empty() {
-        let why = gettextrs::gettext("English, because no spoken language is set");
-        return ("en".to_owned(), why);
-    }
-    let name = step_view::tongue_name(language);
+    assumed_in(language, &system_language_names())
+}
+
+/// `assumed` against the locale names `names`, as glib lists them.
+pub fn assumed_in(language: &str, names: &[String]) -> (String, String) {
+    let tag = myna_core::language::resolve_spoken(Some(language), names);
+    let name = step_view::tongue_name(&tag);
     // TRANSLATORS: {language} is a language, such as "Deutsch".
-    let frame = gettextrs::gettext("{language}, from the spoken language setting");
-    (language.to_owned(), frame.replace("{language}", &name))
+    let frame = if language.is_empty() {
+        gettextrs::gettext("{language}, from your system language")
+    } else {
+        gettextrs::gettext("{language}, from the spoken language setting")
+    };
+    (tag, frame.replace("{language}", &name))
+}
+
+/// The dropdown's first entry: the system language, named.
+pub fn system_entry(names: &[String]) -> String {
+    let tag = myna_core::language::resolve_spoken(None, names);
+    // TRANSLATORS: {language} is a language, such as "Deutsch".
+    gettextrs::gettext("System language ({language})")
+        .replace("{language}", &step_view::tongue_name(&tag))
+}
+
+pub fn system_language_names() -> Vec<String> {
+    gtk4::glib::language_names()
+        .into_iter()
+        .map(String::from)
+        .collect()
 }
 
 /// The languages a dictation can be in: every one a known speech model
@@ -570,9 +591,9 @@ mod tests {
     /// Unset says English and why; a setting is named as the setting.
     #[test]
     fn the_assumed_language_says_where_it_came_from() {
-        let (tag, why) = assumed("");
+        let (tag, why) = assumed_in("", &["C".to_owned()]);
         assert_eq!(tag, "en");
-        assert!(why.contains("no spoken language is set"), "{why}");
+        assert_eq!(why, "English, from your system language");
         let (tag, why) = assumed("de");
         assert_eq!(tag, "de");
         assert!(why.starts_with("Deutsch"), "{why}");

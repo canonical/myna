@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 11:27+0000\n"
+"POT-Creation-Date: 2026-12-03 12:42+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -191,7 +191,7 @@ msgstr ""
 msgid "Full details are shown below. You can copy them to share with support."
 msgstr ""
 
-#: data/operation-error-dialog.blp:12 src/transcribe_ui.rs:185
+#: data/operation-error-dialog.blp:12 src/transcribe_ui.rs:186
 msgid "Close"
 msgstr ""
 
@@ -345,7 +345,7 @@ msgid "Installing {model} failed"
 msgstr ""
 
 #: src/backend_ui.rs:1180 src/onboarding_ui.rs:622 src/ui/status_page.rs:70
-#: src/processing_ui.rs:425
+#: src/processing_ui.rs:422
 msgid "Details"
 msgstr ""
 
@@ -523,7 +523,7 @@ msgstr ""
 msgid "Post-failure surface errors:"
 msgstr ""
 
-#: src/backend_ui.rs:2520 src/step_view.rs:317 src/graph_editor_ui.rs:88
+#: src/backend_ui.rs:2520 src/step_view.rs:317 src/graph_editor_ui.rs:90
 msgid "Language"
 msgstr ""
 
@@ -1770,7 +1770,7 @@ msgid "No speech model"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
-#: src/graphs_ui.rs:253 src/processing_ui.rs:733
+#: src/graphs_ui.rs:253 src/processing_ui.rs:730
 msgid "Delete {setup}"
 msgstr ""
 
@@ -1922,7 +1922,7 @@ msgid ""
 "after five minutes unused."
 msgstr ""
 
-#: src/graphs_view.rs:35 src/processing_ui.rs:907
+#: src/graphs_view.rs:35 src/processing_ui.rs:904
 msgid "Nothing"
 msgstr ""
 
@@ -2052,7 +2052,7 @@ msgstr ""
 msgid "no steps"
 msgstr ""
 
-#: src/graphs_view.rs:296 src/processing_ui.rs:608
+#: src/graphs_view.rs:296 src/processing_ui.rs:605
 msgid "In use."
 msgstr ""
 
@@ -2093,22 +2093,26 @@ msgstr ""
 msgid "Shares the microphone with dictation; each has its own session"
 msgstr ""
 
-#: src/graphs_view.rs:370
-msgid "English, because no spoken language is set"
+#: src/graphs_view.rs:378
+msgid "{language}, from your system language"
 msgstr ""
 
-#. TRANSLATORS: {language} is a language, such as "Deutsch".
-#: src/graphs_view.rs:375
+#: src/graphs_view.rs:380
 msgid "{language}, from the spoken language setting"
 msgstr ""
 
+#. TRANSLATORS: {language} is a language, such as "Deutsch".
+#: src/graphs_view.rs:389
+msgid "System language ({language})"
+msgstr ""
+
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:414
+#: src/graphs_view.rs:435
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:417
+#: src/graphs_view.rs:438
 msgid "{n} MB"
 msgstr ""
 
@@ -2125,73 +2129,73 @@ msgid "Make your own setups, change what one does, or manage plugins"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:378
+#: src/processing_ui.rs:375
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:390
+#: src/processing_ui.rs:387
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:452
+#: src/processing_ui.rs:449
 msgid "Could not save the change"
 msgstr ""
 
-#: src/processing_ui.rs:508
+#: src/processing_ui.rs:505
 msgid "New setup"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:535 src/processing_ui.rs:918
+#: src/processing_ui.rs:532 src/processing_ui.rs:915
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:619
+#: src/processing_ui.rs:616
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:628
+#: src/processing_ui.rs:625
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:653
+#: src/processing_ui.rs:650
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:659
+#: src/processing_ui.rs:656
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:701
+#: src/processing_ui.rs:698
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:761
+#: src/processing_ui.rs:758
 msgid "Deleted {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:764
+#: src/processing_ui.rs:761
 msgid "Undo"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
-#: src/processing_ui.rs:792
+#: src/processing_ui.rs:789
 msgid "Reset {setup} to how it shipped"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader; {setup} is a setup's name.
-#: src/processing_ui.rs:806
+#: src/processing_ui.rs:803
 msgid "{setup} reset"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:922
+#: src/processing_ui.rs:919
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
@@ -2199,34 +2203,30 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
-#: src/graph_editor_ui.rs:52
-msgid "Not set"
-msgstr ""
-
-#: src/graph_editor_ui.rs:60
+#: src/graph_editor_ui.rs:62
 msgid "You speak"
 msgstr ""
 
-#: src/graph_editor_ui.rs:90
+#: src/graph_editor_ui.rs:92
 msgid ""
 "The steps take your words to be in this language. It is the spoken language "
 "setting, which Whisper also listens for; other models hear any language they "
 "know."
 msgstr ""
 
-#: src/graph_editor_ui.rs:97 src/graph_editor_ui.rs:102 src/add_step_ui.rs:42
+#: src/graph_editor_ui.rs:99 src/graph_editor_ui.rs:104 src/add_step_ui.rs:42
 msgid "Add Step"
 msgstr ""
 
-#: src/graph_editor_ui.rs:115
+#: src/graph_editor_ui.rs:117
 msgid "Steps"
 msgstr ""
 
-#: src/graph_editor_ui.rs:117
+#: src/graph_editor_ui.rs:119
 msgid "Each step works on what the one above it wrote."
 msgstr ""
 
-#: src/graph_editor_ui.rs:123
+#: src/graph_editor_ui.rs:125
 msgid "Delete Setup"
 msgstr ""
 
@@ -2665,62 +2665,62 @@ msgstr ""
 msgid "Turn an audio or video file into text"
 msgstr ""
 
-#: src/transcribe_ui.rs:102
+#: src/transcribe_ui.rs:103
 msgid "Myna can only transcribe audio and video files."
 msgstr ""
 
-#: src/transcribe_ui.rs:154
+#: src/transcribe_ui.rs:155
 msgid "Transcribing"
 msgstr ""
 
-#: src/transcribe_ui.rs:166
+#: src/transcribe_ui.rs:167
 msgid "Reading the file…"
 msgstr ""
 
-#: src/transcribe_ui.rs:172
+#: src/transcribe_ui.rs:173
 msgid "Stop"
 msgstr ""
 
-#: src/transcribe_ui.rs:176
+#: src/transcribe_ui.rs:177
 msgid "Open"
 msgstr ""
 
-#: src/transcribe_ui.rs:181
+#: src/transcribe_ui.rs:182
 msgid "Show in Files"
 msgstr ""
 
-#: src/transcribe_ui.rs:222
+#: src/transcribe_ui.rs:231
 msgid "Stopping…"
 msgstr ""
 
-#: src/transcribe_ui.rs:247
+#: src/transcribe_ui.rs:273
 msgid "Transcribed {done} of {total}"
 msgstr ""
 
-#: src/transcribe_ui.rs:250
+#: src/transcribe_ui.rs:276
 msgid "Transcribing…"
 msgstr ""
 
-#: src/transcribe_ui.rs:256
+#: src/transcribe_ui.rs:284
 msgid "There is no setup to run the file through."
 msgstr ""
 
-#: src/transcribe_ui.rs:268
+#: src/transcribe_ui.rs:296
 msgid "Saved to {path}"
 msgstr ""
 
-#: src/transcribe_ui.rs:289
+#: src/transcribe_ui.rs:317
 msgid "Nothing was saved."
 msgstr ""
 
-#: src/transcribe_ui.rs:349
+#: src/transcribe_ui.rs:379
 msgid "Myna cannot read this file."
 msgstr ""
 
-#: src/transcribe_ui.rs:393
+#: src/transcribe_ui.rs:445
 msgid "Myna cannot decode audio here: GStreamer is missing."
 msgstr ""
 
-#: src/transcribe_ui.rs:432
+#: src/transcribe_ui.rs:489
 msgid "Myna stopped before the text was saved."
 msgstr ""

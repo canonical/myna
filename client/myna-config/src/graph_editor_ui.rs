@@ -49,7 +49,9 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     named.add(&name);
 
     let languages = crate::graphs_view::spoken_languages();
-    let mut names = vec![gettextrs::gettext("Not set")];
+    let mut names = vec![crate::graphs_view::system_entry(
+        &crate::graphs_view::system_language_names(),
+    )];
     names.extend(
         languages
             .iter()

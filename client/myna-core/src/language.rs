@@ -194,15 +194,46 @@ pub fn endonym(language: &str) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
+/// The spoken language: the stored setting, else the desktop's language
+/// from `names` (locale names in preference order, as
+/// `g_get_language_names()` lists them), else English.
+pub fn resolve_spoken<S: AsRef<str>>(stored: Option<&str>, names: &[S]) -> String {
+    stored
+        .filter(|language| !language.is_empty())
+        .map(str::to_owned)
+        .or_else(|| user_language(names))
+        .unwrap_or_else(|| "en".to_owned())
+}
+
+/// `resolve_spoken` against the running session's locale, which the daemon
+/// and Settings both read the same way gettext does (`LANGUAGE`, `LC_ALL`,
+/// `LC_MESSAGES`, `LANG`).
+pub fn spoken(stored: Option<&str>) -> String {
+    resolve_spoken(stored, &system_language_names())
+}
+
+fn system_language_names() -> Vec<String> {
+    gio::glib::language_names()
+        .into_iter()
+        .map(String::from)
+        .collect()
+}
+
 /// The type of text dictated in `language`, for routing it through text
-/// steps. Unset reads as English. Speech models write Chinese in whichever
-/// script they like, so its script is `mixed` until something converts it.
-pub fn dictated(language: Option<&str>) -> crate::text::Tongue {
-    let mut tongue = crate::text::Tongue::parse(language.unwrap_or("en"));
+/// steps. Speech models write Chinese in whichever script they like, so its
+/// script is `mixed` until something converts it.
+pub fn dictated_in<S: AsRef<str>>(language: Option<&str>, names: &[S]) -> crate::text::Tongue {
+    let mut tongue = crate::text::Tongue::parse(&resolve_spoken(language, names));
     if ["zh", "yue", "cmn"].contains(&tongue.language.as_str()) && tongue.script.is_none() {
         tongue.script = Some("mixed".into());
     }
     tongue
+}
+
+/// `dictated_in` against the running session's locale: unset reads as the
+/// desktop's language.
+pub fn dictated(language: Option<&str>) -> crate::text::Tongue {
+    dictated_in(language, &system_language_names())
 }
 
 /// Locale language codes the model cards spell otherwise: glibc's Bokmål
@@ -330,7 +361,56 @@ mod tests {
     fn dictated_chinese_is_of_mixed_script_and_unset_is_english() {
         assert_eq!(dictated(Some("zh")).to_string(), "zh-mixed");
         assert_eq!(dictated(Some("zh-Hant")).to_string(), "zh-Hant");
-        assert_eq!(dictated(None).to_string(), "en");
+        assert_eq!(dictated_in(None, &["C"]).to_string(), "en");
+    }
+
+    /// The names `g_get_language_names()` lists for `locale`.
+    fn names(locale: &str) -> Vec<String> {
+        let bare = locale.split(['_', '.']).next().unwrap().to_owned();
+        let region = locale.split('.').next().unwrap().to_owned();
+        let mut names = vec![locale.to_owned(), region.clone()];
+        if let Some(codeset) = locale.split_once('.').map(|(_, c)| c) {
+            names.push(format!("{bare}.{codeset}"));
+        }
+        names.push(bare);
+        names.push("C".to_owned());
+        names.dedup();
+        names
+    }
+
+    #[test]
+    fn unset_spoken_language_is_the_desktops() {
+        for (locale, language, tongue) in [
+            ("fr_FR.UTF-8", "fr", "fr"),
+            ("fa_IR.UTF-8", "fa", "fa"),
+            ("zh_CN.UTF-8", "zh", "zh-mixed"),
+            ("en_GB.UTF-8", "en", "en"),
+        ] {
+            let names = names(locale);
+            assert_eq!(resolve_spoken(None, &names), language, "{locale}");
+            assert_eq!(resolve_spoken(Some(""), &names), language, "{locale}");
+            assert_eq!(dictated_in(None, &names).to_string(), tongue, "{locale}");
+        }
+    }
+
+    #[test]
+    fn a_stored_spoken_language_beats_the_desktops() {
+        let names = names("fr_FR.UTF-8");
+        assert_eq!(resolve_spoken(Some("de"), &names), "de");
+        assert_eq!(dictated_in(Some("zh"), &names).to_string(), "zh-mixed");
+        assert_eq!(dictated_in(Some("en"), &names).to_string(), "en");
+    }
+
+    #[test]
+    fn language_lists_take_the_first_language_and_the_c_locale_is_english() {
+        // `LANGUAGE=fa:fr` reaches glib as the expanded list, fa first.
+        assert_eq!(resolve_spoken(None, &["fa", "fa.UTF-8", "fr", "C"]), "fa");
+        assert_eq!(resolve_spoken(None, &["zh_CN", "zh", "C"]), "zh");
+        for c in [["C"], ["POSIX"], ["C.UTF-8"]] {
+            assert_eq!(resolve_spoken(None, &c), "en");
+        }
+        assert_eq!(resolve_spoken(None, &[] as &[&str]), "en");
+        assert_eq!(resolve_spoken(None, &["nb_NO.UTF-8"]), "no");
     }
 
     #[test]
