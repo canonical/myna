@@ -12,5 +12,6 @@ merges it into the desktop entry and metainfo
 (`build/install-translations.sh`).
 
 Set `MYNA_CONFIG_LOCALEDIR` to test a catalog outside the system locale
-directories. Without an installed catalog, gettext safely returns each source
+directories: a tree build has none installed, so `dev/dev-locales.sh <dir>`
+compiles these into `<dir>/<lang>/LC_MESSAGES/` for it to point at. Without an installed catalog, gettext safely returns each source
 string unchanged.

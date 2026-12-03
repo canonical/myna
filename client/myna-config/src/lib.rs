@@ -123,11 +123,16 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
 }
 
 pub fn init_i18n() {
-    let mut domain = gettextrs::TextDomain::new(GETTEXT_DOMAIN);
-    if let Ok(directory) = std::env::var("MYNA_CONFIG_LOCALEDIR") {
-        if !directory.is_empty() {
-            domain = domain.push(directory);
-        }
+    // A tree build has no installed catalogs: the directory is the locale
+    // directory itself, `<dir>/<lang>/LC_MESSAGES/myna-config.mo`
+    // (`dev/dev-locales.sh` makes one). TextDomain looks under
+    // `<dir>/locale` and, finding no catalog, never selects the domain.
+    if let Some(directory) = std::env::var_os("MYNA_CONFIG_LOCALEDIR").filter(|d| !d.is_empty()) {
+        gettextrs::setlocale(gettextrs::LocaleCategory::LcAll, "");
+        let _ = gettextrs::bindtextdomain(GETTEXT_DOMAIN, directory);
+        let _ = gettextrs::bind_textdomain_codeset(GETTEXT_DOMAIN, "UTF-8");
+        let _ = gettextrs::textdomain(GETTEXT_DOMAIN);
+        return;
     }
-    let _ = domain.init();
+    let _ = gettextrs::TextDomain::new(GETTEXT_DOMAIN).init();
 }
