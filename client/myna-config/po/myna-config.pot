@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 13:17+0000\n"
+"POT-Creation-Date: 2026-12-03 13:29+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -115,7 +115,7 @@ msgstr ""
 msgid "Myna"
 msgstr ""
 
-#: data/myna-page.blp:12 src/step_list_view.rs:82
+#: data/myna-page.blp:12 src/step_list_view.rs:92
 msgid "Settings"
 msgstr ""
 
@@ -283,7 +283,6 @@ msgstr ""
 
 #. TRANSLATORS: names a button listing a model's languages; {languages} is a summary such as "English, Deutsch +23".
 #: src/backend_ui.rs:176
-#, rust-format
 msgid "Languages: {languages}"
 msgstr ""
 
@@ -292,27 +291,24 @@ msgid "Your language"
 msgstr ""
 
 #. TRANSLATORS: a column heading of a table in a step's settings.
-#: src/backend_ui.rs:337 src/list_editor_ui.rs:150 src/step_list_view.rs:136
+#: src/backend_ui.rs:337 src/list_editor_ui.rs:150 src/step_list_view.rs:146
 #: src/plugins_ui.rs:169 src/plugins_ui.rs:301 po/task-labels.rs:21
 msgid "Remove"
 msgstr ""
 
 #. TRANSLATORS: the Remove button's name to assistive technology; {model} is a model family, such as "Whisper".
 #: src/backend_ui.rs:343
-#, rust-format
 msgid "Remove {model}"
 msgstr ""
 
 #. TRANSLATORS: an upper bound on a download size, such as "up to 1.4 GB": it is less on a machine whose GPU cannot be used.
 #: src/backend_ui.rs:373
-#, rust-format
 msgid "up to {size}"
 msgstr ""
 
 #. TRANSLATORS: {description} says what a model is good at, such as "Most languages, with uneven accuracy", and {size} what installing it downloads, such as "198 MB" or "up to 1.4 GB". The spaces around the dot are no-break spaces, so the size never starts a line of its own.
 #: src/backend_ui.rs:379
-#, rust-format
-msgid "{description} · {size}"
+msgid "{description}\\u{a0}·\\u{a0}{size}"
 msgstr ""
 
 #: src/backend_ui.rs:686
@@ -320,12 +316,10 @@ msgid "This model is no longer installed."
 msgstr ""
 
 #: src/backend_ui.rs:745
-#, rust-format
 msgid "Changing to {model} failed"
 msgstr ""
 
 #: src/backend_ui.rs:747
-#, rust-format
 msgid "Changing to {model} could not be confirmed"
 msgstr ""
 
@@ -333,25 +327,22 @@ msgstr ""
 msgid "Removing…"
 msgstr ""
 
-#: src/backend_ui.rs:952 src/step_list_view.rs:158 src/add_step_ui.rs:175
+#: src/backend_ui.rs:952 src/step_list_view.rs:220 src/add_step_ui.rs:175
 #: src/plugins_ui.rs:226
 msgid "Install"
 msgstr ""
 
 #. TRANSLATORS: the Install button's name to assistive technology; {model} is a model family, such as "Whisper".
 #: src/backend_ui.rs:954
-#, rust-format
 msgid "Install {model}"
 msgstr ""
 
 #. TRANSLATORS: {model} is a model family, such as "Whisper".
 #: src/backend_ui.rs:996
-#, rust-format
 msgid "Removing {model} failed"
 msgstr ""
 
 #: src/backend_ui.rs:1164
-#, rust-format
 msgid "Installing {model} failed"
 msgstr ""
 
@@ -370,13 +361,11 @@ msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name on Model Settings, such as "Unload when idle (seconds)".
 #: src/backend_ui.rs:1583
-#, rust-format
 msgid "Changing “{setting}” failed"
 msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name on Model Settings, such as "Unload when idle (seconds)".
 #: src/backend_ui.rs:1586
-#, rust-format
 msgid "Changing “{setting}” could not be confirmed"
 msgstr ""
 
@@ -404,7 +393,7 @@ msgstr ""
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui.rs:1923
+#: src/backend_ui.rs:1923 src/processing_ui.rs:942
 msgid "Could not open the web browser"
 msgstr ""
 
@@ -536,7 +525,7 @@ msgstr ""
 msgid "Post-failure surface errors:"
 msgstr ""
 
-#: src/backend_ui.rs:2520 src/step_view.rs:322 src/graph_editor_ui.rs:90
+#: src/backend_ui.rs:2520 src/step_view.rs:335 src/graph_editor_ui.rs:93
 msgid "Language"
 msgstr ""
 
@@ -650,7 +639,6 @@ msgstr ""
 
 #. TRANSLATORS: {name} is the model part or snap being downloaded, such as "model-small"; {done} and {total} are sizes such as "210.0 MB".
 #: src/backend_ui.rs:2926
-#, rust-format
 msgid "Downloading {name}: {done} of {total}"
 msgstr ""
 
@@ -712,7 +700,6 @@ msgstr ""
 
 #. TRANSLATORS: {key} is a setting's key, such as "streaming"; {requested} and {actual} are its values.
 #: src/backend_ui.rs:3055
-#, rust-format
 msgid "{key}: asked for {requested}, read back {actual}"
 msgstr ""
 
@@ -872,7 +859,6 @@ msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "4.2 GB".
 #: src/onboarding_ui.rs:928
-#, rust-format
 msgid "Up to {size}"
 msgstr ""
 
@@ -918,7 +904,6 @@ msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
 #: src/onboarding_ui.rs:1075
-#, rust-format
 msgid "{step} ({percent}%)"
 msgstr ""
 
@@ -948,7 +933,6 @@ msgstr ""
 
 #. TRANSLATORS: a download size in megabytes, such as "776 MB"; the space is a no-break space.
 #: src/onboarding_ui.rs:1372
-#, rust-format
 msgid "{megabytes} MB"
 msgstr ""
 
@@ -982,7 +966,6 @@ msgstr ""
 
 #. TRANSLATORS: {shortcut} is a key combination, such as "Super + J".
 #: src/shortcut_ui.rs:294
-#, rust-format
 msgid "Current shortcut: {shortcut}."
 msgstr ""
 
@@ -991,12 +974,10 @@ msgid "Keep the shortcut as it was."
 msgstr ""
 
 #: src/shortcut_ui.rs:477 src/graphs_ui.rs:734
-#, rust-format
 msgid "{keys} is reserved for “{action}”. Press a different shortcut."
 msgstr ""
 
 #: src/shortcut_ui.rs:495 src/graphs_ui.rs:740
-#, rust-format
 msgid ""
 "{keys} is already used for “{action}”. Replacing it removes it from there."
 msgstr ""
@@ -1026,7 +1007,6 @@ msgid "Myna is not running yet. The shortcut can be set up once it starts."
 msgstr ""
 
 #: src/shortcut_ui.rs:680
-#, rust-format
 msgid ""
 "This desktop cannot set up the shortcut. Bind this command to a key in its "
 "settings: {command}"
@@ -1049,14 +1029,12 @@ msgid "Add"
 msgstr ""
 
 #: src/list_editor_ui.rs:135
-#, rust-format
 msgid "{count} word or phrase"
 msgid_plural "{count} words or phrases"
 msgstr[0] ""
 msgstr[1] ""
 
 #: src/list_editor_ui.rs:156
-#, rust-format
 msgid "Remove {word}"
 msgstr ""
 
@@ -1263,7 +1241,6 @@ msgstr ""
 
 #. TRANSLATORS: {cpu}, {memory} and {io} are shares such as "0.03%"; cpu, memory and io are kernel resource names, keep them.
 #: src/diagnostics.rs:523
-#, rust-format
 msgid "cpu {cpu}, memory {memory}, io {io} of the last 10 s stalled"
 msgstr ""
 
@@ -1479,12 +1456,10 @@ msgid "That word is already in the list."
 msgstr ""
 
 #: src/myna_settings.rs:80
-#, rust-format
 msgid "A word or phrase can be at most {limit} characters long."
 msgstr ""
 
 #: src/myna_settings.rs:84
-#, rust-format
 msgid "The list holds at most {limit} words. Remove one to add another."
 msgstr ""
 
@@ -1544,12 +1519,10 @@ msgstr ""
 
 #. TRANSLATORS: {languages} is a short list of language names, {count} how many more there are.
 #: src/model_family.rs:229
-#, rust-format
 msgid "{languages} +{count}"
 msgstr ""
 
 #: src/model_family.rs:238
-#, rust-format
 msgid "{count} language"
 msgid_plural "{count} languages"
 msgstr[0] ""
@@ -1557,13 +1530,11 @@ msgstr[1] ""
 
 #. TRANSLATORS: {language} is the user's language named in that language, such as "Deutsch" or "中文", inserted as-is in the nominative. If your grammar would inflect it, rephrase, e.g. "Najlepszy dla języka: {language}".
 #: src/model_family.rs:275
-#, rust-format
 msgid "Best for {language}"
 msgstr ""
 
 #. TRANSLATORS: Shown under "Manage Speech Models" when a model not installed would transcribe the user's language better. {language} is that language named in itself, such as "Deutsch" or "中文", inserted as-is in the nominative. If your grammar would inflect it, rephrase, e.g. "Dostępny jest lepszy model dla języka: {language}".
 #: src/model_family.rs:288
-#, rust-format
 msgid "A better model for {language} is available"
 msgstr ""
 
@@ -1573,13 +1544,11 @@ msgstr ""
 
 #. TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper", and {percent} how much of its download has arrived, a number from 0 to 100.
 #: src/model_family.rs:301
-#, rust-format
 msgid "Installing {model} {percent}%"
 msgstr ""
 
 #. TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper".
 #: src/model_family.rs:304
-#, rust-format
 msgid "Installing {model}…"
 msgstr ""
 
@@ -1613,7 +1582,6 @@ msgstr ""
 
 #. TRANSLATORS: {choices} lists the allowed values, such as "cpu, cuda".
 #: src/presentation.rs:56
-#, rust-format
 msgid "value must be one of {choices}"
 msgstr ""
 
@@ -1732,70 +1700,66 @@ msgstr ""
 
 #. TRANSLATORS: {percent} is how much of the download has arrived, a number from 0 to 100.
 #: src/ui/install_control.rs:136
-#, rust-format
 msgid "Installing {percent}%"
 msgstr ""
 
-#: src/step_view.rs:319
+#: src/step_view.rs:332
 msgid "Clean Up"
 msgstr ""
 
-#: src/step_view.rs:320
+#: src/step_view.rs:333
 msgid "Formatting"
 msgstr ""
 
-#: src/step_view.rs:321
+#: src/step_view.rs:334
 msgid "Spoken Commands"
 msgstr ""
 
-#: src/step_view.rs:323
+#: src/step_view.rs:336
 msgid "Rewriting"
 msgstr ""
 
-#: src/step_view.rs:324
+#: src/step_view.rs:337
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:151
 msgid "Vocabulary"
 msgstr ""
 
-#: src/step_view.rs:325
+#: src/step_view.rs:338
 msgid "Other"
 msgstr ""
 
-#: src/graph_edit.rs:194
+#: src/graph_edit.rs:225
 msgid "Settings changed"
 msgstr ""
 
-#: src/graph_edit.rs:199
+#: src/graph_edit.rs:230
 msgid "Can reach the internet"
 msgstr ""
 
-#: src/graph_edit.rs:239 src/graphs_view.rs:308
+#: src/graph_edit.rs:280 src/graphs_view.rs:308
 msgid "Off"
 msgstr ""
 
-#: src/graph_edit.rs:240
+#: src/graph_edit.rs:281
 msgid "Needs a download"
 msgstr ""
 
-#: src/graph_edit.rs:241
+#: src/graph_edit.rs:282
 msgid "No installed provider offers this step"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:243
-#, rust-format
+#: src/graph_edit.rs:284
 msgid "Reads {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:245
-#, rust-format
+#: src/graph_edit.rs:286
 msgid "Nothing to do: already {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:247
-#, rust-format
+#: src/graph_edit.rs:288
 msgid "Cannot run on {language}"
 msgstr ""
 
@@ -1813,19 +1777,16 @@ msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
 #: src/graphs_ui.rs:253 src/processing_ui.rs:730
-#, rust-format
 msgid "Delete {setup}"
 msgstr ""
 
 #. TRANSLATORS: the switch on a graph's card; {name} is the graph.
 #: src/graphs_ui.rs:274
-#, rust-format
 msgid "Use {name}"
 msgstr ""
 
 #. TRANSLATORS: the steps chip read aloud; {steps} lists them in order.
 #: src/graphs_ui.rs:331
-#, rust-format
 msgid "Steps: {steps}, choose what to do"
 msgstr ""
 
@@ -1835,7 +1796,6 @@ msgstr ""
 
 #. TRANSLATORS: the add-step chip read aloud; {setup} is the setup's name.
 #: src/graphs_ui.rs:351
-#, rust-format
 msgid "Add a step to {setup}"
 msgstr ""
 
@@ -1853,13 +1813,11 @@ msgstr ""
 
 #. TRANSLATORS: a menu item read aloud when it is the one in use.
 #: src/graphs_ui.rs:552
-#, rust-format
 msgid "{item}, in use"
 msgstr ""
 
 #. TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
 #: src/graphs_ui.rs:594
-#, rust-format
 msgid "{trigger}, trigger, choose another"
 msgstr ""
 
@@ -1886,12 +1844,10 @@ msgid "Press the keys to use, or Escape to cancel."
 msgstr ""
 
 #: src/graphs_ui.rs:712
-#, rust-format
 msgid "{keys} is the dictation shortcut. Press a different shortcut."
 msgstr ""
 
 #: src/graphs_ui.rs:718
-#, rust-format
 msgid "{keys} already starts “{setup}”. Press a different shortcut."
 msgstr ""
 
@@ -1919,7 +1875,6 @@ msgstr ""
 
 #. TRANSLATORS: an output's chip read aloud; {output} is where text goes.
 #: src/graphs_ui.rs:956
-#, rust-format
 msgid "{output}, output, choose another"
 msgstr ""
 
@@ -1929,7 +1884,6 @@ msgstr ""
 
 #. TRANSLATORS: the add-output chip read aloud; {setup} is the setup's name.
 #: src/graphs_ui.rs:977
-#, rust-format
 msgid "Add an output to {setup}"
 msgstr ""
 
@@ -1943,13 +1897,11 @@ msgstr ""
 
 #. TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
 #: src/graphs_ui.rs:1017
-#, rust-format
 msgid "{source}, source, choose another"
 msgstr ""
 
 #. TRANSLATORS: the model chip read aloud; {model} is the speech model.
 #: src/graphs_ui.rs:1054
-#, rust-format
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
@@ -1967,7 +1919,6 @@ msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
 #: src/graphs_ui.rs:1206
-#, rust-format
 msgid "Loaded: {models}."
 msgstr ""
 
@@ -1977,7 +1928,7 @@ msgid ""
 "after five minutes unused."
 msgstr ""
 
-#: src/graphs_view.rs:35 src/processing_ui.rs:904
+#: src/graphs_view.rs:35 src/processing_ui.rs:913
 msgid "Nothing"
 msgstr ""
 
@@ -2008,13 +1959,11 @@ msgstr ""
 
 #. TRANSLATORS: {language} is the language typed, such as "Español".
 #: src/graphs_view.rs:67
-#, rust-format
 msgid "Types your words in {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language read aloud, such as "Español".
 #: src/graphs_view.rs:79
-#, rust-format
 msgid "Types what you say, reads it aloud in {language}"
 msgstr ""
 
@@ -2068,7 +2017,6 @@ msgstr ""
 
 #. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
 #: src/graphs_view.rs:161
-#, rust-format
 msgid "Saved in {folder}"
 msgstr ""
 
@@ -2086,7 +2034,6 @@ msgstr ""
 
 #. TRANSLATORS: an output; {file} is a file's name, such as "notes.md".
 #: src/graphs_view.rs:199
-#, rust-format
 msgid "Save to {file}"
 msgstr ""
 
@@ -2103,7 +2050,6 @@ msgid "Nowhere"
 msgstr ""
 
 #: src/graphs_view.rs:279
-#, rust-format
 msgid ""
 "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}."
 msgstr ""
@@ -2134,7 +2080,6 @@ msgstr ""
 
 #. TRANSLATORS: {keys} is a shortcut, such as "Super + K".
 #: src/graphs_view.rs:332
-#, rust-format
 msgid "Press {keys} and speak"
 msgstr ""
 
@@ -2142,43 +2087,53 @@ msgstr ""
 msgid "types into the app you are in"
 msgstr ""
 
-#: src/graphs_view.rs:353
+#. TRANSLATORS: {language} is the language dictated, such as "Deutsch".
+#: src/graphs_view.rs:344
+msgid "No step runs in {language}; your words are typed unchanged"
+msgstr ""
+
+#. TRANSLATORS: a link after "Cannot run on <language>"; opens a web page to ask for support.
+#: src/graphs_view.rs:351
+msgid "Ask for it"
+msgstr ""
+
+#. TRANSLATORS: {step} is a processing step, {language} a language. Opens a web page to ask for it.
+#: src/graphs_view.rs:357
+msgid "Ask for {step} in {language} on the web"
+msgstr ""
+
+#: src/graphs_view.rs:374
 msgid "Runs whenever you press its keys"
 msgstr ""
 
-#: src/graphs_view.rs:356
+#: src/graphs_view.rs:377
 msgid "One dictation setup is always on"
 msgstr ""
 
-#: src/graphs_view.rs:358
+#: src/graphs_view.rs:379
 msgid "Shares the microphone with dictation; each has its own session"
 msgstr ""
 
-#: src/graphs_view.rs:378
-#, rust-format
+#: src/graphs_view.rs:399
 msgid "{language}, from your system language"
 msgstr ""
 
-#: src/graphs_view.rs:380
-#, rust-format
+#: src/graphs_view.rs:401
 msgid "{language}, from the spoken language setting"
 msgstr ""
 
 #. TRANSLATORS: {language} is a language, such as "Deutsch".
-#: src/graphs_view.rs:389
-#, rust-format
-msgid "System language ({language})"
+#: src/graphs_view.rs:411
+msgid "{language} (system)"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:435
-#, rust-format
+#: src/graphs_view.rs:456
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:438
-#, rust-format
+#: src/graphs_view.rs:459
 msgid "{n} MB"
 msgstr ""
 
@@ -2196,13 +2151,11 @@ msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
 #: src/processing_ui.rs:375
-#, rust-format
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
 #: src/processing_ui.rs:387
-#, rust-format
 msgid "Could not remove {addon}"
 msgstr ""
 
@@ -2215,8 +2168,7 @@ msgid "New setup"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:532 src/processing_ui.rs:915
-#, rust-format
+#: src/processing_ui.rs:532 src/processing_ui.rs:924
 msgid "{steps} (needs a download)"
 msgstr ""
 
@@ -2227,30 +2179,25 @@ msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
 #: src/processing_ui.rs:625
-#, rust-format
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
 #: src/processing_ui.rs:650
-#, rust-format
 msgid "{setup} in use"
 msgstr ""
 
 #: src/processing_ui.rs:656
-#, rust-format
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
 #: src/processing_ui.rs:698
-#, rust-format
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
 #: src/processing_ui.rs:758
-#, rust-format
 msgid "Deleted {setup}"
 msgstr ""
 
@@ -2260,81 +2207,75 @@ msgstr ""
 
 #. TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
 #: src/processing_ui.rs:789
-#, rust-format
 msgid "Reset {setup} to how it shipped"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader; {setup} is a setup's name.
 #: src/processing_ui.rs:803
-#, rust-format
 msgid "{setup} reset"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:919
-#, rust-format
+#: src/processing_ui.rs:928
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
-#: src/graph_editor_ui.rs:37
+#: src/graph_editor_ui.rs:40
 msgid "Name"
 msgstr ""
 
-#: src/graph_editor_ui.rs:62
+#: src/graph_editor_ui.rs:65
 msgid "You speak"
 msgstr ""
 
-#: src/graph_editor_ui.rs:92
+#: src/graph_editor_ui.rs:95
 msgid ""
 "The steps take your words to be in this language. It is the spoken language "
 "setting, which Whisper also listens for; other models hear any language they "
 "know."
 msgstr ""
 
-#: src/graph_editor_ui.rs:99 src/graph_editor_ui.rs:104 src/add_step_ui.rs:42
+#: src/graph_editor_ui.rs:102 src/graph_editor_ui.rs:107 src/add_step_ui.rs:42
 msgid "Add Step"
 msgstr ""
 
-#: src/graph_editor_ui.rs:117
+#: src/graph_editor_ui.rs:120
 msgid "Steps"
 msgstr ""
 
-#: src/graph_editor_ui.rs:119
+#: src/graph_editor_ui.rs:122
 msgid "Each step works on what the one above it wrote."
 msgstr ""
 
-#: src/graph_editor_ui.rs:125
+#: src/graph_editor_ui.rs:128
 msgid "Delete Setup"
 msgstr ""
 
-#: src/step_list_view.rs:66
+#: src/step_list_view.rs:69
 msgid "Use This Step"
 msgstr ""
 
 #. TRANSLATORS: a button's name; {step} is a processing step such as "Tidy up speech".
-#: src/step_list_view.rs:88
-#, rust-format
+#: src/step_list_view.rs:98
 msgid "Settings for {step}"
 msgstr ""
 
-#: src/step_list_view.rs:116
+#: src/step_list_view.rs:126
 msgid "Move Up"
 msgstr ""
 
-#: src/step_list_view.rs:126
+#: src/step_list_view.rs:136
 msgid "Move Down"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step such as "Translate", {setup}
 #. the setup it is listed under. A button's name for screen readers.
-#: src/step_list_view.rs:166
-#, rust-format
+#: src/step_list_view.rs:228
 msgid "Install {step} for {setup}"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, such as "Translate".
-#: src/step_list_view.rs:169 src/add_step_ui.rs:180
-#, rust-format
+#: src/step_list_view.rs:231 src/add_step_ui.rs:180
 msgid "Install {step}"
 msgstr ""
 
@@ -2372,7 +2313,6 @@ msgstr ""
 
 #. TRANSLATORS: {chains} is a list of setup names.
 #: src/plugins_ui.rs:80
-#, rust-format
 msgid "Used by {chains}. It will need a download again."
 msgstr ""
 
@@ -2382,13 +2322,11 @@ msgstr ""
 
 #. TRANSLATORS: {steps} is a list of processing steps.
 #: src/plugins_ui.rs:152
-#, rust-format
 msgid "Steps: {steps}"
 msgstr ""
 
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
 #: src/plugins_ui.rs:175 src/plugins_ui.rs:200
-#, rust-format
 msgid "Remove {name}"
 msgstr ""
 
@@ -2398,144 +2336,137 @@ msgstr ""
 
 #. TRANSLATORS: {name} is a plugin, such as "Translation".
 #: src/plugins_ui.rs:231
-#, rust-format
 msgid "Install {name}"
 msgstr ""
 
 #. TRANSLATORS: {chains} is a list of setup names.
 #: src/plugins_ui.rs:280
-#, rust-format
 msgid "Used by {chains}. Its steps will need a download again."
 msgstr ""
 
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
 #: src/plugins_ui.rs:297
-#, rust-format
 msgid "Remove {name}?"
 msgstr ""
 
-#: src/past_dictations_ui.rs:37 src/past_dictations_ui.rs:39
+#: src/past_dictations_ui.rs:39 src/past_dictations_ui.rs:41
 msgid "Past Dictations"
 msgstr ""
 
-#: src/past_dictations_ui.rs:58
+#: src/past_dictations_ui.rs:60
 msgid "Kept on this computer"
 msgstr ""
 
-#: src/past_dictations_ui.rs:60
+#: src/past_dictations_ui.rs:62
 msgid "Not kept"
 msgstr ""
 
-#: src/past_dictations_ui.rs:78
+#: src/past_dictations_ui.rs:80
 msgid "Clear"
 msgstr ""
 
-#: src/past_dictations_ui.rs:83
+#: src/past_dictations_ui.rs:85
 msgid "Clear Past Dictations"
 msgstr ""
 
-#: src/past_dictations_ui.rs:86
+#: src/past_dictations_ui.rs:88
 msgid "Record"
 msgstr ""
 
-#: src/past_dictations_ui.rs:90
+#: src/past_dictations_ui.rs:92
 msgid "Keep a Record"
 msgstr ""
 
-#: src/past_dictations_ui.rs:92
+#: src/past_dictations_ui.rs:94
 msgid "Saves what you dictate on this computer only"
 msgstr ""
 
-#: src/past_dictations_ui.rs:160
+#: src/past_dictations_ui.rs:162
 msgid "Nothing recorded yet"
 msgstr ""
 
-#: src/past_dictations_ui.rs:171
+#: src/past_dictations_ui.rs:173
 msgid "Show More"
 msgstr ""
 
-#: src/past_dictations_ui.rs:207
+#: src/past_dictations_ui.rs:211
 msgid "Copied"
 msgstr ""
 
-#: src/past_dictations_ui.rs:248
+#: src/past_dictations_ui.rs:260
 msgid "No changes"
 msgstr ""
 
-#: src/past_dictations_ui.rs:231
+#: src/past_dictations_ui.rs:311
 msgid "Not all typed: the field lost focus"
 msgstr ""
 
-#: src/past_dictations_ui.rs:232
+#: src/past_dictations_ui.rs:312
 msgid "Cancelled"
 msgstr ""
 
-#: src/past_dictations_ui.rs:265
+#: src/past_dictations_ui.rs:329
 msgid "Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:267
+#: src/past_dictations_ui.rs:339
 msgid "Copy Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:313
+#: src/past_dictations_ui.rs:341
 msgid "Copy Heard"
 msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
-#: src/past_dictations_ui.rs:278
-#, rust-format
+#: src/past_dictations_ui.rs:352
 msgid "{model}, {ms} ms"
 msgstr ""
 
-#: src/past_dictations_ui.rs:283
+#: src/past_dictations_ui.rs:357
 msgid "not used"
 msgstr ""
 
-#: src/past_dictations_ui.rs:294
+#: src/past_dictations_ui.rs:380
 msgid "Keep For"
 msgstr ""
 
-#: src/past_dictations_ui.rs:299
+#: src/past_dictations_ui.rs:385
 msgid "How many"
 msgstr ""
 
-#: src/past_dictations_ui.rs:303
+#: src/past_dictations_ui.rs:389
 msgid "Minutes"
 msgstr ""
 
-#: src/past_dictations_ui.rs:304
+#: src/past_dictations_ui.rs:390
 msgid "Days"
 msgstr ""
 
-#: src/past_dictations_ui.rs:305
+#: src/past_dictations_ui.rs:391
 msgid "Weeks"
 msgstr ""
 
-#: src/past_dictations_ui.rs:306
+#: src/past_dictations_ui.rs:392
 msgid "Months"
 msgstr ""
 
-#: src/past_dictations_ui.rs:307
+#: src/past_dictations_ui.rs:393
 msgid "Years"
 msgstr ""
 
-#: src/past_dictations_ui.rs:313
+#: src/past_dictations_ui.rs:399
 msgid "Unit"
 msgstr ""
 
-#: src/past_dictations_ui/view.rs:47
-#, rust-format
+#: src/past_dictations_ui/view.rs:55
 msgid "Removed: {removed}"
 msgstr ""
 
-#: src/past_dictations_ui/view.rs:48
-#, rust-format
+#: src/past_dictations_ui/view.rs:56
 msgid "Added: {added}"
 msgstr ""
 
-#: src/past_dictations_ui/view.rs:49
-#, rust-format
+#: src/past_dictations_ui/view.rs:57
 msgid "Replaced: {removed} with: {added}"
 msgstr ""
 
@@ -2916,7 +2847,6 @@ msgid "Stopping…"
 msgstr ""
 
 #: src/transcribe_ui.rs:274
-#, rust-format
 msgid "Transcribed {done} of {total}"
 msgstr ""
 
@@ -2929,7 +2859,6 @@ msgid "There is no setup to run the file through."
 msgstr ""
 
 #: src/transcribe_ui.rs:297
-#, rust-format
 msgid "Saved to {path}"
 msgstr ""
 
@@ -2974,17 +2903,14 @@ msgid "Enter a number"
 msgstr ""
 
 #: src/step_options.rs:195
-#, rust-format
 msgid "Between {min} and {max}"
 msgstr ""
 
 #: src/step_options.rs:198
-#, rust-format
 msgid "At least {min}"
 msgstr ""
 
 #: src/step_options.rs:199
-#, rust-format
 msgid "At most {max}"
 msgstr ""
 
@@ -2994,7 +2920,6 @@ msgstr ""
 
 #. TRANSLATORS: {why} is what is wrong with a regular expression, in English.
 #: src/step_options.rs:206
-#, rust-format
 msgid "Not a valid regular expression: {why}"
 msgstr ""
 
@@ -3008,7 +2933,6 @@ msgstr ""
 
 #. TRANSLATORS: announced after a setting is reset; {setting} is its name.
 #: src/step_options.rs:526
-#, rust-format
 msgid "{setting} reset"
 msgstr ""
 
@@ -3018,12 +2942,10 @@ msgstr ""
 
 #. TRANSLATORS: announced after a row is deleted; {row} is what it said.
 #: src/step_options.rs:599
-#, rust-format
 msgid "{row} deleted"
 msgstr ""
 
 #: src/step_options.rs:604
-#, rust-format
 msgid "{row} reset"
 msgstr ""
 
@@ -3041,19 +2963,16 @@ msgstr ""
 
 #. TRANSLATORS: a button's name; {setting} is a setting's name.
 #: src/step_options_ui.rs:297
-#, rust-format
 msgid "Reset {setting}"
 msgstr ""
 
 #. TRANSLATORS: {on} of {all} choices are turned on.
 #: src/step_options_ui.rs:492
-#, rust-format
 msgid "{on} of {all} on"
 msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name, such as "API key".
 #: src/step_options_ui.rs:620
-#, rust-format
 msgid "{setting} (saved in your keyring)"
 msgstr ""
 
@@ -3075,7 +2994,6 @@ msgstr ""
 
 #. TRANSLATORS: a button's name; {row} is the words a row says.
 #: src/step_options_ui.rs:805
-#, rust-format
 msgid "Restore {row}"
 msgstr ""
 
@@ -3085,6 +3003,5 @@ msgstr ""
 
 #. TRANSLATORS: a menu button's name; {row} is the words a row says.
 #: src/step_options_ui.rs:922
-#, rust-format
 msgid "Actions for {row}"
 msgstr ""

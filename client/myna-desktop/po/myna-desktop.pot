@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 12:52+0000\n"
+"POT-Creation-Date: 2026-12-03 13:29+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22,11 +22,11 @@ msgstr ""
 msgid "Loading model…"
 msgstr ""
 
-#: src/indicator/mod.rs:82 src/activity.rs:325
+#: src/indicator/mod.rs:82 src/activity.rs:329
 msgid "Listening"
 msgstr ""
 
-#: src/indicator/mod.rs:83 src/activity.rs:154 src/activity.rs:326
+#: src/indicator/mod.rs:83 src/activity.rs:154 src/activity.rs:330
 msgid "Transcribing"
 msgstr ""
 
@@ -131,19 +131,19 @@ msgstr ""
 msgid "Not saved: Myna cannot use the folder Documents/Myna"
 msgstr ""
 
-#: src/process/pipeline.rs:427
+#: src/process/pipeline.rs:452
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline.rs:438
+#: src/process/pipeline.rs:463
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline.rs:455
+#: src/process/pipeline.rs:480
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline.rs:457
+#: src/process/pipeline.rs:482
 msgid "No speech found"
 msgstr ""
 
@@ -221,6 +221,6 @@ msgstr ""
 msgid "Transcribing finished"
 msgstr ""
 
-#: src/activity.rs:493
+#: src/activity.rs:521
 msgid "Esc to skip"
 msgstr ""
