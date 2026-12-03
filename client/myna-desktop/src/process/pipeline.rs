@@ -525,6 +525,7 @@ async fn run(
         let mut step = history::Step {
             task: model.task.clone(),
             model: model.id.clone(),
+            input: text.clone(),
             ..Default::default()
         };
         let asked = match activity {
@@ -550,6 +551,7 @@ async fn run(
             Some(Ok(Some(answer))) => match check::verdict(imp.class, &text, &answer) {
                 Ok(()) => {
                     text = answer;
+                    step.output.clone_from(&text);
                     step.ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
                     trace.push(step);
                     continue;
@@ -986,6 +988,12 @@ mod tests {
         assert_eq!(entries[0].heard, "um so uh so and then");
         assert_eq!(entries[0].typed, "So. So.");
         assert_eq!(entries[0].steps.len(), 2);
+        let said: Vec<_> = entries[0]
+            .steps
+            .iter()
+            .map(|s| (s.input.as_str(), s.output.as_str()))
+            .collect();
+        assert_eq!(said, [("um so", "So."), ("uh so", "So.")]);
         assert_eq!(entries[0].outcome, Ending::FocusLost);
         p.history.set(None);
         p.prepare();

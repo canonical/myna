@@ -71,6 +71,13 @@ pub struct Step {
     pub ms: u64,
     /// Why its answer was not used; none when it was.
     pub skipped: Option<String>,
+    /// The text the step was given and the text it answered with, so the
+    /// record can show what the step changed. Empty in older records, and
+    /// the answer empty when it was not used.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub input: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub output: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

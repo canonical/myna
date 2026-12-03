@@ -1,0 +1,332 @@
+//! A word-level difference between two texts, for showing what a step or the
+//! whole chain changed. Words and punctuation marks are the units; scripts
+//! written without spaces (Han, kana, Thai, Lao, Khmer, Myanmar) are compared
+//! character by character. Whitespace travels with the unit it leads, so the
+//! pieces that are not removed read back as exactly the new text.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Op {
+    Same,
+    Removed,
+    Added,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Piece {
+    pub op: Op,
+    /// The unit with the whitespace before it.
+    pub text: String,
+}
+
+/// A run of removed and added text between two stretches both texts share.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Change {
+    pub removed: String,
+    pub added: String,
+}
+
+/// Beyond this many comparisons the middle of the texts is shown replaced
+/// whole rather than matched, which keeps the cost bounded.
+const BUDGET: usize = 16_000_000;
+
+/// A token: the whitespace before it, and the unit itself.
+struct Token<'a> {
+    lead: &'a str,
+    word: &'a str,
+}
+
+fn spaceless(c: char) -> bool {
+    matches!(u32::from(c),
+        0x0E00..=0x0EFF | 0x1000..=0x109F | 0x1780..=0x17FF
+        | 0x2E80..=0x2FDF | 0x3005..=0x3007 | 0x3040..=0x30FF
+        | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF
+        | 0x20000..=0x2FA1F | 0x31F0..=0x31FF)
+}
+
+fn tokens(text: &str) -> (Vec<Token<'_>>, &str) {
+    let mut out = Vec::new();
+    let mut rest = text;
+    loop {
+        let body = rest.trim_start();
+        let lead = &rest[..rest.len() - body.len()];
+        let Some(first) = body.chars().next() else {
+            return (out, lead);
+        };
+        let mut end = first.len_utf8();
+        if first.is_alphanumeric() && !spaceless(first) {
+            let mut chars = body[end..].char_indices().peekable();
+            while let Some((at, c)) = chars.next() {
+                let inner = matches!(c, '\'' | '\u{2019}' | '-')
+                    && chars.peek().is_some_and(|(_, n)| n.is_alphanumeric());
+                if (c.is_alphanumeric() && !spaceless(c)) || inner {
+                    end = first.len_utf8() + at + c.len_utf8();
+                } else {
+                    break;
+                }
+            }
+        }
+        out.push(Token {
+            lead,
+            word: &body[..end],
+        });
+        rest = &body[end..];
+    }
+}
+
+/// What turns `from` into `to`, as pieces in reading order.
+pub fn diff(from: &str, to: &str) -> Vec<Piece> {
+    let (a, _) = tokens(from);
+    let (b, tail) = tokens(to);
+    let same = |i: usize, j: usize| a[i].word == b[j].word;
+    let (mut head, mut end_a, mut end_b) = (0, a.len(), b.len());
+    while head < end_a && head < end_b && same(head, head) {
+        head += 1;
+    }
+    while end_a > head && end_b > head && same(end_a - 1, end_b - 1) {
+        end_a -= 1;
+        end_b -= 1;
+    }
+    let (n, m) = (end_a - head, end_b - head);
+    // keep[i][j]: longest common run of a[head+i..] and b[head+j..].
+    let table = (n * m <= BUDGET).then(|| {
+        let mut t = vec![0u32; (n + 1) * (m + 1)];
+        for i in (0..n).rev() {
+            for j in (0..m).rev() {
+                t[i * (m + 1) + j] = if same(head + i, head + j) {
+                    t[(i + 1) * (m + 1) + j + 1] + 1
+                } else {
+                    t[(i + 1) * (m + 1) + j].max(t[i * (m + 1) + j + 1])
+                };
+            }
+        }
+        t
+    });
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut push = |op: Op, token: &Token| {
+        let text = format!("{}{}", token.lead, token.word);
+        match pieces.last_mut() {
+            Some(last) if last.op == op => last.text.push_str(&text),
+            _ => pieces.push(Piece { op, text }),
+        }
+    };
+    for k in 0..head {
+        push(Op::Same, &b[k]);
+    }
+    let (mut i, mut j) = (0, 0);
+    while i < n || j < m {
+        let step = match &table {
+            _ if i < n && j < m && same(head + i, head + j) => Op::Same,
+            Some(t) if i < n && (j == m || t[(i + 1) * (m + 1) + j] >= t[i * (m + 1) + j + 1]) => {
+                Op::Removed
+            }
+            Some(_) if j < m => Op::Added,
+            None if i < n => Op::Removed,
+            _ => Op::Added,
+        };
+        match step {
+            Op::Same => {
+                push(Op::Same, &b[head + j]);
+                i += 1;
+                j += 1;
+            }
+            Op::Removed => {
+                push(Op::Removed, &a[head + i]);
+                i += 1;
+            }
+            Op::Added => {
+                push(Op::Added, &b[head + j]);
+                j += 1;
+            }
+        }
+    }
+    for k in end_b..b.len() {
+        push(Op::Same, &b[k]);
+    }
+    if !tail.is_empty() {
+        match pieces.last_mut() {
+            Some(last) if last.op == Op::Same => last.text.push_str(tail),
+            _ => pieces.push(Piece {
+                op: Op::Same,
+                text: tail.to_owned(),
+            }),
+        }
+    }
+    pieces
+}
+
+/// The runs of change in `pieces`, whitespace at their edges trimmed.
+pub fn changes(pieces: &[Piece]) -> Vec<Change> {
+    let mut out: Vec<Change> = Vec::new();
+    let mut open = false;
+    for piece in pieces {
+        if piece.op == Op::Same {
+            open = false;
+            continue;
+        }
+        if !open {
+            out.push(Change::default());
+            open = true;
+        }
+        let change = out.last_mut().expect("a change is open");
+        let side = if piece.op == Op::Removed {
+            &mut change.removed
+        } else {
+            &mut change.added
+        };
+        side.push_str(&piece.text);
+    }
+    for change in &mut out {
+        change.removed = change.removed.trim().to_owned();
+        change.added = change.added.trim().to_owned();
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ops(from: &str, to: &str) -> Vec<(Op, String)> {
+        diff(from, to).into_iter().map(|p| (p.op, p.text)).collect()
+    }
+
+    fn kept(pieces: &[Piece]) -> String {
+        pieces
+            .iter()
+            .filter(|p| p.op != Op::Removed)
+            .map(|p| p.text.as_str())
+            .collect()
+    }
+
+    fn was(pieces: &[Piece]) -> String {
+        pieces
+            .iter()
+            .filter(|p| p.op != Op::Added)
+            .map(|p| p.text.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn equal_texts_are_one_unchanged_piece() {
+        assert_eq!(ops("a b.", "a b."), [(Op::Same, "a b.".into())]);
+        assert!(diff("", "").is_empty());
+        assert!(changes(&diff("a b.", "a b.")).is_empty());
+    }
+
+    #[test]
+    fn a_removed_phrase_is_marked_and_the_rest_kept() {
+        let pieces = diff(
+            "gets bad. sorry, scratch that. so good",
+            "gets bad. so good",
+        );
+        assert_eq!(kept(&pieces), "gets bad. so good");
+        assert_eq!(
+            changes(&pieces),
+            [Change {
+                removed: "sorry, scratch that.".into(),
+                added: String::new()
+            }]
+        );
+    }
+
+    #[test]
+    fn a_replaced_word_is_a_removal_and_an_addition() {
+        let pieces = diff("um we need twenty five", "We need 25");
+        assert_eq!(kept(&pieces), "We need 25");
+        assert_eq!(was(&pieces), "um we need twenty five");
+        let c = changes(&pieces);
+        assert_eq!(c.len(), 2);
+        assert_eq!((c[0].removed.as_str(), c[0].added.as_str()), ("um we", "We"));
+        assert_eq!(
+            (c[1].removed.as_str(), c[1].added.as_str()),
+            ("twenty five", "25")
+        );
+    }
+
+    #[test]
+    fn punctuation_is_its_own_unit() {
+        let pieces = diff("hello world", "hello, world.");
+        assert_eq!(
+            ops("hello world", "hello, world."),
+            [
+                (Op::Same, "hello".into()),
+                (Op::Added, ",".into()),
+                (Op::Same, " world".into()),
+                (Op::Added, ".".into()),
+            ]
+        );
+        assert_eq!(kept(&pieces), "hello, world.");
+    }
+
+    #[test]
+    fn contractions_stay_whole() {
+        let c = changes(&diff("it's fine", "it is fine"));
+        assert_eq!(
+            c,
+            [Change {
+                removed: "it's".into(),
+                added: "it is".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn whitespace_is_kept_faithfully() {
+        let to = "Dear Sam,\n\nThanks  a lot ";
+        let pieces = diff("dear sam comma thanks a lot", to);
+        assert_eq!(kept(&pieces), to);
+    }
+
+    #[test]
+    fn unspaced_scripts_diff_by_character() {
+        let pieces = diff("今日は天気がいいです", "今日は天気がよいです。");
+        assert_eq!(kept(&pieces), "今日は天気がよいです。");
+        assert_eq!(was(&pieces), "今日は天気がいいです");
+        assert_eq!(
+            changes(&pieces),
+            [
+                Change {
+                    removed: "い".into(),
+                    added: "よ".into()
+                },
+                Change {
+                    removed: String::new(),
+                    added: "。".into()
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_spaced_script_next_to_han_still_diffs_by_word() {
+        let c = changes(&diff("안녕하세요 세계", "안녕하세요 여러분"));
+        assert_eq!(c[0].removed, "세계");
+        assert_eq!(c[0].added, "여러분");
+    }
+
+    #[test]
+    fn right_to_left_text_diffs_in_logical_order() {
+        let pieces = diff("مرحبا بالعالم الجميل", "مرحبا بالعالم.");
+        assert_eq!(kept(&pieces), "مرحبا بالعالم.");
+        let c = changes(&pieces);
+        assert_eq!(c[0].removed, "الجميل");
+        assert_eq!(c[0].added, ".");
+        let c = changes(&diff("שלום עולם יפה", "שלום יפה"));
+        assert_eq!(
+            c,
+            [Change {
+                removed: "עולם".into(),
+                added: String::new()
+            }]
+        );
+    }
+
+    #[test]
+    fn a_huge_difference_still_returns_in_bounded_time() {
+        let a: String = (0..6000).map(|i| format!("a{i} ")).collect();
+        let b: String = (0..6000).map(|i| format!("b{i} ")).collect();
+        let pieces = diff(&a, &b);
+        assert_eq!(kept(&pieces), b);
+        assert_eq!(was(&pieces), a.trim_end().to_owned() + " ");
+    }
+}
