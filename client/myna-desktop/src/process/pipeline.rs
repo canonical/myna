@@ -4,6 +4,7 @@
 //! background, and each piece is routed afresh through what was found, so
 //! installing a model changes the next dictation without a restart.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -214,17 +215,28 @@ pub fn steps(graph: &Graph) -> Vec<Step> {
     .collect()
 }
 
-/// The runnable steps, each the indices of its models in `catalog`.
-fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Vec<usize>> {
+/// One runnable step: the indices of its models in the catalog and the
+/// settings the graph holds for it, handed on to each model unchanged.
+struct Planned {
+    models: Vec<usize>,
+    options: BTreeMap<String, String>,
+}
+
+/// The runnable steps.
+fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Planned> {
     let input = myna_core::language::dictated(language);
-    text::solve(&steps(graph), &input, &catalog.implementations)
-        .into_iter()
-        .filter_map(|outcome| match outcome {
+    let on = graph.steps.iter().filter(|step| step.on);
+    let outcomes = text::solve(&steps(graph), &input, &catalog.implementations);
+    on.zip(outcomes)
+        .filter_map(|(step, outcome)| match outcome {
             Outcome::Runs {
                 hops,
                 installed: true,
                 ..
-            } => Some(hops.iter().map(|h| h.implementation).collect()),
+            } => Some(Planned {
+                models: hops.iter().map(|h| h.implementation).collect(),
+                options: step.params.clone(),
+            }),
             _ => None,
         })
         .collect()
@@ -264,8 +276,9 @@ async fn for_speaking(
     };
     let mut text = typed.to_owned();
     let mut trace = Vec::new();
-    for models in plan(&sub, Some(&language), catalog) {
-        if let Some(answer) = run(catalog, &models, &text, &mut trace, None).await {
+    for step in plan(&sub, Some(&language), catalog) {
+        let answered = run(catalog, &step, &text, &mut trace, None).await;
+        if let Some(answer) = answered {
             text = answer;
         }
     }
@@ -315,15 +328,18 @@ impl Processor for Pipeline {
             let found = providers::scan(&sources).await;
             publish(&catalog, found.clone());
             let Some(graph) = graph else { return };
-            for i in plan(&graph, language.as_deref(), &found).concat() {
-                let model = &found.models[i];
-                let call = Call::Warm {
-                    model: model.id.clone(),
-                    task: model.task.clone(),
-                    params: model.params.clone(),
-                };
-                if let Err(e) = wire::ask(&model.socket, call, WARM_WITHIN).await {
-                    myna_core::info_log!("process", "{} not warmed: {e}", model.id);
+            for step in plan(&graph, language.as_deref(), &found) {
+                for &i in &step.models {
+                    let model = &found.models[i];
+                    let call = Call::Warm {
+                        model: model.id.clone(),
+                        task: model.task.clone(),
+                        params: model.params.clone(),
+                        options: step.options.clone(),
+                    };
+                    if let Err(e) = wire::ask(&model.socket, call, WARM_WITHIN).await {
+                        myna_core::info_log!("process", "{} not warmed: {e}", model.id);
+                    }
                 }
             }
         });
@@ -343,10 +359,10 @@ impl Processor for Pipeline {
         let catalog = self.catalog.borrow().clone();
         crate::hold::append(&mut self.record.heard, &text);
         let mut text = text;
-        for models in plan(graph, language.as_deref(), &catalog) {
+        for step in plan(graph, language.as_deref(), &catalog) {
             if let Some(answer) = run(
                 &catalog,
-                &models,
+                &step,
                 &text,
                 &mut self.record.steps,
                 self.activity.as_deref(),
@@ -465,11 +481,12 @@ fn step_name(catalog: &Catalog, task: &str) -> String {
 /// class against the text it was given.
 async fn run(
     catalog: &Catalog,
-    models: &[usize],
+    step: &Planned,
     text: &str,
     trace: &mut Vec<history::Step>,
     activity: Option<&Tracker>,
 ) -> Option<String> {
+    let models = &step.models;
     let budget = models.iter().map(|&i| catalog.models[i].budget).max();
     let deadline = Instant::now() + budget.unwrap_or(STEP_BUDGET);
     let mut text = text.to_owned();
@@ -480,6 +497,7 @@ async fn run(
             model: model.id.clone(),
             task: model.task.clone(),
             params: model.params.clone(),
+            options: step.options.clone(),
             text: text.clone(),
             deadline_ms: u64::try_from(left.as_millis()).unwrap_or(u64::MAX),
             progress: true,
@@ -571,6 +589,49 @@ mod tests {
             }
         });
         path
+    }
+
+    /// A provider of one English cleanup model that answers "hi" to a run
+    /// carrying the setting `tau` as 0.8 and hands the text back otherwise.
+    fn provider_of_settings(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("myna-options-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let (read, mut write) = stream.into_split();
+                let mut line = String::new();
+                BufReader::new(read).read_line(&mut line).await.unwrap();
+                let reply = if line.contains("capabilities") {
+                    r#"{"protocol":"myna-text-v1","models":[{"id":"t","task":"text.cleanup","class":"edit","covers":{"language":["en"]}}]}"#.to_owned()
+                } else if line.contains(r#""options":{"tau":"0.8"}"#) {
+                    r#"{"text":"hi"}"#.to_owned()
+                } else {
+                    r#"{"text":"um hi"}"#.to_owned()
+                };
+                write
+                    .write_all(format!("{reply}\n").as_bytes())
+                    .await
+                    .unwrap();
+            }
+        });
+        path
+    }
+
+    #[tokio::test]
+    async fn a_steps_settings_go_to_its_models_and_a_switched_off_step_keeps_its_own() {
+        let socket = provider_of_settings("tau");
+        let off = GraphStep {
+            on: false,
+            ..GraphStep::new("text.cleanup").with("tau", "0.1")
+        };
+        let steps = vec![off, GraphStep::new("text.cleanup").with("tau", "0.8")];
+        let mut set = pipeline(Some(socket.clone()), steps).await;
+        assert_eq!(set.process("um hi".into()).await, "hi");
+        let mut unset = pipeline(Some(socket), vec![GraphStep::new("text.cleanup")]).await;
+        assert_eq!(unset.process("um hi".into()).await, "um hi");
     }
 
     /// A provider of the same model, whose runs say each `(wait in ms,
