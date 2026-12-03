@@ -299,6 +299,9 @@ fn offer_install(
     } = offer;
     let recommended = *recommended;
     let mut offered = Vec::new();
+    // The install control and Remove share one end, as wide on every row,
+    // so what sits before them lines up whichever shows.
+    let ends = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     for &family in families {
         let shown = model_family(family.snap_name());
         let row = adw::ActionRow::builder()
@@ -328,7 +331,13 @@ fn offer_install(
         show_languages(&languages, family, user_language.as_deref());
         row.add_suffix(&languages);
         let control = ui::InstallControl::new();
-        row.add_suffix(&control);
+        let end = gtk::Box::builder()
+            .valign(gtk::Align::Center)
+            .halign(gtk::Align::End)
+            .build();
+        end.append(&control);
+        ends.add_widget(&end);
+        row.add_suffix(&end);
         control.button().connect_clicked({
             let install = Rc::clone(&install);
             move |_| install(family)
@@ -346,7 +355,7 @@ fn offer_install(
             let remove = Rc::clone(&remove);
             move |_| remove(family)
         });
-        row.add_suffix(&remove_button);
+        end.append(&remove_button);
         row.reset_relation(gtk::AccessibleRelation::DescribedBy);
         let pill_text = pill.as_ref().map(gtk::Label::label);
         if let Some(description) = model_description(&[Some(&subtitle), pill_text.as_deref()]) {
@@ -4939,6 +4948,42 @@ mod tests {
             .iter()
             .map(|(title, state)| ((*title).to_owned(), (*state).to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn the_language_buttons_line_up_whatever_the_install_control_shows() {
+        crate::ui::on_gtk_thread(|| {
+            use myna_core::language::ModelFamily;
+            let list = ui::SpeechModels::new();
+            let offer = InstallOffer {
+                families: ModelFamily::ALL.to_vec(),
+                recommended: Some(ModelFamily::ALL[0]),
+                user_language: Some("en".into()),
+            };
+            let nothing: InstallFamily = Rc::new(|_| {});
+            let rows = offer_install(&list, &offer, false, nothing.clone(), nothing);
+            rows[0].control.show_installed();
+            rows[1].control.show_installed();
+            rows[1].remove.set_visible(true);
+            let window = gtk::Window::builder()
+                .child(&list)
+                .default_width(800)
+                .build();
+            window.present();
+            while glib::MainContext::default().iteration(false) {}
+            let xs: Vec<f32> = rows
+                .iter()
+                .map(|offered| {
+                    let button = languages_button(&offered.row).expect("a languages button");
+                    button
+                        .compute_point(&list, &gtk::graphene::Point::zero())
+                        .unwrap()
+                        .x()
+                })
+                .collect();
+            assert!(xs.iter().all(|x| *x == xs[0]), "{xs:?}");
+            window.destroy();
+        });
     }
 
     #[test]
