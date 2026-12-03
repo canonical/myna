@@ -392,23 +392,33 @@ pub fn assumed(language: &str) -> (String, String) {
 
 /// `assumed` against the locale names `names`, as glib lists them.
 pub fn assumed_in(language: &str, names: &[String]) -> (String, String) {
-    let tag = myna_core::language::resolve_spoken(Some(language), names);
-    let name = step_view::tongue_name(&tag);
     // TRANSLATORS: {language} is a language, such as "Deutsch".
     let frame = if language.is_empty() {
         gettextrs::gettext("{language}, from your system language")
     } else {
         gettextrs::gettext("{language}, from the spoken language setting")
     };
+    assumed_with(language, names, &frame)
+}
+
+/// `assumed_in` with its translated `frame` given.
+pub fn assumed_with(language: &str, names: &[String], frame: &str) -> (String, String) {
+    let tag = myna_core::language::resolve_spoken(Some(language), names);
+    let name = step_view::tongue_name(&tag);
     (tag, frame.replace("{language}", &name))
 }
 
 /// The dropdown's first entry: the system language, named, short enough
 /// to show whole in the closed row.
 pub fn system_entry(names: &[String]) -> String {
-    let tag = myna_core::language::resolve_spoken(None, names);
     // TRANSLATORS: {language} is a language, such as "Deutsch".
-    gettextrs::gettext("{language} (system)").replace("{language}", &step_view::tongue_name(&tag))
+    system_entry_with(names, &gettextrs::gettext("{language} (system)"))
+}
+
+/// `system_entry` with its translated `frame` given.
+pub fn system_entry_with(names: &[String], frame: &str) -> String {
+    let tag = myna_core::language::resolve_spoken(None, names);
+    frame.replace("{language}", &step_view::tongue_name(&tag))
 }
 
 pub fn system_language_names() -> Vec<String> {
