@@ -49,7 +49,7 @@ assert_setup_bound() {
         gnome) assert_on "$1" \
             'dconf dump /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ | grep -q "ToggleSetup"' ;;
         xubuntu) assert_on "$1" \
-            'xfconf-query -c xfce4-keyboard-shortcuts -lv | grep "^/commands/custom/<Super><Alt>" | grep -q ToggleSetup' ;;
+            'xfconf-query -c xfce4-keyboard-shortcuts -lv | grep -E "^/commands/custom/<(Super|Alt)><(Super|Alt)>" | grep -q ToggleSetup' ;;
         kde) assert_on "$1" 'grep -rlq ToggleSetup "$HOME/.local/share/applications"' ;;
     esac
 }
