@@ -155,6 +155,17 @@ impl ProcessingUi {
         });
         more.add(&advanced);
         page.add(&more);
+        // Where a pill goes depends on the text size.
+        if let Some(display) = gtk::Settings::default() {
+            display.connect_gtk_xft_dpi_notify({
+                let ui = Rc::downgrade(&ui);
+                move |_| {
+                    if let Some(ui) = ui.upgrade() {
+                        ui.refresh();
+                    }
+                }
+            });
+        }
         myna_core::graphs::on_change_event(&ui.settings, {
             let ui = Rc::downgrade(&ui);
             move |_| {
@@ -492,8 +503,9 @@ impl ProcessingUi {
         for graph in processing
             .graphs
             .iter()
-            .filter(|c| c.kind == Kind::Dictation)
+            .filter(|c| c.kind == Kind::Dictation || crate::graphs_view::coming_soon(c))
         {
+            let soon = crate::graphs_view::coming_soon(graph);
             let lines = step_view::lines(graph, &dictated, &world);
             let spoken = crate::graph_edit::spoken_steps(graph, &dictated, &world);
             let spoken_install = spoken.iter().find_map(|step| step.install.clone());
@@ -506,9 +518,11 @@ impl ProcessingUi {
                 }
                 _ => summary(graph, &lines, &world),
             };
-            let row = self.row(&crate::graphs_view::name(graph), &what, &graph.id);
+            let keys = crate::graphs_view::own_keys(graph).map(crate::shortcut_ui::key_label);
+            let line = crate::graphs_view::subtitle(&what, keys.as_deref(), graph.modified());
+            let row = self.row(&crate::graphs_view::name(graph), &line, &graph.id);
             row.1
-                .set_active(active.as_deref() == Some(graph.id.as_str()));
+                .set_active(!soon && active.as_deref() == Some(graph.id.as_str()));
             let shown = crate::graph_edit::steps(graph, &dictated, &world, |_| false);
             let target = shown
                 .into_iter()
@@ -538,19 +552,30 @@ impl ProcessingUi {
                     install,
                 );
             }
+            // A pill beside the name at normal size; under the subtitle
+            // when large text would squeeze the row.
+            let large = gtk::Settings::default()
+                .is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
+            let mut pills = Vec::new();
             if let Some(caveat) = crate::graphs_view::caveat(graph) {
-                row.0.add_suffix(&caveat_pill(&caveat));
+                pills.push(caveat);
             }
-            // A setup with keys of its own runs on them, not on the
-            // dictation shortcut the radios choose for: its keys instead.
-            if let Some(keys) = crate::graphs_view::own_keys(graph) {
-                row.1.set_visible(false);
+            if soon {
+                pills.push(crate::graphs_view::coming_soon_label());
+            }
+            if large && !pills.is_empty() {
+                row.0
+                    .set_subtitle(&format!("{line}\n{}", pills.join(" · ")));
+            } else {
+                for pill in &pills {
+                    row.0.add_suffix(&caveat_pill(pill));
+                }
+            }
+            if soon {
+                // Not a choice for the dictation shortcut: it runs nothing yet.
                 row.1.set_sensitive(false);
                 row.0.set_activatable(false);
-                let shown = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-                shown.set_valign(gtk::Align::Center);
-                crate::shortcut_ui::fill_keys(&shown, keys, crate::shortcut_ui::Surface::Row);
-                row.0.add_suffix(&shown);
+                row.0.add_css_class("coming-soon");
             }
             if graph.modified() {
                 self.mark_modified(&row.0, &row.1, graph);
@@ -558,12 +583,18 @@ impl ProcessingUi {
             self.add_delete(&row.0, graph);
             // Focus lands on the row, not its radio, so the row says which
             // setup is on: a screen reader hears no checked state otherwise.
-            let on = active.as_deref() == Some(graph.id.as_str());
+            let on = !soon && active.as_deref() == Some(graph.id.as_str());
             let mut said = Vec::new();
             if on {
                 said.push(gettextrs::gettext("In use."));
             }
             said.push(what.clone());
+            if soon {
+                said.push(crate::graphs_view::coming_soon_label());
+            }
+            if let Some(keys) = &keys {
+                said.push(keys.clone());
+            }
             if graph.modified() {
                 // TRANSLATORS: appended to a setup's description for screen readers.
                 said.push(gettextrs::gettext("Modified from the ready-made setup."));
@@ -731,21 +762,18 @@ impl ProcessingUi {
         check: &gtk::CheckButton,
         graph: &Graph,
     ) {
-        let modified = gtk::Label::new(Some(&gettextrs::gettext("Modified")));
-        modified.add_css_class("caption");
-        modified.add_css_class("dim-label");
-        modified.set_valign(gtk::Align::Center);
-        row.add_suffix(&modified);
         let name = crate::graphs_view::name(graph);
         let reset = gtk::Button::builder()
-            .label(gettextrs::gettext("Reset"))
+            .icon_name("edit-undo-symbolic")
             .valign(gtk::Align::Center)
             .name(format!("reset-{}", graph.id))
             .build();
         reset.add_css_class("flat");
         // TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
         let frame = gettextrs::gettext("Reset {setup} to how it shipped");
-        name_button(&reset, &frame.replace("{setup}", &name));
+        let named = frame.replace("{setup}", &name);
+        name_button(&reset, &named);
+        reset.set_tooltip_text(Some(&named));
         reset.connect_clicked({
             let (ui, id, check) = (Rc::downgrade(self), graph.id.clone(), check.downgrade());
             move |button| {
@@ -819,8 +847,7 @@ impl ProcessingUi {
 pub(crate) fn caveat_pill(text: &str) -> gtk::Label {
     gtk::Label::builder()
         .label(text)
-        .wrap(true)
-        .justify(gtk::Justification::Center)
+        .wrap(false)
         .valign(gtk::Align::Center)
         .css_classes(["caveat-pill"])
         .build()
@@ -891,4 +918,181 @@ pub fn name_button(button: &gtk::Button, name: &str) {
 pub fn describe(widget: &gtk::Accessible, description: &str) {
     widget.reset_relation(gtk::AccessibleRelation::DescribedBy);
     widget.update_property(&[gtk::accessible::Property::Description(description)]);
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use myna_core::graphs::{Graph, Graphs, Kind, Trigger};
+
+    /// The shipped schema over a memory store, holding `graphs`.
+    pub(crate) fn store(graphs: &Graphs) -> gio::Settings {
+        let dir = std::env::temp_dir().join(format!("myna-ui-schema-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let source =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/glib-2.0/schemas");
+        for entry in std::fs::read_dir(source).unwrap().flatten() {
+            if entry.path().extension().is_some_and(|e| e == "xml") {
+                std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
+            }
+        }
+        assert!(std::process::Command::new("glib-compile-schemas")
+            .arg(&dir)
+            .status()
+            .unwrap()
+            .success());
+        let schema = gio::SettingsSchemaSource::from_directory(&dir, None, false)
+            .unwrap()
+            .lookup(myna_core::settings::SCHEMA_ID, true)
+            .unwrap();
+        let settings = gio::Settings::new_full(
+            &schema,
+            Some(&gio::functions::memory_settings_backend_new()),
+            None,
+        );
+        graphs.write(&settings).unwrap();
+        settings
+    }
+
+    /// The setups list over `graphs`.
+    pub(crate) fn installed(graphs: &Graphs) -> (Rc<ProcessingUi>, adw::PreferencesPage) {
+        let page = adw::PreferencesPage::new();
+        let ui = ProcessingUi::install(
+            &adw::NavigationView::new(),
+            &page,
+            &adw::ToastOverlay::new(),
+            store(graphs),
+        );
+        (ui, page)
+    }
+
+    pub(crate) fn all(root: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
+        let mut child = root.first_child();
+        while let Some(widget) = child {
+            out.push(widget.clone());
+            all(&widget, out);
+            child = widget.next_sibling();
+        }
+    }
+
+    fn shipped_with(change: impl FnOnce(&mut Graphs)) -> Graphs {
+        let mut graphs = Graphs::shipped();
+        change(&mut graphs);
+        graphs
+    }
+
+    fn row_of(page: &adw::PreferencesPage, id: &str) -> adw::ActionRow {
+        let mut widgets = Vec::new();
+        all(page.upcast_ref(), &mut widgets);
+        widgets
+            .into_iter()
+            .find(|w| w.widget_name() == id && w.is::<adw::ActionRow>())
+            .and_downcast()
+            .expect("the setup's row")
+    }
+
+    fn labels(row: &adw::ActionRow) -> Vec<String> {
+        let mut widgets = Vec::new();
+        all(row.upcast_ref(), &mut widgets);
+        widgets
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Label>().ok())
+            .map(|l| l.label().to_string())
+            .collect()
+    }
+
+    fn radio_of(row: &adw::ActionRow) -> gtk::CheckButton {
+        let mut widgets = Vec::new();
+        all(row.upcast_ref(), &mut widgets);
+        widgets
+            .into_iter()
+            .find_map(|w| w.downcast::<gtk::CheckButton>().ok())
+            .expect("a radio")
+    }
+
+    fn translate_with_keys() -> Graphs {
+        shipped_with(|graphs| {
+            let graph = graphs.graph_mut("another-language").unwrap();
+            graph.trigger = Some(Trigger::Shortcut {
+                keys: Some("<Super>k".into()),
+            });
+            graph.steps[0].params.insert("to".into(), "de".into());
+        })
+    }
+
+    #[test]
+    fn a_setup_with_keys_of_its_own_keeps_its_radio_and_a_quiet_row() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, page) = installed(&translate_with_keys());
+            let row = row_of(&page, "another-language");
+            let radio = radio_of(&row);
+            assert!(radio.is_visible() && radio.is_sensitive());
+            assert!(row.is_activatable());
+            let subtitle = row.subtitle().unwrap().to_string();
+            assert!(subtitle.contains('K'), "keys in the subtitle: {subtitle}");
+            assert!(subtitle.ends_with("Modified"), "{subtitle}");
+            // No separate Modified label or keycaps beside the controls.
+            assert!(!labels(&row).iter().any(|l| l == "Modified"));
+            let mut widgets = Vec::new();
+            all(row.upcast_ref(), &mut widgets);
+            let reset = widgets
+                .iter()
+                .find(|w| w.widget_name() == "reset-another-language")
+                .and_then(|w| w.downcast_ref::<gtk::Button>())
+                .expect("reset");
+            assert_eq!(reset.icon_name().as_deref(), Some("edit-undo-symbolic"));
+            assert!(reset.label().is_none());
+            assert!(reset.tooltip_text().unwrap().contains("Reset"));
+        });
+    }
+
+    #[test]
+    fn the_caveat_pill_stays_on_one_line_and_moves_under_large_text() {
+        crate::ui::on_gtk_thread(|| {
+            let settings = gtk::Settings::default().unwrap();
+            settings.set_gtk_xft_dpi(96 * 1024);
+            let (_ui, page) = installed(&Graphs::shipped());
+            let row = row_of(&page, "clean-and-tidy");
+            let mut widgets = Vec::new();
+            all(row.upcast_ref(), &mut widgets);
+            let pill = widgets
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                .find(|l| l.label() == "Experimental · English only")
+                .expect("the pill beside the name");
+            assert!(!pill.wraps());
+            assert!(!row.subtitle().unwrap().contains("Experimental"));
+
+            settings.set_gtk_xft_dpi(96 * 1024 * 2);
+            while glib::MainContext::default().iteration(false) {}
+            let row = row_of(&page, "clean-and-tidy");
+            assert!(row
+                .subtitle()
+                .unwrap()
+                .contains("Experimental · English only"));
+            assert!(!labels(&row)
+                .iter()
+                .any(|l| l == "Experimental · English only"));
+            settings.set_gtk_xft_dpi(96 * 1024);
+        });
+    }
+
+    #[test]
+    fn captions_wait_greyed_and_cannot_be_picked() {
+        crate::ui::on_gtk_thread(|| {
+            let graphs = shipped_with(|graphs| {
+                let mut captions = Graph::new("cap", "Captions", vec![]);
+                captions.kind = Kind::Captions;
+                graphs.graphs.push(captions);
+            });
+            let (ui, page) = installed(&graphs);
+            let row = row_of(&page, "cap");
+            let radio = radio_of(&row);
+            assert!(!radio.is_sensitive());
+            assert!(!row.is_activatable());
+            assert!(row.has_css_class("coming-soon"));
+            assert!(labels(&row).iter().any(|l| l == "Coming soon"));
+            assert_ne!(ui.processing().active.as_deref(), Some("cap"));
+        });
+    }
 }

@@ -217,11 +217,32 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
         .build();
     let named = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     named.append(&title);
+    let large = gtk::Settings::default().is_some_and(|s| graphs_view::large_text(s.gtk_xft_dpi()));
+    let mut pills = Vec::new();
     if let Some(caveat) = graphs_view::caveat(graph) {
-        named.append(&crate::processing_ui::caveat_pill(&caveat));
+        pills.push(crate::processing_ui::caveat_pill(&caveat));
+    }
+    let soon = graphs_view::coming_soon(graph);
+    if soon {
+        let pill = crate::processing_ui::caveat_pill(&graphs_view::coming_soon_label());
+        pill.set_widget_name(&format!("coming-soon-{}", graph.id));
+        pills.push(pill);
+    }
+    // Beside the name at normal size; under it when large text would
+    // squeeze the name.
+    for pill in &pills {
+        if !large {
+            named.append(pill);
+        }
     }
     titles.append(&named);
     titles.append(&status);
+    if large {
+        for pill in &pills {
+            pill.set_halign(gtk::Align::Start);
+            titles.append(pill);
+        }
+    }
     head.append(&titles);
     let delete = gtk::Button::builder()
         .icon_name("user-trash-symbolic")
@@ -247,7 +268,7 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
         let switch = gtk::Switch::builder()
             .active(on)
             .valign(gtk::Align::Center)
-            .sensitive(graph.kind == Kind::Dictation)
+            .sensitive(graph.kind == Kind::Dictation && !graphs_view::coming_soon(graph))
             .build();
         // TRANSLATORS: the switch on a graph's card; {name} is the graph.
         let frame = gettextrs::gettext("Use {name}");
@@ -337,6 +358,13 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
     flow.append(&arrow());
     for (index, output) in graph.outputs.iter().enumerate() {
         flow.append(&output_chip(ui, graph, index, &output.sink));
+    }
+    if graphs_view::can_add_output(graph) {
+        flow.append(&add_output_chip(ui, graph));
+    }
+    if soon {
+        card.add_css_class("coming-soon");
+        flow.set_sensitive(false);
     }
     card.append(&flow);
 
@@ -737,11 +765,14 @@ fn sink_menu(
         );
         // Typing, files, reading aloud and, where something owns it, the
         // clipboard run today: the rest are shown, not offered.
-        item.set_sensitive(match sink {
-            Sink::Type | Sink::Speak => true,
-            Sink::Clipboard => clipboard.is_ok(),
-            _ => false,
-        });
+        let free = graphs_view::sink_free(graph, index, &sink);
+        item.set_sensitive(
+            free && match sink {
+                Sink::Type | Sink::Speak => true,
+                Sink::Clipboard => clipboard.is_ok(),
+                _ => false,
+            },
+        );
         let (picked, popover) = (set(sink), popover.clone());
         item.connect_clicked(move |_| {
             popover.popdown();
@@ -759,6 +790,13 @@ fn sink_menu(
         "document-save-symbolic",
         matches!(current, Some(Sink::File { .. })),
     );
+    item.set_sensitive(graphs_view::sink_free(
+        graph,
+        index,
+        &Sink::File {
+            path: String::new(),
+        },
+    ));
     item.connect_clicked({
         let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
         let name = match current {
@@ -867,6 +905,27 @@ fn output_chip(ui: &Rc<ProcessingUi>, graph: &Graph, index: usize, sink: &Sink) 
     name_menu(
         &button,
         &frame.replace("{output}", &graphs_view::sink(sink)),
+    );
+    button
+}
+
+/// The chip that adds another output: the same menu, for a new one.
+fn add_output_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
+    let popover = gtk::Popover::new();
+    popover.set_child(Some(&sink_menu(ui, graph, None, &popover)));
+    let button = gtk::MenuButton::builder()
+        .child(&chip_content(
+            &gettextrs::gettext("Add Output"),
+            Some("list-add-symbolic"),
+        ))
+        .popover(&popover)
+        .css_classes(["chip", "add"])
+        .build();
+    // TRANSLATORS: the add-output chip read aloud; {setup} is the setup's name.
+    let frame = gettextrs::gettext("Add an output to {setup}");
+    name_menu(
+        &button,
+        &frame.replace("{setup}", &graphs_view::name(graph)),
     );
     button
 }
@@ -1126,5 +1185,142 @@ fn sink_icon(sink: &Sink) -> &'static str {
         Sink::Clipboard => "edit-copy-symbolic",
         Sink::File { .. } => "document-save-symbolic",
         Sink::Speak => "audio-volume-high-symbolic",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::processing_ui::tests::{all, installed};
+    use myna_core::graphs::Graphs;
+
+    fn card_of(graph: &Graph) -> gtk::Box {
+        let (ui, _page) = installed(&Graphs::shipped());
+        card(&ui, graph, &[], false)
+    }
+
+    fn chips(card: &gtk::Box, class: &str) -> Vec<gtk::Widget> {
+        let mut widgets = Vec::new();
+        all(card.upcast_ref(), &mut widgets);
+        widgets
+            .into_iter()
+            .filter(|w| w.is::<gtk::MenuButton>() && w.has_css_class(class))
+            .collect()
+    }
+
+    fn with_sinks(sinks: &[Sink]) -> Graph {
+        let mut graph = Graph::new("g", "Mine", vec![]);
+        graph.outputs = sinks
+            .iter()
+            .map(|sink| Output {
+                sink: sink.clone(),
+                steps: Vec::new(),
+            })
+            .collect();
+        graph
+    }
+
+    #[test]
+    fn a_setup_shows_a_chip_per_output_and_one_to_add_another() {
+        crate::ui::on_gtk_thread(|| {
+            let card = card_of(&with_sinks(&[Sink::Type]));
+            assert_eq!(chips(&card, "output").len(), 1);
+            let add = chips(&card, "add");
+            assert_eq!(add.len(), 1, "an Add Output chip");
+
+            let card = card_of(&with_sinks(&[Sink::Type, Sink::Speak]));
+            assert_eq!(chips(&card, "output").len(), 2);
+            assert_eq!(chips(&card, "add").len(), 1);
+        });
+    }
+
+    #[test]
+    fn the_add_chip_offers_only_outputs_not_there_yet() {
+        crate::ui::on_gtk_thread(|| {
+            let card = card_of(&with_sinks(&[Sink::Type]));
+            let add = chips(&card, "add")
+                .remove(0)
+                .downcast::<gtk::MenuButton>()
+                .unwrap();
+            let popover = add.popover().expect("a menu");
+            let mut widgets = Vec::new();
+            all(popover.child().unwrap().upcast_ref(), &mut widgets);
+            let item = |label: &str| {
+                widgets
+                    .iter()
+                    .find(|w| {
+                        w.is::<gtk::Button>() && {
+                            let mut inner = Vec::new();
+                            all(w, &mut inner);
+                            inner.iter().any(|i| {
+                                i.downcast_ref::<gtk::Label>()
+                                    .is_some_and(|l| l.label() == label)
+                            })
+                        }
+                    })
+                    .unwrap_or_else(|| panic!("no item {label}"))
+                    .clone()
+            };
+            assert!(!item("Type into the app").is_sensitive());
+            assert!(item("Read aloud").is_sensitive());
+            assert!(item("Save to a File…").is_sensitive());
+        });
+    }
+
+    #[test]
+    fn the_last_output_cannot_be_removed_and_others_can() {
+        crate::ui::on_gtk_thread(|| {
+            let remove = |graph: &Graph| {
+                let card = card_of(graph);
+                let mut found = false;
+                for chip in chips(&card, "output") {
+                    let button = chip.downcast::<gtk::MenuButton>().unwrap();
+                    let mut widgets = Vec::new();
+                    all(
+                        button.popover().unwrap().child().unwrap().upcast_ref(),
+                        &mut widgets,
+                    );
+                    found |= widgets.iter().any(|w| {
+                        w.downcast_ref::<gtk::Label>()
+                            .is_some_and(|l| l.label() == "Remove This Output")
+                    });
+                }
+                found
+            };
+            assert!(!remove(&with_sinks(&[Sink::Type])));
+            assert!(remove(&with_sinks(&[Sink::Type, Sink::Speak])));
+        });
+    }
+
+    #[test]
+    fn every_output_in_use_leaves_no_add_chip() {
+        crate::ui::on_gtk_thread(|| {
+            let card = card_of(&with_sinks(&[
+                Sink::Type,
+                Sink::Clipboard,
+                Sink::Speak,
+                Sink::File {
+                    path: "a.md".into(),
+                },
+            ]));
+            assert!(chips(&card, "add").is_empty());
+        });
+    }
+
+    #[test]
+    fn a_coming_soon_card_says_so_and_has_no_working_switch() {
+        crate::ui::on_gtk_thread(|| {
+            let mut graph = with_sinks(&[Sink::Captions]);
+            graph.kind = Kind::Captions;
+            let card = card_of(&graph);
+            assert!(card.has_css_class("coming-soon"));
+            let mut widgets = Vec::new();
+            all(card.upcast_ref(), &mut widgets);
+            assert!(widgets.iter().any(|w| w.widget_name() == "coming-soon-g"));
+            assert!(widgets
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Switch>())
+                .all(|s| !s.is_sensitive()));
+        });
     }
 }

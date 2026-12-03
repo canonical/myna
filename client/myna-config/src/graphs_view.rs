@@ -203,6 +203,61 @@ pub fn sink_short(sink: &Sink) -> String {
     }
 }
 
+/// Every output a setup's menu lists.
+pub const SINKS: [fn() -> Sink; 5] = [
+    || Sink::Type,
+    || Sink::Clipboard,
+    || Sink::Captions,
+    || Sink::Speak,
+    || Sink::File {
+        path: String::new(),
+    },
+];
+
+/// Whether `sink` can be picked for output `index` (none: a new output):
+/// no two outputs of a setup send to the same place, so one sink kind is
+/// taken by every other output.
+pub fn sink_free(graph: &Graph, index: Option<usize>, sink: &Sink) -> bool {
+    !graph.outputs.iter().enumerate().any(|(at, other)| {
+        Some(at) != index && std::mem::discriminant(&other.sink) == std::mem::discriminant(sink)
+    })
+}
+
+/// Whether an output can still be added: one that runs today is not used.
+pub fn can_add_output(graph: &Graph) -> bool {
+    [Sink::Type, Sink::Clipboard, Sink::Speak, SINKS[4]()]
+        .iter()
+        .any(|sink| sink_free(graph, None, sink))
+}
+
+/// Whether a setup waits for a feature that is not there yet: captions, or
+/// listening to an app or to what the computer plays (a video call).
+pub fn coming_soon(graph: &Graph) -> bool {
+    graph.kind == Kind::Captions
+        || matches!(graph.source, Source::App { .. } | Source::Output { .. })
+}
+
+pub fn coming_soon_label() -> String {
+    gettextrs::gettext("Coming soon")
+}
+
+/// The line under a setup's name in the setups list: what it does, then
+/// the keys it was given, then that it was changed.
+pub fn subtitle(what: &str, keys: Option<&str>, modified: bool) -> String {
+    let mut parts = vec![what.to_owned()];
+    parts.extend(keys.map(str::to_owned));
+    if modified {
+        parts.push(gettextrs::gettext("Modified"));
+    }
+    parts.join(" · ")
+}
+
+/// Whether text is scaled enough that a pill beside a title would squeeze
+/// it: `xft_dpi` is GTK's `gtk-xft-dpi`, 1024 per dpi, 96 dpi unscaled.
+pub fn large_text(xft_dpi: i32) -> bool {
+    xft_dpi > 96 * 1024 * 5 / 4
+}
+
 /// The outputs in a line.
 pub fn outputs(graph: &Graph) -> String {
     let sinks: Vec<String> = graph.outputs.iter().map(|o| sink(&o.sink)).collect();
@@ -367,6 +422,77 @@ pub fn bytes(bytes: u64) -> String {
 mod tests {
     use super::*;
     use myna_core::graphs::{presets, GraphStep};
+
+    fn with_outputs(sinks: &[Sink]) -> Graph {
+        let mut graph = Graph::new("g", "G", vec![]);
+        graph.outputs = sinks
+            .iter()
+            .map(|sink| myna_core::graphs::Output {
+                sink: sink.clone(),
+                steps: vec![],
+            })
+            .collect();
+        graph
+    }
+
+    #[test]
+    fn an_output_already_there_is_not_offered_again() {
+        let file = |path: &str| Sink::File { path: path.into() };
+        let graph = with_outputs(&[Sink::Type, file("a.md")]);
+        assert!(!sink_free(&graph, None, &Sink::Type));
+        assert!(!sink_free(&graph, None, &file("b.md")));
+        assert!(sink_free(&graph, None, &Sink::Speak));
+        // Its own sink stays pickable for the output that has it.
+        assert!(sink_free(&graph, Some(0), &Sink::Type));
+        assert!(sink_free(&graph, Some(1), &file("b.md")));
+        assert!(!sink_free(&graph, Some(1), &Sink::Type));
+    }
+
+    #[test]
+    fn outputs_can_be_added_until_every_one_that_runs_is_used() {
+        let mut graph = with_outputs(&[Sink::Type]);
+        assert!(can_add_output(&graph));
+        graph.outputs = with_outputs(&[
+            Sink::Type,
+            Sink::Clipboard,
+            Sink::Speak,
+            Sink::File { path: "x".into() },
+        ])
+        .outputs;
+        assert!(!can_add_output(&graph));
+    }
+
+    #[test]
+    fn captions_and_listening_to_a_call_are_coming_soon() {
+        let mut graph = with_outputs(&[Sink::Type]);
+        assert!(!coming_soon(&graph));
+        graph.kind = Kind::Captions;
+        assert!(coming_soon(&graph));
+        graph.kind = Kind::Dictation;
+        graph.source = Source::App {
+            name: "Meet".into(),
+        };
+        assert!(coming_soon(&graph));
+        graph.source = Source::Output { sink: "x".into() };
+        assert!(coming_soon(&graph));
+    }
+
+    #[test]
+    fn a_setups_keys_and_change_share_its_subtitle() {
+        assert_eq!(subtitle("Types", None, false), "Types");
+        assert_eq!(
+            subtitle("Types", Some("Super + K"), true),
+            "Types · Super + K · Modified"
+        );
+    }
+
+    #[test]
+    fn text_is_large_past_a_quarter_over_normal() {
+        assert!(!large_text(96 * 1024));
+        assert!(!large_text(96 * 1024 * 5 / 4));
+        assert!(large_text(96 * 1024 * 3 / 2));
+        assert!(large_text(96 * 1024 * 2));
+    }
 
     #[test]
     fn the_clipboard_is_offered_only_where_its_owner_runs() {

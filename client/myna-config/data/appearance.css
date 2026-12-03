@@ -195,3 +195,8 @@ menubutton.chip.add > button {
 .high-contrast .graph-arrow {
   opacity: 1;
 }
+
+/* A setup that waits for a feature that is not there yet. */
+.coming-soon {
+  opacity: 0.55;
+}
