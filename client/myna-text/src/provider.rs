@@ -7,6 +7,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use myna_core::step_options::{self, TableRow};
 use myna_core::text_wire::{Call, Capabilities, Capability, Reply, StepProgress, Task, PROTOCOL};
 
 pub type Params = BTreeMap<String, String>;
@@ -21,6 +22,12 @@ pub struct Refused(pub String);
 pub trait Model: Send {
     fn capability(&self) -> Capability;
     fn warm(&mut self, params: &Params, deadline: Instant) -> Result<(), Refused>;
+
+    /// The shipped rows of the tables this model's task declares with
+    /// `rows_from: data`: option key, then rows by language tag.
+    fn option_rows(&self) -> Vec<(String, BTreeMap<String, Vec<TableRow>>)> {
+        Vec::new()
+    }
     fn run(&mut self, text: &str, params: &Params, deadline: Instant) -> Result<String, Refused>;
 
     /// `run`, for a model that reports what it is doing as it goes. `report`
@@ -85,10 +92,28 @@ impl Provider {
         let installed: Vec<String> = models.iter().map(|m| m.id.clone()).collect();
         let others = self.catalog.models.iter();
         models.extend(others.filter(|m| !installed.contains(&m.id)).cloned());
+        let mut tasks = self.catalog.tasks.clone();
+        self.fill_rows(&mut tasks);
         Capabilities {
             protocol: PROTOCOL.into(),
             models,
-            tasks: self.catalog.tasks.clone(),
+            tasks,
+        }
+    }
+
+    /// Hands each table option declared `rows_from: data` the rows its
+    /// installed model ships, so Settings reads them from the provider.
+    fn fill_rows(&self, tasks: &mut [Task]) {
+        let models = self.models.lock().unwrap_or_else(PoisonError::into_inner);
+        for entry in models.iter() {
+            let model = entry.model.lock().unwrap_or_else(PoisonError::into_inner);
+            let task = tasks.iter_mut().find(|t| t.task == entry.capability.task);
+            let Some(task) = task else { continue };
+            for (key, by_language) in model.option_rows() {
+                if let Some(option) = step_options::find_mut(&mut task.options, &key) {
+                    option.rows = by_language;
+                }
+            }
         }
     }
 
@@ -132,7 +157,8 @@ impl Provider {
         id: &str,
         task: &str,
         params: &Params,
-        op: impl FnOnce(&mut dyn Model) -> Result<Option<String>, Refused>,
+        options: &Params,
+        op: impl FnOnce(&mut dyn Model, &Params) -> Result<Option<String>, Refused>,
     ) -> Result<Option<String>, Refused> {
         let entry = self
             .entry(id, task)
@@ -144,8 +170,17 @@ impl Provider {
         if !covered {
             return Err(Refused("not covered".into()));
         }
+        // A hand-edited keyfile must not reach a model unchecked: the page
+        // refuses these values, and so does the provider.
+        let declared = self.catalog.tasks.iter().find(|t| t.task == task);
+        if declared.is_some_and(|t| step_options::refusal(&t.options, options).is_some()) {
+            return Err(Refused("invalid setting".into()));
+        }
+        // The call's own parameters win over a step's setting of the same name.
+        let mut merged = options.clone();
+        merged.extend(params.clone());
         let mut model = entry.model.lock().unwrap_or_else(PoisonError::into_inner);
-        op(model.as_mut())
+        op(model.as_mut(), &merged)
     }
 
     /// The reply to one request line. Logs what was asked of which model,
@@ -175,10 +210,11 @@ impl Provider {
                 model,
                 task,
                 params,
+                options,
             }) => {
                 let deadline = started + WARM_WITHIN;
-                let warmed = self.with(&model, &task, &params, |m| {
-                    m.warm(&params, deadline).map(|()| None)
+                let warmed = self.with(&model, &task, &params, &options, |m, params| {
+                    m.warm(params, deadline).map(|()| None)
                 });
                 ("warm", model, warmed)
             }
@@ -186,12 +222,13 @@ impl Provider {
                 model,
                 task,
                 params,
+                options,
                 text,
                 deadline_ms,
                 progress,
             }) => {
                 let deadline = started + Duration::from_millis(deadline_ms);
-                let ran = self.with(&model, &task, &params, |m| {
+                let ran = self.with(&model, &task, &params, &options, |m, params| {
                     let mut report = |step: StepProgress| {
                         let line = Reply {
                             progress: Some(step),
@@ -199,7 +236,7 @@ impl Provider {
                         };
                         !progress || said(serde_json::to_string(&line).expect("a reply serialises"))
                     };
-                    m.run_reporting(&text, &params, deadline, &mut report)
+                    m.run_reporting(&text, params, deadline, &mut report)
                         .map(Some)
                 });
                 ("run", model, ran)
@@ -409,6 +446,88 @@ pub(crate) mod tests {
         let other = r#"{"op":"warm","model":"whisper","task":"text.shout"}"#;
         assert_eq!(provider.handle(other), r#"{"error":"no such model"}"#);
         assert_eq!(provider.handle("{"), r#"{"error":"unreadable request"}"#);
+    }
+
+    /// A model that answers with the parameters it was given.
+    struct Echo;
+
+    impl Model for Echo {
+        fn capability(&self) -> Capability {
+            Capability {
+                id: "echo".into(),
+                task: "text.echo".into(),
+                covers: BTreeMap::from([("language".into(), vec!["en".into()])]),
+                ..Default::default()
+            }
+        }
+        fn warm(&mut self, _: &Params, _: Instant) -> Result<(), Refused> {
+            Ok(())
+        }
+        fn run(&mut self, _: &str, params: &Params, _: Instant) -> Result<String, Refused> {
+            Ok(format!("{params:?}"))
+        }
+        fn option_rows(&self) -> Vec<(String, BTreeMap<String, Vec<TableRow>>)> {
+            let row = TableRow {
+                group: "g".into(),
+                cells: vec!["a".into(), "b".into()],
+            };
+            vec![("table".into(), BTreeMap::from([("en".into(), vec![row])]))]
+        }
+    }
+
+    fn echoing() -> Provider {
+        let options: Vec<step_options::OptionSpec> = serde_json::from_str(
+            r#"[{"key":"n","type":"number","label":"N","max":3},
+                {"key":"table","type":"table","label":"T","rows_from":"data",
+                 "columns":[{"key":"a","label":"A"},{"key":"b","label":"B"}]}]"#,
+        )
+        .unwrap();
+        let tasks = vec![Task {
+            task: "text.echo".into(),
+            options,
+            ..Default::default()
+        }];
+        let find = Box::new(|| vec![Box::new(Echo) as Box<dyn Model>]);
+        Provider::new(
+            find,
+            Catalog {
+                tasks,
+                models: Vec::new(),
+            },
+        )
+    }
+
+    #[test]
+    fn a_steps_settings_reach_the_model_and_the_calls_own_parameters_win() {
+        let provider = echoing();
+        let call = |options: &str| {
+            format!(
+                r#"{{"op":"run","model":"echo","task":"text.echo","params":{{"language":"en"}},"options":{options},"text":"x","deadline_ms":100}}"#
+            )
+        };
+        let said = provider.handle(&call(r#"{"n":"2","language":"fr"}"#));
+        assert_eq!(said, r#"{"text":"{\"language\": \"en\", \"n\": \"2\"}"}"#);
+        let said = provider.handle(&call("{}"));
+        assert_eq!(said, r#"{"text":"{\"language\": \"en\"}"}"#);
+    }
+
+    #[test]
+    fn a_setting_its_option_refuses_never_reaches_the_model() {
+        let provider = echoing();
+        let call = r#"{"op":"run","model":"echo","task":"text.echo","params":{"language":"en"},"options":{"n":"9"},"text":"x","deadline_ms":100}"#;
+        assert_eq!(provider.handle(call), r#"{"error":"invalid setting"}"#);
+        let warm = call.replace(r#""op":"run""#, r#""op":"warm""#);
+        assert_eq!(provider.handle(&warm), r#"{"error":"invalid setting"}"#);
+    }
+
+    #[test]
+    fn a_table_option_is_served_with_the_rows_its_model_ships() {
+        let provider = echoing();
+        let caps: Capabilities =
+            serde_json::from_str(&provider.handle(r#"{"op":"capabilities"}"#)).unwrap();
+        let table = &caps.tasks[0].options[1];
+        assert_eq!(table.rows["en"][0].cells, ["a", "b"]);
+        assert!(caps.tasks[0].options[0].rows.is_empty());
     }
 
     #[test]

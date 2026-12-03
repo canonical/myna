@@ -27,6 +27,34 @@ pub struct Entry {
     pub capital: bool,
 }
 
+impl Entry {
+    /// The two sides as the data file writes them, so a row can be shown and
+    /// edited as text: the folded phrase and the escaped output with its
+    /// markers. `entry` reads them back as this entry.
+    pub fn raw(&self, spaces: bool) -> (String, String) {
+        let said = self.said.join(if spaces { " " } else { "" });
+        let mut typed = String::new();
+        for c in self.text.chars() {
+            match c {
+                '\n' => typed.push_str("\\n"),
+                '\t' => typed.push_str("\\t"),
+                '\\' | '~' | '^' => {
+                    typed.push('\\');
+                    typed.push(c);
+                }
+                c => typed.push(c),
+            }
+        }
+        let before = if self.glue_before { "~" } else { "" };
+        let after = if self.glue_after { "~" } else { "" };
+        let capital = if self.capital { "^" } else { "" };
+        (said, format!("{before}{typed}{after}{capital}"))
+    }
+}
+
+/// The group a user's own rows go to; a step always has it on.
+pub const CUSTOM: &str = "custom";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group {
     pub name: String,
@@ -280,6 +308,46 @@ pub fn parse(source: &str) -> Result<Table, Error> {
     Ok(table)
 }
 
+impl Table {
+    /// Lay the user's changes over the shipped rows: a phrase taken away is
+    /// gone from every group, a changed one replaces the shipped row in its
+    /// group, a new one joins [`CUSTOM`] unless it names a group of this
+    /// table. Nothing is changed if a row does not read.
+    pub fn apply_diff(&mut self, diff: &myna_core::table_diff::Diff) -> Result<(), Error> {
+        let mut table = self.clone();
+        let take_away = |table: &mut Table, said: &[String]| {
+            for group in &mut table.groups {
+                group.entries.retain(|e| e.said != said);
+            }
+        };
+        for key in &diff.removed {
+            let said = units(key, table.spaces);
+            take_away(&mut table, &said);
+        }
+        for (number, row) in diff.rows.iter().enumerate() {
+            let made = entry(&row.key, &row.value, table.spaces, number + 1)?;
+            take_away(&mut table, &made.said);
+            let named = table.groups.iter().position(|g| g.name == row.group);
+            let at = match named {
+                Some(at) => at,
+                None => match table.groups.iter().position(|g| g.name == CUSTOM) {
+                    Some(at) => at,
+                    None => {
+                        table.groups.push(Group {
+                            name: CUSTOM.into(),
+                            entries: Vec::new(),
+                        });
+                        table.groups.len() - 1
+                    }
+                },
+            };
+            table.groups[at].entries.push(made);
+        }
+        *self = table;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -358,5 +426,43 @@ a, new line, b. = a\\nb.
         let entry = &table.groups[0].entries[0];
         assert_eq!(entry.text, "~~");
         assert!(!entry.glue_before && !entry.glue_after);
+    }
+
+    #[test]
+    fn a_row_shown_as_text_reads_back_as_the_same_entry() {
+        let table = parse(GOOD).unwrap();
+        for group in &table.groups {
+            for e in &group.entries {
+                let (said, typed) = e.raw(true);
+                assert_eq!(
+                    &entry(&said, &typed, true, 1).unwrap(),
+                    e,
+                    "{said} = {typed}"
+                );
+            }
+        }
+        let odd = entry("odd", "\\~a\\\\b\\^~", true, 1).unwrap();
+        let (said, typed) = odd.raw(true);
+        assert_eq!(entry(&said, &typed, true, 1).unwrap(), odd);
+    }
+
+    #[test]
+    fn the_users_difference_goes_over_the_shipped_rows() {
+        use myna_core::table_diff::parse as diff;
+        let mut table = parse(GOOD).unwrap();
+        let text = "-open quote\nsmiley = 🙂\nbad group = x\n[layout]\nnewline = ~\\n~\n";
+        table.apply_diff(&diff(text).unwrap()).unwrap();
+        let rows = |name: &str| -> Vec<String> {
+            let group = table.groups.iter().find(|g| g.name == name).unwrap();
+            group.entries.iter().map(|e| e.said.join(" ")).collect()
+        };
+        assert_eq!(rows("layout"), ["new line", "new paragraph", "newline"]);
+        assert_eq!(rows("quotes"), ["close quote", "hash"]);
+        assert_eq!(rows(CUSTOM), ["smiley", "bad group"]);
+        let layout = &table.groups[0].entries;
+        assert!(!layout[2].capital);
+        let before = table.clone();
+        assert!(table.apply_diff(&diff("x = \\q\n").unwrap()).is_err());
+        assert_eq!(table, before);
     }
 }

@@ -293,9 +293,14 @@ impl Tagger {
             Some(loaded) => loaded,
             empty => empty.insert(Loaded::load(&self.dir)?),
         };
+        let tau = params
+            .get("tau")
+            .and_then(|tau| tau.parse::<f32>().ok())
+            .filter(|tau| (0.0..=1.0).contains(tau))
+            .unwrap_or(self.tau);
         by_line(text, |line| {
             let line = rule::clean(line, lang);
-            edit(&line, self.tau, |words| loaded.logits(words))
+            edit(&line, tau, |words| loaded.logits(words))
         })
     }
 }

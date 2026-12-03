@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
 
+use myna_core::step_options::TableRow;
 use myna_core::text_wire::Capability;
 
 use crate::models::Manifest;
@@ -80,6 +81,26 @@ impl Model for Commands {
         Ok(())
     }
 
+    fn option_rows(&self) -> Vec<(String, BTreeMap<String, Vec<TableRow>>)> {
+        let by_language = self
+            .tables
+            .iter()
+            .map(|(tag, table)| {
+                let rows = table.groups.iter().flat_map(|group| {
+                    group.entries.iter().map(|entry| {
+                        let (said, typed) = entry.raw(table.spaces);
+                        TableRow {
+                            group: group.name.clone(),
+                            cells: vec![said, typed],
+                        }
+                    })
+                });
+                (tag.clone(), rows.collect())
+            })
+            .collect();
+        vec![("table".to_owned(), by_language)]
+    }
+
     fn run(&mut self, text: &str, params: &Params, _: Instant) -> Result<String, Refused> {
         let language = params
             .get("language")
@@ -88,11 +109,20 @@ impl Model for Commands {
         let Some(table) = self.tables.get(&language) else {
             return Ok(text.to_owned());
         };
-        let groups: Vec<String> = match params.get("groups") {
+        let mut groups: Vec<String> = match params.get("groups") {
             Some(groups) => groups.split_whitespace().map(str::to_owned).collect(),
             None => table.default.clone(),
         };
-        Ok(engine::apply(table, &groups, text))
+        let own = params.get("table").filter(|t| !t.trim().is_empty());
+        let Some(own) = own else {
+            return Ok(engine::apply(table, &groups, text));
+        };
+        let invalid = |_: &dyn std::fmt::Display| Refused("invalid setting".into());
+        let diff = myna_core::table_diff::parse(own).map_err(|e| invalid(&e))?;
+        let mut table = table.clone();
+        table.apply_diff(&diff).map_err(|e| invalid(&e))?;
+        groups.push(table::CUSTOM.to_owned());
+        Ok(engine::apply(&table, &groups, text))
     }
 }
 
@@ -216,5 +246,129 @@ mod tests {
         assert_eq!(run(&mut model, "en-GB"), "A\nB");
         assert_eq!(run(&mut model, "fr"), "A, new line. B");
         assert_eq!(run(&mut model, ""), "A, new line. B");
+    }
+
+    fn english_model() -> Commands {
+        Commands {
+            capability: Capability::default(),
+            tables: BTreeMap::from([("en".to_owned(), english())]),
+        }
+    }
+
+    fn run_with(extra: &[(&str, &str)], text: &str) -> Result<String, Refused> {
+        let mut params = Params::from([("language".to_owned(), "en".to_owned())]);
+        params.extend(
+            extra
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned())),
+        );
+        english_model().run(text, &params, Instant::now())
+    }
+
+    #[test]
+    fn the_users_table_changes_what_a_phrase_types() {
+        let said = "A, new line. B, smiley. C, open quote. D";
+        let plain = run_with(&[], said).unwrap();
+        assert_eq!(plain, "A\nB, smiley. C \u{201c}D");
+        let own = "-open quote\nsmiley = 🙂\n[layout]\nnew line = ~\\n\\n~\n";
+        let got = run_with(&[("table", own)], said).unwrap();
+        assert_eq!(got, "A\n\nB 🙂 C, open quote. D");
+    }
+
+    #[test]
+    fn a_table_that_does_not_read_is_refused_not_guessed() {
+        assert_eq!(
+            run_with(&[("table", "x = \\q")], "A, new line. B"),
+            Err(Refused("invalid setting".into()))
+        );
+        assert_eq!(
+            run_with(&[("table", "what")], "a"),
+            Err(Refused("invalid setting".into()))
+        );
+    }
+
+    #[test]
+    fn the_shipped_rows_are_served_as_text_by_language() {
+        let (key, rows) = english_model().option_rows().remove(0);
+        assert_eq!(key, "table");
+        let new_line = &rows["en"][0];
+        assert_eq!(
+            (new_line.group.as_str(), new_line.cells[0].as_str()),
+            ("layout", "new line")
+        );
+        assert_eq!(new_line.cells[1], "~\\n~^");
+    }
+
+    /// What the snap declares as tunable is what its models read: every
+    /// default is a value its own option accepts, the cleanup default is the
+    /// tagger's shipped threshold, and the commands' group choices are the
+    /// groups of the tables.
+    #[test]
+    fn the_shipped_options_match_what_the_models_read() {
+        let Some(dir) = shipped() else {
+            return eprintln!("skipped: no text-snap/builtin/punctuation");
+        };
+        let models = dir.join("../../models");
+        let tasks = std::fs::read_to_string(models.join("tasks.json")).unwrap();
+        let tasks: Vec<myna_core::text_wire::Task> = serde_json::from_str(&tasks).unwrap();
+        let option = |task: &str, key: &str| {
+            let task = tasks.iter().find(|t| t.task == task).unwrap();
+            myna_core::step_options::find(&task.options, key)
+                .unwrap()
+                .clone()
+        };
+        for task in &tasks {
+            for leaf in myna_core::step_options::leaves(&task.options) {
+                assert_eq!(
+                    leaf.check(&leaf.default_value()),
+                    Ok(()),
+                    "{}.{}",
+                    task.task,
+                    leaf.key
+                );
+            }
+        }
+        let manifest =
+            std::fs::read_to_string(models.join("model-disfluency-en/myna-text-model.json"))
+                .unwrap();
+        let manifest: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        let tau = option("text.cleanup", "tau")
+            .default_value()
+            .parse::<f64>()
+            .unwrap();
+        assert_eq!(manifest["tau"].as_f64(), Some(tau));
+
+        let groups = option("text.punctuation", "groups");
+        let chosen: Vec<&str> = groups.choices.iter().map(|c| c.value.as_str()).collect();
+        for table in load(&dir.join("commands")).values() {
+            let names: Vec<&str> = table.groups.iter().map(|g| g.name.as_str()).collect();
+            assert_eq!(names, chosen);
+            assert_eq!(table.default.join(" "), groups.default_value());
+        }
+        let table = option("text.punctuation", "table");
+        let shipped_rows = Commands {
+            capability: Capability::default(),
+            tables: load(&dir.join("commands")),
+        }
+        .option_rows();
+        assert_eq!(shipped_rows[0].0, table.key);
+        for rows in shipped_rows[0].1.values() {
+            for row in rows {
+                let ok = |cell: &str, column: usize| {
+                    let rule = table.columns[column].validate.as_ref();
+                    rule.is_none_or(|r| regex_ok(&r.pattern, cell))
+                };
+                assert!(ok(&row.cells[1], 1), "{:?}", row);
+            }
+        }
+    }
+
+    fn regex_ok(pattern: &str, cell: &str) -> bool {
+        let mut o = myna_core::step_options::OptionSpec::default();
+        o.validate = Some(myna_core::step_options::Validate {
+            pattern: pattern.into(),
+            message: String::new(),
+        });
+        o.check(cell).is_ok()
     }
 }

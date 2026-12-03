@@ -9,6 +9,10 @@ gettext("Tidies and formats what you say.");
 // TRANSLATORS: the name of a processing step.
 gettext("Tidy up speech");
 gettext("Removes filler words, repeats and false starts.");
+// TRANSLATORS: the name of a setting of a processing step.
+gettext("Caution");
+// TRANSLATORS: the explanation under a setting of a processing step.
+gettext("How sure Myna must be that a word is filler before it removes it. Higher removes less.");
 // TRANSLATORS: the name of a processing step.
 gettext("Numbers as digits");
 gettext("Writes amounts, dates and times in figures.");
@@ -18,6 +22,30 @@ gettext("Joins a spoken address into one.");
 // TRANSLATORS: the name of a processing step.
 gettext("Spoken punctuation");
 gettext("Types the new lines, quotes and brackets you say.");
+// TRANSLATORS: the name of a setting of a processing step.
+gettext("Listen for");
+// TRANSLATORS: a choice of a setting of a processing step.
+gettext("New lines and paragraphs");
+// TRANSLATORS: a choice of a setting of a processing step.
+gettext("Quotes");
+// TRANSLATORS: a choice of a setting of a processing step.
+gettext("Brackets");
+// TRANSLATORS: a choice of a setting of a processing step.
+gettext("Colons and semicolons");
+// TRANSLATORS: a choice of a setting of a processing step.
+gettext("Commas and sentence ends");
+// TRANSLATORS: the explanation of a choice of a setting.
+gettext("The speech model already punctuates; turn this on only if it does not.");
+// TRANSLATORS: the name of a setting of a processing step.
+gettext("Commands");
+// TRANSLATORS: the explanation under a setting of a processing step.
+gettext("What you say, and what Myna types. Yours are kept when Myna updates its own.");
+// TRANSLATORS: a column heading of a table in a step's settings.
+gettext("You say");
+// TRANSLATORS: a column heading of a table in a step's settings.
+gettext("Myna types");
+// TRANSLATORS: what a step's setting says when a value is not accepted.
+gettext("Use \\n for a new line and \\\\ for a backslash.");
 // TRANSLATORS: the name of a processing step.
 gettext("Emoji");
 gettext("Say an emoji's name, then \"emoji\".");
