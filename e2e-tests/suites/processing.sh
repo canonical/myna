@@ -7,7 +7,7 @@
 #      English with an Install; installing a step there
 #      installs its add-on through one set-up (install + connect), and the
 #      daemon, restarted, lists its models and tasks; the other installs
-#      from Manage Add-ons (foot of Advanced), which lists it as available
+#      from Manage Plugins (foot of Advanced), which lists it as available
 #   1b. a provider that came back after the daemon last asked shows as soon
 #      as Settings opens, with no dictation in between (ScanTextModels)
 #   2. the setup gets Tidy up speech, Numbers as digits and Translate;
@@ -19,9 +19,9 @@
 #   4. a share taken from the running daemon (disconnect) costs no press
 #   5. a dictation types French into the field, through every step
 #   6. Past Dictations shows it to copy, and Clear forgets it
-#   7. Manage Add-ons, from Advanced, removes the French model, naming the
+#   7. Manage Plugins, from Advanced, removes the French model, naming the
 #      setup first
-#   8. Manage Add-ons removes a whole add-on, snap and models (no setup runs
+#   8. Manage Plugins removes a whole add-on, snap and models (no setup runs
 #      its steps any more, so there is nothing to confirm), and the daemon
 #      still lists the others
 set -uo pipefail
@@ -93,7 +93,7 @@ shot --polkit allow --monitor "processing-providers-$REL" \
     "click:Add Step" "waitfor:Install Numbers as digits" "waitfor:Install Translate" \
     "waitfor:Convert Chinese characters" shot:$S/02-add-step.png \
     "click:Back" "waitfor:Delete Setup" "click:Back" "waitfor:Add Setup" "scrollat:450,500#40" \
-    "click:Manage Add-ons" "waitfor:Install Writing Tools" shot:$S/02b-available.png \
+    "click:Manage Plugins" "waitfor:Install Writing Tools" shot:$S/02b-available.png \
     "click:Install Translation" "$(slowpoll "$(installed myna-translation text.translate)")" \
     "gone:Install Translation" "waitfor:Remove Translation" "click:Back" \
     "waitfor:Add Setup" "click:Add a step to New setup" \
@@ -196,9 +196,9 @@ shot waitfor:Diagnostics "click:Past Dictations" "waitfor:Copy" "activate:Copy" 
     || { echo "past dictations failed" >&2; FAILED=1; }
 assert_on "the record is gone" "! test -s $HISTORY"
 
-step 7 "Manage Add-ons removes the French model, naming the setup"
+step 7 "Manage Plugins removes the French model, naming the setup"
 shot --polkit allow --monitor "processing-remove-$REL" \
-    waitfor:Diagnostics "click:Advanced" "scrollat:450,500#40" "click:Manage Add-ons" wait:1 shot:$S/08a-manage-open.png \
+    waitfor:Diagnostics "click:Advanced" "scrollat:450,500#40" "click:Manage Plugins" wait:1 shot:$S/08a-manage-open.png \
     "waitfor:Remove English → Français" shot:$S/08-manage.png \
     "activate:Remove English → Français" "waitfor:Used by New setup" shot:$S/09-confirm.png \
     "click:Remove@$BTN" \
@@ -209,9 +209,9 @@ assert_on "the French model is gone" "! $(component_in myna-translation model-tr
 assert_on "the translation add-on stays" "snap list myna-translation"
 assert_soon "the daemon still has its providers" "$MODELS | grep -q text.numbers"
 
-step 8 "Manage Add-ons removes a whole add-on"
+step 8 "Manage Plugins removes a whole add-on"
 shot --polkit allow --monitor "processing-addon-$REL" \
-    waitfor:Diagnostics "click:Advanced" "scrollat:450,500#40" "click:Manage Add-ons" \
+    waitfor:Diagnostics "click:Advanced" "scrollat:450,500#40" "click:Manage Plugins" \
     "waitfor:Remove Translation" shot:$S/11-addon.png \
     "activate:Remove Translation" \
     "$(slowpoll "! snap list myna-translation")" \

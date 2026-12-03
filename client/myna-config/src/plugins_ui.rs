@@ -1,7 +1,7 @@
-//! The Manage Add-ons page: each installed add-on with the steps it gives
-//! and what it has downloaded, either removable, then the catalog's rest to
-//! install. A removal that would stop a graph running asks first, naming
-//! the graph.
+//! The Plugins page: every plugin of the catalog by category, speech
+//! models and the plugins that give steps alike, each to install or
+//! remove. A removal that would stop a setup running asks first, naming
+//! the setup.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -11,46 +11,79 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use crate::addons::{self, Addon, Download};
+use crate::plugins;
 use crate::processing_ui::{Action, ProcessingUi};
 use crate::step_view::{self, World};
 
-pub struct Manage {
+pub struct Page {
     page: adw::NavigationPage,
     content: adw::PreferencesPage,
     groups: RefCell<Vec<adw::PreferencesGroup>>,
+    /// The category listed first.
+    first: Option<String>,
+    /// The speech models, which keep their own rows current.
+    speech: RefCell<Option<crate::ui::SpeechModels>>,
 }
 
-/// The row that leads to the page.
-pub fn entry_row(ui: &Rc<ProcessingUi>) -> adw::ActionRow {
+/// The row that leads to the page, at the speech models.
+pub fn entry_row(ui: &Rc<ProcessingUi>, category: Option<&str>) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
-        .title(gettextrs::gettext("Manage Add-ons"))
-        .subtitle(gettextrs::gettext("Install or remove add-ons"))
+        .title(gettextrs::gettext("Manage Plugins"))
+        .subtitle(gettextrs::gettext(
+            "Install or remove speech models and more",
+        ))
         .activatable(true)
         .build();
     row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     row.connect_activated({
-        let ui = Rc::downgrade(ui);
+        let (ui, category) = (Rc::downgrade(ui), category.map(str::to_owned));
         move |_| {
             if let Some(ui) = ui.upgrade() {
-                open(&ui);
+                open(&ui, category.as_deref());
             }
         }
     });
     row
 }
 
-/// Push the page.
-pub fn open(ui: &Rc<ProcessingUi>) {
+/// Push the page with `category` listed first, or the speech models.
+pub fn open(ui: &Rc<ProcessingUi>, category: Option<&str>) {
     let content = adw::PreferencesPage::new();
-    let page = crate::processing_ui::subpage(&gettextrs::gettext("Manage Add-ons"), &content);
-    let manage = Rc::new(Manage {
+    let page = crate::processing_ui::subpage(&gettextrs::gettext("Plugins"), &content);
+    let shown = Rc::new(Page {
         page: page.clone(),
         content,
         groups: RefCell::default(),
+        first: category.map(str::to_owned),
+        speech: RefCell::default(),
     });
-    *ui.managing.borrow_mut() = Some(manage);
+    *ui.managing.borrow_mut() = Some(shown);
     ui.nav.push(&page);
     refresh(ui);
+}
+
+/// The speech models' controls, asking before one that a setup uses goes.
+fn speech_models(ui: &Rc<ProcessingUi>) -> Option<crate::ui::SpeechModels> {
+    let ask: crate::backend_ui::AskRemove = {
+        let ui = Rc::downgrade(ui);
+        Rc::new(move |snap, remove| {
+            let Some(ui) = ui.upgrade() else { return };
+            let name = crate::model_family::model_family(snap).name;
+            let used: Vec<String> = ui
+                .processing()
+                .graphs
+                .iter()
+                .filter(|graph| graph.model.snap.as_deref() == Some(snap))
+                .map(|graph| graph.name.clone())
+                .collect();
+            // TRANSLATORS: {chains} is a list of setup names.
+            let note = gettextrs::gettext("Used by {chains}. It will need a download again.");
+            confirm(&ui, &name, &used, &note, remove);
+        })
+    };
+    let list = ui.model_hub()?.speech_models(ask)?;
+    list.set_title(&plugins::title(plugins::SPEECH_MODELS));
+    Some(list)
 }
 
 /// Show what is installed now, if the page is open.
@@ -61,22 +94,30 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     for group in manage.groups.borrow_mut().drain(..) {
         manage.content.remove(&group);
     }
+    if manage.speech.borrow().is_none() {
+        *manage.speech.borrow_mut() = speech_models(ui);
+    }
     let world = ui.world();
-    let (installed, rest): (Vec<_>, Vec<_>) = addons::catalog()
+    let mut entries: Vec<(String, Option<&'static Addon>)> = addons::catalog()
         .iter()
-        .partition(|addon| ui.has_addon(&addon.snap));
-    let mut groups: Vec<adw::PreferencesGroup> = installed
-        .into_iter()
-        .map(|addon| group(ui, addon, &world))
+        .map(|addon| (addon.category.clone(), Some(addon)))
         .collect();
-    if !rest.is_empty() {
-        let available = adw::PreferencesGroup::builder()
-            .title(gettextrs::gettext("Available"))
-            .build();
-        for addon in rest {
-            available.add(&available_row(ui, addon));
+    if manage.speech.borrow().is_some() {
+        entries.push((plugins::SPEECH_MODELS.to_owned(), None));
+    }
+    let mut groups = Vec::new();
+    for (category, members) in plugins::grouped(entries, manage.first.as_deref()) {
+        let speech = manage.speech.borrow().clone();
+        let group = match speech.filter(|_| category == plugins::SPEECH_MODELS) {
+            Some(speech) => speech.upcast::<adw::PreferencesGroup>(),
+            None => adw::PreferencesGroup::builder()
+                .title(plugins::title(&category))
+                .build(),
+        };
+        for addon in members.into_iter().flatten() {
+            add_plugin(ui, &group, addon, &world);
         }
-        groups.push(available);
+        groups.push(group);
     }
     for group in &groups {
         manage.content.add(group);
@@ -91,7 +132,14 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     }
 }
 
-fn group(ui: &Rc<ProcessingUi>, addon: &'static Addon, world: &World) -> adw::PreferencesGroup {
+/// `addon`'s row in `group`: what it gives and its button, then each model
+/// it has downloaded, removable on its own.
+fn add_plugin(
+    ui: &Rc<ProcessingUi>,
+    group: &adw::PreferencesGroup,
+    addon: &'static Addon,
+    world: &World,
+) {
     let name = gettextrs::gettext(&addon.name);
     let mut about = gettextrs::gettext(&addon.summary);
     if ui.reaches_network(std::iter::once(&addon.snap)) {
@@ -100,36 +148,37 @@ fn group(ui: &Rc<ProcessingUi>, addon: &'static Addon, world: &World) -> adw::Pr
             gettextrs::gettext("It can reach the internet.")
         );
     }
-    let group = adw::PreferencesGroup::builder()
+    // TRANSLATORS: {steps} is a list of processing steps.
+    let gives = gettextrs::gettext("Steps: {steps}").replace("{steps}", &steps(addon));
+    let row = adw::ActionRow::builder()
         .title(&name)
-        .description(about)
-        .build();
-    if ui.busy_with(&addon.snap) {
-        group.set_header_suffix(Some(&gtk::Spinner::builder().spinning(true).build()));
-    } else {
-        let remove = gtk::Button::builder()
-            .label(gettextrs::gettext("Remove"))
-            .valign(gtk::Align::Center)
-            .sensitive(!ui.busy())
-            .build();
-        remove.add_css_class("flat");
-        // TRANSLATORS: {name} is what is removed, such as "Translation".
-        let what = gettextrs::gettext("Remove {name}").replace("{name}", &name);
-        crate::processing_ui::name_button(&remove, &what);
-        remove.connect_clicked({
-            let (ui, name) = (Rc::downgrade(ui), name.clone());
-            move |_| ask(&ui, &addon.snap, None, &name)
-        });
-        group.set_header_suffix(Some(&remove));
-    }
-    let gives = adw::ActionRow::builder()
-        .title(gettextrs::gettext("Steps"))
-        .subtitle(steps(addon))
+        .subtitle(format!("{about}\n{gives}"))
         .subtitle_lines(0)
         .use_markup(false)
         .build();
-    gives.add_css_class("property");
-    group.add(&gives);
+    group.add(&row);
+    if ui.busy_with(&addon.snap) {
+        row.add_suffix(&ui.meter());
+        return;
+    }
+    if !ui.has_addon(&addon.snap) {
+        row.add_suffix(&install_button(ui, addon, &name));
+        return;
+    }
+    let remove = gtk::Button::builder()
+        .label(gettextrs::gettext("Remove"))
+        .valign(gtk::Align::Center)
+        .sensitive(!ui.busy())
+        .build();
+    remove.add_css_class("flat");
+    // TRANSLATORS: {name} is what is removed, such as "Translation".
+    let what = gettextrs::gettext("Remove {name}").replace("{name}", &name);
+    crate::processing_ui::name_button(&remove, &what);
+    remove.connect_clicked({
+        let (ui, name) = (Rc::downgrade(ui), name.clone());
+        move |_| ask(&ui, &addon.snap, None, &name)
+    });
+    row.add_suffix(&remove);
     let served = ui.served.borrow();
     let mut downloads: Vec<(String, Download)> = addons::downloads(&addon.snap, &served)
         .into_iter()
@@ -159,7 +208,6 @@ fn group(ui: &Rc<ProcessingUi>, addon: &'static Addon, world: &World) -> adw::Pr
         row.add_suffix(&remove);
         group.add(&row);
     }
-    group
 }
 
 /// The labels of the steps `addon` gives, in a line.
@@ -172,28 +220,15 @@ fn steps(addon: &Addon) -> String {
     labels.join(", ")
 }
 
-/// An add-on that is not installed: what it gives, and the way to get it.
-fn available_row(ui: &Rc<ProcessingUi>, addon: &'static Addon) -> adw::ActionRow {
-    let name = gettextrs::gettext(&addon.name);
-    // TRANSLATORS: {steps} is a list of processing steps.
-    let gives = gettextrs::gettext("Steps: {steps}").replace("{steps}", &steps(addon));
-    let row = adw::ActionRow::builder()
-        .title(&name)
-        .subtitle(format!("{}\n{gives}", gettextrs::gettext(&addon.summary)))
-        .subtitle_lines(0)
-        .use_markup(false)
-        .build();
-    if ui.busy_with(&addon.snap) {
-        row.add_suffix(&ui.meter());
-        return row;
-    }
+/// The button that installs `addon`.
+fn install_button(ui: &Rc<ProcessingUi>, addon: &'static Addon, name: &str) -> gtk::Button {
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
         .valign(gtk::Align::Center)
         .sensitive(!ui.busy())
         .build();
-    // TRANSLATORS: {name} is an add-on, such as "Translation".
-    let what = gettextrs::gettext("Install {name}").replace("{name}", &name);
+    // TRANSLATORS: {name} is a plugin, such as "Translation".
+    let what = gettextrs::gettext("Install {name}").replace("{name}", name);
     crate::processing_ui::name_button(&button, &what);
     button.connect_clicked({
         let ui = Rc::downgrade(ui);
@@ -203,8 +238,7 @@ fn available_row(ui: &Rc<ProcessingUi>, addon: &'static Addon) -> adw::ActionRow
             }
         }
     });
-    row.add_suffix(&button);
-    row
+    button
 }
 
 /// "English → Français", or the step a model that keeps the language is
@@ -234,28 +268,222 @@ fn ask(ui: &Weak<ProcessingUi>, snap: &'static str, component: Option<String>, n
         snap,
         component.as_deref(),
     );
+    let remove: Box<dyn FnOnce()> = {
+        let ui = Rc::downgrade(&ui);
+        Box::new(move || {
+            if let Some(ui) = ui.upgrade() {
+                ui.change_addon(snap, Action::Remove(component));
+            }
+        })
+    };
+    // TRANSLATORS: {chains} is a list of setup names.
+    let note = gettextrs::gettext("Used by {chains}. Its steps will need a download again.");
+    confirm(&ui, name, &used, &note, remove);
+}
+
+/// Run `remove` at once, or when the user agrees if `used` names setups.
+fn confirm(
+    ui: &Rc<ProcessingUi>,
+    name: &str,
+    used: &[String],
+    note: &str,
+    remove: Box<dyn FnOnce()>,
+) {
     if used.is_empty() {
-        ui.change_addon(snap, Action::Remove(component));
+        remove();
         return;
     }
     // TRANSLATORS: {name} is what is removed, such as "Translation".
     let heading = gettextrs::gettext("Remove {name}?").replace("{name}", name);
-    // TRANSLATORS: {chains} is a list of graph names.
-    let body = gettextrs::gettext("Used by {chains}. Its steps will need a download again.")
-        .replace("{chains}", &used.join(", "));
+    let body = note.replace("{chains}", &used.join(", "));
     let dialog = adw::AlertDialog::new(Some(&heading), Some(&body));
     dialog.add_response("cancel", &gettextrs::gettext("Cancel"));
     dialog.add_response("remove", &gettextrs::gettext("Remove"));
     dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
-    dialog.connect_response(Some("remove"), {
-        let ui = Rc::downgrade(&ui);
-        move |_, _| {
-            if let Some(ui) = ui.upgrade() {
-                ui.change_addon(snap, Action::Remove(component.clone()));
-            }
+    let remove = RefCell::new(Some(remove));
+    dialog.connect_response(Some("remove"), move |_, _| {
+        if let Some(remove) = remove.take() {
+            remove();
         }
     });
     dialog.present(Some(&ui.nav));
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::processing_ui::tests::{all, installed};
+    use crate::processing_ui::{ModelChoice, ModelHub};
+    use crate::text_install::Standing;
+    use myna_core::graphs::Graphs;
+
+    /// A hub whose Speech Models list is one row with a Remove button that
+    /// asks, as the real rows do.
+    pub(crate) struct Hub {
+        asked: Rc<RefCell<Vec<String>>>,
+    }
+
+    impl ModelHub for Hub {
+        fn choices(&self) -> Vec<ModelChoice> {
+            Vec::new()
+        }
+        fn switch_to(&self, _snap: &str) {}
+        fn speech_models(
+            &self,
+            ask: crate::backend_ui::AskRemove,
+        ) -> Option<crate::ui::SpeechModels> {
+            let list = crate::ui::SpeechModels::new();
+            let row = adw::ActionRow::builder().title("Whisper").build();
+            let remove = gtk::Button::with_label("Remove");
+            remove.connect_clicked({
+                let asked = Rc::clone(&self.asked);
+                move |_| {
+                    let asked = Rc::clone(&asked);
+                    ask(
+                        "myna-whisper",
+                        Box::new(move || asked.borrow_mut().push("removed".into())),
+                    );
+                }
+            });
+            row.add_suffix(&remove);
+            list.replace_rows(vec![row]);
+            Some(list)
+        }
+        fn hint(&self) -> Option<String> {
+            None
+        }
+    }
+
+    /// The setups list with the hub in place; keep the hub alive.
+    pub(crate) fn with_hub() -> (Rc<ProcessingUi>, Rc<Hub>) {
+        let (ui, _page) = installed(&Graphs::shipped());
+        let hub = Rc::new(Hub {
+            asked: Rc::default(),
+        });
+        let weak: Weak<dyn ModelHub> = Rc::downgrade(&(hub.clone() as Rc<dyn ModelHub>));
+        ui.set_model_hub(weak);
+        (ui, hub)
+    }
+
+    fn widgets(ui: &ProcessingUi) -> Vec<gtk::Widget> {
+        let page = ui
+            .managing
+            .borrow()
+            .clone()
+            .expect("the Plugins page is open");
+        let mut out = Vec::new();
+        all(page.content.upcast_ref(), &mut out);
+        out
+    }
+
+    /// The headings of the page's groups, top to bottom.
+    pub(crate) fn headings(ui: &ProcessingUi) -> Vec<String> {
+        let page = ui
+            .managing
+            .borrow()
+            .clone()
+            .expect("the Plugins page is open");
+        let titles = page
+            .groups
+            .borrow()
+            .iter()
+            .map(|g| g.title().to_string())
+            .collect();
+        titles
+    }
+
+    fn button_in_row(ui: &ProcessingUi, row: &str, label: &str) -> gtk::Button {
+        widgets(ui)
+            .into_iter()
+            .filter_map(|w| w.downcast::<adw::ActionRow>().ok())
+            .filter(|r| r.title() == row)
+            .flat_map(|r| {
+                let mut inside = Vec::new();
+                all(r.upcast_ref(), &mut inside);
+                inside
+            })
+            .filter_map(|w| w.downcast::<gtk::Button>().ok())
+            .find(|b| b.label().as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("a {label} button on {row}"))
+    }
+
+    #[test]
+    fn the_page_lists_speech_models_then_each_kind_of_plugin() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            open(&ui, None);
+            assert_eq!(headings(&ui), ["Speech Models", "Text plugins"]);
+        });
+    }
+
+    #[test]
+    fn a_route_lists_its_category_first() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            open(&ui, Some("Text plugins"));
+            assert_eq!(headings(&ui), ["Text plugins", "Speech Models"]);
+        });
+    }
+
+    #[test]
+    fn every_catalog_plugin_has_an_install_button_until_it_is_installed() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            open(&ui, None);
+            for addon in addons::catalog() {
+                button_in_row(&ui, &addon.name, "Install").emit_clicked();
+            }
+            let asked: Vec<_> = ui.requested.borrow().iter().cloned().collect();
+            let wanted: Vec<_> = addons::catalog()
+                .iter()
+                .map(|a| (a.snap.clone(), Action::Install(Vec::new())))
+                .collect();
+            assert_eq!(asked, wanted);
+        });
+    }
+
+    #[test]
+    fn an_installed_plugin_has_a_remove_button_that_removes_it() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            let standing = Standing {
+                installed: true,
+                connected: true,
+                network: false,
+            };
+            ui.standings
+                .borrow_mut()
+                .insert("myna-text".into(), standing);
+            open(&ui, None);
+            button_in_row(&ui, "Writing Tools", "Remove").emit_clicked();
+            assert_eq!(
+                *ui.requested.borrow(),
+                [("myna-text".to_owned(), Action::Remove(None))]
+            );
+            let _ = button_in_row(&ui, "Translation", "Install");
+        });
+    }
+
+    #[test]
+    fn the_speech_models_come_from_the_hub_and_remove_through_its_ask() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, hub) = with_hub();
+            open(&ui, None);
+            button_in_row(&ui, "Whisper", "Remove").emit_clicked();
+            assert_eq!(*hub.asked.borrow(), ["removed"], "no setup uses it");
+        });
+    }
+
+    #[test]
+    fn the_entry_row_opens_the_page() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            let row = entry_row(&ui, Some("Text plugins"));
+            assert_eq!(row.title(), "Manage Plugins");
+            row.emit_by_name::<()>("activated", &[]);
+            assert_eq!(headings(&ui)[0], "Text plugins");
+        });
+    }
 }

@@ -115,17 +115,28 @@ pub async fn remove(
     follow: &Follow<'_>,
     dictating: impl std::future::Future<Output = bool>,
 ) -> Result<(), SystemConfiguratorError> {
-    let cancellation = follow.cancellation.clone();
-    let started = configurator
-        .remove_addon(snap, component, cancellation.clone())
-        .await?;
-    if let Some(change) = started {
-        finish(configurator, snap, &change, follow).await?;
-    }
+    remove_only(configurator, snap, component, follow).await?;
     if dictating.await {
         return Ok(());
     }
-    configurator.restart_myna(cancellation).await
+    configurator.restart_myna(follow.cancellation.clone()).await
+}
+
+/// Remove `snap`, or only its `component`, and leave the daemon be: for a
+/// snap it does not run on.
+pub async fn remove_only(
+    configurator: &dyn SystemConfigurator,
+    snap: &str,
+    component: Option<&str>,
+    follow: &Follow<'_>,
+) -> Result<(), SystemConfiguratorError> {
+    let started = configurator
+        .remove_addon(snap, component, follow.cancellation.clone())
+        .await?;
+    match started {
+        Some(change) => finish(configurator, snap, &change, follow).await,
+        None => Ok(()),
+    }
 }
 
 /// Follow snapd's `change` on `snap` to its end.

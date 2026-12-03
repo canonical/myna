@@ -98,6 +98,11 @@ impl InstallControl {
         self.show(None, Some(&installing_text(percent)), false);
     }
 
+    /// The spinner with `text`, for work that is not an install.
+    pub fn show_busy(&self, text: &str) {
+        self.show(None, Some(text), false);
+    }
+
     pub fn show_installed(&self) {
         self.show(None, None, true);
     }

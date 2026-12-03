@@ -100,7 +100,7 @@ impl AddStep {
             groups.push(group);
         }
         let footer = adw::PreferencesGroup::new();
-        footer.add(&crate::addons_ui::entry_row(ui));
+        footer.add(&crate::plugins_ui::entry_row(ui, None));
         groups.push(footer);
         for group in &groups {
             self.content.add(group);

@@ -30,7 +30,8 @@ use crate::step_view::{self, State, World};
 use crate::text_install::{self, Standing};
 use crate::ui::installing_text;
 
-/// What to do to an add-on.
+/// What to do to a plugin.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     /// Install these downloads, or with none the add-on alone.
     Install(Vec<String>),
@@ -54,7 +55,10 @@ pub struct ProcessingUi {
     /// labels showing it.
     progress: Cell<Option<u8>>,
     meters: RefCell<Vec<glib::WeakRef<gtk::Label>>>,
-    pub(crate) managing: RefCell<Option<Rc<crate::addons_ui::Manage>>>,
+    pub(crate) managing: RefCell<Option<Rc<crate::plugins_ui::Page>>>,
+    /// What tests asked to install or remove, which then goes no further.
+    #[cfg(test)]
+    pub(crate) requested: RefCell<Vec<(String, Action)>>,
     /// Never shown: every row's radio joins its group, so a lone setup
     /// still draws as a radio.
     radios: gtk::CheckButton,
@@ -85,17 +89,18 @@ pub struct ModelChoice {
 }
 
 /// What Model Settings offers the Advanced page's model chips: the same
-/// list, the same switch and the same Install more models.
+/// list, the same switch and the Speech Models of the Plugins page.
 pub trait ModelHub {
     /// Installed models, the recommended first.
     fn choices(&self) -> Vec<ModelChoice>;
     /// Switch Myna to `snap`, as picking its row on Model Settings does.
     fn switch_to(&self, snap: &str);
-    fn install_more(&self);
-    /// What Install more models says under it: a better model, an install.
+    /// The list of every speech model with its install and remove
+    /// controls, kept current while it lives; `ask` is told before one is
+    /// removed.
+    fn speech_models(&self, ask: crate::backend_ui::AskRemove) -> Option<crate::ui::SpeechModels>;
+    /// What Manage Speech Models says under it: a better model, an install.
     fn hint(&self) -> Option<String>;
-    /// Whether any known model is not installed.
-    fn can_install(&self) -> bool;
 }
 
 impl ProcessingUi {
@@ -127,6 +132,8 @@ impl ProcessingUi {
             progress: Cell::default(),
             meters: RefCell::default(),
             managing: RefCell::default(),
+            #[cfg(test)]
+            requested: RefCell::default(),
             radios: gtk::CheckButton::new(),
             models: RefCell::default(),
             advanced: RefCell::default(),
@@ -138,7 +145,7 @@ impl ProcessingUi {
         let advanced = adw::ActionRow::builder()
             .title(gettextrs::gettext("Advanced"))
             .subtitle(gettextrs::gettext(
-                "Make your own setups, change what one does, or manage add-ons",
+                "Make your own setups, change what one does, or manage plugins",
             ))
             .activatable(true)
             .build();
@@ -321,6 +328,14 @@ impl ProcessingUi {
         if self.busy() {
             return;
         }
+        #[cfg(test)]
+        self.requested.borrow_mut().push((snap.to_owned(), action));
+        #[cfg(not(test))]
+        self.run_change(snap, action);
+    }
+
+    #[cfg_attr(test, allow(dead_code))]
+    fn run_change(self: &Rc<Self>, snap: &str, action: Action) {
         *self.busy.borrow_mut() = Some(snap.to_owned());
         self.progress.set(None);
         if matches!(action, Action::Install(_)) {
@@ -468,6 +483,7 @@ impl ProcessingUi {
         if *self.model_summary.borrow() != summary {
             *self.model_summary.borrow_mut() = summary;
             crate::graphs_ui::refresh(self);
+            crate::plugins_ui::refresh(self);
         }
     }
 
@@ -654,7 +670,7 @@ impl ProcessingUi {
         }
         crate::graph_editor_ui::refresh(self);
         crate::graphs_ui::refresh(self);
-        crate::addons_ui::refresh(self);
+        crate::plugins_ui::refresh(self);
     }
 
     /// The language a setup writes, picked in place: using the setup, so

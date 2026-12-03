@@ -2,7 +2,6 @@
 data/backend-page.blp
 data/diagnostics-page.blp
 data/install-control.blp
-data/install-models-dialog.blp
 data/main-window.blp
 data/myna-page.blp
 data/onboarding-components.blp
@@ -33,7 +32,8 @@ src/processing_ui.rs
 src/graph_editor_ui.rs
 src/step_list_view.rs
 src/add_step_ui.rs
-src/addons_ui.rs
+src/plugins.rs
+src/plugins_ui.rs
 src/addons.rs
 src/past_dictations_ui.rs
 po/task-labels.rs

@@ -137,7 +137,7 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         }
     }
     let addons = adw::PreferencesGroup::new();
-    addons.add(&crate::addons_ui::entry_row(ui));
+    addons.add(&crate::plugins_ui::entry_row(ui, None));
     advanced.content.append(&addons);
     let footer = adw::PreferencesGroup::new();
     footer.add(&memory(&snaps));
@@ -325,14 +325,21 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
             None => world.label(&step.task),
         })
         .collect();
-    let steps_chip = match graphs_view::steps_chip(&labels) {
+    let steps_chip: gtk::Widget = match graphs_view::steps_chip(&labels) {
         Some(label) => {
-            let chip = chip(&label, Some("view-list-symbolic"), "step");
             // TRANSLATORS: the steps chip read aloud; {steps} lists them in order.
-            let frame = gettextrs::gettext("Steps: {steps}. Opens the steps");
-            name_button(&chip, &frame.replace("{steps}", &labels.join(", ")));
-            opens_editor(ui, &chip, &graph.id);
-            chip
+            let frame = gettextrs::gettext("Steps: {steps}, choose what to do");
+            let category = graph
+                .steps
+                .iter()
+                .find_map(|step| crate::plugins::category_of_task(&step.task));
+            steps_menu(
+                ui,
+                &label,
+                &frame.replace("{steps}", &labels.join(", ")),
+                &graph.id,
+                category,
+            )
         }
         None => {
             let add = chip(
@@ -351,7 +358,7 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
                     }
                 }
             });
-            add
+            add.upcast()
         }
     };
     flow.append(&steps_chip);
@@ -424,15 +431,60 @@ fn chip(label: &str, icon: Option<&str>, class: &str) -> gtk::Button {
         .build()
 }
 
-fn opens_editor(ui: &Rc<ProcessingUi>, chip: &gtk::Button, id: &str) {
-    chip.connect_clicked({
-        let (ui, id) = (Rc::downgrade(ui), id.to_owned());
+/// The steps chip: its menu edits the steps or manages the plugins that
+/// give them, opening the page at the first step's category.
+fn steps_menu(
+    ui: &Rc<ProcessingUi>,
+    label: &str,
+    named: &str,
+    id: &str,
+    category: Option<&str>,
+) -> gtk::Widget {
+    let popover = gtk::Popover::new();
+    let list = popover_list();
+    let edit = menu_item(
+        &gettextrs::gettext("Edit Steps"),
+        "view-list-symbolic",
+        false,
+    );
+    edit.connect_clicked({
+        let (ui, id, popover) = (Rc::downgrade(ui), id.to_owned(), popover.clone());
         move |_| {
+            popover.popdown();
             if let Some(ui) = ui.upgrade() {
                 crate::graph_editor_ui::open(&ui, &id);
             }
         }
     });
+    list.append(&edit);
+    let manage = menu_item(
+        &gettextrs::gettext("Manage Plugins"),
+        "view-grid-symbolic",
+        false,
+    );
+    manage.connect_clicked({
+        let (ui, category, popover) = (
+            Rc::downgrade(ui),
+            category.map(str::to_owned),
+            popover.clone(),
+        );
+        move |_| {
+            popover.popdown();
+            if let Some(ui) = ui.upgrade() {
+                crate::plugins_ui::open(&ui, category.as_deref());
+            }
+        }
+    });
+    list.append(&manage);
+    popover.set_child(Some(&list));
+    let button = gtk::MenuButton::builder()
+        .child(&chip_content(label, Some("view-list-symbolic")))
+        .always_show_arrow(true)
+        .popover(&popover)
+        .css_classes(["chip", "step"])
+        .build();
+    name_menu(&button, named);
+    button.upcast()
 }
 
 fn name_menu(button: &gtk::MenuButton, name: &str) {
@@ -1005,7 +1057,7 @@ fn model_chip(
 }
 
 /// The installed models as Model Settings lists them, each with its
-/// recommendation; then Install more models and Model Settings. A setup
+/// recommendation; then Manage Speech Models and Model Settings. A setup
 /// with no model of its own (dictation) uses the one Myna is switched to,
 /// so picking one switches Myna; one naming its own model keeps its pick.
 fn model_list(
@@ -1095,32 +1147,30 @@ fn model_list(
         list.append(&line);
     }
     list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    if hub.can_install() {
-        let install = gtk::Button::builder()
-            .label(gettextrs::gettext("Install More Models…"))
-            .css_classes(["flat"])
-            .build();
-        install.connect_clicked({
-            let (ui, popover) = (Rc::downgrade(ui), popover.clone());
-            move |_| {
-                popover.popdown();
-                if let Some(hub) = ui.upgrade().and_then(|ui| ui.model_hub()) {
-                    hub.install_more();
-                }
+    let manage = gtk::Button::builder()
+        .label(gettextrs::gettext("Manage Speech Models"))
+        .css_classes(["flat"])
+        .build();
+    manage.connect_clicked({
+        let (ui, popover) = (Rc::downgrade(ui), popover.clone());
+        move |_| {
+            popover.popdown();
+            if let Some(ui) = ui.upgrade() {
+                crate::plugins_ui::open(&ui, Some(crate::plugins::SPEECH_MODELS));
             }
-        });
-        list.append(&install);
-        if let Some(hint) = hub.hint() {
-            crate::processing_ui::describe(install.upcast_ref(), &hint);
-            list.append(
-                &gtk::Label::builder()
-                    .label(hint)
-                    .wrap(true)
-                    .max_width_chars(32)
-                    .css_classes(["dim-label", "caption"])
-                    .build(),
-            );
         }
+    });
+    list.append(&manage);
+    if let Some(hint) = hub.hint() {
+        crate::processing_ui::describe(manage.upcast_ref(), &hint);
+        list.append(
+            &gtk::Label::builder()
+                .label(hint)
+                .wrap(true)
+                .max_width_chars(32)
+                .css_classes(["dim-label", "caption"])
+                .build(),
+        );
     }
     let settings = gtk::Button::builder()
         .label(gettextrs::gettext("Model Settings"))
@@ -1192,7 +1242,7 @@ fn sink_icon(sink: &Sink) -> &'static str {
 mod tests {
     use super::*;
     use crate::processing_ui::tests::{all, installed};
-    use myna_core::graphs::Graphs;
+    use myna_core::graphs::{GraphStep, Graphs};
 
     fn card_of(graph: &Graph) -> gtk::Box {
         let (ui, _page) = installed(&Graphs::shipped());
@@ -1321,6 +1371,69 @@ mod tests {
                 .iter()
                 .filter_map(|w| w.downcast_ref::<gtk::Switch>())
                 .all(|s| !s.is_sensitive()));
+        });
+    }
+
+    fn button_labelled(root: &gtk::Widget, label: &str) -> gtk::Button {
+        let mut widgets = Vec::new();
+        all(root, &mut widgets);
+        widgets
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Button>().ok())
+            .find(|b| {
+                let mut inside = Vec::new();
+                all(b.upcast_ref(), &mut inside);
+                inside.iter().any(|w| {
+                    w.downcast_ref::<gtk::Label>()
+                        .is_some_and(|l| l.label() == label)
+                })
+            })
+            .unwrap_or_else(|| panic!("a {label} button"))
+    }
+
+    #[test]
+    fn the_model_menu_manages_speech_models_at_their_category() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = crate::plugins_ui::tests::with_hub();
+            let popover = gtk::Popover::new();
+            let list = model_list(&ui, "dictation", None, &popover);
+            button_labelled(list.upcast_ref(), "Manage Speech Models").emit_clicked();
+            let headings = crate::plugins_ui::tests::headings(&ui);
+            assert_eq!(headings[0], "Speech Models");
+            assert!(headings.contains(&"Text plugins".to_owned()));
+        });
+    }
+
+    #[test]
+    fn the_steps_menu_manages_plugins_at_the_category_of_its_step() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = crate::plugins_ui::tests::with_hub();
+            let mut graph = Graph::new("g", "Mine", vec![]);
+            graph.steps.push(GraphStep::new("text.cleanup"));
+            let card = card(&ui, &graph, &[], false);
+            let steps = chips(&card, "step")
+                .remove(0)
+                .downcast::<gtk::MenuButton>()
+                .unwrap();
+            let list = steps.popover().expect("a menu").child().unwrap();
+            button_labelled(&list, "Manage Plugins").emit_clicked();
+            assert_eq!(crate::plugins_ui::tests::headings(&ui)[0], "Text plugins");
+        });
+    }
+
+    #[test]
+    fn the_steps_menu_still_edits_the_steps() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = crate::plugins_ui::tests::with_hub();
+            let mut graph = Graph::new("g", "Mine", vec![]);
+            graph.steps.push(GraphStep::new("text.cleanup"));
+            let card = card(&ui, &graph, &[], false);
+            let steps = chips(&card, "step")
+                .remove(0)
+                .downcast::<gtk::MenuButton>()
+                .unwrap();
+            let list = steps.popover().expect("a menu").child().unwrap();
+            let _ = button_labelled(&list, "Edit Steps");
         });
     }
 }

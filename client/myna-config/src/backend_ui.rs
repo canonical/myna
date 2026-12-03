@@ -37,7 +37,7 @@ use crate::domain::{ActiveBackendState, BackendIdentity, ConfigValue, ServiceSta
 use crate::markup::escape_markup;
 use crate::model_family::{
     better_model_hint, coverage, coverage_cell, coverage_columns, coverage_count, coverage_summary,
-    installable_families, installing_hint, is_recommended, model_family, recommendation,
+    families_recommended_first, installing_hint, is_recommended, model_family, recommendation,
     recommendation_label, recommended_first, Coverage, Named, Recommendation,
 };
 use crate::onboarding::{family_offer, ModelOffer};
@@ -231,7 +231,11 @@ fn languages_popover(coverage: &Coverage) -> gtk::Popover {
 
 type InstallFamily = Rc<dyn Fn(myna_core::language::ModelFamily)>;
 
-/// What the Install more models dialog lists: the families, the recommended
+/// Runs its action once the user has had their say about removing the model
+/// with the snap name: the Plugins page names the setups that use it.
+pub type AskRemove = Rc<dyn Fn(&str, Box<dyn FnOnce()>)>;
+
+/// What the Speech Models list shows: the families, the recommended
 /// one and the language it is recommended for.
 #[derive(Clone, PartialEq)]
 struct InstallOffer {
@@ -240,22 +244,26 @@ struct InstallOffer {
     user_language: Option<String>,
 }
 
-/// An offered family's row and its install control.
+/// A family's row, its install control and its remove button.
 struct OfferedRow {
     family: myna_core::language::ModelFamily,
     row: adw::ActionRow,
     control: ui::InstallControl,
+    remove: gtk::Button,
+    /// The subtitle while it is offered, with its download size, and once
+    /// it is installed, without.
+    subtitles: (String, String),
 }
 
-/// The Install more models dialog while it is open.
-struct OpenInstallDialog {
-    dialog: glib::WeakRef<ui::InstallModelsDialog>,
+/// The Speech Models list while a Plugins page shows it.
+struct OpenSpeechModels {
+    group: glib::WeakRef<ui::SpeechModels>,
     /// What its rows show.
     shown: InstallOffer,
     rows: Vec<OfferedRow>,
 }
 
-/// Where installing a family from Install more models stands.
+/// Where installing a family stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ModelInstall {
     /// snapd is installing it: its polkit prompt may still be open, and the
@@ -275,12 +283,14 @@ pub(crate) fn glib_sleep(
 }
 
 /// One row per family, `recommended` with its pill, each with its download
-/// size and an install control whose button hands its family to `install`.
+/// size, an install control whose button hands its family to `install` and
+/// a remove button that hands it to `remove`.
 fn offer_install(
-    dialog: &ui::InstallModelsDialog,
+    list: &ui::SpeechModels,
     offer: &InstallOffer,
     nvidia_gpu: bool,
     install: InstallFamily,
+    remove: InstallFamily,
 ) -> Vec<OfferedRow> {
     let InstallOffer {
         families,
@@ -323,6 +333,20 @@ fn offer_install(
             let install = Rc::clone(&install);
             move |_| install(family)
         });
+        let remove_button = gtk::Button::builder()
+            .label(gettextrs::gettext("Remove"))
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .visible(false)
+            .build();
+        // TRANSLATORS: the Remove button's name to assistive technology; {model} is a model family, such as "Whisper".
+        let what = gettextrs::gettext("Remove {model}").replace("{model}", &shown.name);
+        remove_button.update_property(&[gtk::accessible::Property::Label(&what)]);
+        remove_button.connect_clicked({
+            let remove = Rc::clone(&remove);
+            move |_| remove(family)
+        });
+        row.add_suffix(&remove_button);
         row.reset_relation(gtk::AccessibleRelation::DescribedBy);
         let pill_text = pill.as_ref().map(gtk::Label::label);
         if let Some(description) = model_description(&[Some(&subtitle), pill_text.as_deref()]) {
@@ -332,9 +356,11 @@ fn offer_install(
             family,
             row,
             control,
+            remove: remove_button,
+            subtitles: (subtitle, shown.description.clone().unwrap_or_default()),
         });
     }
-    dialog.replace_rows(offered.iter().map(|offered| offered.row.clone()).collect());
+    list.replace_rows(offered.iter().map(|offered| offered.row.clone()).collect());
     offered
 }
 
@@ -355,21 +381,6 @@ fn offer_subtitle(description: Option<&str>, offer: ModelOffer) -> String {
             .replace("{size}", &size),
         None => size,
     }
-}
-
-/// The families the open dialog lists: the ones it opened with, since an
-/// installed one stays to show it is, and any missing since, the
-/// recommended one first.
-fn listed_families(
-    shown: &[myna_core::language::ModelFamily],
-    missing: &[myna_core::language::ModelFamily],
-    recommended: Option<myna_core::language::ModelFamily>,
-) -> Vec<myna_core::language::ModelFamily> {
-    let (first, rest): (Vec<_>, Vec<_>) = myna_core::language::ModelFamily::ALL
-        .into_iter()
-        .filter(|family| shown.contains(family) || missing.contains(family))
-        .partition(|family| Some(*family) == recommended);
-    first.into_iter().chain(rest).collect()
 }
 
 /// Runtime coordinator that keeps the Backend/Diagnostics tabs in sync with a
@@ -417,11 +428,15 @@ pub struct BackendUi {
     /// blocking pool with the clock probe, since each may wait on D-Bus.
     host: RefCell<Option<HostFacts>>,
     last_diagnostics_refresh: std::cell::Cell<Option<Instant>>,
-    /// The Install more models dialog while it is open.
-    install_dialog: RefCell<Option<OpenInstallDialog>>,
-    /// Families being installed from it, which outlive the dialog.
+    /// The Speech Models list while a Plugins page shows it.
+    speech_models: RefCell<Option<OpenSpeechModels>>,
+    /// Asks before a model is removed that setups use.
+    ask_remove: RefCell<Option<AskRemove>>,
+    /// Families being installed, which outlive the page.
     model_installs:
         RefCell<std::collections::HashMap<myna_core::language::ModelFamily, ModelInstall>>,
+    /// Families snapd is removing.
+    model_removals: RefCell<std::collections::HashSet<myna_core::language::ModelFamily>>,
     /// Stop following installs when the window closes; snapd carries on.
     install_cancellation: CancellationToken,
     follow_interval: std::cell::Cell<std::time::Duration>,
@@ -611,7 +626,9 @@ impl BackendUi {
             performance: RefCell::new(None),
             host: RefCell::new(None),
             last_diagnostics_refresh: std::cell::Cell::new(None),
-            install_dialog: RefCell::new(None),
+            speech_models: RefCell::new(None),
+            ask_remove: RefCell::new(None),
+            model_removals: RefCell::default(),
             model_installs: RefCell::default(),
             install_cancellation: CancellationToken::new(),
             follow_interval: std::cell::Cell::new(FOLLOW_INTERVAL),
@@ -758,10 +775,10 @@ impl BackendUi {
         });
     }
 
-    /// Tell the setups' model chips; keep an open install dialog current.
+    /// Tell the setups' model chips; keep an open Speech Models list current.
     fn render_models(&self) {
         self.sync_backend_streams();
-        self.sync_install_dialog();
+        self.sync_speech_models();
         if let Some(changed) = self.models_changed.borrow().as_ref() {
             changed();
         }
@@ -790,10 +807,11 @@ impl BackendUi {
             .and_then(myna_core::language::user_language)
     }
 
+    /// Every family, the recommended one not yet installed first.
     fn install_offer(&self) -> InstallOffer {
         let recommended = self.recommendation().and_then(|found| found.better);
         InstallOffer {
-            families: installable_families(self.active_backend.snapshot().backends(), recommended),
+            families: families_recommended_first(recommended),
             recommended,
             user_language: self.user_language(),
         }
@@ -808,98 +826,126 @@ impl BackendUi {
         })
     }
 
-    fn install_models(&self) -> ui::InstallModelsDialog {
-        let dialog = ui::InstallModelsDialog::new();
+    fn remove_callback(&self) -> InstallFamily {
+        let ui = self.this.clone();
+        Rc::new(move |family| {
+            let Some(ui) = ui.upgrade() else { return };
+            let ask = ui.ask_remove.borrow().clone();
+            let confirmed = {
+                let ui = Rc::downgrade(&ui);
+                Box::new(move || {
+                    if let Some(ui) = ui.upgrade() {
+                        ui.remove_family(family);
+                    }
+                })
+            };
+            match ask {
+                Some(ask) => ask(family.snap_name(), confirmed),
+                None => confirmed(),
+            }
+        })
+    }
+
+    /// The Speech Models list, one row per family to install or remove,
+    /// kept current while it lives. `ask` is told before a removal.
+    fn speech_models(self: &Rc<Self>, ask: AskRemove) -> ui::SpeechModels {
+        *self.ask_remove.borrow_mut() = Some(ask);
+        let list = ui::SpeechModels::new();
         let shown = self.install_offer();
-        let rows = offer_install(&dialog, &shown, self.nvidia_gpu, self.install_callback());
-        *self.install_dialog.borrow_mut() = Some(OpenInstallDialog {
-            dialog: dialog.downgrade(),
+        let rows = offer_install(
+            &list,
+            &shown,
+            self.nvidia_gpu,
+            self.install_callback(),
+            self.remove_callback(),
+        );
+        *self.speech_models.borrow_mut() = Some(OpenSpeechModels {
+            group: list.downgrade(),
             shown,
             rows,
         });
         self.render_installs();
-        dialog
-    }
-
-    pub(crate) fn present_install_models(self: &Rc<Self>) {
-        let dialog = self.install_models();
-        dialog.connect_closed({
-            let ui = self.this.clone();
-            move |closed| {
-                let Some(ui) = ui.upgrade() else {
-                    return;
-                };
-                let mut open = ui.install_dialog.borrow_mut();
-                if open
-                    .as_ref()
-                    .is_some_and(|open| open.dialog.upgrade().as_ref() == Some(closed))
-                {
-                    open.take();
-                }
-            }
-        });
-        dialog.present(Some(self.overlay.upcast_ref::<gtk::Widget>()));
         self.follow_installs_elsewhere();
+        list
     }
 
-    /// Keeps an open Install more models dialog listing what it opened with
-    /// and anything missing since, with the recommendation's pill where it
-    /// now belongs.
-    fn sync_install_dialog(&self) {
-        let offer = self.install_offer();
+    /// Keeps the Speech Models list current, with the recommendation's pill
+    /// where it now belongs.
+    fn sync_speech_models(&self) {
+        let wanted = self.install_offer();
         let rebuild = {
-            let mut open = self.install_dialog.borrow_mut();
+            let mut open = self.speech_models.borrow_mut();
             let Some(open) = open.as_mut() else {
                 return;
-            };
-            let wanted = InstallOffer {
-                families: listed_families(&open.shown.families, &offer.families, offer.recommended),
-                ..offer
             };
             if open.shown == wanted {
                 None
             } else {
                 open.shown = wanted.clone();
-                open.dialog.upgrade().map(|dialog| (dialog, wanted))
+                open.group.upgrade().map(|list| (list, wanted))
             }
         };
-        if let Some((dialog, wanted)) = rebuild {
-            let rows = offer_install(&dialog, &wanted, self.nvidia_gpu, self.install_callback());
-            if let Some(open) = self.install_dialog.borrow_mut().as_mut() {
+        if let Some((list, wanted)) = rebuild {
+            let rows = offer_install(
+                &list,
+                &wanted,
+                self.nvidia_gpu,
+                self.install_callback(),
+                self.remove_callback(),
+            );
+            if let Some(open) = self.speech_models.borrow_mut().as_mut() {
                 open.rows = rows;
             }
         }
         self.render_installs();
     }
 
-    /// Show where each install stands: on its row in the open dialog, and on
-    /// Install more models, which says what is installing while it runs.
+    /// Show where each install or removal stands on its row, and tell the
+    /// setups' model chips, whose menu says what is installing.
     fn render_installs(&self) {
         if let Some(changed) = self.models_changed.borrow().as_ref() {
             changed();
         }
-        let open = self.install_dialog.borrow();
+        let open = self.speech_models.borrow();
         let Some(open) = open.as_ref() else {
             return;
         };
         let installs = self.model_installs.borrow();
+        let removals = self.model_removals.borrow();
         let running = installs
             .values()
             .any(|install| matches!(install, ModelInstall::Running(_)));
         let snapshot = self.active_backend.snapshot();
+        let in_use = self.active_backend.chosen();
+        let switching = self.active_backend.switching_to().is_some();
         for offered in &open.rows {
             let install = installs.get(&offered.family).copied();
+            let removing = removals.contains(&offered.family);
             offered
                 .row
-                .update_state(&[gtk::accessible::State::Busy(install.is_some())]);
-            let installed = snapshot
+                .update_state(&[gtk::accessible::State::Busy(install.is_some() || removing)]);
+            let backend = snapshot
                 .backends()
                 .iter()
-                .any(|backend| backend.snap_name() == offered.family.snap_name());
+                .find(|backend| backend.snap_name() == offered.family.snap_name());
+            let removable = backend.is_some_and(|backend| in_use.as_ref() != Some(backend))
+                && !switching
+                && !removing
+                && install.is_none();
+            offered.row.set_subtitle(if backend.is_some() {
+                &offered.subtitles.1
+            } else {
+                &offered.subtitles.0
+            });
+            offered.remove.set_visible(removable);
+            offered
+                .remove
+                .set_sensitive(removable && removals.is_empty());
             match install {
                 Some(ModelInstall::Running(percent)) => offered.control.show_installing(percent),
                 Some(ModelInstall::Confirming) => offered.control.show_installing(None),
-                None if installed => offered.control.show_installed(),
+                None if removing => offered.control.show_busy(&gettextrs::gettext("Removing…")),
+                None if backend.is_some() => offered.control.show_installed(),
                 None => {
                     let name = model_family(offered.family.snap_name()).name;
                     offered.control.show_offer(
@@ -908,10 +954,56 @@ impl BackendUi {
                         &gettextrs::gettext("Install {model}").replace("{model}", &name),
                     );
                     // One snapd install at a time: its prompt covers one request.
-                    offered.control.button().set_sensitive(!running);
+                    offered
+                        .control
+                        .button()
+                        .set_sensitive(!running && removals.is_empty());
                 }
             }
         }
+    }
+
+    /// Remove `family`, which is installed and not the one in use, through
+    /// snapd as the user: one prompt, and dismissing it changes nothing.
+    fn remove_family(self: &Rc<Self>, family: myna_core::language::ModelFamily) {
+        let snap = family.snap_name();
+        let in_use = self
+            .active_backend
+            .chosen()
+            .is_some_and(|backend| backend.snap_name() == snap);
+        if in_use || !self.model_removals.borrow().is_empty() {
+            return;
+        }
+        self.model_removals.borrow_mut().insert(family);
+        self.render_installs();
+        let (ui, configurator) = (Rc::downgrade(self), self.configurator.clone());
+        let follow = crate::snap_install::Follow {
+            interval: self.follow_interval.get(),
+            sleep: &glib_sleep,
+            cancellation: self.install_cancellation.clone(),
+        };
+        glib::spawn_future_local(async move {
+            let outcome =
+                crate::text_install::remove_only(configurator.as_ref(), snap, None, &follow).await;
+            let Some(ui) = ui.upgrade() else { return };
+            ui.model_removals.borrow_mut().remove(&family);
+            match outcome {
+                Ok(()) => ui.trigger_discovery(),
+                Err(crate::ports::SystemConfiguratorError::Cancelled) => {}
+                Err(error) => {
+                    glib::g_message!(crate::LOG_DOMAIN, "remove: {snap} failed: {error}");
+                    // TRANSLATORS: {model} is a model family, such as "Whisper".
+                    let heading = gettextrs::gettext("Removing {model} failed")
+                        .replace("{model}", &model_family(snap).name);
+                    ui.toast_report(
+                        heading,
+                        system_failure_summary(&error),
+                        system_error_details(&error),
+                    );
+                }
+            }
+            ui.render_installs();
+        });
     }
 
     /// The install snapd is still running for `backend`'s family, if any.
@@ -3273,10 +3365,8 @@ impl crate::processing_ui::ModelHub for BackendUi {
         }
     }
 
-    fn install_more(&self) {
-        if let Some(ui) = self.this.upgrade() {
-            ui.present_install_models();
-        }
+    fn speech_models(&self, ask: AskRemove) -> Option<ui::SpeechModels> {
+        Some(self.this.upgrade()?.speech_models(ask))
     }
 
     fn hint(&self) -> Option<String> {
@@ -3296,10 +3386,6 @@ impl crate::processing_ui::ModelHub for BackendUi {
             }
             (None, None) => None,
         }
-    }
-
-    fn can_install(&self) -> bool {
-        !installable_families(self.active_backend.snapshot().backends(), None).is_empty()
     }
 }
 
@@ -3420,7 +3506,9 @@ mod tests {
             performance: RefCell::new(None),
             host: RefCell::new(None),
             last_diagnostics_refresh: std::cell::Cell::new(None),
-            install_dialog: RefCell::new(None),
+            speech_models: RefCell::new(None),
+            ask_remove: RefCell::new(None),
+            model_removals: RefCell::default(),
             model_installs: RefCell::default(),
             install_cancellation: CancellationToken::new(),
             follow_interval: std::cell::Cell::new(std::time::Duration::from_millis(5)),
@@ -3678,15 +3766,14 @@ mod tests {
             .collect()
     }
 
-    /// What Install More Models says under it, while it is offered.
+    /// What Manage Speech Models says under it.
     fn install_hint(ui: &BackendUi) -> Option<String> {
-        ModelHub::can_install(ui)
-            .then(|| ModelHub::hint(ui))
-            .flatten()
+        ModelHub::hint(ui)
     }
 
-    fn install_button_shown(ui: &BackendUi) -> bool {
-        ModelHub::can_install(ui)
+    /// The Speech Models list of `ui`, as the Plugins page opens it.
+    fn open_speech(ui: &Rc<BackendUi>) -> ui::SpeechModels {
+        ui.speech_models(Rc::new(|_, remove| remove()))
     }
 
     /// The pill's text when `row` shows one.
@@ -3885,7 +3972,7 @@ mod tests {
             assert_eq!(install_hint(&two_models_for(&["en_US"])), None);
             let unknown = general_ui(PARAKEET_CONNECTED_WHISPER_INSTALLED);
             assert_eq!(install_hint(&unknown), None, "no hint before the language");
-            let dialog = ui.install_models();
+            let dialog = open_speech(&ui);
             assert_eq!(
                 offered_rows(&dialog)
                     .iter()
@@ -3893,36 +3980,21 @@ mod tests {
                     .collect::<Vec<_>>(),
                 [
                     ("FunASR".to_owned(), Some("Best for 中文".to_owned())),
+                    ("Parakeet".to_owned(), None),
+                    ("Whisper".to_owned(), None),
                     ("IndicConformer".to_owned(), None)
                 ],
-                "the dialog keeps the pill on the best family"
+                "the list keeps the pill on the best family"
             );
             let with_funasr = general_ui(PARAKEET_CONNECTED_FUNASR_INSTALLED);
             with_funasr.set_preferred_languages(vec!["zh_CN".to_owned()]);
             assert_eq!(install_hint(&with_funasr), None);
-            assert!(
-                install_button_shown(&with_funasr),
-                "Whisper is still offered"
-            );
-        });
-    }
-
-    #[test]
-    fn install_more_models_hides_once_every_known_family_is_installed() {
-        on_gtk_thread(|| {
-            assert!(install_button_shown(&general_ui(PARAKEET_CONNECTED)));
-            assert!(install_button_shown(&general_ui(
-                PARAKEET_CONNECTED_TWO_MORE_INSTALLED
-            )));
-            assert!(!install_button_shown(&general_ui(
-                PARAKEET_CONNECTED_EVERY_FAMILY_INSTALLED
-            )));
         });
     }
 
     /// The install dialog's rows: title, subtitle, whether the pill shows,
     /// and the accessible description.
-    fn offered(dialog: &ui::InstallModelsDialog) -> Vec<(String, String, bool)> {
+    fn offered(dialog: &ui::SpeechModels) -> Vec<(String, String, bool)> {
         offered_rows(dialog)
             .iter()
             .map(|row| {
@@ -3935,19 +4007,19 @@ mod tests {
             .collect()
     }
 
-    fn offered_rows(dialog: &ui::InstallModelsDialog) -> Vec<adw::ActionRow> {
-        descendants(dialog.families().upcast_ref())
+    fn offered_rows(dialog: &ui::SpeechModels) -> Vec<adw::ActionRow> {
+        descendants(dialog.upcast_ref())
             .into_iter()
             .filter_map(|widget| widget.downcast::<adw::ActionRow>().ok())
             .collect()
     }
 
     #[test]
-    fn the_install_dialog_names_the_user_language_in_itself() {
+    fn the_speech_models_name_the_user_language_in_itself() {
         on_gtk_thread(|| {
             let ui = general_ui(PARAKEET_CONNECTED);
             ui.set_preferred_languages(vec!["ja_JP".to_owned()]);
-            let shown: Vec<_> = offered_rows(&ui.install_models())
+            let shown: Vec<_> = offered_rows(&open_speech(&ui))
                 .iter()
                 .map(|row| {
                     (
@@ -3966,6 +4038,11 @@ mod tests {
                         Some("日本語, 中文 +3".to_owned())
                     ),
                     (
+                        "Parakeet".to_owned(),
+                        None,
+                        Some("English, Deutsch +23".to_owned())
+                    ),
+                    (
                         "Whisper".to_owned(),
                         None,
                         Some("日本語, English +97".to_owned())
@@ -3977,7 +4054,7 @@ mod tests {
     }
 
     #[test]
-    fn the_install_dialog_offers_the_missing_families_recommended_first() {
+    fn the_speech_models_list_every_family_recommended_first_the_installed_without_a_size() {
         on_gtk_thread(|| {
             let whisper = format!(
                 "{}\u{a0}·\u{a0}268\u{a0}MB",
@@ -3991,10 +4068,15 @@ mod tests {
                 "{}\u{a0}·\u{a0}218\u{a0}MB",
                 gettextrs::gettext("Best for Hindi")
             );
+            let parakeet = (
+                "Parakeet".to_owned(),
+                gettextrs::gettext("Fastest and most accurate in its 25 languages"),
+            );
             let ui = general_ui(PARAKEET_CONNECTED);
             assert_eq!(
-                offered(&ui.install_models()),
+                offered(&open_speech(&ui)),
                 [
+                    (parakeet.0.clone(), parakeet.1.clone(), false),
                     ("Whisper".to_owned(), whisper.clone(), false),
                     ("FunASR".to_owned(), funasr.clone(), false),
                     ("IndicConformer".to_owned(), indicconformer.clone(), false),
@@ -4003,18 +4085,20 @@ mod tests {
             );
             ui.set_preferred_languages(vec!["ja_JP".to_owned()]);
             assert_eq!(
-                offered(&ui.install_models()),
+                offered(&open_speech(&ui)),
                 [
                     ("FunASR".to_owned(), funasr.clone(), true),
+                    (parakeet.0.clone(), parakeet.1.clone(), false),
                     ("Whisper".to_owned(), whisper.clone(), false),
                     ("IndicConformer".to_owned(), indicconformer.clone(), false),
                 ]
             );
             ui.set_preferred_languages(vec!["hi_IN".to_owned()]);
             assert_eq!(
-                offered(&ui.install_models()),
+                offered(&open_speech(&ui)),
                 [
                     ("IndicConformer".to_owned(), indicconformer.clone(), true),
+                    (parakeet.0.clone(), parakeet.1.clone(), false),
                     ("Whisper".to_owned(), whisper.clone(), false),
                     ("FunASR".to_owned(), funasr.clone(), false),
                 ],
@@ -4022,8 +4106,9 @@ mod tests {
             );
             ui.set_preferred_languages(vec!["en_US".to_owned()]);
             assert_eq!(
-                offered(&ui.install_models()),
+                offered(&open_speech(&ui)),
                 [
+                    (parakeet.0, parakeet.1, false),
                     ("Whisper".to_owned(), whisper, false),
                     ("FunASR".to_owned(), funasr, false),
                     ("IndicConformer".to_owned(), indicconformer, false),
@@ -4034,38 +4119,52 @@ mod tests {
     }
 
     #[test]
-    fn install_more_models_opens_the_dialog() {
+    fn the_speech_models_list_every_family_with_what_it_offers() {
         on_gtk_thread(|| {
-            let (ui, _, window) = refocusable_ui();
-            let opened = open_install_dialogs;
-            assert!(opened().is_empty());
-            ModelHub::install_more(&*ui);
-            let dialogs = opened();
-            assert_eq!(dialogs.len(), 1);
-            assert_eq!(offered(&dialogs[0]).len(), 3);
-            dialogs[0].force_close();
-            window.destroy();
+            let ui = general_ui(PARAKEET_CONNECTED);
+            let states = offer_states(&open_speech(&ui));
+            assert_eq!(
+                states,
+                self::states(&[
+                    ("Parakeet", "Installed"),
+                    ("Whisper", "Install"),
+                    ("FunASR", "Install"),
+                    ("IndicConformer", "Install")
+                ])
+            );
         });
     }
 
     #[test]
-    fn install_hands_its_row_family_over() {
+    fn install_and_remove_hand_their_row_family_over() {
         on_gtk_thread(|| {
             use myna_core::language::ModelFamily as Family;
             let chosen = Rc::new(RefCell::new(Vec::new()));
-            let dialog = ui::InstallModelsDialog::new();
+            let removed = Rc::new(RefCell::new(Vec::new()));
+            let dialog = ui::SpeechModels::new();
             let offer = InstallOffer {
                 families: vec![Family::Whisper, Family::FunAsr],
                 recommended: None,
                 user_language: None,
             };
-            let rows = offer_install(&dialog, &offer, false, {
-                let chosen = Rc::clone(&chosen);
-                Rc::new(move |family| chosen.borrow_mut().push(family))
-            });
+            let rows = offer_install(
+                &dialog,
+                &offer,
+                false,
+                {
+                    let chosen = Rc::clone(&chosen);
+                    Rc::new(move |family| chosen.borrow_mut().push(family))
+                },
+                {
+                    let removed = Rc::clone(&removed);
+                    Rc::new(move |family| removed.borrow_mut().push(family))
+                },
+            );
             assert!(rows.iter().all(|offered| !offered.row.is_activatable()));
             rows[1].control.button().emit_clicked();
+            rows[0].remove.emit_clicked();
             assert_eq!(*chosen.borrow(), [Family::FunAsr]);
+            assert_eq!(*removed.borrow(), [Family::Whisper]);
         });
     }
 
@@ -4624,6 +4723,7 @@ mod tests {
         downloading: std::cell::Cell<Option<u64>>,
         pending: RefCell<Vec<String>>,
         installs: RefCell<Vec<String>>,
+        removals: RefCell<Vec<String>>,
     }
 
     impl InstallMachine {
@@ -4634,6 +4734,7 @@ mod tests {
                 downloading: std::cell::Cell::new(None),
                 pending: RefCell::default(),
                 installs: RefCell::default(),
+                removals: RefCell::default(),
             }
         }
     }
@@ -4670,11 +4771,28 @@ mod tests {
                 .unwrap_or_else(|| Ok(Some(format!("change-{snap}"))))
         }
 
+        async fn remove_addon(
+            &self,
+            snap: &str,
+            _component: Option<&str>,
+            _cancellation: CancellationToken,
+        ) -> Result<Option<String>, crate::ports::SystemConfiguratorError> {
+            self.removals.borrow_mut().push(snap.to_owned());
+            Ok(Some(format!("change-remove-{snap}")))
+        }
+
         async fn snap_change(
             &self,
             change_id: &str,
             _cancellation: CancellationToken,
         ) -> Result<crate::snap_changes::ChangeInProgress, String> {
+            if let Some(snap) = change_id.strip_prefix("change-remove-") {
+                *self.repository.machine.borrow_mut() = PARAKEET_CONNECTED;
+                return crate::snap_changes::parse_change(
+                    serde_json::json!({"id": change_id, "kind": "remove-snap",
+                        "ready": true, "status": "Done", "summary": format!("Remove \"{snap}\" snap")}),
+                );
+            }
             let snap = change_id.trim_start_matches("change-");
             let change = match self.downloading.get() {
                 Some(done) => serde_json::json!({"id": change_id, "kind": "install-snap",
@@ -4739,7 +4857,7 @@ mod tests {
     fn installing_ui() -> (
         Rc<BackendUi>,
         Rc<InstallMachine>,
-        ui::InstallModelsDialog,
+        ui::SpeechModels,
         adw::Window,
     ) {
         ui::register_resources();
@@ -4766,15 +4884,14 @@ mod tests {
         window.present();
         ui.trigger_discovery();
         settle(|| model_titles(&ui) == ["Parakeet"]);
-        ui.present_install_models();
-        let dialog = open_install_dialogs().pop().expect("dialog open");
+        let dialog = open_speech(&ui);
         (ui, snapd, dialog, window)
     }
 
     /// Each offered row's title and what its install control shows: the
     /// button's label (bracketed while insensitive), the progress beside
     /// the spinner, or "Installed".
-    fn offer_states(dialog: &ui::InstallModelsDialog) -> Vec<(String, String)> {
+    fn offer_states(dialog: &ui::SpeechModels) -> Vec<(String, String)> {
         offered_rows(dialog)
             .iter()
             .map(|row| {
@@ -4804,7 +4921,7 @@ mod tests {
             .collect()
     }
 
-    fn click_install(dialog: &ui::InstallModelsDialog, title: &str) {
+    fn click_install(dialog: &ui::SpeechModels, title: &str) {
         let row = offered_rows(dialog)
             .into_iter()
             .find(|row| row.title() == title)
@@ -4831,6 +4948,7 @@ mod tests {
             assert_eq!(
                 offer_states(&dialog),
                 states(&[
+                    ("Parakeet", "Installed"),
                     ("Whisper", "Install"),
                     ("FunASR", "Install"),
                     ("IndicConformer", "Install")
@@ -4838,10 +4956,11 @@ mod tests {
             );
             snapd.downloading.set(Some(42));
             click_install(&dialog, "Whisper");
-            settle(|| offer_states(&dialog)[0].1 == "Installing 42%");
+            settle(|| offer_states(&dialog)[1].1 == "Installing 42%");
             assert_eq!(
                 offer_states(&dialog),
                 states(&[
+                    ("Parakeet", "Installed"),
                     ("Whisper", "Installing 42%"),
                     ("FunASR", "[Install]"),
                     ("IndicConformer", "[Install]")
@@ -4852,10 +4971,11 @@ mod tests {
             assert_eq!(*snapd.installs.borrow(), ["myna-whisper"]);
 
             snapd.downloading.set(None);
-            settle(|| offer_states(&dialog)[0].1 == "Installed");
+            settle(|| offer_states(&dialog)[1].1 == "Installed");
             assert_eq!(
                 offer_states(&dialog),
                 states(&[
+                    ("Parakeet", "Installed"),
                     ("Whisper", "Installed"),
                     ("FunASR", "Install"),
                     ("IndicConformer", "Install")
@@ -4864,7 +4984,6 @@ mod tests {
             assert_eq!(model_titles(&ui), ["Parakeet", "Whisper"]);
             assert_eq!(install_hint(&ui), None);
             assert!(toasts(&ui).is_empty(), "a success says nothing");
-            dialog.force_close();
             window.destroy();
         });
     }
@@ -4882,13 +5001,13 @@ mod tests {
             assert_eq!(
                 offer_states(&dialog),
                 states(&[
+                    ("Parakeet", "Installed"),
                     ("Whisper", "Install"),
                     ("FunASR", "Install"),
                     ("IndicConformer", "Install")
                 ])
             );
             assert!(toasts(&ui).is_empty());
-            dialog.force_close();
             window.destroy();
         });
     }
@@ -4910,12 +5029,45 @@ mod tests {
             assert_eq!(
                 offer_states(&dialog),
                 states(&[
+                    ("Parakeet", "Installed"),
                     ("Whisper", "Install"),
                     ("FunASR", "Install"),
                     ("IndicConformer", "Install")
                 ])
             );
-            dialog.force_close();
+            window.destroy();
+        });
+    }
+
+    #[test]
+    fn an_installed_model_not_in_use_is_removed_through_snapd() {
+        on_gtk_thread(|| {
+            let (ui, snapd, list, window) = installing_ui();
+            let remove_of = |title: &str| {
+                let row = offered_rows(&list)
+                    .into_iter()
+                    .find(|row| row.title() == title)
+                    .expect("a row");
+                descendants(row.upcast_ref())
+                    .into_iter()
+                    .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+                    .find(|button| button.label().as_deref() == Some("Remove"))
+                    .expect("a Remove button")
+            };
+            assert!(
+                !remove_of("Parakeet").is_visible(),
+                "the model in use stays"
+            );
+            assert!(!remove_of("Whisper").is_visible(), "nothing to remove yet");
+            click_install(&list, "Whisper");
+            settle(|| model_titles(&ui) == ["Parakeet", "Whisper"]);
+            settle(|| remove_of("Whisper").is_visible());
+            assert!(!remove_of("Parakeet").is_visible());
+            remove_of("Whisper").emit_clicked();
+            settle(|| model_titles(&ui) == ["Parakeet"]);
+            assert_eq!(*snapd.removals.borrow(), ["myna-whisper"]);
+            settle(|| offer_states(&list)[1].1 == "Install");
+            assert!(!remove_of("Whisper").is_visible());
             window.destroy();
         });
     }
@@ -4923,17 +5075,14 @@ mod tests {
     #[test]
     fn an_install_started_elsewhere_is_followed_not_offered() {
         on_gtk_thread(|| {
-            let (ui, snapd, first, window) = installing_ui();
-            first.force_close();
+            let (ui, snapd, _first, window) = installing_ui();
             snapd.pending.borrow_mut().push("myna-whisper".to_owned());
             snapd.downloading.set(Some(7));
-            ui.present_install_models();
-            let dialog = open_install_dialogs().pop().expect("dialog open");
-            settle(|| offer_states(&dialog)[0].1 == "Installing 7%");
+            let dialog = open_speech(&ui);
+            settle(|| offer_states(&dialog)[1].1 == "Installing 7%");
             assert!(snapd.installs.borrow().is_empty(), "nothing installs twice");
             snapd.downloading.set(None);
-            settle(|| offer_states(&dialog)[0].1 == "Installed");
-            dialog.force_close();
+            settle(|| offer_states(&dialog)[1].1 == "Installed");
             window.destroy();
         });
     }
@@ -4945,13 +5094,10 @@ mod tests {
             snapd.downloading.set(Some(3));
             click_install(&dialog, "Whisper");
             settle(|| install_hint(&ui).as_deref() == Some("Installing Whisper 3%"));
-            dialog.force_close();
-            ui.present_install_models();
-            let reopened = open_install_dialogs().pop().expect("dialog open");
-            assert_eq!(offer_states(&reopened)[0].1, "Installing 3%");
+            let reopened = open_speech(&ui);
+            assert_eq!(offer_states(&reopened)[1].1, "Installing 3%");
             snapd.downloading.set(None);
             settle(|| model_titles(&ui) == ["Parakeet", "Whisper"]);
-            reopened.force_close();
             window.destroy();
         });
     }
@@ -5008,14 +5154,6 @@ mod tests {
         });
     }
 
-    fn open_install_dialogs() -> Vec<ui::InstallModelsDialog> {
-        gtk::Window::list_toplevels()
-            .into_iter()
-            .flat_map(|window| descendants(&window))
-            .filter_map(|widget| widget.downcast::<ui::InstallModelsDialog>().ok())
-            .collect()
-    }
-
     fn after_the_interval() -> Instant {
         Instant::now() + crate::backend_controller::FOCUS_REDISCOVERY_INTERVAL
     }
@@ -5025,9 +5163,8 @@ mod tests {
         on_gtk_thread(|| {
             let (ui, repository, window) = refocusable_ui();
             assert_eq!(model_titles(&ui), ["Parakeet"]);
-            ui.present_install_models();
-            let dialog = open_install_dialogs().pop().expect("dialog open");
-            let offered_titles = |dialog: &ui::InstallModelsDialog| {
+            let dialog = open_speech(&ui);
+            let offered_titles = |dialog: &ui::SpeechModels| {
                 offered(dialog)
                     .into_iter()
                     .map(|(title, ..)| title)
@@ -5035,7 +5172,7 @@ mod tests {
             };
             assert_eq!(
                 offered_titles(&dialog),
-                ["Whisper", "FunASR", "IndicConformer"]
+                ["Parakeet", "Whisper", "FunASR", "IndicConformer"]
             );
 
             *repository.machine.borrow_mut() = PARAKEET_CONNECTED_WHISPER_INSTALLED;
@@ -5045,13 +5182,9 @@ mod tests {
             assert_eq!(model_titles(&ui), ["Parakeet", "Whisper"]);
             assert_eq!(repository.reads.get(), 1);
             assert_eq!(
-                open_install_dialogs(),
-                std::slice::from_ref(&dialog),
-                "the open dialog stays open"
-            );
-            assert_eq!(
                 offer_states(&dialog),
                 [
+                    ("Parakeet".to_owned(), "Installed".to_owned()),
                     ("Whisper".to_owned(), "Installed".to_owned()),
                     ("FunASR".to_owned(), "Install".to_owned()),
                     ("IndicConformer".to_owned(), "Install".to_owned()),
@@ -5067,17 +5200,12 @@ mod tests {
             assert_eq!(
                 offer_states(&dialog),
                 [
+                    ("Parakeet".to_owned(), "Installed".to_owned()),
                     ("Whisper".to_owned(), "Installed".to_owned()),
                     ("FunASR".to_owned(), "Installed".to_owned()),
                     ("IndicConformer".to_owned(), "Installed".to_owned()),
                 ]
             );
-            assert_eq!(
-                open_install_dialogs().len(),
-                1,
-                "closing is the user's call"
-            );
-            dialog.force_close();
             window.destroy();
         });
     }
@@ -5136,7 +5264,6 @@ mod tests {
                 [("FunASR".to_owned(), true), ("Parakeet".to_owned(), false)]
             );
             assert_eq!(install_hint(&ui), None);
-            assert!(install_button_shown(&ui));
             window.destroy();
         });
     }

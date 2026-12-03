@@ -44,26 +44,18 @@ pub fn model_family(snap_name: &str) -> ModelFamily {
     }
 }
 
-/// The known families not installed, the recommended one first, for the
-/// install dialog.
-pub fn installable_families(
-    backends: &[BackendIdentity],
-    recommended: Option<Family>,
-) -> Vec<Family> {
+/// Every known family, the `recommended` one first, for the Speech Models
+/// list.
+pub fn families_recommended_first(recommended: Option<Family>) -> Vec<Family> {
     let (first, rest): (Vec<Family>, Vec<Family>) = Family::ALL
         .into_iter()
-        .filter(|family| {
-            !backends
-                .iter()
-                .any(|backend| backend.snap_name() == family.snap_name())
-        })
         .partition(|family| Some(*family) == recommended);
     first.into_iter().chain(rest).collect()
 }
 
 /// Where the recommendation for the user's language lands: the pill on
 /// General goes to the best installed family, and the best of all, when it
-/// is not installed, is what Install more models hints at.
+/// is not installed, is what Manage Speech Models hints at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Recommendation {
     pub installed: Option<Family>,
@@ -287,12 +279,12 @@ pub fn recommendation_label(family: Family, user_language: Option<&str>) -> Name
     }
 }
 
-/// What Install more models says when `family`, not installed, would serve
+/// What Manage Speech Models says when `family`, not installed, would serve
 /// the user better.
 pub fn better_model_hint(family: Family, user_language: Option<&str>) -> Named {
     match covered(family, user_language) {
         Some(language) => {
-            // TRANSLATORS: Shown under "Install more models" when a model not installed would transcribe the user's language better. {language} is that language named in itself, such as "Deutsch" or "中文", inserted as-is in the nominative. If your grammar would inflect it, rephrase, e.g. "Dostępny jest lepszy model dla języka: {language}".
+            // TRANSLATORS: Shown under "Manage Speech Models" when a model not installed would transcribe the user's language better. {language} is that language named in itself, such as "Deutsch" or "中文", inserted as-is in the nominative. If your grammar would inflect it, rephrase, e.g. "Dostępny jest lepszy model dla języka: {language}".
             let frame = gettextrs::gettext("A better model for {language} is available");
             Named::of(language).within(&frame, "{language}")
         }
@@ -300,15 +292,15 @@ pub fn better_model_hint(family: Family, user_language: Option<&str>) -> Named {
     }
 }
 
-/// What Install more models says while `family` installs from its dialog,
+/// What Manage Speech Models says while `family` installs from its dialog,
 /// with snapd's download `percent` once known.
 pub fn installing_hint(family: Family, percent: Option<u8>) -> Named {
     let name = model_family(family.snap_name()).name;
     let text = match percent {
-        // TRANSLATORS: Shown under "Install more models" while a model installs. {model} is a model family, such as "Whisper", and {percent} how much of its download has arrived, a number from 0 to 100.
+        // TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper", and {percent} how much of its download has arrived, a number from 0 to 100.
         Some(percent) => gettextrs::gettext("Installing {model} {percent}%")
             .replace("{percent}", &percent.to_string()),
-        // TRANSLATORS: Shown under "Install more models" while a model installs. {model} is a model family, such as "Whisper".
+        // TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper".
         None => gettextrs::gettext("Installing {model}…"),
     };
     Named::plain(text.replace("{model}", &name))
@@ -414,46 +406,16 @@ mod tests {
     }
 
     #[test]
-    fn every_family_myna_knows_is_offered_until_installed() {
-        assert_eq!(installable_families(&[], None), Family::ALL);
-    }
-
-    #[test]
-    fn the_known_families_not_installed_can_be_installed_recommended_first() {
+    fn every_known_family_is_listed_the_recommended_one_first() {
+        assert_eq!(families_recommended_first(None), Family::ALL);
         assert_eq!(
-            installable_families(&installed(&["myna-parakeet"]), None),
-            [Family::Whisper, Family::FunAsr, Family::IndicConformer]
-        );
-        assert_eq!(
-            installable_families(&installed(&["myna-parakeet"]), Some(Family::FunAsr)),
-            [Family::FunAsr, Family::Whisper, Family::IndicConformer]
-        );
-        assert_eq!(
-            installable_families(&installed(&["myna-whisper"]), Some(Family::Whisper)),
-            [Family::Parakeet, Family::FunAsr, Family::IndicConformer],
-            "an installed recommendation is not offered again"
-        );
-        assert_eq!(
-            installable_families(&installed(&["myna-fake-backend"]), None),
+            families_recommended_first(Some(Family::FunAsr)),
             [
+                Family::FunAsr,
                 Family::Parakeet,
                 Family::Whisper,
-                Family::FunAsr,
                 Family::IndicConformer
-            ],
-            "a backend of no known family takes no family's place"
-        );
-        assert_eq!(
-            installable_families(
-                &installed(&[
-                    "myna-funasr",
-                    "myna-whisper",
-                    "myna-parakeet",
-                    "myna-indicconformer"
-                ]),
-                Some(Family::Parakeet)
-            ),
-            []
+            ]
         );
     }
 

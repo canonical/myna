@@ -19,6 +19,9 @@ pub struct Addon {
     /// In English; translated through the template.
     pub name: String,
     pub summary: String,
+    /// The kind of plugin it is, such as "Text plugins": the Plugins page's
+    /// heading, declared by the plugin so a new kind needs no code.
+    pub category: String,
     pub tasks: Vec<Task>,
     pub models: Vec<Capability>,
 }
