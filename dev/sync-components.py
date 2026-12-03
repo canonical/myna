@@ -95,6 +95,8 @@ def labels(snap_dirs: list[Path]) -> str:
         addon = read_json(snap_dir / "models" / "addon.json")
         lines.append("// TRANSLATORS: the name of a set of processing steps that is installed.")
         lines.append(f"gettext({json.dumps(addon['name'], ensure_ascii=False)});")
+        lines.append("// TRANSLATORS: a heading on the Plugins page over the plugins of one kind.")
+        lines.append(f"gettext({json.dumps(addon['category'], ensure_ascii=False)});")
         lines.append(f"gettext({json.dumps(addon['summary'], ensure_ascii=False)});")
         for task in read_json(snap_dir / "models" / "tasks.json"):
             lines.append("// TRANSLATORS: the name of a processing step.")

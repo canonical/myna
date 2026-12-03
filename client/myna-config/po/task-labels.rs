@@ -3,6 +3,8 @@
 // Never compiled; never edit it.
 // TRANSLATORS: the name of a set of processing steps that is installed.
 gettext("Writing Tools");
+// TRANSLATORS: a heading on the Plugins page over the plugins of one kind.
+gettext("Text plugins");
 gettext("Tidies and formats what you say.");
 // TRANSLATORS: the name of a processing step.
 gettext("Tidy up speech");
@@ -24,6 +26,8 @@ gettext("Convert Chinese characters");
 gettext("Switches between Simplified and Traditional characters.");
 // TRANSLATORS: the name of a set of processing steps that is installed.
 gettext("Translation");
+// TRANSLATORS: a heading on the Plugins page over the plugins of one kind.
+gettext("Text plugins");
 gettext("Types what you say in another language.");
 // TRANSLATORS: the name of a processing step.
 gettext("Translate");
