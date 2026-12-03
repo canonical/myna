@@ -351,7 +351,7 @@ pub(crate) fn entry_row(
         // TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
         let done = gettextrs::gettext("{model}, {ms} ms");
         let mut what = done
-            .replace("{model}", &step.model)
+            .replace("{model}", &crate::addons::model_label(&step.model))
             .replace("{ms}", &step.ms.to_string());
         if step.skipped.is_some() {
             what = format!("{what} · {}", gettextrs::gettext("not used"));
@@ -549,6 +549,35 @@ mod tests {
             });
             assert_eq!(tags(&row), 0);
             assert_eq!(bodies(&row).len(), 1, "no text for the step");
+        });
+    }
+
+    #[test]
+    fn a_step_footer_names_its_model_by_label_and_an_unknown_one_by_id() {
+        crate::ui::on_gtk_thread(|| {
+            let footers = |model: &str| {
+                let row = built(&Entry {
+                    heard: "um hi".into(),
+                    typed: "Hi.".into(),
+                    steps: vec![Step {
+                        task: "text.cleanup".into(),
+                        model: model.into(),
+                        ms: 3,
+                        input: "um hi".into(),
+                        output: "Hi.".into(),
+                        ..Step::default()
+                    }],
+                    ..Entry::default()
+                });
+                widgets(&row)
+                    .into_iter()
+                    .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                    .map(|l| l.label().to_string())
+                    .collect::<Vec<_>>()
+            };
+            assert!(footers("myna-disfluency-en")
+                .contains(&"Filler word tagger (English), 3 ms".to_owned()));
+            assert!(footers("myna-cleanup-en").contains(&"myna-cleanup-en, 3 ms".to_owned()));
         });
     }
 }

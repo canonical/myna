@@ -2,6 +2,7 @@
   "kind": "format",
   "rule": "emoji",
   "id": "myna-emoji-en",
+  "label": "Emoji names (English)",
   "task": "text.emoji",
   "class": "format",
   "covers": {

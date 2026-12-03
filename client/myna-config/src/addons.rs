@@ -48,6 +48,16 @@ pub fn addon_of(task: &str) -> Option<&'static Addon> {
         .find(|addon| addon.tasks.iter().any(|t| t.task == task))
 }
 
+/// What the user calls model `id`: the catalog's label, or the id itself
+/// for a model the catalog does not know.
+pub fn model_label(id: &str) -> String {
+    let known = catalog().iter().flat_map(|addon| &addon.models);
+    known
+        .into_iter()
+        .find(|model| model.id == id && !model.label.is_empty())
+        .map_or_else(|| id.to_owned(), |model| model.label.clone())
+}
+
 /// A request for a plugin to support a language, as the user sees it and
 /// as the plugin's repository takes it: one issue per plugin and language,
 /// which the others give a thumbs-up, so demand can be counted.
@@ -256,6 +266,15 @@ pub fn used_by(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_model_is_called_by_its_catalog_label_and_an_unknown_one_by_its_id() {
+        assert_eq!(
+            model_label("myna-disfluency-en"),
+            "Filler word tagger (English)"
+        );
+        assert_eq!(model_label("myna-cleanup-en"), "myna-cleanup-en");
+    }
     use myna_core::graphs::{Graph, GraphStep};
 
     /// `snap` serving its whole catalog with the `installed` components in.

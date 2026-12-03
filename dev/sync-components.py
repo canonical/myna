@@ -58,7 +58,7 @@ def render(text: str, generated: dict[str, list[str]]) -> str:
 
 def catalog(snap_dirs: list[Path]) -> str:
     """Each snap's declarations, as its provider would answer them."""
-    keys = ("id", "task", "class", "covers", "latency_ms", "quality")
+    keys = ("id", "label", "task", "class", "covers", "latency_ms", "quality")
     addons = []
     for snap_dir in snap_dirs:
         models = []

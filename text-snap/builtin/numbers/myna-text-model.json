@@ -2,6 +2,7 @@
   "kind": "format",
   "rule": "numbers",
   "id": "myna-numbers-en",
+  "label": "Number rules (English)",
   "task": "text.numbers",
   "class": "format",
   "covers": {

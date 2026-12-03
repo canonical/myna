@@ -272,14 +272,17 @@ pub fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
     }
     let tau = manifest.rest.get("tau").and_then(serde_json::Value::as_f64);
     Ok(Box::new(Tagger {
+        title: Some(manifest.capability.label.clone())
+            .filter(|label| !label.is_empty())
+            .or_else(|| {
+                let summary = manifest.rest.get("summary");
+                summary
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned)
+            }),
         capability: manifest.capability,
         dir: dir.to_owned(),
         tau: tau.ok_or("no tau")? as f32,
-        title: manifest
-            .rest
-            .get("summary")
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned),
         loaded: None,
     }))
 }

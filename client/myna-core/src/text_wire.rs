@@ -92,6 +92,9 @@ pub struct Example {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 pub struct Capability {
     pub id: String,
+    /// What the model is called to the user, in English; none reads as `id`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
     pub task: String,
     /// `edit`, `translate` or `transcode`; a class this client does not
     /// know leaves the model unused.

@@ -1,6 +1,7 @@
 {
   "kind": "opencc",
   "id": "opencc",
+  "label": "OpenCC",
   "task": "text.script",
   "class": "transcode",
   "covers": {"language": ["zh"], "to": ["zh-Hans", "zh-Hant", "zh-Hant-TW", "zh-Hant-HK"]},

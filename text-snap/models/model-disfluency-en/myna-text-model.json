@@ -1,6 +1,7 @@
 {
   "kind": "disfluency-tagger",
   "id": "myna-disfluency-en",
+  "label": "Filler word tagger (English)",
   "task": "text.cleanup",
   "class": "edit",
   "covers": {

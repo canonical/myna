@@ -99,6 +99,7 @@ def render(langs: dict[str, str], row: list[str]) -> dict[str, str]:
     manifest = {
         "kind": "bergamot",
         "id": f"bergamot-{flavor}-{pair}",
+        "label": pair_name if flavor == "mozilla" else f"{pair_name} ({flavor})",
         "task": "text.translate",
         "class": "translate",
         "covers": {"language": [tag(source)], "to": [tag(target)]},

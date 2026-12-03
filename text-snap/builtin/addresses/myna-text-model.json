@@ -2,6 +2,7 @@
   "kind": "format",
   "rule": "addresses",
   "id": "myna-addresses-en",
+  "label": "Email and web address rules (English)",
   "task": "text.addresses",
   "class": "format",
   "covers": {

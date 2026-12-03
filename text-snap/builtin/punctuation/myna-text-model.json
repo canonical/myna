@@ -1,6 +1,7 @@
 {
   "kind": "commands",
   "id": "myna-commands",
+  "label": "Spoken command tables",
   "task": "text.punctuation",
   "class": "format",
   "covers": {

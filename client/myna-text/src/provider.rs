@@ -129,7 +129,11 @@ impl Provider {
             let model = entry.model.lock().unwrap_or_else(PoisonError::into_inner);
             let task = tasks.iter_mut().find(|t| t.task == entry.capability.task);
             let Some(task) = task else { continue };
-            let title = model.title().unwrap_or_else(|| entry.capability.id.clone());
+            let label = Some(entry.capability.label.clone()).filter(|l| !l.is_empty());
+            let title = model
+                .title()
+                .or(label)
+                .unwrap_or_else(|| entry.capability.id.clone());
             list_model(&mut task.options, &entry.capability.id, &title);
             for (key, by_language) in model.option_rows() {
                 if let Some(option) = step_options::find_mut(&mut task.options, &key) {
@@ -494,6 +498,7 @@ pub(crate) mod tests {
         fn capability(&self) -> Capability {
             Capability {
                 id: "echo".into(),
+                label: "Echo, for tests".into(),
                 task: "text.echo".into(),
                 covers: BTreeMap::from([("language".into(), vec!["en".into()])]),
                 ..Default::default()
@@ -583,7 +588,7 @@ pub(crate) mod tests {
         let choices = &caps.tasks[0].options[0].choices;
         assert_eq!(
             (choices[0].value.as_str(), choices[0].label.as_str()),
-            ("echo", "echo")
+            ("echo", "Echo, for tests")
         );
         let call = |chosen: &str| {
             format!(
