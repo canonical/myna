@@ -438,10 +438,7 @@ impl Pill {
         // present) — the continuous `Recording`/`Finalizing` states would
         // spam.
         if descriptor.severity.is_some() && !descriptor.status_text.is_empty() {
-            self.pill.announce(
-                &descriptor.status_text,
-                gtk::AccessibleAnnouncementPriority::Medium,
-            );
+            self.announce(&descriptor.status_text);
         }
     }
 
@@ -486,10 +483,19 @@ impl Pill {
     }
 
     /// Say `text` to a screen reader, politely: an announcement that waits
-    /// for what is being said.
+    /// for what is being said. Asked of the toplevel: the same call on the
+    /// pill emitted no AT-SPI signal (GTK 4.24, X11).
     pub fn announce(&self, text: &str) {
-        self.pill
-            .announce(text, gtk::AccessibleAnnouncementPriority::Medium);
+        let toplevel = self
+            .pill
+            .root()
+            .and_then(|r| r.downcast::<gtk::Window>().ok());
+        match toplevel {
+            Some(window) => window.announce(text, gtk::AccessibleAnnouncementPriority::Medium),
+            None => self
+                .pill
+                .announce(text, gtk::AccessibleAnnouncementPriority::Medium),
+        }
     }
 
     /// A level push from the publisher. Never deduplicated — the arrival
