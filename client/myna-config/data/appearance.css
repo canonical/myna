@@ -200,3 +200,22 @@ menubutton.chip.add > button {
 .coming-soon {
   opacity: 0.55;
 }
+
+/* A part of what a command types (a new line, a join to the next word) in a
+   step's settings table. */
+.output-chip {
+  background: alpha(currentColor, 0.1);
+  border-radius: 6px;
+  padding: 0 6px;
+  min-height: 20px;
+  font-size: smaller;
+}
+
+button.output-chip {
+  border: none;
+  box-shadow: none;
+}
+
+.output-text {
+  font-weight: normal;
+}

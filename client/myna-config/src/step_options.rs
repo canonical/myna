@@ -89,6 +89,8 @@ pub struct TableBody {
     /// A row the user may add; the shipped rows the table starts from are
     /// for this language.
     pub language: String,
+    /// The button that adds a row, as the schema words it.
+    pub add_label: String,
 }
 
 /// A column of a table: what its cells are and how they read.
@@ -97,12 +99,19 @@ pub struct ColumnView {
     pub key: String,
     pub label: String,
     pub kind: Kind,
+    /// Whether its cells are shown as the parts of a command's output.
+    pub command_output: bool,
     /// `(value, label)` of a choice column.
     pub choices: Vec<(String, String)>,
     pub default: String,
 }
 
 impl TableBody {
+    /// Whether a table this long offers its own filter.
+    pub fn searchable(&self) -> bool {
+        self.rows.len() > SEARCH_PAST
+    }
+
     /// A row's value as stored, from its cells after the key: trailing cells
     /// at their column's default are left off.
     pub fn value(&self, rest: &[String]) -> String {
@@ -117,6 +126,44 @@ impl TableBody {
         }
         cells.join("\t")
     }
+}
+
+/// How a part of a command's output that is not text reads: the glyph on
+/// its chip and the name it has as a tooltip and for assistive
+/// technology.
+pub fn part_chip(part: &myna_core::command_output::Part) -> Option<(String, String)> {
+    use gettextrs::gettext;
+    use myna_core::command_output::Part;
+    Some(match part {
+        Part::Text(_) => return None,
+        // TRANSLATORS: a chip standing for a line break a command types.
+        Part::NewLine => ("\u{23ce}".to_owned(), gettext("New line")),
+        // TRANSLATORS: the name of a chip for a blank line between paragraphs.
+        Part::Paragraph => ("\u{b6}".to_owned(), gettext("New paragraph")),
+        Part::Tab => ("\u{21e5}".to_owned(), gettext("Tab")),
+        // TRANSLATORS: a chip: what a command types has no space before it.
+        Part::JoinPrevious => ("\u{21e0}".to_owned(), gettext("Joins to the previous word")),
+        // TRANSLATORS: a chip: what a command types has no space after it.
+        Part::JoinNext => ("\u{21e2}".to_owned(), gettext("Joins to the next word")),
+        // TRANSLATORS: a chip: the word after a command starts with a capital.
+        Part::Capitalise => (gettext("Aa"), gettext("Capitalises the next word")),
+    })
+}
+
+/// A command's output said in words, for assistive technology.
+pub fn output_spoken(raw: &str) -> String {
+    use myna_core::command_output::{parse_raw, Part};
+    let Some(parts) = parse_raw(raw) else {
+        return raw.to_owned();
+    };
+    parts
+        .iter()
+        .map(|part| match part {
+            Part::Text(text) => text.clone(),
+            other => part_chip(other).map(|(_, name)| name).unwrap_or_default(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -334,8 +381,7 @@ fn rows(
     };
     let mut out = Vec::new();
     for spec in options {
-        let unlisted = !spec.choices_from.is_empty() && spec.choices.is_empty();
-        if spec.kind == Kind::Unknown || unlisted || !spec.visible(shown) {
+        if spec.kind == Kind::Unknown || !spec.visible(shown) {
             continue;
         }
         out.push(row(spec, root, values, language, secret_set));
@@ -369,11 +415,14 @@ fn row(
     let body = match spec.kind {
         Kind::Boolean => Body::Switch(value == "true"),
         Kind::Choice => {
-            let choices: Vec<(String, String)> = spec
+            let mut choices: Vec<(String, String)> = spec
                 .choices
                 .iter()
                 .map(|c| (c.value.clone(), translated(&c.label)))
                 .collect();
+            if choices.is_empty() && !spec.choices_from.is_empty() {
+                choices.push((String::new(), gettextrs::gettext("None installed")));
+            }
             let selected = choices.iter().position(|(v, _)| *v == value).unwrap_or(0);
             Body::Choice { choices, selected }
         }
@@ -456,6 +505,7 @@ fn table_body(spec: &OptionSpec, value: &str, language: &str) -> TableBody {
                 key: c.key.clone(),
                 label: translated(&c.label),
                 kind: c.kind,
+                command_output: c.format == myna_core::command_output::FORMAT,
                 choices: c
                     .choices
                     .iter()
@@ -466,6 +516,11 @@ fn table_body(spec: &OptionSpec, value: &str, language: &str) -> TableBody {
             .collect(),
         rows,
         language: language.to_owned(),
+        add_label: if spec.add_label.is_empty() {
+            gettextrs::gettext("Add Row")
+        } else {
+            gettextrs::gettext(&spec.add_label)
+        },
     }
 }
 
@@ -1017,9 +1072,72 @@ mod tests {
         .unwrap();
         assert!(first.values.is_empty(), "the first listed is the default");
         let none = task(r#"[{"key":"model","type":"choice","label":"M","choices_from":"models"}]"#);
-        assert!(page(&none, "T", &Values::new(), "en", &|_| false)
-            .rows
-            .is_empty());
+        let p = page(&none, "T", &Values::new(), "en", &|_| false);
+        let Body::Choice { choices, selected } = &p.rows[0].body else {
+            panic!("the model row stays so the way to Manage Plugins does")
+        };
+        assert_eq!(
+            (choices.len(), *selected, p.rows[0].plugins),
+            (1, 0, false),
+            "one placeholder, nothing to choose"
+        );
+        assert_eq!(choices[0].0, "");
+    }
+
+    #[test]
+    fn a_command_output_is_spoken_in_words_not_escapes() {
+        assert_eq!(
+            output_spoken("~\\n~^"),
+            "Joins to the previous word, New line, Joins to the next word, \
+             Capitalises the next word"
+        );
+        assert_eq!(
+            output_spoken("\u{201c}~"),
+            "\u{201c}, Joins to the next word"
+        );
+        assert_eq!(
+            output_spoken("\\q"),
+            "\\q",
+            "what is not understood is read as written"
+        );
+    }
+
+    #[test]
+    fn a_table_words_its_add_button_from_the_schema_and_filters_past_eight_rows() {
+        let spec = |extra: &str| {
+            task(&format!(
+                r#"[{{"key":"t","type":"table","label":"T",{extra}
+                    "columns":[{{"key":"a","label":"A","type":"string"}},
+                               {{"key":"b","label":"B","type":"string","format":"command_output"}}]}}]"#
+            ))
+        };
+        let body = |t: &Task, value: &str| {
+            let p = page(
+                t,
+                "T",
+                &Values::from([("t".to_string(), value.to_string())]),
+                "en",
+                &|_| false,
+            );
+            let Body::Table(b) = p.rows[0].body.clone() else {
+                panic!()
+            };
+            b
+        };
+        let named = body(&spec(r#""add_label":"Add Phrase","#), "");
+        assert_eq!(named.add_label, "Add Phrase");
+        assert_eq!(
+            body(&spec(""), "").add_label,
+            "Add Row",
+            "generic when absent"
+        );
+        assert!(!named.columns[0].command_output && named.columns[1].command_output);
+        let rows = |n: usize| (0..n).map(|i| format!("w{i} = x\n")).collect::<String>();
+        assert!(
+            !body(&spec(""), &rows(8)).searchable(),
+            "eight is not past eight"
+        );
+        assert!(body(&spec(""), &rows(9)).searchable());
     }
 
     #[test]

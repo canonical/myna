@@ -348,10 +348,18 @@ impl StepSettings {
                 let labels: Vec<&str> = choices.iter().map(|(_, l)| l.as_str()).collect();
                 let combo = adw::ComboRow::builder()
                     .title(crate::markup::escape_markup(&row.title))
-                    .subtitle(&help)
-                    .model(&gtk::StringList::new(&labels))
-                    .selected(u32::try_from(*selected).unwrap_or_default())
                     .build();
+                if row.plugins {
+                    // The model in use stays whole under the name, beside
+                    // the way to more of them; the help is its tooltip.
+                    combo.set_use_subtitle(true);
+                    combo.set_tooltip_text(Some(&row.help));
+                    crate::processing_ui::describe(combo.upcast_ref(), &row.help);
+                } else {
+                    combo.set_subtitle(&help);
+                }
+                combo.set_model(Some(&gtk::StringList::new(&labels)));
+                combo.set_selected(u32::try_from(*selected).unwrap_or_default());
                 combo.add_suffix(&self.marks(row));
                 if row.plugins {
                     combo.add_suffix(&self.plugins_button());
@@ -662,31 +670,42 @@ impl StepSettings {
             .expanded(true)
             .build();
         expander.add_suffix(&self.marks(row));
-        let filter = gtk::SearchEntry::builder()
-            .placeholder_text(gettextrs::gettext("Filter"))
-            .hexpand(true)
-            .build();
-        filter.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
-            "Filter",
-        ))]);
-        let filter_row = adw::PreferencesRow::new();
-        filter_row.set_child(Some(&filter));
-        filter_row.set_activatable(false);
-        expander.add_row(&filter_row);
+        let grid = Grid::new(table.columns.len());
         let mut rows = Vec::new();
-        for view in &table.rows {
-            let widget = self.table_line(&row.key, table, view);
-            expander.add_row(&widget);
-            rows.push((view.clone(), widget));
+        if table.searchable() {
+            let filter = gtk::SearchEntry::builder()
+                .placeholder_text(gettextrs::gettext("Filter"))
+                .hexpand(true)
+                .build();
+            filter.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+                "Filter",
+            ))]);
+            let filter_row = adw::PreferencesRow::new();
+            filter_row.set_child(Some(&filter));
+            filter_row.set_activatable(false);
+            expander.add_row(&filter_row);
+            let shown: Rc<RefCell<Vec<(TableRowView, gtk::Widget)>>> = Rc::default();
+            filter.connect_search_changed({
+                let shown = shown.clone();
+                move |filter| {
+                    let query = filter.text();
+                    for (view, widget) in shown.borrow().iter() {
+                        widget.set_visible(view.matches(&query));
+                    }
+                }
+            });
+            rows = vec![shown];
         }
-        filter.connect_search_changed(move |filter| {
-            let query = filter.text();
-            for (view, widget) in &rows {
-                widget.set_visible(view.matches(&query));
+        expander.add_row(&Self::header_line(table, &grid));
+        for view in &table.rows {
+            let widget = self.table_line(&row.key, table, view, &grid);
+            expander.add_row(&widget);
+            if let Some(shown) = rows.first() {
+                shown.borrow_mut().push((view.clone(), widget));
             }
-        });
+        }
         let add = adw::ActionRow::builder()
-            .title(gettextrs::gettext("Add Row"))
+            .title(crate::markup::escape_markup(&table.add_label))
             .activatable(true)
             .build();
         add.add_prefix(&gtk::Image::from_icon_name("list-add-symbolic"));
@@ -694,18 +713,51 @@ impl StepSettings {
         add.connect_activated({
             let (this, key, expander) =
                 (Rc::downgrade(self), row.key.clone(), expander.downgrade());
-            let table = table.clone();
+            let (table, grid) = (table.clone(), grid.clone());
             move |add| {
                 let (Some(this), Some(expander)) = (this.upgrade(), expander.upgrade()) else {
                     return;
                 };
                 add.set_visible(false);
-                let draft = this.draft_line(&key, &table);
+                let draft = this.draft_line(&key, &table, &grid);
                 expander.add_row(&draft);
             }
         });
         expander.add_row(&add);
         expander.upcast()
+    }
+
+    /// The column names above a table's rows, so an empty table still says
+    /// what a row holds. It shares the rows' widths.
+    fn header_line(table: &TableBody, grid: &Grid) -> gtk::Widget {
+        let labels: Vec<gtk::Widget> = table
+            .columns
+            .iter()
+            .enumerate()
+            .map(|(at, column)| {
+                let label = gtk::Label::builder()
+                    .label(&column.label)
+                    .xalign(0.0)
+                    .halign(gtk::Align::Start)
+                    .wrap(true)
+                    .wrap_mode(gtk::pango::WrapMode::Word)
+                    .hexpand(at == 0 || column.command_output)
+                    .css_classes(["dim-label", "caption-heading"])
+                    .build();
+                label.upcast()
+            })
+            .collect();
+        let menu = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let line = grid.line(&labels, menu.upcast_ref());
+        line.set_margin_top(6);
+        line.set_margin_bottom(2);
+        line.set_margin_start(12);
+        line.set_margin_end(12);
+        let row = adw::PreferencesRow::new();
+        row.set_activatable(false);
+        row.set_focusable(false);
+        row.set_child(Some(&line));
+        row.upcast()
     }
 
     /// A cell widget for each column of a row, `changed` called when the
@@ -738,16 +790,25 @@ impl StepSettings {
                     Cell::Pick(pick, values)
                 }
                 Kind::Boolean => {
-                    let check = gtk::CheckButton::with_label(&column.label);
+                    let check = gtk::CheckButton::new();
                     check.set_active(text == "true");
+                    check.set_valign(gtk::Align::Center);
+                    check.set_halign(gtk::Align::Start);
                     check.connect_toggled({
                         let changed = changed.clone();
                         move |_| changed()
                     });
                     Cell::Check(check)
                 }
+                _ if column.command_output => {
+                    Cell::Output(OutputCell::new(&text, &column.label, changed.clone()))
+                }
                 _ => {
-                    let entry = gtk::Entry::builder().text(&text).hexpand(at == 0).build();
+                    let entry = gtk::Entry::builder()
+                        .text(&text)
+                        .width_chars(6)
+                        .hexpand(at == 0)
+                        .build();
                     entry.set_placeholder_text(Some(&column.label));
                     entry.connect_activate({
                         let changed = changed.clone();
@@ -764,6 +825,9 @@ impl StepSettings {
             };
             let widget = cell.widget();
             widget.set_widget_name(&name);
+            if let Cell::Output(output) = &cell {
+                output.entry.set_widget_name(&format!("{name}-entry"));
+            }
             widget.update_property(&[gtk::accessible::Property::Label(&column.label)]);
             made.push(cell);
         }
@@ -775,9 +839,9 @@ impl StepSettings {
         key: &str,
         table: &TableBody,
         view: &TableRowView,
+        grid: &Grid,
     ) -> gtk::Widget {
         let line = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        let top = gtk::Box::builder().spacing(8).build();
         let slug = view.key.replace(' ', "_");
         let state = view.state_text();
         let list_row = adw::PreferencesRow::new();
@@ -788,6 +852,7 @@ impl StepSettings {
         line.set_margin_start(12);
         line.set_margin_end(12);
         if view.state == State::Removed {
+            let top = gtk::Box::builder().spacing(8).build();
             let label = gtk::Label::builder()
                 .label(format!(
                     "<s>{}</s>",
@@ -860,15 +925,21 @@ impl StepSettings {
             })
         };
         *shown.borrow_mut() = self.cells(table, &view.cells, key, &slug, commit);
-        for cell in shown.borrow().iter() {
-            top.append(&cell.widget());
+        let menu = self.line_menu(key, view, &slug);
+        let mut widgets: Vec<gtk::Widget> = shown.borrow().iter().map(Cell::widget).collect();
+        if !state.is_empty() {
+            let mark = gtk::Label::builder()
+                .label(&state)
+                .xalign(0.0)
+                .css_classes(["dim-label", "caption"])
+                .build();
+            let first = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            first.set_hexpand(true);
+            first.append(&widgets[0]);
+            first.append(&mark);
+            widgets[0] = first.upcast();
         }
-        let mark = gtk::Label::new(Some(&state));
-        mark.add_css_class("dim-label");
-        mark.set_visible(!state.is_empty());
-        top.append(&mark);
-        top.append(&self.line_menu(key, view, &slug));
-        line.append(&top);
+        line.append(&grid.line(&widgets, menu.upcast_ref()));
         line.append(&error);
         list_row.set_child(Some(&line));
         list_row.upcast()
@@ -926,7 +997,7 @@ impl StepSettings {
     }
 
     /// A blank row to type a new phrase into.
-    fn draft_line(self: &Rc<Self>, key: &str, table: &TableBody) -> gtk::Widget {
+    fn draft_line(self: &Rc<Self>, key: &str, table: &TableBody, grid: &Grid) -> gtk::Widget {
         let blank: Vec<String> = table.columns.iter().map(|c| c.default.clone()).collect();
         let error = gtk::Label::builder()
             .xalign(0.0)
@@ -973,11 +1044,12 @@ impl StepSettings {
             let commit = commit.clone();
             move |_| commit()
         });
-        let top = gtk::Box::builder().spacing(8).build();
-        for cell in shown.borrow().iter() {
-            top.append(&cell.widget());
-        }
-        top.append(&add);
+        add.set_halign(gtk::Align::End);
+        add.set_hexpand(true);
+        let end = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        end.append(&add);
+        let widgets: Vec<gtk::Widget> = shown.borrow().iter().map(Cell::widget).collect();
+        let top = grid.line(&widgets, end.upcast_ref());
         let line = gtk::Box::new(gtk::Orientation::Vertical, 4);
         line.set_margin_top(6);
         line.set_margin_bottom(6);
@@ -1000,6 +1072,7 @@ enum Cell {
     Entry(gtk::Entry),
     Pick(gtk::DropDown, Vec<String>),
     Check(gtk::CheckButton),
+    Output(OutputCell),
 }
 
 impl Cell {
@@ -1008,6 +1081,7 @@ impl Cell {
             Cell::Entry(w) => w.clone().upcast(),
             Cell::Pick(w, _) => w.clone().upcast(),
             Cell::Check(w) => w.clone().upcast(),
+            Cell::Output(o) => o.root.clone().upcast(),
         }
     }
 
@@ -1019,7 +1093,245 @@ impl Cell {
                 .cloned()
                 .unwrap_or_default(),
             Cell::Check(w) => w.is_active().to_string(),
+            Cell::Output(o) => o.value(),
         }
+    }
+}
+
+/// The columns of a table, shared by its header and each of its rows so
+/// every cell of a column is as wide as the widest.
+#[derive(Clone)]
+struct Grid {
+    columns: Vec<gtk::SizeGroup>,
+    end: gtk::SizeGroup,
+}
+
+impl Grid {
+    fn new(columns: usize) -> Self {
+        let group = || gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+        Self {
+            columns: (0..columns).map(|_| group()).collect(),
+            end: group(),
+        }
+    }
+
+    /// One line: `cells` in their columns, then `end`.
+    fn line(&self, cells: &[gtk::Widget], end: &gtk::Widget) -> gtk::Box {
+        let line = gtk::Box::builder().spacing(8).build();
+        for (at, cell) in cells.iter().enumerate() {
+            if let Some(group) = self.columns.get(at) {
+                group.add_widget(cell);
+            }
+            line.append(cell);
+        }
+        self.end.add_widget(end);
+        line.append(end);
+        line
+    }
+}
+
+/// The cell of a column that holds what a command types: its parts as
+/// chips until clicked, then a line of text with a chip to insert each.
+/// A text that cannot be shown as parts without changing is edited as
+/// written.
+struct OutputCell {
+    root: gtk::Stack,
+    entry: gtk::Entry,
+    /// Whether the entry holds the data file's text, not the readable one.
+    plain: bool,
+}
+
+impl OutputCell {
+    fn new(raw: &str, label: &str, changed: Rc<dyn Fn()>) -> Self {
+        use myna_core::command_output as co;
+        let readable = co::readable(raw);
+        let plain = readable.is_none();
+        let entry = gtk::Entry::builder()
+            .text(readable.as_deref().unwrap_or(raw))
+            .hexpand(true)
+            .width_chars(8)
+            .build();
+        entry.update_property(&[gtk::accessible::Property::Label(label)]);
+        let root = gtk::Stack::builder()
+            .hhomogeneous(false)
+            .vhomogeneous(false)
+            .hexpand(true)
+            .build();
+        let view = gtk::Button::builder().halign(gtk::Align::Fill).build();
+        view.add_css_class("flat");
+        view.set_tooltip_text(Some(&gettextrs::gettext("Edit")));
+        root.add_named(&view, Some("view"));
+        let edit = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        edit.append(&entry);
+        if !plain {
+            // The chips wrap to the column's width; they never widen it.
+            let inserts = gtk::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .vscrollbar_policy(gtk::PolicyType::Never)
+                .propagate_natural_height(true)
+                .propagate_natural_width(false)
+                .child(&Self::inserts(&entry))
+                .build();
+            edit.append(&inserts);
+        }
+        root.add_named(&edit, Some("edit"));
+        let this = Self { root, entry, plain };
+        let show = {
+            let (root, view, entry) = (this.root.clone(), view.clone(), this.entry.clone());
+            let label = label.to_owned();
+            Rc::new(move || {
+                view.set_child(Some(&Self::chips(&entry.text(), plain, &label, &view)));
+                root.set_visible_child_name("view");
+            })
+        };
+        show();
+        view.connect_clicked({
+            let (root, entry) = (this.root.clone(), this.entry.clone());
+            move |_| {
+                root.set_visible_child_name("edit");
+                entry.grab_focus_without_selecting();
+            }
+        });
+        let leave = gtk::EventControllerFocus::new();
+        leave.connect_leave({
+            let (root, show, changed) = (this.root.clone(), show.clone(), changed.clone());
+            move |_| {
+                if root.visible_child_name().as_deref() == Some("edit") {
+                    changed();
+                    show();
+                }
+            }
+        });
+        edit.add_controller(leave);
+        this.entry.connect_activate(move |_| {
+            changed();
+            show();
+        });
+        this
+    }
+
+    /// What the cell holds as the data file writes it.
+    fn value(&self) -> String {
+        let text = self.entry.text().to_string();
+        if self.plain {
+            text
+        } else {
+            myna_core::command_output::from_readable(&text)
+        }
+    }
+
+    /// A chip for each part that is not text, and the text between.
+    fn chips(line: &str, plain: bool, label: &str, owner: &gtk::Button) -> gtk::Widget {
+        use myna_core::command_output as co;
+        let flow = gtk::Box::builder()
+            .spacing(4)
+            .halign(gtk::Align::Start)
+            .build();
+        if line.is_empty() {
+            let blank = gtk::Label::builder()
+                .label(label)
+                .xalign(0.0)
+                .css_classes(["dim-label"])
+                .build();
+            flow.append(&blank);
+            owner.update_property(&[gtk::accessible::Property::Label(label)]);
+            return flow.upcast();
+        }
+        let raw = if plain {
+            line.to_owned()
+        } else {
+            co::from_readable(line)
+        };
+        let parts = if plain {
+            vec![co::Part::Text(line.to_owned())]
+        } else {
+            co::parse_readable(line)
+        };
+        for part in &parts {
+            let widget = match model::part_chip(part) {
+                None => {
+                    let co::Part::Text(text) = part else { continue };
+                    gtk::Label::builder()
+                        .label(text)
+                        .xalign(0.0)
+                        .css_classes(["output-text"])
+                        .build()
+                }
+                Some((glyph, name)) => {
+                    let chip = gtk::Label::builder()
+                        .label(glyph)
+                        .css_classes(["output-chip"])
+                        .tooltip_text(&name)
+                        .build();
+                    chip.update_property(&[gtk::accessible::Property::Label(&name)]);
+                    chip
+                }
+            };
+            flow.append(&widget);
+        }
+        let spoken = format!("{label}: {}", model::output_spoken(&raw));
+        owner.update_property(&[gtk::accessible::Property::Label(&spoken)]);
+        flow.upcast()
+    }
+
+    /// The chips that put a part into the line being edited.
+    fn inserts(entry: &gtk::Entry) -> gtk::Widget {
+        use myna_core::command_output as co;
+        let bar = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .column_spacing(4)
+            .row_spacing(4)
+            .min_children_per_line(1)
+            .max_children_per_line(5)
+            .homogeneous(false)
+            .focusable(false)
+            .build();
+        let add = |part: co::Part| {
+            let Some((glyph, name)) = model::part_chip(&part) else {
+                return;
+            };
+            // TRANSLATORS: beside an arrow on a button: what a command types
+            // joins to the neighbouring word, with no space.
+            let word = match part {
+                co::Part::JoinPrevious => format!("{glyph} {}", gettextrs::gettext("joins")),
+                co::Part::JoinNext => format!("{} {glyph}", gettextrs::gettext("joins")),
+                _ => glyph,
+            };
+            let button = gtk::Button::builder()
+                .label(word)
+                .focus_on_click(false)
+                .tooltip_text(&name)
+                .build();
+            button.add_css_class("output-chip");
+            crate::processing_ui::name_button(&button, &name);
+            let entry = entry.clone();
+            button.connect_clicked(move |_| {
+                let text = entry.text().to_string();
+                match &part {
+                    co::Part::NewLine | co::Part::Paragraph => {
+                        let glyph = co::to_readable(std::slice::from_ref(&part));
+                        let mut at = entry.position();
+                        entry.insert_text(&glyph, &mut at);
+                        entry.set_position(at);
+                    }
+                    mark => {
+                        entry.set_text(&co::toggle(&text, mark));
+                        entry.set_position(-1);
+                    }
+                }
+            });
+            let child = gtk::FlowBoxChild::builder()
+                .child(&button)
+                .focusable(false)
+                .build();
+            bar.append(&child);
+        };
+        add(co::Part::NewLine);
+        add(co::Part::Paragraph);
+        add(co::Part::JoinPrevious);
+        add(co::Part::JoinNext);
+        add(co::Part::Capitalise);
+        bar.upcast()
     }
 }
 
@@ -1060,6 +1372,13 @@ mod tests {
     ]"#;
 
     fn setup(params: &[(&str, &str)]) -> (Rc<ProcessingUi>, Rc<StepSettings>, Rc<Memory>) {
+        setup_with(SAMPLE, params)
+    }
+
+    fn setup_with(
+        sample: &str,
+        params: &[(&str, &str)],
+    ) -> (Rc<ProcessingUi>, Rc<StepSettings>, Rc<Memory>) {
         let mut step = GraphStep::new("text.demo");
         for (k, v) in params {
             step = step.with(k, v);
@@ -1083,7 +1402,7 @@ mod tests {
         *ui.served.borrow_mut() = vec![Served {
             snap: "myna-text".into(),
             models: Vec::new(),
-            tasks: vec![task("text.demo", SAMPLE), task("text.plain", "[]")],
+            tasks: vec![task("text.demo", sample), task("text.plain", "[]")],
         }];
         let secrets = Rc::new(Memory::default());
         let page = open_with(&ui, "g", 0, secrets.clone()).expect("a page");
@@ -1207,6 +1526,92 @@ mod tests {
             assert!(
                 !stored(&ui).contains_key("cmds"),
                 "nothing differs, nothing stored"
+            );
+        });
+    }
+
+    const COMMANDS: &str = r#"[
+      {"key":"cmds","type":"table","label":"Commands","add_label":"Add Command",
+       "columns":[{"key":"say","label":"You say","required":true},
+                  {"key":"types","label":"Myna types","format":"command_output"}]}
+    ]"#;
+
+    fn labels_under(widget: &gtk::Widget) -> Vec<String> {
+        let mut all_widgets = Vec::new();
+        all(widget, &mut all_widgets);
+        all_widgets
+            .iter()
+            .filter_map(|w| {
+                w.downcast_ref::<gtk::Label>()
+                    .map(|l| l.label().to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_command_output_shows_chips_and_edits_as_readable_text_stored_exactly() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup_with(COMMANDS, &[("cmds", "a = ~\\n~^\nb = \\u0041\n")]);
+            let shown = labels_under(&named(&page, "opt-cmds-a-types"));
+            assert!(
+                shown.contains(&"\u{23ce}".to_string()) && shown.contains(&"Aa".to_string()),
+                "chips, not escapes: {shown:?}"
+            );
+            assert!(
+                !shown.iter().any(|t| t.contains('\\')),
+                "no raw escape in view: {shown:?}"
+            );
+            let entry = named(&page, "opt-cmds-a-types-entry")
+                .downcast::<gtk::Entry>()
+                .unwrap();
+            assert_eq!(entry.text(), "\u{21e0}\u{23ce}\u{21e2}\u{21e7}");
+            entry.set_text("\u{21e0}\u{b6}\u{21e2}\u{21e7}");
+            entry.emit_activate();
+            assert_eq!(stored(&ui)["cmds"], "a = ~\\n\\n~^\nb = \\u0041\n");
+            let plain = named(&page, "opt-cmds-b-types-entry")
+                .downcast::<gtk::Entry>()
+                .unwrap();
+            assert_eq!(
+                plain.text(),
+                "\\u0041",
+                "a text that would change is shown as written"
+            );
+        });
+    }
+
+    #[test]
+    fn a_table_has_column_headers_its_own_add_label_and_a_filter_only_past_eight_rows() {
+        crate::ui::on_gtk_thread(|| {
+            let (_, page, _) = setup_with(COMMANDS, &[]);
+            let mut all_widgets = Vec::new();
+            all(page.content.upcast_ref(), &mut all_widgets);
+            let labels = labels_under(page.content.upcast_ref());
+            assert!(
+                labels.contains(&"You say".to_string()),
+                "header: {labels:?}"
+            );
+            assert!(labels.contains(&"Myna types".to_string()));
+            assert!(
+                all_widgets.iter().all(|w| !w.is::<gtk::SearchEntry>()
+                    || w.widget_name() == "opt-search"
+                    || !w.is_ancestor(&named(&page, "opt-cmds"))),
+                "no table filter for an empty table"
+            );
+            let add = named(&page, "opt-cmds-add");
+            assert_eq!(
+                add.downcast_ref::<adw::ActionRow>().unwrap().title(),
+                "Add Command"
+            );
+            let many: String = (0..9).map(|i| format!("w{i} = x\n")).collect();
+            let (_, many_page, _) = setup_with(COMMANDS, &[("cmds", &many)]);
+            let mut found = Vec::new();
+            all(many_page.content.upcast_ref(), &mut found);
+            assert!(
+                found
+                    .iter()
+                    .any(|w| w.is::<gtk::SearchEntry>()
+                        && w.is_ancestor(&named(&many_page, "opt-cmds"))),
+                "nine rows get a filter"
             );
         });
     }
