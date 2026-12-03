@@ -215,6 +215,15 @@ fn copy_button(ui: &Rc<ProcessingUi>, text: &str, name: &str) -> gtk::Button {
     button
 }
 
+/// Where text starts in a label (`xalign`): the left for a left-to-right
+/// script, the right for Arabic or Persian, whatever the interface says.
+fn start_of(text: &str) -> f32 {
+    match gtk::pango::find_base_dir(text) {
+        gtk::pango::Direction::Rtl => 1.0,
+        _ => 0.0,
+    }
+}
+
 /// A row titled `title` showing `text` against `from`: marked up where it
 /// changed, plain with a "No changes" tag where it did not. `meta` is a
 /// dimmed line below. The row's accessible description gives the text and
@@ -238,7 +247,7 @@ fn marked_row(title: &str, from: Option<&str>, text: &str, meta: &str) -> gtk::L
         .label(&markup)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .xalign(0.0)
+        .xalign(start_of(text))
         .selectable(true)
         .build();
     body.set_widget_name("body");
@@ -578,6 +587,24 @@ mod tests {
             assert!(footers("myna-disfluency-en")
                 .contains(&"Filler word tagger (English), 3 ms".to_owned()));
             assert!(footers("myna-cleanup-en").contains(&"myna-cleanup-en, 3 ms".to_owned()));
+        });
+    }
+
+    #[test]
+    fn text_in_a_right_to_left_script_aligns_to_its_own_side() {
+        crate::ui::on_gtk_thread(|| {
+            let side = |text: &str| {
+                let row = built(&Entry {
+                    heard: text.into(),
+                    typed: text.into(),
+                    ..Entry::default()
+                });
+                bodies(&row)[0].xalign()
+            };
+            assert_eq!(side("سلام دنیا، این یک آزمایش است."), 1.0);
+            assert_eq!(side("مرحبا بالعالم"), 1.0);
+            assert_eq!(side("hello world"), 0.0);
+            assert_eq!(side("1. مرحبا"), 1.0);
         });
     }
 }
