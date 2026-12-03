@@ -212,6 +212,39 @@ fn spoken_language(graph: &Graph, dictated: Option<&str>, impls: &[Implementatio
     text::output(&steps(graph), &input, impls).language
 }
 
+/// What a Speak output reads, and the language it is in: the typed text
+/// after that output's own steps, which type never sees.
+async fn for_speaking(
+    graph: &Graph,
+    dictated: Option<&str>,
+    catalog: &Catalog,
+    typed: &str,
+) -> (String, String) {
+    let language = spoken_language(graph, dictated, &catalog.implementations);
+    let Some(own) = graph
+        .outputs
+        .iter()
+        .find(|o| o.sink == myna_core::graphs::Sink::Speak)
+        .filter(|o| o.steps.iter().any(|s| s.on))
+    else {
+        return (typed.to_owned(), language);
+    };
+    let sub = Graph {
+        steps: own.steps.clone(),
+        language: String::new(),
+        ..graph.clone()
+    };
+    let mut text = typed.to_owned();
+    let mut trace = Vec::new();
+    for models in plan(&sub, Some(&language), catalog) {
+        if let Some(answer) = run(catalog, &models, &text, &mut trace).await {
+            text = answer;
+        }
+    }
+    let after = spoken_language(&sub, Some(&language), &catalog.implementations);
+    (text, after)
+}
+
 #[async_trait]
 impl Processor for Pipeline {
     fn prepare(&mut self) {
@@ -296,14 +329,11 @@ impl Processor for Pipeline {
                 };
                 report.delivered.extend(copied.delivered);
                 report.notice = report.notice.or(copied.notice);
-                let spoken_in = spoken_language(
-                    graph,
-                    self.started.1.as_deref(),
-                    &self.catalog.borrow().implementations,
-                );
+                let catalog = self.catalog.borrow().clone();
+                let (heard, spoken_in) =
+                    for_speaking(graph, self.started.1.as_deref(), &catalog, &entry.typed).await;
                 let spoken =
-                    deliver::speak(self.speaker.as_ref(), graph, Some(&spoken_in), &entry.typed)
-                        .await;
+                    deliver::speak(self.speaker.as_ref(), graph, Some(&spoken_in), &heard).await;
                 report.delivered.extend(spoken.delivered);
                 report.notice = report.notice.or(spoken.notice);
                 self.notice = report.notice;
@@ -636,6 +666,29 @@ mod tests {
         assert_eq!(spoken_language(&graph, Some("de"), &impls), "fr");
         graph.steps.clear();
         assert_eq!(spoken_language(&graph, Some("de"), &impls), "en");
+    }
+
+    #[tokio::test]
+    async fn a_read_aloud_output_without_steps_reads_what_was_typed() {
+        use myna_core::graphs::{Output, Sink};
+        let mut graph = Graph::new("s", "S", Vec::new());
+        graph.outputs = vec![
+            Output::default(),
+            Output {
+                sink: Sink::Speak,
+                steps: vec![],
+            },
+        ];
+        let said = for_speaking(&graph, Some("de"), &Catalog::default(), "Hallo.").await;
+        assert_eq!(said, ("Hallo.".to_owned(), "de".to_owned()));
+        graph.outputs[1].steps =
+            vec![myna_core::graphs::GraphStep::new("text.translate").with("to", "fr")];
+        let said = for_speaking(&graph, Some("de"), &Catalog::default(), "Hallo.").await;
+        assert_eq!(
+            said,
+            ("Hallo.".to_owned(), "de".to_owned()),
+            "a step that cannot run leaves it"
+        );
     }
 
     struct Voice(std::sync::Mutex<Vec<String>>, bool);
