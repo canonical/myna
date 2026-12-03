@@ -345,13 +345,13 @@ pub fn idle_note(language: &str) -> String {
         .replace("{language}", language)
 }
 
-/// The label of a button that asks a plugin to support a language.
-pub fn ask_for(language: &str) -> String {
-    // TRANSLATORS: a button; {language} is a language, such as "Deutsch".
-    gettextrs::gettext("Ask for {language}").replace("{language}", language)
+/// The link in a step's subtitle that asks for the language.
+pub fn ask_for_it() -> String {
+    // TRANSLATORS: a link after "Cannot run on <language>"; opens a web page to ask for support.
+    gettextrs::gettext("Ask for it")
 }
 
-/// The same button's name for a screen reader and its tooltip.
+/// The same link's tooltip.
 pub fn ask_for_named(step: &str, language: &str) -> String {
     // TRANSLATORS: {step} is a processing step, {language} a language. Opens a web page to ask for it.
     gettextrs::gettext("Ask for {step} in {language} on the web")

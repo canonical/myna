@@ -160,7 +160,6 @@ impl ShownStep {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Idle {
     pub note: String,
-    pub request: Option<LanguageRequest>,
 }
 
 /// Said at the top of a setup when every step it has switched on cannot run
@@ -169,10 +168,8 @@ pub fn idle(shown: &[ShownStep], dictated: &Tongue) -> Option<Idle> {
     if !step_view::idle(shown.iter().filter(|s| s.on).map(|s| &s.state)) {
         return None;
     }
-    let request = shown.iter().find_map(|s| s.request.clone());
     Some(Idle {
         note: crate::graphs_view::idle_note(&step_view::tongue_name(&dictated.to_string())),
-        request,
     })
 }
 
@@ -500,7 +497,7 @@ mod tests {
     }
 
     #[test]
-    fn a_setup_where_no_step_can_run_says_so_and_offers_the_request() {
+    fn a_setup_where_no_step_can_run_says_so() {
         let graph = Graph::new("c", "C", vec![GraphStep::new("text.cleanup")]);
         let farsi = Tongue::parse("fa");
         let shown = steps(&graph, &farsi, &world(), |_| false);
@@ -509,7 +506,7 @@ mod tests {
             said.note,
             "No step runs in فارسی; your words are typed unchanged"
         );
-        let request = said.request.unwrap();
+        let request = shown[0].request.clone().unwrap();
         assert_eq!(
             (request.step.as_str(), request.tag.as_str()),
             ("Tidy", "fa")
@@ -517,10 +514,6 @@ mod tests {
         assert!(request
             .url
             .starts_with("https://github.com/canonical/myna/issues/new?"));
-        assert_eq!(
-            shown[0].request.as_ref().map(|r| &r.url),
-            Some(&request.url)
-        );
         // A step switched off does not count: the others still cannot run.
         let graph = Graph::new(
             "c",

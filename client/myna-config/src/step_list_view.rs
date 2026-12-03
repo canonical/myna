@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use gtk4 as gtk;
+use gtk::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
@@ -82,7 +83,7 @@ fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> a
         crate::processing_ui::describe(switch.upcast_ref(), &step.status);
     }
     if let Some(request) = &step.request {
-        row.add_suffix(&ask_button(&format!("step-{index}-ask"), request));
+        ask_link(&row, &step.status, request);
     }
     row.add_suffix(&switch);
     if step.has_settings {
@@ -165,27 +166,41 @@ fn dim_text(widget: &gtk::Widget) {
     }
 }
 
-/// The button that opens the web page asking a plugin for a language.
-pub(crate) fn ask_button(name: &str, request: &crate::addons::LanguageRequest) -> gtk::Button {
+/// Turn the end of a step's subtitle into a link that opens the web page
+/// asking a plugin for the language: "Cannot run on X · Ask for it".
+fn ask_link(row: &adw::ActionRow, status: &str, request: &crate::addons::LanguageRequest) {
     let named = crate::graphs_view::ask_for_named(&request.step, &request.language);
-    // Large text leaves a row no room beside its title for a label.
-    let large =
-        gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
-    let button = gtk::Button::builder()
-        .tooltip_text(&named)
-        .valign(gtk::Align::Center)
-        .name(name)
-        .build();
-    if large {
-        button.set_icon_name("web-browser-symbolic");
-        button.add_css_class("flat");
-    } else {
-        button.set_label(&crate::graphs_view::ask_for(&request.language));
+    let link = format!(
+        "<a href=\"{}\" title=\"{}\">{}</a>",
+        glib::markup_escape_text(&request.url),
+        glib::markup_escape_text(&named),
+        glib::markup_escape_text(&crate::graphs_view::ask_for_it()),
+    );
+    row.set_use_markup(true);
+    row.set_subtitle(&format!("{} \u{b7} {link}", glib::markup_escape_text(status)));
+    if let Some(label) = subtitle_label(row.upcast_ref()) {
+        label.set_opacity(1.0);
+        label.connect_activate_link(|label, url| {
+            crate::processing_ui::open_web(label.upcast_ref(), url);
+            glib::Propagation::Stop
+        });
     }
-    crate::processing_ui::name_button(&button, &named);
-    let url = request.url.clone();
-    button.connect_clicked(move |button| crate::processing_ui::open_web(button.upcast_ref(), &url));
-    button
+}
+
+fn subtitle_label(widget: &gtk::Widget) -> Option<gtk::Label> {
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        if label.has_css_class("subtitle") {
+            return Some(label.clone());
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        if let Some(found) = subtitle_label(&next) {
+            return Some(found);
+        }
+        child = next.next_sibling();
+    }
+    None
 }
 
 /// The button that installs what a step needs, or a spinner while its
@@ -225,4 +240,43 @@ pub(crate) fn install_button(
         }
     });
     row.add_suffix(&button);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_request_is_a_link_in_the_subtitle_not_a_button() {
+        crate::ui::on_gtk_thread(|| {
+            let row = adw::ActionRow::builder().title("Spoken punctuation").build();
+            let request = crate::addons::LanguageRequest {
+                plugin: "Writing Tools".into(),
+                step: "Spoken punctuation".into(),
+                language: "فارسی".into(),
+                tag: "fa".into(),
+                url: "https://github.com/o/r/issues/new?a=1&b=2".into(),
+            };
+            ask_link(&row, "Cannot run on <فارسی>", &request);
+            let subtitle = row.subtitle().unwrap();
+            assert!(subtitle.starts_with("Cannot run on &lt;فارسی&gt; \u{b7} <a href=\""));
+            assert!(subtitle.contains("a=1&amp;b=2"));
+            assert!(subtitle.ends_with(">Ask for it</a>"));
+            let label = subtitle_label(row.upcast_ref()).expect("the subtitle label");
+            assert!(label.has_css_class("subtitle"));
+            assert!(label.label().contains("href"));
+            assert!(subtitle_label(row.upcast_ref()).is_some());
+            let mut buttons = 0;
+            let mut stack = vec![row.upcast::<gtk::Widget>()];
+            while let Some(w) = stack.pop() {
+                buttons += usize::from(w.is::<gtk::Button>());
+                let mut c = w.first_child();
+                while let Some(n) = c {
+                    c = n.next_sibling();
+                    stack.push(n);
+                }
+            }
+            assert_eq!(buttons, 0);
+        });
+    }
 }
