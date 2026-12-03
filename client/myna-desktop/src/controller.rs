@@ -1196,7 +1196,7 @@ async fn route_event(
         myna_core::dbg_log!(
             "inject",
             "final(len={}) buffered; ending={ending:?}",
-            text.len()
+            text.chars().count()
         );
         buffer.push(text);
         held.tail.clear();
@@ -1212,7 +1212,7 @@ async fn route_event(
         // the backend has a real preedit region (`capabilities().preedit`).
         // Held text is read in the draft view instead.
         if preedit && !held.on && ending.writes_allowed() {
-            myna_core::dbg_log!("inject", "preedit(len={})", text.len());
+            myna_core::dbg_log!("inject", "preedit(len={})", text.chars().count());
             target.set_preedit(text).await;
         }
     }
@@ -1366,7 +1366,12 @@ impl CommitBuffer {
         }
         let result = target.commit(&text).await;
         if result.is_ok() {
-            myna_core::dbg_log!("inject", "committed {} chars: {:?}", text.len(), text);
+            myna_core::dbg_log!(
+                "inject",
+                "committed {} chars: {:?}",
+                text.chars().count(),
+                text
+            );
         }
         self.record(result)
     }

@@ -242,10 +242,18 @@ pub(crate) fn event_summary(event: &TranscriptionEvent) -> String {
     match event {
         TranscriptionEvent::Progress(p) => format!("progress(phase={})", p.phase),
         TranscriptionEvent::Final(f) => {
-            format!("final(len={}, {:?})", f.text.len(), preview(&f.text))
+            format!(
+                "final(len={}, {:?})",
+                f.text.chars().count(),
+                preview(&f.text)
+            )
         }
         TranscriptionEvent::Done(d) => {
-            format!("done(len={}, {:?})", d.text.len(), preview(&d.text))
+            format!(
+                "done(len={}, {:?})",
+                d.text.chars().count(),
+                preview(&d.text)
+            )
         }
         TranscriptionEvent::Error(e) => format!("error(code={}, {})", e.code, e.message),
     }
