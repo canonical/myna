@@ -1542,6 +1542,7 @@ dependencies = [
  "bytes",
  "futures-util",
  "gio",
+ "regex",
  "serde",
  "serde_json",
  "thiserror",

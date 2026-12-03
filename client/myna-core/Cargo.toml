@@ -13,3 +13,5 @@ bytes.workspace = true
 thiserror.workspace = true
 futures-util.workspace = true
 gio.workspace = true
+# Patterns an option's `validate` and `visible_if` declare.
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }

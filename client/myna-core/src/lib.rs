@@ -31,6 +31,8 @@ pub mod mode;
 pub mod protocol;
 pub mod session;
 pub mod settings;
+pub mod step_options;
+pub mod table_diff;
 pub mod text;
 pub mod text_wire;
 

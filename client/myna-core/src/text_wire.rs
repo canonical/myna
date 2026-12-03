@@ -21,12 +21,18 @@ pub enum Call {
         task: String,
         #[serde(default)]
         params: BTreeMap<String, String>,
+        /// The step's own settings, handed on unchanged.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        options: BTreeMap<String, String>,
     },
     Run {
         model: String,
         task: String,
         #[serde(default)]
         params: BTreeMap<String, String>,
+        /// The step's own settings, handed on unchanged.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        options: BTreeMap<String, String>,
         text: String,
         deadline_ms: u64,
         /// The daemon takes `progress` lines before the final reply.
@@ -69,6 +75,10 @@ pub struct Task {
     pub category: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub example: Option<Example>,
+    /// What the user may tune on this step, declared in data: Settings draws
+    /// one page from it and names no step.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<crate::step_options::OptionSpec>,
 }
 
 /// What a step does, shown as text before and after it.
@@ -147,6 +157,7 @@ mod tests {
             model: "m".into(),
             task: "text.cleanup".into(),
             params: BTreeMap::from([("language".into(), "en".into())]),
+            options: BTreeMap::from([("tau".into(), "0.8".into())]),
             text: "say \"hi\"\n".into(),
             deadline_ms: 9,
             progress: false,
