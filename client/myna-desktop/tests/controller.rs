@@ -1253,6 +1253,25 @@ fn a_held_dictation_ends_once_with_what_it_never_typed() {
 /// Saves elsewhere only: types nowhere, keeps what it was given.
 struct SavesOnly(Endings);
 
+/// A file: saves elsewhere and no key ends it.
+struct AFile(Endings);
+
+#[async_trait::async_trait]
+impl myna_desktop::process::pipeline::Processor for AFile {
+    async fn process(&mut self, text: String) -> String {
+        text
+    }
+    fn types(&self) -> bool {
+        false
+    }
+    fn offline(&self) -> bool {
+        true
+    }
+    async fn finished(&mut self, ending: myna_core::history::Outcome, _unprocessed: &str) {
+        self.0.lock().unwrap().push((ending, "end".into()));
+    }
+}
+
 #[async_trait::async_trait]
 impl myna_desktop::process::pipeline::Processor for SavesOnly {
     async fn process(&mut self, text: String) -> String {
@@ -1313,6 +1332,35 @@ async fn a_closed_field_does_not_cancel_a_dictation_that_only_saves() {
     controller.run().await;
     assert_eq!(endings.lock().unwrap().last(), Some(&(Outcome::Typed, "end".into())));
     assert_eq!(controller.state(), DictationState::Idle);
+}
+
+#[tokio::test]
+async fn a_key_does_not_end_a_file_and_the_next_press_starts_again() {
+    let endings = Endings::default();
+    // Each session finishes by itself once stopped or done: it never waits
+    // for a stop, so a Release read as one would not be needed; the press
+    // between the two files must still read as a Press.
+    let session = move |tx: mpsc::Sender<OrchestratorEvent>| -> (SessionRun, StopHandle) {
+        let run: SessionRun = Box::pin(async move {
+            let _ = tx.send(OrchestratorEvent::Final("page".into())).await;
+            Ok(SessionOutcome::Completed {
+                transcript: "page".into(),
+            })
+        });
+        (run, StopHandle::default())
+    };
+    let injector = MockInjector::new();
+    let inject_log = injector.log();
+    let mut controller = DesktopController::builder()
+        .trigger(ScriptedTrigger::new([TriggerEdge::Press, TriggerEdge::Press]))
+        .injector(injector)
+        .indicator(MockIndicator::new())
+        .session(session)
+        .processor(AFile(endings.clone()))
+        .build();
+    controller.run().await;
+    assert_eq!(endings.lock().unwrap().len(), 2, "both ran");
+    assert_eq!(inject_log.lock().unwrap().acquires, 0);
 }
 
 #[tokio::test]

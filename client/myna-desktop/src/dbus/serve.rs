@@ -92,6 +92,8 @@ struct ServedState {
     /// The id of the latest clipboard request, for the component that owns
     /// the clipboard to fetch; never the text.
     clipboard_request: String,
+    /// How the latest file transcription ended, as JSON; empty for none.
+    file_result: String,
 }
 
 impl ServedState {
@@ -175,6 +177,7 @@ struct DictationObject {
     clients: Arc<ClientRegistry>,
     rescan: Option<Arc<tokio::sync::Notify>>,
     clipboard: Option<Arc<Broker>>,
+    files: Option<Arc<crate::files::FileJobs>>,
 }
 
 /// Why `PreviewSounds` played nothing, as
@@ -230,6 +233,44 @@ impl DictationObject {
         if let Some(trigger) = &self.trigger {
             trigger.poke_setup(Some(id.to_owned()));
         }
+    }
+
+    /// `TranscribeFile`: run the PCM on pipe `pcm` (16 kHz mono S16LE, ended
+    /// by closing it) through setup `setup` as one dictation that saves its
+    /// text to `name` in the output folder; `FileResult` follows. Refused
+    /// while a dictation or another file is under way.
+    async fn transcribe_file(
+        &self,
+        setup: &str,
+        name: &str,
+        pcm: zbus::zvariant::OwnedFd,
+    ) -> zbus::fdo::Result<()> {
+        use zbus::fdo::Error;
+        let (Some(files), Some(trigger)) = (&self.files, &self.trigger) else {
+            return Err(Error::NotSupported("this daemon cannot transcribe files".into()));
+        };
+        let name = myna_core::graphs::output_file_name(name)
+            .ok_or_else(|| Error::InvalidArgs(format!("not a file name: {name:?}")))?;
+        let state = self.served.lock().expect("served state poisoned").state.clone();
+        let idle = [
+            crate::indicator::dbus::wire_state::IDLE,
+            crate::indicator::dbus::wire_state::NOTICE,
+            crate::indicator::dbus::wire_state::ERROR,
+        ];
+        if !idle.contains(&state.as_str()) {
+            return Err(Error::Failed(format!("busy: dictation is {state}")));
+        }
+        let job = crate::files::FileJob {
+            setup: setup.to_owned(),
+            name: name.to_owned(),
+            pcm: std::os::fd::OwnedFd::from(pcm),
+        };
+        if !files.submit(job) {
+            return Err(Error::Failed("busy: another file is being transcribed".into()));
+        }
+        self.served.lock().expect("served state poisoned").file_result.clear();
+        trigger.poke_setup(Some(setup.to_owned()));
+        Ok(())
     }
 
     /// `ScanTextModels`: ask the text providers again what they serve, as a
@@ -482,6 +523,16 @@ impl DictationObject {
             .clone()
     }
 
+    /// `FileResult`: how the latest file ended, as JSON `{name, ok, message}`.
+    #[zbus(property)]
+    async fn file_result(&self) -> String {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .file_result
+            .clone()
+    }
+
     /// `ActiveChain`: the id of the graph in use, empty for none. Setting it
     /// writes the settings store, which stays the source of truth: the value
     /// follows once the daemon has read the change back.
@@ -520,7 +571,7 @@ impl ZbusBus {
     /// and the caller falls back to `NotifyIndicator` (P15);
     /// [`ServeError::AlreadyRunning`] means a second daemon and is fatal.
     pub async fn serve() -> Result<Self, ServeError> {
-        Self::serve_with(None, None, None, None).await
+        Self::serve_with(None, None, None, None, None).await
     }
 
     /// Like [`serve`](Self::serve), with `Toggle` poking `trigger`,
@@ -531,6 +582,7 @@ impl ZbusBus {
         preview: Option<Previewer>,
         rescan: Option<Arc<tokio::sync::Notify>>,
         clipboard: Option<Arc<Broker>>,
+        files: Option<Arc<crate::files::FileJobs>>,
     ) -> Result<Self, ServeError> {
         let conn = connect_session().await?;
         let served = Arc::new(Mutex::new(ServedState::new()));
@@ -545,6 +597,7 @@ impl ZbusBus {
                     clients: Arc::clone(&clients),
                     rescan,
                     clipboard: clipboard.clone(),
+                    files: files.clone(),
                 },
             )
             .await?;
@@ -583,6 +636,9 @@ impl ZbusBus {
                 if let Some(broker) = clipboard {
                     bus.spawn_clipboard_announcer(&broker);
                 }
+                if let Some(files) = files {
+                    bus.spawn_file_announcer(&files);
+                }
                 Ok(bus)
             }
             RequestNameReply::Exists | RequestNameReply::InQueue => {
@@ -618,6 +674,31 @@ impl ZbusBus {
                     .await
                 {
                     myna_core::dbg_log!("dbus", "clipboard request publish failed: {e}");
+                }
+            }
+        });
+    }
+
+    /// Publish how each file transcription ended as `FileResult`.
+    fn spawn_file_announcer(&self, files: &crate::files::FileJobs) {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        files.announce_on(tx);
+        let conn = self.conn.clone();
+        let served = Arc::clone(&self.served);
+        tokio::spawn(async move {
+            while let Some(result) = rx.recv().await {
+                served.lock().expect("served state poisoned").file_result =
+                    serde_json::to_string(&result).unwrap_or_default();
+                let Ok(iface_ref) = conn
+                    .object_server()
+                    .interface::<_, DictationObject>(OBJECT_PATH)
+                    .await
+                else {
+                    continue;
+                };
+                let iface = iface_ref.get().await;
+                if let Err(e) = iface.file_result_changed(iface_ref.signal_emitter()).await {
+                    myna_core::dbg_log!("dbus", "file result publish failed: {e}");
                 }
             }
         });

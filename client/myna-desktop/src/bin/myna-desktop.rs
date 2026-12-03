@@ -239,6 +239,8 @@ struct LiveSettings {
     processing: Arc<std::sync::Mutex<myna_core::graphs::Graphs>>,
     /// The setup the latest poke named.
     requested: myna_desktop::shortcut::control::Requested,
+    /// The file being transcribed, which names its own setup.
+    files: Arc<myna_desktop::files::FileJobs>,
 }
 
 impl LiveSettings {
@@ -261,7 +263,13 @@ impl LiveSettings {
             graph: Arc::new(tokio::sync::watch::Sender::new(resolved.graph.clone())),
             processing: Arc::new(std::sync::Mutex::new(resolved.processing.clone())),
             requested: Default::default(),
+            files: Default::default(),
         }
+    }
+
+    fn with_files(mut self, files: Arc<myna_desktop::files::FileJobs>) -> Self {
+        self.files = files;
+        self
     }
 
     fn with_requested(mut self, requested: myna_desktop::shortcut::control::Requested) -> Self {
@@ -274,6 +282,12 @@ impl LiveSettings {
     fn press_graph(&self) -> Option<myna_core::graphs::Graph> {
         let requested = self.requested.get();
         let processing = self.processing.lock().unwrap_or_else(|p| p.into_inner());
+        // A file runs the setup it names, whatever its kind.
+        if let Some(setup) = self.files.setup() {
+            if let Some(graph) = processing.graph(&setup) {
+                return Some(graph.clone());
+            }
+        }
         processing.for_press(requested.as_deref()).cloned()
     }
 
@@ -580,6 +594,7 @@ fn make_session(
     readiness: Readiness,
     pump_bus: Option<SharedBus>,
     restart: Arc<tokio::sync::Notify>,
+    files: Arc<myna_desktop::files::FileJobs>,
 ) -> impl FnMut(mpsc::Sender<OrchestratorEvent>) -> Session + Send + 'static {
     let backend_socket = args.backend.clone().expect("daemon requires a backend");
     let language = live.language.clone();
@@ -619,15 +634,24 @@ fn make_session(
             }
         };
         let backend = WsUnixIe115Backend::new(&socket);
-        let mut builder = CaptureSource::builder(AudioFormat::default());
-        if let Some(node) = &target {
-            builder = builder.target(node.clone());
-        }
-        let source = builder.backend(Box::new(PipeWireBackend::new())).build();
-        let stop = source.stop_handle();
-        // The controller reads the same tap the level pump does, for the
-        // silence timeout and the end-of-session input verdict.
-        let stats = source.stats();
+        // A file is a pipe of PCM: no microphone, no level meter, ended by
+        // its own end.
+        let pipe = files.take_pcm().map(|fd| myna_desktop::files::PcmPipe::new(fd));
+        let capture = match pipe {
+            Some(Ok(pipe)) => Err(pipe),
+            Some(Err(e)) => return failed_file(e),
+            None => {
+                let mut builder = CaptureSource::builder(AudioFormat::default());
+                if let Some(node) = &target {
+                    builder = builder.target(node.clone());
+                }
+                Ok(builder.backend(Box::new(PipeWireBackend::new())).build())
+            }
+        };
+        let (stop, stats) = match &capture {
+            Ok(source) => (source.stop_handle(), Some(source.stats())),
+            Err(_) => (StopHandle::default(), None),
+        };
         let config = SessionConfig {
             // Read here rather than captured above, for the same reason the
             // backend socket is: a value changed after login applies at the
@@ -639,7 +663,10 @@ fn make_session(
         // --dbus: pump the capture level meter onto com.canonical.Myna.Dictation for the
         // session's lifetime (the pump ends when the source drops its stats
         // sender at session end). Grab the receiver before the source moves.
-        let pump = pump_bus.clone().map(|bus| (bus, source.stats()));
+        let pump = pump_bus
+            .clone()
+            .zip(capture.as_ref().ok())
+            .map(|(bus, source)| (bus, source.stats()));
         // Beside the session rather than ahead of it: preedit is read per
         // transcript event, and the answer lands long before the first one.
         let learn = {
@@ -654,14 +681,19 @@ fn make_session(
             // Tee the event stream so the indicators can tell loading from
             // listening (R4).
             let mut sink = ReadinessTee::new(ChannelSink(events), readiness);
-            run_dictation(&backend, config, source, &mut sink).await
+            match capture {
+                Ok(source) => run_dictation(&backend, config, source, &mut sink).await,
+                Err(pipe) => run_dictation(&backend, config, pipe, &mut sink).await,
+            }
         });
-        Session {
-            run,
-            stop,
-            stats: Some(stats),
-        }
+        Session { run, stop, stats }
     }
+}
+
+/// A file whose pipe could not be read: the session fails at once.
+fn failed_file(e: std::io::Error) -> Session {
+    let run: SessionRun = Box::pin(async move { Err(BackendError::Transport(e.to_string())) });
+    (run, StopHandle::default()).into()
 }
 
 /// The session a Press gets when no backend is connected: it fails
@@ -708,6 +740,8 @@ struct Handles {
     /// What `TakeClipboard` and `ClipboardOwned` answer for, and the
     /// pipeline's Clipboard output asks through.
     clipboard: std::sync::Arc<myna_desktop::dbus::clipboard::Broker>,
+    /// What `TranscribeFile` queues and the pipeline and session run.
+    files: std::sync::Arc<myna_desktop::files::FileJobs>,
 }
 
 impl Handles {
@@ -717,6 +751,7 @@ impl Handles {
             sounds: Sounds::spawn(resolved),
             rescan: Default::default(),
             clipboard: Default::default(),
+            files: Default::default(),
         }
     }
 }
@@ -762,8 +797,11 @@ async fn run_controller(
         sounds,
         rescan,
         clipboard,
+        files,
     } = handles;
-    let live = LiveSettings::new(&resolved, sounds.set).with_requested(trigger.poke().requested());
+    let live = LiveSettings::new(&resolved, sounds.set)
+        .with_requested(trigger.poke().requested())
+        .with_files(files.clone());
     // Held for the controller's whole life, and no longer: the subscription
     // exists to serve this controller, and dropping the handle stops it.
     let _settings_watch = live.follow(&args, pump_bus.clone());
@@ -786,7 +824,7 @@ async fn run_controller(
                 .unwrap_or_default()
         },
     );
-    let pipeline = pipeline.clipboard(clipboard);
+    let pipeline = pipeline.clipboard(clipboard).files(files.clone());
     let pipeline = pipeline.per_press({
         let live = live.clone();
         move || live.press_graph()
@@ -812,6 +850,7 @@ async fn run_controller(
             readiness,
             pump_bus.clone(),
             restart.clone(),
+            files.clone(),
         ))
         .preedit(live.preedit.clone())
         .auto_stop(live.auto_stop.clone())
@@ -1356,6 +1395,7 @@ async fn run_headless_dbus(args: Args, resolved: Resolved, handles: Handles) -> 
         handles.sounds.previewer(),
         Some(handles.rescan.clone()),
         Some(handles.clipboard.clone()),
+        Some(handles.files.clone()),
     );
     match served.await {
         Ok(bus) => {
@@ -2071,7 +2111,7 @@ mod tests {
         };
         let live = LiveSettings::new(&resolved(&args, &unset()), Live::default());
         assert!(live.preedit.get());
-        let mut factory = make_session(&args, &live, Readiness::new(), None, Arc::default());
+        let mut factory = make_session(&args, &live, Readiness::new(), None, Arc::default(), Arc::default());
         let (events_tx, _events_rx) = mpsc::channel(16);
         let session = factory(events_tx);
         session.stop.stop();
@@ -2135,6 +2175,7 @@ mod tests {
             &LiveSettings::new(&resolved, Live::default()),
             readiness.clone(),
             None,
+            Arc::default(),
             Arc::default(),
         );
         let (events_tx, _events_rx) = mpsc::channel(1);

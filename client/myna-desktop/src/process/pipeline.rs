@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use gettextrs::gettext;
 use myna_core::graphs::Graph;
 use myna_core::history::{self, Entry, Outcome as Ending};
 use myna_core::text::{self, Implementation, Outcome, Step, Tongue};
@@ -44,6 +45,11 @@ pub trait Processor: Send {
     /// Whether text goes into the field; not when the dictation only saves.
     fn types(&self) -> bool {
         true
+    }
+
+    /// Whether this dictation is a file: no key ends it, no field is held.
+    fn offline(&self) -> bool {
+        false
     }
 
     /// What to tell the user about a failed delivery of the dictation that
@@ -101,6 +107,9 @@ pub struct Pipeline {
     speaker: std::sync::Arc<dyn Speaker>,
     clipboard: Option<std::sync::Arc<dyn Clipboard>>,
     notice: Option<String>,
+    /// File transcriptions, and the text file of the one this press runs.
+    files: Option<std::sync::Arc<crate::files::FileJobs>>,
+    file: Option<String>,
 }
 
 impl Pipeline {
@@ -125,6 +134,8 @@ impl Pipeline {
             speaker: std::sync::Arc::new(crate::speech::Ssip::user()),
             clipboard: None,
             notice: None,
+            files: None,
+            file: None,
         };
         pipeline.prepare();
         pipeline
@@ -140,6 +151,12 @@ impl Pipeline {
     /// Clipboard output reports that it cannot.
     pub fn clipboard(mut self, clipboard: std::sync::Arc<dyn Clipboard>) -> Self {
         self.clipboard = Some(clipboard);
+        self
+    }
+
+    /// Run the file jobs `files` queues as presses.
+    pub fn files(mut self, files: std::sync::Arc<crate::files::FileJobs>) -> Self {
+        self.files = Some(files);
         self
     }
 
@@ -248,9 +265,18 @@ async fn for_speaking(
 #[async_trait]
 impl Processor for Pipeline {
     fn prepare(&mut self) {
+        self.file = self
+            .files
+            .as_ref()
+            .filter(|files| files.begin())
+            .and_then(|files| files.running());
         let graph = match &self.per_press {
             Some(graph) => graph(),
             None => self.graph.borrow().clone(),
+        };
+        let graph = match (&self.file, graph) {
+            (Some(name), Some(graph)) => Some(crate::files::for_file(graph, name)),
+            (_, graph) => graph,
         };
         self.started = (graph, self.language.get());
         self.record = Entry::default();
@@ -301,6 +327,10 @@ impl Processor for Pipeline {
         self.started.0.as_ref().is_none_or(deliver::types)
     }
 
+    fn offline(&self) -> bool {
+        self.file.is_some()
+    }
+
     fn notice(&mut self) -> Option<String> {
         self.notice.take()
     }
@@ -339,6 +369,21 @@ impl Processor for Pipeline {
                 self.notice = report.notice;
                 entry.delivered = report.delivered;
             }
+        }
+        if let (Some(files), Some(name)) = (&self.files, self.file.take()) {
+            let saved = entry
+                .delivered
+                .iter()
+                .find(|d| d.output == format!("file:{name}"))
+                .is_some_and(|d| d.ok);
+            let message = if ending == Ending::Cancelled {
+                gettext("Cancelled")
+            } else if entry.typed.trim().is_empty() {
+                gettext("No speech found")
+            } else {
+                self.notice.clone().unwrap_or_default()
+            };
+            files.finish(saved && ending != Ending::Cancelled, message);
         }
         let Some(path) = &self.record_to else {
             return;
@@ -639,6 +684,57 @@ mod tests {
         p.finished(Ending::Typed, "").await;
         assert!(p.notice().is_some());
         assert_eq!(p.notice(), None, "told once");
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_file_job_types_nothing_saves_its_text_and_reports_back() {
+        use crate::files::{FileJob, FileJobs};
+        use myna_core::graphs::{Output, Sink};
+        let home = std::env::temp_dir().join(format!("myna-file-job-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        let files = std::sync::Arc::new(FileJobs::default());
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        files.announce_on(tx);
+        // A dictation setup that types and speaks.
+        let mut graph = Graph::new("s", "S", Vec::new());
+        graph.outputs = vec![
+            Output { sink: Sink::Type, steps: Vec::new() },
+            Output { sink: Sink::Speak, steps: Vec::new() },
+        ];
+        let mut p = pipeline(None, Vec::new()).await.files(files.clone());
+        p.graph = tokio::sync::watch::channel(Some(graph)).1;
+        p.home = Some(home.clone());
+        p.record_to = None;
+        p.prepare();
+        assert!(p.types() && !p.offline(), "a press is a dictation");
+
+        let (read, _write) = std::io::pipe().unwrap();
+        assert!(files.submit(FileJob {
+            setup: "s".into(),
+            name: "talk.txt".into(),
+            pcm: read.into(),
+        }));
+        p.prepare();
+        assert!(p.offline() && !p.types(), "a file types nowhere");
+        p.passed("One.");
+        p.finished(Ending::Typed, "").await;
+        let saved = std::fs::read_to_string(home.join("Documents/Myna/talk.txt")).unwrap();
+        assert_eq!(saved, "One.\n");
+        let result = rx.try_recv().unwrap();
+        assert_eq!((result.name.as_str(), result.ok), ("talk.txt", true));
+
+        // The next press is a dictation again; a silent file says so.
+        p.prepare();
+        assert!(!p.offline());
+        let (read, _write) = std::io::pipe().unwrap();
+        files.submit(FileJob { setup: "s".into(), name: "none.txt".into(), pcm: read.into() });
+        p.prepare();
+        p.finished(Ending::Typed, "").await;
+        let result = rx.try_recv().unwrap();
+        assert!(!result.ok);
+        assert!(!home.join("Documents/Myna/none.txt").exists());
         std::fs::remove_dir_all(&home).unwrap();
     }
 

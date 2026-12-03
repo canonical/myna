@@ -1552,6 +1552,7 @@ name = "myna-desktop"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "futures-util",
  "gettext-rs",
  "myna-audio",

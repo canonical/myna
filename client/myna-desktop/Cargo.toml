@@ -25,6 +25,7 @@ myna-core = { path = "../myna-core" }
 myna-platform = { path = "../myna-platform" }
 myna-audio = { path = "../myna-audio" }
 myna-orchestrator = { path = "../myna-orchestrator" }
+bytes = "1"
 tokio = { workspace = true }
 async-trait = { workspace = true }
 thiserror = { workspace = true }
