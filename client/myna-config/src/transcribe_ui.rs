@@ -14,6 +14,7 @@ use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use myna_core::activity::{Activity, Announcement, Kind};
 use myna_core::graphs::{Graphs, OUTPUT_DIR};
 
 use crate::transcribe::{self, FileResult};
@@ -213,24 +214,48 @@ impl Job {
         dialog.present(Some(window));
 
         let stop = Rc::new(Cell::new(false));
+        // A step the daemon is waiting on: Stop then skips it, as the
+        // dictation shortcut does, and the file goes on.
+        let waiting: Rc<RefCell<Option<Activity>>> = Rc::default();
+        let skip = Rc::new(Cell::new(false));
         cancel.connect_clicked({
-            let stop = stop.clone();
+            let (stop, skip, waiting) = (stop.clone(), skip.clone(), waiting.clone());
             let status = status.clone();
             move |b| {
+                if waiting.borrow().as_ref().is_some_and(|a| a.skippable) {
+                    skip.set(true);
+                    return;
+                }
                 stop.set(true);
                 b.set_sensitive(false);
                 status.set_label(&gettext("Stopping…"));
             }
         });
         let pulse = glib::timeout_add_local(Duration::from_millis(250), {
-            let bar = bar.clone();
+            let (bar, status, waiting) = (bar.clone(), status.clone(), waiting.clone());
             move || {
                 if bar.fraction() == 0.0 {
                     bar.pulse();
                 }
+                if let Some(line) = waiting.borrow().as_ref().and_then(step_line) {
+                    status.set_label(&line);
+                }
                 glib::ControlFlow::Continue
             }
         });
+        // What the daemon is doing, and what a screen reader is to be told:
+        // the dialog speaks for its own file, on its own focused label.
+        let watch = {
+            let (waiting, status) = (waiting.clone(), status.clone());
+            Rc::new(
+                move |activity: Option<Activity>, said: Option<Announcement>| {
+                    *waiting.borrow_mut() = activity;
+                    if let Some(said) = said.filter(|said| said.file) {
+                        status.announce(&said.text, gtk::AccessibleAnnouncementPriority::Medium);
+                    }
+                },
+            )
+        };
 
         let setup = {
             let settings = crate::adapters::client_settings::GioClientSettings::open();
@@ -252,7 +277,9 @@ impl Job {
             }
         };
         let outcome = match setup {
-            Some(setup) => transcribe_file(file, &name, &setup, &stop, &progress).await,
+            Some(setup) => {
+                transcribe_file(file, &name, &setup, &stop, &skip, &progress, watch.clone()).await
+            }
             None => Err(gettext("There is no setup to run the file through.")),
         };
         pulse.remove();
@@ -344,7 +371,9 @@ async fn transcribe_file(
     name: &str,
     setup: &str,
     stop: &Rc<Cell<bool>>,
+    skip: &Rc<Cell<bool>>,
     progress: &impl Fn(f64, Option<f64>),
+    watch: Rc<dyn Fn(Option<Activity>, Option<Announcement>)>,
 ) -> Result<FileResult, String> {
     let unreadable = || gettext("Myna cannot read this file.");
     let uri = file.uri();
@@ -364,6 +393,28 @@ async fn transcribe_file(
     )
     .await
     .map_err(|e| gettext(transcribe::refusal(&e.to_string())))?;
+
+    let read_property = |proxy: &gio::DBusProxy, name: &str| {
+        proxy
+            .cached_property(name)
+            .and_then(|v| v.str().map(str::to_owned))
+            .unwrap_or_default()
+    };
+    // Said before this file started is old news.
+    let last_seen =
+        Cell::new(Announcement::parse(&read_property(&proxy, "Announcement")).map(|a| a.seq));
+    proxy.connect_local("g-properties-changed", false, {
+        let watch = watch.clone();
+        move |args| {
+            let proxy = args[0].get::<gio::DBusProxy>().ok()?;
+            let activity = Activity::parse(&read_property(&proxy, "Activity"));
+            let said = Announcement::parse(&read_property(&proxy, "Announcement"))
+                .filter(|a| last_seen.get() != Some(a.seq));
+            last_seen.set(said.as_ref().map(|a| a.seq).or(last_seen.get()));
+            watch(activity, said);
+            None
+        }
+    });
 
     let (read, write) = std::os::unix::net::UnixStream::pair().map_err(|e| e.to_string())?;
     let read: OwnedFd = read.into();
@@ -428,10 +479,23 @@ async fn transcribe_file(
         if let Some(result) = transcribe::result_for(&json, &text) {
             return Ok(result);
         }
+        if skip.take() {
+            let _ = proxy
+                .call_future("SkipStep", None, gio::DBusCallFlags::NO_AUTO_START, 5_000)
+                .await;
+        }
         if proxy.name_owner().is_none() {
             return Err(gettext("Myna stopped before the text was saved."));
         }
     }
+}
+
+/// What the dialog says of a step or output the daemon is waiting on, once
+/// it has run past the daemon's threshold; the transcription has its own bar.
+fn step_line(activity: &Activity) -> Option<String> {
+    let now_ms = glib::real_time() / 1000;
+    let waiting = matches!(activity.kind, Kind::Step | Kind::Delivering);
+    (waiting && activity.shown(now_ms)).then(|| activity.line(now_ms))
 }
 
 /// The length of the file in seconds, none when it is not media.
