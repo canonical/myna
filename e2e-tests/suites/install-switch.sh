@@ -56,7 +56,7 @@ shot --polkit allow \
     waitfor:Diagnostics click:Advanced "click:speech model, choose another" \
     "popclick:Whisper@radio button" \
     "$(poll 'snap connections myna | grep -q "myna:backend.*myna-whisper:provider"')" \
-    "click:speech model, choose another" "checked:Whisper@radio button" \
+    "waitfor:Whisper, speech model, choose another" "opens:speech model, choose another=Whisper@radio button" "checked:Whisper@radio button" \
     shot:$S/03-switched.png \
     || { echo "switch after install failed" >&2; FAILED=1; }
 assert_on "backend connected to whisper once installed" \

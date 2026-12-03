@@ -8,8 +8,10 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        accessible name (xdotool at its extents); falls back to
                        the AT-SPI action when extents are unknown
   activate:<name>      AT-SPI action only (no pointer)
-  popclick:<name>      real X click at the widget's screen extents, for the
-                       items of a popover, whose window extents miss
+  opens:<button>=<item> click the button until its popover shows the item
+  popclick:<name>      keyboard Tab/Down to the widget, for the items of a
+                       popover (no position to click); a radio must be the
+                       one after the focused radio
   waitfor:<name>       wait (<=30 s) until a showing widget has that name
   gone:<name>          wait (<=60 s) until no showing widget has that name
   enabled:<name>       wait (<=60 s) until the widget with that name takes input
@@ -32,12 +34,14 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
   refocus              give the app's window focus again, close the stand-in
   sh:<command>         run a shell command on the box (e.g. sudo snap ...)
 
-Names match exactly first, then as a case-insensitive substring. Any name
+Names match exactly first, then as a case-insensitive substring; "name#last"
+or "name#2" picks the last or second match of a repeated one. Any name
 may carry a role filter, "name@role" (e.g. "Backend@combo box"); `dump`
 prints the roles.
 """
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -93,6 +97,9 @@ def name_of(node):
 
 
 def find(name, roles=None):
+    """The widget with that name; a name ending in `#last` or `#N` picks the
+    last or Nth (from 1) match, for what a page repeats per setup."""
+    name, _, pick = name.partition("#") if re.search(r"#(last|\d+)$", name) else (name, "", "")
     root = app()
     if root is None:
         return None
@@ -106,14 +113,16 @@ def find(name, roles=None):
                 return None
 
         nodes = [n for n in nodes if role_of(n) in roles]
-    for n in nodes:
-        if name_of(n) == name:
-            return n
-    low = name.lower()
-    for n in nodes:
-        if low in name_of(n).lower():
-            return n
-    return None
+    found = [n for n in nodes if name_of(n) == name] or [
+        n for n in nodes if name.lower() in name_of(n).lower()
+    ]
+    if not found:
+        return None
+    if not pick:
+        return found[0]
+    if pick == "last":
+        return found[-1]
+    return found[int(pick) - 1] if int(pick) <= len(found) else None
 
 
 def wait_for(name, timeout=30.0, roles=None):
@@ -319,15 +328,40 @@ def main(steps):
         elif verb == "click":
             node = wait_for(arg)
             x_click(node) or do_action(node)
+        elif verb == "opens":
+            # opens:<button>=<item>: click the button until its popover shows
+            # the item (a popover that closed itself leaves the button
+            # active, so the first click can close it again).
+            button, _, item = arg.partition("=")
+            for _ in range(3):
+                node = wait_for(button)
+                x_click(node) or do_action(node)
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline and find_spec(item) is None:
+                    time.sleep(0.2)
+                if find_spec(item) is not None:
+                    break
+            else:
+                sys.exit(f"shot-driver: {button!r} never showed {item!r}")
         elif verb == "popclick":
-            # A popover's extents are relative to the popover, which is no
-            # window to xdotool: use the screen's.
-            ext = wait_for(arg).get_extents(Atspi.CoordType.SCREEN)
-            subprocess.run(
-                ["xdotool", "mousemove", "--sync", str(ext.x + ext.width // 2),
-                 str(ext.y + ext.height // 2), "click", "1"],
-                check=True,
-            )
+            # A popover's items report no usable position (their screen
+            # extents are zero, their window ones are the popover's own), so
+            # use the keyboard as a person would: Tab to a button and press
+            # Return; Down from a radio group's focused item moves to the
+            # next radio and selects it.
+            node = wait_for(arg)
+            radio = node.get_role_name() == "radio button"
+            for _ in range(12):
+                if node.get_state_set().contains(Atspi.StateType.FOCUSED):
+                    break
+                subprocess.run(["xdotool", "key", "Down" if radio else "Tab"], check=True)
+                time.sleep(0.3)
+                if radio:
+                    break
+            else:
+                sys.exit(f"shot-driver: Tab never reached {arg!r}")
+            if not radio:
+                subprocess.run(["xdotool", "key", "Return"], check=True)
         elif verb == "scrollat":
             # scrollat:<x>,<y>[#clicks]: wheel down at root coordinates
             # (AT-SPI extents inside a popover are relative to the popover)

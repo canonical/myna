@@ -27,7 +27,7 @@ shot --polkit allow --monitor "$P" \
     waitfor:Diagnostics click:Advanced "click:speech model, choose another" \
     "popclick:Whisper@radio button" \
     "$(poll 'snap connections myna | grep -q "myna:backend.*myna-whisper:provider"')" \
-    "click:speech model, choose another" "checked:Whisper@radio button" \
+    "waitfor:Whisper, speech model, choose another" "opens:speech model, choose another=Whisper@radio button" "checked:Whisper@radio button" \
     shot:$S/03-switched.png key:Escape \
     "tab:Diagnostics" "waittext:Diagnostic report=Onboarding:" shot:$S/04-diagnostics.png \
     || { echo "allow run failed" >&2; exit 1; }
