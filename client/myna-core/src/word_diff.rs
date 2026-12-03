@@ -109,8 +109,8 @@ pub fn diff(from: &str, to: &str) -> Vec<Piece> {
             _ => pieces.push(Piece { op, text }),
         }
     };
-    for k in 0..head {
-        push(Op::Same, &b[k]);
+    for token in &b[..head] {
+        push(Op::Same, token);
     }
     let (mut i, mut j) = (0, 0);
     while i < n || j < m {
@@ -139,8 +139,8 @@ pub fn diff(from: &str, to: &str) -> Vec<Piece> {
             }
         }
     }
-    for k in end_b..b.len() {
-        push(Op::Same, &b[k]);
+    for token in &b[end_b..] {
+        push(Op::Same, token);
     }
     if !tail.is_empty() {
         match pieces.last_mut() {
@@ -236,7 +236,10 @@ mod tests {
         assert_eq!(was(&pieces), "um we need twenty five");
         let c = changes(&pieces);
         assert_eq!(c.len(), 2);
-        assert_eq!((c[0].removed.as_str(), c[0].added.as_str()), ("um we", "We"));
+        assert_eq!(
+            (c[0].removed.as_str(), c[0].added.as_str()),
+            ("um we", "We")
+        );
         assert_eq!(
             (c[1].removed.as_str(), c[1].added.as_str()),
             ("twenty five", "25")
