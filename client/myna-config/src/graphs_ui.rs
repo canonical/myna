@@ -573,25 +573,15 @@ fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::Widget {
 /// or a function or media key, as the dictation shortcut takes. Escape or
 /// closing keeps what there was.
 fn record_shortcut(ui: &std::rc::Weak<ProcessingUi>, id: &str, over: &gtk::Widget) {
-    let prompt = gtk::Label::builder()
-        .label(gettextrs::gettext(
+    let dialog = adw::AlertDialog::new(
+        Some(&gettextrs::gettext("Record Shortcut")),
+        Some(&gettextrs::gettext(
             "Press the keys to use, or Escape to cancel.",
-        ))
-        .wrap(true)
-        .margin_top(24)
-        .margin_bottom(24)
-        .margin_start(24)
-        .margin_end(24)
-        .build();
-    let header = adw::HeaderBar::new();
-    let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&prompt));
-    let dialog = adw::Dialog::builder()
-        .title(gettextrs::gettext("Record Shortcut"))
-        .child(&toolbar)
-        .content_width(360)
-        .build();
+        )),
+    );
+    dialog.add_response("cancel", &gettextrs::gettext("Cancel"));
+    dialog.set_close_response("cancel");
+    dialog.set_default_response(Some("cancel"));
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     keys.connect_key_pressed({
@@ -616,7 +606,13 @@ fn record_shortcut(ui: &std::rc::Weak<ProcessingUi>, id: &str, over: &gtk::Widge
         }
     });
     dialog.add_controller(keys);
-    dialog.present(Some(over));
+    // A dialog with a button of its own has the focus that key events need;
+    // a bare one took no key on libadwaita 1.5.
+    let window = ui.upgrade().and_then(|ui| ui.root());
+    match window.as_ref() {
+        Some(window) => dialog.present(Some(window)),
+        None => dialog.present(Some(over)),
+    }
 }
 
 /// Give graph `id` the recorded `keys`, unless Myna or the desktop holds
