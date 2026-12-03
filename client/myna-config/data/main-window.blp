@@ -41,6 +41,20 @@ template $MainWindow: Adw.ApplicationWindow {
         }
 
         Adw.ViewStackPage {
+          name: "captions";
+          title: _("Captions");
+          icon-name: "media-view-subtitles-symbolic";
+          child: Adw.NavigationView captions_nav {};
+        }
+
+        Adw.ViewStackPage {
+          name: "transcribe";
+          title: _("Transcribe");
+          icon-name: "audio-x-generic-symbolic";
+          child: Adw.NavigationView transcribe_nav {};
+        }
+
+        Adw.ViewStackPage {
           name: "diagnostics";
           title: _("Diagnostics");
           icon-name: "dialog-information-symbolic";

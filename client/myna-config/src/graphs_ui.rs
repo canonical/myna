@@ -21,17 +21,26 @@ use crate::processing_ui::{describe, name_button, ProcessingUi};
 use crate::step_view;
 use crate::ui::ChipFlow;
 
-/// The open Advanced page and the groups a refresh refills.
+/// An open Advanced page and the groups a refresh refills.
 pub struct Advanced {
+    kind: Kind,
     page: adw::NavigationPage,
     content: gtk::Box,
     groups: RefCell<Vec<adw::PreferencesGroup>>,
 }
 
+impl Advanced {
+    #[cfg(test)]
+    pub(crate) fn kind(&self) -> Kind {
+        self.kind
+    }
+}
+
 const CGROUPS: &str = "/sys/fs/cgroup/system.slice";
 
-/// Push the Advanced page.
-pub fn open(ui: &Rc<ProcessingUi>) {
+/// Push the Advanced page of `kind`'s setups: dictation's holds the
+/// plugins and memory too.
+pub fn open(ui: &Rc<ProcessingUi>, kind: Kind) {
     // Wider than a PreferencesPage's 600 px clamp, so a graph's chips fit
     // on one line in a default-sized window.
     let content = gtk::Box::builder()
@@ -51,46 +60,58 @@ pub fn open(ui: &Rc<ProcessingUi>) {
         .hscrollbar_policy(gtk::PolicyType::Never)
         .child(&clamp)
         .build();
-    let page = crate::processing_ui::subpage(&gettextrs::gettext("Advanced"), &scrolled);
+    let page = crate::processing_ui::subpage(&title(kind), &scrolled);
     page.connect_hidden({
         let ui = Rc::downgrade(ui);
         move |page| {
             let Some(ui) = ui.upgrade() else { return };
-            let stack = ui.nav.navigation_stack();
-            if (0..stack.n_items()).any(|i| stack.item(i).as_ref() == Some(page.upcast_ref())) {
+            if ui.pushed(page) {
                 return;
             }
-            let mut advanced = ui.advanced.borrow_mut();
-            if advanced.as_ref().is_some_and(|a| &a.page == page) {
-                *advanced = None;
-            }
+            ui.advanced.borrow_mut().retain(|a| &a.page != page);
         }
     });
-    *ui.advanced.borrow_mut() = Some(Advanced {
+    // One page per kind: opening it again shows the one that is open.
+    ui.advanced.borrow_mut().retain(|a| a.kind != kind);
+    ui.advanced.borrow_mut().push(Advanced {
+        kind,
         page: page.clone(),
         content,
         groups: RefCell::default(),
     });
-    ui.nav.push(&page);
+    ui.nav().push(&page);
     refresh(ui);
     // Into the page, not left on its scroll pane: the next Tab would go
     // back up to the window's tabs.
     let first = ui
         .advanced
         .borrow()
-        .as_ref()
+        .iter()
+        .find(|a| a.kind == kind)
         .and_then(|a| a.groups.borrow().first().cloned());
     if let Some(group) = first {
         group.child_focus(gtk::DirectionType::TabForward);
     }
 }
 
-/// Show the graphs as stored, if the page is open.
+/// The title of `kind`'s page.
+fn title(kind: Kind) -> String {
+    match kind {
+        Kind::Dictation => gettextrs::gettext("Advanced"),
+        Kind::Captions => gettextrs::gettext("Caption Setups"),
+        Kind::File => gettextrs::gettext("Transcribe Setups"),
+    }
+}
+
+/// Show the graphs as stored, on each page that is open.
 pub fn refresh(ui: &Rc<ProcessingUi>) {
-    let advanced = ui.advanced.borrow();
-    let Some(advanced) = advanced.as_ref() else {
-        return;
-    };
+    for advanced in ui.advanced.borrow().iter() {
+        refresh_page(ui, advanced);
+    }
+}
+
+fn refresh_page(ui: &Rc<ProcessingUi>, advanced: &Advanced) {
+    let kind = advanced.kind;
     for group in advanced.groups.borrow_mut().drain(..) {
         advanced.content.remove(&group);
     }
@@ -115,13 +136,13 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         let ui = Rc::downgrade(ui);
         move |_| {
             if let Some(ui) = ui.upgrade() {
-                ui.add_graph();
+                ui.add_graph(kind);
             }
         }
     });
     graphs.set_header_suffix(Some(&add));
     let cards = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    for graph in &processing.graphs {
+    for graph in processing.graphs.iter().filter(|g| g.kind == kind) {
         let on = active.as_deref() == Some(graph.id.as_str());
         cards.append(&card(ui, graph, &models, on));
     }
@@ -129,12 +150,16 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     advanced.content.append(&graphs);
 
     let mut snaps = models.clone();
-    for graph in &processing.graphs {
+    for graph in processing.graphs.iter().filter(|g| g.kind == kind) {
         if let Some(snap) = &graph.model.snap {
             if !snaps.contains(snap) {
                 snaps.push(snap.clone());
             }
         }
+    }
+    if kind != Kind::Dictation {
+        *advanced.groups.borrow_mut() = vec![graphs];
+        return;
     }
     let addons = adw::PreferencesGroup::new();
     addons.add(&crate::plugins_ui::entry_row(ui, None));
@@ -264,11 +289,11 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
     });
     head.append(&delete);
     // A setup with keys of its own runs on them: nothing to switch.
-    if graph.kind != Kind::File && graphs_view::own_keys(graph).is_none() {
+    if graph.kind == Kind::Dictation && graphs_view::own_keys(graph).is_none() {
         let switch = gtk::Switch::builder()
             .active(on)
             .valign(gtk::Align::Center)
-            .sensitive(graph.kind == Kind::Dictation && !graphs_view::coming_soon(graph))
+            .sensitive(!graphs_view::coming_soon(graph))
             .build();
         // TRANSLATORS: the switch on a graph's card; {name} is the graph.
         let frame = gettextrs::gettext("Use {name}");
@@ -1360,8 +1385,10 @@ mod tests {
     #[test]
     fn a_coming_soon_card_says_so_and_has_no_working_switch() {
         crate::ui::on_gtk_thread(|| {
-            let mut graph = with_sinks(&[Sink::Captions]);
-            graph.kind = Kind::Captions;
+            let mut graph = with_sinks(&[Sink::Type]);
+            graph.source = Source::App {
+                name: "Meet".into(),
+            };
             let card = card_of(&graph);
             assert!(card.has_css_class("coming-soon"));
             let mut widgets = Vec::new();
@@ -1371,6 +1398,80 @@ mod tests {
                 .iter()
                 .filter_map(|w| w.downcast_ref::<gtk::Switch>())
                 .all(|s| !s.is_sensitive()));
+        });
+    }
+
+    fn cards_of(ui: &Rc<ProcessingUi>, kind: Kind) -> Vec<String> {
+        let advanced = ui.advanced.borrow();
+        let page = advanced.iter().find(|a| a.kind == kind).expect("open");
+        let mut widgets = Vec::new();
+        all(page.content.upcast_ref(), &mut widgets);
+        widgets
+            .iter()
+            .filter(|w| w.has_css_class("heading"))
+            .filter(|w| {
+                std::iter::successors(w.parent(), |p| p.parent())
+                    .any(|p| p.has_css_class("graph-card"))
+            })
+            .filter_map(|w| {
+                w.downcast_ref::<gtk::Label>()
+                    .map(|l| l.label().to_string())
+            })
+            .collect()
+    }
+
+    fn mixed() -> Graphs {
+        let mut graphs = Graphs::shipped();
+        for (name, kind) in [("Subs", Kind::Captions), ("Files", Kind::File)] {
+            let mut other = Graph::new(name, name, vec![]);
+            other.kind = kind;
+            graphs.graphs.push(other);
+        }
+        graphs
+    }
+
+    #[test]
+    fn a_kinds_setups_page_holds_only_that_kinds_cards() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) = installed(&mixed());
+            open(&ui, Kind::Captions);
+            assert_eq!(cards_of(&ui, Kind::Captions), ["Subs"]);
+            open(&ui, Kind::File);
+            assert_eq!(cards_of(&ui, Kind::File), ["Files"]);
+            open(&ui, Kind::Dictation);
+            let dictation = cards_of(&ui, Kind::Dictation);
+            assert!(!dictation.is_empty() && !dictation.contains(&"Subs".to_owned()));
+            assert!(!dictation.contains(&"Files".to_owned()));
+        });
+    }
+
+    #[test]
+    fn a_new_setup_takes_the_kind_of_the_page_it_was_added_on() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) = installed(&Graphs::shipped());
+            ui.add_graph(Kind::Captions);
+            ui.add_graph(Kind::File);
+            let made: Vec<_> = ui
+                .processing()
+                .graphs
+                .iter()
+                .map(|g| (g.kind, g.source.clone()))
+                .collect();
+            assert!(made.contains(&(Kind::Captions, Source::DefaultMic)));
+            assert!(made.contains(&(Kind::File, Source::File)));
+        });
+    }
+
+    #[test]
+    fn a_captions_card_has_no_switch_and_is_not_greyed() {
+        crate::ui::on_gtk_thread(|| {
+            let mut graph = with_sinks(&[Sink::Captions]);
+            graph.kind = Kind::Captions;
+            let card = card_of(&graph);
+            assert!(!card.has_css_class("coming-soon"));
+            let mut widgets = Vec::new();
+            all(card.upcast_ref(), &mut widgets);
+            assert!(!widgets.iter().any(|w| w.is::<gtk::Switch>()));
         });
     }
 

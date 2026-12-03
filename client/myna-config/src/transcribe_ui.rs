@@ -35,6 +35,28 @@ pub fn open(files: &[gio::File]) {
     }
 }
 
+/// Ask for audio or video files and transcribe them as a drop would.
+pub fn choose(from: &gtk::Widget) {
+    let filter = gtk::FileFilter::new();
+    filter.set_name(Some(&gettext("Audio and video")));
+    filter.add_mime_type("audio/*");
+    filter.add_mime_type("video/*");
+    let filters = gio::ListStore::new::<gtk::FileFilter>();
+    filters.append(&filter);
+    let dialog = gtk::FileDialog::builder()
+        .title(gettext("Choose Audio or Video"))
+        .filters(&filters)
+        .build();
+    let window = from.root().and_downcast::<gtk::Window>();
+    dialog.open_multiple(window.as_ref(), gio::Cancellable::NONE, |chosen| {
+        // A dismissed dialog is an error that says nothing.
+        if let Ok(files) = chosen {
+            let files: Vec<gio::File> = files.iter::<gio::File>().flatten().collect();
+            open(&files);
+        }
+    });
+}
+
 /// Make `window` take dropped files, and the ones sent to the application.
 pub fn install(window: &adw::ApplicationWindow, overlay: &adw::ToastOverlay) -> Rc<Transcriber> {
     let transcriber = Rc::new(Transcriber {

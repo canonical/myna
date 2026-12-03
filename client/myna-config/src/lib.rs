@@ -20,6 +20,7 @@ pub mod graph_editor_ui;
 pub mod graphs_ui;
 pub mod graphs_view;
 pub mod hud_host;
+mod kind_tabs;
 pub mod list_editor_ui;
 pub mod machine;
 pub mod markup;

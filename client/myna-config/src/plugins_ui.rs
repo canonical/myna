@@ -58,7 +58,7 @@ pub fn open(ui: &Rc<ProcessingUi>, category: Option<&str>) {
         speech: RefCell::default(),
     });
     *ui.managing.borrow_mut() = Some(shown);
-    ui.nav.push(&page);
+    ui.nav().push(&page);
     refresh(ui);
 }
 
@@ -124,10 +124,7 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     }
     *manage.groups.borrow_mut() = groups;
     // Hidden pages are forgotten once they leave the stack.
-    let stack = ui.nav.navigation_stack();
-    let shown =
-        (0..stack.n_items()).any(|i| stack.item(i).as_ref() == Some(manage.page.upcast_ref()));
-    if !shown {
+    if !ui.pushed(&manage.page) {
         *ui.managing.borrow_mut() = None;
     }
 }
@@ -333,7 +330,7 @@ fn confirm(
             remove();
         }
     });
-    dialog.present(Some(&ui.nav));
+    dialog.present(Some(&ui.nav()));
 }
 
 #[cfg(test)]

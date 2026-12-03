@@ -230,11 +230,13 @@ pub fn can_add_output(graph: &Graph) -> bool {
         .any(|sink| sink_free(graph, None, sink))
 }
 
-/// Whether a setup waits for a feature that is not there yet: captions, or
+/// Whether a dictation setup waits for a feature that is not there yet:
 /// listening to an app or to what the computer plays (a video call).
+/// Captions have a tab that says they do not run yet, so no card or row
+/// of theirs is greyed out.
 pub fn coming_soon(graph: &Graph) -> bool {
-    graph.kind == Kind::Captions
-        || matches!(graph.source, Source::App { .. } | Source::Output { .. })
+    graph.kind == Kind::Dictation
+        && matches!(graph.source, Source::App { .. } | Source::Output { .. })
 }
 
 pub fn coming_soon_label() -> String {
@@ -473,12 +475,15 @@ mod tests {
     }
 
     #[test]
-    fn captions_and_listening_to_a_call_are_coming_soon() {
+    fn dictation_listening_to_a_call_is_coming_soon_but_captions_are_not_greyed() {
         let mut graph = with_outputs(&[Sink::Type]);
         assert!(!coming_soon(&graph));
         graph.kind = Kind::Captions;
-        assert!(coming_soon(&graph));
+        assert!(!coming_soon(&graph));
+        graph.source = Source::Output { sink: "x".into() };
+        assert!(!coming_soon(&graph));
         graph.kind = Kind::Dictation;
+        graph.source = Source::DefaultMic;
         graph.source = Source::App {
             name: "Meet".into(),
         };

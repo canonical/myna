@@ -93,7 +93,7 @@ pub(crate) fn open_with(
         }
     });
     this.rebuild(None);
-    ui.nav.push(&this.page);
+    ui.nav().push(&this.page);
     Some(this)
 }
 
@@ -1706,7 +1706,7 @@ mod tests {
             let button = button.expect("a Settings button");
             assert!(none.is_none(), "a step without options has none");
             button.downcast::<gtk::Button>().unwrap().emit_clicked();
-            let visible = ui.nav.visible_page().unwrap();
+            let visible = ui.nav().visible_page().unwrap();
             assert_eq!(visible.title(), "text.demo");
         });
     }

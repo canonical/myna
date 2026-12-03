@@ -217,8 +217,19 @@ fn build_settings_window(application: &adw::Application) {
                         processing
                     });
             if let Some(processing) = &processing {
+                crate::kind_tabs::install(
+                    processing,
+                    &window.captions_nav(),
+                    myna_core::graphs::Kind::Captions,
+                );
+                crate::kind_tabs::install(
+                    processing,
+                    &window.transcribe_nav(),
+                    myna_core::graphs::Kind::File,
+                );
                 // Holds the page: nothing else does while it is not pushed.
                 let (nav, page) = (general_nav.downgrade(), model_page.clone());
+                let stack_of = view_stack.downgrade();
                 processing.set_open_model(move || {
                     let Some(nav) = nav.upgrade() else {
                         return;
@@ -230,6 +241,9 @@ fn build_settings_window(application: &adw::Application) {
                         nav.pop_to_page(&page);
                     } else {
                         nav.push(&page);
+                    }
+                    if let Some(stack) = stack_of.upgrade() {
+                        stack.set_visible_child_name("general");
                     }
                 });
                 let processing = Rc::downgrade(processing);

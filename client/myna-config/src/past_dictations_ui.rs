@@ -48,7 +48,7 @@ pub fn install(ui: &Rc<ProcessingUi>, settings: &adw::PreferencesPage) {
         let (ui, pushed) = (Rc::downgrade(ui), pushed.clone());
         move |_| {
             if let Some(ui) = ui.upgrade() {
-                ui.nav.push(&pushed);
+                ui.nav().push(&pushed);
             }
         }
     });

@@ -62,7 +62,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         move |_| {
             if let (Some(ui), Some(adding)) = (ui.upgrade(), adding.upgrade()) {
                 adding.reset();
-                ui.nav.push(&adding.page);
+                ui.nav().push(&adding.page);
             }
         }
     });
@@ -84,7 +84,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         let (ui, id) = (Rc::downgrade(ui), id.to_owned());
         move |_| {
             if let Some(ui) = ui.upgrade() {
-                ui.nav.pop();
+                ui.nav().pop();
                 ui.delete(&id);
             }
         }
@@ -108,8 +108,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         let ui = Rc::downgrade(ui);
         move |page| {
             let Some(ui) = ui.upgrade() else { return };
-            let stack = ui.nav.navigation_stack();
-            if (0..stack.n_items()).any(|i| stack.item(i).as_ref() == Some(page.upcast_ref())) {
+            if ui.pushed(page) {
                 return;
             }
             let mut editor = ui.editor.borrow_mut();
@@ -127,7 +126,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         idle,
         banner,
     });
-    ui.nav.push(&page);
+    ui.nav().push(&page);
     refresh(ui);
     // The name is for renaming on purpose: the page opens on Add Step,
     // where a stray keystroke changes nothing.
@@ -145,7 +144,7 @@ pub fn open_adding(ui: &Rc<ProcessingUi>, id: &str) {
     let adding = ui.editor.borrow().as_ref().map(|e| e.adding.clone());
     if let Some(adding) = adding {
         adding.reset();
-        ui.nav.push(&adding.page);
+        ui.nav().push(&adding.page);
     }
 }
 
@@ -167,7 +166,7 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         ui.processing().graph(&editor.id).cloned()
     };
     let Some(graph) = graph else {
-        ui.nav.pop();
+        ui.nav().pop();
         return;
     };
     let editor = ui.editor.borrow();

@@ -41,7 +41,11 @@ pub enum Action {
 
 pub struct ProcessingUi {
     pub(crate) settings: gio::Settings,
-    pub(crate) nav: adw::NavigationView,
+    /// The Dictation tab's navigation, and the others that hold setups.
+    home: adw::NavigationView,
+    navs: RefCell<Vec<adw::NavigationView>>,
+    /// The Captions and Transcribe tabs' setup lists.
+    tabs: RefCell<Vec<Rc<crate::kind_tabs::Tab>>>,
     pub(crate) overlay: adw::ToastOverlay,
     group: adw::PreferencesGroup,
     rows: RefCell<Vec<adw::ActionRow>>,
@@ -64,7 +68,8 @@ pub struct ProcessingUi {
     radios: gtk::CheckButton,
     /// The speech model snaps Myna is connected to, as snapd last said.
     pub(crate) models: RefCell<Vec<String>>,
-    pub(crate) advanced: RefCell<Option<crate::graphs_ui::Advanced>>,
+    /// The open Advanced pages, one per kind of setup.
+    pub(crate) advanced: RefCell<Vec<crate::graphs_ui::Advanced>>,
     /// Shows Model Settings; the window sets it.
     open_model: RefCell<Option<Box<dyn Fn()>>>,
     /// Model Settings' installed models, its switch and its installs.
@@ -121,7 +126,9 @@ impl ProcessingUi {
         page.add(&group);
         let ui = Rc::new(Self {
             settings,
-            nav: nav.clone(),
+            home: nav.clone(),
+            navs: RefCell::new(vec![nav.clone()]),
+            tabs: RefCell::default(),
             overlay: overlay.clone(),
             group,
             rows: RefCell::default(),
@@ -156,7 +163,7 @@ impl ProcessingUi {
             let ui = Rc::downgrade(&ui);
             move |_| {
                 if let Some(ui) = ui.upgrade() {
-                    crate::graphs_ui::open(&ui);
+                    crate::graphs_ui::open(&ui, Kind::Dictation);
                 }
             }
         });
@@ -197,6 +204,30 @@ impl ProcessingUi {
         ui.bind_setup_keys(false);
         ui.rediscover();
         ui
+    }
+
+    /// The navigation of the tab the user is on: pages pushed from a
+    /// setup go over that tab, whichever one it is.
+    pub(crate) fn nav(&self) -> adw::NavigationView {
+        let navs = self.navs.borrow();
+        navs.iter()
+            .find(|nav| nav.is_mapped())
+            .unwrap_or(&self.home)
+            .clone()
+    }
+
+    /// Whether `page` is on any tab's stack.
+    pub(crate) fn pushed(&self, page: &adw::NavigationPage) -> bool {
+        self.navs.borrow().iter().any(|nav| {
+            let stack = nav.navigation_stack();
+            (0..stack.n_items()).any(|i| stack.item(i).as_ref() == Some(page.upcast_ref()))
+        })
+    }
+
+    /// Hold a tab of setups whose pages push on `nav`.
+    pub(crate) fn add_tab(&self, nav: &adw::NavigationView, tab: Rc<crate::kind_tabs::Tab>) {
+        self.navs.borrow_mut().push(nav.clone());
+        self.tabs.borrow_mut().push(tab);
     }
 
     pub(crate) fn toast(&self, toast: adw::Toast) {
@@ -497,17 +528,24 @@ impl ProcessingUi {
         }
     }
 
-    pub(crate) fn add_graph(self: &Rc<Self>) {
+    pub(crate) fn add_graph(self: &Rc<Self>, kind: Kind) {
         let mut processing = self.processing();
         let id = glib::uuid_string_random().to_string();
-        processing
-            .graphs
-            .push(Graph::new(&id, &gettextrs::gettext("New setup"), vec![]));
+        let mut graph = Graph::new(&id, &gettextrs::gettext("New setup"), vec![]);
+        graph.kind = kind;
+        if kind == Kind::File {
+            graph.source = myna_core::graphs::Source::File;
+        }
+        processing.graphs.push(graph);
         self.write(&processing);
         crate::graph_editor_ui::open(self, &id);
     }
 
     fn refresh(self: &Rc<Self>) {
+        let tabs = self.tabs.borrow().clone();
+        for tab in tabs {
+            tab.refresh(self);
+        }
         let focused = self.focused_name();
         for row in self.rows.borrow_mut().drain(..) {
             self.group.remove(&row);
@@ -519,7 +557,7 @@ impl ProcessingUi {
         for graph in processing
             .graphs
             .iter()
-            .filter(|c| c.kind == Kind::Dictation || crate::graphs_view::coming_soon(c))
+            .filter(|c| c.kind == Kind::Dictation)
         {
             let soon = crate::graphs_view::coming_soon(graph);
             let lines = step_view::lines(graph, &dictated, &world);
@@ -1167,20 +1205,27 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn captions_wait_greyed_and_cannot_be_picked() {
+    fn the_dictation_list_holds_dictation_setups_only() {
         crate::ui::on_gtk_thread(|| {
             let graphs = shipped_with(|graphs| {
-                let mut captions = Graph::new("cap", "Captions", vec![]);
-                captions.kind = Kind::Captions;
-                graphs.graphs.push(captions);
+                for (id, kind) in [("cap", Kind::Captions), ("files", Kind::File)] {
+                    let mut other = Graph::new(id, id, vec![]);
+                    other.kind = kind;
+                    graphs.graphs.push(other);
+                }
+                let mut call = Graph::new("call", "Call", vec![]);
+                call.source = myna_core::graphs::Source::App {
+                    name: "Meet".into(),
+                };
+                graphs.graphs.push(call);
             });
             let (ui, page) = installed(&graphs);
-            let row = row_of(&page, "cap");
-            let radio = radio_of(&row);
-            assert!(!radio.is_sensitive());
-            assert!(!row.is_activatable());
-            assert!(row.has_css_class("coming-soon"));
-            assert!(labels(&row).iter().any(|l| l == "Coming soon"));
+            let mut widgets = Vec::new();
+            all(page.upcast_ref(), &mut widgets);
+            let named = |id: &str| widgets.iter().any(|w| w.widget_name() == id);
+            assert!(!named("cap") && !named("files"));
+            let call = row_of(&page, "call");
+            assert!(call.has_css_class("coming-soon"));
             assert_ne!(ui.processing().active.as_deref(), Some("cap"));
         });
     }

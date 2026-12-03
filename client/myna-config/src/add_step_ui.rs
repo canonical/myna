@@ -204,7 +204,7 @@ fn offer_row(ui: &Rc<ProcessingUi>, graph: &str, offer: &Offer, world: &World) -
 
 fn insert(ui: &Weak<ProcessingUi>, graph: &str, at: usize, step: GraphStep) {
     if let Some(page) = ui.upgrade() {
-        page.nav.pop();
+        page.nav().pop();
     }
     crate::graph_editor_ui::edit(ui, graph, Edit::Add { at, step });
 }

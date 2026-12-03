@@ -17,6 +17,10 @@ mod imp {
         #[template_child]
         pub general_nav: gtk::TemplateChild<adw::NavigationView>,
         #[template_child]
+        pub captions_nav: gtk::TemplateChild<adw::NavigationView>,
+        #[template_child]
+        pub transcribe_nav: gtk::TemplateChild<adw::NavigationView>,
+        #[template_child]
         pub diagnostics_nav: gtk::TemplateChild<adw::NavigationView>,
         #[template_child]
         pub view_switcher_bar: gtk::TemplateChild<adw::ViewSwitcherBar>,
@@ -71,6 +75,14 @@ impl MainWindow {
 
     pub fn general_nav(&self) -> adw::NavigationView {
         self.imp().general_nav.get()
+    }
+
+    pub fn captions_nav(&self) -> adw::NavigationView {
+        self.imp().captions_nav.get()
+    }
+
+    pub fn transcribe_nav(&self) -> adw::NavigationView {
+        self.imp().transcribe_nav.get()
     }
 
     pub fn diagnostics_nav(&self) -> adw::NavigationView {
