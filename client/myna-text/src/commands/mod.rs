@@ -364,11 +364,13 @@ mod tests {
     }
 
     fn regex_ok(pattern: &str, cell: &str) -> bool {
-        let mut o = myna_core::step_options::OptionSpec::default();
-        o.validate = Some(myna_core::step_options::Validate {
-            pattern: pattern.into(),
-            message: String::new(),
-        });
+        let o = myna_core::step_options::OptionSpec {
+            validate: Some(myna_core::step_options::Validate {
+                pattern: pattern.into(),
+                message: String::new(),
+            }),
+            ..Default::default()
+        };
         o.check(cell).is_ok()
     }
 }
