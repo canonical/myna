@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use myna_core::graphs::{Graph, GraphStep, Graphs};
 use myna_core::text::Tongue;
 
+use crate::addons::LanguageRequest;
 use crate::step_view::{self, Component, Line, Placement, State, World};
 
 /// A change to one graph.
@@ -147,6 +148,34 @@ pub struct Targets {
     pub selected: usize,
 }
 
+impl ShownStep {
+    /// What its switch shows: the choice, unless the step cannot run.
+    pub fn shown_on(&self) -> bool {
+        self.on && !self.cannot_run
+    }
+}
+
+/// The editor's note when no step switched on can run, and how to ask for
+/// the language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Idle {
+    pub note: String,
+    pub request: Option<LanguageRequest>,
+}
+
+/// Said at the top of a setup when every step it has switched on cannot run
+/// on `dictated`: the words are typed as they are.
+pub fn idle(shown: &[ShownStep], dictated: &Tongue) -> Option<Idle> {
+    if !step_view::idle(shown.iter().filter(|s| s.on).map(|s| &s.state)) {
+        return None;
+    }
+    let request = shown.iter().find_map(|s| s.request.clone());
+    Some(Idle {
+        note: crate::graphs_view::idle_note(&step_view::tongue_name(&dictated.to_string())),
+        request,
+    })
+}
+
 impl Targets {
     pub fn names(&self) -> Vec<String> {
         self.tags
@@ -169,6 +198,11 @@ pub struct ShownStep {
     pub can_move_up: bool,
     pub can_move_down: bool,
     pub install: Option<Install>,
+    /// Switched on, but nothing makes it run on the text it reads: it shows
+    /// as not running whatever was chosen, which stays stored.
+    pub cannot_run: bool,
+    /// How to ask its plugin for that language, if the plugin takes requests.
+    pub request: Option<LanguageRequest>,
     /// Whether its provider declares settings, which open on their own page.
     pub has_settings: bool,
     /// Whether any of them differs from how the step ships.
@@ -208,8 +242,18 @@ pub fn steps(
             let selected = tags.iter().position(|t| t == to).unwrap_or_default();
             Targets { tags, selected }
         });
+        let cannot_run = step.on && line.state == State::Unavailable;
+        let request = cannot_run
+            .then(|| {
+                let tag = line.reads.to_string();
+                let name = step_view::tongue_name(&tag);
+                crate::addons::language_request(&step.task, &world.label(&step.task), &tag, &name)
+            })
+            .flatten();
         ShownStep {
             title: world.label(&step.task),
+            cannot_run,
+            request,
             install: step_install(&line.state),
             state: line.state,
             status,
@@ -421,5 +465,80 @@ mod tests {
         french.line.state = of("text.cleanup").line.state;
         let french = offer_install(&french, |_| false).unwrap();
         assert!(french.components.is_empty());
+    }
+
+    #[test]
+    fn a_step_that_cannot_run_shows_off_and_keeps_its_choice() {
+        let graph = Graph::new(
+            "c",
+            "C",
+            vec![
+                GraphStep::new("text.cleanup"),
+                GraphStep {
+                    on: false,
+                    ..GraphStep::new("text.translate")
+                },
+            ],
+        );
+        let farsi = Tongue::parse("fa");
+        let shown = steps(&graph, &farsi, &world(), |_| false);
+        assert!(shown[0].on && shown[0].cannot_run && !shown[0].shown_on());
+        assert!(
+            shown[0].status.starts_with("Cannot run on"),
+            "{}",
+            shown[0].status
+        );
+        assert!(
+            !shown[1].cannot_run,
+            "a step switched off cannot fail to run"
+        );
+        assert!(graph.steps[0].on, "the stored choice is not rewritten");
+        // Back in English the same step runs again, once downloaded.
+        let english = steps(&graph, &Tongue::parse("en"), &world(), |_| false);
+        assert!(!english[0].cannot_run && english[0].shown_on());
+        assert_eq!(idle(&english, &Tongue::parse("en")), None);
+    }
+
+    #[test]
+    fn a_setup_where_no_step_can_run_says_so_and_offers_the_request() {
+        let graph = Graph::new("c", "C", vec![GraphStep::new("text.cleanup")]);
+        let farsi = Tongue::parse("fa");
+        let shown = steps(&graph, &farsi, &world(), |_| false);
+        let said = idle(&shown, &farsi).unwrap();
+        assert_eq!(
+            said.note,
+            "No step runs in فارسی; your words are typed unchanged"
+        );
+        let request = said.request.unwrap();
+        assert_eq!(
+            (request.step.as_str(), request.tag.as_str()),
+            ("Tidy", "fa")
+        );
+        assert!(request
+            .url
+            .starts_with("https://github.com/canonical/myna/issues/new?"));
+        assert_eq!(
+            shown[0].request.as_ref().map(|r| &r.url),
+            Some(&request.url)
+        );
+        // A step switched off does not count: the others still cannot run.
+        let graph = Graph::new(
+            "c",
+            "C",
+            vec![
+                GraphStep::new("text.cleanup"),
+                GraphStep {
+                    on: false,
+                    ..GraphStep::new("text.translate")
+                },
+            ],
+        );
+        let shown = steps(&graph, &farsi, &world(), |_| false);
+        assert!(idle(&shown, &farsi).is_some());
+        let none = Graph::new("c", "C", vec![]);
+        assert_eq!(
+            idle(&steps(&none, &farsi, &world(), |_| false), &farsi),
+            None
+        );
     }
 }

@@ -25,6 +25,7 @@ fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> a
         let (ui, id) = (Rc::downgrade(ui), id.to_owned());
         move |change| edit(&ui, &id, change)
     };
+    let shown_on = step.shown_on();
     let row: adw::ActionRow = match step.targets {
         Some(targets) => {
             let names = targets.names();
@@ -61,7 +62,8 @@ fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> a
     }
 
     let switch = gtk::Switch::builder()
-        .active(step.on)
+        .active(shown_on)
+        .sensitive(!step.cannot_run)
         .valign(gtk::Align::Center)
         .tooltip_text(gettextrs::gettext("Use This Step"))
         .name(format!("step-{index}-on"))
@@ -75,6 +77,13 @@ fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> a
             })
         }
     });
+    if step.cannot_run {
+        dim_text(row.upcast_ref());
+        crate::processing_ui::describe(switch.upcast_ref(), &step.status);
+    }
+    if let Some(request) = &step.request {
+        row.add_suffix(&ask_button(&format!("step-{index}-ask"), request));
+    }
     row.add_suffix(&switch);
     if step.has_settings {
         let settings = gtk::Button::builder()
@@ -139,6 +148,44 @@ fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> a
         Edit::Remove(index),
     );
     row.upcast()
+}
+
+/// Fade a row's title and subtitle, which its controls do not share: its
+/// buttons stay as readable as any.
+fn dim_text(widget: &gtk::Widget) {
+    if widget.downcast_ref::<gtk::Label>().is_some()
+        && (widget.has_css_class("title") || widget.has_css_class("subtitle"))
+    {
+        widget.set_opacity(0.55);
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        dim_text(&next);
+        child = next.next_sibling();
+    }
+}
+
+/// The button that opens the web page asking a plugin for a language.
+pub(crate) fn ask_button(name: &str, request: &crate::addons::LanguageRequest) -> gtk::Button {
+    let named = crate::graphs_view::ask_for_named(&request.step, &request.language);
+    // Large text leaves a row no room beside its title for a label.
+    let large =
+        gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
+    let button = gtk::Button::builder()
+        .tooltip_text(&named)
+        .valign(gtk::Align::Center)
+        .name(name)
+        .build();
+    if large {
+        button.set_icon_name("web-browser-symbolic");
+        button.add_css_class("flat");
+    } else {
+        button.set_label(&crate::graphs_view::ask_for(&request.language));
+    }
+    crate::processing_ui::name_button(&button, &named);
+    let url = request.url.clone();
+    button.connect_clicked(move |button| crate::processing_ui::open_web(button.upcast_ref(), &url));
+    button
 }
 
 /// The button that installs what a step needs, or a spinner while its

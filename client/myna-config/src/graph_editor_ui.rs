@@ -26,6 +26,10 @@ pub struct Editor {
     /// The spoken language: none, then [`graphs_view::spoken_languages`].
     language: adw::ComboRow,
     languages: Vec<String>,
+    /// Said when no step switched on can run, with its ask button.
+    idle: adw::PreferencesGroup,
+    banner: adw::Banner,
+    ask: Rc<RefCell<String>>,
 }
 
 /// Push the editor of graph `id`.
@@ -139,7 +143,21 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     let deleting = adw::PreferencesGroup::new();
     deleting.add(&delete);
 
+    let banner = adw::Banner::builder()
+        .use_markup(false)
+        .button_label(" ")
+        .build();
+    let ask = Rc::new(RefCell::new(String::new()));
+    banner.connect_button_clicked({
+        let ask = ask.clone();
+        move |banner| crate::processing_ui::open_web(banner.upcast_ref(), &ask.borrow())
+    });
+    let idle = adw::PreferencesGroup::new();
+    idle.add(&banner);
+    idle.set_visible(false);
+
     let content = adw::PreferencesPage::new();
+    content.add(&idle);
     content.add(&named);
     content.add(&assumed);
     content.add(&steps);
@@ -168,6 +186,9 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         adding,
         language,
         languages,
+        idle,
+        banner,
+        ask,
     });
     ui.nav.push(&page);
     refresh(ui);
@@ -235,6 +256,20 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     let shown = graph_edit::steps(&graph, &ui.dictated(), &world, |snaps| {
         ui.reaches_network(snaps.iter())
     });
+    let idle = graph_edit::idle(&shown, &ui.dictated());
+    editor.idle.set_visible(idle.is_some());
+    if let Some(idle) = &idle {
+        editor.banner.set_title(&idle.note);
+        let request = idle.request.as_ref();
+        *editor.ask.borrow_mut() = request.map(|r| r.url.clone()).unwrap_or_default();
+        editor.banner.set_button_label(
+            request
+                .map(|r| crate::graphs_view::ask_for(&r.language))
+                .as_deref(),
+        );
+        editor.banner.set_revealed(true);
+        crate::processing_ui::describe(editor.banner.upcast_ref(), &idle.note);
+    }
     for row in step_list_view::rows(ui, &editor.id, shown) {
         editor.steps.add(&row);
         editor.rows.borrow_mut().push(row);

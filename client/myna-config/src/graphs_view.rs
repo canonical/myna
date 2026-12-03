@@ -338,6 +338,27 @@ pub fn status_with_keys(graph: &Graph, keys: &str) -> String {
     said
 }
 
+/// What a setup says when none of its steps runs in the dictated language.
+pub fn idle_note(language: &str) -> String {
+    // TRANSLATORS: {language} is the language dictated, such as "Deutsch".
+    gettextrs::gettext("No step runs in {language}; your words are typed unchanged")
+        .replace("{language}", language)
+}
+
+/// The label of a button that asks a plugin to support a language.
+pub fn ask_for(language: &str) -> String {
+    // TRANSLATORS: a button; {language} is a language, such as "Deutsch".
+    gettextrs::gettext("Ask for {language}").replace("{language}", language)
+}
+
+/// The same button's name for a screen reader and its tooltip.
+pub fn ask_for_named(step: &str, language: &str) -> String {
+    // TRANSLATORS: {step} is a processing step, {language} a language. Opens a web page to ask for it.
+    gettextrs::gettext("Ask for {step} in {language} on the web")
+        .replace("{step}", step)
+        .replace("{language}", language)
+}
+
 /// The steps chip: the first step, and how many more.
 pub fn steps_chip(steps: &[String]) -> Option<String> {
     let first = steps.first()?;

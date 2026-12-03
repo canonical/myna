@@ -532,7 +532,7 @@ impl ProcessingUi {
                     let frame = gettextrs::gettext("{steps} (needs a download)");
                     frame.replace("{steps}", &blurb)
                 }
-                _ => summary(graph, &lines, &world),
+                _ => summary(graph, &lines, &world, &dictated),
             };
             let keys = crate::graphs_view::own_keys(graph).map(crate::shortcut_ui::key_label);
             let line = crate::graphs_view::subtitle(&what, keys.as_deref(), graph.modified());
@@ -886,7 +886,16 @@ pub fn subpage(title: &str, content: &impl IsA<gtk::Widget>) -> adw::NavigationP
 }
 
 /// A graph's steps in a line, and what stops it running, if anything.
-pub(crate) fn summary(graph: &Graph, lines: &[step_view::Line], world: &World) -> String {
+pub(crate) fn summary(
+    graph: &Graph,
+    lines: &[step_view::Line],
+    world: &World,
+    dictated: &myna_core::text::Tongue,
+) -> String {
+    let on = graph.steps.iter().zip(lines).filter(|(step, _)| step.on);
+    if step_view::idle(on.map(|(_, line)| &line.state)) {
+        return crate::graphs_view::idle_note(&step_view::tongue_name(&dictated.to_string()));
+    }
     let steps: Vec<String> = graph
         .steps
         .iter()
@@ -919,6 +928,22 @@ pub(crate) fn summary(graph: &Graph, lines: &[step_view::Line], world: &World) -
         let frame = gettextrs::gettext("{steps} (some steps cannot run)");
         frame.replace("{steps}", &what)
     }
+}
+
+/// Open `url` in the web browser, on the user's own action; a toast on the
+/// window says when none opens.
+pub fn open_web(from: &gtk::Widget, url: &str) {
+    let window = from.root().and_downcast::<gtk::Window>();
+    let toast = from.ancestor(adw::ToastOverlay::static_type());
+    gtk::UriLauncher::new(url).launch(window.as_ref(), gio::Cancellable::NONE, move |result| {
+        if result.is_err() {
+            if let Some(overlay) = toast.and_downcast::<adw::ToastOverlay>() {
+                overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                    "Could not open the web browser",
+                )));
+            }
+        }
+    });
 }
 
 /// Name a labelled button for assistive technology: it otherwise takes its

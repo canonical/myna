@@ -171,7 +171,7 @@ fn model_name(snap: Option<&str>) -> String {
 fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gtk::Box {
     let world = ui.world();
     let lines = step_view::lines(graph, &ui.dictated(), &world);
-    let steps = crate::processing_ui::summary(graph, &lines, &world);
+    let steps = crate::processing_ui::summary(graph, &lines, &world, &ui.dictated());
     let snap = model_snap(ui, graph, models);
     let model = model_name(snap.as_deref());
     let name = graphs_view::name(graph);

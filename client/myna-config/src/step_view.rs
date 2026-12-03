@@ -169,6 +169,19 @@ pub fn lines(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
         .collect()
 }
 
+/// Whether some step is switched on and none that is can run: the states
+/// of the steps switched on, in any order.
+pub fn idle<'a>(on: impl IntoIterator<Item = &'a State>) -> bool {
+    let mut any = false;
+    for state in on {
+        if !matches!(state, State::Unavailable) {
+            return false;
+        }
+        any = true;
+    }
+    any
+}
+
 /// Whether a step in this state changes the text, now or after a download.
 fn useful(state: &State) -> bool {
     matches!(state, State::Ready | State::Needs(_))
@@ -688,5 +701,13 @@ mod tests {
         assert_eq!(tongue_name("zh-mixed"), "中文");
         assert_eq!(tongue_name("sr-Latn"), "Српски (Latn)");
         assert_eq!(tongue_name("xx"), "xx");
+    }
+
+    #[test]
+    fn idle_needs_a_step_on_and_none_that_runs() {
+        assert!(!idle([]));
+        assert!(idle([&State::Unavailable, &State::Unavailable]));
+        assert!(!idle([&State::Unavailable, &State::Already]));
+        assert!(!idle([&State::Ready]));
     }
 }
