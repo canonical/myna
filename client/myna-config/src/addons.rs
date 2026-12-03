@@ -5,12 +5,12 @@
 
 use std::sync::LazyLock;
 
-use myna_core::chains::Processing;
+use myna_core::graphs::Graphs;
 use myna_core::text::Tongue;
 use myna_core::text_wire::{Capability, Served, Task};
 use serde::Deserialize;
 
-use crate::chain_view::{self, State, World};
+use crate::step_view::{self, State, World};
 
 /// One add-on of the catalog: a snap and what it would serve.
 #[derive(Debug, Deserialize)]
@@ -105,10 +105,10 @@ pub fn downloads(snap: &str, served: &[Served]) -> Vec<Download> {
         .collect()
 }
 
-/// The names of the chains with a step that runs now and would not once
+/// The names of the graphs with a step that runs now and would not once
 /// `component` of `snap`, or with none the whole snap, is gone.
 pub fn used_by(
-    processing: &Processing,
+    processing: &Graphs,
     dictated: &Tongue,
     served: &[Served],
     snap: &str,
@@ -140,22 +140,22 @@ pub fn used_by(
         }
     }
     let (now, then) = (World::new(&merged(served)), World::new(&merged(&left)));
-    let breaks = |chain: &&myna_core::chains::Chain| {
-        let before = chain_view::lines(chain, dictated, &now);
-        let after = chain_view::lines(chain, dictated, &then);
+    let breaks = |graph: &&myna_core::graphs::Graph| {
+        let before = step_view::lines(graph, dictated, &now);
+        let after = step_view::lines(graph, dictated, &then);
         let pairs = before.iter().zip(&after);
         pairs
             .into_iter()
             .any(|(b, a)| b.state == State::Ready && a.state != State::Ready)
     };
-    let used = processing.chains.iter().filter(breaks);
-    used.map(|chain| chain.name.clone()).collect()
+    let used = processing.graphs.iter().filter(breaks);
+    used.map(|graph| graph.name.clone()).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::chains::{Chain, ChainStep};
+    use myna_core::graphs::{Graph, GraphStep};
 
     /// `snap` serving its whole catalog with the `installed` components in.
     fn serving(snap: &str, installed: &[&str]) -> Served {
@@ -179,9 +179,9 @@ mod tests {
     }
 
     fn offered(served: &[Served], dictated: &str) -> Vec<(String, State)> {
-        let chain = Chain::new("c", "C", vec![]);
+        let graph = Graph::new("c", "C", vec![]);
         let world = World::new(&merged(served));
-        chain_view::offers(&chain, &Tongue::parse(dictated), &world, "en")
+        step_view::offers(&graph, &Tongue::parse(dictated), &world, "en")
             .into_iter()
             .filter_map(|o| Some((o.task.task, o.add.ok()?.line.state)))
             .collect()
@@ -219,16 +219,16 @@ mod tests {
             serving("myna-text", &["model-disfluency-en"]),
             serving("myna-translation", &["model-translate-en-es"]),
         ];
-        let chain = Chain::new(
+        let graph = Graph::new(
             "c",
             "C",
             vec![
-                ChainStep::new("text.cleanup"),
-                ChainStep::new("text.translate").with("to", "es"),
+                GraphStep::new("text.cleanup"),
+                GraphStep::new("text.translate").with("to", "es"),
             ],
         );
         let world = World::new(&merged(&served));
-        let offers = chain_view::offers(&chain, &Tongue::parse("en"), &world, "en");
+        let offers = step_view::offers(&graph, &Tongue::parse("en"), &world, "en");
         let at = |task: &str| {
             let offer = offers.iter().find(|o| o.task.task == task)?;
             Some(offer.add.as_ref().ok()?.at)
@@ -255,7 +255,7 @@ mod tests {
     }
 
     #[test]
-    fn removing_a_model_names_the_chains_that_would_stop_running() {
+    fn removing_a_model_names_the_graphs_that_would_stop_running() {
         let served = [serving(
             "myna-translation",
             &["model-translate-en-fr", "model-translate-en-de"],
@@ -265,15 +265,15 @@ mod tests {
             2,
             "{served:?}"
         );
-        let chain = |name: &str, to: &str| {
-            Chain::new(
+        let graph = |name: &str, to: &str| {
+            Graph::new(
                 name,
                 name,
-                vec![ChainStep::new("text.translate").with("to", to)],
+                vec![GraphStep::new("text.translate").with("to", to)],
             )
         };
-        let processing = Processing {
-            chains: vec![chain("French", "fr"), chain("German", "de")],
+        let processing = Graphs {
+            graphs: vec![graph("French", "fr"), graph("German", "de")],
             active: None,
         };
         let en = Tongue::parse("en");

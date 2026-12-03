@@ -1,6 +1,6 @@
 //! A graph's editor: its name, the language its steps assume the
 //! dictation is in and why, then its steps, one row each
-//! (`chain_list_view`). Steps are added on the Add Step page. Every change
+//! (`step_list_view`). Steps are added on the Add Step page. Every change
 //! is written at once.
 
 use std::cell::RefCell;
@@ -11,11 +11,11 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use crate::add_step_ui::AddStep;
-use crate::chain_edit::{self, Edit};
-use crate::chain_list_view;
+use crate::graph_edit::{self, Edit};
 use crate::processing_ui::ProcessingUi;
+use crate::step_list_view;
 
-/// The open editor: the chain it edits and the group its steps fill.
+/// The open editor: the graph it edits and the group its steps fill.
 pub struct Editor {
     pub id: String,
     page: adw::NavigationPage,
@@ -28,14 +28,14 @@ pub struct Editor {
     languages: Vec<String>,
 }
 
-/// Push the editor of chain `id`.
+/// Push the editor of graph `id`.
 pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
-    let Some(chain) = ui.processing().chain(id).cloned() else {
+    let Some(graph) = ui.processing().graph(id).cloned() else {
         return;
     };
     let name = adw::EntryRow::builder()
         .title(gettextrs::gettext("Name"))
-        .text(&chain.name)
+        .text(&graph.name)
         .show_apply_button(true)
         .build();
     name.connect_apply({
@@ -53,7 +53,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     names.extend(
         languages
             .iter()
-            .map(|tag| crate::chain_view::tongue_name(tag)),
+            .map(|tag| crate::step_view::tongue_name(tag)),
     );
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let language = adw::ComboRow::builder()
@@ -142,7 +142,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     content.add(&assumed);
     content.add(&steps);
     content.add(&deleting);
-    let page = crate::processing_ui::subpage(&chain.name, &content);
+    let page = crate::processing_ui::subpage(&graph.name, &content);
     // Hidden by a page pushed over it too; only gone once off the stack.
     page.connect_hidden({
         let ui = Rc::downgrade(ui);
@@ -171,8 +171,8 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     refresh(ui);
 }
 
-/// Make `change` to chain `id` and write it.
-/// Push the editor of chain `id` and its Add Step page over it, so Back
+/// Make `change` to graph `id` and write it.
+/// Push the editor of graph `id` and its Add Step page over it, so Back
 /// lands on the steps with the one just added.
 pub fn open_adding(ui: &Rc<ProcessingUi>, id: &str) {
     open(ui, id);
@@ -186,21 +186,21 @@ pub fn open_adding(ui: &Rc<ProcessingUi>, id: &str) {
 pub fn edit(ui: &Weak<ProcessingUi>, id: &str, change: Edit) {
     let Some(ui) = ui.upgrade() else { return };
     let mut processing = ui.processing();
-    if chain_edit::apply(&mut processing, id, change) {
+    if graph_edit::apply(&mut processing, id, change) {
         ui.write(&processing);
     }
 }
 
-/// Show the open editor's chain as stored; close it once the chain is gone.
+/// Show the open editor's graph as stored; close it once the graph is gone.
 pub fn refresh(ui: &Rc<ProcessingUi>) {
-    let chain = {
+    let graph = {
         let editor = ui.editor.borrow();
         let Some(editor) = editor.as_ref() else {
             return;
         };
-        ui.processing().chain(&editor.id).cloned()
+        ui.processing().graph(&editor.id).cloned()
     };
-    let Some(chain) = chain else {
+    let Some(graph) = graph else {
         ui.nav.pop();
         return;
     };
@@ -208,7 +208,7 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     let Some(editor) = editor.as_ref() else {
         return;
     };
-    editor.page.set_title(&chain.name);
+    editor.page.set_title(&graph.name);
     let focused = editor
         .page
         .root()
@@ -219,14 +219,14 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         editor.steps.remove(&row);
     }
     let world = ui.world();
-    let shown = chain_edit::steps(&chain, &ui.dictated(), &world, |snaps| {
+    let shown = graph_edit::steps(&graph, &ui.dictated(), &world, |snaps| {
         ui.reaches_network(snaps.iter())
     });
-    for row in chain_list_view::rows(ui, &editor.id, shown) {
+    for row in step_list_view::rows(ui, &editor.id, shown) {
         editor.steps.add(&row);
         editor.rows.borrow_mut().push(row);
     }
-    editor.adding.fill(ui, &chain, &world);
+    editor.adding.fill(ui, &graph, &world);
 
     let stored = ui.settings.string(myna_core::settings::KEY_LANGUAGE);
     let (_, why) = crate::graphs_view::assumed(&stored);

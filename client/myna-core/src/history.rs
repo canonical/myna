@@ -42,8 +42,10 @@ pub struct Entry {
     pub heard: String,
     /// What was typed, or would have been.
     pub typed: String,
-    /// The chain that ran: its id, and its name then; empty for none.
-    pub chain: (String, String),
+    /// The graph that ran: its id, and its name then; empty for none.
+    // Stored under its old name; existing history lines keep reading.
+    #[serde(rename = "chain")]
+    pub graph: (String, String),
     /// What each step did, in order, every piece of the dictation.
     pub steps: Vec<Step>,
     pub outcome: Outcome,
@@ -169,7 +171,7 @@ mod tests {
         let entry = Entry {
             heard: "um hi".into(),
             typed: "Hi.".into(),
-            chain: ("c1".into(), "Tidy".into()),
+            graph: ("c1".into(), "Tidy".into()),
             ..Entry::default()
         };
         append(&path, &entry, DEFAULT_KEEP_SECS).unwrap();

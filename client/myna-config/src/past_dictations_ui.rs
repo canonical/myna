@@ -211,7 +211,7 @@ fn copy_button(ui: &Rc<ProcessingUi>, text: &str, name: &str) -> gtk::Button {
 fn entry_row(
     ui: &Rc<ProcessingUi>,
     entry: &Entry,
-    world: &crate::chain_view::World,
+    world: &crate::step_view::World,
 ) -> adw::ExpanderRow {
     let when = i64::try_from(entry.time)
         .ok()
@@ -220,8 +220,8 @@ fn entry_row(
         .map(|time| time.to_string())
         .unwrap_or_default();
     let mut about = vec![when];
-    if !entry.chain.1.is_empty() {
-        about.push(entry.chain.1.clone());
+    if !entry.graph.1.is_empty() {
+        about.push(entry.graph.1.clone());
     }
     match entry.outcome {
         Outcome::Typed => {}

@@ -1,5 +1,5 @@
 //! Text steps as providers declare them, and the solver that routes a
-//! processing chain through what is installed.
+//! processing graph through what is installed.
 //!
 //! A step is a task (`text.cleanup`, `text.translate`, `text.script`) and
 //! nothing here knows any by name: an implementation says which task it
@@ -131,7 +131,7 @@ pub fn implementations(cap: &Capability) -> Option<Vec<(Implementation, Params)>
     Some(found)
 }
 
-/// A step of a chain as the solver needs it.
+/// A step of a graph as the solver needs it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
     pub task: String,
@@ -261,11 +261,11 @@ fn route(impls: &[Implementation], step: &Step, at: &Tongue) -> Outcome {
     }
 }
 
-/// How each step of `chain` runs on text of type `input`, in order. A
+/// How each step of `graph` runs on text of type `input`, in order. A
 /// skipped step leaves the type as it was.
-pub fn solve(chain: &[Step], input: &Tongue, impls: &[Implementation]) -> Vec<Outcome> {
+pub fn solve(graph: &[Step], input: &Tongue, impls: &[Implementation]) -> Vec<Outcome> {
     let mut at = input.clone();
-    chain
+    graph
         .iter()
         .map(|step| {
             let outcome = route(impls, step, &at);
@@ -277,10 +277,10 @@ pub fn solve(chain: &[Step], input: &Tongue, impls: &[Implementation]) -> Vec<Ou
         .collect()
 }
 
-/// The type of the text after `chain` ran on text of type `input`: a step
+/// The type of the text after `graph` ran on text of type `input`: a step
 /// that runs leaves its own type, a skipped one leaves the text as it was.
-pub fn output(chain: &[Step], input: &Tongue, impls: &[Implementation]) -> Tongue {
-    solve(chain, input, impls)
+pub fn output(graph: &[Step], input: &Tongue, impls: &[Implementation]) -> Tongue {
+    solve(graph, input, impls)
         .into_iter()
         .fold(input.clone(), |at, outcome| match outcome {
             Outcome::Runs { produces, .. } => produces,
@@ -327,13 +327,13 @@ mod tests {
     fn the_output_follows_translation_and_ignores_skipped_steps() {
         let impls = [tidy("en"), pair("en", "fr")];
         let en = Tongue::parse("en");
-        let chain = [
+        let graph = [
             step("text.cleanup", None),
             step("text.translate", Some("fr")),
         ];
-        assert_eq!(output(&chain, &en, &impls), Tongue::parse("fr"));
-        assert_eq!(output(&chain[..1], &en, &impls), en);
-        assert_eq!(output(&chain, &en, &impls[..1]), en);
+        assert_eq!(output(&graph, &en, &impls), Tongue::parse("fr"));
+        assert_eq!(output(&graph[..1], &en, &impls), en);
+        assert_eq!(output(&graph, &en, &impls[..1]), en);
         assert_eq!(output(&[], &en, &impls), en);
     }
 
@@ -434,14 +434,14 @@ mod tests {
     #[test]
     fn a_translation_pivots_and_the_next_step_reads_its_output() {
         let impls = [pair("de", "en"), pair("en", "fr"), tidy("fr")];
-        let chain = [
+        let graph = [
             step("text.translate", Some("fr")),
             step("text.cleanup", None),
         ];
-        let plan = solve(&chain, &Tongue::parse("de"), &impls);
+        let plan = solve(&graph, &Tongue::parse("de"), &impls);
         assert_eq!(tasks(&plan[0], &impls), ["de>en", "en>fr"]);
         assert_eq!(tasks(&plan[1], &impls), ["fr>fr"]);
-        let plan = solve(&chain[..1], &Tongue::parse("fr"), &impls);
+        let plan = solve(&graph[..1], &Tongue::parse("fr"), &impls);
         assert_eq!(plan[0], Outcome::Skipped(Skip::Already));
     }
 
@@ -463,10 +463,10 @@ mod tests {
     #[test]
     fn a_transcode_step_applies_only_to_its_language() {
         let impls = [opencc("zh-Hant-TW")];
-        let chain = [step("text.script", Some("zh-Hant-TW"))];
-        let plan = solve(&chain, &Tongue::parse("zh-mixed"), &impls);
+        let graph = [step("text.script", Some("zh-Hant-TW"))];
+        let plan = solve(&graph, &Tongue::parse("zh-mixed"), &impls);
         assert_eq!(tasks(&plan[0], &impls), ["zh>zh-Hant-TW"]);
-        let plan = solve(&chain, &Tongue::parse("en"), &impls);
+        let plan = solve(&graph, &Tongue::parse("en"), &impls);
         assert_eq!(plan[0], Outcome::Skipped(Skip::Unreachable));
     }
 

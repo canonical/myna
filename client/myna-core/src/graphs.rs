@@ -5,7 +5,7 @@
 //! they need no schema change. Stored as a versioned JSON string in
 //! `graphs`, plus `active-dictation-graph` on its own, so switching the
 //! active graph never rewrites the list another writer may be saving.
-//! [`Processing::write`] sets both in one apply, so a watcher on
+//! [`Graphs::write`] sets both in one apply, so a watcher on
 //! `change-event` wakes once per change. A graph's id never changes, so
 //! renaming it keeps the active pointer.
 //!
@@ -39,7 +39,7 @@ pub const VERSION: u32 = 1;
 pub const DEFAULT_PRESET: &str = "just-my-words";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ChainStep {
+pub struct GraphStep {
     pub task: String,
     #[serde(default = "yes")]
     pub on: bool,
@@ -51,7 +51,7 @@ fn yes() -> bool {
     true
 }
 
-impl ChainStep {
+impl GraphStep {
     pub fn new(task: &str) -> Self {
         Self {
             task: task.to_owned(),
@@ -162,17 +162,16 @@ pub struct Output {
     pub sink: Sink,
     /// Steps that run only for this output, after the graph's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub steps: Vec<ChainStep>,
+    pub steps: Vec<GraphStep>,
 }
 
 fn typing() -> Vec<Output> {
     vec![Output::default()]
 }
 
-/// A processing graph. Named `Chain` while the editor code still says
-/// chain; the steps are what a chain was.
+/// A processing graph: a source, a speech model, steps and outputs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Chain {
+pub struct Graph {
     pub id: String,
     pub name: String,
     #[serde(default)]
@@ -191,14 +190,14 @@ pub struct Chain {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub language: String,
     #[serde(default)]
-    pub steps: Vec<ChainStep>,
+    pub steps: Vec<GraphStep>,
     #[serde(default = "typing")]
     pub outputs: Vec<Output>,
 }
 
-impl Chain {
+impl Graph {
     /// A dictation graph of the user's own, typing into the focused field.
-    pub fn new(id: &str, name: &str, steps: Vec<ChainStep>) -> Self {
+    pub fn new(id: &str, name: &str, steps: Vec<GraphStep>) -> Self {
         Self {
             id: id.to_owned(),
             name: name.to_owned(),
@@ -214,7 +213,7 @@ impl Chain {
     }
 
     /// The ready-made setup this graph came from, as shipped.
-    pub fn origin(&self) -> Option<Chain> {
+    pub fn origin(&self) -> Option<Graph> {
         let preset = self.preset.as_deref()?;
         presets()
             .into_iter()
@@ -226,8 +225,8 @@ impl Chain {
     /// parameters count: picking the language a setup writes is using it,
     /// not changing it.
     pub fn modified(&self) -> bool {
-        let shape = |chain: &Chain| -> Vec<(String, bool)> {
-            chain.steps.iter().map(|s| (s.task.clone(), s.on)).collect()
+        let shape = |graph: &Graph| -> Vec<(String, bool)> {
+            graph.steps.iter().map(|s| (s.task.clone(), s.on)).collect()
         };
         self.origin().is_some_and(|origin| {
             (
@@ -249,7 +248,7 @@ impl Chain {
     /// Put a ready-made setup back as shipped, keeping its id.
     pub fn reset(&mut self) {
         if let Some(origin) = self.origin() {
-            *self = Chain {
+            *self = Graph {
                 id: self.id.clone(),
                 ..origin
             };
@@ -260,10 +259,10 @@ impl Chain {
 /// The ready-made dictation setups, as shipped. Their names are English
 /// msgids, translated where shown; their ids are their preset names, so a
 /// fresh install's active pointer is stable.
-pub fn presets() -> Vec<Chain> {
-    let preset = |id: &str, name: &str, steps| Chain {
+pub fn presets() -> Vec<Graph> {
+    let preset = |id: &str, name: &str, steps| Graph {
         preset: Some(id.to_owned()),
-        ..Chain::new(id, name, steps)
+        ..Graph::new(id, name, steps)
     };
     vec![
         preset(DEFAULT_PRESET, "Nothing", vec![]),
@@ -271,15 +270,15 @@ pub fn presets() -> Vec<Chain> {
             "clean-and-tidy",
             "Clean and tidy",
             vec![
-                ChainStep::new("text.cleanup"),
-                ChainStep::new("text.numbers"),
-                ChainStep::new("text.punctuation"),
+                GraphStep::new("text.cleanup"),
+                GraphStep::new("text.numbers"),
+                GraphStep::new("text.punctuation"),
             ],
         ),
         preset(
             "another-language",
             "Translate",
-            vec![ChainStep::new("text.translate").with("to", "es")],
+            vec![GraphStep::new("text.translate").with("to", "es")],
         ),
     ]
 }
@@ -287,55 +286,55 @@ pub fn presets() -> Vec<Chain> {
 #[derive(Serialize, Deserialize)]
 struct Document {
     version: u32,
-    graphs: Vec<Chain>,
+    graphs: Vec<Graph>,
 }
 
 /// The saved graphs and the dictation graph in use.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Processing {
-    pub chains: Vec<Chain>,
-    /// As stored; [`Processing::active`] reads a dangling id as none.
+pub struct Graphs {
+    pub graphs: Vec<Graph>,
+    /// As stored; [`Graphs::active`] reads a dangling id as none.
     pub active: Option<String>,
 }
 
-impl Processing {
+impl Graphs {
     /// The ready-made setups, Just my words active: what an install that
     /// never saved a graph runs.
     pub fn shipped() -> Self {
         Self {
-            chains: presets(),
+            graphs: presets(),
             active: Some(DEFAULT_PRESET.to_owned()),
         }
     }
 
-    pub fn chain(&self, id: &str) -> Option<&Chain> {
-        self.chains.iter().find(|chain| chain.id == id)
+    pub fn graph(&self, id: &str) -> Option<&Graph> {
+        self.graphs.iter().find(|graph| graph.id == id)
     }
 
-    pub fn chain_mut(&mut self, id: &str) -> Option<&mut Chain> {
-        self.chains.iter_mut().find(|chain| chain.id == id)
+    pub fn graph_mut(&mut self, id: &str) -> Option<&mut Graph> {
+        self.graphs.iter_mut().find(|graph| graph.id == id)
     }
 
     /// The dictation graph in use.
-    pub fn active(&self) -> Option<&Chain> {
-        self.chain(self.active.as_deref()?)
-            .filter(|chain| chain.kind == Kind::Dictation)
+    pub fn active(&self) -> Option<&Graph> {
+        self.graph(self.active.as_deref()?)
+            .filter(|graph| graph.kind == Kind::Dictation)
     }
 
     /// The graph a press runs: dictation graph `requested` (a setup's own
     /// keys named it), else the one in use. An unknown or non-dictation id
     /// falls back to the one in use.
-    pub fn for_press(&self, requested: Option<&str>) -> Option<&Chain> {
+    pub fn for_press(&self, requested: Option<&str>) -> Option<&Graph> {
         requested
-            .and_then(|id| self.chain(id))
-            .filter(|chain| chain.kind == Kind::Dictation)
+            .and_then(|id| self.graph(id))
+            .filter(|graph| graph.kind == Kind::Dictation)
             .or_else(|| self.active())
     }
 
     /// Make `id` the dictation graph in use, or none. False for an id no
     /// dictation graph has.
     pub fn activate(&mut self, id: Option<&str>) -> bool {
-        if id.is_some_and(|id| self.chain(id).is_none_or(|c| c.kind != Kind::Dictation)) {
+        if id.is_some_and(|id| self.graph(id).is_none_or(|c| c.kind != Kind::Dictation)) {
             return false;
         }
         self.active = id.map(str::to_owned);
@@ -359,14 +358,14 @@ impl Processing {
             return;
         }
         self.active = self
-            .chains
+            .graphs
             .iter()
             .find(|c| c.kind == Kind::Dictation && c.id != id)
             .map(|c| c.id.clone());
     }
 
     /// Parse the stored document; none for empty, unreadable or newer.
-    pub fn parse(json: &str) -> Option<Vec<Chain>> {
+    pub fn parse(json: &str) -> Option<Vec<Graph>> {
         let document: Document = serde_json::from_str(json).ok()?;
         (document.version <= VERSION).then_some(document.graphs)
     }
@@ -374,7 +373,7 @@ impl Processing {
     pub fn to_json(&self) -> String {
         let document = Document {
             version: VERSION,
-            graphs: self.chains.clone(),
+            graphs: self.graphs.clone(),
         };
         serde_json::to_string(&document).expect("graphs serialize")
     }
@@ -396,7 +395,7 @@ impl Processing {
             .then(|| settings.string(KEY_ACTIVE_DICTATION_GRAPH).to_string())
             .filter(|id| !id.is_empty());
         match stored {
-            Some(chains) => Self { chains, active },
+            Some(graphs) => Self { graphs, active },
             None => Self {
                 active: active.or_else(|| Some(DEFAULT_PRESET.to_owned())),
                 ..Self::shipped()
@@ -430,11 +429,11 @@ impl Processing {
 /// an id no dictation graph has. Writes only the active key while the
 /// graphs are stored, so it never races a writer of the list.
 pub fn activate_in(settings: &gio::Settings, id: Option<&str>) -> Result<(), String> {
-    let mut processing = Processing::read(settings);
+    let mut processing = Graphs::read(settings);
     if !processing.activate(id) {
         return Err(format!("no graph {}", id.unwrap_or_default()));
     }
-    if Processing::parse(&settings.string(KEY_GRAPHS)).is_some() {
+    if Graphs::parse(&settings.string(KEY_GRAPHS)).is_some() {
         settings
             .set_string(KEY_ACTIVE_DICTATION_GRAPH, id.unwrap_or_default())
             .map_err(|e| e.to_string())?;
@@ -469,25 +468,25 @@ mod tests {
     /// dictation graph on the default mic typing into the focused field.
     #[test]
     fn a_minimal_graph_reads_with_its_kind_defaults() {
-        let chains = Processing::parse(
+        let graphs = Graphs::parse(
             r#"{"version":1,"graphs":[{"id":"g","name":"Mine","steps":[{"task":"text.numbers"}]}]}"#,
         )
         .unwrap();
         assert_eq!(
-            chains,
-            vec![Chain::new(
+            graphs,
+            vec![Graph::new(
                 "g",
                 "Mine",
-                vec![ChainStep::new("text.numbers")]
+                vec![GraphStep::new("text.numbers")]
             )]
         );
-        let processing = Processing {
-            chains,
+        let processing = Graphs {
+            graphs,
             active: None,
         };
         assert_eq!(
-            Processing::parse(&processing.to_json()).unwrap(),
-            processing.chains
+            Graphs::parse(&processing.to_json()).unwrap(),
+            processing.graphs
         );
     }
 
@@ -495,9 +494,9 @@ mod tests {
     /// as something half understood.
     #[test]
     fn a_newer_or_broken_document_reads_as_unset() {
-        assert_eq!(Processing::parse(r#"{"version":2,"graphs":[]}"#), None);
-        assert_eq!(Processing::parse("not json"), None);
-        assert_eq!(Processing::parse(""), None);
+        assert_eq!(Graphs::parse(r#"{"version":2,"graphs":[]}"#), None);
+        assert_eq!(Graphs::parse("not json"), None);
+        assert_eq!(Graphs::parse(""), None);
     }
 
     /// A setup changed since it shipped says so, and Reset puts it back
@@ -516,7 +515,7 @@ mod tests {
             (tidy.id.as_str(), tidy.name.as_str()),
             ("kept", "Clean and tidy")
         );
-        assert!(!Chain::new("u", "Mine", vec![]).modified());
+        assert!(!Graph::new("u", "Mine", vec![]).modified());
         let mut spanish = presets().remove(2);
         spanish.steps[0].params.insert("to".into(), "fr".into());
         assert!(!spanish.modified());
@@ -527,10 +526,10 @@ mod tests {
     /// Only a dictation graph can be the one dictation runs.
     #[test]
     fn only_a_dictation_graph_can_be_active() {
-        let mut processing = Processing::shipped();
-        processing.chains.push(Chain {
+        let mut processing = Graphs::shipped();
+        processing.graphs.push(Graph {
             kind: Kind::Captions,
-            ..Chain::new("cap", "Captions", vec![])
+            ..Graph::new("cap", "Captions", vec![])
         });
         assert!(!processing.activate(Some("cap")));
         assert!(processing.activate(Some("just-my-words")));
@@ -542,7 +541,7 @@ mod tests {
     /// changing a ready-made setup's trigger is a change.
     #[test]
     fn a_trigger_round_trips_and_marks_a_change() {
-        let mut graph = Chain::new("g", "Mine", vec![]);
+        let mut graph = Graph::new("g", "Mine", vec![]);
         graph.trigger = Some(Trigger::Shortcut {
             keys: Some("<Super>k".into()),
         });
@@ -551,11 +550,11 @@ mod tests {
             json.contains(r#""trigger":{"kind":"shortcut","keys":"<Super>k"}"#),
             "{json}"
         );
-        assert_eq!(serde_json::from_str::<Chain>(&json).unwrap(), graph);
-        let bare: Chain =
+        assert_eq!(serde_json::from_str::<Graph>(&json).unwrap(), graph);
+        let bare: Graph =
             serde_json::from_str(r#"{"id":"g","name":"M","trigger":{"kind":"shortcut"}}"#).unwrap();
         assert_eq!(bare.trigger, Some(Trigger::Shortcut { keys: None }));
-        let plain = serde_json::to_string(&Chain::new("g", "Mine", vec![])).unwrap();
+        let plain = serde_json::to_string(&Graph::new("g", "Mine", vec![])).unwrap();
         assert!(!plain.contains("trigger"), "{plain}");
         let mut words = presets().remove(0);
         words.trigger = Some(Trigger::WhileOn);
@@ -566,11 +565,11 @@ mod tests {
     /// is in use; a stale or foreign name runs the one in use.
     #[test]
     fn a_requested_setup_runs_instead_of_the_one_in_use() {
-        let mut processing = Processing::shipped();
+        let mut processing = Graphs::shipped();
         processing.activate(Some("clean-and-tidy"));
-        let mut captions = Chain::new("cap", "Cap", vec![]);
+        let mut captions = Graph::new("cap", "Cap", vec![]);
         captions.kind = Kind::Captions;
-        processing.chains.push(captions);
+        processing.graphs.push(captions);
         let id = |requested| processing.for_press(requested).map(|c| c.id.as_str());
         assert_eq!(id(None), Some("clean-and-tidy"));
         assert_eq!(id(Some(DEFAULT_PRESET)), Some(DEFAULT_PRESET));
@@ -582,7 +581,7 @@ mod tests {
     /// on. Deleting the one in use hands over to Nothing, else another.
     #[test]
     fn turning_off_the_setup_in_use_hands_over_to_nothing() {
-        let mut processing = Processing::shipped();
+        let mut processing = Graphs::shipped();
         assert!(processing.activate(Some("clean-and-tidy")));
         assert!(!processing.deactivate("another-language"), "not in use");
         assert!(processing.deactivate("clean-and-tidy"));
@@ -591,8 +590,8 @@ mod tests {
         assert_eq!(processing.active.as_deref(), Some(DEFAULT_PRESET));
         processing.hand_over(DEFAULT_PRESET);
         assert_eq!(processing.active.as_deref(), Some("clean-and-tidy"));
-        let mut alone = Processing {
-            chains: vec![Chain::new("only", "Only", vec![])],
+        let mut alone = Graphs {
+            graphs: vec![Graph::new("only", "Only", vec![])],
             active: Some("only".into()),
         };
         alone.hand_over("only");

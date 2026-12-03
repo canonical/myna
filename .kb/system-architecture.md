@@ -7,7 +7,7 @@ Read the top-level `.kb/agents.md` file before continuing below.
 # Important
 
 - Myna is offline: no component needs the network for its core function, and nothing falls back to a remote service or downloads at session time. `client/deny.toml` bans network client crates from the client.
-- Captured audio lives only in bounded in-memory buffers and is never persisted by default. Transcript text goes only to the field, to the connected text providers of an active processing chain, and to the bus's `DraftText` and `DraftTail` while a chain holds it back (`client/.kb/processing-chains.md`); the rest of the D-Bus status, the HUD and logs carry state and energy only.
+- Captured audio lives only in bounded in-memory buffers and is never persisted by default. Transcript text goes only to the field, to the connected text providers of an active processing graph, and to the bus's `DraftText` and `DraftTail` while a graph holds it back (`client/.kb/processing-graphs.md`); the rest of the D-Bus status, the HUD and logs carry state and energy only.
 
 # Architecture
 
@@ -61,4 +61,4 @@ flowchart LR
 
 The HUD has two hosts: on GNOME the Shell extension starts and positions it, and on Xfce and Plasma `myna-hud-host` (shipped in the myna-config deb, started by an XDG autostart entry) runs `myna-hud --host x11`, or `--host layer-shell` on Wayland, only while the daemon owns its D-Bus name, and the HUD places its own window.
 
-The client is the only component with microphone and desktop access. Inference backends receive PCM through a connected local Unix socket and do not access the network or microphone. A backend shares its socket through an `inference-provider` content slot whose directory holds a `provider.env` naming the snap and the socket; the client reads every connected share at each activation and uses the one that offers a live Unix socket, refusing to choose when more than one does. Text-model providers (`myna-text`, `myna-translation`) share the same plug with `MYNA_ROLE=text` in `provider.env`: the speech lookup passes over them, and the processing chain asks each what it serves. Unstable text remains presentation state; only committed text reaches IBus.
+The client is the only component with microphone and desktop access. Inference backends receive PCM through a connected local Unix socket and do not access the network or microphone. A backend shares its socket through an `inference-provider` content slot whose directory holds a `provider.env` naming the snap and the socket; the client reads every connected share at each activation and uses the one that offers a live Unix socket, refusing to choose when more than one does. Text-model providers (`myna-text`, `myna-translation`) share the same plug with `MYNA_ROLE=text` in `provider.env`: the speech lookup passes over them, and the processing graph asks each what it serves. Unstable text remains presentation state; only committed text reaches IBus.

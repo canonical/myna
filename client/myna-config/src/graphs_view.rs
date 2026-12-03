@@ -4,13 +4,13 @@
 
 use std::path::Path;
 
-use myna_core::chains::{self, Chain, Kind, Sink, Source, Trigger};
+use myna_core::graphs::{self, Graph, Kind, Sink, Source, Trigger};
 
-use crate::chain_view;
+use crate::step_view;
 
 /// A graph's name as shown: a ready-made setup under its shipped name is
 /// translated; anything renamed is the user's own words.
-pub fn name(graph: &Chain) -> String {
+pub fn name(graph: &Graph) -> String {
     let shipped_as = |name: &str| {
         graph.origin().is_some_and(|origin| origin.name == name)
             || SHIPPED_BEFORE
@@ -41,14 +41,14 @@ fn preset_name(preset: Option<&str>) -> Option<String> {
 
 /// What a ready-made setup asks the user to know first: it is experimental
 /// and English only.
-pub fn caveat(graph: &Chain) -> Option<String> {
+pub fn caveat(graph: &Graph) -> Option<String> {
     (graph.preset.as_deref() == Some("clean-and-tidy"))
         .then(|| gettextrs::gettext("Experimental · English only"))
 }
 
 /// What an unmodified ready-made setup does, in the words of the setups
 /// screen; none for anything else, which lists its steps instead.
-pub fn blurb(graph: &Chain) -> Option<String> {
+pub fn blurb(graph: &Graph) -> Option<String> {
     if graph.modified() {
         return None;
     }
@@ -60,7 +60,7 @@ pub fn blurb(graph: &Chain) -> Option<String> {
                 .steps
                 .iter()
                 .find_map(|step| step.params.get("to"))
-                .map(|to| chain_view::tongue_name(to))
+                .map(|to| step_view::tongue_name(to))
                 .unwrap_or_default();
             // TRANSLATORS: {language} is the language typed, such as "Español".
             let frame = gettextrs::gettext("Types your words in {language}");
@@ -145,18 +145,18 @@ pub fn clipboard_why(why: ClipboardWhy) -> String {
 /// Where a file output saves, in words.
 pub fn saved_in() -> String {
     // TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
-    gettextrs::gettext("Saved in {folder}").replace("{folder}", chains::OUTPUT_DIR)
+    gettextrs::gettext("Saved in {folder}").replace("{folder}", graphs::OUTPUT_DIR)
 }
 
 /// Make the folder file outputs save into, under `home`. The daemon cannot
 /// create it past its plug, so choosing a file output does.
 pub fn make_output_folder(home: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(home.join(chains::OUTPUT_DIR))
+    std::fs::create_dir_all(home.join(graphs::OUTPUT_DIR))
 }
 
 /// What starts `graph`: its own trigger, else its kind's; none for a
 /// file graph, which runs when a file is opened with Myna.
-pub fn trigger_of(graph: &Chain) -> Option<Trigger> {
+pub fn trigger_of(graph: &Graph) -> Option<Trigger> {
     graph.trigger.clone().or(match graph.kind {
         Kind::Dictation => Some(Trigger::Shortcut { keys: None }),
         Kind::Captions => Some(Trigger::WhileOn),
@@ -191,7 +191,7 @@ pub fn sink_short(sink: &Sink) -> String {
 }
 
 /// The outputs in a line.
-pub fn outputs(graph: &Chain) -> String {
+pub fn outputs(graph: &Graph) -> String {
     let sinks: Vec<String> = graph.outputs.iter().map(|o| sink(&o.sink)).collect();
     if sinks.is_empty() {
         gettextrs::gettext("Nowhere")
@@ -202,7 +202,7 @@ pub fn outputs(graph: &Chain) -> String {
 
 /// The whole graph in one sentence, for a screen reader after the graph's
 /// name: the card's order is the only arrow.
-pub fn path(graph: &Chain, model: &str, steps: &str, active: bool) -> String {
+pub fn path(graph: &Graph, model: &str, steps: &str, active: bool) -> String {
     // TRANSLATORS: a processing graph read aloud after its name. {kind} is
     // "Dictation" or "Captions", {trigger} what starts it, {source} where
     // audio comes from, {model} the speech model, {steps} its steps,
@@ -225,7 +225,7 @@ pub fn path(graph: &Chain, model: &str, steps: &str, active: bool) -> String {
 }
 
 /// The line under a graph's name: what it does now, never a dot alone.
-pub fn status(graph: &Chain, on: bool) -> String {
+pub fn status(graph: &Graph, on: bool) -> String {
     let mut said = match (graph.kind, on) {
         (Kind::Dictation, true) if graph.outputs.iter().any(|o| o.sink == Sink::Type) => {
             gettextrs::gettext("Press your shortcut and speak · types into the app you are in")
@@ -245,7 +245,7 @@ pub fn status(graph: &Chain, on: bool) -> String {
 /// The keys a setup was given of its own, as stored: such a setup runs
 /// whenever they are pressed, beside whichever one the dictation shortcut
 /// runs.
-pub fn own_keys(graph: &Chain) -> Option<&str> {
+pub fn own_keys(graph: &Graph) -> Option<&str> {
     match &graph.trigger {
         Some(Trigger::Shortcut { keys: Some(keys) }) => Some(keys),
         _ => None,
@@ -253,7 +253,7 @@ pub fn own_keys(graph: &Chain) -> Option<&str> {
 }
 
 /// The status line of a setup with keys of its own, `keys` as shown.
-pub fn status_with_keys(graph: &Chain, keys: &str) -> String {
+pub fn status_with_keys(graph: &Graph, keys: &str) -> String {
     // TRANSLATORS: {keys} is a shortcut, such as "Super + K".
     let frame = gettextrs::gettext("Press {keys} and speak");
     let mut said = frame.replace("{keys}", keys);
@@ -274,7 +274,7 @@ pub fn steps_chip(steps: &[String]) -> Option<String> {
 }
 
 /// The small print under a graph's chips, if any.
-pub fn note(graph: &Chain) -> Option<String> {
+pub fn note(graph: &Graph) -> Option<String> {
     if own_keys(graph).is_some() {
         return Some(gettextrs::gettext("Runs whenever you press its keys"));
     }
@@ -296,7 +296,7 @@ pub fn assumed(language: &str) -> (String, String) {
         let why = gettextrs::gettext("English, because no spoken language is set");
         return ("en".to_owned(), why);
     }
-    let name = chain_view::tongue_name(language);
+    let name = step_view::tongue_name(language);
     // TRANSLATORS: {language} is a language, such as "Deutsch".
     let frame = gettextrs::gettext("{language}, from the spoken language setting");
     (language.to_owned(), frame.replace("{language}", &name))
@@ -309,7 +309,7 @@ pub fn spoken_languages() -> Vec<String> {
         .iter()
         .flat_map(|family| family.languages().iter().map(|tag| (*tag).to_owned()))
         .collect();
-    tags.sort_by_key(|tag| chain_view::tongue_name(tag).to_lowercase());
+    tags.sort_by_key(|tag| step_view::tongue_name(tag).to_lowercase());
     tags.dedup();
     tags
 }
@@ -347,7 +347,7 @@ pub fn bytes(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::chains::{presets, ChainStep};
+    use myna_core::graphs::{presets, GraphStep};
 
     #[test]
     fn the_clipboard_is_offered_only_where_its_owner_runs() {
@@ -389,9 +389,9 @@ mod tests {
         renamed.name = "Mine".into();
         assert_eq!(name(&renamed), "Mine");
         let mut changed = tidy;
-        changed.steps.push(ChainStep::new("text.emoji"));
+        changed.steps.push(GraphStep::new("text.emoji"));
         assert_eq!(blurb(&changed), None);
-        assert_eq!(blurb(&Chain::new("u", "U", vec![])), None);
+        assert_eq!(blurb(&Graph::new("u", "U", vec![])), None);
     }
 
     /// The spoken path names every part in order and says when in use.
@@ -432,7 +432,7 @@ mod tests {
         assert!(status(&tidy, true).contains("types into the app"));
         assert_eq!(status(&tidy, false), "Off");
         let mut changed = tidy;
-        changed.steps.push(ChainStep::new("text.emoji"));
+        changed.steps.push(GraphStep::new("text.emoji"));
         assert!(status(&changed, false).ends_with("Modified"));
         assert!(note(&changed).is_some());
     }
@@ -440,7 +440,7 @@ mod tests {
     /// A graph's trigger is its own, else its kind's, in words.
     #[test]
     fn a_trigger_falls_back_to_the_kind() {
-        let mut graph = Chain::new("g", "Mine", vec![]);
+        let mut graph = Graph::new("g", "Mine", vec![]);
         assert_eq!(trigger_of(&graph), Some(Trigger::Shortcut { keys: None }));
         assert_eq!(trigger(trigger_of(&graph).as_ref()), "Shortcut");
         graph.kind = Kind::Captions;
@@ -485,7 +485,7 @@ mod tests {
         assert_eq!(steps_chip(&["Tidy".into()]).as_deref(), Some("Tidy"));
         let three = ["Tidy".into(), "Numbers".into(), "Emoji".into()];
         assert_eq!(steps_chip(&three).as_deref(), Some("Tidy +2"));
-        let mut graph = Chain::new("g", "Mine", vec![]);
+        let mut graph = Graph::new("g", "Mine", vec![]);
         assert_eq!(own_keys(&graph), None);
         graph.trigger = Some(Trigger::Shortcut {
             keys: Some("<Super>k".into()),

@@ -2,7 +2,7 @@
 //! 004-gnome-shell-indicator).
 //!
 //! `myna-desktop` publishes dictation **state + level** on the session bus,
-//! and transcript text only while a processing chain holds it back
+//! and transcript text only while a processing graph holds it back
 //! (`DraftText`, `DraftTail`), for the GNOME Shell extension
 //! (`extensions/myna-shell/`), per `specs/004-gnome-shell-indicator/contracts/
 //! dbus-interface.md`. All publisher logic is written against the small [`Bus`]

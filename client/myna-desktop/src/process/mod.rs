@@ -1,4 +1,4 @@
-//! Processing between the speech model and the field: the active chain's
+//! Processing between the speech model and the field: the active graph's
 //! steps, run by the text models connected providers serve.
 
 mod check;

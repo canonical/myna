@@ -17,16 +17,16 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use gio::prelude::SettingsExt;
-use myna_core::chains::{Chain, Kind, Processing};
+use myna_core::graphs::{Graph, Graphs, Kind};
 use myna_core::text::Tongue;
 use myna_core::text_wire::Served;
 
 use crate::adapters::snapd_client::{SnapdReads, UnixSocketSnapdClient};
 use crate::adapters::system_configurator::PkexecSystemConfigurator;
-use crate::chain_view::{self, State, World};
 use crate::command::{CancellationToken, GioCommandRunner};
 use crate::markup::escape_markup;
 use crate::ports::{SystemConfigurator, SystemConfiguratorError};
+use crate::step_view::{self, State, World};
 use crate::text_install::{self, Standing};
 use crate::ui::installing_text;
 
@@ -45,7 +45,7 @@ pub struct ProcessingUi {
     group: adw::PreferencesGroup,
     rows: RefCell<Vec<adw::ActionRow>>,
     pub(crate) served: RefCell<Vec<Served>>,
-    pub(crate) editor: RefCell<Option<crate::chain_editor_ui::Editor>>,
+    pub(crate) editor: RefCell<Option<crate::graph_editor_ui::Editor>>,
     /// Each curated provider snap's standing, as snapd last said.
     pub(crate) standings: RefCell<BTreeMap<String, Standing>>,
     /// The add-on being installed or removed; one at a time.
@@ -155,7 +155,7 @@ impl ProcessingUi {
         });
         more.add(&advanced);
         page.add(&more);
-        myna_core::chains::on_change_event(&ui.settings, {
+        myna_core::graphs::on_change_event(&ui.settings, {
             let ui = Rc::downgrade(&ui);
             move |_| {
                 if let Some(ui) = ui.upgrade() {
@@ -300,7 +300,7 @@ impl ProcessingUi {
             .is_some_and(|s| s.installed && s.connected)
     }
 
-    pub fn run_install(self: &Rc<Self>, install: crate::chain_edit::Install) {
+    pub fn run_install(self: &Rc<Self>, install: crate::graph_edit::Install) {
         self.change_addon(&install.snap, Action::Install(install.components));
     }
 
@@ -411,14 +411,14 @@ impl ProcessingUi {
         snaps.any(|snap| standings.get(snap).is_some_and(|s| s.network))
     }
 
-    pub fn processing(&self) -> Processing {
-        Processing::read(&self.settings)
+    pub fn processing(&self) -> Graphs {
+        Graphs::read(&self.settings)
     }
 
     /// Store `processing`; the views follow once the store has it.
-    pub fn write(&self, processing: &Processing) {
+    pub fn write(&self, processing: &Graphs) {
         if let Err(e) = processing.write(&self.settings) {
-            glib::g_warning!(crate::LOG_DOMAIN, "chains not saved: {e}");
+            glib::g_warning!(crate::LOG_DOMAIN, "graphs not saved: {e}");
             self.overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
                 "Could not save the change",
             )));
@@ -470,14 +470,14 @@ impl ProcessingUi {
         }
     }
 
-    pub(crate) fn add_chain(self: &Rc<Self>) {
+    pub(crate) fn add_graph(self: &Rc<Self>) {
         let mut processing = self.processing();
         let id = glib::uuid_string_random().to_string();
         processing
-            .chains
-            .push(Chain::new(&id, &gettextrs::gettext("New setup"), vec![]));
+            .graphs
+            .push(Graph::new(&id, &gettextrs::gettext("New setup"), vec![]));
         self.write(&processing);
-        crate::chain_editor_ui::open(self, &id);
+        crate::graph_editor_ui::open(self, &id);
     }
 
     fn refresh(self: &Rc<Self>) {
@@ -487,39 +487,39 @@ impl ProcessingUi {
         }
         let processing = self.processing();
         let (world, dictated) = (self.world(), self.dictated());
-        let active = processing.active().map(|chain| chain.id.clone());
+        let active = processing.active().map(|graph| graph.id.clone());
         let mut rows = Vec::new();
-        for chain in processing
-            .chains
+        for graph in processing
+            .graphs
             .iter()
             .filter(|c| c.kind == Kind::Dictation)
         {
-            let lines = chain_view::lines(chain, &dictated, &world);
-            let what = crate::graphs_view::blurb(chain)
-                .filter(|_| chain_view::ready(&lines))
-                .unwrap_or_else(|| summary(chain, &lines, &world));
-            let row = self.row(&crate::graphs_view::name(chain), &what, &chain.id);
+            let lines = step_view::lines(graph, &dictated, &world);
+            let what = crate::graphs_view::blurb(graph)
+                .filter(|_| step_view::ready(&lines))
+                .unwrap_or_else(|| summary(graph, &lines, &world));
+            let row = self.row(&crate::graphs_view::name(graph), &what, &graph.id);
             row.1
-                .set_active(active.as_deref() == Some(chain.id.as_str()));
-            let shown = crate::chain_edit::steps(chain, &dictated, &world, |_| false);
+                .set_active(active.as_deref() == Some(graph.id.as_str()));
+            let shown = crate::graph_edit::steps(graph, &dictated, &world, |_| false);
             let target = shown
                 .into_iter()
                 .enumerate()
                 .find_map(|(index, step)| Some((index, step.targets.clone()?, step)));
             if let Some((index, targets, step)) = target {
-                self.add_target(&row.0, chain, index, targets);
+                self.add_target(&row.0, graph, index, targets);
                 // A language picked that is not installed yet: offer it here,
                 // not only in the editor.
                 if let Some(install) = step.install {
-                    crate::chain_list_view::install_button(self, &row.0, &step.title, install);
+                    crate::step_list_view::install_button(self, &row.0, &step.title, install);
                 }
             }
-            if let Some(caveat) = crate::graphs_view::caveat(chain) {
+            if let Some(caveat) = crate::graphs_view::caveat(graph) {
                 row.0.add_suffix(&caveat_pill(&caveat));
             }
             // A setup with keys of its own runs on them, not on the
             // dictation shortcut the radios choose for: its keys instead.
-            if let Some(keys) = crate::graphs_view::own_keys(chain) {
+            if let Some(keys) = crate::graphs_view::own_keys(graph) {
                 row.1.set_visible(false);
                 row.1.set_sensitive(false);
                 row.0.set_activatable(false);
@@ -528,19 +528,19 @@ impl ProcessingUi {
                 crate::shortcut_ui::fill_keys(&shown, keys, crate::shortcut_ui::Surface::Row);
                 row.0.add_suffix(&shown);
             }
-            if chain.modified() {
-                self.mark_modified(&row.0, &row.1, chain);
+            if graph.modified() {
+                self.mark_modified(&row.0, &row.1, graph);
             }
-            self.add_delete(&row.0, chain);
+            self.add_delete(&row.0, graph);
             // Focus lands on the row, not its radio, so the row says which
             // setup is on: a screen reader hears no checked state otherwise.
-            let on = active.as_deref() == Some(chain.id.as_str());
+            let on = active.as_deref() == Some(graph.id.as_str());
             let mut said = Vec::new();
             if on {
                 said.push(gettextrs::gettext("In use."));
             }
             said.push(what.clone());
-            if chain.modified() {
+            if graph.modified() {
                 // TRANSLATORS: appended to a setup's description for screen readers.
                 said.push(gettextrs::gettext("Modified from the ready-made setup."));
             }
@@ -552,7 +552,7 @@ impl ProcessingUi {
                 // description: the state has to be in the name.
                 // TRANSLATORS: a setup's name for screen readers when it is the one on.
                 let frame = gettextrs::gettext("{setup}, in use");
-                let named = frame.replace("{setup}", &crate::graphs_view::name(chain));
+                let named = frame.replace("{setup}", &crate::graphs_view::name(graph));
                 row.0.reset_relation(gtk::AccessibleRelation::LabelledBy);
                 row.0
                     .update_property(&[gtk::accessible::Property::Label(&named)]);
@@ -570,22 +570,22 @@ impl ProcessingUi {
                     if ui.processing().active.as_deref() == Some(id.as_str()) {
                         return;
                     }
-                    if let Err(e) = myna_core::chains::activate_in(&ui.settings, Some(&id)) {
+                    if let Err(e) = myna_core::graphs::activate_in(&ui.settings, Some(&id)) {
                         glib::g_warning!(crate::LOG_DOMAIN, "setup not picked: {e}");
                         return;
                     }
-                    if let Some(chain) = ui.processing().chain(&id) {
+                    if let Some(graph) = ui.processing().graph(&id) {
                         // TRANSLATORS: said by the screen reader when a setup is picked.
                         let frame = gettextrs::gettext("{setup} in use");
-                        let said = frame.replace("{setup}", &crate::graphs_view::name(chain));
+                        let said = frame.replace("{setup}", &crate::graphs_view::name(graph));
                         check.announce(&said, gtk::AccessibleAnnouncementPriority::Medium);
-                        if crate::graphs_view::caveat(chain).is_some() {
+                        if crate::graphs_view::caveat(graph).is_some() {
                             // TRANSLATORS: a toast; {setup} is a setup's name.
                             let frame = gettextrs::gettext(
                                 "{setup} is experimental and works on English only",
                             );
                             let toast = adw::Toast::new(
-                                &frame.replace("{setup}", &crate::graphs_view::name(chain)),
+                                &frame.replace("{setup}", &crate::graphs_view::name(graph)),
                             );
                             ui.overlay.add_toast(toast);
                         }
@@ -597,7 +597,7 @@ impl ProcessingUi {
         if let Some(name) = focused {
             self.refocus(&name);
         }
-        crate::chain_editor_ui::refresh(self);
+        crate::graph_editor_ui::refresh(self);
         crate::graphs_ui::refresh(self);
         crate::addons_ui::refresh(self);
     }
@@ -607,9 +607,9 @@ impl ProcessingUi {
     fn add_target(
         self: &Rc<Self>,
         row: &adw::ActionRow,
-        chain: &Chain,
+        graph: &Graph,
         index: usize,
-        targets: crate::chain_edit::Targets,
+        targets: crate::graph_edit::Targets,
     ) {
         let names = targets.names();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -622,24 +622,24 @@ impl ProcessingUi {
             None::<gtk::Expression>,
             "string",
         )));
-        dropdown.set_widget_name(&format!("target-{}", chain.id));
+        dropdown.set_widget_name(&format!("target-{}", graph.id));
         // TRANSLATORS: names the language picker of a setup such as "Write it in another language".
         let frame = gettextrs::gettext("Language for {setup}");
         // Its name would otherwise be the language it shows.
         dropdown.reset_relation(gtk::AccessibleRelation::LabelledBy);
         dropdown.update_property(&[gtk::accessible::Property::Label(
-            &frame.replace("{setup}", &crate::graphs_view::name(chain)),
+            &frame.replace("{setup}", &crate::graphs_view::name(graph)),
         )]);
         dropdown.connect_selected_notify({
-            let (ui, id) = (Rc::downgrade(self), chain.id.clone());
+            let (ui, id) = (Rc::downgrade(self), graph.id.clone());
             move |dropdown| {
                 let Some(ui) = ui.upgrade() else { return };
                 let Some(to) = targets.tags.get(dropdown.selected() as usize).cloned() else {
                     return;
                 };
                 let mut processing = ui.processing();
-                let change = crate::chain_edit::Edit::Target { step: index, to };
-                if crate::chain_edit::apply(&mut processing, &id, change) {
+                let change = crate::graph_edit::Edit::Target { step: index, to };
+                if crate::graph_edit::apply(&mut processing, &id, change) {
                     ui.write(&processing);
                 }
             }
@@ -648,20 +648,20 @@ impl ProcessingUi {
     }
 
     /// A button that deletes the setup, undone from the toast it leaves.
-    fn add_delete(self: &Rc<Self>, row: &adw::ActionRow, chain: &Chain) {
+    fn add_delete(self: &Rc<Self>, row: &adw::ActionRow, graph: &Graph) {
         let delete = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
             .valign(gtk::Align::Center)
-            .name(format!("delete-{}", chain.id))
+            .name(format!("delete-{}", graph.id))
             .build();
         delete.add_css_class("flat");
         // TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
         let frame = gettextrs::gettext("Delete {setup}");
-        let named = frame.replace("{setup}", &crate::graphs_view::name(chain));
+        let named = frame.replace("{setup}", &crate::graphs_view::name(graph));
         name_button(&delete, &named);
         delete.set_tooltip_text(Some(&named));
         delete.connect_clicked({
-            let (ui, id) = (Rc::downgrade(self), chain.id.clone());
+            let (ui, id) = (Rc::downgrade(self), graph.id.clone());
             move |_| {
                 if let Some(ui) = ui.upgrade() {
                     ui.delete(&id);
@@ -675,11 +675,11 @@ impl ProcessingUi {
     /// it was, the one in use included.
     pub(crate) fn delete(self: &Rc<Self>, id: &str) {
         let before = self.processing();
-        let Some(name) = before.chain(id).map(crate::graphs_view::name) else {
+        let Some(name) = before.graph(id).map(crate::graphs_view::name) else {
             return;
         };
         let mut after = before.clone();
-        if !crate::chain_edit::apply(&mut after, id, crate::chain_edit::Edit::Delete) {
+        if !crate::graph_edit::apply(&mut after, id, crate::graph_edit::Edit::Delete) {
             return;
         }
         self.write(&after);
@@ -705,35 +705,35 @@ impl ProcessingUi {
         self: &Rc<Self>,
         row: &adw::ActionRow,
         check: &gtk::CheckButton,
-        chain: &Chain,
+        graph: &Graph,
     ) {
         let modified = gtk::Label::new(Some(&gettextrs::gettext("Modified")));
         modified.add_css_class("caption");
         modified.add_css_class("dim-label");
         modified.set_valign(gtk::Align::Center);
         row.add_suffix(&modified);
-        let name = crate::graphs_view::name(chain);
+        let name = crate::graphs_view::name(graph);
         let reset = gtk::Button::builder()
             .label(gettextrs::gettext("Reset"))
             .valign(gtk::Align::Center)
-            .name(format!("reset-{}", chain.id))
+            .name(format!("reset-{}", graph.id))
             .build();
         reset.add_css_class("flat");
         // TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
         let frame = gettextrs::gettext("Reset {setup} to how it shipped");
         name_button(&reset, &frame.replace("{setup}", &name));
         reset.connect_clicked({
-            let (ui, id, check) = (Rc::downgrade(self), chain.id.clone(), check.downgrade());
+            let (ui, id, check) = (Rc::downgrade(self), graph.id.clone(), check.downgrade());
             move |button| {
                 let Some(ui) = ui.upgrade() else { return };
                 let mut processing = ui.processing();
-                let Some(chain) = processing.chain_mut(&id) else {
+                let Some(graph) = processing.graph_mut(&id) else {
                     return;
                 };
-                chain.reset();
+                graph.reset();
                 // TRANSLATORS: said by the screen reader; {setup} is a setup's name.
                 let said = gettextrs::gettext("{setup} reset")
-                    .replace("{setup}", &crate::graphs_view::name(chain));
+                    .replace("{setup}", &crate::graphs_view::name(graph));
                 // The button goes with the refresh: focus its row's radio.
                 if let Some(check) = check.upgrade() {
                     check.grab_focus();
@@ -759,7 +759,7 @@ impl ProcessingUi {
     /// Give focus back to the control named `name` after a rebuild, or to
     /// its row once the control is gone (a Reset after resetting).
     fn refocus(&self, name: &str) {
-        if let Some(widget) = crate::chain_editor_ui::find_named(self.group.upcast_ref(), name) {
+        if let Some(widget) = crate::graph_editor_ui::find_named(self.group.upcast_ref(), name) {
             widget.grab_focus();
             return;
         }
@@ -816,9 +816,9 @@ pub fn subpage(title: &str, content: &impl IsA<gtk::Widget>) -> adw::NavigationP
         .build()
 }
 
-/// A chain's steps in a line, and what stops it running, if anything.
-pub(crate) fn summary(chain: &Chain, lines: &[chain_view::Line], world: &World) -> String {
-    let steps: Vec<String> = chain
+/// A graph's steps in a line, and what stops it running, if anything.
+pub(crate) fn summary(graph: &Graph, lines: &[step_view::Line], world: &World) -> String {
+    let steps: Vec<String> = graph
         .steps
         .iter()
         .filter(|step| step.on)
@@ -826,7 +826,7 @@ pub(crate) fn summary(chain: &Chain, lines: &[chain_view::Line], world: &World) 
             Some(to) => format!(
                 "{} · {}",
                 world.label(&step.task),
-                chain_view::tongue_name(to)
+                step_view::tongue_name(to)
             ),
             None => world.label(&step.task),
         })
@@ -836,17 +836,17 @@ pub(crate) fn summary(chain: &Chain, lines: &[chain_view::Line], world: &World) 
     } else {
         steps.join(" → ")
     };
-    if chain_view::ready(lines) {
+    if step_view::ready(lines) {
         what
     } else if lines
         .iter()
         .any(|line| matches!(line.state, State::Needs(_)))
     {
-        // TRANSLATORS: a chain's steps, then why it does not run yet.
+        // TRANSLATORS: a graph's steps, then why it does not run yet.
         let frame = gettextrs::gettext("{steps} (needs a download)");
         frame.replace("{steps}", &what)
     } else {
-        // TRANSLATORS: a chain's steps, then why some do not run.
+        // TRANSLATORS: a graph's steps, then why some do not run.
         let frame = gettextrs::gettext("{steps} (some steps cannot run)");
         frame.replace("{steps}", &what)
     }

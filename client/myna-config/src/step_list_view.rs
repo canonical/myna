@@ -1,5 +1,5 @@
 //! The `list` editor view: one row per step, with its target, switch and
-//! buttons. What it shows and what its controls change is `chain_edit`'s.
+//! buttons. What it shows and what its controls change is `graph_edit`'s.
 
 use std::rc::Rc;
 
@@ -7,11 +7,11 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::chain_edit::{Edit, Install, ShownStep};
-use crate::chain_editor_ui::edit;
+use crate::graph_edit::{Edit, Install, ShownStep};
+use crate::graph_editor_ui::edit;
 use crate::processing_ui::ProcessingUi;
 
-/// A row for each of chain `id`'s `steps`.
+/// A row for each of graph `id`'s `steps`.
 pub fn rows(ui: &Rc<ProcessingUi>, id: &str, steps: Vec<ShownStep>) -> Vec<adw::PreferencesRow> {
     let rows = steps.into_iter().enumerate();
     rows.map(|(index, step)| step_row(ui, id, index, step))

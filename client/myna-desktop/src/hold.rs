@@ -1,6 +1,6 @@
 //! Text heard but not yet in the field.
 //!
-//! IBus can add text to a field and never take it back, so text a chain may
+//! IBus can add text to a field and never take it back, so text a graph may
 //! still change is held until it is settled: everything but the last
 //! finished sentence and the one being said, so a long dictation reaches
 //! the field as it goes and each piece is processed on its own.

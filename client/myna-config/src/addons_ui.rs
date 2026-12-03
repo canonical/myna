@@ -1,7 +1,7 @@
 //! The Manage Add-ons page: each installed add-on with the steps it gives
 //! and what it has downloaded, either removable, then the catalog's rest to
-//! install. A removal that would stop a chain running asks first, naming
-//! the chain.
+//! install. A removal that would stop a graph running asks first, naming
+//! the graph.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -11,8 +11,8 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use crate::addons::{self, Addon, Download};
-use crate::chain_view::{self, World};
 use crate::processing_ui::{Action, ProcessingUi};
+use crate::step_view::{self, World};
 
 pub struct Manage {
     page: adw::NavigationPage,
@@ -213,18 +213,18 @@ fn title(download: &Download, world: &World) -> String {
     match &download.to {
         Some(to) => format!(
             "{} \u{2192} {}",
-            chain_view::tongue_name(&download.from),
-            chain_view::tongue_name(to)
+            step_view::tongue_name(&download.from),
+            step_view::tongue_name(to)
         ),
         None => format!(
             "{} ({})",
             world.label(&download.task),
-            chain_view::tongue_name(&download.from)
+            step_view::tongue_name(&download.from)
         ),
     }
 }
 
-/// Remove at once, or ask first when a chain would stop running.
+/// Remove at once, or ask first when a graph would stop running.
 fn ask(ui: &Weak<ProcessingUi>, snap: &'static str, component: Option<String>, name: &str) {
     let Some(ui) = ui.upgrade() else { return };
     let used = addons::used_by(
@@ -240,7 +240,7 @@ fn ask(ui: &Weak<ProcessingUi>, snap: &'static str, component: Option<String>, n
     }
     // TRANSLATORS: {name} is what is removed, such as "Translation".
     let heading = gettextrs::gettext("Remove {name}?").replace("{name}", name);
-    // TRANSLATORS: {chains} is a list of chain names.
+    // TRANSLATORS: {chains} is a list of graph names.
     let body = gettextrs::gettext("Used by {chains}. Its steps will need a download again.")
         .replace("{chains}", &used.join(", "));
     let dialog = adw::AlertDialog::new(Some(&heading), Some(&body));

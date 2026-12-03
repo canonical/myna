@@ -142,10 +142,10 @@ struct Resolved {
     sounds: bool,
     history: Option<u64>,
     sound_set: SoundSet,
-    /// The processing chain in use, if any.
-    chain: Option<myna_core::chains::Chain>,
+    /// The processing graph in use, if any.
+    graph: Option<myna_core::graphs::Graph>,
     /// Every saved graph: a press may run one other than the one in use.
-    processing: myna_core::chains::Processing,
+    processing: myna_core::graphs::Graphs,
 }
 
 impl Resolved {
@@ -167,7 +167,7 @@ impl Resolved {
             sounds: settings.sounds,
             history: settings.processing_history.then_some(settings.history_keep),
             sound_set: settings.sound_set,
-            chain: settings.processing.active().cloned(),
+            graph: settings.processing.active().cloned(),
             processing: settings.processing.clone(),
         }
     }
@@ -234,9 +234,9 @@ struct LiveSettings {
     sound_set: Live<SoundSet>,
     hud_style: Arc<tokio::sync::watch::Sender<String>>,
     /// Read at each press, and published as `ActiveChain`.
-    chain: Arc<tokio::sync::watch::Sender<Option<myna_core::chains::Chain>>>,
+    graph: Arc<tokio::sync::watch::Sender<Option<myna_core::graphs::Graph>>>,
     /// Every saved graph, for a press a setup's own keys started.
-    processing: Arc<std::sync::Mutex<myna_core::chains::Processing>>,
+    processing: Arc<std::sync::Mutex<myna_core::graphs::Graphs>>,
     /// The setup the latest poke named.
     requested: myna_desktop::shortcut::control::Requested,
 }
@@ -258,7 +258,7 @@ impl LiveSettings {
             hud_style: Arc::new(tokio::sync::watch::Sender::new(
                 myna_core::settings::DEFAULT_HUD_STYLE.to_string(),
             )),
-            chain: Arc::new(tokio::sync::watch::Sender::new(resolved.chain.clone())),
+            graph: Arc::new(tokio::sync::watch::Sender::new(resolved.graph.clone())),
             processing: Arc::new(std::sync::Mutex::new(resolved.processing.clone())),
             requested: Default::default(),
         }
@@ -271,7 +271,7 @@ impl LiveSettings {
 
     /// The graph this press runs: the setup whose own keys started it, else
     /// the one in use. Read as the session starts.
-    fn press_chain(&self) -> Option<myna_core::chains::Chain> {
+    fn press_graph(&self) -> Option<myna_core::graphs::Graph> {
         let requested = self.requested.get();
         let processing = self.processing.lock().unwrap_or_else(|p| p.into_inner());
         processing.for_press(requested.as_deref()).cloned()
@@ -392,13 +392,13 @@ impl LiveSettings {
             self.auto_stop.set(resolved.auto_stop);
         }
         *self.processing.lock().unwrap_or_else(|p| p.into_inner()) = resolved.processing.clone();
-        if *self.chain.borrow() != resolved.chain {
+        if *self.graph.borrow() != resolved.graph {
             myna_core::info_log!(
                 "settings",
-                "chain -> {} (live, from the next press)",
-                resolved.chain.as_ref().map_or("none", |c| c.name.as_str())
+                "graph -> {} (live, from the next press)",
+                resolved.graph.as_ref().map_or("none", |c| c.name.as_str())
             );
-            self.chain.send_replace(resolved.chain.clone());
+            self.graph.send_replace(resolved.graph.clone());
         }
         if self.sounds.get() != resolved.sounds {
             myna_core::info_log!("settings", "sounds -> {} (live)", resolved.sounds);
@@ -608,7 +608,7 @@ fn make_session(
         // Re-resolved per Press, so a backend connected (or refreshed, or
         // swapped) after the daemon started is picked up without a restart,
         // and a switch to a graph on another model applies at once.
-        let wanted = live.press_chain().and_then(|g| g.model.snap);
+        let wanted = live.press_graph().and_then(|g| g.model.snap);
         let socket = match backend_socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => provider.socket,
             Err(e) => {
@@ -776,7 +776,7 @@ async fn run_controller(
     };
     let backend_watched = backend_dir.clone();
     let pipeline = Pipeline::new(
-        live.chain.subscribe(),
+        live.graph.subscribe(),
         live.language.clone(),
         live.history.clone(),
         move || {
@@ -789,13 +789,13 @@ async fn run_controller(
     let pipeline = pipeline.clipboard(clipboard);
     let pipeline = pipeline.per_press({
         let live = live.clone();
-        move || live.press_chain()
+        move || live.press_graph()
     });
     pipeline.rescan_on(rescan);
     if let Some(bus) = &pump_bus {
         tokio::spawn(publish_processing(
             bus.clone(),
-            live.chain.subscribe(),
+            live.graph.subscribe(),
             pipeline.catalog(),
         ));
     }
@@ -887,11 +887,11 @@ async fn run_controller(
 /// Publish `ActiveChain` and `TextModels` as each changes.
 async fn publish_processing(
     bus: SharedBus,
-    mut chain: tokio::sync::watch::Receiver<Option<myna_core::chains::Chain>>,
+    mut graph: tokio::sync::watch::Receiver<Option<myna_core::graphs::Graph>>,
     mut catalog: tokio::sync::watch::Receiver<providers::Catalog>,
 ) {
     loop {
-        let id = chain.borrow_and_update().as_ref().map(|c| c.id.clone());
+        let id = graph.borrow_and_update().as_ref().map(|c| c.id.clone());
         let models = serde_json::to_string(&catalog.borrow_and_update().served).unwrap_or_default();
         {
             let mut bus = bus.lock().await;
@@ -901,7 +901,7 @@ async fn publish_processing(
                 .await;
         }
         let changed = tokio::select! {
-            changed = chain.changed() => changed,
+            changed = graph.changed() => changed,
             changed = catalog.changed() => changed,
         };
         if changed.is_err() {
@@ -1694,22 +1694,22 @@ mod tests {
     fn a_press_runs_the_setup_the_poke_named() {
         let poke = myna_desktop::shortcut::control::ControlTrigger::new().poke();
         let settings = myna_core::Settings {
-            processing: myna_core::chains::Processing::shipped(),
+            processing: myna_core::graphs::Graphs::shipped(),
             ..Default::default()
         };
         let live = LiveSettings::new(&resolved(&Args::default(), &settings), Live::default())
             .with_requested(poke.requested());
-        let id = |live: &LiveSettings| live.press_chain().map(|c| c.id);
+        let id = |live: &LiveSettings| live.press_graph().map(|c| c.id);
         assert_eq!(
             id(&live).as_deref(),
-            Some(myna_core::chains::DEFAULT_PRESET)
+            Some(myna_core::graphs::DEFAULT_PRESET)
         );
         poke.poke_setup(Some("clean-and-tidy".into()));
         assert_eq!(id(&live).as_deref(), Some("clean-and-tidy"));
         poke.poke();
         assert_eq!(
             id(&live).as_deref(),
-            Some(myna_core::chains::DEFAULT_PRESET)
+            Some(myna_core::graphs::DEFAULT_PRESET)
         );
     }
 

@@ -1,8 +1,8 @@
 //! The real `zbus`-backed [`Bus`]: serves `com.canonical.Myna.Dictation` at
 //! `/com/canonical/Myna/Dictation` on the session bus (feature 004, contract
 //! dbus-interface.md §Bus topology). State, level and the HUD's presentation
-//! style, and the processing chain's: `DraftText` and `DraftTail` carry
-//! dictated text, but only while a chain holds it back from the field, for
+//! style, and the processing graph's: `DraftText` and `DraftTail` carry
+//! dictated text, but only while a graph holds it back from the field, for
 //! the desktop component that shows it.
 //!
 //! Name lifecycle: requested at [`ZbusBus::serve`], released when the
@@ -85,7 +85,7 @@ struct ServedState {
     /// Held text, and the recogniser's guess after it; empty when none.
     draft_text: String,
     draft_tail: String,
-    /// The id of the chain in use, empty for none.
+    /// The id of the graph in use, empty for none.
     active_chain: String,
     /// The connected providers' models, as JSON capabilities.
     text_models: String,
@@ -482,7 +482,7 @@ impl DictationObject {
             .clone()
     }
 
-    /// `ActiveChain`: the id of the chain in use, empty for none. Setting it
+    /// `ActiveChain`: the id of the graph in use, empty for none. Setting it
     /// writes the settings store, which stays the source of truth: the value
     /// follows once the daemon has read the change back.
     #[zbus(property)]
@@ -499,7 +499,7 @@ impl DictationObject {
         let store = myna_core::settings::Store::open()
             .ok_or_else(|| zbus::fdo::Error::Failed("no settings schema".into()))?;
         let id = Some(id).filter(|id| !id.is_empty());
-        myna_core::chains::activate_in(store.gio(), id.as_deref())
+        myna_core::graphs::activate_in(store.gio(), id.as_deref())
             .map_err(zbus::fdo::Error::InvalidArgs)
     }
 }

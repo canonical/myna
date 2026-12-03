@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use gettextrs::gettext;
-use myna_core::chains::{self, Chain, Sink};
+use myna_core::graphs::{self, Graph, Sink};
 use myna_core::history::Delivered;
 use myna_platform::clipboard::{Clipboard, ClipboardError};
 use myna_platform::speech::{SpeakError, Speaker};
@@ -40,19 +40,19 @@ pub fn real_home() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Whether `chain` types into the field: when it has a Type output, or
+/// Whether `graph` types into the field: when it has a Type output, or
 /// when it has no file, clipboard or speak output (the other kinds are not
 /// delivered yet, and a dictation is never silently dropped).
-pub fn types(chain: &Chain) -> bool {
+pub fn types(graph: &Graph) -> bool {
     let elsewhere =
-        |o: &chains::Output| matches!(o.sink, Sink::File { .. } | Sink::Speak | Sink::Clipboard);
-    chain.outputs.iter().any(|o| o.sink == Sink::Type) || !chain.outputs.iter().any(elsewhere)
+        |o: &graphs::Output| matches!(o.sink, Sink::File { .. } | Sink::Speak | Sink::Clipboard);
+    graph.outputs.iter().any(|o| o.sink == Sink::Type) || !graph.outputs.iter().any(elsewhere)
 }
 
-/// The distinct file names `chain` saves to, as stored.
-fn files(chain: &Chain) -> Vec<&str> {
+/// The distinct file names `graph` saves to, as stored.
+fn files(graph: &Graph) -> Vec<&str> {
     let mut names: Vec<&str> = Vec::new();
-    for output in &chain.outputs {
+    for output in &graph.outputs {
         if let Sink::File { path } = &output.sink {
             if !names.contains(&path.as_str()) {
                 names.push(path);
@@ -65,7 +65,7 @@ fn files(chain: &Chain) -> Vec<&str> {
 /// Append `text` and a newline to `name` in the folder under `home`,
 /// creating the folder if it can.
 fn append(home: &Path, name: &str, text: &str) -> io::Result<()> {
-    let path = chains::output_file_path(home, name)
+    let path = graphs::output_file_path(home, name)
         .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
     if let Some(folder) = path.parent() {
         // Only the leaf: the plug does not reach its parent, so this
@@ -81,14 +81,14 @@ fn append(home: &Path, name: &str, text: &str) -> io::Result<()> {
     file.write_all(format!("{}\n", text.trim()).as_bytes())
 }
 
-/// Save `text` to every file output of `chain`; the others are still
+/// Save `text` to every file output of `graph`; the others are still
 /// written when one fails.
-pub fn save(home: Option<&Path>, chain: &Chain, text: &str) -> Report {
+pub fn save(home: Option<&Path>, graph: &Graph, text: &str) -> Report {
     let mut report = Report::default();
     if text.trim().is_empty() {
         return report;
     }
-    for name in files(chain) {
+    for name in files(graph) {
         let result = match home {
             Some(home) => append(home, name, text),
             None => Err(io::Error::from(io::ErrorKind::NotFound)),
@@ -102,10 +102,10 @@ pub fn save(home: Option<&Path>, chain: &Chain, text: &str) -> Report {
     report
 }
 
-/// Replace the clipboard with `text` when `chain` has a Clipboard output.
-pub async fn copy(clipboard: &dyn Clipboard, chain: &Chain, text: &str) -> Report {
+/// Replace the clipboard with `text` when `graph` has a Clipboard output.
+pub async fn copy(clipboard: &dyn Clipboard, graph: &Graph, text: &str) -> Report {
     let mut report = Report::default();
-    if text.trim().is_empty() || !chain.outputs.iter().any(|o| o.sink == Sink::Clipboard) {
+    if text.trim().is_empty() || !graph.outputs.iter().any(|o| o.sink == Sink::Clipboard) {
         return report;
     }
     let failure = match clipboard.set_text(text.trim()).await {
@@ -126,16 +126,16 @@ pub async fn copy(clipboard: &dyn Clipboard, chain: &Chain, text: &str) -> Repor
     report
 }
 
-/// Read `text` aloud when `chain` has a Speak output, in `language`, the
+/// Read `text` aloud when `graph` has a Speak output, in `language`, the
 /// one the text is in after the steps.
 pub async fn speak(
     speaker: &dyn Speaker,
-    chain: &Chain,
+    graph: &Graph,
     language: Option<&str>,
     text: &str,
 ) -> Report {
     let mut report = Report::default();
-    if text.trim().is_empty() || !chain.outputs.iter().any(|o| o.sink == Sink::Speak) {
+    if text.trim().is_empty() || !graph.outputs.iter().any(|o| o.sink == Sink::Speak) {
         return report;
     }
     let language = language.map(|l| myna_core::text::Tongue::parse(l).language);
@@ -171,18 +171,18 @@ fn failure(error: &io::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::chains::Output;
+    use myna_core::graphs::Output;
 
-    fn setup(sinks: Vec<Sink>) -> Chain {
-        let mut chain = Chain::new("s", "S", vec![]);
-        chain.outputs = sinks
+    fn setup(sinks: Vec<Sink>) -> Graph {
+        let mut graph = Graph::new("s", "S", vec![]);
+        graph.outputs = sinks
             .into_iter()
             .map(|sink| Output {
                 sink,
                 steps: vec![],
             })
             .collect();
-        chain
+        graph
     }
 
     fn file(name: &str) -> Sink {
@@ -212,9 +212,9 @@ mod tests {
     #[test]
     fn each_dictation_is_a_line_and_the_folder_is_made() {
         let home = home("append");
-        let chain = setup(vec![file("d.txt"), file("d.txt")]);
-        assert_eq!(save(Some(&home), &chain, "One. ").notice, None);
-        assert_eq!(save(Some(&home), &chain, "Two.").notice, None);
+        let graph = setup(vec![file("d.txt"), file("d.txt")]);
+        assert_eq!(save(Some(&home), &graph, "One. ").notice, None);
+        assert_eq!(save(Some(&home), &graph, "Two.").notice, None);
         let text = std::fs::read_to_string(home.join("Documents/Myna/d.txt")).unwrap();
         assert_eq!(text, "One.\nTwo.\n", "one entry per dictation");
         std::fs::remove_dir_all(&home).unwrap();
@@ -223,8 +223,8 @@ mod tests {
     #[test]
     fn a_failure_is_reported_and_the_other_files_still_written() {
         let home = home("fail");
-        let chain = setup(vec![file("../x"), file("ok.txt")]);
-        let report = save(Some(&home), &chain, "Hi.");
+        let graph = setup(vec![file("../x"), file("ok.txt")]);
+        let report = save(Some(&home), &graph, "Hi.");
         assert!(report.notice.is_some());
         let ok: Vec<_> = report.delivered.iter().map(|d| d.ok).collect();
         assert_eq!(ok, [false, true], "each file is recorded");
@@ -235,7 +235,7 @@ mod tests {
         assert!(save(Some(&missing), &setup(vec![file("a")]), "Hi.")
             .notice
             .is_some());
-        assert_eq!(save(Some(&home), &chain, "  "), Report::default());
+        assert_eq!(save(Some(&home), &graph, "  "), Report::default());
         std::fs::remove_dir_all(&home).unwrap();
     }
 
@@ -265,14 +265,14 @@ mod tests {
     #[tokio::test]
     async fn read_aloud_uses_the_language_it_is_given() {
         let said = Said(Default::default(), false);
-        let chain = setup(vec![Sink::Speak]);
+        let graph = setup(vec![Sink::Speak]);
         assert!(speak(&said, &setup(vec![Sink::Type]), None, "Hi.")
             .await
             .delivered
             .is_empty());
-        speak(&said, &chain, Some("fr"), "Un.").await;
-        let report = speak(&said, &chain, Some("pt-BR"), "Dois.").await;
-        speak(&said, &chain, None, "  ").await;
+        speak(&said, &graph, Some("fr"), "Un.").await;
+        let report = speak(&said, &graph, Some("pt-BR"), "Dois.").await;
+        speak(&said, &graph, None, "  ").await;
         assert_eq!(
             *said.0.lock().unwrap(),
             [
@@ -314,13 +314,13 @@ mod tests {
     #[tokio::test]
     async fn a_clipboard_output_copies_the_trimmed_text_and_is_recorded() {
         let held = Held(Default::default(), false);
-        let chain = setup(vec![Sink::Clipboard]);
+        let graph = setup(vec![Sink::Clipboard]);
         assert_eq!(
             copy(&held, &setup(vec![Sink::Type]), "Hi.").await,
             Report::default()
         );
-        assert_eq!(copy(&held, &chain, "  ").await, Report::default());
-        let report = copy(&held, &chain, " One. ").await;
+        assert_eq!(copy(&held, &graph, "  ").await, Report::default());
+        let report = copy(&held, &graph, " One. ").await;
         assert_eq!(*held.0.lock().unwrap(), ["One."]);
         assert_eq!(
             report.delivered,

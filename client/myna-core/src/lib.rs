@@ -19,10 +19,10 @@
 pub mod audio;
 pub mod capabilities;
 pub mod capture;
-pub mod chains;
 pub mod control;
 pub mod debug;
 pub mod events;
+pub mod graphs;
 pub mod history;
 pub mod language;
 pub mod locale;

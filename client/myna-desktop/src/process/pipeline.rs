@@ -1,4 +1,4 @@
-//! The active chain, run on each piece of text bound for the field.
+//! The active graph, run on each piece of text bound for the field.
 //!
 //! What the connected providers serve is asked again at every press, in the
 //! background, and each piece is routed afresh through what was found, so
@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use myna_core::chains::Chain;
+use myna_core::graphs::Graph;
 use myna_core::history::{self, Entry, Outcome as Ending};
 use myna_core::text::{self, Implementation, Outcome, Step, Tongue};
 use myna_core::text_wire::Call;
@@ -82,15 +82,15 @@ impl Processor for Unprocessed {
 }
 
 pub struct Pipeline {
-    chain: tokio::sync::watch::Receiver<Option<Chain>>,
+    graph: tokio::sync::watch::Receiver<Option<Graph>>,
     /// The graph a press runs, when it is not just the one in use.
-    per_press: Option<std::sync::Arc<dyn Fn() -> Option<Chain> + Send + Sync>>,
+    per_press: Option<std::sync::Arc<dyn Fn() -> Option<Graph> + Send + Sync>>,
     language: Live<Option<String>>,
     sources: std::sync::Arc<dyn Fn() -> Vec<Source> + Send + Sync>,
     catalog: std::sync::Arc<tokio::sync::watch::Sender<Catalog>>,
-    /// The chain and language as the dictation started: a switch applies
+    /// The graph and language as the dictation started: a switch applies
     /// from the next dictation.
-    started: (Option<Chain>, Option<String>),
+    started: (Option<Graph>, Option<String>),
     /// Whether dictations are recorded, and this one so far.
     /// Seconds a dictation is kept in the record; none while not recording.
     history: Live<Option<u64>>,
@@ -106,13 +106,13 @@ pub struct Pipeline {
 impl Pipeline {
     /// `sources` lists the connected text providers when asked.
     pub fn new(
-        chain: tokio::sync::watch::Receiver<Option<Chain>>,
+        graph: tokio::sync::watch::Receiver<Option<Graph>>,
         language: Live<Option<String>>,
         history: Live<Option<u64>>,
         sources: impl Fn() -> Vec<Source> + Send + Sync + 'static,
     ) -> Self {
         let mut pipeline = Self {
-            chain,
+            graph,
             per_press: None,
             language,
             sources: std::sync::Arc::new(sources),
@@ -143,9 +143,9 @@ impl Pipeline {
         self
     }
 
-    /// Read the graph at each press from `chain`, not the one in use.
-    pub fn per_press(mut self, chain: impl Fn() -> Option<Chain> + Send + Sync + 'static) -> Self {
-        self.per_press = Some(std::sync::Arc::new(chain));
+    /// Read the graph at each press from `graph`, not the one in use.
+    pub fn per_press(mut self, graph: impl Fn() -> Option<Graph> + Send + Sync + 'static) -> Self {
+        self.per_press = Some(std::sync::Arc::new(graph));
         self
     }
 
@@ -176,9 +176,9 @@ fn publish(catalog: &tokio::sync::watch::Sender<Catalog>, found: Catalog) {
     });
 }
 
-/// The steps of `chain` that are on, as the solver reads them.
-pub fn steps(chain: &Chain) -> Vec<Step> {
-    let on = chain.steps.iter().filter(|step| step.on);
+/// The steps of `graph` that are on, as the solver reads them.
+pub fn steps(graph: &Graph) -> Vec<Step> {
+    let on = graph.steps.iter().filter(|step| step.on);
     on.map(|step| Step {
         task: step.task.clone(),
         to: step.params.get("to").map(|to| Tongue::parse(to)),
@@ -187,9 +187,9 @@ pub fn steps(chain: &Chain) -> Vec<Step> {
 }
 
 /// The runnable steps, each the indices of its models in `catalog`.
-fn plan(chain: &Chain, language: Option<&str>, catalog: &Catalog) -> Vec<Vec<usize>> {
+fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Vec<usize>> {
     let input = myna_core::language::dictated(language);
-    text::solve(&steps(chain), &input, &catalog.implementations)
+    text::solve(&steps(graph), &input, &catalog.implementations)
         .into_iter()
         .filter_map(|outcome| match outcome {
             Outcome::Runs {
@@ -204,30 +204,30 @@ fn plan(chain: &Chain, language: Option<&str>, catalog: &Catalog) -> Vec<Vec<usi
 
 /// The language the text is in after the steps: the setup's, else the
 /// dictation's, carried through any translation.
-fn spoken_language(chain: &Chain, dictated: Option<&str>, impls: &[Implementation]) -> String {
-    let said = Some(chain.language.as_str())
+fn spoken_language(graph: &Graph, dictated: Option<&str>, impls: &[Implementation]) -> String {
+    let said = Some(graph.language.as_str())
         .filter(|l| !l.is_empty())
         .or(dictated);
     let input = myna_core::language::dictated(said);
-    text::output(&steps(chain), &input, impls).language
+    text::output(&steps(graph), &input, impls).language
 }
 
 #[async_trait]
 impl Processor for Pipeline {
     fn prepare(&mut self) {
-        let chain = match &self.per_press {
-            Some(chain) => chain(),
-            None => self.chain.borrow().clone(),
+        let graph = match &self.per_press {
+            Some(graph) => graph(),
+            None => self.graph.borrow().clone(),
         };
-        self.started = (chain, self.language.get());
+        self.started = (graph, self.language.get());
         self.record = Entry::default();
         let (sources, catalog) = ((self.sources)(), self.catalog.clone());
-        let (chain, language) = self.started.clone();
+        let (graph, language) = self.started.clone();
         tokio::spawn(async move {
             let found = providers::scan(&sources).await;
             publish(&catalog, found.clone());
-            let Some(chain) = chain else { return };
-            for i in plan(&chain, language.as_deref(), &found).concat() {
+            let Some(graph) = graph else { return };
+            for i in plan(&graph, language.as_deref(), &found).concat() {
                 let model = &found.models[i];
                 let call = Call::Warm {
                     model: model.id.clone(),
@@ -245,17 +245,17 @@ impl Processor for Pipeline {
         self.started
             .0
             .as_ref()
-            .is_some_and(|chain| chain.steps.iter().any(|s| s.on))
+            .is_some_and(|graph| graph.steps.iter().any(|s| s.on))
     }
 
     async fn process(&mut self, text: String) -> String {
-        let (Some(chain), language) = &self.started else {
+        let (Some(graph), language) = &self.started else {
             return text;
         };
         let catalog = self.catalog.borrow().clone();
         crate::hold::append(&mut self.record.heard, &text);
         let mut text = text;
-        for models in plan(chain, language.as_deref(), &catalog) {
+        for models in plan(graph, language.as_deref(), &catalog) {
             if let Some(answer) = run(&catalog, &models, &text, &mut self.record.steps).await {
                 text = answer;
             }
@@ -278,7 +278,7 @@ impl Processor for Pipeline {
     }
 
     /// One entry for the whole dictation, however many pieces it was typed
-    /// in, with or without a chain.
+    /// in, with or without a graph.
     async fn finished(&mut self, ending: Ending, unprocessed: &str) {
         let mut entry = std::mem::take(&mut self.record);
         if !unprocessed.trim().is_empty() {
@@ -288,21 +288,21 @@ impl Processor for Pipeline {
         // it is not kept in the history. The session is over, so the
         // microphone is closed before anything is spoken.
         if ending != Ending::Cancelled {
-            if let Some(chain) = &self.started.0 {
-                let mut report = deliver::save(self.home.as_deref(), chain, &entry.typed);
+            if let Some(graph) = &self.started.0 {
+                let mut report = deliver::save(self.home.as_deref(), graph, &entry.typed);
                 let copied = match &self.clipboard {
-                    Some(clipboard) => deliver::copy(clipboard.as_ref(), chain, &entry.typed).await,
-                    None => deliver::copy(&NoClipboard, chain, &entry.typed).await,
+                    Some(clipboard) => deliver::copy(clipboard.as_ref(), graph, &entry.typed).await,
+                    None => deliver::copy(&NoClipboard, graph, &entry.typed).await,
                 };
                 report.delivered.extend(copied.delivered);
                 report.notice = report.notice.or(copied.notice);
                 let spoken_in = spoken_language(
-                    chain,
+                    graph,
                     self.started.1.as_deref(),
                     &self.catalog.borrow().implementations,
                 );
                 let spoken =
-                    deliver::speak(self.speaker.as_ref(), chain, Some(&spoken_in), &entry.typed)
+                    deliver::speak(self.speaker.as_ref(), graph, Some(&spoken_in), &entry.typed)
                         .await;
                 report.delivered.extend(spoken.delivered);
                 report.notice = report.notice.or(spoken.notice);
@@ -322,8 +322,8 @@ impl Processor for Pipeline {
         entry.time = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
-        if let Some(chain) = &self.started.0 {
-            entry.chain = (chain.id.clone(), chain.name.clone());
+        if let Some(graph) = &self.started.0 {
+            entry.graph = (graph.id.clone(), graph.name.clone());
         }
         entry.outcome = ending;
         if let Err(e) = history::append(path, &entry, keep) {
@@ -390,7 +390,7 @@ async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::chains::ChainStep;
+    use myna_core::graphs::GraphStep;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::UnixListener;
 
@@ -425,8 +425,8 @@ mod tests {
     async fn a_rescan_request_publishes_a_provider_that_came_since() {
         let socket = provider("rescan", "unused");
         let found: std::sync::Arc<std::sync::Mutex<Vec<Source>>> = Default::default();
-        let (_, chain) = tokio::sync::watch::channel(None);
-        let pipeline = Pipeline::new(chain, Live::new(None), Live::new(None), {
+        let (_, graph) = tokio::sync::watch::channel(None);
+        let pipeline = Pipeline::new(graph, Live::new(None), Live::new(None), {
             let found = found.clone();
             move || found.lock().unwrap().clone()
         });
@@ -448,11 +448,11 @@ mod tests {
         assert_eq!(catalog.borrow().served[0].snap, "myna-text");
     }
 
-    async fn pipeline(socket: Option<PathBuf>, steps: Vec<ChainStep>) -> Pipeline {
-        let chain = Chain::new("c", "C", steps);
-        let (_, chain) = tokio::sync::watch::channel(Some(chain));
+    async fn pipeline(socket: Option<PathBuf>, steps: Vec<GraphStep>) -> Pipeline {
+        let graph = Graph::new("c", "C", steps);
+        let (_, graph) = tokio::sync::watch::channel(Some(graph));
         let mut pipeline = Pipeline::new(
-            chain,
+            graph,
             Live::new(Some("en".into())),
             Live::new(None),
             move || {
@@ -479,7 +479,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_checked_answer_is_typed_and_a_bad_one_is_not() {
-        let tidy = vec![ChainStep::new("text.cleanup")];
+        let tidy = vec![GraphStep::new("text.cleanup")];
         let mut good = pipeline(Some(provider("good", "So we go.")), tidy.clone()).await;
         assert!(good.holds());
         assert_eq!(good.process("um so we go".into()).await, "So we go.");
@@ -489,11 +489,11 @@ mod tests {
 
     #[tokio::test]
     async fn without_a_model_or_with_the_step_off_text_passes_as_heard() {
-        let mut none = pipeline(None, vec![ChainStep::new("text.cleanup")]).await;
+        let mut none = pipeline(None, vec![GraphStep::new("text.cleanup")]).await;
         assert_eq!(none.process("um hi".into()).await, "um hi");
-        let off = vec![ChainStep {
+        let off = vec![GraphStep {
             on: false,
-            ..ChainStep::new("text.cleanup")
+            ..GraphStep::new("text.cleanup")
         }];
         let mut off = pipeline(Some(provider("off", "hi")), off).await;
         assert!(!off.holds());
@@ -504,30 +504,30 @@ mod tests {
     async fn a_press_runs_the_graph_it_is_given() {
         let mut p = pipeline(None, Vec::new()).await;
         assert!(!p.holds());
-        let named = std::sync::Arc::new(std::sync::Mutex::new(None::<Chain>));
+        let named = std::sync::Arc::new(std::sync::Mutex::new(None::<Graph>));
         let mut p = std::mem::replace(&mut p, pipeline(None, Vec::new()).await).per_press({
             let named = named.clone();
             move || named.lock().unwrap().clone()
         });
         p.prepare();
         assert!(!p.holds(), "a press naming none runs none");
-        *named.lock().unwrap() = Some(Chain::new(
+        *named.lock().unwrap() = Some(Graph::new(
             "own",
             "Own",
-            vec![ChainStep::new("text.cleanup")],
+            vec![GraphStep::new("text.cleanup")],
         ));
         p.prepare();
         assert!(p.holds());
     }
 
     #[tokio::test]
-    async fn a_dictation_without_a_chain_is_recorded_as_heard() {
+    async fn a_dictation_without_a_graph_is_recorded_as_heard() {
         let mut p = pipeline(None, Vec::new()).await;
         let path = std::env::temp_dir().join(format!("myna-plain-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&path);
         p.record_to = Some(path.clone());
         p.history.set(Some(history::DEFAULT_KEEP_SECS));
-        p.chain = tokio::sync::watch::channel(None).1;
+        p.graph = tokio::sync::watch::channel(None).1;
         p.prepare();
         p.passed("One.");
         p.passed(" Two.");
@@ -538,7 +538,7 @@ mod tests {
             (entries[0].heard.as_str(), entries[0].typed.as_str()),
             ("One. Two.", "One. Two.")
         );
-        assert_eq!(entries[0].chain, Default::default());
+        assert_eq!(entries[0].graph, Default::default());
         std::fs::remove_file(&path).unwrap();
     }
 
@@ -546,7 +546,7 @@ mod tests {
     async fn a_dictation_typed_in_pieces_is_recorded_once() {
         let mut p = pipeline(
             Some(provider("record", "So.")),
-            vec![ChainStep::new("text.cleanup")],
+            vec![GraphStep::new("text.cleanup")],
         )
         .await;
         let path = std::env::temp_dir().join(format!("myna-record-{}.jsonl", std::process::id()));
@@ -580,19 +580,19 @@ mod tests {
 
     #[tokio::test]
     async fn a_file_output_saves_the_dictation_and_types_nothing() {
-        use myna_core::chains::{Output, Sink};
+        use myna_core::graphs::{Output, Sink};
         let home = std::env::temp_dir().join(format!("myna-saves-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(home.join("Documents")).unwrap();
         let mut p = pipeline(None, Vec::new()).await;
-        let mut chain = Chain::new("s", "S", Vec::new());
-        chain.outputs = vec![Output {
+        let mut graph = Graph::new("s", "S", Vec::new());
+        graph.outputs = vec![Output {
             sink: Sink::File {
                 path: "d.txt".into(),
             },
             steps: Vec::new(),
         }];
-        p.chain = tokio::sync::watch::channel(Some(chain)).1;
+        p.graph = tokio::sync::watch::channel(Some(graph)).1;
         p.home = Some(home.clone());
         p.record_to = None;
         p.prepare();
@@ -614,7 +614,7 @@ mod tests {
 
     #[test]
     fn the_voice_follows_a_translation() {
-        use myna_core::chains::ChainStep;
+        use myna_core::graphs::GraphStep;
         let pair = Implementation {
             task: "text.translate".into(),
             class: text::Class::Translate,
@@ -624,18 +624,18 @@ mod tests {
             latency_ms: 1,
             quality: 500,
         };
-        let mut chain = Chain::new(
+        let mut graph = Graph::new(
             "t",
             "T",
-            vec![ChainStep::new("text.translate").with("to", "fr")],
+            vec![GraphStep::new("text.translate").with("to", "fr")],
         );
         let impls = [pair];
-        assert_eq!(spoken_language(&chain, Some("en"), &impls), "fr");
-        assert_eq!(spoken_language(&chain, Some("en"), &[]), "en");
-        chain.language = "en-GB".into();
-        assert_eq!(spoken_language(&chain, Some("de"), &impls), "fr");
-        chain.steps.clear();
-        assert_eq!(spoken_language(&chain, Some("de"), &impls), "en");
+        assert_eq!(spoken_language(&graph, Some("en"), &impls), "fr");
+        assert_eq!(spoken_language(&graph, Some("en"), &[]), "en");
+        graph.language = "en-GB".into();
+        assert_eq!(spoken_language(&graph, Some("de"), &impls), "fr");
+        graph.steps.clear();
+        assert_eq!(spoken_language(&graph, Some("de"), &impls), "en");
     }
 
     struct Voice(std::sync::Mutex<Vec<String>>, bool);
@@ -657,17 +657,17 @@ mod tests {
 
     #[tokio::test]
     async fn a_read_aloud_output_speaks_after_the_end_and_is_recorded() {
-        use myna_core::chains::{Output, Sink};
+        use myna_core::graphs::{Output, Sink};
         let voice = std::sync::Arc::new(Voice(Default::default(), false));
         let mut p = pipeline(None, Vec::new()).await.speaker(voice.clone());
-        let mut chain = Chain::new("s", "S", Vec::new());
-        chain.outputs = vec![Output {
+        let mut graph = Graph::new("s", "S", Vec::new());
+        graph.outputs = vec![Output {
             sink: Sink::Speak,
             steps: Vec::new(),
         }];
         let path = std::env::temp_dir().join(format!("myna-speak-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&path);
-        p.chain = tokio::sync::watch::channel(Some(chain)).1;
+        p.graph = tokio::sync::watch::channel(Some(graph)).1;
         p.record_to = Some(path.clone());
         p.history.set(Some(history::DEFAULT_KEEP_SECS));
         p.prepare();
@@ -714,17 +714,17 @@ mod tests {
 
     #[tokio::test]
     async fn a_clipboard_output_copies_after_the_end_and_types_nothing() {
-        use myna_core::chains::{Output, Sink};
+        use myna_core::graphs::{Output, Sink};
         let board = std::sync::Arc::new(Board(Default::default()));
         let mut p = pipeline(None, Vec::new()).await.clipboard(board.clone());
-        let mut chain = Chain::new("s", "S", Vec::new());
-        chain.outputs = vec![Output {
+        let mut graph = Graph::new("s", "S", Vec::new());
+        graph.outputs = vec![Output {
             sink: Sink::Clipboard,
             steps: Vec::new(),
         }];
         let path = std::env::temp_dir().join(format!("myna-clip-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&path);
-        p.chain = tokio::sync::watch::channel(Some(chain)).1;
+        p.graph = tokio::sync::watch::channel(Some(graph)).1;
         p.record_to = Some(path.clone());
         p.history.set(Some(history::DEFAULT_KEEP_SECS));
         p.prepare();
@@ -740,12 +740,12 @@ mod tests {
         assert_eq!(board.0.lock().unwrap().len(), 1, "a cancel copies nothing");
 
         let mut p = pipeline(None, Vec::new()).await;
-        p.chain = tokio::sync::watch::channel(Some(Chain {
+        p.graph = tokio::sync::watch::channel(Some(Graph {
             outputs: vec![Output {
                 sink: Sink::Clipboard,
                 steps: Vec::new(),
             }],
-            ..Chain::new("s", "S", Vec::new())
+            ..Graph::new("s", "S", Vec::new())
         }))
         .1;
         p.record_to = Some(path.clone());

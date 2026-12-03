@@ -2203,7 +2203,7 @@ async fn a_session_that_never_reached_the_model_publishes_nothing() {
     assert_eq!(published, ["Using the CPU: GPU unavailable"]);
 }
 
-// ── Held text: a chain processes it before it reaches the field ──────────────
+// ── Held text: a graph processes it before it reaches the field ──────────────
 
 /// Upper-cases what it is given, holds text while `.0`, and keeps how each
 /// dictation ended.
@@ -2313,7 +2313,7 @@ fn held_text_is_typed_after_a_failure_and_dropped_on_a_cancel() {
 }
 
 #[test]
-fn without_a_chain_text_streams_as_heard_and_no_draft_is_shown() {
+fn without_a_graph_text_streams_as_heard_and_no_draft_is_shown() {
     let done = SessionOutcome::Completed {
         transcript: "One. Two. Three. Fo".into(),
     };
@@ -2332,7 +2332,7 @@ fn a_held_dictation_ends_once_with_what_it_never_typed() {
     held_dictation_ending(done, true, endings.clone());
     held_dictation_ending(SessionOutcome::Aborted, true, endings.clone());
     held_dictation_ending(SessionOutcome::Aborted, false, endings.clone());
-    // Without a chain, what streamed is reported as it went.
+    // Without a graph, what streamed is reported as it went.
     assert_eq!(
         *endings.lock().unwrap(),
         [

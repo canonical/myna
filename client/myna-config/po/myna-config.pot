@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 01:23+0000\n"
+"POT-Creation-Date: 2026-12-03 01:32+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -314,7 +314,7 @@ msgstr ""
 msgid "Changing to {model} could not be confirmed"
 msgstr ""
 
-#: src/backend_ui.rs:902 src/chain_list_view.rs:136 src/add_step_ui.rs:175
+#: src/backend_ui.rs:902 src/step_list_view.rs:136 src/add_step_ui.rs:175
 #: src/addons_ui.rs:191
 msgid "Install"
 msgstr ""
@@ -507,7 +507,7 @@ msgstr ""
 msgid "Post-failure surface errors:"
 msgstr ""
 
-#: src/backend_ui.rs:2432 src/chain_view.rs:317 src/chain_editor_ui.rs:88
+#: src/backend_ui.rs:2432 src/step_view.rs:317 src/graph_editor_ui.rs:88
 msgid "Language"
 msgstr ""
 
@@ -1012,7 +1012,7 @@ msgid_plural "{count} words or phrases"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/list_editor_ui.rs:150 src/chain_list_view.rs:115 src/addons_ui.rs:111
+#: src/list_editor_ui.rs:150 src/step_list_view.rs:115 src/addons_ui.rs:111
 #: src/addons_ui.rs:248
 msgid "Remove"
 msgstr ""
@@ -1690,59 +1690,59 @@ msgstr ""
 msgid "Installing {percent}%"
 msgstr ""
 
-#: src/chain_view.rs:314
+#: src/step_view.rs:314
 msgid "Clean Up"
 msgstr ""
 
-#: src/chain_view.rs:315
+#: src/step_view.rs:315
 msgid "Formatting"
 msgstr ""
 
-#: src/chain_view.rs:316
+#: src/step_view.rs:316
 msgid "Spoken Commands"
 msgstr ""
 
-#: src/chain_view.rs:318
+#: src/step_view.rs:318
 msgid "Rewriting"
 msgstr ""
 
-#: src/chain_view.rs:319
+#: src/step_view.rs:319
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:151
 msgid "Vocabulary"
 msgstr ""
 
-#: src/chain_view.rs:320
+#: src/step_view.rs:320
 msgid "Other"
 msgstr ""
 
-#: src/chain_edit.rs:167
+#: src/graph_edit.rs:167
 msgid "Can reach the internet"
 msgstr ""
 
-#: src/chain_edit.rs:203 src/graphs_view.rs:234
+#: src/graph_edit.rs:203 src/graphs_view.rs:234
 msgid "Off"
 msgstr ""
 
-#: src/chain_edit.rs:204
+#: src/graph_edit.rs:204
 msgid "Needs a download"
 msgstr ""
 
-#: src/chain_edit.rs:205
+#: src/graph_edit.rs:205
 msgid "No installed provider offers this step"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_edit.rs:207
+#: src/graph_edit.rs:207
 msgid "Reads {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_edit.rs:209
+#: src/graph_edit.rs:209
 msgid "Nothing to do: already {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/chain_edit.rs:211
+#: src/graph_edit.rs:211
 msgid "Cannot run on {language}"
 msgstr ""
 
@@ -2144,65 +2144,65 @@ msgstr ""
 msgid "{setup} reset"
 msgstr ""
 
-#. TRANSLATORS: a chain's steps, then why it does not run yet.
+#. TRANSLATORS: a graph's steps, then why it does not run yet.
 #: src/processing_ui.rs:846
 msgid "{steps} (needs a download)"
 msgstr ""
 
-#. TRANSLATORS: a chain's steps, then why some do not run.
+#. TRANSLATORS: a graph's steps, then why some do not run.
 #: src/processing_ui.rs:850
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
-#: src/chain_editor_ui.rs:37
+#: src/graph_editor_ui.rs:37
 msgid "Name"
 msgstr ""
 
-#: src/chain_editor_ui.rs:52
+#: src/graph_editor_ui.rs:52
 msgid "Not set"
 msgstr ""
 
-#: src/chain_editor_ui.rs:60
+#: src/graph_editor_ui.rs:60
 msgid "You speak"
 msgstr ""
 
-#: src/chain_editor_ui.rs:90
+#: src/graph_editor_ui.rs:90
 msgid ""
 "The steps take your words to be in this language. It is the spoken language "
 "setting, which Whisper also listens for; other models hear any language they "
 "know."
 msgstr ""
 
-#: src/chain_editor_ui.rs:97 src/chain_editor_ui.rs:102 src/add_step_ui.rs:42
+#: src/graph_editor_ui.rs:97 src/graph_editor_ui.rs:102 src/add_step_ui.rs:42
 msgid "Add Step"
 msgstr ""
 
-#: src/chain_editor_ui.rs:115 src/addons_ui.rs:126
+#: src/graph_editor_ui.rs:115 src/addons_ui.rs:126
 msgid "Steps"
 msgstr ""
 
-#: src/chain_editor_ui.rs:117
+#: src/graph_editor_ui.rs:117
 msgid "Each step works on what the one above it wrote."
 msgstr ""
 
-#: src/chain_editor_ui.rs:123
+#: src/graph_editor_ui.rs:123
 msgid "Delete Setup"
 msgstr ""
 
-#: src/chain_list_view.rs:66
+#: src/step_list_view.rs:66
 msgid "Use This Step"
 msgstr ""
 
-#: src/chain_list_view.rs:95
+#: src/step_list_view.rs:95
 msgid "Move Up"
 msgstr ""
 
-#: src/chain_list_view.rs:105
+#: src/step_list_view.rs:105
 msgid "Move Down"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, such as "Translate".
-#: src/chain_list_view.rs:141 src/add_step_ui.rs:180
+#: src/step_list_view.rs:141 src/add_step_ui.rs:180
 msgid "Install {step}"
 msgstr ""
 
@@ -2266,7 +2266,7 @@ msgstr ""
 msgid "Remove {name}?"
 msgstr ""
 
-#. TRANSLATORS: {chains} is a list of chain names.
+#. TRANSLATORS: {chains} is a list of graph names.
 #: src/addons_ui.rs:244
 msgid "Used by {chains}. Its steps will need a download again."
 msgstr ""

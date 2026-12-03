@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use myna_core::chains::{Chain, ChainStep};
+use myna_core::graphs::{Graph, GraphStep};
 use myna_core::text::{self, Implementation, Outcome, Skip, Step, Tongue};
 use myna_core::text_wire::{Served, Task};
 
@@ -77,7 +77,7 @@ pub struct Component {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
-    /// Switched off in the chain.
+    /// Switched off in the graph.
     Off,
     Ready,
     /// Runs once these are installed.
@@ -100,11 +100,11 @@ pub struct Line {
     pub snaps: BTreeSet<String>,
 }
 
-/// Each step of `chain`, in order, on text dictated as `dictated`. A step
+/// Each step of `graph`, in order, on text dictated as `dictated`. A step
 /// that needs a download is read as if installed, so the steps after it
-/// show what the chain does once it is.
-pub fn lines(chain: &Chain, dictated: &Tongue, world: &World) -> Vec<Line> {
-    let on: Vec<Step> = chain
+/// show what the graph does once it is.
+pub fn lines(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
+    let on: Vec<Step> = graph
         .steps
         .iter()
         .filter(|step| step.on)
@@ -115,7 +115,7 @@ pub fn lines(chain: &Chain, dictated: &Tongue, world: &World) -> Vec<Line> {
         .collect();
     let mut outcomes = text::solve(&on, dictated, &world.implementations).into_iter();
     let mut reads = dictated.clone();
-    chain
+    graph
         .steps
         .iter()
         .map(|step| {
@@ -180,18 +180,18 @@ pub struct Offer {
 /// Why a step cannot be added.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Blocked {
-    /// The chain has it, and another would add nothing.
-    InChain,
-    /// Nowhere in the chain would it change the text.
+    /// The graph has it, and another would add nothing.
+    InGraph,
+    /// Nowhere in the graph would it change the text.
     NoEffect,
 }
 
-/// How an addable step goes in: it would change what the chain types.
+/// How an addable step goes in: it would change what the graph types.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
     /// The step as it would be added, with its first target.
-    pub step: ChainStep,
-    /// Where in the chain it goes.
+    pub step: GraphStep,
+    /// Where in the graph it goes.
     pub at: usize,
     /// How it would stand there.
     pub line: Line,
@@ -200,18 +200,18 @@ pub struct Placement {
 /// Targets users most often want, tried after the desktop's own language.
 const COMMON: [&str; 5] = ["es", "fr", "de", "zh-Hans", "en"];
 
-/// `step` as it would stand put into `chain` at `at`, if it changes the
+/// `step` as it would stand put into `graph` at `at`, if it changes the
 /// text there and every step that changes it now (`before`) still does so
 /// the same way.
 fn placed(
-    chain: &Chain,
+    graph: &Graph,
     before: &[Line],
-    step: &ChainStep,
+    step: &GraphStep,
     at: usize,
     dictated: &Tongue,
     world: &World,
 ) -> Option<Line> {
-    let mut longer = chain.clone();
+    let mut longer = graph.clone();
     longer.steps.insert(at, step.clone());
     let mut after = lines(&longer, dictated, world);
     let line = after.remove(at);
@@ -222,11 +222,11 @@ fn placed(
     (useful(&line.state) && kept).then_some(line)
 }
 
-/// Every task, in the providers' order. A step that would change `chain`'s
+/// Every task, in the providers' order. A step that would change `graph`'s
 /// text somewhere in it comes placed as late as it can go and with the
 /// target to start from: one already installed, else the desktop's
 /// `language`, else a common one.
-pub fn offers(chain: &Chain, dictated: &Tongue, world: &World, language: &str) -> Vec<Offer> {
+pub fn offers(graph: &Graph, dictated: &Tongue, world: &World, language: &str) -> Vec<Offer> {
     let rank = |target: &str| {
         let tongue = Tongue::parse(target).language;
         if tongue == language {
@@ -235,27 +235,27 @@ pub fn offers(chain: &Chain, dictated: &Tongue, world: &World, language: &str) -
         let common = COMMON.iter().position(|c| *c == target);
         common.map_or(COMMON.len() + 1, |at| at + 1)
     };
-    let before = lines(chain, dictated, world);
+    let before = lines(graph, dictated, world);
     let offer = |task: &Task| {
         let mut targets = world.targets(&task.task);
         targets.sort_by_key(|t| rank(t));
-        let plain = ChainStep::new(&task.task);
-        let in_chain = chain.steps.iter().any(|s| s.task == task.task);
-        // An edit in the chain, on or off, has nothing left to add.
-        let done = in_chain && targets.is_empty();
+        let plain = GraphStep::new(&task.task);
+        let in_graph = graph.steps.iter().any(|s| s.task == task.task);
+        // An edit in the graph, on or off, has nothing left to add.
+        let done = in_graph && targets.is_empty();
         let candidates = if targets.is_empty() {
             vec![plain]
         } else {
             let with = |to: &String| plain.clone().with("to", to);
             targets.iter().map(with).collect()
         };
-        let mut places: Vec<usize> = (0..=chain.steps.len()).collect();
+        let mut places: Vec<usize> = (0..=graph.steps.len()).collect();
         if task.category != COMMANDS {
             places.reverse();
         }
         let place = places.into_iter().filter(|_| !done).find_map(|at| {
             let here = candidates.iter().filter_map(|step| {
-                let line = placed(chain, &before, step, at, dictated, world)?;
+                let line = placed(graph, &before, step, at, dictated, world)?;
                 Some(Placement {
                     step: step.clone(),
                     at,
@@ -264,8 +264,8 @@ pub fn offers(chain: &Chain, dictated: &Tongue, world: &World, language: &str) -
             });
             here.min_by_key(|place| place.line.state != State::Ready)
         });
-        let blocked = if in_chain {
-            Blocked::InChain
+        let blocked = if in_graph {
+            Blocked::InGraph
         } else {
             Blocked::NoEffect
         };
@@ -277,15 +277,15 @@ pub fn offers(chain: &Chain, dictated: &Tongue, world: &World, language: &str) -
     world.tasks().iter().map(offer).collect()
 }
 
-/// The targets that would make step `index` of `chain` change its text
+/// The targets that would make step `index` of `graph` change its text
 /// where it stands.
-pub fn targets_at(chain: &Chain, index: usize, dictated: &Tongue, world: &World) -> Vec<String> {
-    let Some(step) = chain.steps.get(index) else {
+pub fn targets_at(graph: &Graph, index: usize, dictated: &Tongue, world: &World) -> Vec<String> {
+    let Some(step) = graph.steps.get(index) else {
         return Vec::new();
     };
     let mut targets = world.targets(&step.task);
     targets.retain(|to| {
-        let mut changed = chain.clone();
+        let mut changed = graph.clone();
         changed.steps[index].on = true;
         changed.steps[index].params.insert("to".into(), to.clone());
         useful(&lines(&changed, dictated, world)[index].state)
@@ -360,7 +360,7 @@ pub fn matches(offer: &Offer, query: &str) -> bool {
         .all(|word| shown.contains(word))
 }
 
-/// Whether every step that is on runs as the chain stands.
+/// Whether every step that is on runs as the graph stands.
 pub fn ready(lines: &[Line]) -> bool {
     lines
         .iter()
@@ -465,23 +465,23 @@ mod tests {
         ])
     }
 
-    fn chain(steps: Vec<ChainStep>) -> Chain {
-        Chain::new("c", "C", steps)
+    fn graph(steps: Vec<GraphStep>) -> Graph {
+        Graph::new("c", "C", steps)
     }
 
     #[test]
-    fn a_chain_reads_each_step_from_the_one_before() {
+    fn a_graph_reads_each_step_from_the_one_before() {
         let world = world();
-        let mut off = ChainStep::new("text.cleanup");
+        let mut off = GraphStep::new("text.cleanup");
         off.on = false;
         let steps = vec![
-            ChainStep::new("text.cleanup"),
-            ChainStep::new("text.translate").with("to", "de"),
+            GraphStep::new("text.cleanup"),
+            GraphStep::new("text.translate").with("to", "de"),
             off,
-            ChainStep::new("text.translate").with("to", "fr"),
-            ChainStep::new("text.shout"),
+            GraphStep::new("text.translate").with("to", "fr"),
+            GraphStep::new("text.shout"),
         ];
-        let lines = lines(&chain(steps), &Tongue::parse("en"), &world);
+        let lines = lines(&graph(steps), &Tongue::parse("en"), &world);
         let shown: Vec<(String, State)> = lines
             .iter()
             .map(|l| (l.reads.to_string(), l.state.clone()))
@@ -507,10 +507,10 @@ mod tests {
     fn a_step_that_needs_a_download_names_its_component() {
         let world = world();
         let steps = vec![
-            ChainStep::new("text.translate").with("to", "fr"),
-            ChainStep::new("text.cleanup"),
+            GraphStep::new("text.translate").with("to", "fr"),
+            GraphStep::new("text.cleanup"),
         ];
-        let lines = lines(&chain(steps), &Tongue::parse("en"), &world);
+        let lines = lines(&graph(steps), &Tongue::parse("en"), &world);
         let component = Component {
             snap: "myna-translation".into(),
             component: "model-translate-en-fr".into(),
@@ -520,13 +520,13 @@ mod tests {
             (lines[1].reads.to_string(), &lines[1].state),
             ("fr".into(), &State::Unavailable)
         );
-        let already = vec![ChainStep::new("text.translate").with("to", "en")];
+        let already = vec![GraphStep::new("text.translate").with("to", "en")];
         assert_eq!(
-            super::lines(&chain(already), &Tongue::parse("en"), &world)[0].state,
+            super::lines(&graph(already), &Tongue::parse("en"), &world)[0].state,
             State::Already
         );
         assert!(ready(&super::lines(
-            &chain(vec![ChainStep::new("text.cleanup")]),
+            &graph(vec![GraphStep::new("text.cleanup")]),
             &Tongue::parse("en"),
             &world
         )));
@@ -544,8 +544,8 @@ mod tests {
         assert!(world.targets("text.cleanup").is_empty());
     }
 
-    fn offered(steps: Vec<ChainStep>, dictated: &str) -> Vec<(String, String)> {
-        let offers = offers(&chain(steps), &Tongue::parse(dictated), &world(), "de");
+    fn offered(steps: Vec<GraphStep>, dictated: &str) -> Vec<(String, String)> {
+        let offers = offers(&graph(steps), &Tongue::parse(dictated), &world(), "de");
         offers
             .iter()
             .filter_map(|o| {
@@ -558,9 +558,9 @@ mod tests {
 
     #[test]
     fn a_step_that_cannot_be_added_is_listed_with_why() {
-        let mut off = ChainStep::new("text.cleanup");
+        let mut off = GraphStep::new("text.cleanup");
         off.on = false;
-        let offers = offers(&chain(vec![off]), &Tongue::parse("en"), &world(), "de");
+        let offers = offers(&graph(vec![off]), &Tongue::parse("en"), &world(), "de");
         let shown: Vec<(&str, Option<Blocked>)> = offers
             .iter()
             .map(|o| (o.task.task.as_str(), o.add.as_ref().err().copied()))
@@ -568,7 +568,7 @@ mod tests {
         assert_eq!(
             shown,
             [
-                ("text.cleanup", Some(Blocked::InChain)),
+                ("text.cleanup", Some(Blocked::InGraph)),
                 ("text.script", Some(Blocked::NoEffect)),
                 ("text.translate", None)
             ]
@@ -593,12 +593,12 @@ mod tests {
         );
         // A tidy already there is not offered twice.
         assert_eq!(
-            offered(vec![ChainStep::new("text.cleanup")], "en"),
+            offered(vec![GraphStep::new("text.cleanup")], "en"),
             [("text.translate".into(), "de".into())]
         );
         // Nothing reads German, so the tidy goes above the translation; no
         // second translation fits without stopping the first.
-        let german = chain(vec![ChainStep::new("text.translate").with("to", "de")]);
+        let german = graph(vec![GraphStep::new("text.translate").with("to", "de")]);
         let offers = offers(&german, &Tongue::parse("en"), &world(), "de");
         let placed: Vec<(&str, usize)> = offers
             .iter()
@@ -623,7 +623,7 @@ mod tests {
                 },
             ],
         }]);
-        let steps = chain(vec![ChainStep::new("text.cleanup")]);
+        let steps = graph(vec![GraphStep::new("text.cleanup")]);
         let offers = offers(&steps, &Tongue::parse("en"), &world, "en");
         let at = offers[1].add.as_ref().unwrap().at;
         assert_eq!(at, 0);
@@ -631,7 +631,7 @@ mod tests {
 
     #[test]
     fn a_dropdown_lists_only_targets_that_do_something() {
-        let steps = chain(vec![ChainStep::new("text.translate").with("to", "en")]);
+        let steps = graph(vec![GraphStep::new("text.translate").with("to", "en")]);
         let targets = targets_at(&steps, 0, &Tongue::parse("en"), &world());
         assert_eq!(targets, ["de", "fr"]);
         let targets = targets_at(&steps, 0, &Tongue::parse("de"), &world());
@@ -646,7 +646,7 @@ mod tests {
                 ..task("t", label)
             },
             add: state.ok_or(Blocked::NoEffect).map(|state| Placement {
-                step: ChainStep::new("t"),
+                step: GraphStep::new("t"),
                 at: 0,
                 line: Line {
                     state,

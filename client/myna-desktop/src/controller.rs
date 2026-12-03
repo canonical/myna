@@ -637,7 +637,7 @@ impl DesktopController {
         let preedit = self.preedit.clone();
         let auto_stop = self.auto_stop.clone();
         let warned = &self.warned;
-        // Read at each press: a chain switched mid-dictation applies from
+        // Read at each press: a graph switched mid-dictation applies from
         // the next one. Without one, text is typed as heard, as it arrives.
         self.processor.prepare();
         let mut held = Held {

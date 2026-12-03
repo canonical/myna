@@ -100,7 +100,7 @@ impl ClientSettings for GioClientSettings {
         let mut keys = self.schema.list_keys();
         keys.retain(|key| {
             holds(&self.schema.key(key).value_type())
-                && !myna_core::chains::KEYS.contains(&key.as_str())
+                && !myna_core::graphs::KEYS.contains(&key.as_str())
         });
         keys.sort();
         keys.iter().map(|key| self.metadata(key)).collect()
@@ -163,7 +163,7 @@ impl ClientSettings for GioClientSettings {
         let settings = self.settings.clone();
         let schema = self.schema.clone();
         let handler = settings.connect_changed(None, move |settings, key| {
-            if !schema.has_key(key) || myna_core::chains::KEYS.contains(&key) {
+            if !schema.has_key(key) || myna_core::graphs::KEYS.contains(&key) {
                 return;
             }
             let schema_key = schema.key(key);

@@ -14,11 +14,11 @@ use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::chains::{self, Chain, Kind, Output, Sink, Source, Trigger};
+use myna_core::graphs::{self, Graph, Kind, Output, Sink, Source, Trigger};
 
-use crate::chain_view;
 use crate::graphs_view;
 use crate::processing_ui::{describe, name_button, ProcessingUi};
+use crate::step_view;
 use crate::ui::ChipFlow;
 
 /// The open Advanced page and the groups a refresh refills.
@@ -115,13 +115,13 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         let ui = Rc::downgrade(ui);
         move |_| {
             if let Some(ui) = ui.upgrade() {
-                ui.add_chain();
+                ui.add_graph();
             }
         }
     });
     graphs.set_header_suffix(Some(&add));
     let cards = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    for graph in &processing.chains {
+    for graph in &processing.graphs {
         let on = active.as_deref() == Some(graph.id.as_str());
         cards.append(&card(ui, graph, &models, on));
     }
@@ -129,7 +129,7 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     advanced.content.append(&graphs);
 
     let mut snaps = models.clone();
-    for graph in &processing.chains {
+    for graph in &processing.graphs {
         if let Some(snap) = &graph.model.snap {
             if !snaps.contains(snap) {
                 snaps.push(snap.clone());
@@ -146,7 +146,7 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
 }
 
 /// The graph's own model snap, or else the one Myna is connected to.
-fn model_snap(ui: &ProcessingUi, graph: &Chain, models: &[String]) -> Option<String> {
+fn model_snap(ui: &ProcessingUi, graph: &Graph, models: &[String]) -> Option<String> {
     let switched = || {
         let hub = ui.model_hub()?;
         let choices = hub.choices();
@@ -168,9 +168,9 @@ fn model_name(snap: Option<&str>) -> String {
 }
 
 /// One graph: icon, name, status and switch over its chips.
-fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gtk::Box {
+fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gtk::Box {
     let world = ui.world();
-    let lines = chain_view::lines(graph, &ui.dictated(), &world);
+    let lines = step_view::lines(graph, &ui.dictated(), &world);
     let steps = crate::processing_ui::summary(graph, &lines, &world);
     let snap = model_snap(ui, graph, models);
     let model = model_name(snap.as_deref());
@@ -299,7 +299,7 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
             Some(to) => format!(
                 "{} · {}",
                 world.label(&step.task),
-                chain_view::tongue_name(to)
+                step_view::tongue_name(to)
             ),
             None => world.label(&step.task),
         })
@@ -326,7 +326,7 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Chain, models: &[String], on: bool) -> gt
                 let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
                 move |_| {
                     if let Some(ui) = ui.upgrade() {
-                        crate::chain_editor_ui::open_adding(&ui, &id);
+                        crate::graph_editor_ui::open_adding(&ui, &id);
                     }
                 }
             });
@@ -401,7 +401,7 @@ fn opens_editor(ui: &Rc<ProcessingUi>, chip: &gtk::Button, id: &str) {
         let (ui, id) = (Rc::downgrade(ui), id.to_owned());
         move |_| {
             if let Some(ui) = ui.upgrade() {
-                crate::chain_editor_ui::open(&ui, &id);
+                crate::graph_editor_ui::open(&ui, &id);
             }
         }
     });
@@ -415,9 +415,9 @@ fn name_menu(button: &gtk::MenuButton, name: &str) {
 }
 
 /// Change graph `id` as `change` does and store it, if it is still there.
-fn change(ui: &ProcessingUi, id: &str, change: impl FnOnce(&mut Chain)) {
+fn change(ui: &ProcessingUi, id: &str, change: impl FnOnce(&mut Graph)) {
     let mut processing = ui.processing();
-    if let Some(graph) = processing.chain_mut(id) {
+    if let Some(graph) = processing.graph_mut(id) {
         change(graph);
         ui.write(&processing);
     }
@@ -507,7 +507,7 @@ fn trigger_label(trigger: Option<&Trigger>) -> String {
 /// What starts the graph: the dictation shortcut, or one recorded for it
 /// alone (captions: while on). A file graph runs when a file is opened with
 /// Myna, so its chip is no menu.
-fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Chain) -> gtk::Widget {
+fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::Widget {
     let current = graphs_view::trigger_of(graph);
     let label = trigger_label(current.as_ref());
     // TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
@@ -696,7 +696,7 @@ fn claim_keys(ui: &Rc<ProcessingUi>, id: &str, keys: String) {
 fn store_keys(ui: &Rc<ProcessingUi>, id: &str, keys: String) {
     let mut processing = ui.processing();
     processing.deactivate(id);
-    if let Some(graph) = processing.chain_mut(id) {
+    if let Some(graph) = processing.graph_mut(id) {
         graph.trigger = Some(Trigger::Shortcut { keys: Some(keys) });
         ui.write(&processing);
     }
@@ -706,7 +706,7 @@ fn store_keys(ui: &Rc<ProcessingUi>, id: &str, keys: String) {
 /// output `index`, or adds one when there is no index.
 fn sink_menu(
     ui: &Rc<ProcessingUi>,
-    graph: &Chain,
+    graph: &Graph,
     index: Option<usize>,
     popover: &gtk::Popover,
 ) -> gtk::Box {
@@ -767,7 +767,7 @@ fn sink_menu(
         let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
         let name = match current {
             Some(Sink::File { path }) => path.clone(),
-            _ => chains::DEFAULT_OUTPUT_FILE.to_owned(),
+            _ => graphs::DEFAULT_OUTPUT_FILE.to_owned(),
         };
         move |_| popover.set_child(Some(&file_name_page(&ui, &id, index, &popover, &name)))
     });
@@ -827,7 +827,7 @@ fn file_name_page(
     let commit = {
         let (ui, id, popover, entry) = (ui.clone(), id.to_owned(), popover.clone(), entry.clone());
         move || {
-            let Some(name) = chains::output_file_name(&entry.text()).map(str::to_owned) else {
+            let Some(name) = graphs::output_file_name(&entry.text()).map(str::to_owned) else {
                 entry.add_css_class("error");
                 return;
             };
@@ -856,7 +856,7 @@ fn file_name_page(
 }
 
 /// Where the text goes; its menu switches it to another output.
-fn output_chip(ui: &Rc<ProcessingUi>, graph: &Chain, index: usize, sink: &Sink) -> gtk::MenuButton {
+fn output_chip(ui: &Rc<ProcessingUi>, graph: &Graph, index: usize, sink: &Sink) -> gtk::MenuButton {
     let label = graphs_view::sink_short(sink);
     let popover = gtk::Popover::new();
     popover.set_child(Some(&sink_menu(ui, graph, Some(index), &popover)));
@@ -876,7 +876,7 @@ fn output_chip(ui: &Rc<ProcessingUi>, graph: &Chain, index: usize, sink: &Sink) 
 }
 
 /// Where the audio comes from: today only what the graph has.
-fn source_chip(graph: &Chain) -> gtk::MenuButton {
+fn source_chip(graph: &Graph) -> gtk::MenuButton {
     let label = graphs_view::source(&graph.source);
     // Short on the chip, so a whole graph fits a line; the menu and the
     // spoken name keep the full words.
@@ -915,7 +915,7 @@ fn source_chip(graph: &Chain) -> gtk::MenuButton {
 /// The speech model: pick another installed one, or open its settings.
 fn model_chip(
     ui: &Rc<ProcessingUi>,
-    graph: &Chain,
+    graph: &Graph,
     _models: &[String],
     _current: Option<&str>,
     name: &str,
@@ -1029,7 +1029,7 @@ fn model_list(
                     return;
                 }
                 let mut processing = ui.processing();
-                if let Some(graph) = processing.chain_mut(&id) {
+                if let Some(graph) = processing.graph_mut(&id) {
                     if graph.model.snap.as_deref() != Some(snap.as_str()) {
                         graph.model.snap = Some(snap.clone());
                         ui.write(&processing);

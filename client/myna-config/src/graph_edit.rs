@@ -1,22 +1,22 @@
-//! The chain editor without its widgets: what a view shows of each step and
+//! The graph editor without its widgets: what a view shows of each step and
 //! every change it can make. A view draws [`steps`] and sends back an
 //! [`Edit`] or an [`Install`].
 
 use std::collections::BTreeSet;
 
-use myna_core::chains::{Chain, ChainStep, Processing};
+use myna_core::graphs::{Graph, GraphStep, Graphs};
 use myna_core::text::Tongue;
 
-use crate::chain_view::{self, Component, Line, Placement, State, World};
+use crate::step_view::{self, Component, Line, Placement, State, World};
 
-/// A change to one chain.
+/// A change to one graph.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
     /// A blank name keeps the old one.
     Rename(String),
     Add {
         at: usize,
-        step: ChainStep,
+        step: GraphStep,
     },
     Move {
         from: usize,
@@ -34,37 +34,37 @@ pub enum Edit {
     Delete,
 }
 
-/// Make `edit` to chain `id`. False, with nothing to write, when the chain
+/// Make `edit` to graph `id`. False, with nothing to write, when the graph
 /// or the step it names is gone.
-pub fn apply(processing: &mut Processing, id: &str, edit: Edit) -> bool {
-    let Some(index) = processing.chains.iter().position(|c| c.id == id) else {
+pub fn apply(processing: &mut Graphs, id: &str, edit: Edit) -> bool {
+    let Some(index) = processing.graphs.iter().position(|c| c.id == id) else {
         return false;
     };
     if edit == Edit::Delete {
         // One dictation setup stays in use: another takes over first.
         processing.hand_over(id);
-        processing.chains.remove(index);
+        processing.graphs.remove(index);
         return true;
     }
-    let chain = &mut processing.chains[index];
-    let count = chain.steps.len();
+    let graph = &mut processing.graphs[index];
+    let count = graph.steps.len();
     match edit {
         Edit::Rename(name) => {
             if !name.trim().is_empty() {
-                chain.name = name.trim().to_owned();
+                graph.name = name.trim().to_owned();
             }
         }
-        Edit::Add { at, step } => chain.steps.insert(at.min(count), step),
+        Edit::Add { at, step } => graph.steps.insert(at.min(count), step),
         Edit::Move { from, to } if from < count && to < count => {
-            let step = chain.steps.remove(from);
-            chain.steps.insert(to, step);
+            let step = graph.steps.remove(from);
+            graph.steps.insert(to, step);
         }
         Edit::Remove(step) if step < count => {
-            chain.steps.remove(step);
+            graph.steps.remove(step);
         }
-        Edit::Switch { step, on } if step < count => chain.steps[step].on = on,
+        Edit::Switch { step, on } if step < count => graph.steps[step].on = on,
         Edit::Target { step, to } if step < count => {
-            chain.steps[step].params.insert("to".into(), to);
+            graph.steps[step].params.insert("to".into(), to);
         }
         Edit::Move { .. }
         | Edit::Remove(_)
@@ -91,7 +91,7 @@ fn downloads(snap: &str, needed: &[Component]) -> Vec<String> {
         .collect()
 }
 
-/// What a step in a chain still needs, from the first add-on it needs
+/// What a step in a graph still needs, from the first add-on it needs
 /// something of.
 fn step_install(state: &State) -> Option<Install> {
     let State::Needs(needed) = state else {
@@ -129,7 +129,7 @@ impl Targets {
     pub fn names(&self) -> Vec<String> {
         self.tags
             .iter()
-            .map(|t| chain_view::tongue_name(t))
+            .map(|t| step_view::tongue_name(t))
             .collect()
     }
 }
@@ -149,17 +149,17 @@ pub struct ShownStep {
     pub install: Option<Install>,
 }
 
-/// Each step of `chain` as it stands, `networked` saying whether any of a
+/// Each step of `graph` as it stands, `networked` saying whether any of a
 /// route's snaps can reach the internet.
 pub fn steps(
-    chain: &Chain,
+    graph: &Graph,
     dictated: &Tongue,
     world: &World,
     networked: impl Fn(&BTreeSet<String>) -> bool,
 ) -> Vec<ShownStep> {
-    let lines = chain_view::lines(chain, dictated, world);
-    let count = chain.steps.len();
-    let shown = |(index, (step, line)): (usize, (&ChainStep, Line))| {
+    let lines = step_view::lines(graph, dictated, world);
+    let count = graph.steps.len();
+    let shown = |(index, (step, line)): (usize, (&GraphStep, Line))| {
         let mut status = state_text(&line);
         if networked(&line.snaps) {
             status = format!(
@@ -168,7 +168,7 @@ pub fn steps(
             );
         }
         let targets = step.params.get("to").map(|to| {
-            let mut tags = chain_view::targets_at(chain, index, dictated, world);
+            let mut tags = step_view::targets_at(graph, index, dictated, world);
             // What the step is set to stays listed even once it does nothing.
             if !tags.contains(to) {
                 tags.insert(0, to.clone());
@@ -187,7 +187,7 @@ pub fn steps(
             can_move_down: index + 1 < count,
         }
     };
-    chain
+    graph
         .steps
         .iter()
         .zip(lines)
@@ -198,7 +198,7 @@ pub fn steps(
 
 /// What a step does in its place.
 fn state_text(line: &Line) -> String {
-    let reads = chain_view::tongue_name(&line.reads.to_string());
+    let reads = step_view::tongue_name(&line.reads.to_string());
     let frame = match &line.state {
         State::Off => return gettextrs::gettext("Off"),
         State::Needs(_) => return gettextrs::gettext("Needs a download"),
@@ -218,27 +218,27 @@ mod tests {
     use super::*;
     use myna_core::text_wire::{Capability, Served, Task};
 
-    fn two_chains() -> Processing {
-        let chain = |id: &str| Chain::new(id, id, vec![ChainStep::new("a"), ChainStep::new("b")]);
-        Processing {
-            chains: vec![chain("one"), chain("two")],
+    fn two_graphs() -> Graphs {
+        let graph = |id: &str| Graph::new(id, id, vec![GraphStep::new("a"), GraphStep::new("b")]);
+        Graphs {
+            graphs: vec![graph("one"), graph("two")],
             active: Some("one".into()),
         }
     }
 
-    fn tasks(chain: &Chain) -> Vec<&str> {
-        chain.steps.iter().map(|s| s.task.as_str()).collect()
+    fn tasks(graph: &Graph) -> Vec<&str> {
+        graph.steps.iter().map(|s| s.task.as_str()).collect()
     }
 
     #[test]
-    fn every_edit_changes_only_its_chain() {
-        let mut processing = two_chains();
+    fn every_edit_changes_only_its_graph() {
+        let mut processing = two_graphs();
         let mut make = |edit| assert!(apply(&mut processing, "one", edit));
         make(Edit::Rename("  Mail ".into()));
         make(Edit::Rename(" ".into()));
         make(Edit::Add {
             at: 9,
-            step: ChainStep::new("c"),
+            step: GraphStep::new("c"),
         });
         make(Edit::Move { from: 2, to: 0 });
         make(Edit::Remove(1));
@@ -247,15 +247,15 @@ mod tests {
             step: 1,
             to: "fr".into(),
         });
-        let chain = &processing.chains[0];
-        assert_eq!(chain.name, "Mail");
-        assert_eq!(tasks(chain), ["c", "b"]);
-        assert!(!chain.steps[0].on);
-        assert_eq!(chain.steps[1].params["to"], "fr");
-        assert_eq!(processing.chains[1], two_chains().chains[1]);
+        let graph = &processing.graphs[0];
+        assert_eq!(graph.name, "Mail");
+        assert_eq!(tasks(graph), ["c", "b"]);
+        assert!(!graph.steps[0].on);
+        assert_eq!(graph.steps[1].params["to"], "fr");
+        assert_eq!(processing.graphs[1], two_graphs().graphs[1]);
 
         assert!(apply(&mut processing, "one", Edit::Delete));
-        assert_eq!(processing.chains.len(), 1);
+        assert_eq!(processing.graphs.len(), 1);
         assert_eq!(
             processing.active.as_deref(),
             Some("two"),
@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn an_edit_to_something_gone_changes_nothing() {
-        let mut processing = two_chains();
+        let mut processing = two_graphs();
         for edit in [
             Edit::Remove(2),
             Edit::Move { from: 0, to: 2 },
@@ -278,7 +278,7 @@ mod tests {
             assert!(!apply(&mut processing, "one", edit));
         }
         assert!(!apply(&mut processing, "none", Edit::Delete));
-        assert_eq!(processing, two_chains());
+        assert_eq!(processing, two_graphs());
         assert!(apply(&mut processing, "two", Edit::Delete));
         assert_eq!(processing.active.as_deref(), Some("one"));
     }
@@ -320,15 +320,15 @@ mod tests {
 
     #[test]
     fn a_shown_step_says_what_a_view_can_do_with_it() {
-        let chain = Chain::new(
+        let graph = Graph::new(
             "c",
             "C",
             vec![
-                ChainStep::new("text.cleanup"),
-                ChainStep::new("text.translate").with("to", "en"),
+                GraphStep::new("text.cleanup"),
+                GraphStep::new("text.translate").with("to", "en"),
             ],
         );
-        let shown = steps(&chain, &Tongue::parse("en"), &world(), |_| true);
+        let shown = steps(&graph, &Tongue::parse("en"), &world(), |_| true);
         assert_eq!(shown[0].title, "Tidy");
         assert_eq!(shown[0].status, "Needs a download · Can reach the internet");
         assert_eq!(shown[0].targets, None);
@@ -348,8 +348,8 @@ mod tests {
 
     #[test]
     fn an_offer_installs_what_it_lacks() {
-        let chain = Chain::new("c", "C", vec![]);
-        let offers = chain_view::offers(&chain, &Tongue::parse("en"), &world(), "fr");
+        let graph = Graph::new("c", "C", vec![]);
+        let offers = step_view::offers(&graph, &Tongue::parse("en"), &world(), "fr");
         let of = |task: &str| {
             let offer = offers.iter().find(|o| o.task.task == task).unwrap();
             offer.add.clone().unwrap()
@@ -361,7 +361,7 @@ mod tests {
         // German is served, so the offered translation needs nothing.
         assert_eq!(offer_install(&of("text.translate"), |_| false), None);
         let mut french = of("text.translate");
-        french.step = ChainStep::new("text.translate").with("to", "fr");
+        french.step = GraphStep::new("text.translate").with("to", "fr");
         french.line.state = of("text.cleanup").line.state;
         let french = offer_install(&french, |_| false).unwrap();
         assert!(french.components.is_empty());

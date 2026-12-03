@@ -388,13 +388,13 @@ async fn the_toast_is_replaced_in_place_and_closed_by_id() {
     );
 }
 
-/// `ActiveChain` on the bus: a saved chain's id is written to the settings
+/// `ActiveChain` on the bus: a saved graph's id is written to the settings
 /// store, an unknown one is refused, and the processing properties are
 /// announced when the daemon publishes them.
 #[tokio::test]
 async fn the_active_chain_is_set_through_the_store_and_announced() {
     use futures_util::StreamExt;
-    use myna_core::chains::{Chain, Processing};
+    use myna_core::graphs::{Graph, Graphs};
     use myna_desktop::dbus::{Bus, PropertyValue, OBJECT_PATH};
     use std::time::Duration;
 
@@ -416,16 +416,16 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
     let interface = zbus::names::InterfaceName::try_from("com.canonical.Myna.Dictation").unwrap();
 
     let store = myna_core::settings::Store::open().expect("the schema is installed");
-    let saved = Processing {
-        chains: vec![Chain::new("mine", "Mine", vec![])],
+    let saved = Graphs {
+        graphs: vec![Graph::new("mine", "Mine", vec![])],
         active: None,
     };
-    saved.write(store.gio()).expect("a chain is saved");
+    saved.write(store.gio()).expect("a graph is saved");
 
     let refused = properties
         .set(interface.clone(), "ActiveChain", "nope".into())
         .await
-        .expect_err("an unknown chain is refused");
+        .expect_err("an unknown graph is refused");
     assert!(
         matches!(refused, zbus::fdo::Error::InvalidArgs(_)),
         "{refused:?}"
@@ -433,7 +433,7 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
     properties
         .set(interface.clone(), "ActiveChain", "mine".into())
         .await
-        .expect("a saved chain is taken");
+        .expect("a saved graph is taken");
     assert_eq!(
         myna_core::Settings::load().processing.active.as_deref(),
         Some("mine"),

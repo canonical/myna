@@ -1,7 +1,7 @@
 //! The Add Step page: every step, installed or not, under its heading with
 //! an example of what it does, searchable, one that cannot be added greyed
 //! with why, and the way to the installed add-ons. What can be added and in
-//! what order is `chain_view`'s.
+//! what order is `step_view`'s.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -11,12 +11,12 @@ use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::chains::{Chain, ChainStep};
+use myna_core::graphs::{Graph, GraphStep};
 use myna_core::text_wire::Example;
 
-use crate::chain_edit::{self, Edit};
-use crate::chain_view::{self, Blocked, Offer, World};
+use crate::graph_edit::{self, Edit};
 use crate::processing_ui::ProcessingUi;
+use crate::step_view::{self, Blocked, Offer, World};
 
 pub struct AddStep {
     pub page: adw::NavigationPage,
@@ -27,7 +27,7 @@ pub struct AddStep {
 }
 
 impl AddStep {
-    pub fn new(ui: &Rc<ProcessingUi>, chain: &str) -> Rc<Self> {
+    pub fn new(ui: &Rc<ProcessingUi>, graph: &str) -> Rc<Self> {
         let search = gtk::SearchEntry::builder()
             .placeholder_text(gettextrs::gettext("Search steps"))
             .hexpand(true)
@@ -47,11 +47,11 @@ impl AddStep {
             groups: RefCell::default(),
         });
         this.search.connect_search_changed({
-            let (ui, this, chain) = (Rc::downgrade(ui), Rc::downgrade(&this), chain.to_owned());
+            let (ui, this, graph) = (Rc::downgrade(ui), Rc::downgrade(&this), graph.to_owned());
             move |_| {
                 if let (Some(ui), Some(this)) = (ui.upgrade(), this.upgrade()) {
-                    if let Some(chain) = ui.processing().chain(&chain).cloned() {
-                        this.fill(&ui, &chain, &ui.world());
+                    if let Some(graph) = ui.processing().graph(&graph).cloned() {
+                        this.fill(&ui, &graph, &ui.world());
                     }
                 }
             }
@@ -72,21 +72,21 @@ impl AddStep {
         self.search.set_text("");
     }
 
-    /// List what could be added to `chain` as it stands.
-    pub fn fill(&self, ui: &Rc<ProcessingUi>, chain: &Chain, world: &World) {
+    /// List what could be added to `graph` as it stands.
+    pub fn fill(&self, ui: &Rc<ProcessingUi>, graph: &Graph, world: &World) {
         for group in self.groups.borrow_mut().drain(..) {
             self.content.remove(&group);
         }
         let query = self.search.text();
-        let mut offers = chain_view::offers(chain, &ui.dictated(), world, &desktop_language());
-        offers.retain(|offer| chain_view::matches(offer, &query));
+        let mut offers = step_view::offers(graph, &ui.dictated(), world, &desktop_language());
+        offers.retain(|offer| step_view::matches(offer, &query));
         let mut groups = Vec::new();
-        for (category, under) in chain_view::grouped(&offers) {
+        for (category, under) in step_view::grouped(&offers) {
             let group = adw::PreferencesGroup::builder()
-                .title(chain_view::category_title(category))
+                .title(step_view::category_title(category))
                 .build();
             for offer in under {
-                group.add(&offer_row(ui, &chain.id, offer, world));
+                group.add(&offer_row(ui, &graph.id, offer, world));
             }
             groups.push(group);
         }
@@ -128,7 +128,7 @@ pub fn example_line(example: &Example) -> String {
 }
 
 /// One step: a row that adds it, or one whose add-on is installed first.
-fn offer_row(ui: &Rc<ProcessingUi>, chain: &str, offer: &Offer, world: &World) -> adw::ActionRow {
+fn offer_row(ui: &Rc<ProcessingUi>, graph: &str, offer: &Offer, world: &World) -> adw::ActionRow {
     let label = world.label(&offer.task.task);
     let mut subtitle = gettextrs::gettext(&offer.task.description);
     if let Some(example) = &offer.task.example {
@@ -144,7 +144,7 @@ fn offer_row(ui: &Rc<ProcessingUi>, chain: &str, offer: &Offer, world: &World) -
         Ok(place) => place,
         Err(why) => {
             let why = match why {
-                Blocked::InChain => gettextrs::gettext("Already added"),
+                Blocked::InGraph => gettextrs::gettext("Already added"),
                 Blocked::NoEffect => gettextrs::gettext("No effect here"),
             };
             let why = gtk::Label::new(Some(&why));
@@ -155,15 +155,15 @@ fn offer_row(ui: &Rc<ProcessingUi>, chain: &str, offer: &Offer, world: &World) -
             return row;
         }
     };
-    let Some(install) = chain_edit::offer_install(place, |snap| ui.has_addon(snap)) else {
+    let Some(install) = graph_edit::offer_install(place, |snap| ui.has_addon(snap)) else {
         row.set_activatable(true);
         let add = gtk::Image::from_icon_name("list-add-symbolic");
         add.add_css_class("dim-label");
         row.add_suffix(&add);
         row.connect_activated({
-            let (ui, chain, step) = (Rc::downgrade(ui), chain.to_owned(), place.step.clone());
+            let (ui, graph, step) = (Rc::downgrade(ui), graph.to_owned(), place.step.clone());
             let at = place.at;
-            move |_| insert(&ui, &chain, at, step.clone())
+            move |_| insert(&ui, &graph, at, step.clone())
         });
         return row;
     };
@@ -202,9 +202,9 @@ fn offer_row(ui: &Rc<ProcessingUi>, chain: &str, offer: &Offer, world: &World) -
     row
 }
 
-fn insert(ui: &Weak<ProcessingUi>, chain: &str, at: usize, step: ChainStep) {
+fn insert(ui: &Weak<ProcessingUi>, graph: &str, at: usize, step: GraphStep) {
     if let Some(page) = ui.upgrade() {
         page.nav.pop();
     }
-    crate::chain_editor_ui::edit(ui, chain, Edit::Add { at, step });
+    crate::graph_editor_ui::edit(ui, graph, Edit::Add { at, step });
 }

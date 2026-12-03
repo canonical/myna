@@ -25,7 +25,7 @@ use std::path::PathBuf;
 use gio::glib;
 use gio::prelude::{SettingsExt, SettingsExtManual};
 
-use crate::chains::Processing;
+use crate::graphs::Graphs;
 use crate::StreamingMode;
 
 /// The schema every myna client settings key lives under.
@@ -145,8 +145,8 @@ pub struct Settings {
     pub sound_set: SoundSet,
     /// The user's local dictionary, raw (unnormalized) as stored.
     pub vocabulary: Vec<String>,
-    /// The saved processing chains and the one in use.
-    pub processing: Processing,
+    /// The saved processing graphs and the one in use.
+    pub processing: Graphs,
     /// Whether processed dictations are recorded, as heard and as typed.
     pub processing_history: bool,
     /// Seconds the record keeps a dictation.
@@ -164,7 +164,7 @@ impl Default for Settings {
             sounds: DEFAULT_SOUNDS,
             sound_set: SoundSet::default(),
             vocabulary: Vec::new(),
-            processing: Processing::default(),
+            processing: Graphs::default(),
             processing_history: false,
             history_keep: crate::history::DEFAULT_KEEP_SECS,
         }
@@ -201,7 +201,7 @@ impl Settings {
                 .and_then(SoundSet::from_nick)
                 .unwrap_or(default.sound_set),
             vocabulary: store.strings(KEY_VOCABULARY).unwrap_or(default.vocabulary),
-            processing: Processing::read(&store.settings),
+            processing: Graphs::read(&store.settings),
             processing_history: store
                 .flag(crate::history::KEY_PROCESSING_HISTORY)
                 .unwrap_or(default.processing_history),
@@ -424,8 +424,8 @@ fn watch_with(
                         return;
                     };
                     // Once per change event, so keys written together (a
-                    // chain edit) are read once, whole.
-                    crate::chains::on_change_event(&store.settings, move |settings| {
+                    // graph edit) are read once, whole.
+                    crate::graphs::on_change_event(&store.settings, move |settings| {
                         crate::dbg_log!("settings", "changed");
                         on_change(Settings::from_store(&Store::from_settings(settings)));
                     });
@@ -815,22 +815,19 @@ mod tests {
     /// Graphs round-trip through the store with steps of any task, and an
     /// unset store reads as the ready-made setups, Clean and tidy active.
     #[test]
-    fn chains_round_trip_through_the_store() {
-        use crate::chains::{Chain, ChainStep};
+    fn graphs_round_trip_through_the_store() {
+        use crate::graphs::{Graph, GraphStep};
         let store = test_store();
-        assert_eq!(
-            Settings::from_store(&store).processing,
-            Processing::shipped()
-        );
-        let processing = Processing {
-            chains: vec![Chain::new(
+        assert_eq!(Settings::from_store(&store).processing, Graphs::shipped());
+        let processing = Graphs {
+            graphs: vec![Graph::new(
                 "c1",
                 "Mine",
                 vec![
-                    ChainStep::new("text.from-the-future").with("knob", "11"),
-                    ChainStep {
+                    GraphStep::new("text.from-the-future").with("knob", "11"),
+                    GraphStep {
                         on: false,
-                        ..ChainStep::new("text.translate").with("to", "de")
+                        ..GraphStep::new("text.translate").with("to", "de")
                     },
                 ],
             )],
@@ -840,14 +837,14 @@ mod tests {
         assert_eq!(Settings::from_store(&store).processing, processing);
     }
 
-    /// Only a saved chain, or none, can be made active; an id that dangles
+    /// Only a saved graph, or none, can be made active; an id that dangles
     /// reads as none.
     #[test]
-    fn only_a_saved_chain_can_be_active() {
-        use crate::chains::{activate_in, Chain};
+    fn only_a_saved_graph_can_be_active() {
+        use crate::graphs::{activate_in, Graph};
         let store = test_store();
-        let saved = Processing {
-            chains: vec![Chain::new("c1", "A", vec![])],
+        let saved = Graphs {
+            graphs: vec![Graph::new("c1", "A", vec![])],
             active: None,
         };
         saved.write(&store.settings).unwrap();
@@ -861,7 +858,7 @@ mod tests {
         assert_eq!(Settings::from_store(&store).processing.active, None);
         store
             .settings
-            .set_string(crate::chains::KEY_ACTIVE_DICTATION_GRAPH, "gone")
+            .set_string(crate::graphs::KEY_ACTIVE_DICTATION_GRAPH, "gone")
             .unwrap();
         assert_eq!(Settings::from_store(&store).processing.active(), None);
     }

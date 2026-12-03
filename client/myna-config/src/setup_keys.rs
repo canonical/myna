@@ -5,7 +5,7 @@
 //! `ToggleSetup`. [`reconcile`] makes the desktop's match what the store
 //! says, whatever changed it.
 
-use myna_core::chains::{Kind, Processing, Trigger};
+use myna_core::graphs::{Graphs, Kind, Trigger};
 use myna_platform::activation::{Accelerator, Action, Activation};
 
 use crate::shortcut::{is_setup_id, setup_command};
@@ -27,11 +27,11 @@ pub enum Op {
 /// and an id a shortcut can carry. Keys the dictation shortcut holds, or an
 /// earlier setup has, are not given twice.
 pub fn wanted(
-    processing: &Processing,
+    processing: &Graphs,
     dictation: Option<&Accelerator>,
 ) -> Vec<(String, Accelerator, String)> {
     let mut found: Vec<(String, Accelerator, String)> = Vec::new();
-    for graph in &processing.chains {
+    for graph in &processing.graphs {
         let Some(Trigger::Shortcut { keys: Some(keys) }) = &graph.trigger else {
             continue;
         };
@@ -63,7 +63,7 @@ pub enum Taken {
 /// Whether `keys` are Myna's already, for setup `id`: the dictation
 /// shortcut's, or another setup's.
 pub fn taken(
-    processing: &Processing,
+    processing: &Graphs,
     dictation: Option<&Accelerator>,
     id: &str,
     keys: &Accelerator,
@@ -72,7 +72,7 @@ pub fn taken(
         return Some(Taken::Dictation);
     }
     processing
-        .chains
+        .graphs
         .iter()
         .filter(|graph| graph.id != id)
         .find(|graph| {
@@ -104,7 +104,7 @@ pub fn plan(wanted: &[(String, Accelerator, String)], held: &[(String, Accelerat
 
 /// Bring `desktop`'s setup shortcuts to what `processing` stores. The ids of
 /// the setups it could not change.
-pub fn reconcile(desktop: &dyn Activation, processing: &Processing) -> Vec<String> {
+pub fn reconcile(desktop: &dyn Activation, processing: &Graphs) -> Vec<String> {
     let dictation = desktop.binding().ok().flatten();
     let Ok(held) = desktop.setups() else {
         return Vec::new();
@@ -131,23 +131,23 @@ pub fn reconcile(desktop: &dyn Activation, processing: &Processing) -> Vec<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::chains::Chain;
+    use myna_core::graphs::Graph;
 
     fn keys(text: &str) -> Accelerator {
         Accelerator::parse(text).unwrap()
     }
 
-    fn with_keys(id: &str, keys: &str) -> Chain {
-        let mut graph = Chain::new(id, id, vec![]);
+    fn with_keys(id: &str, keys: &str) -> Graph {
+        let mut graph = Graph::new(id, id, vec![]);
         graph.trigger = Some(Trigger::Shortcut {
             keys: Some(keys.into()),
         });
         graph
     }
 
-    fn processing(chains: Vec<Chain>) -> Processing {
-        Processing {
-            chains,
+    fn processing(graphs: Vec<Graph>) -> Graphs {
+        Graphs {
+            graphs,
             active: None,
         }
     }
@@ -156,7 +156,7 @@ mod tests {
     fn only_recorded_dictation_setups_with_a_usable_id_want_keys() {
         let mut captions = with_keys("cap", "<Super>c");
         captions.kind = Kind::Captions;
-        let mut dictation_keys = Chain::new("plain", "plain", vec![]);
+        let mut dictation_keys = Graph::new("plain", "plain", vec![]);
         dictation_keys.trigger = Some(Trigger::Shortcut { keys: None });
         let stored = processing(vec![
             with_keys("a", "<Super>k"),
