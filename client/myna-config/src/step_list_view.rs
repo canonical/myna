@@ -14,13 +14,21 @@ use crate::processing_ui::ProcessingUi;
 
 /// A row for each of graph `id`'s `steps`.
 pub fn rows(ui: &Rc<ProcessingUi>, id: &str, steps: Vec<ShownStep>) -> Vec<adw::PreferencesRow> {
+    // A step without settings keeps their room, so the switches line up.
+    let settings = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     let rows = steps.into_iter().enumerate();
-    rows.map(|(index, step)| step_row(ui, id, index, step))
+    rows.map(|(index, step)| step_row(ui, id, index, step, &settings))
         .collect()
 }
 
 /// A step's row: a combo of its targets when it has one, else a plain row.
-fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> adw::PreferencesRow {
+fn step_row(
+    ui: &Rc<ProcessingUi>,
+    id: &str,
+    index: usize,
+    step: ShownStep,
+    settings_room: &gtk::SizeGroup,
+) -> adw::PreferencesRow {
     // Makes the edit a control asks for.
     let send = || {
         let (ui, id) = (Rc::downgrade(ui), id.to_owned());
@@ -105,7 +113,12 @@ fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> a
                 }
             }
         });
+        settings_room.add_widget(&settings);
         row.add_suffix(&settings);
+    } else {
+        let room = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        settings_room.add_widget(&room);
+        row.add_suffix(&room);
     }
     let button = |icon: &str, tooltip: String, name: &str, sensitive: bool, change: Edit| {
         let button = gtk::Button::builder()
@@ -253,6 +266,54 @@ pub(crate) fn install_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_switches_line_up_with_and_without_settings() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) =
+                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+            let step = |has_settings| ShownStep {
+                title: "Step".into(),
+                state: crate::step_view::State::Ready,
+                status: "Reads English".into(),
+                on: true,
+                targets: None,
+                can_move_up: true,
+                can_move_down: true,
+                install: None,
+                cannot_run: false,
+                request: None,
+                has_settings,
+                changed: false,
+            };
+            let list = gtk::ListBox::new();
+            for row in rows(&ui, "g", vec![step(true), step(false), step(true)]) {
+                list.append(&row);
+            }
+            let window = gtk::Window::builder()
+                .child(&list)
+                .default_width(800)
+                .build();
+            window.present();
+            while glib::MainContext::default().iteration(false) {}
+            let x = |index: usize| {
+                let name = format!("step-{index}-on");
+                let switch = crate::graph_editor_ui::find_named(list.upcast_ref(), &name)
+                    .expect("the switch");
+                switch
+                    .compute_point(&list, &gtk::graphene::Point::zero())
+                    .unwrap()
+                    .x()
+            };
+            assert_eq!(
+                x(1),
+                x(0),
+                "a step without settings keeps its switch in line"
+            );
+            assert_eq!(x(2), x(0));
+            window.destroy();
+        });
+    }
 
     #[test]
     fn the_request_is_a_link_in_the_subtitle_not_a_button() {
