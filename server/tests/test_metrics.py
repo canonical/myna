@@ -271,12 +271,14 @@ def test_cer_memory_stays_bounded_on_a_long_form_clip():
     the O(n*m) table actually hurt (a5-rss: a 5-minute clip's ~3539 x
     ~3640 CER matrix cost ~380 MB) - thousands of characters per side, over
     a small alphabet where coincidental matches (and therefore ties) are
-    common. One representative long-form-scale pair; a larger corpus clip
-    and the word-level case are measured separately, outside the suite (see
-    the evidence directory and the commit body) - an O(n*m)-time
-    pure-Python DP, old or new, is too slow at that scale to run on every
-    `make test-server`."""
-    reference, hypothesis = _long_form_pair(word_count=900, error_rate=0.08, seed=2)
+    common. One pair of ~1,500 characters a side, enough that the full
+    table would be tens of MiB against a 4 MiB bound (tracemalloc makes
+    the pure-Python DP slow, so larger pairs cost a minute and a half); a
+    larger corpus clip and the word-level case are measured separately,
+    outside the suite (see the evidence directory and the commit body) - an
+    O(n*m)-time pure-Python DP, old or new, is too slow at that scale to
+    run on every `make test-server`."""
+    reference, hypothesis = _long_form_pair(word_count=250, error_rate=0.08, seed=2)
     tracemalloc.start()
     try:
         character_error_rate(reference, hypothesis)
