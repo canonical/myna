@@ -342,6 +342,25 @@ impl TextSink for ChannelSink {
     }
 }
 
+/// The target of a dictation that types nowhere: it never loses focus.
+#[derive(Debug)]
+struct Detached;
+
+#[async_trait]
+impl Target for Detached {
+    async fn commit(&mut self, _text: &str) -> Result<(), InjectError> {
+        Ok(())
+    }
+
+    fn focus_events(&self) -> BoxStream<'static, FocusEvent> {
+        futures_util::stream::pending().boxed()
+    }
+
+    async fn release(self: Box<Self>) -> Result<(), InjectError> {
+        Ok(())
+    }
+}
+
 // ── Ending ────────────────────────────────────────────────────────────────────
 
 /// Why one utterance stopped writing into its target, if anything has. The
@@ -592,19 +611,27 @@ impl DesktopController {
         advance(&mut self.state, DictationState::Starting);
         myna_core::info_log!("ctrl", "press: starting utterance");
 
+        // Read before the field: a setup that does not type needs none, so
+        // no focused field, secure field or focus move can touch it.
+        self.processor.prepare();
+        let types = self.processor.types();
         let capabilities = self.injector.capabilities();
-        if !dictates_into(capabilities.secure_field_detection) {
+        if types && !dictates_into(capabilities.secure_field_detection) {
             self.abort_before_capture(InjectError::SecureField).await;
             return;
         }
         // Acquire the target focused *now*. Secure/no-target/unavailable →
         // surface an error and abort without ever capturing audio (FR-021/023).
-        let mut target = match self.injector.acquire().await {
-            Ok(target) => target,
-            Err(err) => {
-                self.abort_before_capture(err).await;
-                return;
+        let mut target: Box<dyn Target> = if types {
+            match self.injector.acquire().await {
+                Ok(target) => target,
+                Err(err) => {
+                    self.abort_before_capture(err).await;
+                    return;
+                }
             }
+        } else {
+            Box::new(Detached)
         };
 
         // Own the focus stream so we can select on it while still driving the
@@ -637,9 +664,8 @@ impl DesktopController {
         let preedit = self.preedit.clone();
         let auto_stop = self.auto_stop.clone();
         let warned = &self.warned;
-        // Read at each press: a graph switched mid-dictation applies from
-        // the next one. Without one, text is typed as heard, as it arrives.
-        self.processor.prepare();
+        // A graph switched mid-dictation applies from the next press.
+        // Without one, text is typed as heard, as it arrives.
         let mut held = Held {
             on: self.processor.holds(),
             processor: self.processor.as_mut(),

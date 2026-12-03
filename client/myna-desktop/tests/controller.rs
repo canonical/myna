@@ -1248,6 +1248,81 @@ fn a_held_dictation_ends_once_with_what_it_never_typed() {
     );
 }
 
+// ── A setup with no Type output ignores the field entirely ───────────────────
+
+/// Saves elsewhere only: types nowhere, keeps what it was given.
+struct SavesOnly(Endings);
+
+#[async_trait::async_trait]
+impl myna_desktop::process::pipeline::Processor for SavesOnly {
+    async fn process(&mut self, text: String) -> String {
+        text
+    }
+    fn types(&self) -> bool {
+        false
+    }
+    fn passed(&mut self, text: &str) {
+        let passed = myna_core::history::Outcome::Typed;
+        self.0.lock().unwrap().push((passed, text.into()));
+    }
+    async fn finished(&mut self, ending: myna_core::history::Outcome, _unprocessed: &str) {
+        self.0.lock().unwrap().push((ending, "end".into()));
+    }
+}
+
+fn saves_only(injector: MockInjector) -> (Endings, DesktopController) {
+    let endings = Endings::default();
+    let controller = DesktopController::builder()
+        .trigger(ScriptedTrigger::new([
+            TriggerEdge::Press,
+            TriggerEdge::Release,
+        ]))
+        .injector(injector)
+        .indicator(MockIndicator::new())
+        .session(two_segment_focus_session(SessionOutcome::Completed {
+            transcript: "first second".into(),
+        }))
+        .processor(SavesOnly(endings.clone()))
+        .build();
+    (endings, controller)
+}
+
+#[tokio::test]
+async fn focus_moving_does_not_end_a_dictation_that_only_saves() {
+    use myna_core::history::Outcome;
+    let injector = MockInjector::new().with_focus_event(myna_desktop::FocusEvent::FocusOut);
+    let inject_log = injector.log();
+    let (endings, mut controller) = saves_only(injector);
+    controller.run().await;
+    assert_eq!(
+        *endings.lock().unwrap(),
+        [
+            (Outcome::Typed, "first second".into()),
+            (Outcome::Typed, "end".into()),
+        ],
+        "everything heard is kept, and the dictation is not a focus loss"
+    );
+    assert_eq!(inject_log.lock().unwrap().acquires, 0, "no field is held");
+}
+
+#[tokio::test]
+async fn a_closed_field_does_not_cancel_a_dictation_that_only_saves() {
+    use myna_core::history::Outcome;
+    let injector = MockInjector::new().with_focus_event(myna_desktop::FocusEvent::TargetGone);
+    let (endings, mut controller) = saves_only(injector);
+    controller.run().await;
+    assert_eq!(endings.lock().unwrap().last(), Some(&(Outcome::Typed, "end".into())));
+    assert_eq!(controller.state(), DictationState::Idle);
+}
+
+#[tokio::test]
+async fn a_dictation_that_only_saves_needs_no_focused_field() {
+    let injector = MockInjector::new().with_acquire(AcquireOutcome::NoTarget);
+    let (endings, mut controller) = saves_only(injector);
+    controller.run().await;
+    assert_eq!(endings.lock().unwrap().len(), 2, "it ran");
+}
+
 // ── Retiring (snapd#2175592): only from Idle ────────────────────────────────
 
 /// A trigger that delivers the edges a test sends it, then waits for more.
