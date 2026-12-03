@@ -27,7 +27,7 @@ fn translate(lang: &str, row: &str, entry: &str) {
         format!(
             "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\n\
              msgid \"{{language}}, from your system language\"\nmsgstr \"{row}\"\n\n\
-             msgid \"System language ({{language}})\"\nmsgstr \"{entry}\"\n"
+             msgid \"{{language}} (system)\"\nmsgstr \"{entry}\"\n"
         ),
     )
     .unwrap();
@@ -61,7 +61,7 @@ fn the_row_and_dropdown_name_the_desktops_language_in_the_interface_language() {
         (
             "fr",
             "Français, from your system language",
-            "System language (Français)"
+            "Français (system)"
         )
     );
     let ((tag, row), _) = english("zh_CN.UTF-8");
@@ -73,34 +73,30 @@ fn the_row_and_dropdown_name_the_desktops_language_in_the_interface_language() {
     translate(
         "fr",
         "{language}, d'après la langue du système",
-        "Langue du système ({language})",
+        "{language} (système)",
     );
     let names = locale_names("fr_FR.UTF-8");
     assert_eq!(
         assumed_in("", &names).1,
         "Français, d'après la langue du système"
     );
-    assert_eq!(system_entry(&names), "Langue du système (Français)");
+    assert_eq!(system_entry(&names), "Français (système)");
     // A stored language keeps its own frame, whatever the desktop says.
     assert_eq!(assumed_in("de", &names).0, "de");
 
-    translate("fa", "{language}، از زبان سیستم", "زبان سیستم ({language})");
+    translate("fa", "{language}، از زبان سیستم", "{language} (سیستم)");
     let names = locale_names("fa_IR.UTF-8");
     let (tag, row) = assumed_in("", &names);
     assert_eq!((tag.as_str(), row.as_str()), ("fa", "فارسی، از زبان سیستم"));
-    assert_eq!(system_entry(&names), "زبان سیستم (فارسی)");
+    assert_eq!(system_entry(&names), "فارسی (سیستم)");
     let rtl = |c: char| ('\u{0590}'..='\u{08FF}').contains(&c);
     assert!(row.chars().next().is_some_and(rtl), "{row}");
 
-    translate(
-        "zh_CN",
-        "{language}，来自系统语言",
-        "系统语言（{language}）",
-    );
+    translate("zh_CN", "{language}，来自系统语言", "{language}（系统）");
     let names = locale_names("zh_CN.UTF-8");
     let (tag, row) = assumed_in("", &names);
     assert_eq!((tag.as_str(), row.as_str()), ("zh", "中文，来自系统语言"));
-    assert_eq!(system_entry(&names), "系统语言（中文）");
+    assert_eq!(system_entry(&names), "中文（系统）");
     // The dropdown lists Chinese, so the resolved language can be picked.
     assert!(spoken_languages().contains(&"zh".to_owned()));
 }

@@ -382,12 +382,12 @@ pub fn assumed_in(language: &str, names: &[String]) -> (String, String) {
     (tag, frame.replace("{language}", &name))
 }
 
-/// The dropdown's first entry: the system language, named.
+/// The dropdown's first entry: the system language, named, short enough
+/// to show whole in the closed row.
 pub fn system_entry(names: &[String]) -> String {
     let tag = myna_core::language::resolve_spoken(None, names);
     // TRANSLATORS: {language} is a language, such as "Deutsch".
-    gettextrs::gettext("System language ({language})")
-        .replace("{language}", &step_view::tongue_name(&tag))
+    gettextrs::gettext("{language} (system)").replace("{language}", &step_view::tongue_name(&tag))
 }
 
 pub fn system_language_names() -> Vec<String> {
