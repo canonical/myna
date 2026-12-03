@@ -359,6 +359,14 @@ pub fn ask_for_named(step: &str, language: &str) -> String {
         .replace("{language}", language)
 }
 
+/// What a screen reader says of the link: the step and language it asks for.
+pub fn ask_for_described(step: &str, language: &str) -> String {
+    // TRANSLATORS: {step} is a processing step, {language} a language. Names a link that asks a plugin for it.
+    gettextrs::gettext("Ask for {step} in {language}")
+        .replace("{step}", step)
+        .replace("{language}", language)
+}
+
 /// The steps chip: the first step, and how many more.
 pub fn steps_chip(steps: &[String]) -> Option<String> {
     let first = steps.first()?;
@@ -472,6 +480,14 @@ pub fn bytes(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_ask_link_is_described_by_its_step_and_language() {
+        assert_eq!(
+            ask_for_described("Spoken punctuation", "فارسی"),
+            "Ask for Spoken punctuation in فارسی"
+        );
+    }
+
     use super::*;
     use myna_core::graphs::{presets, GraphStep};
 

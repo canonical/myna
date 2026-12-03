@@ -178,11 +178,16 @@ fn ask_link(row: &adw::ActionRow, status: &str, request: &crate::addons::Languag
     );
     row.set_use_markup(true);
     row.set_subtitle(&format!(
-        "{} \u{b7} {link}",
+        "<span alpha=\"60%\">{} \u{b7}</span> {link}",
         glib::markup_escape_text(status)
     ));
     if let Some(label) = subtitle_label(row.upcast_ref()) {
         label.set_opacity(1.0);
+        label.add_css_class("ask-link");
+        crate::processing_ui::describe(
+            label.upcast_ref(),
+            &crate::graphs_view::ask_for_described(&request.step, &request.language),
+        );
         label.connect_activate_link(|label, url| {
             crate::processing_ui::open_web(label.upcast_ref(), url);
             glib::Propagation::Stop
@@ -264,11 +269,12 @@ mod tests {
             };
             ask_link(&row, "Cannot run on <فارسی>", &request);
             let subtitle = row.subtitle().unwrap();
-            assert!(subtitle.starts_with("Cannot run on &lt;فارسی&gt; \u{b7} <a href=\""));
+            assert!(subtitle.contains("Cannot run on &lt;فارسی&gt; \u{b7}</span> <a href=\""));
             assert!(subtitle.contains("a=1&amp;b=2"));
             assert!(subtitle.ends_with(">Ask for it</a>"));
             let label = subtitle_label(row.upcast_ref()).expect("the subtitle label");
             assert!(label.has_css_class("subtitle"));
+            assert!(label.has_css_class("ask-link"), "CSS lifts the dimming");
             assert!(label.label().contains("href"));
             assert!(subtitle_label(row.upcast_ref()).is_some());
             let mut buttons = 0;

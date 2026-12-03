@@ -78,6 +78,13 @@ button.outlined:active {
   opacity: 1;
 }
 
+/* The link asking for a language sits in a subtitle libadwaita dims; the
+   link is read at full strength and the sentence before it is dimmed in
+   markup. */
+label.subtitle.ask-link {
+  opacity: 1;
+}
+
 /* A step that cannot be added: only its name is greyed, so what it does
    stays readable. */
 row.blocked label.title {
