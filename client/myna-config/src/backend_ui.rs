@@ -376,7 +376,7 @@ fn offer_subtitle(description: Option<&str>, offer: ModelOffer) -> String {
     };
     match description {
         // TRANSLATORS: {description} says what a model is good at, such as "Most languages, with uneven accuracy", and {size} what installing it downloads, such as "198 MB" or "up to 1.4 GB". The spaces around the dot are no-break spaces, so the size never starts a line of its own.
-        Some(description) => gettextrs::gettext("{description}\u{a0}·\u{a0}{size}")
+        Some(description) => gettextrs::gettext("{description} · {size}")
             .replace("{description}", description)
             .replace("{size}", &size),
         None => size,
