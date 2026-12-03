@@ -16,6 +16,9 @@ path = "src/bin/myna-desktop.rs"
 
 [features]
 default = []
+# The hermetic MockInjector and MockIndicator, for the integration tests only:
+# the shipped binary does not carry them.
+test-support = []
 
 [dependencies]
 myna-core = { path = "../myna-core" }
@@ -40,6 +43,9 @@ gettext-rs = { version = "0.7", features = ["gettext-system"] }
 ignored = ["gettext-rs"]
 
 [dev-dependencies]
+myna-desktop = { path = ".", features = ["test-support"] }
+# FakeBackend, the scripted backend the controller tests run against.
+myna-orchestrator = { path = "../myna-orchestrator", features = ["test-support"] }
 myna-platform = { path = "../myna-platform", features = ["conformance"] }
 # `#[tokio::test(start_paused = true)]`: the retry backoff is measured in tens
 # of seconds, so the tests advance tokio's clock instead of the wall clock.

@@ -10,6 +10,7 @@
 //! client ([`ws_unix`]) and the T40 fake backend implement the same trait over
 //! the same channels.
 
+#[cfg(any(test, feature = "test-support"))]
 pub mod fake;
 pub mod lost;
 pub mod share;

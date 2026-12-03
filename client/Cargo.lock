@@ -1556,6 +1556,7 @@ dependencies = [
  "gettext-rs",
  "myna-audio",
  "myna-core",
+ "myna-desktop",
  "myna-orchestrator",
  "myna-platform",
  "serde",

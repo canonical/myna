@@ -13,7 +13,7 @@
 //! - [`backend::BackendClient`] — the inference service (T39). First impl:
 //!   [`backend::ws_unix::WsUnixBackend`], speaking the existing `myna.core`
 //!   ws+unix wire against the running Python `myna-server`; the in-process
-//!   [`backend::fake::FakeBackend`] (T40) is the scripted regression fixture.
+//!   `backend::fake::FakeBackend` (T40, the `test-support` feature) is the scripted regression fixture.
 //! - [`audio::AudioSource`] — capture (T41), mocked by [`audio::WavFileSource`];
 //!   the real PipeWire adapter implements the `myna-core` capture contract.
 //! - [`trigger::Trigger`] / [`sink::TextSink`] — hotkey and injector (T41),
@@ -37,8 +37,9 @@ mod task;
 pub mod trigger;
 
 pub use audio::{AudioSource, CaptureError, CaptureStream, StopHandle, WavFileSource};
+#[cfg(any(test, feature = "test-support"))]
+pub use backend::fake::FakeBackend;
 pub use backend::{
-    fake::FakeBackend,
     ws_unix::{query_capabilities, WsUnixBackend, CAPABILITIES_TIMEOUT},
     ws_unix_ie115::WsUnixIe115Backend,
     BackendClient, BackendError, BackendEvents, BackendHandle, BackendSink, Outbound,

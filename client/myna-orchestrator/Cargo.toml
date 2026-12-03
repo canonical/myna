@@ -25,6 +25,10 @@ gettext-rs = { version = "0.7", features = ["gettext-system"] }
 [package.metadata.cargo-machete]
 ignored = ["gettext-rs"]
 
+[features]
+# FakeBackend, the scripted in-process backend, for other crates' tests.
+test-support = []
+
 [dev-dependencies]
 # The real adapter crate, used only to prove it drops in behind the same
 # AudioSource trait the WavFileSource mock implements (T50 acceptance).

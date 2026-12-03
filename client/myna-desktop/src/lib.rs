@@ -12,12 +12,12 @@
 //! Three boundary seams, each with a mock so the controller is fully
 //! hermetic-testable (no D-Bus / IBus / display):
 //! - [`inject::Injector`] — text injection ([`inject::ibus::IbusInjector`] /
-//!   [`inject::mock::MockInjector`]);
+//!   `inject::mock::MockInjector`);
 //! - `shortcut` — activation, reusing `myna_orchestrator::Trigger`
 //!   ([`shortcut::control::ControlTrigger`]);
 //! - [`indicator::Indicator`] — the activity surface
 //!   ([`indicator::notify::NotifyIndicator`] for headless, and the
-//!   myna-shell overlay for GNOME; [`indicator::mock::MockIndicator`] for
+//!   myna-shell overlay for GNOME; `indicator::mock::MockIndicator` for
 //!   tests).
 //!
 //! Real IBus/GTK behavior lives behind env-gated integration suites

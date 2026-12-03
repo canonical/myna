@@ -3,7 +3,7 @@
 //! A persistent, screen-reader-perceivable surface showing recording /
 //! transcribing / finalizing / error — so the user always knows dictation is
 //! live. [`notify::NotifyIndicator`] is the shipped default;
-//! [`mock::MockIndicator`] is the hermetic test fixture. See
+//! `mock::MockIndicator` is the hermetic test fixture. See
 //! `specs/003-desktop-injection/contracts/indicator.md`.
 
 use async_trait::async_trait;
@@ -11,6 +11,7 @@ use gettextrs::gettext;
 
 pub mod dbus;
 pub mod dynamic;
+#[cfg(any(test, feature = "test-support"))]
 pub mod mock;
 pub mod notify;
 pub mod readiness;
