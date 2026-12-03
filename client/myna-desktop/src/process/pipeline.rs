@@ -227,11 +227,36 @@ struct Planned {
     options: BTreeMap<String, String>,
 }
 
+/// The catalog's implementations, where a step that names a `model` among
+/// its settings leaves only that model to run its task, as long as it is
+/// installed: speed and quality rank the models of a task, and a user's
+/// choice outranks both.
+fn preferring(graph: &Graph, catalog: &Catalog) -> Vec<Implementation> {
+    let mut implementations = catalog.implementations.clone();
+    for step in graph.steps.iter().filter(|step| step.on) {
+        let Some(chosen) = step.params.get("model") else {
+            continue;
+        };
+        let of_task = |i: &usize| catalog.models[*i].task == step.task;
+        let own: Vec<usize> = (0..implementations.len()).filter(of_task).collect();
+        let available = own
+            .iter()
+            .any(|&i| catalog.models[i].id == *chosen && implementations[i].installed);
+        if available {
+            for i in own.into_iter().filter(|&i| catalog.models[i].id != *chosen) {
+                implementations[i].installed = false;
+            }
+        }
+    }
+    implementations
+}
+
 /// The runnable steps.
 fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Planned> {
     let input = myna_core::language::dictated(language);
     let on = graph.steps.iter().filter(|step| step.on);
-    let outcomes = text::solve(&steps(graph), &input, &catalog.implementations);
+    let implementations = preferring(graph, catalog);
+    let outcomes = text::solve(&steps(graph), &input, &implementations);
     on.zip(outcomes)
         .filter_map(|(step, outcome)| match outcome {
             Outcome::Runs {
@@ -610,6 +635,44 @@ mod tests {
             }
         });
         path
+    }
+
+    fn two_cleanup_models() -> Catalog {
+        let mut catalog = Catalog::default();
+        for id in ["a", "b"] {
+            let cap = myna_core::text_wire::Capability {
+                id: id.into(),
+                task: "text.cleanup".into(),
+                class: "edit".into(),
+                covers: BTreeMap::from([("language".to_owned(), vec!["en".to_owned()])]),
+                ..Default::default()
+            };
+            catalog.add(std::path::Path::new("/none"), &cap);
+        }
+        catalog
+    }
+
+    #[test]
+    fn a_step_that_names_an_installed_model_leaves_only_it_to_run_and_a_gone_one_changes_nothing() {
+        let catalog = two_cleanup_models();
+        let graph = |model: Option<&str>| {
+            let step = GraphStep::new("text.cleanup");
+            let step = model.map_or(step.clone(), |m| step.with("model", m));
+            Graph::new("g", "G", vec![step])
+        };
+        let installed = |g: &Graph| -> Vec<bool> {
+            preferring(g, &catalog)
+                .iter()
+                .map(|i| i.installed)
+                .collect()
+        };
+        assert_eq!(installed(&graph(None)), [true, true]);
+        assert_eq!(installed(&graph(Some("b"))), [false, true]);
+        assert_eq!(installed(&graph(Some("a"))), [true, false]);
+        assert_eq!(installed(&graph(Some("gone"))), [true, true]);
+        let mut off = graph(Some("b"));
+        off.steps[0].on = false;
+        assert_eq!(installed(&off), [true, true]);
     }
 
     /// A provider of one English cleanup model that answers "hi" to a run
