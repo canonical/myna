@@ -79,6 +79,9 @@ fn fill(ui: &Rc<ProcessingUi>, page: &adw::PreferencesPage) {
         .valign(gtk::Align::Center)
         .build();
     clear.add_css_class("flat");
+    clear.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+        "Clear Past Dictations",
+    ))]);
     let group = adw::PreferencesGroup::builder()
         .title(gettextrs::gettext("Record"))
         .header_suffix(&clear)
@@ -240,7 +243,11 @@ fn entry_row(
         .title_lines(2)
         .use_markup(false)
         .build();
-    row.add_suffix(&copy_button(ui, text, &gettextrs::gettext("Copy")));
+    // The button's name says which dictation it copies: every row has one.
+    let said: String = text.chars().take(40).collect();
+    // TRANSLATORS: {text} is the start of a past dictation.
+    let copy = gettextrs::gettext("Copy: {text}").replace("{text}", &said);
+    row.add_suffix(&copy_button(ui, text, &copy));
     let line = |title: String, subtitle: &str, copy: Option<String>| {
         let line = adw::ActionRow::builder()
             .title(title)

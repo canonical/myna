@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 01:37+0000\n"
+"POT-Creation-Date: 2026-12-03 01:46+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -58,7 +58,7 @@ msgstr ""
 msgid "Check this computer, Myna and every model again."
 msgstr ""
 
-#: data/diagnostics-page.blp:60 src/past_dictations_ui.rs:243
+#: data/diagnostics-page.blp:60
 msgid "Copy"
 msgstr ""
 
@@ -1719,7 +1719,7 @@ msgstr ""
 msgid "Can reach the internet"
 msgstr ""
 
-#: src/graph_edit.rs:218 src/graphs_view.rs:247
+#: src/graph_edit.rs:218 src/graphs_view.rs:253
 msgid "Off"
 msgstr ""
 
@@ -1894,7 +1894,7 @@ msgid ""
 "after five minutes unused."
 msgstr ""
 
-#: src/graphs_view.rs:35 src/processing_ui.rs:847
+#: src/graphs_view.rs:35 src/processing_ui.rs:849
 msgid "Nothing"
 msgstr ""
 
@@ -2012,67 +2012,71 @@ msgid ""
 "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}."
 msgstr ""
 
-#: src/graphs_view.rs:235 src/processing_ui.rs:552
+#: src/graphs_view.rs:228
+msgid "no steps"
+msgstr ""
+
+#: src/graphs_view.rs:241 src/processing_ui.rs:552
 msgid "In use."
 msgstr ""
 
-#: src/graphs_view.rs:244
+#: src/graphs_view.rs:250
 msgid "Press your shortcut and speak · types into the app you are in"
 msgstr ""
 
-#: src/graphs_view.rs:246
+#: src/graphs_view.rs:252
 msgid "Press your shortcut and speak"
 msgstr ""
 
-#: src/graphs_view.rs:248
+#: src/graphs_view.rs:254
 msgid "Drop audio or video on this card"
 msgstr ""
 
-#: src/graphs_view.rs:249
+#: src/graphs_view.rs:255
 msgid "Off · does not run yet"
 msgstr ""
 
-#: src/graphs_view.rs:253 src/processing_ui.rs:722
+#: src/graphs_view.rs:259 src/processing_ui.rs:722
 msgid "Modified"
 msgstr ""
 
 #. TRANSLATORS: {keys} is a shortcut, such as "Super + K".
-#: src/graphs_view.rs:271
+#: src/graphs_view.rs:277
 msgid "Press {keys} and speak"
 msgstr ""
 
-#: src/graphs_view.rs:275
+#: src/graphs_view.rs:281
 msgid "types into the app you are in"
 msgstr ""
 
-#: src/graphs_view.rs:292
+#: src/graphs_view.rs:298
 msgid "Runs whenever you press its keys"
 msgstr ""
 
-#: src/graphs_view.rs:295
+#: src/graphs_view.rs:301
 msgid "One dictation setup is always on"
 msgstr ""
 
-#: src/graphs_view.rs:297
+#: src/graphs_view.rs:303
 msgid "Shares the microphone with dictation; each has its own session"
 msgstr ""
 
-#: src/graphs_view.rs:309
+#: src/graphs_view.rs:315
 msgid "English, because no spoken language is set"
 msgstr ""
 
 #. TRANSLATORS: {language} is a language, such as "Deutsch".
-#: src/graphs_view.rs:314
+#: src/graphs_view.rs:320
 msgid "{language}, from the spoken language setting"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:353
+#: src/graphs_view.rs:359
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:356
+#: src/graphs_view.rs:362
 msgid "{n} MB"
 msgstr ""
 
@@ -2107,7 +2111,7 @@ msgid "New setup"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:504 src/processing_ui.rs:858
+#: src/processing_ui.rs:504 src/processing_ui.rs:860
 msgid "{steps} (needs a download)"
 msgstr ""
 
@@ -2159,7 +2163,7 @@ msgid "{setup} reset"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:862
+#: src/processing_ui.rs:864
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
@@ -2297,91 +2301,100 @@ msgid "Clear"
 msgstr ""
 
 #: src/past_dictations_ui.rs:83
+msgid "Clear Past Dictations"
+msgstr ""
+
+#: src/past_dictations_ui.rs:86
 msgid "Record"
 msgstr ""
 
-#: src/past_dictations_ui.rs:87
+#: src/past_dictations_ui.rs:90
 msgid "Keep a Record"
 msgstr ""
 
-#: src/past_dictations_ui.rs:89
+#: src/past_dictations_ui.rs:92
 msgid "Saves what you dictate on this computer only"
 msgstr ""
 
-#: src/past_dictations_ui.rs:157
+#: src/past_dictations_ui.rs:160
 msgid "Nothing recorded yet"
 msgstr ""
 
-#: src/past_dictations_ui.rs:168
+#: src/past_dictations_ui.rs:171
 msgid "Show More"
 msgstr ""
 
-#: src/past_dictations_ui.rs:204
+#: src/past_dictations_ui.rs:207
 msgid "Copied"
 msgstr ""
 
-#: src/past_dictations_ui.rs:228
+#: src/past_dictations_ui.rs:231
 msgid "Not all typed: the field lost focus"
 msgstr ""
 
-#: src/past_dictations_ui.rs:229
+#: src/past_dictations_ui.rs:232
 msgid "Cancelled"
 msgstr ""
 
-#: src/past_dictations_ui.rs:258
+#. TRANSLATORS: {text} is the start of a past dictation.
+#: src/past_dictations_ui.rs:249
+msgid "Copy: {text}"
+msgstr ""
+
+#: src/past_dictations_ui.rs:265
 msgid "Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:260
+#: src/past_dictations_ui.rs:267
 msgid "Copy Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:264
+#: src/past_dictations_ui.rs:271
 msgid "Heard"
 msgstr ""
 
-#: src/past_dictations_ui.rs:266
+#: src/past_dictations_ui.rs:273
 msgid "Copy What Was Heard"
 msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
-#: src/past_dictations_ui.rs:271
+#: src/past_dictations_ui.rs:278
 msgid "{model}, {ms} ms"
 msgstr ""
 
-#: src/past_dictations_ui.rs:276
+#: src/past_dictations_ui.rs:283
 msgid "not used"
 msgstr ""
 
-#: src/past_dictations_ui.rs:287
+#: src/past_dictations_ui.rs:294
 msgid "Keep For"
 msgstr ""
 
-#: src/past_dictations_ui.rs:292
+#: src/past_dictations_ui.rs:299
 msgid "How many"
 msgstr ""
 
-#: src/past_dictations_ui.rs:296
+#: src/past_dictations_ui.rs:303
 msgid "Minutes"
 msgstr ""
 
-#: src/past_dictations_ui.rs:297
+#: src/past_dictations_ui.rs:304
 msgid "Days"
 msgstr ""
 
-#: src/past_dictations_ui.rs:298
+#: src/past_dictations_ui.rs:305
 msgid "Weeks"
 msgstr ""
 
-#: src/past_dictations_ui.rs:299
+#: src/past_dictations_ui.rs:306
 msgid "Months"
 msgstr ""
 
-#: src/past_dictations_ui.rs:300
+#: src/past_dictations_ui.rs:307
 msgid "Years"
 msgstr ""
 
-#: src/past_dictations_ui.rs:306
+#: src/past_dictations_ui.rs:313
 msgid "Unit"
 msgstr ""
 

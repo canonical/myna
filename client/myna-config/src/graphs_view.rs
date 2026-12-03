@@ -223,12 +223,18 @@ pub fn path(graph: &Graph, model: &str, steps: &str, active: bool) -> String {
     let frame = gettextrs::gettext(
         "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}.",
     );
+    // An empty list is not "Nothing": that is also a setup's name.
+    let steps = if graph.steps.is_empty() {
+        gettextrs::gettext("no steps")
+    } else {
+        steps.to_string()
+    };
     let mut said = frame
         .replace("{kind}", &kind(graph.kind))
         .replace("{trigger}", &trigger(trigger_of(graph).as_ref()))
         .replace("{source}", &source(&graph.source))
         .replace("{model}", model)
-        .replace("{steps}", steps)
+        .replace("{steps}", &steps)
         .replace("{outputs}", &outputs(graph));
     if active {
         said.push(' ');
@@ -431,6 +437,8 @@ mod tests {
         assert!(at("Parakeet") < at("Tidy up speech"));
         assert!(at("Type into the app") < at("In use."));
         assert!(!path(&tidy, "Parakeet", "x", false).contains("In use."));
+        let words = presets().remove(0);
+        assert!(path(&words, "Parakeet", "Nothing", false).contains("then no steps, then"));
     }
 
     /// Unset says English and why; a setting is named as the setting.
