@@ -171,6 +171,17 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     });
     ui.nav.push(&page);
     refresh(ui);
+    // The name is for renaming on purpose: the page opens on the language,
+    // where a stray keystroke changes nothing.
+    gtk::glib::idle_add_local_once({
+        let language = ui.editor.borrow().as_ref().map(|e| e.language.clone());
+        move || {
+            if let Some(language) = language {
+                language.grab_focus();
+            }
+            name.select_region(0, 0);
+        }
+    });
 }
 
 /// Make `change` to graph `id` and write it.
