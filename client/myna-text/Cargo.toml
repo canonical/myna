@@ -10,6 +10,9 @@ license.workspace = true
 myna-core = { path = "../myna-core" }
 serde.workspace = true
 serde_json.workspace = true
+# The phrases a user asks a cleanup step to scratch (linear-time matching,
+# with the size limits Settings checks against).
+regex = "1"
 # Which characters are punctuation, in any script.
 unicode_categories = "0.1"
 # Chinese script conversion: OpenCC dictionaries, built in, with Jieba

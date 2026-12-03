@@ -258,6 +258,8 @@ pub struct Tagger {
     capability: Capability,
     dir: PathBuf,
     tau: f32,
+    /// What the manifest calls it, for the settings that choose between models.
+    title: Option<String>,
     /// Loaded on the first warm or run.
     loaded: Option<Loaded>,
 }
@@ -273,8 +275,23 @@ pub fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
         capability: manifest.capability,
         dir: dir.to_owned(),
         tau: tau.ok_or("no tau")? as f32,
+        title: manifest
+            .rest
+            .get("summary")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
         loaded: None,
     }))
+}
+
+/// What the user asked to scratch, after the model: the `remove` setting. A
+/// table that does not read is refused, never half applied.
+fn remove_asked(text: String, params: &Params) -> Result<String, Refused> {
+    let Some(table) = params.get("remove").filter(|t| !t.trim().is_empty()) else {
+        return Ok(text);
+    };
+    let removals = crate::removals::parse(table).map_err(|_| Refused("invalid setting".into()))?;
+    Ok(crate::removals::apply(&removals, &text))
 }
 
 /// `text` with `f` run on each of its lines: both the rule and the model
@@ -298,16 +315,21 @@ impl Tagger {
             .and_then(|tau| tau.parse::<f32>().ok())
             .filter(|tau| (0.0..=1.0).contains(tau))
             .unwrap_or(self.tau);
-        by_line(text, |line| {
+        let edited = by_line(text, |line| {
             let line = rule::clean(line, lang);
             edit(&line, tau, |words| loaded.logits(words))
-        })
+        })?;
+        remove_asked(edited, params)
     }
 }
 
 impl Model for Tagger {
     fn capability(&self) -> Capability {
         self.capability.clone()
+    }
+
+    fn title(&self) -> Option<String> {
+        self.title.clone()
     }
 
     fn warm(&mut self, params: &Params, _: Instant) -> Result<(), Refused> {
@@ -457,5 +479,21 @@ mod tests {
     fn line_breaks_survive_editing_each_line() {
         let drop_x = |line: &str| Ok(line.replace('x', ""));
         assert_eq!(by_line("ax\n\nxb\n", drop_x).unwrap(), "a\n\nb\n");
+    }
+
+    #[test]
+    fn what_the_user_asked_to_scratch_goes_after_the_model_and_a_bad_table_is_refused() {
+        let with = |table: &str| Params::from([("remove".to_owned(), table.to_owned())]);
+        let said = "That works. Yeah.".to_owned();
+        assert_eq!(remove_asked(said.clone(), &Params::new()), Ok(said.clone()));
+        assert_eq!(remove_asked(said.clone(), &with("")), Ok(said.clone()));
+        assert_eq!(
+            remove_asked(said.clone(), &with("Yeah. = end")),
+            Ok("That works.".into())
+        );
+        assert_eq!(
+            remove_asked(said, &with("(x = anywhere\ttrue")),
+            Err(Refused("invalid setting".into()))
+        );
     }
 }

@@ -1635,6 +1635,7 @@ dependencies = [
  "myna-core",
  "opencc-jieba-rs",
  "ort",
+ "regex",
  "serde",
  "serde_json",
  "tokenizers",

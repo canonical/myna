@@ -10,6 +10,58 @@
     },
     "options": [
       {
+        "key": "model",
+        "type": "choice",
+        "label": "Model",
+        "help": "The model that finds filler words, repeats and false starts.",
+        "choices_from": "models",
+        "plugins": "task"
+      },
+      {
+        "key": "remove",
+        "type": "table",
+        "label": "Remove these",
+        "help": "Words and phrases Myna always scratches, such as one a speech model keeps adding.",
+        "columns": [
+          {
+            "key": "pattern",
+            "label": "Remove",
+            "type": "string",
+            "required": true,
+            "validate": {
+              "regex_when": "regex",
+              "message": "Not a valid pattern"
+            }
+          },
+          {
+            "key": "where",
+            "label": "Where",
+            "type": "choice",
+            "default": "anywhere",
+            "choices": [
+              {
+                "value": "anywhere",
+                "label": "Anywhere"
+              },
+              {
+                "value": "end",
+                "label": "At the end"
+              },
+              {
+                "value": "start",
+                "label": "At the start"
+              }
+            ]
+          },
+          {
+            "key": "regex",
+            "label": "Regular expression",
+            "type": "boolean",
+            "default": false
+          }
+        ]
+      },
+      {
         "key": "tau",
         "type": "number",
         "label": "Caution",
@@ -17,7 +69,8 @@
         "min": 0.5,
         "max": 0.99,
         "step": 0.01,
-        "default": "0.9"
+        "default": "0.9",
+        "advanced": true
       }
     ]
   },

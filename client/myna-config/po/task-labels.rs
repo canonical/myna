@@ -10,6 +10,28 @@ gettext("Tidies and formats what you say.");
 gettext("Tidy up speech");
 gettext("Removes filler words, repeats and false starts.");
 // TRANSLATORS: the name of a setting of a processing step.
+gettext("Model");
+// TRANSLATORS: the explanation under a setting of a processing step.
+gettext("The model that finds filler words, repeats and false starts.");
+// TRANSLATORS: the name of a setting of a processing step.
+gettext("Remove these");
+// TRANSLATORS: the explanation under a setting of a processing step.
+gettext("Words and phrases Myna always scratches, such as one a speech model keeps adding.");
+// TRANSLATORS: a column heading of a table in a step's settings.
+gettext("Remove");
+// TRANSLATORS: what a step's setting says when a value is not accepted.
+gettext("Not a valid pattern");
+// TRANSLATORS: a column heading of a table in a step's settings.
+gettext("Where");
+// TRANSLATORS: a choice in a column of a table in a step's settings.
+gettext("Anywhere");
+// TRANSLATORS: a choice in a column of a table in a step's settings.
+gettext("At the end");
+// TRANSLATORS: a choice in a column of a table in a step's settings.
+gettext("At the start");
+// TRANSLATORS: a column heading of a table in a step's settings.
+gettext("Regular expression");
+// TRANSLATORS: the name of a setting of a processing step.
 gettext("Caution");
 // TRANSLATORS: the explanation under a setting of a processing step.
 gettext("How sure Myna must be that a word is filler before it removes it. Higher removes less.");

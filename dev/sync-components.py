@@ -103,6 +103,8 @@ def option_labels(options: list) -> list[str]:
                 say(choice["help"], "the explanation of a choice of a setting.")
         for column in option.get("columns", []):
             say(column["label"], "a column heading of a table in a step's settings.")
+            for choice in column.get("choices", []):
+                say(choice["label"], "a choice in a column of a table in a step's settings.")
             message = column.get("validate", {}).get("message")
             if message:
                 say(message, "what a step's setting says when a value is not accepted.")

@@ -23,6 +23,11 @@ pub trait Model: Send {
     fn capability(&self) -> Capability;
     fn warm(&mut self, params: &Params, deadline: Instant) -> Result<(), Refused>;
 
+    /// What the model is called to the user, where Settings lists it.
+    fn title(&self) -> Option<String> {
+        None
+    }
+
     /// The shipped rows of the tables this model's task declares with
     /// `rows_from: data`: option key, then rows by language tag.
     fn option_rows(&self) -> Vec<(String, BTreeMap<String, Vec<TableRow>>)> {
@@ -67,6 +72,21 @@ pub struct Catalog {
     pub models: Vec<Capability>,
 }
 
+/// Offer a model as a choice of every option that lists the installed
+/// models of its task.
+fn list_model(options: &mut [step_options::OptionSpec], id: &str, title: &str) {
+    for option in options {
+        if option.choices_from == "models" {
+            option.choices.push(step_options::Choice {
+                value: id.to_owned(),
+                label: title.to_owned(),
+                help: String::new(),
+            });
+        }
+        list_model(&mut option.options, id, title);
+    }
+}
+
 pub struct Provider {
     find: Find,
     catalog: Catalog,
@@ -109,6 +129,8 @@ impl Provider {
             let model = entry.model.lock().unwrap_or_else(PoisonError::into_inner);
             let task = tasks.iter_mut().find(|t| t.task == entry.capability.task);
             let Some(task) = task else { continue };
+            let title = model.title().unwrap_or_else(|| entry.capability.id.clone());
+            list_model(&mut task.options, &entry.capability.id, &title);
             for (key, by_language) in model.option_rows() {
                 if let Some(option) = step_options::find_mut(&mut task.options, &key) {
                     option.rows = by_language;
@@ -175,6 +197,23 @@ impl Provider {
         let declared = self.catalog.tasks.iter().find(|t| t.task == task);
         if declared.is_some_and(|t| step_options::refusal(&t.options, options).is_some()) {
             return Err(Refused("invalid setting".into()));
+        }
+        let listed = declared
+            .iter()
+            .flat_map(|t| step_options::leaves(&t.options));
+        for option in listed.filter(|o| o.choices_from == "models") {
+            let installed = |chosen: &String| {
+                let known = self.models.lock().unwrap_or_else(PoisonError::into_inner);
+                known
+                    .iter()
+                    .any(|e| e.capability.task == task && e.capability.id == *chosen)
+            };
+            if options
+                .get(&option.key)
+                .is_some_and(|chosen| !installed(chosen))
+            {
+                return Err(Refused("invalid setting".into()));
+            }
         }
         // The call's own parameters win over a step's setting of the same name.
         let mut merged = options.clone();
@@ -518,6 +557,44 @@ pub(crate) mod tests {
         assert_eq!(provider.handle(call), r#"{"error":"invalid setting"}"#);
         let warm = call.replace(r#""op":"run""#, r#""op":"warm""#);
         assert_eq!(provider.handle(&warm), r#"{"error":"invalid setting"}"#);
+    }
+
+    #[test]
+    fn a_model_choice_lists_the_installed_models_and_refuses_one_that_is_not() {
+        let options: Vec<step_options::OptionSpec> = serde_json::from_str(
+            r#"[{"key":"model","type":"choice","label":"Model","choices_from":"models"}]"#,
+        )
+        .unwrap();
+        let tasks = vec![Task {
+            task: "text.echo".into(),
+            options,
+            ..Default::default()
+        }];
+        let find = Box::new(|| vec![Box::new(Echo) as Box<dyn Model>]);
+        let provider = Provider::new(
+            find,
+            Catalog {
+                tasks,
+                models: Vec::new(),
+            },
+        );
+        let caps: Capabilities =
+            serde_json::from_str(&provider.handle(r#"{"op":"capabilities"}"#)).unwrap();
+        let choices = &caps.tasks[0].options[0].choices;
+        assert_eq!(
+            (choices[0].value.as_str(), choices[0].label.as_str()),
+            ("echo", "echo")
+        );
+        let call = |chosen: &str| {
+            format!(
+                r#"{{"op":"run","model":"echo","task":"text.echo","params":{{"language":"en"}},"options":{{"model":"{chosen}"}},"text":"x","deadline_ms":100}}"#
+            )
+        };
+        assert!(provider.handle(&call("echo")).starts_with(r#"{"text""#));
+        assert_eq!(
+            provider.handle(&call("gone")),
+            r#"{"error":"invalid setting"}"#
+        );
     }
 
     #[test]

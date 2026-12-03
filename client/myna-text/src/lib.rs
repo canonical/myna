@@ -7,6 +7,7 @@ mod format;
 pub mod models;
 pub mod opencc;
 pub mod provider;
+mod removals;
 mod rule;
 pub mod share;
 #[cfg(feature = "test-steps")]

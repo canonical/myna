@@ -368,6 +368,7 @@ mod tests {
             validate: Some(myna_core::step_options::Validate {
                 pattern: pattern.into(),
                 message: String::new(),
+                ..Default::default()
             }),
             ..Default::default()
         };
