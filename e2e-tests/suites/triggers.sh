@@ -148,8 +148,8 @@ dict "systemctl --user stop speech-dispatcher.socket speech-dispatcher.service 2
 assert_on "the speech service stand-in is up" "grep -q READY $SPEECHLOG"
 shot --polkit allow --monitor "triggers-speak-$REL" \
     waitfor:Diagnostics "click:Advanced" "waitfor:Delete New setup" \
-    "click:dictations.txt, $OUTPUT" "waitfor:Read aloud" \
-    "popclick:Read aloud" "waitfor:Read aloud, $OUTPUT" shot:$S/06-speak.png \
+    "click:dictations.txt, $OUTPUT" "waitfor:Read aloud, Spoken out loud" \
+    "popclick:Read aloud, Spoken out loud" "waitfor:Read aloud, $OUTPUT" shot:$S/06-speak.png \
     || { echo "choosing read aloud failed" >&2; FAILED=1; }
 assert_dict "the field is cleared" 'field_clear'
 by_keys speak

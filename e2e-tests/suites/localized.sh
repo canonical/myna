@@ -23,8 +23,9 @@ assert_on "onboarding found Myna and the model" \
 
 # FunASR's pill shows only in the dialog; the installed list's goes to Whisper.
 if tree=$(shot --lang zh_CN.UTF-8 \
+    waitfor:Diagnostics click:Advanced "click:speech model, choose another" \
     "waitfor:A better model for 中文 is available" \
-    "click:Install more models" waitfor:FunASR shot:"$P"-zh-dialog.png dump); then
+    "popclick:Install More Models…" waitfor:FunASR shot:"$P"-zh-dialog.png dump); then
     echo "PASS: Install more models hints a better model for 中文"
 else
     echo "FAIL: no hint of a better model for 中文"; FAILED=1
