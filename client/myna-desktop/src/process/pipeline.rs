@@ -582,7 +582,10 @@ async fn run(
                     trace.push(step);
                     continue;
                 }
-                Err(why) => format!("{why:?}"),
+                Err(why) => {
+                    step.output = answer;
+                    format!("{why:?}")
+                }
             },
             Some(Ok(None)) => "no text".into(),
             Some(Err(wire::WireError::Refused(_))) => "refused".into(),
@@ -591,13 +594,14 @@ async fn run(
         };
         step.ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         step.skipped = Some(skipped.clone());
-        trace.push(step);
         myna_core::info_log!(
             "process",
-            "{} skipped: {skipped} ({} chars)",
+            "{} skipped: {skipped} ({} chars, answer {})",
             model.task,
-            text.chars().count()
+            text.chars().count(),
+            step.output.chars().count()
         );
+        trace.push(step);
         return None;
     }
     Some(text)
@@ -1025,6 +1029,28 @@ mod tests {
             ("One. Two.", "One. Two.")
         );
         assert_eq!(entries[0].graph, Default::default());
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_rejected_answer_is_recorded_beside_why() {
+        let mut p = pipeline(
+            Some(provider("rejected", "we should leave")),
+            vec![GraphStep::new("text.cleanup")],
+        )
+        .await;
+        let path = std::env::temp_dir().join(format!("myna-rejected-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        p.record_to = Some(path.clone());
+        p.history.set(Some(history::DEFAULT_KEEP_SECS));
+        p.prepare();
+        p.process("we should go".into()).await;
+        p.finished(Ending::Typed, "").await;
+        let entries = history::read(&path);
+        let step = &entries[0].steps[0];
+        assert_eq!(step.skipped.as_deref(), Some("NewWord"));
+        assert_eq!(step.output, "we should leave");
+        assert_eq!(entries[0].typed, "we should go");
         std::fs::remove_file(&path).unwrap();
     }
 
