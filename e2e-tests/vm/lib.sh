@@ -20,13 +20,25 @@ export E2E_VM_MEMORY=${E2E_VM_MEMORY:-6GiB}
 export E2E_VM_CPUS=${E2E_VM_CPUS:-3}
 # Which desktop the VM runs; scripts take --desktop to override.
 export E2E_DESKTOP=${E2E_DESKTOP:-gnome}
+# The pool new VMs go in. Every per-suite copy lives in the pool of its
+# source, and on `dir` each is a full copy of the disk, so prefer a
+# copy-on-write pool when the machine has one: `vms` (chug's dedicated
+# disk), then `e2e` (CI's btrfs pool). E2E_POOL='' forces the default pool.
+if [ -z "${E2E_POOL+x}" ]; then
+    E2E_POOL=''
+    for _pool in vms e2e; do
+        if lxc storage show "$_pool" >/dev/null 2>&1; then E2E_POOL=$_pool; break; fi
+    done
+fi
+export E2E_POOL
 
+# E2E_VM_SUFFIX names a VM rebuilt beside the live one (refresh.sh).
 # The GNOME VM keeps its historical name so existing VMs and snapshots stay
 # valid; every other desktop is named after itself, so they coexist.
 vm_name() {
     case $E2E_DESKTOP in
-        gnome) echo "myna-e2e-$1" ;;
-        *) echo "myna-e2e-$E2E_DESKTOP-$1" ;;
+        gnome) echo "myna-e2e-$1${E2E_VM_SUFFIX:-}" ;;
+        *) echo "myna-e2e-$E2E_DESKTOP-$1${E2E_VM_SUFFIX:-}" ;;
     esac
 }
 
@@ -174,3 +186,65 @@ done'\'' </dev/null >/dev/null 2>&1'
 stop_vm() { lxc stop --timeout 180 "$1" || lxc stop --force "$1"; }
 
 snapshots() { lxc query "/1.0/instances/$1/snapshots?recursion=1" | jq -r '.[].name'; }
+
+# A caching apt proxy reachable from the guests, so a refresh of nine VMs
+# fetches each package once over a slow link. E2E_APT_PROXY=URL names one,
+# E2E_APT_PROXY= none; unset, an apt-cacher-ng on the LXD bridge's :3142 is
+# used when there is one (chug has it). Prints nothing without a proxy.
+apt_proxy() {
+    local ip
+    [ -z "${E2E_APT_PROXY+x}" ] || { echo "$E2E_APT_PROXY"; return 0; }
+    ip=$(lxc network get lxdbr0 ipv4.address 2>/dev/null | cut -d/ -f1) || return 0
+    if [ -n "$ip" ] && (exec 3<>"/dev/tcp/$ip/3142") 2>/dev/null; then echo "http://$ip:3142"; fi
+}
+
+# The VMs that exist: "desktop:release" for each the matrix could hold.
+existing_targets() {
+    local d r
+    for d in $DESKTOPS; do
+        for r in $RELEASES; do
+            if lxc info "$(E2E_DESKTOP=$d vm_name "$r")" >/dev/null 2>&1; then echo "$d:$r"; fi
+        done
+    done
+}
+
+# parallel_jobs CAP FUNCTION TARGET...: run FUNCTION TARGET for each target,
+# at most CAP at a time, logging to $JOBS_DIR/<desktop>-<release>.log and
+# leaving .rc and .sec beside it. Returns 1 when any failed. Callers install
+# their own cleanup trap; children are signalled by `kill_jobs`.
+JOB_PIDS=()
+parallel_jobs() {
+    local cap=$1 fn=$2 t tag; shift 2
+    mkdir -p "$JOBS_DIR"
+    for t in "$@"; do
+        while [ "$(jobs -rp | wc -l)" -ge "$cap" ]; do wait -n || true; done
+        tag=${t//:/-}
+        rm -f "$JOBS_DIR/$tag".{rc,sec}
+        (
+            started=$EPOCHSECONDS
+            rc=0
+            "$fn" "$t" >"$JOBS_DIR/$tag.log" 2>&1 || rc=$?
+            echo "$((EPOCHSECONDS - started))" >"$JOBS_DIR/$tag.sec"
+            echo "$rc" >"$JOBS_DIR/$tag.rc"
+        ) &
+        JOB_PIDS+=($!)
+    done
+    wait || true
+    for t in "$@"; do [ "$(cat "$JOBS_DIR/${t//:/-}.rc" 2>/dev/null)" = 0 ] || return 1; done
+}
+
+kill_jobs() {
+    local p
+    for p in "${JOB_PIDS[@]}"; do
+        pkill -TERM -P "$p" 2>/dev/null || true
+        kill "$p" 2>/dev/null || true
+    done
+}
+
+# Stop the target's VM and any suite copy of it a killed run left running.
+stop_target() {
+    local d=${1%%:*} r=${1##*:} vm
+    vm=$(E2E_DESKTOP=$d vm_name "$r")
+    lxc delete --force "$vm-run" 2>/dev/null || true
+    lxc stop --force "$vm" 2>/dev/null || true
+}

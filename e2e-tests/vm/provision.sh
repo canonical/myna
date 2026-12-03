@@ -27,6 +27,8 @@
 # run-suite.sh copies one per suite and leaves the VM itself untouched;
 # reprovision on a new edge revision or a stale image with --force.
 #
+# refresh.sh brings the snapshots of an existing VM up to date.
+#
 # Usage: provision.sh --release noble|resolute|stonking [--desktop gnome|xubuntu|kde] [--force]
 set -euo pipefail
 
@@ -40,7 +42,7 @@ while [ $# -gt 0 ]; do
         --release) RELEASE=$2; shift 2 ;;
         --desktop) E2E_DESKTOP=$2; shift 2 ;;
         --force) FORCE=1; shift ;;
-        -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
     esac
 done
@@ -49,6 +51,31 @@ check_desktop
 VM=$(vm_name "$RELEASE")
 
 [ -z "$FORCE" ] || lxc delete --force "$VM" 2>/dev/null || true
+APT_PROXY=$(apt_proxy)
+
+# The proxy only helps provisioning: a suite's copy must not keep a proxy
+# that may not be reachable from where it runs.
+proxy_on() {
+    [ -z "$APT_PROXY" ] || on_vm "$VM" "printf 'Acquire::http::Proxy \"%s\";\n' '$APT_PROXY' | sudo tee /etc/apt/apt.conf.d/99e2e-proxy >/dev/null"
+}
+proxy_off() { on_vm "$VM" 'sudo rm -f /etc/apt/apt.conf.d/99e2e-proxy'; }
+
+# Stages that install from the store start from the blobs an earlier run
+# downloaded (snapd's own cache keeps five entries, so seeding relinks them),
+# and drop them again so no snapshot carries them. A snap that moved on the
+# store downloads as before.
+seed_cache() {
+    case $1 in components-only|installed) snapd_cache_seed "$VM" ;; esac
+}
+# Before the save pulls the cache back: only what the stage downloaded anew.
+unseed_cache() {
+    local names
+    case $1 in components-only|installed) ;; *) return 0 ;; esac
+    [ -n "$(find "$SNAPD_CACHE" -type f 2>/dev/null | head -1)" ] || return 0
+    names=$(cd "$SNAPD_CACHE" && printf '%s ' *)
+    lxc exec "$VM" -- sh -c "rm -rf /var/cache/e2e-blobs; cd /var/lib/snapd/cache && rm -f $names"
+}
+drop_cache() { lxc exec "$VM" -- sh -c 'rm -f /var/lib/snapd/cache/*'; }
 
 if ! lxc info "$VM" >/dev/null 2>&1; then
     echo "== $VM: first boot installs the desktop (cloud-init)"
@@ -76,19 +103,37 @@ lxc stop --force "$VM" 2>/dev/null || true
 stage() {
     local name=$1 script=$2 prepare=${3:-}
     snapshots "$VM" | grep -qx "$name" && return 0
-    echo "== stage $name"
+    echo "== $(date +%T) stage $name"
     lxc start "$VM"
     wait_ready "$VM"
     wait_snapd_idle "$VM"
     [ -z "$prepare" ] || "$prepare"
+    seed_cache "$name"
+    proxy_on
     on_vm "$VM" "set -e; $script"
     wait_snapd_idle "$VM"
+    proxy_off
+    unseed_cache "$name"
     snapd_cache_save "$VM"
+    drop_cache
     stop_vm "$VM"
     lxc snapshot "$VM" "$name"
 }
 
-stage bare true
+# E2E_UPGRADE=1 (refresh.sh) makes the first snapshot an upgraded machine.
+BARE=true
+if [ -n "${E2E_UPGRADE:-}" ]; then
+    # shellcheck disable=SC2016 # expands in the VM
+    BARE='export DEBIAN_FRONTEND=noninteractive
+    APT="sudo -E apt-get -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold -q"
+    $APT update
+    $APT full-upgrade -y
+    $APT autoremove -y
+    $APT clean
+    sudo snap refresh --unhold || true
+    sudo snap refresh || true'
+fi
+stage bare "$BARE"
 stage components-only '
     sudo snap set system experimental.user-daemons=true
     sudo snap install --edge myna
@@ -174,5 +219,5 @@ else
     echo "== no fake backend snap (make snap-fake, or E2E_FAKE_SNAP): skipping stage dictation"
 fi
 
-echo "== $VM provisioned; snapshots:"
+echo "== $(date +%T) $VM provisioned; snapshots:"
 snapshots "$VM"
