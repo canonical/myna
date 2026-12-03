@@ -57,7 +57,7 @@ fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> a
     };
     row.set_use_markup(false);
     if let Some(install) = step.install {
-        install_button(ui, &row, &step.title, install);
+        install_button(ui, &row, &step.title, None, install);
     }
 
     let switch = gtk::Switch::builder()
@@ -126,6 +126,7 @@ pub(crate) fn install_button(
     ui: &Rc<ProcessingUi>,
     row: &adw::ActionRow,
     step: &str,
+    setup: Option<&str>,
     install: Install,
 ) {
     if ui.busy_with(&install.snap) {
@@ -138,7 +139,14 @@ pub(crate) fn install_button(
         .sensitive(!ui.busy())
         .build();
     // TRANSLATORS: {step} is a processing step, such as "Translate".
-    let name = gettextrs::gettext("Install {step}").replace("{step}", step);
+    let name = match setup {
+        // TRANSLATORS: {step} is a processing step such as "Translate", {setup}
+        // the setup it is listed under. A button's name for screen readers.
+        Some(setup) => gettextrs::gettext("Install {step} for {setup}")
+            .replace("{step}", step)
+            .replace("{setup}", setup),
+        None => gettextrs::gettext("Install {step}").replace("{step}", step),
+    };
     crate::processing_ui::name_button(&button, &name);
     button.connect_clicked({
         let ui = Rc::downgrade(ui);

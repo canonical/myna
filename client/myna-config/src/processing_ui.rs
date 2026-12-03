@@ -519,12 +519,24 @@ impl ProcessingUi {
                 // A language picked that is not installed yet: offer it here,
                 // not only in the editor.
                 if let Some(install) = step.install {
-                    crate::step_list_view::install_button(self, &row.0, &step.title, install);
+                    crate::step_list_view::install_button(
+                        self,
+                        &row.0,
+                        &step.title,
+                        Some(&crate::graphs_view::name(graph)),
+                        install,
+                    );
                 }
             }
             if let Some(install) = spoken_install {
                 let title = spoken.first().map(|s| s.title.clone()).unwrap_or_default();
-                crate::step_list_view::install_button(self, &row.0, &title, install);
+                crate::step_list_view::install_button(
+                    self,
+                    &row.0,
+                    &title,
+                    Some(&crate::graphs_view::name(graph)),
+                    install,
+                );
             }
             if let Some(caveat) = crate::graphs_view::caveat(graph) {
                 row.0.add_suffix(&caveat_pill(&caveat));
