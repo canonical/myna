@@ -1,5 +1,6 @@
 {
   "name": "Writing Tools",
   "summary": "Tidies and formats what you say.",
-  "category": "Text plugins"
+  "category": "Text plugins",
+  "repo": "https://github.com/canonical/myna"
 }

@@ -1,0 +1,37 @@
+name: Ask for a language
+description: A Myna plugin cannot run on your language. One issue per plugin and language; add a thumbs-up to an existing one instead of opening another.
+labels: [language-request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Requests are counted by thumbs-up, so the most wanted languages are
+        worked on first. Open the link in **Existing requests** below: if an
+        issue for this plugin and language is listed, give it a thumbs-up
+        and close this form. Only file this if none is.
+  - type: textarea
+    id: existing
+    attributes:
+      label: Existing requests
+      description: Search for this plugin and language. Opening it sends nothing.
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin
+    validations:
+      required: true
+  - type: input
+    id: step
+    attributes:
+      label: Step
+  - type: input
+    id: language
+    attributes:
+      label: Language
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything that helps
+      description: How you speak and write the language, or text it gets wrong.

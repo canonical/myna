@@ -22,6 +22,10 @@ pub struct Addon {
     /// The kind of plugin it is, such as "Text plugins": the Plugins page's
     /// heading, declared by the plugin so a new kind needs no code.
     pub category: String,
+    /// Where its users ask for more, such as a language: the plugin's own
+    /// GitHub repository, or none for one that takes no requests.
+    #[serde(default)]
+    pub repo: String,
     pub tasks: Vec<Task>,
     pub models: Vec<Capability>,
 }
@@ -35,6 +39,100 @@ pub fn catalog() -> &'static [Addon] {
 
 pub fn addon(snap: &str) -> Option<&'static Addon> {
     catalog().iter().find(|addon| addon.snap == snap)
+}
+
+/// The add-on of the catalog that declares `task`.
+pub fn addon_of(task: &str) -> Option<&'static Addon> {
+    catalog()
+        .iter()
+        .find(|addon| addon.tasks.iter().any(|t| t.task == task))
+}
+
+/// A request for a plugin to support a language, as the user sees it and
+/// as the plugin's repository takes it: one issue per plugin and language,
+/// which the others give a thumbs-up, so demand can be counted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LanguageRequest {
+    pub plugin: String,
+    pub step: String,
+    /// The language by its own name, such as "Français".
+    pub language: String,
+    pub tag: String,
+    pub url: String,
+}
+
+/// The request for `step` (a task) to read `language`, named `name`, if its
+/// plugin takes requests.
+pub fn language_request(task: &str, step: &str, tag: &str, name: &str) -> Option<LanguageRequest> {
+    let addon = addon_of(task)?;
+    let url = language_request_url(&addon.repo, &addon.name, step, name, tag)?;
+    Some(LanguageRequest {
+        plugin: addon.name.clone(),
+        step: step.to_owned(),
+        language: name.to_owned(),
+        tag: tag.to_owned(),
+        url,
+    })
+}
+
+/// The label every request carries, and the template that files one.
+const REQUEST_LABEL: &str = "language-request";
+const REQUEST_TEMPLATE: &str = "language-request.yml";
+
+/// Percent-encode `text` for a URL query.
+fn encode(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// A repository's address, if it is a GitHub one: the only host whose issue
+/// pages and forms these links build.
+fn github_repo(repo: &str) -> Option<&str> {
+    let repo = repo.trim_end_matches('/');
+    let path = repo.strip_prefix("https://github.com/")?;
+    (path.split('/').count() == 2 && !path.contains(['?', '#', ' '])).then_some(repo)
+}
+
+/// The issues already asking for `plugin` in `language`: the title of a
+/// request is "<plugin>: <language>".
+pub fn language_search_url(repo: &str, plugin: &str, language: &str) -> Option<String> {
+    let repo = github_repo(repo)?;
+    let query = format!("is:issue label:{REQUEST_LABEL} in:title \"{plugin}: {language}\"");
+    Some(format!("{repo}/issues?q={}", encode(&query)))
+}
+
+/// The form to file a request, filled in, whose first field links the
+/// search so an existing request gets a thumbs-up instead.
+pub fn language_request_url(
+    repo: &str,
+    plugin: &str,
+    step: &str,
+    language: &str,
+    tag: &str,
+) -> Option<String> {
+    let base = github_repo(repo)?;
+    let search = language_search_url(repo, plugin, language)?;
+    let fields = [
+        ("template", REQUEST_TEMPLATE.to_owned()),
+        ("labels", REQUEST_LABEL.to_owned()),
+        ("title", format!("{plugin}: {language}")),
+        ("plugin", plugin.to_owned()),
+        ("step", step.to_owned()),
+        ("language", format!("{language} ({tag})")),
+        ("existing", search),
+    ];
+    let query: Vec<String> = fields
+        .iter()
+        .map(|(key, value)| format!("{key}={}", encode(value)))
+        .collect();
+    Some(format!("{base}/issues/new?{}", query.join("&")))
 }
 
 /// What can be offered: what each provider serves, then the catalog's
@@ -283,5 +381,68 @@ mod tests {
         let of = |component| used_by(&processing, &en, &served, "myna-translation", component);
         assert_eq!(of(Some("model-translate-en-fr")), ["French"]);
         assert_eq!(of(None), ["French", "German"]);
+    }
+
+    #[test]
+    fn a_language_request_is_one_search_and_one_prefilled_form() {
+        let repo = "https://github.com/canonical/myna/";
+        assert_eq!(
+            language_search_url(repo, "Writing Tools", "Français").unwrap(),
+            "https://github.com/canonical/myna/issues?q=is%3Aissue%20label%3Alanguage-request%20in%3Atitle%20%22Writing%20Tools%3A%20Fran%C3%A7ais%22"
+        );
+        let url = language_request_url(repo, "Writing Tools", "Emoji", "Français", "fr").unwrap();
+        let (base, query) = url.split_once('?').unwrap();
+        assert_eq!(base, "https://github.com/canonical/myna/issues/new");
+        for expected in [
+            "template=language-request.yml",
+            "labels=language-request",
+            "title=Writing%20Tools%3A%20Fran%C3%A7ais",
+            "step=Emoji",
+            "language=Fran%C3%A7ais%20%28fr%29",
+        ] {
+            assert!(
+                query.split('&').any(|p| p == expected),
+                "{expected} in {query}"
+            );
+        }
+        assert!(
+            query.contains("existing=https%3A%2F%2Fgithub.com%2Fcanonical%2Fmyna%2Fissues%3Fq%3D")
+        );
+        assert!(!url.contains(' ') && !url.contains("ç"));
+    }
+
+    #[test]
+    fn only_a_plugins_own_github_repository_takes_requests() {
+        for repo in [
+            "",
+            "http://github.com/a/b",
+            "https://example.com/a/b",
+            "https://github.com/a",
+            "https://github.com/a/b?x=1",
+            "https://github.com/a/b/c",
+        ] {
+            assert_eq!(
+                language_request_url(repo, "P", "S", "L", "l"),
+                None,
+                "{repo}"
+            );
+        }
+        assert!(language_request_url(
+            "https://github.com/someone/their-plugin",
+            "P",
+            "S",
+            "L",
+            "l"
+        )
+        .unwrap()
+        .starts_with("https://github.com/someone/their-plugin/issues/new?"));
+    }
+
+    #[test]
+    fn the_catalog_names_each_plugins_repository() {
+        assert!(catalog().iter().all(|a| github_repo(&a.repo).is_some()));
+        let request = language_request("text.emoji", "Emoji", "fr", "Français").unwrap();
+        assert_eq!(request.plugin, "Writing Tools");
+        assert_eq!(language_request("not.a.task", "X", "fr", "Français"), None);
     }
 }

@@ -1,5 +1,6 @@
 {
   "name": "Translation",
   "summary": "Types what you say in another language.",
-  "category": "Text plugins"
+  "category": "Text plugins",
+  "repo": "https://github.com/canonical/myna"
 }
