@@ -18,7 +18,7 @@ use crate::step_list_view;
 /// The open editor: the graph it edits and the group its steps fill.
 pub struct Editor {
     pub id: String,
-    page: adw::NavigationPage,
+    pub(crate) page: adw::NavigationPage,
     steps: adw::PreferencesGroup,
     rows: RefCell<Vec<adw::PreferencesRow>>,
     /// The Add Step page, refilled with the steps.

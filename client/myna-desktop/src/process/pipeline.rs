@@ -529,6 +529,7 @@ async fn run(
             ..Default::default()
         };
         let asked = match activity {
+            Some(activity) if activity.was_skipped(&step_name(catalog, &model.task)) => None,
             Some(activity) => {
                 activity.begin(Kind::Step, &step_name(catalog, &model.task));
                 let skip = activity.skipped();

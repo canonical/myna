@@ -180,6 +180,8 @@ pub enum Invalid {
         max: Option<f64>,
     },
     NotUrl,
+    /// A table row says what another already says.
+    Duplicate,
     /// A pattern failed; the provider's own message, possibly empty.
     Pattern(String),
     /// A table's text does not read, or a row fails its column.
@@ -425,7 +427,7 @@ mod tests {
             check(&number, "4"),
             Err(Invalid::OutOfRange { .. })
         ));
-        assert!(matches!(check(&number, "NaN"), Err(_)));
+        assert!(check(&number, "NaN").is_err());
         let url = spec("url", "");
         assert_eq!(check(&url, "http://localhost:8080/v1"), Ok(()));
         for bad in ["localhost", "http://", "http://a b", "://x"] {

@@ -1,0 +1,905 @@
+//! A step's settings page without its widgets: what each row shows, and
+//! every change a row can make, as edits of the step's `params`. The page
+//! (`step_options_ui`) draws a [`Page`] and sends back a [`Change`]; nothing
+//! here names a step or knows GTK. The schema is the provider's
+//! (`myna_core::step_options`), read as `tasks` are.
+//!
+//! The state of an option is "as shipped" or "Changed": a value equal to the
+//! default is never stored, so a step Settings never opened has no params.
+
+use std::collections::BTreeMap;
+
+use myna_core::step_options::{self as schema, Invalid, Kind, OptionSpec};
+use myna_core::table_diff::{self, Diff, State};
+use myna_core::text_wire::Task;
+
+/// More options than this and the page offers a search.
+pub const SEARCH_PAST: usize = 8;
+
+type Values = BTreeMap<String, String>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Page {
+    pub title: String,
+    pub description: String,
+    pub example: Option<(String, String)>,
+    pub searchable: bool,
+    pub rows: Vec<Row>,
+    /// Whether "Reset all" has anything to do.
+    pub changed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    pub key: String,
+    pub title: String,
+    pub help: String,
+    /// "Changed", in words, with its own Reset.
+    pub changed: bool,
+    /// Why the stored value is refused, if it is.
+    pub error: Option<String>,
+    pub body: Body,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Body {
+    Switch(bool),
+    Choice {
+        choices: Vec<(String, String)>,
+        selected: usize,
+    },
+    Set(Vec<SetItem>),
+    Text {
+        text: String,
+        multiline: bool,
+    },
+    Number {
+        value: f64,
+        min: f64,
+        max: f64,
+        step: f64,
+        digits: u32,
+        unit: String,
+    },
+    Secret {
+        is_set: bool,
+    },
+    Table(TableBody),
+    Group {
+        collapsed: bool,
+        rows: Vec<Row>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SetItem {
+    pub value: String,
+    pub label: String,
+    pub help: String,
+    pub on: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableBody {
+    pub columns: Vec<String>,
+    pub rows: Vec<TableRowView>,
+    /// A row the user may add; the shipped rows the table starts from are
+    /// for this language.
+    pub language: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableRowView {
+    pub key: String,
+    pub value: String,
+    pub state: State,
+}
+
+impl TableRowView {
+    /// "Changed" and "Yours" in words, nothing for a shipped row.
+    pub fn state_text(&self) -> String {
+        match self.state {
+            State::Shipped => String::new(),
+            State::Changed(_) => gettextrs::gettext("Changed"),
+            State::Yours => gettextrs::gettext("Yours"),
+            State::Removed => gettextrs::gettext("Deleted"),
+        }
+    }
+
+    pub fn matches(&self, query: &str) -> bool {
+        let query = query.trim().to_lowercase();
+        query.is_empty()
+            || self.key.to_lowercase().contains(&query)
+            || self.value.to_lowercase().contains(&query)
+    }
+}
+
+/// What a row can change.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Change {
+    Set { key: String, value: String },
+    Reset { key: String },
+    ResetAll,
+    Table { key: String, edit: TableEdit },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TableEdit {
+    /// Change the row known as `was`: what it is said as, and what it types.
+    Set {
+        was: String,
+        key: String,
+        value: String,
+    },
+    Add {
+        key: String,
+        value: String,
+    },
+    Delete(String),
+    Restore(String),
+    Reset(String),
+}
+
+/// A change made: the params to store and what to tell the user.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Applied {
+    pub values: Values,
+    /// For a toast and a screen reader; empty for a plain edit.
+    pub said: String,
+    /// Whether a toast offers Undo: a reset or a delete.
+    pub undo: bool,
+}
+
+pub fn invalid_text(why: &Invalid) -> String {
+    use gettextrs::gettext;
+    match why {
+        Invalid::Required => gettext("This is needed"),
+        Invalid::NotBoolean | Invalid::NotChoice => gettext("Choose one of the offered values"),
+        Invalid::NotNumber => gettext("Enter a number"),
+        Invalid::OutOfRange { min, max } => {
+            let (min, max) = (min.map(trim_number), max.map(trim_number));
+            match (min, max) {
+                (Some(a), Some(b)) => gettext("Between {min} and {max}")
+                    .replace("{min}", &a)
+                    .replace("{max}", &b),
+                (Some(a), None) => gettext("At least {min}").replace("{min}", &a),
+                (None, Some(b)) => gettext("At most {max}").replace("{max}", &b),
+                (None, None) => gettext("Enter a number"),
+            }
+        }
+        Invalid::NotUrl => gettext("Enter a web address"),
+        Invalid::Pattern(message) if message.is_empty() => gettext("This is not accepted"),
+        Invalid::Pattern(message) => gettext(message),
+        Invalid::Duplicate => gettext("Already a row"),
+        Invalid::Table(_) => gettext("This is not accepted"),
+    }
+}
+
+fn trim_number(n: f64) -> String {
+    let text = format!("{n:.4}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+fn digits(step: f64) -> u32 {
+    let mut digits = 0;
+    while digits < 4 && (step * 10f64.powi(digits as i32)).fract().abs() > 1e-9 {
+        digits += 1;
+    }
+    digits
+}
+
+fn value_of(spec: &OptionSpec, values: &Values) -> String {
+    values
+        .get(&spec.key)
+        .cloned()
+        .unwrap_or_else(|| spec.default_value())
+}
+
+/// Whether two values mean the same: numbers by value, sets by members.
+fn same(spec: &OptionSpec, a: &str, b: &str) -> bool {
+    match spec.kind {
+        Kind::Number => match (a.trim().parse::<f64>(), b.trim().parse::<f64>()) {
+            (Ok(a), Ok(b)) => (a - b).abs() < 1e-9,
+            _ => a == b,
+        },
+        Kind::Set => {
+            let sorted = |v: &str| {
+                let mut words: Vec<&str> = v.split_whitespace().collect();
+                words.sort_unstable();
+                words.join(" ")
+            };
+            sorted(a) == sorted(b)
+        }
+        Kind::Table => a.trim() == b.trim(),
+        _ => a == b,
+    }
+}
+
+fn is_changed(spec: &OptionSpec, values: &Values) -> bool {
+    let Some(value) = values.get(&spec.key) else {
+        return false;
+    };
+    !same(spec, value, &spec.default_value())
+}
+
+/// The options a step shows, advanced ones last under "More options".
+fn arranged(options: &[OptionSpec]) -> Vec<OptionSpec> {
+    let (plain, more): (Vec<_>, Vec<_>) = options.iter().cloned().partition(|o| !o.advanced);
+    let mut out = plain;
+    if !more.is_empty() {
+        out.push(OptionSpec {
+            key: "more-options".into(),
+            kind: Kind::Group,
+            label: "More options".into(),
+            collapsed: true,
+            options: more,
+            ..Default::default()
+        });
+    }
+    out
+}
+
+/// The page of `task`, given the step's `values`, the language it reads and
+/// which secrets are in the keyring.
+pub fn page(
+    task: &Task,
+    label: &str,
+    values: &Values,
+    language: &str,
+    secret_set: &dyn Fn(&str) -> bool,
+) -> Page {
+    let options = arranged(&task.options);
+    let rows = rows(&options, &options, values, language, secret_set);
+    let count = schema::leaves(&task.options).len();
+    let changed = schema::leaves(&task.options)
+        .iter()
+        .any(|o| is_changed(o, values) || (o.kind == Kind::Secret && secret_set(&o.key)));
+    Page {
+        title: label.to_owned(),
+        description: gettextrs::gettext(&task.description),
+        example: task
+            .example
+            .as_ref()
+            .map(|e| (e.before.clone(), e.after.clone())),
+        searchable: count > SEARCH_PAST,
+        rows,
+        changed,
+    }
+}
+
+fn rows(
+    options: &[OptionSpec],
+    root: &[OptionSpec],
+    values: &Values,
+    language: &str,
+    secret_set: &dyn Fn(&str) -> bool,
+) -> Vec<Row> {
+    let shown = |key: &str| {
+        let spec = schema::find(root, key);
+        spec.map_or_else(String::new, |s| value_of(s, values))
+    };
+    let mut out = Vec::new();
+    for spec in options {
+        if spec.kind == Kind::Unknown || !spec.visible(shown) {
+            continue;
+        }
+        out.push(row(spec, root, values, language, secret_set));
+    }
+    out
+}
+
+fn translated(text: &str) -> String {
+    if text.is_empty() {
+        String::new()
+    } else {
+        gettextrs::gettext(text)
+    }
+}
+
+fn row(
+    spec: &OptionSpec,
+    root: &[OptionSpec],
+    values: &Values,
+    language: &str,
+    secret_set: &dyn Fn(&str) -> bool,
+) -> Row {
+    let value = value_of(spec, values);
+    let stored = values.get(&spec.key);
+    let error = match spec.kind {
+        Kind::Secret | Kind::Group => None,
+        _ => stored
+            .and_then(|v| spec.check(v).err())
+            .map(|e| invalid_text(&e)),
+    };
+    let body = match spec.kind {
+        Kind::Boolean => Body::Switch(value == "true"),
+        Kind::Choice => {
+            let choices: Vec<(String, String)> = spec
+                .choices
+                .iter()
+                .map(|c| (c.value.clone(), translated(&c.label)))
+                .collect();
+            let selected = choices.iter().position(|(v, _)| *v == value).unwrap_or(0);
+            Body::Choice { choices, selected }
+        }
+        Kind::Set => {
+            let on: Vec<&str> = value.split_whitespace().collect();
+            Body::Set(
+                spec.choices
+                    .iter()
+                    .map(|c| SetItem {
+                        on: on.contains(&c.value.as_str()),
+                        value: c.value.clone(),
+                        label: translated(&c.label),
+                        help: translated(&c.help),
+                    })
+                    .collect(),
+            )
+        }
+        Kind::Text | Kind::String | Kind::Url => Body::Text {
+            text: value,
+            multiline: spec.kind == Kind::Text,
+        },
+        Kind::Number => {
+            let step = spec.step.unwrap_or(1.0);
+            Body::Number {
+                value: value
+                    .trim()
+                    .parse()
+                    .unwrap_or_else(|_| spec.min.unwrap_or(0.0)),
+                min: spec.min.unwrap_or(f64::MIN),
+                max: spec.max.unwrap_or(f64::MAX),
+                step,
+                digits: digits(step),
+                unit: spec.unit.clone(),
+            }
+        }
+        Kind::Secret => Body::Secret {
+            is_set: secret_set(&spec.key),
+        },
+        Kind::Table => Body::Table(table_body(spec, &value, language)),
+        Kind::Group => Body::Group {
+            collapsed: spec.collapsed,
+            rows: rows(&spec.options, root, values, language, secret_set),
+        },
+        Kind::Unknown => Body::Switch(false),
+    };
+    let changed = match spec.kind {
+        Kind::Secret => secret_set(&spec.key),
+        Kind::Group => schema::leaves(&spec.options)
+            .iter()
+            .any(|o| is_changed(o, values)),
+        _ => is_changed(spec, values),
+    };
+    Row {
+        key: spec.key.clone(),
+        title: translated(&spec.label),
+        help: translated(&spec.help),
+        changed,
+        error,
+        body,
+    }
+}
+
+fn table_body(spec: &OptionSpec, value: &str, language: &str) -> TableBody {
+    let diff = table_diff::parse(value).unwrap_or_default();
+    let rows = table_diff::shown(spec.rows_for(language), &diff)
+        .into_iter()
+        .map(|r| TableRowView {
+            key: r.key,
+            value: r.value,
+            state: r.state,
+        })
+        .collect();
+    TableBody {
+        columns: spec.columns.iter().map(|c| translated(&c.label)).collect(),
+        rows,
+        language: language.to_owned(),
+    }
+}
+
+/// Whether an option, or any it holds, matches a search.
+pub fn matches(row: &Row, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return true;
+    }
+    let says = |text: &str| text.to_lowercase().contains(&query);
+    let inside = match &row.body {
+        Body::Group { rows, .. } => rows.iter().any(|r| matches(r, &query)),
+        Body::Set(items) => items.iter().any(|i| says(&i.label) || says(&i.help)),
+        Body::Choice { choices, .. } => choices.iter().any(|(_, label)| says(label)),
+        Body::Table(table) => table.rows.iter().any(|r| r.matches(&query)),
+        _ => false,
+    };
+    says(&row.title) || says(&row.help) || inside
+}
+
+fn store(spec: &OptionSpec, values: &mut Values, value: String) {
+    let blank = value.is_empty() && !matches!(spec.kind, Kind::Text | Kind::String);
+    if blank || same(spec, &value, &spec.default_value()) {
+        values.remove(&spec.key);
+    } else {
+        values.insert(spec.key.clone(), value);
+    }
+}
+
+fn leaf<'a>(options: &'a [OptionSpec], key: &str) -> Option<&'a OptionSpec> {
+    schema::find(options, key)
+}
+
+/// Make `change` to a step's `values`. Refused with why, and nothing to
+/// write, when a value is not one the option accepts.
+pub fn apply(
+    task: &Task,
+    language: &str,
+    values: &Values,
+    change: Change,
+) -> Result<Applied, Invalid> {
+    let options = &task.options;
+    let mut next = values.clone();
+    let title = |key: &str| leaf(options, key).map_or_else(String::new, |o| translated(&o.label));
+    let (said, undo) = match change {
+        Change::Set { key, value } => {
+            let Some(spec) = leaf(options, &key) else {
+                return Err(Invalid::Table("no such option".into()));
+            };
+            spec.check(&value)?;
+            store(spec, &mut next, value);
+            (String::new(), false)
+        }
+        Change::Reset { key } => {
+            next.remove(&key);
+            // TRANSLATORS: announced after a setting is reset; {setting} is its name.
+            let said = gettextrs::gettext("{setting} reset").replace("{setting}", &title(&key));
+            (said, true)
+        }
+        Change::ResetAll => {
+            for spec in schema::leaves(options) {
+                next.remove(&spec.key);
+            }
+            (gettextrs::gettext("All settings reset"), true)
+        }
+        Change::Table { key, edit } => {
+            let Some(spec) = leaf(options, &key).filter(|s| s.is_diff_table()) else {
+                return Err(Invalid::Table("no such table".into()));
+            };
+            let (text, said, undo) = table_change(spec, language, values, edit)?;
+            spec.check(&text)?;
+            store(spec, &mut next, text);
+            (said, undo)
+        }
+    };
+    Ok(Applied {
+        values: next,
+        said,
+        undo,
+    })
+}
+
+fn table_change(
+    spec: &OptionSpec,
+    language: &str,
+    values: &Values,
+    edit: TableEdit,
+) -> Result<(String, String, bool), Invalid> {
+    use gettextrs::gettext;
+    let mut diff = table_diff::parse(values.get(&spec.key).map_or("", String::as_str))
+        .map_err(|e| Invalid::Table(e.to_string()))?;
+    let shipped = spec.rows_for(language);
+    let taken = |diff: &Diff, key: &str, but: &str| {
+        let others = table_diff::shown(shipped, diff);
+        others.iter().any(|r| {
+            table_diff::norm(&r.key) == table_diff::norm(key)
+                && table_diff::norm(&r.key) != table_diff::norm(but)
+                && r.state != State::Removed
+        })
+    };
+    let mut said = String::new();
+    let mut undo = false;
+    match edit {
+        TableEdit::Add { key, value } => {
+            if key.trim().is_empty() {
+                return Err(Invalid::Required);
+            }
+            if taken(&diff, &key, "") {
+                return Err(Invalid::Duplicate);
+            }
+            diff.set(shipped, &key, &value);
+        }
+        TableEdit::Set { was, key, value } => {
+            if key.trim().is_empty() {
+                return Err(Invalid::Required);
+            }
+            let renamed = table_diff::norm(&was) != table_diff::norm(&key);
+            if renamed && taken(&diff, &key, &was) {
+                return Err(Invalid::Duplicate);
+            }
+            if renamed {
+                // Taking away a shipped phrase and saying it another way.
+                diff.delete(shipped, &was);
+            }
+            diff.set(shipped, &key, &value);
+        }
+        TableEdit::Delete(key) => {
+            diff.delete(shipped, &key);
+            // TRANSLATORS: announced after a row is deleted; {row} is what it said.
+            said = gettext("{row} deleted").replace("{row}", &key);
+            undo = true;
+        }
+        TableEdit::Restore(key) | TableEdit::Reset(key) => {
+            diff.reset(&key);
+            said = gettext("{row} reset").replace("{row}", &key);
+            undo = true;
+        }
+    }
+    Ok((diff.render(), said, undo))
+}
+
+/// The keyring item of a secret option: which setup and step, and which
+/// option. Never the value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecretId {
+    pub setup: String,
+    pub task: String,
+    pub key: String,
+}
+
+/// Where secrets live. Settings writes them; they never reach the keyfile.
+pub trait SecretStore {
+    fn is_set(&self, id: &SecretId) -> bool;
+    fn set(&self, id: &SecretId, value: &str) -> Result<(), String>;
+    fn clear(&self, id: &SecretId) -> Result<(), String>;
+}
+
+/// Whether any setting of `task` in `values` differs from how it ships.
+pub fn changed(task: &Task, values: &Values) -> bool {
+    schema::leaves(&task.options)
+        .iter()
+        .any(|o| is_changed(o, values))
+}
+
+/// Every secret option a task declares, so "Reset all" clears them.
+pub fn secret_keys(task: &Task) -> Vec<String> {
+    let leaves = schema::leaves(&task.options);
+    leaves
+        .iter()
+        .filter(|o| o.kind == Kind::Secret)
+        .map(|o| o.key.clone())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use myna_core::step_options::TableRow;
+
+    fn task(options: &str) -> Task {
+        Task {
+            task: "text.demo".into(),
+            label: "Demo".into(),
+            description: "Does a demo.".into(),
+            options: serde_json::from_str(options).unwrap(),
+            ..Default::default()
+        }
+    }
+
+    fn values(pairs: &[(&str, &str)]) -> Values {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    const ALL: &str = r#"[
+      {"key":"on","type":"boolean","label":"On","default":true},
+      {"key":"pick","type":"choice","label":"Pick","default":"b",
+       "choices":[{"value":"a","label":"A"},{"value":"b","label":"B"}]},
+      {"key":"some","type":"set","label":"Some","default":"x y",
+       "choices":[{"value":"x","label":"X"},{"value":"y","label":"Y","help":"why"},{"value":"z","label":"Z"}]},
+      {"key":"name","type":"string","label":"Name","default":"gemma"},
+      {"key":"say","type":"text","label":"Say","required":true},
+      {"key":"n","type":"number","label":"N","min":0.5,"max":30,"step":0.5,"unit":"s","default":4},
+      {"key":"url","type":"url","label":"Server"},
+      {"key":"key","type":"secret","label":"API key"},
+      {"key":"cmds","type":"table","label":"Commands","rows_from":"data",
+       "columns":[{"key":"say","label":"You say","required":true},{"key":"types","label":"Types"}],
+       "rows":{"en":[{"group":"layout","cells":["new line","~\\n~"]},{"group":"quotes","cells":["end quote","~”"]}]}},
+      {"key":"adv","type":"group","label":"Group","options":[
+         {"key":"deep","type":"boolean","label":"Deep","visible_if":{"key":"url","matches":"^https?://localhost"}}]}
+    ]"#;
+
+    fn view(values: &Values) -> Page {
+        page(&task(ALL), "Demo", values, "en", &|_| false)
+    }
+
+    fn row<'a>(page: &'a Page, key: &str) -> &'a Row {
+        page.rows.iter().find(|r| r.key == key).unwrap()
+    }
+
+    #[test]
+    fn every_type_shows_its_value_or_its_default_and_is_unchanged_until_edited() {
+        let page = view(&Values::new());
+        assert!(!page.changed);
+        assert_eq!(row(&page, "on").body, Body::Switch(true));
+        let Body::Choice { selected, .. } = &row(&page, "pick").body else {
+            panic!()
+        };
+        assert_eq!(*selected, 1);
+        let Body::Set(items) = &row(&page, "some").body else {
+            panic!()
+        };
+        assert_eq!(
+            items.iter().map(|i| i.on).collect::<Vec<_>>(),
+            [true, true, false]
+        );
+        assert_eq!(items[1].help, "why");
+        assert!(
+            matches!(&row(&page, "n").body, Body::Number { value, digits: 1, .. } if *value == 4.0)
+        );
+        assert!(matches!(
+            &row(&page, "say").body,
+            Body::Text {
+                multiline: true,
+                ..
+            }
+        ));
+        let Body::Table(table) = &row(&page, "cmds").body else {
+            panic!()
+        };
+        assert_eq!(table.rows.len(), 2);
+        assert!(page.rows.iter().all(|r| !r.changed && r.error.is_none()));
+        assert!(page.searchable, "ten settings, more than eight");
+    }
+
+    #[test]
+    fn a_hidden_option_waits_for_the_value_that_shows_it() {
+        let hidden = view(&Values::new());
+        let Body::Group { rows, .. } = &row(&hidden, "adv").body else {
+            panic!()
+        };
+        assert!(rows.is_empty());
+        let shown = view(&values(&[("url", "http://localhost:8080")]));
+        let Body::Group { rows, .. } = &row(&shown, "adv").body else {
+            panic!()
+        };
+        assert_eq!(rows.len(), 1);
+    }
+
+    #[test]
+    fn a_changed_value_is_stored_and_the_default_is_not() {
+        let t = task(ALL);
+        let set = |values: &Values, key: &str, value: &str| {
+            apply(
+                &t,
+                "en",
+                values,
+                Change::Set {
+                    key: key.into(),
+                    value: value.into(),
+                },
+            )
+        };
+        let a = set(&Values::new(), "n", "7.5").unwrap();
+        assert_eq!(a.values, values(&[("n", "7.5")]));
+        assert!(view(&a.values).changed);
+        assert!(row(&view(&a.values), "n").changed);
+        let back = set(&a.values, "n", "4.0").unwrap();
+        assert!(back.values.is_empty(), "the default is no difference");
+        let sets = set(&Values::new(), "some", "y x").unwrap();
+        assert!(
+            sets.values.is_empty(),
+            "a set is its members, not their order"
+        );
+        let sets = set(&Values::new(), "some", "x y z").unwrap();
+        assert_eq!(sets.values["some"], "x y z");
+    }
+
+    #[test]
+    fn a_value_the_option_refuses_is_never_stored() {
+        let t = task(ALL);
+        let set = |key: &str, value: &str| {
+            apply(
+                &t,
+                "en",
+                &Values::new(),
+                Change::Set {
+                    key: key.into(),
+                    value: value.into(),
+                },
+            )
+        };
+        assert!(matches!(set("n", "99"), Err(Invalid::OutOfRange { .. })));
+        assert_eq!(set("url", "not a url"), Err(Invalid::NotUrl));
+        assert_eq!(set("pick", "c"), Err(Invalid::NotChoice));
+        assert!(set("nothing", "x").is_err());
+        let bad = view(&values(&[("n", "99")]));
+        assert!(row(&bad, "n").error.as_deref().unwrap().contains("Between"));
+    }
+
+    #[test]
+    fn reset_removes_one_and_reset_all_every_option_but_the_steps_own() {
+        let t = task(ALL);
+        let now = values(&[("n", "9"), ("name", "x"), ("to", "fr")]);
+        let one = apply(&t, "en", &now, Change::Reset { key: "n".into() }).unwrap();
+        assert_eq!(one.values, values(&[("name", "x"), ("to", "fr")]));
+        assert!(one.undo && one.said.contains("reset"));
+        let all = apply(&t, "en", &now, Change::ResetAll).unwrap();
+        assert_eq!(all.values, values(&[("to", "fr")]));
+        assert!(all.undo);
+    }
+
+    #[test]
+    fn a_table_keeps_only_the_users_difference_from_the_shipped_rows() {
+        let t = task(ALL);
+        let edit = |values: &Values, edit: TableEdit| {
+            apply(
+                &t,
+                "en",
+                values,
+                Change::Table {
+                    key: "cmds".into(),
+                    edit,
+                },
+            )
+        };
+        let a = edit(
+            &Values::new(),
+            TableEdit::Set {
+                was: "new line".into(),
+                key: "new line".into(),
+                value: "~\\n\\n~".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(a.values["cmds"], "[layout]\nnew line = ~\\n\\n~\n");
+        let b = edit(
+            &a.values,
+            TableEdit::Add {
+                key: "smiley".into(),
+                value: "🙂".into(),
+            },
+        )
+        .unwrap();
+        let shown = view(&b.values);
+        let Body::Table(table) = &row(&shown, "cmds").body else {
+            panic!()
+        };
+        let states: Vec<_> = table.rows.iter().map(|r| r.state.clone()).collect();
+        assert_eq!(
+            states,
+            [State::Changed("~\\n~".into()), State::Shipped, State::Yours]
+        );
+        let c = edit(&b.values, TableEdit::Delete("end quote".into())).unwrap();
+        assert!(c.undo && c.said.contains("end quote"));
+        assert!(c.values["cmds"].starts_with("-end quote\n"));
+        let d = edit(&c.values, TableEdit::Restore("end quote".into())).unwrap();
+        assert_eq!(d.values["cmds"], b.values["cmds"]);
+        let e = edit(&d.values, TableEdit::Reset("new line".into())).unwrap();
+        let f = edit(&e.values, TableEdit::Delete("smiley".into())).unwrap();
+        assert!(f.values.is_empty(), "no difference left, nothing stored");
+    }
+
+    #[test]
+    fn a_phrase_already_a_row_is_refused_as_typed() {
+        let t = task(ALL);
+        let edit = |edit: TableEdit| {
+            apply(
+                &t,
+                "en",
+                &Values::new(),
+                Change::Table {
+                    key: "cmds".into(),
+                    edit,
+                },
+            )
+        };
+        let dup = edit(TableEdit::Add {
+            key: "New  Line".into(),
+            value: "x".into(),
+        });
+        assert_eq!(dup, Err(Invalid::Duplicate));
+        let rename = edit(TableEdit::Set {
+            was: "end quote".into(),
+            key: "new line".into(),
+            value: "x".into(),
+        });
+        assert_eq!(rename, Err(Invalid::Duplicate));
+        assert_eq!(
+            edit(TableEdit::Add {
+                key: " ".into(),
+                value: "x".into()
+            }),
+            Err(Invalid::Required)
+        );
+    }
+
+    #[test]
+    fn saying_a_shipped_row_another_way_takes_the_shipped_phrase_away() {
+        let t = task(ALL);
+        let a = apply(
+            &t,
+            "en",
+            &Values::new(),
+            Change::Table {
+                key: "cmds".into(),
+                edit: TableEdit::Set {
+                    was: "end quote".into(),
+                    key: "close it".into(),
+                    value: "~”".into(),
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(a.values["cmds"], "-end quote\nclose it = ~”\n");
+    }
+
+    #[test]
+    fn a_search_appears_past_eight_options_and_finds_inside_groups() {
+        let many: Vec<String> = (0..9)
+            .map(|i| format!(r#"{{"key":"k{i}","type":"boolean","label":"Setting {i}"}}"#))
+            .collect();
+        let t = task(&format!("[{}]", many.join(",")));
+        let p = page(&t, "T", &Values::new(), "en", &|_| false);
+        assert!(p.searchable);
+        assert!(matches(&p.rows[3], "setting 3") && !matches(&p.rows[3], "setting 4"));
+        let all = view(&Values::new());
+        assert!(matches(row(&all, "cmds"), "end quote"), "a row of a table");
+        assert!(matches(row(&all, "some"), "why"), "a choice's help");
+        let local = view(&values(&[("url", "http://localhost")]));
+        assert!(matches(row(&local, "adv"), "deep"), "an option in a group");
+        assert!(
+            !matches(row(&all, "adv"), "deep"),
+            "a hidden one is not searched"
+        );
+        assert!(all.searchable);
+    }
+
+    #[test]
+    fn advanced_options_go_under_more_options_and_a_secret_shows_only_whether_it_is_set() {
+        let t = task(
+            r#"[{"key":"a","type":"boolean","label":"A"},
+                         {"key":"b","type":"boolean","label":"B","advanced":true},
+                         {"key":"key","type":"secret","label":"Key"}]"#,
+        );
+        let p = page(&t, "T", &Values::new(), "en", &|k| k == "key");
+        let keys: Vec<&str> = p.rows.iter().map(|r| r.key.as_str()).collect();
+        assert_eq!(keys, ["a", "key", "more-options"]);
+        assert!(matches!(
+            &p.rows[2].body,
+            Body::Group {
+                collapsed: true,
+                ..
+            }
+        ));
+        assert_eq!(p.rows[1].body, Body::Secret { is_set: true });
+        assert!(p.rows[1].changed && p.changed);
+        assert_eq!(secret_keys(&t), ["key"]);
+    }
+
+    #[test]
+    fn a_table_without_rows_for_the_language_still_takes_the_users_own() {
+        let mut t = task(ALL);
+        t.options[8].rows.insert(
+            "fr".into(),
+            vec![TableRow {
+                group: String::new(),
+                cells: vec!["a".into(), "b".into()],
+            }],
+        );
+        let a = apply(
+            &t,
+            "de",
+            &Values::new(),
+            Change::Table {
+                key: "cmds".into(),
+                edit: TableEdit::Add {
+                    key: "hi".into(),
+                    value: "x".into(),
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(a.values["cmds"], "hi = x\n");
+    }
+}

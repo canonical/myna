@@ -1,0 +1,1230 @@
+//! The page of a step's settings: one libadwaita row per declared option,
+//! drawn from `step_options::page`. Every change is stored at once; a Reset
+//! or a deleted row leaves a toast with Undo. What each row shows and what
+//! each control changes is `step_options`' business, never decided here.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::{Rc, Weak};
+
+use gtk4 as gtk;
+use gtk4::glib;
+use libadwaita as adw;
+use libadwaita::prelude::*;
+
+use myna_core::step_options::Invalid;
+use myna_core::table_diff::State;
+use myna_core::text_wire::Task;
+
+use crate::graph_edit::Edit;
+use crate::processing_ui::ProcessingUi;
+use crate::step_options::{
+    self as model, Body, Change, Row, SecretId, SecretStore, TableBody, TableEdit, TableRowView,
+};
+
+pub struct StepSettings {
+    ui: Weak<ProcessingUi>,
+    setup: String,
+    index: usize,
+    task: Task,
+    title: String,
+    secrets: Rc<dyn SecretStore>,
+    page: adw::NavigationPage,
+    content: adw::PreferencesPage,
+    search: gtk::SearchEntry,
+    search_group: adw::PreferencesGroup,
+    groups: RefCell<Vec<adw::PreferencesGroup>>,
+    /// Each top-level option's row and its widget, for the search.
+    shown: RefCell<Vec<(Row, gtk::Widget)>>,
+}
+
+/// Push the settings page of step `index` of setup `id`, if its provider
+/// declares any.
+pub fn open(ui: &Rc<ProcessingUi>, id: &str, index: usize) {
+    open_with(ui, id, index, crate::secret_store::keyring());
+}
+
+pub(crate) fn open_with(
+    ui: &Rc<ProcessingUi>,
+    id: &str,
+    index: usize,
+    secrets: Rc<dyn SecretStore>,
+) -> Option<Rc<StepSettings>> {
+    let graph = ui.processing().graph(id).cloned()?;
+    let step = graph.steps.get(index)?;
+    let world = ui.world();
+    let task = world
+        .task(&step.task)
+        .filter(|t| !t.options.is_empty())?
+        .clone();
+    let title = world.label(&step.task);
+
+    let search = gtk::SearchEntry::builder()
+        .placeholder_text(gettextrs::gettext("Search settings"))
+        .hexpand(true)
+        .build();
+    search.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+        "Search settings",
+    ))]);
+    let search_group = adw::PreferencesGroup::new();
+    search_group.add(&search);
+    let content = adw::PreferencesPage::new();
+    let page = crate::processing_ui::subpage(&title, &content);
+    let this = Rc::new(StepSettings {
+        ui: Rc::downgrade(ui),
+        setup: id.to_owned(),
+        index,
+        task,
+        title,
+        secrets,
+        page,
+        content,
+        search,
+        search_group,
+        groups: RefCell::default(),
+        shown: RefCell::default(),
+    });
+    this.search.connect_search_changed({
+        let this = Rc::downgrade(&this);
+        move |_| {
+            if let Some(this) = this.upgrade() {
+                this.filter();
+            }
+        }
+    });
+    this.rebuild(None);
+    ui.nav.push(&this.page);
+    Some(this)
+}
+
+impl StepSettings {
+    fn ui(&self) -> Option<Rc<ProcessingUi>> {
+        self.ui.upgrade()
+    }
+
+    fn params(&self) -> BTreeMap<String, String> {
+        let ui = self.ui();
+        let graph = ui.and_then(|ui| ui.processing().graph(&self.setup).cloned());
+        graph
+            .and_then(|g| g.steps.get(self.index).map(|s| s.params.clone()))
+            .unwrap_or_default()
+    }
+
+    fn language(&self) -> String {
+        let Some(ui) = self.ui() else {
+            return String::new();
+        };
+        let own = ui
+            .processing()
+            .graph(&self.setup)
+            .map(|g| g.language.clone());
+        match own.filter(|l| !l.is_empty()) {
+            Some(own) => own,
+            None => ui.dictated().language,
+        }
+    }
+
+    fn secret_id(&self, key: &str) -> SecretId {
+        SecretId {
+            setup: self.setup.clone(),
+            task: self.task.task.clone(),
+            key: key.to_owned(),
+        }
+    }
+
+    fn view(&self) -> model::Page {
+        let secret_set = |key: &str| self.secrets.is_set(&self.secret_id(key));
+        model::page(
+            &self.task,
+            &self.title,
+            &self.params(),
+            &self.language(),
+            &secret_set,
+        )
+    }
+
+    fn store(&self, params: BTreeMap<String, String>) {
+        if let Some(ui) = self.ui() {
+            let change = Edit::Params {
+                step: self.index,
+                params,
+            };
+            crate::graph_editor_ui::edit(&self.ui, &self.setup, change);
+            let _ = ui;
+        }
+    }
+
+    /// Make `change`, store it and redraw. Refused with why when a value is
+    /// not accepted; nothing is stored then.
+    pub(crate) fn change(self: &Rc<Self>, change: Change) -> Result<(), Invalid> {
+        let before = self.params();
+        let applied = model::apply(&self.task, &self.language(), &before, change.clone())?;
+        if matches!(change, Change::Reset { .. } | Change::ResetAll) {
+            self.clear_secrets(&change);
+        }
+        self.store(applied.values);
+        self.rebuild(self.focus_name());
+        if !applied.said.is_empty() {
+            self.toast(&applied.said, applied.undo.then_some(before));
+        }
+        Ok(())
+    }
+
+    fn clear_secrets(&self, change: &Change) {
+        let keys = match change {
+            Change::Reset { key } => vec![key.clone()],
+            _ => model::secret_keys(&self.task),
+        };
+        for key in keys {
+            let id = self.secret_id(&key);
+            if self.secrets.is_set(&id) {
+                if let Err(e) = self.secrets.clear(&id) {
+                    glib::g_warning!(crate::LOG_DOMAIN, "secret not cleared: {e}");
+                }
+            }
+        }
+    }
+
+    fn toast(self: &Rc<Self>, text: &str, undo: Option<BTreeMap<String, String>>) {
+        let Some(ui) = self.ui() else { return };
+        let toast = adw::Toast::new(text);
+        if let Some(before) = undo {
+            toast.set_button_label(Some(&gettextrs::gettext("Undo")));
+            toast.connect_button_clicked({
+                let this = Rc::downgrade(self);
+                move |_| {
+                    if let Some(this) = this.upgrade() {
+                        this.store(before.clone());
+                        this.rebuild(None);
+                    }
+                }
+            });
+        }
+        ui.toast(toast);
+    }
+
+    fn focus_name(&self) -> Option<String> {
+        let root = self.page.root()?;
+        let focused = gtk::prelude::RootExt::focus(&root)?;
+        let name = focused.widget_name().to_string();
+        name.starts_with("opt-").then_some(name)
+    }
+
+    /// Redraw from what is stored, then give focus back.
+    fn rebuild(self: &Rc<Self>, focus: Option<String>) {
+        let page = self.view();
+        for group in self.groups.borrow_mut().drain(..) {
+            self.content.remove(&group);
+        }
+        let head = adw::PreferencesGroup::new();
+        let mut description = crate::markup::escape_markup(&page.description);
+        if let Some((before, after)) = &page.example {
+            description.push_str(&format!(
+                "\n\u{201c}{}\u{201d} \u{2192} {}",
+                crate::markup::escape_markup(&before.replace('\n', " \u{23ce} ")),
+                crate::markup::escape_markup(&after.replace('\n', " \u{23ce} ")),
+            ));
+        }
+        head.set_description(Some(&description));
+        let options = adw::PreferencesGroup::new();
+        let mut shown = Vec::new();
+        for row in &page.rows {
+            let widget = self.widget(row);
+            options.add(&widget);
+            shown.push((row.clone(), widget));
+        }
+        let reset = gtk::Button::builder()
+            .label(gettextrs::gettext("Reset All"))
+            .halign(gtk::Align::Center)
+            .sensitive(page.changed)
+            .build();
+        reset.add_css_class("pill");
+        reset.set_widget_name("opt-reset-all");
+        reset.connect_clicked({
+            let this = Rc::downgrade(self);
+            move |_| {
+                if let Some(this) = this.upgrade() {
+                    let _ = this.change(Change::ResetAll);
+                }
+            }
+        });
+        let foot = adw::PreferencesGroup::new();
+        foot.add(&reset);
+
+        if self.search_group.parent().is_some() {
+            self.content.remove(&self.search_group);
+        }
+        self.search_group.set_visible(page.searchable);
+        self.content.add(&head);
+        self.content.add(&self.search_group);
+        self.content.add(&options);
+        self.content.add(&foot);
+        *self.groups.borrow_mut() = vec![head, options, foot];
+        *self.shown.borrow_mut() = shown;
+        self.filter();
+        if let Some(widget) = focus
+            .and_then(|name| crate::graph_editor_ui::find_named(self.content.upcast_ref(), &name))
+        {
+            widget.grab_focus();
+        }
+    }
+
+    fn filter(&self) {
+        let query = self.search.text().to_string();
+        let searching = self.search_group.is_visible();
+        for (row, widget) in self.shown.borrow().iter() {
+            widget.set_visible(!searching || model::matches(row, &query));
+        }
+    }
+
+    /// The row's "Changed" in words and its Reset, at the end of `row`.
+    fn marks(self: &Rc<Self>, row: &Row) -> gtk::Box {
+        let marks = gtk::Box::builder()
+            .spacing(6)
+            .valign(gtk::Align::Center)
+            .build();
+        if row.changed {
+            let changed = gtk::Label::new(Some(&gettextrs::gettext("Changed")));
+            changed.add_css_class("dim-label");
+            marks.append(&changed);
+            let reset = gtk::Button::builder()
+                .icon_name("edit-undo-symbolic")
+                .tooltip_text(gettextrs::gettext("Reset"))
+                .valign(gtk::Align::Center)
+                .build();
+            reset.add_css_class("flat");
+            // TRANSLATORS: a button's name; {setting} is a setting's name.
+            let name = gettextrs::gettext("Reset {setting}").replace("{setting}", &row.title);
+            crate::processing_ui::name_button(&reset, &name);
+            reset.set_widget_name(&format!("opt-{}-reset", row.key));
+            let key = row.key.clone();
+            reset.connect_clicked({
+                let this = Rc::downgrade(self);
+                move |_| {
+                    if let Some(this) = this.upgrade() {
+                        let _ = this.change(Change::Reset { key: key.clone() });
+                    }
+                }
+            });
+            marks.append(&reset);
+        }
+        marks
+    }
+
+    fn rejected(&self, widget: &impl IsA<gtk::Widget>, why: &Invalid) {
+        widget.add_css_class("error");
+        let text = model::invalid_text(why);
+        widget.set_tooltip_text(Some(&text));
+        if let Some(ui) = self.ui() {
+            ui.toast(adw::Toast::new(&text));
+        }
+    }
+
+    fn widget(self: &Rc<Self>, row: &Row) -> gtk::Widget {
+        let name = format!("opt-{}", row.key);
+        let help = crate::markup::escape_markup(&row.help);
+        let widget: gtk::Widget = match &row.body {
+            Body::Switch(on) => {
+                let switch = adw::SwitchRow::builder()
+                    .title(crate::markup::escape_markup(&row.title))
+                    .subtitle(&help)
+                    .active(*on)
+                    .build();
+                switch.add_suffix(&self.marks(row));
+                switch.connect_active_notify({
+                    let (this, change) = (Rc::downgrade(self), set_closure(row));
+                    move |switch| {
+                        let value = if switch.is_active() { "true" } else { "false" };
+                        if let Some(this) = this.upgrade() {
+                            if this.params_value(&change.0) != value {
+                                let _ = this.change(change.1(value.to_owned()));
+                            }
+                        }
+                    }
+                });
+                switch.upcast()
+            }
+            Body::Choice { choices, selected } => {
+                let labels: Vec<&str> = choices.iter().map(|(_, l)| l.as_str()).collect();
+                let combo = adw::ComboRow::builder()
+                    .title(crate::markup::escape_markup(&row.title))
+                    .subtitle(&help)
+                    .model(&gtk::StringList::new(&labels))
+                    .selected(u32::try_from(*selected).unwrap_or_default())
+                    .build();
+                combo.add_suffix(&self.marks(row));
+                let values: Vec<String> = choices.iter().map(|(v, _)| v.clone()).collect();
+                combo.connect_selected_notify({
+                    let (this, selected) = (Rc::downgrade(self), *selected);
+                    let change = set_closure(row);
+                    move |combo| {
+                        let at = combo.selected() as usize;
+                        if at != selected {
+                            if let (Some(this), Some(value)) = (this.upgrade(), values.get(at)) {
+                                let _ = this.change(change.1(value.clone()));
+                            }
+                        }
+                    }
+                });
+                combo.upcast()
+            }
+            Body::Set(items) => self.set_row(row, items),
+            Body::Text {
+                text,
+                multiline: false,
+            } => {
+                let entry = adw::EntryRow::builder()
+                    .title(crate::markup::escape_markup(&row.title))
+                    .text(text)
+                    .show_apply_button(true)
+                    .build();
+                entry.add_suffix(&self.marks(row));
+                if !row.help.is_empty() {
+                    crate::processing_ui::describe(entry.upcast_ref(), &row.help);
+                }
+                if let Some(error) = &row.error {
+                    entry.add_css_class("error");
+                    entry.set_tooltip_text(Some(error));
+                }
+                entry.connect_apply({
+                    let (this, change) = (Rc::downgrade(self), set_closure(row));
+                    move |entry| {
+                        let Some(this) = this.upgrade() else { return };
+                        let text = entry.text().to_string();
+                        if let Err(why) = this.change(change.1(text)) {
+                            this.rejected(entry, &why);
+                        }
+                    }
+                });
+                entry.upcast()
+            }
+            Body::Text {
+                text,
+                multiline: true,
+            } => self.multiline(row, text),
+            Body::Number {
+                value,
+                min,
+                max,
+                step,
+                digits,
+                unit,
+            } => {
+                let adjustment = gtk::Adjustment::new(*value, *min, *max, *step, *step * 10.0, 0.0);
+                let spin = adw::SpinRow::new(Some(&adjustment), *step, *digits);
+                spin.set_title(&crate::markup::escape_markup(&row.title));
+                spin.set_subtitle(&help);
+                if !unit.is_empty() {
+                    let unit = gtk::Label::new(Some(unit));
+                    unit.add_css_class("dim-label");
+                    spin.add_suffix(&unit);
+                }
+                spin.add_suffix(&self.marks(row));
+                let digits = *digits;
+                spin.connect_value_notify({
+                    let (this, was, change) = (Rc::downgrade(self), *value, set_closure(row));
+                    move |spin| {
+                        if (spin.value() - was).abs() < 1e-9 {
+                            return;
+                        }
+                        if let Some(this) = this.upgrade() {
+                            let text = format!("{:.*}", digits as usize, spin.value());
+                            let _ = this.change(change.1(text));
+                        }
+                    }
+                });
+                spin.upcast()
+            }
+            Body::Secret { is_set } => self.secret_row(row, *is_set),
+            Body::Table(table) => self.table_row(row, table),
+            Body::Group { collapsed, rows } => {
+                let group = adw::ExpanderRow::builder()
+                    .title(crate::markup::escape_markup(&row.title))
+                    .subtitle(&help)
+                    .expanded(!collapsed)
+                    .build();
+                for inner in rows {
+                    group.add_row(&self.widget(inner));
+                }
+                group.upcast()
+            }
+        };
+        widget.set_widget_name(&name);
+        widget
+    }
+
+    fn params_value(&self, key: &str) -> String {
+        let options = &self.task.options;
+        let spec = myna_core::step_options::find(options, key);
+        let default = spec.map(|s| s.default_value()).unwrap_or_default();
+        self.params().get(key).cloned().unwrap_or(default)
+    }
+
+    fn set_row(self: &Rc<Self>, row: &Row, items: &[model::SetItem]) -> gtk::Widget {
+        let on = items.iter().filter(|i| i.on).count();
+        let expander = adw::ExpanderRow::builder()
+            .title(crate::markup::escape_markup(&row.title))
+            .subtitle(crate::markup::escape_markup(&if row.help.is_empty() {
+                // TRANSLATORS: {on} of {all} choices are turned on.
+                gettextrs::gettext("{on} of {all} on")
+                    .replace("{on}", &on.to_string())
+                    .replace("{all}", &items.len().to_string())
+            } else {
+                row.help.clone()
+            }))
+            .expanded(true)
+            .build();
+        expander.add_suffix(&self.marks(row));
+        for (at, item) in items.iter().enumerate() {
+            let switch = adw::SwitchRow::builder()
+                .title(crate::markup::escape_markup(&item.label))
+                .subtitle(crate::markup::escape_markup(&item.help))
+                .active(item.on)
+                .build();
+            switch.set_widget_name(&format!("opt-{}-{}", row.key, item.value));
+            let now: Vec<(String, bool)> = items.iter().map(|i| (i.value.clone(), i.on)).collect();
+            switch.connect_active_notify({
+                let (this, key) = (Rc::downgrade(self), row.key.clone());
+                move |switch| {
+                    if now[at].1 == switch.is_active() {
+                        return;
+                    }
+                    let members: Vec<&str> = now
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, (_, on))| if *i == at { switch.is_active() } else { *on })
+                        .map(|(_, (v, _))| v.as_str())
+                        .collect();
+                    if let Some(this) = this.upgrade() {
+                        let change = Change::Set {
+                            key: key.clone(),
+                            value: members.join(" "),
+                        };
+                        let _ = this.change(change);
+                    }
+                }
+            });
+            expander.add_row(&switch);
+        }
+        expander.upcast()
+    }
+
+    fn multiline(self: &Rc<Self>, row: &Row, text: &str) -> gtk::Widget {
+        let label = gtk::Label::builder()
+            .label(&row.title)
+            .xalign(0.0)
+            .hexpand(true)
+            .css_classes(["heading"])
+            .build();
+        let view = gtk::TextView::builder()
+            .wrap_mode(gtk::WrapMode::WordChar)
+            .accepts_tab(false)
+            .top_margin(6)
+            .bottom_margin(6)
+            .left_margin(8)
+            .right_margin(8)
+            .build();
+        view.buffer().set_text(text);
+        view.update_property(&[gtk::accessible::Property::Label(&row.title)]);
+        let frame = gtk::ScrolledWindow::builder()
+            .child(&view)
+            .min_content_height(72)
+            .max_content_height(200)
+            .propagate_natural_height(true)
+            .css_classes(["card"])
+            .build();
+        let head = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        head.append(&label);
+        head.append(&self.marks(row));
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        for part in [head.upcast::<gtk::Widget>(), frame.upcast()] {
+            body.append(&part);
+        }
+        if !row.help.is_empty() {
+            let help = gtk::Label::builder()
+                .label(&row.help)
+                .xalign(0.0)
+                .wrap(true)
+                .css_classes(["dim-label", "caption"])
+                .build();
+            body.append(&help);
+        }
+        if let Some(error) = &row.error {
+            self.rejected_label(&body, error);
+        }
+        body.set_margin_top(10);
+        body.set_margin_bottom(10);
+        body.set_margin_start(12);
+        body.set_margin_end(12);
+        let focus = gtk::EventControllerFocus::new();
+        let (this, change, was) = (Rc::downgrade(self), set_closure(row), text.to_owned());
+        focus.connect_leave({
+            let view = view.clone();
+            move |_| {
+                let buffer = view.buffer();
+                let text = buffer
+                    .text(&buffer.start_iter(), &buffer.end_iter(), false)
+                    .to_string();
+                if text == was {
+                    return;
+                }
+                if let Some(this) = this.upgrade() {
+                    if let Err(why) = this.change(change.1(text)) {
+                        this.rejected(&view, &why);
+                    }
+                }
+            }
+        });
+        view.add_controller(focus);
+        let list_row = adw::PreferencesRow::new();
+        list_row.set_child(Some(&body));
+        list_row.set_title(&row.title);
+        list_row.upcast()
+    }
+
+    fn rejected_label(&self, body: &gtk::Box, text: &str) {
+        let label = gtk::Label::builder()
+            .label(text)
+            .xalign(0.0)
+            .css_classes(["error", "caption"])
+            .build();
+        body.append(&label);
+    }
+
+    fn secret_row(self: &Rc<Self>, row: &Row, is_set: bool) -> gtk::Widget {
+        let title = if is_set {
+            // TRANSLATORS: {setting} is a setting's name, such as "API key".
+            gettextrs::gettext("{setting} (saved in your keyring)").replace("{setting}", &row.title)
+        } else {
+            row.title.clone()
+        };
+        let entry = adw::PasswordEntryRow::builder()
+            .title(crate::markup::escape_markup(&title))
+            .show_apply_button(true)
+            .build();
+        entry.add_suffix(&self.marks(row));
+        let (this, key) = (Rc::downgrade(self), row.key.clone());
+        entry.connect_apply(move |entry| {
+            let Some(this) = this.upgrade() else { return };
+            let text = entry.text().to_string();
+            if text.is_empty() {
+                return;
+            }
+            match this.secrets.set(&this.secret_id(&key), &text) {
+                Ok(()) => {
+                    entry.set_text("");
+                    this.rebuild(Some(format!("opt-{key}")));
+                }
+                Err(e) => {
+                    glib::g_warning!(crate::LOG_DOMAIN, "secret not saved: {e}");
+                    if let Some(ui) = this.ui() {
+                        ui.toast(adw::Toast::new(&gettextrs::gettext(
+                            "Could not save to your keyring",
+                        )));
+                    }
+                }
+            }
+        });
+        entry.upcast()
+    }
+
+    fn table_row(self: &Rc<Self>, row: &Row, table: &TableBody) -> gtk::Widget {
+        let expander = adw::ExpanderRow::builder()
+            .title(crate::markup::escape_markup(&row.title))
+            .subtitle(crate::markup::escape_markup(&format!(
+                "{} \u{b7} {}",
+                crate::step_view::tongue_name(&table.language),
+                table.rows.len()
+            )))
+            .expanded(true)
+            .build();
+        expander.add_suffix(&self.marks(row));
+        let filter = gtk::SearchEntry::builder()
+            .placeholder_text(gettextrs::gettext("Filter"))
+            .hexpand(true)
+            .build();
+        filter.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+            "Filter",
+        ))]);
+        let filter_row = adw::PreferencesRow::new();
+        filter_row.set_child(Some(&filter));
+        filter_row.set_activatable(false);
+        expander.add_row(&filter_row);
+        let mut rows = Vec::new();
+        for view in &table.rows {
+            let widget = self.table_line(&row.key, table, view);
+            expander.add_row(&widget);
+            rows.push((view.clone(), widget));
+        }
+        filter.connect_search_changed(move |filter| {
+            let query = filter.text();
+            for (view, widget) in &rows {
+                widget.set_visible(view.matches(&query));
+            }
+        });
+        let add = adw::ActionRow::builder()
+            .title(gettextrs::gettext("Add Row"))
+            .activatable(true)
+            .build();
+        add.add_prefix(&gtk::Image::from_icon_name("list-add-symbolic"));
+        add.set_widget_name(&format!("opt-{}-add", row.key));
+        add.connect_activated({
+            let (this, key, expander) =
+                (Rc::downgrade(self), row.key.clone(), expander.downgrade());
+            let columns = table.columns.clone();
+            move |add| {
+                let (Some(this), Some(expander)) = (this.upgrade(), expander.upgrade()) else {
+                    return;
+                };
+                add.set_visible(false);
+                let draft = this.draft_line(&key, &columns);
+                expander.add_row(&draft);
+            }
+        });
+        expander.add_row(&add);
+        expander.upcast()
+    }
+
+    /// The two entries of a row, and what they are called.
+    fn pair(
+        &self,
+        columns: &[String],
+        key: &str,
+        say: &str,
+        types: &str,
+        line: &str,
+    ) -> (gtk::Entry, gtk::Entry) {
+        let entry = |text: &str, label: &str, suffix: &str| {
+            let entry = gtk::Entry::builder().text(text).hexpand(true).build();
+            entry.update_property(&[gtk::accessible::Property::Label(label)]);
+            entry.set_widget_name(&format!("opt-{key}-{line}-{suffix}"));
+            entry
+        };
+        let first = columns.first().cloned().unwrap_or_default();
+        let second = columns.get(1).cloned().unwrap_or_default();
+        (entry(say, &first, "say"), entry(types, &second, "types"))
+    }
+
+    fn table_line(
+        self: &Rc<Self>,
+        key: &str,
+        table: &TableBody,
+        view: &TableRowView,
+    ) -> gtk::Widget {
+        let line = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        let top = gtk::Box::builder().spacing(8).build();
+        let slug = view.key.replace(' ', "_");
+        let state = view.state_text();
+        let list_row = adw::PreferencesRow::new();
+        list_row.set_activatable(false);
+        list_row.set_title(&view.key);
+        if view.state == State::Removed {
+            let label = gtk::Label::builder()
+                .label(format!(
+                    "<s>{}</s>",
+                    crate::markup::escape_markup(&view.key)
+                ))
+                .use_markup(true)
+                .xalign(0.0)
+                .hexpand(true)
+                .css_classes(["dim-label"])
+                .build();
+            let restore = gtk::Button::with_label(&gettextrs::gettext("Restore"));
+            restore.add_css_class("flat");
+            restore.set_widget_name(&format!("opt-{key}-{slug}-restore"));
+            // TRANSLATORS: a button's name; {row} is the words a row says.
+            let name = gettextrs::gettext("Restore {row}").replace("{row}", &view.key);
+            crate::processing_ui::name_button(&restore, &name);
+            restore.connect_clicked({
+                let (this, key, row) = (Rc::downgrade(self), key.to_owned(), view.key.clone());
+                move |_| {
+                    if let Some(this) = this.upgrade() {
+                        let edit = TableEdit::Restore(row.clone());
+                        let _ = this.change(Change::Table {
+                            key: key.clone(),
+                            edit,
+                        });
+                    }
+                }
+            });
+            top.append(&label);
+            top.append(&restore);
+        } else {
+            let (say, types) = self.pair(&table.columns, key, &view.key, &view.value, &slug);
+            let arrow = gtk::Label::new(Some("\u{2192}"));
+            arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
+            top.append(&say);
+            top.append(&arrow);
+            top.append(&types);
+            let mark = gtk::Label::new(Some(&state));
+            mark.add_css_class("dim-label");
+            mark.set_visible(!state.is_empty());
+            top.append(&mark);
+            top.append(&self.line_menu(key, view, &slug));
+            let error = gtk::Label::builder()
+                .xalign(0.0)
+                .css_classes(["error", "caption"])
+                .visible(false)
+                .build();
+            let commit = {
+                let (this, key, was) = (Rc::downgrade(self), key.to_owned(), view.clone());
+                let (say, types, error) = (say.clone(), types.clone(), error.clone());
+                move || {
+                    let Some(this) = this.upgrade() else { return };
+                    let (now_say, now_types) = (say.text().to_string(), types.text().to_string());
+                    if (now_say.as_str(), now_types.as_str())
+                        == (was.key.as_str(), was.value.as_str())
+                    {
+                        return;
+                    }
+                    let edit = TableEdit::Set {
+                        was: was.key.clone(),
+                        key: now_say,
+                        value: now_types,
+                    };
+                    if let Err(why) = this.change(Change::Table {
+                        key: key.clone(),
+                        edit,
+                    }) {
+                        error.set_label(&model::invalid_text(&why));
+                        error.set_visible(true);
+                        say.add_css_class("error");
+                    }
+                }
+            };
+            let commit = Rc::new(commit);
+            for entry in [&say, &types] {
+                entry.connect_activate({
+                    let commit = commit.clone();
+                    move |_| commit()
+                });
+                let focus = gtk::EventControllerFocus::new();
+                focus.connect_leave({
+                    let commit = commit.clone();
+                    move |_| commit()
+                });
+                entry.add_controller(focus);
+            }
+            line.append(&top);
+            line.append(&error);
+            line.set_margin_top(6);
+            line.set_margin_bottom(6);
+            line.set_margin_start(12);
+            line.set_margin_end(12);
+            list_row.set_child(Some(&line));
+            return list_row.upcast();
+        }
+        line.append(&top);
+        line.set_margin_top(6);
+        line.set_margin_bottom(6);
+        line.set_margin_start(12);
+        line.set_margin_end(12);
+        list_row.set_child(Some(&line));
+        list_row.upcast()
+    }
+
+    fn line_menu(self: &Rc<Self>, key: &str, view: &TableRowView, slug: &str) -> gtk::MenuButton {
+        let menu = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let button = |label: String, edit: TableEdit, name: &str| {
+            let item = gtk::Button::with_label(&label);
+            item.add_css_class("flat");
+            item.set_widget_name(&format!("opt-{key}-{slug}-{name}"));
+            item.connect_clicked({
+                let (this, key) = (Rc::downgrade(self), key.to_owned());
+                move |item| {
+                    if let Some(popover) = item.ancestor(gtk::Popover::static_type()) {
+                        if let Ok(popover) = popover.downcast::<gtk::Popover>() {
+                            popover.popdown();
+                        }
+                    }
+                    if let Some(this) = this.upgrade() {
+                        let _ = this.change(Change::Table {
+                            key: key.clone(),
+                            edit: edit.clone(),
+                        });
+                    }
+                }
+            });
+            item
+        };
+        if matches!(view.state, State::Changed(_)) {
+            menu.append(&button(
+                gettextrs::gettext("Reset"),
+                TableEdit::Reset(view.key.clone()),
+                "reset",
+            ));
+        }
+        menu.append(&button(
+            gettextrs::gettext("Delete"),
+            TableEdit::Delete(view.key.clone()),
+            "delete",
+        ));
+        let popover = gtk::Popover::new();
+        popover.set_child(Some(&menu));
+        let more = gtk::MenuButton::builder()
+            .icon_name("view-more-symbolic")
+            .popover(&popover)
+            .valign(gtk::Align::Center)
+            .build();
+        more.add_css_class("flat");
+        // TRANSLATORS: a menu button's name; {row} is the words a row says.
+        let name = gettextrs::gettext("Actions for {row}").replace("{row}", &view.key);
+        more.update_property(&[gtk::accessible::Property::Label(&name)]);
+        more.set_widget_name(&format!("opt-{key}-{slug}-menu"));
+        more
+    }
+
+    /// A blank row to type a new phrase into.
+    fn draft_line(self: &Rc<Self>, key: &str, columns: &[String]) -> gtk::Widget {
+        let (say, types) = self.pair(columns, key, "", "", "new");
+        let add = gtk::Button::with_label(&gettextrs::gettext("Add"));
+        add.add_css_class("suggested-action");
+        add.set_widget_name(&format!("opt-{key}-new-add"));
+        let error = gtk::Label::builder()
+            .xalign(0.0)
+            .css_classes(["error", "caption"])
+            .visible(false)
+            .build();
+        let commit = {
+            let (this, key) = (Rc::downgrade(self), key.to_owned());
+            let (say, types, error) = (say.clone(), types.clone(), error.clone());
+            move || {
+                let Some(this) = this.upgrade() else { return };
+                let edit = TableEdit::Add {
+                    key: say.text().to_string(),
+                    value: types.text().to_string(),
+                };
+                if let Err(why) = this.change(Change::Table {
+                    key: key.clone(),
+                    edit,
+                }) {
+                    error.set_label(&model::invalid_text(&why));
+                    error.set_visible(true);
+                    say.add_css_class("error");
+                }
+            }
+        };
+        let commit = Rc::new(commit);
+        add.connect_clicked({
+            let commit = commit.clone();
+            move |_| commit()
+        });
+        types.connect_activate({
+            let commit = commit.clone();
+            move |_| commit()
+        });
+        say.connect_activate({
+            let types = types.clone();
+            move |_| {
+                types.grab_focus();
+            }
+        });
+        let top = gtk::Box::builder().spacing(8).build();
+        let arrow = gtk::Label::new(Some("\u{2192}"));
+        arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
+        for part in [
+            say.clone().upcast::<gtk::Widget>(),
+            arrow.upcast(),
+            types.upcast(),
+            add.upcast(),
+        ] {
+            top.append(&part);
+        }
+        let line = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        line.set_margin_top(6);
+        line.set_margin_bottom(6);
+        line.set_margin_start(12);
+        line.set_margin_end(12);
+        line.append(&top);
+        line.append(&error);
+        let row = adw::PreferencesRow::new();
+        row.set_activatable(false);
+        row.set_child(Some(&line));
+        say.grab_focus();
+        row.upcast()
+    }
+}
+
+/// The key a row changes and how it builds the change.
+fn set_closure(row: &Row) -> (String, impl Fn(String) -> Change + Clone) {
+    let key = row.key.clone();
+    let at = key.clone();
+    (key, move |value| Change::Set {
+        key: at.clone(),
+        value,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::processing_ui::tests::{all, installed};
+    use crate::secret_store::tests::Memory;
+    use myna_core::graphs::{Graph, GraphStep, Graphs};
+    use myna_core::text_wire::Served;
+
+    const SAMPLE: &str = r#"[
+      {"key":"on","type":"boolean","label":"On","default":true},
+      {"key":"pick","type":"choice","label":"Pick","default":"b",
+       "choices":[{"value":"a","label":"A"},{"value":"b","label":"B"}]},
+      {"key":"some","type":"set","label":"Some","default":"x y",
+       "choices":[{"value":"x","label":"X"},{"value":"y","label":"Y"},{"value":"z","label":"Z"}]},
+      {"key":"name","type":"string","label":"Name","default":"gemma"},
+      {"key":"say","type":"text","label":"Say"},
+      {"key":"n","type":"number","label":"N","min":0.5,"max":30,"step":0.5,"unit":"s","default":4},
+      {"key":"url","type":"url","label":"Server"},
+      {"key":"key","type":"secret","label":"API key"},
+      {"key":"cmds","type":"table","label":"Commands","rows_from":"data",
+       "columns":[{"key":"say","label":"You say","required":true},{"key":"types","label":"Types"}],
+       "rows":{"en":[{"group":"layout","cells":["new line","~\\n~"]},{"group":"quotes","cells":["end quote","~x"]}]}},
+      {"key":"adv","type":"group","label":"Advanced","collapsed":true,"options":[
+         {"key":"deep","type":"boolean","label":"Deep"}]}
+    ]"#;
+
+    fn setup(params: &[(&str, &str)]) -> (Rc<ProcessingUi>, Rc<StepSettings>, Rc<Memory>) {
+        let mut step = GraphStep::new("text.demo");
+        for (k, v) in params {
+            step = step.with(k, v);
+        }
+        let graphs = Graphs {
+            graphs: vec![Graph::new(
+                "g",
+                "Mine",
+                vec![step, GraphStep::new("text.plain")],
+            )],
+            active: Some("g".into()),
+        };
+        let (ui, _page) = installed(&graphs);
+        let task = |task: &str, options: &str| myna_core::text_wire::Task {
+            task: task.into(),
+            label: task.into(),
+            description: "Demo.".into(),
+            options: serde_json::from_str(options).unwrap(),
+            ..Default::default()
+        };
+        *ui.served.borrow_mut() = vec![Served {
+            snap: "myna-text".into(),
+            models: Vec::new(),
+            tasks: vec![task("text.demo", SAMPLE), task("text.plain", "[]")],
+        }];
+        let secrets = Rc::new(Memory::default());
+        let page = open_with(&ui, "g", 0, secrets.clone()).expect("a page");
+        (ui, page, secrets)
+    }
+
+    fn named(page: &StepSettings, name: &str) -> gtk::Widget {
+        let mut widgets = Vec::new();
+        all(page.content.upcast_ref(), &mut widgets);
+        widgets
+            .into_iter()
+            .find(|w| w.widget_name() == name)
+            .unwrap_or_else(|| panic!("no widget {name}"))
+    }
+
+    fn stored(ui: &ProcessingUi) -> BTreeMap<String, String> {
+        ui.processing().graph("g").unwrap().steps[0].params.clone()
+    }
+
+    #[test]
+    fn a_sample_schema_of_every_type_is_drawn_as_its_row() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, page, _) = setup(&[]);
+            assert!(named(&page, "opt-on").is::<adw::SwitchRow>());
+            assert!(named(&page, "opt-pick").is::<adw::ComboRow>());
+            assert!(named(&page, "opt-some").is::<adw::ExpanderRow>());
+            assert!(named(&page, "opt-name").is::<adw::EntryRow>());
+            assert!(named(&page, "opt-say").is::<adw::PreferencesRow>());
+            assert!(named(&page, "opt-n").is::<adw::SpinRow>());
+            assert!(named(&page, "opt-url").is::<adw::EntryRow>());
+            assert!(named(&page, "opt-key").is::<adw::PasswordEntryRow>());
+            assert!(named(&page, "opt-cmds").is::<adw::ExpanderRow>());
+            assert!(named(&page, "opt-adv").is::<adw::ExpanderRow>());
+            assert!(!named(&page, "opt-adv")
+                .downcast::<adw::ExpanderRow>()
+                .unwrap()
+                .is_expanded());
+            assert!(named(&page, "opt-cmds-new_line-say").is::<gtk::Entry>());
+            assert!(named(&page, "opt-some-z").is::<adw::SwitchRow>());
+            assert!(page.search_group.is_visible(), "ten settings: a search");
+            assert!(
+                !named(&page, "opt-reset-all").is_sensitive(),
+                "nothing to reset yet"
+            );
+        });
+    }
+
+    #[test]
+    fn a_switch_applies_at_once_shows_changed_and_its_reset_puts_it_back() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[("to", "fr")]);
+            let switch = named(&page, "opt-on").downcast::<adw::SwitchRow>().unwrap();
+            switch.set_active(false);
+            assert_eq!(stored(&ui)["on"], "false");
+            assert_eq!(stored(&ui)["to"], "fr", "the step's own param stays");
+            let reset = named(&page, "opt-on-reset");
+            let name = reset.clone().downcast::<gtk::Button>().unwrap();
+            assert!(name.tooltip_text().is_some());
+            assert!(named(&page, "opt-reset-all").is_sensitive());
+            name.emit_clicked();
+            assert!(!stored(&ui).contains_key("on"));
+        });
+    }
+
+    #[test]
+    fn a_rejected_value_is_marked_and_never_stored() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[]);
+            let url = named(&page, "opt-url").downcast::<adw::EntryRow>().unwrap();
+            url.set_text("not a url");
+            url.emit_by_name::<()>("apply", &[]);
+            assert!(!stored(&ui).contains_key("url"));
+            assert!(url.has_css_class("error"));
+            url.set_text("https://example.com");
+            url.emit_by_name::<()>("apply", &[]);
+            assert_eq!(stored(&ui)["url"], "https://example.com");
+        });
+    }
+
+    #[test]
+    fn a_set_member_toggles_without_disturbing_the_others() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[]);
+            let z = named(&page, "opt-some-z")
+                .downcast::<adw::SwitchRow>()
+                .unwrap();
+            z.set_active(true);
+            assert_eq!(stored(&ui)["some"], "x y z");
+            let x = named(&page, "opt-some-x")
+                .downcast::<adw::SwitchRow>()
+                .unwrap();
+            x.set_active(false);
+            assert_eq!(stored(&ui)["some"], "y z");
+        });
+    }
+
+    #[test]
+    fn a_table_row_edits_in_place_and_stores_only_the_difference() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[]);
+            let types = named(&page, "opt-cmds-new_line-types")
+                .downcast::<gtk::Entry>()
+                .unwrap();
+            types.set_text("~\\n\\n~");
+            types.emit_activate();
+            assert_eq!(stored(&ui)["cmds"], "[layout]\nnew line = ~\\n\\n~\n");
+            named(&page, "opt-cmds-end_quote-delete")
+                .downcast::<gtk::Button>()
+                .unwrap()
+                .emit_clicked();
+            assert!(stored(&ui)["cmds"].starts_with("-end quote\n"));
+            named(&page, "opt-cmds-end_quote-restore")
+                .downcast::<gtk::Button>()
+                .unwrap()
+                .emit_clicked();
+            assert_eq!(stored(&ui)["cmds"], "[layout]\nnew line = ~\\n\\n~\n");
+            named(&page, "opt-cmds-new_line-reset")
+                .downcast::<gtk::Button>()
+                .unwrap()
+                .emit_clicked();
+            assert!(
+                !stored(&ui).contains_key("cmds"),
+                "nothing differs, nothing stored"
+            );
+        });
+    }
+
+    #[test]
+    fn a_new_row_is_added_and_a_duplicate_is_flagged_as_typed() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[]);
+            named(&page, "opt-cmds-add")
+                .downcast::<adw::ActionRow>()
+                .unwrap()
+                .emit_by_name::<()>("activated", &[]);
+            let say = named(&page, "opt-cmds-new-say")
+                .downcast::<gtk::Entry>()
+                .unwrap();
+            let types = named(&page, "opt-cmds-new-types")
+                .downcast::<gtk::Entry>()
+                .unwrap();
+            say.set_text("New line");
+            types.set_text("x");
+            named(&page, "opt-cmds-new-add")
+                .downcast::<gtk::Button>()
+                .unwrap()
+                .emit_clicked();
+            assert!(!stored(&ui).contains_key("cmds"));
+            assert!(say.has_css_class("error"));
+            say.set_text("smiley");
+            types.set_text("🙂");
+            named(&page, "opt-cmds-new-add")
+                .downcast::<gtk::Button>()
+                .unwrap()
+                .emit_clicked();
+            assert_eq!(stored(&ui)["cmds"], "smiley = 🙂\n");
+            assert!(named(&page, "opt-cmds-smiley-say").is::<gtk::Entry>());
+        });
+    }
+
+    #[test]
+    fn a_secret_goes_to_the_keyring_and_never_to_the_graph() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, keyring) = setup(&[]);
+            let entry = named(&page, "opt-key")
+                .downcast::<adw::PasswordEntryRow>()
+                .unwrap();
+            entry.set_text("s3cret");
+            entry.emit_by_name::<()>("apply", &[]);
+            assert_eq!(keyring.0.borrow().len(), 1);
+            assert_eq!(keyring.0.borrow()[0].0.key, "key");
+            let graph = serde_json::to_string(&ui.processing().graph("g").unwrap().steps).unwrap();
+            assert!(!graph.contains("s3cret"));
+            assert!(
+                named(&page, "opt-key-reset").is::<gtk::Button>(),
+                "set, so it can be reset"
+            );
+            named(&page, "opt-key-reset")
+                .downcast::<gtk::Button>()
+                .unwrap()
+                .emit_clicked();
+            assert!(keyring.0.borrow().is_empty());
+        });
+    }
+
+    #[test]
+    fn reset_all_puts_every_setting_back_and_leaves_the_steps_own() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[("on", "false"), ("n", "9"), ("to", "fr")]);
+            named(&page, "opt-reset-all")
+                .downcast::<gtk::Button>()
+                .unwrap()
+                .emit_clicked();
+            assert_eq!(
+                stored(&ui),
+                BTreeMap::from([("to".to_owned(), "fr".to_owned())])
+            );
+        });
+    }
+
+    #[test]
+    fn the_editor_offers_a_steps_settings_only_when_it_has_some() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[]);
+            drop(page);
+            crate::graph_editor_ui::open(&ui, "g");
+            let (button, none) = {
+                let editor = ui.editor.borrow();
+                let page = &editor.as_ref().unwrap().page;
+                let mut widgets = Vec::new();
+                all(page.upcast_ref(), &mut widgets);
+                let find = |name: &str| widgets.iter().find(|w| w.widget_name() == name).cloned();
+                (find("step-0-settings"), find("step-1-settings"))
+            };
+            let button = button.expect("a Settings button");
+            assert!(none.is_none(), "a step without options has none");
+            button.downcast::<gtk::Button>().unwrap().emit_clicked();
+            let visible = ui.nav.visible_page().unwrap();
+            assert_eq!(visible.title(), "text.demo");
+        });
+    }
+}

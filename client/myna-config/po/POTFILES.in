@@ -43,3 +43,5 @@ data/com.canonical.Myna.Config.desktop
 data/com.canonical.Myna.Transcribe.desktop
 src/transcribe.rs
 src/transcribe_ui.rs
+src/step_options.rs
+src/step_options_ui.rs

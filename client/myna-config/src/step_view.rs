@@ -46,6 +46,11 @@ impl World {
         &self.tasks
     }
 
+    /// What a provider declares of `task`.
+    pub fn task(&self, task: &str) -> Option<&Task> {
+        self.tasks.iter().find(|known| known.task == task)
+    }
+
     /// `task`'s label in the user's language, or the task itself when no
     /// provider names it.
     pub fn label(&self, task: &str) -> String {

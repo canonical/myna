@@ -263,6 +263,9 @@ impl Cancel {
 }
 
 struct Inner {
+    /// Steps the user skipped in this dictation, by name: the rest of the
+    /// dictation's pieces do not run them either.
+    skipped: std::collections::BTreeSet<String>,
     taps: Taps,
     policy: Policy,
     timing: Timing,
@@ -294,6 +297,7 @@ impl Tracker {
         let (out, rx) = mpsc::unbounded_channel();
         let tracker = Self {
             inner: Mutex::new(Inner {
+                skipped: Default::default(),
                 taps: Taps::new(timing.escape_window_ms),
                 policy: Policy::new(timing),
                 timing,
@@ -395,12 +399,28 @@ impl Tracker {
     /// Ends the wait on the step in progress, if it is one. False when
     /// there is none to end.
     pub fn skip(&self) -> bool {
-        let inner = self.inner.lock().expect("tracker poisoned");
-        let running = inner.over.as_ref().is_some_and(|p| p.kind == Kind::Step);
-        if running {
+        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let name = inner
+            .over
+            .as_ref()
+            .filter(|p| p.kind == Kind::Step)
+            .map(|p| p.name.clone());
+        let running = name.is_some();
+        if let Some(name) = name {
+            inner.skipped.insert(name);
             self.skip.notify_waiters();
         }
         running
+    }
+
+    /// Whether the user skipped the step called `name` earlier in this
+    /// dictation.
+    pub fn was_skipped(&self, name: &str) -> bool {
+        self.inner
+            .lock()
+            .expect("tracker poisoned")
+            .skipped
+            .contains(name)
     }
 
     /// The cancel of the dictation under way.
@@ -411,7 +431,9 @@ impl Tracker {
     /// A dictation begins: nothing of the one before carries over.
     pub fn begin_dictation(&self) {
         self.cancel.clear();
-        self.inner.lock().expect("tracker poisoned").taps.reset();
+        let mut inner = self.inner.lock().expect("tracker poisoned");
+        inner.taps.reset();
+        inner.skipped.clear();
     }
 
     /// The user pressed Escape. Once the microphone has closed, one press
@@ -432,7 +454,13 @@ impl Tracker {
         let tap = inner.taps.press(now_ms);
         match tap {
             Tap::Skip => {
-                if inner.over.as_ref().is_some_and(|p| p.kind == Kind::Step) {
+                let name = inner
+                    .over
+                    .as_ref()
+                    .filter(|p| p.kind == Kind::Step)
+                    .map(|p| p.name.clone());
+                if let Some(name) = name {
+                    inner.skipped.insert(name);
                     self.skip.notify_waiters();
                 }
             }
@@ -944,6 +972,22 @@ mod tests {
                 "Still running Ask AI. Press Escape to skip it.",
                 "Still delivering to Clipboard"
             ]
+        );
+    }
+
+    #[test]
+    fn a_skipped_step_stays_skipped_for_the_rest_of_the_dictation() {
+        let (tracker, _rx) = Tracker::new(timing());
+        tracker.begin_at(0, Kind::Step, "Ask AI");
+        assert!(!tracker.was_skipped("Ask AI"));
+        assert!(tracker.skip());
+        tracker.end_at(S, Ending::Skipped);
+        assert!(tracker.was_skipped("Ask AI"));
+        assert!(!tracker.was_skipped("Translate"));
+        tracker.begin_dictation();
+        assert!(
+            !tracker.was_skipped("Ask AI"),
+            "a new dictation runs it again"
         );
     }
 }

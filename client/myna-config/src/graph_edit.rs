@@ -31,6 +31,11 @@ pub enum Edit {
         step: usize,
         to: String,
     },
+    /// The step's settings, replaced whole by what its page stored.
+    Params {
+        step: usize,
+        params: std::collections::BTreeMap<String, String>,
+    },
     Delete,
 }
 
@@ -66,8 +71,10 @@ pub fn apply(processing: &mut Graphs, id: &str, edit: Edit) -> bool {
         Edit::Target { step, to } if step < count => {
             graph.steps[step].params.insert("to".into(), to);
         }
+        Edit::Params { step, params } if step < count => graph.steps[step].params = params,
         Edit::Move { .. }
         | Edit::Remove(_)
+        | Edit::Params { .. }
         | Edit::Switch { .. }
         | Edit::Target { .. }
         | Edit::Delete => return false,
@@ -162,6 +169,10 @@ pub struct ShownStep {
     pub can_move_up: bool,
     pub can_move_down: bool,
     pub install: Option<Install>,
+    /// Whether its provider declares settings, which open on their own page.
+    pub has_settings: bool,
+    /// Whether any of them differs from how the step ships.
+    pub changed: bool,
 }
 
 /// Each step of `graph` as it stands, `networked` saying whether any of a
@@ -176,6 +187,12 @@ pub fn steps(
     let count = graph.steps.len();
     let shown = |(index, (step, line)): (usize, (&GraphStep, Line))| {
         let mut status = state_text(&line);
+        let settings_changed = world
+            .task(&step.task)
+            .is_some_and(|t| crate::step_options::changed(t, &step.params));
+        if settings_changed {
+            status = format!("{status} \u{b7} {}", gettextrs::gettext("Settings changed"));
+        }
         if networked(&line.snaps) {
             status = format!(
                 "{status} · {}",
@@ -200,6 +217,10 @@ pub fn steps(
             targets,
             can_move_up: index > 0,
             can_move_down: index + 1 < count,
+            has_settings: world
+                .task(&step.task)
+                .is_some_and(|t| !t.options.is_empty()),
+            changed: settings_changed,
         }
     };
     graph

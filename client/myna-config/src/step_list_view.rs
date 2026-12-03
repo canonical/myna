@@ -76,6 +76,27 @@ fn step_row(ui: &Rc<ProcessingUi>, id: &str, index: usize, step: ShownStep) -> a
         }
     });
     row.add_suffix(&switch);
+    if step.has_settings {
+        let settings = gtk::Button::builder()
+            .icon_name("emblem-system-symbolic")
+            .tooltip_text(gettextrs::gettext("Settings"))
+            .valign(gtk::Align::Center)
+            .name(format!("step-{index}-settings"))
+            .build();
+        settings.add_css_class("flat");
+        // TRANSLATORS: a button's name; {step} is a processing step such as "Tidy up speech".
+        let name = gettextrs::gettext("Settings for {step}").replace("{step}", &step.title);
+        crate::processing_ui::name_button(&settings, &name);
+        settings.connect_clicked({
+            let (ui, id) = (Rc::downgrade(ui), id.to_owned());
+            move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    crate::step_options_ui::open(&ui, &id, index);
+                }
+            }
+        });
+        row.add_suffix(&settings);
+    }
     let button = |icon: &str, tooltip: String, name: &str, sensitive: bool, change: Edit| {
         let button = gtk::Button::builder()
             .icon_name(icon)

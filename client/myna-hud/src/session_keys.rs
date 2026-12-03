@@ -214,26 +214,32 @@ impl Escape {
     }
 }
 
-/// Report one press to the daemon, on a thread of its own: a call over the
-/// bus must not stall the key's reader.
+/// Report one press to the daemon. Called on the key's reader thread, which
+/// is its own, over one connection kept for the process: two presses are a
+/// double only if the daemon hears them within a few hundred milliseconds,
+/// and a connection made per press was slower than that.
 pub fn report_press() {
-    let _ = std::thread::Builder::new()
-        .name("myna-hud-escape-call".into())
-        .spawn(|| {
-            let call = || -> zbus::Result<()> {
-                let connection = zbus::blocking::Connection::session()?;
-                let daemon = zbus::blocking::Proxy::new(
-                    &connection,
-                    crate::dbus_consumer::BUS_NAME,
-                    crate::dbus_consumer::OBJECT_PATH,
-                    "com.canonical.Myna.Dictation",
-                )?;
-                daemon.call::<_, _, ()>("Escape", &())
-            };
-            if let Err(e) = call() {
-                eprintln!("myna-hud: Escape not reported: {e}");
-            }
-        });
+    static BUS: std::sync::OnceLock<Option<zbus::blocking::Connection>> =
+        std::sync::OnceLock::new();
+    let Some(connection) = BUS
+        .get_or_init(|| zbus::blocking::Connection::session().ok())
+        .as_ref()
+    else {
+        eprintln!("myna-hud: no session bus for Escape");
+        return;
+    };
+    let call = || -> zbus::Result<()> {
+        let daemon = zbus::blocking::Proxy::new(
+            connection,
+            crate::dbus_consumer::BUS_NAME,
+            crate::dbus_consumer::OBJECT_PATH,
+            "com.canonical.Myna.Dictation",
+        )?;
+        daemon.call::<_, _, ()>("Escape", &())
+    };
+    if let Err(e) = call() {
+        eprintln!("myna-hud: Escape not reported: {e}");
+    }
 }
 
 #[cfg(test)]
