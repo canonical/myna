@@ -355,7 +355,7 @@ def main(steps):
                 Atspi.StateType.FOCUSABLE
             ):
                 node = node.get_parent()
-            radio = node.get_role_name() == "radio button"
+            radio = node.get_role_name() in ("radio button", "check box")
             for _ in range(12):
                 if node.get_state_set().contains(Atspi.StateType.FOCUSED):
                     break

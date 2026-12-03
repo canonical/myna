@@ -112,4 +112,7 @@ suite_status() {
 # (noble's 4.14 says "push button", newer say "button").
 BTN=button
 [ "$REL" != noble ] || BTN="push button"
-export BTN
+# And a radio in a popover is a "check box" there.
+RADIO="radio button"
+[ "$REL" != noble ] || RADIO="check box"
+export BTN RADIO

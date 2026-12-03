@@ -16,8 +16,8 @@ assert_on "precondition: backend is parakeet" \
 
 # A dismissed prompt reverts silently: the connection must not move.
 shot --polkit cancel \
-    waitfor:Diagnostics click:Advanced "click:speech model, choose another" "waitfor:Parakeet@radio button" shot:$S/01-general.png \
-    "popclick:Whisper@radio button" "$PROMPT_DISMISSED" "click:speech model, choose another" "checked:Parakeet@radio button" shot:$S/02-cancelled.png \
+    waitfor:Diagnostics click:Advanced "click:speech model, choose another" "waitfor:Parakeet@$RADIO" shot:$S/01-general.png \
+    "popclick:Whisper@$RADIO" "$PROMPT_DISMISSED" "click:speech model, choose another" "checked:Parakeet@$RADIO" shot:$S/02-cancelled.png \
     || { echo "cancel run failed" >&2; exit 1; }
 assert_on "cancel left backend on parakeet" \
     'snap connections myna | grep -q "myna:backend.*myna-parakeet:provider"'
@@ -25,9 +25,9 @@ assert_on "cancel left backend on parakeet" \
 # An allowed prompt switches: connection moves, daemon comes back active.
 shot --polkit allow --monitor "$P" \
     waitfor:Diagnostics click:Advanced "click:speech model, choose another" \
-    "popclick:Whisper@radio button" \
+    "popclick:Whisper@$RADIO" \
     "$(poll 'snap connections myna | grep -q "myna:backend.*myna-whisper:provider"')" \
-    "waitfor:Whisper, speech model, choose another" "opens:speech model, choose another=Whisper@radio button" "checked:Whisper@radio button" \
+    "waitfor:Whisper, speech model, choose another" "opens:speech model, choose another=Whisper@$RADIO" "checked:Whisper@$RADIO" \
     shot:$S/03-switched.png key:Escape \
     "tab:Diagnostics" "waittext:Diagnostic report=Onboarding:" shot:$S/04-diagnostics.png \
     || { echo "allow run failed" >&2; exit 1; }
