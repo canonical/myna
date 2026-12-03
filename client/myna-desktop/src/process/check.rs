@@ -154,9 +154,16 @@ fn formatted(input: &str, answer: &str) -> Result<(), Rejected> {
     Ok(())
 }
 
-/// Within a quarter and four times the input's length.
+/// Within a quarter and four times the input's length, an ideograph or kana
+/// weighing three letters: English runs about that much longer than Chinese.
 fn plausible_length(input: &str, answer: &str) -> Result<(), Rejected> {
-    let (said, got) = (input.trim().chars().count(), answer.trim().chars().count());
+    let weight = |text: &str| -> usize {
+        text.trim()
+            .chars()
+            .map(|c| if is_unspaced(c) { 3 } else { 1 })
+            .sum()
+    };
+    let (said, got) = (weight(input), weight(answer));
     if said == 0 || got * 4 < said || got > said * 4 {
         return Err(Rejected::OddLength);
     }
@@ -247,5 +254,19 @@ mod tests {
             Err(Rejected::OddLength)
         );
         assert_eq!(verdict(Class::Transcode, "汉字", "漢字"), Ok(()));
+    }
+
+    #[test]
+    fn an_ideograph_weighs_as_much_as_a_short_word() {
+        let english = "And now the translation is going to go into Chinese.";
+        assert_eq!(
+            verdict(Class::Translate, english, "現在翻譯要翻成中文了。"),
+            Ok(())
+        );
+        assert_eq!(verdict(Class::Translate, "中國", "China"), Ok(()));
+        assert_eq!(
+            verdict(Class::Translate, english, "好"),
+            Err(Rejected::OddLength)
+        );
     }
 }
