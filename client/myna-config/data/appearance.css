@@ -203,11 +203,6 @@ menubutton.chip.add > button {
   opacity: 1;
 }
 
-/* A setup that waits for a feature that is not there yet. */
-.coming-soon {
-  opacity: 0.55;
-}
-
 /* A part of what a command types (a new line, a join to the next word) in a
    step's settings table. */
 .output-chip {

@@ -231,16 +231,12 @@ pub fn can_add_output(graph: &Graph) -> bool {
 }
 
 /// Whether a dictation setup waits for a feature that is not there yet:
-/// listening to an app or to what the computer plays (a video call).
-/// Captions have a tab that says they do not run yet, so no card or row
-/// of theirs is greyed out.
-pub fn coming_soon(graph: &Graph) -> bool {
+/// listening to an app or to what the computer plays (a video call). Such
+/// a setup stays in the store and is not listed. Captions have a tab that
+/// says they do not run yet, so none of theirs is hidden.
+pub fn cannot_run_yet(graph: &Graph) -> bool {
     graph.kind == Kind::Dictation
         && matches!(graph.source, Source::App { .. } | Source::Output { .. })
-}
-
-pub fn coming_soon_label() -> String {
-    gettextrs::gettext("Coming soon")
 }
 
 /// The line under a setup's name in the setups list: what it does, then
@@ -475,21 +471,21 @@ mod tests {
     }
 
     #[test]
-    fn dictation_listening_to_a_call_is_coming_soon_but_captions_are_not_greyed() {
+    fn dictation_listening_to_a_call_cannot_run_yet_but_captions_can_be_listed() {
         let mut graph = with_outputs(&[Sink::Type]);
-        assert!(!coming_soon(&graph));
+        assert!(!cannot_run_yet(&graph));
         graph.kind = Kind::Captions;
-        assert!(!coming_soon(&graph));
+        assert!(!cannot_run_yet(&graph));
         graph.source = Source::Output { sink: "x".into() };
-        assert!(!coming_soon(&graph));
+        assert!(!cannot_run_yet(&graph));
         graph.kind = Kind::Dictation;
         graph.source = Source::DefaultMic;
         graph.source = Source::App {
             name: "Meet".into(),
         };
-        assert!(coming_soon(&graph));
+        assert!(cannot_run_yet(&graph));
         graph.source = Source::Output { sink: "x".into() };
-        assert!(coming_soon(&graph));
+        assert!(cannot_run_yet(&graph));
     }
 
     #[test]

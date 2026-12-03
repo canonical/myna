@@ -557,9 +557,8 @@ impl ProcessingUi {
         for graph in processing
             .graphs
             .iter()
-            .filter(|c| c.kind == Kind::Dictation)
+            .filter(|c| c.kind == Kind::Dictation && !crate::graphs_view::cannot_run_yet(c))
         {
-            let soon = crate::graphs_view::coming_soon(graph);
             let lines = step_view::lines(graph, &dictated, &world);
             let spoken = crate::graph_edit::spoken_steps(graph, &dictated, &world);
             let spoken_install = spoken.iter().find_map(|step| step.install.clone());
@@ -576,7 +575,7 @@ impl ProcessingUi {
             let line = crate::graphs_view::subtitle(&what, keys.as_deref(), graph.modified());
             let row = self.row(&crate::graphs_view::name(graph), &line, &graph.id);
             row.1
-                .set_active(!soon && active.as_deref() == Some(graph.id.as_str()));
+                .set_active(active.as_deref() == Some(graph.id.as_str()));
             let shown = crate::graph_edit::steps(graph, &dictated, &world, |_| false);
             let target = shown
                 .into_iter()
@@ -614,9 +613,6 @@ impl ProcessingUi {
             if let Some(caveat) = crate::graphs_view::caveat(graph) {
                 pills.push(caveat);
             }
-            if soon {
-                pills.push(crate::graphs_view::coming_soon_label());
-            }
             if large && !pills.is_empty() {
                 row.0
                     .set_subtitle(&format!("{line}\n{}", pills.join(" · ")));
@@ -625,31 +621,20 @@ impl ProcessingUi {
                     row.0.add_suffix(&caveat_pill(pill));
                 }
             }
-            if soon {
-                // Not a choice for the dictation shortcut: it runs nothing yet.
-                row.1.set_sensitive(false);
-                row.0.set_activatable(false);
-                row.0.add_css_class("coming-soon");
-            }
             if graph.modified() {
                 self.mark_modified(&row.0, &row.1, graph);
             }
             self.add_delete(&row.0, graph);
-            if !soon {
-                row.0
-                    .add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-            }
+            row.0
+                .add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
             // Focus lands on the row, not its radio, so the row says which
             // setup is on: a screen reader hears no checked state otherwise.
-            let on = !soon && active.as_deref() == Some(graph.id.as_str());
+            let on = active.as_deref() == Some(graph.id.as_str());
             let mut said = Vec::new();
             if on {
                 said.push(gettextrs::gettext("In use."));
             }
             said.push(what.clone());
-            if soon {
-                said.push(crate::graphs_view::coming_soon_label());
-            }
             if let Some(keys) = &keys {
                 said.push(keys.clone());
             }
@@ -1224,8 +1209,8 @@ pub(crate) mod tests {
             all(page.upcast_ref(), &mut widgets);
             let named = |id: &str| widgets.iter().any(|w| w.widget_name() == id);
             assert!(!named("cap") && !named("files"));
-            let call = row_of(&page, "call");
-            assert!(call.has_css_class("coming-soon"));
+            assert!(!named("call"), "a setup that cannot run yet is not listed");
+            assert!(ui.processing().graphs.iter().any(|g| g.id == "call"));
             assert_ne!(ui.processing().active.as_deref(), Some("cap"));
         });
     }

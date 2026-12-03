@@ -94,6 +94,12 @@ pub fn open(ui: &Rc<ProcessingUi>, kind: Kind) {
     }
 }
 
+/// Whether `graph` is listed on `kind`'s page: its kind's, and one that
+/// cannot run yet is kept in the store and left off the page.
+fn shown_on(graph: &Graph, kind: Kind) -> bool {
+    graph.kind == kind && !graphs_view::cannot_run_yet(graph)
+}
+
 /// The title of `kind`'s page.
 fn title(kind: Kind) -> String {
     match kind {
@@ -142,7 +148,7 @@ fn refresh_page(ui: &Rc<ProcessingUi>, advanced: &Advanced) {
     });
     graphs.set_header_suffix(Some(&add));
     let cards = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    for graph in processing.graphs.iter().filter(|g| g.kind == kind) {
+    for graph in processing.graphs.iter().filter(|g| shown_on(g, kind)) {
         let on = active.as_deref() == Some(graph.id.as_str());
         cards.append(&card(ui, graph, &models, on));
     }
@@ -247,12 +253,6 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
     if let Some(caveat) = graphs_view::caveat(graph) {
         pills.push(crate::processing_ui::caveat_pill(&caveat));
     }
-    let soon = graphs_view::coming_soon(graph);
-    if soon {
-        let pill = crate::processing_ui::caveat_pill(&graphs_view::coming_soon_label());
-        pill.set_widget_name(&format!("coming-soon-{}", graph.id));
-        pills.push(pill);
-    }
     // Beside the name at normal size; under it when large text would
     // squeeze the name.
     for pill in &pills {
@@ -293,7 +293,6 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
         let switch = gtk::Switch::builder()
             .active(on)
             .valign(gtk::Align::Center)
-            .sensitive(!graphs_view::coming_soon(graph))
             .build();
         // TRANSLATORS: the switch on a graph's card; {name} is the graph.
         let frame = gettextrs::gettext("Use {name}");
@@ -393,10 +392,6 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
     }
     if graphs_view::can_add_output(graph) {
         flow.append(&add_output_chip(ui, graph));
-    }
-    if soon {
-        card.add_css_class("coming-soon");
-        flow.set_sensitive(false);
     }
     card.append(&flow);
 
@@ -1383,21 +1378,18 @@ mod tests {
     }
 
     #[test]
-    fn a_coming_soon_card_says_so_and_has_no_working_switch() {
+    fn a_setup_that_cannot_run_yet_is_left_off_the_page_not_the_store() {
         crate::ui::on_gtk_thread(|| {
-            let mut graph = with_sinks(&[Sink::Type]);
-            graph.source = Source::App {
+            let mut graphs = Graphs::shipped();
+            let mut call = Graph::new("call", "Call", vec![]);
+            call.source = Source::App {
                 name: "Meet".into(),
             };
-            let card = card_of(&graph);
-            assert!(card.has_css_class("coming-soon"));
-            let mut widgets = Vec::new();
-            all(card.upcast_ref(), &mut widgets);
-            assert!(widgets.iter().any(|w| w.widget_name() == "coming-soon-g"));
-            assert!(widgets
-                .iter()
-                .filter_map(|w| w.downcast_ref::<gtk::Switch>())
-                .all(|s| !s.is_sensitive()));
+            graphs.graphs.push(call);
+            let (ui, _page) = installed(&graphs);
+            open(&ui, Kind::Dictation);
+            assert!(!cards_of(&ui, Kind::Dictation).contains(&"Call".to_owned()));
+            assert!(ui.processing().graphs.iter().any(|g| g.id == "call"));
         });
     }
 
@@ -1468,7 +1460,6 @@ mod tests {
             let mut graph = with_sinks(&[Sink::Captions]);
             graph.kind = Kind::Captions;
             let card = card_of(&graph);
-            assert!(!card.has_css_class("coming-soon"));
             let mut widgets = Vec::new();
             all(card.upcast_ref(), &mut widgets);
             assert!(!widgets.iter().any(|w| w.is::<gtk::Switch>()));
