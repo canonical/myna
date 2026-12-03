@@ -7,6 +7,7 @@
 pub mod activation;
 pub mod appearance;
 pub mod clipboard;
+pub mod session_keys;
 pub mod speech;
 pub mod text_input;
 

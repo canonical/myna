@@ -10,6 +10,7 @@ pub mod appearance;
 pub mod clipboard;
 pub mod components;
 pub mod session;
+pub mod session_keys;
 pub mod speech;
 pub mod status_surface;
 pub mod subscription;
