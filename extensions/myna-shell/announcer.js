@@ -16,6 +16,8 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {nextAnnouncement} from './announcement.js';
+
 export class DictationAnnouncer {
     /**
      * @param {object} deps
@@ -28,6 +30,7 @@ export class DictationAnnouncer {
         this._a11yActor = null;
         this._lastState = null;
         this._lastMessage = null;
+        this._lastSeq = null;
     }
 
     enable() {
@@ -52,6 +55,16 @@ export class DictationAnnouncer {
         this._proxy.proxy.connectObject('g-properties-changed',
             (p, changed, _invalidated) => this._onPropertiesChanged(changed), this);
         this._reflect();
+        // What was said before this started is old news.
+        this._lastSeq = nextAnnouncement(this._cachedAnnouncement(), null)?.seq ?? null;
+    }
+
+    _cachedAnnouncement() {
+        try {
+            return this._proxy.proxy.get_cached_property('Announcement')?.unpack() ?? '';
+        } catch {
+            return '';
+        }
     }
 
     disable() {
@@ -60,6 +73,7 @@ export class DictationAnnouncer {
         this._a11yActor = null;
         this._lastState = null;
         this._lastMessage = null;
+        this._lastSeq = null;
     }
 
     _reflect() {
@@ -75,7 +89,28 @@ export class DictationAnnouncer {
         }
     }
 
+    // A long step's status, repeated by the daemon while it runs: spoken as
+    // the daemon words it, once per `seq`, politely like every other
+    // announcement here.
+    _onLongStep(changedDict) {
+        let json = null;
+        try {
+            json = changedDict.lookup_value('Announcement', null)?.unpack();
+        } catch (e) {
+            logError(e, 'announcer unpack');
+        }
+        if (json === null || json === undefined)
+            return;
+        const next = nextAnnouncement(json, this._lastSeq);
+        if (!next)
+            return;
+        this._lastSeq = next.seq;
+        if (next.text)
+            this._announce(next.text);
+    }
+
     _onPropertiesChanged(changedDict) {
+        this._onLongStep(changedDict);
         let state = null;
         let message = null;
         try {
