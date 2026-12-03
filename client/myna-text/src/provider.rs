@@ -23,14 +23,16 @@ pub trait Model: Send {
     fn warm(&mut self, params: &Params, deadline: Instant) -> Result<(), Refused>;
     fn run(&mut self, text: &str, params: &Params, deadline: Instant) -> Result<String, Refused>;
 
-    /// `run`, for a model that reports what it is doing as it goes; one
-    /// that does not leaves the daemon to its own clock.
+    /// `run`, for a model that reports what it is doing as it goes. `report`
+    /// says whether the daemon is still listening: once it is not (the user
+    /// skipped the step) the model should stop. One that never reports
+    /// cannot know, and runs on to its deadline.
     fn run_reporting(
         &mut self,
         text: &str,
         params: &Params,
         deadline: Instant,
-        _report: &mut dyn FnMut(StepProgress),
+        _report: &mut dyn FnMut(StepProgress) -> bool,
     ) -> Result<String, Refused> {
         self.run(text, params, deadline)
     }
@@ -149,12 +151,12 @@ impl Provider {
     /// The reply to one request line. Logs what was asked of which model,
     /// how it ended and how long it took; never the text.
     pub fn handle(&self, line: &str) -> String {
-        self.handle_reporting(line, &mut |_| {})
+        self.handle_reporting(line, &mut |_| true)
     }
 
     /// `handle`, handing each line of progress a model reports to `said`
     /// before the reply, if the daemon asked for them.
-    pub fn handle_reporting(&self, line: &str, said: &mut dyn FnMut(String)) -> String {
+    pub fn handle_reporting(&self, line: &str, said: &mut dyn FnMut(String) -> bool) -> String {
         let started = Instant::now();
         let call = serde_json::from_str::<Call>(line);
         let (op, model, reply) = match call {
@@ -191,13 +193,11 @@ impl Provider {
                 let deadline = started + Duration::from_millis(deadline_ms);
                 let ran = self.with(&model, &task, &params, |m| {
                     let mut report = |step: StepProgress| {
-                        if progress {
-                            let line = Reply {
-                                progress: Some(step),
-                                ..Default::default()
-                            };
-                            said(serde_json::to_string(&line).expect("a reply serialises"));
-                        }
+                        let line = Reply {
+                            progress: Some(step),
+                            ..Default::default()
+                        };
+                        !progress || said(serde_json::to_string(&line).expect("a reply serialises"))
                     };
                     m.run_reporting(&text, &params, deadline, &mut report)
                         .map(Some)
@@ -251,7 +251,7 @@ fn connection(stream: &UnixStream, provider: &Provider) {
         let reply = match std::str::from_utf8(&line) {
             _ if too_long => r#"{"error":"request too long"}"#.to_owned(),
             Ok(line) => provider.handle_reporting(line, &mut |said| {
-                let _ = (&*stream).write_all(format!("{said}\n").as_bytes());
+                (&*stream).write_all(format!("{said}\n").as_bytes()).is_ok()
             }),
             Err(_) => r#"{"error":"unreadable request"}"#.to_owned(),
         };
@@ -320,13 +320,16 @@ pub(crate) mod tests {
             text: &str,
             _: &Params,
             _: Instant,
-            report: &mut dyn FnMut(StepProgress),
+            report: &mut dyn FnMut(StepProgress) -> bool,
         ) -> Result<String, Refused> {
             for (status, percent) in [("Thinking", 10), ("Waiting for approval", 50)] {
-                report(StepProgress {
+                let listening = report(StepProgress {
                     status: status.into(),
                     percent: Some(percent),
                 });
+                if !listening {
+                    return Err(Refused("stopped".into()));
+                }
             }
             Ok(text.to_owned())
         }
@@ -342,9 +345,15 @@ pub(crate) mod tests {
             )
         };
         let (mut said, mut asked) = (Vec::new(), Vec::new());
-        let reply = provider.handle_reporting(&run(""), &mut |l| said.push(l));
+        let reply = provider.handle_reporting(&run(""), &mut |l| {
+            said.push(l);
+            true
+        });
         assert_eq!((said.len(), reply.as_str()), (0, r#"{"text":"hi"}"#));
-        let reply = provider.handle_reporting(&run(r#","progress":true"#), &mut |l| asked.push(l));
+        let reply = provider.handle_reporting(&run(r#","progress":true"#), &mut |l| {
+            asked.push(l);
+            true
+        });
         assert_eq!(reply, r#"{"text":"hi"}"#);
         assert_eq!(
             asked,
@@ -353,6 +362,19 @@ pub(crate) mod tests {
                 r#"{"progress":{"status":"Waiting for approval","percent":50}}"#,
             ]
         );
+    }
+
+    #[test]
+    fn a_model_is_told_when_the_daemon_has_hung_up_and_stops() {
+        let find = Box::new(|| vec![Box::new(Chatty) as Box<dyn Model>]);
+        let provider = Provider::new(find, Catalog::default());
+        let call = r#"{"op":"run","model":"chatty","task":"text.shout","text":"hi","deadline_ms":100,"progress":true}"#;
+        let mut lines = 0;
+        let reply = provider.handle_reporting(call, &mut |_| {
+            lines += 1;
+            false
+        });
+        assert_eq!((lines, reply.as_str()), (1, r#"{"error":"stopped"}"#));
     }
 
     fn provider(warmed: &Arc<Mutex<u32>>) -> Provider {

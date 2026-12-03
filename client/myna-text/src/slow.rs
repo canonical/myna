@@ -50,7 +50,7 @@ impl Model for Slow {
     }
 
     fn run(&mut self, text: &str, params: &Params, deadline: Instant) -> Result<String, Refused> {
-        self.run_reporting(text, params, deadline, &mut |_| {})
+        self.run_reporting(text, params, deadline, &mut |_| true)
     }
 
     fn run_reporting(
@@ -58,19 +58,20 @@ impl Model for Slow {
         text: &str,
         _: &Params,
         deadline: Instant,
-        report: &mut dyn FnMut(StepProgress),
+        report: &mut dyn FnMut(StepProgress) -> bool,
     ) -> Result<String, Refused> {
         let each = (self.seconds / self.statuses.len().max(1) as u64).max(1);
         for second in 0..self.seconds {
             if Instant::now() >= deadline {
                 return Err(Refused("out of time".into()));
             }
-            if second % each == 0 {
-                let at = (second / each) as usize % self.statuses.len().max(1);
-                report(StepProgress {
-                    status: self.statuses.get(at).cloned().unwrap_or_default(),
-                    percent: u8::try_from(second * 100 / self.seconds).ok(),
-                });
+            let at = (second / each) as usize % self.statuses.len().max(1);
+            let listening = report(StepProgress {
+                status: self.statuses.get(at).cloned().unwrap_or_default(),
+                percent: u8::try_from(second * 100 / self.seconds).ok(),
+            });
+            if !listening {
+                return Err(Refused("stopped".into()));
             }
             std::thread::sleep(Duration::from_secs(1));
         }
