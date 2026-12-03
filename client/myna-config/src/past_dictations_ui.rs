@@ -17,6 +17,8 @@ use myna_core::history::{self, Entry, Outcome};
 
 use crate::processing_ui::ProcessingUi;
 
+mod view;
+
 /// How many dictations show at first, and how many each Show More adds.
 const FIRST: usize = 20;
 const MORE: usize = 20;
@@ -189,14 +191,16 @@ fn show(this: &Rc<Group>, ui: &Rc<ProcessingUi>) {
     *this.rows.borrow_mut() = rows;
 }
 
-/// A button that puts `text` on the clipboard, named `name`.
+/// A button labelled `name` that puts `text` on the clipboard.
 fn copy_button(ui: &Rc<ProcessingUi>, text: &str, name: &str) -> gtk::Button {
-    let button = gtk::Button::builder()
+    let content = adw::ButtonContent::builder()
         .icon_name("edit-copy-symbolic")
-        .tooltip_text(name)
+        .label(name)
+        .build();
+    let button = gtk::Button::builder()
+        .child(&content)
         .valign(gtk::Align::Center)
         .build();
-    button.add_css_class("flat");
     button.update_property(&[gtk::accessible::Property::Label(name)]);
     button.connect_clicked({
         let (ui, text) = (Rc::downgrade(ui), text.to_owned());
@@ -211,7 +215,83 @@ fn copy_button(ui: &Rc<ProcessingUi>, text: &str, name: &str) -> gtk::Button {
     button
 }
 
-fn entry_row(
+/// A row titled `title` showing `text` against `from`: marked up where it
+/// changed, plain with a "No changes" tag where it did not. `meta` is a
+/// dimmed line below. The row's accessible description gives the text and
+/// its changes in words, which strike and underline cannot.
+fn marked_row(title: &str, from: Option<&str>, text: &str, meta: &str) -> gtk::ListBoxRow {
+    let block = from.map(|from| view::block(from, text));
+    let markup = match &block {
+        Some(b) if b.changed => b.markup.clone(),
+        _ => crate::markup::escape_markup(text),
+    };
+    let heading = gtk::Label::builder()
+        .label(title)
+        .xalign(0.0)
+        .hexpand(true)
+        .build();
+    heading.add_css_class("heading");
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    top.append(&heading);
+    let body = gtk::Label::builder()
+        .use_markup(true)
+        .label(&markup)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .xalign(0.0)
+        .selectable(true)
+        .build();
+    body.set_widget_name("body");
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .margin_top(10)
+        .margin_bottom(10)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    let mut said = Vec::new();
+    if !text.is_empty() {
+        said.push(text.to_owned());
+    }
+    match &block {
+        Some(b) if b.changed => said.push(b.said.clone()),
+        Some(_) => {
+            let none = gettextrs::gettext("No changes");
+            let tag = gtk::Label::new(Some(&none));
+            tag.add_css_class("dim-label");
+            tag.set_widget_name("no-changes");
+            top.append(&tag);
+            said.push(none);
+        }
+        None => {}
+    }
+    column.append(&top);
+    if !text.is_empty() {
+        column.append(&body);
+    }
+    if !meta.is_empty() {
+        let line = gtk::Label::builder()
+            .label(meta)
+            .xalign(0.0)
+            .wrap(true)
+            .build();
+        line.add_css_class("caption");
+        line.add_css_class("dim-label");
+        column.append(&line);
+        said.push(meta.to_owned());
+    }
+    let row = gtk::ListBoxRow::builder()
+        .child(&column)
+        .activatable(false)
+        .selectable(false)
+        .build();
+    row.update_property(&[gtk::accessible::Property::Label(title)]);
+    crate::processing_ui::describe(row.upcast_ref(), &said.join(". "));
+    row
+}
+
+pub(crate) fn entry_row(
     ui: &Rc<ProcessingUi>,
     entry: &Entry,
     world: &crate::step_view::World,
@@ -243,36 +323,30 @@ fn entry_row(
         .title_lines(2)
         .use_markup(false)
         .build();
-    // The button's name says which dictation it copies: every row has one.
-    let said: String = text.chars().take(40).collect();
-    // TRANSLATORS: {text} is the start of a past dictation.
-    let copy = gettextrs::gettext("Copy: {text}").replace("{text}", &said);
-    row.add_suffix(&copy_button(ui, text, &copy));
-    let line = |title: String, subtitle: &str, copy: Option<String>| {
-        let line = adw::ActionRow::builder()
-            .title(title)
-            .subtitle(subtitle)
-            .subtitle_lines(0)
-            .use_markup(false)
-            .subtitle_selectable(true)
-            .build();
-        if let Some(name) = copy {
-            line.add_suffix(&copy_button(ui, subtitle, &name));
-        }
-        row.add_row(&line);
-    };
-    line(
-        gettextrs::gettext("Text"),
-        text,
-        Some(gettextrs::gettext("Copy Text")),
-    );
-    if !entry.heard.is_empty() && &entry.heard != text {
-        line(
-            gettextrs::gettext("Heard"),
-            &entry.heard,
-            Some(gettextrs::gettext("Copy What Was Heard")),
-        );
+    // The final text, against what was heard when that differs; the one
+    // copy of it is the button below, not the header.
+    let heard = (!entry.heard.is_empty()).then_some(entry.heard.as_str());
+    row.add_row(&marked_row(&gettextrs::gettext("Text"), heard, text, ""));
+    let apart = heard.filter(|heard| heard != text);
+    let copies = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(6)
+        .margin_top(6)
+        .margin_bottom(6)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    copies.append(&copy_button(ui, text, &gettextrs::gettext("Copy Text")));
+    if let Some(heard) = apart {
+        copies.append(&copy_button(ui, heard, &gettextrs::gettext("Copy Heard")));
     }
+    row.add_row(
+        &gtk::ListBoxRow::builder()
+            .child(&copies)
+            .activatable(false)
+            .selectable(false)
+            .build(),
+    );
     for step in &entry.steps {
         // TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
         let done = gettextrs::gettext("{model}, {ms} ms");
@@ -282,7 +356,19 @@ fn entry_row(
         if step.skipped.is_some() {
             what = format!("{what} · {}", gettextrs::gettext("not used"));
         }
-        line(world.label(&step.task), &what, None);
+        // A record from before steps kept their text cannot say.
+        let known = step.skipped.is_none() && !(step.input.is_empty() && step.output.is_empty());
+        let line = if known {
+            marked_row(
+                &world.label(&step.task),
+                Some(&step.input),
+                &step.output,
+                &what,
+            )
+        } else {
+            marked_row(&world.label(&step.task), None, "", &what)
+        };
+        row.add_row(&line);
     }
     row
 }
@@ -333,4 +419,136 @@ fn keep_for(settings: &gio::Settings) -> adw::ActionRow {
         .get_only()
         .build();
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::processing_ui::tests::{all, installed};
+    use myna_core::graphs::Graphs;
+    use myna_core::history::Step;
+
+    fn built(entry: &Entry) -> adw::ExpanderRow {
+        let (ui, _page) = installed(&Graphs::shipped());
+        entry_row(&ui, entry, &ui.world())
+    }
+
+    fn widgets(row: &adw::ExpanderRow) -> Vec<gtk::Widget> {
+        let mut out = Vec::new();
+        all(row.upcast_ref(), &mut out);
+        out
+    }
+
+    fn bodies(row: &adw::ExpanderRow) -> Vec<gtk::Label> {
+        widgets(row)
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Label>().ok())
+            .filter(|l| l.widget_name() == "body")
+            .collect()
+    }
+
+    fn named(row: &adw::ExpanderRow) -> Vec<String> {
+        widgets(row)
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Button>().ok())
+            .filter_map(|b| b.child()?.downcast::<adw::ButtonContent>().ok())
+            .map(|c| c.label().to_string())
+            .collect()
+    }
+
+    fn tags(row: &adw::ExpanderRow) -> usize {
+        widgets(row)
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Label>().ok())
+            .filter(|l| l.widget_name() == "no-changes")
+            .count()
+    }
+
+    fn dictation() -> Entry {
+        Entry {
+            heard: "so bad. sorry, scratch that. so good".into(),
+            typed: "so bad. so good".into(),
+            ..Entry::default()
+        }
+    }
+
+    #[test]
+    fn a_changed_dictation_is_one_marked_block_with_two_copies() {
+        crate::ui::on_gtk_thread(|| {
+            let row = built(&dictation());
+            let blocks = bodies(&row);
+            assert_eq!(blocks.len(), 1, "no second block for what was heard");
+            assert!(blocks[0].label().contains("<s><span"));
+            assert_eq!(blocks[0].text(), "so bad. sorry, scratch that. so good");
+            assert_eq!(tags(&row), 0);
+            assert_eq!(named(&row), ["Copy Text", "Copy Heard"]);
+        });
+    }
+
+    #[test]
+    fn an_unchanged_dictation_is_one_block_saying_no_changes() {
+        crate::ui::on_gtk_thread(|| {
+            let row = built(&Entry {
+                heard: "Hello there.".into(),
+                typed: "Hello there.".into(),
+                ..Entry::default()
+            });
+            let blocks = bodies(&row);
+            assert_eq!(blocks.len(), 1);
+            assert!(!blocks[0].label().contains("<s>"));
+            assert_eq!(tags(&row), 1);
+            assert_eq!(
+                named(&row),
+                ["Copy Text"],
+                "the header has no copy of its own"
+            );
+        });
+    }
+
+    #[test]
+    fn a_step_shows_what_it_changed_or_that_it_changed_nothing() {
+        crate::ui::on_gtk_thread(|| {
+            let step = |input: &str, output: &str| Step {
+                task: "text.cleanup".into(),
+                model: "m".into(),
+                ms: 3,
+                input: input.into(),
+                output: output.into(),
+                ..Step::default()
+            };
+            let row = built(&Entry {
+                heard: "um hi".into(),
+                typed: "Hi.".into(),
+                steps: vec![step("um hi", "Hi."), step("Hi.", "Hi.")],
+                ..Entry::default()
+            });
+            let blocks = bodies(&row);
+            assert_eq!(blocks.len(), 3, "the text and two steps");
+            let (changed, kept) = (blocks[1].label(), blocks[2].label());
+            assert!(
+                changed.contains("<s>") && changed.contains("<u>"),
+                "{changed}"
+            );
+            assert!(!kept.contains("<s>") && !kept.contains("<u>"));
+            assert_eq!(tags(&row), 1, "only the step that changed nothing");
+        });
+    }
+
+    #[test]
+    fn a_step_of_an_older_record_claims_nothing() {
+        crate::ui::on_gtk_thread(|| {
+            let row = built(&Entry {
+                heard: "um hi".into(),
+                typed: "Hi.".into(),
+                steps: vec![Step {
+                    task: "text.cleanup".into(),
+                    model: "m".into(),
+                    ..Step::default()
+                }],
+                ..Entry::default()
+            });
+            assert_eq!(tags(&row), 0);
+            assert_eq!(bodies(&row).len(), 1, "no text for the step");
+        });
+    }
 }

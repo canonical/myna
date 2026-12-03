@@ -36,6 +36,7 @@ src/plugins.rs
 src/plugins_ui.rs
 src/addons.rs
 src/past_dictations_ui.rs
+src/past_dictations_ui/view.rs
 po/task-labels.rs
 ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml
 data/com.canonical.Myna.Config.metainfo.xml

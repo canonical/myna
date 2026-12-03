@@ -2458,18 +2458,16 @@ msgstr ""
 msgid "Copied"
 msgstr ""
 
+#: src/past_dictations_ui.rs:248
+msgid "No changes"
+msgstr ""
+
 #: src/past_dictations_ui.rs:231
 msgid "Not all typed: the field lost focus"
 msgstr ""
 
 #: src/past_dictations_ui.rs:232
 msgid "Cancelled"
-msgstr ""
-
-#. TRANSLATORS: {text} is the start of a past dictation.
-#: src/past_dictations_ui.rs:249
-#, rust-format
-msgid "Copy: {text}"
 msgstr ""
 
 #: src/past_dictations_ui.rs:265
@@ -2480,12 +2478,8 @@ msgstr ""
 msgid "Copy Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:271
-msgid "Heard"
-msgstr ""
-
-#: src/past_dictations_ui.rs:273
-msgid "Copy What Was Heard"
+#: src/past_dictations_ui.rs:313
+msgid "Copy Heard"
 msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
@@ -2528,6 +2522,21 @@ msgstr ""
 
 #: src/past_dictations_ui.rs:313
 msgid "Unit"
+msgstr ""
+
+#: src/past_dictations_ui/view.rs:47
+#, rust-format
+msgid "Removed: {removed}"
+msgstr ""
+
+#: src/past_dictations_ui/view.rs:48
+#, rust-format
+msgid "Added: {added}"
+msgstr ""
+
+#: src/past_dictations_ui/view.rs:49
+#, rust-format
+msgid "Replaced: {removed} with: {added}"
 msgstr ""
 
 #. TRANSLATORS: the name of a set of processing steps that is installed.
