@@ -150,19 +150,49 @@ fn add_plugin(
     }
     // TRANSLATORS: {steps} is a list of processing steps.
     let gives = gettextrs::gettext("Steps: {steps}").replace("{steps}", &steps(addon));
-    let row = adw::ActionRow::builder()
-        .title(&name)
-        .subtitle(format!("{about}\n{gives}"))
-        .subtitle_lines(0)
-        .use_markup(false)
-        .build();
+    let subtitle = format!("{about}\n{gives}");
+    let busy = ui.busy_with(&addon.snap);
+    let installed = ui.has_addon(&addon.snap);
+    let mut downloads: Vec<(String, Download)> = if installed && !busy {
+        addons::downloads(&addon.snap, &ui.served.borrow())
+            .into_iter()
+            .map(|download| (title(&download, world), download))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    downloads.sort_by(|a, b| a.0.cmp(&b.0));
+    // A plugin holds the models it downloaded, open so they show at once.
+    let (row, nest) = if downloads.is_empty() {
+        let row = adw::ActionRow::builder()
+            .title(&name)
+            .subtitle(&subtitle)
+            .subtitle_lines(0)
+            .use_markup(false)
+            .build();
+        (row.upcast::<adw::PreferencesRow>(), None)
+    } else {
+        let row = adw::ExpanderRow::builder()
+            .title(&name)
+            .subtitle(&subtitle)
+            .subtitle_lines(0)
+            .use_markup(false)
+            .expanded(true)
+            .build();
+        (row.clone().upcast::<adw::PreferencesRow>(), Some(row))
+    };
+    let add_suffix = |widget: &gtk::Widget| match (&nest, row.downcast_ref::<adw::ActionRow>()) {
+        (Some(nest), _) => nest.add_suffix(widget),
+        (None, Some(row)) => row.add_suffix(widget),
+        (None, None) => unreachable!("a plugin's row is an action or expander row"),
+    };
     group.add(&row);
-    if ui.busy_with(&addon.snap) {
-        row.add_suffix(&ui.meter());
+    if busy {
+        add_suffix(ui.meter().upcast_ref());
         return;
     }
-    if !ui.has_addon(&addon.snap) {
-        row.add_suffix(&install_button(ui, addon, &name));
+    if !installed {
+        add_suffix(install_button(ui, addon, &name).upcast_ref());
         return;
     }
     let remove = gtk::Button::builder()
@@ -178,13 +208,8 @@ fn add_plugin(
         let (ui, name) = (Rc::downgrade(ui), name.clone());
         move |_| ask(&ui, &addon.snap, None, &name)
     });
-    row.add_suffix(&remove);
-    let served = ui.served.borrow();
-    let mut downloads: Vec<(String, Download)> = addons::downloads(&addon.snap, &served)
-        .into_iter()
-        .map(|download| (title(&download, world), download))
-        .collect();
-    downloads.sort_by(|a, b| a.0.cmp(&b.0));
+    add_suffix(remove.upcast_ref());
+    let Some(nest) = nest else { return };
     for (title, download) in downloads {
         let row = adw::ActionRow::builder()
             .title(&title)
@@ -206,7 +231,7 @@ fn add_plugin(
             move |_| ask(&ui, &addon.snap, Some(component.clone()), &title)
         });
         row.add_suffix(&remove);
-        group.add(&row);
+        nest.add_row(&row);
     }
 }
 
@@ -397,7 +422,7 @@ pub(crate) mod tests {
     fn button_in_row(ui: &ProcessingUi, row: &str, label: &str) -> gtk::Button {
         widgets(ui)
             .into_iter()
-            .filter_map(|w| w.downcast::<adw::ActionRow>().ok())
+            .filter_map(|w| w.downcast::<adw::PreferencesRow>().ok())
             .filter(|r| r.title() == row)
             .flat_map(|r| {
                 let mut inside = Vec::new();
@@ -463,6 +488,54 @@ pub(crate) mod tests {
                 [("myna-text".to_owned(), Action::Remove(None))]
             );
             let _ = button_in_row(&ui, "Translation", "Install");
+        });
+    }
+
+    #[test]
+    fn a_downloaded_model_sits_inside_its_plugin() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            let addon = addons::addon("myna-translation").unwrap();
+            let listed = addon
+                .models
+                .iter()
+                .find(|m| m.install.is_some())
+                .expect("a downloadable model");
+            let mut model = myna_core::text_wire::Capability {
+                id: listed.id.clone(),
+                task: "text.translate".into(),
+                class: "translate".into(),
+                ..Default::default()
+            };
+            model.covers.insert("language".into(), vec!["en".into()]);
+            model.covers.insert("to".into(), vec!["es".into()]);
+            *ui.served.borrow_mut() = vec![myna_core::text_wire::Served {
+                snap: "myna-translation".into(),
+                models: vec![model],
+                tasks: Vec::new(),
+            }];
+            let standing = Standing {
+                installed: true,
+                connected: true,
+                network: false,
+            };
+            ui.standings
+                .borrow_mut()
+                .insert("myna-translation".into(), standing);
+            open(&ui, None);
+            let plugin = widgets(&ui)
+                .into_iter()
+                .filter_map(|w| w.downcast::<adw::ExpanderRow>().ok())
+                .find(|r| r.title() == "Translation")
+                .expect("the plugin's row holds its models");
+            assert!(plugin.is_expanded());
+            let mut inside = Vec::new();
+            all(plugin.upcast_ref(), &mut inside);
+            assert!(inside
+                .iter()
+                .filter_map(|w| w.downcast_ref::<adw::ActionRow>())
+                .any(|r| r.subtitle().as_deref() == Some("Downloaded model")));
+            button_in_row(&ui, "Translation", "Remove");
         });
     }
 
