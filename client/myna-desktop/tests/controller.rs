@@ -1330,7 +1330,10 @@ async fn a_closed_field_does_not_cancel_a_dictation_that_only_saves() {
     let injector = MockInjector::new().with_focus_event(myna_desktop::FocusEvent::TargetGone);
     let (endings, mut controller) = saves_only(injector);
     controller.run().await;
-    assert_eq!(endings.lock().unwrap().last(), Some(&(Outcome::Typed, "end".into())));
+    assert_eq!(
+        endings.lock().unwrap().last(),
+        Some(&(Outcome::Typed, "end".into()))
+    );
     assert_eq!(controller.state(), DictationState::Idle);
 }
 
@@ -1352,7 +1355,10 @@ async fn a_key_does_not_end_a_file_and_the_next_press_starts_again() {
     let injector = MockInjector::new();
     let inject_log = injector.log();
     let mut controller = DesktopController::builder()
-        .trigger(ScriptedTrigger::new([TriggerEdge::Press, TriggerEdge::Press]))
+        .trigger(ScriptedTrigger::new([
+            TriggerEdge::Press,
+            TriggerEdge::Press,
+        ]))
         .injector(injector)
         .indicator(MockIndicator::new())
         .session(session)
