@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2317  # cleanup runs from traps
 # Run suites across targets from their provisioned snapshots, several VMs at
 # a time, and print a pass/fail table with timings. The binary is built once.
 # However it ends (done, failed, Ctrl-C, killed), no suite copy is left and

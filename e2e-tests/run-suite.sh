@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2317  # cleanup runs from traps
 # Run e2e suites against a provisioned VM: per suite, boot a throwaway copy
 # of the snapshot it declares (a `# snapshot: NAME` header), push the binary
 # and tools, run it, pull artifacts. Local runs and CI share this entry point.

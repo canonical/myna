@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2317  # cleanup runs from traps
 # Bring every provisioned e2e VM up to date (apt full-upgrade, snap refresh,
 # every stage replayed on top) without touching the live VM until its
 # replacement is complete, and leave every VM stopped.
