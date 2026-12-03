@@ -38,6 +38,9 @@ pub struct Row {
     pub changed: bool,
     /// Why the stored value is refused, if it is.
     pub error: Option<String>,
+    /// A way to the Plugins page, where more of what this chooses between
+    /// can be installed.
+    pub plugins: bool,
     pub body: Body,
 }
 
@@ -81,17 +84,47 @@ pub struct SetItem {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TableBody {
-    pub columns: Vec<String>,
+    pub columns: Vec<ColumnView>,
     pub rows: Vec<TableRowView>,
     /// A row the user may add; the shipped rows the table starts from are
     /// for this language.
     pub language: String,
 }
 
+/// A column of a table: what its cells are and how they read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColumnView {
+    pub key: String,
+    pub label: String,
+    pub kind: Kind,
+    /// `(value, label)` of a choice column.
+    pub choices: Vec<(String, String)>,
+    pub default: String,
+}
+
+impl TableBody {
+    /// A row's value as stored, from its cells after the key: trailing cells
+    /// at their column's default are left off.
+    pub fn value(&self, rest: &[String]) -> String {
+        let mut cells: Vec<&str> = rest.iter().map(String::as_str).collect();
+        while let Some(last) = cells.last() {
+            let default = self.columns.get(cells.len()).map(|c| c.default.as_str());
+            if default == Some(*last) || (default.is_none() && last.is_empty()) {
+                cells.pop();
+            } else {
+                break;
+            }
+        }
+        cells.join("\t")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TableRowView {
     pub key: String,
     pub value: String,
+    /// Every cell, the key first, a missing one at its default.
+    pub cells: Vec<String>,
     pub state: State,
 }
 
@@ -168,6 +201,10 @@ pub fn invalid_text(why: &Invalid) -> String {
             }
         }
         Invalid::NotUrl => gettext("Enter a web address"),
+        Invalid::Syntax(why) => {
+            // TRANSLATORS: {why} is what is wrong with a regular expression, in English.
+            gettext("Not a valid regular expression: {why}").replace("{why}", why)
+        }
         Invalid::Pattern(message) if message.is_empty() => gettext("This is not accepted"),
         Invalid::Pattern(message) => gettext(message),
         Invalid::Duplicate => gettext("Already a row"),
@@ -241,6 +278,22 @@ fn arranged(options: &[OptionSpec]) -> Vec<OptionSpec> {
 
 /// The page of `task`, given the step's `values`, the language it reads and
 /// which secrets are in the keyring.
+/// `task` with the choice of an option the provider lists starting at the
+/// first one it lists.
+fn resolved(task: &Task) -> Task {
+    fn settle(options: &mut [OptionSpec]) {
+        for option in options {
+            if !option.choices_from.is_empty() && option.default.is_none() {
+                option.default = option.choices.first().map(|c| c.value.clone());
+            }
+            settle(&mut option.options);
+        }
+    }
+    let mut task = task.clone();
+    settle(&mut task.options);
+    task
+}
+
 pub fn page(
     task: &Task,
     label: &str,
@@ -248,6 +301,7 @@ pub fn page(
     language: &str,
     secret_set: &dyn Fn(&str) -> bool,
 ) -> Page {
+    let task = &resolved(task);
     let options = arranged(&task.options);
     let rows = rows(&options, &options, values, language, secret_set);
     let count = schema::leaves(&task.options).len();
@@ -280,7 +334,8 @@ fn rows(
     };
     let mut out = Vec::new();
     for spec in options {
-        if spec.kind == Kind::Unknown || !spec.visible(shown) {
+        let unlisted = !spec.choices_from.is_empty() && spec.choices.is_empty();
+        if spec.kind == Kind::Unknown || unlisted || !spec.visible(shown) {
             continue;
         }
         out.push(row(spec, root, values, language, secret_set));
@@ -377,6 +432,7 @@ fn row(
         help: translated(&spec.help),
         changed,
         error,
+        plugins: !spec.plugins.is_empty(),
         body,
     }
 }
@@ -386,13 +442,28 @@ fn table_body(spec: &OptionSpec, value: &str, language: &str) -> TableBody {
     let rows = table_diff::shown(spec.rows_for(language), &diff)
         .into_iter()
         .map(|r| TableRowView {
+            cells: spec.cells(&r.key, &r.value),
             key: r.key,
             value: r.value,
             state: r.state,
         })
         .collect();
     TableBody {
-        columns: spec.columns.iter().map(|c| translated(&c.label)).collect(),
+        columns: spec
+            .columns
+            .iter()
+            .map(|c| ColumnView {
+                key: c.key.clone(),
+                label: translated(&c.label),
+                kind: c.kind,
+                choices: c
+                    .choices
+                    .iter()
+                    .map(|choice| (choice.value.clone(), translated(&choice.label)))
+                    .collect(),
+                default: c.default.clone().unwrap_or_default(),
+            })
+            .collect(),
         rows,
         language: language.to_owned(),
     }
@@ -436,6 +507,7 @@ pub fn apply(
     values: &Values,
     change: Change,
 ) -> Result<Applied, Invalid> {
+    let task = &resolved(task);
     let options = &task.options;
     let mut next = values.clone();
     let title = |key: &str| leaf(options, key).map_or_else(String::new, |o| translated(&o.label));
@@ -554,6 +626,7 @@ pub trait SecretStore {
 
 /// Whether any setting of `task` in `values` differs from how it ships.
 pub fn changed(task: &Task, values: &Values) -> bool {
+    let task = &resolved(task);
     schema::leaves(&task.options)
         .iter()
         .any(|o| is_changed(o, values))
@@ -901,5 +974,110 @@ mod tests {
         )
         .unwrap();
         assert_eq!(a.values["cmds"], "hi = x\n");
+    }
+
+    const TIDY: &str = r#"[
+      {"key":"model","type":"choice","label":"Model","choices_from":"models","plugins":"task",
+       "choices":[{"value":"m1","label":"Model one"},{"value":"m2","label":"Model two"}]},
+      {"key":"remove","type":"table","label":"Remove these","columns":[
+        {"key":"pattern","label":"Remove","required":true,"validate":{"regex_when":"regex","message":"Not valid"}},
+        {"key":"where","label":"Where","type":"choice","default":"anywhere",
+         "choices":[{"value":"anywhere","label":"Anywhere"},{"value":"end","label":"At the end"}]},
+        {"key":"regex","label":"Regular expression","type":"boolean","default":false}]}]"#;
+
+    #[test]
+    fn a_choice_the_provider_lists_starts_at_its_first_and_offers_the_plugins_page() {
+        let t = task(TIDY);
+        let p = page(&t, "Tidy", &Values::new(), "en", &|_| false);
+        let Body::Choice { selected, choices } = &row(&p, "model").body else {
+            panic!()
+        };
+        assert_eq!((*selected, choices.len()), (0, 2));
+        assert!(row(&p, "model").plugins && !row(&p, "model").changed);
+        let second = apply(
+            &t,
+            "en",
+            &Values::new(),
+            Change::Set {
+                key: "model".into(),
+                value: "m2".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(second.values["model"], "m2");
+        let first = apply(
+            &t,
+            "en",
+            &second.values,
+            Change::Set {
+                key: "model".into(),
+                value: "m1".into(),
+            },
+        )
+        .unwrap();
+        assert!(first.values.is_empty(), "the first listed is the default");
+        let none = task(r#"[{"key":"model","type":"choice","label":"M","choices_from":"models"}]"#);
+        assert!(page(&none, "T", &Values::new(), "en", &|_| false)
+            .rows
+            .is_empty());
+    }
+
+    #[test]
+    fn a_removal_row_keeps_where_and_the_regex_flag_only_when_they_differ() {
+        let t = task(TIDY);
+        let edit = |values: &Values, key: &str, value: &str| {
+            apply(
+                &t,
+                "en",
+                values,
+                Change::Table {
+                    key: "remove".into(),
+                    edit: TableEdit::Add {
+                        key: key.into(),
+                        value: value.into(),
+                    },
+                },
+            )
+        };
+        let a = edit(&Values::new(), "Yeah.", "end").unwrap();
+        assert_eq!(a.values["remove"], "Yeah. = end\n");
+        let p = page(&t, "Tidy", &a.values, "en", &|_| false);
+        let Body::Table(table) = &row(&p, "remove").body else {
+            panic!()
+        };
+        assert_eq!(table.rows[0].cells, ["Yeah.", "end", "false"]);
+        assert_eq!(table.rows[0].state, State::Yours);
+        assert_eq!(table.value(&["anywhere".into(), "false".into()]), "");
+        assert_eq!(table.value(&["end".into(), "true".into()]), "end\ttrue");
+        let b = edit(&Values::new(), "um+", "anywhere\ttrue").unwrap();
+        assert_eq!(b.values["remove"], "um+ = anywhere\ttrue\n");
+    }
+
+    #[test]
+    fn an_invalid_regular_expression_is_refused_with_a_readable_reason() {
+        let t = task(TIDY);
+        let add = |value: &str| {
+            apply(
+                &t,
+                "en",
+                &Values::new(),
+                Change::Table {
+                    key: "remove".into(),
+                    edit: TableEdit::Add {
+                        key: "(oops".into(),
+                        value: value.into(),
+                    },
+                },
+            )
+        };
+        assert!(add("end").is_ok(), "as plain text it is only a phrase");
+        let Err(why) = add("end\ttrue") else {
+            panic!("refused")
+        };
+        assert!(
+            invalid_text(&why).contains("unclosed group"),
+            "{}",
+            invalid_text(&why)
+        );
     }
 }

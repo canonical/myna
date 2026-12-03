@@ -12,7 +12,7 @@ use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::step_options::Invalid;
+use myna_core::step_options::{Invalid, Kind};
 use myna_core::table_diff::State;
 use myna_core::text_wire::Task;
 
@@ -353,6 +353,9 @@ impl StepSettings {
                     .selected(u32::try_from(*selected).unwrap_or_default())
                     .build();
                 combo.add_suffix(&self.marks(row));
+                if row.plugins {
+                    combo.add_suffix(&self.plugins_button());
+                }
                 let values: Vec<String> = choices.iter().map(|(v, _)| v.clone()).collect();
                 combo.connect_selected_notify({
                     let (this, selected) = (Rc::downgrade(self), *selected);
@@ -451,6 +454,26 @@ impl StepSettings {
         };
         widget.set_widget_name(&name);
         widget
+    }
+
+    /// The way to the Plugins page, at the kind of plugin that gives this step.
+    fn plugins_button(self: &Rc<Self>) -> gtk::Button {
+        let button = gtk::Button::builder()
+            .label(gettextrs::gettext("Manage Plugins"))
+            .valign(gtk::Align::Center)
+            .build();
+        button.add_css_class("flat");
+        button.set_widget_name("opt-manage-plugins");
+        let (this, category) = (
+            Rc::downgrade(self),
+            crate::plugins::category_of_task(&self.task.task),
+        );
+        button.connect_clicked(move |_| {
+            if let Some(ui) = this.upgrade().and_then(|this| this.ui()) {
+                crate::plugins_ui::open(&ui, category);
+            }
+        });
+        button
     }
 
     fn params_value(&self, key: &str) -> String {
@@ -671,13 +694,13 @@ impl StepSettings {
         add.connect_activated({
             let (this, key, expander) =
                 (Rc::downgrade(self), row.key.clone(), expander.downgrade());
-            let columns = table.columns.clone();
+            let table = table.clone();
             move |add| {
                 let (Some(this), Some(expander)) = (this.upgrade(), expander.upgrade()) else {
                     return;
                 };
                 add.set_visible(false);
-                let draft = this.draft_line(&key, &columns);
+                let draft = this.draft_line(&key, &table);
                 expander.add_row(&draft);
             }
         });
@@ -685,24 +708,66 @@ impl StepSettings {
         expander.upcast()
     }
 
-    /// The two entries of a row, and what they are called.
-    fn pair(
+    /// A cell widget for each column of a row, `changed` called when the
+    /// user has finished with one.
+    fn cells(
         &self,
-        columns: &[String],
+        table: &TableBody,
+        cells: &[String],
         key: &str,
-        say: &str,
-        types: &str,
-        line: &str,
-    ) -> (gtk::Entry, gtk::Entry) {
-        let entry = |text: &str, label: &str, suffix: &str| {
-            let entry = gtk::Entry::builder().text(text).hexpand(true).build();
-            entry.update_property(&[gtk::accessible::Property::Label(label)]);
-            entry.set_widget_name(&format!("opt-{key}-{line}-{suffix}"));
-            entry
-        };
-        let first = columns.first().cloned().unwrap_or_default();
-        let second = columns.get(1).cloned().unwrap_or_default();
-        (entry(say, &first, "say"), entry(types, &second, "types"))
+        slug: &str,
+        changed: Rc<dyn Fn()>,
+    ) -> Vec<Cell> {
+        let mut made = Vec::new();
+        for (at, column) in table.columns.iter().enumerate() {
+            let text = cells.get(at).cloned().unwrap_or_default();
+            let name = format!("opt-{key}-{slug}-{}", column.key);
+            let cell = match column.kind {
+                Kind::Choice => {
+                    let labels: Vec<&str> =
+                        column.choices.iter().map(|(_, l)| l.as_str()).collect();
+                    let pick = gtk::DropDown::from_strings(&labels);
+                    let chosen = column.choices.iter().position(|(v, _)| *v == text);
+                    pick.set_selected(u32::try_from(chosen.unwrap_or(0)).unwrap_or(0));
+                    pick.set_valign(gtk::Align::Center);
+                    pick.connect_selected_notify({
+                        let changed = changed.clone();
+                        move |_| changed()
+                    });
+                    let values = column.choices.iter().map(|(v, _)| v.clone()).collect();
+                    Cell::Pick(pick, values)
+                }
+                Kind::Boolean => {
+                    let check = gtk::CheckButton::with_label(&column.label);
+                    check.set_active(text == "true");
+                    check.connect_toggled({
+                        let changed = changed.clone();
+                        move |_| changed()
+                    });
+                    Cell::Check(check)
+                }
+                _ => {
+                    let entry = gtk::Entry::builder().text(&text).hexpand(at == 0).build();
+                    entry.set_placeholder_text(Some(&column.label));
+                    entry.connect_activate({
+                        let changed = changed.clone();
+                        move |_| changed()
+                    });
+                    let focus = gtk::EventControllerFocus::new();
+                    focus.connect_leave({
+                        let changed = changed.clone();
+                        move |_| changed()
+                    });
+                    entry.add_controller(focus);
+                    Cell::Entry(entry)
+                }
+            };
+            let widget = cell.widget();
+            widget.set_widget_name(&name);
+            widget.update_property(&[gtk::accessible::Property::Label(&column.label)]);
+            made.push(cell);
+        }
+        made
     }
 
     fn table_line(
@@ -718,6 +783,10 @@ impl StepSettings {
         let list_row = adw::PreferencesRow::new();
         list_row.set_activatable(false);
         list_row.set_title(&view.key);
+        line.set_margin_top(6);
+        line.set_margin_bottom(6);
+        line.set_margin_start(12);
+        line.set_margin_end(12);
         if view.state == State::Removed {
             let label = gtk::Label::builder()
                 .label(format!(
@@ -749,76 +818,58 @@ impl StepSettings {
             });
             top.append(&label);
             top.append(&restore);
-        } else {
-            let (say, types) = self.pair(&table.columns, key, &view.key, &view.value, &slug);
-            let arrow = gtk::Label::new(Some("\u{2192}"));
-            arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
-            top.append(&say);
-            top.append(&arrow);
-            top.append(&types);
-            let mark = gtk::Label::new(Some(&state));
-            mark.add_css_class("dim-label");
-            mark.set_visible(!state.is_empty());
-            top.append(&mark);
-            top.append(&self.line_menu(key, view, &slug));
-            let error = gtk::Label::builder()
-                .xalign(0.0)
-                .css_classes(["error", "caption"])
-                .visible(false)
-                .build();
-            let commit = {
-                let (this, key, was) = (Rc::downgrade(self), key.to_owned(), view.clone());
-                let (say, types, error) = (say.clone(), types.clone(), error.clone());
-                move || {
-                    let Some(this) = this.upgrade() else { return };
-                    let (now_say, now_types) = (say.text().to_string(), types.text().to_string());
-                    if (now_say.as_str(), now_types.as_str())
-                        == (was.key.as_str(), was.value.as_str())
-                    {
-                        return;
-                    }
-                    let edit = TableEdit::Set {
-                        was: was.key.clone(),
-                        key: now_say,
-                        value: now_types,
-                    };
-                    if let Err(why) = this.change(Change::Table {
-                        key: key.clone(),
-                        edit,
-                    }) {
-                        error.set_label(&model::invalid_text(&why));
-                        error.set_visible(true);
-                        say.add_css_class("error");
-                    }
-                }
-            };
-            let commit = Rc::new(commit);
-            for entry in [&say, &types] {
-                entry.connect_activate({
-                    let commit = commit.clone();
-                    move |_| commit()
-                });
-                let focus = gtk::EventControllerFocus::new();
-                focus.connect_leave({
-                    let commit = commit.clone();
-                    move |_| commit()
-                });
-                entry.add_controller(focus);
-            }
             line.append(&top);
-            line.append(&error);
-            line.set_margin_top(6);
-            line.set_margin_bottom(6);
-            line.set_margin_start(12);
-            line.set_margin_end(12);
             list_row.set_child(Some(&line));
             return list_row.upcast();
         }
+        let error = gtk::Label::builder()
+            .xalign(0.0)
+            .css_classes(["error", "caption"])
+            .visible(false)
+            .build();
+        let shown: Rc<RefCell<Vec<Cell>>> = Rc::default();
+        let commit: Rc<dyn Fn()> = {
+            let (this, key, was, table) = (
+                Rc::downgrade(self),
+                key.to_owned(),
+                view.clone(),
+                table.clone(),
+            );
+            let (shown, error) = (shown.clone(), error.clone());
+            Rc::new(move || {
+                let Some(this) = this.upgrade() else { return };
+                let now: Vec<String> = shown.borrow().iter().map(Cell::value).collect();
+                if now == was.cells {
+                    return;
+                }
+                let edit = TableEdit::Set {
+                    was: was.key.clone(),
+                    key: now[0].clone(),
+                    value: table.value(&now[1..]),
+                };
+                if let Err(why) = this.change(Change::Table {
+                    key: key.clone(),
+                    edit,
+                }) {
+                    error.set_label(&model::invalid_text(&why));
+                    error.set_visible(true);
+                    if let Some(first) = shown.borrow().first() {
+                        first.widget().add_css_class("error");
+                    }
+                }
+            })
+        };
+        *shown.borrow_mut() = self.cells(table, &view.cells, key, &slug, commit);
+        for cell in shown.borrow().iter() {
+            top.append(&cell.widget());
+        }
+        let mark = gtk::Label::new(Some(&state));
+        mark.add_css_class("dim-label");
+        mark.set_visible(!state.is_empty());
+        top.append(&mark);
+        top.append(&self.line_menu(key, view, &slug));
         line.append(&top);
-        line.set_margin_top(6);
-        line.set_margin_bottom(6);
-        line.set_margin_start(12);
-        line.set_margin_end(12);
+        line.append(&error);
         list_row.set_child(Some(&line));
         list_row.upcast()
     }
@@ -875,24 +926,26 @@ impl StepSettings {
     }
 
     /// A blank row to type a new phrase into.
-    fn draft_line(self: &Rc<Self>, key: &str, columns: &[String]) -> gtk::Widget {
-        let (say, types) = self.pair(columns, key, "", "", "new");
-        let add = gtk::Button::with_label(&gettextrs::gettext("Add"));
-        add.add_css_class("suggested-action");
-        add.set_widget_name(&format!("opt-{key}-new-add"));
+    fn draft_line(self: &Rc<Self>, key: &str, table: &TableBody) -> gtk::Widget {
+        let blank: Vec<String> = table.columns.iter().map(|c| c.default.clone()).collect();
         let error = gtk::Label::builder()
             .xalign(0.0)
             .css_classes(["error", "caption"])
             .visible(false)
             .build();
-        let commit = {
-            let (this, key) = (Rc::downgrade(self), key.to_owned());
-            let (say, types, error) = (say.clone(), types.clone(), error.clone());
-            move || {
+        let shown: Rc<RefCell<Vec<Cell>>> = Rc::default();
+        let add = gtk::Button::with_label(&gettextrs::gettext("Add"));
+        add.add_css_class("suggested-action");
+        add.set_widget_name(&format!("opt-{key}-new-add"));
+        let commit: Rc<dyn Fn()> = {
+            let (this, key, table) = (Rc::downgrade(self), key.to_owned(), table.clone());
+            let (shown, error) = (shown.clone(), error.clone());
+            Rc::new(move || {
                 let Some(this) = this.upgrade() else { return };
+                let now: Vec<String> = shown.borrow().iter().map(Cell::value).collect();
                 let edit = TableEdit::Add {
-                    key: say.text().to_string(),
-                    value: types.text().to_string(),
+                    key: now[0].clone(),
+                    value: table.value(&now[1..]),
                 };
                 if let Err(why) = this.change(Change::Table {
                     key: key.clone(),
@@ -900,36 +953,31 @@ impl StepSettings {
                 }) {
                     error.set_label(&model::invalid_text(&why));
                     error.set_visible(true);
-                    say.add_css_class("error");
+                    if let Some(first) = shown.borrow().first() {
+                        first.widget().add_css_class("error");
+                    }
                 }
-            }
+            })
         };
-        let commit = Rc::new(commit);
+        // Only the Add button and Enter in the phrase finish a new row; a
+        // choice or a check on the way must not add it half done.
+        let nothing: Rc<dyn Fn()> = Rc::new(|| {});
+        *shown.borrow_mut() = self.cells(table, &blank, key, "new", nothing);
+        if let Some(Cell::Entry(first)) = shown.borrow().first() {
+            first.connect_activate({
+                let commit = commit.clone();
+                move |_| commit()
+            });
+        }
         add.connect_clicked({
             let commit = commit.clone();
             move |_| commit()
         });
-        types.connect_activate({
-            let commit = commit.clone();
-            move |_| commit()
-        });
-        say.connect_activate({
-            let types = types.clone();
-            move |_| {
-                types.grab_focus();
-            }
-        });
         let top = gtk::Box::builder().spacing(8).build();
-        let arrow = gtk::Label::new(Some("\u{2192}"));
-        arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
-        for part in [
-            say.clone().upcast::<gtk::Widget>(),
-            arrow.upcast(),
-            types.upcast(),
-            add.upcast(),
-        ] {
-            top.append(&part);
+        for cell in shown.borrow().iter() {
+            top.append(&cell.widget());
         }
+        top.append(&add);
         let line = gtk::Box::new(gtk::Orientation::Vertical, 4);
         line.set_margin_top(6);
         line.set_margin_bottom(6);
@@ -940,8 +988,38 @@ impl StepSettings {
         let row = adw::PreferencesRow::new();
         row.set_activatable(false);
         row.set_child(Some(&line));
-        say.grab_focus();
+        if let Some(first) = shown.borrow().first() {
+            first.widget().grab_focus();
+        }
         row.upcast()
+    }
+}
+
+/// One cell of a table row, as the column's type draws it.
+enum Cell {
+    Entry(gtk::Entry),
+    Pick(gtk::DropDown, Vec<String>),
+    Check(gtk::CheckButton),
+}
+
+impl Cell {
+    fn widget(&self) -> gtk::Widget {
+        match self {
+            Cell::Entry(w) => w.clone().upcast(),
+            Cell::Pick(w, _) => w.clone().upcast(),
+            Cell::Check(w) => w.clone().upcast(),
+        }
+    }
+
+    fn value(&self) -> String {
+        match self {
+            Cell::Entry(w) => w.text().to_string(),
+            Cell::Pick(w, values) => values
+                .get(w.selected() as usize)
+                .cloned()
+                .unwrap_or_default(),
+            Cell::Check(w) => w.is_active().to_string(),
+        }
     }
 }
 
@@ -1225,6 +1303,102 @@ mod tests {
             button.downcast::<gtk::Button>().unwrap().emit_clicked();
             let visible = ui.nav.visible_page().unwrap();
             assert_eq!(visible.title(), "text.demo");
+        });
+    }
+
+    const TIDY: &str = r#"[
+      {"key":"model","type":"choice","label":"Model","choices_from":"models","plugins":"task",
+       "choices":[{"value":"m1","label":"Model one"},{"value":"m2","label":"Model two"}]},
+      {"key":"remove","type":"table","label":"Remove these","columns":[
+        {"key":"pattern","label":"Remove","required":true,"validate":{"regex_when":"regex","message":"Not valid"}},
+        {"key":"where","label":"Where","type":"choice","default":"anywhere",
+         "choices":[{"value":"anywhere","label":"Anywhere"},{"value":"end","label":"At the end"}]},
+        {"key":"regex","label":"Regular expression","type":"boolean","default":false}]}]"#;
+
+    fn tidy(params: &[(&str, &str)]) -> (Rc<ProcessingUi>, Rc<StepSettings>) {
+        let mut step = GraphStep::new("text.demo");
+        for (k, v) in params {
+            step = step.with(k, v);
+        }
+        let graphs = Graphs {
+            graphs: vec![Graph::new("g", "Mine", vec![step])],
+            active: Some("g".into()),
+        };
+        let (ui, _page) = installed(&graphs);
+        let task = myna_core::text_wire::Task {
+            task: "text.demo".into(),
+            label: "Tidy".into(),
+            description: "Demo.".into(),
+            options: serde_json::from_str(TIDY).unwrap(),
+            ..Default::default()
+        };
+        *ui.served.borrow_mut() = vec![Served {
+            snap: "myna-text".into(),
+            models: Vec::new(),
+            tasks: vec![task],
+        }];
+        let page = open_with(&ui, "g", 0, Rc::new(Memory::default())).expect("a page");
+        (ui, page)
+    }
+
+    #[test]
+    fn a_removal_is_added_with_its_place_and_a_bad_regular_expression_is_flagged_in_its_row() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = tidy(&[]);
+            assert!(named(&page, "opt-model").is::<adw::ComboRow>());
+            assert!(named(&page, "opt-manage-plugins").is::<gtk::Button>());
+            named(&page, "opt-remove-add")
+                .downcast::<adw::ActionRow>()
+                .unwrap()
+                .emit_by_name::<()>("activated", &[]);
+            let say = named(&page, "opt-remove-new-pattern")
+                .downcast::<gtk::Entry>()
+                .unwrap();
+            let place = named(&page, "opt-remove-new-where")
+                .downcast::<gtk::DropDown>()
+                .unwrap();
+            let regex = named(&page, "opt-remove-new-regex")
+                .downcast::<gtk::CheckButton>()
+                .unwrap();
+            say.set_text("(oops");
+            regex.set_active(true);
+            named(&page, "opt-remove-new-add")
+                .downcast::<gtk::Button>()
+                .unwrap()
+                .emit_clicked();
+            assert!(!stored(&ui).contains_key("remove"));
+            assert!(say.has_css_class("error"));
+            regex.set_active(false);
+            say.set_text("Yeah.");
+            place.set_selected(1);
+            named(&page, "opt-remove-new-add")
+                .downcast::<gtk::Button>()
+                .unwrap()
+                .emit_clicked();
+            assert_eq!(stored(&ui)["remove"], "Yeah. = end\n");
+            let shown = named(&page, "opt-remove-Yeah.-where")
+                .downcast::<gtk::DropDown>()
+                .unwrap();
+            assert_eq!(shown.selected(), 1);
+            shown.set_selected(0);
+            assert_eq!(stored(&ui)["remove"], "Yeah. = \n");
+        });
+    }
+
+    #[test]
+    fn choosing_another_model_stores_it_and_the_first_is_no_change() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = tidy(&[]);
+            let combo = named(&page, "opt-model")
+                .downcast::<adw::ComboRow>()
+                .unwrap();
+            combo.set_selected(1);
+            assert_eq!(stored(&ui)["model"], "m2");
+            let combo = named(&page, "opt-model")
+                .downcast::<adw::ComboRow>()
+                .unwrap();
+            combo.set_selected(0);
+            assert!(!stored(&ui).contains_key("model"));
         });
     }
 }

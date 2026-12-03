@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 13:04+0000\n"
+"POT-Creation-Date: 2026-12-03 13:17+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -219,8 +219,9 @@ msgstr ""
 msgid "Model Settings"
 msgstr ""
 
+#. TRANSLATORS: the name of a setting of a processing step.
 #: src/app.rs:152 src/backend_apply.rs:384 src/diagnostics.rs:630
-#: src/presentation.rs:157
+#: src/presentation.rs:157 po/task-labels.rs:13
 msgid "Model"
 msgstr ""
 
@@ -290,8 +291,9 @@ msgstr ""
 msgid "Your language"
 msgstr ""
 
+#. TRANSLATORS: a column heading of a table in a step's settings.
 #: src/backend_ui.rs:337 src/list_editor_ui.rs:150 src/step_list_view.rs:136
-#: src/plugins_ui.rs:169 src/plugins_ui.rs:301
+#: src/plugins_ui.rs:169 src/plugins_ui.rs:301 po/task-labels.rs:21
 msgid "Remove"
 msgstr ""
 
@@ -1042,7 +1044,7 @@ msgstr ""
 msgid "Add a word or phrase"
 msgstr ""
 
-#: src/list_editor_ui.rs:84 src/step_options_ui.rs:882
+#: src/list_editor_ui.rs:84 src/step_options_ui.rs:937
 msgid "Add"
 msgstr ""
 
@@ -1845,7 +1847,7 @@ msgstr ""
 msgid "Edit Steps"
 msgstr ""
 
-#: src/graphs_ui.rs:461 src/plugins_ui.rs:31
+#: src/graphs_ui.rs:461 src/plugins_ui.rs:31 src/step_options_ui.rs:462
 msgid "Manage Plugins"
 msgstr ""
 
@@ -1984,7 +1986,7 @@ msgid "Clean and tidy"
 msgstr ""
 
 #. TRANSLATORS: the name of a processing step.
-#: src/graphs_view.rs:37 po/task-labels.rs:61
+#: src/graphs_view.rs:37 po/task-labels.rs:83
 msgid "Translate"
 msgstr ""
 
@@ -2534,7 +2536,7 @@ msgid "Writing Tools"
 msgstr ""
 
 #. TRANSLATORS: a heading on the Plugins page over the plugins of one kind.
-#: po/task-labels.rs:7 po/task-labels.rs:58
+#: po/task-labels.rs:7 po/task-labels.rs:80
 msgid "Text plugins"
 msgstr ""
 
@@ -2551,130 +2553,177 @@ msgstr ""
 msgid "Removes filler words, repeats and false starts."
 msgstr ""
 
+#. TRANSLATORS: the explanation under a setting of a processing step.
+#: po/task-labels.rs:15
+msgid "The model that finds filler words, repeats and false starts."
+msgstr ""
+
 #. TRANSLATORS: the name of a setting of a processing step.
-#: po/task-labels.rs:13
+#: po/task-labels.rs:17
+msgid "Remove these"
+msgstr ""
+
+#. TRANSLATORS: the explanation under a setting of a processing step.
+#: po/task-labels.rs:19
+msgid ""
+"Words and phrases Myna always scratches, such as one a speech model keeps "
+"adding."
+msgstr ""
+
+#. TRANSLATORS: what a step's setting says when a value is not accepted.
+#: po/task-labels.rs:23
+msgid "Not a valid pattern"
+msgstr ""
+
+#. TRANSLATORS: a column heading of a table in a step's settings.
+#: po/task-labels.rs:25
+msgid "Where"
+msgstr ""
+
+#. TRANSLATORS: a choice in a column of a table in a step's settings.
+#: po/task-labels.rs:27
+msgid "Anywhere"
+msgstr ""
+
+#. TRANSLATORS: a choice in a column of a table in a step's settings.
+#: po/task-labels.rs:29
+msgid "At the end"
+msgstr ""
+
+#. TRANSLATORS: a choice in a column of a table in a step's settings.
+#: po/task-labels.rs:31
+msgid "At the start"
+msgstr ""
+
+#. TRANSLATORS: a column heading of a table in a step's settings.
+#: po/task-labels.rs:33
+msgid "Regular expression"
+msgstr ""
+
+#. TRANSLATORS: the name of a setting of a processing step.
+#: po/task-labels.rs:35
 msgid "Caution"
 msgstr ""
 
 #. TRANSLATORS: the explanation under a setting of a processing step.
-#: po/task-labels.rs:15
+#: po/task-labels.rs:37
 msgid ""
 "How sure Myna must be that a word is filler before it removes it. Higher "
 "removes less."
 msgstr ""
 
 #. TRANSLATORS: the name of a processing step.
-#: po/task-labels.rs:17
+#: po/task-labels.rs:39
 msgid "Numbers as digits"
 msgstr ""
 
-#: po/task-labels.rs:18
+#: po/task-labels.rs:40
 msgid "Writes amounts, dates and times in figures."
 msgstr ""
 
 #. TRANSLATORS: the name of a processing step.
-#: po/task-labels.rs:20
+#: po/task-labels.rs:42
 msgid "Email and web addresses"
 msgstr ""
 
-#: po/task-labels.rs:21
+#: po/task-labels.rs:43
 msgid "Joins a spoken address into one."
 msgstr ""
 
 #. TRANSLATORS: the name of a processing step.
-#: po/task-labels.rs:23
+#: po/task-labels.rs:45
 msgid "Spoken punctuation"
 msgstr ""
 
-#: po/task-labels.rs:24
+#: po/task-labels.rs:46
 msgid "Types the new lines, quotes and brackets you say."
 msgstr ""
 
 #. TRANSLATORS: the name of a setting of a processing step.
-#: po/task-labels.rs:26
+#: po/task-labels.rs:48
 msgid "Listen for"
 msgstr ""
 
 #. TRANSLATORS: a choice of a setting of a processing step.
-#: po/task-labels.rs:28
+#: po/task-labels.rs:50
 msgid "New lines and paragraphs"
 msgstr ""
 
 #. TRANSLATORS: a choice of a setting of a processing step.
-#: po/task-labels.rs:30
+#: po/task-labels.rs:52
 msgid "Quotes"
 msgstr ""
 
 #. TRANSLATORS: a choice of a setting of a processing step.
-#: po/task-labels.rs:32
+#: po/task-labels.rs:54
 msgid "Brackets"
 msgstr ""
 
 #. TRANSLATORS: a choice of a setting of a processing step.
-#: po/task-labels.rs:34
+#: po/task-labels.rs:56
 msgid "Colons and semicolons"
 msgstr ""
 
 #. TRANSLATORS: a choice of a setting of a processing step.
-#: po/task-labels.rs:36
+#: po/task-labels.rs:58
 msgid "Commas and sentence ends"
 msgstr ""
 
 #. TRANSLATORS: the explanation of a choice of a setting.
-#: po/task-labels.rs:38
+#: po/task-labels.rs:60
 msgid "The speech model already punctuates; turn this on only if it does not."
 msgstr ""
 
 #. TRANSLATORS: the name of a setting of a processing step.
-#: po/task-labels.rs:40
+#: po/task-labels.rs:62
 msgid "Commands"
 msgstr ""
 
 #. TRANSLATORS: the explanation under a setting of a processing step.
-#: po/task-labels.rs:42
+#: po/task-labels.rs:64
 msgid ""
 "What you say, and what Myna types. Yours are kept when Myna updates its own."
 msgstr ""
 
 #. TRANSLATORS: a column heading of a table in a step's settings.
-#: po/task-labels.rs:44
+#: po/task-labels.rs:66
 msgid "You say"
 msgstr ""
 
 #. TRANSLATORS: a column heading of a table in a step's settings.
-#: po/task-labels.rs:46
+#: po/task-labels.rs:68
 msgid "Myna types"
 msgstr ""
 
 #. TRANSLATORS: what a step's setting says when a value is not accepted.
-#: po/task-labels.rs:48
+#: po/task-labels.rs:70
 msgid "Use \\n for a new line and \\\\ for a backslash."
 msgstr ""
 
 #. TRANSLATORS: the name of a processing step.
-#: po/task-labels.rs:50
+#: po/task-labels.rs:72
 msgid "Emoji"
 msgstr ""
 
-#: po/task-labels.rs:51
+#: po/task-labels.rs:73
 msgid "Say an emoji's name, then \"emoji\"."
 msgstr ""
 
 #. TRANSLATORS: the name of a processing step.
-#: po/task-labels.rs:53
+#: po/task-labels.rs:75
 msgid "Convert Chinese characters"
 msgstr ""
 
-#: po/task-labels.rs:54
+#: po/task-labels.rs:76
 msgid "Switches between Simplified and Traditional characters."
 msgstr ""
 
 #. TRANSLATORS: the name of a set of processing steps that is installed.
-#: po/task-labels.rs:56
+#: po/task-labels.rs:78
 msgid "Translation"
 msgstr ""
 
-#: po/task-labels.rs:59 po/task-labels.rs:62
+#: po/task-labels.rs:81 po/task-labels.rs:84
 msgid "Types what you say in another language."
 msgstr ""
 
@@ -2891,74 +2940,80 @@ msgstr ""
 msgid "Myna stopped before the text was saved."
 msgstr ""
 
-#: src/step_options.rs:103 src/step_options_ui.rs:287
+#: src/step_options.rs:136 src/step_options_ui.rs:287
 msgid "Changed"
 msgstr ""
 
-#: src/step_options.rs:104
+#: src/step_options.rs:137
 msgid "Yours"
 msgstr ""
 
-#: src/step_options.rs:105
+#: src/step_options.rs:138
 msgid "Deleted"
 msgstr ""
 
-#: src/step_options.rs:156
+#: src/step_options.rs:189
 msgid "This is needed"
 msgstr ""
 
-#: src/step_options.rs:157
+#: src/step_options.rs:190
 msgid "Choose one of the offered values"
 msgstr ""
 
-#: src/step_options.rs:158 src/step_options.rs:167
+#: src/step_options.rs:191 src/step_options.rs:200
 msgid "Enter a number"
 msgstr ""
 
-#: src/step_options.rs:162
+#: src/step_options.rs:195
 #, rust-format
 msgid "Between {min} and {max}"
 msgstr ""
 
-#: src/step_options.rs:165
+#: src/step_options.rs:198
 #, rust-format
 msgid "At least {min}"
 msgstr ""
 
-#: src/step_options.rs:166
+#: src/step_options.rs:199
 #, rust-format
 msgid "At most {max}"
 msgstr ""
 
-#: src/step_options.rs:170
+#: src/step_options.rs:203
 msgid "Enter a web address"
 msgstr ""
 
-#: src/step_options.rs:171 src/step_options.rs:174
+#. TRANSLATORS: {why} is what is wrong with a regular expression, in English.
+#: src/step_options.rs:206
+#, rust-format
+msgid "Not a valid regular expression: {why}"
+msgstr ""
+
+#: src/step_options.rs:208 src/step_options.rs:211
 msgid "This is not accepted"
 msgstr ""
 
-#: src/step_options.rs:173
+#: src/step_options.rs:210
 msgid "Already a row"
 msgstr ""
 
 #. TRANSLATORS: announced after a setting is reset; {setting} is its name.
-#: src/step_options.rs:455
+#: src/step_options.rs:526
 #, rust-format
 msgid "{setting} reset"
 msgstr ""
 
-#: src/step_options.rs:462
+#: src/step_options.rs:533
 msgid "All settings reset"
 msgstr ""
 
 #. TRANSLATORS: announced after a row is deleted; {row} is what it said.
-#: src/step_options.rs:528
+#: src/step_options.rs:599
 #, rust-format
 msgid "{row} deleted"
 msgstr ""
 
-#: src/step_options.rs:533
+#: src/step_options.rs:604
 #, rust-format
 msgid "{row} reset"
 msgstr ""
@@ -2971,7 +3026,7 @@ msgstr ""
 msgid "Reset All"
 msgstr ""
 
-#: src/step_options_ui.rs:292 src/step_options_ui.rs:854
+#: src/step_options_ui.rs:292 src/step_options_ui.rs:903
 msgid "Reset"
 msgstr ""
 
@@ -2982,45 +3037,45 @@ msgid "Reset {setting}"
 msgstr ""
 
 #. TRANSLATORS: {on} of {all} choices are turned on.
-#: src/step_options_ui.rs:469
+#: src/step_options_ui.rs:492
 #, rust-format
 msgid "{on} of {all} on"
 msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name, such as "API key".
-#: src/step_options_ui.rs:599
+#: src/step_options_ui.rs:620
 #, rust-format
 msgid "{setting} (saved in your keyring)"
 msgstr ""
 
-#: src/step_options_ui.rs:624
+#: src/step_options_ui.rs:645
 msgid "Could not save to your keyring"
 msgstr ""
 
-#: src/step_options_ui.rs:645 src/step_options_ui.rs:649
+#: src/step_options_ui.rs:666 src/step_options_ui.rs:670
 msgid "Filter"
 msgstr ""
 
-#: src/step_options_ui.rs:668
+#: src/step_options_ui.rs:689
 msgid "Add Row"
 msgstr ""
 
-#: src/step_options_ui.rs:734
+#: src/step_options_ui.rs:801
 msgid "Restore"
 msgstr ""
 
 #. TRANSLATORS: a button's name; {row} is the words a row says.
-#: src/step_options_ui.rs:738
+#: src/step_options_ui.rs:805
 #, rust-format
 msgid "Restore {row}"
 msgstr ""
 
-#: src/step_options_ui.rs:860
+#: src/step_options_ui.rs:909
 msgid "Delete"
 msgstr ""
 
 #. TRANSLATORS: a menu button's name; {row} is the words a row says.
-#: src/step_options_ui.rs:873
+#: src/step_options_ui.rs:922
 #, rust-format
 msgid "Actions for {row}"
 msgstr ""
