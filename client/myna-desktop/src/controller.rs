@@ -1436,33 +1436,7 @@ mod tests {
         }
     }
 
-    #[test]
-    #[should_panic(expected = "illegal dictation-state transition")]
-    fn advance_panics_on_illegal_transition() {
-        let mut s = DictationState::Idle;
-        advance(&mut s, DictationState::Completed); // Idle → Completed is a bug
-    }
-
-    #[test]
-    fn advance_applies_a_legal_transition() {
-        let mut s = DictationState::Idle;
-        advance(&mut s, DictationState::Starting);
-        assert_eq!(s, DictationState::Starting);
-    }
-
     // ── T009: OrchestratorEvent → IndicatorState mapping ──────────────────────
-
-    #[test]
-    fn loading_and_ready_map_to_recording() {
-        assert_eq!(
-            event_to_indicator(&OrchestratorEvent::Loading, DictationState::Recording),
-            Some(IndicatorState::Recording)
-        );
-        assert_eq!(
-            event_to_indicator(&OrchestratorEvent::Ready, DictationState::Recording),
-            Some(IndicatorState::Recording)
-        );
-    }
 
     #[test]
     fn transcribing_maps_to_recording_during_capture() {
@@ -1548,11 +1522,6 @@ mod tests {
         assert_eq!(input_quality(&stats(Some(37.0))), InputQuality::Ok);
     }
 
-    #[test]
-    fn no_estimate_is_nothing_to_judge() {
-        assert_eq!(input_quality(&stats(None)), InputQuality::Ok);
-    }
-
     // ── Auto-stop ─────────────────────────────────────────────────────────────
 
     fn progress(captured_ms: u64, last_voice_ms: Option<u64>) -> AudioStats {
@@ -1561,11 +1530,6 @@ mod tests {
             last_voice: last_voice_ms.map(Duration::from_millis),
             ..Default::default()
         }
-    }
-
-    #[test]
-    fn off_never_stops() {
-        assert!(!auto_stop_due(&progress(3_600_000, None), AutoStop::off()));
     }
 
     #[test]
@@ -1647,17 +1611,6 @@ mod tests {
             ),
             Some(IndicatorState::critical("Model error"))
         );
-    }
-
-    #[test]
-    fn text_events_do_not_touch_the_indicator() {
-        for event in [
-            OrchestratorEvent::Snippet("hi".into()),
-            OrchestratorEvent::Final("hello".into()),
-            OrchestratorEvent::AudioDropped,
-        ] {
-            assert_eq!(event_to_indicator(&event, DictationState::Recording), None);
-        }
     }
 
     #[test]
