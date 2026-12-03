@@ -22,7 +22,7 @@ use super::check;
 use super::deliver;
 use super::providers::{self, Catalog, Source};
 use super::wire;
-use crate::activity::{Ending as Wait, Tracker};
+use crate::activity::{Cancel, Ending as Wait, Tracker};
 use crate::live::Live;
 
 /// How long one step may take, all its models together.
@@ -48,6 +48,11 @@ pub trait Processor: Send {
     /// Whether text goes into the field; not when the dictation only saves.
     fn types(&self) -> bool {
         true
+    }
+
+    /// Set when the user gives the dictation up with Escape.
+    fn cancel(&self) -> Option<std::sync::Arc<Cancel>> {
+        None
     }
 
     /// Whether this dictation is a file: no key ends it, no field is held.
@@ -320,6 +325,7 @@ impl Processor for Pipeline {
         self.started = (graph, self.language.get());
         self.record = Entry::default();
         if let Some(activity) = &self.activity {
+            activity.begin_dictation();
             activity.file(self.file.is_some());
         }
         let (sources, catalog) = ((self.sources)(), self.catalog.clone());
@@ -360,6 +366,9 @@ impl Processor for Pipeline {
         crate::hold::append(&mut self.record.heard, &text);
         let mut text = text;
         for step in plan(graph, language.as_deref(), &catalog) {
+            if self.cancel().is_some_and(|c| c.is_set()) {
+                break;
+            }
             if let Some(answer) = run(
                 &catalog,
                 &step,
@@ -380,6 +389,10 @@ impl Processor for Pipeline {
         self.started.0.as_ref().is_none_or(deliver::types)
     }
 
+    fn cancel(&self) -> Option<std::sync::Arc<Cancel>> {
+        self.activity.as_ref().map(|a| a.cancel())
+    }
+
     fn offline(&self) -> bool {
         self.file.is_some()
     }
@@ -396,6 +409,11 @@ impl Processor for Pipeline {
     /// One entry for the whole dictation, however many pieces it was typed
     /// in, with or without a graph.
     async fn finished(&mut self, ending: Ending, unprocessed: &str) {
+        let ending = if self.cancel().is_some_and(|c| c.is_set()) {
+            Ending::Cancelled
+        } else {
+            ending
+        };
         let mut entry = std::mem::take(&mut self.record);
         if !unprocessed.trim().is_empty() {
             crate::hold::append(&mut entry.heard, unprocessed.trim());
@@ -735,6 +753,78 @@ mod tests {
         assert_eq!(
             slow.record.steps[0].skipped.as_deref(),
             Some("skipped by the user")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cancel_skips_the_step_and_runs_no_more() {
+        let socket = slow_provider(
+            "cancel",
+            4000,
+            vec![(3000, r#"{"text":"never"}"#.to_owned())],
+        );
+        let (tracker, _rx) = tracked();
+        let mut slow = pipeline(
+            Some(socket),
+            vec![
+                GraphStep::new("text.cleanup"),
+                GraphStep::new("text.cleanup"),
+            ],
+        )
+        .await;
+        slow.activity = Some(tracker.clone());
+        tracker.base(Some(Kind::Transcribing));
+        let canceller = tokio::spawn({
+            let tracker = tracker.clone();
+            async move {
+                while !tracker.skip() {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                tracker.cancel().set();
+            }
+        });
+        let started = Instant::now();
+        assert_eq!(slow.process("um so we go".into()).await, "um so we go");
+        canceller.await.unwrap();
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert_eq!(slow.record.steps.len(), 1, "the second step never ran");
+        assert!(slow.cancel().unwrap().is_set());
+    }
+
+    #[tokio::test]
+    async fn escape_twice_before_the_end_delivers_nothing_and_records_a_cancel() {
+        use myna_core::graphs::{Output, Sink};
+        let (tracker, _rx) = tracked();
+        let board = std::sync::Arc::new(Board(Default::default()));
+        let mut p = pipeline(None, Vec::new()).await.clipboard(board.clone());
+        let mut graph = Graph::new("s", "S", Vec::new());
+        graph.outputs = vec![Output {
+            sink: Sink::Clipboard,
+            steps: Vec::new(),
+        }];
+        let path = std::env::temp_dir().join(format!("myna-esc-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        p.graph = tokio::sync::watch::channel(Some(graph)).1;
+        p.record_to = Some(path.clone());
+        p.history.set(Some(history::DEFAULT_KEEP_SECS));
+        p.activity = Some(tracker.clone());
+        p.prepare();
+        p.passed("Hello there.");
+        tracker.cancel().set();
+        p.finished(Ending::Typed, "").await;
+        assert!(
+            board.0.lock().unwrap().is_empty(),
+            "a cancel copies nothing"
+        );
+        let kept = std::fs::read_to_string(&path).unwrap();
+        assert!(kept.contains(r#""outcome":"cancelled""#), "{kept}");
+        p.prepare();
+        p.passed("Next.");
+        p.finished(Ending::Typed, "").await;
+        assert_eq!(
+            *board.0.lock().unwrap(),
+            ["Next."],
+            "the next dictation is not cancelled"
         );
     }
 

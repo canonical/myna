@@ -47,6 +47,7 @@ pub mod segmented_meter;
 pub mod serve;
 #[cfg(dev_lab)]
 pub mod session_control;
+pub mod session_keys;
 pub mod shader;
 pub mod signals;
 pub mod simulator;

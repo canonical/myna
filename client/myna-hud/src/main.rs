@@ -212,6 +212,14 @@ The myna dictation HUD renderer.
 /// the requested host cannot run.
 fn activate_hosted(app: &adw::Application, host: Option<host::Kind>, profile: Profile) -> bool {
     let hud = HudWindow::new(app, profile);
+    // Escape is held for the daemon while a dictation is processed, here
+    // on X11 and by the shell extension on GNOME.
+    let session = myna_platform::Session::detect(&myna_platform::SessionEnv::from_process());
+    let escape = std::rc::Rc::new(myna_hud::session_keys::Escape::new(
+        myna_hud::session_keys::for_session(profile, session.kind),
+        std::sync::Arc::new(myna_hud::session_keys::report_press),
+    ));
+    hud.set_escape_hint(escape.can_hint(profile));
     if let Some(host) = host {
         if let Err(e) = host.install(&hud) {
             eprintln!("myna-hud: --host {}: {e}", host.name());
@@ -248,7 +256,11 @@ fn activate_hosted(app: &adw::Application, host: Option<host::Kind>, profile: Pr
             })
             .on_activity_changed({
                 let hud = hud_for_events.clone();
-                move |activity| hud.set_activity(activity)
+                let escape = escape.clone();
+                move |activity| {
+                    escape.follow(activity.as_ref());
+                    hud.set_activity(activity);
+                }
             })
             .on_announcement({
                 let hud = hud_for_events.clone();

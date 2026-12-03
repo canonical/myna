@@ -16,6 +16,8 @@ pub struct Timing {
     /// The least gap between two announcements of any kind, so a status
     /// that flickers is said once it has settled.
     pub min_gap_s: u64,
+    /// Two presses of Escape this close are one double press.
+    pub escape_window_ms: u64,
 }
 
 impl Default for Timing {
@@ -54,12 +56,16 @@ pub struct Activity {
     pub since_ms: i64,
     /// The phase is shown from this many seconds on.
     pub show_after_s: u64,
-    /// The dictation shortcut, or `SkipStep`, ends the wait.
+    /// Escape, or `SkipStep`, ends the wait.
     #[serde(default)]
     pub skippable: bool,
     /// A file job, whose own window speaks for it.
     #[serde(default)]
     pub file: bool,
+    /// How to end the wait, already translated: "Esc to skip". Only a
+    /// surface that can hold the key shows it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub hint: String,
 }
 
 impl Activity {
@@ -71,14 +77,22 @@ impl Activity {
         u64::try_from(now_ms.saturating_sub(self.since_ms) / 1000).unwrap_or(0)
     }
 
+    /// Whether a surface should hold Escape for the daemon: from the moment
+    /// the microphone closes until the dictation is delivered. While the user
+    /// is still talking, Escape belongs to the application.
+    pub fn wants_escape(&self) -> bool {
+        self.kind != Kind::Listening
+    }
+
     /// Whether the phase has run long enough to be shown.
     pub fn shown(&self, now_ms: i64) -> bool {
         self.kind != Kind::Listening && self.elapsed_s(now_ms) >= self.show_after_s
     }
 
     /// The line a surface draws: the phase, what it says it is doing, how
-    /// far it is and how long it has taken.
-    pub fn line(&self, now_ms: i64) -> String {
+    /// far it is and how long it has taken, and how to end it when the
+    /// surface can say so.
+    pub fn line(&self, now_ms: i64, hint: bool) -> String {
         let mut parts = vec![self.text.clone()];
         if !self.status.is_empty() {
             parts.push(self.status.clone());
@@ -87,6 +101,9 @@ impl Activity {
             parts.push(format!("{percent}%"));
         }
         parts.push(clock(self.elapsed_s(now_ms)));
+        if hint && !self.hint.is_empty() {
+            parts.push(self.hint.clone());
+        }
         parts.join(" \u{b7} ")
     }
 }
@@ -105,6 +122,50 @@ pub struct Announcement {
 impl Announcement {
     pub fn parse(json: &str) -> Option<Self> {
         serde_json::from_str(json).ok()
+    }
+}
+
+/// What one press of Escape means to a dictation being processed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tap {
+    /// Stop waiting for the running step.
+    Skip,
+    /// Give the whole dictation up: nothing is delivered.
+    Cancel,
+}
+
+/// Tells a single press of Escape from a double one. Pure: it is given the
+/// time of each press.
+#[derive(Debug)]
+pub struct Taps {
+    window_ms: u64,
+    last: Option<u64>,
+}
+
+impl Taps {
+    pub fn new(window_ms: u64) -> Self {
+        Self {
+            window_ms,
+            last: None,
+        }
+    }
+
+    /// A press at `now_ms`: a [`Tap::Skip`], or a [`Tap::Cancel`] when it
+    /// follows another within the window. The press that cancels starts
+    /// nothing new: a third one skips again.
+    pub fn press(&mut self, now_ms: u64) -> Tap {
+        match self.last.take() {
+            Some(before) if now_ms.saturating_sub(before) <= self.window_ms => Tap::Cancel,
+            _ => {
+                self.last = Some(now_ms);
+                Tap::Skip
+            }
+        }
+    }
+
+    /// No press counts towards a double one any more.
+    pub fn reset(&mut self) {
+        self.last = None;
     }
 }
 
@@ -154,6 +215,59 @@ mod tests {
         let t = Timing::default();
         assert!(t.show_after_s >= 1 && t.show_after_s < t.repeat_every_s);
         assert!(t.min_gap_s >= 1 && t.min_gap_s <= t.repeat_every_s);
+        assert!((150..=1000).contains(&t.escape_window_ms));
+    }
+
+    #[test]
+    fn one_press_skips_and_a_second_within_the_window_cancels() {
+        let mut taps = Taps::new(400);
+        assert_eq!(taps.press(1_000), Tap::Skip);
+        assert_eq!(taps.press(1_400), Tap::Cancel, "the window is inclusive");
+    }
+
+    #[test]
+    fn a_second_press_after_the_window_skips_again() {
+        let mut taps = Taps::new(400);
+        assert_eq!(taps.press(1_000), Tap::Skip);
+        assert_eq!(taps.press(1_401), Tap::Skip);
+        assert_eq!(
+            taps.press(1_800),
+            Tap::Cancel,
+            "the late press began a new pair"
+        );
+    }
+
+    #[test]
+    fn a_cancel_uses_up_both_presses() {
+        let mut taps = Taps::new(400);
+        taps.press(0);
+        assert_eq!(taps.press(100), Tap::Cancel);
+        assert_eq!(
+            taps.press(200),
+            Tap::Skip,
+            "a third press is the first of a new pair"
+        );
+    }
+
+    #[test]
+    fn a_reset_forgets_the_press_before() {
+        let mut taps = Taps::new(400);
+        taps.press(0);
+        taps.reset();
+        assert_eq!(taps.press(100), Tap::Skip);
+    }
+
+    #[test]
+    fn only_a_closed_microphone_holds_escape() {
+        assert!(step(0).wants_escape());
+        let listening = Activity {
+            kind: Kind::Listening,
+            ..step(0)
+        };
+        assert!(!listening.wants_escape());
+        for kind in [Kind::Transcribing, Kind::Delivering] {
+            assert!(Activity { kind, ..step(0) }.wants_escape());
+        }
     }
 
     #[test]
@@ -171,11 +285,18 @@ mod tests {
     #[test]
     fn the_line_names_the_phase_its_status_and_how_long() {
         let mut a = step(0);
-        assert_eq!(a.line(65_000), "Ask AI \u{b7} 1:05");
+        assert_eq!(a.line(65_000, false), "Ask AI \u{b7} 1:05");
+        a.hint = "Esc to skip".into();
+        assert_eq!(a.line(65_000, false), "Ask AI \u{b7} 1:05");
+        assert_eq!(
+            a.line(65_000, true),
+            "Ask AI \u{b7} 1:05 \u{b7} Esc to skip"
+        );
+        a.hint.clear();
         a.status = "Waiting for approval".into();
         a.percent = Some(40);
         assert_eq!(
-            a.line(3_725_000),
+            a.line(3_725_000, false),
             "Ask AI \u{b7} Waiting for approval \u{b7} 40% \u{b7} 1:02:05"
         );
     }

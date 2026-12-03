@@ -214,8 +214,9 @@ impl Job {
         dialog.present(Some(window));
 
         let stop = Rc::new(Cell::new(false));
-        // A step the daemon is waiting on: Stop then skips it, as the
-        // dictation shortcut does, and the file goes on.
+        dialog.add_controller(escape_controller());
+        // A step the daemon is waiting on: Stop then skips it, as Escape
+        // does, and the file goes on. Escape twice cancels the file.
         let waiting: Rc<RefCell<Option<Activity>>> = Rc::default();
         let skip = Rc::new(Cell::new(false));
         cancel.connect_clicked({
@@ -491,12 +492,55 @@ async fn transcribe_file(
     }
 }
 
+/// Escape in the dialog goes to the daemon, which tells one press (skip the
+/// step) from two within a short window (cancel the file). The window has
+/// the focus, so no key is grabbed; a held key is one press.
+fn escape_controller() -> gtk::EventControllerKey {
+    let controller = gtk::EventControllerKey::new();
+    controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let down = Rc::new(Cell::new(false));
+    controller.connect_key_pressed({
+        let down = down.clone();
+        move |_, key, _, _| {
+            if key != gdk::Key::Escape {
+                return glib::Propagation::Proceed;
+            }
+            if !down.replace(true) {
+                glib::spawn_future_local(async {
+                    let Ok(connection) = gio::bus_get_future(gio::BusType::Session).await else {
+                        return;
+                    };
+                    let _ = connection
+                        .call_future(
+                            Some(DICTATION_BUS),
+                            DICTATION_PATH,
+                            DICTATION_BUS,
+                            "Escape",
+                            None,
+                            None,
+                            gio::DBusCallFlags::NO_AUTO_START,
+                            5_000,
+                        )
+                        .await;
+                });
+            }
+            glib::Propagation::Stop
+        }
+    });
+    controller.connect_key_released(move |_, key, _, _| {
+        if key == gdk::Key::Escape {
+            down.set(false);
+        }
+    });
+    controller
+}
+
 /// What the dialog says of a step or output the daemon is waiting on, once
 /// it has run past the daemon's threshold; the transcription has its own bar.
 fn step_line(activity: &Activity) -> Option<String> {
     let now_ms = glib::real_time() / 1000;
     let waiting = matches!(activity.kind, Kind::Step | Kind::Delivering);
-    (waiting && activity.shown(now_ms)).then(|| activity.line(now_ms))
+    (waiting && activity.shown(now_ms)).then(|| activity.line(now_ms, true))
 }
 
 /// The length of the file in seconds, none when it is not media.

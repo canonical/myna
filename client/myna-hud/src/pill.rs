@@ -133,6 +133,8 @@ pub struct Pill {
     /// What the daemon says it is doing, and the timer that redraws its
     /// elapsed time while it is shown.
     activity: RefCell<Option<myna_core::activity::Activity>>,
+    /// Whether the line may say how to end a step: only where Escape is held.
+    escape_hint: std::cell::Cell<bool>,
     clock: RefCell<Option<glib::SourceId>>,
     /// The lab accent-override provider: sets the bar accent to the override
     /// hex so that CSS-driven view follows the lab selector too (the ribbon
@@ -234,6 +236,7 @@ impl Pill {
             preferences: RefCell::new(None),
             appearance,
             activity: RefCell::new(None),
+            escape_hint: std::cell::Cell::new(false),
             clock: RefCell::new(None),
             #[cfg(dev_lab)]
             accent_override_css: RefCell::new(None),
@@ -446,11 +449,20 @@ impl Pill {
     /// or what a long step is doing and for how long.
     fn show_line(&self, descriptor: &Descriptor) {
         let activity = self.activity.borrow();
-        let line =
-            crate::states::status_line(descriptor, activity.as_ref(), glib::real_time() / 1000);
+        let line = crate::states::status_line(
+            descriptor,
+            activity.as_ref(),
+            glib::real_time() / 1000,
+            self.escape_hint.get(),
+        );
         self.label.set_text(&line);
         self.pill
             .update_property(&[gtk::accessible::Property::Label(&line)]);
+    }
+
+    /// Say how to end a step, from the next line drawn.
+    pub fn set_escape_hint(&self, hint: bool) {
+        self.escape_hint.set(hint);
     }
 
     /// What the daemon is doing now, or nothing. A step past its threshold

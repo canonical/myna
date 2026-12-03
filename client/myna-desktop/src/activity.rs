@@ -10,11 +10,12 @@
 //! daemon reports and publishes the `Activity` and `Announcement`
 //! properties.
 
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use gettextrs::{gettext, ngettext};
-use myna_core::activity::{self, Activity, Announcement, Kind, Timing};
+use myna_core::activity::{self, Activity, Announcement, Kind, Tap, Taps, Timing};
 use myna_core::text_wire::StepProgress;
 use tokio::sync::{mpsc, Notify};
 
@@ -155,13 +156,30 @@ fn started_words(phase: &Phase) -> String {
     if !phase.status.is_empty() {
         words = format!("{words}, {}", phase.status);
     }
+    let mut how = Vec::new();
     if phase.kind == Kind::Step {
-        words = format!(
-            "{words}. {}",
-            gettext("Press the dictation shortcut to skip it.")
-        );
+        how.push(gettext("Press Escape to skip it."));
+    }
+    if matches!(phase.kind, Kind::Step | Kind::Transcribing) {
+        how.push(gettext("Press Escape twice to cancel."));
+    }
+    if !how.is_empty() {
+        words = format!("{words}. {}", how.join(" "));
     }
     words
+}
+
+/// What the dictation shortcut says while a finished dictation is still
+/// being processed: it starts nothing, so it says why.
+fn busy_words(phase: &Phase) -> String {
+    match phase.kind {
+        Kind::Step => format!(
+            "{}. {}",
+            named(gettext("Still running {name}"), &phase.name),
+            gettext("Press Escape to skip it.")
+        ),
+        _ => named(gettext("Still delivering to {name}"), &phase.name),
+    }
 }
 
 fn changed_words(phase: &Phase) -> Option<String> {
@@ -206,7 +224,46 @@ pub enum Out {
     Announcement(String),
 }
 
+/// Whether the user gave the dictation under way up. Shared with whatever
+/// has to stop what it is doing: the controller, which owns the microphone,
+/// and the pipeline, which owns the steps and the outputs.
+#[derive(Default)]
+pub struct Cancel {
+    set: AtomicBool,
+    wake: Notify,
+}
+
+impl Cancel {
+    pub fn is_set(&self) -> bool {
+        self.set.load(Ordering::SeqCst)
+    }
+
+    pub fn set(&self) {
+        self.set.store(true, Ordering::SeqCst);
+        self.wake.notify_waiters();
+    }
+
+    /// A new dictation: the last one's cancel is no longer news.
+    pub fn clear(&self) {
+        self.set.store(false, Ordering::SeqCst);
+    }
+
+    /// Resolves once the dictation is cancelled.
+    pub async fn wait(&self) {
+        loop {
+            let woken = self.wake.notified();
+            tokio::pin!(woken);
+            woken.as_mut().enable();
+            if self.is_set() {
+                return;
+            }
+            woken.await;
+        }
+    }
+}
+
 struct Inner {
+    taps: Taps,
     policy: Policy,
     timing: Timing,
     base: Option<Phase>,
@@ -222,6 +279,7 @@ pub struct Tracker {
     inner: Mutex<Inner>,
     out: mpsc::UnboundedSender<Out>,
     skip: Notify,
+    cancel: Arc<Cancel>,
     epoch: Instant,
 }
 
@@ -236,6 +294,7 @@ impl Tracker {
         let (out, rx) = mpsc::unbounded_channel();
         let tracker = Self {
             inner: Mutex::new(Inner {
+                taps: Taps::new(timing.escape_window_ms),
                 policy: Policy::new(timing),
                 timing,
                 base: None,
@@ -247,6 +306,7 @@ impl Tracker {
             }),
             out,
             skip: Notify::new(),
+            cancel: Arc::default(),
             epoch: Instant::now(),
         };
         (tracker, rx)
@@ -343,6 +403,64 @@ impl Tracker {
         running
     }
 
+    /// The cancel of the dictation under way.
+    pub fn cancel(&self) -> Arc<Cancel> {
+        self.cancel.clone()
+    }
+
+    /// A dictation begins: nothing of the one before carries over.
+    pub fn begin_dictation(&self) {
+        self.cancel.clear();
+        self.inner.lock().expect("tracker poisoned").taps.reset();
+    }
+
+    /// The user pressed Escape. Once the microphone has closed, one press
+    /// skips the step that runs and a second within the window cancels the
+    /// dictation; before then Escape is the application's and means nothing
+    /// here. What was meant, if anything.
+    pub fn escape(&self) -> Option<Tap> {
+        self.escape_at(self.now_ms())
+    }
+
+    pub fn escape_at(&self, now_ms: u64) -> Option<Tap> {
+        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let phase = inner.over.as_ref().or(inner.base.as_ref());
+        if !phase.is_some_and(|p| p.kind != Kind::Listening) {
+            inner.taps.reset();
+            return None;
+        }
+        let tap = inner.taps.press(now_ms);
+        match tap {
+            Tap::Skip => {
+                if inner.over.as_ref().is_some_and(|p| p.kind == Kind::Step) {
+                    self.skip.notify_waiters();
+                }
+            }
+            Tap::Cancel => {
+                self.cancel.set();
+                self.skip.notify_waiters();
+            }
+        }
+        Some(tap)
+    }
+
+    /// The dictation shortcut was pressed. While a finished dictation is
+    /// still being processed it starts nothing, so it says what is running
+    /// instead and the press is used up (true).
+    pub fn busy(&self) -> bool {
+        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let after_listening = inner
+            .base
+            .as_ref()
+            .is_none_or(|b| b.kind != Kind::Listening);
+        let Some(phase) = inner.over.clone().filter(|_| after_listening) else {
+            return false;
+        };
+        let words = busy_words(&phase);
+        self.say(&mut inner, Some(words));
+        true
+    }
+
     /// Resolves when [`skip`](Self::skip) ends a wait begun after this.
     pub fn skipped(&self) -> tokio::sync::futures::Notified<'_> {
         self.skip.notified()
@@ -371,6 +489,11 @@ impl Tracker {
                 show_after_s: inner.timing.show_after_s,
                 skippable: p.kind == Kind::Step,
                 file: inner.file,
+                hint: if p.kind == Kind::Step {
+                    gettext("Esc to skip")
+                } else {
+                    String::new()
+                },
             })
             .map(|a| serde_json::to_string(&a).expect("an activity serialises"))
             .unwrap_or_default();
@@ -432,6 +555,7 @@ mod tests {
             show_after_s: 5,
             repeat_every_s: 20,
             min_gap_s: 5,
+            escape_window_ms: 400,
         }
     }
 
@@ -470,7 +594,7 @@ mod tests {
         assert_eq!(at, [5, 25, 45, 65]);
         assert_eq!(
             heard[0].1,
-            "Running Ask AI. Press the dictation shortcut to skip it."
+            "Running Ask AI. Press Escape to skip it. Press Escape twice to cancel."
         );
         assert_eq!(heard[1].1, "Still running Ask AI, 25 seconds");
         assert_eq!(heard[3].1, "Still running Ask AI, 1 minute 5 seconds");
@@ -591,7 +715,7 @@ mod tests {
             ..Default::default()
         };
         let heard = said(phase, &[5, 25]);
-        assert_eq!(heard[0].1, "Transcribing");
+        assert_eq!(heard[0].1, "Transcribing. Press Escape twice to cancel.");
         assert_eq!(heard[1].1, "Still transcribing, 25 seconds");
     }
 
@@ -697,5 +821,129 @@ mod tests {
         assert!(!tracker.skip());
         tracker.begin_at(0, Kind::Step, "Ask AI");
         assert!(tracker.skip());
+    }
+
+    fn processing(tracker: &Tracker, kind: Kind) {
+        tracker.base_at(
+            0,
+            Some(Phase {
+                kind,
+                name: "Transcribing".into(),
+                ..Default::default()
+            }),
+        );
+    }
+
+    #[test]
+    fn escape_while_the_user_is_talking_or_idle_means_nothing() {
+        let (tracker, _rx) = Tracker::new(timing());
+        assert_eq!(tracker.escape_at(0), None, "idle");
+        processing(&tracker, Kind::Listening);
+        assert_eq!(tracker.escape_at(100), None, "listening");
+        assert_eq!(
+            tracker.escape_at(200),
+            None,
+            "two presses while listening are the application's"
+        );
+        assert!(!tracker.cancel().is_set());
+    }
+
+    #[test]
+    fn one_escape_skips_the_step_and_two_cancel_the_dictation() {
+        let (tracker, _rx) = Tracker::new(timing());
+        processing(&tracker, Kind::Transcribing);
+        tracker.begin_at(0, Kind::Step, "Ask AI");
+        assert_eq!(tracker.escape_at(1_000), Some(Tap::Skip));
+        assert!(!tracker.cancel().is_set());
+        assert_eq!(tracker.escape_at(1_300), Some(Tap::Cancel));
+        assert!(tracker.cancel().is_set());
+    }
+
+    #[test]
+    fn two_escapes_further_apart_than_the_window_cancel_nothing() {
+        let (tracker, _rx) = Tracker::new(timing());
+        processing(&tracker, Kind::Transcribing);
+        tracker.escape_at(1_000);
+        assert_eq!(tracker.escape_at(1_500), Some(Tap::Skip));
+        assert!(!tracker.cancel().is_set());
+    }
+
+    #[test]
+    fn a_new_dictation_forgets_the_last_one_s_cancel_and_first_press() {
+        let (tracker, _rx) = Tracker::new(timing());
+        processing(&tracker, Kind::Transcribing);
+        tracker.escape_at(0);
+        tracker.escape_at(100);
+        assert!(tracker.cancel().is_set());
+        tracker.begin_dictation();
+        assert!(!tracker.cancel().is_set());
+        tracker.escape_at(150);
+        tracker.begin_dictation();
+        assert_eq!(
+            tracker.escape_at(200),
+            Some(Tap::Skip),
+            "the press before did not carry over"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cancel_ends_the_wait_on_a_step_and_wakes_whoever_waits_for_it() {
+        let (tracker, _rx) = Tracker::new(timing());
+        let tracker = Arc::new(tracker);
+        processing(&tracker, Kind::Transcribing);
+        tracker.begin_at(0, Kind::Step, "Ask AI");
+        let (skipped, cancelled) = (tracker.clone(), tracker.cancel());
+        let step = tokio::spawn(async move { skipped.skipped().await });
+        let waiter = tokio::spawn(async move { cancelled.wait().await });
+        tokio::task::yield_now().await;
+        tracker.escape_at(0);
+        tracker.escape_at(100);
+        tokio::time::timeout(std::time::Duration::from_secs(1), async {
+            step.await.unwrap();
+            waiter.await.unwrap();
+        })
+        .await
+        .expect("both woke");
+        tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            tracker.cancel().wait(),
+        )
+        .await
+        .expect("a cancel already made is not waited for");
+    }
+
+    #[test]
+    fn the_dictation_shortcut_says_what_runs_once_the_microphone_is_closed() {
+        let (tracker, mut rx) = Tracker::new(timing());
+        assert!(!tracker.busy(), "idle: the press starts a dictation");
+        processing(&tracker, Kind::Listening);
+        tracker.begin_at(0, Kind::Step, "Ask AI");
+        assert!(
+            !tracker.busy(),
+            "a step while still talking: the press stops it"
+        );
+        processing(&tracker, Kind::Transcribing);
+        assert!(tracker.busy());
+        tracker.end_at(S, Ending::Done);
+        assert!(
+            !tracker.busy(),
+            "nothing runs that the press could be refused for"
+        );
+        tracker.begin_at(2 * S, Kind::Delivering, "Clipboard");
+        assert!(tracker.busy());
+        let said: Vec<String> = drain(&mut rx)
+            .into_iter()
+            .filter_map(|o| match o {
+                Out::Announcement(json) => Announcement::parse(&json).map(|a| a.text),
+                Out::Activity(_) => None,
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "Still running Ask AI. Press Escape to skip it.",
+                "Still delivering to Clipboard"
+            ]
+        );
     }
 }

@@ -1248,6 +1248,78 @@ fn a_held_dictation_ends_once_with_what_it_never_typed() {
     );
 }
 
+// ── Escape twice gives the dictation up ──────────────────────────────────────
+
+/// A processor whose dictation was cancelled with Escape: `.0` says so
+/// from the start, and what it was told of the end is kept.
+struct Given(Arc<myna_desktop::activity::Cancel>, Endings);
+
+#[async_trait::async_trait]
+impl myna_desktop::process::pipeline::Processor for Given {
+    fn holds(&self) -> bool {
+        true
+    }
+    fn cancel(&self) -> Option<Arc<myna_desktop::activity::Cancel>> {
+        Some(self.0.clone())
+    }
+    async fn process(&mut self, text: String) -> String {
+        text
+    }
+    async fn finished(&mut self, ending: myna_core::history::Outcome, unprocessed: &str) {
+        self.1.lock().unwrap().push((ending, unprocessed.into()));
+    }
+}
+
+#[test]
+fn a_cancel_types_nothing_records_a_cancel_and_says_so() {
+    use myna_core::history::Outcome;
+    let cancel = Arc::new(myna_desktop::activity::Cancel::default());
+    cancel.set();
+    let endings = Endings::default();
+    let injector = MockInjector::new();
+    let inject_log = injector.log();
+    let indicator = MockIndicator::new();
+    let states = indicator.log();
+    let events = vec![
+        OrchestratorEvent::Final("One. Two.".into()),
+        OrchestratorEvent::Final(" Three. Fo".into()),
+    ];
+    let done = SessionOutcome::Completed {
+        transcript: String::new(),
+    };
+    let mut controller = DesktopController::builder()
+        .trigger(ScriptedTrigger::new([
+            TriggerEdge::Press,
+            TriggerEdge::Release,
+        ]))
+        .injector(injector)
+        .indicator(indicator)
+        .session(events_session(events, done))
+        .processor(Given(cancel, endings.clone()))
+        .build();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(controller.run());
+    assert!(inject_log.lock().unwrap().commits.is_empty());
+    let endings = endings.lock().unwrap().clone();
+    assert_eq!(endings.len(), 1, "{endings:?}");
+    assert_eq!(endings[0].0, Outcome::Cancelled);
+    assert!(
+        endings[0].1.contains("One. Two."),
+        "kept in the record: {endings:?}"
+    );
+    assert!(
+        states
+            .lock()
+            .unwrap()
+            .contains(&IndicatorState::recoverable("Dictation cancelled")),
+        "{:?}",
+        states.lock().unwrap()
+    );
+}
+
 // ── A setup with no Type output ignores the field entirely ───────────────────
 
 /// Saves elsewhere only: types nowhere, keeps what it was given.

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 11:42+0000\n"
+"POT-Creation-Date: 2026-12-03 12:52+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22,11 +22,11 @@ msgstr ""
 msgid "Loading model…"
 msgstr ""
 
-#: src/indicator/mod.rs:82 src/activity.rs:265
+#: src/indicator/mod.rs:82 src/activity.rs:325
 msgid "Listening"
 msgstr ""
 
-#: src/indicator/mod.rs:83 src/activity.rs:153 src/activity.rs:266
+#: src/indicator/mod.rs:83 src/activity.rs:154 src/activity.rs:326
 msgid "Transcribing"
 msgstr ""
 
@@ -67,7 +67,7 @@ msgstr ""
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: src/controller.rs:186 src/controller.rs:999
+#: src/controller.rs:186 src/controller.rs:1037
 msgid "Focus lost"
 msgstr ""
 
@@ -79,23 +79,27 @@ msgstr ""
 msgid "Background noise is high"
 msgstr ""
 
-#: src/controller.rs:869
+#: src/controller.rs:900
 msgid "Text field closed"
 msgstr ""
 
-#: src/controller.rs:997
+#: src/controller.rs:908
+msgid "Dictation cancelled"
+msgstr ""
+
+#: src/controller.rs:1035
 msgid "Password field skipped"
 msgstr ""
 
-#: src/controller.rs:998
+#: src/controller.rs:1036
 msgid "No text field focused"
 msgstr ""
 
-#: src/controller.rs:1000
+#: src/controller.rs:1038
 msgid "Typing unavailable"
 msgstr ""
 
-#: src/controller.rs:1001
+#: src/controller.rs:1039
 msgid "Typing failed"
 msgstr ""
 
@@ -127,88 +131,96 @@ msgstr ""
 msgid "Not saved: Myna cannot use the folder Documents/Myna"
 msgstr ""
 
-#: src/process/pipeline.rs:385
+#: src/process/pipeline.rs:427
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline.rs:396
+#: src/process/pipeline.rs:438
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline.rs:413
+#: src/process/pipeline.rs:455
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline.rs:415
+#: src/process/pipeline.rs:457
 msgid "No speech found"
 msgstr ""
 
-#: src/activity.rs:134
+#: src/activity.rs:135
 msgid "{n} hour"
 msgid_plural "{n} hours"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/activity.rs:137
+#: src/activity.rs:138
 msgid "{n} minute"
 msgid_plural "{n} minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/activity.rs:140
+#: src/activity.rs:141
 msgid "{n} second"
 msgid_plural "{n} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/activity.rs:151
+#: src/activity.rs:152
 msgid "Running {name}"
 msgstr ""
 
-#: src/activity.rs:152
+#: src/activity.rs:153
 msgid "Delivering to {name}"
 msgstr ""
 
-#: src/activity.rs:161
-msgid "Press the dictation shortcut to skip it."
+#: src/activity.rs:161 src/activity.rs:179
+msgid "Press Escape to skip it."
 msgstr ""
 
-#: src/activity.rs:173
+#: src/activity.rs:164
+msgid "Press Escape twice to cancel."
+msgstr ""
+
+#: src/activity.rs:178 src/activity.rs:191
 msgid "Still running {name}"
 msgstr ""
 
-#: src/activity.rs:174
+#: src/activity.rs:181 src/activity.rs:192
 msgid "Still delivering to {name}"
 msgstr ""
 
-#: src/activity.rs:175
+#: src/activity.rs:193
 msgid "Still transcribing"
 msgstr ""
 
-#: src/activity.rs:183
+#: src/activity.rs:201
 msgid "{n} percent"
 msgstr ""
 
-#: src/activity.rs:191
+#: src/activity.rs:209
 msgid "{name} finished"
 msgstr ""
 
-#: src/activity.rs:192
+#: src/activity.rs:210
 msgid "{name} did not finish"
 msgstr ""
 
-#: src/activity.rs:193
+#: src/activity.rs:211
 msgid "{name} skipped"
 msgstr ""
 
-#: src/activity.rs:194
+#: src/activity.rs:212
 msgid "Delivered to {name}"
 msgstr ""
 
-#: src/activity.rs:195
+#: src/activity.rs:213
 msgid "Could not deliver to {name}"
 msgstr ""
 
-#: src/activity.rs:197
+#: src/activity.rs:215
 msgid "Transcribing finished"
+msgstr ""
+
+#: src/activity.rs:493
+msgid "Esc to skip"
 msgstr ""

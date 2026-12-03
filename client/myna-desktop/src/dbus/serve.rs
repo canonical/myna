@@ -227,8 +227,9 @@ fn preview_sounds(
 impl DictationObject {
     /// `Toggle`: start dictation if idle, else stop it.
     async fn toggle(&self) {
-        // While a step is being waited for, the shortcut ends the wait.
-        if self.activity.as_ref().is_some_and(|a| a.skip()) {
+        // A dictation still being processed cannot be followed by another:
+        // say what runs, and how to end it.
+        if self.activity.as_ref().is_some_and(|a| a.busy()) {
             return;
         }
         if let Some(trigger) = &self.trigger {
@@ -240,6 +241,17 @@ impl DictationObject {
     /// as it was. False when no step is running.
     async fn skip_step(&self) -> bool {
         self.activity.as_ref().is_some_and(|a| a.skip())
+    }
+
+    /// `Escape`: the user pressed it while Myna held it for a dictation
+    /// being processed. One press skips the step that runs, a second within
+    /// a short window cancels the dictation. The surface that grabbed the
+    /// key only reports presses; what they mean is decided here, once.
+    async fn escape(&self) {
+        if let Some(activity) = &self.activity {
+            let meant = activity.escape();
+            myna_core::dbg_log!("dbus", "Escape -> {meant:?}");
+        }
     }
 
     /// `ToggleSetup`: `Toggle`, running the dictation setup `id` instead of

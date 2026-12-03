@@ -128,10 +128,11 @@ pub fn status_line(
     descriptor: &Descriptor,
     activity: Option<&myna_core::activity::Activity>,
     now_ms: i64,
+    hint: bool,
 ) -> String {
     match activity {
         Some(a) if !descriptor.hidden && descriptor.severity.is_none() && a.shown(now_ms) => {
-            a.line(now_ms)
+            a.line(now_ms, hint)
         }
         _ => descriptor.status_text.clone(),
     }
@@ -157,12 +158,23 @@ mod line_tests {
     fn the_label_stays_the_daemons_until_a_step_has_run_long_enough() {
         let finishing = state_to_descriptor(Some(wire::FINALIZING), "Finishing");
         let a = working(0);
-        assert_eq!(status_line(&finishing, Some(&a), 4_000), "Finishing");
+        assert_eq!(status_line(&finishing, Some(&a), 4_000, true), "Finishing");
         assert_eq!(
-            status_line(&finishing, Some(&a), 65_000),
+            status_line(&finishing, Some(&a), 65_000, false),
             "Ask AI \u{b7} Thinking \u{b7} 1:05"
         );
-        assert_eq!(status_line(&finishing, None, 65_000), "Finishing");
+        let mut hinted = working(0);
+        hinted.hint = "Esc to skip".into();
+        assert_eq!(
+            status_line(&finishing, Some(&hinted), 65_000, true),
+            "Ask AI \u{b7} Thinking \u{b7} 1:05 \u{b7} Esc to skip"
+        );
+        assert_eq!(
+            status_line(&finishing, Some(&hinted), 65_000, false),
+            "Ask AI \u{b7} Thinking \u{b7} 1:05",
+            "a surface that cannot hold the key does not offer it"
+        );
+        assert_eq!(status_line(&finishing, None, 65_000, true), "Finishing");
     }
 
     #[test]
@@ -170,9 +182,9 @@ mod line_tests {
         let a = working(0);
         for state in [wire::NOTICE, wire::ERROR] {
             let d = state_to_descriptor(Some(state), "Nothing heard");
-            assert_eq!(status_line(&d, Some(&a), 99_000), "Nothing heard");
+            assert_eq!(status_line(&d, Some(&a), 99_000, true), "Nothing heard");
         }
         let idle = state_to_descriptor(Some(wire::IDLE), "");
-        assert_eq!(status_line(&idle, Some(&a), 99_000), "");
+        assert_eq!(status_line(&idle, Some(&a), 99_000, true), "");
     }
 }

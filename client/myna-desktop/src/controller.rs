@@ -385,6 +385,9 @@ enum Ending {
     /// The target's window is gone: cancel and say so. Deliberately not
     /// `FocusLost` - it has its own "dictation target closed" message.
     TargetGone,
+    /// The user gave the dictation up with Escape: nothing more is typed or
+    /// delivered, and the text still held is only kept in the record.
+    Cancelled,
 }
 
 impl Ending {
@@ -656,6 +659,7 @@ impl DesktopController {
         // trigger/focus futures and route to the target/indicator without
         // aliasing `self`.
         let supports_preedit = capabilities.preedit;
+        let cancel = self.processor.cancel();
         let indicator = &mut self.indicator;
         let trigger = &mut self.trigger;
         let state = &mut self.state;
@@ -678,6 +682,7 @@ impl DesktopController {
         tokio::pin!(run);
         // A file is ended by its audio, never by a key.
         let mut trigger_open = !offline;
+        let mut cancelled = false;
         let mut focus_open = true;
         let mut events_open = true;
         // Why this utterance stopped writing, once something has (see
@@ -743,6 +748,23 @@ impl DesktopController {
                     }
                     None => focus_open = false,
                 },
+                // Escape twice: the microphone closes and nothing more is
+                // typed. Like a lost target, no edge ends this utterance,
+                // so the trigger's parity is resynced.
+                () = async {
+                    match &cancel {
+                        Some(cancel) => cancel.wait().await,
+                        None => std::future::pending().await,
+                    }
+                }, if !cancelled => {
+                    myna_core::info_log!("ctrl", "cancelled with Escape");
+                    cancelled = true;
+                    stop.stop();
+                    ending = ending.or(Ending::Cancelled);
+                    enter_finalizing(state, indicator.as_mut()).await;
+                    trigger.resync().await;
+                    trigger_open = false;
+                }
                 // A trigger edge: `Release` finalizes (graceful stop); a `None`
                 // means the trigger ended — stop capture and quit after.
                 edge = trigger.next_edge(), if trigger_open && done.is_none() => {
@@ -813,6 +835,11 @@ impl DesktopController {
             }
         };
 
+        // Cancelled while the controller was busy elsewhere, in a step.
+        if cancel.as_ref().is_some_and(|c| c.is_set()) {
+            ending = ending.or(Ending::Cancelled);
+        }
+
         // Safety flush: normally the terminal `done` already flushed the
         // buffered burst in `route_event` (leaving the buffer empty); this
         // catches a completed run whose last event was a `Final` with nothing
@@ -836,6 +863,10 @@ impl DesktopController {
         let mut unprocessed = std::mem::take(&mut held.lost);
         let recorded = match (&outcome, ending) {
             (Ok(SessionOutcome::Aborted), _) => {
+                crate::hold::append(&mut unprocessed, &utterance.buffer.pending);
+                history::Outcome::Cancelled
+            }
+            (_, Ending::Cancelled) => {
                 crate::hold::append(&mut unprocessed, &utterance.buffer.pending);
                 history::Outcome::Cancelled
             }
@@ -876,6 +907,13 @@ impl DesktopController {
             )
             .await;
             finalize_state(&mut self.state, DictationState::Cancelled);
+        } else if ending == Ending::Cancelled {
+            myna_core::info_log!("ctrl", "utterance cancelled with Escape");
+            self.indicator
+                .set_state(IndicatorState::recoverable(gettext("Dictation cancelled")))
+                .await;
+            finalize_state(&mut self.state, DictationState::Cancelled);
+            self.trigger.resync().await;
         } else {
             match outcome {
                 Ok(SessionOutcome::Completed { transcript }) => {
