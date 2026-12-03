@@ -3,8 +3,8 @@
 
 use std::rc::Rc;
 
-use gtk4 as gtk;
 use gtk::glib;
+use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
@@ -177,7 +177,10 @@ fn ask_link(row: &adw::ActionRow, status: &str, request: &crate::addons::Languag
         glib::markup_escape_text(&crate::graphs_view::ask_for_it()),
     );
     row.set_use_markup(true);
-    row.set_subtitle(&format!("{} \u{b7} {link}", glib::markup_escape_text(status)));
+    row.set_subtitle(&format!(
+        "{} \u{b7} {link}",
+        glib::markup_escape_text(status)
+    ));
     if let Some(label) = subtitle_label(row.upcast_ref()) {
         label.set_opacity(1.0);
         label.connect_activate_link(|label, url| {
@@ -249,7 +252,9 @@ mod tests {
     #[test]
     fn the_request_is_a_link_in_the_subtitle_not_a_button() {
         crate::ui::on_gtk_thread(|| {
-            let row = adw::ActionRow::builder().title("Spoken punctuation").build();
+            let row = adw::ActionRow::builder()
+                .title("Spoken punctuation")
+                .build();
             let request = crate::addons::LanguageRequest {
                 plugin: "Writing Tools".into(),
                 step: "Spoken punctuation".into(),
