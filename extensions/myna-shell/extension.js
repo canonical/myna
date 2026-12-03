@@ -17,7 +17,9 @@
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {ClipboardOwner} from './clipboard.js';
@@ -25,6 +27,7 @@ import {DictationProxy} from './dictationProxy.js';
 import {watchDashToDockStruts} from './dockStrutsConsumer.js';
 import {DictationDraft} from './draft.js';
 import {OverlayHost} from './host.js';
+import {EscapeFollower, GnomeSessionKeys} from './sessionKeys.js';
 import {chooseMonitorIndex} from './place.js';
 
 export default class MynaShellExtension extends Extension {
@@ -45,6 +48,29 @@ export default class MynaShellExtension extends Extension {
             log: msg => console.log(`[myna-shell] ${msg}`),
         });
         this._clipboard.enable();
+
+        // Escape, held for the daemon from the microphone closing until the
+        // dictation is delivered: one press skips the running step, two
+        // cancel the dictation. Only for that span, so the focused
+        // application has Escape at every other time.
+        this._proxy.whenReady(() => {
+            if (!this._proxy)
+                return;
+            this._escape = new EscapeFollower({
+                proxy: this._proxy,
+                keys: new GnomeSessionKeys({
+                    display: global.display,
+                    wm: Main.wm,
+                    bindingName: Meta.external_binding_name_for_action,
+                    flags: Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+                    modes: Shell.ActionMode.NORMAL,
+                }),
+                report: () => this._proxy.proxy?.call('Escape', null,
+                    Gio.DBusCallFlags.NO_AUTO_START, -1, null, null),
+                log: msg => console.log(`[myna-shell] ${msg}`),
+            });
+            this._escape.enable();
+        });
 
         // The overlay host adopts the renderer window through
         // Meta.WaylandClient, which only exists under Wayland. On X11 (mutter
@@ -124,6 +150,8 @@ export default class MynaShellExtension extends Extension {
     }
 
     disable() {
+        this._escape?.disable();
+        this._escape = null;
         this._clipboard?.disable();
         this._clipboard = null;
         if (this._host) {
