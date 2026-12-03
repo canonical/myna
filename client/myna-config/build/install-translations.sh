@@ -21,5 +21,7 @@ done
 install -d "$dest/usr/share/applications" "$dest/usr/share/metainfo"
 msgfmt --desktop -d "$po" --template "$data/$id.desktop" \
     -o "$dest/usr/share/applications/$id.desktop"
+msgfmt --desktop -d "$po" --template "$data/com.canonical.Myna.Transcribe.desktop" \
+    -o "$dest/usr/share/applications/com.canonical.Myna.Transcribe.desktop"
 msgfmt --xml -d "$po" --template "$data/$id.metainfo.xml" \
     -o "$dest/usr/share/metainfo/$id.metainfo.xml"

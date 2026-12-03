@@ -170,6 +170,7 @@ remove_path "$HOME/.config/myna"
 
 echo "files:"
 remove_path "$HOME/.local/share/applications/com.canonical.Myna.Config.desktop"
+remove_path "$HOME/.local/share/applications/com.canonical.Myna.Transcribe.desktop"
 remove_path "$HOME/.local/share/icons/hicolor/scalable/apps/com.canonical.Myna.Config.svg"
 remove_path "$HOME/.local/share/icons/hicolor/scalable/apps/com.canonical.Myna.svg"
 # GTK trusts the cache over the directory: a cache still listing the removed

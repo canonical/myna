@@ -337,6 +337,9 @@ install-desktop: ## Install the Myna Settings desktop entry + icons for this use
 	sed 's|^Exec=myna-config$$|Exec=$(CURDIR)/client/target/debug/myna-config|' \
 		client/myna-config/data/com.canonical.Myna.Config.desktop \
 		> $(HOME)/.local/share/applications/com.canonical.Myna.Config.desktop
+	sed 's|^Exec=myna-config |Exec=$(CURDIR)/client/target/debug/myna-config |' \
+		client/myna-config/data/com.canonical.Myna.Transcribe.desktop \
+		> $(HOME)/.local/share/applications/com.canonical.Myna.Transcribe.desktop
 	-gtk4-update-icon-cache -qtf $(HOME)/.local/share/icons/hicolor
 	-update-desktop-database $(HOME)/.local/share/applications
 	@echo "installed com.canonical.Myna.Config; a running app picks the icon up on its next start"

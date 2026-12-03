@@ -14,7 +14,7 @@ use myna_core::{AudioFormat, CaptureHealth, CaptureHealthStream, PcmChunk};
 use myna_orchestrator::{AudioSource, CaptureError, CaptureStream};
 use serde::Serialize;
 use tokio::io::AsyncReadExt;
-use tokio::net::unix::pipe::Receiver;
+use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 
 /// One file to transcribe.
@@ -134,17 +134,19 @@ pub fn for_file(mut graph: Graph, name: &str) -> Graph {
     graph
 }
 
-/// PCM from a pipe: 16 kHz mono S16LE, as fast as the session takes it.
+/// PCM from a socket pair or pipe: 16 kHz mono S16LE, as fast as the session takes it.
 /// The end of the pipe is the end of the audio.
 pub struct PcmPipe {
-    pipe: Receiver,
+    pipe: UnixStream,
 }
 
 impl PcmPipe {
-    /// `fd` must be a pipe.
+    /// `fd` must be a socket or pipe end that Settings writes to.
     pub fn new(fd: OwnedFd) -> std::io::Result<Self> {
+        let stream = std::os::unix::net::UnixStream::from(fd);
+        stream.set_nonblocking(true)?;
         Ok(Self {
-            pipe: Receiver::from_owned_fd(fd)?,
+            pipe: UnixStream::from_std(stream)?,
         })
     }
 }
@@ -207,7 +209,7 @@ mod tests {
     }
 
     fn rustix_pipe() -> (OwnedFd, OwnedFd) {
-        let (read, write) = std::io::pipe().unwrap();
+        let (read, write) = std::os::unix::net::UnixStream::pair().unwrap();
         (read.into(), write.into())
     }
 
@@ -243,15 +245,28 @@ mod tests {
     fn a_file_saves_to_its_own_text_then_the_setups_files_only() {
         let mut graph = Graph::new("g", "G", Vec::new());
         graph.outputs = vec![
-            Output { sink: Sink::Type, steps: Vec::new() },
-            Output { sink: Sink::Speak, steps: Vec::new() },
-            Output { sink: Sink::Clipboard, steps: Vec::new() },
             Output {
-                sink: Sink::File { path: "log.txt".into() },
+                sink: Sink::Type,
                 steps: Vec::new(),
             },
             Output {
-                sink: Sink::File { path: "talk.txt".into() },
+                sink: Sink::Speak,
+                steps: Vec::new(),
+            },
+            Output {
+                sink: Sink::Clipboard,
+                steps: Vec::new(),
+            },
+            Output {
+                sink: Sink::File {
+                    path: "log.txt".into(),
+                },
+                steps: Vec::new(),
+            },
+            Output {
+                sink: Sink::File {
+                    path: "talk.txt".into(),
+                },
                 steps: Vec::new(),
             },
         ];

@@ -1,0 +1,482 @@
+//! Transcribing a file from the Settings window: a file dropped anywhere on
+//! it, or sent to it by the file manager's Open With, is decoded here (this
+//! process is not confined; GStreamer does it) and handed to the daemon as
+//! PCM on a pipe. The dialog shows the progress and where the text went.
+
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::os::fd::OwnedFd;
+use std::rc::Rc;
+use std::time::Duration;
+
+use gettextrs::gettext;
+use gtk::{gdk, gio, glib};
+use gtk4 as gtk;
+use libadwaita as adw;
+use libadwaita::prelude::*;
+use myna_core::graphs::{Graphs, OUTPUT_DIR};
+
+use crate::transcribe::{self, FileResult};
+
+const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";
+const DICTATION_PATH: &str = "/com/canonical/Myna/Dictation";
+
+thread_local! {
+    static PENDING: RefCell<Vec<gio::File>> = const { RefCell::new(Vec::new()) };
+    static CURRENT: RefCell<Option<Rc<Transcriber>>> = const { RefCell::new(None) };
+}
+
+/// Files the file manager sent before the window could take them.
+pub fn open(files: &[gio::File]) {
+    PENDING.with(|p| p.borrow_mut().extend(files.iter().cloned()));
+    if let Some(transcriber) = CURRENT.with(|c| c.borrow().clone()) {
+        transcriber.take_pending();
+    }
+}
+
+/// Make `window` take dropped files, and the ones sent to the application.
+pub fn install(window: &adw::ApplicationWindow, overlay: &adw::ToastOverlay) -> Rc<Transcriber> {
+    let transcriber = Rc::new(Transcriber {
+        window: window.clone(),
+        overlay: overlay.clone(),
+        queue: RefCell::default(),
+        busy: Cell::new(false),
+    });
+    accept_drops(window, {
+        let transcriber = transcriber.clone();
+        move |files| transcriber.submit(files)
+    });
+    CURRENT.with(|c| *c.borrow_mut() = Some(transcriber.clone()));
+    transcriber.take_pending();
+    transcriber
+}
+
+/// A drop target on `widget` for files, of one or many.
+pub fn accept_drops(widget: &impl IsA<gtk::Widget>, dropped: impl Fn(Vec<gio::File>) + 'static) {
+    let target = gtk::DropTarget::new(glib::Type::INVALID, gdk::DragAction::COPY);
+    target.set_types(&[gdk::FileList::static_type(), gio::File::static_type()]);
+    target.connect_drop(move |_, value, _, _| {
+        let files: Vec<gio::File> = if let Ok(list) = value.get::<gdk::FileList>() {
+            list.files()
+        } else if let Ok(file) = value.get::<gio::File>() {
+            vec![file]
+        } else {
+            return false;
+        };
+        dropped(files);
+        true
+    });
+    widget.add_controller(target);
+}
+
+pub struct Transcriber {
+    window: adw::ApplicationWindow,
+    overlay: adw::ToastOverlay,
+    queue: RefCell<VecDeque<gio::File>>,
+    busy: Cell<bool>,
+}
+
+impl Transcriber {
+    fn take_pending(self: &Rc<Self>) {
+        let files = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
+        if !files.is_empty() {
+            self.window.present();
+            self.submit(files);
+        }
+    }
+
+    /// Queue `files`; those that are not audio or video are refused, said once.
+    pub fn submit(self: &Rc<Self>, files: Vec<gio::File>) {
+        let this = self.clone();
+        glib::MainContext::default().spawn_local(async move {
+            let mut refused = 0;
+            for file in files {
+                if is_media(&file).await {
+                    this.queue.borrow_mut().push_back(file);
+                } else {
+                    refused += 1;
+                }
+            }
+            if refused > 0 {
+                this.overlay.add_toast(adw::Toast::new(&gettext(
+                    "Myna can only transcribe audio and video files.",
+                )));
+            }
+            this.next();
+        });
+    }
+
+    fn next(self: &Rc<Self>) {
+        if self.busy.get() {
+            return;
+        }
+        let Some(file) = self.queue.borrow_mut().pop_front() else {
+            return;
+        };
+        self.busy.set(true);
+        let this = self.clone();
+        glib::MainContext::default().spawn_local(async move {
+            Job::run(&this.window, &file).await;
+            this.busy.set(false);
+            this.next();
+        });
+    }
+}
+
+async fn is_media(file: &gio::File) -> bool {
+    let info = file
+        .query_info_future(
+            "standard::content-type",
+            gio::FileQueryInfoFlags::NONE,
+            glib::Priority::DEFAULT,
+        )
+        .await;
+    info.ok()
+        .and_then(|info| info.content_type())
+        .is_some_and(|content_type| transcribe::accepts(&content_type))
+}
+
+/// The folder the text is saved in, and what is in it.
+fn output_dir() -> std::path::PathBuf {
+    let home = glib::home_dir();
+    home.join(OUTPUT_DIR)
+}
+
+struct Job;
+
+impl Job {
+    async fn run(window: &adw::ApplicationWindow, file: &gio::File) {
+        let name = file
+            .basename()
+            .map(|b| b.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let dialog = adw::Dialog::builder()
+            .title(gettext("Transcribing"))
+            .content_width(420)
+            .can_close(false)
+            .build();
+        let heading = gtk::Label::builder()
+            .label(&name)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .xalign(0.0)
+            .css_classes(["heading"])
+            .build();
+        let status = gtk::Label::builder()
+            .label(gettext("Reading the file…"))
+            .wrap(true)
+            .xalign(0.0)
+            .build();
+        let bar = gtk::ProgressBar::new();
+        let cancel = gtk::Button::builder()
+            .label(gettext("Stop"))
+            .halign(gtk::Align::End)
+            .build();
+        let open_text = gtk::Button::builder()
+            .label(gettext("Open"))
+            .css_classes(["suggested-action"])
+            .visible(false)
+            .build();
+        let open_folder = gtk::Button::builder()
+            .label(gettext("Show in Files"))
+            .visible(false)
+            .build();
+        let close = gtk::Button::builder()
+            .label(gettext("Close"))
+            .visible(false)
+            .build();
+        let buttons = gtk::Box::builder()
+            .spacing(6)
+            .halign(gtk::Align::End)
+            .build();
+        for b in [&cancel, &open_folder, &open_text, &close] {
+            buttons.append(b);
+        }
+        let content = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(12)
+            .margin_top(18)
+            .margin_bottom(18)
+            .margin_start(18)
+            .margin_end(18)
+            .build();
+        for w in [
+            heading.upcast_ref::<gtk::Widget>(),
+            status.upcast_ref(),
+            bar.upcast_ref(),
+            buttons.upcast_ref(),
+        ] {
+            content.append(w);
+        }
+        dialog.set_child(Some(&content));
+        dialog.set_default_widget(Some(&cancel));
+        dialog.present(Some(window));
+
+        let stop = Rc::new(Cell::new(false));
+        cancel.connect_clicked({
+            let stop = stop.clone();
+            let status = status.clone();
+            move |b| {
+                stop.set(true);
+                b.set_sensitive(false);
+                status.set_label(&gettext("Stopping…"));
+            }
+        });
+        let pulse = glib::timeout_add_local(Duration::from_millis(250), {
+            let bar = bar.clone();
+            move || {
+                if bar.fraction() == 0.0 {
+                    bar.pulse();
+                }
+                glib::ControlFlow::Continue
+            }
+        });
+
+        let setup = {
+            let settings = crate::adapters::client_settings::GioClientSettings::open();
+            settings
+                .ok()
+                .map(|s| Graphs::read(s.gio()))
+                .and_then(|g| transcribe::setup_for(&g).map(|g| g.id.clone()))
+        };
+        let progress = {
+            let (bar, status) = (bar.clone(), status.clone());
+            move |fraction: f64, seconds: Option<f64>| {
+                bar.set_fraction(fraction);
+                status.set_label(&match seconds {
+                    Some(total) => gettext("Transcribed {done} of {total}")
+                        .replace("{done}", &transcribe::clock(fraction * total))
+                        .replace("{total}", &transcribe::clock(total)),
+                    None => gettext("Transcribing…"),
+                });
+            }
+        };
+        let outcome = match setup {
+            Some(setup) => transcribe_file(file, &name, &setup, &stop, &progress).await,
+            None => Err(gettext("There is no setup to run the file through.")),
+        };
+        pulse.remove();
+        cancel.set_visible(false);
+        close.set_visible(true);
+        dialog.set_can_close(true);
+        let done = Rc::new(Cell::new(false));
+        match outcome {
+            Ok(result) if result.ok => {
+                bar.set_fraction(1.0);
+                let saved = output_dir().join(&result.name);
+                status.set_label(
+                    &gettext("Saved to {path}")
+                        .replace("{path}", &format!("{OUTPUT_DIR}/{}", result.name)),
+                );
+                open_text.set_visible(true);
+                open_folder.set_visible(true);
+                let uri = gio::File::for_path(&saved).uri();
+                open_text.connect_clicked(move |_| {
+                    let _ =
+                        gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
+                });
+                let folder = gio::File::for_path(output_dir()).uri();
+                open_folder.connect_clicked(move |_| {
+                    let _ = gio::AppInfo::launch_default_for_uri(
+                        &folder,
+                        None::<&gio::AppLaunchContext>,
+                    );
+                });
+            }
+            Ok(result) => {
+                bar.set_visible(false);
+                let reason = if result.message.is_empty() {
+                    gettext("Nothing was saved.")
+                } else {
+                    result.message
+                };
+                status.set_label(&reason);
+            }
+            Err(message) => {
+                bar.set_visible(false);
+                status.set_label(&message);
+            }
+        }
+        dialog.set_default_widget(Some(&close));
+        let closed = Rc::new(Cell::new(false));
+        close.connect_clicked({
+            let dialog = dialog.clone();
+            move |_| {
+                done.set(true);
+                dialog.force_close();
+            }
+        });
+        dialog.connect_closed({
+            let closed = closed.clone();
+            move |_| closed.set(true)
+        });
+        while !closed.get() {
+            glib::timeout_future(Duration::from_millis(100)).await;
+        }
+    }
+}
+
+fn media_pipeline(uri: &str) -> Vec<String> {
+    [
+        "gst-launch-1.0",
+        "-q",
+        "uridecodebin",
+        &format!("uri={uri}"),
+        "!",
+        "audioconvert",
+        "!",
+        "audioresample",
+        "!",
+        "audio/x-raw,format=S16LE,rate=16000,channels=1",
+        "!",
+        "fdsink",
+        "fd=1",
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
+/// Decode `file` into the daemon's pipe and wait for its result.
+async fn transcribe_file(
+    file: &gio::File,
+    name: &str,
+    setup: &str,
+    stop: &Rc<Cell<bool>>,
+    progress: &impl Fn(f64, Option<f64>),
+) -> Result<FileResult, String> {
+    let unreadable = || gettext("Myna cannot read this file.");
+    let uri = file.uri();
+    let seconds = probe_duration(&uri).await.ok_or_else(unreadable)?;
+
+    let text = transcribe::text_name(name, |candidate| output_dir().join(candidate).exists());
+    let connection = gio::bus_get_future(gio::BusType::Session)
+        .await
+        .map_err(|e| e.to_string())?;
+    let proxy = gio::DBusProxy::new_future(
+        &connection,
+        gio::DBusProxyFlags::DO_NOT_AUTO_START,
+        None,
+        Some(DICTATION_BUS),
+        DICTATION_PATH,
+        DICTATION_BUS,
+    )
+    .await
+    .map_err(|e| gettext(transcribe::refusal(&e.to_string())))?;
+
+    let (read, write) = std::os::unix::net::UnixStream::pair().map_err(|e| e.to_string())?;
+    let read: OwnedFd = read.into();
+    let fds = gio::UnixFDList::new();
+    let index = fds.append(&read).map_err(|e| e.to_string())?;
+    let args = (setup, text.as_str(), glib::variant::Handle(index)).to_variant();
+    connection
+        .call_with_unix_fd_list_future(
+            Some(DICTATION_BUS),
+            DICTATION_PATH,
+            DICTATION_BUS,
+            "TranscribeFile",
+            Some(&args),
+            None,
+            gio::DBusCallFlags::NO_AUTO_START,
+            10_000,
+            Some(&fds),
+        )
+        .await
+        .map_err(|e| gettext(transcribe::refusal(&e.to_string())))?;
+    drop(read);
+
+    // Feed the daemon as it takes the audio.
+    let argv = media_pipeline(&uri);
+    let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
+    let decoder = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE)
+        .map_err(|_| gettext("Myna cannot decode audio here: GStreamer is missing."))?;
+    let source = decoder.stdout_pipe().ok_or_else(unreadable)?;
+    let sink = gio::UnixOutputStream::take_fd(OwnedFd::from(write));
+    let mut sent: u64 = 0;
+    loop {
+        if stop.get() {
+            decoder.force_exit();
+            break;
+        }
+        let chunk = source
+            .read_bytes_future(64 * 1024, glib::Priority::DEFAULT)
+            .await
+            .map_err(|e| e.to_string())?;
+        if chunk.is_empty() {
+            break;
+        }
+        sink.write_all_future(chunk.clone(), glib::Priority::DEFAULT)
+            .await
+            .map_err(|(_, e)| e.to_string())?;
+        sent += chunk.len() as u64;
+        progress(transcribe::fraction(sent, seconds), Some(seconds));
+    }
+    let _ = sink.close_future(glib::Priority::DEFAULT).await;
+    if sent == 0 && !stop.get() {
+        return Err(unreadable());
+    }
+    progress(1.0, None);
+
+    // The daemon finishes the text, then says how it went.
+    loop {
+        glib::timeout_future(Duration::from_millis(250)).await;
+        let json = proxy
+            .cached_property("FileResult")
+            .and_then(|v| v.str().map(str::to_owned))
+            .unwrap_or_default();
+        if let Some(result) = transcribe::result_for(&json, &text) {
+            return Ok(result);
+        }
+        if proxy.name_owner().is_none() {
+            return Err(gettext("Myna stopped before the text was saved."));
+        }
+    }
+}
+
+/// The length of the file in seconds, none when it is not media.
+async fn probe_duration(uri: &str) -> Option<f64> {
+    let probe = gio::Subprocess::newv(
+        &[
+            std::ffi::OsStr::new("gst-discoverer-1.0"),
+            std::ffi::OsStr::new(uri),
+        ],
+        gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE,
+    )
+    .ok()?;
+    let (out, _) = probe.communicate_utf8_future(None).await.ok()?;
+    if !probe.is_successful() {
+        return None;
+    }
+    transcribe::parse_duration(&out?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_takes_a_dropped_file() {
+        crate::ui::on_gtk_thread(|| {
+            gtk::init().expect("display");
+            adw::init().expect("libadwaita");
+            let window = gtk::Window::new();
+            accept_drops(&window, |_| {});
+            let controllers = window.observe_controllers();
+            let target = (0..controllers.n_items())
+                .filter_map(|i| controllers.item(i)?.downcast::<gtk::DropTarget>().ok())
+                .next()
+                .expect("a drop target");
+            let types = target.formats().map(|f| f.types()).unwrap_or_default();
+            assert!(types.contains(&gdk::FileList::static_type()), "{types:?}");
+            assert!(types.contains(&gio::File::static_type()), "{types:?}");
+            assert!(target.actions().contains(gdk::DragAction::COPY));
+        });
+    }
+
+    #[test]
+    fn the_pipeline_asks_for_what_the_daemon_takes() {
+        let argv = media_pipeline("file:///a%20b.mp3").join(" ");
+        assert!(argv.contains("uri=file:///a%20b.mp3"));
+        assert!(argv.contains("format=S16LE,rate=16000,channels=1"));
+        assert!(argv.ends_with("fdsink fd=1"));
+    }
+}

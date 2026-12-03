@@ -59,3 +59,14 @@ fn appstream_metadata_names_the_application_and_validates() {
         String::from_utf8_lossy(&output.stdout)
     );
 }
+
+#[test]
+fn files_on_the_command_line_are_transcribed() {
+    let files = ["a.mp3".to_string(), "b b.wav".to_string()];
+    assert_eq!(
+        parse_args(files.clone()).unwrap(),
+        Command::Open(files.to_vec())
+    );
+    assert!(parse_args(["a.mp3".to_string(), "--version".to_string()]).is_err());
+    assert!(parse_args(["--version".to_string(), "a.mp3".to_string()]).is_err());
+}

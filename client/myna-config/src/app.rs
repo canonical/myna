@@ -33,6 +33,11 @@ pub const fn appearance_policy(animations_enabled: bool, high_contrast: bool) ->
 }
 
 pub fn run() -> glib::ExitCode {
+    run_with(&[])
+}
+
+/// Run, with `files` to transcribe as the file manager's Open With sends them.
+pub fn run_with(files: &[String]) -> glib::ExitCode {
     ui::register_resources();
     // libadwaita replaces the GTK theme name as it starts; keep the desktop's.
     if gtk::init().is_ok() {
@@ -40,12 +45,21 @@ pub fn run() -> glib::ExitCode {
     }
     let application = new_application(APP_ID);
     application.connect_activate(build_window);
-    application.run_with_args::<&str>(&[])
+    application.connect_open(|application, files, _| {
+        crate::transcribe_ui::open(files);
+        application.activate();
+    });
+    let program = std::env::args().next().unwrap_or_default();
+    let args: Vec<&str> = std::iter::once(program.as_str())
+        .chain(files.iter().map(String::as_str))
+        .collect();
+    application.run_with_args(&args)
 }
 
 fn new_application(application_id: &str) -> adw::Application {
     let application = adw::Application::builder()
         .application_id(application_id)
+        .flags(gio::ApplicationFlags::HANDLES_OPEN)
         .build();
     application.set_accels_for_action("window.close", &["<Control>w"]);
     // `Application::quit` destroys windows without their close requests,
@@ -147,6 +161,7 @@ fn build_settings_window(application: &adw::Application) {
     diagnostics_nav.replace(std::slice::from_ref(&diagnostics_page));
     install_appearance_policy(window.upcast_ref());
     window.present();
+    crate::transcribe_ui::install(window.upcast_ref(), &overlay);
 
     glib::idle_add_local_once(glib::clone!(
         #[weak]

@@ -636,7 +636,7 @@ fn make_session(
         let backend = WsUnixIe115Backend::new(&socket);
         // A file is a pipe of PCM: no microphone, no level meter, ended by
         // its own end.
-        let pipe = files.take_pcm().map(|fd| myna_desktop::files::PcmPipe::new(fd));
+        let pipe = files.take_pcm().map(myna_desktop::files::PcmPipe::new);
         let capture = match pipe {
             Some(Ok(pipe)) => Err(pipe),
             Some(Err(e)) => return failed_file(e),

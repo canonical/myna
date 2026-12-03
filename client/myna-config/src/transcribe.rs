@@ -1,0 +1,208 @@
+//! Transcribing a file: what Settings decides before and after the daemon
+//! runs it (the decoding and the bus are in `transcribe_ui`). Settings is
+//! not confined, so it reads and decodes the file; the daemon only ever
+//! sees 16 kHz mono S16LE PCM on a pipe.
+
+use myna_core::graphs::{self, Graphs, Kind};
+use serde::Deserialize;
+
+/// Bytes per second of what the daemon is given.
+pub const PCM_BYTES_PER_SECOND: f64 = 32_000.0;
+
+/// Whether a file of this content type is offered to the speech model.
+pub fn accepts(content_type: &str) -> bool {
+    content_type.starts_with("audio/")
+        || content_type.starts_with("video/")
+        || matches!(
+            content_type,
+            "application/ogg" | "application/x-matroska" | "application/vnd.rn-realmedia"
+        )
+}
+
+/// The setup a file runs through: the first Files setup, else the dictation
+/// setup in use. None when there is neither.
+pub fn setup_for(graphs: &Graphs) -> Option<&graphs::Graph> {
+    graphs
+        .graphs
+        .iter()
+        .find(|graph| graph.kind == Kind::File)
+        .or_else(|| graphs.active())
+}
+
+/// The name of the text a file's transcript is saved under, in the output
+/// folder: the file's own name with `.txt`, numbered while `taken`.
+pub fn text_name(file_name: &str, taken: impl Fn(&str) -> bool) -> String {
+    let stem = file_name
+        .rsplit_once('.')
+        .map_or(file_name, |(stem, _)| stem);
+    let mut stem: String = stem
+        .chars()
+        .map(|c| {
+            if c == '/' || c == '\\' || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let stem_trimmed = stem.trim_start_matches('.').trim().to_owned();
+    stem = if stem_trimmed.is_empty() {
+        "Transcript".to_owned()
+    } else {
+        stem_trimmed
+    };
+    // Room for " 99.txt" under the 255-byte name limit.
+    while stem.len() > 240 {
+        stem.pop();
+    }
+    let first = format!("{stem}.txt");
+    if !taken(&first) {
+        return first;
+    }
+    (2..)
+        .map(|n| format!("{stem} {n}.txt"))
+        .find(|name| !taken(name))
+        .expect("an unused number")
+}
+
+/// The duration in seconds `gst-discoverer-1.0` reports, as
+/// `Duration: 0:01:02.500000000`.
+pub fn parse_duration(discoverer: &str) -> Option<f64> {
+    let line = discoverer
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Duration:"))?;
+    let mut seconds = 0.0;
+    for part in line.trim().split(':') {
+        seconds = seconds * 60.0 + part.trim().parse::<f64>().ok()?;
+    }
+    (seconds > 0.0).then_some(seconds)
+}
+
+/// How much of the file has gone to the daemon, 0 to 1.
+pub fn fraction(bytes: u64, seconds: f64) -> f64 {
+    if seconds <= 0.0 {
+        return 0.0;
+    }
+    (bytes as f64 / (seconds * PCM_BYTES_PER_SECOND)).clamp(0.0, 1.0)
+}
+
+/// `m:ss` or `h:mm:ss` of `seconds`.
+pub fn clock(seconds: f64) -> String {
+    let total = seconds.max(0.0) as u64;
+    let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+/// How the daemon says a file ended (`FileResult`).
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct FileResult {
+    pub name: String,
+    pub ok: bool,
+    #[serde(default)]
+    pub message: String,
+}
+
+/// The result the property holds for `name`, if it is that file's.
+pub fn result_for(json: &str, name: &str) -> Option<FileResult> {
+    serde_json::from_str::<FileResult>(json)
+        .ok()
+        .filter(|result| result.name == name)
+}
+
+/// What the daemon's refusal of `TranscribeFile` tells the user.
+pub fn refusal(error: &str) -> &'static str {
+    if error.contains("busy") {
+        "Myna is busy with another dictation or file. Try again in a moment."
+    } else if error.contains("ServiceUnknown") || error.contains("NameHasNoOwner") {
+        "Myna is not running. Start dictation once, then try again."
+    } else if error.contains("UnknownMethod") || error.contains("NotSupported") {
+        "This version of Myna cannot transcribe files yet. Update the Myna snap."
+    } else {
+        "Myna could not start the transcription."
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use myna_core::graphs::Graph;
+
+    #[test]
+    fn audio_and_video_are_accepted_and_nothing_else() {
+        for ok in ["audio/mpeg", "audio/x-wav", "video/mp4", "application/ogg"] {
+            assert!(accepts(ok), "{ok}");
+        }
+        for no in [
+            "text/plain",
+            "image/png",
+            "application/pdf",
+            "inode/directory",
+        ] {
+            assert!(!accepts(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn a_file_runs_through_the_files_setup_else_the_one_in_use() {
+        let mut graphs = Graphs::shipped();
+        let active = graphs.active().map(|g| g.id.clone());
+        assert_eq!(setup_for(&graphs).map(|g| g.id.clone()), active);
+        let mut files = Graph::new("files", "Files", Vec::new());
+        files.kind = Kind::File;
+        graphs.graphs.push(files);
+        assert_eq!(setup_for(&graphs).map(|g| g.id.as_str()), Some("files"));
+        assert!(setup_for(&Graphs::default()).is_none());
+    }
+
+    #[test]
+    fn the_text_is_named_after_the_file_and_never_overwrites() {
+        let none = |_: &str| false;
+        assert_eq!(text_name("Interview.mp3", none), "Interview.txt");
+        assert_eq!(text_name("a.b.c.wav", none), "a.b.c.txt");
+        assert_eq!(text_name(".hidden.ogg", none), "hidden.txt");
+        assert_eq!(text_name("noext", none), "noext.txt");
+        assert_eq!(text_name("...", none), "Transcript.txt");
+        let taken = |n: &str| n == "x.txt" || n == "x 2.txt";
+        assert_eq!(text_name("x.mp4", taken), "x 3.txt");
+        for name in [
+            text_name("a/b.mp3", none),
+            text_name(&"é".repeat(300), none),
+            text_name("tab\there.mp3", none),
+        ] {
+            assert!(graphs::output_file_name(&name).is_some(), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn the_discoverers_duration_reads_as_seconds() {
+        let out = "Properties:\n  Duration: 0:01:02.500000000\n  Seekable: yes\n";
+        assert_eq!(parse_duration(out), Some(62.5));
+        assert_eq!(parse_duration("  Duration: 1:00:00.0"), Some(3600.0));
+        assert_eq!(parse_duration("Duration: 0:00:00.000000000"), None);
+        assert_eq!(parse_duration("nothing"), None);
+    }
+
+    #[test]
+    fn progress_follows_the_bytes_sent_and_stays_in_range() {
+        assert_eq!(fraction(0, 10.0), 0.0);
+        assert_eq!(fraction(160_000, 10.0), 0.5);
+        assert_eq!(fraction(10_000_000, 10.0), 1.0);
+        assert_eq!(fraction(5, 0.0), 0.0);
+        assert_eq!(clock(62.4), "1:02");
+        assert_eq!(clock(3725.0), "1:02:05");
+    }
+
+    #[test]
+    fn only_this_files_result_counts() {
+        let json = r#"{"name":"a.txt","ok":true,"message":""}"#;
+        assert!(result_for(json, "a.txt").unwrap().ok);
+        assert_eq!(result_for(json, "b.txt"), None);
+        assert_eq!(result_for("", "a.txt"), None);
+        assert!(refusal("GDBus.Error:...Failed: busy: dictation is recording").contains("busy"));
+        assert!(refusal("...UnknownMethod...").contains("snap"));
+    }
+}

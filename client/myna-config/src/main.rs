@@ -13,6 +13,7 @@ fn main() -> glib::ExitCode {
 
     match parse_args(args) {
         Ok(Command::Launch) => myna_config::app::run(),
+        Ok(Command::Open(files)) => myna_config::app::run_with(&files),
         Ok(Command::PrintHelp) => {
             println!("{USAGE}");
             glib::ExitCode::SUCCESS

@@ -700,8 +700,14 @@ mod tests {
         // A dictation setup that types and speaks.
         let mut graph = Graph::new("s", "S", Vec::new());
         graph.outputs = vec![
-            Output { sink: Sink::Type, steps: Vec::new() },
-            Output { sink: Sink::Speak, steps: Vec::new() },
+            Output {
+                sink: Sink::Type,
+                steps: Vec::new(),
+            },
+            Output {
+                sink: Sink::Speak,
+                steps: Vec::new(),
+            },
         ];
         let mut p = pipeline(None, Vec::new()).await.files(files.clone());
         p.graph = tokio::sync::watch::channel(Some(graph)).1;
@@ -710,7 +716,7 @@ mod tests {
         p.prepare();
         assert!(p.types() && !p.offline(), "a press is a dictation");
 
-        let (read, _write) = std::io::pipe().unwrap();
+        let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
         assert!(files.submit(FileJob {
             setup: "s".into(),
             name: "talk.txt".into(),
@@ -728,8 +734,12 @@ mod tests {
         // The next press is a dictation again; a silent file says so.
         p.prepare();
         assert!(!p.offline());
-        let (read, _write) = std::io::pipe().unwrap();
-        files.submit(FileJob { setup: "s".into(), name: "none.txt".into(), pcm: read.into() });
+        let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
+        files.submit(FileJob {
+            setup: "s".into(),
+            name: "none.txt".into(),
+            pcm: read.into(),
+        });
         p.prepare();
         p.finished(Ending::Typed, "").await;
         let result = rx.try_recv().unwrap();

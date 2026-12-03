@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Transcribe with Myna
+Comment=Turn an audio or video file into text
+Exec=myna-config %F
+Icon=com.canonical.Myna.Config
+Terminal=false
+StartupNotify=true
+StartupWMClass=com.canonical.Myna.Config
+Categories=AudioVideo;Audio;
+MimeType=audio/mpeg;audio/x-wav;audio/wav;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/x-opus+ogg;audio/mp4;audio/x-m4a;audio/aac;audio/webm;audio/x-matroska;video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mpeg;video/ogg;

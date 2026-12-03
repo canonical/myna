@@ -45,21 +45,27 @@ mod step_list_view;
 pub mod step_view;
 pub mod text_install;
 pub mod text_models;
+pub mod transcribe;
+mod transcribe_ui;
 pub mod ui;
 
 pub const APP_ID: &str = "com.canonical.Myna.Config";
 pub const GETTEXT_DOMAIN: &str = "myna-config";
 pub const USAGE: &str = "\
-Usage: myna-config [OPTION]
+Usage: myna-config [OPTION | FILE...]
 
 Native configuration application for Myna.
 
   --version      print the version and exit
-  -h, --help     print this help and exit";
+  -h, --help     print this help and exit
+
+Given audio or video files, Myna Settings transcribes them.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     Launch,
+    /// Launch and transcribe these files, as Open With sends them.
+    Open(Vec<String>),
     PrintHelp,
     PrintVersion,
     /// Run a serialized apply plan as root. Not advertised in `USAGE`: the
@@ -75,6 +81,18 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
 
     while let Some(argument) = args.next() {
         let next = match argument.as_str() {
+            file if !file.starts_with('-') => {
+                match &mut command {
+                    Command::Open(files) => files.push(file.to_owned()),
+                    Command::Launch => command = Command::Open(vec![file.to_owned()]),
+                    _ => {
+                        return Err(format!(
+                            "myna-config: only one option may be specified\n\n{USAGE}"
+                        ))
+                    }
+                }
+                continue;
+            }
             "--help" | "-h" => Command::PrintHelp,
             "--version" => Command::PrintVersion,
             flag @ (apply_plan::APPLY_PLAN_FLAG | apply_plan::SET_UP_FLAG) => {
