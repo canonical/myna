@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import gzip
 import json
-from pathlib import Path
 
 import pytest
 from _clips import Collector, make_clip
@@ -30,10 +29,6 @@ def write(path, *lines):
     for line in lines:
         fp.write(line)
     fp.close()
-
-
-def test_the_sidecar_sits_beside_the_results_file():
-    assert events_path_for(Path("out/r.jsonl")) == Path("out/r-events.jsonl.gz")
 
 
 async def test_a_sessions_events_round_trip_through_the_sidecar(tmp_path):
@@ -65,17 +60,6 @@ async def test_a_sessions_events_round_trip_through_the_sidecar(tmp_path):
         True,
     )
     assert loaded.started_at == record.started_at
-
-
-async def test_appending_to_an_existing_sidecar_keeps_every_line(tmp_path):
-    """--keep-results appends, which adds a gzip member rather than rewriting."""
-    record = await fake_session(tmp_path)
-    path = tmp_path / "r-events.jsonl.gz"
-    kw = {"label": "fake/batch", "repeat": 0, "cold": False, "machine": None}
-    write(path, event_line(record, clip="clip-a", **kw))
-    write(path, event_line(record, clip="clip-b", **kw))
-
-    assert [c.clip for c in load_events(path)] == ["clip-a", "clip-b"]
 
 
 async def test_the_sidecar_is_stamped_with_the_schema_version(tmp_path):

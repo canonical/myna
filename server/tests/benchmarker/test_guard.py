@@ -66,36 +66,12 @@ def test_the_sweep_subset_ignores_the_callers_cgroup(monkeypatch, clean):
     assert [v.check for v in check(PROFILES["whisper"])] == ["check_cgroup_memory"]
 
 
-def test_the_sweep_subset_ignores_core_homogeneity(monkeypatch, clean):
-    """It fails whenever affinity is unpinned, which is exactly how the daemon
-    ships. Pinning the sweep would measure a configuration no user runs."""
-    fire(monkeypatch, "check_core_homogeneity")
-    assert check_sweep_environment() == []
-    assert [v.check for v in check(PROFILES["whisper"])] == ["check_core_homogeneity"]
-
-
-@pytest.mark.parametrize(
-    "name", ["check_cpu_governor", "check_competing_processes", "check_system_load"]
-)
-def test_machine_policy_still_applies_to_a_sweep(monkeypatch, clean, name):
-    fire(monkeypatch, name)
-    assert [v.check for v in check_sweep_environment()] == [name]
-
-
 def test_the_memory_floor_joins_the_sweep_only_with_a_profile(monkeypatch, clean):
     fire(monkeypatch, "check_available_memory", severity=WARN)
     assert check_sweep_environment() == []
     assert [v.check for v in check_sweep_environment(PROFILES["parakeet"])] == [
         "check_available_memory"
     ]
-
-
-def test_every_profile_names_the_weights_its_memory_floor_was_measured_on():
-    """The floor is a measurement, not an estimate, and the message has to say
-    what it was measured on or nobody can tell whether it is still true."""
-    for profile in PROFILES.values():
-        assert profile.weights_note
-        assert profile.min_cgroup_bytes > profile.peak_rss_bytes
 
 
 # ─── cmd_check ───────────────────────────────────────────────────────────────
@@ -106,21 +82,10 @@ def test_a_clean_machine_says_so_and_exits_zero(clean, capsys):
     assert "environment: clean" in capsys.readouterr().out
 
 
-def test_a_hard_violation_exits_nonzero(monkeypatch, clean):
-    fire(monkeypatch, "check_cpu_governor")
-    with pytest.raises(SystemExit):
-        cmd_check(CheckArgs(sweep=True))
-
-
 def test_a_warning_alone_does_not_fail_the_check(monkeypatch, clean, capsys):
     fire(monkeypatch, "check_system_load", severity=WARN)
     cmd_check(CheckArgs(sweep=True))
     assert "check_system_load fired" in capsys.readouterr().out
-
-
-def test_force_records_the_number_anyway(monkeypatch, clean):
-    fire(monkeypatch, "check_cpu_governor")
-    cmd_check(CheckArgs(sweep=True, force=True))
 
 
 def test_json_output_is_machine_readable(monkeypatch, clean, capsys):

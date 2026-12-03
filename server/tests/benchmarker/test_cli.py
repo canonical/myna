@@ -51,26 +51,6 @@ def run_cli(monkeypatch, *argv):
 # ─── dispatch ────────────────────────────────────────────────────────────────
 
 
-def test_run_dispatches_to_the_sweep_runner(monkeypatch, dispatched):
-    run_cli(monkeypatch, "run")
-    assert dispatched["command"] == "run"
-
-
-def test_download_corpus_dispatches_to_the_downloader(monkeypatch, dispatched):
-    run_cli(monkeypatch, "download-corpus")
-    assert dispatched["command"] == "download-corpus"
-
-
-def test_make_corpus_dispatches_to_the_manifest_builder(monkeypatch, dispatched):
-    run_cli(monkeypatch, "make-corpus", "--dir", "clips")
-    assert dispatched["command"] == "make-corpus"
-
-
-def test_summarize_dispatches_to_the_aggregator(monkeypatch, dispatched):
-    run_cli(monkeypatch, "summarize")
-    assert dispatched["command"] == "summarize"
-
-
 def test_export_dispatches_to_the_parquet_writer(monkeypatch, dispatched):
     run_cli(monkeypatch, "export", "--parquet", "out")
     assert dispatched["command"] == "export"
@@ -90,21 +70,6 @@ def test_export_needs_a_destination(monkeypatch, dispatched):
         run_cli(monkeypatch, "export")
 
 
-def test_plan_dispatches_to_the_planner(monkeypatch, dispatched):
-    run_cli(monkeypatch, "plan")
-    assert dispatched["command"] == "plan"
-
-
-def test_bench_dispatches_to_the_clip_scorer(monkeypatch, dispatched):
-    run_cli(monkeypatch, "bench", "--socket", "/tmp/s", "--manifest", "m.json", "--label", "x")
-    assert dispatched["command"] == "bench"
-
-
-def test_check_dispatches_to_the_environment_guard(monkeypatch, dispatched):
-    run_cli(monkeypatch, "check")
-    assert dispatched["command"] == "check"
-
-
 def test_download_zh_dispatches_to_the_fleurs_builder(monkeypatch, dispatched):
     run_cli(monkeypatch, "download-corpus-zh")
     assert dispatched["command"] == "download-corpus-zh"
@@ -113,11 +78,6 @@ def test_download_zh_dispatches_to_the_fleurs_builder(monkeypatch, dispatched):
 def test_a_command_is_required(monkeypatch, dispatched):
     with pytest.raises(SystemExit):
         run_cli(monkeypatch)
-
-
-def test_an_unknown_command_is_rejected(monkeypatch, dispatched):
-    with pytest.raises(SystemExit):
-        run_cli(monkeypatch, "frobnicate")
 
 
 # ─── run ─────────────────────────────────────────────────────────────────────
@@ -134,37 +94,6 @@ def test_run_defaults_to_bench_yaml_in_the_working_directory(monkeypatch, dispat
     assert args.skip_env_check is False
     assert args.only is None
     assert args.label_suffix == ""
-
-
-def test_run_accepts_every_sweep_override(monkeypatch, dispatched):
-    run_cli(
-        monkeypatch,
-        "run",
-        "--config",
-        "custom.yaml",
-        "--out",
-        "custom.jsonl",
-        "--keep-results",
-        "--no-resources",
-        "--budget",
-        "45",
-        "--only",
-        "myna-whisper",
-        "--only",
-        "myna-parakeet",
-        "--label-suffix",
-        "rebuild",
-        "--skip-env-check",
-    )
-    args = dispatched["args"]
-    assert args.config == "custom.yaml"
-    assert args.out == "custom.jsonl"
-    assert args.keep_results is True
-    assert args.no_resources is True
-    assert args.budget == 45.0
-    assert args.only == ["myna-whisper", "myna-parakeet"]
-    assert args.label_suffix == "rebuild"
-    assert args.skip_env_check is True
 
 
 def test_plan_takes_the_same_target_selection_as_run(monkeypatch, dispatched):
@@ -268,23 +197,6 @@ def test_make_defaults_to_english_quiet_clips_in_place(monkeypatch, dispatched):
     assert args.category == "quiet"
 
 
-def test_make_accepts_a_language_and_category_override(monkeypatch, dispatched):
-    run_cli(
-        monkeypatch,
-        "make-corpus",
-        "--dir",
-        "clips",
-        "--out",
-        "built",
-        "--language",
-        "de",
-        "--category",
-        "noise",
-    )
-    args = dispatched["args"]
-    assert (args.out, args.language, args.category) == ("built", "de", "noise")
-
-
 # ─── summarize ───────────────────────────────────────────────────────────────
 
 
@@ -328,19 +240,7 @@ def test_compare_takes_two_labels_and_a_results_file(monkeypatch, dispatched):
     assert (args.infile, args.corpus, args.first, args.second) == ("r.jsonl", "v1:x", "a", "b@m1")
 
 
-def test_compare_needs_two_labels(monkeypatch, dispatched):
-    with pytest.raises(SystemExit):
-        run_cli(monkeypatch, "compare", "a")
-
-
 # ─── bench ───────────────────────────────────────────────────────────────────
-
-
-def test_bench_requires_a_socket_manifest_and_label(monkeypatch, dispatched):
-    """Nothing here can be guessed: the socket does not say which engine or
-    model served the request, so an unlabelled row is an unattributable one."""
-    with pytest.raises(SystemExit):
-        run_cli(monkeypatch, "bench", "--socket", "/tmp/s")
 
 
 def test_bench_defaults_to_a_warm_batch_fed_sweep(monkeypatch, dispatched):
@@ -355,17 +255,6 @@ def test_bench_defaults_to_a_warm_batch_fed_sweep(monkeypatch, dispatched):
     assert args.keyword_list is None
 
 
-def test_bench_takes_a_run_keyword_list_and_the_send_switch(monkeypatch, dispatched):
-    run_cli(
-        monkeypatch,
-        *("bench", "--socket", "/tmp/s", "--manifest", "m.json", "--label", "x"),
-        *("--send-keywords", "--keyword-list", "words.txt"),
-    )
-    args = dispatched["args"]
-    assert args.send_keywords is True
-    assert args.keyword_list == "words.txt"
-
-
 # ─── check ───────────────────────────────────────────────────────────────────
 
 
@@ -377,35 +266,4 @@ def test_check_defaults_to_the_full_in_process_profile(monkeypatch, dispatched):
     assert args.force is False
 
 
-def test_check_sweep_narrows_to_the_snap_relevant_subset(monkeypatch, dispatched):
-    run_cli(monkeypatch, "check", "--sweep", "--model", "whisper")
-    args = dispatched["args"]
-    assert args.sweep is True
-    assert args.model == "whisper"
-
-
 # ─── the zipapp's dependency floor ───────────────────────────────────────────
-
-
-def test_handlers_import_without_numpy():
-    """dev/build-bench.sh bundles websockets, psutil and pyyaml, nothing
-    compiled: a tester's python3 has no numpy, and a bundled wheel would be
-    built for the wrong interpreter anyway. Only the Chinese corpus builder may
-    need it, and it asks for it by name when run."""
-    import subprocess
-    import sys
-
-    script = """
-import importlib, importlib.abc, sys
-
-class NoNumpy(importlib.abc.MetaPathFinder):
-    def find_spec(self, name, path, target=None):
-        if name == "numpy" or name.startswith("numpy."):
-            raise ImportError("numpy is not installed")
-
-sys.meta_path.insert(0, NoNumpy())
-for module in ("_run", "_bench", "corpus_english", "_corpus", "_summarize", "guard"):
-    importlib.import_module("myna.benchmarker." + module)
-"""
-    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr

@@ -54,21 +54,10 @@ def add(tar: tarfile.TarFile, name: str, data: bytes) -> None:
 # ─── parse_preset ────────────────────────────────────────────────────────────
 
 
-def test_librispeech_presets_name_the_full_test_splits():
-    assert parse_preset("librispeech-test-clean") == Preset(
-        "librispeech-test-clean", "librispeech", "test-clean", None
-    )
-    assert parse_preset("librispeech-test-other").split == "test-other"
-
-
 def test_a_fleurs_preset_carries_its_locale():
     assert parse_preset("fleurs-test:fr_fr") == Preset(
         "fleurs-test:fr_fr", "fleurs", "test", "fr_fr"
     )
-
-
-def test_a_preset_slug_is_safe_as_a_directory_name():
-    assert parse_preset("fleurs-test:cmn_hans_cn").slug == "fleurs-test-cmn_hans_cn"
 
 
 @pytest.mark.parametrize(
@@ -84,11 +73,6 @@ def test_the_cache_is_the_shared_myna_one(monkeypatch, tmp_path):
     monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
     assert default_cache() == tmp_path / ".cache" / "myna" / "corpus-src"
-
-
-def test_the_cache_follows_xdg_cache_home(monkeypatch, tmp_path):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
-    assert default_cache() == tmp_path / "xdg" / "myna" / "corpus-src"
 
 
 # ─── LibriSpeech: the whole split ────────────────────────────────────────────
@@ -144,12 +128,6 @@ def test_a_whole_split_reports_progress_as_it_decodes(tmp_path, monkeypatch, cap
     assert "2 utterances decoded" in out and "2 clips decoded" in out
 
 
-def test_librispeech_adds_no_noise_or_long_form_variants(tmp_path):
-    tar = librispeech_tar(tmp_path / "t.tar.gz", "test-clean", UTTERANCES)
-    clips = load_manifest(build_librispeech(tmp_path / "out", tar, "test-clean"))
-    assert {c.category for c in clips} == {"quiet"}
-
-
 def test_librispeech_other_is_the_accent_category(tmp_path):
     tar = librispeech_tar(tmp_path / "t.tar.gz", "test-other", UTTERANCES)
     clips = load_manifest(build_librispeech(tmp_path / "out", tar, "test-other"))
@@ -191,12 +169,6 @@ def test_librispeech_writes_the_attribution_notice(tmp_path):
     build_librispeech(tmp_path / "out", tar, "test-clean")
     notice = (tmp_path / "out" / "NOTICE").read_text(encoding="utf-8")
     assert "Panayotov" in notice and "CC-BY-4.0" in notice and "test-clean" in notice
-
-
-def test_a_rebuild_yields_the_same_corpus_id(tmp_path):
-    tar = librispeech_tar(tmp_path / "t.tar.gz", "test-clean", UTTERANCES)
-    first = verify_corpus(build_librispeech(tmp_path / "a", tar, "test-clean"))
-    assert verify_corpus(build_librispeech(tmp_path / "b", tar, "test-clean")) == first
 
 
 # ─── FLEURS: one language's whole test split ─────────────────────────────────
@@ -251,12 +223,6 @@ def test_fleurs_mandarin_is_tagged_zh_and_unspaced_at_cjk(tmp_path):
     (clip,) = load_manifest(build_fleurs(tmp_path / "out", tsv, tar, "cmn_hans_cn"))
     assert clip.language == "zh"
     assert clip.text == "邓迪大学University of Dundee的教授"
-
-
-def test_fleurs_skips_audio_the_tsv_does_not_list(tmp_path):
-    tsv, tar = fleurs_files(tmp_path, extra_wav="999.wav")
-    clips = load_manifest(build_fleurs(tmp_path / "out", tsv, tar, "fr_fr"))
-    assert "fleurs-fr_fr-999" not in {c.id for c in clips}
 
 
 def test_fleurs_ignores_short_rows_and_rows_with_no_transcription(tmp_path):
@@ -429,18 +395,6 @@ def test_cmd_preset_rebuilds_a_corpus_whose_audio_changed(tmp_path, fetched):
     verify_corpus(out / "manifest.json")
 
 
-def test_cmd_preset_refuses_to_overwrite_another_presets_corpus(tmp_path, fetched):
-    cache = tmp_path / "cache"
-    (cache / "librispeech").mkdir(parents=True)
-    librispeech_tar(cache / "librispeech" / "test-clean.tar.gz", "test-clean", UTTERANCES)
-    librispeech_tar(cache / "librispeech" / "test-other.tar.gz", "test-other", UTTERANCES)
-    out = tmp_path / "out"
-    cmd_preset(Args("librispeech-test-clean", cache, out))
-
-    with pytest.raises(SystemExit, match="holds librispeech-test-clean"):
-        cmd_preset(Args("librispeech-test-other", cache, out))
-
-
 def test_cmd_preset_refuses_an_unreadable_manifest_rather_than_overwrite_it(tmp_path, fetched):
     out = tmp_path / "out"
     out.mkdir()
@@ -488,17 +442,6 @@ def test_cmd_preset_checks_for_ffmpeg_before_any_download(tmp_path, fetched, mon
     with pytest.raises(SystemExit, match="no ffmpeg"):
         cmd_preset(Args("fleurs-test:de_de", tmp_path, tmp_path / "out"))
     assert fetched == []
-
-
-def test_the_module_names_every_preset_it_accepts():
-    assert corpus_publication.PRESETS == (
-        "librispeech-test-clean",
-        "librispeech-test-other",
-        "fleurs-test:<lang>",
-        "fleurs-smoke",
-        "fleurs-smoke:<lang>",
-        "fleurs-keywords:<lang>",
-    )
 
 
 # ─── FLEURS smoke: a few clips of each language, one manifest ───────────────

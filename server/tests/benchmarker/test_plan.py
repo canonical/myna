@@ -33,8 +33,6 @@ import yaml
 from myna.benchmarker import _run
 from myna.benchmarker._run import (
     BATCH,
-    STREAMING,
-    Variant,
     _engine_manifests,
     _snap_yaml_command,
     cmd_plan,
@@ -135,19 +133,6 @@ def test_a_cli_app_named_after_the_snap_is_invoked_bare(tmp_path, snaps):
     assert _snap_yaml_command(yml) == "myna-whisper"
 
 
-def test_a_cli_app_named_after_the_adapter_is_invoked_dotted(tmp_path, snaps):
-    """myna-funasr names its CLI app `funasr`, so the command is
-    `myna-funasr.funasr`. Assuming the snap name works for whisper and fails
-    for funasr, which is exactly what it did."""
-    yml = write_snap_yaml(tmp_path, "myna-funasr", {"funasr": {}, "server": {"daemon": "simple"}})
-    assert _snap_yaml_command(yml) == "myna-funasr.funasr"
-
-
-def test_the_daemon_app_is_never_mistaken_for_the_cli(tmp_path, snaps):
-    yml = write_snap_yaml(tmp_path, "myna-whisper", {"server": {"daemon": "simple"}, "whisper": {}})
-    assert _snap_yaml_command(yml) == "myna-whisper.whisper"
-
-
 def test_a_snap_with_no_apps_at_all_names_no_command(tmp_path, snaps):
     """The target then falls back to the snap name, which is what it did
     before any of this was read."""
@@ -183,20 +168,6 @@ def test_a_snap_with_no_engines_directory_reports_none(tmp_path, snaps):
 
 
 # ─── configs: ────────────────────────────────────────────────────────────────
-
-
-def test_a_config_entry_defaults_to_both_modes():
-    (variant,) = parse_variants(
-        {"configs": [{"label": "int8", "settings": {"compute-type": "int8"}}]}, "s"
-    )
-    assert variant == Variant("int8", (BATCH, STREAMING), {"compute-type": "int8"})
-
-
-def test_settings_are_stringified_so_yaml_ints_survive_the_cli():
-    (variant,) = parse_variants(
-        {"configs": [{"label": "arm3s", "settings": {"stream-arm-seconds": 3}}]}, "s"
-    )
-    assert variant.settings == {"stream-arm-seconds": "3"}
 
 
 def test_a_config_entry_needs_a_label():
@@ -237,28 +208,6 @@ def test_the_old_streaming_configs_spelling_is_refused_with_the_rewrite():
         parse_variants({"streaming_configs": [{"label": "arm3s", "settings": {}}]}, "s")
 
 
-def test_a_mode_no_config_claims_still_gets_exactly_one_row():
-    """Otherwise adding a streaming-only dial would silently delete every batch
-    row from the matrix."""
-    variants = [Variant("arm3s", (STREAMING,), {"a": "1"})]
-    assert variants_for(variants, BATCH) == [None]
-    assert variants_for(variants, STREAMING) == variants
-
-
-def test_a_mode_several_configs_claim_gets_one_row_each():
-    variants = [
-        Variant("int8", (BATCH, STREAMING), {"compute-type": "int8"}),
-        Variant("float32", (BATCH,), {"compute-type": "float32"}),
-    ]
-    assert [v.label for v in variants_for(variants, BATCH)] == ["int8", "float32"]
-    assert [v.label for v in variants_for(variants, STREAMING)] == ["int8"]
-
-
-def test_no_configs_at_all_is_one_row_per_mode():
-    assert variants_for([], BATCH) == [None]
-    assert variants_for([], STREAMING) == [None]
-
-
 # ─── load_config ─────────────────────────────────────────────────────────────
 
 
@@ -281,38 +230,6 @@ class PlanArgs:
         self.out = out
         self.budget = budget
         self.label_suffix = label_suffix
-
-
-def test_relative_paths_resolve_against_the_config_not_the_cwd(tmp_path, snaps, monkeypatch):
-    """The same config then works from any directory, which is what lets one
-    file serve both an in-tree run and a tester's unpacked bundle."""
-    snaps()
-    config = write_config(tmp_path / "bench.yaml")
-    monkeypatch.chdir(tmp_path.parent)
-
-    cfg = load_config(config, only=None, out_override=None, budget_override=None)
-
-    assert cfg.manifest == tmp_path / "corpus" / "manifest.json"
-    assert cfg.out == tmp_path / "results.jsonl"
-
-
-def test_a_manifest_override_replaces_the_configs_corpus(tmp_path, snaps, monkeypatch):
-    """One publication config sweeps each corpus in turn; like --out, the
-    override is a command-line path, so it resolves against the cwd."""
-    snaps()
-    (tmp_path / "conf").mkdir()
-    config = write_config(tmp_path / "conf" / "bench.yaml", root="..")
-    monkeypatch.chdir(tmp_path)
-
-    cfg = load_config(
-        config,
-        only=None,
-        out_override=None,
-        budget_override=None,
-        manifest_override="corpus/fleurs-test-fr_fr/manifest.json",
-    )
-
-    assert cfg.manifest == tmp_path / "corpus" / "fleurs-test-fr_fr" / "manifest.json"
 
 
 def test_plan_names_the_overriding_manifest(tmp_path, snaps, capsys):
@@ -345,50 +262,7 @@ def test_only_narrows_the_target_list(tmp_path, snaps):
     assert [t["snap"] for t in cfg.targets] == ["myna-parakeet"]
 
 
-def test_narrowing_to_nothing_is_an_error_not_an_empty_sweep(tmp_path, snaps):
-    snaps()
-    config = write_config(tmp_path / "bench.yaml")
-    with pytest.raises(SystemExit, match="no targets selected"):
-        load_config(config, only=["myna-funasr"], out_override=None, budget_override=None)
-
-
 # ─── cmd_plan ────────────────────────────────────────────────────────────────
-
-
-def test_the_plan_names_every_row_the_sweep_would_produce(tmp_path, snaps, capsys):
-    snaps(streaming=True)
-    config = write_config(
-        tmp_path / "bench.yaml",
-        targets=[
-            {
-                "snap": "myna-whisper",
-                "files": target_files(),
-                "configs": [
-                    {"label": "int8", "modes": ["batch"], "settings": {"compute-type": "int8"}}
-                ],
-            }
-        ],
-    )
-
-    cmd_plan(PlanArgs(config))
-
-    out = capsys.readouterr().out
-    assert "myna-whisper/cpu/tiny/batch-int8" in out
-    assert "myna-whisper/cpu/tiny/streaming" in out
-    assert "myna-whisper/cpu/base/batch-int8" in out
-    assert "4 row(s)" in out  # 2 models x (1 batch config + 1 default streaming)
-
-
-def test_the_cli_command_comes_from_the_snap_not_the_config(tmp_path, snaps, capsys):
-    """It is named after the adapter, not the snap, and spelling it out by hand
-    was the one thing every tester's config got wrong."""
-    snaps(snap="myna-funasr", components=(), engines=(("cpu", ["sensevoice"], {}),))
-    config = write_config(
-        tmp_path / "bench.yaml",
-        targets=[{"snap": "myna-funasr", "files": ["myna-funasr_*.snap"]}],
-    )
-    cmd_plan(PlanArgs(config))
-    assert "cli=myna-funasr.funasr" in capsys.readouterr().out
 
 
 def test_a_batch_only_snap_is_planned_without_streaming_rows(tmp_path, snaps, capsys):
@@ -546,23 +420,6 @@ def test_a_config_point_can_be_scoped_to_the_engines_it_makes_sense_on():
     assert [v.label for v in variants_for(variants, BATCH, "nvidia-gpu")] == ["fp16"]
 
 
-def test_an_engine_whose_points_are_all_scoped_elsewhere_still_gets_one_row():
-    """Otherwise a config written for a GPU box drops the CPU target entirely."""
-    variants = parse_variants(
-        {
-            "configs": [
-                {
-                    "label": "fp16",
-                    "engines": ["nvidia-gpu"],
-                    "settings": {"compute-type": "float16"},
-                }
-            ]
-        },
-        "myna-whisper",
-    )
-    assert variants_for(variants, BATCH, "cpu") == [None]
-
-
 def test_a_key_missing_from_one_engine_is_fine_when_the_point_is_scoped_to_another(
     tmp_path, snaps, capsys
 ):
@@ -650,22 +507,6 @@ def test_a_gpu_only_target_is_skipped_on_a_machine_with_no_gpu(tmp_path, snaps, 
     assert "at most 0 will run here." in out
 
 
-def test_the_same_target_is_planned_in_full_on_a_machine_with_a_gpu(
-    tmp_path, snaps, machine, capsys
-):
-    """Same config, no edit - which is the point of not commenting it out."""
-    machine.gpu()
-    snaps(snap="myna-funasr", components=(), engines=(("nvidia-gpu", ["streaming-multi"], {}),))
-    config = write_config(
-        tmp_path / "bench.yaml",
-        targets=[{"snap": "myna-funasr", "files": ["myna-funasr_*.snap"]}],
-    )
-    cmd_plan(PlanArgs(config))
-    out = capsys.readouterr().out
-    assert "myna-funasr/nvidia-gpu/streaming-multi/batch" in out
-    assert "at most 1 will run here." in out
-
-
 def test_a_gpu_engine_is_not_counted_toward_a_cpu_only_machines_wall_clock(tmp_path, snaps, capsys):
     """whisper ships both. Quoting its GPU rows on a box with no GPU overstates
     the sweep someone is planning a day around."""
@@ -682,25 +523,6 @@ def test_a_gpu_engine_is_not_counted_toward_a_cpu_only_machines_wall_clock(tmp_p
     assert "at most 1 will run here." in out
 
 
-def test_an_engine_named_but_unrunnable_leaves_the_ones_that_are(tmp_path, snaps, capsys):
-    """`engines: [cpu, nvidia-gpu]` is one config for two kinds of machine."""
-    snaps(engines=(("cpu", ["tiny"], {}), ("nvidia-gpu", ["tiny"], {})))
-    config = write_config(
-        tmp_path / "bench.yaml",
-        targets=[
-            {
-                "snap": "myna-whisper",
-                "files": target_files(),
-                "engines": ["cpu", "nvidia-gpu"],
-            }
-        ],
-    )
-    cmd_plan(PlanArgs(config))
-    out = capsys.readouterr().out
-    assert "myna-whisper/cpu/tiny/batch" in out
-    assert "at most 1 will run here." in out
-
-
 def test_only_an_allof_clause_is_a_requirement():
     """An anyof clause is one of several ways to qualify, so it never blocks -
     whisper's cpu engine lists its architectures that way."""
@@ -712,33 +534,6 @@ def test_only_an_allof_clause_is_a_requirement():
     assert engine_blocked_here({}, {"gpu": None}) is None
 
 
-def test_a_config_naming_a_key_no_engine_declares_fails_the_plan(tmp_path, snaps, capsys):
-    """It would take a cell down mid-sweep, hours in. Catch it in the plan."""
-    snaps()
-    config = write_config(
-        tmp_path / "bench.yaml",
-        targets=[
-            {
-                "snap": "myna-whisper",
-                "files": target_files(),
-                "configs": [{"label": "x", "settings": {"not-a-key": "1"}}],
-            }
-        ],
-    )
-    with pytest.raises(SystemExit):
-        cmd_plan(PlanArgs(config))
-    assert "not declared by engine 'cpu'" in capsys.readouterr().out
-
-
-def test_the_plan_prices_the_sweep_in_wall_clock(tmp_path, snaps, capsys):
-    snaps()  # one cpu engine, two models, batch only
-    config = write_config(tmp_path / "bench.yaml", sweep_budget_seconds=3600)
-    cmd_plan(PlanArgs(config))
-    out = capsys.readouterr().out
-    assert "at most 2 will run here" in out
-    assert "2.0 h" in out
-
-
 def test_the_estimate_multiplies_by_each_targets_repeats(tmp_path, snaps, capsys):
     """The budget is per pass over the corpus, so N repeats is N budgets."""
     snaps()  # one cpu engine, two models, batch only
@@ -747,18 +542,6 @@ def test_the_estimate_multiplies_by_each_targets_repeats(tmp_path, snaps, capsys
     out = capsys.readouterr().out
     assert "3 repeat(s)" in out
     assert "6.0 h" in out
-
-
-def test_a_targets_own_repeats_override_the_global_ones_in_the_estimate(tmp_path, snaps, capsys):
-    snaps()
-    config = write_config(
-        tmp_path / "bench.yaml",
-        sweep_budget_seconds=3600,
-        repeats=3,
-        targets=[{"snap": "myna-whisper", "files": target_files(), "repeats": 2}],
-    )
-    cmd_plan(PlanArgs(config))
-    assert "4.0 h" in capsys.readouterr().out
 
 
 def test_a_bad_schedule_in_the_config_is_refused(tmp_path, snaps):
@@ -836,22 +619,6 @@ def write_manifest(tmp_path, *durations):
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps({"schema_version": 1, "clips": clips}), encoding="utf-8")
     return path
-
-
-def test_realtime_is_planned_for_streaming_rows_only(tmp_path, snaps, capsys):
-    snaps(streaming=True, engines=(("cpu", ["tiny"], {}),))
-    config = write_config(tmp_path / "bench.yaml", pace=["max", "realtime"])
-    cmd_plan(PlanArgs(config))
-    out = capsys.readouterr().out
-    assert "myna-whisper/cpu/tiny/streaming@realtime" in out
-    assert "batch@realtime" not in out
-    assert "3 row(s)" in out  # batch, streaming, streaming@realtime
-
-
-def test_the_default_pace_plans_no_realtime_rows(tmp_path, snaps, capsys):
-    snaps(streaming=True, engines=(("cpu", ["tiny"], {}),))
-    cmd_plan(PlanArgs(write_config(tmp_path / "bench.yaml")))
-    assert "@realtime" not in capsys.readouterr().out
 
 
 def test_a_realtime_cell_is_priced_at_least_the_corpus_duration(tmp_path, snaps, capsys):

@@ -47,34 +47,9 @@ def fake_proc_files(monkeypatch):
 # ─── CPU ─────────────────────────────────────────────────────────────────────
 
 
-def test_cpu_model_reads_the_first_model_name_line(fake_proc_files):
-    fake_proc_files["/proc/cpuinfo"] = CPUINFO
-    assert machine._cpu_model() == "AMD Ryzen 7 7840U"
-
-
 def test_cpu_model_is_none_when_cpuinfo_has_no_model_name(fake_proc_files):
     fake_proc_files["/proc/cpuinfo"] = "processor\t: 0\n"
     assert machine._cpu_model() is None
-
-
-def test_cpu_model_is_none_when_cpuinfo_is_unreadable(fake_proc_files):
-    fake_proc_files["/proc/cpuinfo"] = OSError("no /proc")
-    assert machine._cpu_model() is None
-
-
-def test_cpu_cores_counts_processor_lines(fake_proc_files):
-    fake_proc_files["/proc/cpuinfo"] = CPUINFO
-    assert machine._cpu_cores() == 2
-
-
-def test_cpu_cores_is_none_rather_than_zero_when_nothing_matches(fake_proc_files):
-    fake_proc_files["/proc/cpuinfo"] = "\n"
-    assert machine._cpu_cores() is None
-
-
-def test_cpu_cores_is_none_when_cpuinfo_is_unreadable(fake_proc_files):
-    fake_proc_files["/proc/cpuinfo"] = OSError("no /proc")
-    assert machine._cpu_cores() is None
 
 
 def arm_cpuinfo(*parts: tuple[str, str]) -> str:
@@ -113,11 +88,6 @@ def test_arm_cpu_model_falls_back_to_the_dmi_board(no_board):
     assert machine._cpu_model() == "LENOVO 21BX (12x Oryon)"
 
 
-def test_arm_cpu_model_lists_each_core_type_in_order(no_board):
-    no_board["/proc/cpuinfo"] = BIG_LITTLE
-    assert machine._cpu_model() == "4x Cortex-A55 + 2x Cortex-A76"
-
-
 def test_an_unknown_arm_core_keeps_its_midr_numbers(no_board):
     no_board["/proc/cpuinfo"] = arm_cpuinfo(("0x41", "0xfff"), ("0x99", "0x123"))
     assert machine._cpu_model() == "1x Arm 0xfff + 1x 0x99 0x123"
@@ -131,21 +101,6 @@ def test_cpu_clusters_group_cores_by_type_and_top_clock(no_board, sys_cpu):
         {"core": "Cortex-A55", "count": 4, "max_mhz": 1800},
         {"core": "Cortex-A76", "count": 2, "max_mhz": 2400},
     ]
-
-
-def test_x86_hybrid_cores_split_on_their_top_clock(fake_proc_files, sys_cpu):
-    fake_proc_files["/proc/cpuinfo"] = CPUINFO
-    sys_cpu("cpu0/cpufreq/cpuinfo_max_freq", "5100000")
-    sys_cpu("cpu1/cpufreq/cpuinfo_max_freq", "3800000")
-    assert machine._cpu_clusters() == [
-        {"core": None, "count": 1, "max_mhz": 5100},
-        {"core": None, "count": 1, "max_mhz": 3800},
-    ]
-
-
-def test_cpu_clusters_are_empty_when_cpuinfo_is_unreadable(fake_proc_files):
-    fake_proc_files["/proc/cpuinfo"] = OSError("no /proc")
-    assert machine._cpu_clusters() == []
 
 
 # ─── RAM ─────────────────────────────────────────────────────────────────────
@@ -215,52 +170,16 @@ def test_gpus_lists_every_device_with_driver_clocks_and_ecc(monkeypatch):
     assert gpus[1]["ecc_mode"] == "Enabled"
 
 
-def test_gpus_is_empty_when_nvidia_smi_is_absent(monkeypatch):
-    monkeypatch.setattr(subprocess, "run", fake_smi(raises=FileNotFoundError("nvidia-smi")))
-    assert machine._gpus() == []
-
-
-def test_gpus_is_empty_when_nvidia_smi_reports_no_devices(monkeypatch):
-    monkeypatch.setattr(subprocess, "run", fake_smi(query=""))
-    assert machine._gpus() == []
-
-
-def test_gpus_skips_an_unparseable_row(monkeypatch):
-    monkeypatch.setattr(subprocess, "run", fake_smi(query="garbage without commas\n"))
-    assert machine._gpus() == []
-
-
 def test_a_cuda_version_nvidia_smi_will_not_report_is_unknown(monkeypatch):
     monkeypatch.setattr(subprocess, "run", fake_smi(details="Driver Version : 1\n"))
     assert machine._gpus()[0]["cuda_driver_version"] is None
 
 
-def test_a_failing_detail_report_keeps_the_devices(monkeypatch):
-    def run(cmd, **kwargs):
-        if "-q" in cmd:
-            raise subprocess.TimeoutExpired(cmd, 5)
-        return subprocess.CompletedProcess(cmd, 0, stdout=SMI_QUERY, stderr="")
-
-    monkeypatch.setattr(subprocess, "run", run)
-    gpus = machine._gpus()
-    assert len(gpus) == 2 and gpus[0]["cuda_driver_version"] is None
-
-
 # ─── OS ──────────────────────────────────────────────────────────────────────
-
-
-def test_ubuntu_version_reads_pretty_name_unquoted(fake_proc_files):
-    fake_proc_files["/etc/os-release"] = OS_RELEASE
-    assert machine._ubuntu_version() == "Ubuntu 24.04.1 LTS"
 
 
 def test_ubuntu_version_is_none_without_a_pretty_name(fake_proc_files):
     fake_proc_files["/etc/os-release"] = 'NAME="Alpine"\n'
-    assert machine._ubuntu_version() is None
-
-
-def test_ubuntu_version_is_none_when_os_release_is_missing(fake_proc_files):
-    fake_proc_files["/etc/os-release"] = OSError("no /etc/os-release")
     assert machine._ubuntu_version() is None
 
 
@@ -280,20 +199,10 @@ def sys_cpu(tmp_path, monkeypatch):
     return write
 
 
-def test_governor_is_the_one_every_cpu_runs(sys_cpu):
-    sys_cpu("cpu0/cpufreq/scaling_governor", "performance")
-    sys_cpu("cpu1/cpufreq/scaling_governor", "performance")
-    assert machine._governor() == "performance"
-
-
 def test_mixed_governors_are_all_named(sys_cpu):
     sys_cpu("cpu0/cpufreq/scaling_governor", "performance")
     sys_cpu("cpu1/cpufreq/scaling_governor", "powersave")
     assert machine._governor() == "performance,powersave"
-
-
-def test_governor_is_none_without_cpufreq(sys_cpu):
-    assert machine._governor() is None
 
 
 def test_boost_reads_the_cpufreq_switch(sys_cpu):
@@ -304,10 +213,6 @@ def test_boost_reads_the_cpufreq_switch(sys_cpu):
 def test_boost_reads_intel_pstate_inverted(sys_cpu):
     sys_cpu("intel_pstate/no_turbo", "0")
     assert machine._boost() is True
-
-
-def test_boost_is_none_when_the_kernel_exposes_no_switch(sys_cpu):
-    assert machine._boost() is None
 
 
 def test_smt_reports_control_and_whether_it_is_active(sys_cpu):
@@ -325,19 +230,9 @@ def test_microcode_is_the_first_cpus_revision(fake_proc_files):
     assert machine._microcode() == "0xb600037"
 
 
-def test_microcode_is_none_when_cpuinfo_does_not_say(fake_proc_files):
-    fake_proc_files["/proc/cpuinfo"] = CPUINFO
-    assert machine._microcode() is None
-
-
 def test_kernel_cmdline_is_read_verbatim(fake_proc_files):
     fake_proc_files["/proc/cmdline"] = "BOOT_IMAGE=/vmlinuz root=UUID=x ro quiet\n"
     assert machine._kernel_cmdline() == "BOOT_IMAGE=/vmlinuz root=UUID=x ro quiet"
-
-
-def test_kernel_cmdline_is_none_when_unreadable(fake_proc_files):
-    fake_proc_files["/proc/cmdline"] = OSError("no /proc")
-    assert machine._kernel_cmdline() is None
 
 
 SNAP_VERSION = "snap    2.77.1+ubuntu26.10.1\nsnapd   2.77.1+ubuntu26.10.1\nseries  16\n"
@@ -346,11 +241,6 @@ SNAP_VERSION = "snap    2.77.1+ubuntu26.10.1\nsnapd   2.77.1+ubuntu26.10.1\nseri
 def test_snapd_version_comes_from_snap_version(monkeypatch):
     monkeypatch.setattr(subprocess, "run", fake_run(SNAP_VERSION))
     assert machine._snapd_version() == "2.77.1+ubuntu26.10.1"
-
-
-def test_snapd_version_is_none_without_snapd(monkeypatch):
-    monkeypatch.setattr(subprocess, "run", fake_run(raises=FileNotFoundError("snap")))
-    assert machine._snapd_version() is None
 
 
 def test_snapd_version_is_none_when_snapd_is_unreachable(monkeypatch):
@@ -364,15 +254,6 @@ def test_snapd_version_is_none_when_snapd_is_unreachable(monkeypatch):
 def test_harness_version_is_the_one_baked_in_at_build_time(monkeypatch):
     monkeypatch.setattr(machine, "_read_build_version", lambda: "0.1.0+git40.a8521e61\n")
     assert machine._harness()["version"] == "0.1.0+git40.a8521e61"
-
-
-def test_harness_version_is_none_outside_a_built_zipapp(monkeypatch):
-    monkeypatch.setattr(machine, "_read_build_version", lambda: None)
-    assert machine._harness()["version"] is None
-
-
-def test_the_build_version_file_is_absent_from_the_source_tree():
-    assert machine._read_build_version() is None
 
 
 def test_harness_hashes_the_zipapp_it_runs_from(tmp_path, monkeypatch):

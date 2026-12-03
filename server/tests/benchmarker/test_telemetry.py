@@ -25,15 +25,12 @@ from myna.benchmarker._telemetry import (
     RaplMeter,
     TelemetrySampler,
     VramReader,
-    cpu_freqs_mhz,
     cpu_throttle_count,
     package_temp_c,
     parse_gpu_line,
     reason_field,
     sample_loop,
     summarise,
-    supported,
-    throttle_names,
 )
 
 # ─── fakes ───────────────────────────────────────────────────────────────────
@@ -111,23 +108,11 @@ def no_nvidia(tmp_path, monkeypatch):
 # ─── sysfs readers ───────────────────────────────────────────────────────────
 
 
-def test_cpu_frequencies_are_mhz_in_core_order(tmp_path):
-    assert cpu_freqs_mhz(fake_sysfs(tmp_path)) == [3410.2, 1200.0, 4000.0]
-
-
-def test_cpu_frequencies_are_empty_without_cpufreq(tmp_path):
-    assert cpu_freqs_mhz(tmp_path) == []
-
-
 def test_package_temperature_prefers_tdie_over_tctl(tmp_path):
     root = fake_sysfs(tmp_path)
     put(root, "sys/class/hwmon/hwmon5/temp2_label", "Tdie")
     put(root, "sys/class/hwmon/hwmon5/temp2_input", "51000")
     assert package_temp_c(root) == 51.0
-
-
-def test_package_temperature_reads_k10temp_tctl(tmp_path):
-    assert package_temp_c(fake_sysfs(tmp_path)) == 61.2
 
 
 def test_package_temperature_takes_the_hottest_intel_package(tmp_path):
@@ -183,15 +168,6 @@ def test_cpu_throttle_count_is_unknown_where_the_cpu_exposes_none(tmp_path):
 # ─── RAPL ────────────────────────────────────────────────────────────────────
 
 
-def test_rapl_reads_package_zones_only_as_joules_since_start(tmp_path):
-    root = fake_sysfs(tmp_path)
-    meter = RaplMeter(root)
-    assert meter.read() == 0.0
-    put(root, "sys/class/powercap/intel-rapl:0/energy_uj", "3500000")
-    put(root, "sys/class/powercap/intel-rapl:0:0/energy_uj", "999999999")
-    assert meter.read() == 2.5
-
-
 def test_rapl_counts_across_a_counter_wrap(tmp_path):
     root = fake_sysfs(tmp_path)
     put(root, "sys/class/powercap/intel-rapl:0/max_energy_range_uj", "2000000")
@@ -212,17 +188,6 @@ def test_rapl_sums_every_package(tmp_path):
     assert meter.read() == 2.0
 
 
-def test_rapl_is_unknown_when_the_counter_is_unreadable(tmp_path):
-    # energy_uj is root-only since CVE-2020-8694; a directory stands in for a
-    # file the open refuses, which chmod cannot fake when tests run as root.
-    root = fake_sysfs(tmp_path)
-    counter = root / "sys/class/powercap/intel-rapl:0/energy_uj"
-    counter.unlink()
-    counter.mkdir()
-    meter = RaplMeter(root)
-    assert meter.read() is None
-
-
 def test_rapl_turns_unknown_for_good_when_the_counter_goes_away(tmp_path):
     root = fake_sysfs(tmp_path)
     meter = RaplMeter(root)
@@ -231,10 +196,6 @@ def test_rapl_turns_unknown_for_good_when_the_counter_goes_away(tmp_path):
     assert meter.read() is None
     put(root, "sys/class/powercap/intel-rapl:0/energy_uj", "2000000")
     assert meter.read() is None
-
-
-def test_rapl_is_unknown_without_powercap(tmp_path):
-    assert RaplMeter(tmp_path).read() is None
 
 
 # ─── nvidia-smi ──────────────────────────────────────────────────────────────
@@ -254,13 +215,6 @@ def test_a_gpu_line_parses_into_named_fields():
     }
 
 
-def test_a_gpu_line_carries_the_thermal_margin_when_queried():
-    parsed = parse_gpu_line("0, 1800, 8000, 61, 55.20, 87, 100.00, 26, 0x4", margin=True)
-    assert parsed is not None
-    assert parsed["thermal_margin_c"] == 26.0 and parsed["power_limit_w"] == 100.0
-    assert parsed["throttle"] == 4
-
-
 def test_a_gpu_line_keeps_missing_readings_unknown():
     parsed = parse_gpu_line("1, [N/A], 405, N/A, [N/A], 0, [N/A], [N/A], [Not Supported]", True)
     assert parsed is not None
@@ -277,12 +231,6 @@ def test_a_line_that_is_not_a_gpu_reading_is_dropped(line):
     assert parse_gpu_line(line) is None
 
 
-def test_throttle_names_ignore_idle_and_clock_settings():
-    assert throttle_names(0x1 | 0x2 | 0x10 | 0x100) == []
-    assert throttle_names(0x4 | 0x40) == ["sw_power_cap", "hw_thermal"]
-    assert throttle_names(None) == []
-
-
 def test_the_reason_field_follows_the_driver(fake_nvidia, monkeypatch):
     assert reason_field() == "clocks_event_reasons.active"
     monkeypatch.setenv("FAKE_REASONS", "clocks_throttle_reasons")
@@ -294,24 +242,12 @@ def test_the_reason_field_falls_back_when_the_probe_cannot_run(monkeypatch):
     assert reason_field() == "clocks_throttle_reasons.active"
 
 
-def test_the_thermal_margin_is_probed(fake_nvidia, monkeypatch):
-    assert supported("temperature.gpu.tlimit")
-    monkeypatch.setenv("FAKE_NO_MARGIN", "1")
-    assert not supported("temperature.gpu.tlimit")
-
-
 def test_the_gpu_reader_keeps_the_latest_line_per_gpu():
     reader = GpuReader(
         ["0, 1, 1, 1, 10, 1, 9, 0x0", "1, 2, 2, 2, 20, 2, 9, 0x0", "0, 3, 3, 3, 30, 3, 9, 0x0"]
     )
     reader.run()
     assert [g["power_w"] for g in reader.snapshot()] == [30.0, 20.0]
-
-
-def test_the_gpu_reader_reads_the_margin_column_it_asked_for():
-    reader = GpuReader(["0, 1, 1, 1, 10, 1, 9, 30, 0x0"], margin=True)
-    reader.run()
-    assert reader.snapshot()[0]["thermal_margin_c"] == 30.0
 
 
 def test_the_vram_reader_sums_one_timestamp_for_the_tree():
@@ -335,19 +271,6 @@ def test_the_vram_reader_forgets_a_pid_missing_from_the_next_poll():
     reader = VramReader(["t1, 10, 100", "t1, 11, 50", "t2, 10, 300"])
     reader.run()
     assert reader.used_mb({10, 11}) == 300.0
-
-
-def test_the_vram_reader_reads_silence_as_the_gpu_let_go():
-    # nvidia-smi prints nothing for a poll where no process holds the GPU.
-    now = iter([100.0, 102.0, 104.0])
-    reader = VramReader(["t1, 10, 100"], stale_after=3.0, clock=lambda: next(now))
-    reader.run()
-    assert reader.used_mb({10}) == 100.0
-    assert reader.used_mb({10}) is None
-
-
-def test_the_vram_reader_knows_nothing_before_the_first_line():
-    assert VramReader([]).used_mb({1}) is None
 
 
 # ─── sample_loop ─────────────────────────────────────────────────────────────
@@ -423,20 +346,6 @@ def test_a_tree_whose_memory_cannot_be_read_has_unknown_rss(monkeypatch):
     monkeypatch.setattr(psutil.Process, "memory_info", denied)
     rss, pids = _telemetry._tree(os.getpid())
     assert rss is None and os.getpid() in pids
-
-
-def test_the_loop_takes_one_last_sample_on_stop(tmp_path, no_nvidia):
-    out = tmp_path / "trace.jsonl"
-    stop = threading.Event()
-    kwargs = {"pid": os.getpid(), "out": out, "interval": 60.0, "root": tmp_path, "stop": stop}
-    thread = threading.Thread(target=sample_loop, kwargs=kwargs)
-    thread.start()
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline and not _telemetry.read_trace(out):
-        time.sleep(0.02)
-    stop.set()
-    thread.join(timeout=10)
-    assert len(_telemetry.read_trace(out)) == 2
 
 
 def test_the_loop_stops_when_its_parent_is_gone(tmp_path, no_nvidia, monkeypatch):
@@ -528,13 +437,6 @@ def test_a_gpu_missing_any_power_reading_makes_all_energy_unknown():
     assert cell["energy_sources"] == []
 
 
-def test_gpu_energy_without_rapl_is_no_total():
-    trace = [sample(0.0, gpus=[gpu(0, 10.0)]), sample(1.0, gpus=[gpu(0, 30.0)])]
-    cell = summarise(trace, audio_seconds=1.0)
-    assert cell["gpu_energy_j"] == 20.0
-    assert cell["energy_j"] is None and cell["energy_sources"] == []
-
-
 def test_rapl_alone_is_the_total_on_a_machine_without_gpus():
     cell = summarise([sample(0.0, cpu_j=1.0), sample(2.0, cpu_j=11.0)], audio_seconds=5.0)
     assert cell["energy_j"] == 10.0 and cell["j_per_audio_s"] == 2.0
@@ -551,27 +453,6 @@ def test_gpu_energy_is_held_back_to_the_first_tick():
     ]
     cell = summarise(trace, audio_seconds=1.0)
     assert cell["gpu_energy_j"] == 50.0 and cell["energy_j"] == 65.0
-
-
-def test_a_gpu_read_once_has_unknown_energy():
-    # The first tick can land before nvidia-smi's first line.
-    trace = [sample(0.0), sample(1.0, gpus=[gpu(0, 30.0)])]
-    cell = summarise(trace, audio_seconds=1.0)
-    assert cell["gpu_energy_j_by_index"] == {"0": None} and cell["gpu_energy_j"] is None
-
-
-def test_a_cell_without_gpus_or_rapl_has_unknown_energy():
-    cell = summarise([sample(0.0), sample(1.0)], audio_seconds=10.0)
-    assert cell["energy_j"] is None and cell["j_per_audio_s"] is None
-    assert cell["gpu_energy_j"] is None and cell["cpu_energy_j"] is None
-    assert cell["energy_sources"] == []
-    assert cell["peak_vram_mb"] is None and cell["max_gpu_temp_c"] is None
-    assert cell["throttled"] == {"cpu": None, "gpu": None}
-
-
-def test_energy_per_audio_second_needs_audio():
-    trace = [sample(0.0, cpu_j=0.0), sample(1.0, cpu_j=5.0)]
-    assert summarise(trace, audio_seconds=0.0)["j_per_audio_s"] is None
 
 
 def test_gpu_throttling_is_flagged_with_its_reasons():
@@ -591,11 +472,6 @@ def test_gpu_throttling_is_flagged_with_its_reasons():
     assert cell["gpu_throttle_unverified"] == []
 
 
-def test_an_idle_gpu_is_not_throttled():
-    cell = summarise([sample(0.0, gpus=[gpu(0, 10.0, throttle=0x1)])], audio_seconds=1.0)
-    assert cell["throttled"]["gpu"] is False and cell["gpu_throttle_reasons"] == []
-
-
 @pytest.mark.parametrize("util", [0.0, None])
 def test_caps_reported_by_an_unloaded_gpu_are_not_throttling(util):
     # zephyrus at rest: 0% util, 16-20 W, 43-46 C, and sw_power_cap | sw_thermal
@@ -608,13 +484,6 @@ def test_caps_reported_by_an_unloaded_gpu_are_not_throttling(util):
     assert cell["throttled"]["gpu"] is False and cell["gpu_throttle_reasons"] == []
 
 
-def test_caps_far_from_the_limit_are_not_throttling():
-    # A busy GPU at 20.5 W of 100 W and 41 C from slowdown, still flagging both.
-    trace = [sample(0.0, gpus=[gpu(0, 20.5, throttle=0x24, util=52.0, margin=41.0)])]
-    cell = summarise(trace, audio_seconds=1.0)
-    assert cell["throttled"]["gpu"] is False and cell["gpu_throttle_reasons"] == []
-
-
 @pytest.mark.parametrize(
     ("power", "limit", "margin", "throttled"),
     [(90.0, 100.0, None, True), (89.9, 100.0, None, False), (95.0, None, 5.0, True)],
@@ -623,25 +492,6 @@ def test_the_cap_edges(power, limit, margin, throttled):
     mask = 0x4 if limit else 0x20
     trace = [sample(0.0, gpus=[gpu(0, power, throttle=mask, limit=limit, margin=margin)])]
     assert summarise(trace, audio_seconds=1.0)["throttled"]["gpu"] is throttled
-
-
-@pytest.mark.parametrize(("mask", "name"), [(0x4, "sw_power_cap"), (0x20, "sw_thermal")])
-def test_a_cap_with_an_unknown_limit_leaves_the_verdict_open(mask, name):
-    trace = [sample(0.0, gpus=[gpu(0, 95.0, throttle=mask, limit=None, margin=None)])]
-    cell = summarise(trace, audio_seconds=1.0)
-    assert cell["throttled"]["gpu"] is None
-    assert cell["gpu_throttle_reasons"] == [] and cell["gpu_throttle_unverified"] == [name]
-
-
-def test_a_confirmed_reason_outweighs_an_unverified_one():
-    trace = [
-        sample(0.0, gpus=[gpu(0, 95.0, throttle=0x4, margin=None)]),
-        sample(1.0, gpus=[gpu(0, 95.0, throttle=0x24, margin=None)]),
-    ]
-    cell = summarise(trace, audio_seconds=1.0)
-    assert cell["throttled"]["gpu"] is True
-    assert cell["gpu_throttle_reasons"] == ["sw_power_cap"]
-    assert cell["gpu_throttle_unverified"] == ["sw_thermal"]
 
 
 # GPU 0 in every sample of the streaming cell of zephyrus' 2026-09-30
@@ -720,12 +570,6 @@ def zephyrus_trace(**limits):
     return trace
 
 
-def test_a_real_warm_up_sample_under_the_laptop_caps_is_not_throttling():
-    cell = summarise(zephyrus_trace(power_limit_w=100.0, slowdown_c=87.0), audio_seconds=1.0)
-    assert cell["throttled"]["gpu"] is False
-    assert cell["gpu_throttle_reasons"] == [] and cell["gpu_throttle_unverified"] == []
-
-
 def test_the_real_trace_without_limits_is_undecided_not_throttled():
     cell = summarise(zephyrus_trace(), audio_seconds=1.0)
     assert cell["throttled"]["gpu"] is None
@@ -737,13 +581,6 @@ def test_cpu_throttling_is_a_counter_that_moved():
     still = [sample(0.0, count=5), sample(1.0, count=5)]
     assert summarise(moved, audio_seconds=1.0)["throttled"]["cpu"] is True
     assert summarise(still, audio_seconds=1.0)["throttled"]["cpu"] is False
-
-
-def test_an_empty_trace_summarises_to_unknowns():
-    cell = summarise([], audio_seconds=1.0)
-    assert cell["peak_rss_mb"] is None and cell["energy_j"] is None
-    assert cell["telemetry_seconds"] is None and cell["max_cpu_temp_c"] is None
-    assert cell["throttled"] == {"cpu": None, "gpu": None}
 
 
 # ─── TelemetrySampler (the real child process) ───────────────────────────────

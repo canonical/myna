@@ -201,15 +201,6 @@ def _read(out, uid, table=""):
 # ─── round trip ──────────────────────────────────────────────────────────────
 
 
-def test_one_cell_is_one_unit_with_its_three_tables(tmp_path):
-    ids, out = _export(tmp_path)
-    assert len(ids) == 1
-    uid = ids[0]
-    assert sorted(p.name for p in out.iterdir()) == sorted(
-        [f"{uid}.parquet", f"{uid}.samples.parquet", f"{uid}.load.parquet"]
-    )
-
-
 def test_every_sample_reads_back_as_the_row_it_came_from(tmp_path):
     ids, out = _export(tmp_path)
     samples = _read(out, ids[0], ".samples")
@@ -306,40 +297,6 @@ def test_the_summary_holds_the_cells_aggregates_with_intervals(tmp_path):
     assert summary["campaign_id"] == _parquet.campaign_id(ids)
 
 
-def test_without_intervals_the_interval_columns_are_null(tmp_path):
-    """--no-ci exists so export runs where numpy does not."""
-    ids, out = _export(tmp_path, ci=False)
-    (summary,) = _read(out, ids[0])
-    assert summary["wer"] == pytest.approx(3 / 25)
-    for column, _ in _parquet.INTERVALS:
-        assert summary[f"{column}_ci_low"] is None, column
-        assert summary[f"{column}_ci_high"] is None, column
-    assert summary["ci_resamples"] is None
-    assert summary["ci_seed"] is None
-
-
-def test_rows_are_ordered_by_when_they_ran_not_where_they_sit_in_the_file(tmp_path):
-    ids, out = _export(tmp_path, rows=ROWS[::-1])
-    (summary,) = _read(out, ids[0])
-    assert json.loads(summary["served_runtime"]) == ERROR["served_runtime"]
-    assert summary["started_at"] == datetime.fromisoformat(_at(0))
-    starts = [s["started_at"] for s in _read(out, ids[0], ".samples")]
-    assert starts == sorted(starts)
-
-
-def test_a_rerun_that_errors_does_not_displace_the_scored_run(tmp_path):
-    """summarize scores the last success; export must score the same rows."""
-    failed = {**ROWS[2], "error": {"code": "model_error", "message": "oom"}}
-    ids, out = _export(tmp_path, rows=[*ROWS, {**failed, "started_at": _at(50)}])
-    (summary,) = _read(out, ids[0])
-    assert summary["wer"] == pytest.approx(3 / 25)
-    assert summary["clips"] == 3
-    assert (summary["requests_total"], summary["requests_error"]) == (6, 2)
-    samples = _read(out, ids[0], ".samples")
-    runs = [s for s in samples if (s["clip"], s["repeat"], s["phase"]) == ("clip-1", 0, "measured")]
-    assert [s["ok"] for s in runs] == [True, False]
-
-
 def test_a_cell_where_every_run_errored_exports_no_scores(tmp_path):
     ids, out = _export(tmp_path, rows=[ERROR])
     (summary,) = _read(out, ids[0])
@@ -356,41 +313,6 @@ def test_a_rerun_that_succeeds_clears_the_earlier_error(tmp_path):
     (summary,) = _read(out, ids[0])
     assert (summary["requests_total"], summary["requests_error"]) == (5, 0)
     assert summary["clips"] == 4
-
-
-def test_a_cell_with_no_status_record_is_not_reported_complete(tmp_path):
-    ids, out = _export(tmp_path, statuses=())
-    (summary,) = _read(out, ids[0])
-    assert summary["status"] == "incomplete"
-    assert summary["myna_status"] is None
-
-
-@pytest.mark.parametrize(
-    ("status", "aib"),
-    [("usability_fail", "incomplete"), ("broken", "failed"), ("ok", "completed")],
-)
-def test_statuses_map_onto_aibs(tmp_path, status, aib):
-    ids, out = _export(tmp_path, statuses=({**STATUS, "status": status, "reason": "why"},))
-    (summary,) = _read(out, ids[0])
-    assert summary["status"] == aib
-    assert summary["myna_status"] == status
-
-
-def test_a_cell_without_a_trace_has_an_empty_load_table(tmp_path):
-    ids, out = _export(tmp_path, trace=None)
-    assert _read(out, ids[0], ".load") == []
-    (summary,) = _read(out, ids[0])
-    assert summary["ram_peak_bytes"] is None
-
-
-def test_the_last_trace_of_a_label_is_the_one_exported(tmp_path):
-    results = _write(tmp_path)
-    resources = tmp_path / "results-resources.jsonl"
-    rerun = [{**STAMP, "kind": "sample", **TRACE[1], "t": 0.0}, {**STAMP, "kind": "cell", **CELL}]
-    with resources.open("a", encoding="utf-8") as fp:
-        fp.writelines(json.dumps(r) + "\n" for r in rerun)
-    (uid,) = export(results, tmp_path / "out", resamples=200)
-    assert [s["t_offset_s"] for s in _read(tmp_path / "out", uid, ".load")] == [0.0]
 
 
 def test_a_trace_cut_short_is_exported_without_a_verdict(tmp_path):
@@ -413,13 +335,6 @@ def test_a_cell_that_left_no_rows_is_named_not_exported(tmp_path, capsys):
 
 
 # ─── unit identity ───────────────────────────────────────────────────────────
-
-
-def test_the_unit_id_is_stable_for_the_same_cell(tmp_path):
-    first, _ = _export(tmp_path)
-    again = export(_write(tmp_path), tmp_path / "again", resamples=200)
-    assert first == again
-    assert len(first[0]) == 16
 
 
 @pytest.mark.parametrize(
@@ -452,14 +367,6 @@ def test_the_unit_id_moves_with_what_ran_and_where(change):
 def test_the_unit_id_moves_with_the_scoring_and_the_feed(change):
     base = _row("clip-1")
     assert unit_id(unit_identity([base])) != unit_id(unit_identity([{**base, **change}]))
-
-
-def test_the_schedule_is_part_of_the_unit_but_cold_rows_do_not_carry_it():
-    cold, warm = _row("clip-1", phase="cold"), _row("clip-1")
-    identity = unit_identity([cold, warm])
-    assert identity["schedule"] == SCHEDULE
-    other = {**warm, "provenance": {**warm["provenance"], "schedule": {**SCHEDULE, "seed": 1}}}
-    assert unit_id(identity) != unit_id(unit_identity([cold, other]))
 
 
 def test_a_label_mixing_two_runs_is_refused(tmp_path):

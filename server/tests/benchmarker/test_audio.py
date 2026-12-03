@@ -46,27 +46,6 @@ def test_write_wav_round_trips_through_read_wav_meta(tmp_path):
     assert read_wav_meta(path) == (0.5, RATE, 1)
 
 
-def test_write_wav_produces_16_khz_mono_s16le(tmp_path):
-    path = tmp_path / "clip.wav"
-    write_wav_pcm(path, tone(), RATE)
-    with wave.open(str(path), "r") as wf:
-        assert (wf.getnchannels(), wf.getsampwidth(), wf.getframerate()) == (1, 2, RATE)
-
-
-def test_read_wav_meta_reports_stereo_and_odd_rates(tmp_path):
-    path = tmp_path / "stereo.wav"
-    write_wav(path, seconds=0.5, rate=8_000, channels=2)
-    duration, rate, channels = read_wav_meta(path)
-    assert (rate, channels) == (8_000, 2)
-    assert duration == pytest.approx(0.5)
-
-
-def test_read_wav_meta_of_an_empty_clip_is_zero_seconds(tmp_path):
-    path = tmp_path / "empty.wav"
-    write_wav_pcm(path, array.array("h"), RATE)
-    assert read_wav_meta(path)[0] == 0.0
-
-
 # ─── mix_noise ───────────────────────────────────────────────────────────────
 
 

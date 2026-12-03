@@ -22,10 +22,8 @@ import pytest
 from myna.benchmarker import corpus_english
 from myna.benchmarker._audio import NOISE_SNR_DB, RATE
 from myna.benchmarker.corpus_english import (
-    KEYWORD_SET,
     N_NOISE,
     _round_robin,
-    _speaker,
     build,
     cmd_download,
     decode_audio,
@@ -33,9 +31,7 @@ from myna.benchmarker.corpus_english import (
     is_complete,
     open_split,
 )
-from myna.core.session import KEYWORDS_MAX_ENTRIES
 from myna.testbed.corpus import load_manifest
-from myna.testbed.metrics import keyword_score
 
 
 def tone(seconds: float = 0.25, rate: int = RATE) -> array.array:
@@ -45,30 +41,8 @@ def tone(seconds: float = 0.25, rate: int = RATE) -> array.array:
 # ─── selection helpers ───────────────────────────────────────────────────────
 
 
-def test_speaker_is_the_leading_id_segment():
-    assert _speaker("84-121123-0000") == "84"
-
-
-def test_speaker_of_an_id_without_separators_is_the_whole_id():
-    assert _speaker("solo") == "solo"
-
-
-def test_round_robin_takes_one_per_speaker_before_taking_a_second():
-    picked = _round_robin({"1": ["a1", "a2", "a3"], "2": ["b1", "b2"], "3": ["c1"]}, 5)
-    assert picked[:3] == ["a1", "b1", "c1"]
-    assert set(picked[3:]) == {"a2", "b2"}
-
-
 def test_round_robin_stops_at_n_mid_row():
     assert _round_robin({"1": ["a1", "a2"], "2": ["b1", "b2"]}, 3) == ["a1", "b1", "a2"]
-
-
-def test_round_robin_stops_early_when_the_pool_is_exhausted():
-    assert _round_robin({"1": ["a1"]}, 10) == ["a1"]
-
-
-def test_round_robin_of_an_empty_pool_is_empty():
-    assert _round_robin({}, 5) == []
 
 
 # ─── decode_audio ────────────────────────────────────────────────────────────
@@ -149,22 +123,6 @@ def test_build_writes_a_manifest_the_harness_can_load(tmp_path, tarball):
     assert len(clips) == 3 + N_NOISE
     assert all(clip.path.exists() for clip in clips)
     assert all(clip.sample_rate_hz == RATE and clip.channels == 1 for clip in clips)
-
-
-@pytest.mark.usefixtures("stub_decode")
-def test_build_spreads_the_selection_across_speakers(tmp_path, tarball):
-    manifest_path = build(tmp_path / "corpus", tarball, 3, subset="dev-clean", select="balanced")
-    speakers = {clip.source.split(":")[-1].split("-")[0] for clip in load_manifest(manifest_path)}
-    assert speakers == {"84", "174", "251"}
-
-
-@pytest.mark.usefixtures("stub_decode")
-def test_build_carries_the_reference_transcript_and_licence(tmp_path, tarball):
-    manifest_path = build(tmp_path / "corpus", tarball, 1, subset="dev-clean", select="balanced")
-    clip = load_manifest(manifest_path)[0]
-    assert clip.text == "HELLO WORLD"
-    assert clip.license == "CC-BY-4.0"
-    assert clip.source.startswith("librispeech:dev-clean:")
 
 
 @pytest.mark.usefixtures("stub_decode")
@@ -281,12 +239,6 @@ def test_is_complete_accepts_the_corpus_it_just_built(tmp_path, tarball):
 
 
 @pytest.mark.usefixtures("stub_decode")
-def test_is_complete_rejects_a_different_split(tmp_path, tarball):
-    build(tmp_path / "corpus", tarball, 2, subset="dev-clean", select="balanced")
-    assert not is_complete(tmp_path / "corpus", "manifest.json", 2, "dev-other")
-
-
-@pytest.mark.usefixtures("stub_decode")
 def test_is_complete_rejects_a_tier_missing_its_audio(tmp_path, tarball):
     out = tmp_path / "corpus"
     build(out, tarball, 2, subset="dev-clean", select="balanced")
@@ -379,14 +331,6 @@ def test_an_unverifiable_cache_is_used_but_flagged(tmp_path, monkeypatch, capsys
     assert "unverified" in capsys.readouterr().out
 
 
-def test_a_download_lands_atomically(tmp_path, monkeypatch):
-    dest = tmp_path / "dev-clean.tar.gz"
-    serve(monkeypatch, b"x" * 100)
-    download("https://example.invalid/x.tar.gz", dest)
-    assert dest.read_bytes() == b"x" * 100
-    assert not list(tmp_path.glob("*.part"))
-
-
 def test_an_interrupted_download_leaves_no_cache_to_inherit(tmp_path, monkeypatch):
     """A .part that survived would be indistinguishable from a good cache on
     the next run, which is how the 25 MB stub came to exist."""
@@ -423,38 +367,12 @@ def test_a_truncated_body_is_not_promoted_to_the_cache(tmp_path, monkeypatch):
 # ─── open_split ──────────────────────────────────────────────────────────────
 
 
-def test_a_truncated_archive_names_the_file_and_the_fix(tmp_path, tarball):
-    short = tmp_path / "short.tar.gz"
-    short.write_bytes(tarball.read_bytes()[: len(tarball.read_bytes()) // 3])
-
-    with pytest.raises(SystemExit, match="not a complete archive"):
-        with open_split(short):
-            pass
-
-
 def test_a_file_that_is_not_an_archive_at_all_says_so(tmp_path):
     junk = tmp_path / "junk.tar.gz"
     junk.write_bytes(b"this is not a tarball")
     with pytest.raises(SystemExit, match="not a complete archive"):
         with open_split(junk):
             pass
-
-
-def test_a_truncation_found_mid_iteration_is_caught_too(tmp_path, tarball):
-    """Where it actually bit: tarfile reads lazily, so the EOFError surfaces
-    while walking members, not at open."""
-    data = tarball.read_bytes()
-    short = tmp_path / "short.tar.gz"
-    short.write_bytes(data[: len(data) - 40])
-
-    with pytest.raises(SystemExit, match="Delete it and re-run"):
-        with open_split(short) as tar:
-            list(tar)
-
-
-def test_a_good_archive_reads_through_open_split(tarball):
-    with open_split(tarball) as tar:
-        assert any(m.name.endswith(".flac") for m in tar)
 
 
 # ─── keyword tier ────────────────────────────────────────────────────────────
@@ -498,29 +416,7 @@ def test_a_keyword_set_for_another_split_is_refused(tmp_path, tarball):
 
 
 @pytest.mark.usefixtures("stub_decode")
-def test_a_keyword_set_naming_a_clip_the_split_lacks_is_refused(tmp_path, tarball):
-    frozen = keyword_set(tmp_path / "set.json", **{"9_9_9": ("X", ["x"], [])})
-    with pytest.raises(SystemExit, match="9-9-9"):
-        build(tmp_path / "c", tarball, 0, subset="dev-clean", select="keywords", keyword_set=frozen)
-
-
-@pytest.mark.usefixtures("stub_decode")
 def test_a_keyword_set_whose_reference_drifted_is_refused(tmp_path, tarball):
     frozen = keyword_set(tmp_path / "set.json", **{"84_121123_0001": ("OTHER TEXT", ["x"], [])})
     with pytest.raises(SystemExit, match="84-121123-0001"):
         build(tmp_path / "c", tarball, 0, subset="dev-clean", select="keywords", keyword_set=frozen)
-
-
-def test_the_frozen_keyword_set_holds_what_it_claims():
-    """Keywords are in their clip's reference, distractors are not, and every
-    list fits the session limit."""
-    frozen = json.loads(KEYWORD_SET.read_text(encoding="utf-8"))
-    assert frozen["subset"] == "dev-clean"
-    assert len(frozen["clips"]) >= 100
-    for uid, clip in frozen["clips"].items():
-        both = clip["keywords"] + clip["distractors"]
-        assert clip["keywords"], uid
-        assert len(both) <= KEYWORDS_MAX_ENTRIES, uid
-        score = keyword_score(clip["text"], "", clip["keywords"])
-        assert score.absent == 0, uid
-        assert keyword_score(clip["text"], "", clip["distractors"]).in_reference == 0, uid

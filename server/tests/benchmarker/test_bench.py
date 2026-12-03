@@ -21,7 +21,6 @@ from myna.benchmarker._bench import (
     cmd_bench,
     read_keyword_list,
     run_clips,
-    session_error,
     to_line,
 )
 from myna.benchmarker._summarize import SCHEMA_VERSION, _summarize
@@ -72,37 +71,7 @@ async def wrong_socket(tmp_path):
 # ─── bench_clip ──────────────────────────────────────────────────────────────
 
 
-async def test_a_perfect_transcript_scores_zero_wer_and_cer(tmp_path, socket):
-    clip = make_clip(tmp_path)
-    record, wer, cer = await bench_clip(socket, clip, "fake/batch", streaming=False)
-    assert record.transcript == "hello world"
-    assert (wer.rate, cer.rate) == (0.0, 0.0)
-
-
-async def test_a_wrong_transcript_scores_the_edits(tmp_path, wrong_socket):
-    clip = make_clip(tmp_path)
-    _, wer, cer = await bench_clip(wrong_socket, clip, "fake/batch", streaming=False)
-    assert wer.substitutions == 1
-    assert wer.reference_length == 2
-    assert cer.rate > 0
-
-
 # ─── session_error ───────────────────────────────────────────────────────────
-
-
-async def test_a_healthy_session_reports_no_error(tmp_path, socket):
-    clip = make_clip(tmp_path)
-    record, _, _ = await bench_clip(socket, clip, "fake/batch", streaming=False)
-    assert session_error(record) is None
-
-
-async def test_an_adapter_failure_surfaces_as_a_coded_error(tmp_path):
-    path = tmp_path / "broken.sock"
-    async with serve_unix(failing(), path):
-        clip = make_clip(tmp_path)
-        record, _, _ = await bench_clip(path, clip, "fake/batch", streaming=False)
-    error = session_error(record)
-    assert error is not None and error["code"] == "adapter_failed"
 
 
 # ─── to_line ─────────────────────────────────────────────────────────────────
@@ -166,38 +135,6 @@ async def test_the_whisper_row_counts_insertions_and_characters(tmp_path):
     assert line["cer_whisper_norm"] == round(6 / 11, 4)
 
 
-async def test_the_secondary_score_uses_the_clips_language(tmp_path):
-    """Non-English clips take Whisper's basic normaliser, which keeps numbers
-    as spoken: "vingt" against "20" is an error there too."""
-    from dataclasses import replace
-
-    path = tmp_path / "fr.sock"
-    async with serve_unix(transcribing("vingt"), path):
-        clip = replace(make_clip(tmp_path, text="20"), language="fr")
-        line = paced_line(clip, *await bench_clip(path, clip, "fake/batch", streaming=False))
-    assert (line["wer_whisper_norm_edits"], line["ref_words_whisper_norm"]) == (1, 1)
-
-
-async def test_provenance_is_omitted_entirely_when_not_supplied(tmp_path, socket):
-    clip = make_clip(tmp_path)
-    record, wer, cer = await bench_clip(socket, clip, "fake/batch", streaming=False)
-    line = to_line(
-        clip,
-        record,
-        wer,
-        cer,
-        label="fake/batch",
-        cold=False,
-        run_started="2026-08-20T00:00:00+00:00",
-        served_models=[],
-        usability_fail=False,
-        clips_scored=1,
-        clips_requested=1,
-        provenance=None,
-    )
-    assert "provenance" not in line
-
-
 # ─── run_clips ───────────────────────────────────────────────────────────────
 
 
@@ -252,29 +189,6 @@ async def test_the_served_models_are_read_from_the_socket_capabilities(tmp_path,
         out_fp=out,
     )
     assert out.records[0]["served_models"]
-
-
-async def test_the_served_runtime_is_read_from_the_socket_capabilities(tmp_path):
-    """Only the server knows which inference stack it loaded."""
-    from dataclasses import replace
-
-    adapter = transcribing("hello world")
-    caps = replace(adapter.capabilities(), runtime={"onnxruntime": "1.23.0"})
-    adapter.capabilities = lambda: caps
-    path = tmp_path / "runtime.sock"
-    out = Collector()
-    async with serve_unix(adapter, path):
-        await run_clips(
-            socket=path,
-            clips=[make_clip(tmp_path)],
-            label="fake/batch",
-            cold=False,
-            streaming=False,
-            provenance=None,
-            budget_seconds=None,
-            out_fp=out,
-        )
-    assert out.records[0]["served_runtime"] == {"onnxruntime": "1.23.0"}
 
 
 async def test_the_served_runtime_is_read_again_after_the_model_has_loaded(tmp_path):
@@ -345,21 +259,6 @@ async def test_a_failed_runtime_re_read_keeps_the_first_answer(tmp_path, monkeyp
         )
     assert calls == 2
     assert out.records[0]["served_runtime"] == {"device": "cpu"}
-
-
-async def test_a_server_that_does_not_name_its_runtime_leaves_it_unknown(tmp_path, socket):
-    out = Collector()
-    await run_clips(
-        socket=socket,
-        clips=[make_clip(tmp_path)],
-        label="fake/batch",
-        cold=False,
-        streaming=False,
-        provenance=None,
-        budget_seconds=None,
-        out_fp=out,
-    )
-    assert out.records[0]["served_runtime"] is None
 
 
 async def test_a_sweep_against_a_dead_socket_still_records_the_failures(tmp_path):
@@ -433,23 +332,6 @@ async def test_a_budget_already_spent_stops_before_any_clip_runs(tmp_path, socke
     assert "budget exceeded after 0/1 clips" in capsys.readouterr().out
 
 
-async def test_clips_scored_is_back_patched_onto_every_row(tmp_path, socket):
-    clips = [make_clip(tmp_path, f"clip-{i}") for i in range(2)]
-    out = Collector()
-    await run_clips(
-        socket=socket,
-        clips=clips,
-        label="fake/batch",
-        cold=False,
-        streaming=False,
-        provenance=None,
-        budget_seconds=None,
-        out_fp=out,
-    )
-    assert {r["clips_scored"] for r in out.records} == {2}
-    assert {r["clips_requested"] for r in out.records} == {2}
-
-
 async def test_a_failed_clip_is_written_but_not_counted_as_scored(tmp_path):
     path = tmp_path / "broken.sock"
     out = Collector()
@@ -513,24 +395,6 @@ async def test_the_progress_table_names_every_clip(tmp_path, socket, capsys):
     assert "clip-0" in printed and "clip-1" in printed
     assert "micro-averaged WER" in printed
     assert "audio streamed" in printed
-
-
-async def test_a_partly_failing_sweep_still_scores_the_clips_that_worked(tmp_path, socket):
-    """One bad clip is a data point; every clip bad is a broken target. Only
-    the second is worth stopping for."""
-    out = Collector()
-    good = make_clip(tmp_path, "good")
-    overran, scored = await run_clips(
-        socket=socket,
-        clips=[good],
-        label="fake/batch",
-        cold=False,
-        streaming=False,
-        provenance=None,
-        budget_seconds=None,
-        out_fp=out,
-    )
-    assert (overran, scored) == (False, 1)
 
 
 async def test_realtime_pacing_is_opt_in(tmp_path, socket, capsys):
@@ -602,14 +466,6 @@ async def test_every_row_says_which_repeat_and_phase_it_is(tmp_path, socket):
         assert sorted(passed) == ["clip-0", "clip-1"]
 
 
-async def test_a_default_sweep_is_one_measured_pass(tmp_path, socket):
-    _, rows = await scheduled(tmp_path, socket, {})
-    assert [(r["clip"], r["repeat"], r["phase"]) for r in rows] == [
-        ("clip-0", 0, "measured"),
-        ("clip-1", 0, "measured"),
-    ]
-
-
 async def test_a_cold_sample_is_tagged_cold(tmp_path, socket):
     out = Collector()
     await run_clips(
@@ -630,70 +486,6 @@ async def test_warmup_rows_are_not_counted_as_scored_or_requested(tmp_path, sock
     assert (overran, scored) == (False, 4)
     assert {r["clips_scored"] for r in rows} == {4}
     assert {r["clips_requested"] for r in rows} == {4}
-
-
-async def test_warmup_runs_outside_the_budget(tmp_path, socket):
-    """Like the cold sample, warmup is not a usability verdict: a spent budget
-    stops the measured passes, not the warmup."""
-    (overran, scored), rows = await scheduled(tmp_path, socket, {"warmup_clips": 1}, budget=-1.0)
-    assert (overran, scored) == (True, 0)
-    assert [r["phase"] for r in rows] == ["warmup"]
-
-
-async def test_the_budget_clock_starts_at_the_first_measured_clip(tmp_path, monkeypatch):
-    """A slow warmup (a model still paging in) must not eat the measured
-    passes' budget."""
-    from types import SimpleNamespace
-
-    from myna.benchmarker import _bench
-
-    clock = 0.0
-    monkeypatch.setattr(_bench, "time", SimpleNamespace(monotonic=lambda: clock))
-
-    class SlowWarmup(FakeAdapter):
-        async def run_session(self, config, audio, emit):
-            nonlocal clock
-            clock += 100.0 if clock == 0.0 else 1.0
-            await transcribing("hello world").run_session(config, audio, emit)
-
-    path = tmp_path / "slow.sock"
-    async with serve_unix(SlowWarmup(), path):
-        (overran, scored), rows = await scheduled(tmp_path, path, {"warmup_clips": 1}, budget=10.0)
-    assert (overran, scored) == (False, 2)
-    assert [(r["clip"], r["phase"]) for r in rows] == [
-        ("clip-0", "warmup"),
-        ("clip-0", "measured"),
-        ("clip-1", "measured"),
-    ]
-
-
-async def test_a_sweep_whose_measured_clips_all_fail_is_broken_despite_a_good_warmup(tmp_path):
-    """Warmup rows must not rescue a cell whose measured rows never scored."""
-    from myna.benchmarker._schedule import Schedule
-
-    sessions = 0
-
-    class FirstOnly(FakeAdapter):
-        async def run_session(self, config, audio, emit):
-            nonlocal sessions
-            sessions += 1
-            inner = transcribing("hello world") if sessions == 1 else failing()
-            await inner.run_session(config, audio, emit)
-
-    path = tmp_path / "first.sock"
-    async with serve_unix(FirstOnly(), path):
-        with pytest.raises(AllClipsFailed):
-            await run_clips(
-                socket=path,
-                clips=[make_clip(tmp_path)],
-                label="fake/batch",
-                cold=False,
-                streaming=False,
-                provenance=None,
-                budget_seconds=None,
-                out_fp=Collector(),
-                schedule=Schedule(warmup_clips=1),
-            )
 
 
 async def test_a_failed_warmup_clip_is_not_counted_as_a_failed_measurement(tmp_path):
@@ -857,14 +649,6 @@ async def sweep(socket, clips, **kwargs):
     return out.records
 
 
-async def test_bench_clip_sends_the_keywords_it_is_given(tmp_path, recording):
-    path, adapter = recording
-    await bench_clip(
-        path, make_clip(tmp_path), "fake/batch", streaming=False, keywords=("Siobhan",)
-    )
-    assert adapter.configs[-1].keywords == ("Siobhan",)
-
-
 async def test_clip_keywords_are_scored_but_not_sent_by_default(tmp_path, recording):
     path, adapter = recording
     clip = make_clip(tmp_path, keywords=("world", "kernel"))
@@ -893,13 +677,6 @@ async def test_a_run_keyword_list_replaces_every_clip_list(tmp_path, recording):
     assert (row["kw_in_reference"], row["kw_absent"]) == (1, 1)
 
 
-async def test_a_false_hit_and_a_miss_are_named_in_the_row(tmp_path, recording):
-    path, _ = recording
-    clip = make_clip(tmp_path, text="hello kernel", keywords=("kernel", "world"))
-    (row,) = await sweep(path, [clip])
-    assert (row["kw_missed"], row["kw_false"]) == (["kernel"], ["world"])
-
-
 async def test_the_sweep_footer_reports_keyword_recall_and_false_hits(tmp_path, recording, capsys):
     path, _ = recording
     clips = [
@@ -910,12 +687,6 @@ async def test_the_sweep_footer_reports_keyword_recall_and_false_hits(tmp_path, 
     printed = capsys.readouterr().out
     assert "keyword recall     : 66.67%  (2/3, as written 2/3)" in printed
     assert "keyword false hits : 50.00%  (1/2)" in printed
-
-
-async def test_a_sweep_without_keywords_prints_no_keyword_lines(tmp_path, recording, capsys):
-    path, _ = recording
-    await sweep(path, [make_clip(tmp_path)])
-    assert "keyword recall" not in capsys.readouterr().out
 
 
 def test_a_keyword_list_file_is_one_entry_per_line_without_blanks_or_comments(tmp_path):

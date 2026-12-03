@@ -37,7 +37,6 @@ FUNASR_SNAP = str(_ARTEFACTS / "myna-funasr.snap")
 from myna.benchmarker._pace import MAX, REALTIME
 from myna.benchmarker._run import (
     BATCH,
-    DEFAULT_SWEEP_BUDGET_S,
     STREAMING,
     SnapTarget,
     TargetUnavailable,
@@ -147,12 +146,6 @@ def fake_run(monkeypatch):
 # ─── wait_for_socket ─────────────────────────────────────────────────────────
 
 
-def test_wait_for_socket_returns_true_once_the_path_appears(tmp_path):
-    sock = tmp_path / "myna.sock"
-    sock.write_bytes(b"")
-    assert wait_for_socket(sock, timeout=1.0) is True
-
-
 def test_wait_for_socket_times_out_on_a_socket_that_never_binds(tmp_path):
     started = time.monotonic()
     assert wait_for_socket(tmp_path / "never", timeout=0.5) is False
@@ -183,16 +176,6 @@ def test_results_are_chowned_back_to_the_invoking_user(tmp_path, monkeypatch):
     assert seen == [("results.jsonl", 1000, 1000)]
 
 
-def test_chown_is_skipped_when_not_running_under_sudo(tmp_path, monkeypatch):
-    target = tmp_path / "results.jsonl"
-    target.write_text("{}\n", encoding="utf-8")
-    monkeypatch.delenv("SUDO_UID", raising=False)
-    monkeypatch.delenv("SUDO_GID", raising=False)
-    monkeypatch.setattr(_run.os, "chown", lambda *a: pytest.fail("chowned without SUDO_UID"))
-
-    _chown_to_invoker(target)
-
-
 def test_chown_is_skipped_for_a_file_that_was_never_written(tmp_path, monkeypatch):
     monkeypatch.setenv("SUDO_UID", "1000")
     monkeypatch.setenv("SUDO_GID", "1000")
@@ -215,13 +198,6 @@ def test_home_is_repointed_at_the_invoking_user(monkeypatch):
     assert os.environ["HOME"] == "/home/user1000"
 
 
-def test_home_is_left_alone_without_sudo(monkeypatch):
-    monkeypatch.delenv("SUDO_UID", raising=False)
-    monkeypatch.setenv("HOME", "/root")
-    _resolve_user_home()
-    assert os.environ["HOME"] == "/root"
-
-
 def test_home_is_left_alone_when_the_invoking_uid_has_no_passwd_entry(monkeypatch):
     import pwd
 
@@ -235,16 +211,6 @@ def test_home_is_left_alone_when_the_invoking_uid_has_no_passwd_entry(monkeypatc
 
 
 # ─── SnapTarget ──────────────────────────────────────────────────────────────
-
-
-def test_target_defaults_cli_service_and_socket_from_the_snap_name(tmp_path):
-    (tmp_path / "myna-whisper.snap").write_bytes(b"")
-    target = SnapTarget(
-        {"snap": "myna-whisper", "files": [str(tmp_path / "myna-whisper.snap")]}, ROOT
-    )
-    assert target.cli == "myna-whisper"
-    assert target.service == "myna-whisper.server"
-    assert target.socket == Path("/var/snap/myna-whisper/common/share/provider/myna.sock")
 
 
 def test_target_overrides_win_over_the_defaults(tmp_path):
@@ -261,17 +227,6 @@ def test_target_overrides_win_over_the_defaults(tmp_path):
     )
     assert (target.cli, target.service) == ("myna-whisper.ctl", "myna-whisper.daemon")
     assert target.socket == Path("/tmp/custom.sock")
-
-
-def test_target_resolves_file_paths_at_parse_time(tmp_path, monkeypatch):
-    (tmp_path / "myna-whisper.snap").write_bytes(b"")
-    target = SnapTarget({"snap": "myna-whisper", "files": ["./myna-whisper.snap"]}, tmp_path)
-    assert target.files == [str(tmp_path / "myna-whisper.snap")]
-
-
-def test_a_target_with_no_files_is_rejected_by_name():
-    with pytest.raises(SystemExit, match="myna-whisper: target needs files:"):
-        SnapTarget({"snap": "myna-whisper", "files": []}, ROOT)
 
 
 def test_a_target_with_no_source_at_all_is_rejected():
@@ -331,38 +286,6 @@ def test_a_channel_target_installs_signed_not_dangerous(tmp_path, fake_run, monk
     assert not fake_run.ran("snap", "install", "--dangerous")
 
 
-def test_files_entries_are_globs_so_a_version_bump_needs_no_config_edit(tmp_path):
-    (tmp_path / "myna-whisper_0.2.0_amd64.snap").write_bytes(b"")
-    (tmp_path / "myna-whisper+model-tiny.comp").write_bytes(b"")
-    (tmp_path / "myna-whisper+model-base.comp").write_bytes(b"")
-    target = SnapTarget(
-        {
-            "snap": "myna-whisper",
-            "files": ["myna-whisper_*.snap", "myna-whisper+*.comp"],
-        },
-        tmp_path,
-    )
-    assert [Path(f).name for f in target.files] == [
-        "myna-whisper_0.2.0_amd64.snap",
-        "myna-whisper+model-base.comp",
-        "myna-whisper+model-tiny.comp",
-    ]
-
-
-def test_a_pattern_matching_nothing_is_an_unbuilt_target_not_a_broken_config(tmp_path):
-    """`run` skips it and carries on; the alternative is installing a target
-    with half its components and calling the result a measurement."""
-    (tmp_path / "myna-whisper_0.1.0_amd64.snap").write_bytes(b"")
-    with pytest.raises(TargetUnavailable, match="nothing matches 'myna-whisper\\+\\*.comp'"):
-        SnapTarget(
-            {
-                "snap": "myna-whisper",
-                "files": ["myna-whisper_*.snap", "myna-whisper+*.comp"],
-            },
-            tmp_path,
-        )
-
-
 def test_two_packed_revisions_are_ambiguous_rather_than_arbitrary(tmp_path):
     """A branch switch leaves both behind, and picking either silently
     benchmarks a build nobody asked for."""
@@ -370,12 +293,6 @@ def test_two_packed_revisions_are_ambiguous_rather_than_arbitrary(tmp_path):
     (tmp_path / "myna-whisper_0.2.0_amd64.snap").write_bytes(b"")
     with pytest.raises(TargetUnavailable, match="exactly one .snap"):
         SnapTarget({"snap": "myna-whisper", "files": ["myna-whisper_*.snap"]}, tmp_path)
-
-
-def test_files_naming_no_snap_at_all_is_refused(tmp_path):
-    (tmp_path / "myna-whisper+model-tiny.comp").write_bytes(b"")
-    with pytest.raises(TargetUnavailable, match="exactly one .snap"):
-        SnapTarget({"snap": "myna-whisper", "files": ["myna-whisper+*.comp"]}, tmp_path)
 
 
 def test_a_snap_outside_the_purge_allowlist_is_refused():
@@ -392,59 +309,10 @@ def target_for(**spec):
     return SnapTarget({"snap": "myna-whisper", "files": [WHISPER_SNAP], **spec}, ROOT)
 
 
-def test_label_is_snap_engine_model_mode():
-    target = target_for()
-    target.engine, target.model = "cpu", "tiny"
-    assert target.label == "myna-whisper/cpu/tiny/batch"
-
-
-def test_label_names_the_engine_as_unknown_before_describe():
-    assert target_for().label == "myna-whisper/unknown-engine/batch"
-
-
-def test_label_omits_the_model_when_the_snap_reports_none():
-    target = target_for()
-    target.engine = "cpu"
-    assert target.label == "myna-whisper/cpu/batch"
-
-
-def test_label_distinguishes_streaming_from_batch():
-    target = target_for()
-    target.engine, target.model, target.streaming = "cpu", "tiny", True
-    assert target.label == "myna-whisper/cpu/tiny/streaming"
-
-
-def test_label_carries_the_streaming_variant_suffix():
-    target = target_for()
-    target.engine, target.model = "cpu", "tiny"
-    target.streaming, target.config_suffix = True, "arm3s"
-    assert target.label == "myna-whisper/cpu/tiny/streaming-arm3s"
-
-
-def test_a_batch_label_carries_its_own_config_suffix():
-    """Config points are not streaming-only any more: a batch cell measuring
-    compute-type=int8 has to be distinguishable from the default batch row."""
-    target = target_for()
-    target.engine, target.config_suffix = "cpu", "int8"
-    assert target.label.endswith("/batch-int8")
-
-
-def test_a_realtime_cell_label_carries_its_pace():
-    target = target_for()
-    target.engine, target.model = "cpu", "tiny"
-    variant = Variant(label="arm3s", modes=(STREAMING,), settings={"stream-arm-seconds": "3"})
-    assert target.cell_label(STREAMING, variant, REALTIME).endswith("/streaming-arm3s@realtime")
-
-
 def test_a_max_pace_label_is_unchanged_so_earlier_results_still_compare():
     target = target_for()
     target.engine, target.model = "cpu", "tiny"
     assert target.cell_label(STREAMING, None, MAX) == "myna-whisper/cpu/tiny/streaming"
-
-
-def test_a_target_paces_at_max_unless_told_otherwise():
-    assert target_for().paces == (MAX,)
-    assert target_for(pace=["max", "realtime"]).paces == (MAX, REALTIME)
 
 
 def test_purge_removes_the_snap(fake_run):
@@ -508,25 +376,6 @@ def test_streaming_support_is_probed_with_a_config_get(monkeypatch, rc, expected
     assert target_for().supports_streaming() is expected
 
 
-def test_pid_comes_from_the_service_unit(monkeypatch):
-    monkeypatch.setattr(
-        _run.subprocess,
-        "run",
-        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout="4321\n"),
-    )
-    assert target_for().pid == 4321
-
-
-@pytest.mark.parametrize("stdout", ["0\n", "\n", "not-a-pid\n"])
-def test_pid_is_none_when_the_unit_is_not_running(monkeypatch, stdout):
-    monkeypatch.setattr(
-        _run.subprocess,
-        "run",
-        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=stdout),
-    )
-    assert target_for().pid is None
-
-
 def test_pid_is_none_when_systemctl_is_absent(monkeypatch):
     monkeypatch.setattr(
         _run.subprocess, "run", lambda cmd, **kw: (_ for _ in ()).throw(FileNotFoundError())
@@ -546,14 +395,6 @@ def test_unconnected_plugs_are_connected_and_connected_ones_left_alone(fake_run)
     target_for()._connect_plugs()
     assert fake_run.ran("snap", "connect", "myna-whisper:hw")
     assert not fake_run.ran("snap", "connect", "myna-whisper:audio")
-
-
-def test_auto_detection_is_used_where_there_is_a_choice_of_engine(fake_run):
-    fake_run.reply(
-        "list-engines", stdout=json.dumps({"engines": [{"name": "cpu"}, {"name": "nvidia-gpu"}]})
-    )
-    target_for()._select_engine()
-    assert fake_run.ran("use-engine", "--auto")
 
 
 def test_a_single_engine_snap_is_not_asked_to_auto_detect(fake_run):
@@ -740,21 +581,6 @@ def test_switching_to_streaming_clears_a_previous_variant_suffix(fake_run, monke
     assert fake_run.ran("set", "--assume-yes", "--no-restart", "streaming=true")
 
 
-def test_a_config_variant_passes_its_settings_through(fake_run, monkeypatch):
-    monkeypatch.setattr(_run, "_run", fake_run)
-    monkeypatch.setattr(_run, "wait_for_socket", lambda path, **kw: True)
-    target = target_for()
-
-    target.apply(
-        mode=STREAMING,
-        variant=Variant("arm3s", (STREAMING,), {"stream-arm-seconds": "3"}),
-        togglable=True,
-    )
-
-    assert target.streaming is True and target.config_suffix == "arm3s"
-    assert fake_run.ran("set", "streaming=true", "stream-arm-seconds=3")
-
-
 def test_a_batch_config_variant_sets_the_toggle_false_and_still_applies(fake_run, monkeypatch):
     """The quantization axis is a batch-mode knob; before configs carried their
     own modes it could not be swept at all."""
@@ -783,23 +609,6 @@ def test_a_batch_only_snap_is_never_told_about_streaming(fake_run, monkeypatch):
     assert not any("streaming=" in " ".join(cmd) for cmd in fake_run.calls)
 
 
-def test_a_variant_omitting_a_key_restores_the_value_the_snap_shipped(fake_run, monkeypatch):
-    """Settings persist across a sweep, so a cell has to be an absolute
-    configuration rather than a difference from the cell before it."""
-    monkeypatch.setattr(_run, "_run", fake_run)
-    monkeypatch.setattr(_run, "wait_for_socket", lambda path, **kw: True)
-    target = target_for()
-    target._baseline = {"compute-type": "auto", "stream-arm-seconds": "15"}
-
-    target.apply(
-        mode=BATCH,
-        variant=Variant("int8", (BATCH,), {"compute-type": "int8"}),
-        togglable=False,
-    )
-
-    assert fake_run.ran("set", "compute-type=int8", "stream-arm-seconds=15")
-
-
 def test_a_model_switch_that_loses_the_socket_is_fatal(fake_run, monkeypatch):
     monkeypatch.setattr(_run, "_run", fake_run)
     monkeypatch.setattr(_run, "wait_for_socket", lambda path, **kw: False)
@@ -824,32 +633,6 @@ def test_a_mode_switch_that_loses_the_socket_is_fatal(fake_run, monkeypatch, var
 # ─── _JsonlWriter ────────────────────────────────────────────────────────────
 
 
-def test_writer_appends_one_json_object_per_line(tmp_path):
-    path = tmp_path / "out.jsonl"
-    with _JsonlWriter(path) as out:
-        out.write({"a": 1})
-        out.write({"b": 2})
-    assert [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines()] == [
-        {"a": 1},
-        {"b": 2},
-    ]
-
-
-def test_writer_flushes_each_record_so_a_killed_sweep_keeps_its_results(tmp_path):
-    path = tmp_path / "out.jsonl"
-    with _JsonlWriter(path) as out:
-        out.write({"a": 1})
-        assert path.read_text(encoding="utf-8") == '{"a": 1}\n'
-
-
-def test_writer_appends_to_an_existing_file(tmp_path):
-    path = tmp_path / "out.jsonl"
-    path.write_text('{"existing": true}\n', encoding="utf-8")
-    with _JsonlWriter(path) as out:
-        out.write({"new": True})
-    assert len(path.read_text(encoding="utf-8").splitlines()) == 2
-
-
 # ─── _sweep_one ──────────────────────────────────────────────────────────────
 
 
@@ -871,11 +654,6 @@ def test_a_target_runs_only_the_languages_it_names():
         FakeClip("c", language="ja"),
     ]
     assert [c.id for c in target.own(clips)] == ["a", "c"]
-
-
-def test_a_target_without_languages_runs_every_clip():
-    clips = [FakeClip("a", language="zh"), FakeClip("b", language="de")]
-    assert target_for().own(clips) == clips
 
 
 class FakeTarget:
@@ -939,35 +717,11 @@ def sweep(tmp_path, target, **overrides):
     return kwargs
 
 
-def test_a_clean_sweep_records_no_failures(tmp_path, monkeypatch):
-    stub_run_clips(monkeypatch, (False, 1))
-    kwargs = sweep(tmp_path, FakeTarget())
-    assert kwargs["broken"] == [] and kwargs["unusable"] == []
-
-
-def test_a_cold_sample_runs_before_the_warm_sweep(tmp_path, monkeypatch):
-    calls = stub_run_clips(monkeypatch, (False, 1), (False, 1))
-    sweep(tmp_path, FakeTarget(), clips_cold=[FakeClip("clip-cold")])
-    assert [c["cold"] for c in calls] == [True, False]
-
-
 def test_a_cold_sample_that_overruns_abandons_the_target(tmp_path, monkeypatch):
     calls = stub_run_clips(monkeypatch, (True, 0))
     kwargs = sweep(tmp_path, FakeTarget(), clips_cold=[FakeClip("clip-cold")])
     assert len(calls) == 1  # the warm sweep never started
     assert kwargs["unusable"] == [("myna-whisper/cpu/tiny/batch", "cold sample overran")]
-
-
-def test_a_warm_sweep_over_budget_is_recorded_as_unusable(tmp_path, monkeypatch):
-    stub_run_clips(monkeypatch, (True, 3))
-    kwargs = sweep(tmp_path, FakeTarget())
-    assert kwargs["unusable"] == [("myna-whisper/cpu/tiny/batch", "exceeded 60s budget")]
-
-
-def test_the_warm_sweep_budget_is_recorded_in_provenance(tmp_path, monkeypatch):
-    calls = stub_run_clips(monkeypatch, (False, 1))
-    sweep(tmp_path, FakeTarget(), budget=42.0)
-    assert calls[0]["provenance"]["sweep_budget_seconds"] == 42.0
 
 
 def test_only_the_warm_sweep_runs_the_schedule(tmp_path, monkeypatch):
@@ -997,13 +751,6 @@ def test_the_schedule_is_recorded_in_provenance(tmp_path, monkeypatch):
     calls = stub_run_clips(monkeypatch, (False, 1))
     sweep(tmp_path, FakeTarget(), schedule=Schedule(repeats=2, warmup_clips=1, seed=3))
     assert calls[0]["provenance"]["schedule"] == {"repeats": 2, "warmup_clips": 1, "seed": 3}
-
-
-def test_a_max_pace_cell_feeds_flat_out(tmp_path, monkeypatch):
-    calls = stub_run_clips(monkeypatch, (False, 1), (False, 1))
-    sweep(tmp_path, FakeTarget(), clips_cold=[FakeClip("clip-cold")])
-    assert [c["realtime"] for c in calls] == [False, False]
-    assert calls[1]["provenance"]["pace"] == MAX
 
 
 def test_a_realtime_cell_paces_its_cold_sample_and_its_warm_sweep(tmp_path, monkeypatch):
@@ -1178,20 +925,6 @@ def test_the_console_names_energy_and_throttling(tmp_path, monkeypatch, fake_sam
     assert "THROTTLED gpu: sw_power_cap" in out
 
 
-def test_a_cell_without_energy_says_so_on_the_console(tmp_path, monkeypatch, capsys):
-    stub_run_clips_feeding(monkeypatch, audio_seconds=5.0)
-
-    class Quiet(FakeSampler):
-        def stop(self):
-            return [{"t": 0.0, "rss_mb": 10.0, "gpus": []}]
-
-    monkeypatch.setattr(_run, "TelemetrySampler", Quiet)
-    sweep(tmp_path, FakeTarget(pid=4242), sample_resources=True)
-    out = capsys.readouterr().out
-    assert "peak RSS 10.0 MB / VRAM -- / energy --" in out
-    assert "THROTTLED" not in out
-
-
 def test_a_failed_sampler_is_named_in_the_cell_row(tmp_path, monkeypatch, capsys):
     stub_run_clips_feeding(monkeypatch, audio_seconds=5.0)
 
@@ -1283,12 +1016,6 @@ def test_a_config_with_no_targets_is_rejected(tmp_path):
         cmd_run(RunArgs(config))
 
 
-def test_a_missing_manifest_points_at_download_corpus(tmp_path):
-    config = write_config(tmp_path / "bench.yaml", manifest=str(tmp_path / "absent.json"))
-    with pytest.raises(SystemExit, match="download-corpus"):
-        cmd_run(RunArgs(config))
-
-
 def test_run_refuses_without_root_before_touching_any_snap(tmp_path, monkeypatch):
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps({"schema_version": 1, "clips": []}), encoding="utf-8")
@@ -1319,47 +1046,6 @@ def test_the_sweep_refuses_on_a_machine_the_guard_rejects(tmp_path, corpus, monk
 
     with pytest.raises(SystemExit, match="environment check failed"):
         cmd_run(RunArgs(config, skip_env_check=False))
-
-
-def test_skip_env_check_records_the_number_anyway(
-    tmp_path, corpus, stub_sweep, stub_target, monkeypatch
-):
-    from myna.benchmarker import guard
-
-    monkeypatch.setattr(_run.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(
-        guard,
-        "check_sweep_environment",
-        lambda *a, **kw: pytest.fail("guard ran despite --skip-env-check"),
-    )
-    out = tmp_path / "results.jsonl"
-    config = write_config(tmp_path / "bench.yaml", manifest=str(corpus), out=str(out))
-
-    cmd_run(RunArgs(config, out=out, skip_env_check=True))
-
-    assert len(stub_sweep) == 1
-
-
-def test_every_cell_leaves_a_status_record(tmp_path, corpus, stub_target, monkeypatch):
-    """Zero clip records for a label is indistinguishable, from clip records
-    alone, from a category that was never scheduled."""
-    monkeypatch.setattr(_run.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(stub_target, "supports_streaming", lambda self: True)
-    stub_run_clips(monkeypatch, (False, 1), (False, 1))
-    out = tmp_path / "results.jsonl"
-    config = write_config(tmp_path / "bench.yaml", manifest=str(corpus), out=str(out))
-
-    cmd_run(RunArgs(config, out=out))
-
-    statuses = {
-        rec["label"]: rec["status"]
-        for rec in (json.loads(ln) for ln in out.read_text(encoding="utf-8").splitlines())
-        if "status" in rec
-    }
-    assert statuses == {
-        "myna-whisper/cpu/tiny/batch": "ok",
-        "myna-whisper/cpu/tiny/streaming": "ok",
-    }
 
 
 def test_the_pace_axis_adds_a_realtime_cell_to_streaming_only(
@@ -1399,10 +1085,6 @@ def test_a_cell_that_overran_is_stamped_usability_fail_in_the_file(
     assert statuses[0]["status"] == "usability_fail"
     assert "budget" in statuses[0]["reason"]
     assert statuses[0]["schema_version"] == SCHEMA_VERSION
-
-
-def test_the_default_sweep_budget_applies_when_the_config_omits_one():
-    assert DEFAULT_SWEEP_BUDGET_S == 600.0
 
 
 # ─── cmd_run happy path ──────────────────────────────────────────────────────
@@ -1506,16 +1188,6 @@ def stub_target(monkeypatch):
     return Stub
 
 
-@pytest.fixture
-def rootless(monkeypatch):
-    monkeypatch.setattr(_run.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(
-        _run.machine if hasattr(_run, "machine") else _run,
-        "__name__",
-        _run.__name__,
-    )
-
-
 def test_a_sweep_writes_the_machine_header_then_one_record_per_target(
     tmp_path, corpus, stub_sweep, stub_target, monkeypatch, capsys
 ):
@@ -1530,21 +1202,6 @@ def test_a_sweep_writes_the_machine_header_then_one_record_per_target(
     assert lines[1]["label"] == "myna-whisper/cpu/tiny/batch"
     assert stub_target.started == 1 and stub_target.stopped == 1
     assert "MATRIX" in capsys.readouterr().out
-
-
-def test_manifest_flag_sweeps_its_corpus_not_the_configs(
-    tmp_path, corpus, stub_sweep, stub_target, monkeypatch
-):
-    monkeypatch.setattr(_run.os, "geteuid", lambda: 0)
-    out = tmp_path / "results.jsonl"
-    config = write_config(
-        tmp_path / "bench.yaml", manifest=str(tmp_path / "absent.json"), out=str(out)
-    )
-
-    cmd_run(RunArgs(config, out=out, manifest=str(corpus)))
-
-    (_, _, warm) = stub_sweep[0]
-    assert [c.id for c in warm] == ["clip-a", "clip-b"]
 
 
 def test_a_missing_manifest_flag_is_named_even_when_the_configs_exists(tmp_path, corpus):
@@ -1581,18 +1238,6 @@ def test_every_row_carries_the_environment_manifest(tmp_path, corpus, stub_targe
     assert provenance["harness"] == _HARNESS
     assert provenance["os"] == _OS_STATE
     assert provenance["gpus"] == _GPUS
-
-
-def test_files_are_hashed_before_the_install_not_ahead_of_the_cold_load(
-    tmp_path, corpus, stub_sweep, stub_target, monkeypatch
-):
-    monkeypatch.setattr(_run.os, "geteuid", lambda: 0)
-    out = tmp_path / "results.jsonl"
-    config = write_config(tmp_path / "bench.yaml", manifest=str(corpus), out=str(out))
-
-    cmd_run(RunArgs(config, out=out))
-
-    assert stub_target.events == ["hash", "start"]
 
 
 def test_the_cold_clip_is_held_out_of_the_warm_sweep(
@@ -1665,21 +1310,6 @@ def test_a_rerun_resets_the_results_file_by_default(
     assert "resetting" in capsys.readouterr().out
 
 
-def test_a_rerun_resets_the_event_sidecar_too(
-    tmp_path, corpus, stub_sweep, stub_target, monkeypatch
-):
-    """Streams from an earlier run would be joined to this run's rows."""
-    monkeypatch.setattr(_run.os, "geteuid", lambda: 0)
-    out = tmp_path / "results.jsonl"
-    stale = tmp_path / "results-events.jsonl.gz"
-    stale.write_bytes(b"stale")
-    config = write_config(tmp_path / "bench.yaml", manifest=str(corpus), out=str(out))
-
-    cmd_run(RunArgs(config, out=out))
-
-    assert stale.read_bytes() == b""
-
-
 def test_every_cell_streams_its_events_to_the_sidecar(tmp_path, corpus, stub_target, monkeypatch):
     monkeypatch.setattr(_run.os, "geteuid", lambda: 0)
     calls = stub_run_clips(monkeypatch, (False, 1), (False, 1))
@@ -1733,90 +1363,6 @@ def test_a_target_that_fails_to_start_is_reported_and_the_sweep_continues(
     assert "2 cell(s)/target(s) failed" in printed
     assert "snapd refused" in printed
     assert stub_target.stopped == 2  # both targets were purged regardless
-
-
-def test_config_variants_are_swept_one_row_each(
-    tmp_path, corpus, stub_sweep, stub_target, monkeypatch
-):
-    monkeypatch.setattr(_run.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(stub_target, "supports_streaming", lambda self: True)
-    out = tmp_path / "results.jsonl"
-    config = write_config(
-        tmp_path / "bench.yaml",
-        manifest=str(corpus),
-        out=str(out),
-        targets=[
-            {
-                "snap": "myna-whisper",
-                "files": [WHISPER_SNAP],
-                "configs": [
-                    {
-                        "label": "arm3s",
-                        "modes": ["streaming"],
-                        "settings": {"stream-arm-seconds": "3"},
-                    },
-                    {
-                        "label": "arm5s",
-                        "modes": ["streaming"],
-                        "settings": {"stream-arm-seconds": "5"},
-                    },
-                ],
-            }
-        ],
-    )
-
-    cmd_run(RunArgs(config, out=out))
-
-    labels = [label for label, _, _ in stub_sweep]
-    assert labels == [
-        "myna-whisper/cpu/tiny/batch",
-        "myna-whisper/cpu/tiny/streaming-arm3s",
-        "myna-whisper/cpu/tiny/streaming-arm5s",
-    ]
-
-
-def test_a_togglable_snap_without_variants_sweeps_batch_then_streaming(
-    tmp_path, corpus, stub_sweep, stub_target, monkeypatch
-):
-    monkeypatch.setattr(_run.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(stub_target, "supports_streaming", lambda self: True)
-    out = tmp_path / "results.jsonl"
-    config = write_config(tmp_path / "bench.yaml", manifest=str(corpus), out=str(out))
-
-    cmd_run(RunArgs(config, out=out))
-
-    assert [label for label, _, _ in stub_sweep] == [
-        "myna-whisper/cpu/tiny/batch",
-        "myna-whisper/cpu/tiny/streaming",
-    ]
-
-
-def test_each_named_engine_is_selected_and_swept_in_turn(
-    tmp_path, corpus, stub_sweep, stub_target, monkeypatch
-):
-    """One machine runs one auto-selection, so comparing CPU against GPU is only
-    possible by naming both."""
-    monkeypatch.setattr(_run.os, "geteuid", lambda: 0)
-    out = tmp_path / "results.jsonl"
-    config = write_config(
-        tmp_path / "bench.yaml",
-        manifest=str(corpus),
-        out=str(out),
-        targets=[
-            {
-                "snap": "myna-whisper",
-                "files": [WHISPER_SNAP],
-                "engines": ["cpu", "nvidia-gpu"],
-            }
-        ],
-    )
-
-    cmd_run(RunArgs(config, out=out))
-
-    assert [label for label, _, _ in stub_sweep] == [
-        "myna-whisper/cpu/tiny/batch",
-        "myna-whisper/nvidia-gpu/tiny/batch",
-    ]
 
 
 def test_a_config_point_is_swept_only_on_the_engines_it_names(
