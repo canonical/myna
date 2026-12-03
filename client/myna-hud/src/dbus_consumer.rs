@@ -27,6 +27,8 @@
 //! headless ([`tests/dbus_consumer.rs`]): this module owns the *rules*, and
 //! the zbus wiring (T124) drives it.
 
+use myna_core::activity::{Activity, Announcement};
+
 /// The bus name and object the consumer watches.
 pub const BUS_NAME: &str = "com.canonical.Myna.Dictation";
 pub const OBJECT_PATH: &str = "/com/canonical/Myna/Dictation";
@@ -43,12 +45,18 @@ pub struct Snapshot {
     /// that predates the property, which the renderer reads as its default —
     /// the additive-compatibility rule, C8.
     pub hud_style: String,
+    /// The `Activity` and `Announcement` JSON; empty from a publisher that
+    /// predates them.
+    pub activity: String,
+    pub announcement: String,
 }
 
 type StateCallback = Box<dyn Fn(&str, &str)>;
 type LevelCallback = Box<dyn Fn(f64, f64)>;
 type AvailabilityCallback = Box<dyn Fn(bool)>;
 type HudStyleCallback = Box<dyn Fn(&str)>;
+type ActivityCallback = Box<dyn Fn(Option<Activity>)>;
+type AnnouncementCallback = Box<dyn Fn(&Announcement)>;
 
 /// Builder for [`DictationService`] — the callbacks are all optional, in the
 /// GJS original's spirit.
@@ -58,6 +66,8 @@ pub struct DictationServiceBuilder {
     on_level: Option<LevelCallback>,
     on_availability_changed: Option<AvailabilityCallback>,
     on_hud_style_changed: Option<HudStyleCallback>,
+    on_activity_changed: Option<ActivityCallback>,
+    on_announcement: Option<AnnouncementCallback>,
 }
 
 impl DictationServiceBuilder {
@@ -90,8 +100,26 @@ impl DictationServiceBuilder {
         self
     }
 
+    /// Called with what the daemon is doing whenever that changes, and with
+    /// none when it stops or the publisher goes.
+    pub fn on_activity_changed(mut self, f: impl Fn(Option<Activity>) + 'static) -> Self {
+        self.on_activity_changed = Some(Box::new(f));
+        self
+    }
+
+    /// Called once per announcement the publisher makes after the HUD saw
+    /// the name; one already there when it appeared is not replayed.
+    pub fn on_announcement(mut self, f: impl Fn(&Announcement) + 'static) -> Self {
+        self.on_announcement = Some(Box::new(f));
+        self
+    }
+
     pub fn build(self) -> DictationService {
         DictationService {
+            on_activity_changed: self.on_activity_changed,
+            on_announcement: self.on_announcement,
+            last_activity: None,
+            last_announcement: None,
             on_state_changed: self.on_state_changed,
             on_level: self.on_level,
             on_availability_changed: self.on_availability_changed,
@@ -111,6 +139,10 @@ pub struct DictationService {
     on_level: Option<LevelCallback>,
     on_availability_changed: Option<AvailabilityCallback>,
     on_hud_style_changed: Option<HudStyleCallback>,
+    on_activity_changed: Option<ActivityCallback>,
+    on_announcement: Option<AnnouncementCallback>,
+    last_activity: Option<String>,
+    last_announcement: Option<u64>,
     watching: bool,
     available: bool,
     /// The last `(state, status_message)` pair emitted, for the dedup rule.
@@ -139,7 +171,13 @@ impl DictationService {
         if let Some(cb) = &self.on_availability_changed {
             cb(true);
         }
+        self.announced_before(&snapshot);
         self.reflect(snapshot);
+    }
+
+    /// An announcement already made when the name appeared is old news.
+    fn announced_before(&mut self, snapshot: &Snapshot) {
+        self.last_announcement = Announcement::parse(&snapshot.announcement).map(|a| a.seq);
     }
 
     /// The name lost its owner: clear to idle rather than freezing in an
@@ -158,6 +196,8 @@ impl DictationService {
         if let Some(cb) = &self.on_state_changed {
             cb(crate::states::wire::IDLE, "");
         }
+        self.reflect_activity("");
+        self.last_announcement = None;
         if let Some(cb) = &self.on_availability_changed {
             cb(false);
         }
@@ -172,6 +212,15 @@ impl DictationService {
         self.reflect(snapshot);
     }
 
+    fn reflect_activity(&mut self, json: &str) {
+        if self.last_activity.as_deref() != Some(json) {
+            self.last_activity = Some(json.to_owned());
+            if let Some(cb) = &self.on_activity_changed {
+                cb(Activity::parse(json));
+            }
+        }
+    }
+
     fn reflect(&mut self, snapshot: Snapshot) {
         if self.last_hud_style.as_deref() != Some(snapshot.hud_style.as_str()) {
             self.last_hud_style = Some(snapshot.hud_style.clone());
@@ -184,6 +233,15 @@ impl DictationService {
             self.last_state = Some(pair);
             if let Some(cb) = &self.on_state_changed {
                 cb(&snapshot.state, &snapshot.status_message);
+            }
+        }
+        self.reflect_activity(&snapshot.activity);
+        if let Some(said) = Announcement::parse(&snapshot.announcement) {
+            if self.last_announcement != Some(said.seq) {
+                self.last_announcement = Some(said.seq);
+                if let Some(cb) = &self.on_announcement {
+                    cb(&said);
+                }
             }
         }
         // Arrival time is part of the stale-decay contract: forward every

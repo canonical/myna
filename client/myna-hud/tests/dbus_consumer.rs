@@ -281,3 +281,108 @@ fn c8_unknown_state_passes_through() {
         "additive values are forwarded verbatim"
     );
 }
+
+// --- Long steps: Activity and Announcement ---------------------------------
+
+fn announcement(seq: u64, text: &str) -> String {
+    format!(r#"{{"seq":{seq},"text":"{text}"}}"#)
+}
+
+fn activity(text: &str) -> String {
+    format!(r#"{{"kind":"step","text":"{text}","since_ms":1,"show_after_s":5}}"#)
+}
+
+/// A service that records what it said and what it was doing.
+fn listening() -> (DictationService, Rc<RefCell<Vec<String>>>) {
+    let log: Rc<RefCell<Vec<String>>> = Rc::default();
+    let (said, doing) = (log.clone(), log.clone());
+    let mut svc = DictationService::builder()
+        .on_announcement(move |a| said.borrow_mut().push(format!("say {}", a.text)))
+        .on_activity_changed(move |a| {
+            doing
+                .borrow_mut()
+                .push(format!("do {}", a.map_or("-".into(), |a| a.text)));
+        })
+        .build();
+    svc.enable();
+    (svc, log)
+}
+
+#[test]
+fn an_announcement_is_said_once_even_when_the_snapshot_repeats() {
+    let (mut svc, log) = listening();
+    svc.simulate_name_appeared(Snapshot::default());
+    let snap = |seq, text: &str| Snapshot {
+        announcement: announcement(seq, text),
+        ..Default::default()
+    };
+    svc.simulate_properties_changed(snap(1, "Running Ask AI"));
+    svc.simulate_properties_changed(snap(1, "Running Ask AI"));
+    svc.simulate_properties_changed(snap(2, "Running Ask AI"));
+    let said: Vec<_> = log
+        .borrow()
+        .iter()
+        .filter(|l| l.starts_with("say"))
+        .cloned()
+        .collect();
+    assert_eq!(said, ["say Running Ask AI", "say Running Ask AI"]);
+}
+
+#[test]
+fn what_was_announced_before_the_hud_came_is_not_replayed() {
+    let (mut svc, log) = listening();
+    svc.simulate_name_appeared(Snapshot {
+        announcement: announcement(7, "Still running Ask AI"),
+        ..Default::default()
+    });
+    assert!(
+        log.borrow().iter().all(|l| !l.starts_with("say")),
+        "{:?}",
+        log.borrow()
+    );
+    svc.simulate_properties_changed(Snapshot {
+        announcement: announcement(8, "Ask AI finished"),
+        ..Default::default()
+    });
+    assert!(log.borrow().contains(&"say Ask AI finished".to_string()));
+}
+
+#[test]
+fn the_activity_follows_the_publisher_and_clears_when_it_goes() {
+    let (mut svc, log) = listening();
+    svc.simulate_name_appeared(Snapshot {
+        activity: activity("Ask AI"),
+        ..Default::default()
+    });
+    svc.simulate_properties_changed(Snapshot {
+        activity: activity("Ask AI"),
+        ..Default::default()
+    });
+    svc.simulate_properties_changed(Snapshot::default());
+    svc.simulate_properties_changed(Snapshot {
+        activity: activity("Ask AI"),
+        ..Default::default()
+    });
+    svc.simulate_name_vanished();
+    let doing: Vec<_> = log
+        .borrow()
+        .iter()
+        .filter(|l| l.starts_with("do"))
+        .cloned()
+        .collect();
+    assert_eq!(doing, ["do Ask AI", "do -", "do Ask AI", "do -"]);
+}
+
+#[test]
+fn a_publisher_without_the_properties_changes_nothing() {
+    let (mut svc, log) = listening();
+    svc.simulate_name_appeared(Snapshot {
+        state: wire::RECORDING.into(),
+        ..Default::default()
+    });
+    svc.simulate_properties_changed(Snapshot {
+        state: wire::IDLE.into(),
+        ..Default::default()
+    });
+    assert_eq!(*log.borrow(), ["do -"], "only the first, empty reading");
+}

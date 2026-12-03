@@ -130,6 +130,10 @@ pub struct Pill {
     /// so no preference callback can outlive it.
     preferences: RefCell<Option<Subscription>>,
     appearance: Rc<dyn Appearance>,
+    /// What the daemon says it is doing, and the timer that redraws its
+    /// elapsed time while it is shown.
+    activity: RefCell<Option<myna_core::activity::Activity>>,
+    clock: RefCell<Option<glib::SourceId>>,
     /// The lab accent-override provider: sets the bar accent to the override
     /// hex so that CSS-driven view follows the lab selector too (the ribbon
     /// gets it via the palette). `None` when unset, or cleared.
@@ -229,6 +233,8 @@ impl Pill {
             renderer: Rc::default(),
             preferences: RefCell::new(None),
             appearance,
+            activity: RefCell::new(None),
+            clock: RefCell::new(None),
             #[cfg(dev_lab)]
             accent_override_css: RefCell::new(None),
         });
@@ -383,7 +389,7 @@ impl Pill {
         self.bar.set_state(descriptor.key, descriptor.severity);
         self.meter.set_state(descriptor.key, descriptor.severity);
 
-        self.label.set_text(&descriptor.status_text);
+        self.show_line(&descriptor);
         self.icon
             .set_icon_name(Some(icon_for_severity(descriptor.severity)));
 
@@ -423,8 +429,7 @@ impl Pill {
 
         // Announce the change to assistive technology: the status text is
         // the accessible description, and it is content-free by contract.
-        self.pill
-            .update_property(&[gtk::accessible::Property::Label(&descriptor.status_text)]);
+        // (`show_line` set it, with a long step's elapsed time.)
         // Live announcement (GTK 4.14+): `Label` alone is only spoken on
         // focus, but the HUD is deliberately non-focusable chrome
         // (`window.set_can_focus(false)`, DOCK, empty input region).  The
@@ -438,6 +443,53 @@ impl Pill {
                 gtk::AccessibleAnnouncementPriority::Medium,
             );
         }
+    }
+
+    /// The label, and the accessible label with it: the daemon's own text,
+    /// or what a long step is doing and for how long.
+    fn show_line(&self, descriptor: &Descriptor) {
+        let activity = self.activity.borrow();
+        let line =
+            crate::states::status_line(descriptor, activity.as_ref(), glib::real_time() / 1000);
+        self.label.set_text(&line);
+        self.pill
+            .update_property(&[gtk::accessible::Property::Label(&line)]);
+    }
+
+    /// What the daemon is doing now, or nothing. A step past its threshold
+    /// takes the label and counts its elapsed time once a second.
+    pub fn set_activity(self: &Rc<Self>, activity: Option<myna_core::activity::Activity>) {
+        *self.activity.borrow_mut() = activity;
+        let descriptor = self.state.borrow().descriptor.clone();
+        self.show_line(&descriptor);
+        let running = self.activity.borrow().is_some();
+        let mut clock = self.clock.borrow_mut();
+        match (running, clock.is_some()) {
+            (true, false) => {
+                let this = Rc::downgrade(self);
+                *clock = Some(glib::timeout_add_seconds_local(1, move || {
+                    let Some(this) = this.upgrade() else {
+                        return glib::ControlFlow::Break;
+                    };
+                    let descriptor = this.state.borrow().descriptor.clone();
+                    this.show_line(&descriptor);
+                    glib::ControlFlow::Continue
+                }));
+            }
+            (false, true) => {
+                if let Some(id) = clock.take() {
+                    id.remove();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Say `text` to a screen reader, politely: an announcement that waits
+    /// for what is being said.
+    pub fn announce(&self, text: &str) {
+        self.pill
+            .announce(text, gtk::AccessibleAnnouncementPriority::Medium);
     }
 
     /// A level push from the publisher. Never deduplicated — the arrival

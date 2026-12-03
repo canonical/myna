@@ -246,6 +246,20 @@ fn activate_hosted(app: &adw::Application, host: Option<host::Kind>, profile: Pr
                 let hud = hud_for_events.clone();
                 move |rms, peak| hud.push_level(rms, peak)
             })
+            .on_activity_changed({
+                let hud = hud_for_events.clone();
+                move |activity| hud.set_activity(activity)
+            })
+            .on_announcement({
+                let hud = hud_for_events.clone();
+                move |said| {
+                    // GNOME's extension speaks for the desktop, and a
+                    // file's own window for a file.
+                    if profile != Profile::Gnome && !said.file {
+                        hud.announce(&said.text);
+                    }
+                }
+            })
             .on_hud_style_changed({
                 let hud = hud_for_events.clone();
                 move |nick| hud.set_hud_style(HudStyle::from_nick(nick))

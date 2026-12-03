@@ -166,6 +166,8 @@ fn snapshot_from(map: &HashMap<String, OwnedValue>) -> Snapshot {
         audio_rms: double_of(map, "AudioRms"),
         audio_peak: double_of(map, "AudioPeak"),
         hud_style: string_of(map, "HudStyle"),
+        activity: string_of(map, "Activity"),
+        announcement: string_of(map, "Announcement"),
     }
 }
 

@@ -58,6 +58,9 @@ libadwaita = { version = "0.8", features = ["v1_6"] }
 # The com.canonical.Myna.Dictation consumer (name watch + PropertiesChanged) and the
 # --serve-dbus simulator's publisher. Same crate family as myna-desktop.
 zbus = "5"
+# What the daemon says it is doing (`Activity`, `Announcement`): the same
+# types it publishes.
+myna-core = { path = "../myna-core" }
 # The bus worker -> GTK main-thread bridge (T124): glib's own channel is
 # deprecated, and this is executor-agnostic.
 async-channel = "2"

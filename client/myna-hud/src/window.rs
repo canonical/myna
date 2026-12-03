@@ -154,6 +154,18 @@ impl HudWindow {
         self.apply_input_region();
     }
 
+    /// What the daemon is doing; a long step takes the label, and the
+    /// window grows to fit it.
+    pub fn set_activity(self: &Rc<Self>, activity: Option<myna_core::activity::Activity>) {
+        self.pill.set_activity(activity);
+        self.fit_size();
+    }
+
+    /// Say `text` to a screen reader.
+    pub fn announce(&self, text: &str) {
+        self.pill.announce(text);
+    }
+
     /// Size the window to the pill's natural width, never below
     /// [`PILL_WIDTH`]. A non-resizable toplevel takes its default width as
     /// long as that meets the minimum, so without this a headline that

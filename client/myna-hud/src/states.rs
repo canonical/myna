@@ -120,3 +120,59 @@ pub fn state_to_descriptor(state: Option<&str>, status_message: &str) -> Descrip
         hidden: false,
     }
 }
+
+/// What the pill's label says: while a step or output has run past the
+/// daemon's threshold, what it is and for how long; otherwise the daemon's
+/// own label. A notice or an error is never covered.
+pub fn status_line(
+    descriptor: &Descriptor,
+    activity: Option<&myna_core::activity::Activity>,
+    now_ms: i64,
+) -> String {
+    match activity {
+        Some(a) if !descriptor.hidden && descriptor.severity.is_none() && a.shown(now_ms) => {
+            a.line(now_ms)
+        }
+        _ => descriptor.status_text.clone(),
+    }
+}
+
+#[cfg(test)]
+mod line_tests {
+    use super::*;
+    use myna_core::activity::{Activity, Kind};
+
+    fn working(since_ms: i64) -> Activity {
+        Activity {
+            kind: Kind::Step,
+            text: "Ask AI".into(),
+            status: "Thinking".into(),
+            since_ms,
+            show_after_s: 5,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_label_stays_the_daemons_until_a_step_has_run_long_enough() {
+        let finishing = state_to_descriptor(Some(wire::FINALIZING), "Finishing");
+        let a = working(0);
+        assert_eq!(status_line(&finishing, Some(&a), 4_000), "Finishing");
+        assert_eq!(
+            status_line(&finishing, Some(&a), 65_000),
+            "Ask AI \u{b7} Thinking \u{b7} 1:05"
+        );
+        assert_eq!(status_line(&finishing, None, 65_000), "Finishing");
+    }
+
+    #[test]
+    fn a_notice_an_error_and_idle_are_never_covered() {
+        let a = working(0);
+        for state in [wire::NOTICE, wire::ERROR] {
+            let d = state_to_descriptor(Some(state), "Nothing heard");
+            assert_eq!(status_line(&d, Some(&a), 99_000), "Nothing heard");
+        }
+        let idle = state_to_descriptor(Some(wire::IDLE), "");
+        assert_eq!(status_line(&idle, Some(&a), 99_000), "");
+    }
+}

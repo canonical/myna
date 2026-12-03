@@ -1591,6 +1591,7 @@ dependencies = [
  "gtk4-layer-shell",
  "libadwaita",
  "libc",
+ "myna-core",
  "myna-freedesktop",
  "myna-platform",
  "tokio",
