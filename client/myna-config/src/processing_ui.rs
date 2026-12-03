@@ -807,6 +807,8 @@ impl ProcessingUi {
 pub(crate) fn caveat_pill(text: &str) -> gtk::Label {
     gtk::Label::builder()
         .label(text)
+        .wrap(true)
+        .justify(gtk::Justification::Center)
         .valign(gtk::Align::Center)
         .css_classes(["caveat-pill"])
         .build()
