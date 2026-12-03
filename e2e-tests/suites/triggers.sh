@@ -27,8 +27,6 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 HISTORY='$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl'
 # shellcheck disable=SC2016 # expands in the VM
 SAVED='$HOME/Documents/Myna/dictations.txt'
-# The keys the setup records: Settings stores them as an accelerator.
-KEYS='<Super><Alt>n'
 
 dict() { on "$LIB; $1"; }
 assert_dict() { # description command
@@ -92,6 +90,7 @@ stop_by_keys() {
 }
 
 step 1 "a new setup records its own shortcut"
+# shellcheck disable=SC2016 # expands in the VM
 shot --polkit allow --monitor "triggers-record-$REL" \
     waitfor:Diagnostics "click:Past Dictations" "click:Keep a Record" \
     "$(poll "grep -q '^processing-history=true' $STORE")" key:alt+Left \
@@ -130,6 +129,7 @@ shot --polkit allow --monitor "triggers-file-$REL" \
     "popclick:Save to This File" \
     "$(poll "grep -q 'dictations.txt' $STORE")" "waitfor:dictations.txt, $OUTPUT" shot:$S/05-file-set.png \
     || { echo "choosing the file output failed" >&2; FAILED=1; }
+# shellcheck disable=SC2016 # expands in the VM
 assert_on "the folder exists" 'test -d "$HOME/Documents/Myna"'
 assert_dict "the field is cleared" 'field_clear'
 assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
