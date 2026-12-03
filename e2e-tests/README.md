@@ -38,6 +38,28 @@ the Xubuntu noble and Kubuntu resolute sets with the last approved nightly in a 
 by hand with `python3 -I e2e-tests/tools/contact-sheet.py --current A
 --baseline B --out sheet.html`.
 
+## Many targets at once (chug)
+
+The VMs live in a copy-on-write pool (`E2E_POOL`, default: `vms` when the
+machine has that pool, else `e2e`, else LXD's default), so a suite's copy
+costs seconds and megabytes. Two commands cover the daily use; both cap how
+many VMs run, always stop them (also on Ctrl-C or kill) and print a table:
+
+```sh
+e2e-tests/vm/refresh.sh [--jobs 5] [--targets "gnome:noble kde:resolute"]   # apt + snap updates, stages rebuilt
+e2e-tests/run-matrix.sh [--jobs 5] [--targets ...] [SUITE ...]           # suites x targets from the snapshots
+```
+
+`refresh.sh` copies each VM's `bare` snapshot to `<vm>-new`, upgrades it
+(`apt full-upgrade`, `snap refresh`), replays the stages above `bare` through
+`provision.sh` (apt-cacher-ng on the LXD bridge when there is one; blobs in
+`.run/snapd-cache/` seeded so the store is not fetched again) and only then
+swaps it for the old VM, so a failure or kill leaves the old one intact. It
+needs the fake backend snap (`E2E_FAKE_SNAP=PATH`) for `dictation`.
+`run-matrix.sh` builds the binary once and runs `run-suite.sh` for each
+target in parallel; `E2E_MYNA_SNAP` and the rest apply. Timings measured on
+chug are in AGENTS.md.
+
 ## Trying a branch by hand
 
 `make try-desktop` is for a person, not a suite: a persistent desktop VM

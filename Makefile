@@ -493,6 +493,13 @@ e2e: ## Settings and dictation suites in an LXD desktop VM (E2E_RELEASE=noble, E
 	$(TIMED) e2e-tests/vm/provision.sh --release $(E2E_RELEASE) --desktop $(E2E_DESKTOP)
 	e2e-tests/run-suite.sh --release $(E2E_RELEASE) --desktop $(E2E_DESKTOP) $(SUITES)
 
+.PHONY: e2e-refresh e2e-matrix
+e2e-refresh: ## Update every provisioned e2e VM (apt, snaps, stages replayed beside, swapped last), leave them stopped (E2E_JOBS=5)
+	e2e-tests/vm/refresh.sh --jobs $(or $(E2E_JOBS),5)
+
+e2e-matrix: ## Suites across every provisioned e2e VM, VMs stopped after (SUITES=all, E2E_JOBS=5)
+	e2e-tests/run-matrix.sh --jobs $(or $(E2E_JOBS),5) $(SUITES)
+
 # A copy of the e2e VM running this tree's snap and deb, to try by hand; the
 # e2e VMs are untouched. See dev/try-desktop.sh --help and e2e-tests/README.md.
 DESKTOP ?= xubuntu

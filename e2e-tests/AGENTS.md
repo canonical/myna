@@ -155,6 +155,22 @@ not counted.
   when the pull request touches none of the paths the `changes` job lists.
   Kubuntu on stonking runs nightly only; other Xubuntu releases are not in
   the matrix yet. Keep GNOME's job names stable.
+- Pool: VMs belong in a copy-on-write pool, never `dir` (every suite copy and
+  snapshot is a full 20 GiB copy there: seven snapshots of three VMs filled
+  chug's root disk on 2026-12-03). `E2E_POOL` defaults to `vms`, else `e2e`
+  (`vm/lib.sh`); CI sets `e2e` itself. `lxc move VM -s POOL` moves a stopped
+  VM and its snapshots (100 s for 84 GB of `dir` snapshots, 20-30 s from zfs).
+- Keeping VMs fresh: `vm/refresh.sh` (see README), never `--force`, which
+  deletes the VM before its replacement exists. Never edit snapshots in
+  place: `lxc copy --refresh` over an instance with snapshots destroys their
+  zfs datasets without an error (2026-12-03, lost noble's stages). Snapd's
+  download cache keeps five entries, so blobs primed into
+  `/var/lib/snapd/cache` vanish; `snapd_cache_seed` relinks them. Without it
+  five VMs fetched the 646 MB gnome-46-2404 and 421 MB mesa-2404 snaps at once
+  over chug's 1 MB/s link: 50 minutes inside `snap install myna`, not a hang.
+  Anything that starts VMs by hand must stop them again: `run-matrix.sh` and
+  `refresh.sh` do on every exit path (trap), and `run-suite.sh` deletes its
+  `<vm>-run` copy.
 - `E2E_VM_MEMORY` (default 6GiB, CI's) sizes every VM copy; a laptop that is
   also somebody's desktop uses `E2E_VM_MEMORY=4GiB`, one running VM at a time.
 - `E2E_VM_CPUS` (default 3) gives every VM copy one vCPU fewer than CI's
