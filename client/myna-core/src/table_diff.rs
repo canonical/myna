@@ -135,7 +135,7 @@ impl Diff {
         if let Some(row) = self.rows.iter().find(|r| norm(&r.key) == norm(key)) {
             group.clone_from(&row.group);
         }
-        let same = was.is_some_and(|r| r.cells.get(1).map(String::as_str).unwrap_or("") == value);
+        let same = was.is_some_and(|r| r.cells[1..].join("\t") == value);
         let at = self.rows.iter().position(|r| norm(&r.key) == norm(key));
         self.removed.retain(|k| norm(k) != norm(key));
         match (same, at) {
@@ -193,7 +193,10 @@ pub fn shown(shipped: &[TableRow], diff: &Diff) -> Vec<Shown> {
     for row in shipped {
         let (Some(key), value) = (
             row.cells.first(),
-            row.cells.get(1).cloned().unwrap_or_default(),
+            row.cells
+                .get(1..)
+                .map(|rest| rest.join("\t"))
+                .unwrap_or_default(),
         ) else {
             continue;
         };

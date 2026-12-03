@@ -56,6 +56,10 @@ pub struct Validate {
     /// translates.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub message: String,
+    /// For a table column: the key of a boolean column of the same row that,
+    /// when `true`, makes this cell a regular expression it must be.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub regex_when: String,
 }
 
 /// Shown only while another option has a value: `key` equals `equals`, or
@@ -79,6 +83,16 @@ pub struct Column {
     pub required: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub validate: Option<Validate>,
+    /// For a choice column: what it offers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<Choice>,
+    /// What a row has in this column until the user says otherwise.
+    #[serde(
+        default,
+        deserialize_with = "scalar",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub default: Option<String>,
 }
 
 /// One row of a table's shipped rows: its cells in column order, and the
@@ -129,6 +143,14 @@ pub struct OptionSpec {
     pub collapsed: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<Choice>,
+    /// `models`: the provider lists the installed models of the step's
+    /// task as the choices.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub choices_from: String,
+    /// The category of the Plugins page that installs more of what this
+    /// option chooses between; the page offers a way there.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub plugins: String,
     #[serde(
         default,
         deserialize_with = "number",
@@ -180,6 +202,8 @@ pub enum Invalid {
         max: Option<f64>,
     },
     NotUrl,
+    /// A cell that must be a regular expression is not one; what is wrong.
+    Syntax(String),
     /// A table row says what another already says.
     Duplicate,
     /// A pattern failed; the provider's own message, possibly empty.
@@ -213,7 +237,35 @@ impl OptionSpec {
 
     /// The first column's key and the value column of a two-column table.
     pub fn is_diff_table(&self) -> bool {
-        self.kind == Kind::Table && self.columns.len() == 2
+        self.kind == Kind::Table && self.columns.len() >= 2
+    }
+
+    /// The cells of a row of this table: its key, then the value's cells
+    /// (tab separated), each missing one at its column's default.
+    pub fn cells(&self, key: &str, value: &str) -> Vec<String> {
+        let mut cells = vec![key.to_owned()];
+        let mut rest = value.split('\t').filter(|_| !value.is_empty());
+        for column in self.columns.iter().skip(1) {
+            let cell = rest.next().map(str::to_owned);
+            cells.push(cell.unwrap_or_else(|| column.default.clone().unwrap_or_default()));
+        }
+        cells
+    }
+
+    /// The value of a row from its cells after the key, the reverse of
+    /// [`OptionSpec::cells`]; trailing cells at their default are left off.
+    pub fn value_of_cells(&self, rest: &[String]) -> String {
+        let mut cells: Vec<&str> = rest.iter().map(String::as_str).collect();
+        while let Some(last) = cells.last() {
+            let at = cells.len();
+            let default = self.columns.get(at).and_then(|c| c.default.as_deref());
+            if *last == default.unwrap_or_default() {
+                cells.pop();
+            } else {
+                break;
+            }
+        }
+        cells.join("\t")
     }
 
     /// Shipped rows for a language: its tag, else its primary language.
@@ -276,16 +328,12 @@ impl OptionSpec {
         }
         let diff = table_diff::parse(value).map_err(|e| Invalid::Table(e.to_string()))?;
         for row in &diff.rows {
-            for (column, cell) in self.columns.iter().zip([&row.key, &row.value]) {
-                if cell.is_empty() && column.required {
-                    return Err(Invalid::Table(format!("{} is empty", column.label)));
-                }
-                let rule = column.validate.as_ref().filter(|r| !r.pattern.is_empty());
-                if let Some(rule) = rule {
-                    if !cell.is_empty() && !matches(&rule.pattern, cell) {
-                        return Err(Invalid::Pattern(rule.message.clone()));
-                    }
-                }
+            if row.value.split('\t').count() > self.columns.len() - 1 {
+                return Err(Invalid::Table("too many cells".into()));
+            }
+            let cells = self.cells(&row.key, &row.value);
+            for (column, cell) in self.columns.iter().zip(&cells) {
+                column.check(cell, &self.columns, &cells)?;
             }
         }
         Ok(())
@@ -301,6 +349,55 @@ impl OptionSpec {
         let like = rule.matches.as_ref().is_none_or(|p| matches(p, &value));
         equal && like
     }
+}
+
+impl Column {
+    /// Whether `cell` suits this column of the row `cells`.
+    fn check(&self, cell: &str, columns: &[Column], cells: &[String]) -> Result<(), Invalid> {
+        if cell.is_empty() && self.required {
+            return Err(Invalid::Table(format!("{} is empty", self.label)));
+        }
+        match self.kind {
+            Kind::Boolean if !matches!(cell, "true" | "false") => return Err(Invalid::NotBoolean),
+            Kind::Choice if !self.choices.iter().any(|c| c.value == cell) => {
+                return Err(Invalid::NotChoice)
+            }
+            _ => {}
+        }
+        let Some(rule) = &self.validate else {
+            return Ok(());
+        };
+        if !cell.is_empty() && !rule.pattern.is_empty() && !matches(&rule.pattern, cell) {
+            return Err(Invalid::Pattern(rule.message.clone()));
+        }
+        let at = columns.iter().position(|c| c.key == rule.regex_when);
+        let is_regex = at.and_then(|at| cells.get(at)).is_some_and(|c| c == "true");
+        if is_regex {
+            if let Err(why) = compile_user_regex(cell) {
+                return Err(Invalid::Syntax(why));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// How large a user's regular expression may compile to, and how deeply it
+/// may nest: matching is linear in the text whatever it says.
+pub const REGEX_SIZE_LIMIT: usize = 1 << 18;
+pub const REGEX_NEST_LIMIT: u32 = 32;
+
+/// Compile a user's pattern within the limits; `Err` is what is wrong, in
+/// one line.
+pub fn compile_user_regex(pattern: &str) -> Result<Regex, String> {
+    regex::RegexBuilder::new(pattern)
+        .size_limit(REGEX_SIZE_LIMIT)
+        .nest_limit(REGEX_NEST_LIMIT)
+        .build()
+        .map_err(|e| {
+            let text = e.to_string();
+            let line = text.lines().rev().find_map(|l| l.strip_prefix("error: "));
+            line.unwrap_or(&text).to_owned()
+        })
 }
 
 fn is_url(value: &str) -> bool {
@@ -353,7 +450,9 @@ pub fn refusal(options: &[OptionSpec], params: &BTreeMap<String, String>) -> Opt
         let Some(value) = params.get(&option.key) else {
             continue;
         };
-        if option.kind != Kind::Secret && option.check(value).is_err() {
+        // What the provider lists as choices it checks against what is installed.
+        let listed = !option.choices_from.is_empty();
+        if option.kind != Kind::Secret && !listed && option.check(value).is_err() {
             return Some(option.key.clone());
         }
     }
@@ -507,5 +606,62 @@ mod tests {
             |n: &str| BTreeMap::from([("n".to_owned(), n.to_owned()), ("to".into(), "x".into())]);
         assert_eq!(refusal(&options, &params("2")), None);
         assert_eq!(refusal(&options, &params("9")), Some("n".into()));
+    }
+
+    fn removals() -> OptionSpec {
+        spec(
+            "table",
+            r#","columns":[
+                {"key":"pattern","label":"Remove","required":true,
+                 "validate":{"regex_when":"regex","message":"Not a pattern"}},
+                {"key":"where","label":"Where","type":"choice","default":"anywhere",
+                 "choices":[{"value":"anywhere","label":"Anywhere"},{"value":"end","label":"At the end"}]},
+                {"key":"regex","label":"Pattern","type":"boolean","default":false}]"#,
+        )
+    }
+
+    #[test]
+    fn a_row_of_three_columns_keeps_only_what_differs_from_its_defaults() {
+        let t = removals();
+        assert_eq!(t.cells("Yeah.", ""), ["Yeah.", "anywhere", "false"]);
+        assert_eq!(t.cells("Yeah.", "end"), ["Yeah.", "end", "false"]);
+        assert_eq!(t.cells("a", "end\ttrue"), ["a", "end", "true"]);
+        let rest = |a: &str, b: &str| vec![a.to_owned(), b.to_owned()];
+        assert_eq!(t.value_of_cells(&rest("anywhere", "false")), "");
+        assert_eq!(t.value_of_cells(&rest("end", "false")), "end");
+        assert_eq!(
+            t.value_of_cells(&rest("anywhere", "true")),
+            "anywhere\ttrue"
+        );
+        assert_eq!(t.check("Yeah. = end"), Ok(()));
+        assert_eq!(t.check("Yeah. = middle"), Err(Invalid::NotChoice));
+        assert_eq!(t.check("a = end\tmaybe"), Err(Invalid::NotBoolean));
+        assert!(matches!(
+            t.check("a = end\tfalse\tx"),
+            Err(Invalid::Table(_))
+        ));
+    }
+
+    #[test]
+    fn a_pattern_is_checked_as_a_regular_expression_only_when_its_row_says_so() {
+        let t = removals();
+        assert_eq!(
+            t.check("(oops = anywhere\tfalse"),
+            Ok(()),
+            "plain text may hold anything"
+        );
+        let Err(Invalid::Syntax(why)) = t.check("(oops = anywhere\ttrue") else {
+            panic!("a bad pattern");
+        };
+        assert!(why.contains("unclosed group"), "{why}");
+        assert_eq!(t.check("yeah\\.? = end\ttrue"), Ok(()));
+    }
+
+    #[test]
+    fn a_pattern_too_large_or_nested_too_deeply_is_refused_not_compiled() {
+        assert!(compile_user_regex("a{1000}{1000}").is_err());
+        let deep = format!("{}a{}", "(".repeat(100), ")".repeat(100));
+        assert!(compile_user_regex(&deep).is_err());
+        assert!(compile_user_regex("(?i)yeah\\.?$").is_ok());
     }
 }
