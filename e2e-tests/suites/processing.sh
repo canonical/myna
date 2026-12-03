@@ -21,6 +21,9 @@
 #   6. Past Dictations shows it to copy, and Clear forgets it
 #   7. Manage Add-ons, from Advanced, removes the French model, naming the
 #      setup first
+#   8. Manage Add-ons removes a whole add-on, snap and models (no setup runs
+#      its steps any more, so there is nothing to confirm), and the daemon
+#      still lists the others
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -89,10 +92,10 @@ shot --polkit allow --monitor "processing-providers-$REL" \
     waitfor:Diagnostics shot:$S/01-tab.png "click:Advanced" "click:Add Setup" "waitfor:Delete Setup" \
     "click:Add Step" "waitfor:Install Numbers as digits" "waitfor:Install Translate" \
     "waitfor:Convert Chinese characters" shot:$S/02-add-step.png \
-    key:alt+Left "waitfor:Delete Setup" key:alt+Left "waitfor:Add Setup" "scrollat:450,500#40" \
+    "click:Back" "waitfor:Delete Setup" "click:Back" "waitfor:Add Setup" "scrollat:450,500#40" \
     "click:Manage Add-ons" "waitfor:Install Writing Tools" shot:$S/02b-available.png \
     "click:Install Translation" "$(slowpoll "$(installed myna-translation text.translate)")" \
-    "gone:Install Translation" "waitfor:Remove Translation" key:alt+Left \
+    "gone:Install Translation" "waitfor:Remove Translation" "click:Back" \
     "waitfor:Add Setup" "click:Add a step to New setup" \
     "waitfor:Install Numbers as digits" "gone:Install Translate" "enabled:Install Numbers as digits" \
     "click:Install Numbers as digits" "$(slowpoll "$(installed myna-text text.numbers)")" \
@@ -143,7 +146,7 @@ evidence setup
 step 3 "the setup is picked and the record kept"
 shot waitfor:Diagnostics "click:Past Dictations" "click:Keep a Record" \
     "$(poll "grep -q '^processing-history=true' $STORE")" \
-    key:alt+Left "waitfor:Past Dictations" "click:New setup" \
+    "click:Back" "waitfor:Past Dictations" "click:New setup" \
     "$(poll "grep -q \"^active-dictation-graph='[0-9a-f-]\\{36\\}'\" $STORE")" \
     || { echo "picking the setup failed" >&2; FAILED=1; }
 assert_on "a setup is in use" "grep -q \"^active-dictation-graph='[0-9a-f-]\\{36\\}'\" $STORE"
@@ -205,4 +208,20 @@ shot --polkit allow --monitor "processing-remove-$REL" \
 assert_on "the French model is gone" "! $(component_in myna-translation model-translate-en-fr)"
 assert_on "the translation add-on stays" "snap list myna-translation"
 assert_soon "the daemon still has its providers" "$MODELS | grep -q text.numbers"
+
+step 8 "Manage Add-ons removes a whole add-on"
+shot --polkit allow --monitor "processing-addon-$REL" \
+    waitfor:Diagnostics "click:Advanced" "scrollat:450,500#40" "click:Manage Add-ons" \
+    "waitfor:Remove Translation" shot:$S/11-addon.png \
+    "activate:Remove Translation" \
+    "$(slowpoll "! snap list myna-translation")" \
+    "gone:Remove Translation" "waitfor:Install Translation" shot:$S/13-addon-removed.png \
+    || { echo "removing an add-on failed" >&2; FAILED=1; }
+assert_on "the translation add-on is gone, snap and models" "! snap list myna-translation"
+assert_on "myna-text stays" "snap list myna-text"
+assert_on "the speech backend stays connected" \
+    'snap connections myna | grep -q "myna:backend.*myna-fake-backend:provider"'
+assert_soon "the daemon lists myna-text still and no translation" \
+    "$MODELS | grep -q text.numbers && ! $MODELS | grep -q text.translate"
+evidence removed
 suite_status
