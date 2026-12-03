@@ -94,6 +94,10 @@ struct ServedState {
     clipboard_request: String,
     /// How the latest file transcription ended, as JSON; empty for none.
     file_result: String,
+    /// What the daemon is doing, as JSON; empty for nothing.
+    activity: String,
+    /// What a screen reader is to be told next, as JSON.
+    announcement: String,
 }
 
 impl ServedState {
@@ -178,6 +182,7 @@ struct DictationObject {
     rescan: Option<Arc<tokio::sync::Notify>>,
     clipboard: Option<Arc<Broker>>,
     files: Option<Arc<crate::files::FileJobs>>,
+    activity: Option<Arc<crate::activity::Tracker>>,
 }
 
 /// Why `PreviewSounds` played nothing, as
@@ -222,9 +227,19 @@ fn preview_sounds(
 impl DictationObject {
     /// `Toggle`: start dictation if idle, else stop it.
     async fn toggle(&self) {
+        // While a step is being waited for, the shortcut ends the wait.
+        if self.activity.as_ref().is_some_and(|a| a.skip()) {
+            return;
+        }
         if let Some(trigger) = &self.trigger {
             trigger.poke();
         }
+    }
+
+    /// `SkipStep`: stop waiting for the step in progress; its text goes on
+    /// as it was. False when no step is running.
+    async fn skip_step(&self) -> bool {
+        self.activity.as_ref().is_some_and(|a| a.skip())
     }
 
     /// `ToggleSetup`: `Toggle`, running the dictation setup `id` instead of
@@ -247,11 +262,18 @@ impl DictationObject {
     ) -> zbus::fdo::Result<()> {
         use zbus::fdo::Error;
         let (Some(files), Some(trigger)) = (&self.files, &self.trigger) else {
-            return Err(Error::NotSupported("this daemon cannot transcribe files".into()));
+            return Err(Error::NotSupported(
+                "this daemon cannot transcribe files".into(),
+            ));
         };
         let name = myna_core::graphs::output_file_name(name)
             .ok_or_else(|| Error::InvalidArgs(format!("not a file name: {name:?}")))?;
-        let state = self.served.lock().expect("served state poisoned").state.clone();
+        let state = self
+            .served
+            .lock()
+            .expect("served state poisoned")
+            .state
+            .clone();
         let idle = [
             crate::indicator::dbus::wire_state::IDLE,
             crate::indicator::dbus::wire_state::NOTICE,
@@ -266,9 +288,15 @@ impl DictationObject {
             pcm: std::os::fd::OwnedFd::from(pcm),
         };
         if !files.submit(job) {
-            return Err(Error::Failed("busy: another file is being transcribed".into()));
+            return Err(Error::Failed(
+                "busy: another file is being transcribed".into(),
+            ));
         }
-        self.served.lock().expect("served state poisoned").file_result.clear();
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .file_result
+            .clear();
         trigger.poke_setup(Some(setup.to_owned()));
         Ok(())
     }
@@ -533,6 +561,29 @@ impl DictationObject {
             .clone()
     }
 
+    /// `Activity`: what the daemon is doing, as JSON
+    /// (`myna_core::activity::Activity`); empty when nothing is. A reader
+    /// counts the elapsed time on its own clock.
+    #[zbus(property)]
+    async fn activity(&self) -> String {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .activity
+            .clone()
+    }
+
+    /// `Announcement`: what a screen reader is to be told, as JSON
+    /// (`myna_core::activity::Announcement`); a new `seq` is a new one.
+    #[zbus(property)]
+    async fn announcement(&self) -> String {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .announcement
+            .clone()
+    }
+
     /// `ActiveChain`: the id of the graph in use, empty for none. Setting it
     /// writes the settings store, which stays the source of truth: the value
     /// follows once the daemon has read the change back.
@@ -571,7 +622,7 @@ impl ZbusBus {
     /// and the caller falls back to `NotifyIndicator` (P15);
     /// [`ServeError::AlreadyRunning`] means a second daemon and is fatal.
     pub async fn serve() -> Result<Self, ServeError> {
-        Self::serve_with(None, None, None, None, None).await
+        Self::serve_with(None, None, None, None, None, None).await
     }
 
     /// Like [`serve`](Self::serve), with `Toggle` poking `trigger`,
@@ -583,6 +634,7 @@ impl ZbusBus {
         rescan: Option<Arc<tokio::sync::Notify>>,
         clipboard: Option<Arc<Broker>>,
         files: Option<Arc<crate::files::FileJobs>>,
+        activity: Option<Arc<crate::activity::Tracker>>,
     ) -> Result<Self, ServeError> {
         let conn = connect_session().await?;
         let served = Arc::new(Mutex::new(ServedState::new()));
@@ -598,6 +650,7 @@ impl ZbusBus {
                     rescan,
                     clipboard: clipboard.clone(),
                     files: files.clone(),
+                    activity,
                 },
             )
             .await?;
@@ -857,6 +910,8 @@ impl Bus for ZbusBus {
                     ("DraftTail", PropertyValue::Str(s)) => served.draft_tail = s.clone(),
                     ("ActiveChain", PropertyValue::Str(s)) => served.active_chain = s.clone(),
                     ("TextModels", PropertyValue::Str(s)) => served.text_models = s.clone(),
+                    ("Activity", PropertyValue::Str(s)) => served.activity = s.clone(),
+                    ("Announcement", PropertyValue::Str(s)) => served.announcement = s.clone(),
                     _ => {
                         myna_core::dbg_log!("dbus", "ignoring unknown property set: {name}");
                         return Ok(());
@@ -891,6 +946,8 @@ impl Bus for ZbusBus {
                 "DraftTail" => iface.draft_tail_changed(emitter).await,
                 "ActiveChain" => iface.active_chain_changed(emitter).await,
                 "TextModels" => iface.text_models_changed(emitter).await,
+                "Activity" => iface.activity_changed(emitter).await,
+                "Announcement" => iface.announcement_changed(emitter).await,
                 _ => Ok(()),
             }
         }

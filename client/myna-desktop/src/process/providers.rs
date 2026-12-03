@@ -19,6 +19,8 @@ pub struct Model {
     pub id: String,
     pub task: String,
     pub params: Params,
+    /// How long a run of it may take.
+    pub budget: Duration,
 }
 
 /// Every model connected providers serve, installed or not;
@@ -74,6 +76,17 @@ pub async fn scan(sources: &[Source]) -> Catalog {
     catalog
 }
 
+/// The longest a step may be given.
+pub const MAX_BUDGET: Duration = Duration::from_secs(30 * 60);
+
+/// What a model declares it needs, kept within [`MAX_BUDGET`] and never
+/// under the short default.
+fn budget(cap: &Capability) -> Duration {
+    cap.budget_ms
+        .map_or(super::pipeline::STEP_BUDGET, Duration::from_millis)
+        .clamp(super::pipeline::STEP_BUDGET, MAX_BUDGET)
+}
+
 impl Catalog {
     pub fn add(&mut self, socket: &Path, cap: &Capability) {
         let Some(declared) = text::implementations(cap) else {
@@ -87,7 +100,29 @@ impl Catalog {
                 id: cap.id.clone(),
                 task: cap.task.clone(),
                 params,
+                budget: budget(cap),
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    fn budget_of(ms: Option<u64>) -> Duration {
+        budget(&Capability {
+            budget_ms: ms,
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn a_step_gets_the_short_default_unless_it_declares_more_and_never_more_than_the_cap() {
+        let short = super::super::pipeline::STEP_BUDGET;
+        assert_eq!(budget_of(None), short);
+        assert_eq!(budget_of(Some(50)), short, "never under the default");
+        assert_eq!(budget_of(Some(90_000)), Duration::from_secs(90));
+        assert_eq!(budget_of(Some(u64::MAX)), MAX_BUDGET);
     }
 }

@@ -102,6 +102,16 @@ pub fn save(home: Option<&Path>, graph: &Graph, text: &str) -> Report {
     report
 }
 
+/// Whether `graph` puts `text` on the clipboard.
+pub fn copies(graph: &Graph, text: &str) -> bool {
+    !text.trim().is_empty() && graph.outputs.iter().any(|o| o.sink == Sink::Clipboard)
+}
+
+/// Whether `graph` reads `text` aloud.
+pub fn speaks(graph: &Graph, text: &str) -> bool {
+    !text.trim().is_empty() && graph.outputs.iter().any(|o| o.sink == Sink::Speak)
+}
+
 /// Replace the clipboard with `text` when `graph` has a Clipboard output.
 pub async fn copy(clipboard: &dyn Clipboard, graph: &Graph, text: &str) -> Report {
     let mut report = Report::default();

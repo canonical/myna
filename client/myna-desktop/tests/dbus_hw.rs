@@ -188,7 +188,7 @@ async fn served_toggle_method_feeds_the_trigger() {
 
     let mut trigger = myna_desktop::shortcut::control::ControlTrigger::new();
     name_is_free().await;
-    let _owner = ZbusBus::serve_with(Some(trigger.poke()), None, None, None, None)
+    let _owner = ZbusBus::serve_with(Some(trigger.poke()), None, None, None, None, None)
         .await
         .expect("serve_with owns the name");
 

@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use myna_core::text_wire::{Call, Capabilities, Reply, PROTOCOL};
+use myna_core::text_wire::{Call, Capabilities, Reply, StepProgress, PROTOCOL};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
@@ -18,15 +18,34 @@ pub enum WireError {
     TimedOut,
 }
 
-async fn call(path: &Path, call: &Call, within: Duration) -> Result<String, WireError> {
+/// The reply line that ends the call; the lines of progress before it go
+/// to `report`.
+async fn call(
+    path: &Path,
+    call: &Call,
+    within: Duration,
+    report: &mut (dyn FnMut(StepProgress) + Send),
+) -> Result<String, WireError> {
     let mut line = serde_json::to_string(call).expect("a call serialises");
     line.push('\n');
     let io = async {
         let (read, mut write) = UnixStream::connect(path).await?.into_split();
         write.write_all(line.as_bytes()).await?;
-        let mut reply = String::new();
-        BufReader::new(read).read_line(&mut reply).await?;
-        Ok::<_, std::io::Error>(reply)
+        let mut read = BufReader::new(read);
+        loop {
+            let mut reply = String::new();
+            if read.read_line(&mut reply).await? == 0 {
+                return Ok::<_, std::io::Error>(reply);
+            }
+            match serde_json::from_str::<Reply>(&reply) {
+                Ok(Reply {
+                    progress: Some(step),
+                    text: None,
+                    error: None,
+                }) => report(step),
+                _ => return Ok(reply),
+            }
+        }
     };
     match tokio::time::timeout(within, io).await {
         Ok(reply) => reply.map_err(|e| WireError::Unavailable(e.to_string())),
@@ -44,7 +63,7 @@ fn answer(line: &str) -> Result<Option<String>, WireError> {
 }
 
 pub async fn capabilities(path: &Path, within: Duration) -> Result<Capabilities, WireError> {
-    let line = call(path, &Call::Capabilities, within).await?;
+    let line = call(path, &Call::Capabilities, within, &mut |_| {}).await?;
     match serde_json::from_str::<Capabilities>(&line) {
         Ok(caps) if caps.protocol == PROTOCOL => Ok(caps),
         _ => Err(WireError::Refused("not a myna-text-v1 provider".into())),
@@ -57,7 +76,17 @@ pub async fn ask(
     request: Call,
     within: Duration,
 ) -> Result<Option<String>, WireError> {
-    answer(&call(path, &request, within).await?)
+    ask_reporting(path, request, within, &mut |_| {}).await
+}
+
+/// `ask`, handing what a step says about itself on the way to `report`.
+pub async fn ask_reporting(
+    path: &Path,
+    request: Call,
+    within: Duration,
+    report: &mut (dyn FnMut(StepProgress) + Send),
+) -> Result<Option<String>, WireError> {
+    answer(&call(path, &request, within, report).await?)
 }
 
 #[cfg(test)]
@@ -107,6 +136,7 @@ mod tests {
                 params: Default::default(),
                 text: "um hi".into(),
                 deadline_ms: 100,
+                progress: false,
             };
             ask(path, call, Duration::from_secs(1)).await
         };
@@ -116,5 +146,30 @@ mod tests {
         assert!(matches!(run(&path).await, Err(WireError::Refused(_))));
         let (path, _p) = provider(r#"{"protocol":"other"}"#);
         assert!(capabilities(&path, Duration::from_secs(1)).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn what_a_step_says_on_the_way_is_reported_and_the_last_line_answers() {
+        let (path, _p) = provider(
+            "{\"progress\":{\"status\":\"Thinking\",\"percent\":10}}\n{\"progress\":{\"status\":\"Waiting\"}}\n{\"text\":\"hi\"}",
+        );
+        let call = Call::Run {
+            model: "t".into(),
+            task: "text.cleanup".into(),
+            params: Default::default(),
+            text: "um hi".into(),
+            deadline_ms: 100,
+            progress: true,
+        };
+        let mut said = Vec::new();
+        let answered = ask_reporting(&path, call, Duration::from_secs(1), &mut |s| said.push(s))
+            .await
+            .unwrap();
+        assert_eq!(answered.as_deref(), Some("hi"));
+        let statuses: Vec<_> = said
+            .iter()
+            .map(|s| (s.status.as_str(), s.percent))
+            .collect();
+        assert_eq!(statuses, [("Thinking", Some(10)), ("Waiting", None)]);
     }
 }

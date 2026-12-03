@@ -742,11 +742,19 @@ struct Handles {
     clipboard: std::sync::Arc<myna_desktop::dbus::clipboard::Broker>,
     /// What `TranscribeFile` queues and the pipeline and session run.
     files: std::sync::Arc<myna_desktop::files::FileJobs>,
+    /// The long phases, shown and said; `activity_out` is what it
+    /// publishes, taken once the bus is up.
+    activity: std::sync::Arc<myna_desktop::activity::Tracker>,
+    activity_out: Option<tokio::sync::mpsc::UnboundedReceiver<myna_desktop::activity::Out>>,
 }
 
 impl Handles {
     fn new(resolved: &Resolved) -> Self {
+        let (activity, activity_out) =
+            myna_desktop::activity::Tracker::new(myna_core::activity::Timing::default());
         Self {
+            activity: std::sync::Arc::new(activity),
+            activity_out: Some(activity_out),
             trigger: ControlTrigger::new(),
             sounds: Sounds::spawn(resolved),
             rescan: Default::default(),
@@ -798,6 +806,8 @@ async fn run_controller(
         rescan,
         clipboard,
         files,
+        activity,
+        ..
     } = handles;
     let live = LiveSettings::new(&resolved, sounds.set)
         .with_requested(trigger.poke().requested())
@@ -824,7 +834,10 @@ async fn run_controller(
                 .unwrap_or_default()
         },
     );
-    let pipeline = pipeline.clipboard(clipboard).files(files.clone());
+    let pipeline = pipeline
+        .clipboard(clipboard)
+        .files(files.clone())
+        .activity(activity);
     let pipeline = pipeline.per_press({
         let live = live.clone();
         move || live.press_graph()
@@ -1389,13 +1402,14 @@ fn run_headless(args: Args, resolved: Resolved) -> ExitCode {
 /// client is registered via `RegisterClient` (the `myna-hud`
 /// `com.canonical.Myna.Hud` singletons). `--no-dbus` forces the notification
 /// path.
-async fn run_headless_dbus(args: Args, resolved: Resolved, handles: Handles) -> ExitCode {
+async fn run_headless_dbus(args: Args, resolved: Resolved, mut handles: Handles) -> ExitCode {
     let served = ZbusBus::serve_with(
         Some(handles.trigger.poke()),
         handles.sounds.previewer(),
         Some(handles.rescan.clone()),
         Some(handles.clipboard.clone()),
         Some(handles.files.clone()),
+        Some(handles.activity.clone()),
     );
     match served.await {
         Ok(bus) => {
@@ -1403,7 +1417,11 @@ async fn run_headless_dbus(args: Args, resolved: Resolved, handles: Handles) -> 
             let bus_lost = bus.lost().boxed();
             let readiness = Readiness::new();
             let service = DictationService::new(bus);
-            let dbus_indicator = DbusIndicator::new(service.bus(), readiness.clone());
+            let dbus_indicator = DbusIndicator::new(service.bus(), readiness.clone())
+                .activity(handles.activity.clone());
+            if let Some(out) = handles.activity_out.take() {
+                myna_desktop::activity::publish(handles.activity.clone(), out, service.bus());
+            }
             let notify = NotifyIndicator::new();
             let indicator = DynamicIndicator::new(dbus_indicator, notify, clients);
             let pump_bus = service.bus();
@@ -2111,7 +2129,14 @@ mod tests {
         };
         let live = LiveSettings::new(&resolved(&args, &unset()), Live::default());
         assert!(live.preedit.get());
-        let mut factory = make_session(&args, &live, Readiness::new(), None, Arc::default(), Arc::default());
+        let mut factory = make_session(
+            &args,
+            &live,
+            Readiness::new(),
+            None,
+            Arc::default(),
+            Arc::default(),
+        );
         let (events_tx, _events_rx) = mpsc::channel(16);
         let session = factory(events_tx);
         session.stop.stop();

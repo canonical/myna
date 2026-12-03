@@ -91,6 +91,9 @@ pub struct DbusIndicator {
     /// Auto-dismiss hold for a status message, keyed by its length. A plain
     /// fn pointer so tests can inject a near-instant hold.
     hold_ms_for: fn(&str) -> u64,
+    /// Told which phase the session is in, for the long ones to be shown
+    /// and said.
+    activity: Option<Arc<crate::activity::Tracker>>,
 }
 
 impl DbusIndicator {
@@ -102,7 +105,14 @@ impl DbusIndicator {
             last: Arc::new(tokio::sync::Mutex::new(None)),
             pending_hide: None,
             hold_ms_for: server_hold_ms_for,
+            activity: None,
         }
+    }
+
+    /// Report the session's phases to `activity` too.
+    pub fn activity(mut self, activity: Arc<crate::activity::Tracker>) -> Self {
+        self.activity = Some(activity);
+        self
     }
 
     /// Test constructor: override the auto-dismiss hold so a test does not
@@ -115,6 +125,7 @@ impl DbusIndicator {
             last: Arc::new(tokio::sync::Mutex::new(None)),
             pending_hide: None,
             hold_ms_for,
+            activity: None,
         }
     }
 
@@ -199,6 +210,17 @@ impl Indicator for DbusIndicator {
         let wire = map_state(&state, self.readiness.ready_seen());
         let status_message = status_message(&state, self.readiness.ready_seen());
         let is_transient = wire == wire_state::NOTICE || wire == wire_state::ERROR;
+        if let Some(activity) = &self.activity {
+            activity.base(match state {
+                IndicatorState::Recording if self.readiness.ready_seen() => {
+                    Some(myna_core::activity::Kind::Listening)
+                }
+                IndicatorState::Transcribing | IndicatorState::Finalizing => {
+                    Some(myna_core::activity::Kind::Transcribing)
+                }
+                _ => None,
+            });
+        }
         // Cancel any pending hide on any state change; a new transient state
         // will re-arm with its own reason.
         self.cancel_auto_hide();
@@ -262,6 +284,34 @@ mod tests {
             Some(PropertyValue::U64(3))
         );
         assert!(fake.property("State").is_none());
+    }
+
+    #[tokio::test]
+    async fn the_session_phase_follows_the_state_and_clears_when_it_ends() {
+        let fake = FakeBus::new();
+        let service = crate::dbus::DictationService::new(fake.clone());
+        let (tracker, mut rx) =
+            crate::activity::Tracker::new(myna_core::activity::Timing::default());
+        let readiness = Readiness::default();
+        readiness.note_ready();
+        let mut indicator =
+            DbusIndicator::new(service.bus(), readiness).activity(Arc::new(tracker));
+        for state in [
+            IndicatorState::Recording,
+            IndicatorState::Finalizing,
+            IndicatorState::Hidden,
+        ] {
+            indicator.set_state(state).await;
+        }
+        let mut kinds = Vec::new();
+        while let Ok(crate::activity::Out::Activity(json)) = rx.try_recv() {
+            kinds.push(myna_core::activity::Activity::parse(&json).map(|a| a.kind));
+        }
+        use myna_core::activity::Kind;
+        assert_eq!(
+            kinds,
+            [Some(Kind::Listening), Some(Kind::Transcribing), None]
+        );
     }
 
     #[tokio::test]

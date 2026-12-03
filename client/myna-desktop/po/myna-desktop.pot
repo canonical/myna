@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 03:53+0000\n"
+"POT-Creation-Date: 2026-12-03 11:42+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -16,16 +16,17 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
 #: src/indicator/mod.rs:81
 msgid "Loading model…"
 msgstr ""
 
-#: src/indicator/mod.rs:82
+#: src/indicator/mod.rs:82 src/activity.rs:265
 msgid "Listening"
 msgstr ""
 
-#: src/indicator/mod.rs:83
+#: src/indicator/mod.rs:83 src/activity.rs:153 src/activity.rs:266
 msgid "Transcribing"
 msgstr ""
 
@@ -66,7 +67,7 @@ msgstr ""
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: src/controller.rs:186 src/controller.rs:966
+#: src/controller.rs:186 src/controller.rs:999
 msgid "Focus lost"
 msgstr ""
 
@@ -78,50 +79,136 @@ msgstr ""
 msgid "Background noise is high"
 msgstr ""
 
-#: src/controller.rs:841
+#: src/controller.rs:869
 msgid "Text field closed"
 msgstr ""
 
-#: src/controller.rs:964
+#: src/controller.rs:997
 msgid "Password field skipped"
 msgstr ""
 
-#: src/controller.rs:965
+#: src/controller.rs:998
 msgid "No text field focused"
 msgstr ""
 
-#: src/controller.rs:967
+#: src/controller.rs:1000
 msgid "Typing unavailable"
 msgstr ""
 
-#: src/controller.rs:968
+#: src/controller.rs:1001
 msgid "Typing failed"
 msgstr ""
 
-#: src/process/deliver.rs:117
+#: src/process/deliver.rs:127
 msgid "Not copied: Myna cannot reach the clipboard"
 msgstr ""
 
-#: src/process/deliver.rs:120
+#: src/process/deliver.rs:130
 msgid "Not copied: the desktop did not take the text"
 msgstr ""
 
-#: src/process/deliver.rs:148
+#: src/process/deliver.rs:158
 msgid "Not spoken: Myna cannot reach the speech service"
 msgstr ""
 
-#: src/process/deliver.rs:151
+#: src/process/deliver.rs:161
 msgid "Not spoken: the speech service did not take the text"
 msgstr ""
 
-#: src/process/deliver.rs:163
+#: src/process/deliver.rs:173
 msgid "Not saved: the output's file name is not valid"
 msgstr ""
 
-#: src/process/deliver.rs:165
+#: src/process/deliver.rs:175
 msgid "Not saved: Myna is not allowed to use the folder Documents/Myna"
 msgstr ""
 
-#: src/process/deliver.rs:167
+#: src/process/deliver.rs:177
 msgid "Not saved: Myna cannot use the folder Documents/Myna"
+msgstr ""
+
+#: src/process/pipeline.rs:385
+msgid "Clipboard"
+msgstr ""
+
+#: src/process/pipeline.rs:396
+msgid "Read aloud"
+msgstr ""
+
+#: src/process/pipeline.rs:413
+msgid "Cancelled"
+msgstr ""
+
+#: src/process/pipeline.rs:415
+msgid "No speech found"
+msgstr ""
+
+#: src/activity.rs:134
+msgid "{n} hour"
+msgid_plural "{n} hours"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/activity.rs:137
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/activity.rs:140
+msgid "{n} second"
+msgid_plural "{n} seconds"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/activity.rs:151
+msgid "Running {name}"
+msgstr ""
+
+#: src/activity.rs:152
+msgid "Delivering to {name}"
+msgstr ""
+
+#: src/activity.rs:161
+msgid "Press the dictation shortcut to skip it."
+msgstr ""
+
+#: src/activity.rs:173
+msgid "Still running {name}"
+msgstr ""
+
+#: src/activity.rs:174
+msgid "Still delivering to {name}"
+msgstr ""
+
+#: src/activity.rs:175
+msgid "Still transcribing"
+msgstr ""
+
+#: src/activity.rs:183
+msgid "{n} percent"
+msgstr ""
+
+#: src/activity.rs:191
+msgid "{name} finished"
+msgstr ""
+
+#: src/activity.rs:192
+msgid "{name} did not finish"
+msgstr ""
+
+#: src/activity.rs:193
+msgid "{name} skipped"
+msgstr ""
+
+#: src/activity.rs:194
+msgid "Delivered to {name}"
+msgstr ""
+
+#: src/activity.rs:195
+msgid "Could not deliver to {name}"
+msgstr ""
+
+#: src/activity.rs:197
+msgid "Transcribing finished"
 msgstr ""

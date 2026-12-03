@@ -1,0 +1,701 @@
+//! What a long phase is doing, and when to say so.
+//!
+//! [`Policy`] is pure: it is told what phase the daemon is in and what time
+//! it is, and answers with the sentence a screen reader should hear, if
+//! any. One phase is said once it has run past `show_after_s`, repeated
+//! every `repeat_every_s` while it goes on, said again when what it reports
+//! changes (never closer than `min_gap_s` to the last announcement), and its
+//! end is said if the start was. Every surface speaks what the daemon
+//! publishes, so the throttle exists once. [`Tracker`] holds the phases the
+//! daemon reports and publishes the `Activity` and `Announcement`
+//! properties.
+
+use std::sync::Mutex;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use gettextrs::{gettext, ngettext};
+use myna_core::activity::{self, Activity, Announcement, Kind, Timing};
+use myna_core::text_wire::StepProgress;
+use tokio::sync::{mpsc, Notify};
+
+/// One phase of a dictation, as it is named to the user.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Phase {
+    pub kind: Kind,
+    /// The step's or output's name, already translated.
+    pub name: String,
+    pub status: String,
+    pub percent: Option<u8>,
+}
+
+/// How a phase ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    Done,
+    Failed,
+    Skipped,
+}
+
+struct Current {
+    phase: Phase,
+    since_ms: u64,
+    said: bool,
+    said_status: String,
+    said_at_ms: u64,
+}
+
+pub struct Policy {
+    timing: Timing,
+    current: Option<Current>,
+    last_ms: Option<u64>,
+}
+
+impl Policy {
+    pub fn new(timing: Timing) -> Self {
+        Self {
+            timing,
+            current: None,
+            last_ms: None,
+        }
+    }
+
+    /// The daemon is now in `phase`, or in none; `ending` is how the phase
+    /// it leaves ended. The same phase with another status is not a new
+    /// one. Returns what to say about the phase that ended, if it had been
+    /// said.
+    pub fn set(&mut self, now_ms: u64, phase: Option<Phase>, ending: Ending) -> Option<String> {
+        if let (Some(cur), Some(next)) = (&mut self.current, &phase) {
+            if cur.phase.kind == next.kind && cur.phase.name == next.name {
+                cur.phase.status.clone_from(&next.status);
+                cur.phase.percent = next.percent;
+                return None;
+            }
+        }
+        let ended = self.current.take();
+        self.current = phase.map(|phase| Current {
+            phase,
+            since_ms: now_ms,
+            said: false,
+            said_status: String::new(),
+            said_at_ms: 0,
+        });
+        let ended = ended.filter(|cur| cur.said)?;
+        let words = ended_words(&ended.phase, ending)?;
+        self.last_ms = Some(now_ms);
+        Some(words)
+    }
+
+    /// Time has passed: what to say now, if anything.
+    pub fn tick(&mut self, now_ms: u64) -> Option<String> {
+        let timing = self.timing;
+        let cur = self.current.as_mut()?;
+        if cur.phase.kind == Kind::Listening {
+            return None;
+        }
+        let elapsed = now_ms.saturating_sub(cur.since_ms);
+        if elapsed < timing.show_after_s * 1000 {
+            return None;
+        }
+        let gap_ok = self
+            .last_ms
+            .is_none_or(|last| now_ms.saturating_sub(last) >= timing.min_gap_s * 1000);
+        if !gap_ok {
+            return None;
+        }
+        let since_said = now_ms.saturating_sub(cur.said_at_ms);
+        let words = if !cur.said {
+            started_words(&cur.phase)
+        } else if cur.phase.status != cur.said_status {
+            let changed = changed_words(&cur.phase);
+            if changed.is_none() {
+                cur.said_status.clone_from(&cur.phase.status);
+            }
+            changed?
+        } else if since_said >= timing.repeat_every_s * 1000 {
+            still_words(&cur.phase, elapsed / 1000)
+        } else {
+            return None;
+        };
+        cur.said = true;
+        cur.said_status.clone_from(&cur.phase.status);
+        cur.said_at_ms = now_ms;
+        self.last_ms = Some(now_ms);
+        Some(words)
+    }
+}
+
+/// `1 minute 5 seconds`, `40 seconds`, `1 hour 2 minutes`.
+pub fn elapsed_words(seconds: u64) -> String {
+    let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    let count = |n: u64, words: String| words.replace("{n}", &n.to_string());
+    let of = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+    let mut parts = Vec::new();
+    if h > 0 {
+        parts.push(count(h, ngettext("{n} hour", "{n} hours", of(h))));
+    }
+    if m > 0 {
+        parts.push(count(m, ngettext("{n} minute", "{n} minutes", of(m))));
+    }
+    if h == 0 && (s > 0 || m == 0) {
+        parts.push(count(s, ngettext("{n} second", "{n} seconds", of(s))));
+    }
+    parts.join(" ")
+}
+
+fn named(template: String, name: &str) -> String {
+    template.replace("{name}", name)
+}
+
+fn started_words(phase: &Phase) -> String {
+    let mut words = match phase.kind {
+        Kind::Step => named(gettext("Running {name}"), &phase.name),
+        Kind::Delivering => named(gettext("Delivering to {name}"), &phase.name),
+        Kind::Transcribing | Kind::Listening => gettext("Transcribing"),
+    };
+    if !phase.status.is_empty() {
+        words = format!("{words}, {}", phase.status);
+    }
+    if phase.kind == Kind::Step {
+        words = format!(
+            "{words}. {}",
+            gettext("Press the dictation shortcut to skip it.")
+        );
+    }
+    words
+}
+
+fn changed_words(phase: &Phase) -> Option<String> {
+    (!phase.status.is_empty()).then(|| format!("{}: {}", phase.name, phase.status))
+}
+
+fn still_words(phase: &Phase, elapsed_s: u64) -> String {
+    let mut words = match phase.kind {
+        Kind::Step => named(gettext("Still running {name}"), &phase.name),
+        Kind::Delivering => named(gettext("Still delivering to {name}"), &phase.name),
+        Kind::Transcribing | Kind::Listening => gettext("Still transcribing"),
+    };
+    if !phase.status.is_empty() {
+        words = format!("{words}, {}", phase.status);
+    }
+    if let Some(percent) = phase.percent {
+        words = format!(
+            "{words}, {}",
+            gettext("{n} percent").replace("{n}", &percent.to_string())
+        );
+    }
+    format!("{words}, {}", elapsed_words(elapsed_s))
+}
+
+fn ended_words(phase: &Phase, ending: Ending) -> Option<String> {
+    Some(match (phase.kind, ending) {
+        (Kind::Step, Ending::Done) => named(gettext("{name} finished"), &phase.name),
+        (Kind::Step, Ending::Failed) => named(gettext("{name} did not finish"), &phase.name),
+        (Kind::Step, Ending::Skipped) => named(gettext("{name} skipped"), &phase.name),
+        (Kind::Delivering, Ending::Done) => named(gettext("Delivered to {name}"), &phase.name),
+        (Kind::Delivering, _) => named(gettext("Could not deliver to {name}"), &phase.name),
+        // The session's own end says how it went.
+        (Kind::Transcribing, Ending::Done) => gettext("Transcribing finished"),
+        (Kind::Transcribing | Kind::Listening, _) => return None,
+    })
+}
+
+/// What reaches the bus.
+#[derive(Debug, PartialEq)]
+pub enum Out {
+    Activity(String),
+    Announcement(String),
+}
+
+struct Inner {
+    policy: Policy,
+    timing: Timing,
+    base: Option<Phase>,
+    over: Option<Phase>,
+    since_wall_ms: i64,
+    file: bool,
+    seq: u64,
+    shown: String,
+}
+
+/// The phases the daemon reports, and what is published of them.
+pub struct Tracker {
+    inner: Mutex<Inner>,
+    out: mpsc::UnboundedSender<Out>,
+    skip: Notify,
+    epoch: Instant,
+}
+
+fn wall_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+impl Tracker {
+    pub fn new(timing: Timing) -> (Self, mpsc::UnboundedReceiver<Out>) {
+        let (out, rx) = mpsc::unbounded_channel();
+        let tracker = Self {
+            inner: Mutex::new(Inner {
+                policy: Policy::new(timing),
+                timing,
+                base: None,
+                over: None,
+                since_wall_ms: 0,
+                file: false,
+                seq: 0,
+                shown: String::new(),
+            }),
+            out,
+            skip: Notify::new(),
+            epoch: Instant::now(),
+        };
+        (tracker, rx)
+    }
+
+    fn now_ms(&self) -> u64 {
+        u64::try_from(self.epoch.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// The session is listening, transcribing or neither; a step or output
+    /// phase on top of it wins while it lasts.
+    pub fn base(&self, kind: Option<Kind>) {
+        let phase = kind.map(|kind| Phase {
+            kind,
+            name: match kind {
+                Kind::Listening => gettext("Listening"),
+                _ => gettext("Transcribing"),
+            },
+            ..Default::default()
+        });
+        self.base_at(self.now_ms(), phase);
+    }
+
+    pub fn base_at(&self, now_ms: u64, phase: Option<Phase>) {
+        let mut inner = self.inner.lock().expect("tracker poisoned");
+        inner.base = phase;
+        self.apply(&mut inner, now_ms, Ending::Done);
+    }
+
+    /// Whether the phases belong to a file job, whose own window speaks.
+    pub fn file(&self, file: bool) {
+        self.inner.lock().expect("tracker poisoned").file = file;
+    }
+
+    pub fn begin(&self, kind: Kind, name: &str) {
+        self.begin_at(self.now_ms(), kind, name);
+    }
+
+    pub fn begin_at(&self, now_ms: u64, kind: Kind, name: &str) {
+        let mut inner = self.inner.lock().expect("tracker poisoned");
+        inner.over = Some(Phase {
+            kind,
+            name: name.to_owned(),
+            ..Default::default()
+        });
+        self.apply(&mut inner, now_ms, Ending::Done);
+    }
+
+    /// What the running step says it is doing.
+    pub fn report(&self, step: &StepProgress) {
+        self.report_at(self.now_ms(), step);
+    }
+
+    pub fn report_at(&self, now_ms: u64, step: &StepProgress) {
+        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let Some(over) = inner.over.as_mut() else {
+            return;
+        };
+        over.status = activity::clean_status(&step.status);
+        over.percent = step.percent.map(|p| p.min(100));
+        self.apply(&mut inner, now_ms, Ending::Done);
+    }
+
+    pub fn end(&self, ending: Ending) {
+        self.end_at(self.now_ms(), ending);
+    }
+
+    pub fn end_at(&self, now_ms: u64, ending: Ending) {
+        let mut inner = self.inner.lock().expect("tracker poisoned");
+        if inner.over.take().is_some() {
+            self.apply(&mut inner, now_ms, ending);
+        }
+    }
+
+    /// Time has passed.
+    pub fn tick(&self) {
+        self.tick_at(self.now_ms());
+    }
+
+    pub fn tick_at(&self, now_ms: u64) {
+        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let said = inner.policy.tick(now_ms);
+        self.say(&mut inner, said);
+    }
+
+    /// Ends the wait on the step in progress, if it is one. False when
+    /// there is none to end.
+    pub fn skip(&self) -> bool {
+        let inner = self.inner.lock().expect("tracker poisoned");
+        let running = inner.over.as_ref().is_some_and(|p| p.kind == Kind::Step);
+        if running {
+            self.skip.notify_waiters();
+        }
+        running
+    }
+
+    /// Resolves when [`skip`](Self::skip) ends a wait begun after this.
+    pub fn skipped(&self) -> tokio::sync::futures::Notified<'_> {
+        self.skip.notified()
+    }
+
+    fn apply(&self, inner: &mut Inner, now_ms: u64, ending: Ending) {
+        let phase = inner.over.clone().or_else(|| inner.base.clone());
+        let before = inner
+            .policy
+            .current
+            .as_ref()
+            .map(|c| (c.phase.kind, c.phase.name.clone()));
+        let said = inner.policy.set(now_ms, phase.clone(), ending);
+        let after = phase.as_ref().map(|p| (p.kind, p.name.clone()));
+        if before != after {
+            inner.since_wall_ms = wall_ms();
+        }
+        self.say(inner, said);
+        let activity = phase
+            .map(|p| Activity {
+                kind: p.kind,
+                text: p.name,
+                status: p.status,
+                percent: p.percent,
+                since_ms: inner.since_wall_ms,
+                show_after_s: inner.timing.show_after_s,
+                skippable: p.kind == Kind::Step,
+                file: inner.file,
+            })
+            .map(|a| serde_json::to_string(&a).expect("an activity serialises"))
+            .unwrap_or_default();
+        if activity != inner.shown {
+            inner.shown.clone_from(&activity);
+            let _ = self.out.send(Out::Activity(activity));
+        }
+    }
+
+    fn say(&self, inner: &mut Inner, words: Option<String>) {
+        if let Some(text) = words {
+            inner.seq += 1;
+            let announcement = Announcement {
+                seq: inner.seq,
+                text,
+                file: inner.file,
+            };
+            let json = serde_json::to_string(&announcement).expect("an announcement serialises");
+            let _ = self.out.send(Out::Announcement(json));
+        }
+    }
+}
+
+/// Publish what `tracker` reports on `bus`, and give it the time once a
+/// second.
+pub fn publish(
+    tracker: std::sync::Arc<Tracker>,
+    mut rx: mpsc::UnboundedReceiver<Out>,
+    bus: crate::dbus::SharedBus,
+) {
+    use crate::dbus::PropertyValue;
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                out = rx.recv() => {
+                    let Some(out) = out else { return };
+                    let (name, json) = match out {
+                        Out::Activity(json) => ("Activity", json),
+                        Out::Announcement(json) => ("Announcement", json),
+                    };
+                    bus.lock().await.set_property(name, PropertyValue::Str(json)).await;
+                }
+                _ = tick.tick() => tracker.tick(),
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const S: u64 = 1000;
+
+    fn timing() -> Timing {
+        Timing {
+            show_after_s: 5,
+            repeat_every_s: 20,
+            min_gap_s: 5,
+        }
+    }
+
+    fn step(name: &str, status: &str) -> Phase {
+        Phase {
+            kind: Kind::Step,
+            name: name.into(),
+            status: status.into(),
+            percent: None,
+        }
+    }
+
+    /// A policy in `phase` since 0, and what it says at each of `times`
+    /// (in seconds).
+    fn said(phase: Phase, times: &[u64]) -> Vec<(u64, String)> {
+        let mut policy = Policy::new(timing());
+        policy.set(0, Some(phase), Ending::Done);
+        times
+            .iter()
+            .filter_map(|&t| policy.tick(t * S).map(|words| (t, words)))
+            .collect()
+    }
+
+    #[test]
+    fn a_short_phase_is_never_said() {
+        let mut policy = Policy::new(timing());
+        policy.set(0, Some(step("Ask AI", "")), Ending::Done);
+        assert_eq!(policy.tick(4_999), None);
+        assert_eq!(policy.set(4_999, None, Ending::Done), None);
+    }
+
+    #[test]
+    fn a_long_phase_is_said_at_the_threshold_then_repeated_each_interval() {
+        let heard = said(step("Ask AI", ""), &[1, 4, 5, 6, 24, 25, 26, 45, 65, 70]);
+        let at: Vec<u64> = heard.iter().map(|(t, _)| *t).collect();
+        assert_eq!(at, [5, 25, 45, 65]);
+        assert_eq!(
+            heard[0].1,
+            "Running Ask AI. Press the dictation shortcut to skip it."
+        );
+        assert_eq!(heard[1].1, "Still running Ask AI, 25 seconds");
+        assert_eq!(heard[3].1, "Still running Ask AI, 1 minute 5 seconds");
+    }
+
+    #[test]
+    fn nothing_unchanged_is_said_twice_within_the_interval() {
+        let heard = said(step("Ask AI", ""), &[5, 6, 7, 10, 15, 24]);
+        assert_eq!(heard.len(), 1);
+    }
+
+    #[test]
+    fn a_changed_status_is_said_but_never_closer_than_the_gap() {
+        let mut policy = Policy::new(timing());
+        policy.set(0, Some(step("Ask AI", "Thinking")), Ending::Done);
+        let first = policy.tick(5 * S).unwrap();
+        assert!(first.starts_with("Running Ask AI, Thinking."));
+        policy.set(
+            6 * S,
+            Some(step("Ask AI", "Waiting for approval")),
+            Ending::Done,
+        );
+        assert_eq!(policy.tick(7 * S), None, "too soon after the last");
+        assert_eq!(
+            policy.tick(10 * S).as_deref(),
+            Some("Ask AI: Waiting for approval")
+        );
+        assert_eq!(policy.tick(11 * S), None);
+    }
+
+    #[test]
+    fn a_flickering_status_is_said_once_it_settles() {
+        let mut policy = Policy::new(timing());
+        policy.set(0, Some(step("Ask AI", "a")), Ending::Done);
+        policy.tick(5 * S);
+        let mut heard = 0;
+        for t in 6..20 {
+            let status = if t % 2 == 0 { "b" } else { "c" };
+            policy.set(t * S, Some(step("Ask AI", status)), Ending::Done);
+            heard += usize::from(policy.tick(t * S).is_some());
+        }
+        assert!(heard <= 2, "said {heard} times in 14 seconds");
+    }
+
+    #[test]
+    fn percent_and_status_join_the_repeat() {
+        let mut policy = Policy::new(timing());
+        let mut phase = step("Ask AI", "Thinking");
+        phase.percent = Some(40);
+        policy.set(0, Some(phase), Ending::Done);
+        policy.tick(5 * S);
+        assert_eq!(
+            policy.tick(25 * S).as_deref(),
+            Some("Still running Ask AI, Thinking, 40 percent, 25 seconds")
+        );
+    }
+
+    #[test]
+    fn the_end_of_a_said_phase_is_said_and_of_an_unsaid_one_is_not() {
+        let mut policy = Policy::new(timing());
+        policy.set(0, Some(step("Ask AI", "")), Ending::Done);
+        policy.tick(5 * S);
+        assert_eq!(
+            policy.set(9 * S, None, Ending::Done).as_deref(),
+            Some("Ask AI finished")
+        );
+        policy.set(10 * S, Some(step("Ask AI", "")), Ending::Done);
+        policy.tick(15 * S);
+        assert_eq!(
+            policy.set(16 * S, None, Ending::Failed).as_deref(),
+            Some("Ask AI did not finish")
+        );
+        policy.set(20 * S, Some(step("Ask AI", "")), Ending::Done);
+        policy.tick(25 * S);
+        assert_eq!(
+            policy.set(26 * S, None, Ending::Skipped).as_deref(),
+            Some("Ask AI skipped")
+        );
+    }
+
+    #[test]
+    fn the_next_phase_is_said_from_its_own_start() {
+        let mut policy = Policy::new(timing());
+        policy.set(0, Some(step("Ask AI", "")), Ending::Done);
+        policy.tick(5 * S);
+        let finished = policy.set(
+            8 * S,
+            Some(Phase {
+                kind: Kind::Delivering,
+                name: "File".into(),
+                ..Default::default()
+            }),
+            Ending::Done,
+        );
+        assert_eq!(finished.as_deref(), Some("Ask AI finished"));
+        assert_eq!(policy.tick(12 * S), None, "not five seconds into it");
+        assert_eq!(policy.tick(13 * S).as_deref(), Some("Delivering to File"));
+    }
+
+    #[test]
+    fn listening_is_never_said() {
+        let heard = said(
+            Phase {
+                kind: Kind::Listening,
+                name: "Listening".into(),
+                ..Default::default()
+            },
+            &[5, 30, 600],
+        );
+        assert!(heard.is_empty());
+    }
+
+    #[test]
+    fn a_long_transcription_is_said_and_repeated() {
+        let phase = Phase {
+            kind: Kind::Transcribing,
+            name: "Transcribing".into(),
+            ..Default::default()
+        };
+        let heard = said(phase, &[5, 25]);
+        assert_eq!(heard[0].1, "Transcribing");
+        assert_eq!(heard[1].1, "Still transcribing, 25 seconds");
+    }
+
+    #[test]
+    fn elapsed_time_is_said_in_the_largest_units() {
+        for (s, words) in [
+            (1, "1 second"),
+            (40, "40 seconds"),
+            (60, "1 minute"),
+            (125, "2 minutes 5 seconds"),
+            (3600, "1 hour"),
+            (3725, "1 hour 2 minutes"),
+        ] {
+            assert_eq!(elapsed_words(s), words, "{s} s");
+        }
+    }
+
+    fn drain(rx: &mut mpsc::UnboundedReceiver<Out>) -> Vec<Out> {
+        std::iter::from_fn(|| rx.try_recv().ok()).collect()
+    }
+
+    fn activities(out: &[Out]) -> Vec<Activity> {
+        out.iter()
+            .filter_map(|o| match o {
+                Out::Activity(json) => Activity::parse(json),
+                Out::Announcement(_) => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_step_is_published_with_what_it_reports_and_cleared_when_it_ends() {
+        let (tracker, mut rx) = Tracker::new(timing());
+        tracker.begin_at(0, Kind::Step, "Ask AI");
+        tracker.report_at(
+            1000,
+            &StepProgress {
+                status: "Thinking\n".into(),
+                percent: Some(250),
+            },
+        );
+        tracker.end_at(2000, Ending::Done);
+        let out = drain(&mut rx);
+        let seen = activities(&out);
+        assert_eq!(seen.len(), 2);
+        assert_eq!(
+            (seen[0].text.as_str(), seen[0].status.as_str()),
+            ("Ask AI", "")
+        );
+        assert!(seen[0].skippable && seen[0].since_ms > 0);
+        assert_eq!(seen[1].status, "Thinking");
+        assert_eq!(seen[1].percent, Some(100));
+        assert_eq!(
+            seen[1].since_ms, seen[0].since_ms,
+            "a status is not a new phase"
+        );
+        assert_eq!(out.last(), Some(&Out::Activity(String::new())));
+    }
+
+    #[test]
+    fn announcements_carry_a_new_seq_each_and_the_file_flag() {
+        let (tracker, mut rx) = Tracker::new(timing());
+        tracker.file(true);
+        tracker.begin_at(0, Kind::Step, "Ask AI");
+        tracker.tick_at(5 * S);
+        tracker.tick_at(25 * S);
+        tracker.end_at(26 * S, Ending::Done);
+        let spoken: Vec<Announcement> = drain(&mut rx)
+            .into_iter()
+            .filter_map(|o| match o {
+                Out::Announcement(json) => Announcement::parse(&json),
+                Out::Activity(_) => None,
+            })
+            .collect();
+        assert_eq!(spoken.iter().map(|a| a.seq).collect::<Vec<_>>(), [1, 2, 3]);
+        assert!(spoken.iter().all(|a| a.file));
+        assert_eq!(spoken[2].text, "Ask AI finished");
+    }
+
+    #[test]
+    fn a_step_over_the_session_wins_and_the_session_returns_after_it() {
+        let (tracker, mut rx) = Tracker::new(timing());
+        tracker.base_at(
+            0,
+            Some(Phase {
+                kind: Kind::Transcribing,
+                name: "Transcribing".into(),
+                ..Default::default()
+            }),
+        );
+        tracker.begin_at(S, Kind::Step, "Ask AI");
+        tracker.end_at(2 * S, Ending::Done);
+        let seen = activities(&drain(&mut rx));
+        let kinds: Vec<Kind> = seen.iter().map(|a| a.kind).collect();
+        assert_eq!(kinds, [Kind::Transcribing, Kind::Step, Kind::Transcribing]);
+    }
+
+    #[test]
+    fn skip_ends_only_a_step() {
+        let (tracker, _rx) = Tracker::new(timing());
+        assert!(!tracker.skip());
+        tracker.begin_at(0, Kind::Delivering, "File");
+        assert!(!tracker.skip());
+        tracker.begin_at(0, Kind::Step, "Ask AI");
+        assert!(tracker.skip());
+    }
+}

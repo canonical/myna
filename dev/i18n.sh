@@ -15,7 +15,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # crate directory : extra --keyword flags (gettext is always a keyword)
 CRATES=(
-    "client/myna-desktop:"
+    "client/myna-desktop:--keyword=ngettext:1,2"
     "client/myna-orchestrator:--keyword=tr"
     "client/myna-config:--keyword=_ --keyword=ngettext:1,2 --keyword=pgettext:1c,2"
 )

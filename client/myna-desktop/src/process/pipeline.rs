@@ -9,10 +9,11 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use gettextrs::gettext;
+use myna_core::activity::Kind;
 use myna_core::graphs::Graph;
 use myna_core::history::{self, Entry, Outcome as Ending};
 use myna_core::text::{self, Implementation, Outcome, Step, Tongue};
-use myna_core::text_wire::Call;
+use myna_core::text_wire::{Call, StepProgress};
 use myna_platform::clipboard::Clipboard;
 use myna_platform::speech::Speaker;
 
@@ -20,6 +21,7 @@ use super::check;
 use super::deliver;
 use super::providers::{self, Catalog, Source};
 use super::wire;
+use crate::activity::{Ending as Wait, Tracker};
 use crate::live::Live;
 
 /// How long one step may take, all its models together.
@@ -110,6 +112,8 @@ pub struct Pipeline {
     /// File transcriptions, and the text file of the one this press runs.
     files: Option<std::sync::Arc<crate::files::FileJobs>>,
     file: Option<String>,
+    /// What the steps and outputs report about a long wait.
+    activity: Option<std::sync::Arc<Tracker>>,
 }
 
 impl Pipeline {
@@ -136,6 +140,7 @@ impl Pipeline {
             notice: None,
             files: None,
             file: None,
+            activity: None,
         };
         pipeline.prepare();
         pipeline
@@ -157,6 +162,12 @@ impl Pipeline {
     /// Run the file jobs `files` queues as presses.
     pub fn files(mut self, files: std::sync::Arc<crate::files::FileJobs>) -> Self {
         self.files = Some(files);
+        self
+    }
+
+    /// Report each step and output to `activity` while it runs.
+    pub fn activity(mut self, activity: std::sync::Arc<Tracker>) -> Self {
+        self.activity = Some(activity);
         self
     }
 
@@ -254,12 +265,27 @@ async fn for_speaking(
     let mut text = typed.to_owned();
     let mut trace = Vec::new();
     for models in plan(&sub, Some(&language), catalog) {
-        if let Some(answer) = run(catalog, &models, &text, &mut trace).await {
+        if let Some(answer) = run(catalog, &models, &text, &mut trace, None).await {
             text = answer;
         }
     }
     let after = spoken_language(&sub, Some(&language), &catalog.implementations);
     (text, after)
+}
+
+impl Pipeline {
+    fn delivering(&self, to_do: bool, name: String) {
+        if let (Some(activity), true) = (&self.activity, to_do) {
+            activity.begin(Kind::Delivering, &name);
+        }
+    }
+
+    fn delivered(&self, report: &deliver::Report) {
+        if let Some(activity) = &self.activity {
+            let failed = report.delivered.iter().any(|d| !d.ok);
+            activity.end(if failed { Wait::Failed } else { Wait::Done });
+        }
+    }
 }
 
 #[async_trait]
@@ -280,6 +306,9 @@ impl Processor for Pipeline {
         };
         self.started = (graph, self.language.get());
         self.record = Entry::default();
+        if let Some(activity) = &self.activity {
+            activity.file(self.file.is_some());
+        }
         let (sources, catalog) = ((self.sources)(), self.catalog.clone());
         let (graph, language) = self.started.clone();
         tokio::spawn(async move {
@@ -315,7 +344,15 @@ impl Processor for Pipeline {
         crate::hold::append(&mut self.record.heard, &text);
         let mut text = text;
         for models in plan(graph, language.as_deref(), &catalog) {
-            if let Some(answer) = run(&catalog, &models, &text, &mut self.record.steps).await {
+            if let Some(answer) = run(
+                &catalog,
+                &models,
+                &text,
+                &mut self.record.steps,
+                self.activity.as_deref(),
+            )
+            .await
+            {
                 text = answer;
             }
         }
@@ -353,17 +390,21 @@ impl Processor for Pipeline {
         if ending != Ending::Cancelled {
             if let Some(graph) = &self.started.0 {
                 let mut report = deliver::save(self.home.as_deref(), graph, &entry.typed);
+                self.delivering(deliver::copies(graph, &entry.typed), gettext("Clipboard"));
                 let copied = match &self.clipboard {
                     Some(clipboard) => deliver::copy(clipboard.as_ref(), graph, &entry.typed).await,
                     None => deliver::copy(&NoClipboard, graph, &entry.typed).await,
                 };
+                self.delivered(&copied);
                 report.delivered.extend(copied.delivered);
                 report.notice = report.notice.or(copied.notice);
                 let catalog = self.catalog.borrow().clone();
                 let (heard, spoken_in) =
                     for_speaking(graph, self.started.1.as_deref(), &catalog, &entry.typed).await;
+                self.delivering(deliver::speaks(graph, &heard), gettext("Read aloud"));
                 let spoken =
                     deliver::speak(self.speaker.as_ref(), graph, Some(&spoken_in), &heard).await;
+                self.delivered(&spoken);
                 report.delivered.extend(spoken.delivered);
                 report.notice = report.notice.or(spoken.notice);
                 self.notice = report.notice;
@@ -407,6 +448,19 @@ impl Processor for Pipeline {
     }
 }
 
+/// What the step is called to the user: the provider's label for its task.
+fn step_name(catalog: &Catalog, task: &str) -> String {
+    catalog
+        .served
+        .iter()
+        .flat_map(|served| &served.tasks)
+        .find(|t| t.task == task && !t.label.is_empty())
+        .map_or_else(
+            || task.rsplit('.').next().unwrap_or(task).to_owned(),
+            |t| t.label.clone(),
+        )
+}
+
 /// One step through its models, all or nothing, each answer checked by its
 /// class against the text it was given.
 async fn run(
@@ -414,8 +468,10 @@ async fn run(
     models: &[usize],
     text: &str,
     trace: &mut Vec<history::Step>,
+    activity: Option<&Tracker>,
 ) -> Option<String> {
-    let deadline = Instant::now() + STEP_BUDGET;
+    let budget = models.iter().map(|&i| catalog.models[i].budget).max();
+    let deadline = Instant::now() + budget.unwrap_or(STEP_BUDGET);
     let mut text = text.to_owned();
     for &i in models {
         let (imp, model) = (&catalog.implementations[i], &catalog.models[i]);
@@ -426,6 +482,7 @@ async fn run(
             params: model.params.clone(),
             text: text.clone(),
             deadline_ms: u64::try_from(left.as_millis()).unwrap_or(u64::MAX),
+            progress: true,
         };
         // Counts and kinds only: never a word of the text or the answer.
         let started = Instant::now();
@@ -434,8 +491,27 @@ async fn run(
             model: model.id.clone(),
             ..Default::default()
         };
-        let skipped = match wire::ask(&model.socket, call, left).await {
-            Ok(Some(answer)) => match check::verdict(imp.class, &text, &answer) {
+        let asked = match activity {
+            Some(activity) => {
+                activity.begin(Kind::Step, &step_name(catalog, &model.task));
+                let skip = activity.skipped();
+                let mut report = |said: StepProgress| activity.report(&said);
+                let asked = tokio::select! {
+                    asked = wire::ask_reporting(&model.socket, call, left, &mut report) => Some(asked),
+                    () = skip => None,
+                };
+                let ending = match &asked {
+                    Some(Ok(_)) => Wait::Done,
+                    Some(Err(_)) => Wait::Failed,
+                    None => Wait::Skipped,
+                };
+                activity.end(ending);
+                asked
+            }
+            None => Some(wire::ask(&model.socket, call, left).await),
+        };
+        let skipped = match asked {
+            Some(Ok(Some(answer))) => match check::verdict(imp.class, &text, &answer) {
                 Ok(()) => {
                     text = answer;
                     step.ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -444,9 +520,10 @@ async fn run(
                 }
                 Err(why) => format!("{why:?}"),
             },
-            Ok(None) => "no text".into(),
-            Err(wire::WireError::Refused(_)) => "refused".into(),
-            Err(e) => e.to_string(),
+            Some(Ok(None)) => "no text".into(),
+            Some(Err(wire::WireError::Refused(_))) => "refused".into(),
+            Some(Err(e)) => e.to_string(),
+            None => "skipped by the user".into(),
         };
         step.ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         step.skipped = Some(skipped.clone());
@@ -494,6 +571,123 @@ mod tests {
             }
         });
         path
+    }
+
+    /// A provider of the same model, whose runs say each `(wait in ms,
+    /// line)` of `script` in turn, and declare `budget_ms`.
+    fn slow_provider(name: &str, budget_ms: u64, script: Vec<(u64, String)>) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("myna-slow-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let script = script.clone();
+                tokio::spawn(async move {
+                    let (read, mut write) = stream.into_split();
+                    let mut line = String::new();
+                    BufReader::new(read).read_line(&mut line).await.unwrap();
+                    if line.contains("capabilities") {
+                        let caps = format!(
+                            r#"{{"protocol":"myna-text-v1","models":[{{"id":"t","task":"text.cleanup","class":"edit","budget_ms":{budget_ms},"covers":{{"language":["en"]}}}}],"tasks":[{{"task":"text.cleanup","label":"Ask AI","description":"d"}}]}}"#
+                        );
+                        let _ = write.write_all(format!("{caps}\n").as_bytes()).await;
+                        return;
+                    }
+                    for (wait, reply) in script {
+                        tokio::time::sleep(Duration::from_millis(wait)).await;
+                        if write
+                            .write_all(format!("{reply}\n").as_bytes())
+                            .await
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        path
+    }
+
+    fn tracked() -> (
+        std::sync::Arc<Tracker>,
+        tokio::sync::mpsc::UnboundedReceiver<crate::activity::Out>,
+    ) {
+        let (tracker, rx) = Tracker::new(myna_core::activity::Timing::default());
+        (std::sync::Arc::new(tracker), rx)
+    }
+
+    #[tokio::test]
+    async fn a_step_that_declares_a_longer_budget_gets_it_and_is_published_as_it_runs() {
+        let say = |status: &str| format!(r#"{{"progress":{{"status":"{status}","percent":50}}}}"#);
+        let socket = slow_provider(
+            "budget",
+            4000,
+            vec![
+                (10, say("Thinking")),
+                (1300, r#"{"text":"So we go."}"#.to_owned()),
+            ],
+        );
+        let (tracker, mut rx) = tracked();
+        let mut slow = pipeline(Some(socket), vec![GraphStep::new("text.cleanup")]).await;
+        slow.activity = Some(tracker);
+        let started = Instant::now();
+        assert_eq!(slow.process("um so we go".into()).await, "So we go.");
+        assert!(
+            started.elapsed() > STEP_BUDGET,
+            "took longer than the default budget"
+        );
+        let mut seen = Vec::new();
+        while let Ok(crate::activity::Out::Activity(json)) = rx.try_recv() {
+            seen.push(myna_core::activity::Activity::parse(&json));
+        }
+        let thinking = seen
+            .iter()
+            .flatten()
+            .find(|a| a.status == "Thinking")
+            .unwrap();
+        assert_eq!(
+            (thinking.text.as_str(), thinking.percent),
+            ("Ask AI", Some(50))
+        );
+        assert!(thinking.skippable);
+        assert_eq!(seen.last(), Some(&None), "cleared once the step is over");
+    }
+
+    #[tokio::test]
+    async fn skipping_a_step_passes_the_text_on_at_once() {
+        let socket = slow_provider("skip", 4000, vec![(3000, r#"{"text":"never"}"#.to_owned())]);
+        let (tracker, _rx) = tracked();
+        let mut slow = pipeline(Some(socket), vec![GraphStep::new("text.cleanup")]).await;
+        slow.activity = Some(tracker.clone());
+        let skipper = tokio::spawn(async move {
+            while !tracker.skip() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        let started = Instant::now();
+        assert_eq!(slow.process("um so we go".into()).await, "um so we go");
+        assert!(started.elapsed() < Duration::from_secs(2));
+        skipper.await.unwrap();
+        assert_eq!(
+            slow.record.steps[0].skipped.as_deref(),
+            Some("skipped by the user")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_step_that_says_nothing_still_reads_as_before() {
+        let (tracker, mut rx) = tracked();
+        let mut quiet = pipeline(
+            Some(provider("quiet", "So we go.")),
+            vec![GraphStep::new("text.cleanup")],
+        )
+        .await;
+        quiet.activity = Some(tracker);
+        assert_eq!(quiet.process("um so we go".into()).await, "So we go.");
+        assert!(rx.try_recv().is_ok(), "the step was published");
     }
 
     #[tokio::test]

@@ -24,6 +24,7 @@
 //! (`MYNA_IBUS_TESTS` / `MYNA_DBUS_TESTS`); the hermetic suite drives the
 //! controller through the mocks.
 
+pub mod activity;
 pub mod controller;
 pub mod dbus;
 pub mod files;
