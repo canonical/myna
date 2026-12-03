@@ -29,6 +29,9 @@ pub enum Call {
         params: BTreeMap<String, String>,
         text: String,
         deadline_ms: u64,
+        /// The daemon takes `progress` lines before the final reply.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        progress: bool,
     },
 }
 
@@ -95,15 +98,43 @@ pub struct Capability {
     /// installed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub install: Option<String>,
+    /// How long a run may take, for a step that thinks for minutes; none
+    /// leaves it the daemon's short default. The daemon caps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_ms: Option<u64>,
 }
 
-/// The reply to `warm` and `run`: the text, or why there is none.
+/// What a running step says about itself: a `Reply` line with only this is
+/// not the end, more lines follow. It never carries dictated text.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StepProgress {
+    /// What it is doing, in words the user reads and a screen reader says
+    /// ("Thinking", "Waiting for your approval").
+    #[serde(default)]
+    pub status: String,
+    /// 0 to 100, when it knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent: Option<u8>,
+}
+
+/// The reply to `warm` and `run`: the text, or why there is none. A `run`
+/// the daemon asked `progress` of may first send any number of lines with
+/// only `progress`.
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Reply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<StepProgress>,
+}
+
+impl Reply {
+    /// Whether this line ends the call.
+    pub fn is_final(&self) -> bool {
+        self.progress.is_none() || self.text.is_some() || self.error.is_some()
+    }
 }
 
 #[cfg(test)]
@@ -118,6 +149,7 @@ mod tests {
             params: BTreeMap::from([("language".into(), "en".into())]),
             text: "say \"hi\"\n".into(),
             deadline_ms: 9,
+            progress: false,
         };
         let line = serde_json::to_string(&run).unwrap();
         assert!(line.starts_with(r#"{"op":"run","#));
@@ -127,5 +159,27 @@ mod tests {
             Call::Capabilities
         );
         assert_eq!(serde_json::to_string(&Reply::default()).unwrap(), "{}");
+        assert!(!line.contains("progress"));
+    }
+
+    #[test]
+    fn only_a_line_with_nothing_but_progress_is_not_the_end() {
+        let said = |line: &str| serde_json::from_str::<Reply>(line).unwrap().is_final();
+        assert!(!said(r#"{"progress":{"status":"Thinking","percent":10}}"#));
+        assert!(said(r#"{"text":"done"}"#));
+        assert!(said(r#"{"error":"no"}"#));
+        assert!(said("{}"));
+        assert!(said(r#"{"progress":{"status":"x"},"text":"done"}"#));
+    }
+
+    #[test]
+    fn a_provider_that_predates_progress_still_reads() {
+        let run = r#"{"op":"run","model":"m","task":"t","text":"x","deadline_ms":1}"#;
+        let Call::Run { progress, .. } = serde_json::from_str(run).unwrap() else {
+            panic!("a run");
+        };
+        assert!(!progress);
+        let cap: Capability = serde_json::from_str(r#"{"id":"m","task":"t"}"#).unwrap();
+        assert_eq!(cap.budget_ms, None);
     }
 }

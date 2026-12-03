@@ -16,6 +16,7 @@
 //! - PCM audio travels as raw binary frames (not JSON), so [`audio::PcmChunk`]
 //!   has no serde impl.
 
+pub mod activity;
 pub mod audio;
 pub mod capabilities;
 pub mod capture;
