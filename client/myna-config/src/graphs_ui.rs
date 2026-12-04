@@ -1893,20 +1893,13 @@ mod tests {
     }
 
     #[test]
-    fn a_captions_source_menu_lists_microphones_applications_and_outputs() {
+    fn a_captions_source_menu_lists_applications_and_outputs_but_no_microphone() {
         crate::ui::on_gtk_thread(|| {
             let (_ui, card) = source_card(Kind::Captions, Source::DefaultMic, Some(audio()));
             let menu = source_chip_of(&card).popover().unwrap().child().unwrap();
             let shown = texts(&menu);
-            for want in [
-                "Microphones",
-                "Default microphone",
-                "Headset",
-                "Applications",
-                "Firefox",
-                "Outputs",
-                "Speakers output",
-            ] {
+            assert!(!shown.iter().any(|t| t == "Headset"), "{shown:?}");
+            for want in ["Applications", "Firefox", "Outputs", "Speakers output"] {
                 assert!(shown.iter().any(|t| t == want), "{want} in {shown:?}");
             }
             assert!(!shown.iter().any(|t| t.contains("come with captions")));
@@ -1941,6 +1934,17 @@ mod tests {
                 assert!(!shown.iter().any(|t| t == not), "{not} in {shown:?}");
             }
             assert!(shown.iter().any(|t| t.contains("saved to a file")));
+        });
+    }
+
+    #[test]
+    fn a_captions_setup_with_a_stored_microphone_says_it_does_nothing() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, card) = source_card(Kind::Captions, Source::DefaultMic, Some(audio()));
+            let menu = texts(&source_chip_of(&card).popover().unwrap().child().unwrap());
+            let said = crate::sources::refusal();
+            assert!(menu.contains(&said), "{menu:?}");
+            assert!(texts(card.upcast_ref()).contains(&said));
         });
     }
 

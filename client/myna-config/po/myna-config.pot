@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 22:20+0000\n"
+"POT-Creation-Date: 2026-12-04 22:25+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -969,18 +969,30 @@ msgid "Starting dictation"
 msgstr ""
 
 #: src/onboarding.rs:680
+msgid "Log out and back in to finish setting up"
+msgstr ""
+
+#: src/onboarding.rs:681
+msgid "Log out and back in to type your words into other apps"
+msgstr ""
+
+#: src/onboarding.rs:682 src/kind_tabs.rs:149
+msgid "Log out and back in to finish setting up captions"
+msgstr ""
+
+#: src/onboarding.rs:690
 msgid ""
 "Log out and back in to finish setting up: until then Myna cannot type your "
 "words into other apps, and captions and the dictation indicator do not show."
 msgstr ""
 
-#: src/onboarding.rs:681
+#: src/onboarding.rs:691
 msgid ""
 "Log out and back in to finish setting up: until then Myna cannot type your "
 "words into other apps."
 msgstr ""
 
-#: src/onboarding.rs:682
+#: src/onboarding.rs:692
 msgid ""
 "Log out and back in to finish setting up: until then captions and the "
 "dictation indicator do not show."
@@ -2115,46 +2127,46 @@ msgstr ""
 msgid "Captions Tint"
 msgstr ""
 
-#: src/captions_look_ui.rs:93
+#: src/captions_look_ui.rs:94 src/captions_look_ui.rs:97
 msgid "Fade When Paused"
 msgstr ""
 
-#: src/captions_look_ui.rs:95
+#: src/captions_look_ui.rs:99
 msgid ""
 "The words fade a few seconds after the sound stops. Off, they stay until it "
 "plays again."
 msgstr ""
 
-#: src/captions_look_ui.rs:100 src/step_options_ui.rs:292
+#: src/captions_look_ui.rs:109 src/step_options_ui.rs:292
 #: src/step_options_ui.rs:974
 msgid "Reset"
 msgstr ""
 
-#: src/captions_look_ui.rs:121
+#: src/captions_look_ui.rs:130
 msgid "Appearance"
 msgstr ""
 
-#: src/captions_look_ui.rs:123
+#: src/captions_look_ui.rs:132
 msgid "How the captions look. The words stay readable on any tint."
 msgstr ""
 
-#: src/captions_look_ui.rs:129 src/captions_look_ui.rs:135
+#: src/captions_look_ui.rs:138 src/captions_look_ui.rs:144
 msgid "Font"
 msgstr ""
 
-#: src/captions_look_ui.rs:132 src/captions_look_ui.rs:138
+#: src/captions_look_ui.rs:141 src/captions_look_ui.rs:147
 msgid "Background Opacity"
 msgstr ""
 
-#: src/captions_look_ui.rs:134 src/captions_look_ui.rs:142
+#: src/captions_look_ui.rs:143 src/captions_look_ui.rs:151
 msgid "Background Tint"
 msgstr ""
 
-#: src/captions_look_ui.rs:150
+#: src/captions_look_ui.rs:159
 msgid "Reset Appearance"
 msgstr ""
 
-#: src/captions_look_ui.rs:151
+#: src/captions_look_ui.rs:160
 msgid "Back to the built-in look"
 msgstr ""
 
@@ -2193,10 +2205,6 @@ msgstr ""
 
 #: src/kind_tabs.rs:129
 msgid "There is no setup to run a file through."
-msgstr ""
-
-#: src/kind_tabs.rs:149
-msgid "Log out and back in to finish setting up captions"
 msgstr ""
 
 #: src/kind_tabs.rs:151
@@ -2431,18 +2439,18 @@ msgstr ""
 msgid "Runs whenever you press its keys"
 msgstr ""
 
-#: src/graphs_view.rs:456
+#: src/graphs_view.rs:463
 msgid "One dictation setup is always on"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:484
+#: src/graphs_view.rs:491
 #, rust-format
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:487
+#: src/graphs_view.rs:494
 #, rust-format
 msgid "{n} MB"
 msgstr ""

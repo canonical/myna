@@ -450,7 +450,14 @@ pub fn note(graph: &Graph) -> Option<String> {
         return Some(gettextrs::gettext("Runs whenever you press its keys"));
     }
     if graph.kind == Kind::Captions {
-        return hidden_outputs_note(graph);
+        let notes: Vec<String> = [
+            hidden_outputs_note(graph),
+            crate::sources::refused(graph.kind, &graph.source).then(crate::sources::refusal),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        return (!notes.is_empty()).then(|| notes.join(". "));
     }
     match graph.kind {
         Kind::Dictation => Some(gettextrs::gettext("One dictation setup is always on")),
@@ -496,7 +503,7 @@ mod tests {
         graph.kind = Kind::Captions;
         graph.source = Source::DefaultMic;
         graph.outputs.clear();
-        assert_eq!(note(&graph), None);
+        assert_eq!(note(&graph), Some(crate::sources::refusal()));
     }
 
     #[test]
@@ -584,13 +591,29 @@ mod tests {
     }
 
     #[test]
-    fn captions_with_stored_hidden_outputs_say_so() {
+    fn captions_with_stored_hidden_outputs_or_a_microphone_say_so() {
         let mut graph = with_outputs(&[Sink::Captions]);
         graph.kind = Kind::Captions;
+        graph.source = Source::App {
+            name: "Meet".into(),
+        };
         assert_eq!(note(&graph), None);
         graph.outputs = with_outputs(&[Sink::Captions, Sink::Clipboard]).outputs;
         let said = note(&graph).unwrap();
         assert!(said.contains("so those outputs do nothing"), "{said}");
+        assert!(!said.contains("microphone"));
+        graph.source = Source::DefaultMic;
+        let said = note(&graph).unwrap();
+        assert!(
+            said.contains("outputs do nothing. Captions cannot listen"),
+            "{said}"
+        );
+        graph.outputs.truncate(1);
+        let said = note(&graph).unwrap();
+        assert!(
+            said.starts_with("Captions cannot listen to a microphone"),
+            "{said}"
+        );
     }
 
     #[test]
