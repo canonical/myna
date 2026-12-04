@@ -12,25 +12,81 @@ use adw::prelude::AnimationExt;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, pango};
+use myna_core::captions_look::{Look, Rgb, DEFAULT_FONT, WINDOW_OPACITY, WINDOW_TINT};
 
-#[derive(Clone, Debug)]
+/// A shadow behind the words: colour, offset and blur.
+pub type Shadow = (gdk::RGBA, f32, f32, f32);
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Style {
     pub font: pango::FontDescription,
     pub text: gdk::RGBA,
     pub tentative: gdk::RGBA,
     pub background: gdk::RGBA,
+    pub shadows: Vec<Shadow>,
     pub lines: i32,
 }
 
 impl Default for Style {
     fn default() -> Self {
         Self {
-            font: pango::FontDescription::from_string("Ubuntu Sans Medium 26"),
+            font: pango::FontDescription::from_string(DEFAULT_FONT),
             text: gdk::RGBA::new(1.0, 1.0, 1.0, 1.0),
             tentative: gdk::RGBA::new(0.80, 0.84, 0.88, 0.85),
             background: gdk::RGBA::new(0.0, 0.0, 0.0, 0.55),
+            shadows: vec![(gdk::RGBA::new(0.0, 0.0, 0.0, 0.8), 0.0, 1.5, 3.0)],
             lines: 2,
         }
+    }
+}
+
+fn rgba(color: Rgb, alpha: f32) -> gdk::RGBA {
+    let channel = |v: u8| f32::from(v) / 255.0;
+    gdk::RGBA::new(channel(color.0), channel(color.1), channel(color.2), alpha)
+}
+
+/// A chosen font description: what it leaves out is the face's regular
+/// weight and style, and the overlay's own family and size.
+fn chosen_font(font: &str) -> pango::FontDescription {
+    let mut chosen = pango::FontDescription::from_string(font);
+    let own = pango::FontDescription::from_string(DEFAULT_FONT);
+    let set = chosen.set_fields();
+    if !set.contains(pango::FontMask::FAMILY) {
+        chosen.set_family(own.family().as_deref().unwrap_or("Sans"));
+    }
+    if !set.contains(pango::FontMask::SIZE) {
+        chosen.set_size(own.size());
+    }
+    if !set.contains(pango::FontMask::WEIGHT) {
+        chosen.set_weight(pango::Weight::Normal);
+    }
+    if !set.contains(pango::FontMask::STYLE) {
+        chosen.set_style(pango::Style::Normal);
+    }
+    chosen
+}
+
+impl Style {
+    /// The overlay as the user set it; unset parts are the overlay's own.
+    pub fn of(look: &Look) -> Self {
+        let mut style = Self::default();
+        if let Some(font) = &look.font {
+            style.font = chosen_font(font);
+        }
+        if look.tint.is_some() || look.opacity.is_some() {
+            let alpha = f32::from(look.opacity.unwrap_or(WINDOW_OPACITY)) / 100.0;
+            style.background = rgba(look.tint.unwrap_or(WINDOW_TINT), alpha);
+        }
+        if let Some(palette) = look.palette(WINDOW_TINT) {
+            style.text = rgba(palette.ink, 1.0);
+            style.tentative = rgba(palette.tentative, 1.0);
+            let shadow = palette.shadow;
+            style.shadows = vec![
+                (rgba(shadow, 1.0), 0.0, 0.0, 4.0),
+                (rgba(shadow, 1.0), 1.0, 1.0, 1.0),
+            ];
+        }
+        style
     }
 }
 
@@ -158,12 +214,12 @@ mod imp {
             snapshot.push_clip(&graphene::Rect::new(0.0, top, w, visible));
             snapshot.save();
             snapshot.translate(&graphene::Point::new(PAD_H, top + visible - text_height));
-            snapshot.push_shadow(&[gsk::Shadow::new(
-                gdk::RGBA::new(0.0, 0.0, 0.0, 0.8),
-                0.0,
-                1.5,
-                3.0,
-            )]);
+            let shadows: Vec<gsk::Shadow> = style
+                .shadows
+                .iter()
+                .map(|(color, dx, dy, radius)| gsk::Shadow::new(*color, *dx, *dy, *radius))
+                .collect();
+            snapshot.push_shadow(&shadows);
             snapshot.append_layout(&layout, &style.text);
             snapshot.pop();
             snapshot.restore();
@@ -263,14 +319,47 @@ window.myna-captions .grip { min-width: 18px; min-height: 18px; margin: 4px;
   border-bottom-right-radius: 8px; }
 ";
 
+thread_local! {
+    static LOOK_CSS: gtk::CssProvider = gtk::CssProvider::new();
+}
+
 pub fn install_css() {
     let provider = gtk::CssProvider::new();
     provider.load_from_string(CSS);
+    let display = gdk::Display::default().expect("a display");
     gtk::style_context_add_provider_for_display(
-        &gdk::Display::default().expect("a display"),
+        &display,
         &provider,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
+    LOOK_CSS.with(|look| {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            look,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+        );
+    });
+}
+
+/// The pill, the close button and the grip in the tint the user chose; none
+/// of it while they chose no tint.
+fn chrome_css(look: &Look) -> String {
+    let (Some(tint), Some(palette)) = (look.tint, look.palette(WINDOW_TINT)) else {
+        return String::new();
+    };
+    let (r, g, b) = (tint.0, tint.1, tint.2);
+    let ink = palette.ink.hex();
+    format!(
+        "window.myna-captions .handle, window.myna-captions .chrome.circular {{ \
+           background-color: rgba({r}, {g}, {b}, .92); color: {ink}; }}\n\
+         window.myna-captions .grip {{ border-color: alpha({ink}, .7); }}"
+    )
+}
+
+/// Draw `caption` and its chrome in `look`.
+pub fn follow(caption: &Caption, look: &Look) {
+    LOOK_CSS.with(|css| css.load_from_string(&chrome_css(look)));
+    caption.set_style(Style::of(look));
 }
 
 /// The overlay window around `caption`, and its handle: a pill naming the
@@ -554,5 +643,81 @@ impl Reveal {
         for f in self.listeners.borrow().iter() {
             f(shown);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn look(font: Option<&str>, opacity: Option<u8>, tint: Option<&str>) -> Look {
+        Look {
+            font: font.map(Into::into),
+            opacity,
+            tint: tint.and_then(Rgb::parse),
+        }
+    }
+
+    #[test]
+    fn a_look_with_nothing_set_is_the_look_the_window_always_had() {
+        assert_eq!(Style::of(&Look::default()), Style::default());
+        assert_eq!(chrome_css(&Look::default()), "");
+    }
+
+    #[test]
+    fn the_whole_font_description_counts() {
+        let font = |text| Style::of(&look(Some(text), None, None)).font;
+        let serif = font("Serif Bold Italic 30");
+        assert_eq!(serif.family().as_deref(), Some("Serif"));
+        assert_eq!(serif.weight(), pango::Weight::Bold);
+        assert_eq!(serif.style(), pango::Style::Italic);
+        assert_eq!(serif.size(), 30 * pango::SCALE);
+    }
+
+    #[test]
+    fn a_font_leaves_out_its_regular_face_not_the_overlays_medium() {
+        let regular = Style::of(&look(Some("Ubuntu Sans 12"), None, None)).font;
+        assert_eq!(regular.weight(), pango::Weight::Normal);
+        assert_eq!(regular.style(), pango::Style::Normal);
+        let no_size = Style::of(&look(Some("Serif Italic"), None, None)).font;
+        assert_eq!(no_size.size(), 26 * pango::SCALE);
+        assert_eq!(no_size.style(), pango::Style::Italic);
+    }
+
+    #[test]
+    fn the_tint_and_opacity_colour_the_box_and_the_words_stay_opaque() {
+        let style = Style::of(&look(None, Some(30), Some("#fff3b0")));
+        let bg = style.background;
+        assert_eq!(
+            (bg.red(), bg.green(), bg.blue(), bg.alpha()),
+            (1.0, 243.0 / 255.0, 176.0 / 255.0, 0.3)
+        );
+        assert_eq!(style.text.alpha(), 1.0);
+        assert!(style.text.red() < 0.2, "dark words on a light tint");
+        assert_eq!(style.tentative.alpha(), 1.0);
+        assert_ne!(style.tentative, style.text);
+        assert!(style.shadows.iter().all(|(c, ..)| c.red() > 0.9));
+    }
+
+    #[test]
+    fn a_tint_alone_keeps_the_windows_own_opacity_and_opacity_alone_its_black() {
+        assert_eq!(
+            Style::of(&look(None, None, Some("#102030")))
+                .background
+                .alpha(),
+            0.55
+        );
+        let faded = Style::of(&look(None, Some(80), None));
+        assert_eq!(faded.background.red(), 0.0);
+        assert_eq!(faded.background.alpha(), 0.8);
+        assert_eq!(faded.text, Style::default().text);
+    }
+
+    #[test]
+    fn the_pill_and_buttons_take_the_tint_and_the_words_colour() {
+        let css = chrome_css(&look(None, None, Some("#fff3b0")));
+        assert!(css.contains("rgba(255, 243, 176, .92)"), "{css}");
+        assert!(css.contains("color: #141414"), "{css}");
+        assert_eq!(chrome_css(&look(None, Some(30), None)), "");
     }
 }

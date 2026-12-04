@@ -13,6 +13,7 @@ use std::rc::Rc;
 use gio::prelude::*;
 use gtk::glib;
 use gtk::prelude::*;
+use myna_core::captions_look::Look;
 
 const APP_ID: &str = "com.canonical.Myna.Captions";
 const BUS_NAME: &str = "com.canonical.Myna.Dictation";
@@ -36,6 +37,16 @@ fn preferred() -> Option<String> {
     None
 }
 
+/// Draw the caption in the look the daemon published, when it changed.
+fn follow_look(caption: &overlay::Caption, last: &RefCell<Option<Look>>, wire: &str) {
+    let now = Look::from_wire(wire);
+    if last.borrow().as_ref() == Some(&now) {
+        return;
+    }
+    overlay::follow(caption, &now);
+    last.replace(Some(now));
+}
+
 fn activate(app: &adw::Application) {
     if let Some(window) = app.active_window() {
         window.present();
@@ -50,6 +61,7 @@ fn activate(app: &adw::Application) {
         .and_then(|icon| icon.next_sibling())
         .and_downcast::<gtk::Label>();
     let preferred = preferred();
+    let look: Rc<RefCell<Option<Look>>> = Rc::default();
     let show = {
         let (window, caption) = (window.clone(), caption.clone());
         Rc::new(
@@ -81,6 +93,10 @@ fn activate(app: &adw::Application) {
             proxy,
             #[strong]
             show,
+            #[strong]
+            caption,
+            #[strong]
+            look,
             move |made| {
                 let made = match made {
                     Ok(made) => made,
@@ -91,6 +107,7 @@ fn activate(app: &adw::Application) {
                 };
                 let read = {
                     let (made, show) = (made.clone(), show.clone());
+                    let (caption, look) = (caption.clone(), look.clone());
                     move || {
                         // No owner is no daemon: nothing to show.
                         let json = made
@@ -99,6 +116,12 @@ fn activate(app: &adw::Application) {
                             .and_then(|v| v.str().map(str::to_owned))
                             .unwrap_or_default();
                         show(&json);
+                        let wire = made
+                            .name_owner()
+                            .and_then(|_| made.cached_property("CaptionsLook"))
+                            .and_then(|v| v.str().map(str::to_owned))
+                            .unwrap_or_default();
+                        follow_look(&caption, &look, &wire);
                     }
                 };
                 made.connect_local("g-properties-changed", false, {
