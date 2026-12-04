@@ -408,6 +408,27 @@ def test_measured_pairs_carry_their_memory_cost():
     )
 
 
+def test_a_snap_model_component_name_carries_the_same_cost():
+    from myna.server.lifecycle import MemoryCost
+
+    pool = build_pool(
+        parse(
+            "--adapter",
+            "whisper",
+            "--model",
+            "/snap/myna-whisper/components/x1/model-base",
+            "--device",
+            "cuda",
+            "--also-cpu",
+        )
+    )
+
+    assert pool.route("whisper-model-base@cpu").cost == MemoryCost(ram=int(0.45 * 1024**3))
+    assert pool.route("whisper-model-base@gpu").cost == MemoryCost(
+        ram=int(0.73 * 1024**3), vram=int(0.32 * 1024**3)
+    )
+
+
 def test_a_pair_nobody_measured_has_no_cost_to_refuse_on():
     pool = build_pool(
         parse("--adapter", "whisper", "--model", "/c/small", "--device", "cuda", "--also-cpu")

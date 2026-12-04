@@ -18,8 +18,10 @@ def _cost(ram: float = 0.0, vram: float = 0.0) -> MemoryCost:
 
 
 def pair_cost(adapter: str, model: str, engine: str) -> MemoryCost | None:
-    """``model`` is the adapter's own id (``whisper-base``, ``parakeet-fp32``)."""
+    """``model`` is the adapter's own id (``whisper-base``, ``parakeet-fp32``);
+    a snap's is its component's name, ``whisper-model-base``."""
     if adapter == "whisper":
+        model = model.replace("whisper-model-", "whisper-", 1)
         return {
             ("whisper-base", "cpu"): _cost(ram=0.45),
             ("whisper-base", "gpu"): _cost(ram=0.73, vram=0.32),
