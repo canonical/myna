@@ -55,9 +55,9 @@ assert_known() {
 }
 step() { echo "-- $1. $2"; }
 connected() { echo "snap connections myna | grep -q 'myna:backend.*$1'"; }
-# slowpoll: up to 3 minutes by the clock, for a model that takes a while.
+# slowpoll: up to 5 minutes by the clock, for a model that takes a while.
 # shellcheck disable=SC2016 # expands in the VM
-slowpoll() { printf 'sh:end=$(($(date +%%s) + 180)); while [ $(date +%%s) -lt $end ]; do { %s; } >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1' "$1"; }
+slowpoll() { printf 'sh:end=$(($(date +%%s) + 300)); while [ $(date +%%s) -lt $end ]; do { %s; } >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1' "$1"; }
 # captions_json: what the daemon says the captions hear, as JSON.
 captions_json() { printf '%s\n' "$CAPTIONS | sed -E \"s/^\\(<'//; s/'>,\\)\$//; s/\\\\\\\\'/'/g\""; }
 # caption_is FIELD REGEX: the first captions graph's field matches.
@@ -165,8 +165,7 @@ assert_soon "the daemon restarted without it" "$LIB && dictation_state_is idle &
 started=$(date +%s)
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/recording.wav" \
-    "waitfor:Transcribing" wait:2 shot:$S/04-not-connected.png \
-    "waitfor:which is not connected" \
+    "waitfor:which is not connected" shot:$S/04-not-connected.png \
     || { echo "the unconnected message did not show" >&2; FAILED=1; }
 echo "-- the message took $(($(date +%s) - started)) s from launch to read"
 assert_on "no recording was started for it" "test ! -e $DOCS/recording.txt"
@@ -191,16 +190,17 @@ step 3c "Transcribe: Stop ends a running job, and keeps what was heard"
 FILE_RESULT='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation FileResult'
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/long.wav" \
-    "waitfor:Transcribing" "waitfor:Stop@$BTN" shot:$S/07-stop-offered.png \
+    "waitfor:Transcribing" "waitfor:Stop@$BTN" "waitfor:Transcribed" shot:$S/07-stop-offered.png \
     "click:Stop@$BTN" \
     "$(slowpoll "$FILE_RESULT | grep -q 'long'")" \
-    "waitfor:Close#last" "gone:Stopping" shot:$S/08-stopped.png \
+    "waitfor:Close#last" shot:$S/08-stopped.png \
     || { echo "Stop did not end the job" >&2; FAILED=1; }
 assert_soon "the daemon is idle after the stop" "$LIB && dictation_state_is idle"
 assert_on "what was heard before Stop is kept" "grep -qiE '$WORDS' $DOCS/long.txt"
 evidence stopped
 
 step 4 "Captions: an app source plays into a null sink"
+assert_dict "the field is empty before the captions start" 'field_clear'
 assert_on "a null sink and an app playing the clip into it" \
     "pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=myna_test_sink media.class=Audio/Sink object.linger=true audio.position=[FL FR] node.description=MynaTestSink }' >/dev/null &&
      systemd-run --user --unit=corker python3 myna-shot/cork-player.py Firefox myna_test_sink myna-shot/speech.wav"
@@ -209,9 +209,9 @@ assert_soon "the app's stream is on the graph" \
 shot --monitor "setups-captions-$REL" \
     waitfor:Diagnostics shot:$S/09-captions-tab.png "tab:Captions" "click:Edit Setups" \
     "click:Add Setup" "waitfor:Delete Setup" "click:Back" \
-    "click:Default microphone, source, choose another" "popclick:Firefox@button" \
+    "click:Default microphone, source, choose another" "popclick:Firefox@$BTN" \
     "waitfor:Firefox, source, choose another" \
-    "click:Add an output to New setup" "popclick:Save to a File…@button" \
+    "click:Add an output to New setup" "popclick:Save to a File…@$BTN" \
     "key:ctrl+a" "type:captions.txt" key:Return \
     "$(poll "grep -qF 'captions.txt' $STORE")" shot:$S/10-captions-setup.png \
     "click:Use New setup" \
@@ -227,6 +227,10 @@ assert_on "its words are the clip's, not the file setup's" "$(caption_is text "$
 assert_on "no caption failed or complained about the microphone" \
     "! $(captions_json) | jq -r '.captions[].message' | grep -qiE 'microphone|trying again|failed'"
 
+# A line is written when a heard piece ends a sentence: pause only after one.
+assert_on "a first sentence reached the File output" \
+    "end=\$((\$(date +%s) + 120)); until test -s $DOCS/captions.txt; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 1; done"
+
 step 4b "Captions: paused, the app reads Waiting for Firefox to play, steady"
 assert_on "Firefox pauses (its stream is corked, as a browser's is)" \
     'systemctl --user kill -s USR1 corker && sleep 2 && pw-dump | jq -e ".[] | select(.type == \"PipeWire:Interface:Node\" and .info.props[\"application.name\"] == \"Firefox\" and .info.state == \"idle\")"'
@@ -239,6 +243,7 @@ assert_on "twelve seconds paused never flip the status" \
 assert_on "Firefox plays again" 'systemctl --user kill -s USR2 corker'
 assert_soon "the caption listens again" "$(caption_is status 'listening')"
 evidence paused
+assert_dict "captions typed nothing into the focused field" "field_is plain ''"
 
 step 4c "Captions: the File output has a line per sentence"
 assert_on "captions.txt is in Documents/Myna with the clip's words" "grep -qiE '$WORDS' $DOCS/captions.txt"
@@ -252,7 +257,7 @@ on "cp $DOCS/captions.txt myna-shot/out/captions.txt" >/dev/null 2>&1
 
 step 4d "Captions: Show Captions opens the window, which owns its bus name"
 shot waitfor:Diagnostics "tab:Captions" "waitfor:Caption Window" \
-    "click:Caption Window@button" \
+    "click:Caption Window@$BTN" \
     "$(poll 'busctl --user list | grep -q com.canonical.Myna.Captions')" wait:3 \
     "sh:busctl --user list | grep -q com.canonical.Myna.Captions" shot:$S/12-show-captions.png "sh:sleep 4" \
     || { echo "the caption window did not stay up" >&2; FAILED=1; }

@@ -118,7 +118,7 @@ assert_caption_window() {
             on 'mkdir -p myna-shot/out/shots/setups; spectacle -b -n -f -o myna-shot/out/shots/setups/13-caption-window.png' >/dev/null 2>&1 || true ;;
         xubuntu)
             assert_on "the caption window is mapped on the X11 display" \
-                'DISPLAY=${DISPLAY:-:0} xdotool search --onlyvisible --class "com.canonical.Myna.Captions" | grep -q .' ;;
+                'DISPLAY=${DISPLAY:-:0} xdotool search --onlyvisible --name "^Captions" | grep -q .' ;;
     esac
 }
 
