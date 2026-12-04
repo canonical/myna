@@ -58,6 +58,18 @@ pub fn transcription_failed() -> String {
     tr("Transcription failed")
 }
 
+/// A model copy that does not fit free memory. The server's message is the
+/// headline: it names the model and what it needs and says what to do, and
+/// the failure is the same whatever the word for it.
+pub fn out_of_memory(message: String) -> Failure {
+    let headline = if message.is_empty() {
+        tr("Not enough free memory to start the speech model. Close other applications.")
+    } else {
+        message.clone()
+    };
+    Failure::new(headline, message)
+}
+
 /// The headline for a backend that made no progress within the deadline.
 pub fn model_not_responding() -> String {
     tr("Model not responding")

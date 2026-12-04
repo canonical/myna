@@ -133,6 +133,10 @@ pub enum Trigger {
 pub struct Model {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snap: Option<String>,
+    /// `"cpu"` or `"gpu"`: where the setup runs a model that offers both.
+    /// None is the snap's own choice, and is stored as nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
 }
 
 /// The one folder file outputs write into, under the real home: the
@@ -722,6 +726,35 @@ mod tests {
 
     /// A trigger is stored by kind and read back; unset is left out, and
     /// changing a ready-made setup's trigger is a change.
+    #[test]
+    fn a_model_without_an_engine_stores_and_reads_as_before() {
+        let own = Model {
+            snap: Some("myna-whisper".into()),
+            engine: None,
+        };
+        let json = serde_json::to_string(&own).unwrap();
+        assert_eq!(json, r#"{"snap":"myna-whisper"}"#);
+        assert_eq!(serde_json::from_str::<Model>(&json).unwrap(), own);
+        assert_eq!(serde_json::to_string(&Model::default()).unwrap(), "{}");
+    }
+
+    #[test]
+    fn an_engine_chosen_is_stored_and_old_documents_still_parse() {
+        let chosen = Model {
+            snap: Some("myna-parakeet".into()),
+            engine: Some("gpu".into()),
+        };
+        let json = serde_json::to_string(&chosen).unwrap();
+        assert_eq!(json, r#"{"snap":"myna-parakeet","engine":"gpu"}"#);
+        assert_eq!(serde_json::from_str::<Model>(&json).unwrap(), chosen);
+        assert_eq!(
+            serde_json::from_str::<Model>(r#"{"snap":"myna-whisper"}"#)
+                .unwrap()
+                .engine,
+            None
+        );
+    }
+
     #[test]
     fn a_trigger_round_trips_and_marks_a_change() {
         let mut graph = Graph::new("g", "Mine", vec![]);

@@ -29,6 +29,12 @@ pub struct SessionConfig {
     /// Empty means no biasing.
     #[serde(default)]
     pub keywords: Vec<String>,
+    /// `"cpu" | "gpu"`: the engine this session wants of a model that offers
+    /// several. Never on the wire: the IE115 backend turns it into the
+    /// `transcription.model` the server lists. `None` leaves the choice to
+    /// the server, as every session did before.
+    #[serde(skip)]
+    pub engine: Option<String>,
 }
 
 impl SessionConfig {
@@ -124,6 +130,15 @@ mod tests {
                     "timestamp_granularity": null, "keywords": ["kernel", "Siobhan"]}"#
             )
         );
+    }
+
+    #[test]
+    fn the_engine_a_session_wants_never_reaches_the_wire() {
+        let cfg = SessionConfig {
+            engine: Some("gpu".into()),
+            ..Default::default()
+        };
+        assert_eq!(cfg.to_wire(), SessionConfig::default().to_wire());
     }
 
     #[test]

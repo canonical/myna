@@ -67,10 +67,59 @@ impl Default for Capabilities {
     }
 }
 
+/// The engines a server offers for its model: the `@cpu`/`@gpu` suffixes of
+/// `models`, in the order listed (the snap's own choice first). A server with
+/// one pair lists its bare model id and offers no choice, so this is empty.
+pub fn engines_offered(models: &[String]) -> Vec<String> {
+    let mut engines: Vec<String> = Vec::new();
+    for model in models {
+        if let Some((_, engine)) = model.rsplit_once('@') {
+            if matches!(engine, "cpu" | "gpu") && !engines.iter().any(|e| e == engine) {
+                engines.push(engine.to_owned());
+            }
+        }
+    }
+    engines
+}
+
+/// The model string that names `engine`, as `transcription.model` carries it.
+pub fn pair_for_engine<'a>(models: &'a [String], engine: &str) -> Option<&'a str> {
+    models
+        .iter()
+        .find(|model| model.rsplit_once('@').is_some_and(|(_, e)| e == engine))
+        .map(String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    fn list(models: &[&str]) -> Vec<String> {
+        models.iter().map(|m| m.to_string()).collect()
+    }
+
+    #[test]
+    fn a_bare_model_offers_no_engine_to_choose() {
+        assert!(engines_offered(&list(&["whisper-model-base"])).is_empty());
+        assert_eq!(pair_for_engine(&list(&["whisper-model-base"]), "gpu"), None);
+    }
+
+    #[test]
+    fn pairs_offer_their_engines_in_the_servers_order() {
+        let models = list(&["whisper-model-base@gpu", "whisper-model-base@cpu"]);
+        assert_eq!(engines_offered(&models), ["gpu", "cpu"]);
+        assert_eq!(
+            pair_for_engine(&models, "cpu"),
+            Some("whisper-model-base@cpu")
+        );
+        assert_eq!(pair_for_engine(&models, "tpu"), None);
+    }
+
+    #[test]
+    fn an_at_sign_inside_a_model_id_is_no_engine() {
+        assert!(engines_offered(&list(&["org@rev/model", "x@tpu"])).is_empty());
+    }
 
     fn golden(s: &str) -> Value {
         serde_json::from_str(s).unwrap()

@@ -396,11 +396,12 @@ impl Fsm {
         // actual contract (both dialects treat `transcription.error`/`error`
         // as utterance-terminal). See the `OrchestratorEvent::Error` note for
         // where a T31 recoverable disposition would slot back in.
-        self.fail(
-            &e.code,
-            Failure::new(failure::transcription_failed(), e.message),
-            out,
-        );
+        let failure = if e.code == myna_core::ERROR_OUT_OF_MEMORY {
+            failure::out_of_memory(e.message)
+        } else {
+            Failure::new(failure::transcription_failed(), e.message)
+        };
+        self.fail(&e.code, failure, out);
     }
 
     fn on_stalled(&mut self, out: &mut Vec<Action>) {
@@ -734,6 +735,33 @@ mod tests {
             Some(SessionOutcome::Failed {
                 code: "internal".into(),
                 failure: Failure::new("Transcription failed", "boom"),
+            })
+        );
+    }
+
+    #[test]
+    fn a_model_that_does_not_fit_fails_the_session_in_the_servers_words() {
+        let mut fsm = Fsm::new();
+        let a = fsm.on_input(Input::Backend(TranscriptionEvent::Error(ErrorData {
+            code: myna_core::ERROR_OUT_OF_MEMORY.into(),
+            message: "Not enough free memory to start base@gpu: it needs 3.5 GB.".into(),
+        })));
+        let failure = Failure::new(
+            "Not enough free memory to start base@gpu: it needs 3.5 GB.",
+            "Not enough free memory to start base@gpu: it needs 3.5 GB.",
+        );
+        assert_eq!(
+            emitted(&a),
+            vec![OrchestratorEvent::Error {
+                code: "out_of_memory".into(),
+                failure: failure.clone(),
+            }]
+        );
+        assert_eq!(
+            fsm.outcome(),
+            Some(SessionOutcome::Failed {
+                code: "out_of_memory".into(),
+                failure
             })
         );
     }

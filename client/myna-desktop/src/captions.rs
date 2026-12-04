@@ -240,6 +240,9 @@ enum End {
     /// Rotated or ended by the backend.
     Finished,
     Failed(String),
+    /// The model does not fit free memory. Trying again in seconds changes
+    /// nothing, so it is said once and waited out until the sources move.
+    Refused(String),
 }
 
 /// Everything one graph's task keeps.
@@ -322,6 +325,12 @@ async fn follow(
             End::Failed(message) => {
                 run.show(Status::Failed, message);
                 tokio::time::sleep(run.timing.retry).await;
+            }
+            End::Refused(message) => {
+                run.show(Status::Failed, message);
+                if run.nodes.changed().await.is_err() {
+                    return;
+                }
             }
         }
     }
@@ -417,9 +426,13 @@ impl Follow {
                 self.break_line();
                 End::Quiet
             }
-            Some((_, headline)) => {
+            Some((code, headline)) => {
                 self.break_line();
-                End::Failed(headline)
+                if code == myna_core::ERROR_OUT_OF_MEMORY {
+                    End::Refused(headline)
+                } else {
+                    End::Failed(headline)
+                }
             }
             None => End::Finished,
         }
@@ -571,6 +584,8 @@ mod tests {
         script: Mutex<Vec<OrchestratorEvent>>,
         /// A session that fails to start, with this error.
         no_model: Mutex<bool>,
+        /// The server refuses every session: the model does not fit memory.
+        no_memory: Mutex<bool>,
         /// The source sends nothing: each session gets ready, then its
         /// capture faults with no flow, as a paused video's does.
         quiet: Mutex<bool>,
@@ -600,6 +615,24 @@ mod tests {
                     Err(BackendError::Resolve(
                         myna_orchestrator::backend::share::ResolveError::Absent("nemotron".into()),
                     ))
+                });
+                return (run, stop).into();
+            }
+            if *self.no_memory.lock().unwrap() {
+                let run: crate::controller::SessionRun = Box::pin(async move {
+                    let said = "Not enough free memory to start base@gpu: it needs 3.5 GB.";
+                    let failure = myna_orchestrator::failure::out_of_memory(said.into());
+                    events
+                        .send(OrchestratorEvent::Error {
+                            code: myna_core::ERROR_OUT_OF_MEMORY.into(),
+                            failure: failure.clone(),
+                        })
+                        .await
+                        .unwrap();
+                    Ok(SessionOutcome::Failed {
+                        code: myna_core::ERROR_OUT_OF_MEMORY.into(),
+                        failure,
+                    })
                 });
                 return (run, stop).into();
             }
@@ -919,6 +952,38 @@ mod tests {
         assert_eq!(caption.status, Status::Failed);
         assert!(caption.message.contains("nemotron"), "{}", caption.message);
         tokio::time::sleep(Timing::default().retry * 2).await;
+        assert!(rig.fake.started.lock().unwrap().len() >= 2);
+    }
+
+    /// Memory that is short stays short: the refusal is said as the server
+    /// worded it and not asked again every few seconds, only when the sources
+    /// move.
+    #[tokio::test(start_paused = true)]
+    async fn a_model_that_does_not_fit_is_said_once_and_not_retried_on_a_timer() {
+        let rig = rig(
+            vec![app(7, "Firefox")],
+            vec![captions(
+                "talk",
+                Source::App {
+                    name: "Firefox".into(),
+                },
+            )],
+        );
+        *rig.fake.no_memory.lock().unwrap() = true;
+        settle().await;
+        let caption = status(&rig, "talk").unwrap();
+        assert_eq!(caption.status, Status::Failed);
+        assert!(caption.message.contains("base@gpu"), "{}", caption.message);
+        assert_ne!(caption.message, "Transcription failed");
+
+        tokio::time::sleep(Timing::default().retry * 6).await;
+        assert_eq!(rig.fake.started.lock().unwrap().len(), 1);
+
+        *rig.fake.no_memory.lock().unwrap() = false;
+        rig.nodes
+            .send(vec![app(7, "Firefox"), app(8, "Chrome")])
+            .unwrap();
+        settle().await;
         assert!(rig.fake.started.lock().unwrap().len() >= 2);
     }
 

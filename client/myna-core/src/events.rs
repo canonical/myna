@@ -98,6 +98,9 @@ pub struct Progress {
 pub const WARNING_GPU_UNAVAILABLE: &str = "gpu_unavailable";
 /// Decoding is thrashing for want of memory, not failing.
 pub const WARNING_MEMORY_PRESSURE: &str = "memory_pressure";
+/// The terminal error of a session whose model copy does not fit free memory:
+/// nothing was started, and retrying changes nothing until memory is freed.
+pub const ERROR_OUT_OF_MEMORY: &str = "out_of_memory";
 
 impl Default for Progress {
     fn default() -> Self {

@@ -90,8 +90,11 @@ impl WsUnixIe115Backend {
 
 /// Build the IE115 `session.update` frame from a flat [`SessionConfig`] (mirror
 /// of Python `session_config_to_ie115`).
-fn session_update_frame(config: &SessionConfig) -> Value {
+fn session_update_frame(config: &SessionConfig, model: Option<&str>) -> Value {
     let mut transcription = serde_json::Map::new();
+    if let Some(model) = model {
+        transcription.insert("model".into(), json!(model));
+    }
     if let Some(language) = &config.language {
         transcription.insert("language".into(), json!(language));
     }
@@ -150,6 +153,28 @@ fn takes_keywords(greeting: &Value) -> bool {
             .is_some_and(Value::is_array)
 }
 
+impl WsUnixIe115Backend {
+    /// The `transcription.model` that names the engine `config` wants, read
+    /// from what the server lists (its ids are its own, never built here).
+    /// None when no engine is wanted, and when the server lists none such:
+    /// the choice is then the server's, as it was before engines.
+    async fn pair_for(&self, config: &SessionConfig) -> Option<String> {
+        let engine = config.engine.as_deref()?;
+        let caps = match super::ws_unix::query_capabilities(&self.socket_path).await {
+            Ok(caps) => caps,
+            Err(e) => {
+                myna_core::info_log!("backend", "engine {engine} not asked for: {e}");
+                return None;
+            }
+        };
+        let pair = myna_core::capabilities::pair_for_engine(&caps.models, engine);
+        if pair.is_none() {
+            myna_core::info_log!("backend", "the model offers no {engine} engine here");
+        }
+        pair.map(str::to_owned)
+    }
+}
+
 #[async_trait::async_trait]
 impl BackendClient for WsUnixIe115Backend {
     async fn open_session(&self, mut config: SessionConfig) -> Result<BackendHandle, BackendError> {
@@ -186,11 +211,14 @@ impl BackendClient for WsUnixIe115Backend {
         // trigger, skip it when the update would be empty — their adapters may
         // unconditionally reload the backend on any session.update (observed in
         // canonical/whisper-snap, which kills the connection and loses audio).
-        let has_config =
-            config.language.is_some() || config.prompt.is_some() || !config.keywords.is_empty();
+        let model = self.pair_for(&config).await;
+        let has_config = config.language.is_some()
+            || config.prompt.is_some()
+            || !config.keywords.is_empty()
+            || model.is_some();
         let needs_shape_sniff = self.ws_path == DEFAULT_WS_PATH;
         if has_config || needs_shape_sniff {
-            let frame = session_update_frame(&config);
+            let frame = session_update_frame(&config, model.as_deref());
             ws.send(Message::text(frame.to_string()))
                 .await
                 .map_err(|e| BackendError::Transport(e.to_string()))?;
@@ -359,7 +387,7 @@ mod tests {
             prompt: Some("nouns".into()),
             ..Default::default()
         };
-        let frame = session_update_frame(&cfg);
+        let frame = session_update_frame(&cfg, None);
         assert_eq!(frame["type"], SESSION_UPDATE);
         // OpenAI's transcription session, not its speech-to-speech one.
         assert_eq!(frame["session"]["type"], "transcription");
@@ -372,7 +400,7 @@ mod tests {
 
     #[test]
     fn session_update_carries_keywords_only_when_non_empty() {
-        let empty = session_update_frame(&SessionConfig::default());
+        let empty = session_update_frame(&SessionConfig::default(), None);
         assert!(empty["session"]["audio"]["input"]
             .get("transcription")
             .is_none());
@@ -381,7 +409,7 @@ mod tests {
             keywords: vec!["kernel".into(), "Siobhan".into()],
             ..Default::default()
         };
-        let frame = session_update_frame(&cfg);
+        let frame = session_update_frame(&cfg, None);
         assert_eq!(
             frame["session"]["audio"]["input"]["transcription"]["keywords"],
             json!(["kernel", "Siobhan"])

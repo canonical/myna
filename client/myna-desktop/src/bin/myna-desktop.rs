@@ -739,6 +739,7 @@ fn make_session(
             // next press, without a restart.
             language: language.get(),
             keywords: vocabulary.get(),
+            engine: graph.as_ref().and_then(|g| g.model.engine.clone()),
             ..Default::default()
         };
         // --dbus: pump the capture level meter onto com.canonical.Myna.Dictation for the
@@ -808,6 +809,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
             .or_else(|| self.language.get());
         let config = SessionConfig {
             language,
+            engine: graph.model.engine.clone(),
             ..Default::default()
         };
         let run: SessionRun = Box::pin(async move {
