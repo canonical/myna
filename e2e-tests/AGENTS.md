@@ -137,6 +137,10 @@ the setup page's parts lie top to bottom (Input, Speech model, Steps,
 Outputs). `tools/captions-vs-file.py` compares a captions File output with
 the committed text (`text` up to `stable`) of the daemon's `Captions`
 property, line breaks apart.
+The suite also reads Diagnostics' report text
+(`waittext:Diagnostic report@text=...`) for both models connected and, as the
+control, a disconnected one, and opens a file setup's Model Settings to see
+the setup's own model (Whisper), not Myna's.
 
 CI does not provision on every job: `.github/workflows/e2e-images.yml`
 provisions each desktop and release daily (the store's edge snaps go in

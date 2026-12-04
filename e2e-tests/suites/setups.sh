@@ -11,6 +11,9 @@
 #      Whisper while Parakeet stays connected; one connect change, no
 #      disconnect, the setup keeps the pick and Myna's own model is untouched
 #   2. dictation still types, on Parakeet, with both models connected
+#   2b. Diagnostics reads both models as connected (and, after step 3's
+#      disconnect, the other as not connected); step 1 also opens the file
+#      setup's Model Settings, which must show Whisper, not Myna's model
 #   3. Transcribe: a setup whose model is not connected ends at once with
 #      that message; connected again, the first save is refused until the
 #      dialog's "Allow Access to Documents/Myna" button grants the folder;
@@ -40,6 +43,7 @@ PARAKEET='myna-parakeet:provider'
 DICTATIONS="snap connections myna | grep -q 'personal-files.*myna:dictations.*:personal-files'"
 WHISPER='myna-whisper:provider'
 ALLOW='Allow Access to Documents/Myna'
+REPORT='Diagnostic report@text'
 SETUP_PARTS='1. Input|2. Speech model|3. Steps (optional)|4. Outputs|Delete Setup'
 # Words of the real clip (Sister Carrie, read aloud), whatever the model.
 WORDS='carrie|letters|devil|wrinkles|get away|brow'
@@ -89,7 +93,7 @@ step 0 "the rig: the deb, a virtual microphone, the field app, the recordings"
 lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
 PROXY=$(apt_proxy)
 assert_on "the myna-config deb installs with its dependencies" \
-    "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${PROXY:+-o Acquire::http::Proxy=$PROXY} /root/myna-config.deb && dpkg -s myna-config | grep -q '^Status: install ok installed' && which gst-launch-1.0"
+    "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${PROXY:+-o Acquire::http::Proxy=$PROXY} /root/myna-config.deb && dpkg -s myna-config | grep -q '^Status: install ok installed' && which gst-launch-1.0 gst-discoverer-1.0"
 on 'mkdir -p myna-shot/out Documents Music'
 lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" \
     "$VM/home/ubuntu/myna-shot/speech.wav"
@@ -131,7 +135,10 @@ shot --polkit allow --monitor "setups-sbs-$REL" \
     "order:$SETUP_PARTS" "waitfor:The file you transcribe" shot:$S/02-file-setup.png \
     "click:Model@toggle button" "popclick:Whisper@$RADIO" \
     "$(poll "$(connected "$WHISPER")")" "waitfor:Whisper@label" wait:3 shot:$S/03-whisper-picked.png \
-    || { echo "picking Whisper failed" >&2; FAILED=1; }
+    "click:Model@toggle button" "popclick:Model Settings" \
+    "waitfor:Whisper Settings" "waitfor:Connected to Myna." "gone:Parakeet" shot:$S/03b-whisper-settings.png \
+    || { echo "picking Whisper, or its Model Settings page, failed" >&2; FAILED=1; }
+# Model Settings of a setup opens the model the setup uses, not Myna's.
 assert_on "Whisper is connected" "$(connected "$WHISPER")"
 assert_on "Parakeet is still connected" "$(connected "$PARAKEET")"
 # shellcheck disable=SC2016 # expands in the VM
@@ -150,9 +157,17 @@ dictate
 assert_dict "Parakeet and Whisper both stay connected" "$(connected "$PARAKEET") && $(connected "$WHISPER")"
 evidence dictation
 
+step 2b "Diagnostics reads both connected models as connected"
+shot waitfor:Diagnostics "tab:Diagnostics" "waittext:$REPORT=- Connected, used for dictation" \
+    "waittext:$REPORT=myna-whisper" "notext:$REPORT=Not connected" shot:$S/04a-diagnostics.png \
+    || { echo "Diagnostics does not read both models as connected" >&2; FAILED=1; }
+
 step 3 "Transcribe: a model that is not connected ends at once"
 assert_on "Whisper is disconnected" "sudo snap disconnect myna:backend $WHISPER"
 assert_soon "the daemon restarted without it" "$LIB && dictation_state_is idle && ! $(connected "$WHISPER")"
+# The positive control of step 2b: a disconnected model does read so.
+shot waitfor:Diagnostics "tab:Diagnostics" "waittext:$REPORT=myna-whisper" "waittext:$REPORT=- Not connected" shot:$S/04b-diagnostics-control.png \
+    || { echo "Diagnostics does not say a disconnected model is not connected" >&2; FAILED=1; }
 started=$(date +%s)
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/recording.wav" \
@@ -179,7 +194,7 @@ step 3b2 "Transcribe: allowed, choosing the same file again saves it"
 # The dialog's own words after the grant are "Choose the file again".
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/recording.wav" wait:3 shot:$S/05c-same-file.png \
-    "$(poll "test -s $DOCS/recording.txt")" \
+    "$(slowpoll "test -s $DOCS/recording.txt")" \
     "waitfor:Saved to Documents/Myna/recording.txt" shot:$S/05d-same-file-saved.png \
     || { echo "choosing the same file again did not save it" >&2; FAILED=1; }
 assert_on "the same file, chosen again, is saved with its words" "grep -qiE '$WORDS' $DOCS/recording.txt"
