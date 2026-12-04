@@ -40,17 +40,14 @@ async fn model_sent(models: &[&str], engine: Option<&str>) -> Option<Value> {
                 let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
                 let greeting = json!({"type": "session.created", "session": {}});
                 ws.send(Message::text(greeting.to_string())).await.unwrap();
-                while let Some(Ok(Message::Text(text))) = ws.next().await {
+                if let Some(Ok(Message::Text(text))) = ws.next().await {
                     let frame: Value = serde_json::from_str(&text).unwrap();
                     if frame["type"] == "capabilities.query" {
                         let reply = json!({"type": "capabilities", "data": {"models": models}});
                         ws.send(Message::text(reply.to_string())).await.unwrap();
-                        break;
-                    }
-                    if let Some(sent) = sent.lock().unwrap().take() {
+                    } else if let Some(sent) = sent.lock().unwrap().take() {
                         let _ = sent.send(frame);
                     }
-                    break;
                 }
             });
         }
