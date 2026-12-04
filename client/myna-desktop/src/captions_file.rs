@@ -47,7 +47,11 @@ impl Lines {
     pub fn end(&mut self) -> String {
         let had = self.open;
         *self = Self::default();
-        if had { "\n".into() } else { String::new() }
+        if had {
+            "\n".into()
+        } else {
+            String::new()
+        }
     }
 }
 
@@ -65,7 +69,14 @@ mod tests {
     #[test]
     fn pieces_join_verbatim_and_a_sentence_ends_its_line() {
         assert_eq!(
-            lay(&["Calisthen", "ics and", " found", "ation. Next", " one?", " Yes"]),
+            lay(&[
+                "Calisthen",
+                "ics and",
+                " found",
+                "ation. Next",
+                " one?",
+                " Yes"
+            ]),
             "Calisthenics and foundation.\nNext one?\nYes\n"
         );
     }
@@ -77,7 +88,10 @@ mod tests {
 
     #[test]
     fn a_mark_waits_for_what_follows_it() {
-        assert_eq!(lay(&["It is 3.", "5 metres. Done."]), "It is 3.5 metres.\nDone.\n");
+        assert_eq!(
+            lay(&["It is 3.", "5 metres. Done."]),
+            "It is 3.5 metres.\nDone.\n"
+        );
         assert_eq!(lay(&["End.", " Start"]), "End.\nStart\n");
     }
 

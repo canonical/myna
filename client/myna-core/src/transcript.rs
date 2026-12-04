@@ -269,7 +269,10 @@ mod tests {
         t.delta("b", " one", true);
         assert_eq!(t.take_committed(), "or. Next");
         assert_eq!(t.take_committed(), "");
-        assert_eq!(t.display(Revisions::Final).0, "Bring thousands of flavor. Next");
+        assert_eq!(
+            t.display(Revisions::Final).0,
+            "Bring thousands of flavor. Next"
+        );
     }
 
     #[test]

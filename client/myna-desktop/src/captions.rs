@@ -1033,7 +1033,11 @@ mod tests {
         let home = std::env::temp_dir().join(format!("myna-captions-same-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(home.join("Documents")).unwrap();
-        let rig = rig_saving(vec![app(7, "Firefox")], vec![saving_graph()], Some(home.clone()));
+        let rig = rig_saving(
+            vec![app(7, "Firefox")],
+            vec![saving_graph()],
+            Some(home.clone()),
+        );
         let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
         let piece = |s: &str| OrchestratorEvent::Final(s.into());
 
@@ -1044,7 +1048,9 @@ mod tests {
             piece("ation. Progress dis"),
             piece("appeared , then"),
             OrchestratorEvent::Unstable(" it was".into()),
-            OrchestratorEvent::Done("Calisthenics and foundation. Progress disappeared , then it was gone.".into()),
+            OrchestratorEvent::Done(
+                "Calisthenics and foundation. Progress disappeared , then it was gone.".into(),
+            ),
         ];
         settle().await;
         rig.nodes.send(vec![]).unwrap();
