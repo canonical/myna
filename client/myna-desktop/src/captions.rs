@@ -82,6 +82,9 @@ pub struct Caption {
     /// The transcript so far; text from `stable` on is still a guess.
     pub text: String,
     pub stable: usize,
+    /// Sound is flowing from the source, so a window may be showing this.
+    /// Not while the source is paused or closed, or only silent.
+    pub playing: bool,
 }
 
 /// What the captions are, published as the `Captions` property.
@@ -177,6 +180,22 @@ fn present(nodes: &[AudioNode], target: &Target) -> bool {
     })
 }
 
+/// The loudest chunk of a stream that counts as sound: about -60 dBFS, above
+/// the noise of a stream that carries nothing.
+const SOUND: f32 = 0.001;
+
+/// Whether the node `target` names is processing audio now.
+fn running(nodes: &[AudioNode], target: &Target) -> bool {
+    nodes.iter().any(|n| {
+        n.running
+            && match target.kind {
+                TargetKind::Serial => n.serial.to_string() == target.value,
+                TargetKind::Name => n.kind == NodeKind::Mic && n.name == target.value,
+                TargetKind::SinkMonitor => n.kind == NodeKind::Sink && n.name == target.value,
+            }
+    })
+}
+
 /// A running task that stops with its owner.
 struct Task(JoinHandle<()>);
 
@@ -257,6 +276,13 @@ struct Follow {
     /// The source has been quiet: its status stays waiting until audio
     /// flows again, however many sessions that takes.
     quiet: bool,
+    /// Sound is flowing, as the caption says.
+    playing: bool,
+    /// A session found no audio on a node that said it was running: the next
+    /// waits for the node to stop and run again.
+    rearm: bool,
+    /// What the caption last said, so a change of `playing` can say it again.
+    said: Option<(Status, String)>,
     /// Where the graph's File outputs are saved, under the real home.
     home: Option<std::path::PathBuf>,
     /// How committed words are laid out in the files.
@@ -284,6 +310,9 @@ async fn follow(
         transcript: Transcript::default(),
         items: 0,
         quiet: false,
+        playing: false,
+        rearm: false,
+        said: None,
         home,
         lines: Lines::default(),
         stream: String::new(),
@@ -298,35 +327,43 @@ async fn follow(
         let target = match resolve(&snapshot, &run.graph.source) {
             Resolved::Node(target) => target,
             Resolved::Default | Resolved::Gone => {
-                let what = describe(&run.graph.source);
                 run.stream.clear();
-                run.show(
-                    Status::Waiting,
-                    gettext("Waiting for {source} to play.").replace("{source}", &what),
-                );
+                run.wait_for_play();
                 if run.nodes.changed().await.is_err() {
                     return;
                 }
                 continue;
             }
         };
-        match run.session(target).await {
+        // No model session while nothing plays: it would load a model for
+        // silence, and show a box for nothing.
+        let flowing = running(&snapshot, &target);
+        if !flowing {
+            run.rearm = false;
+        }
+        if !flowing || run.rearm {
+            run.stream = stream_of(&snapshot, &target);
+            run.wait_for_play();
+            if run.nodes.changed().await.is_err() {
+                return;
+            }
+            continue;
+        }
+        match run.session(target.clone()).await {
             End::SourceGone => {}
             End::Quiet => {
                 run.quiet = true;
-                let what = describe(&run.graph.source);
-                run.show(
-                    Status::Waiting,
-                    gettext("Waiting for {source} to play.").replace("{source}", &what),
-                );
-                tokio::time::sleep(run.timing.gap).await;
+                run.rearm = true;
+                run.wait_for_play();
             }
             End::Finished => tokio::time::sleep(run.timing.gap).await,
             End::Failed(message) => {
+                run.playing = running(&run.nodes.borrow(), &target);
                 run.show(Status::Failed, message);
                 tokio::time::sleep(run.timing.retry).await;
             }
             End::Refused(message) => {
+                run.playing = running(&run.nodes.borrow(), &target);
                 run.show(Status::Failed, message);
                 if run.nodes.changed().await.is_err() {
                     return;
@@ -337,7 +374,29 @@ async fn follow(
 }
 
 impl Follow {
-    fn show(&self, status: Status, message: String) {
+    /// Nothing plays on the source: say so, and that no sound flows.
+    fn wait_for_play(&mut self) {
+        self.playing = false;
+        let what = describe(&self.graph.source);
+        self.show(
+            Status::Waiting,
+            gettext("Waiting for {source} to play.").replace("{source}", &what),
+        );
+    }
+
+    /// Say again what was last said, as sound now flows or has stopped.
+    fn set_playing(&mut self, on: bool) {
+        if self.playing == on {
+            return;
+        }
+        self.playing = on;
+        if let Some((status, message)) = self.said.clone() {
+            self.show(status, message);
+        }
+    }
+
+    fn show(&mut self, status: Status, message: String) {
+        self.said = Some((status, message.clone()));
         let (text, stable) = self.transcript.display(Revisions::Draft);
         self.board.put(Caption {
             id: self.graph.id.clone(),
@@ -348,6 +407,7 @@ impl Follow {
             message,
             text,
             stable,
+            playing: self.playing,
         });
     }
 
@@ -360,7 +420,9 @@ impl Follow {
         let Session { run, stop, stats } = self.sessions.start(&self.graph, target.clone(), events);
         tokio::pin!(run);
         let mut stats = stats.unwrap_or_else(|| watch::channel(Default::default()).1);
-        if !self.quiet {
+        // A failure stays said while its retry opens.
+        let retrying = matches!(self.said, Some((Status::Failed, _)));
+        if !self.quiet && !retrying {
             self.show(Status::Starting, String::new());
         }
         let rotate = tokio::time::sleep(self.timing.rotate);
@@ -386,27 +448,33 @@ impl Follow {
                     drain.as_mut().reset(tokio::time::Instant::now() + self.timing.drain);
                 }
                 () = &mut drain => break,
-                // Audio flows again after a quiet spell.
-                Ok(()) = stats.changed(), if self.quiet => {
-                    if stats.borrow_and_update().captured > Duration::ZERO {
-                        self.quiet = false;
-                        self.show(Status::Listening, String::new());
+                // Sound, the first of a playback or the first after a pause.
+                Ok(()) = stats.changed(), if !self.playing => {
+                    if stats.borrow_and_update().peak > SOUND {
+                        if self.quiet {
+                            self.quiet = false;
+                            self.playing = true;
+                            self.show(Status::Listening, String::new());
+                        } else {
+                            self.set_playing(true);
+                        }
                     }
                 }
                 changed = self.nodes.changed() => {
                     if changed.is_err() {
                         return End::SourceGone;
                     }
-                    if !present(&self.nodes.borrow_and_update(), &target) {
+                    let now = self.nodes.borrow_and_update().clone();
+                    if !present(&now, &target) {
                         myna_core::info_log!("captions", "{}: source gone", self.graph.id);
-                        let what = describe(&self.graph.source);
                         self.stream.clear();
                         self.break_line();
-                        self.show(
-                            Status::Waiting,
-                            gettext("Waiting for {source} to play.").replace("{source}", &what),
-                        );
+                        self.wait_for_play();
                         return End::SourceGone;
+                    }
+                    if self.playing && !running(&now, &target) {
+                        self.quiet = true;
+                        self.wait_for_play();
                     }
                 }
             }
@@ -447,6 +515,9 @@ impl Follow {
                 | OrchestratorEvent::Unstable(_)
                 | OrchestratorEvent::Done(_)
         );
+        if heard {
+            self.playing = true;
+        }
         let status = match event {
             OrchestratorEvent::Loading => Status::Starting,
             OrchestratorEvent::Final(piece) => {
@@ -589,6 +660,19 @@ mod tests {
         /// The source sends nothing: each session gets ready, then its
         /// capture faults with no flow, as a paused video's does.
         quiet: Mutex<bool>,
+        /// The capture of every running session stops getting audio.
+        fault: Arc<std::sync::atomic::AtomicBool>,
+        /// Where the newest session's capture level is reported.
+        level: Mutex<Option<watch::Sender<myna_audio::AudioStats>>>,
+    }
+
+    impl Fake {
+        /// The newest session's capture hears a chunk this loud.
+        fn hear(&self, peak: f32) {
+            let level = self.level.lock().unwrap();
+            let tx = level.as_ref().expect("a session is running");
+            tx.send_modify(|s| s.peak = peak);
+        }
     }
 
     struct Alive(Arc<AtomicUsize>);
@@ -666,19 +750,33 @@ mod tests {
             let alive = Alive(self.live.clone());
             let script = self.script.lock().unwrap().clone();
             let watch = stop.clone();
+            let fault = self.fault.clone();
+            let (level, stats) = watch::channel(myna_audio::AudioStats::default());
+            *self.level.lock().unwrap() = Some(level);
             let run: crate::controller::SessionRun = Box::pin(async move {
                 let _alive = alive;
                 for event in script {
                     events.send(event).await.unwrap();
                 }
                 while !watch.is_stopped() {
+                    if fault.load(Ordering::SeqCst) {
+                        let lost = myna_core::CaptureError::NoFlow("no audio".into());
+                        return Ok(SessionOutcome::Failed {
+                            code: "capture_failed".into(),
+                            failure: myna_orchestrator::Failure::audio_lost(&lost),
+                        });
+                    }
                     tokio::time::sleep(Duration::from_millis(10)).await;
                 }
                 Ok(SessionOutcome::Completed {
                     transcript: String::new(),
                 })
             });
-            (run, stop).into()
+            Session {
+                run,
+                stop,
+                stats: Some(stats),
+            }
         }
     }
 
@@ -987,19 +1085,165 @@ mod tests {
         assert!(rig.fake.started.lock().unwrap().len() >= 2);
     }
 
-    /// A paused video sends no audio. That is waited for, said once, and
-    /// never flips between listening and trying again; words end the wait.
+    fn firefox() -> Vec<Graph> {
+        vec![captions(
+            "talk",
+            Source::App {
+                name: "Firefox".into(),
+            },
+        )]
+    }
+
+    fn idle(serial: u64, name: &str, media: &str) -> AudioNode {
+        AudioNode {
+            running: false,
+            media: media.into(),
+            ..app(serial, name)
+        }
+    }
+
+    fn playing(rig: &Rig) -> bool {
+        status(rig, "talk").unwrap().playing
+    }
+
+    /// Login with the app closed, and the app open but never played: no
+    /// session, no sound, and the daemon says it waits.
     #[tokio::test(start_paused = true)]
-    async fn a_quiet_source_is_waited_for_without_flipping() {
-        let rig = rig(
-            vec![app(7, "Firefox")],
-            vec![captions(
-                "talk",
-                Source::App {
-                    name: "Firefox".into(),
-                },
-            )],
+    async fn nothing_playing_costs_no_session_and_says_no_sound_flows() {
+        for nodes in [vec![], vec![idle(7, "Firefox", "")]] {
+            let rig = rig(nodes, firefox());
+            settle().await;
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            assert!(rig.fake.started.lock().unwrap().is_empty());
+            let caption = status(&rig, "talk").unwrap();
+            assert_eq!(caption.status, Status::Waiting);
+            assert_eq!(caption.message, "Waiting for Firefox to play.");
+            assert!(!caption.playing);
+        }
+    }
+
+    /// A problem is for a person to fix once something plays, so nothing is
+    /// tried, and nothing said as playing, while nothing does.
+    #[tokio::test(start_paused = true)]
+    async fn a_missing_model_is_not_tried_until_something_plays() {
+        let rig = rig(vec![idle(7, "Firefox", "")], firefox());
+        *rig.fake.no_model.lock().unwrap() = true;
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        assert!(rig.fake.started.lock().unwrap().is_empty());
+        assert!(!playing(&rig));
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        settle().await;
+        let caption = status(&rig, "talk").unwrap();
+        assert_eq!(caption.status, Status::Failed);
+        assert!(caption.playing, "a node that runs is sound to a problem");
+    }
+
+    /// The session opens when the node runs, and a stream that only carries
+    /// silence is not playing: the first sound is.
+    #[tokio::test(start_paused = true)]
+    async fn a_session_opens_when_the_node_runs_and_only_sound_is_playing() {
+        let rig = rig(vec![idle(7, "Firefox", "A talk")], firefox());
+        settle().await;
+        assert_eq!(status(&rig, "talk").unwrap().stream, "A talk");
+        assert!(rig.fake.started.lock().unwrap().is_empty());
+
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        settle().await;
+        assert_eq!(rig.fake.started.lock().unwrap().len(), 1);
+        assert!(!playing(&rig), "a running stream says nothing yet");
+        rig.fake.hear(0.0);
+        settle().await;
+        assert!(!playing(&rig), "silence is not sound");
+        rig.fake.hear(0.2);
+        settle().await;
+        assert!(playing(&rig));
+    }
+
+    /// Play, pause under five seconds, play: the session carries on.
+    #[tokio::test(start_paused = true)]
+    async fn a_short_pause_keeps_the_session_and_sound_brings_the_box_back() {
+        let rig = rig(vec![app(7, "Firefox")], firefox());
+        settle().await;
+        rig.fake.hear(0.2);
+        settle().await;
+        assert!(playing(&rig));
+
+        rig.nodes.send(vec![idle(7, "Firefox", "")]).unwrap();
+        settle().await;
+        let caption = status(&rig, "talk").unwrap();
+        assert!(!caption.playing);
+        assert_eq!(caption.status, Status::Waiting);
+
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        rig.fake.hear(0.2);
+        settle().await;
+        assert!(playing(&rig));
+        assert_eq!(status(&rig, "talk").unwrap().status, Status::Listening);
+        assert_eq!(rig.fake.started.lock().unwrap().len(), 1);
+    }
+
+    /// Play, pause, a long wait, play: nothing is opened while paused, and a
+    /// session opens as the sound returns.
+    #[tokio::test(start_paused = true)]
+    async fn a_long_pause_opens_nothing_and_play_opens_a_session() {
+        let rig = rig(vec![app(7, "Firefox")], firefox());
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("First.".into())];
+        settle().await;
+        assert!(playing(&rig));
+        rig.nodes.send(vec![idle(7, "Firefox", "")]).unwrap();
+        rig.fake.fault.store(true, Ordering::SeqCst);
+        settle().await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert_eq!(
+            rig.fake.started.lock().unwrap().len(),
+            1,
+            "none while paused"
         );
+        let caption = status(&rig, "talk").unwrap();
+        assert_eq!(caption.status, Status::Waiting);
+        assert!(!caption.playing);
+        assert_eq!(caption.text, "First.", "the words are kept for the window");
+
+        rig.fake.fault.store(false, Ordering::SeqCst);
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        settle().await;
+        assert_eq!(rig.fake.started.lock().unwrap().len(), 2);
+        rig.fake.hear(0.2);
+        settle().await;
+        assert!(playing(&rig));
+    }
+
+    /// A closed tab is a source gone: it is not playing and costs nothing.
+    #[tokio::test(start_paused = true)]
+    async fn a_closed_tab_stops_the_sound() {
+        let rig = rig(vec![app(7, "Firefox")], firefox());
+        settle().await;
+        rig.fake.hear(0.2);
+        settle().await;
+        assert!(playing(&rig));
+        rig.nodes.send(vec![]).unwrap();
+        settle().await;
+        assert!(!playing(&rig));
+        assert_eq!(rig.fake.live.load(Ordering::SeqCst), 0);
+    }
+
+    /// A daemon started while a video plays follows it at once.
+    #[tokio::test(start_paused = true)]
+    async fn a_daemon_started_mid_playback_says_playing_with_the_first_words() {
+        let rig = rig(vec![app(7, "Firefox")], firefox());
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Unstable("Hel".into())];
+        settle().await;
+        let caption = status(&rig, "talk").unwrap();
+        assert!(caption.playing);
+        assert_eq!(caption.text, "Hel");
+    }
+
+    /// A stream the application keeps running while it sends nothing is one
+    /// session, not one every few seconds.
+    #[tokio::test(start_paused = true)]
+    async fn a_running_stream_that_sends_nothing_is_tried_once() {
+        let rig = rig(vec![app(7, "Firefox")], firefox());
         *rig.fake.quiet.lock().unwrap() = true;
         let mut seen = rig.board.subscribe();
         settle().await;
@@ -1007,20 +1251,22 @@ mod tests {
         let waiting = status(&rig, "talk").unwrap();
         assert_eq!(waiting.status, Status::Waiting);
         assert_eq!(waiting.message, "Waiting for Firefox to play.");
+        assert!(!waiting.playing);
 
         tokio::time::sleep(Duration::from_secs(30)).await;
-        assert!(
-            rig.fake.started.lock().unwrap().len() >= 5,
-            "it keeps listening"
-        );
+        assert_eq!(rig.fake.started.lock().unwrap().len(), 1);
         assert!(!seen.has_changed().unwrap(), "the status never moved");
 
         *rig.fake.quiet.lock().unwrap() = false;
         *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("Back.".into())];
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        rig.nodes.send(vec![idle(7, "Firefox", "")]).unwrap();
+        settle().await;
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        settle().await;
         let caption = status(&rig, "talk").unwrap();
         assert_eq!(caption.status, Status::Listening);
         assert_eq!(caption.text, "Back.");
+        assert!(caption.playing);
     }
 
     /// A captions setup's File output gets every piece heard, a line each,
@@ -1239,11 +1485,12 @@ mod tests {
             stream: "Old tab".into(),
             text: "Hi".into(),
             stable: 2,
+            playing: false,
         }]);
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&json).unwrap(),
             serde_json::json!({"captions":[{"id":"talk","name":"Talk","status":"waiting",
-                "message":"Gone","source":"Firefox","stream":"Old tab","text":"Hi","stable":2}]})
+                "message":"Gone","source":"Firefox","stream":"Old tab","text":"Hi","stable":2,"playing":false}]})
         );
     }
 }
