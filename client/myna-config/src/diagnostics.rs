@@ -55,6 +55,8 @@ pub struct BackendDiagnostic {
     pub snap_name: String,
     pub version: String,
     pub connection: DiagnosticConnection,
+    /// Connected, and the model dictation uses.
+    pub used_for_dictation: bool,
     pub engine: Option<String>,
     pub model: Option<String>,
     pub services: Vec<String>,
@@ -614,7 +616,11 @@ fn render_body(
             out.push_str(&backend.version);
         }
         out.push_str(" - ");
-        out.push_str(&diagnostic_connection_label(backend.connection));
+        out.push_str(&if backend.used_for_dictation {
+            gettextrs::gettext("Connected, used for dictation")
+        } else {
+            diagnostic_connection_label(backend.connection)
+        });
         out.push('\n');
         field(
             &mut out,
@@ -1345,6 +1351,7 @@ mod tests {
                 snap_name: "myna-parakeet".into(),
                 version: "0.1.0".into(),
                 connection: DiagnosticConnection::Connected,
+                used_for_dictation: false,
                 engine: Some("cpu".into()),
                 model: Some("parakeet-tdt-0.6b-v3".into()),
                 services: vec!["server: Active".into()],

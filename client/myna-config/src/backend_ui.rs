@@ -33,7 +33,9 @@ use crate::diagnostics::{
     self, present_diagnostics, BackendDiagnostic, DiagnosticConnection, DiagnosticInput,
     InstalledSnap, OnboardingState, REFRESH_DEBOUNCE,
 };
-use crate::domain::{ActiveBackendState, BackendIdentity, ConfigValue, ServiceState};
+use crate::domain::{
+    ActiveBackendState, BackendIdentity, ConfigValue, ConnectionSnapshot, ServiceState,
+};
 use crate::markup::escape_markup;
 use crate::model_family::{
     better_model_hint, coverage, coverage_cell, coverage_columns, coverage_count, coverage_summary,
@@ -2065,6 +2067,7 @@ impl BackendUi {
     /// What Diagnostics reports, from what discovery last found.
     fn diagnostic_input(&self) -> DiagnosticInput {
         let pages = self.controller.pages();
+        let in_use = dictation_snap(&self.controller.connection_snapshot());
         let discovery_error = self.controller.last_discovery_error();
         let snaps = self.installed_snaps.borrow().clone();
         let host = self.host.borrow().clone();
@@ -2096,7 +2099,7 @@ impl BackendUi {
             performance: self.performance.borrow().clone(),
             backends: pages
                 .iter()
-                .map(|page| backend_diagnostic_from(page, &snaps))
+                .map(|page| backend_diagnostic_from(page, &snaps, in_use.as_deref()))
                 .collect(),
             problems: self
                 .inventory_failure
@@ -3074,7 +3077,19 @@ fn service_state_label(state: &ServiceState) -> String {
     }
 }
 
-fn backend_diagnostic_from(page: &BackendPage, snaps: &[InstalledSnap]) -> BackendDiagnostic {
+/// The snap of the model dictation uses, when one is known.
+fn dictation_snap(snapshot: &ConnectionSnapshot) -> Option<String> {
+    match snapshot.active_state() {
+        ActiveBackendState::Connected(backend) => Some(backend.snap_name().to_owned()),
+        _ => None,
+    }
+}
+
+fn backend_diagnostic_from(
+    page: &BackendPage,
+    snaps: &[InstalledSnap],
+    in_use: Option<&str>,
+) -> BackendDiagnostic {
     let snap_name = page.identity().snap_name().to_owned();
     let short = page.short_status();
     let snapshot = page.snapshot();
@@ -3090,6 +3105,7 @@ fn backend_diagnostic_from(page: &BackendPage, snaps: &[InstalledSnap]) -> Backe
             ConnectionKind::Connected => DiagnosticConnection::Connected,
             ConnectionKind::Disconnected => DiagnosticConnection::NotConnected,
         },
+        used_for_dictation: in_use == Some(page.identity().snap_name()),
         engine: short.active_engine.clone(),
         model: short.active_model.clone(),
         services: snapshot
@@ -3526,7 +3542,6 @@ impl crate::processing_ui::ModelHub for BackendUi {
 mod tests {
     use super::*;
     use crate::diagnostics::{present_diagnostics, DiagnosticInput};
-    use crate::domain::ConnectionSnapshot;
     use std::sync::Arc;
 
     #[test]
@@ -3544,18 +3559,24 @@ mod tests {
         )
         .prefer(Some("myna-parakeet"));
         controller.complete_discovery(request, Ok(snapshot));
+        let in_use = dictation_snap(&controller.connection_snapshot());
 
         let backends = controller
             .pages()
             .iter()
-            .map(|page| backend_diagnostic_from(page, &[]))
+            .map(|page| backend_diagnostic_from(page, &[], in_use.as_deref()))
             .collect();
         let report = present_diagnostics(DiagnosticInput {
             backends,
             ..DiagnosticInput::default()
         });
         let text = report.copy_text();
-        assert_eq!(text.matches(" - Connected\n").count(), 3, "{text}");
+        assert_eq!(text.matches(" - Connected\n").count(), 2, "{text}");
+        assert!(
+            text.contains("myna-parakeet - Connected, used for dictation\n"),
+            "{text}"
+        );
+        assert_eq!(text.matches("used for dictation").count(), 1, "{text}");
         assert!(!text.contains("Not connected"), "{text}");
     }
 
