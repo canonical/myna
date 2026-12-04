@@ -352,6 +352,7 @@ pub(crate) mod tests {
             Vec::new()
         }
         fn switch_to(&self, _snap: &str) {}
+        fn connect(&self, _snap: &str) {}
         fn speech_models(
             &self,
             ask: crate::backend_ui::AskRemove,

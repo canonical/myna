@@ -67,7 +67,6 @@ pub struct BackendDiagnostic {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DiagnosticConnection {
     Connected,
-    MultipleConnections,
     #[default]
     NotConnected,
 }
@@ -416,7 +415,6 @@ pub fn onboarding_state_label(state: OnboardingState) -> String {
 pub fn diagnostic_connection_label(connection: DiagnosticConnection) -> String {
     match connection {
         DiagnosticConnection::Connected => gettextrs::gettext("Connected"),
-        DiagnosticConnection::MultipleConnections => gettextrs::gettext("Multiple connections"),
         DiagnosticConnection::NotConnected => gettextrs::gettext("Not connected"),
     }
 }

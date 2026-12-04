@@ -21,6 +21,8 @@ pub struct SnapBackendRepository {
     runner: Arc<dyn CommandRunner>,
     snapd: Arc<dyn SnapdReads>,
     modelctl_cache: Mutex<ModelctlCache>,
+    /// Myna's model as the settings hold it, read at every discovery.
+    preferred: Option<Box<dyn Fn() -> Option<String>>>,
 }
 
 #[derive(Default)]
@@ -46,7 +48,14 @@ impl SnapBackendRepository {
             runner,
             snapd,
             modelctl_cache: Mutex::new(ModelctlCache::default()),
+            preferred: None,
         }
+    }
+
+    /// Discoveries mark `preferred`'s answer active among several connected.
+    pub fn preferring(mut self, preferred: impl Fn() -> Option<String> + 'static) -> Self {
+        self.preferred = Some(Box::new(preferred));
+        self
     }
 
     async fn command(
@@ -270,7 +279,10 @@ impl BackendRepository for SnapBackendRepository {
         self.snapd
             .content_connections(cancellation)
             .await
-            .map(|connections| connection_snapshot(&connections))
+            .map(|connections| {
+                let preferred = self.preferred.as_ref().and_then(|preferred| preferred());
+                connection_snapshot(&connections).prefer(preferred.as_deref())
+            })
             .map_err(|error| snapd_error(BackendSurface::Connections, error))
     }
 

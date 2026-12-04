@@ -88,8 +88,11 @@ pub struct ProcessingUi {
 pub struct ModelChoice {
     pub snap: String,
     pub name: String,
+    /// `myna:backend` is connected to it; several may be.
+    pub connected: bool,
+    /// Myna's model: what a setup naming none runs on.
     pub in_use: bool,
-    /// Myna is switching to it now.
+    /// Myna is connecting it now.
     pub switching: bool,
     /// What its install says while snapd still installs it; it cannot be
     /// chosen until done.
@@ -103,8 +106,12 @@ pub struct ModelChoice {
 pub trait ModelHub {
     /// Installed models, the recommended first.
     fn choices(&self) -> Vec<ModelChoice>;
-    /// Switch Myna to `snap`, as picking its row on Model Settings does.
+    /// Make `snap` Myna's model, as picking its row on Model Settings does,
+    /// connecting it beside the others if it is not.
     fn switch_to(&self, snap: &str);
+    /// Connect `snap` beside the others for the setups naming it; Myna's
+    /// model stays.
+    fn connect(&self, snap: &str);
     /// The list of every speech model with its install and remove
     /// controls, kept current while it lives; `ask` is told before one is
     /// removed.

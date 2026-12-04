@@ -134,12 +134,6 @@ impl FakeConfigurator {
         }
     }
 
-    /// What the next switch returns, after the ones before it.
-    fn then(self, result: ConfiguratorResult) -> Self {
-        self.results.borrow_mut().push_back(result);
-        self
-    }
-
     /// What successive reads of snapd's changes report; once exhausted,
     /// nothing is in progress.
     fn with_changes(self, changes: impl IntoIterator<Item = ChangesRead>) -> Self {
@@ -361,8 +355,6 @@ fn verified_noop_returns_the_final_reread_state_without_authorization() {
 fn every_operation_failure_and_auth_denial_still_rediscover_actual_state() {
     let initial = connections(&["old", "new"], &["old"]);
     let plan = SwitchPlan::new(&initial, BackendIdentity::new("new", "provider")).unwrap();
-    // A failure that left "old" disconnected restores it; see
-    // `a_connect_refused_after_the_disconnect_reconnects_the_model_it_had`.
     for (completed, error, final_state) in [
         (
             vec![],
@@ -487,7 +479,6 @@ fn post_failure_rediscovery_errors_preserve_cancel_vs_failure_outcomes() {
                 error: failure,
                 final_snapshot: None,
                 discovery_error,
-                restore_error: None,
             }
         };
         assert_eq!(outcome, expected);
@@ -736,7 +727,6 @@ fn only_a_switch_that_did_not_take_is_announced() {
             error: SystemConfiguratorError::authorization_denied("snap", Vec::new(), None, ""),
             final_snapshot: Some(snapshot.clone()),
             discovery_error: None,
-            restore_error: None,
         }),
         SwitchNotice::Failed
     );
@@ -1285,9 +1275,9 @@ fn changes_to_other_snaps_or_unreadable_changes_do_not_hold_a_switch() {
     }
 }
 
-fn refused_connect(plan: &SwitchPlan) -> SystemConfiguratorFailure {
+fn refused_connect() -> SystemConfiguratorFailure {
     SystemConfiguratorFailure::new(
-        success(plan)[..1].to_vec(),
+        Vec::new(),
         SystemConfiguratorError::snapd_execution(
             "POST /v2/interfaces (connect myna:backend myna-whisper:provider)",
             Some(409),
@@ -1296,163 +1286,135 @@ fn refused_connect(plan: &SwitchPlan) -> SystemConfiguratorFailure {
     )
 }
 
-/// The disconnect is its own snapd change, so a refused connect left the
-/// user with no model; the switch now puts back the one they had.
+/// Several setups run on several models at once: a switch connects the
+/// model beside the ones connected, and only a stray connection (no model)
+/// goes.
 #[test]
-fn a_connect_refused_after_the_disconnect_reconnects_the_model_it_had() {
-    let (initial, plan) = parakeet_to_whisper();
-    let none = connections(&["myna-parakeet", "myna-whisper"], &[]);
-    let restore =
-        SwitchPlan::new(&none, BackendIdentity::new("myna-parakeet", "provider")).unwrap();
-    let repository = FakeRepository::new([Ok(initial.clone()), Ok(none), Ok(initial.clone())]);
-    let configurator =
-        FakeConfigurator::returning(Err(refused_connect(&plan))).then(Ok(success(&restore)));
-
-    let outcome = block_on(execute_switch(
-        &plan,
-        &configurator,
-        &repository,
-        CancellationToken::new(),
-    ));
-
-    assert_eq!(
-        configurator.calls(),
-        [plan.operations(), restore.operations()]
-    );
-    let SwitchOutcome::Failed {
-        completed,
-        error,
-        final_snapshot,
-        discovery_error,
-        restore_error,
-    } = outcome
-    else {
-        panic!("{outcome:?}");
-    };
-    assert_eq!(final_snapshot, Some(initial));
-    assert_eq!(discovery_error, None);
-    assert_eq!(restore_error, None);
-    assert!(error.to_string().contains("change in progress"), "{error}");
-    // The report lists what ran, the reconnect included.
-    let ran: Vec<_> = completed
+fn a_switch_connects_beside_and_never_disconnects_a_model() {
+    let (_, plan) = parakeet_to_whisper();
+    let ran: Vec<_> = plan
+        .operations()
         .iter()
-        .map(|result| result.arguments().join(" "))
+        .map(|request| request.arguments().join(" "))
         .collect();
     assert_eq!(
         ran,
         [
-            "disconnect myna:backend myna-parakeet:provider",
-            "connect myna:backend myna-parakeet:provider",
+            "connect myna:backend myna-whisper:provider",
+            "--user restart snap.myna.myna.service",
+        ]
+    );
+
+    let with_stray = content_slots(
+        &[
+            ("myna-parakeet", Some("speech-to-text")),
+            ("myna-whisper", Some("speech-to-text")),
+            ("gemma", None),
+        ],
+        &["myna-parakeet", "gemma"],
+    );
+    let plan = SwitchPlan::new(
+        &with_stray,
+        BackendIdentity::new("myna-whisper", "provider"),
+    )
+    .unwrap();
+    let ran: Vec<_> = plan
+        .operations()
+        .iter()
+        .map(|request| request.arguments().join(" "))
+        .collect();
+    assert_eq!(
+        ran,
+        [
+            "disconnect myna:backend gemma:provider",
+            "connect myna:backend myna-whisper:provider",
             "--user restart snap.myna.myna.service",
         ]
     );
 }
 
+/// A model already connected beside another needs no connect, whichever
+/// is Myna's: making it Myna's is a setting.
 #[test]
-fn a_reconnect_that_fails_too_is_reported_with_the_switch_failure() {
-    let (initial, plan) = parakeet_to_whisper();
-    let none = connections(&["myna-parakeet", "myna-whisper"], &[]);
-    let refused = SystemConfiguratorError::snapd_execution(
-        "POST /v2/interfaces (connect myna:backend myna-parakeet:provider)",
-        Some(409),
-        "snap \"myna\" has \"refresh-snap\" change in progress",
+fn a_model_already_connected_needs_nothing() {
+    let both = connections(
+        &["myna-parakeet", "myna-whisper"],
+        &["myna-parakeet", "myna-whisper"],
     );
-    let repository = FakeRepository::new([Ok(initial), Ok(none.clone()), Ok(none.clone())]);
-    let configurator = FakeConfigurator::returning(Err(refused_connect(&plan))).then(Err(
-        SystemConfiguratorFailure::new(Vec::new(), refused.clone()),
-    ));
+    for snap in ["myna-parakeet", "myna-whisper"] {
+        let plan = SwitchPlan::new(&both, BackendIdentity::new(snap, "provider")).unwrap();
+        assert!(plan.is_noop(), "{snap}");
+    }
+}
 
+/// A switch takes once its model is connected, the others staying.
+#[test]
+fn a_switch_takes_with_both_models_connected() {
+    let (initial, plan) = parakeet_to_whisper();
+    let both = connections(
+        &["myna-parakeet", "myna-whisper"],
+        &["myna-parakeet", "myna-whisper"],
+    );
+    let repository = FakeRepository::new([Ok(initial), Ok(both)]);
+    let configurator = FakeConfigurator::returning(Ok(success(&plan)));
     let outcome = block_on(execute_switch(
         &plan,
         &configurator,
         &repository,
         CancellationToken::new(),
     ));
+    assert!(
+        matches!(outcome, SwitchOutcome::Applied { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(outcome.notice(), SwitchNotice::None);
+}
 
+/// A refused connect costs nothing: no model was disconnected first.
+#[test]
+fn a_refused_connect_leaves_the_models_as_they_were() {
+    let (initial, plan) = parakeet_to_whisper();
+    let repository = FakeRepository::new([Ok(initial.clone()), Ok(initial.clone())]);
+    let configurator = FakeConfigurator::returning(Err(refused_connect()));
+    let outcome = block_on(execute_switch(
+        &plan,
+        &configurator,
+        &repository,
+        CancellationToken::new(),
+    ));
     assert!(
         matches!(
             &outcome,
-            SwitchOutcome::Failed { final_snapshot: Some(actual), restore_error: Some(error), .. }
-                if *actual == none && **error == refused
+            SwitchOutcome::Failed { final_snapshot: Some(actual), error, .. }
+                if *actual == initial && error.to_string().contains("change in progress")
         ),
         "{outcome:?}"
     );
+    assert_eq!(configurator.calls().len(), 1);
 }
 
-/// A cancel that lands between the disconnect and the connect leaves no
-/// model either.
+/// Which model is Myna's is a setting, not snapd's state: a discovery that
+/// marks another one does not make the switch stale.
 #[test]
-fn a_switch_cancelled_after_its_disconnect_reconnects_the_model_it_had() {
-    let (initial, plan) = parakeet_to_whisper();
-    let none = connections(&["myna-parakeet", "myna-whisper"], &[]);
-    let restore =
-        SwitchPlan::new(&none, BackendIdentity::new("myna-parakeet", "provider")).unwrap();
-    let repository = FakeRepository::new([Ok(initial.clone()), Ok(none), Ok(initial.clone())]);
-    let configurator = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
-        success(&plan)[..1].to_vec(),
-        SystemConfiguratorError::Cancelled,
-    )))
-    .then(Ok(success(&restore)));
-
+fn a_changed_preference_alone_does_not_make_a_switch_stale() {
+    let both = connections(
+        &["myna-parakeet", "myna-whisper"],
+        &["myna-parakeet", "myna-whisper"],
+    );
+    let plan = SwitchPlan::new(
+        &both.clone().prefer(Some("myna-parakeet")),
+        BackendIdentity::new("myna-whisper", "provider"),
+    )
+    .unwrap();
+    let repository = FakeRepository::new([Ok(both.prefer(Some("myna-whisper")))]);
+    let configurator = FakeConfigurator::returning(Ok(Vec::new()));
     let outcome = block_on(execute_switch(
         &plan,
         &configurator,
         &repository,
         CancellationToken::new(),
     ));
-
-    assert_eq!(
-        configurator.calls(),
-        [plan.operations(), restore.operations()]
-    );
-    assert!(
-        matches!(
-            &outcome,
-            SwitchOutcome::Cancelled { final_snapshot: Some(actual), .. } if *actual == initial
-        ),
-        "{outcome:?}"
-    );
-}
-
-/// The model it had stays the user's to have lost only when it had one.
-#[test]
-fn nothing_is_reconnected_without_a_model_lost() {
-    // No model before: nothing to put back.
-    let initial = connections(&["myna-parakeet", "myna-whisper"], &[]);
-    let plan = SwitchPlan::new(&initial, BackendIdentity::new("myna-whisper", "provider")).unwrap();
-    let repository = FakeRepository::new([Ok(initial.clone()), Ok(initial)]);
-    let configurator = FakeConfigurator::returning(Err(refused_connect(&plan)));
-    let outcome = block_on(execute_switch(
-        &plan,
-        &configurator,
-        &repository,
-        CancellationToken::new(),
-    ));
-    assert!(
-        matches!(outcome, SwitchOutcome::Failed { .. }),
-        "{outcome:?}"
-    );
-    assert_eq!(configurator.calls().len(), 1);
-
-    // The new model connected and only the restart failed: the switch took.
-    let (initial, plan) = parakeet_to_whisper();
-    let switched = connections(&["myna-parakeet", "myna-whisper"], &["myna-whisper"]);
-    let repository = FakeRepository::new([Ok(initial), Ok(switched)]);
-    let configurator = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
-        success(&plan)[..2].to_vec(),
-        SystemConfiguratorError::execution("systemctl", vec![], Some(1), "", "failed"),
-    )));
-    let outcome = block_on(execute_switch(
-        &plan,
-        &configurator,
-        &repository,
-        CancellationToken::new(),
-    ));
-    assert!(
-        matches!(outcome, SwitchOutcome::Failed { .. }),
-        "{outcome:?}"
-    );
-    assert_eq!(configurator.calls().len(), 1);
+    assert!(matches!(outcome, SwitchOutcome::Noop { .. }), "{outcome:?}");
 }
 
 /// Setting up waits for snapd first; a change starting after that wait is
@@ -1478,43 +1440,4 @@ fn setting_up_reports_a_change_that_starts_after_its_wait() {
         SetupError::Busy("Install \"myna-parakeet\" snap from \"edge\" channel".to_owned())
     );
     assert!(configurator.calls().is_empty());
-}
-
-#[test]
-fn a_cancel_whose_model_cannot_be_put_back_is_a_failure() {
-    let (initial, plan) = parakeet_to_whisper();
-    let none = connections(&["myna-parakeet", "myna-whisper"], &[]);
-    let refused =
-        SystemConfiguratorError::snapd_execution("POST /v2/interfaces", Some(409), "busy");
-    let repository = FakeRepository::new([Ok(initial), Ok(none.clone()), Err(error("gone"))]);
-    let configurator = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
-        success(&plan)[..1].to_vec(),
-        SystemConfiguratorError::Cancelled,
-    )))
-    .then(Err(SystemConfiguratorFailure::new(
-        Vec::new(),
-        refused.clone(),
-    )));
-
-    let outcome = block_on(execute_switch(
-        &plan,
-        &configurator,
-        &repository,
-        CancellationToken::new(),
-    ));
-
-    assert!(
-        matches!(
-            &outcome,
-            SwitchOutcome::Failed {
-                error: SystemConfiguratorError::Cancelled,
-                final_snapshot: None,
-                discovery_error: Some(_),
-                restore_error: Some(actual),
-                ..
-            } if **actual == refused
-        ),
-        "{outcome:?}"
-    );
-    assert_eq!(outcome.notice(), SwitchNotice::Failed);
 }

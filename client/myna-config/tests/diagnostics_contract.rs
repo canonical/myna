@@ -119,14 +119,14 @@ fn diagnostics_status_values_are_translatable_user_facing_labels() {
         inventory_complete: true,
         backends: vec![BackendDiagnostic {
             snap_name: "community-asr".into(),
-            connection: DiagnosticConnection::MultipleConnections,
+            connection: DiagnosticConnection::Connected,
             ..BackendDiagnostic::default()
         }],
         ..DiagnosticInput::default()
     });
     let text = report.copy_text();
     assert!(text.contains("Onboarding: Ready"));
-    assert!(text.contains("community-asr - Multiple connections"));
+    assert!(text.contains("community-asr - Connected"));
     assert!(!text.contains("no-backend"));
     assert!(!text.contains("contested"));
 
@@ -137,7 +137,6 @@ fn diagnostics_status_values_are_translatable_user_facing_labels() {
         "Ready",
         "Installation status unavailable",
         "Connected",
-        "Multiple connections",
         "Not connected",
         "Machine",
         "Daemon",

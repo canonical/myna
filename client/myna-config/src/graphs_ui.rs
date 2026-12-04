@@ -1265,12 +1265,12 @@ fn model_list(
             crate::processing_ui::describe(radio.upcast_ref(), best);
         }
         radio.connect_toggled({
-            let (ui, id, own, snap, in_use, popover) = (
+            let (ui, id, own, snap, connected, popover) = (
                 Rc::downgrade(ui),
                 id.to_owned(),
                 own.is_some(),
                 choice.snap.clone(),
-                choice.in_use,
+                choice.connected,
                 popover.clone(),
             );
             move |radio| {
@@ -1278,19 +1278,10 @@ fn model_list(
                     return;
                 };
                 popover.popdown();
-                pick_model(&ui, &id, &snap, own, in_use);
+                pick_model(&ui, &id, &snap, own, connected);
             }
         });
         list.append(&line);
-    }
-    if ui
-        .processing()
-        .graph(id)
-        .is_some_and(|g| g.kind == Kind::File)
-    {
-        list.append(&popover_note(&gettextrs::gettext(
-            "Only one speech model runs at a time, so choosing another also changes the one dictation uses.",
-        )));
     }
     list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     let manage = gtk::Button::builder()
@@ -1335,25 +1326,32 @@ fn model_list(
     list
 }
 
-/// Picking `snap` on setup `id`. A dictation setup with no model of its own
-/// switches Myna; one naming its own keeps the pick. One backend is
-/// connected at a time, so a file setup keeps the pick and also switches
-/// Myna when it is not the connected one. No other setup's model changes.
-fn pick_model(ui: &Rc<ProcessingUi>, id: &str, snap: &str, own: bool, in_use: bool) {
+/// Picking `snap` on setup `id`. A dictation setup naming no model of its
+/// own makes `snap` Myna's model, which every such setup runs on; any other
+/// setup keeps the pick as its own. Models are connected side by side, so
+/// a model not yet connected is connected beside the others, and no other
+/// setup's model changes.
+fn pick_model(ui: &Rc<ProcessingUi>, id: &str, snap: &str, own: bool, connected: bool) {
     let mut processing = ui.processing();
-    let file = processing.graph(id).is_some_and(|g| g.kind == Kind::File);
-    if own || file {
-        if let Some(graph) = processing.graph_mut(id) {
-            if graph.model.snap.as_deref() != Some(snap) {
-                graph.model.snap = Some(snap.to_owned());
-                ui.write(&processing);
-            }
+    let keeps = own
+        || processing
+            .graph(id)
+            .is_some_and(|g| g.kind != Kind::Dictation);
+    let Some(hub) = ui.model_hub() else {
+        return;
+    };
+    if !keeps {
+        hub.switch_to(snap);
+        return;
+    }
+    if let Some(graph) = processing.graph_mut(id) {
+        if graph.model.snap.as_deref() != Some(snap) {
+            graph.model.snap = Some(snap.to_owned());
+            ui.write(&processing);
         }
     }
-    if (file && !in_use) || !(own || file) {
-        if let Some(hub) = ui.model_hub() {
-            hub.switch_to(snap);
-        }
+    if !connected {
+        hub.connect(snap);
     }
 }
 
@@ -1880,17 +1878,19 @@ mod tests {
         });
     }
 
-    /// Two models, Parakeet connected; switches are recorded.
+    /// Two models, Parakeet connected and Myna's; what is asked of them
+    /// is recorded as "switch <snap>" or "connect <snap>".
     struct Switches(Rc<std::cell::RefCell<Vec<String>>>);
 
     impl crate::processing_ui::ModelHub for Switches {
         fn choices(&self) -> Vec<crate::processing_ui::ModelChoice> {
             [("myna-parakeet", true), ("myna-whisper", false)]
                 .into_iter()
-                .map(|(snap, in_use)| crate::processing_ui::ModelChoice {
+                .map(|(snap, on)| crate::processing_ui::ModelChoice {
                     snap: snap.into(),
                     name: snap.into(),
-                    in_use,
+                    connected: on,
+                    in_use: on,
                     switching: false,
                     installing: None,
                     best: None,
@@ -1898,7 +1898,10 @@ mod tests {
                 .collect()
         }
         fn switch_to(&self, snap: &str) {
-            self.0.borrow_mut().push(snap.to_owned());
+            self.0.borrow_mut().push(format!("switch {snap}"));
+        }
+        fn connect(&self, snap: &str) {
+            self.0.borrow_mut().push(format!("connect {snap}"));
         }
         fn speech_models(
             &self,
@@ -1935,10 +1938,12 @@ mod tests {
             .collect()
     }
 
+    /// Several models run side by side: a file setup's pick is its own,
+    /// connected beside Myna's, which dictation keeps.
     #[test]
-    fn picking_a_model_on_a_file_setup_changes_only_that_setup_and_switches_myna() {
+    fn picking_a_model_on_a_file_setup_connects_it_beside_and_changes_only_that_setup() {
         crate::ui::on_gtk_thread(|| {
-            let (ui, _hub, switched) = with_switches();
+            let (ui, _hub, asked) = with_switches();
             let before = models_of(&ui);
             pick_model(&ui, "files", "myna-whisper", false, false);
             let after = models_of(&ui);
@@ -1949,51 +1954,40 @@ mod tests {
                     assert_eq!(was, now, "{id} must keep its model");
                 }
             }
-            assert_eq!(*switched.borrow(), ["myna-whisper"]);
+            assert_eq!(*asked.borrow(), ["connect myna-whisper"]);
         });
     }
 
     #[test]
-    fn picking_the_connected_model_on_a_file_setup_switches_nothing() {
+    fn picking_a_connected_model_on_a_file_setup_connects_nothing() {
         crate::ui::on_gtk_thread(|| {
-            let (ui, _hub, switched) = with_switches();
+            let (ui, _hub, asked) = with_switches();
             pick_model(&ui, "files", "myna-parakeet", false, true);
-            assert!(switched.borrow().is_empty());
+            assert!(asked.borrow().is_empty());
             let stored = models_of(&ui);
             assert!(stored.contains(&("files".into(), Some("myna-parakeet".into()))));
         });
     }
 
     #[test]
-    fn picking_a_model_on_a_dictation_setup_still_only_switches_myna() {
+    fn picking_a_model_on_a_dictation_setup_makes_it_myna_s_model() {
         crate::ui::on_gtk_thread(|| {
-            let (ui, _hub, switched) = with_switches();
+            let (ui, _hub, asked) = with_switches();
             let before = models_of(&ui);
-            pick_model(&ui, "dictation", "myna-whisper", false, false);
+            pick_model(&ui, "clean-and-tidy", "myna-whisper", false, false);
             assert_eq!(models_of(&ui), before);
-            assert_eq!(*switched.borrow(), ["myna-whisper"]);
+            assert_eq!(*asked.borrow(), ["switch myna-whisper"]);
         });
     }
 
     #[test]
-    fn a_file_setups_model_menu_says_dictation_shares_the_model() {
+    fn a_dictation_setup_naming_its_own_model_keeps_it_beside_myna_s() {
         crate::ui::on_gtk_thread(|| {
-            let (ui, _hub, _) = with_switches();
-            let popover = gtk::Popover::new();
-            let list = model_list(&ui, "files", None, &popover);
-            let mut widgets = Vec::new();
-            all(list.upcast_ref(), &mut widgets);
-            let said = |list: &[gtk::Widget]| {
-                list.iter().any(|w| {
-                    w.downcast_ref::<gtk::Label>()
-                        .is_some_and(|l| l.label().contains("also changes the one dictation uses"))
-                })
-            };
-            assert!(said(&widgets));
-            let list = model_list(&ui, "dictation", None, &popover);
-            let mut widgets = Vec::new();
-            all(list.upcast_ref(), &mut widgets);
-            assert!(!said(&widgets));
+            let (ui, _hub, asked) = with_switches();
+            pick_model(&ui, "clean-and-tidy", "myna-whisper", true, false);
+            let mine = ("clean-and-tidy".into(), Some("myna-whisper".into()));
+            assert!(models_of(&ui).contains(&mine));
+            assert_eq!(*asked.borrow(), ["connect myna-whisper"]);
         });
     }
 }

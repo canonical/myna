@@ -29,11 +29,9 @@ use crate::presentation::{present_configuration, PresentationRow};
 pub enum ConnectionKind {
     /// The backend is installed but not connected to the Myna daemon.
     Disconnected,
-    /// The backend is the sole `myna:backend` target.
+    /// `myna:backend` is connected to it; others may be too, each serving
+    /// the setups that name it.
     Active,
-    /// Multiple `myna:backend` connections exist and this backend is one of
-    /// them. Surfaced explicitly so the UI can warn the user.
-    Contested,
 }
 
 /// Public, read-only view of a single backend page.
@@ -514,16 +512,11 @@ fn apply_discovery(
             .collect(),
         ActiveBackendState::Disconnected => Vec::new(),
     };
-    let contested = matches!(active, ActiveBackendState::MultiplyConnected(_));
 
     for (name, entry) in inner.pages.iter_mut() {
         let previous = entry.connection;
         entry.connection = if active_names.iter().any(|active| active == name) {
-            if contested {
-                ConnectionKind::Contested
-            } else {
-                ConnectionKind::Active
-            }
+            ConnectionKind::Active
         } else {
             ConnectionKind::Disconnected
         };
@@ -745,7 +738,7 @@ mod tests {
     }
 
     #[test]
-    fn multiple_connections_are_flagged_as_contested() {
+    fn several_connected_models_are_each_active() {
         let controller = BackendController::detached();
         let request = controller.begin_discovery();
         controller.complete_discovery(request, Ok(discovery_multi_connected()));
@@ -754,7 +747,7 @@ mod tests {
         assert_eq!(pages.len(), 2);
         assert!(pages
             .iter()
-            .all(|page| page.connection() == ConnectionKind::Contested));
+            .all(|page| page.connection() == ConnectionKind::Active));
         assert!(matches!(
             controller.connection_snapshot().active_state(),
             ActiveBackendState::MultiplyConnected(_)

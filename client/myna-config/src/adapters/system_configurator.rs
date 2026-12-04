@@ -1333,15 +1333,24 @@ mod tests {
         }
     }
 
+    /// A stray's disconnect, the connect and the restart: every step a
+    /// switch can run.
     fn switch_plan() -> SwitchPlan {
-        let snapshot = ConnectionSnapshot::new(
-            vec![
-                BackendIdentity::new("new", "provider"),
-                BackendIdentity::new("old", "provider"),
-            ],
-            ActiveBackendState::Connected(BackendIdentity::new("old", "provider")),
-        );
-        SwitchPlan::new(&snapshot, BackendIdentity::new("new", "provider")).unwrap()
+        let interface = |action: &str, snap: &str| {
+            CommandRequest::new(
+                "snap".to_owned(),
+                vec![
+                    action.to_owned(),
+                    "myna:backend".to_owned(),
+                    format!("{snap}:provider"),
+                ],
+            )
+        };
+        invalid_switch_plan(vec![
+            interface("disconnect", "old"),
+            interface("connect", "new"),
+            myna_restart_request(),
+        ])
     }
 
     fn invalid_switch_plan(operations: Vec<CommandRequest>) -> SwitchPlan {

@@ -110,6 +110,44 @@ fn connections_express_every_honest_active_backend_state() {
     assert!(connection_snapshot(&nothing).backends().is_empty());
 }
 
+/// Several models run side by side; Myna's, the one a setup naming none
+/// runs on, is the active one, and only when it is connected.
+#[test]
+fn myna_s_model_is_the_active_one_among_several_connected() {
+    let both = snapshot_of(json!([
+        slot("myna-parakeet", "provider", provider(), true),
+        slot("myna-whisper", "provider", provider(), true),
+        slot("myna-nemotron", "provider", provider(), false),
+    ]));
+    let whisper = both.clone().prefer(Some("myna-whisper"));
+    assert_eq!(
+        whisper.active_state(),
+        ActiveBackendState::Connected(BackendIdentity::new("myna-whisper", "provider"))
+    );
+    assert_eq!(whisper.connected().len(), 2, "the other stays connected");
+    assert!(
+        whisper.same_wiring(&both),
+        "a preference is no wiring change"
+    );
+    for absent in [None, Some("myna-nemotron"), Some("gone")] {
+        assert_eq!(
+            both.clone().prefer(absent).active_state(),
+            both.active_state(),
+            "{absent:?}"
+        );
+    }
+    let one = snapshot_of(json!([
+        slot("myna-parakeet", "provider", provider(), true),
+        slot("myna-whisper", "provider", provider(), false),
+    ]));
+    assert_eq!(
+        one.clone().prefer(Some("myna-whisper")).active_state(),
+        one.active_state(),
+        "an unconnected preference never shows as active"
+    );
+    assert!(!one.same_wiring(&both));
+}
+
 #[test]
 fn connections_discover_a_provider_whose_slot_is_not_named_provider() {
     let snapshot = snapshot_of(json!([

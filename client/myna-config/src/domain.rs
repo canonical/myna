@@ -224,20 +224,56 @@ pub enum ActiveBackendState {
     MultiplyConnected(Vec<BackendIdentity>),
 }
 
+/// The models snapd lists and the ones `myna:backend` is connected to.
+/// Several may be connected at once: each setup runs on its own, and the
+/// active one is Myna's model, the one a setup naming none runs on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConnectionSnapshot {
     backends: Vec<BackendIdentity>,
     active_state: ActiveBackendState,
+    connected: Vec<BackendIdentity>,
     strays: Vec<BackendIdentity>,
 }
 
 impl ConnectionSnapshot {
     pub fn new(backends: Vec<BackendIdentity>, active_state: ActiveBackendState) -> Self {
+        let connected = match &active_state {
+            ActiveBackendState::Disconnected => Vec::new(),
+            ActiveBackendState::Connected(backend) => vec![backend.clone()],
+            ActiveBackendState::MultiplyConnected(backends) => backends.clone(),
+        };
         Self {
             backends,
             active_state,
+            connected,
             strays: Vec::new(),
         }
+    }
+
+    /// With several connected, `preferred` (Myna's model, by snap) is the
+    /// active one when it is among them; otherwise nothing changes.
+    pub fn prefer(mut self, preferred: Option<&str>) -> Self {
+        if let ActiveBackendState::MultiplyConnected(backends) = &self.active_state {
+            if let Some(backend) = backends
+                .iter()
+                .find(|backend| Some(backend.snap_name()) == preferred)
+            {
+                self.active_state = ActiveBackendState::Connected(backend.clone());
+            }
+        }
+        self
+    }
+
+    /// Every model `myna:backend` is connected to.
+    pub fn connected(&self) -> &[BackendIdentity] {
+        &self.connected
+    }
+
+    /// The same models listed and connected as `other`, whichever is
+    /// Myna's: the preference is a setting, not snapd's state.
+    pub fn same_wiring(&self, other: &Self) -> bool {
+        (&self.backends, &self.connected, &self.strays)
+            == (&other.backends, &other.connected, &other.strays)
     }
 
     /// Slots `myna:backend` is connected to that are no model: an LLM's
@@ -364,6 +400,7 @@ pub fn connection_snapshot(connections: &ContentConnections) -> ConnectionSnapsh
     ConnectionSnapshot {
         backends: discovered.into_iter().collect(),
         active_state,
+        connected,
         strays: strays.into_iter().collect(),
     }
 }

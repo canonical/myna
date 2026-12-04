@@ -652,12 +652,14 @@ fn backend_switches_reach_snapd_and_restart_only_the_user_service() {
         let snapshot = connection_snapshot(
             &serde_json::from_value(serde_json::json!({"slots": slots})).unwrap(),
         );
-        let noop = connected == [selected];
+        // Models stay connected side by side; only a stray goes.
+        let noop = connected.contains(&selected);
         let requests: Vec<_> = if noop {
             Vec::new()
         } else {
             connected
                 .iter()
+                .filter(|snap| !models.contains(snap))
                 .map(|snap| ("disconnect", *snap))
                 .chain([("connect", selected)])
                 .collect()
