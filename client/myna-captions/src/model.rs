@@ -16,6 +16,9 @@ pub struct Caption {
     pub text: String,
     #[serde(default)]
     pub stable: usize,
+    /// A step that cannot run, said once above the words.
+    #[serde(default)]
+    pub notice: String,
     /// Sound flows from the source; absent from a daemon that does not say.
     #[serde(default)]
     pub playing: Option<bool>,
@@ -69,12 +72,41 @@ pub const KEEP: Duration = Duration::from_secs(5);
 pub struct Presence {
     shown: bool,
     quiet_since: Option<Instant>,
+    /// The notice being said and since when, from the first time a window
+    /// could show it.
+    noticed: Option<(String, Option<Instant>)>,
 }
 
+/// How long a notice is said.
+pub const NOTICE: Duration = Duration::from_secs(7);
+
 impl Presence {
+    /// The notice to put above the words now: said for [`NOTICE`] from the
+    /// first time the window was up with it, and not again.
+    pub fn notice(&self, now: Instant) -> Option<&str> {
+        let (text, since) = self.noticed.as_ref()?;
+        (now.duration_since((*since)?) < NOTICE).then_some(text.as_str())
+    }
+
     pub fn visible(&mut self, chosen: Option<&Caption>, now: Instant, fade: bool) -> bool {
+        let up = self.up(chosen, now, fade);
+        let said = chosen.map(|c| c.notice.as_str()).filter(|n| !n.is_empty());
+        match (said, &mut self.noticed) {
+            (None, noticed) => *noticed = None,
+            (Some(n), Some((text, since))) if text == n => {
+                if up {
+                    since.get_or_insert(now);
+                }
+            }
+            (Some(n), noticed) => *noticed = Some((n.to_owned(), up.then_some(now))),
+        }
+        up
+    }
+
+    fn up(&mut self, chosen: Option<&Caption>, now: Instant, fade: bool) -> bool {
         let Some(caption) = chosen else {
-            *self = Self::default();
+            self.shown = false;
+            self.quiet_since = None;
             return false;
         };
         match caption.playing {
@@ -120,6 +152,7 @@ mod tests {
             message: message.into(),
             text: text.into(),
             stable: text.len(),
+            notice: String::new(),
             playing: None,
         }
     }
@@ -217,5 +250,30 @@ mod tests {
             parse(r#"{"captions":[{"id":"a","name":"A","status":"x"}]}"#)[0].playing,
             None
         );
+    }
+
+    #[test]
+    fn a_notice_is_said_once_from_the_first_time_the_window_is_up_with_it() {
+        let t = Instant::now();
+        let at = |s| t + Duration::from_secs(s);
+        let mut presence = Presence::default();
+        let said = Caption {
+            notice: "A step cannot run".into(),
+            ..flowing(true, "Hi", "")
+        };
+        let quiet = Caption {
+            playing: Some(false),
+            ..said.clone()
+        };
+        assert!(!presence.visible(Some(&quiet), at(0), true));
+        assert_eq!(presence.notice(at(0)), None, "nothing shows it yet");
+        assert!(presence.visible(Some(&said), at(10), true));
+        assert_eq!(presence.notice(at(11)), Some("A step cannot run"));
+        assert!(presence.visible(Some(&said), at(16), true));
+        assert_eq!(presence.notice(at(16)), Some("A step cannot run"));
+        assert!(presence.visible(Some(&said), at(17), true));
+        assert_eq!(presence.notice(at(17)), None, "said once");
+        assert!(presence.visible(Some(&said), at(60), true));
+        assert_eq!(presence.notice(at(60)), None, "and not again");
     }
 }

@@ -77,12 +77,20 @@ fn activate(app: &adw::Application) {
             let up = presence
                 .borrow_mut()
                 .visible(chosen, std::time::Instant::now(), fade);
+            let notice = presence
+                .borrow()
+                .notice(std::time::Instant::now())
+                .map(|n| format!("{n}\n"));
             match model::view(&captions, preferred.as_deref()).filter(|_| up) {
                 Some(view) => {
                     if let Some(label) = &title {
                         label.set_text(&view.title);
                     }
-                    caption.set_text(view.text, view.stable);
+                    let (text, stable) = match notice {
+                        Some(note) => (format!("{note}{}", view.text), note.len() + view.stable),
+                        None => (view.text, view.stable),
+                    };
+                    caption.set_text(text, stable);
                     if !window.is_visible() {
                         window.present();
                     }
