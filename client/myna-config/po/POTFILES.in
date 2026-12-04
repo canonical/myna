@@ -15,6 +15,7 @@ src/active_backend.rs
 src/backend_ui.rs
 src/backend_apply.rs
 src/onboarding_ui.rs
+src/onboarding.rs
 src/shortcut_ui.rs
 src/list_editor_ui.rs
 src/sound_preview.rs

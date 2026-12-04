@@ -677,19 +677,9 @@ impl Waiting {
     pub fn sentence(self) -> String {
         let gettext = gettextrs::gettext;
         match (self.typing, self.indicator) {
-            (true, true) => gettext(
-                "Log out and back in to finish setting up: until then Myna cannot type \
-                 your words into other apps, and captions and the dictation indicator \
-                 do not show.",
-            ),
-            (true, false) => gettext(
-                "Log out and back in to finish setting up: until then Myna cannot type \
-                 your words into other apps.",
-            ),
-            _ => gettext(
-                "Log out and back in to finish setting up: until then captions and the \
-                 dictation indicator do not show.",
-            ),
+            (true, true) => gettext("Log out and back in to finish setting up: until then Myna cannot type your words into other apps, and captions and the dictation indicator do not show."),
+            (true, false) => gettext("Log out and back in to finish setting up: until then Myna cannot type your words into other apps."),
+            _ => gettext("Log out and back in to finish setting up: until then captions and the dictation indicator do not show."),
         }
     }
 }

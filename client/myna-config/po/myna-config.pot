@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 18:24+0000\n"
+"POT-Creation-Date: 2026-12-04 21:50+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: data/diagnostics-page.blp:5 data/diagnostics-page.blp:8 src/app.rs:157
+#: data/diagnostics-page.blp:5 data/diagnostics-page.blp:8 src/app.rs:162
 msgid "About and Diagnostics"
 msgstr ""
 
@@ -38,7 +38,7 @@ msgstr ""
 msgid "Something on this machine can make dictation slow or inaccurate."
 msgstr ""
 
-#: data/diagnostics-page.blp:38 data/main-window.blp:59
+#: data/diagnostics-page.blp:38 data/main-window.blp:67
 msgid "Diagnostics"
 msgstr ""
 
@@ -94,28 +94,32 @@ msgstr ""
 msgid "Main Menu"
 msgstr ""
 
-#: data/main-window.blp:38 data/onboarding-window.blp:7
-#: src/onboarding_ui.rs:1426 src/shortcut_ui.rs:591 src/graphs_view.rs:94
+#: data/main-window.blp:39 data/onboarding-shortcut.blp:70
+msgid "Log Out"
+msgstr ""
+
+#: data/main-window.blp:46 data/onboarding-window.blp:7
+#: src/onboarding_ui.rs:1437 src/shortcut_ui.rs:591 src/graphs_view.rs:94
 msgid "Dictation"
 msgstr ""
 
-#: data/main-window.blp:45 src/kind_tabs.rs:99 src/graphs_view.rs:95
+#: data/main-window.blp:53 src/kind_tabs.rs:111 src/graphs_view.rs:95
 msgid "Captions"
 msgstr ""
 
-#: data/main-window.blp:52 src/kind_tabs.rs:100
+#: data/main-window.blp:60 src/kind_tabs.rs:112
 msgid "Transcribe"
 msgstr ""
 
-#: data/main-window.blp:84
+#: data/main-window.blp:92
 msgid "_Set Up Dictation…"
 msgstr ""
 
-#: data/main-window.blp:88
+#: data/main-window.blp:96
 msgid "_Report an Issue…"
 msgstr ""
 
-#: data/main-window.blp:89
+#: data/main-window.blp:97
 msgid "_About Myna Settings"
 msgstr ""
 
@@ -135,13 +139,13 @@ msgstr ""
 msgid "Press a shortcut…"
 msgstr ""
 
-#: data/myna-page.blp:57 data/onboarding-shortcut.blp:134
+#: data/myna-page.blp:57 data/onboarding-shortcut.blp:142
 #: src/shortcut_ui.rs:501 src/graphs_ui.rs:723 src/graphs_ui.rs:806
 #: src/plugins_ui.rs:322
 msgid "Cancel"
 msgstr ""
 
-#: data/onboarding-components.blp:18 src/onboarding_ui.rs:1427
+#: data/onboarding-components.blp:18 src/onboarding_ui.rs:1438
 msgid "Install components"
 msgstr ""
 
@@ -159,7 +163,7 @@ msgstr ""
 msgid "Installing…"
 msgstr ""
 
-#: data/onboarding-shortcut.blp:18 src/onboarding_ui.rs:1428
+#: data/onboarding-shortcut.blp:18 src/onboarding_ui.rs:1439
 msgid "How to dictate"
 msgstr ""
 
@@ -167,17 +171,11 @@ msgstr ""
 msgid "Set up shortcut"
 msgstr ""
 
-#: data/onboarding-shortcut.blp:58 src/onboarding_ui.rs:1143
-msgid ""
-"Log out and back in to turn on the dictation indicator (GNOME Shell "
-"extension)."
-msgstr ""
-
-#: data/onboarding-shortcut.blp:78 src/shortcut_ui.rs:322
+#: data/onboarding-shortcut.blp:86 src/shortcut_ui.rs:322
 msgid "Press the new shortcut…"
 msgstr ""
 
-#: data/onboarding-shortcut.blp:104
+#: data/onboarding-shortcut.blp:112
 msgid ""
 "Use Ctrl, Alt or Super with another key, or a function key. Press Escape to "
 "cancel."
@@ -187,7 +185,7 @@ msgstr ""
 msgid "Dictation runs locally, with no data leaving your computer."
 msgstr ""
 
-#: data/onboarding-window.blp:24 src/onboarding_ui.rs:848
+#: data/onboarding-window.blp:24 src/onboarding_ui.rs:855
 msgid "Next"
 msgstr ""
 
@@ -211,11 +209,11 @@ msgstr ""
 msgid "Copy the full failure details to the clipboard"
 msgstr ""
 
-#: data/status-page.blp:8 src/app.rs:147 src/app.rs:386
+#: data/status-page.blp:8 src/app.rs:152 src/app.rs:408
 msgid "Loading Myna Settings"
 msgstr ""
 
-#: data/status-page.blp:9 src/app.rs:148 src/app.rs:387
+#: data/status-page.blp:9 src/app.rs:153 src/app.rs:409
 msgid "Reading the installed settings schema…"
 msgstr ""
 
@@ -223,49 +221,49 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app.rs:141 src/graphs_ui.rs:1361 src/processing_ui.rs:657
+#: src/app.rs:146 src/graphs_ui.rs:1361 src/processing_ui.rs:657
 msgid "Model Settings"
 msgstr ""
 
 #. TRANSLATORS: the name of a setting of a processing step.
-#: src/app.rs:152 src/backend_apply.rs:384 src/diagnostics.rs:634
+#: src/app.rs:157 src/backend_apply.rs:384 src/diagnostics.rs:634
 #: src/presentation.rs:157 src/graph_editor_ui.rs:447 po/task-labels.rs:13
 msgid "Model"
 msgstr ""
 
-#: src/app.rs:153
+#: src/app.rs:158
 msgid "Model details appear once Myna finds your models."
 msgstr ""
 
-#: src/app.rs:158
+#: src/app.rs:163
 msgid "Diagnostics appear once Myna finds your models."
 msgstr ""
 
-#: src/app.rs:391
+#: src/app.rs:413
 msgid "No Myna Settings"
 msgstr ""
 
-#: src/app.rs:392
+#: src/app.rs:414
 msgid "The installed schema does not declare any settings."
 msgstr ""
 
-#: src/app.rs:412
+#: src/app.rs:434
 msgid "Myna Settings Unavailable"
 msgstr ""
 
-#: src/app.rs:413
+#: src/app.rs:435
 msgid "Myna Settings could not start."
 msgstr ""
 
-#: src/app.rs:869
+#: src/app.rs:891
 msgid "Could not save the setting"
 msgstr ""
 
-#: src/app.rs:901
+#: src/app.rs:923
 msgid "Preview"
 msgstr ""
 
-#: src/app.rs:906
+#: src/app.rs:928
 msgid "Preview sound style"
 msgstr ""
 
@@ -354,7 +352,7 @@ msgstr ""
 msgid "Installing {model} failed"
 msgstr ""
 
-#: src/backend_ui.rs:1307 src/onboarding_ui.rs:622 src/ui/status_page.rs:70
+#: src/backend_ui.rs:1307 src/onboarding_ui.rs:626 src/ui/status_page.rs:70
 #: src/processing_ui.rs:504
 msgid "Details"
 msgstr ""
@@ -835,119 +833,141 @@ msgctxt "service state"
 msgid "unknown"
 msgstr ""
 
-#: src/onboarding_ui.rs:743 src/onboarding_ui.rs:750 src/onboarding_ui.rs:1001
+#: src/onboarding_ui.rs:747 src/onboarding_ui.rs:754 src/onboarding_ui.rs:1008
 msgid "Could not set up Dictation"
 msgstr ""
 
-#: src/onboarding_ui.rs:745
+#: src/onboarding_ui.rs:749
 msgid "The system is busy installing software. Try again in a moment."
 msgstr ""
 
-#: src/onboarding_ui.rs:850
+#: src/onboarding_ui.rs:857
 msgid "Continue to the next onboarding step."
 msgstr ""
 
-#: src/onboarding_ui.rs:853
+#: src/onboarding_ui.rs:860
 msgid "Done"
 msgstr ""
 
-#: src/onboarding_ui.rs:855
+#: src/onboarding_ui.rs:862
 msgid "Close Myna Settings."
 msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "4.2 GB".
-#: src/onboarding_ui.rs:928
+#: src/onboarding_ui.rs:935
 msgid "Up to {size}"
 msgstr ""
 
-#: src/onboarding_ui.rs:945 src/diagnostics.rs:662
+#: src/onboarding_ui.rs:952 src/diagnostics.rs:662
 msgid ""
 "Another input method is in use, and Dictation types through IBus. Choose "
 "IBus in the system settings."
 msgstr ""
 
-#: src/onboarding_ui.rs:949
+#: src/onboarding_ui.rs:956
 msgid ""
 "The input method IBus is not installed. Install the “ibus” package, then log "
 "out and back in."
 msgstr ""
 
-#: src/onboarding_ui.rs:952
+#: src/onboarding_ui.rs:959
 msgid "Dictation is not set up yet. Select Next to try again."
 msgstr ""
 
-#: src/onboarding_ui.rs:954
+#: src/onboarding_ui.rs:961
 msgid "Setup status unavailable. The log has the details."
 msgstr ""
 
-#: src/onboarding_ui.rs:1066
+#: src/onboarding_ui.rs:1073
 msgid "Enabling user daemons support"
 msgstr ""
 
-#: src/onboarding_ui.rs:1067
+#: src/onboarding_ui.rs:1074
 msgid "Installing Dictation app"
 msgstr ""
 
-#: src/onboarding_ui.rs:1068
+#: src/onboarding_ui.rs:1075
 msgid "Installing speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui.rs:1069
+#: src/onboarding_ui.rs:1076
 msgid "Setting up the input method"
 msgstr ""
 
-#: src/onboarding_ui.rs:1070
+#: src/onboarding_ui.rs:1077
 msgid "Setting up the dictation indicator"
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
-#: src/onboarding_ui.rs:1075
+#: src/onboarding_ui.rs:1082
 msgid "{step} ({percent}%)"
 msgstr ""
 
-#: src/onboarding_ui.rs:1087
+#: src/onboarding_ui.rs:1094
 msgid "Could not let Myna run in the background"
 msgstr ""
 
-#: src/onboarding_ui.rs:1088
+#: src/onboarding_ui.rs:1095
 msgid "Installing the Dictation app failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1089
+#: src/onboarding_ui.rs:1096
 msgid "Installing the speech-to-text model failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1090
+#: src/onboarding_ui.rs:1097
 msgid "Setting up the input method failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1092
+#: src/onboarding_ui.rs:1099
 msgid "Setting up the dictation indicator failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1140
-msgid "Log out and back in to finish setting up the input method."
+#: src/onboarding_ui.rs:1146
+msgid "Log out from your desktop's menu."
+msgstr ""
+
+#: src/onboarding_ui.rs:1153
+msgid "Could not ask the desktop to log out."
 msgstr ""
 
 #. TRANSLATORS: a download size in megabytes, such as "776 MB"; the space is a no-break space.
-#: src/onboarding_ui.rs:1372
+#: src/onboarding_ui.rs:1383
 msgid "{megabytes} MB"
 msgstr ""
 
-#: src/onboarding_ui.rs:1380
+#: src/onboarding_ui.rs:1391
 msgid "Checking the installation"
 msgstr ""
 
-#: src/onboarding_ui.rs:1385
+#: src/onboarding_ui.rs:1396
 msgid "Waiting for other software changes to finish"
 msgstr ""
 
-#: src/onboarding_ui.rs:1387
+#: src/onboarding_ui.rs:1398
 msgid "Setting up speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui.rs:1388
+#: src/onboarding_ui.rs:1399
 msgid "Starting dictation"
+msgstr ""
+
+#: src/onboarding.rs:680
+msgid ""
+"Log out and back in to finish setting up: until then Myna cannot type your "
+"words into other apps, and captions and the dictation indicator do not show."
+msgstr ""
+
+#: src/onboarding.rs:681
+msgid ""
+"Log out and back in to finish setting up: until then Myna cannot type your "
+"words into other apps."
+msgstr ""
+
+#: src/onboarding.rs:682
+msgid ""
+"Log out and back in to finish setting up: until then captions and the "
+"dictation indicator do not show."
 msgstr ""
 
 #: src/shortcut_ui.rs:284
@@ -1203,7 +1223,7 @@ msgstr ""
 msgid "GPU"
 msgstr ""
 
-#: src/diagnostics.rs:478 src/diagnostics.rs:881
+#: src/diagnostics.rs:478 src/diagnostics.rs:897
 msgid "none"
 msgstr ""
 
@@ -1427,24 +1447,33 @@ msgstr ""
 msgid "installed since login, not enabled"
 msgstr ""
 
-#: src/diagnostics.rs:862
+#: src/diagnostics.rs:868
 msgid "myna-config package"
 msgstr ""
 
-#: src/diagnostics.rs:863
+#: src/diagnostics.rs:869
 msgid "Ubuntu package"
 msgstr ""
 
-#: src/diagnostics.rs:864
+#: src/diagnostics.rs:870
 msgid "development override"
 msgstr ""
 
-#: src/diagnostics.rs:865
+#: src/diagnostics.rs:871
 msgid "user copy"
 msgstr ""
 
-#: src/diagnostics.rs:866
+#: src/diagnostics.rs:872
 msgid "other system copy"
+msgstr ""
+
+#. TRANSLATORS: {version} is the extension's version number.
+#: src/diagnostics.rs:877
+msgid "version {version}"
+msgstr ""
+
+#: src/diagnostics.rs:883
+msgid "replaced at the next login"
 msgstr ""
 
 #: src/myna_settings.rs:77
@@ -1826,7 +1855,7 @@ msgstr ""
 msgid "{item}, in use"
 msgstr ""
 
-#: src/graphs_ui.rs:619 src/kind_tabs.rs:215
+#: src/graphs_ui.rs:619 src/kind_tabs.rs:234
 msgid "Choose File…"
 msgstr ""
 
@@ -2049,78 +2078,82 @@ msgstr ""
 msgid "Back to the built-in look"
 msgstr ""
 
-#: src/kind_tabs.rs:41
+#: src/kind_tabs.rs:53
 msgid "Live Captions"
 msgstr ""
 
-#: src/kind_tabs.rs:43
+#: src/kind_tabs.rs:55
 msgid "Captions show what is said on your computer as text on the screen."
 msgstr ""
 
-#: src/kind_tabs.rs:48
+#: src/kind_tabs.rs:60
 msgid ""
 "Captions follow an app or what your computer plays, not a microphone yet"
 msgstr ""
 
-#: src/kind_tabs.rs:58
+#: src/kind_tabs.rs:70
 msgid "Transcribe Files"
 msgstr ""
 
-#: src/kind_tabs.rs:60
+#: src/kind_tabs.rs:72
 msgid ""
 "Turn a recording into text on this computer. Drop an audio "
 "or                  video file on this window, or in Files choose Open With, "
 "then                  Transcribe with Myna."
 msgstr ""
 
-#: src/kind_tabs.rs:71
+#: src/kind_tabs.rs:83
 msgid "Setups"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Meeting recordings".
-#: src/kind_tabs.rs:115
+#: src/kind_tabs.rs:127
 msgid "A file given on this tab runs through {setup}."
 msgstr ""
 
-#: src/kind_tabs.rs:117
+#: src/kind_tabs.rs:129
 msgid "There is no setup to run a file through."
 msgstr ""
 
-#: src/kind_tabs.rs:129
+#: src/kind_tabs.rs:144
 msgid "Caption Overlay"
 msgstr ""
 
-#: src/kind_tabs.rs:134
+#: src/kind_tabs.rs:149
+msgid "Log out and back in to finish setting up captions"
+msgstr ""
+
+#: src/kind_tabs.rs:151
 msgid "Shows the words of the setups that are on"
 msgstr ""
 
-#: src/kind_tabs.rs:200
+#: src/kind_tabs.rs:219
 msgid "Announce finished sentences"
 msgstr ""
 
-#: src/kind_tabs.rs:202
+#: src/kind_tabs.rs:221
 msgid ""
 "A screen reader says each sentence once it ends. Off by default, as it talks "
 "over what is playing"
 msgstr ""
 
-#: src/kind_tabs.rs:216
+#: src/kind_tabs.rs:235
 msgid "Audio or video"
 msgstr ""
 
-#: src/kind_tabs.rs:229
+#: src/kind_tabs.rs:248
 msgid "Edit Setups"
 msgstr ""
 
-#: src/kind_tabs.rs:232
+#: src/kind_tabs.rs:251
 msgid "Choose what captions listen to and do to the words"
 msgstr ""
 
-#: src/kind_tabs.rs:234
+#: src/kind_tabs.rs:253
 msgid "Choose what a file goes through and where the text is saved"
 msgstr ""
 
-#: src/kind_tabs.rs:304
+#: src/kind_tabs.rs:323
 msgid "No setups yet"
 msgstr ""
 
