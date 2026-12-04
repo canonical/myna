@@ -424,6 +424,13 @@ fn arrow() -> gtk::Label {
 }
 
 pub(crate) fn chip_content(label: &str, icon: Option<&str>) -> gtk::Box {
+    chip_content_with(label, icon, true)
+}
+
+/// A chip's content; `wrap` lets its words break over lines, as on a
+/// card, where the chips share a line. In a row the label keeps its
+/// whole width instead and the row's own title gives way.
+pub(crate) fn chip_content_with(label: &str, icon: Option<&str>, wrap: bool) -> gtk::Box {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     if let Some(icon) = icon {
         let image = gtk::Image::from_icon_name(icon);
@@ -433,7 +440,7 @@ pub(crate) fn chip_content(label: &str, icon: Option<&str>) -> gtk::Box {
     content.append(
         &gtk::Label::builder()
             .label(label)
-            .wrap(true)
+            .wrap(wrap)
             .wrap_mode(gtk::pango::WrapMode::WordChar)
             .build(),
     );
@@ -1020,6 +1027,10 @@ fn add_output_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
 /// by what the setup can use, and follows it while open; a source that is
 /// stored but gone stays on it, flagged.
 pub(crate) fn source_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
+    source_chip_with(ui, graph, true)
+}
+
+pub(crate) fn source_chip_with(ui: &Rc<ProcessingUi>, graph: &Graph, wrap: bool) -> gtk::MenuButton {
     let popover = gtk::Popover::new();
     let button = gtk::MenuButton::builder()
         .always_show_arrow(true)
@@ -1054,7 +1065,7 @@ pub(crate) fn source_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButt
                 (Source::DefaultMic, _) => gettextrs::gettext("Microphone"),
                 _ => label.clone(),
             };
-            button.set_child(Some(&chip_content(&short, None)));
+            button.set_child(Some(&chip_content_with(&short, None, wrap)));
             let said = crate::sources::spoken(&label, present);
             // TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
             let frame = gettextrs::gettext("{source}, source, choose another");
@@ -1159,9 +1170,18 @@ pub(crate) fn model_chip(
     _current: Option<&str>,
     name: &str,
 ) -> gtk::MenuButton {
+    model_chip_with(ui, graph, name, true)
+}
+
+pub(crate) fn model_chip_with(
+    ui: &Rc<ProcessingUi>,
+    graph: &Graph,
+    name: &str,
+    wrap: bool,
+) -> gtk::MenuButton {
     let popover = gtk::Popover::new();
     let button = gtk::MenuButton::builder()
-        .child(&chip_content(name, None))
+        .child(&chip_content_with(name, None, wrap))
         .always_show_arrow(true)
         .popover(&popover)
         .css_classes(["chip", "model"])

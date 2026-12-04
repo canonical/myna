@@ -160,6 +160,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     gtk::glib::idle_add_local_once({
         let ui = Rc::downgrade(ui);
         move || {
+            name.select_region(0, 0);
             let first = ui.upgrade().and_then(|ui| {
                 let editor = ui.editor.borrow();
                 let page = editor.as_ref()?.page.clone();
@@ -311,7 +312,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
             .build();
         put(&editor.input, row.upcast());
     } else {
-        let chip = graphs_ui::source_chip(ui, graph);
+        let chip = graphs_ui::source_chip_with(ui, graph, false);
         chip.set_widget_name("input");
         let row = part_row(&gettextrs::gettext("Listen to"), None, &chip);
         put(&editor.input, row.upcast());
@@ -320,7 +321,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
     let models = ui.models.borrow().clone();
     let snap = graphs_ui::model_snap(ui, graph, &models);
     let name = graphs_ui::model_name(snap.as_deref());
-    let chip = graphs_ui::model_chip(ui, graph, &[], None, &name);
+    let chip = graphs_ui::model_chip_with(ui, graph, &name, false);
     chip.set_widget_name("model");
     let note = (graph.kind == Kind::Captions
         && !snap.as_deref().is_some_and(crate::setup_start::suits_captions))
