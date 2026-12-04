@@ -462,7 +462,7 @@ async fn unknown_target_faults_at_discovery() {
     assert!(took < Duration::from_secs(1), "faulted after {took:?}");
     let msg = device_unavailable(states.last());
     assert!(
-        msg.contains("no audio source available for 'myna-no-such-node'"),
+        msg.contains("the microphone 'myna-no-such-node' is not connected"),
         "got: {msg}"
     );
 }

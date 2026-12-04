@@ -634,7 +634,7 @@ fn no_answer_message() -> String {
 fn no_source_message(target: Option<&str>) -> String {
     match target {
         Some(t) => format!(
-            "no audio source available for '{t}' - is a PipeWire session manager (e.g. WirePlumber) running?"
+            "the microphone '{t}' is not connected - plug it in, or pick another in the dictation setup"
         ),
         None => {
             "no audio source available - is a PipeWire session manager (e.g. WirePlumber) running?"

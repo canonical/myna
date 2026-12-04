@@ -655,6 +655,19 @@ fn toggle_hint_for(activation: Activation) -> Vec<String> {
     }
 }
 
+/// The microphone a press records from: the `--target` override, else the
+/// one the setup picked. None is the system default.
+fn press_microphone(
+    over: Option<&str>,
+    graph: Option<&myna_core::graphs::Graph>,
+) -> Option<String> {
+    use myna_core::graphs::Source;
+    over.map(str::to_owned).or_else(|| match &graph?.source {
+        Source::Mic { node } => Some(node.clone()),
+        _ => None,
+    })
+}
+
 /// Build the per-Press session factory: a fresh backend connection + live
 /// capture source, run through the orchestrator (capture-at-press, ready-gated).
 ///
@@ -723,8 +736,8 @@ fn make_session(
             Some(Err(e)) => return failed_file(e),
             None => {
                 let mut builder = CaptureSource::builder(AudioFormat::default());
-                if let Some(node) = &target {
-                    builder = builder.target(node.clone());
+                if let Some(node) = press_microphone(target.as_deref(), graph.as_ref()) {
+                    builder = builder.target(node);
                 }
                 Ok(builder.backend(Box::new(PipeWireBackend::new())).build())
             }
@@ -1716,6 +1729,26 @@ async fn run_headless_dbus(args: Args, resolved: Resolved, mut handles: Handles)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_setup_records_from_the_microphone_it_picked() {
+        use myna_core::graphs::{Graph, Source};
+        let mut picked = Graph::new("g", "G", vec![]);
+        picked.source = Source::Mic {
+            node: "usb-b".into(),
+        };
+        assert_eq!(
+            press_microphone(None, Some(&picked)).as_deref(),
+            Some("usb-b")
+        );
+        assert_eq!(
+            press_microphone(Some("dbg"), Some(&picked)).as_deref(),
+            Some("dbg")
+        );
+        let default = Graph::new("d", "D", vec![]);
+        assert_eq!(press_microphone(None, Some(&default)), None);
+        assert_eq!(press_microphone(None, None), None);
+    }
 
     fn tmpdir(tag: &str) -> PathBuf {
         let base = std::env::temp_dir().join(format!(
