@@ -1,6 +1,8 @@
-//! A graph's editor: its name, then its steps, one row each
-//! (`step_list_view`). Steps are added on the Add Step page. Every change
-//! is written at once.
+//! A setup's page, for making one and for changing it later: its name,
+//! then its input, speech model, steps (optional, one row each, see
+//! `step_list_view`) and outputs, in the order they run. The choices are
+//! the ones the cards' chips offer. Steps are added on the Add Step page.
+//! Every change is written at once.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -9,16 +11,25 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
+use myna_core::graphs::{Graph, Kind, Sink};
+
 use crate::add_step_ui::AddStep;
 use crate::graph_edit::{self, Edit};
-use crate::processing_ui::ProcessingUi;
+use crate::graphs_ui;
+use crate::graphs_view;
+use crate::processing_ui::{name_button, ProcessingUi};
 use crate::step_list_view;
 
-/// The open editor: the graph it edits and the group its steps fill.
+/// The open editor: the graph it edits and the groups its parts fill.
 pub struct Editor {
     pub id: String,
     pub(crate) page: adw::NavigationPage,
+    input: adw::PreferencesGroup,
+    model: adw::PreferencesGroup,
+    outputs: adw::PreferencesGroup,
     steps: adw::PreferencesGroup,
+    /// What each group holds now, so a refresh can take it out.
+    shown: RefCell<Vec<(adw::PreferencesGroup, adw::PreferencesRow)>>,
     rows: RefCell<Vec<adw::PreferencesRow>>,
     /// The Add Step page, refilled with the steps.
     adding: Rc<AddStep>,
@@ -35,21 +46,31 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     let name = adw::EntryRow::builder()
         .title(gettextrs::gettext("Name"))
         .text(&graph.name)
-        .show_apply_button(true)
         .build();
-    name.connect_apply({
+    name.connect_changed({
         let (ui, id) = (Rc::downgrade(ui), id.to_owned());
         move |entry| {
             let name = entry.text().to_string();
-            edit(&ui, &id, Edit::Rename(name));
+            if !name.trim().is_empty() {
+                edit(&ui, &id, Edit::Rename(name));
+            }
         }
     });
     let named = adw::PreferencesGroup::new();
     named.add(&name);
 
+    let part = |title: String| adw::PreferencesGroup::builder().title(title).build();
+    let input = part(gettextrs::gettext("1. Input"));
+    let model = part(gettextrs::gettext("2. Speech model"));
+    let outputs = part(gettextrs::gettext("4. Outputs"));
+
     let add = gtk::Button::builder()
-        .icon_name("list-add-symbolic")
-        .tooltip_text(gettextrs::gettext("Add Step"))
+        .child(
+            &adw::ButtonContent::builder()
+                .icon_name("list-add-symbolic")
+                .label(gettextrs::gettext("Add"))
+                .build(),
+        )
         .valign(gtk::Align::Center)
         .build();
     add.add_css_class("flat");
@@ -67,7 +88,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         }
     });
     let steps = adw::PreferencesGroup::builder()
-        .title(gettextrs::gettext("Steps"))
+        .title(gettextrs::gettext("3. Steps (optional)"))
         .description(gettextrs::gettext(
             "Each step works on what the one above it wrote.",
         ))
@@ -100,7 +121,10 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     let content = adw::PreferencesPage::new();
     content.add(&idle);
     content.add(&named);
+    content.add(&input);
+    content.add(&model);
     content.add(&steps);
+    content.add(&outputs);
     content.add(&deleting);
     let page = crate::processing_ui::subpage(&graph.name, &content);
     // Hidden by a page pushed over it too; only gone once off the stack.
@@ -120,7 +144,11 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     *ui.editor.borrow_mut() = Some(Editor {
         id: id.to_owned(),
         page: page.clone(),
+        input,
+        model,
+        outputs,
         steps,
+        shown: RefCell::default(),
         rows: RefCell::default(),
         adding,
         idle,
@@ -128,11 +156,21 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     });
     ui.nav().push(&page);
     refresh(ui);
-    // The name is for renaming on purpose: the page opens on Add Step,
-    // where a stray keystroke changes nothing.
-    gtk::glib::idle_add_local_once(move || {
-        add.grab_focus();
-        name.select_region(0, 0);
+    // On the first choice, not the name: a stray keystroke renames nothing.
+    gtk::glib::idle_add_local_once({
+        let ui = Rc::downgrade(ui);
+        move || {
+            let first = ui.upgrade().and_then(|ui| {
+                let editor = ui.editor.borrow();
+                let page = editor.as_ref()?.page.clone();
+                ["input", "model"]
+                    .iter()
+                    .find_map(|name| find_named(page.upcast_ref(), name))
+            });
+            if let Some(first) = first {
+                first.grab_focus();
+            }
+        }
     });
 }
 
@@ -178,8 +216,11 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         .page
         .root()
         .and_then(|root| gtk::prelude::GtkWindowExt::focus(root.downcast_ref::<gtk::Window>()?))
-        .map(|widget| widget.widget_name().to_string());
+        .and_then(|widget| named_part(&widget));
 
+    for (group, row) in editor.shown.borrow_mut().drain(..) {
+        group.remove(&row);
+    }
     for row in editor.rows.borrow_mut().drain(..) {
         editor.steps.remove(&row);
     }
@@ -194,15 +235,154 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         editor.banner.set_revealed(true);
         crate::processing_ui::describe(editor.banner.upcast_ref(), &idle.note);
     }
-    for row in step_list_view::rows(ui, &editor.id, shown) {
+    let mut rows = step_list_view::rows(ui, &editor.id, shown);
+    if rows.is_empty() {
+        let none = adw::ActionRow::builder()
+            .title(gettextrs::gettext("None"))
+            .build();
+        rows.push(none.upcast());
+    }
+    for row in rows {
         editor.steps.add(&row);
         editor.rows.borrow_mut().push(row);
     }
     editor.adding.fill(ui, &graph, &world);
 
-    let focused = focused.filter(|name| name.starts_with("step-"));
-    if let Some(widget) = focused.and_then(|name| find_named(editor.steps.upcast_ref(), &name)) {
+    fill_parts(ui, editor, &graph);
+
+    if let Some(widget) = focused.and_then(|name| find_named(editor.page.upcast_ref(), &name)) {
         widget.grab_focus();
+    }
+}
+
+/// The name of the part of the page `widget` is in or is, if it has one.
+fn named_part(widget: &gtk::Widget) -> Option<String> {
+    let mut at = Some(widget.clone());
+    while let Some(w) = at {
+        let name = w.widget_name();
+        if ["step-", "input", "model", "output-", "add-output"]
+            .iter()
+            .any(|p| name.starts_with(p))
+        {
+            return Some(name.to_string());
+        }
+        at = w.parent();
+    }
+    None
+}
+
+/// A row of a part: `title` over a dimmed `note`, and `control` at its
+/// end, which a press anywhere on the row operates.
+fn part_row(
+    title: &str,
+    note: Option<&str>,
+    control: &impl IsA<gtk::Widget>,
+) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .title_lines(0)
+        .subtitle_lines(0)
+        .use_markup(false)
+        .build();
+    if let Some(note) = note {
+        row.set_subtitle(note);
+    }
+    row.add_suffix(control);
+    row.set_activatable_widget(Some(control));
+    row
+}
+
+/// Input, speech model and outputs, as stored.
+fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
+    let mut shown = editor.shown.borrow_mut();
+    let mut put = |group: &adw::PreferencesGroup, row: adw::PreferencesRow| {
+        group.add(&row);
+        shown.push((group.clone(), row));
+    };
+
+    if graph.kind == Kind::File {
+        let row = adw::ActionRow::builder()
+            .title(gettextrs::gettext("The file you transcribe"))
+            .subtitle(gettextrs::gettext(
+                "Choose it on the Transcribe tab, or drop it on this window",
+            ))
+            .subtitle_lines(0)
+            .use_markup(false)
+            .build();
+        put(&editor.input, row.upcast());
+    } else {
+        let chip = graphs_ui::source_chip(ui, graph);
+        chip.set_widget_name("input");
+        let row = part_row(&gettextrs::gettext("Listen to"), None, &chip);
+        put(&editor.input, row.upcast());
+    }
+
+    let models = ui.models.borrow().clone();
+    let snap = graphs_ui::model_snap(ui, graph, &models);
+    let name = graphs_ui::model_name(snap.as_deref());
+    let chip = graphs_ui::model_chip(ui, graph, &[], None, &name);
+    chip.set_widget_name("model");
+    let note = (graph.kind == Kind::Captions
+        && !snap.as_deref().is_some_and(crate::setup_start::suits_captions))
+    .then(|| {
+        gettextrs::gettext("Captions read best with a model that shows words as they are said, such as Nemotron")
+    });
+    let row = part_row(&gettextrs::gettext("Model"), note.as_deref(), &chip);
+    put(&editor.model, row.upcast());
+
+    for (index, output) in graph.outputs.iter().enumerate() {
+        let said = graphs_view::sink_short(&output.sink);
+        let popover = gtk::Popover::new();
+        popover.set_child(Some(&graphs_ui::sink_menu(ui, graph, Some(index), &popover)));
+        let change = gtk::MenuButton::builder()
+            .label(gettextrs::gettext("Change"))
+            .valign(gtk::Align::Center)
+            .popover(&popover)
+            .css_classes(["flat"])
+            .build();
+        change.set_widget_name(&format!("output-{index}"));
+        // TRANSLATORS: the Change button of an output, read aloud; {output} is where text goes.
+        let frame = gettextrs::gettext("Change {output}");
+        graphs_ui::name_menu(&change, &frame.replace("{output}", &said));
+        let row = part_row(&said, None, &change);
+        if graph.outputs.len() > 1 {
+            let remove = gtk::Button::builder()
+                .icon_name("window-close-symbolic")
+                .valign(gtk::Align::Center)
+                .css_classes(["flat", "circular"])
+                .build();
+            // TRANSLATORS: removes an output; {output} is where text goes.
+            let frame = gettextrs::gettext("Remove {output}");
+            name_button(&remove, &frame.replace("{output}", &said));
+            remove.connect_clicked({
+                let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
+                move |_| {
+                    if let Some(ui) = ui.upgrade() {
+                        graphs_ui::change(&ui, &id, |g| {
+                            if index < g.outputs.len() {
+                                g.outputs.remove(index);
+                            }
+                        });
+                    }
+                }
+            });
+            row.add_suffix(&remove);
+        }
+        put(&editor.outputs, row.upcast());
+    }
+    if graphs_view::can_add_output(graph) || (graph.kind == Kind::Captions && graphs_view::sink_free(graph, None, &Sink::Captions)) {
+        let popover = gtk::Popover::new();
+        popover.set_child(Some(&graphs_ui::sink_menu(ui, graph, None, &popover)));
+        let add = gtk::MenuButton::builder()
+            .icon_name("list-add-symbolic")
+            .valign(gtk::Align::Center)
+            .popover(&popover)
+            .css_classes(["flat"])
+            .build();
+        add.set_widget_name("add-output");
+        graphs_ui::name_menu(&add, &gettextrs::gettext("Add Output"));
+        let row = part_row(&gettextrs::gettext("Add Output"), None, &add);
+        put(&editor.outputs, row.upcast());
     }
 }
 
@@ -222,4 +402,106 @@ fn find(root: &gtk::Widget, wanted: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk
         child = widget.next_sibling();
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::processing_ui::tests::{all, installed};
+    use myna_core::graphs::Graphs;
+
+    fn open_new(kind: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
+        let (ui, _page) = installed(&Graphs::shipped());
+        ui.add_graph(kind);
+        let page = ui.editor.borrow().as_ref().unwrap().page.clone();
+        (ui, page.upcast())
+    }
+
+    fn texts(root: &gtk::Widget) -> Vec<String> {
+        let mut widgets = Vec::new();
+        all(root, &mut widgets);
+        widgets
+            .iter()
+            .filter_map(|w| {
+                w.downcast_ref::<gtk::Label>()
+                    .map(|l| l.label().to_string())
+            })
+            .collect()
+    }
+
+    fn position(shown: &[String], text: &str) -> usize {
+        shown
+            .iter()
+            .position(|t| t == text)
+            .unwrap_or_else(|| panic!("{text} in {shown:?}"))
+    }
+
+    #[test]
+    fn the_page_has_name_input_model_steps_outputs_then_delete_in_that_order() {
+        crate::ui::on_gtk_thread(|| {
+            for kind in [Kind::Dictation, Kind::Captions, Kind::File] {
+                let (_ui, page) = open_new(kind);
+                let shown = texts(&page);
+                let order = [
+                    "1. Input",
+                    "2. Speech model",
+                    "3. Steps (optional)",
+                    "4. Outputs",
+                    "Delete Setup",
+                ]
+                .map(|t| position(&shown, t));
+                assert!(order.windows(2).all(|w| w[0] < w[1]), "{kind:?} {shown:?}");
+            }
+        });
+    }
+
+    #[test]
+    fn a_captions_page_shows_what_it_listens_to_and_where_it_writes() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, page) = open_new(Kind::Captions);
+            let shown = texts(&page);
+            assert!(shown.contains(&"Listen to".to_owned()), "{shown:?}");
+            assert!(shown.contains(&"Captions on screen".to_owned()), "{shown:?}");
+            assert!(shown.contains(&"None".to_owned()), "no steps: {shown:?}");
+        });
+    }
+
+    #[test]
+    fn a_file_page_says_its_input_is_the_file_and_offers_no_source() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, page) = open_new(Kind::File);
+            let shown = texts(&page);
+            assert!(shown.contains(&"The file you transcribe".to_owned()), "{shown:?}");
+            assert!(!shown.contains(&"Listen to".to_owned()));
+            assert!(find_named(&page, "input").is_none());
+        });
+    }
+
+    #[test]
+    fn the_page_follows_the_store_for_outputs_and_the_name() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Captions);
+            let id = ui.editor.borrow().as_ref().unwrap().id.clone();
+            let mut processing = ui.processing();
+            processing.graph_mut(&id).unwrap().outputs.push(
+                myna_core::graphs::Output {
+                    sink: Sink::Speak,
+                    steps: Vec::new(),
+                },
+            );
+            ui.write(&processing);
+            let mut widgets = Vec::new();
+            all(&page, &mut widgets);
+            let titles: Vec<String> = widgets
+                .iter()
+                .filter_map(|w| w.downcast_ref::<adw::ActionRow>().map(|r| r.title().to_string()))
+                .collect();
+            assert!(titles.contains(&"Read aloud".to_owned()), "{titles:?}");
+            assert_eq!(
+                titles.iter().filter(|t| *t == "Captions on screen").count(),
+                1,
+                "{titles:?}"
+            );
+        });
+    }
 }
