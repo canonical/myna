@@ -323,7 +323,7 @@ pub(crate) fn build_settings_window(
 fn show_waiting(window: &ui::MainWindow, waiting: Option<crate::onboarding::Waiting>) {
     let banner = window.relogin_banner();
     if let Some(waiting) = waiting {
-        banner.set_title(&waiting.sentence());
+        banner.set_title(&waiting.headline());
         banner.set_revealed(true);
     }
     let log_out = gio::SimpleAction::new("log-out", None);

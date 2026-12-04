@@ -673,6 +673,16 @@ impl Waiting {
         (waiting.typing || waiting.indicator).then_some(waiting)
     }
 
+    /// The log out in few words, for a banner that truncates.
+    pub fn headline(self) -> String {
+        let gettext = gettextrs::gettext;
+        match (self.typing, self.indicator) {
+            (true, true) => gettext("Log out and back in to finish setting up"),
+            (true, false) => gettext("Log out and back in to type your words into other apps"),
+            _ => gettext("Log out and back in to finish setting up captions"),
+        }
+    }
+
     /// One sentence: the log out and what stays off until it.
     pub fn sentence(self) -> String {
         let gettext = gettextrs::gettext;
@@ -810,6 +820,23 @@ mod tests {
         assert!(
             both.contains("cannot type") && both.contains("captions"),
             "{both}"
+        );
+    }
+
+    #[test]
+    fn the_banner_headline_is_short_and_says_what_it_is_for() {
+        let headline = |typing, indicator| Waiting { typing, indicator }.headline();
+        assert_eq!(
+            headline(false, true),
+            "Log out and back in to finish setting up captions"
+        );
+        assert_eq!(
+            headline(true, false),
+            "Log out and back in to type your words into other apps"
+        );
+        assert_eq!(
+            headline(true, true),
+            "Log out and back in to finish setting up"
         );
     }
 
