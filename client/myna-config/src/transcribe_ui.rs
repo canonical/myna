@@ -1022,7 +1022,7 @@ mod tests {
                 let late = late.clone();
                 move || late.set(true)
             });
-            let closed = glib::MainContext::default().block_on(async {
+            glib::MainContext::default().block_on(async {
                 feed(
                     source.upcast_ref(),
                     sink.upcast_ref(),
@@ -1034,7 +1034,6 @@ mod tests {
                 .unwrap();
                 shut(sink).await;
             });
-            let _ = closed;
             unread
                 .set_read_timeout(Some(Duration::from_secs(2)))
                 .unwrap();
