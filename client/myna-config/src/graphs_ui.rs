@@ -240,6 +240,7 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
             Some(keys) => {
                 graphs_view::status_with_keys(graph, &crate::shortcut_ui::key_label(keys))
             }
+            None if graph.kind == Kind::Captions => ui.captions_status(graph),
             None => graphs_view::status(graph, on),
         })
         .xalign(0.0)
@@ -325,6 +326,9 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
             }
         });
         head.append(&switch);
+    }
+    if graph.kind == Kind::Captions {
+        head.append(&crate::captions_live::switch(ui, graph, &name));
     }
     card.append(&head);
 
@@ -1071,7 +1075,11 @@ fn source_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
             // TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
             let frame = gettextrs::gettext("{source}, source, choose another");
             name_menu(&button, &frame.replace("{source}", &said));
-            button.set_tooltip_text((!present).then_some(label.as_str()));
+            button.set_tooltip_text(Some(&if present {
+                gettextrs::gettext("Where the audio comes from")
+            } else {
+                label.clone()
+            }));
             popover.set_child(Some(&source_list(
                 &ui,
                 &id,
@@ -1595,14 +1603,28 @@ mod tests {
     }
 
     #[test]
-    fn a_captions_card_has_no_switch_and_is_not_greyed() {
+    fn a_captions_card_has_a_switch_and_is_not_greyed() {
         crate::ui::on_gtk_thread(|| {
             let mut graph = with_sinks(&[Sink::Captions]);
             graph.kind = Kind::Captions;
             let card = card_of(&graph);
             let mut widgets = Vec::new();
             all(card.upcast_ref(), &mut widgets);
-            assert!(!widgets.iter().any(|w| w.is::<gtk::Switch>()));
+            assert!(widgets.iter().any(|w| w.is::<gtk::Switch>()));
+            assert!(!texts(card.upcast_ref())
+                .iter()
+                .any(|t| t.contains("not run yet")));
+        });
+    }
+
+    #[test]
+    fn a_source_chip_says_what_it_is_in_a_tooltip() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, card) = source_card(Kind::Captions, Source::DefaultMic, Some(audio()));
+            assert_eq!(
+                source_chip_of(&card).tooltip_text().as_deref(),
+                Some("Where the audio comes from")
+            );
         });
     }
 

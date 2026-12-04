@@ -27,6 +27,7 @@ src/ui/status_page.rs
 src/step_view.rs
 src/graph_edit.rs
 src/graphs_ui.rs
+src/captions_live.rs
 src/kind_tabs.rs
 src/graphs_view.rs
 src/sources.rs

@@ -232,8 +232,8 @@ pub fn can_add_output(graph: &Graph) -> bool {
 
 /// Whether a dictation setup waits for a feature that is not there yet:
 /// listening to an app or to what the computer plays (a video call). Such
-/// a setup stays in the store and is not listed. Captions have a tab that
-/// says they do not run yet, so none of theirs is hidden.
+/// a setup stays in the store and is not listed. Captions run those, so
+/// none of theirs is hidden.
 pub fn cannot_run_yet(graph: &Graph) -> bool {
     graph.kind == Kind::Dictation
         && matches!(graph.source, Source::App { .. } | Source::Output { .. })
@@ -315,7 +315,7 @@ pub fn status(graph: &Graph, on: bool) -> String {
         (Kind::Dictation, false) => gettextrs::gettext("Off"),
         // The card's drop zone says it; a file setup has no state to report.
         (Kind::File, _) => String::new(),
-        (Kind::Captions, _) => gettextrs::gettext("Off · does not run yet"),
+        (Kind::Captions, _) => gettextrs::gettext("Off"),
     };
     if graph.modified() {
         if !said.is_empty() {
@@ -393,9 +393,6 @@ pub fn note(graph: &Graph) -> Option<String> {
     }
     match (graph.kind, &graph.source) {
         (Kind::Dictation, _) => Some(gettextrs::gettext("One dictation setup is always on")),
-        (Kind::Captions, Source::DefaultMic | Source::Mic { .. }) => Some(gettextrs::gettext(
-            "Shares the microphone with dictation; each has its own session",
-        )),
         _ => None,
     }
 }
@@ -432,6 +429,14 @@ pub fn bytes(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_microphone_captions_setup_has_no_small_print_promising_a_session() {
+        let mut graph = Graph::new("c", "C", vec![]);
+        graph.kind = Kind::Captions;
+        graph.source = Source::DefaultMic;
+        assert_eq!(note(&graph), None);
+    }
+
     #[test]
     fn the_ask_link_is_described_by_its_step_and_language() {
         assert_eq!(

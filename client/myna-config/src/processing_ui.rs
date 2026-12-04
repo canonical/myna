@@ -74,6 +74,9 @@ pub struct ProcessingUi {
     open_model: RefCell<Option<Box<dyn Fn()>>>,
     /// Model Settings' installed models, its switch and its installs.
     pub(crate) model_hub: RefCell<Option<std::rc::Weak<dyn ModelHub>>>,
+    /// What the daemon says each caption is doing; `None` when it says
+    /// nothing (not running, or too old to publish it).
+    live: RefCell<Option<Vec<crate::captions_live::Live>>>,
     /// The audio nodes a source chip lists; connected once, at startup.
     sources: RefCell<Option<Rc<dyn crate::sources::SourceCatalog>>>,
     /// Each model's name, whether in use and whether switching to, as the
@@ -148,6 +151,7 @@ impl ProcessingUi {
             advanced: RefCell::default(),
             open_model: RefCell::default(),
             model_hub: RefCell::default(),
+            live: RefCell::default(),
             sources: RefCell::default(),
             model_summary: RefCell::default(),
         });
@@ -191,6 +195,14 @@ impl ProcessingUi {
                 if let Some(ui) = ui.upgrade() {
                     ui.refresh();
                     ui.bind_setup_keys(true);
+                }
+            }
+        });
+        crate::captions_live::follow({
+            let ui = Rc::downgrade(&ui);
+            move |live| {
+                if let Some(ui) = ui.upgrade() {
+                    ui.set_live(live);
                 }
             }
         });
@@ -521,6 +533,21 @@ impl ProcessingUi {
             crate::graphs_ui::refresh(self);
             crate::plugins_ui::refresh(self);
         }
+    }
+
+    /// Take the daemon's word on the captions; the views follow when it
+    /// differs from the last.
+    pub(crate) fn set_live(self: &Rc<Self>, live: Option<Vec<crate::captions_live::Live>>) {
+        if *self.live.borrow() != live {
+            *self.live.borrow_mut() = live;
+            self.refresh();
+        }
+    }
+
+    /// The line under a captions setup's name now.
+    pub(crate) fn captions_status(&self, graph: &Graph) -> String {
+        let on = crate::captions_live::enabled(&self.settings).contains(&graph.id);
+        crate::captions_live::status_line(graph, on, self.live.borrow().as_deref())
     }
 
     /// Where the source chips find the audio nodes to list.

@@ -1,7 +1,8 @@
 //! The Captions and Transcribe tabs: what each is for, the setups of its
 //! kind and the way to edit only those (`graphs_ui::open` with the kind).
-//! Captions do not run yet and the tab says so; Transcribe says how to
-//! hand it a file and has a button for it.
+//! Captions say what they listen to, switch on per setup and open the
+//! caption window; Transcribe says how to hand it a file and has a button
+//! for it.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -34,12 +35,13 @@ pub fn install(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind) {
             )));
             intro.add(
                 &adw::ActionRow::builder()
-                    .title(gettextrs::gettext("Captions do not run yet"))
-                    .subtitle(gettextrs::gettext(
-                        "Setups you make here are kept for when they do",
+                    .title(gettextrs::gettext(
+                        "Captions follow an app or what your computer plays, not a microphone yet",
                     ))
+                    .title_lines(0)
                     .build(),
             );
+            intro.add(&show_row(ui));
         }
         Kind::File => {
             intro.set_title(&gettextrs::gettext("Transcribe Files"));
@@ -89,6 +91,34 @@ fn files_note(graphs: &myna_core::graphs::Graphs) -> String {
             .replace("{setup}", &crate::graphs_view::name(graph)),
         None => gettextrs::gettext("There is no setup to run a file through."),
     }
+}
+
+/// The row whose button opens the caption window.
+fn show_row(ui: &Rc<ProcessingUi>) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(gettextrs::gettext("Caption Window"))
+        .subtitle(gettextrs::gettext(
+            "Shows the words of the setups that are on",
+        ))
+        .build();
+    let button = gtk::Button::builder()
+        .label(gettextrs::gettext("Show Captions"))
+        .valign(gtk::Align::Center)
+        .build();
+    button.connect_clicked({
+        let ui = Rc::downgrade(ui);
+        move |_| {
+            let Err(why) = crate::captions_live::show(&crate::captions_live::GioLauncher) else {
+                return;
+            };
+            if let Some(ui) = ui.upgrade() {
+                ui.toast(adw::Toast::new(&why));
+            }
+        }
+    });
+    row.add_suffix(&button);
+    row.set_activatable_widget(Some(&button));
+    row
 }
 
 /// The row that opens a file chooser, which transcribes what it returns.
@@ -150,9 +180,9 @@ impl Tab {
             .filter(|g| g.kind == self.kind)
         {
             let lines = step_view::lines(graph, &dictated, &world);
-            // Captions run nothing yet: say that, not what their steps would do.
+            // Captions say how they are doing, not what their steps would do.
             let what = match self.kind {
-                Kind::Captions => crate::graphs_view::status(graph, false),
+                Kind::Captions => ui.captions_status(graph),
                 _ => crate::processing_ui::summary(graph, &lines, &world, &dictated),
             };
             let name = crate::graphs_view::name(graph);
@@ -163,6 +193,9 @@ impl Tab {
                 .activatable(true)
                 .name(&graph.id)
                 .build();
+            if self.kind == Kind::Captions {
+                row.add_suffix(&crate::captions_live::switch(ui, graph, &name));
+            }
             let arrow = gtk::Image::from_icon_name("go-next-symbolic");
             arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
             row.add_suffix(&arrow);
@@ -232,6 +265,8 @@ mod tests {
             .collect()
     }
 
+    const BANNER: &str = "Captions follow an app or what your computer plays, not a microphone yet";
+
     fn with_kinds() -> Graphs {
         let mut graphs = Graphs::shipped();
         for (id, kind) in [("Subs", Kind::Captions), ("Files", Kind::File)] {
@@ -243,14 +278,19 @@ mod tests {
     }
 
     #[test]
-    fn the_captions_tab_lists_caption_setups_and_says_it_does_not_run() {
+    fn the_captions_tab_lists_caption_setups_and_says_what_they_listen_to() {
         crate::ui::on_gtk_thread(|| {
             let (_ui, nav) = tab_of(&with_kinds(), Kind::Captions);
             let shown = texts(&nav);
             assert!(shown.contains(&"Subs".to_owned()), "{shown:?}");
             assert!(!shown.contains(&"Files".to_owned()));
             assert!(!shown.contains(&"Clean and tidy".to_owned()));
-            assert!(shown.contains(&"Captions do not run yet".to_owned()));
+            assert!(
+                !shown.iter().any(|t| t.contains("not run yet")),
+                "{shown:?}"
+            );
+            assert!(shown.contains(&BANNER.to_owned()), "{shown:?}");
+            assert!(shown.contains(&"Show Captions".to_owned()), "{shown:?}");
             assert!(shown.contains(&"Edit Setups".to_owned()));
         });
     }
@@ -306,6 +346,93 @@ mod tests {
             ActionRowExt::activate(&edit);
             assert_eq!(ui.advanced.borrow().len(), 1);
             assert_eq!(ui.advanced.borrow()[0].kind(), Kind::File);
+        });
+    }
+
+    fn switches(nav: &adw::NavigationView) -> Vec<gtk::Switch> {
+        let mut widgets = Vec::new();
+        all(nav.visible_page().unwrap().upcast_ref(), &mut widgets);
+        widgets
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Switch>().ok())
+            .collect()
+    }
+
+    #[test]
+    fn a_captions_row_has_a_switch_that_lists_only_its_id() {
+        crate::ui::on_gtk_thread(|| {
+            let mut graphs = with_kinds();
+            graphs
+                .graphs
+                .iter_mut()
+                .find(|g| g.id == "Subs")
+                .unwrap()
+                .source = myna_core::graphs::Source::App {
+                name: "Firefox".into(),
+            };
+            let (ui, nav) = tab_of(&graphs, Kind::Captions);
+            ui.settings
+                .set_strv(
+                    myna_core::graphs::KEY_ENABLED_CAPTIONS,
+                    ["other"].as_slice(),
+                )
+                .unwrap();
+            let switch = switches(&nav).remove(0);
+            assert!(switch.is_sensitive() && !switch.is_active());
+            switch.set_active(true);
+            assert_eq!(
+                crate::captions_live::enabled(&ui.settings),
+                ["other", "Subs"]
+            );
+            assert!(texts(&nav)
+                .iter()
+                .any(|t| t == "Starting…" || t.starts_with("On")));
+            switches(&nav).remove(0).set_active(false);
+            assert_eq!(crate::captions_live::enabled(&ui.settings), ["other"]);
+            assert!(texts(&nav).contains(&"Off".to_owned()));
+        });
+    }
+
+    #[test]
+    fn a_microphone_captions_row_has_an_insensitive_switch_and_says_why() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, nav) = tab_of(&with_kinds(), Kind::Captions);
+            let switch = switches(&nav).remove(0);
+            assert!(!switch.is_sensitive() && !switch.is_active());
+            assert_eq!(
+                switch.tooltip_text().as_deref(),
+                Some("Captions do not listen to a microphone yet")
+            );
+            assert!(texts(&nav).contains(&"Captions do not listen to a microphone yet".to_owned()));
+            assert!(crate::captions_live::enabled(&ui.settings).is_empty());
+        });
+    }
+
+    #[test]
+    fn the_row_follows_the_daemons_word() {
+        use crate::captions_live::{Live, Standing};
+        crate::ui::on_gtk_thread(|| {
+            let mut graphs = with_kinds();
+            graphs
+                .graphs
+                .iter_mut()
+                .find(|g| g.id == "Subs")
+                .unwrap()
+                .source = myna_core::graphs::Source::App {
+                name: "Firefox".into(),
+            };
+            let (ui, nav) = tab_of(&graphs, Kind::Captions);
+            ui.settings
+                .set_strv(myna_core::graphs::KEY_ENABLED_CAPTIONS, ["Subs"].as_slice())
+                .unwrap();
+            ui.set_live(Some(vec![Live {
+                id: "Subs".into(),
+                status: Standing::Listening,
+                message: String::new(),
+            }]));
+            assert!(texts(&nav).contains(&"Listening to Firefox".to_owned()));
+            ui.set_live(None);
+            assert!(!texts(&nav).iter().any(|t| t.contains("Listening")));
         });
     }
 }
