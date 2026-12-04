@@ -2,7 +2,8 @@
 //! hands the daemon 16 kHz mono S16LE PCM on a pipe (`TranscribeFile`). The
 //! daemon never opens the file, so its confinement does not grow. The job
 //! runs as one dictation with the pipe as its source and the chosen setup's
-//! steps; its outputs are the file's own text and the setup's File outputs.
+//! steps; its outputs are the setup's clipboard and File outputs, else the
+//! file's own text.
 
 use std::os::fd::OwnedFd;
 use std::sync::Mutex;
@@ -35,12 +36,18 @@ pub struct FileJob {
     pub pcm: OwnedFd,
 }
 
-/// How a job ended, published as the `FileResult` property.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// How a job ended, published as the `FileResult` property. `ok` is that
+/// the transcript reached at least one output; `saved` names the files in
+/// the output folder it was written to, `copied` whether it is on the
+/// clipboard, and `message` the first output that failed or what went
+/// wrong.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct FileResult {
     pub name: String,
     pub ok: bool,
     pub message: String,
+    pub saved: Vec<String>,
+    pub copied: bool,
 }
 
 #[derive(Default)]
@@ -118,8 +125,9 @@ impl FileJobs {
             .take()
     }
 
-    /// The running job is over: publish how it went.
-    pub fn finish(&self, ok: bool, message: String) {
+    /// The running job is over: publish how it went. `result.name` is
+    /// the job's own.
+    pub fn finish(&self, result: FileResult) {
         let name = {
             let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
             jobs.pcm = None;
@@ -128,7 +136,7 @@ impl FileJobs {
         let Some(name) = name else { return };
         let announce = self.announce.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(tx) = announce.as_ref() {
-            let _ = tx.send(FileResult { name, ok, message });
+            let _ = tx.send(FileResult { name, ..result });
         }
     }
 }
@@ -210,7 +218,10 @@ pub async fn run_queued(
         _ => None,
     });
     if let Some(message) = failure {
-        files.finish(false, message);
+        files.finish(FileResult {
+            message,
+            ..FileResult::default()
+        });
         return;
     }
     if processor.holds() {
@@ -231,21 +242,26 @@ fn failed(e: &BackendError) -> String {
     }
 }
 
-/// `graph` for a file: the transcript's own text file, then the setup's File
-/// outputs. Nothing is typed, copied or read aloud for a whole file.
+/// `graph` for a file: the outputs of the setup that a whole transcript can
+/// go to, the clipboard and files, as listed. Typing, captions and reading
+/// aloud are for what is said live. A setup with none of them saves to `name`,
+/// the text file named after the recording.
 pub fn for_file(mut graph: Graph, name: &str) -> Graph {
-    let own = Output {
+    graph
+        .outputs
+        .retain(|o| matches!(o.sink, Sink::File { .. } | Sink::Clipboard));
+    if graph.outputs.is_empty() {
+        graph.outputs.push(own(name));
+    }
+    graph
+}
+
+/// The text file named after the recording, as an output.
+pub fn own(name: &str) -> Output {
+    Output {
         sink: Sink::File { path: name.into() },
         steps: Vec::new(),
-    };
-    let others: Vec<Output> = graph
-        .outputs
-        .iter()
-        .filter(|o| matches!(&o.sink, Sink::File { path } if path != name))
-        .cloned()
-        .collect();
-    graph.outputs = std::iter::once(own).chain(others).collect();
-    graph
+    }
 }
 
 /// PCM from a socket pair or pipe: 16 kHz mono S16LE, as fast as the session takes it.
@@ -346,7 +362,10 @@ mod tests {
             self.passed.push_str(text);
         }
         async fn finished(&mut self, _ending: Ending, _unprocessed: &str) {
-            self.files.finish(true, String::new());
+            self.files.finish(FileResult {
+                ok: true,
+                ..FileResult::default()
+            });
         }
     }
 
@@ -451,8 +470,14 @@ mod tests {
         assert!(!jobs.submit(c), "running");
         assert!(jobs.take_pcm().is_some());
         assert!(jobs.take_pcm().is_none());
-        jobs.finish(true, String::new());
-        jobs.finish(false, "again".into());
+        jobs.finish(FileResult {
+            ok: true,
+            ..FileResult::default()
+        });
+        jobs.finish(FileResult {
+            message: "again".into(),
+            ..FileResult::default()
+        });
         let result = rx.try_recv().unwrap();
         assert_eq!(result.name, "a.txt");
         assert!(result.ok);
@@ -462,51 +487,56 @@ mod tests {
         assert!(jobs.submit(d), "free again");
     }
 
-    #[test]
-    fn a_file_saves_to_its_own_text_then_the_setups_files_only() {
+    fn outputs(sinks: Vec<Sink>) -> Graph {
         let mut graph = Graph::new("g", "G", Vec::new());
-        graph.outputs = vec![
-            Output {
-                sink: Sink::Type,
-                steps: Vec::new(),
-            },
-            Output {
-                sink: Sink::Speak,
-                steps: Vec::new(),
-            },
-            Output {
-                sink: Sink::Clipboard,
-                steps: Vec::new(),
-            },
-            Output {
-                sink: Sink::File {
-                    path: "log.txt".into(),
-                },
-                steps: Vec::new(),
-            },
-            Output {
-                sink: Sink::File {
-                    path: "talk.txt".into(),
-                },
-                steps: Vec::new(),
-            },
-        ];
-        let sinks: Vec<Sink> = for_file(graph, "talk.txt")
-            .outputs
+        graph.outputs = sinks
             .into_iter()
-            .map(|o| o.sink)
+            .map(|sink| Output {
+                sink,
+                steps: Vec::new(),
+            })
             .collect();
+        graph
+    }
+
+    fn sinks(graph: Graph) -> Vec<Sink> {
+        graph.outputs.into_iter().map(|o| o.sink).collect()
+    }
+
+    fn file(name: &str) -> Sink {
+        Sink::File { path: name.into() }
+    }
+
+    #[test]
+    fn a_file_goes_to_the_clipboard_and_files_its_setup_lists_and_nowhere_else() {
+        let graph = outputs(vec![
+            Sink::Type,
+            Sink::Speak,
+            Sink::Clipboard,
+            file("log.txt"),
+            Sink::Captions,
+            file("talk.txt"),
+        ]);
         assert_eq!(
-            sinks,
-            [
-                Sink::File {
-                    path: "talk.txt".into()
-                },
-                Sink::File {
-                    path: "log.txt".into()
-                }
-            ]
+            sinks(for_file(graph, "talk.txt")),
+            [Sink::Clipboard, file("log.txt"), file("talk.txt")]
         );
+    }
+
+    #[test]
+    fn the_clipboard_alone_writes_no_text_file() {
+        let graph = outputs(vec![Sink::Clipboard]);
+        assert_eq!(sinks(for_file(graph, "talk.txt")), [Sink::Clipboard]);
+    }
+
+    #[test]
+    fn a_setup_with_no_output_a_file_can_use_saves_its_own_text() {
+        for listed in [vec![Sink::Type], vec![Sink::Speak, Sink::Type], vec![]] {
+            assert_eq!(
+                sinks(for_file(outputs(listed), "talk.txt")),
+                [file("talk.txt")]
+            );
+        }
     }
 
     #[tokio::test]

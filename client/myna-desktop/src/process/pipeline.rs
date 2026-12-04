@@ -457,16 +457,38 @@ impl Processor for Pipeline {
                 self.delivered(&spoken);
                 report.delivered.extend(spoken.delivered);
                 report.notice = report.notice.or(spoken.notice);
+                if let Some(name) = &self.file {
+                    // A transcript is never lost: when no output took it,
+                    // it goes to the text file named after the recording.
+                    let lost = !report.delivered.iter().any(|d| d.ok);
+                    if lost && !entry.typed.trim().is_empty() {
+                        let mut own = graph.clone();
+                        own.outputs = vec![crate::files::own(name)];
+                        let saved = deliver::save(self.home.as_deref(), &own, &entry.typed);
+                        report.delivered.extend(saved.delivered);
+                        report.notice = report.notice.or(saved.notice);
+                    }
+                }
                 self.notice = report.notice;
                 entry.delivered = report.delivered;
             }
         }
         if let (Some(files), Some(name)) = (&self.files, self.file.take()) {
-            let saved = entry
+            let done = |output: &str| {
+                entry
+                    .delivered
+                    .iter()
+                    .filter(|d| d.ok)
+                    .filter_map(|d| d.output.strip_prefix(output))
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            };
+            let mut saved = done("file:");
+            saved.dedup();
+            let copied = entry
                 .delivered
                 .iter()
-                .find(|d| d.output == format!("file:{name}"))
-                .is_some_and(|d| d.ok);
+                .any(|d| d.ok && d.output == "clipboard");
             let message = if ending == Ending::Cancelled {
                 gettext("Cancelled")
             } else if entry.typed.trim().is_empty() {
@@ -474,7 +496,14 @@ impl Processor for Pipeline {
             } else {
                 self.notice.clone().unwrap_or_default()
             };
-            files.finish(saved && ending != Ending::Cancelled, message);
+            let reached = (copied || !saved.is_empty()) && ending != Ending::Cancelled;
+            files.finish(crate::files::FileResult {
+                ok: reached,
+                message,
+                saved,
+                copied,
+                ..Default::default()
+            });
         }
         let Some(path) = &self.record_to else {
             return;
@@ -1178,6 +1207,115 @@ mod tests {
         let result = rx.try_recv().unwrap();
         assert!(!result.ok);
         assert!(!home.join("Documents/Myna/none.txt").exists());
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    /// A file job through `outputs`, with the clipboard `board`; the
+    /// folder it saved in and the result it announced.
+    async fn file_job(
+        outputs: Vec<myna_core::graphs::Sink>,
+        board: Option<std::sync::Arc<Board>>,
+        tag: &str,
+    ) -> (PathBuf, crate::files::FileResult) {
+        let home = std::env::temp_dir().join(format!("myna-file-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        let result = file_job_in(&home, outputs, board).await;
+        (home, result)
+    }
+
+    async fn file_job_in(
+        home: &std::path::Path,
+        outputs: Vec<myna_core::graphs::Sink>,
+        board: Option<std::sync::Arc<Board>>,
+    ) -> crate::files::FileResult {
+        use crate::files::{FileJob, FileJobs};
+        use myna_core::graphs::Output;
+        let files = std::sync::Arc::new(FileJobs::default());
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        files.announce_on(tx);
+        let mut graph = Graph::new("s", "S", Vec::new());
+        graph.outputs = outputs
+            .into_iter()
+            .map(|sink| Output {
+                sink,
+                steps: Vec::new(),
+            })
+            .collect();
+        let mut p = pipeline(None, Vec::new()).await.files(files.clone());
+        if let Some(board) = board {
+            p = p.clipboard(board);
+        }
+        p.graph = tokio::sync::watch::channel(Some(graph)).1;
+        p.home = Some(home.to_owned());
+        p.record_to = None;
+        let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
+        assert!(files.submit(FileJob {
+            setup: "s".into(),
+            name: "talk.txt".into(),
+            pcm: read.into(),
+        }));
+        p.prepare();
+        p.passed("One.");
+        p.finished(Ending::Typed, "").await;
+        rx.try_recv().unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_file_with_only_the_clipboard_is_copied_and_saves_no_text() {
+        use myna_core::graphs::Sink;
+        let board = std::sync::Arc::new(Board(Default::default()));
+        let (home, result) = file_job(vec![Sink::Clipboard], Some(board.clone()), "clip").await;
+        assert_eq!(*board.0.lock().unwrap(), ["One."]);
+        assert!(!home.join("Documents/Myna/talk.txt").exists());
+        assert!(result.ok, "{result:?}");
+        assert!(result.copied && result.saved.is_empty() && result.message.is_empty());
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_clipboard_that_fails_saves_the_text_instead_and_says_both() {
+        use myna_core::graphs::Sink;
+        let (home, result) = file_job(vec![Sink::Clipboard], None, "lost").await;
+        let saved = std::fs::read_to_string(home.join("Documents/Myna/talk.txt")).unwrap();
+        assert_eq!(saved, "One.\n");
+        assert!(result.ok && !result.copied, "{result:?}");
+        assert_eq!(result.saved, ["talk.txt"]);
+        assert!(result.message.starts_with("Not copied"), "{result:?}");
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_clipboard_and_a_file_both_get_the_text_and_no_other_file() {
+        use myna_core::graphs::Sink;
+        let board = std::sync::Arc::new(Board(Default::default()));
+        let notes = Sink::File {
+            path: "notes.md".into(),
+        };
+        let (home, result) =
+            file_job(vec![Sink::Clipboard, notes], Some(board.clone()), "both").await;
+        assert_eq!(*board.0.lock().unwrap(), ["One."]);
+        assert!(home.join("Documents/Myna/notes.md").exists());
+        assert!(!home.join("Documents/Myna/talk.txt").exists());
+        assert!(result.ok && result.copied && result.message.is_empty());
+        assert_eq!(result.saved, ["notes.md"]);
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_file_that_cannot_be_saved_anywhere_is_not_ok() {
+        use myna_core::graphs::Sink;
+        let (home, _) = file_job(vec![Sink::Type], None, "nowhere").await;
+        std::fs::remove_dir_all(&home).unwrap();
+        // Same job with no folder to write in.
+        let home = std::env::temp_dir().join(format!("myna-file-gone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        std::fs::write(home.join("Documents/Myna"), "a file in the way").unwrap();
+        // The folder cannot be made, so the job reports it.
+        let result = file_job_in(&home, vec![Sink::Clipboard], None).await;
+        assert!(!result.ok && result.saved.is_empty() && !result.copied);
+        assert!(result.message.starts_with("Not copied"), "{result:?}");
         std::fs::remove_dir_all(&home).unwrap();
     }
 
