@@ -23,7 +23,9 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::captions_file::Lines;
+use crate::captions_steps::Steps;
 use crate::controller::Session;
+use crate::process::pipeline::{Processor, Unprocessed};
 
 /// How a captions session is timed.
 #[derive(Clone, Copy, Debug)]
@@ -138,6 +140,12 @@ pub trait CaptionSessions: Send + Sync + 'static {
         target: Target,
         events: mpsc::Sender<OrchestratorEvent>,
     ) -> Session;
+
+    /// What runs `graph`'s steps on what it hears. Text goes through as
+    /// heard when the graph has none, or none that can run.
+    fn processor(&self, _graph: &Graph) -> Box<dyn Processor> {
+        Box::new(Unprocessed)
+    }
 }
 
 /// The captions graphs that are switched on: captions kind, id listed.
@@ -291,6 +299,8 @@ struct Follow {
     stream: String,
     /// Why the last save failed, said beside the captions.
     notice: String,
+    /// The graph's steps, run on what is heard; none when it has none.
+    steps: Option<Steps>,
 }
 
 async fn follow(
@@ -317,11 +327,20 @@ async fn follow(
         lines: Lines::default(),
         stream: String::new(),
         notice: String::new(),
+        steps: None,
     };
     if let Some(why) = refusal(&run.graph.source) {
         run.show(Status::Unavailable, why);
         std::future::pending::<()>().await;
     }
+    let processor = run.sessions.processor(&run.graph);
+    if processor.holds() {
+        run.steps = Some(Steps::spawn(processor));
+    }
+    let mut answers = run
+        .steps
+        .as_ref()
+        .map_or_else(|| watch::channel(0).1, Steps::updates);
     loop {
         let snapshot = run.nodes.borrow_and_update().clone();
         let target = match resolve(&snapshot, &run.graph.source) {
@@ -329,7 +348,7 @@ async fn follow(
             Resolved::Default | Resolved::Gone => {
                 run.stream.clear();
                 run.wait_for_play();
-                if run.nodes.changed().await.is_err() {
+                if !run.moved(&mut answers).await {
                     return;
                 }
                 continue;
@@ -344,28 +363,28 @@ async fn follow(
         if !flowing || run.rearm {
             run.stream = stream_of(&snapshot, &target);
             run.wait_for_play();
-            if run.nodes.changed().await.is_err() {
+            if !run.moved(&mut answers).await {
                 return;
             }
             continue;
         }
-        match run.session(target.clone()).await {
+        match run.session(target.clone(), &mut answers).await {
             End::SourceGone => {}
             End::Quiet => {
                 run.quiet = true;
                 run.rearm = true;
                 run.wait_for_play();
             }
-            End::Finished => tokio::time::sleep(run.timing.gap).await,
+            End::Finished => run.pause(run.timing.gap, &mut answers).await,
             End::Failed(message) => {
                 run.playing = running(&run.nodes.borrow(), &target);
                 run.show(Status::Failed, message);
-                tokio::time::sleep(run.timing.retry).await;
+                run.pause(run.timing.retry, &mut answers).await;
             }
             End::Refused(message) => {
                 run.playing = running(&run.nodes.borrow(), &target);
                 run.show(Status::Failed, message);
-                if run.nodes.changed().await.is_err() {
+                if !run.moved(&mut answers).await {
                     return;
                 }
             }
@@ -374,6 +393,59 @@ async fn follow(
 }
 
 impl Follow {
+    /// Wait for the nodes to change, settling the steps' answers meanwhile;
+    /// false when they are gone for good.
+    async fn moved(&mut self, answers: &mut watch::Receiver<u64>) -> bool {
+        loop {
+            tokio::select! {
+                changed = self.nodes.changed() => return changed.is_ok(),
+                Ok(()) = answers.changed() => self.apply(),
+            }
+        }
+    }
+
+    /// Wait `for_how_long`, settling the steps' answers meanwhile.
+    async fn pause(&mut self, for_how_long: Duration, answers: &mut watch::Receiver<u64>) {
+        let end = tokio::time::sleep(for_how_long);
+        tokio::pin!(end);
+        loop {
+            tokio::select! {
+                () = &mut end => return,
+                Ok(()) = answers.changed() => self.apply(),
+            }
+        }
+    }
+
+    /// Settle what the steps answered: show it and save it.
+    fn apply(&mut self) {
+        let Some(steps) = &mut self.steps else {
+            return;
+        };
+        let text = steps.apply();
+        let out = self.lines.feed(&text);
+        self.write(&out);
+        if let Some((status, message)) = self.said.clone() {
+            let message = if message.is_empty() {
+                self.note()
+            } else {
+                message
+            };
+            self.show(status, message);
+        }
+    }
+
+    /// What to say beside the words: a failed save, else a step that cannot
+    /// run.
+    fn note(&self) -> String {
+        if !self.notice.is_empty() {
+            return self.notice.clone();
+        }
+        self.steps
+            .as_ref()
+            .and_then(|s| s.problem.clone())
+            .unwrap_or_default()
+    }
+
     /// Nothing plays on the source: say so, and that no sound flows.
     fn wait_for_play(&mut self) {
         self.playing = false;
@@ -397,7 +469,10 @@ impl Follow {
 
     fn show(&mut self, status: Status, message: String) {
         self.said = Some((status, message.clone()));
-        let (text, stable) = self.transcript.display(Revisions::Draft);
+        let (text, stable) = match &self.steps {
+            Some(steps) => steps.display(&self.transcript),
+            None => self.transcript.display(Revisions::Draft),
+        };
         self.board.put(Caption {
             id: self.graph.id.clone(),
             name: self.graph.name.clone(),
@@ -412,7 +487,7 @@ impl Follow {
     }
 
     /// One backend session on `target`, until it ends or its source goes.
-    async fn session(&mut self, target: Target) -> End {
+    async fn session(&mut self, target: Target, answers: &mut watch::Receiver<u64>) -> End {
         self.items += 1;
         let item = self.items.to_string();
         let (events, mut heard) = mpsc::channel::<OrchestratorEvent>(64);
@@ -421,10 +496,14 @@ impl Follow {
         tokio::pin!(run);
         let mut stats = stats.unwrap_or_else(|| watch::channel(Default::default()).1);
         // A failure stays said while its retry opens.
+        if let Some(steps) = &self.steps {
+            steps.prepare();
+        }
         let retrying = matches!(self.said, Some((Status::Failed, _)));
         if !self.quiet && !retrying {
             self.show(Status::Starting, String::new());
         }
+        let (opened, mut ready) = (tokio::time::Instant::now(), false);
         let rotate = tokio::time::sleep(self.timing.rotate);
         tokio::pin!(rotate);
         let drain = tokio::time::sleep(Duration::MAX);
@@ -435,6 +514,15 @@ impl Follow {
             tokio::select! {
                 event = heard.recv(), if open => match event {
                     Some(event) => {
+                        if matches!(event, OrchestratorEvent::Ready) && !ready {
+                            ready = true;
+                            myna_core::info_log!(
+                                "captions",
+                                "{}: session ready {} ms after it opened",
+                                self.graph.id,
+                                opened.elapsed().as_millis()
+                            );
+                        }
                         if let Some(f) = self.fold(&item, event) {
                             failure.get_or_insert(f);
                         }
@@ -448,6 +536,7 @@ impl Follow {
                     drain.as_mut().reset(tokio::time::Instant::now() + self.timing.drain);
                 }
                 () = &mut drain => break,
+                Ok(()) = answers.changed() => self.apply(),
                 // Sound, the first of a playback or the first after a pause.
                 Ok(()) = stats.changed(), if !self.playing => {
                     if stats.borrow_and_update().peak > SOUND {
@@ -522,7 +611,7 @@ impl Follow {
             OrchestratorEvent::Loading => Status::Starting,
             OrchestratorEvent::Final(piece) => {
                 self.transcript.delta(item, &piece, false);
-                self.save();
+                self.save(false);
                 Status::Listening
             }
             OrchestratorEvent::Unstable(text) => {
@@ -537,7 +626,7 @@ impl Follow {
                         self.graph.id
                     );
                 }
-                self.save();
+                self.save(true);
                 Status::Listening
             }
             OrchestratorEvent::Error { code, failure } => return Some((code, failure.headline)),
@@ -550,20 +639,27 @@ impl Follow {
             return None;
         }
         self.quiet = false;
-        self.show(status, self.notice.clone());
+        self.show(status, self.note());
         None
     }
 
     /// Append the words committed since the last call to the graph's File
     /// outputs: the text the overlay was sent, a line per sentence.
-    fn save(&mut self) {
+    fn save(&mut self, flush: bool) {
         let text = self.transcript.take_committed();
+        if let Some(steps) = &mut self.steps {
+            steps.feed(&text, flush);
+            return;
+        }
         let out = self.lines.feed(&text);
         self.write(&out);
     }
 
     /// End the line in progress: what follows is not the same sentence.
     fn break_line(&mut self) {
+        if let Some(steps) = &mut self.steps {
+            steps.feed("", true);
+        }
         let out = self.lines.end();
         self.write(&out);
     }
@@ -664,6 +760,8 @@ mod tests {
         fault: Arc<std::sync::atomic::AtomicBool>,
         /// Where the newest session's capture level is reported.
         level: Mutex<Option<watch::Sender<myna_audio::AudioStats>>>,
+        /// A text provider the steps run through, when there is one.
+        provider: Mutex<Option<std::path::PathBuf>>,
     }
 
     impl Fake {
@@ -683,6 +781,27 @@ mod tests {
     }
 
     impl CaptionSessions for Fake {
+        fn processor(&self, graph: &Graph) -> Box<dyn Processor> {
+            let Some(socket) = self.provider.lock().unwrap().clone() else {
+                return Box::new(Unprocessed);
+            };
+            let graph = graph.clone();
+            let mut pipeline = crate::process::pipeline::Pipeline::new(
+                watch::channel(None).1,
+                crate::live::Live::new(Some("en".to_owned())),
+                crate::live::Live::new(None),
+                move || {
+                    vec![crate::process::providers::Source {
+                        snap: "myna-translation".into(),
+                        socket: socket.clone(),
+                    }]
+                },
+            )
+            .per_press(move || Some(graph.clone()));
+            pipeline.prepare();
+            Box::new(pipeline)
+        }
+
         fn start(
             &self,
             graph: &Graph,
@@ -1472,6 +1591,189 @@ mod tests {
         let started = rig.fake.started.lock().unwrap().clone();
         assert_eq!(started.last().unwrap().1, Target::serial(8));
         assert_eq!(rig.fake.live.load(Ordering::SeqCst), 1);
+    }
+
+    /// A text provider that translates English to `to` by writing "[to] "
+    /// before each sentence, taking `delay` over it.
+    fn translator(name: &str, to: &'static str, delay: Duration) -> std::path::PathBuf {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let dir =
+            std::env::temp_dir().join(format!("myna-captions-tr-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("t.sock");
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let (read, mut write) = stream.into_split();
+                    let mut line = String::new();
+                    BufReader::new(read).read_line(&mut line).await.unwrap();
+                    let call: serde_json::Value = serde_json::from_str(&line).unwrap();
+                    let reply = match call["op"].as_str() {
+                        Some("capabilities") => serde_json::json!({
+                            "protocol": "myna-text-v1",
+                            "models": [{"id": "tr", "task": "text.translate", "class": "translate",
+                                "covers": {"language": ["en"], "to": [to]}}]
+                        }),
+                        Some("run") => {
+                            tokio::time::sleep(delay).await;
+                            let text = call["text"].as_str().unwrap_or_default();
+                            serde_json::json!({ "text": format!("[{to}] {text}") })
+                        }
+                        _ => serde_json::json!({ "text": "" }),
+                    };
+                    write
+                        .write_all(format!("{reply}\n").as_bytes())
+                        .await
+                        .unwrap();
+                });
+            }
+        });
+        path
+    }
+
+    /// Charles' setup: Firefox, Parakeet, one step that translates to Spanish.
+    fn spanish() -> Graph {
+        let mut graph = captions(
+            "talk",
+            Source::App {
+                name: "Firefox".into(),
+            },
+        );
+        graph.model.snap = Some("myna-parakeet".into());
+        graph.steps = vec![myna_core::graphs::GraphStep::new("text.translate").with("to", "es")];
+        graph
+    }
+
+    async fn until(rig: &Rig, what: &str, done: impl Fn(&Caption) -> bool) -> Caption {
+        for _ in 0..300 {
+            if let Some(caption) = status(rig, "talk").filter(&done) {
+                return caption;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("never: {what}: {:?}", status(rig, "talk"));
+    }
+
+    /// The red test: the steps were never run, so Spanish never showed.
+    #[tokio::test]
+    async fn a_finished_sentence_shows_as_its_steps_leave_it_and_the_rest_as_heard() {
+        let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
+        *rig.fake.provider.lock().unwrap() = Some(translator("es", "es", Duration::ZERO));
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Final("Hello everyone.".into()),
+            OrchestratorEvent::Final(" And welcome".into()),
+            OrchestratorEvent::Unstable("to the show".into()),
+        ];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let caption = until(&rig, "spanish", |c| c.text.starts_with("[es] Hello")).await;
+        assert_eq!(caption.text, "[es] Hello everyone. And welcome to the show");
+        assert_eq!(&caption.text[..caption.stable], "[es] Hello everyone.");
+    }
+
+    /// What the file holds is what the overlay settled on, processed.
+    #[tokio::test]
+    async fn the_file_holds_the_processed_text_the_overlay_settled_on() {
+        let home = std::env::temp_dir().join(format!("myna-captions-steps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        let mut graph = saving_graph();
+        graph.steps = spanish().steps;
+        let rig = rig_saving(vec![app(7, "Firefox")], vec![graph], Some(home.clone()));
+        *rig.fake.provider.lock().unwrap() = Some(translator("file", "es", Duration::ZERO));
+        let piece = |s: &str| OrchestratorEvent::Final(s.into());
+        *rig.fake.script.lock().unwrap() = vec![
+            piece("One sentence. Two sen"),
+            piece("tences. Three"),
+            OrchestratorEvent::Done("One sentence. Two sentences. Three things.".into()),
+        ];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let caption = until(&rig, "all three", |c| {
+            c.text.matches("[es]").count() == 3 && c.stable == c.text.len()
+        })
+        .await;
+        let heard = words(&caption.text[..caption.stable]);
+        assert_eq!(
+            heard,
+            "[es] One sentence. [es] Two sentences. [es] Three things."
+        );
+        rig.wanted.send(Vec::new()).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
+        let file = std::fs::read_to_string(&saved).unwrap();
+        let _ = std::fs::remove_dir_all(&home);
+        assert_eq!(words(&file), heard, "file:\n{file}");
+        assert_eq!(file.lines().count(), 3, "a line a sentence: {file}");
+    }
+
+    /// A step with no model for its pair says so and the words go on as heard.
+    #[tokio::test]
+    async fn a_step_that_cannot_run_says_so_and_the_original_words_go_on_showing() {
+        let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
+        *rig.fake.provider.lock().unwrap() = Some(translator("fr", "fr", Duration::ZERO));
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("Hello everyone.".into())];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let caption = until(&rig, "a notice", |c| c.stable > 0 && !c.message.is_empty()).await;
+        assert_eq!(caption.text, "Hello everyone.");
+        assert!(
+            caption.message.contains("cannot run"),
+            "{}",
+            caption.message
+        );
+    }
+
+    /// A slow step never holds up the words that follow: they show as heard
+    /// at once, and settle in order as the steps get to them.
+    #[tokio::test]
+    async fn a_slow_step_never_blocks_the_next_words() {
+        let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
+        *rig.fake.provider.lock().unwrap() =
+            Some(translator("slow", "es", Duration::from_millis(200)));
+        let piece = |s: &str| OrchestratorEvent::Final(s.into());
+        *rig.fake.script.lock().unwrap() = vec![
+            piece("A one."),
+            piece(" B two."),
+            piece(" C three."),
+            piece(" D four."),
+        ];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let early = until(&rig, "all four as heard", |c| c.text.contains("D four.")).await;
+        assert!(early.stable < early.text.len(), "{early:?}");
+        let late = until(&rig, "all four translated", |c| {
+            c.text.matches("[es]").count() == 4
+        })
+        .await;
+        assert_eq!(
+            late.text,
+            "[es] A one. [es] B two. [es] C three. [es] D four."
+        );
+    }
+
+    /// The installed myna-translation provider, not a stand-in: set
+    /// MYNA_TEXT_SOCKET to its socket and run with --ignored.
+    #[tokio::test]
+    #[ignore = "needs the real myna-translation provider"]
+    async fn the_real_translation_provider_turns_a_sentence_into_spanish() {
+        let socket = std::env::var("MYNA_TEXT_SOCKET").expect("MYNA_TEXT_SOCKET");
+        let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
+        *rig.fake.provider.lock().unwrap() = Some(socket.into());
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Final("Good morning, how are you today?".into()),
+            OrchestratorEvent::Final(" We will start the meeting now.".into()),
+        ];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let caption = until(&rig, "both sentences settled", |c| {
+            c.stable > 0 && c.stable == c.text.len()
+        })
+        .await;
+        println!("{}", caption.text);
+        assert!(
+            caption.text.contains("Buenos") || caption.text.contains("Buen"),
+            "{}",
+            caption.text
+        );
+        assert!(!caption.text.contains("morning"), "{}", caption.text);
     }
 
     #[test]

@@ -793,9 +793,31 @@ struct CaptionBackend {
     socket: BackendSocket,
     language: Live<Option<String>>,
     speech_model: Live<Option<String>>,
+    /// Where the text providers are, for the steps of a setup.
+    text_dir: Option<std::path::PathBuf>,
 }
 
 impl myna_desktop::captions::CaptionSessions for CaptionBackend {
+    fn processor(
+        &self,
+        graph: &myna_core::graphs::Graph,
+    ) -> Box<dyn myna_desktop::process::pipeline::Processor> {
+        let language = Some(graph.language.clone())
+            .filter(|l| !l.is_empty())
+            .or_else(|| self.language.get());
+        let dir = self.text_dir.clone();
+        let own = graph.clone();
+        let mut pipeline = Pipeline::new(
+            tokio::sync::watch::channel(None).1,
+            Live::new(language),
+            Live::new(None),
+            move || dir.as_deref().map(providers::sources).unwrap_or_default(),
+        )
+        .per_press(move || Some(own.clone()));
+        myna_desktop::process::pipeline::Processor::prepare(&mut pipeline);
+        Box::new(pipeline)
+    }
+
     fn start(
         &self,
         graph: &myna_core::graphs::Graph,
@@ -846,10 +868,15 @@ fn spawn_captions(args: &Args, live: &LiveSettings, board: myna_desktop::caption
             return;
         }
     };
+    let text_dir = match &socket {
+        BackendSocket::Search(dir) => Some(dir.clone()),
+        _ => None,
+    };
     let sessions = Arc::new(CaptionBackend {
         socket,
         language: live.language.clone(),
         speech_model: live.speech_model.clone(),
+        text_dir,
     });
     let wanted = live.captions.subscribe();
     tokio::spawn(async move {
