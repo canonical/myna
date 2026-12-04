@@ -23,13 +23,21 @@ const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";
 const DICTATION_PATH: &str = "/com/canonical/Myna/Dictation";
 
 thread_local! {
-    static PENDING: RefCell<Vec<gio::File>> = const { RefCell::new(Vec::new()) };
+    static PENDING: RefCell<Vec<(gio::File, Option<String>)>> = const { RefCell::new(Vec::new()) };
     static CURRENT: RefCell<Option<Rc<Transcriber>>> = const { RefCell::new(None) };
 }
 
 /// Files the file manager sent before the window could take them.
 pub fn open(files: &[gio::File]) {
-    PENDING.with(|p| p.borrow_mut().extend(files.iter().cloned()));
+    open_for(files, None);
+}
+
+/// Like `open`, through the setup `setup` when given, else the usual choice.
+pub fn open_for(files: &[gio::File], setup: Option<&str>) {
+    PENDING.with(|p| {
+        p.borrow_mut()
+            .extend(files.iter().map(|f| (f.clone(), setup.map(str::to_owned))))
+    });
     if let Some(transcriber) = CURRENT.with(|c| c.borrow().clone()) {
         transcriber.take_pending();
     }
@@ -37,6 +45,12 @@ pub fn open(files: &[gio::File]) {
 
 /// Ask for audio or video files and transcribe them as a drop would.
 pub fn choose(from: &gtk::Widget) {
+    choose_for(from, None);
+}
+
+/// Like `choose`, through the setup `setup` when given.
+pub fn choose_for(from: &gtk::Widget, setup: Option<&str>) {
+    let setup = setup.map(str::to_owned);
     let filter = gtk::FileFilter::new();
     filter.set_name(Some(&gettext("Audio and video")));
     filter.add_mime_type("audio/*");
@@ -48,11 +62,11 @@ pub fn choose(from: &gtk::Widget) {
         .filters(&filters)
         .build();
     let window = from.root().and_downcast::<gtk::Window>();
-    dialog.open_multiple(window.as_ref(), gio::Cancellable::NONE, |chosen| {
+    dialog.open_multiple(window.as_ref(), gio::Cancellable::NONE, move |chosen| {
         // A dismissed dialog is an error that says nothing.
         if let Ok(files) = chosen {
             let files: Vec<gio::File> = files.iter::<gio::File>().flatten().collect();
-            open(&files);
+            open_for(&files, setup.as_deref());
         }
     });
 }
@@ -95,7 +109,7 @@ pub fn accept_drops(widget: &impl IsA<gtk::Widget>, dropped: impl Fn(Vec<gio::Fi
 pub struct Transcriber {
     window: adw::ApplicationWindow,
     overlay: adw::ToastOverlay,
-    queue: RefCell<VecDeque<gio::File>>,
+    queue: RefCell<VecDeque<(gio::File, Option<String>)>>,
     busy: Cell<bool>,
 }
 
@@ -104,18 +118,22 @@ impl Transcriber {
         let files = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
         if !files.is_empty() {
             self.window.present();
-            self.submit(files);
+            self.submit_for(files);
         }
     }
 
     /// Queue `files`; those that are not audio or video are refused, said once.
     pub fn submit(self: &Rc<Self>, files: Vec<gio::File>) {
+        self.submit_for(files.into_iter().map(|f| (f, None)).collect());
+    }
+
+    fn submit_for(self: &Rc<Self>, files: Vec<(gio::File, Option<String>)>) {
         let this = self.clone();
         glib::MainContext::default().spawn_local(async move {
             let mut refused = 0;
-            for file in files {
+            for (file, setup) in files {
                 if is_media(&file).await {
-                    this.queue.borrow_mut().push_back(file);
+                    this.queue.borrow_mut().push_back((file, setup));
                 } else {
                     refused += 1;
                 }
@@ -133,13 +151,13 @@ impl Transcriber {
         if self.busy.get() {
             return;
         }
-        let Some(file) = self.queue.borrow_mut().pop_front() else {
+        let Some((file, setup)) = self.queue.borrow_mut().pop_front() else {
             return;
         };
         self.busy.set(true);
         let this = self.clone();
         glib::MainContext::default().spawn_local(async move {
-            Job::run(&this.window, &file).await;
+            Job::run(&this.window, &file, setup).await;
             this.busy.set(false);
             this.next();
         });
@@ -168,7 +186,7 @@ fn output_dir() -> std::path::PathBuf {
 struct Job;
 
 impl Job {
-    async fn run(window: &adw::ApplicationWindow, file: &gio::File) {
+    async fn run(window: &adw::ApplicationWindow, file: &gio::File, chosen: Option<String>) {
         let name = file
             .basename()
             .map(|b| b.to_string_lossy().into_owned())
@@ -281,13 +299,13 @@ impl Job {
             )
         };
 
-        let setup = {
+        let setup = chosen.or_else(|| {
             let settings = crate::adapters::client_settings::GioClientSettings::open();
             settings
                 .ok()
                 .map(|s| Graphs::read(s.gio()))
                 .and_then(|g| transcribe::setup_for(&g).map(|g| g.id.clone()))
-        };
+        });
         let progress = {
             let (bar, status) = (bar.clone(), status.clone());
             move |fraction: f64, seconds: Option<f64>| {
