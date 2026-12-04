@@ -468,26 +468,35 @@ async fn transcribe_file(
     });
 
     let (read, write) = std::os::unix::net::UnixStream::pair().map_err(|e| e.to_string())?;
-    let read: OwnedFd = read.into();
-    let fds = gio::UnixFDList::new();
-    let index = fds.append(&read).map_err(|e| e.to_string())?;
-    let args = (setup, text.as_str(), glib::variant::Handle(index)).to_variant();
-    connection
-        .call_with_unix_fd_list_future(
-            Some(DICTATION_BUS),
-            DICTATION_PATH,
-            DICTATION_BUS,
-            "TranscribeFile",
-            Some(&args),
-            None,
-            gio::DBusCallFlags::NO_AUTO_START,
-            10_000,
-            Some(&fds),
-        )
-        .await
-        .map_err(|e| gettext(transcribe::refusal(&e.to_string())))?;
-    drop(read);
+    {
+        // The list holds a copy of the read end: it goes with `read` once
+        // sent, so a daemon that lets go of the pipe ends our writes.
+        let read: OwnedFd = read.into();
+        let fds = gio::UnixFDList::new();
+        let index = fds.append(&read).map_err(|e| e.to_string())?;
+        let args = (setup, text.as_str(), glib::variant::Handle(index)).to_variant();
+        connection
+            .call_with_unix_fd_list_future(
+                Some(DICTATION_BUS),
+                DICTATION_PATH,
+                DICTATION_BUS,
+                "TranscribeFile",
+                Some(&args),
+                None,
+                gio::DBusCallFlags::NO_AUTO_START,
+                10_000,
+                Some(&fds),
+            )
+            .await
+            .map_err(|e| gettext(transcribe::refusal(&e.to_string())))?;
+    }
 
+    let result_json = || {
+        proxy
+            .cached_property("FileResult")
+            .and_then(|v| v.str().map(str::to_owned))
+            .unwrap_or_default()
+    };
     // Feed the daemon as it takes the audio.
     let argv = media_pipeline(&uri);
     let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
@@ -495,27 +504,21 @@ async fn transcribe_file(
         .map_err(|_| gettext("Myna cannot decode audio here: GStreamer is missing."))?;
     let source = decoder.stdout_pipe().ok_or_else(unreadable)?;
     let sink = gio::UnixOutputStream::take_fd(OwnedFd::from(write));
-    let mut sent: u64 = 0;
-    loop {
-        if stop.get() {
-            decoder.force_exit();
-            break;
-        }
-        let chunk = source
-            .read_bytes_future(64 * 1024, glib::Priority::DEFAULT)
-            .await
-            .map_err(|e| e.to_string())?;
-        if chunk.is_empty() {
-            break;
-        }
-        sink.write_all_future(chunk.clone(), glib::Priority::DEFAULT)
-            .await
-            .map_err(|(_, e)| e.to_string())?;
-        sent += chunk.len() as u64;
-        progress(transcribe::fraction(sent, seconds), Some(seconds));
-    }
+    let fed = feed(
+        &source,
+        sink.upcast_ref(),
+        || stop.get(),
+        || transcribe::result_for(&result_json(), &text).is_some(),
+        |sent| progress(transcribe::fraction(sent, seconds), Some(seconds)),
+    )
+    .await;
+    decoder.force_exit();
     let _ = sink.close_future(glib::Priority::DEFAULT).await;
-    if sent == 0 && !stop.get() {
+    // A daemon that ended the job early has said why, whatever the feed hit.
+    if let Some(result) = transcribe::result_for(&result_json(), &text) {
+        return Ok(result);
+    }
+    if fed? == Fed::Nothing && !stop.get() {
         return Err(unreadable());
     }
     progress(1.0, None);
@@ -523,12 +526,7 @@ async fn transcribe_file(
     // The daemon finishes the text, then says how it went.
     await_result(
         &text,
-        || {
-            proxy
-                .cached_property("FileResult")
-                .and_then(|v| v.str().map(str::to_owned))
-                .unwrap_or_default()
-        },
+        result_json,
         || skip.take(),
         || async {
             let _ = proxy
@@ -537,6 +535,83 @@ async fn transcribe_file(
         },
         || proxy.name_owner().is_none(),
     )
+    .await
+}
+
+/// How feeding the daemon ended.
+#[derive(Debug, PartialEq, Eq)]
+enum Fed {
+    /// The decoder ran dry, or the user stopped it, having sent some audio.
+    Some,
+    /// Not one byte: the file has no sound the decoder could read.
+    Nothing,
+    /// The daemon ended the job while it was being fed.
+    Ended,
+}
+
+/// Copy `source` into `sink` until it runs dry, `stopped` or `ended` turns
+/// true, telling `sent` the bytes so far. A read or write that waits on a
+/// stalled daemon gives way to either within a quarter second.
+async fn feed(
+    source: &gio::InputStream,
+    sink: &gio::OutputStream,
+    stopped: impl Fn() -> bool,
+    ended: impl Fn() -> bool,
+    sent: impl Fn(u64),
+) -> Result<Fed, String> {
+    let give_up = || stopped() || ended();
+    let mut total: u64 = 0;
+    let fed = |total| if total > 0 { Fed::Some } else { Fed::Nothing };
+    loop {
+        if ended() {
+            return Ok(Fed::Ended);
+        }
+        if stopped() {
+            return Ok(fed(total));
+        }
+        let read = source.read_bytes_future(64 * 1024, glib::Priority::DEFAULT);
+        let Some(chunk) = unless(read, &give_up).await else {
+            continue;
+        };
+        let chunk = chunk.map_err(|e| e.to_string())?;
+        if chunk.is_empty() {
+            return Ok(fed(total));
+        }
+        let len = chunk.len() as u64;
+        let write = sink.write_all_future(chunk, glib::Priority::DEFAULT);
+        match unless(write, &give_up).await {
+            None => continue,
+            Some(Err(_)) if ended() => return Ok(Fed::Ended),
+            Some(Err((_, e))) => return Err(e.to_string()),
+            Some(Ok(_)) => {}
+        }
+        total += len;
+        sent(total);
+    }
+}
+
+/// `op`'s output, or None once `give_up` says so, asked every quarter
+/// second. Dropping a GIO future cancels its operation.
+async fn unless<T>(
+    op: impl std::future::Future<Output = T>,
+    give_up: &impl Fn() -> bool,
+) -> Option<T> {
+    use std::task::Poll;
+    let mut op = std::pin::pin!(op);
+    let tick = || glib::timeout_future(Duration::from_millis(250));
+    let mut timer = tick();
+    std::future::poll_fn(|cx| loop {
+        if let Poll::Ready(value) = op.as_mut().poll(cx) {
+            return Poll::Ready(Some(value));
+        }
+        if timer.as_mut().poll(cx).is_pending() {
+            return Poll::Pending;
+        }
+        if give_up() {
+            return Poll::Ready(None);
+        }
+        timer = tick();
+    })
     .await
 }
 
@@ -718,6 +793,58 @@ mod tests {
                 || false,
             ));
             assert_eq!(outcome.unwrap().message, "nope");
+        });
+    }
+
+    /// A daemon that ends the job without reading leaves the writes waiting
+    /// on a full socket: its result must end the feed, as the user's Stop
+    /// must, or the dialog hangs on "Stopping…".
+    #[test]
+    fn a_stalled_daemon_gives_way_to_its_result_and_to_stop() {
+        crate::ui::on_gtk_thread(|| {
+            for (stop, end, fed) in [(true, false, Fed::Some), (false, true, Fed::Ended)] {
+                // Never read: the writes fill the socket and stall.
+                let (write, _unread) = std::os::unix::net::UnixStream::pair().unwrap();
+                let sink = gio::UnixOutputStream::take_fd(OwnedFd::from(write));
+                let audio = glib::Bytes::from_owned(vec![0u8; 16 << 20]);
+                let source = gio::MemoryInputStream::from_bytes(&audio);
+                // Said only once the socket is full and a write waits.
+                let late = Rc::new(Cell::new(false));
+                glib::timeout_add_local_once(Duration::from_millis(500), {
+                    let late = late.clone();
+                    move || late.set(true)
+                });
+                let outcome = glib::MainContext::default().block_on(async {
+                    let fed = feed(
+                        source.upcast_ref(),
+                        sink.upcast_ref(),
+                        || stop && late.get(),
+                        || end && late.get(),
+                        |_| {},
+                    );
+                    glib::future_with_timeout(Duration::from_secs(5), Box::pin(fed)).await
+                });
+                assert_eq!(outcome.expect("the feed gives way").unwrap(), fed);
+            }
+        });
+    }
+
+    #[test]
+    fn a_closed_pipe_ends_the_feed_with_the_daemons_word() {
+        crate::ui::on_gtk_thread(|| {
+            let (write, read) = std::os::unix::net::UnixStream::pair().unwrap();
+            drop(read);
+            let sink = gio::UnixOutputStream::take_fd(OwnedFd::from(write));
+            let source =
+                gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(vec![0u8; 1 << 20]));
+            let outcome = glib::MainContext::default().block_on(feed(
+                source.upcast_ref(),
+                sink.upcast_ref(),
+                || false,
+                || false,
+                |_| {},
+            ));
+            assert!(outcome.is_err(), "{outcome:?}");
         });
     }
 
