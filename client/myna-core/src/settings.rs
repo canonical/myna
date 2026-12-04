@@ -153,6 +153,8 @@ pub struct Settings {
     /// finished sentences to a screen reader.
     pub captions_shown: bool,
     pub captions_announce: bool,
+    /// How the captions look, each part `None` until the user sets it.
+    pub captions_look: crate::captions_look::Look,
     /// The snap a graph naming no model of its own runs on; `None` for
     /// the only one connected.
     pub speech_model: Option<String>,
@@ -177,6 +179,7 @@ impl Default for Settings {
             enabled_captions: Vec::new(),
             captions_shown: false,
             captions_announce: false,
+            captions_look: crate::captions_look::Look::default(),
             speech_model: None,
             processing_history: false,
             history_keep: crate::history::DEFAULT_KEEP_SECS,
@@ -224,6 +227,7 @@ impl Settings {
             captions_announce: store
                 .flag(crate::graphs::KEY_CAPTIONS_ANNOUNCE)
                 .unwrap_or(default.captions_announce),
+            captions_look: crate::captions_look::Look::from_store(store),
             speech_model: store.text(crate::graphs::KEY_SPEECH_MODEL),
             processing_history: store
                 .flag(crate::history::KEY_PROCESSING_HISTORY)
@@ -307,6 +311,20 @@ impl Store {
 
     pub fn flag(&self, key: &str) -> Option<bool> {
         self.has(key).map(|()| self.settings.boolean(key))
+    }
+
+    /// What the user stored under a string key, `None` when they never did
+    /// (or the schema lacks it): unlike [`text`](Self::text), a value equal
+    /// to the schema default still counts.
+    pub fn stored_text(&self, key: &str) -> Option<String> {
+        self.has(key)?;
+        self.settings.user_value(key)?.str().map(str::to_owned)
+    }
+
+    /// The same for an `i` key.
+    pub fn stored_int(&self, key: &str) -> Option<i32> {
+        self.has(key)?;
+        self.settings.user_value(key)?.get::<i32>()
     }
 
     /// A string-array-valued key (`as`), as a plain `Vec<String>`; an unset
@@ -968,6 +986,36 @@ mod tests {
             .set_boolean(crate::graphs::KEY_CAPTIONS_ANNOUNCE, true)
             .unwrap();
         assert!(Settings::from_store(&store).captions_announce);
+    }
+
+    /// The captions' look is what the user stored, part by part: a value
+    /// equal to the schema default still counts, a reset puts the built-in
+    /// look back, and a part that cannot be read is none.
+    #[test]
+    fn the_captions_look_is_only_what_the_user_stored() {
+        use crate::captions_look::{Look, Rgb, KEY_FONT, KEY_OPACITY, KEY_TINT};
+        let store = test_store();
+        assert!(Settings::from_store(&store).captions_look.is_default());
+        store.settings.set_int(KEY_OPACITY, 100).unwrap();
+        store.settings.set_string(KEY_TINT, "#2f2f2f").unwrap();
+        store
+            .settings
+            .set_string(KEY_FONT, "Serif Italic 30")
+            .unwrap();
+        assert_eq!(
+            Settings::from_store(&store).captions_look,
+            Look {
+                font: Some("Serif Italic 30".into()),
+                opacity: Some(100),
+                tint: Some(Rgb(0x2f, 0x2f, 0x2f)),
+            }
+        );
+        store.settings.set_string(KEY_TINT, "teal").unwrap();
+        assert_eq!(Settings::from_store(&store).captions_look.tint, None);
+        for key in [KEY_FONT, KEY_OPACITY, KEY_TINT] {
+            store.settings.reset(key);
+        }
+        assert!(Settings::from_store(&store).captions_look.is_default());
     }
 
     /// A graph naming no model runs on the one stored; empty is none.

@@ -120,6 +120,36 @@
         ends. Off by default: it would talk over the video being captioned.
       </description>
     </key>
+    <key name="captions-font" type="s">
+      <default>''</default>
+      <summary>Font of the captions</summary>
+      <description>
+        A Pango font description, such as "Serif Italic 30", for the live
+        captions. A user value overrides the built-in look; reset the key
+        to get it back. The desktop's text scaling applies on top.
+      </description>
+    </key>
+    <key name="captions-opacity" type="i">
+      <default>100</default>
+      <range min="0" max="100"/>
+      <summary>Background opacity of the captions</summary>
+      <description>
+        How opaque the box behind the captions is, in percent. The words
+        themselves stay fully opaque. A user value overrides the built-in
+        look, which differs between the shell's overlay and the caption
+        window; reset the key to get it back.
+      </description>
+    </key>
+    <key name="captions-tint" type="s">
+      <default>'#2f2f2f'</default>
+      <summary>Background tint of the captions</summary>
+      <description>
+        The colour of the box behind the captions and of its title, as
+        #rrggbb. The words turn light or dark to stay readable on it. A
+        user value overrides the built-in look; reset the key to get it
+        back.
+      </description>
+    </key>
     <key name="sounds" type="b">
       <default>true</default>
       <summary>Sounds on start, stop and error</summary>

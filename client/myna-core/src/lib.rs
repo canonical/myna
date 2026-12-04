@@ -19,6 +19,7 @@
 pub mod activity;
 pub mod audio;
 pub mod capabilities;
+pub mod captions_look;
 pub mod capture;
 pub mod command_output;
 pub mod control;
