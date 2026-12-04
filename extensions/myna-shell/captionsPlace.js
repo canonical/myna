@@ -1,0 +1,220 @@
+// captionsPlace.js - what the captions overlay says and where it sits.
+// Pure (no gi imports), so it runs under plain gjs in test/.
+
+/** Words stay this long after a source pauses, before the waiting message. */
+export const PAUSE_KEEP_MS = 5000;
+
+export const MIN_LINES = 1;
+export const MAX_LINES = 8;
+export const DEFAULT_LINES = 2;
+export const MIN_WIDTH = 0.2;
+export const DEFAULT_WIDTH = 0.62;
+
+/** Space between stacked boxes, and between a default box and what it clears. */
+export const GAP = 12;
+
+const GUESS = '#a9a9a9';
+const QUIET = new Set(['waiting', 'failed']);
+
+const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
+
+/** The captions the `Captions` property carries; none when unreadable. */
+export function parseCaptions(json) {
+    let wire;
+    try {
+        wire = JSON.parse(json);
+    } catch {
+        return [];
+    }
+    if (!Array.isArray(wire?.captions))
+        return [];
+    const text = value => typeof value === 'string' ? value : '';
+    return wire.captions.filter(c => typeof c?.id === 'string').map(c => ({
+        id: c.id,
+        name: text(c.name),
+        status: text(c.status) || 'starting',
+        message: text(c.message),
+        text: text(c.text),
+        stable: Number.isInteger(c.stable) && c.stable > 0 ? c.stable : 0,
+    }));
+}
+
+/** `text` cut where its first `bytes` UTF-8 bytes end: [settled, guess]. */
+export function splitStable(text, bytes) {
+    let used = 0;
+    let at = 0;
+    for (const ch of text) {
+        const code = ch.codePointAt(0);
+        const size = code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+        if (used + size > bytes)
+            break;
+        used += size;
+        at += ch.length;
+    }
+    return [text.slice(0, at), text.slice(at)];
+}
+
+function escape(text) {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Pango markup: the settled words plain, the recogniser's guess grey. */
+export function markupOf(stable, tail) {
+    return escape(stable) +
+        (tail ? `<span foreground="${GUESS}">${escape(tail)}</span>` : '');
+}
+
+/**
+ * When each setup that is not hearing anything went quiet, so its last words
+ * can stay a while: `previous` carried forward, the setups that speak again
+ * or are gone dropped.
+ */
+export function trackQuiet(previous, captions, now) {
+    const next = new Map();
+    for (const c of captions) {
+        if (QUIET.has(c.status))
+            next.set(c.id, previous.get(c.id) ?? now);
+    }
+    return next;
+}
+
+/** What a caption's box says: its words, or why it has none. */
+export function bodyOf(caption, quietSince, now) {
+    const said = caption.status !== 'unavailable' && caption.text !== '';
+    const stale = quietSince !== undefined && now - quietSince >= PAUSE_KEEP_MS;
+    if (said && !stale) {
+        const [stable, tail] = splitStable(caption.text, caption.stable);
+        return {kind: 'words', stable, tail};
+    }
+    return {kind: 'message', text: caption.message};
+}
+
+export function clampWidth(fraction) {
+    return clamp(fraction, MIN_WIDTH, 1);
+}
+
+export function boxHeight({lines, lineHeight, statusHeight, padding}) {
+    return lines * lineHeight + statusHeight + 2 * padding;
+}
+
+/** The whole lines that fit `inner` pixels, as the nearest count. */
+export function linesForHeight(inner, lineHeight) {
+    return clamp(Math.round(inner / lineHeight), MIN_LINES, MAX_LINES);
+}
+
+/** Where a box of `size` goes: its stored left edge and bottom edge, kept on `monitor`. */
+export function placeBox({layout, size, monitor}) {
+    const x = monitor.x + layout.fx * monitor.width;
+    const bottom = monitor.y + layout.fb * monitor.height;
+    return {
+        x: Math.round(clamp(x, monitor.x, Math.max(monitor.x, monitor.x + monitor.width - size.width))),
+        y: Math.round(clamp(bottom - size.height, monitor.y,
+            Math.max(monitor.y, monitor.y + monitor.height - size.height))),
+    };
+}
+
+/** The fractions that put a box at `rect` again. */
+export function layoutFromRect({rect, monitor}) {
+    return {
+        fx: (rect.x - monitor.x) / monitor.width,
+        fb: (rect.y + rect.height - monitor.y) / monitor.height,
+    };
+}
+
+/**
+ * Where boxes of `sizes` go when nothing is remembered: bottom-centre in
+ * `workArea`, the first a gap above `avoidTop` (the HUD pill and draft), each
+ * next one above the last.
+ */
+export function stackDefault({sizes, workArea, avoidTop}) {
+    let top = Math.min(avoidTop, workArea.y + workArea.height);
+    return sizes.map(size => {
+        const y = Math.max(workArea.y, top - GAP - size.height);
+        top = y;
+        return {
+            x: workArea.x + Math.max(0, Math.floor((workArea.width - size.width) / 2)),
+            y,
+        };
+    });
+}
+
+/**
+ * The box the resize corner at `pointer` makes of `rect`: the top-left stays,
+ * the width follows the pointer, and the height becomes a whole number of
+ * lines.
+ */
+export function resizedBox({rect, pointer, monitor, lineHeight, statusHeight, padding}) {
+    const room = monitor.x + monitor.width - rect.x;
+    const width = Math.round(clamp(pointer.x - rect.x, Math.min(MIN_WIDTH * monitor.width, room), room));
+    const inner = pointer.y - rect.y - statusHeight - 2 * padding;
+    const lines = linesForHeight(inner, lineHeight);
+    return {
+        width,
+        lines,
+        height: boxHeight({lines, lineHeight, statusHeight, padding}),
+        x: rect.x,
+        y: rect.y,
+    };
+}
+
+/** Whether `point` is in `rect` or within `slack` of it. */
+export function nearRect(rect, point, slack) {
+    return point.x >= rect.x - slack && point.x <= rect.x + rect.width + slack &&
+        point.y >= rect.y - slack && point.y <= rect.y + rect.height + slack;
+}
+
+/** What was remembered of each box's place and size, by setup id. */
+export function parseLayouts(json) {
+    let wire;
+    try {
+        wire = JSON.parse(json);
+    } catch {
+        return {};
+    }
+    if (wire === null || typeof wire !== 'object' || Array.isArray(wire))
+        return {};
+    const kept = {};
+    for (const [id, v] of Object.entries(wire)) {
+        if (![v?.fx, v?.fb, v?.width, v?.lines].every(Number.isFinite))
+            continue;
+        kept[id] = {
+            monitor: Number.isInteger(v.monitor) ? Math.max(0, v.monitor) : 0,
+            fx: clamp(v.fx, 0, 1),
+            fb: clamp(v.fb, 0, 1),
+            width: clampWidth(v.width),
+            lines: clamp(Math.round(v.lines), MIN_LINES, MAX_LINES),
+        };
+    }
+    return kept;
+}
+
+export function serializeLayouts(layouts) {
+    return JSON.stringify(layouts);
+}
+
+const END = /[.!?]+(?=\s|$)|[。！？…]+/gu;
+
+/**
+ * The sentences of `stable` that ended after offset `from`, and the offset to
+ * ask from next time. A transcript shorter than `from` was rewritten: what it
+ * already holds is taken as told.
+ */
+export function finishedSentences(stable, from) {
+    const told = from > stable.length;
+    const sentences = [];
+    let start = told ? 0 : from;
+    let upTo = start;
+    END.lastIndex = start;
+    for (let m = END.exec(stable); m; m = END.exec(stable)) {
+        let end = m.index + m[0].length;
+        const sentence = stable.slice(start, end).trim();
+        while (/\s/u.test(stable[end] ?? ''))
+            end++;
+        if (sentence)
+            sentences.push(sentence);
+        start = end;
+        upTo = end;
+        END.lastIndex = end;
+    }
+    return {sentences: told ? [] : sentences, upTo};
+}

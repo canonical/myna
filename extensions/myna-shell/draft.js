@@ -48,11 +48,14 @@ export class DictationDraft {
      *   the monitor being typed on, as {x, y, width, height}.
      * @param {function(): object|null} deps.getPillRect - the HUD pill's
      *   frame, or null while it is hidden.
+     * @param {function(): void} [deps.onMoved] - called when the bubble
+     *   appears, moves or goes.
      */
-    constructor({proxy, getWorkArea, getPillRect = () => null}) {
+    constructor({proxy, getWorkArea, getPillRect = () => null, onMoved = () => {}}) {
         this._proxy = proxy;
         this._getWorkArea = getWorkArea;
         this._getPillRect = getPillRect;
+        this._onMoved = onMoved;
         this._label = null;
         this._tail = null;
         this._pill = null;
@@ -104,6 +107,14 @@ export class DictationDraft {
         this._draining = false;
     }
 
+    /** The bubble's frame while it is up, else null. */
+    get rect() {
+        const label = this._label;
+        if (!label?.visible || !this._shown)
+            return null;
+        return {x: label.x, y: label.y, width: label.width, height: label.height};
+    }
+
     _property(name) {
         return this._proxy.proxy?.get_cached_property(name)?.unpack() ?? '';
     }
@@ -115,12 +126,14 @@ export class DictationDraft {
             this._property('DraftText'), this._property('DraftTail'));
         if (!markup) {
             this._drain();
+            this._onMoved();
             return;
         }
         this._label.clutter_text.set_markup(markup);
         this._label.show();
         this._place();
         this._grow();
+        this._onMoved();
     }
 
     // Out of the pill as the first words are heard.

@@ -25,6 +25,8 @@ import St from 'gi://St';
 import {ClipboardOwner} from './clipboard.js';
 import {DictationProxy} from './dictationProxy.js';
 import {watchDashToDockStruts} from './dockStrutsConsumer.js';
+import {LiveRegion} from './announcer.js';
+import {CaptionsOverlay} from './captionsOverlay.js';
 import {DictationDraft} from './draft.js';
 import {OverlayHost} from './host.js';
 import {EscapeFollower, GnomeSessionKeys} from './sessionKeys.js';
@@ -72,16 +74,6 @@ export default class MynaShellExtension extends Extension {
             this._escape.enable();
         });
 
-        // The overlay host adopts the renderer window through
-        // Meta.WaylandClient, which only exists under Wayland. On X11 (mutter
-        // that still supports it) we leave `this._host` unset and do nothing
-        // more - the daemon falls back to desktop notifications - rather than
-        // retry a Wayland-only API. Mutter 17+/Shell 49+ dropped X11, so an
-        // absent probe means Wayland.
-        const isWayland = Meta.is_wayland_compositor?.() ?? true;
-        if (!isWayland)
-            return;
-
         // The monitor the user is working on: the focused window's, NOT
         // the primary one. Dictated text lands in the focused window, so
         // the pill has to be on the same screen the user is typing into;
@@ -112,10 +104,33 @@ export default class MynaShellExtension extends Extension {
             };
         };
 
+        // The live captions, drawn by the shell itself on every session
+        // kind: a window cannot stay above a fullscreen one on Wayland.
+        this._region = new LiveRegion();
+        this._captions = new CaptionsOverlay({
+            proxy: this._proxy,
+            targetMonitor: resolveTargetMonitor,
+            getPillRect: () => this._host?.pillRect ?? null,
+            getDraftRect: () => this._draft?.rect ?? null,
+            announce: text => this._region?.announce(text),
+        });
+        this._captions.enable();
+
+        // The overlay host adopts the renderer window through
+        // Meta.WaylandClient, which only exists under Wayland. On X11 (mutter
+        // that still supports it) we leave `this._host` unset and do nothing
+        // more - the daemon falls back to desktop notifications - rather than
+        // retry a Wayland-only API. Mutter 17+/Shell 49+ dropped X11, so an
+        // absent probe means Wayland.
+        const isWayland = Meta.is_wayland_compositor?.() ?? true;
+        if (!isWayland)
+            return;
+
         this._draft = new DictationDraft({
             proxy: this._proxy,
             getWorkArea: () => getWorkAreaForMonitor(resolveTargetMonitor()),
             getPillRect: () => this._host?.pillRect ?? null,
+            onMoved: () => this._captions?.relayout(),
         });
         this._draft.enable();
 
@@ -150,6 +165,10 @@ export default class MynaShellExtension extends Extension {
     }
 
     disable() {
+        this._captions?.disable();
+        this._captions = null;
+        this._region?.destroy();
+        this._region = null;
         this._escape?.disable();
         this._escape = null;
         this._clipboard?.disable();

@@ -89,7 +89,30 @@ Driven entirely by `com.canonical.Myna.Dictation` (served by `myna-desktop`):
   unfolds on session start, flows with the voice and morphs into travelling
   dots on stop; a flat line under reduced motion.
 
+## Live captions
+
+With `CaptionsShown` true the extension draws one box per setup in the
+daemon's `Captions` property, on Wayland and X11, above every window
+fullscreen ones included (it is shell chrome, not a window). Settled words
+are white, the recogniser's guess grey, and a status line names the setup.
+Boxes are click-through and never take focus; while the pointer is near one
+(polled: a stage event filter sees no motion once a focused client is under
+it) a drag grip and a resize corner appear and take the pointer. Resizing
+sets the width and the number of lines, never the font. A paused source
+keeps its last words for 5 s, then shows the daemon's waiting message.
+
+- A box is placed by fractions of its monitor and sized by a width fraction
+  and a line count, stored per setup in
+  `~/.config/myna-shell/captions-layout.json`; before a first move, boxes
+  stack bottom-centre above the HUD pill and the draft bubble.
+- With `CaptionsAnnounce` true each finished sentence of the settled words
+  is put into a hidden live region (`announcer.js` `LiveRegion`), politely.
+  Off by default; the box is always readable by flat review.
+
 ## Layout
+
+- `captionsPlace.js` / `captionsOverlay.js` - the captions: pure parsing,
+  wording, placement and sentence logic, and the St boxes that draw them.
 
 - `extension.js` — entry point: wires the host.
 - `host.js` — the stateful glue: spawn, adopt, dock-type, position,

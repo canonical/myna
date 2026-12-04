@@ -18,6 +18,39 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {nextAnnouncement} from './announcement.js';
 
+/** A hidden live region: always in the a11y tree, so a screen reader speaks
+ * what is put into it, politely, with nothing drawn. */
+export class LiveRegion {
+    constructor() {
+        // Mirrors real shell's `js/ui/messageList.js:480 Atk.Role.NOTIFICATION`
+        // (the message tray's own role). Not `ALERT`: transient status is not
+        // an assertive alert.
+        this._actor = new St.Label({
+            text: '',
+            visible: true,
+            opacity: 0,
+            x: -1000,
+            can_focus: false,
+            accessible_role: Atk.Role.NOTIFICATION,
+        });
+        Main.layoutManager.uiGroup.add_child(this._actor);
+    }
+
+    announce(text) {
+        try {
+            this._actor.text = text;
+            this._actor.get_accessible()?.emit?.('announcement', text);
+        } catch (e) {
+            logError(e, 'announce failed');
+        }
+    }
+
+    destroy() {
+        this._actor.destroy();
+        this._actor = null;
+    }
+}
+
 export class DictationAnnouncer {
     /**
      * @param {object} deps
@@ -27,26 +60,14 @@ export class DictationAnnouncer {
     constructor({proxy, log = () => {}} = {}) {
         this._log = log;
         this._proxy = proxy;
-        this._a11yActor = null;
+        this._region = null;
         this._lastState = null;
         this._lastMessage = null;
         this._lastSeq = null;
     }
 
     enable() {
-        // Hidden live region — mirrors real shell's
-        // `js/ui/messageList.js:480 Atk.Role.NOTIFICATION` (the message tray's
-        // own role). Not `ALERT` — notice is transient status, not an assertive
-        // alert. Always in the a11y tree even though opacity 0 / off-screen.
-        this._a11yActor = new St.Label({
-            text: '',
-            visible: true,
-            opacity: 0,
-            x: -1000,
-            can_focus: false,
-            accessible_role: Atk.Role.NOTIFICATION,
-        });
-        Main.layoutManager.uiGroup.add_child(this._a11yActor);
+        this._region = new LiveRegion();
 
         // The shared proxy owns the name watch. The announcer is created
         // only once a renderer window has been adopted, which cannot happen
@@ -69,8 +90,8 @@ export class DictationAnnouncer {
 
     disable() {
         this._proxy.proxy?.disconnectObject(this);
-        this._a11yActor?.destroy();
-        this._a11yActor = null;
+        this._region?.destroy();
+        this._region = null;
         this._lastState = null;
         this._lastMessage = null;
         this._lastSeq = null;
@@ -145,12 +166,6 @@ export class DictationAnnouncer {
     }
 
     _announce(text) {
-        if (!this._a11yActor) return;
-        try {
-            this._a11yActor.text = text;
-            this._a11yActor.get_accessible()?.emit?.('announcement', text);
-        } catch (e) {
-            logError(e, 'announce failed');
-        }
+        this._region?.announce(text);
     }
 }
