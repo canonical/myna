@@ -328,9 +328,17 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
     card.append(&head);
 
     let flow = ChipFlow::default();
-    flow.append(&trigger_chip(ui, graph));
-    flow.append(&arrow());
-    flow.append(&source_chip(graph));
+    if graph.kind == Kind::File {
+        flow.append(&choose_file_button(&graph.id, &name));
+        crate::transcribe_ui::accept_drops(&card, {
+            let id = graph.id.clone();
+            move |files| crate::transcribe_ui::open_for(&files, Some(&id))
+        });
+    } else {
+        flow.append(&trigger_chip(ui, graph));
+        flow.append(&arrow());
+        flow.append(&source_chip(graph));
+    }
     flow.append(&arrow());
     flow.append(&model_chip(ui, graph, models, snap.as_deref(), &model));
     flow.append(&arrow());
@@ -588,11 +596,29 @@ fn popover_note(text: &str) -> gtk::Label {
         .build()
 }
 
+/// The button that picks the file this file setup transcribes.
+fn choose_file_button(id: &str, name: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .child(&chip_content(
+            &gettextrs::gettext("Choose File…"),
+            Some("document-open-symbolic"),
+        ))
+        .css_classes(["chip", "choose"])
+        .build();
+    // TRANSLATORS: the Choose File button read aloud; {setup} is the setup's name.
+    let frame = gettextrs::gettext("Choose File to transcribe with {setup}");
+    name_button(&button, &frame.replace("{setup}", name));
+    button.connect_clicked({
+        let id = id.to_owned();
+        move |button| crate::transcribe_ui::choose_for(button.upcast_ref(), Some(&id))
+    });
+    button
+}
+
 fn trigger_icon(trigger: Option<&Trigger>) -> &'static str {
     match trigger {
         Some(Trigger::Shortcut { .. }) => "input-keyboard-symbolic",
-        Some(Trigger::WhileOn) => "media-playback-start-symbolic",
-        None => "document-open-symbolic",
+        _ => "media-playback-start-symbolic",
     }
 }
 
@@ -600,13 +626,12 @@ fn trigger_icon(trigger: Option<&Trigger>) -> &'static str {
 fn trigger_label(trigger: Option<&Trigger>) -> String {
     match trigger {
         Some(Trigger::Shortcut { keys: Some(keys) }) => crate::shortcut_ui::key_label(keys),
-        other => graphs_view::trigger(other),
+        other => other.map(graphs_view::trigger).unwrap_or_default(),
     }
 }
 
 /// What starts the graph: the dictation shortcut, or one recorded for it
-/// alone (captions: while on). A file graph runs when a file is opened with
-/// Myna, so its chip is no menu.
+/// alone (captions: while on, which is no menu).
 fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::Widget {
     let current = graphs_view::trigger_of(graph);
     let label = trigger_label(current.as_ref());
@@ -1137,11 +1162,12 @@ fn model_list(
             crate::processing_ui::describe(radio.upcast_ref(), best);
         }
         radio.connect_toggled({
-            let (ui, id, own, snap, popover) = (
+            let (ui, id, own, snap, in_use, popover) = (
                 Rc::downgrade(ui),
                 id.to_owned(),
                 own.is_some(),
                 choice.snap.clone(),
+                choice.in_use,
                 popover.clone(),
             );
             move |radio| {
@@ -1149,22 +1175,19 @@ fn model_list(
                     return;
                 };
                 popover.popdown();
-                if !own {
-                    if let Some(hub) = ui.model_hub() {
-                        hub.switch_to(&snap);
-                    }
-                    return;
-                }
-                let mut processing = ui.processing();
-                if let Some(graph) = processing.graph_mut(&id) {
-                    if graph.model.snap.as_deref() != Some(snap.as_str()) {
-                        graph.model.snap = Some(snap.clone());
-                        ui.write(&processing);
-                    }
-                }
+                pick_model(&ui, &id, &snap, own, in_use);
             }
         });
         list.append(&line);
+    }
+    if ui
+        .processing()
+        .graph(id)
+        .is_some_and(|g| g.kind == Kind::File)
+    {
+        list.append(&popover_note(&gettextrs::gettext(
+            "Only one speech model runs at a time, so choosing another also changes the one dictation uses.",
+        )));
     }
     list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     let manage = gtk::Button::builder()
@@ -1207,6 +1230,28 @@ fn model_list(
     });
     list.append(&settings);
     list
+}
+
+/// Picking `snap` on setup `id`. A dictation setup with no model of its own
+/// switches Myna; one naming its own keeps the pick. One backend is
+/// connected at a time, so a file setup keeps the pick and also switches
+/// Myna when it is not the connected one. No other setup's model changes.
+fn pick_model(ui: &Rc<ProcessingUi>, id: &str, snap: &str, own: bool, in_use: bool) {
+    let mut processing = ui.processing();
+    let file = processing.graph(id).is_some_and(|g| g.kind == Kind::File);
+    if own || file {
+        if let Some(graph) = processing.graph_mut(id) {
+            if graph.model.snap.as_deref() != Some(snap) {
+                graph.model.snap = Some(snap.to_owned());
+                ui.write(&processing);
+            }
+        }
+    }
+    if (file && !in_use) || !(own || file) {
+        if let Some(hub) = ui.model_hub() {
+            hub.switch_to(snap);
+        }
+    }
 }
 
 /// Each speech model in use and its memory now, in a line.
@@ -1526,6 +1571,167 @@ mod tests {
                 .unwrap();
             let list = steps.popover().expect("a menu").child().unwrap();
             let _ = button_labelled(&list, "Edit Steps");
+        });
+    }
+
+    fn file_setup() -> Graph {
+        let mut graph = Graph::new("files", "Files", vec![]);
+        graph.kind = Kind::File;
+        graph.source = Source::File;
+        graph
+    }
+
+    #[test]
+    fn a_file_card_has_a_choose_button_and_no_trigger_or_source_chip() {
+        crate::ui::on_gtk_thread(|| {
+            let card = card_of(&file_setup());
+            let mut widgets = Vec::new();
+            all(card.upcast_ref(), &mut widgets);
+            assert!(!widgets.iter().any(|w| w.has_css_class("trigger")));
+            assert!(!widgets.iter().any(|w| w.has_css_class("source")));
+            assert!(widgets.iter().any(|w| w.has_css_class("choose")));
+            let _ = button_labelled(card.upcast_ref(), "Choose File\u{2026}");
+            let shown: Vec<String> = widgets
+                .iter()
+                .filter_map(|w| {
+                    w.downcast_ref::<gtk::Label>()
+                        .map(|l| l.label().to_string())
+                })
+                .collect();
+            assert!(!shown.iter().any(|t| t == "Opened with Myna"), "{shown:?}");
+            assert!(
+                !shown.iter().any(|t| t == "The file you chose"),
+                "{shown:?}"
+            );
+        });
+    }
+
+    #[test]
+    fn a_dictation_card_keeps_its_trigger_and_source_chips() {
+        crate::ui::on_gtk_thread(|| {
+            let card = card_of(&Graph::new("d", "Mine", vec![]));
+            assert_eq!(chips(&card, "trigger").len(), 1);
+            assert_eq!(chips(&card, "source").len(), 1);
+            let mut widgets = Vec::new();
+            all(card.upcast_ref(), &mut widgets);
+            assert!(!widgets.iter().any(|w| w.has_css_class("choose")));
+        });
+    }
+
+    /// Two models, Parakeet connected; switches are recorded.
+    struct Switches(Rc<std::cell::RefCell<Vec<String>>>);
+
+    impl crate::processing_ui::ModelHub for Switches {
+        fn choices(&self) -> Vec<crate::processing_ui::ModelChoice> {
+            [("myna-parakeet", true), ("myna-whisper", false)]
+                .into_iter()
+                .map(|(snap, in_use)| crate::processing_ui::ModelChoice {
+                    snap: snap.into(),
+                    name: snap.into(),
+                    in_use,
+                    switching: false,
+                    installing: None,
+                    best: None,
+                })
+                .collect()
+        }
+        fn switch_to(&self, snap: &str) {
+            self.0.borrow_mut().push(snap.to_owned());
+        }
+        fn speech_models(
+            &self,
+            _ask: crate::backend_ui::AskRemove,
+        ) -> Option<crate::ui::SpeechModels> {
+            None
+        }
+        fn hint(&self) -> Option<String> {
+            None
+        }
+    }
+
+    fn with_switches() -> (
+        Rc<ProcessingUi>,
+        Rc<Switches>,
+        Rc<std::cell::RefCell<Vec<String>>>,
+    ) {
+        let mut graphs = Graphs::shipped();
+        graphs.graphs.push(file_setup());
+        let (ui, _page) = installed(&graphs);
+        let switched = Rc::default();
+        let hub = Rc::new(Switches(Rc::clone(&switched)));
+        let weak: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
+            Rc::downgrade(&(hub.clone() as Rc<dyn crate::processing_ui::ModelHub>));
+        ui.set_model_hub(weak);
+        (ui, hub, switched)
+    }
+
+    fn models_of(ui: &ProcessingUi) -> Vec<(String, Option<String>)> {
+        ui.processing()
+            .graphs
+            .iter()
+            .map(|g| (g.id.clone(), g.model.snap.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn picking_a_model_on_a_file_setup_changes_only_that_setup_and_switches_myna() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, switched) = with_switches();
+            let before = models_of(&ui);
+            pick_model(&ui, "files", "myna-whisper", false, false);
+            let after = models_of(&ui);
+            for ((id, was), (_, now)) in before.iter().zip(&after) {
+                if id == "files" {
+                    assert_eq!(now.as_deref(), Some("myna-whisper"));
+                } else {
+                    assert_eq!(was, now, "{id} must keep its model");
+                }
+            }
+            assert_eq!(*switched.borrow(), ["myna-whisper"]);
+        });
+    }
+
+    #[test]
+    fn picking_the_connected_model_on_a_file_setup_switches_nothing() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, switched) = with_switches();
+            pick_model(&ui, "files", "myna-parakeet", false, true);
+            assert!(switched.borrow().is_empty());
+            let stored = models_of(&ui);
+            assert!(stored.contains(&("files".into(), Some("myna-parakeet".into()))));
+        });
+    }
+
+    #[test]
+    fn picking_a_model_on_a_dictation_setup_still_only_switches_myna() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, switched) = with_switches();
+            let before = models_of(&ui);
+            pick_model(&ui, "dictation", "myna-whisper", false, false);
+            assert_eq!(models_of(&ui), before);
+            assert_eq!(*switched.borrow(), ["myna-whisper"]);
+        });
+    }
+
+    #[test]
+    fn a_file_setups_model_menu_says_dictation_shares_the_model() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, _) = with_switches();
+            let popover = gtk::Popover::new();
+            let list = model_list(&ui, "files", None, &popover);
+            let mut widgets = Vec::new();
+            all(list.upcast_ref(), &mut widgets);
+            let said = |list: &[gtk::Widget]| {
+                list.iter().any(|w| {
+                    w.downcast_ref::<gtk::Label>()
+                        .is_some_and(|l| l.label().contains("also changes the one dictation uses"))
+                })
+            };
+            assert!(said(&widgets));
+            let list = model_list(&ui, "dictation", None, &popover);
+            let mut widgets = Vec::new();
+            all(list.upcast_ref(), &mut widgets);
+            assert!(!said(&widgets));
         });
     }
 }

@@ -97,7 +97,8 @@ pub fn source(source: &Source) -> String {
         Source::Mic { node } => node.clone(),
         Source::App { name } => name.clone(),
         Source::Output { sink } => sink.clone(),
-        Source::File => gettextrs::gettext("The file you chose"),
+        // A file setup names no source: the card has a button for the file.
+        Source::File => String::new(),
     }
 }
 
@@ -168,7 +169,7 @@ pub fn make_output_folder(home: &Path) -> std::io::Result<()> {
 }
 
 /// What starts `graph`: its own trigger, else its kind's; none for a
-/// file graph, which runs when a file is opened with Myna.
+/// file graph, which runs when a file is given.
 pub fn trigger_of(graph: &Graph) -> Option<Trigger> {
     graph.trigger.clone().or(match graph.kind {
         Kind::Dictation => Some(Trigger::Shortcut { keys: None }),
@@ -178,13 +179,12 @@ pub fn trigger_of(graph: &Graph) -> Option<Trigger> {
 }
 
 /// A trigger in a few words; a recorded shortcut by its keys as stored,
-/// which the page shows by their labels. None is a file opened with Myna.
-pub fn trigger(trigger: Option<&Trigger>) -> String {
+/// which the page shows by their labels.
+pub fn trigger(trigger: &Trigger) -> String {
     match trigger {
-        Some(Trigger::Shortcut { keys: None }) => gettextrs::gettext("Shortcut"),
-        Some(Trigger::Shortcut { keys: Some(keys) }) => keys.clone(),
-        Some(Trigger::WhileOn) => gettextrs::gettext("While on"),
-        None => gettextrs::gettext("Opened with Myna"),
+        Trigger::Shortcut { keys: None } => gettextrs::gettext("Shortcut"),
+        Trigger::Shortcut { keys: Some(keys) } => keys.clone(),
+        Trigger::WhileOn => gettextrs::gettext("While on"),
     }
 }
 
@@ -269,13 +269,19 @@ pub fn outputs(graph: &Graph) -> String {
 /// The whole graph in one sentence, for a screen reader after the graph's
 /// name: the card's order is the only arrow.
 pub fn path(graph: &Graph, model: &str, steps: &str, active: bool) -> String {
-    // TRANSLATORS: a processing graph read aloud after its name. {kind} is
-    // "Dictation" or "Captions", {trigger} what starts it, {source} where
-    // audio comes from, {model} the speech model, {steps} its steps,
-    // {outputs} where text goes.
-    let frame = gettextrs::gettext(
-        "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}.",
-    );
+    let frame = if graph.kind == Kind::File {
+        // TRANSLATORS: a setup for files read aloud after its name; {kind},
+        // {model}, {steps} and {outputs} are as above, with no trigger or source.
+        gettextrs::gettext("{kind}: {model}, then {steps}, then {outputs}.")
+    } else {
+        // TRANSLATORS: a processing graph read aloud after its name. {kind} is
+        // "Dictation" or "Captions", {trigger} what starts it, {source} where
+        // audio comes from, {model} the speech model, {steps} its steps,
+        // {outputs} where text goes.
+        gettextrs::gettext(
+            "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}.",
+        )
+    };
     // An empty list is not "Nothing": that is also a setup's name.
     let steps = if graph.steps.is_empty() {
         gettextrs::gettext("no steps")
@@ -284,7 +290,10 @@ pub fn path(graph: &Graph, model: &str, steps: &str, active: bool) -> String {
     };
     let mut said = frame
         .replace("{kind}", &kind(graph.kind))
-        .replace("{trigger}", &trigger(trigger_of(graph).as_ref()))
+        .replace(
+            "{trigger}",
+            &trigger_of(graph).as_ref().map(trigger).unwrap_or_default(),
+        )
         .replace("{source}", &source(&graph.source))
         .replace("{model}", model)
         .replace("{steps}", &steps)
@@ -595,11 +604,11 @@ mod tests {
     fn a_trigger_falls_back_to_the_kind() {
         let mut graph = Graph::new("g", "Mine", vec![]);
         assert_eq!(trigger_of(&graph), Some(Trigger::Shortcut { keys: None }));
-        assert_eq!(trigger(trigger_of(&graph).as_ref()), "Shortcut");
+        assert_eq!(trigger(&trigger_of(&graph).unwrap()), "Shortcut");
         graph.kind = Kind::Captions;
         assert_eq!(trigger_of(&graph), Some(Trigger::WhileOn));
         graph.kind = Kind::File;
-        assert_eq!(trigger(trigger_of(&graph).as_ref()), "Opened with Myna");
+        assert_eq!(trigger_of(&graph), None);
         let file = Sink::File {
             path: "/home/u/notes.md".into(),
         };
