@@ -1500,6 +1500,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "myna-captions"
+version = "0.0.0"
+dependencies = [
+ "gio",
+ "gtk4",
+ "libadwaita",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "myna-cli"
 version = "0.0.0"
 dependencies = [

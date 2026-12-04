@@ -1,0 +1,122 @@
+//! The live-captions window. A separate process from the daemon, which has no
+//! display: it follows the daemon's `Captions` property on the session bus
+//! and shows the words of the switched-on captions graph that has some.
+//! Closing it only closes the window; a graph is switched off in Myna
+//! Settings.
+
+mod model;
+mod overlay;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gio::prelude::*;
+use gtk::glib;
+use gtk::prelude::*;
+
+const APP_ID: &str = "com.canonical.Myna.Captions";
+const BUS_NAME: &str = "com.canonical.Myna.Dictation";
+const OBJECT_PATH: &str = "/com/canonical/Myna/Dictation";
+
+fn main() -> glib::ExitCode {
+    let app = adw::Application::builder().application_id(APP_ID).build();
+    app.connect_activate(activate);
+    app.run()
+}
+
+/// The captions graph to show instead of the one with words, from the
+/// command line's `--graph <id>`.
+fn preferred() -> Option<String> {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--graph" {
+            return args.next();
+        }
+    }
+    None
+}
+
+fn activate(app: &adw::Application) {
+    if let Some(window) = app.active_window() {
+        window.present();
+        return;
+    }
+    overlay::install_css();
+    let caption = overlay::Caption::new(overlay::Style::default());
+    let (window, title, _reveal) = overlay::window(app, "", &caption);
+    window.set_default_size(720, 150);
+    let title = title
+        .first_child()
+        .and_then(|icon| icon.next_sibling())
+        .and_downcast::<gtk::Label>();
+    let preferred = preferred();
+    let show = {
+        let (window, caption) = (window.clone(), caption.clone());
+        Rc::new(
+            move |json: &str| match model::view(&model::parse(json), preferred.as_deref()) {
+                Some(view) => {
+                    if let Some(label) = &title {
+                        label.set_text(&view.title);
+                    }
+                    caption.set_text(view.text, view.stable);
+                    if !window.is_visible() {
+                        window.present();
+                    }
+                }
+                None => window.set_visible(false),
+            },
+        )
+    };
+    let proxy: Rc<RefCell<Option<gio::DBusProxy>>> = Rc::default();
+    gio::DBusProxy::for_bus(
+        gio::BusType::Session,
+        gio::DBusProxyFlags::NONE,
+        None,
+        BUS_NAME,
+        OBJECT_PATH,
+        BUS_NAME,
+        gio::Cancellable::NONE,
+        glib::clone!(
+            #[strong]
+            proxy,
+            #[strong]
+            show,
+            move |made| {
+                let made = match made {
+                    Ok(made) => made,
+                    Err(e) => {
+                        eprintln!("myna-captions: cannot reach the session bus: {e}");
+                        return;
+                    }
+                };
+                let read = {
+                    let (made, show) = (made.clone(), show.clone());
+                    move || {
+                        // No owner is no daemon: nothing to show.
+                        let json = made
+                            .name_owner()
+                            .and_then(|_| made.cached_property("Captions"))
+                            .and_then(|v| v.str().map(str::to_owned))
+                            .unwrap_or_default();
+                        show(&json);
+                    }
+                };
+                made.connect_local("g-properties-changed", false, {
+                    let read = read.clone();
+                    move |_| {
+                        read();
+                        None
+                    }
+                });
+                made.connect_notify_local(Some("g-name-owner"), {
+                    let read = read.clone();
+                    move |_, _| read()
+                });
+                read();
+                proxy.replace(Some(made));
+            }
+        ),
+    );
+    // The application is held while the window is hidden for want of captions.
+    std::mem::forget(app.hold());
+}
