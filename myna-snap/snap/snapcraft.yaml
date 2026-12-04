@@ -57,6 +57,8 @@ apps:
       - wayland
       - x11
       - desktop
+    slots:
+      - captions # com.canonical.Myna.Captions, its GApplication name
 
   # The dictation daemon: hotkey → PipeWire capture → backend → IBus inject.
   myna:
@@ -228,6 +230,11 @@ slots:
     interface: dbus
     bus: session
     name: com.canonical.Myna.Hud
+
+  captions:
+    interface: dbus
+    bus: session
+    name: com.canonical.Myna.Captions
 
 parts:
   # The version dev/stage-version.sh resolved from git, from dev/prepare.sh.
