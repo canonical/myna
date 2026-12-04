@@ -6,7 +6,7 @@
 import System from 'system';
 
 import {
-    DEFAULT_LINES, GAP, MAX_LINES, PAUSE_KEEP_MS, bodyOf, boxHeight, clampWidth, finishedSentences,
+    DEFAULT_LINES, GAP, MAX_LINES, PAUSE_KEEP_MS, bodyOf, NOTICE_MS, boxHeight, clampWidth, finishedSentences,
     layoutFromRect, linesForHeight, linesForMessage, titleOf, markupOf, nearRect, parseCaptions, parseLayouts,
     placeBox, resizedBox, serializeLayouts, splitStable, stackDefault, trackPresence, fadeDue,
 } from '../captionsPlace.js';
@@ -26,7 +26,7 @@ function eq(name, actual, expected) {
 
 const caption = (over = {}) => ({
     id: 'a', name: 'Meeting', source: '', stream: '', status: 'listening', message: '', text: '',
-    stable: 0, playing: null, ...over,
+    stable: 0, notice: '', playing: null, ...over,
 });
 
 // --- The property ------------------------------------------------------------
@@ -41,7 +41,7 @@ eq('an entry with no id is dropped',
     parseCaptions('{"captions":[{"name":"x"},{"id":"b"}]}').map(c => c.id), ['b']);
 eq('missing fields read as empty',
     parseCaptions('{"captions":[{"id":"b"}]}'),
-    [{id: 'b', name: '', source: '', stream: '', status: 'starting', message: '', text: '', stable: 0, playing: null}]);
+    [{id: 'b', name: '', source: '', stream: '', status: 'starting', message: '', text: '', stable: 0, notice: '', playing: null}]);
 
 eq('source and stream are read when the daemon sends them',
     parseCaptions('{"captions":[{"id":"a","name":"N","source":"Firefox","stream":"Daily standup"}]}')
@@ -100,12 +100,12 @@ eq('a problem shows in a box while sound flows',
 eq('a problem with no sound is for Settings alone',
     body(paused({text: '', status: 'failed', message: 'No model'}), track([paused({text: ''}), 0]), 0), null);
 const pause = track([sound(), 1000], [paused(), 2000], [paused(), 4000]);
-eq('quiet since the pause', [...pause], [['a', {shown: true, quietSince: 2000}]]);
+eq('quiet since the pause', [...pause], [['a', {shown: true, quietSince: 2000, notice: null}]]);
 eq('words stay for the first five seconds', body(paused(), pause, 2000 + PAUSE_KEEP_MS - 1), WORDS);
 eq('then the box goes, and no message replaces it', body(paused(), pause, 2000 + PAUSE_KEEP_MS), null);
 eq('with fading off the words stay', body(paused(), pause, 99999, false), WORDS);
 eq('sound again brings it back', body(sound(), trackPresence(pause, [sound()], 9000), 9000).kind, 'words');
-eq('sound ends the quiet', [...trackPresence(pause, [sound()], 9000)], [['a', {shown: true, quietSince: null}]]);
+eq('sound ends the quiet', [...trackPresence(pause, [sound()], 9000)], [['a', {shown: true, quietSince: null, notice: null}]]);
 eq('a setup that goes is forgotten', [...trackPresence(pause, [], 9000)], []);
 eq('a pause, a long wait, play: a box again',
     body(sound(), trackPresence(trackPresence(pause, [paused()], 30000), [sound()], 31000), 31000).kind, 'words');
@@ -113,6 +113,24 @@ eq('the fade is due five seconds after the pause', fadeDue(pause, 3000), 4000);
 eq('nothing is due with fading off', fadeDue(pause, 3000, false), null);
 eq('nothing is due before a box was shown',
     fadeDue(track([paused(), 0]), 3000), null);
+
+// A step that cannot run is said once, also over words.
+const WHY = 'A step cannot run here, so the words show as they were heard';
+const noted = (over = {}) => sound({notice: WHY, ...over});
+const first = track([noted({text: ''}), 1000]);
+eq('the notice shows alone before any words', body(noted({text: ''}), first, 1000),
+    {kind: 'message', text: WHY});
+const withWords = track([noted({text: ''}), 1000], [noted(), 2000]);
+eq('and over the words that follow', body(noted(), withWords, 2000),
+    {kind: 'words', stable: 'one', tail: ' two', notice: WHY});
+eq('until it has been said for a while', body(noted(), withWords, 1000 + NOTICE_MS),
+    {kind: 'words', stable: 'one', tail: ' two'});
+eq('and not again while it lasts',
+    body(noted(), trackPresence(withWords, [noted()], 1000 + NOTICE_MS + 9000), 1000 + NOTICE_MS + 9000).notice, undefined);
+eq('it is not counted down while no box can show it',
+    track([paused({notice: WHY}), 0]).get('a').notice, {text: WHY, since: null});
+eq('a wake is due when the notice ends', fadeDue(withWords, 3000), 1000 + NOTICE_MS - 3000);
+eq('a notice that goes is forgotten', trackPresence(withWords, [sound()], 5000).get('a').notice, null);
 
 // A daemon that does not say whether sound flows keeps the old boxes.
 const old = (over = {}) => caption({playing: null, ...over});

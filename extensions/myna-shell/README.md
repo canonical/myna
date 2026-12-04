@@ -110,7 +110,7 @@ while the caption's `playing` flag is true, the daemon's word that sound
 flows from the source. A paused or closed source keeps its last words for
 5 s, then the box fades out and comes back with sound; the look's `fade`
 (`false` from the user's setting) keeps them until then. A problem shows
-in a box only while sound flows. A daemon that sends no `playing` gets the
+in a box only while sound flows. A step that cannot run is said once, as a line above the words, from the caption's `notice`. A daemon that sends no `playing` gets the
 older behaviour: boxes always drawn, the waiting message after 5 s.
 
 Close hides that box; its captions go on. Closing the last one calls the

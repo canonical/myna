@@ -219,9 +219,11 @@ class CaptionBox {
         const title = titleOf(caption);
         this.title.text = title;
         if (body.kind === 'words') {
-            this.words.clutter_text.set_markup(markupOf(body.stable, body.tail, this.styles.guess));
-            this.halo.clutter_text.set_markup(esc(body.stable + body.tail));
-            this.actor.accessible_name = `${title}: ${body.stable}${body.tail}`;
+            const said = body.notice ? `${body.notice}\n` : '';
+            this.words.clutter_text.set_markup(
+                (said ? `<i>${esc(said)}</i>` : '') + markupOf(body.stable, body.tail, this.styles.guess));
+            this.halo.clutter_text.set_markup(esc(said + body.stable + body.tail));
+            this.actor.accessible_name = `${title}: ${said}${body.stable}${body.tail}`;
         } else {
             this.words.clutter_text.set_markup(esc(body.text));
             this.halo.clutter_text.set_markup(esc(body.text));

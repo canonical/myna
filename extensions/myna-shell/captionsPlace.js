@@ -4,6 +4,9 @@
 /** Words stay this long after a source pauses, before the waiting message. */
 export const PAUSE_KEEP_MS = 5000;
 
+/** A step that cannot run is said this long, once, when its box is first drawn. */
+export const NOTICE_MS = 7000;
+
 export const MIN_LINES = 1;
 export const MAX_LINES = 8;
 export const DEFAULT_LINES = 2;
@@ -38,6 +41,7 @@ export function parseCaptions(json) {
         message: text(c.message),
         text: text(c.text),
         stable: Number.isInteger(c.stable) && c.stable > 0 ? c.stable : 0,
+        notice: text(c.notice),
         // Absent from a daemon that does not say whether sound flows.
         playing: typeof c.playing === 'boolean' ? c.playing : null,
     }));
@@ -88,14 +92,19 @@ export function trackPresence(previous, captions, now) {
     const next = new Map();
     for (const c of captions) {
         const before = previous.get(c.id);
+        let entry;
         if (c.playing === null) {
-            next.set(c.id, {shown: true, quietSince: QUIET.has(c.status) ? before?.quietSince ?? now : null});
+            entry = {shown: true, quietSince: QUIET.has(c.status) ? before?.quietSince ?? now : null};
         } else if (c.playing) {
-            next.set(c.id, {shown: true, quietSince: null});
+            entry = {shown: true, quietSince: null};
         } else {
-            next.set(c.id, {shown: before?.shown ?? false,
-                quietSince: before?.shown ? before.quietSince ?? now : null});
+            entry = {shown: before?.shown ?? false,
+                quietSince: before?.shown ? before.quietSince ?? now : null};
         }
+        // The notice's clock starts when a box that can show it first does.
+        const kept = c.notice && before?.notice?.text === c.notice ? before.notice : null;
+        entry.notice = c.notice ? {text: c.notice, since: kept?.since ?? (entry.shown && (c.playing !== false) ? now : null)} : null;
+        next.set(c.id, entry);
     }
     return next;
 }
@@ -108,16 +117,22 @@ export function trackPresence(previous, captions, now) {
  */
 export function bodyOf(caption, presence, now, fade = true) {
     const words = caption.status !== 'unavailable' && caption.text !== '';
+    const said = presence?.notice;
+    const notice = said && said.since !== null && now - said.since < NOTICE_MS ? said.text : '';
     const body = () => {
         const [stable, tail] = splitStable(caption.text, caption.stable);
-        return {kind: 'words', stable, tail};
+        return {kind: 'words', stable, tail, ...notice ? {notice} : {}};
     };
     if (caption.playing === null) {
         const stale = presence?.quietSince != null && now - presence.quietSince >= PAUSE_KEEP_MS;
         return words && !stale ? body() : {kind: 'message', text: caption.message};
     }
-    if (caption.playing)
-        return words ? body() : caption.message ? {kind: 'message', text: caption.message} : null;
+    if (caption.playing) {
+        if (words)
+            return body();
+        const line = [notice, caption.message].filter(Boolean).join('\n');
+        return line ? {kind: 'message', text: line} : null;
+    }
     if (!presence?.shown || !words)
         return null;
     if (fade && presence.quietSince !== null && now - presence.quietSince >= PAUSE_KEEP_MS)
@@ -127,11 +142,15 @@ export function bodyOf(caption, presence, now, fade = true) {
 
 /** When the earliest box that is waiting to fade is due to, in ms from `now`; null if none. */
 export function fadeDue(presences, now, fade = true) {
-    if (!fade)
-        return null;
-    const due = [...presences.values()].filter(p => p.shown && p.quietSince !== null)
-        .map(p => p.quietSince + PAUSE_KEEP_MS - now).filter(ms => ms > 0);
-    return due.length ? Math.min(...due) : null;
+    const due = [];
+    for (const p of presences.values()) {
+        if (fade && p.shown && p.quietSince !== null)
+            due.push(p.quietSince + PAUSE_KEEP_MS - now);
+        if (p.notice && p.notice.since !== null)
+            due.push(p.notice.since + NOTICE_MS - now);
+    }
+    const later = due.filter(ms => ms > 0);
+    return later.length ? Math.min(...later) : null;
 }
 
 export function clampWidth(fraction) {
