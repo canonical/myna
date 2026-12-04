@@ -55,11 +55,9 @@ apps:
     extensions: [gnome]
     environment:
       # The window is flat colour and text: Cairo needs no Vulkan probe of
-      # /etc/vulkan, which the profile denies. It registers with no host
-      # portal and its accessibility signals are not allowed on the
-      # a11y bus, so GTK is told not to try either.
+      # /etc/vulkan, which the profile denies, and its accessibility signals
+      # are not allowed on the a11y bus, so GTK is told not to try.
       GSK_RENDERER: cairo
-      GTK_USE_PORTAL: "0"
       GTK_A11Y: none
     plugs:
       - wayland
