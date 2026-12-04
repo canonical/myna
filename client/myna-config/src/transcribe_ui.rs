@@ -238,9 +238,10 @@ impl Job {
             .spacing(6)
             .halign(gtk::Align::End)
             .build();
-        for b in [&cancel, &allow, &open_folder, &open_text, &close] {
-            buttons.append(b);
-        }
+        arrange(
+            &buttons,
+            &[&cancel, &allow, &open_folder, &open_text, &close],
+        );
         let content = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)
@@ -459,6 +460,25 @@ fn media_pipeline(uri: &str) -> Vec<String> {
 
 const LATE_CONNECT_TRIES: u32 = 5;
 const LATE_CONNECT_PAUSE: Duration = Duration::from_millis(1500);
+
+/// Put the dialog's buttons in `row`: side by side, or at large text one
+/// above the other, each as wide as the dialog with its words wrapping, so
+/// that none runs past a narrow window.
+fn arrange(row: &gtk::Box, buttons: &[&gtk::Button]) {
+    let large =
+        gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
+    if large {
+        row.set_orientation(gtk::Orientation::Vertical);
+        row.set_halign(gtk::Align::Fill);
+    }
+    for b in buttons {
+        if large {
+            b.set_halign(gtk::Align::Fill);
+            crate::kind_tabs::wrap_label(b);
+        }
+        row.append(*b);
+    }
+}
 
 /// Decode `file` into the daemon's pipe and wait for its result.
 async fn transcribe_file(
@@ -1015,6 +1035,29 @@ mod tests {
             settle(Ok(result), &bar, &status, &open_text, &open_folder);
             assert_eq!(status.label(), "Copied to the clipboard");
             assert!(!open_text.is_visible() && !open_folder.is_visible());
+        });
+    }
+
+    #[test]
+    fn large_text_stacks_the_buttons_and_wraps_their_words() {
+        crate::ui::on_gtk_thread(|| {
+            let settings = gtk::Settings::default().unwrap();
+            let dpi = settings.gtk_xft_dpi();
+            let build = || {
+                let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+                let button = gtk::Button::with_label("Allow Access to Documents/Myna");
+                arrange(&row, &[&button]);
+                (row, button)
+            };
+            settings.set_gtk_xft_dpi(96 * 1024);
+            let (row, button) = build();
+            assert_eq!(row.orientation(), gtk::Orientation::Horizontal);
+            assert!(!button.child().and_downcast::<gtk::Label>().unwrap().wraps());
+            settings.set_gtk_xft_dpi(192 * 1024);
+            let (row, button) = build();
+            assert_eq!(row.orientation(), gtk::Orientation::Vertical);
+            assert!(button.child().and_downcast::<gtk::Label>().unwrap().wraps());
+            settings.set_gtk_xft_dpi(dpi);
         });
     }
 

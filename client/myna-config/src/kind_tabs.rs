@@ -185,7 +185,7 @@ fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> Vec<adw::ActionRow> {
 
 /// Let the button's words break over lines, so large text narrows it
 /// instead of widening the window.
-fn wrap_label(button: &gtk::Button) {
+pub(crate) fn wrap_label(button: &gtk::Button) {
     if let Some(label) = button.child().and_downcast::<gtk::Label>() {
         label.set_wrap(true);
         label.set_justify(gtk::Justification::Center);
