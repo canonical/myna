@@ -272,6 +272,14 @@ fn named_part(widget: &gtk::Widget) -> Option<String> {
     None
 }
 
+/// A chip as a flat menu button showing its value, centred in its row,
+/// like the Change button of an output.
+fn plain(chip: &gtk::MenuButton) {
+    chip.remove_css_class("chip");
+    chip.add_css_class("flat");
+    chip.set_valign(gtk::Align::Center);
+}
+
 /// A row of a part: `title` over a dimmed `note`, and `control` at its
 /// end, which a press anywhere on the row operates.
 fn part_row(title: &str, note: Option<&str>, control: &impl IsA<gtk::Widget>) -> adw::ActionRow {
@@ -310,6 +318,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
     } else {
         let chip = graphs_ui::source_chip_with(ui, graph, false);
         chip.set_widget_name("input");
+        plain(&chip);
         let row = part_row(&gettextrs::gettext("Listen to"), None, &chip);
         put(&editor.input, row.upcast());
     }
@@ -319,6 +328,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
     let name = graphs_ui::model_name(snap.as_deref());
     let chip = graphs_ui::model_chip_with(ui, graph, &name, false);
     chip.set_widget_name("model");
+    plain(&chip);
     let note = (graph.kind == Kind::Captions
         && !snap
             .as_deref()
