@@ -188,15 +188,20 @@ evidence transcribed
 
 step 3c "Transcribe: Stop ends a running job, and keeps what was heard"
 FILE_RESULT='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation FileResult'
+# How long the result takes after the click, by the clock, up to 7 minutes.
+# shellcheck disable=SC2016 # expands in the VM
+TIMED_RESULT="sh:s=\$(date +%s); until $FILE_RESULT | grep -q long; do [ \$((\$(date +%s) - s)) -lt 420 ] || exit 1; sleep 1; done; echo \$((\$(date +%s) - s)) > out/stop-seconds.txt"
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/long.wav" \
     "waitfor:Transcribing" "waitfor:Stop@$BTN" "waitfor:Transcribed" shot:$S/07-stop-offered.png \
-    "click:Stop@$BTN" \
-    "$(slowpoll "$FILE_RESULT | grep -q 'long'")" \
+    "click:Stop@$BTN" "$TIMED_RESULT" \
     "waitfor:Close#last" shot:$S/08-stopped.png \
     || { echo "Stop did not end the job" >&2; FAILED=1; }
 assert_soon "the daemon is idle after the stop" "$LIB && dictation_state_is idle"
 assert_on "what was heard before Stop is kept" "grep -qiE '$WORDS' $DOCS/long.txt"
+echo "-- Stop took $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null) s to settle"
+# shellcheck disable=SC2016 # expands in the VM
+assert_known transcribe-stop-settles-slowly "Stop settles within a minute" '[ "$(cat myna-shot/out/stop-seconds.txt)" -le 60 ]'
 evidence stopped
 
 step 4 "Captions: an app source plays into a null sink"
@@ -255,6 +260,18 @@ assert_known captions-file-line-per-sentence "no line holds two sentences" \
     "! grep -qE '[.?!…] [A-Za-z]' $DOCS/captions.txt"
 on "cp $DOCS/captions.txt myna-shot/out/captions.txt" >/dev/null 2>&1
 
+SHOWN='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation CaptionsShown'
+if [ "$DESKTOP" = gnome ]; then
+    step 4d "Captions: Show Captions flips the shell overlay, and opens no window"
+    shot waitfor:Diagnostics "tab:Captions" "waitfor:Show Captions" \
+        "click:Show Captions" "waitfor:Hide captions" \
+        "$(poll "$SHOWN | grep -q true")" shot:$S/12-show-captions.png \
+        || { echo "the overlay did not switch on" >&2; FAILED=1; }
+    assert_on "the daemon publishes CaptionsShown to the shell" "$SHOWN | grep -q true"
+    assert_on "the shell extension is enabled" \
+        'gnome-extensions info myna-shell@canonical.com | grep -q "State: *ACTIVE"'
+    assert_on "no caption window was opened" '! pgrep -x myna-captions'
+else
 step 4d "Captions: Show Captions opens the window, which owns its bus name"
 shot waitfor:Diagnostics "tab:Captions" "waitfor:Caption Window" \
     "click:Caption Window@$BTN" \
@@ -264,6 +281,7 @@ shot waitfor:Diagnostics "tab:Captions" "waitfor:Caption Window" \
 assert_on "the caption window's process is still up" 'pgrep -x myna-captions'
 assert_caption_window
 on 'pkill -x myna-captions; true' >/dev/null 2>&1
+fi
 evidence window
 
 step 5 "everything at once: dictation types while the captions run"
