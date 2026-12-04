@@ -496,3 +496,41 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
         assert_eq!(sent, value);
     }
 }
+
+/// `SetCaptionsShown` on the bus: the shell's switch lands in the settings
+/// store, and keeps what was stored through another handle before it.
+#[tokio::test]
+async fn the_shell_turns_the_captions_off_through_the_store() {
+    use myna_core::graphs::{Graph, Graphs};
+    use myna_desktop::dbus::OBJECT_PATH;
+
+    skip_unless_dbus!();
+    let _serial = exclusive().await;
+    name_is_free().await;
+    let _owner = ZbusBus::serve().await.expect("serve owns the name");
+    let conn = zbus::Connection::session().await.expect("session bus");
+    let proxy = zbus::Proxy::new(&conn, BUS_NAME, OBJECT_PATH, "com.canonical.Myna.Dictation")
+        .await
+        .expect("proxy");
+
+    let store = myna_core::settings::Store::open().expect("the schema is installed");
+    Graphs {
+        graphs: vec![Graph::new("kept", "Kept", vec![])],
+        active: None,
+    }
+    .write(store.gio())
+    .expect("a graph is saved");
+
+    for shown in [true, false] {
+        proxy
+            .call_method("SetCaptionsShown", &(shown,))
+            .await
+            .expect("the method is served");
+        let settings = myna_core::Settings::load();
+        assert_eq!(settings.captions_shown, shown, "written to the store");
+        assert!(
+            settings.processing.graphs.iter().any(|g| g.id == "kept"),
+            "the saved graphs survive the write"
+        );
+    }
+}
