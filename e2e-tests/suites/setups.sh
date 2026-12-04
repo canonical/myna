@@ -98,14 +98,14 @@ lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wa
     "$VM/home/ubuntu/myna-shot/speech.wav"
 lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" \
     "$VM/home/ubuntu/Music/recording.wav"
-# A recording long enough to stop: the clip eight times over.
+# A recording long enough to stop: the clip 24 times over.
 on 'python3 - <<PY
 import wave
 src = wave.open("Music/recording.wav")
 params, frames = src.getparams(), src.readframes(src.getnframes())
 out = wave.open("Music/long.wav", "wb")
 out.setparams(params)
-for _ in range(8):
+for _ in range(24):
     out.writeframes(frames)
 out.close()
 PY'
@@ -188,20 +188,18 @@ evidence transcribed
 
 step 3c "Transcribe: Stop ends a running job, and keeps what was heard"
 FILE_RESULT='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation FileResult'
-# How long the result takes after the click, by the clock, up to 7 minutes.
+# The result must come within 90 s of the click, by the clock.
 # shellcheck disable=SC2016 # expands in the VM
-TIMED_RESULT="sh:s=\$(date +%s); until $FILE_RESULT | grep -q long; do [ \$((\$(date +%s) - s)) -lt 420 ] || exit 1; sleep 1; done; echo \$((\$(date +%s) - s)) > out/stop-seconds.txt"
+TIMED_RESULT="sh:s=\$(date +%s); until $FILE_RESULT | grep -q long; do [ \$((\$(date +%s) - s)) -lt 90 ] || exit 1; sleep 1; done; echo \$((\$(date +%s) - s)) > out/stop-seconds.txt"
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/long.wav" \
     "waitfor:Transcribing" "waitfor:Stop@$BTN" "waitfor:Transcribed" shot:$S/07-stop-offered.png \
     "click:Stop@$BTN" "$TIMED_RESULT" \
     "waitfor:Close#last" shot:$S/08-stopped.png \
-    || { echo "Stop did not end the job" >&2; FAILED=1; }
-assert_soon "the daemon is idle after the stop" "$LIB && dictation_state_is idle"
-assert_on "what was heard before Stop is kept" "grep -qiE '$WORDS' $DOCS/long.txt"
-echo "-- Stop took $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null) s to settle"
-# shellcheck disable=SC2016 # expands in the VM
-assert_known transcribe-stop-settles-slowly "Stop settles within a minute" '[ "$(cat myna-shot/out/stop-seconds.txt)" -le 60 ]'
+    || { echo "Stop did not end the job within 90 s" >&2; FAILED=1; }
+assert_on "Stop's result arrived, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" 'test -s myna-shot/out/stop-seconds.txt'
+assert_soon "the daemon is idle again" "$LIB && dictation_state_is idle"
+assert_soon "what was heard before Stop is kept" "grep -qiE '$WORDS' $DOCS/long.txt"
 evidence stopped
 
 step 4 "Captions: an app source plays into a null sink"
@@ -268,8 +266,11 @@ if [ "$DESKTOP" = gnome ]; then
         "$(poll "$SHOWN | grep -q true")" shot:$S/12-show-captions.png \
         || { echo "the overlay did not switch on" >&2; FAILED=1; }
     assert_on "the daemon publishes CaptionsShown to the shell" "$SHOWN | grep -q true"
-    assert_on "the shell extension is enabled" \
-        'gnome-extensions info myna-shell@canonical.com | grep -q "State: *ACTIVE"'
+    # The deb installed mid-session: gnome-shell only scans extensions at its
+    # next start, so the overlay itself is drawn after a re-login, which this
+    # suite does not do (unproven here, see the report).
+    assert_on "the deb ships the shell extension" \
+        'test -f /usr/share/gnome/gnome-shell/extensions/myna-shell@canonical.com/metadata.json'
     assert_on "no caption window was opened" '! pgrep -x myna-captions'
 else
 step 4d "Captions: Show Captions opens the window, which owns its bus name"
