@@ -314,15 +314,9 @@ impl Job {
                 .and_then(|g| transcribe::setup_for(&g).map(|g| g.id.clone()))
         });
         let progress = {
-            let (bar, status) = (bar.clone(), status.clone());
+            let (bar, status, stop) = (bar.clone(), status.clone(), stop.clone());
             move |fraction: f64, seconds: Option<f64>| {
-                bar.set_fraction(fraction);
-                status.set_label(&match seconds {
-                    Some(total) => gettext("Transcribed {done} of {total}")
-                        .replace("{done}", &transcribe::clock(fraction * total))
-                        .replace("{total}", &transcribe::clock(total)),
-                    None => gettext("Transcribing…"),
-                });
+                show_progress(&bar, &status, stop.get(), fraction, seconds);
             }
         };
         let outcome = match setup {
@@ -562,7 +556,7 @@ async fn transcribe_file(
     )
     .await;
     decoder.force_exit();
-    let _ = sink.close_future(glib::Priority::DEFAULT).await;
+    shut(sink).await;
     // A daemon that ended the job early has said why, whatever the feed hit.
     if let Some(result) = transcribe::result_for(&result_json(), &text) {
         return Ok(result);
@@ -585,6 +579,39 @@ async fn transcribe_file(
         || proxy.name_owner().is_none(),
     )
     .await
+}
+
+/// The bar and the line under it for `fraction` of the file; once Stop was
+/// pressed the line keeps saying so.
+fn show_progress(
+    bar: &gtk::ProgressBar,
+    status: &gtk::Label,
+    stopping: bool,
+    fraction: f64,
+    seconds: Option<f64>,
+) {
+    bar.set_fraction(fraction);
+    if stopping {
+        return;
+    }
+    status.set_label(&match seconds {
+        Some(total) => gettext("Transcribed {done} of {total}")
+            .replace("{done}", &transcribe::clock(fraction * total))
+            .replace("{total}", &transcribe::clock(total)),
+        None => gettext("Transcribing\u{2026}"),
+    });
+}
+
+/// Close the write end, so the daemon reads the end of the audio. A write
+/// given up on is cancelled at once but ends a moment later, and the
+/// stream refuses to close until then.
+async fn shut(sink: gio::UnixOutputStream) {
+    for _ in 0..40 {
+        if sink.close_future(glib::Priority::DEFAULT).await.is_ok() {
+            return;
+        }
+        glib::timeout_future(Duration::from_millis(50)).await;
+    }
 }
 
 /// How feeding the daemon ended.
@@ -977,6 +1004,58 @@ mod tests {
                 });
                 assert_eq!(outcome.expect("the feed gives way").unwrap(), fed);
             }
+        });
+    }
+
+    /// Stop on a stalled pipe: once the feed has given way the write end
+    /// must be shut, so the daemon reads the end of the audio at once.
+    #[test]
+    fn stopping_a_stalled_feed_closes_the_write_end() {
+        crate::ui::on_gtk_thread(|| {
+            use std::io::Read;
+            let (write, mut unread) = std::os::unix::net::UnixStream::pair().unwrap();
+            let sink = gio::UnixOutputStream::take_fd(OwnedFd::from(write));
+            let audio = glib::Bytes::from_owned(vec![0u8; 16 << 20]);
+            let source = gio::MemoryInputStream::from_bytes(&audio);
+            let late = Rc::new(Cell::new(false));
+            glib::timeout_add_local_once(Duration::from_millis(500), {
+                let late = late.clone();
+                move || late.set(true)
+            });
+            let closed = glib::MainContext::default().block_on(async {
+                feed(
+                    source.upcast_ref(),
+                    sink.upcast_ref(),
+                    || late.get(),
+                    || false,
+                    |_| {},
+                )
+                .await
+                .unwrap();
+                shut(sink).await;
+            });
+            let _ = closed;
+            unread
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut sink_bytes = Vec::new();
+            unread
+                .read_to_end(&mut sink_bytes)
+                .expect("the reader reaches the end of the audio");
+        });
+    }
+
+    #[test]
+    fn progress_after_stop_keeps_saying_stopping() {
+        crate::ui::on_gtk_thread(|| {
+            let (bar, status, _, _) = panel();
+            status.set_label("Stopping\u{2026}");
+            show_progress(&bar, &status, true, 1.0, None);
+            assert_eq!(status.label(), "Stopping\u{2026}");
+            show_progress(&bar, &status, true, 0.3, Some(100.0));
+            assert_eq!(status.label(), "Stopping\u{2026}");
+            show_progress(&bar, &status, false, 0.5, Some(100.0));
+            assert_eq!(status.label(), "Transcribed 0:50 of 1:40");
         });
     }
 
