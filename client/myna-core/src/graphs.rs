@@ -231,6 +231,7 @@ impl Graph {
         let preset = self.preset.as_deref()?;
         presets()
             .into_iter()
+            .chain(caption_presets())
             .find(|p| p.preset.as_deref() == Some(preset))
     }
 
@@ -247,14 +248,14 @@ impl Graph {
                 shape(&origin),
                 &origin.outputs,
                 &origin.trigger,
-                &origin.source,
-                &origin.model,
+                same_source(&origin.source, &self.source),
+                origin.kind == Kind::Captions || origin.model == self.model,
             ) != (
                 shape(self),
                 &self.outputs,
                 &self.trigger,
-                &self.source,
-                &self.model,
+                true,
+                true,
             )
         })
     }
@@ -268,6 +269,58 @@ impl Graph {
             };
         }
     }
+}
+
+/// Whether `now` is the source a ready-made setup shipped with: a
+/// shipped output with no name stands for whichever output the computer
+/// has, so any output matches it.
+fn same_source(shipped: &Source, now: &Source) -> bool {
+    match (shipped, now) {
+        (Source::Output { sink }, Source::Output { .. }) if sink.is_empty() => true,
+        _ => shipped == now,
+    }
+}
+
+/// The ready-made setups of `kind`, as shipped.
+pub fn ready_made(kind: Kind) -> Vec<Graph> {
+    match kind {
+        Kind::Dictation => presets(),
+        Kind::Captions => caption_presets(),
+        Kind::File => Vec::new(),
+    }
+}
+
+/// The ready-made captions setups. Not stored until the person adds one,
+/// and never switched on: captions listen as soon as they are on. An
+/// output with no name is the computer's own, which the page fills in
+/// with the one it finds.
+pub fn caption_presets() -> Vec<Graph> {
+    let caption = |id: &str, name: &str, source| Graph {
+        kind: Kind::Captions,
+        source,
+        outputs: vec![Output {
+            sink: Sink::Captions,
+            steps: Vec::new(),
+        }],
+        preset: Some(id.to_owned()),
+        ..Graph::new(id, name, vec![])
+    };
+    vec![
+        caption(
+            "captions-call",
+            "Caption a video or call",
+            Source::App {
+                name: "Firefox".to_owned(),
+            },
+        ),
+        caption(
+            "captions-everything",
+            "Caption everything you hear",
+            Source::Output {
+                sink: String::new(),
+            },
+        ),
+    ]
 }
 
 /// The ready-made dictation setups, as shipped. Their names are English
@@ -515,6 +568,50 @@ mod tests {
 
     /// The installed daemon reads the store Settings writes: no stored
     /// source may change meaning or shape.
+    #[test]
+    fn the_ready_made_captions_setups_listen_to_no_microphone_and_show_captions() {
+        let made = caption_presets();
+        assert_eq!(
+            made.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(),
+            ["captions-call", "captions-everything"]
+        );
+        for graph in &made {
+            assert_eq!(graph.kind, Kind::Captions);
+            assert!(!matches!(
+                graph.source,
+                Source::DefaultMic | Source::Mic { .. }
+            ));
+            assert_eq!(graph.outputs.len(), 1);
+            assert_eq!(graph.outputs[0].sink, Sink::Captions);
+            assert!(!graph.modified());
+            assert_eq!(graph.origin().as_ref(), Some(graph));
+        }
+        assert_eq!(ready_made(Kind::Captions), made);
+        assert_eq!(ready_made(Kind::Dictation), presets());
+        assert!(ready_made(Kind::File).is_empty());
+    }
+
+    #[test]
+    fn captions_presets_stay_out_of_what_an_unset_store_stands_in_with() {
+        assert!(Graphs::shipped()
+            .graphs
+            .iter()
+            .all(|g| g.kind == Kind::Dictation));
+    }
+
+    #[test]
+    fn an_output_preset_is_unchanged_on_whichever_output_it_found() {
+        let mut everything = caption_presets().remove(1);
+        everything.source = Source::Output {
+            sink: "alsa_output.pci".into(),
+        };
+        assert!(!everything.modified());
+        everything.source = Source::App {
+            name: "Firefox".into(),
+        };
+        assert!(everything.modified());
+    }
+
     #[test]
     fn stored_sources_keep_their_serde_shape() {
         let cases = [
