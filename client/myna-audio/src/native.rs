@@ -1761,9 +1761,9 @@ mod tests {
         assert!(without_repaying(&mut c, &mut ticks, rate, 372).is_some());
     }
 
-    /// The no-source fault message is user-facing and actionable (names the
-    /// missing session manager), content-free, and includes the target when
-    /// one was requested.
+    /// The no-source fault message is user-facing and actionable: with no
+    /// target it names the missing session manager, with one it names the
+    /// microphone that is not connected. Content-free either way.
     #[test]
     fn link_wait_timeout_message() {
         let plain = no_source_message(None);
@@ -1771,7 +1771,7 @@ mod tests {
         assert!(plain.contains("no audio source"), "got: {plain}");
         let targeted = no_source_message(Some("alsa_input.pci-0000_00_1f.3.analog-stereo"));
         assert!(targeted.contains("alsa_input.pci-0000_00_1f.3.analog-stereo"));
-        assert!(targeted.contains("session manager"));
+        assert!(targeted.contains("not connected"), "got: {targeted}");
     }
 
     /// The dead-stream watchdog message is likewise user-facing, content-free,
