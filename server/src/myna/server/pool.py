@@ -25,6 +25,8 @@ from myna.server.lifecycle import (
     MemoryCost,
     MemoryProbe,
     OutOfMemory,
+    Releasable,
+    idle_monitor,
     shortfall,
 )
 from myna.server.pairs import Pair, parse_pair
@@ -38,12 +40,18 @@ class PooledPair:
     """The service for one pair: what ``ModelPool.route`` hands the transport."""
 
     def __init__(
-        self, pool: ModelPool, pair: Pair, life: LifecycleService, cost: MemoryCost | None
+        self,
+        pool: ModelPool,
+        pair: Pair,
+        adapter: Adapter,
+        cost: MemoryCost | None,
     ) -> None:
+        life = LifecycleService(adapter)
         self._pool = pool
         self.pair = pair
         self.life = life
         self.cost = cost
+        self.adapter = adapter
 
     @property
     def candidate(self) -> Candidate:
@@ -119,7 +127,7 @@ class ModelPool:
         for adapter, engine, cost in entries:
             model = adapter.capabilities().models[0]
             pair = Pair(model, engine)
-            self._entries[pair] = PooledPair(self, pair, LifecycleService(adapter), cost)
+            self._entries[pair] = PooledPair(self, pair, adapter, cost)
         self._default = next(p for p in self._entries if p.engine == default)
 
     @property
@@ -188,6 +196,23 @@ class ModelPool:
             victim = max(idle, key=lambda e: e.life.idle_seconds())
             self._log.info("memory short for %s -> unloading idle %s", entry.pair, victim.pair)
             await victim.life.unload()
+
+    def watch_idle(
+        self,
+        timeout: float,
+        action: str,
+        stop: asyncio.Event,
+        *,
+        log: logging.Logger | None = None,
+    ) -> list[asyncio.Future[None]]:
+        """Start the idle monitors: one per copy for ``unload``, each on its
+        own clock; one for the whole pool for ``exit``, which ends the process
+        and so waits until no copy is in use."""
+        targets: Sequence[Releasable] = [self] if action == "exit" else self.lifecycles
+        return [
+            asyncio.ensure_future(idle_monitor(target, timeout, action, stop, log=log))
+            for target in targets
+        ]
 
     @property
     def busy(self) -> bool:

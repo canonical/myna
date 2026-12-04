@@ -10,7 +10,13 @@ import logging
 
 import pytest
 
-from myna.server.cli import _validate_streaming_args, build_adapter, build_parser, main
+from myna.server.cli import (
+    _validate_streaming_args,
+    build_adapter,
+    build_parser,
+    build_pool,
+    main,
+)
 
 
 def parse(*extra):
@@ -323,3 +329,109 @@ def test_a_device_that_appears_after_start_exits_to_be_restarted(tmp_path, monke
     assert main(["--socket", str(socket), "--restart-if-late-device", "/dev/nvidia-uvm"]) == 1
     assert waited == [("/dev/nvidia-uvm", 30.0)]
     assert not socket.exists()
+
+
+# --- One server, a CPU copy beside the GPU one -------------------------------
+
+
+def whisper_args(*extra):
+    return parse("--adapter", "whisper", "--model", "tiny", *extra)
+
+
+def test_without_also_cpu_the_server_has_one_pair():
+    pool = build_pool(parse("--adapter", "fake"))
+
+    assert pool.capabilities() == build_adapter(parse("--adapter", "fake")).capabilities()
+    assert [life.loaded for life in pool.lifecycles] == [False]
+
+
+def test_the_engine_a_snap_chose_is_the_default_pair():
+    cpu = build_pool(whisper_args())
+    gpu = build_pool(whisper_args("--device", "cuda"))
+
+    assert cpu.capabilities().models == ("whisper-tiny",)
+    assert cpu.default.pair.engine == "cpu"
+    assert gpu.capabilities().models == ("whisper-tiny",)
+    assert gpu.default.pair.engine == "gpu"
+
+
+def test_also_cpu_serves_a_cpu_copy_beside_the_gpu_one():
+    pool = build_pool(whisper_args("--device", "cuda", "--compute-type", "float16", "--also-cpu"))
+
+    assert pool.capabilities().models == ("whisper-tiny@gpu", "whisper-tiny@cpu")
+    gpu = pool.route("whisper-tiny@gpu")
+    cpu = pool.route("whisper-tiny@cpu")
+    assert (gpu.life._service._device, gpu.life._service._compute_type) == ("cuda", "float16")
+    assert (cpu.life._service._device, cpu.life._service._compute_type) == ("cpu", "float32")
+
+
+def test_the_cpu_copy_may_load_another_model_dir():
+    pool = build_pool(
+        parse(
+            "--adapter", "parakeet", "--device", "cuda", "--model", "/m/parakeet-fp32",
+            "--also-cpu", "--cpu-model", "/m/parakeet-int8",
+        )
+    )  # fmt: skip
+
+    assert pool.route("parakeet-fp32@gpu").life._service._model_dir == "/m/parakeet-fp32"
+    assert pool.route("parakeet-int8@cpu").life._service._model_dir == "/m/parakeet-int8"
+
+
+def test_a_cpu_copy_with_no_model_dir_of_its_own_uses_the_gpu_ones():
+    pool = build_pool(
+        parse("--adapter", "parakeet", "--device", "cuda", "--model", "/m/p-fp32", "--also-cpu")
+    )
+
+    assert pool.route("p-fp32@cpu").life._service._model_dir == "/m/p-fp32"
+
+
+def test_also_cpu_without_a_gpu_is_a_configuration_error():
+    with pytest.raises(ValueError, match="--also-cpu"):
+        build_pool(whisper_args("--also-cpu"))
+
+
+def test_also_cpu_is_for_the_adapters_with_a_gpu_engine():
+    with pytest.raises(ValueError, match="--also-cpu"):
+        build_pool(parse("--adapter", "fake", "--device", "cuda", "--also-cpu"))
+
+
+def test_measured_pairs_carry_their_memory_cost():
+    from myna.server.lifecycle import MemoryCost
+
+    pool = build_pool(
+        parse("--adapter", "whisper", "--model", "/c/base", "--device", "cuda", "--also-cpu")
+    )
+
+    assert pool.route("whisper-base@cpu").cost == MemoryCost(ram=int(0.45 * 1024**3))
+    assert pool.route("whisper-base@gpu").cost == MemoryCost(
+        ram=int(0.73 * 1024**3), vram=int(0.32 * 1024**3)
+    )
+
+
+def test_a_pair_nobody_measured_has_no_cost_to_refuse_on():
+    pool = build_pool(
+        parse("--adapter", "whisper", "--model", "/c/small", "--device", "cuda", "--also-cpu")
+    )
+
+    assert pool.route("whisper-small@gpu").cost is None
+    assert pool.route("whisper-small@cpu").cost is None
+
+
+async def test_serve_drives_each_pair_from_the_pool(tmp_path, monkeypatch):
+    import myna.server.cli as cli
+
+    seen = []
+    real = cli.build_pool
+
+    def spying(args):
+        pool = real(args)
+        seen.append(pool)
+        return pool
+
+    monkeypatch.setattr(cli, "build_pool", spying)
+    args = parse("--adapter", "fake", "--sleep-idle-seconds", "30")
+    args.socket = tmp_path / "myna.sock"
+
+    await _serve_until_bound(args, monkeypatch)
+
+    assert len(seen) == 1

@@ -433,8 +433,21 @@ class LifecycleService:
             await self.unload()
 
 
+class Releasable(Protocol):
+    """What ``idle_monitor`` watches: a lifecycle, or a pool of them."""
+
+    @property
+    def busy(self) -> bool: ...
+
+    def idle_seconds(self) -> float: ...
+
+    async def maybe_release(
+        self, action: str, stop: asyncio.Event, log: logging.Logger | None = None
+    ) -> None: ...
+
+
 async def idle_monitor(
-    lifecycle: LifecycleService,
+    lifecycle: Releasable,
     timeout: float,
     action: str,
     stop: asyncio.Event,

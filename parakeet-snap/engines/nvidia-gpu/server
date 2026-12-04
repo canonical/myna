@@ -20,12 +20,20 @@ streaming="$(modelctl get streaming 2>/dev/null || true)"
 stream_args=()
 [ "${streaming:-false}" = "true" ] && stream_args=(--streaming)
 
+# The CPU copy (<model>@cpu, loaded only when a session asks for it) runs the
+# int8 export when that component is installed, else the fp32 dir the GPU uses.
+cpu_model_args=()
+int8_dir="${SNAP_COMPONENTS:-}/model-parakeet-int8"
+[ -d "$int8_dir" ] && cpu_model_args=(--cpu-model "$int8_dir")
+
 exec "$SNAP/bin/python3" -m myna.server \
     --socket "$socket_path" \
     --share-provider \
     --adapter parakeet \
     --device cuda \
     --restart-if-late-device /dev/nvidia-uvm \
+    --also-cpu \
+    "${cpu_model_args[@]}" \
     --model "${MODEL_DIR:?MODEL_DIR unset - is a model component installed? try: myna-parakeet.parakeet use-model parakeet-tdt-0.6b-v3-fp32}" \
     "${stream_args[@]}" \
     --stream-arm-s "${stream_arm:-15}" \

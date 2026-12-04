@@ -354,3 +354,33 @@ async def test_two_loads_do_not_race_for_the_same_memory():
     release.set()
     await asyncio.gather(first, second)
     assert gpu.ran == 1
+
+
+async def test_each_pair_gets_its_own_idle_monitor():
+    pool, cpu, gpu = both()
+    gpu.gate = asyncio.Event()
+    stop = asyncio.Event()
+    await run(pool.route("base@cpu"))
+    busy = asyncio.ensure_future(run(pool.route("base@gpu")))
+    await asyncio.sleep(0)
+
+    monitors = pool.watch_idle(0.1, "unload", stop)
+    await asyncio.sleep(0.8)
+    stop.set()
+    gpu.gate.set()
+    await asyncio.gather(busy, *monitors)
+
+    assert len(monitors) == 2
+    assert (cpu.unloaded, gpu.unloaded) == (1, 0)
+
+
+async def test_exit_watches_the_pool_as_one():
+    pool, cpu, gpu = both()
+    stop = asyncio.Event()
+    await run(pool.route("base@cpu"))
+
+    monitors = pool.watch_idle(0.1, "exit", stop)
+    await asyncio.wait_for(stop.wait(), timeout=3)
+    await asyncio.gather(*monitors)
+
+    assert len(monitors) == 1

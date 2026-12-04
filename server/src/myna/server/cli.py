@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from myna.server.pool import ModelPool
     from myna.testbed.adapter import Adapter
 
 log = logging.getLogger("myna.server")
@@ -55,6 +56,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--compute-type", default="default", help="CTranslate2 compute type (whisper)"
+    )
+    parser.add_argument(
+        "--also-cpu",
+        action="store_true",
+        help="with --device cuda, also serve a CPU copy as the pair <model>@cpu; "
+        "a session names <model>@gpu or <model>@cpu, a bare <model> the --device one",
+    )
+    parser.add_argument(
+        "--cpu-model",
+        default=None,
+        help="model dir of the CPU copy (default: --model); parakeet runs int8 on the CPU",
+    )
+    parser.add_argument(
+        "--cpu-compute-type",
+        default="float32",
+        help="CTranslate2 compute type of the CPU copy (whisper)",
     )
     parser.add_argument(
         "--socket-mode",
@@ -287,6 +304,31 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
     raise ValueError(f"unknown adapter: {args.adapter!r}")
 
 
+def build_pool(args: argparse.Namespace) -> ModelPool:
+    """The pairs this server offers: the adapter ``--device`` names, and with
+    ``--also-cpu`` a CPU copy of the same model beside the GPU one. Nothing
+    else changes for a server that does not ask."""
+    from myna.server.costs import pair_cost
+    from myna.server.pairs import CPU, GPU
+    from myna.server.pool import ModelPool
+
+    engine = GPU if args.device == "cuda" else CPU
+    adapters = [(build_adapter(args), engine)]
+    if getattr(args, "also_cpu", False):
+        if args.device != "cuda" or args.adapter not in ("whisper", "parakeet"):
+            raise ValueError("--also-cpu needs --device cuda with the whisper or parakeet adapter")
+        cpu_args = argparse.Namespace(**vars(args))
+        cpu_args.device = "cpu"
+        cpu_args.model = getattr(args, "cpu_model", None) or args.model
+        cpu_args.compute_type = getattr(args, "cpu_compute_type", "float32")
+        adapters.append((build_adapter(cpu_args), CPU))
+    entries = []
+    for adapter, pair_engine in adapters:
+        model = adapter.capabilities().models[0]
+        entries.append((adapter, pair_engine, pair_cost(args.adapter, model, pair_engine)))
+    return ModelPool(entries, default=engine, log=log)
+
+
 async def serve(args: argparse.Namespace) -> None:
     # Before anything slow, so a snap missing its identity fails at once.
     # Written from --socket under socket activation too: the path is the share.
@@ -297,7 +339,7 @@ async def serve(args: argparse.Namespace) -> None:
 
     # Imported here so --help works without the adapter's extra installed.
     try:
-        adapter = build_adapter(args)
+        pool = build_pool(args)
     except ModuleNotFoundError as exc:
         raise SystemExit(
             f"missing dependency ({exc.name}) — install myna with the '{args.adapter}' extra"
@@ -306,28 +348,25 @@ async def serve(args: argparse.Namespace) -> None:
         raise SystemExit(f"invalid --adapter {args.adapter} configuration: {exc}") from exc
 
     from myna.core import serve_unix, systemd_socket
-    from myna.server.lifecycle import LifecycleService, idle_monitor
 
     if args.preload:
-        load = getattr(adapter, "_load_model", None)
+        load = getattr(pool.default.adapter, "_load_model", None)
         if load is None:
             log.info("adapter=%s has nothing to preload", args.adapter)
         else:
             log.info("preloading adapter=%s model=%s", args.adapter, args.model or "(default)")
             await load()
+            pool.default.life.mark_loaded()
 
-    lifecycle = LifecycleService(adapter)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
 
     try:
-        monitor = None
+        monitors: list[asyncio.Future[None]] = []
         if args.sleep_idle_seconds > 0:
-            monitor = asyncio.ensure_future(
-                idle_monitor(lifecycle, args.sleep_idle_seconds, args.idle_action, stop, log=log)
-            )
+            monitors = pool.watch_idle(args.sleep_idle_seconds, args.idle_action, stop, log=log)
 
         # Under socket activation systemd owns the socket and hands it to us; we
         # don't bind/chmod/unlink the path (it manages those).
@@ -337,13 +376,13 @@ async def serve(args: argparse.Namespace) -> None:
             with contextlib.suppress(FileNotFoundError):  # stale socket → bind() fails
                 args.socket.unlink()
 
-        async with serve_unix(lifecycle, args.socket, sock=inherited):
+        async with serve_unix(pool, args.socket, sock=inherited):
             if inherited is None:
                 os.chmod(args.socket, int(args.socket_mode, 8))
             log.info(
                 "serving adapter=%s candidate=%s on %s (pid %d; idle=%s/%s; activation=%s)",
                 args.adapter,
-                lifecycle.candidate.id,
+                pool.candidate.id,
                 "systemd-socket" if inherited is not None else args.socket,
                 os.getpid(),
                 args.sleep_idle_seconds or "off",
@@ -353,7 +392,7 @@ async def serve(args: argparse.Namespace) -> None:
             await stop.wait()
 
         log.info("shutting down")
-        if monitor is not None:
+        for monitor in monitors:
             monitor.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await monitor

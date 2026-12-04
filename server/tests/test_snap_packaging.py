@@ -1009,3 +1009,29 @@ def test_the_gpu_engine_runs_the_venv_interpreter(snap_dir: str) -> None:
         encoding="utf-8"
     )
     assert 'exec "$SNAP/bin/python3" -m myna.server' in server
+
+
+SNAPS_WITH_A_CPU_COPY = ("whisper-snap", "parakeet-snap")
+
+
+@pytest.mark.parametrize("snap_dir", SNAPS_WITH_A_CPU_COPY)
+def test_the_gpu_engine_also_offers_a_cpu_copy(snap_dir: str) -> None:
+    """A setup picks CPU or GPU per session through `<model>@cpu`, so the GPU
+    engine's server carries both; the cpu engine has no GPU copy to add."""
+    gpu = (REPO_ROOT / snap_dir / "engines" / "nvidia-gpu" / "server").read_text(encoding="utf-8")
+    cpu = (REPO_ROOT / snap_dir / "engines" / "cpu" / "server").read_text(encoding="utf-8")
+
+    assert any(c.startswith("--also-cpu") or " --also-cpu" in c for c in _commands(gpu))
+    assert "--also-cpu" not in cpu
+
+
+def test_the_parakeet_cpu_copy_takes_the_int8_component_when_installed() -> None:
+    """The GPU engine runs the fp32 export; the CPU copy is faster and smaller
+    on the int8 one. Without that component it falls back to the fp32 dir."""
+    gpu = (REPO_ROOT / "parakeet-snap/engines/nvidia-gpu/server").read_text(encoding="utf-8")
+
+    assert "model-parakeet-int8" in gpu
+    assert "--cpu-model" in gpu
+    assert "model-parakeet-int8" in (
+        REPO_ROOT / "parakeet-snap/models/parakeet-tdt-0.6b-v3/model.yaml"
+    ).read_text(encoding="utf-8")
