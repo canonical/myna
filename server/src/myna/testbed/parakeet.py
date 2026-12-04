@@ -70,7 +70,7 @@ import logging
 import os
 import re
 import threading
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
@@ -1057,14 +1057,30 @@ class _ParakeetOnnx:
         bias: KeywordBias | None = None,
         *,
         display: bool = False,
+        on_lost: Callable[[float], None] | None = None,
     ) -> list[Word]:
-        """``display`` marks a pass that only feeds the unstable display."""
+        """``display`` marks a pass that only feeds the unstable display.
+
+        ``on_lost`` hears the seconds of a region that held speech and came
+        back without a word, after the whole retry ladder."""
         _DISPLAY_ONLY.on = display
         try:
             tokens, timestamps = self._transcribe_guarded(samples, bias)
         finally:
             _DISPLAY_ONLY.on = False
+        if on_lost is not None and not tokens and has_speech(samples):
+            on_lost(len(samples) / PARAKEET_RATE)
         return _tokens_to_words(tokens, timestamps)
+
+
+SPEECH_NOT_TRANSCRIBED = "speech_not_transcribed"
+
+
+def _speech_lost_error() -> TranscriptionError:
+    return TranscriptionError(
+        code=SPEECH_NOT_TRANSCRIBED,
+        message="The speech could not be transcribed. Please try again.",
+    )
 
 
 def _default_model_dir() -> str:
@@ -1241,9 +1257,13 @@ class ParakeetAdapter:
                 await self._run_streaming_session(model, audio, emit, bias=bias)
                 return
 
-            text = await self._run_batch_session(model, audio, emit, bias=bias)
+            lost: list[float] = []
+            text = await self._run_batch_session(model, audio, emit, bias=bias, lost=lost)
             if text is None:
                 await emit(TranscriptionDone(text=""))
+                return
+            if lost and not text.strip():
+                await emit(_speech_lost_error())
                 return
             # Batch mode is degenerate streaming (I7): one committed final.
             await emit(TranscriptionFinal(text=text, disposition=Disposition.COMMITTED))
@@ -1260,6 +1280,7 @@ class ParakeetAdapter:
         emit: EventSink,
         *,
         bias: KeywordBias | None = None,
+        lost: list[float],
     ) -> str | None:
         """The chunked loop with nothing shown between cuts: its commits are
         collected rather than emitted, so the session still ends in one final.
@@ -1283,7 +1304,7 @@ class ParakeetAdapter:
 
         def decode(samples: NDArray[np.float32], offset: float) -> Hypothesis:
             majflt_before = sample_majflt()
-            words = model.transcribe_words(samples, bias)
+            words = model.transcribe_words(samples, bias, on_lost=lost.append)
             warning = model.pressure_monitor.observe_decode(majflt_before, sample_majflt())
             if warning is not None:
                 warnings.append(
@@ -1332,6 +1353,7 @@ class ParakeetAdapter:
         # run_coroutine_threadsafe, fire-and-forget (advisory, debounced to
         # once per session; nothing downstream depends on its timing).
         event_loop = asyncio.get_running_loop()
+        lost: list[float] = []
 
         async def emit_on_loop(event: TranscriptionProgress) -> None:
             await emit(event)
@@ -1340,7 +1362,9 @@ class ParakeetAdapter:
             samples: NDArray[np.float32], offset: float, *, display: bool = False
         ) -> Hypothesis:
             majflt_before = sample_majflt()
-            words = model.transcribe_words(samples, bias, display=display)
+            words = model.transcribe_words(
+                samples, bias, display=display, on_lost=None if display else lost.append
+            )
             warning = model.pressure_monitor.observe_decode(majflt_before, sample_majflt())
             if warning is not None:
                 progress = TranscriptionProgress(
@@ -1366,4 +1390,7 @@ class ParakeetAdapter:
             partial_tail_seconds=self._stream_partial_tail_s or None,
             display_decode=functools.partial(decode, display=True),
         )
+        if lost and not transcript.strip():
+            await emit(_speech_lost_error())
+            return
         await emit(TranscriptionDone(text=transcript))

@@ -28,6 +28,7 @@ from myna.core import (
     PcmChunk,
     SessionConfig,
     TranscriptionDone,
+    TranscriptionError,
 )
 from myna.server.cli import build_adapter, build_parser
 from myna.server.lifecycle import MemoryPressureMonitor
@@ -80,7 +81,7 @@ class _FakeParakeetModel:
 
     keyword_bias = _ParakeetOnnx.keyword_bias
 
-    def transcribe_words(self, samples, bias=None, *, display=False) -> list[Word]:
+    def transcribe_words(self, samples, bias=None, *, display=False, on_lost=None) -> list[Word]:
         self.calls.append(len(samples))
         self.biases.append(bias)
         self.displays.append(display)
@@ -378,6 +379,88 @@ async def test_batch_session_off_format_rejected():
 
     assert type(events[0]).__name__ == "TranscriptionError"
     assert events[0].code == "unsupported_audio_format"
+
+
+# ─── Speech the decoder could not read ───────────────────────────────────────
+#
+# These drive run_session through the real retry ladder over a scripted
+# `transcribe`, so the session sees what the decoder's own verdict says.
+
+
+class _LadderModel(_FakeParakeetModel):
+    """The fake model with the real guarded decode over a scripted
+    `transcribe(samples_len, call) -> (tokens, timestamps)`."""
+
+    _transcribe_guarded = _ParakeetOnnx._transcribe_guarded
+    _padded = _ParakeetOnnx._padded
+    transcribe_words = _ParakeetOnnx.transcribe_words
+
+    def __init__(self, script):
+        super().__init__()
+        self._script = script
+        self.sizes: list[int] = []
+
+    def transcribe(self, samples, *, bias=None):
+        self.sizes.append(len(samples))
+        return self._script(len(samples), len(self.sizes))
+
+
+async def _pcm_of(samples, chunk_s: float = 0.5):
+    pcm = (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes()
+    step = int(PARAKEET_RATE * chunk_s) * 2
+    for i in range(0, len(pcm), step):
+        yield PcmChunk(data=pcm[i : i + step], format=FORMAT)
+
+
+async def _session_of(adapter, samples):
+    events = []
+
+    async def emit(e):
+        events.append(e)
+
+    cfg = SessionConfig(audio_format=FORMAT, language="en")
+    await adapter.run_session(cfg, _pcm_of(samples), emit)
+    return events
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_speech_the_decoder_cannot_read_ends_in_an_error_not_an_empty_done(streaming):
+    adapter = ParakeetAdapter(streaming=streaming)
+    adapter._model = _LadderModel(lambda n, call: ([], []))
+
+    events = await _session_of(adapter, _speech(6.0))
+
+    assert not [e for e in events if isinstance(e, TranscriptionDone)]
+    (error,) = [e for e in events if isinstance(e, TranscriptionError)]
+    assert error.code == "speech_not_transcribed"
+    assert error.message
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_a_dictation_of_room_tone_still_ends_in_an_empty_done(streaming):
+    adapter = ParakeetAdapter(streaming=streaming)
+    adapter._model = _LadderModel(lambda n, call: ([], []))
+
+    events = await _session_of(adapter, _tone(6.0, 0.01))
+
+    assert not [e for e in events if isinstance(e, TranscriptionError)]
+    assert events[-1] == TranscriptionDone(text="")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_a_dictation_the_ladder_recovers_ends_in_its_words(streaming):
+    adapter = ParakeetAdapter(streaming=streaming)
+    adapter._model = _LadderModel(
+        lambda n, call: ([], []) if call == 1 else ([" got", " it"], [0.5, 1.0])
+    )
+
+    events = await _session_of(adapter, _speech(6.0))
+
+    assert not [e for e in events if isinstance(e, TranscriptionError)]
+    assert events[-1].text.split() == ["got", "it"]
 
 
 # ─── Collapse guard (2026-08-28) ─────────────────────────────────────────────
