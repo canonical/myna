@@ -28,24 +28,31 @@ async fn model_sent(models: &[&str], engine: Option<&str>) -> Option<Value> {
     let socket = Socket(path.clone());
     let listener = UnixListener::bind(&path).unwrap();
     let models: Vec<String> = models.iter().map(|m| (*m).to_owned()).collect();
+    let (sent, update) = tokio::sync::oneshot::channel::<Value>();
+    let sent = std::sync::Arc::new(std::sync::Mutex::new(Some(sent)));
     let server = tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
-            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
-            let greeting = json!({"type": "session.created", "session": {}});
-            ws.send(Message::text(greeting.to_string())).await.unwrap();
-            while let Some(Ok(message)) = ws.next().await {
-                let Message::Text(text) = message else {
-                    continue;
-                };
-                let frame: Value = serde_json::from_str(&text).unwrap();
-                if frame["type"] == "capabilities.query" {
-                    let reply = json!({"type": "capabilities", "data": {"models": models}});
-                    ws.send(Message::text(reply.to_string())).await.unwrap();
+            let (models, sent) = (models.clone(), sent.clone());
+            // A connection each: the session's waits for its first frame
+            // while the capabilities query is answered on another.
+            tokio::spawn(async move {
+                let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+                let greeting = json!({"type": "session.created", "session": {}});
+                ws.send(Message::text(greeting.to_string())).await.unwrap();
+                while let Some(Ok(Message::Text(text))) = ws.next().await {
+                    let frame: Value = serde_json::from_str(&text).unwrap();
+                    if frame["type"] == "capabilities.query" {
+                        let reply = json!({"type": "capabilities", "data": {"models": models}});
+                        ws.send(Message::text(reply.to_string())).await.unwrap();
+                        break;
+                    }
+                    if let Some(sent) = sent.lock().unwrap().take() {
+                        let _ = sent.send(frame);
+                    }
                     break;
                 }
-                return frame;
-            }
+            });
         }
     });
     let config = SessionConfig {
@@ -56,7 +63,8 @@ async fn model_sent(models: &[&str], engine: Option<&str>) -> Option<Value> {
         .open_session(config)
         .await
         .expect("the session opens");
-    let update = server.await.unwrap();
+    let update = update.await.unwrap();
+    server.abort();
     assert_eq!(update["type"], "session.update");
     update["session"]["audio"]["input"]["transcription"]
         .get("model")
