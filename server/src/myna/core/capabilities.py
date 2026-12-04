@@ -54,6 +54,12 @@ class Capabilities:
     - ``keywords``: the backend steers recognition toward
       ``SessionConfig.keywords`` entries (a decode bias or a correction after
       it) rather than merely accepting and ignoring them.
+    - ``memory``: what each pair of a server that offers several holds once
+      loaded, keyed by the pair's model id: ``ram`` and ``vram`` in bytes and
+      whether it is ``loaded`` now. ``memory_free`` is what the machine has
+      free, by the same keys. Informational, for Settings to say what a
+      choice costs; absent from a server with one pair, and a figure nobody
+      measured or the host cannot report is left out.
     """
 
     models: tuple[str, ...] = ()
@@ -64,6 +70,8 @@ class Capabilities:
     streaming: bool | None = None
     runtime: dict[str, str] | None = None
     keywords: bool = False
+    memory: dict[str, dict[str, Any]] | None = None
+    memory_free: dict[str, int] | None = None
 
 
 def capabilities_to_wire(caps: Capabilities) -> dict[str, Any]:

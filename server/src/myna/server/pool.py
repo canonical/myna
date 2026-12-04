@@ -151,7 +151,22 @@ class ModelPool:
         if len(self._entries) == 1:
             return caps
         pairs = [self._default, *(p for p in self._entries if p != self._default)]
-        return dataclasses.replace(caps, models=tuple(str(p) for p in pairs))
+        memory = {
+            str(p): {
+                "ram": e.cost.ram,
+                "vram": e.cost.vram,
+                "loaded": e.life.loaded,
+            }
+            for p in pairs
+            if (e := self._entries[p]).cost is not None
+        }
+        free = {"ram": self._memory.free_ram(), "vram": self._memory.free_vram()}
+        return dataclasses.replace(
+            caps,
+            models=tuple(str(p) for p in pairs),
+            memory=memory,
+            memory_free={k: v for k, v in free.items() if v is not None},
+        )
 
     def route(self, model: str | None) -> PooledPair | None:
         """The service for the pair ``model`` names, ``None`` if it is not

@@ -42,6 +42,26 @@ pub struct Capabilities {
     /// entries rather than merely accepting and ignoring them.
     #[serde(default)]
     pub keywords: bool,
+    /// What each pair of a server that offers several holds, by the pair's
+    /// model id. `None` from a server with one pair, or one that predates it.
+    #[serde(default)]
+    pub memory: Option<BTreeMap<String, PairMemory>>,
+    /// What the machine has free: `ram` and `vram` in bytes, a key left out
+    /// when the host cannot say.
+    #[serde(default)]
+    pub memory_free: Option<BTreeMap<String, u64>>,
+}
+
+/// What one loaded copy of a (model, engine) pair holds, in bytes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairMemory {
+    #[serde(default)]
+    pub ram: u64,
+    #[serde(default)]
+    pub vram: u64,
+    /// A copy is in memory now, so choosing it costs nothing more.
+    #[serde(default)]
+    pub loaded: bool,
 }
 
 fn default_languages() -> Vec<String> {
@@ -63,6 +83,8 @@ impl Default for Capabilities {
             streaming: None,
             runtime: None,
             keywords: false,
+            memory: None,
+            memory_free: None,
         }
     }
 }
@@ -168,6 +190,8 @@ mod tests {
             streaming: Some(true),
             runtime: None,
             keywords: true,
+            memory: None,
+            memory_free: None,
         };
         assert_eq!(
             wire(&caps),
@@ -175,7 +199,8 @@ mod tests {
                 r#"{"models": ["whisper-small"], "languages": ["*"],
                     "input_formats": [{"sample_rate_hz": 16000, "channels": 1, "sample_width_bytes": 2}],
                     "punctuation": true, "translation": false, "streaming": true,
-                    "runtime": null, "keywords": true}"#
+                    "runtime": null, "keywords": true,
+                    "memory": null, "memory_free": null}"#
             )
         );
     }
@@ -192,6 +217,28 @@ mod tests {
         );
         let old: Capabilities = serde_json::from_value(golden(r#"{"models": []}"#)).unwrap();
         assert_eq!(old.runtime, None);
+    }
+
+    #[test]
+    fn memory_decodes_and_an_older_server_reports_none() {
+        let caps: Capabilities = serde_json::from_value(golden(
+            r#"{"models": ["w@gpu", "w@cpu"],
+                "memory": {"w@gpu": {"ram": 10, "vram": 20, "loaded": true}, "w@cpu": {"ram": 5, "vram": 0, "loaded": false}},
+                "memory_free": {"ram": 100}}"#,
+        ))
+        .unwrap();
+        let memory = caps.memory.unwrap();
+        assert_eq!(
+            memory["w@gpu"],
+            PairMemory {
+                ram: 10,
+                vram: 20,
+                loaded: true
+            }
+        );
+        assert_eq!(caps.memory_free.unwrap()["ram"], 100);
+        let old: Capabilities = serde_json::from_value(golden(r#"{"models": []}"#)).unwrap();
+        assert_eq!((old.memory, old.memory_free), (None, None));
     }
 
     #[test]

@@ -384,3 +384,52 @@ async def test_exit_watches_the_pool_as_one():
     await asyncio.gather(*monitors)
 
     assert len(monitors) == 1
+
+
+# --- What Settings reads before a person picks a copy -------------------------
+
+
+def test_several_pairs_report_their_cost_and_what_is_free():
+    host = Host(ram=2 * GB, vram=6 * GB)
+    pool = ModelPool(
+        [(StubAdapter(device="cpu"), CPU, CPU_COST), (StubAdapter(device="gpu"), GPU, GPU_COST)],
+        default=GPU,
+        memory=host,
+    )
+
+    caps = pool.capabilities()
+
+    assert caps.memory == {
+        "base@gpu": {"ram": GPU_COST.ram, "vram": GPU_COST.vram, "loaded": False},
+        "base@cpu": {"ram": CPU_COST.ram, "vram": 0, "loaded": False},
+    }
+    assert caps.memory_free == {"ram": 2 * GB, "vram": 6 * GB}
+
+
+async def test_a_loaded_pair_says_so():
+    pool, cpu, gpu, host = sized(ram=8 * GB, vram=8 * GB)
+    await run(pool.route("base@cpu"))
+
+    memory = pool.capabilities().memory
+    assert memory["base@cpu"]["loaded"] is True
+    assert memory["base@gpu"]["loaded"] is False
+
+
+def test_what_the_host_cannot_say_is_left_out():
+    pool = ModelPool(
+        [(StubAdapter(device="cpu"), CPU, CPU_COST), (StubAdapter(device="gpu"), GPU, None)],
+        default=CPU,
+        memory=Host(None, None),
+    )
+
+    caps = pool.capabilities()
+
+    assert caps.memory == {"base@cpu": {"ram": CPU_COST.ram, "vram": 0, "loaded": False}}
+    assert caps.memory_free == {}
+
+
+def test_one_pair_reports_no_memory_as_before():
+    adapter = StubAdapter()
+    pool = ModelPool([(adapter, CPU, CPU_COST)], default=CPU, memory=Host(GB, GB))
+
+    assert pool.capabilities() == adapter.capabilities()
