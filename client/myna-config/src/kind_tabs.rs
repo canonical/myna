@@ -122,6 +122,8 @@ fn files_note(graphs: &myna_core::graphs::Graphs) -> String {
 /// caption window where the shell draws none.
 fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> Vec<adw::ActionRow> {
     let in_shell = crate::captions_live::draws_in_shell(surface, &ui.settings);
+    let large =
+        gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
     let row = adw::ActionRow::builder()
         .title(gettextrs::gettext(if in_shell {
             "Caption Overlay"
@@ -138,7 +140,9 @@ fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> Vec<adw::ActionRow> {
         ))
         .valign(gtk::Align::Center)
         .build();
-    wrap_label(&button);
+    if large {
+        wrap_label(&button);
+    }
     button.connect_clicked({
         let ui = Rc::downgrade(ui);
         move |_| {
@@ -158,15 +162,15 @@ fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> Vec<adw::ActionRow> {
                         button.set_label(&crate::captions_live::button_label(
                             crate::captions_live::shown(settings),
                         ));
-                        wrap_label(&button);
+                        if large {
+                            wrap_label(&button);
+                        }
                     }
                 }
             });
     }
     // Beside the words, the button and the shortest word of its title
     // are wider than a narrow window at large text: it takes a row below.
-    let large =
-        gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
     if !large {
         row.add_suffix(&button);
         row.set_activatable_widget(Some(&button));
@@ -543,6 +547,27 @@ mod tests {
             button.emit_clicked();
             assert!(!crate::captions_live::shown(&ui.settings));
             assert_eq!(button.label().as_deref(), Some("Show Captions"));
+        });
+    }
+
+    #[test]
+    fn show_captions_stays_on_one_line_unless_text_is_large() {
+        crate::ui::on_gtk_thread(|| {
+            let settings = gtk::Settings::default().unwrap();
+            let dpi = settings.gtk_xft_dpi();
+            let wraps = || {
+                let (_ui, nav) = tab_on(Surface::Shell);
+                let button = buttons(&nav)
+                    .into_iter()
+                    .find(|b| b.label().as_deref() == Some("Show Captions"))
+                    .expect("a Show Captions button");
+                button.child().and_downcast::<gtk::Label>().unwrap().wraps()
+            };
+            settings.set_gtk_xft_dpi(96 * 1024);
+            assert!(!wraps());
+            settings.set_gtk_xft_dpi(192 * 1024);
+            assert!(wraps());
+            settings.set_gtk_xft_dpi(dpi);
         });
     }
 
