@@ -10,6 +10,7 @@ pub mod appearance;
 pub mod captions;
 pub mod clipboard;
 pub mod components;
+pub mod logout;
 pub mod session;
 pub mod session_keys;
 pub mod speech;

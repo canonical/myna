@@ -18,6 +18,7 @@ use myna_platform::appearance::Appearance;
 use myna_platform::components::{
     Component, ComponentError, ComponentStatus, Components, Purpose, StepKind,
 };
+use myna_platform::logout::Logout;
 use myna_platform::{Profile, SessionEnv};
 
 use crate::onboarding::ExtensionReport;
@@ -29,6 +30,7 @@ pub mod dbus;
 pub mod gnome;
 pub mod host;
 pub mod kde;
+pub mod logout;
 pub mod xfce;
 
 /// The backends of one desktop, as Settings uses them.
@@ -150,6 +152,16 @@ impl Platform {
             None => false,
         };
         crate::graphs_view::clipboard_offer(host, running)
+    }
+
+    /// The desktop's session manager, where Myna knows it.
+    pub fn logout(&self) -> Option<Rc<dyn Logout>> {
+        match self.profile {
+            Profile::Gnome => Some(Rc::new(logout::SessionLogout::gnome())),
+            Profile::Kde => Some(Rc::new(logout::SessionLogout::kde())),
+            Profile::Xfce => Some(Rc::new(logout::SessionLogout::xfce())),
+            Profile::Generic => None,
+        }
     }
 
     /// What this desktop needs outside Myna's own processes.
