@@ -243,6 +243,35 @@ async fn the_published_activation_is_readable_on_the_bus() {
     assert_eq!(read(published), "control");
 }
 
+/// The shell that draws the captions follows two booleans: a publish reaches
+/// a reader as a bool, not a string.
+#[tokio::test]
+async fn the_caption_overlay_switches_are_readable_on_the_bus() {
+    use myna_desktop::dbus::{Bus, PropertyValue, OBJECT_PATH};
+
+    skip_unless_dbus!();
+    let _serial = exclusive().await;
+    name_is_free().await;
+    let mut owner = ZbusBus::serve().await.expect("serve owns the name");
+    let conn = zbus::Connection::session().await.expect("session bus");
+    let properties = zbus::fdo::PropertiesProxy::builder(&conn)
+        .destination(BUS_NAME)
+        .unwrap()
+        .path(OBJECT_PATH)
+        .unwrap()
+        .build()
+        .await
+        .expect("properties proxy");
+    let interface = zbus::names::InterfaceName::try_from(BUS_NAME).unwrap();
+    for name in ["CaptionsShown", "CaptionsAnnounce"] {
+        let initial = properties.get(interface.clone(), name).await.expect(name);
+        assert!(!bool::try_from(initial).unwrap(), "{name} starts off");
+        owner.set_property(name, PropertyValue::Bool(true)).await;
+        let now = properties.get(interface.clone(), name).await.expect(name);
+        assert!(bool::try_from(now).unwrap(), "{name} after publish");
+    }
+}
+
 /// The last error is what Settings Diagnostics reads: a publish reaches a
 /// reader, all three properties together, and none before the first failure.
 #[tokio::test]

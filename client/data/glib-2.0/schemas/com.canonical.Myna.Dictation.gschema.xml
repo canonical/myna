@@ -104,6 +104,22 @@
         until its id is listed here, and a microphone source never runs.
       </description>
     </key>
+    <key name="captions-shown" type="b">
+      <default>false</default>
+      <summary>Show the captions</summary>
+      <description>
+        Whether the desktop's shell draws the captions of the setups that
+        are on, above every window. Settings' Show Captions button flips it.
+      </description>
+    </key>
+    <key name="captions-announce" type="b">
+      <default>false</default>
+      <summary>Read finished caption sentences aloud</summary>
+      <description>
+        Whether a screen reader is told each sentence of the captions as it
+        ends. Off by default: it would talk over the video being captioned.
+      </description>
+    </key>
     <key name="sounds" type="b">
       <default>true</default>
       <summary>Sounds on start, stop and error</summary>

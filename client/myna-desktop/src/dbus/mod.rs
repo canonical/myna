@@ -11,6 +11,7 @@
 //! well-known name and serves `/com/canonical/Myna/Dictation` lands in the polish phase
 //! (contract publisher.md P13–P15).
 
+pub mod captions_view;
 pub mod clipboard;
 pub mod hud_style;
 pub mod pump;
@@ -34,6 +35,8 @@ use async_trait::async_trait;
 /// those are the only variants — no transcript-bearing shape exists here (C3).
 #[derive(Debug, Clone, PartialEq)]
 pub enum PropertyValue {
+    /// A D-Bus boolean (`b`) property.
+    Bool(bool),
     /// A D-Bus string (`s`) property.
     Str(String),
     /// A D-Bus double (`d`) property.

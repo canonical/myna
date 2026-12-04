@@ -149,6 +149,10 @@ pub struct Settings {
     pub processing: Graphs,
     /// Ids of the captions graphs switched on; none by default.
     pub enabled_captions: Vec<String>,
+    /// Whether the shell draws the captions, and whether it reads their
+    /// finished sentences to a screen reader.
+    pub captions_shown: bool,
+    pub captions_announce: bool,
     /// The snap a graph naming no model of its own runs on; `None` for
     /// the only one connected.
     pub speech_model: Option<String>,
@@ -171,6 +175,8 @@ impl Default for Settings {
             vocabulary: Vec::new(),
             processing: Graphs::default(),
             enabled_captions: Vec::new(),
+            captions_shown: false,
+            captions_announce: false,
             speech_model: None,
             processing_history: false,
             history_keep: crate::history::DEFAULT_KEEP_SECS,
@@ -212,6 +218,12 @@ impl Settings {
             enabled_captions: store
                 .strings(crate::graphs::KEY_ENABLED_CAPTIONS)
                 .unwrap_or(default.enabled_captions),
+            captions_shown: store
+                .flag(crate::graphs::KEY_CAPTIONS_SHOWN)
+                .unwrap_or(default.captions_shown),
+            captions_announce: store
+                .flag(crate::graphs::KEY_CAPTIONS_ANNOUNCE)
+                .unwrap_or(default.captions_announce),
             speech_model: store.text(crate::graphs::KEY_SPEECH_MODEL),
             processing_history: store
                 .flag(crate::history::KEY_PROCESSING_HISTORY)
@@ -888,6 +900,25 @@ mod tests {
             Settings::from_store(&store).enabled_captions,
             ["talk", "radio"]
         );
+    }
+
+    /// The caption overlay is hidden and silent until Settings turns each on.
+    #[test]
+    fn the_caption_overlay_is_hidden_and_silent_until_switched_on() {
+        let store = test_store();
+        let fresh = Settings::from_store(&store);
+        assert!(!fresh.captions_shown && !fresh.captions_announce);
+        store
+            .settings
+            .set_boolean(crate::graphs::KEY_CAPTIONS_SHOWN, true)
+            .unwrap();
+        let shown = Settings::from_store(&store);
+        assert!(shown.captions_shown && !shown.captions_announce);
+        store
+            .settings
+            .set_boolean(crate::graphs::KEY_CAPTIONS_ANNOUNCE, true)
+            .unwrap();
+        assert!(Settings::from_store(&store).captions_announce);
     }
 
     /// A graph naming no model runs on the one stored; empty is none.

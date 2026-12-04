@@ -100,6 +100,10 @@ struct ServedState {
     announcement: String,
     /// The live captions, as JSON; empty for none.
     captions: String,
+    /// Whether the shell draws them, and tells a screen reader their
+    /// finished sentences.
+    captions_shown: bool,
+    captions_announce: bool,
 }
 
 impl ServedState {
@@ -587,6 +591,26 @@ impl DictationObject {
             .clone()
     }
 
+    /// `CaptionsShown`: whether the shell draws the captions, from the
+    /// `captions-shown` setting.
+    #[zbus(property)]
+    async fn captions_shown(&self) -> bool {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .captions_shown
+    }
+
+    /// `CaptionsAnnounce`: whether the shell tells a screen reader each
+    /// finished sentence, from the `captions-announce` setting.
+    #[zbus(property)]
+    async fn captions_announce(&self) -> bool {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .captions_announce
+    }
+
     /// `Activity`: what the daemon is doing, as JSON
     /// (`myna_core::activity::Activity`); empty when nothing is. A reader
     /// counts the elapsed time on its own clock.
@@ -969,6 +993,8 @@ impl Bus for ZbusBus {
                     ("TextModels", PropertyValue::Str(s)) => served.text_models = s.clone(),
                     ("Activity", PropertyValue::Str(s)) => served.activity = s.clone(),
                     ("Announcement", PropertyValue::Str(s)) => served.announcement = s.clone(),
+                    ("CaptionsShown", PropertyValue::Bool(b)) => served.captions_shown = *b,
+                    ("CaptionsAnnounce", PropertyValue::Bool(b)) => served.captions_announce = *b,
                     _ => {
                         myna_core::dbg_log!("dbus", "ignoring unknown property set: {name}");
                         return Ok(());
@@ -1005,6 +1031,8 @@ impl Bus for ZbusBus {
                 "TextModels" => iface.text_models_changed(emitter).await,
                 "Activity" => iface.activity_changed(emitter).await,
                 "Announcement" => iface.announcement_changed(emitter).await,
+                "CaptionsShown" => iface.captions_shown_changed(emitter).await,
+                "CaptionsAnnounce" => iface.captions_announce_changed(emitter).await,
                 _ => Ok(()),
             }
         }
