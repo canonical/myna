@@ -322,6 +322,22 @@ impl Store {
         )
     }
 
+    /// Turn the caption overlay on or off. Writes this one key and syncs.
+    ///
+    /// A keyfile handle writes the whole file from what it last read, and a
+    /// process with no GLib loop on its thread never hears of a change made
+    /// since. Open the store for this write alone, so it reads the file as
+    /// it is now, and drop it after.
+    pub fn set_captions_shown(&self, shown: bool) -> Result<(), String> {
+        self.has(crate::graphs::KEY_CAPTIONS_SHOWN)
+            .ok_or_else(|| "no captions-shown key".to_owned())?;
+        self.settings
+            .set_boolean(crate::graphs::KEY_CAPTIONS_SHOWN, shown)
+            .map_err(|e| e.to_string())?;
+        gio::Settings::sync();
+        Ok(())
+    }
+
     fn has(&self, key: &str) -> Option<()> {
         self.settings
             .settings_schema()
@@ -547,6 +563,39 @@ mod tests {
             .set_string(KEY_STREAMING_MODE, mode_nick(mode))
             .expect("schema accepts nick");
         gio::Settings::sync();
+    }
+
+    /// A write from a store opened just for it keeps what other handles
+    /// stored since the first one was opened.
+    #[test]
+    fn captions_shown_is_written_without_putting_old_values_back() {
+        let dir = std::env::temp_dir().join(format!("myna-shown-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("keyfile");
+        let _early = store_on(&path);
+        let other = store_on(&path);
+        other.settings.set_string(KEY_LANGUAGE, "pt").unwrap();
+        other
+            .settings
+            .set_string(crate::graphs::KEY_SPEECH_MODEL, "myna-nemotron")
+            .unwrap();
+        gio::Settings::sync();
+
+        store_on(&path).set_captions_shown(true).unwrap();
+
+        let read = store_on(&path);
+        assert_eq!(read.flag(crate::graphs::KEY_CAPTIONS_SHOWN), Some(true));
+        assert_eq!(read.text(KEY_LANGUAGE).as_deref(), Some("pt"));
+        assert_eq!(
+            read.text(crate::graphs::KEY_SPEECH_MODEL).as_deref(),
+            Some("myna-nemotron")
+        );
+        store_on(&path).set_captions_shown(false).unwrap();
+        assert_eq!(
+            store_on(&path).flag(crate::graphs::KEY_CAPTIONS_SHOWN),
+            Some(false)
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// T046: the preference round-trips through the settings store.

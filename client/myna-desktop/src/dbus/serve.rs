@@ -329,6 +329,18 @@ impl DictationObject {
         }
     }
 
+    /// `SetCaptionsShown`: turn the caption overlay on or off from the shell.
+    /// It goes to the settings store, which stays the source of truth:
+    /// `CaptionsShown` and Myna Settings follow once the daemon reads the
+    /// change back. The store is opened for this call alone, so the write
+    /// carries the file as it is now.
+    async fn set_captions_shown(&self, shown: bool) -> zbus::fdo::Result<()> {
+        myna_core::settings::Store::open()
+            .ok_or_else(|| zbus::fdo::Error::Failed("no settings schema".into()))?
+            .set_captions_shown(shown)
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
     /// `PreviewSounds`: play the start, stop and error cues of the set named
     /// by its `sound-set` nick, whatever the setting holds. Returns once the
     /// preview is queued, not when it has played.
@@ -580,7 +592,7 @@ impl DictationObject {
     }
 
     /// `Captions`: what each switched-on captions graph hears, as JSON
-    /// (`{"captions": [{id, name, status, message, text, stable}]}`); empty
+    /// (`{"captions": [{id, name, source, stream, status, message, text, stable}]}`); empty
     /// until one runs. A caption window follows it.
     #[zbus(property)]
     async fn captions(&self) -> String {
