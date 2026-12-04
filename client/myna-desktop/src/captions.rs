@@ -449,7 +449,7 @@ impl Follow {
                 if self.transcript.completed(item, &text) {
                     myna_core::info_log!(
                         "captions",
-                        "{}: the closing transcript changed words already saved",
+                        "{}: the closing transcript did not line up with the words already saved, so it follows them",
                         self.graph.id
                     );
                 }
@@ -1087,10 +1087,10 @@ mod tests {
         }
     }
 
-    /// Words already on disk stay as they were heard; the overlay shows the
-    /// closing transcript's.
+    /// Words already on disk stay as they were heard; what the closing
+    /// transcript adds after them is written whatever it recased.
     #[tokio::test(start_paused = true)]
-    async fn a_closing_transcript_does_not_rewrite_what_is_saved() {
+    async fn a_closing_transcript_does_not_rewrite_but_adds_what_follows() {
         let home = std::env::temp_dir().join(format!("myna-captions-close-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(home.join("Documents")).unwrap();
@@ -1100,15 +1100,22 @@ mod tests {
             Some(home.clone()),
         );
         *rig.fake.script.lock().unwrap() = vec![
-            OrchestratorEvent::Final("hello thre".into()),
-            OrchestratorEvent::Done("Hello there.".into()),
+            OrchestratorEvent::Final("hello ther".into()),
+            OrchestratorEvent::Final("e. how are you".into()),
+            OrchestratorEvent::Done("Hello there. How are you? Fine, thanks.".into()),
         ];
         settle().await;
-        assert_eq!(status(&rig, "talk").unwrap().text, "Hello there.");
+        assert_eq!(
+            status(&rig, "talk").unwrap().text,
+            "Hello there. How are you? Fine, thanks."
+        );
         rig.wanted.send(Vec::new()).unwrap();
         settle().await;
         let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
-        assert_eq!(std::fs::read_to_string(&saved).unwrap(), "hello thre\n");
+        assert_eq!(
+            std::fs::read_to_string(&saved).unwrap(),
+            "hello there.\nhow are you?\nFine, thanks.\n"
+        );
         let _ = std::fs::remove_dir_all(&home);
     }
 

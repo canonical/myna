@@ -61,25 +61,22 @@ impl Transcript {
     }
 
     /// The item's terminal transcript, which supersedes its deltas. Text
-    /// already taken is never taken back: when the closing transcript goes
-    /// on from it, the rest is taken next; when it changes words already
-    /// taken, nothing more of the item is, and this answers true.
+    /// already taken is never taken back, but what the closing transcript
+    /// has after it is always taken: the two are lined up by letters,
+    /// ignoring case, spacing and punctuation. Answers true when they could
+    /// not be lined up, and the whole closing transcript is taken after
+    /// what was.
     pub fn completed(&mut self, item_id: &str, transcript: &str) -> bool {
         self.enter(item_id);
         let closing = transcript.trim();
-        let sent = self.item[..self.item_sent].trim_end();
-        let contradicted = !closing.starts_with(sent);
-        self.item_sent = if contradicted {
-            closing.len()
-        } else {
-            sent.len()
-        };
+        let lined_up = line_up(&self.item[..self.item_sent], closing);
+        self.item_sent = lined_up.unwrap_or(0);
         self.item = closing.to_owned();
         self.tentative.clear();
         self.previous.clear();
         self.send_item();
         self.close_item();
-        contradicted
+        lined_up.is_none()
     }
 
     /// Move what the open item gained into `unsent`.
@@ -152,6 +149,44 @@ impl Transcript {
     pub fn is_empty(&self) -> bool {
         self.committed.is_empty() && self.item.is_empty() && self.tentative.is_empty()
     }
+}
+
+/// Where in `closing` the text `sent` ends, when `closing` goes on from it.
+fn line_up(sent: &str, closing: &str) -> Option<usize> {
+    let key: Vec<char> = sent
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect();
+    if key.is_empty() {
+        return Some(0);
+    }
+    let mut matched = 0;
+    for (at, c) in closing.char_indices() {
+        if !c.is_alphanumeric() {
+            continue;
+        }
+        for lower in c.to_lowercase() {
+            if key.get(matched) != Some(&lower) {
+                return None;
+            }
+            matched += 1;
+        }
+        if matched == key.len() {
+            let end = at + c.len_utf8();
+            let marks = sent
+                .trim_end()
+                .rsplit(|c: char| c.is_alphanumeric())
+                .next()
+                .unwrap_or_default();
+            return Some(if closing[end..].starts_with(marks) {
+                end + marks.len()
+            } else {
+                end
+            });
+        }
+    }
+    None
 }
 
 fn push_words(into: &mut String, text: &str) {
@@ -288,15 +323,33 @@ mod tests {
     }
 
     #[test]
-    fn a_closing_transcript_that_changes_taken_words_takes_nothing_back() {
+    fn a_closing_transcript_that_recases_taken_words_adds_what_follows() {
         let mut t = Transcript::default();
-        t.delta("a", "hello thre", false);
-        assert_eq!(t.take_committed(), "hello thre");
-        assert!(t.completed("a", "Hello there."));
-        assert_eq!(t.take_committed(), "");
-        assert_eq!(t.display(Revisions::Final).0, "Hello there.");
+        t.delta("a", "hello ther", false);
+        assert_eq!(t.take_committed(), "hello ther");
+        assert!(!t.completed("a", "Hello there. How are you?"));
+        assert_eq!(t.take_committed(), "e. How are you?");
+        assert_eq!(t.display(Revisions::Final).0, "Hello there. How are you?");
         t.delta("b", "Next", false);
         assert_eq!(t.take_committed(), " Next");
+    }
+
+    #[test]
+    fn taken_marks_are_not_taken_twice() {
+        let mut t = Transcript::default();
+        t.delta("a", "hello there.", false);
+        t.take_committed();
+        assert!(!t.completed("a", "Hello there. Bye."));
+        assert_eq!(t.take_committed(), " Bye.");
+    }
+
+    #[test]
+    fn a_closing_transcript_that_cannot_be_lined_up_is_taken_after_the_rest() {
+        let mut t = Transcript::default();
+        t.delta("a", "hello thre", false);
+        t.take_committed();
+        assert!(t.completed("a", "Goodbye now."));
+        assert_eq!(t.take_committed(), " Goodbye now.");
     }
 
     #[test]
