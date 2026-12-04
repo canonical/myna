@@ -1525,6 +1525,7 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "libc",
+ "myna-audio",
  "myna-core",
  "myna-freedesktop",
  "myna-platform",

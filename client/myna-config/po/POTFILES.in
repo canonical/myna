@@ -29,6 +29,7 @@ src/graph_edit.rs
 src/graphs_ui.rs
 src/kind_tabs.rs
 src/graphs_view.rs
+src/sources.rs
 src/processing_ui.rs
 src/graph_editor_ui.rs
 src/step_list_view.rs

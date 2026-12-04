@@ -27,6 +27,7 @@ gettext-rs = { version = "0.7", features = ["gettext-system"] }
 libc = "0.2"
 gtk4 = { version = "0.10", features = ["v4_14"] }
 libadwaita = { version = "0.8", features = ["v1_5"] }
+myna-audio = { path = "../myna-audio" }
 myna-core = { path = "../myna-core" }
 myna-freedesktop = { path = "../myna-freedesktop" }
 myna-platform = { path = "../myna-platform" }

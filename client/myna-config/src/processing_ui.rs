@@ -74,6 +74,8 @@ pub struct ProcessingUi {
     open_model: RefCell<Option<Box<dyn Fn()>>>,
     /// Model Settings' installed models, its switch and its installs.
     pub(crate) model_hub: RefCell<Option<std::rc::Weak<dyn ModelHub>>>,
+    /// The audio nodes a source chip lists; connected once, at startup.
+    sources: RefCell<Option<Rc<dyn crate::sources::SourceCatalog>>>,
     /// Each model's name, whether in use and whether switching to, as the
     /// Advanced page last drew them.
     model_summary: RefCell<Vec<(String, bool, bool)>>,
@@ -146,8 +148,11 @@ impl ProcessingUi {
             advanced: RefCell::default(),
             open_model: RefCell::default(),
             model_hub: RefCell::default(),
+            sources: RefCell::default(),
             model_summary: RefCell::default(),
         });
+        #[cfg(not(test))]
+        Self::connect_sources(&ui);
         let more = adw::PreferencesGroup::new();
         let advanced = adw::ActionRow::builder()
             .title(gettextrs::gettext("Advanced"))
@@ -516,6 +521,36 @@ impl ProcessingUi {
             crate::graphs_ui::refresh(self);
             crate::plugins_ui::refresh(self);
         }
+    }
+
+    /// Where the source chips find the audio nodes to list.
+    pub fn set_source_catalog(&self, catalog: Rc<dyn crate::sources::SourceCatalog>) {
+        *self.sources.borrow_mut() = Some(catalog);
+    }
+
+    /// Connect to the sound server for the source chips, off the startup
+    /// path. Without one every chip lists only what it stores.
+    #[cfg(not(test))]
+    fn connect_sources(ui: &Rc<Self>) {
+        gtk::glib::idle_add_local_once({
+            let ui = Rc::downgrade(ui);
+            move || {
+                let Some(ui) = ui.upgrade() else { return };
+                #[cfg(debug_assertions)]
+                if let Some(rig) = crate::sources::rig_catalog() {
+                    ui.set_source_catalog(Rc::from(rig));
+                    return;
+                }
+                if let Some(real) = crate::sources::PipeWireCatalog::connect() {
+                    ui.set_source_catalog(Rc::new(real));
+                }
+            }
+        });
+    }
+
+    /// The audio nodes now; `None` when there is no sound server to ask.
+    pub fn source_nodes(&self) -> Option<Vec<myna_audio::AudioNode>> {
+        self.sources.borrow().as_ref()?.nodes()
     }
 
     pub fn model_hub(&self) -> Option<Rc<dyn ModelHub>> {

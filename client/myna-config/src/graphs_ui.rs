@@ -338,7 +338,7 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
     } else {
         flow.append(&trigger_chip(ui, graph));
         flow.append(&arrow());
-        flow.append(&source_chip(graph));
+        flow.append(&source_chip(ui, graph));
     }
     flow.append(&arrow());
     flow.append(&model_chip(ui, graph, models, snap.as_deref(), &model));
@@ -1028,41 +1028,135 @@ fn add_output_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
     button
 }
 
-/// Where the audio comes from: today only what the graph has.
-fn source_chip(graph: &Graph) -> gtk::MenuButton {
-    let label = graphs_view::source(&graph.source);
-    // Short on the chip, so a whole graph fits a line; the menu and the
-    // spoken name keep the full words.
-    let short = match graph.source {
-        Source::DefaultMic => gettextrs::gettext("Microphone"),
-        _ => label.clone(),
-    };
-    let list = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    list.set_margin_top(6);
-    list.set_margin_bottom(6);
-    let current = gtk::CheckButton::builder()
-        .label(&label)
-        .active(true)
-        .build();
-    list.append(&current);
-    list.append(
-        &gtk::Label::builder()
-            .label(gettextrs::gettext("Other sources come with captions"))
-            .css_classes(["dim-label"])
-            .wrap(true)
-            .max_width_chars(30)
-            .build(),
-    );
+/// Where the audio comes from. The menu lists what the sound server has now,
+/// by what the setup can use, and follows it while open; a source that is
+/// stored but gone stays on it, flagged.
+fn source_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
+    let popover = gtk::Popover::new();
     let button = gtk::MenuButton::builder()
-        .child(&chip_content(&short, None))
         .always_show_arrow(true)
-        .popover(&gtk::Popover::builder().child(&list).build())
+        .popover(&popover)
         .css_classes(["chip", "source"])
         .build();
-    // TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
-    let frame = gettextrs::gettext("{source}, source, choose another");
-    name_menu(&button, &frame.replace("{source}", &label));
+    // What was last drawn from, so an unchanged graph redraws nothing.
+    let drawn: Rc<RefCell<Option<Option<Vec<myna_audio::AudioNode>>>>> = Rc::default();
+    let refresh = Rc::new({
+        let (ui, id, kind, stored) = (
+            Rc::downgrade(ui),
+            graph.id.clone(),
+            graph.kind,
+            graph.source.clone(),
+        );
+        let (button, popover, drawn) = (button.downgrade(), popover.downgrade(), drawn);
+        move |force: bool| {
+            let (Some(ui), Some(button), Some(popover)) =
+                (ui.upgrade(), button.upgrade(), popover.upgrade())
+            else {
+                return;
+            };
+            let nodes = ui.source_nodes();
+            if !force && drawn.borrow().as_ref() == Some(&nodes) {
+                return;
+            }
+            let (label, present) = crate::sources::describe(nodes.as_deref(), &stored);
+            // Short on the chip, so a whole graph fits a line; the menu and
+            // the spoken name keep the full words.
+            let short = match (&stored, present) {
+                (_, false) => crate::sources::not_connected(),
+                (Source::DefaultMic, _) => gettextrs::gettext("Microphone"),
+                _ => label.clone(),
+            };
+            button.set_child(Some(&chip_content(&short, None)));
+            let said = crate::sources::spoken(&label, present);
+            // TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
+            let frame = gettextrs::gettext("{source}, source, choose another");
+            name_menu(&button, &frame.replace("{source}", &said));
+            button.set_tooltip_text((!present).then_some(label.as_str()));
+            popover.set_child(Some(&source_list(
+                &ui,
+                &id,
+                &crate::sources::sections(kind, nodes.as_deref(), &stored),
+                &stored,
+                &popover,
+            )));
+            *drawn.borrow_mut() = Some(nodes);
+        }
+    });
+    refresh(true);
+    popover.connect_show({
+        let refresh = refresh.clone();
+        move |_| refresh(true)
+    });
+    // Devices and applications come and go, and the sound server may still
+    // be answering when the card is drawn.
+    glib::timeout_add_local(std::time::Duration::from_millis(500), {
+        let (button, rooted) = (button.downgrade(), std::cell::Cell::new(false));
+        move || {
+            let Some(button) = button.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            if button.root().is_some() {
+                rooted.set(true);
+            } else if rooted.get() {
+                // The card was replaced.
+                return glib::ControlFlow::Break;
+            }
+            refresh(false);
+            glib::ControlFlow::Continue
+        }
+    });
     button
+}
+
+/// The menu's lines: a heading per group, an item per source, the setup's
+/// own ticked.
+fn source_list(
+    ui: &Rc<ProcessingUi>,
+    id: &str,
+    sections: &[crate::sources::Section],
+    stored: &Source,
+    popover: &gtk::Popover,
+) -> gtk::ScrolledWindow {
+    let list = popover_list();
+    for section in sections {
+        list.append(
+            &gtk::Label::builder()
+                .label(section.group.title())
+                .xalign(0.0)
+                .css_classes(["dim-label", "source-group"])
+                .build(),
+        );
+        for entry in &section.entries {
+            let icon = match section.group {
+                crate::sources::Group::Microphones => "audio-input-microphone-symbolic",
+                crate::sources::Group::Applications => "applications-multimedia-symbolic",
+                crate::sources::Group::Outputs => "audio-speakers-symbolic",
+            };
+            let note = (!entry.note.is_empty()).then_some(entry.note.as_str());
+            let item = menu_item_noted(&entry.label, note, icon, &entry.source == stored);
+            item.connect_clicked({
+                let (ui, id, source, popover) = (
+                    Rc::downgrade(ui),
+                    id.to_owned(),
+                    entry.source.clone(),
+                    popover.clone(),
+                );
+                move |_| {
+                    popover.popdown();
+                    if let Some(ui) = ui.upgrade() {
+                        change(&ui, &id, |graph| graph.source = source.clone());
+                    }
+                }
+            });
+            list.append(&item);
+        }
+    }
+    gtk::ScrolledWindow::builder()
+        .child(&list)
+        .propagate_natural_height(true)
+        .max_content_height(360)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .build()
 }
 
 /// The speech model: pick another installed one, or open its settings.
@@ -1604,6 +1698,151 @@ mod tests {
                 !shown.iter().any(|t| t == "The file you chose"),
                 "{shown:?}"
             );
+        });
+    }
+
+    use crate::sources::SourceCatalog;
+    use myna_audio::{AudioNode, NodeKind};
+
+    struct FakeNodes(Option<Vec<AudioNode>>);
+
+    impl SourceCatalog for FakeNodes {
+        fn nodes(&self) -> Option<Vec<AudioNode>> {
+            self.0.clone()
+        }
+    }
+
+    fn fake_node(kind: NodeKind, name: &str, title: &str, media: &str) -> AudioNode {
+        AudioNode {
+            serial: 1,
+            kind,
+            name: name.into(),
+            title: title.into(),
+            media: media.into(),
+            running: false,
+        }
+    }
+
+    fn audio() -> Vec<AudioNode> {
+        vec![
+            fake_node(NodeKind::Mic, "alsa_input.usb-headset", "Headset", ""),
+            fake_node(NodeKind::App, "", "Firefox", "Meet"),
+            fake_node(NodeKind::Sink, "alsa_output.pci", "Speakers", ""),
+        ]
+    }
+
+    /// The card of a setup of `kind` storing `source`, in a store that
+    /// holds it, with `audio` for the catalog.
+    fn source_card(
+        kind: Kind,
+        source: Source,
+        audio: Option<Vec<AudioNode>>,
+    ) -> (Rc<ProcessingUi>, gtk::Box) {
+        let mut graph = Graph::new("s", "Setup", vec![]);
+        graph.kind = kind;
+        graph.source = source;
+        let mut graphs = Graphs::shipped();
+        graphs.graphs.push(graph.clone());
+        let (ui, _page) = installed(&graphs);
+        ui.set_source_catalog(Rc::new(FakeNodes(audio)));
+        let card = card(&ui, &graph, &[], false);
+        (ui, card)
+    }
+
+    fn source_chip_of(card: &gtk::Box) -> gtk::MenuButton {
+        chips(card, "source").remove(0).downcast().unwrap()
+    }
+
+    fn texts(root: &gtk::Widget) -> Vec<String> {
+        let mut widgets = Vec::new();
+        all(root, &mut widgets);
+        widgets
+            .iter()
+            .filter_map(|w| {
+                w.downcast_ref::<gtk::Label>()
+                    .map(|l| l.label().to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_captions_source_menu_lists_microphones_applications_and_outputs() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, card) = source_card(Kind::Captions, Source::DefaultMic, Some(audio()));
+            let menu = source_chip_of(&card).popover().unwrap().child().unwrap();
+            let shown = texts(&menu);
+            for want in [
+                "Microphones",
+                "Default microphone",
+                "Headset",
+                "Applications",
+                "Firefox",
+                "Outputs",
+                "Speakers output",
+            ] {
+                assert!(shown.iter().any(|t| t == want), "{want} in {shown:?}");
+            }
+            assert!(!shown.iter().any(|t| t.contains("come with captions")));
+        });
+    }
+
+    #[test]
+    fn a_dictation_source_menu_lists_only_microphones() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, card) = source_card(Kind::Dictation, Source::DefaultMic, Some(audio()));
+            let chip = source_chip_of(&card);
+            assert!(texts(chip.upcast_ref()).contains(&"Microphone".to_owned()));
+            let shown = texts(&chip.popover().unwrap().child().unwrap());
+            assert!(shown.iter().any(|t| t == "Headset"), "{shown:?}");
+            for not in ["Applications", "Firefox", "Outputs", "Speakers output"] {
+                assert!(!shown.iter().any(|t| t == not), "{not} in {shown:?}");
+            }
+            assert!(!shown.iter().any(|t| t.contains("come with captions")));
+        });
+    }
+
+    #[test]
+    fn picking_a_source_writes_it_to_that_setup_only() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, card) = source_card(Kind::Captions, Source::DefaultMic, Some(audio()));
+            let menu = source_chip_of(&card).popover().unwrap().child().unwrap();
+            button_labelled(&menu, "Firefox").emit_clicked();
+            let stored = ui.processing();
+            assert_eq!(
+                stored.graph("s").unwrap().source,
+                Source::App {
+                    name: "Firefox".into()
+                }
+            );
+            let others: Vec<_> = stored.graphs.iter().filter(|g| g.id != "s").collect();
+            assert!(others.iter().all(|g| g.source == Source::DefaultMic));
+        });
+    }
+
+    #[test]
+    fn a_gone_source_reads_not_connected_on_the_chip_and_aloud() {
+        crate::ui::on_gtk_thread(|| {
+            let zoom = Source::App {
+                name: "Zoom".into(),
+            };
+            let (_ui, card) = source_card(Kind::Captions, zoom, Some(audio()));
+            let chip = source_chip_of(&card);
+            assert!(texts(chip.upcast_ref()).contains(&"Not connected".to_owned()));
+            let menu = texts(&chip.popover().unwrap().child().unwrap());
+            assert!(menu.iter().any(|t| t == "Zoom"), "{menu:?}");
+        });
+    }
+
+    #[test]
+    fn a_source_is_not_called_gone_when_the_sound_server_cannot_be_asked() {
+        crate::ui::on_gtk_thread(|| {
+            let zoom = Source::App {
+                name: "Zoom".into(),
+            };
+            let (_ui, card) = source_card(Kind::Captions, zoom, None);
+            let shown = texts(source_chip_of(&card).upcast_ref());
+            assert!(shown.contains(&"Zoom".to_owned()), "{shown:?}");
+            assert!(!shown.contains(&"Not connected".to_owned()));
         });
     }
 

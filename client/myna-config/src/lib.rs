@@ -44,6 +44,7 @@ pub mod shortcut_ui;
 pub mod snap_changes;
 pub mod snap_install;
 pub mod sound_preview;
+pub mod sources;
 mod step_list_view;
 pub mod step_options;
 mod step_options_ui;
