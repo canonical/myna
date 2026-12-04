@@ -298,6 +298,8 @@ gdbus introspect --session --dest com.canonical.Myna.Dictation \
 The IBus injector finds the daemon's address file under your *real* home
 even though snapd redirects `$HOME` (feature-005 discovery fix); the
 control socket lives under the snap-scoped `$XDG_RUNTIME_DIR`.
+The daemon and testbed use `PIPEWIRE_RUNTIME_DIR` to reach the user session's
+PipeWire socket without a snap-local symlink.
 
 **Confinement note (indicator bus):** `com.canonical.Myna.Dictation` is properties-only
 by design. snapd's `dbus` slot AppArmor policy denies broadcasting *custom*
