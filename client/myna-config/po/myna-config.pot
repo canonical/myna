@@ -797,6 +797,10 @@ msgstr ""
 msgid "Best for Hindi"
 msgstr ""
 
+#: src/backend_ui.rs:4108 src/model_family.rs:42
+msgid "Shows each word as you say it, in 35 languages"
+msgstr ""
+
 #: src/backend_ui.rs:4104 src/model_family.rs:27
 msgid "Fastest and most accurate in its 25 languages"
 msgstr ""

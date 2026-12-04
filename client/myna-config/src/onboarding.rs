@@ -351,6 +351,10 @@ const SENSEVOICE_BYTES: u64 = 239_083_520;
 // release: re-read these from the store once edge carries it.
 const INDICCONFORMER_SNAP_BYTES: u64 = 45_510_656;
 const INDICCONFORMER_HI_BYTES: u64 = 172_711_936;
+// myna-nemotron on latest/edge, revision 7 and its English component
+// (store API, 2026-12-04).
+const NEMOTRON_SNAP_BYTES: u64 = 45_514_752;
+const NEMOTRON_EN_BYTES: u64 = 803_487_744;
 
 /// The family recommended for `preferred` languages, most preferred first,
 /// sized for the machine.
@@ -387,7 +391,8 @@ pub fn seed_spoken_language(
 /// `family`, sized for the engine its install hook will pick: with an
 /// NVIDIA GPU, Parakeet fetches the CUDA runtime and the fp32 model instead
 /// of int8, and Whisper its CUDA runtime and the small model instead of base.
-/// FunASR and IndicConformer have one CPU engine.
+/// FunASR, IndicConformer and Nemotron have one CPU engine; Nemotron
+/// installs its English model.
 pub fn family_offer(family: ModelFamily, nvidia_gpu: bool) -> ModelOffer {
     let (snap, cpu, gpu) = match family {
         ModelFamily::Parakeet => (
@@ -402,6 +407,7 @@ pub fn family_offer(family: ModelFamily, nvidia_gpu: bool) -> ModelOffer {
         ),
         ModelFamily::FunAsr => (FUNASR_SNAP_BYTES, SENSEVOICE_BYTES, None),
         ModelFamily::IndicConformer => (INDICCONFORMER_SNAP_BYTES, INDICCONFORMER_HI_BYTES, None),
+        ModelFamily::Nemotron => (NEMOTRON_SNAP_BYTES, NEMOTRON_EN_BYTES, None),
     };
     let gpu = gpu.filter(|_| nvidia_gpu);
     ModelOffer {
@@ -1649,6 +1655,11 @@ mod tests {
             sizes(ModelFamily::IndicConformer),
             ((218_222_592, false), (218_222_592, false)),
             "IndicConformer runs on the CPU alone"
+        );
+        assert_eq!(
+            sizes(ModelFamily::Nemotron),
+            ((849_002_496, false), (849_002_496, false)),
+            "Nemotron runs on the CPU alone"
         );
     }
 

@@ -3985,6 +3985,7 @@ mod tests {
             "myna-whisper",
             "myna-funasr",
             "myna-indicconformer",
+            "myna-nemotron",
         ],
         &["myna-parakeet"],
     );
@@ -4013,7 +4014,8 @@ mod tests {
                     ("FunASR".to_owned(), Some("Best for 中文".to_owned())),
                     ("Parakeet".to_owned(), None),
                     ("Whisper".to_owned(), None),
-                    ("IndicConformer".to_owned(), None)
+                    ("IndicConformer".to_owned(), None),
+                    ("Nemotron".to_owned(), None)
                 ],
                 "the list keeps the pill on the best family"
             );
@@ -4079,6 +4081,11 @@ mod tests {
                         Some("日本語, English +97".to_owned())
                     ),
                     ("IndicConformer".to_owned(), None, Some("हिन्दी".to_owned())),
+                    (
+                        "Nemotron".to_owned(),
+                        None,
+                        Some("日本語, English +33".to_owned())
+                    ),
                 ]
             );
         });
@@ -4099,6 +4106,10 @@ mod tests {
                 "{}\u{a0}·\u{a0}218\u{a0}MB",
                 gettextrs::gettext("Best for Hindi")
             );
+            let nemotron = format!(
+                "{}\u{a0}·\u{a0}849\u{a0}MB",
+                gettextrs::gettext("Shows each word as you say it, in 35 languages")
+            );
             let parakeet = (
                 "Parakeet".to_owned(),
                 gettextrs::gettext("Fastest and most accurate in its 25 languages"),
@@ -4111,6 +4122,7 @@ mod tests {
                     ("Whisper".to_owned(), whisper.clone(), false),
                     ("FunASR".to_owned(), funasr.clone(), false),
                     ("IndicConformer".to_owned(), indicconformer.clone(), false),
+                    ("Nemotron".to_owned(), nemotron.clone(), false),
                 ],
                 "no pill before the language is known"
             );
@@ -4122,6 +4134,7 @@ mod tests {
                     (parakeet.0.clone(), parakeet.1.clone(), false),
                     ("Whisper".to_owned(), whisper.clone(), false),
                     ("IndicConformer".to_owned(), indicconformer.clone(), false),
+                    ("Nemotron".to_owned(), nemotron.clone(), false),
                 ]
             );
             ui.set_preferred_languages(vec!["hi_IN".to_owned()]);
@@ -4132,6 +4145,7 @@ mod tests {
                     (parakeet.0.clone(), parakeet.1.clone(), false),
                     ("Whisper".to_owned(), whisper.clone(), false),
                     ("FunASR".to_owned(), funasr.clone(), false),
+                    ("Nemotron".to_owned(), nemotron.clone(), false),
                 ],
                 "Hindi puts the pill on IndicConformer"
             );
@@ -4143,6 +4157,7 @@ mod tests {
                     ("Whisper".to_owned(), whisper, false),
                     ("FunASR".to_owned(), funasr, false),
                     ("IndicConformer".to_owned(), indicconformer, false),
+                    ("Nemotron".to_owned(), nemotron, false),
                 ],
                 "the installed Parakeet keeps the pill on the Dictation tab"
             );
@@ -4160,7 +4175,8 @@ mod tests {
                     ("Parakeet", "Installed"),
                     ("Whisper", "Install"),
                     ("FunASR", "Install"),
-                    ("IndicConformer", "Install")
+                    ("IndicConformer", "Install"),
+                    ("Nemotron", "Install")
                 ])
             );
         });
@@ -5040,7 +5056,8 @@ mod tests {
                     ("Parakeet", "Installed"),
                     ("Whisper", "Install"),
                     ("FunASR", "Install"),
-                    ("IndicConformer", "Install")
+                    ("IndicConformer", "Install"),
+                    ("Nemotron", "Install")
                 ])
             );
             snapd.downloading.set(Some(42));
@@ -5052,7 +5069,8 @@ mod tests {
                     ("Parakeet", "Installed"),
                     ("Whisper", "Installing 42%"),
                     ("FunASR", "[Install]"),
-                    ("IndicConformer", "[Install]")
+                    ("IndicConformer", "[Install]"),
+                    ("Nemotron", "[Install]")
                 ]),
                 "one install at a time"
             );
@@ -5067,7 +5085,8 @@ mod tests {
                     ("Parakeet", "Installed"),
                     ("Whisper", "Installed"),
                     ("FunASR", "Install"),
-                    ("IndicConformer", "Install")
+                    ("IndicConformer", "Install"),
+                    ("Nemotron", "Install")
                 ])
             );
             assert_eq!(model_titles(&ui), ["Parakeet", "Whisper"]);
@@ -5093,7 +5112,8 @@ mod tests {
                     ("Parakeet", "Installed"),
                     ("Whisper", "Install"),
                     ("FunASR", "Install"),
-                    ("IndicConformer", "Install")
+                    ("IndicConformer", "Install"),
+                    ("Nemotron", "Install")
                 ])
             );
             assert!(toasts(&ui).is_empty());
@@ -5121,7 +5141,8 @@ mod tests {
                     ("Parakeet", "Installed"),
                     ("Whisper", "Install"),
                     ("FunASR", "Install"),
-                    ("IndicConformer", "Install")
+                    ("IndicConformer", "Install"),
+                    ("Nemotron", "Install")
                 ])
             );
             window.destroy();
@@ -5261,7 +5282,13 @@ mod tests {
             };
             assert_eq!(
                 offered_titles(&dialog),
-                ["Parakeet", "Whisper", "FunASR", "IndicConformer"]
+                [
+                    "Parakeet",
+                    "Whisper",
+                    "FunASR",
+                    "IndicConformer",
+                    "Nemotron"
+                ]
             );
 
             *repository.machine.borrow_mut() = PARAKEET_CONNECTED_WHISPER_INSTALLED;
@@ -5277,6 +5304,7 @@ mod tests {
                     ("Whisper".to_owned(), "Installed".to_owned()),
                     ("FunASR".to_owned(), "Install".to_owned()),
                     ("IndicConformer".to_owned(), "Install".to_owned()),
+                    ("Nemotron".to_owned(), "Install".to_owned()),
                 ],
                 "an installed family stays, saying so"
             );
@@ -5285,7 +5313,7 @@ mod tests {
             ui.rediscover_on_focus(
                 after_the_interval() + crate::backend_controller::FOCUS_REDISCOVERY_INTERVAL,
             );
-            settle(|| model_titles(&ui).len() == 4);
+            settle(|| model_titles(&ui).len() == 5);
             assert_eq!(
                 offer_states(&dialog),
                 [
@@ -5293,6 +5321,7 @@ mod tests {
                     ("Whisper".to_owned(), "Installed".to_owned()),
                     ("FunASR".to_owned(), "Installed".to_owned()),
                     ("IndicConformer".to_owned(), "Installed".to_owned()),
+                    ("Nemotron".to_owned(), "Installed".to_owned()),
                 ]
             );
             window.destroy();
@@ -5326,6 +5355,7 @@ mod tests {
                 [
                     ("FunASR".to_owned(), true),
                     ("IndicConformer".to_owned(), false),
+                    ("Nemotron".to_owned(), false),
                     ("Parakeet".to_owned(), false),
                     ("Whisper".to_owned(), false),
                 ]

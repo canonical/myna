@@ -37,6 +37,10 @@ pub fn model_family(snap_name: &str) -> ModelFamily {
         Some(Family::IndicConformer) => {
             known("IndicConformer", gettextrs::gettext("Best for Hindi"))
         }
+        Some(Family::Nemotron) => known(
+            "Nemotron",
+            gettextrs::gettext("Shows each word as you say it, in 35 languages"),
+        ),
         None => ModelFamily {
             name: title_from_snap(snap_name),
             description: None,
@@ -414,7 +418,8 @@ mod tests {
                 Family::FunAsr,
                 Family::Parakeet,
                 Family::Whisper,
-                Family::IndicConformer
+                Family::IndicConformer,
+                Family::Nemotron
             ]
         );
     }

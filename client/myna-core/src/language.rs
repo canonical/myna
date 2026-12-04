@@ -10,15 +10,17 @@ pub enum ModelFamily {
     Whisper,
     FunAsr,
     IndicConformer,
+    Nemotron,
 }
 
 impl ModelFamily {
     /// Every family, in the order Settings lists them.
-    pub const ALL: [ModelFamily; 4] = [
+    pub const ALL: [ModelFamily; 5] = [
         Self::Parakeet,
         Self::Whisper,
         Self::FunAsr,
         Self::IndicConformer,
+        Self::Nemotron,
     ];
 
     pub fn snap_name(self) -> &'static str {
@@ -27,6 +29,7 @@ impl ModelFamily {
             Self::FunAsr => "myna-funasr",
             Self::Whisper => "myna-whisper",
             Self::IndicConformer => "myna-indicconformer",
+            Self::Nemotron => "myna-nemotron",
         }
     }
 
@@ -44,18 +47,20 @@ impl ModelFamily {
             Self::Whisper => WHISPER_LANGUAGES,
             Self::FunAsr => FUNASR_LANGUAGES,
             Self::IndicConformer => INDICCONFORMER_LANGUAGES,
+            Self::Nemotron => NEMOTRON_LANGUAGES,
         }
     }
 
     /// Whether the backend decodes in the spoken-language setting. Parakeet
-    /// and SenseVoice detect the language themselves and ignore it.
+    /// and SenseVoice detect the language themselves and ignore it; the
+    /// multilingual Nemotron takes it as its language prompt.
     pub fn takes_spoken_language(self) -> bool {
-        self == Self::Whisper
+        matches!(self, Self::Whisper | Self::Nemotron)
     }
 
     /// The `streaming` value the family's snap installs with.
     pub fn streams_by_default(self) -> bool {
-        matches!(self, Self::Parakeet | Self::IndicConformer)
+        matches!(self, Self::Parakeet | Self::IndicConformer | Self::Nemotron)
     }
 }
 
@@ -63,6 +68,14 @@ impl ModelFamily {
 const PARAKEET_LANGUAGES: &[&str] = &[
     "en", "de", "fr", "es", "it", "pt", "ru", "pl", "uk", "nl", "ro", "cs", "el", "hu", "sv", "bg",
     "da", "fi", "sk", "hr", "lt", "sl", "lv", "et", "mt",
+];
+
+/// The nemotron-3.5-asr-streaming-0.6b card's 35 languages, in its order;
+/// myna-nemotron's English model covers the first.
+const NEMOTRON_LANGUAGES: &[&str] = &[
+    "en", "es", "de", "fr", "it", "ar", "ja", "ko", "pt", "ru", "hi", "zh", "vi", "he", "nl", "cs",
+    "da", "pl", "no", "sv", "th", "tr", "bg", "el", "et", "fi", "hr", "hu", "lt", "lv", "ro", "sk",
+    "uk", "mt", "sl",
 ];
 
 /// SenseVoice-Small, the model myna-funasr ships.
@@ -285,7 +298,8 @@ use ModelFamily::{FunAsr, IndicConformer, Parakeet, Whisper};
 /// on the whole FLEURS hi_in test split, IndicConformer as myna-indicconformer
 /// ships it against myna-whisper's large-v3-turbo, its most accurate model
 /// (server/.kb/model-evaluation.md). Whisper covers every other language
-/// unmeasured.
+/// unmeasured. Nemotron has no rows: it is offered, never recommended,
+/// until it is measured against these on Myna's own corpus.
 const TABLE: &[Measured] = &[
     measured("bg", Parakeet, 12.64),
     measured("cs", Parakeet, 11.01),
@@ -350,12 +364,23 @@ pub fn recommend_among<S: AsRef<str>>(
             .min_by(|a, b| a.error_rate.total_cmp(&b.error_rate))
             .map(|entry| entry.family)
     });
-    measured.or_else(|| candidates.contains(&Whisper).then_some(Whisper))
+    // Unmeasured, Whisper covers the most; past it, any candidate whose card
+    // lists the language beats recommending nothing.
+    measured
+        .or_else(|| candidates.contains(&Whisper).then_some(Whisper))
+        .or_else(|| {
+            let language = language?;
+            candidates
+                .iter()
+                .copied()
+                .find(|family| family.languages().contains(&language.as_str()))
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ModelFamily::Nemotron;
 
     #[test]
     fn dictated_chinese_is_of_mixed_script_and_unset_is_english() {
@@ -414,12 +439,12 @@ mod tests {
     }
 
     #[test]
-    fn only_whisper_takes_the_spoken_language() {
+    fn whisper_and_nemotron_take_the_spoken_language() {
         let takers: Vec<ModelFamily> = ModelFamily::ALL
             .into_iter()
             .filter(|family| family.takes_spoken_language())
             .collect();
-        assert_eq!(takers, [ModelFamily::Whisper]);
+        assert_eq!(takers, [ModelFamily::Whisper, ModelFamily::Nemotron]);
     }
 
     #[test]
@@ -640,5 +665,64 @@ mod tests {
         assert_eq!(FunAsr.snap_name(), "myna-funasr");
         assert_eq!(Whisper.snap_name(), "myna-whisper");
         assert_eq!(IndicConformer.snap_name(), "myna-indicconformer");
+        assert_eq!(Nemotron.snap_name(), "myna-nemotron");
+    }
+
+    #[test]
+    fn nemotron_is_a_known_streaming_family_of_35_languages() {
+        assert_eq!(ModelFamily::from_snap_name("myna-nemotron"), Some(Nemotron));
+        assert!(ModelFamily::ALL.contains(&Nemotron));
+        assert_eq!(Nemotron.languages().len(), 35);
+        let streamers: Vec<ModelFamily> = ModelFamily::ALL
+            .into_iter()
+            .filter(|family| family.streams_by_default())
+            .collect();
+        assert_eq!(streamers, [Parakeet, IndicConformer, Nemotron]);
+    }
+
+    #[test]
+    fn nemotron_is_never_recommended_over_a_measured_family() {
+        for language in Nemotron.languages() {
+            assert_ne!(recommend(&[*language]), Nemotron, "{language}");
+        }
+        for language in [
+            "en_US", "de", "ja_JP", "hi_IN", "zh_CN", "cy_GB", "fr", "ko_KR",
+        ] {
+            assert_eq!(
+                recommend_among(&[language], &[Parakeet, Whisper, FunAsr, IndicConformer]),
+                recommend_among(&[language], &ModelFamily::ALL),
+                "{language}"
+            );
+        }
+    }
+
+    #[test]
+    fn dictation_recommendations_are_the_same_with_nemotron_known() {
+        for (language, family) in [
+            ("en_US", Parakeet),
+            ("de", Parakeet),
+            ("pt_BR", Parakeet),
+            ("ja_JP", FunAsr),
+            ("zh_CN", FunAsr),
+            ("ko_KR", FunAsr),
+            ("hi_IN", IndicConformer),
+            ("ar", Whisper),
+            ("he", Whisper),
+            ("tr", Whisper),
+            ("cy_GB", Whisper),
+        ] {
+            assert_eq!(recommend(&[language]), family, "{language}");
+        }
+    }
+
+    #[test]
+    fn an_unmeasured_family_that_covers_the_language_beats_nothing() {
+        assert_eq!(recommend_among(&["ja"], &[Nemotron]), Some(Nemotron));
+        assert_eq!(
+            recommend_among(&["ja"], &[Nemotron, Whisper]),
+            Some(Whisper)
+        );
+        assert_eq!(recommend_among(&["ja"], &[Nemotron, FunAsr]), Some(FunAsr));
+        assert_eq!(recommend_among(&["cy"], &[Nemotron]), None);
     }
 }
