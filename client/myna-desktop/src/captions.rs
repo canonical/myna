@@ -84,6 +84,10 @@ pub struct Caption {
     /// The transcript so far; text from `stable` on is still a guess.
     pub text: String,
     pub stable: usize,
+    /// A step that cannot run, said once beside the words, which show as
+    /// heard.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub notice: String,
     /// Sound is flowing from the source, so a window may be showing this.
     /// Not while the source is paused or closed, or only silent.
     pub playing: bool,
@@ -434,16 +438,9 @@ impl Follow {
         }
     }
 
-    /// What to say beside the words: a failed save, else a step that cannot
-    /// run.
+    /// What to say beside the words: a failed save.
     fn note(&self) -> String {
-        if !self.notice.is_empty() {
-            return self.notice.clone();
-        }
-        self.steps
-            .as_ref()
-            .and_then(|s| s.problem.clone())
-            .unwrap_or_default()
+        self.notice.clone()
     }
 
     /// Nothing plays on the source: say so, and that no sound flows.
@@ -482,6 +479,11 @@ impl Follow {
             message,
             text,
             stable,
+            notice: self
+                .steps
+                .as_ref()
+                .and_then(|s| s.problem.clone())
+                .unwrap_or_default(),
             playing: self.playing,
         });
     }
@@ -1714,13 +1716,9 @@ mod tests {
         *rig.fake.provider.lock().unwrap() = Some(translator("fr", "fr", Duration::ZERO));
         *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("Hello everyone.".into())];
         rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
-        let caption = until(&rig, "a notice", |c| c.stable > 0 && !c.message.is_empty()).await;
+        let caption = until(&rig, "a notice", |c| c.stable > 0 && !c.notice.is_empty()).await;
         assert_eq!(caption.text, "Hello everyone.");
-        assert!(
-            caption.message.contains("cannot run"),
-            "{}",
-            caption.message
-        );
+        assert!(caption.notice.contains("cannot run"), "{}", caption.notice);
     }
 
     /// A slow step never holds up the words that follow: they show as heard
@@ -1787,6 +1785,7 @@ mod tests {
             stream: "Old tab".into(),
             text: "Hi".into(),
             stable: 2,
+            notice: String::new(),
             playing: false,
         }]);
         assert_eq!(
