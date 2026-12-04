@@ -36,6 +36,7 @@ pub mod step_options;
 pub mod table_diff;
 pub mod text;
 pub mod text_wire;
+pub mod transcript;
 pub mod word_diff;
 
 pub use audio::{AudioFormat, PcmChunk};
