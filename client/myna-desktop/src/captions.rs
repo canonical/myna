@@ -1087,6 +1087,31 @@ mod tests {
         }
     }
 
+    /// Words already on disk stay as they were heard; the overlay shows the
+    /// closing transcript's.
+    #[tokio::test(start_paused = true)]
+    async fn a_closing_transcript_does_not_rewrite_what_is_saved() {
+        let home = std::env::temp_dir().join(format!("myna-captions-close-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        let rig = rig_saving(
+            vec![app(7, "Firefox")],
+            vec![saving_graph()],
+            Some(home.clone()),
+        );
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Final("hello thre".into()),
+            OrchestratorEvent::Done("Hello there.".into()),
+        ];
+        settle().await;
+        assert_eq!(status(&rig, "talk").unwrap().text, "Hello there.");
+        rig.wanted.send(Vec::new()).unwrap();
+        settle().await;
+        let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
+        assert_eq!(std::fs::read_to_string(&saved).unwrap(), "hello thre\n");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_session_is_rotated_and_the_transcript_carries_on() {
         let rig = rig(
