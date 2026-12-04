@@ -25,7 +25,7 @@ FILES = {
     "Apache-2.0 with LLVM exception": ["LICENSE-APACHE", "LICENSE"],
     "Unlicense": ["UNLICENSE", "LICENSE-UNLICENSE", "LICENSE"],
     "Unicode-3.0": ["LICENSE-UNICODE", "LICENSE"],
-    "Zlib": ["LICENSE-ZLIB", "LICENSE"],
+    "Zlib": ["LICENSE-ZLIB", "LICENSE-ZLIB.md", "LICENSE"],
     "ISC": ["LICENSE-ISC", "LICENSE"],
     "0BSD": ["LICENSE-0BSD", "LICENSE"],
     "BSL-1.0": ["LICENSE-BOOST", "LICENSE"],
