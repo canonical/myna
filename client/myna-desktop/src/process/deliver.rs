@@ -62,8 +62,8 @@ fn files(graph: &Graph) -> Vec<&str> {
     names
 }
 
-/// Append `text` and a newline to `name` in the folder under `home`,
-/// creating the folder if it can.
+/// Append `text` exactly to `name` in the folder under `home`, creating the
+/// folder if it can.
 fn append(home: &Path, name: &str, text: &str) -> io::Result<()> {
     let path = graphs::output_file_path(home, name)
         .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
@@ -78,19 +78,28 @@ fn append(home: &Path, name: &str, text: &str) -> io::Result<()> {
         .create(true)
         .append(true)
         .open(path)?;
-    file.write_all(format!("{}\n", text.trim()).as_bytes())
+    file.write_all(text.as_bytes())
 }
 
 /// Save `text` to every file output of `graph`; the others are still
 /// written when one fails.
 pub fn save(home: Option<&Path>, graph: &Graph, text: &str) -> Report {
-    let mut report = Report::default();
     if text.trim().is_empty() {
+        return Report::default();
+    }
+    write(home, graph, &format!("{}\n", text.trim()))
+}
+
+/// Append `raw` as it is to every file output of `graph`: a caption's words
+/// reach its files as they come, line breaks and all.
+pub fn write(home: Option<&Path>, graph: &Graph, raw: &str) -> Report {
+    let mut report = Report::default();
+    if raw.is_empty() {
         return report;
     }
     for name in files(graph) {
         let result = match home {
-            Some(home) => append(home, name, text),
+            Some(home) => append(home, name, raw),
             None => Err(io::Error::from(io::ErrorKind::NotFound)),
         };
         let failure = result.err().map(|e| {

@@ -22,6 +22,7 @@ use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
+use crate::captions_file::Lines;
 use crate::controller::Session;
 
 /// How a captions session is timed.
@@ -74,6 +75,10 @@ pub struct Caption {
     /// Why, when the status is not simply listening.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub message: String,
+    /// The app or device the captions follow.
+    pub source: String,
+    /// The stream's own name (a tab, a track), empty when it has none.
+    pub stream: String,
     /// The transcript so far; text from `stable` on is still a guess.
     pub text: String,
     pub stable: usize,
@@ -251,12 +256,10 @@ struct Follow {
     quiet: bool,
     /// Where the graph's File outputs are saved, under the real home.
     home: Option<std::path::PathBuf>,
-    /// Committed words not saved yet: a file gets a line per sentence, not
-    /// per piece, since a streaming model commits a few words at a time.
-    line: String,
-    /// This session committed pieces, so its closing transcript repeats
-    /// them; a model that only closes is saved from that.
-    committed: bool,
+    /// How committed words are laid out in the files.
+    lines: Lines,
+    /// The name of the stream being followed, empty when none is.
+    stream: String,
     /// Why the last save failed, said beside the captions.
     notice: String,
 }
@@ -279,8 +282,8 @@ async fn follow(
         items: 0,
         quiet: false,
         home,
-        line: String::new(),
-        committed: false,
+        lines: Lines::default(),
+        stream: String::new(),
         notice: String::new(),
     };
     if let Some(why) = refusal(&run.graph.source) {
@@ -293,9 +296,10 @@ async fn follow(
             Resolved::Node(target) => target,
             Resolved::Default | Resolved::Gone => {
                 let what = describe(&run.graph.source);
+                run.stream.clear();
                 run.show(
                     Status::Waiting,
-                    gettext("{source} is not playing or not connected.").replace("{source}", &what),
+                    gettext("Waiting for {source} to play.").replace("{source}", &what),
                 );
                 if run.nodes.changed().await.is_err() {
                     return;
@@ -329,6 +333,8 @@ impl Follow {
         self.board.put(Caption {
             id: self.graph.id.clone(),
             name: self.graph.name.clone(),
+            source: describe(&self.graph.source),
+            stream: self.stream.clone(),
             status,
             message,
             text,
@@ -341,7 +347,7 @@ impl Follow {
         self.items += 1;
         let item = self.items.to_string();
         let (events, mut heard) = mpsc::channel::<OrchestratorEvent>(64);
-        self.committed = false;
+        self.stream = stream_of(&self.nodes.borrow(), &target);
         let Session { run, stop, stats } = self.sessions.start(&self.graph, target.clone(), events);
         tokio::pin!(run);
         let mut stats = stats.unwrap_or_else(|| watch::channel(Default::default()).1);
@@ -385,10 +391,11 @@ impl Follow {
                     if !present(&self.nodes.borrow_and_update(), &target) {
                         myna_core::info_log!("captions", "{}: source gone", self.graph.id);
                         let what = describe(&self.graph.source);
+                        self.stream.clear();
+                        self.break_line();
                         self.show(
                             Status::Waiting,
-                            gettext("{source} is not playing or not connected.")
-                                .replace("{source}", &what),
+                            gettext("Waiting for {source} to play.").replace("{source}", &what),
                         );
                         return End::SourceGone;
                     }
@@ -398,8 +405,6 @@ impl Follow {
                 break;
             }
         }
-        // Words of an unfinished sentence are not held past their session.
-        self.save();
         let failure = failure.or(match done {
             Some(Ok(SessionOutcome::Failed { code, failure })) => Some((code, failure.headline)),
             Some(Err(e)) => Some((String::new(), failed(&e))),
@@ -408,8 +413,14 @@ impl Follow {
         match failure {
             // The capture stopped getting audio: the app paused or went
             // quiet, which is no failure of the captions.
-            Some((code, _)) if code == CAPTURE_FAILED => End::Quiet,
-            Some((_, headline)) => End::Failed(headline),
+            Some((code, _)) if code == CAPTURE_FAILED => {
+                self.break_line();
+                End::Quiet
+            }
+            Some((_, headline)) => {
+                self.break_line();
+                End::Failed(headline)
+            }
             None => End::Finished,
         }
     }
@@ -427,11 +438,7 @@ impl Follow {
             OrchestratorEvent::Loading => Status::Starting,
             OrchestratorEvent::Final(piece) => {
                 self.transcript.delta(item, &piece, false);
-                self.committed = true;
-                crate::hold::append(&mut self.line, &piece);
-                if ends_sentence(&self.line) {
-                    self.save();
-                }
+                self.save();
                 Status::Listening
             }
             OrchestratorEvent::Unstable(text) => {
@@ -439,9 +446,12 @@ impl Follow {
                 Status::Listening
             }
             OrchestratorEvent::Done(text) => {
-                self.transcript.completed(item, &text);
-                if !self.committed {
-                    crate::hold::append(&mut self.line, &text);
+                if self.transcript.completed(item, &text) {
+                    myna_core::info_log!(
+                        "captions",
+                        "{}: the closing transcript changed words already saved",
+                        self.graph.id
+                    );
                 }
                 self.save();
                 Status::Listening
@@ -460,11 +470,22 @@ impl Follow {
         None
     }
 
-    /// Append the words not saved yet to the graph's File outputs, as a
-    /// line.
+    /// Append the words committed since the last call to the graph's File
+    /// outputs: the text the overlay was sent, a line per sentence.
     fn save(&mut self) {
-        let line = std::mem::take(&mut self.line);
-        let report = crate::process::deliver::save(self.home.as_deref(), &self.graph, &line);
+        let text = self.transcript.take_committed();
+        let out = self.lines.feed(&text);
+        self.write(&out);
+    }
+
+    /// End the line in progress: what follows is not the same sentence.
+    fn break_line(&mut self) {
+        let out = self.lines.end();
+        self.write(&out);
+    }
+
+    fn write(&mut self, out: &str) {
+        let report = crate::process::deliver::write(self.home.as_deref(), &self.graph, out);
         if !report.delivered.is_empty() {
             self.notice = report.notice.unwrap_or_default();
         }
@@ -475,14 +496,20 @@ impl Follow {
 /// heard of the open sentence still reaches its files.
 impl Drop for Follow {
     fn drop(&mut self) {
-        self.save();
+        self.break_line();
     }
 }
 
-/// Whether `text` ends a sentence, in any script the models write.
-fn ends_sentence(text: &str) -> bool {
-    text.trim_end()
-        .ends_with(['.', '?', '!', '…', '。', '？', '！', '।'])
+/// The name of the stream `target` is, empty for a device or none.
+fn stream_of(nodes: &[AudioNode], target: &Target) -> String {
+    match target.kind {
+        TargetKind::Serial => nodes
+            .iter()
+            .find(|n| n.serial.to_string() == target.value)
+            .map(|n| n.media.clone())
+            .unwrap_or_default(),
+        _ => String::new(),
+    }
 }
 
 /// The code a session fails with when its capture does: for captions, the
@@ -738,6 +765,30 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_caption_names_its_source_and_the_stream_it_follows() {
+        let mut tab = app(7, "Firefox");
+        tab.media = "Old tab".into();
+        let rig = rig(
+            vec![tab],
+            vec![captions(
+                "talk",
+                Source::App {
+                    name: "Firefox".into(),
+                },
+            )],
+        );
+        settle().await;
+        let caption = status(&rig, "talk").unwrap();
+        assert_eq!(
+            (caption.source.as_str(), caption.stream.as_str()),
+            ("Firefox", "Old tab")
+        );
+        rig.nodes.send(vec![]).unwrap();
+        settle().await;
+        assert_eq!(status(&rig, "talk").unwrap().stream, "");
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn an_output_graph_taps_the_monitor_of_its_sink() {
         let rig = rig(
             vec![node(3, NodeKind::Sink, "speakers", "Speakers")],
@@ -773,7 +824,8 @@ mod tests {
         assert_eq!(rig.fake.live.load(Ordering::SeqCst), 0);
         let caption = status(&rig, "talk").unwrap();
         assert_eq!(caption.status, Status::Waiting);
-        assert!(caption.message.contains("Firefox"), "{}", caption.message);
+        assert_eq!(caption.message, "Waiting for Firefox to play.");
+        assert_eq!(caption.source, "Firefox");
         rig.nodes.send(vec![app(9, "Firefox")]).unwrap();
         settle().await;
         let started = rig.fake.started.lock().unwrap().clone();
@@ -928,17 +980,17 @@ mod tests {
         let rig = rig_saving(vec![app(7, "Firefox")], vec![graph], Some(home.clone()));
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Final("Hello".into()),
-            OrchestratorEvent::Final("there.".into()),
+            OrchestratorEvent::Final(" there.".into()),
             OrchestratorEvent::Unstable("How are".into()),
-            OrchestratorEvent::Final("How are you?".into()),
-            OrchestratorEvent::Final("Fine and".into()),
+            OrchestratorEvent::Final(" How are you?".into()),
+            OrchestratorEvent::Final(" Fine and".into()),
         ];
         settle().await;
         let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
         assert_eq!(
             std::fs::read_to_string(&saved).unwrap(),
-            "Hello there.\nHow are you?\n",
-            "a line per sentence, the open one held"
+            "Hello there.\nHow are you?\nFine and",
+            "a line per sentence, words as they are committed"
         );
         let caption = status(&rig, "talk").unwrap();
         assert_eq!(caption.message, "", "saved without a word");
@@ -950,6 +1002,83 @@ mod tests {
             "switched off, the open sentence is kept"
         );
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    fn saving_graph() -> Graph {
+        let mut graph = captions(
+            "talk",
+            Source::App {
+                name: "Firefox".into(),
+            },
+        );
+        graph.outputs.push(Output {
+            sink: myna_core::graphs::Sink::File {
+                path: "meeting-notes.md".into(),
+            },
+            steps: vec![],
+        });
+        graph
+    }
+
+    fn words(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    /// What the model hears is what the overlay is sent and what lands in
+    /// the file, whatever the events do: pieces that split words, several
+    /// sentences in one piece, a closing transcript that goes on past them,
+    /// a source that goes and comes back, a pause, a rotation mid-sentence.
+    #[tokio::test(start_paused = true)]
+    async fn the_file_holds_the_committed_text_the_overlay_was_sent() {
+        let home = std::env::temp_dir().join(format!("myna-captions-same-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        let rig = rig_saving(vec![app(7, "Firefox")], vec![saving_graph()], Some(home.clone()));
+        let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
+        let piece = |s: &str| OrchestratorEvent::Final(s.into());
+
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Ready,
+            piece("Calisthen"),
+            piece("ics and found"),
+            piece("ation. Progress dis"),
+            piece("appeared , then"),
+            OrchestratorEvent::Unstable(" it was".into()),
+            OrchestratorEvent::Done("Calisthenics and foundation. Progress disappeared , then it was gone.".into()),
+        ];
+        settle().await;
+        rig.nodes.send(vec![]).unwrap();
+        settle().await;
+
+        *rig.fake.script.lock().unwrap() = vec![
+            piece(" Second"),
+            piece(" sentence. Third one. Fourth"),
+            piece(" is open"),
+        ];
+        rig.nodes.send(vec![app(9, "Firefox")]).unwrap();
+        settle().await;
+
+        *rig.fake.quiet.lock().unwrap() = true;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        *rig.fake.quiet.lock().unwrap() = false;
+
+        *rig.fake.script.lock().unwrap() = vec![piece(" and rot"), piece("ates here.")];
+        tokio::time::sleep(Timing::default().rotate + Duration::from_secs(10)).await;
+
+        let caption = status(&rig, "talk").unwrap();
+        let heard = words(&caption.text[..caption.stable]);
+        rig.wanted.send(Vec::new()).unwrap();
+        settle().await;
+        let file = std::fs::read_to_string(&saved).unwrap();
+        let _ = std::fs::remove_dir_all(&home);
+        assert_eq!(words(&file), heard, "file:\n{file}");
+        for line in file.lines() {
+            let sentences = line
+                .split(['.', '?', '!'])
+                .filter(|s| !s.trim().is_empty())
+                .count();
+            assert!(sentences <= 1, "{line:?} holds two sentences");
+        }
     }
 
     #[tokio::test(start_paused = true)]
@@ -1003,13 +1132,15 @@ mod tests {
             name: "Talk".into(),
             status: Status::Waiting,
             message: "Gone".into(),
+            source: "Firefox".into(),
+            stream: "Old tab".into(),
             text: "Hi".into(),
             stable: 2,
         }]);
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&json).unwrap(),
             serde_json::json!({"captions":[{"id":"talk","name":"Talk","status":"waiting",
-                "message":"Gone","text":"Hi","stable":2}]})
+                "message":"Gone","source":"Firefox","stream":"Old tab","text":"Hi","stable":2}]})
         );
     }
 }

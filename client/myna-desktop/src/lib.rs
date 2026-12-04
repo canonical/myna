@@ -26,6 +26,7 @@
 
 pub mod activity;
 pub mod captions;
+pub mod captions_file;
 pub mod controller;
 pub mod dbus;
 pub mod files;
