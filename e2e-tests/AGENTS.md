@@ -127,8 +127,16 @@ app source is `tools/cork-player.py`, a libpulse client named Firefox that
 SIGUSR1/SIGUSR2 cork and uncork as a browser does; stopping a player process
 only starves its stream and is not a pause. The clip is read aloud text, so
 assertions match some of its words, not a sentence. File outputs need the
-`myna:dictations` personal-files plug, which nothing connects (see the task
-file-output-needs-dictations-grant); the suite connects it as a person would.
+`myna:dictations` personal-files plug, which a sideload does not connect: the
+suite starts without it, lets the Transcribe dialog fail the first save, and
+clicks its "Allow Access to Documents/Myna" button (the polkit agent says
+yes), as a person would. The daemon's refused `mkdir` of that folder is the
+one AppArmor denial the gate allows for it. Settings pages are driven by the
+names the page gives its widgets; `shot-driver.py`'s `order:a|b|c` asserts
+the setup page's parts lie top to bottom (Input, Speech model, Steps,
+Outputs). `tools/captions-vs-file.py` compares a captions File output with
+the committed text (`text` up to `stable`) of the daemon's `Captions`
+property, line breaks apart.
 
 CI does not provision on every job: `.github/workflows/e2e-images.yml`
 provisions each desktop and release daily (the store's edge snaps go in
