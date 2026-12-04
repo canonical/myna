@@ -329,15 +329,19 @@ mod tests {
                 url: "https://github.com/o/r/issues/new?a=1&b=2".into(),
             };
             ask_link(&row, "Cannot run on <فارسی>", &request);
-            let subtitle = row.subtitle().unwrap();
-            assert!(subtitle.contains("Cannot run on &lt;فارسی&gt; \u{b7}</span> <a href=\""));
-            assert!(subtitle.contains("a=1&amp;b=2"));
-            assert!(subtitle.ends_with(">Ask for it</a>"));
             let label = subtitle_label(row.upcast_ref()).expect("the subtitle label");
             assert!(label.has_css_class("subtitle"));
             assert!(label.has_css_class("ask-link"), "CSS lifts the dimming");
-            assert!(label.label().contains("href"));
-            assert!(subtitle_label(row.upcast_ref()).is_some());
+            assert!(label.uses_markup());
+            assert_eq!(
+                label.text(),
+                "Cannot run on <فارسی> \u{b7} Ask for it",
+                "the status is shown as typed, not read as markup"
+            );
+            let markup = label.label();
+            assert!(markup.contains("a=1&amp;b=2"), "{markup}");
+            assert!(markup.contains("<a href=\"https://github.com/o/r/issues/new"));
+            assert!(markup.ends_with(">Ask for it</a>"), "{markup}");
             let mut buttons = 0;
             let mut stack = vec![row.upcast::<gtk::Widget>()];
             while let Some(w) = stack.pop() {
