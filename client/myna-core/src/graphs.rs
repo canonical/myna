@@ -484,9 +484,20 @@ mod tests {
     fn stored_sources_keep_their_serde_shape() {
         let cases = [
             (Source::DefaultMic, r#"{"kind":"default-mic"}"#),
-            (Source::Mic { node: "n".into() }, r#"{"kind":"mic","node":"n"}"#),
-            (Source::App { name: "Firefox".into() }, r#"{"kind":"app","name":"Firefox"}"#),
-            (Source::Output { sink: "s".into() }, r#"{"kind":"output","sink":"s"}"#),
+            (
+                Source::Mic { node: "n".into() },
+                r#"{"kind":"mic","node":"n"}"#,
+            ),
+            (
+                Source::App {
+                    name: "Firefox".into(),
+                },
+                r#"{"kind":"app","name":"Firefox"}"#,
+            ),
+            (
+                Source::Output { sink: "s".into() },
+                r#"{"kind":"output","sink":"s"}"#,
+            ),
             (Source::File, r#"{"kind":"file"}"#),
         ];
         for (source, json) in cases {

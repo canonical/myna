@@ -147,6 +147,8 @@ pub struct Settings {
     pub vocabulary: Vec<String>,
     /// The saved processing graphs and the one in use.
     pub processing: Graphs,
+    /// Ids of the captions graphs switched on; none by default.
+    pub enabled_captions: Vec<String>,
     /// Whether processed dictations are recorded, as heard and as typed.
     pub processing_history: bool,
     /// Seconds the record keeps a dictation.
@@ -165,6 +167,7 @@ impl Default for Settings {
             sound_set: SoundSet::default(),
             vocabulary: Vec::new(),
             processing: Graphs::default(),
+            enabled_captions: Vec::new(),
             processing_history: false,
             history_keep: crate::history::DEFAULT_KEEP_SECS,
         }
@@ -202,6 +205,9 @@ impl Settings {
                 .unwrap_or(default.sound_set),
             vocabulary: store.strings(KEY_VOCABULARY).unwrap_or(default.vocabulary),
             processing: Graphs::read(&store.settings),
+            enabled_captions: store
+                .strings(crate::graphs::KEY_ENABLED_CAPTIONS)
+                .unwrap_or(default.enabled_captions),
             processing_history: store
                 .flag(crate::history::KEY_PROCESSING_HISTORY)
                 .unwrap_or(default.processing_history),
@@ -861,5 +867,21 @@ mod tests {
             .set_string(crate::graphs::KEY_ACTIVE_DICTATION_GRAPH, "gone")
             .unwrap();
         assert_eq!(Settings::from_store(&store).processing.active(), None);
+    }
+
+    /// No captions graph runs until its id is stored: a fresh store, and a
+    /// store written by a build that never had the key, read as none.
+    #[test]
+    fn no_captions_graph_is_enabled_until_one_is_stored() {
+        let store = test_store();
+        assert!(Settings::from_store(&store).enabled_captions.is_empty());
+        store
+            .settings
+            .set_strv(crate::graphs::KEY_ENABLED_CAPTIONS, ["talk", "radio"])
+            .unwrap();
+        assert_eq!(
+            Settings::from_store(&store).enabled_captions,
+            ["talk", "radio"]
+        );
     }
 }
