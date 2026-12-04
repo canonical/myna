@@ -13,7 +13,10 @@ use gio::prelude::*;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
-use myna_core::graphs::{Graph, Source, KEY_ENABLED_CAPTIONS};
+use myna_core::graphs::{
+    Graph, Source, KEY_CAPTIONS_ANNOUNCE, KEY_CAPTIONS_SHOWN, KEY_ENABLED_CAPTIONS,
+};
+use myna_platform::captions::Surface;
 use serde::Deserialize;
 
 use crate::processing_ui::ProcessingUi;
@@ -160,6 +163,57 @@ pub fn show(launcher: &dyn Launch) -> Result<(), String> {
         let frame = gettextrs::gettext("Could not open the captions: {why}");
         frame.replace("{why}", &e)
     })
+}
+
+fn has_key(settings: &gio::Settings, key: &str) -> bool {
+    settings
+        .settings_schema()
+        .is_some_and(|schema| schema.has_key(key))
+}
+
+/// Whether the shell draws the captions now.
+pub fn shown(settings: &gio::Settings) -> bool {
+    has_key(settings, KEY_CAPTIONS_SHOWN) && settings.boolean(KEY_CAPTIONS_SHOWN)
+}
+
+/// Whether the shell draws the captions on `surface`: it does, and the store
+/// has the key that tells it (a store from before it has none, and setting
+/// one that is not in the schema aborts).
+pub fn draws_in_shell(surface: Surface, settings: &gio::Settings) -> bool {
+    surface == Surface::Shell && has_key(settings, KEY_CAPTIONS_SHOWN)
+}
+
+/// Whether the store can say if finished sentences are read aloud.
+pub fn can_announce(settings: &gio::Settings) -> bool {
+    has_key(settings, KEY_CAPTIONS_ANNOUNCE)
+}
+
+/// What the button that shows the captions says.
+pub fn button_label(shown: bool) -> String {
+    if shown {
+        gettextrs::gettext("Hide captions")
+    } else {
+        gettextrs::gettext("Show Captions")
+    }
+}
+
+/// The button: flip the overlay where the shell draws it, else open the
+/// caption window.
+pub fn press(
+    surface: Surface,
+    settings: &gio::Settings,
+    launcher: &dyn Launch,
+) -> Result<(), String> {
+    if draws_in_shell(surface, settings) {
+        return settings
+            .set_boolean(KEY_CAPTIONS_SHOWN, !shown(settings))
+            .map_err(|e| {
+                // TRANSLATORS: {why} is the system's reason.
+                gettextrs::gettext("Could not open the captions: {why}")
+                    .replace("{why}", &e.to_string())
+            });
+    }
+    show(launcher)
 }
 
 /// The real launcher: detached through GIO, so the window outlives
@@ -370,6 +424,67 @@ mod tests {
             status_line(&graph, true, Some(&live(Standing::Waiting, ""))),
             "Waiting for Speakers"
         );
+    }
+
+    fn store() -> gio::Settings {
+        crate::processing_ui::tests::store(&myna_core::graphs::Graphs::shipped())
+    }
+
+    #[test]
+    fn on_a_shell_that_draws_captions_the_button_flips_the_overlay_and_launches_nothing() {
+        let (settings, launcher) = (store(), Fake(RefCell::default(), Ok(())));
+        assert!(!shown(&settings));
+        assert_eq!(press(Surface::Shell, &settings, &launcher), Ok(()));
+        assert!(shown(&settings));
+        assert_eq!(press(Surface::Shell, &settings, &launcher), Ok(()));
+        assert!(!shown(&settings));
+        assert!(launcher.0.borrow().is_empty());
+    }
+
+    #[test]
+    fn elsewhere_the_button_opens_the_window_and_leaves_the_overlay_alone() {
+        let (settings, launcher) = (store(), Fake(RefCell::default(), Ok(())));
+        assert_eq!(press(Surface::Window, &settings, &launcher), Ok(()));
+        assert_eq!(*launcher.0.borrow(), ["snap run myna.captions"]);
+        assert!(!shown(&settings));
+    }
+
+    /// A store from before the key: writing it would abort the process.
+    #[test]
+    fn a_store_without_the_overlay_key_falls_back_to_the_window() {
+        let dir = std::env::temp_dir().join(format!("myna-old-schema-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("old.gschema.xml"),
+            r#"<schemalist><schema id="old.Myna" path="/old/"><key name="sounds" type="b">
+            <default>true</default></key></schema></schemalist>"#,
+        )
+        .unwrap();
+        assert!(std::process::Command::new("glib-compile-schemas")
+            .arg(&dir)
+            .status()
+            .unwrap()
+            .success());
+        let schema = gio::SettingsSchemaSource::from_directory(&dir, None, false)
+            .unwrap()
+            .lookup("old.Myna", true)
+            .unwrap();
+        let settings = gio::Settings::new_full(
+            &schema,
+            Some(&gio::functions::memory_settings_backend_new()),
+            None,
+        );
+        let launcher = Fake(RefCell::default(), Ok(()));
+        assert!(!draws_in_shell(Surface::Shell, &settings));
+        assert_eq!(press(Surface::Shell, &settings, &launcher), Ok(()));
+        assert_eq!(launcher.0.borrow().len(), 1);
+        assert!(!shown(&settings));
+    }
+
+    #[test]
+    fn the_button_says_what_it_will_do() {
+        assert_eq!(button_label(false), "Show Captions");
+        assert_eq!(button_label(true), "Hide captions");
     }
 
     struct Fake(RefCell<Vec<String>>, Result<(), String>);

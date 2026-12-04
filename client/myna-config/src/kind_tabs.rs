@@ -12,6 +12,7 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use myna_core::graphs::Kind;
+use myna_platform::captions::Surface;
 
 use crate::processing_ui::{describe, ProcessingUi};
 use crate::step_view;
@@ -25,6 +26,14 @@ pub struct Tab {
 
 /// Fill `nav` with the tab of `kind`'s setups, which `ui` keeps current.
 pub fn install(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind) {
+    let surface = crate::platform::Platform::current()
+        .profile()
+        .captions_surface();
+    install_on(ui, nav, kind, surface);
+}
+
+/// [`install`] for captions drawn on `surface`.
+pub fn install_on(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind, surface: Surface) {
     let page = adw::PreferencesPage::new();
     let intro = adw::PreferencesGroup::new();
     match kind {
@@ -41,7 +50,7 @@ pub fn install(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind) {
                     .title_lines(0)
                     .build(),
             );
-            intro.add(&show_row(ui));
+            intro.add(&show_row(ui, surface));
         }
         Kind::File => {
             intro.set_title(&gettextrs::gettext("Transcribe Files"));
@@ -69,6 +78,12 @@ pub fn install(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind) {
     let edit = adw::PreferencesGroup::new();
     edit.add(&edit_row(ui, kind));
     page.add(&edit);
+    if kind == Kind::Captions
+        && crate::captions_live::draws_in_shell(surface, &ui.settings)
+        && crate::captions_live::can_announce(&ui.settings)
+    {
+        page.add(&announce_group(ui));
+    }
 
     let title = match kind {
         Kind::Captions => gettextrs::gettext("Captions"),
@@ -93,32 +108,69 @@ fn files_note(graphs: &myna_core::graphs::Graphs) -> String {
     }
 }
 
-/// The row whose button opens the caption window.
-fn show_row(ui: &Rc<ProcessingUi>) -> adw::ActionRow {
+/// The row whose button shows the captions: the shell's overlay, or the
+/// caption window where the shell draws none.
+fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> adw::ActionRow {
+    let in_shell = crate::captions_live::draws_in_shell(surface, &ui.settings);
     let row = adw::ActionRow::builder()
-        .title(gettextrs::gettext("Caption Window"))
+        .title(gettextrs::gettext(if in_shell {
+            "Caption Overlay"
+        } else {
+            "Caption Window"
+        }))
         .subtitle(gettextrs::gettext(
             "Shows the words of the setups that are on",
         ))
         .build();
     let button = gtk::Button::builder()
-        .label(gettextrs::gettext("Show Captions"))
+        .label(crate::captions_live::button_label(
+            crate::captions_live::shown(&ui.settings),
+        ))
         .valign(gtk::Align::Center)
         .build();
     button.connect_clicked({
         let ui = Rc::downgrade(ui);
         move |_| {
-            let Err(why) = crate::captions_live::show(&crate::captions_live::GioLauncher) else {
-                return;
-            };
-            if let Some(ui) = ui.upgrade() {
+            let Some(ui) = ui.upgrade() else { return };
+            let launcher = crate::captions_live::GioLauncher;
+            if let Err(why) = crate::captions_live::press(surface, &ui.settings, &launcher) {
                 ui.toast(adw::Toast::new(&why));
             }
         }
     });
+    if in_shell {
+        ui.settings
+            .connect_changed(Some(myna_core::graphs::KEY_CAPTIONS_SHOWN), {
+                let button = button.downgrade();
+                move |settings, _| {
+                    if let Some(button) = button.upgrade() {
+                        button.set_label(&crate::captions_live::button_label(
+                            crate::captions_live::shown(settings),
+                        ));
+                    }
+                }
+            });
+    }
     row.add_suffix(&button);
     row.set_activatable_widget(Some(&button));
     row
+}
+
+/// The switch that has a screen reader say each finished sentence, on the
+/// shell that draws the captions.
+fn announce_group(ui: &Rc<ProcessingUi>) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::new();
+    let row = adw::SwitchRow::builder()
+        .title(gettextrs::gettext("Announce finished sentences"))
+        .subtitle(gettextrs::gettext(
+            "A screen reader says each sentence once it ends. Off by default, as it talks over what is playing",
+        ))
+        .build();
+    ui.settings
+        .bind(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE, &row, "active")
+        .build();
+    group.add(&row);
+    group
 }
 
 /// The row that opens a file chooser, which transcribes what it returns.
@@ -405,6 +457,65 @@ mod tests {
             );
             assert!(texts(&nav).contains(&"Captions do not listen to a microphone yet".to_owned()));
             assert!(crate::captions_live::enabled(&ui.settings).is_empty());
+        });
+    }
+
+    fn tab_on(surface: Surface) -> (Rc<ProcessingUi>, adw::NavigationView) {
+        let (ui, _page) = installed(&with_kinds());
+        let nav = adw::NavigationView::new();
+        install_on(&ui, &nav, Kind::Captions, surface);
+        (ui, nav)
+    }
+
+    fn buttons(nav: &adw::NavigationView) -> Vec<gtk::Button> {
+        let mut widgets = Vec::new();
+        all(nav.visible_page().unwrap().upcast_ref(), &mut widgets);
+        widgets
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Button>().ok())
+            .collect()
+    }
+
+    #[test]
+    fn on_the_shell_the_button_flips_the_overlay_and_reads_hide_while_shown() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, nav) = tab_on(Surface::Shell);
+            assert!(texts(&nav).contains(&"Caption Overlay".to_owned()));
+            let button = buttons(&nav)
+                .into_iter()
+                .find(|b| b.label().as_deref() == Some("Show Captions"))
+                .expect("a Show Captions button");
+            button.emit_clicked();
+            assert!(crate::captions_live::shown(&ui.settings));
+            assert_eq!(button.label().as_deref(), Some("Hide captions"));
+            button.emit_clicked();
+            assert!(!crate::captions_live::shown(&ui.settings));
+            assert_eq!(button.label().as_deref(), Some("Show Captions"));
+        });
+    }
+
+    #[test]
+    fn the_announce_switch_is_on_the_shell_only_and_off_until_flipped() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, nav) = tab_on(Surface::Shell);
+            assert!(texts(&nav).contains(&"Announce finished sentences".to_owned()));
+            assert!(!ui
+                .settings
+                .boolean(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE));
+            let mut widgets = Vec::new();
+            all(nav.visible_page().unwrap().upcast_ref(), &mut widgets);
+            let row = widgets
+                .into_iter()
+                .find_map(|w| w.downcast::<adw::SwitchRow>().ok())
+                .expect("the announce row");
+            row.set_active(true);
+            assert!(ui
+                .settings
+                .boolean(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE));
+
+            let (_ui, window) = tab_on(Surface::Window);
+            assert!(texts(&window).contains(&"Caption Window".to_owned()));
+            assert!(!texts(&window).contains(&"Announce finished sentences".to_owned()));
         });
     }
 
