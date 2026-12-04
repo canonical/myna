@@ -59,7 +59,10 @@ pub fn scratch(
     graph.kind = kind;
     match kind {
         Kind::Dictation => {}
-        Kind::File => graph.source = Source::File,
+        Kind::File => {
+            graph.source = Source::File;
+            graph.outputs = Vec::new();
+        }
         Kind::Captions => {
             graph.source = captions_source(nodes);
             graph.model.snap = captions_model(installed);
@@ -178,6 +181,10 @@ mod tests {
         assert_eq!(dictation.outputs, vec![Output::default()]);
         let file = scratch(Kind::File, "f", "New", None, &[]);
         assert_eq!(file.source, Source::File);
+        assert!(
+            file.outputs.is_empty(),
+            "a file setup saves a text file until it is given outputs"
+        );
     }
 
     #[test]

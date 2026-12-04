@@ -342,6 +342,9 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
     put(&editor.model, row.upcast());
 
     for (index, output) in graph.outputs.iter().enumerate() {
+        if !graphs_view::shows_output(graph, &output.sink) {
+            continue;
+        }
         let said = graphs_view::sink_short(&output.sink);
         let popover = gtk::Popover::new();
         popover.set_child(Some(&graphs_ui::sink_menu(
@@ -361,7 +364,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
         let frame = gettextrs::gettext("Change {output}");
         graphs_ui::name_menu(&change, &frame.replace("{output}", &said));
         let row = part_row(&said, None, &change);
-        if graph.outputs.len() > 1 {
+        if graph.outputs.len() > 1 || graph.kind == Kind::File {
             let remove = gtk::Button::builder()
                 .icon_name("window-close-symbolic")
                 .valign(gtk::Align::Center)
@@ -384,6 +387,16 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
             });
             row.add_suffix(&remove);
         }
+        put(&editor.outputs, row.upcast());
+    }
+    if graphs_view::saves_text_file(graph) {
+        let row = adw::ActionRow::builder()
+            .title(graphs_view::text_file_output())
+            .subtitle(graphs_view::text_file_note())
+            .title_lines(0)
+            .subtitle_lines(0)
+            .use_markup(false)
+            .build();
         put(&editor.outputs, row.upcast());
     }
     if graphs_view::can_add_output(graph)
@@ -498,6 +511,41 @@ mod tests {
             );
             assert!(!shown.contains(&"Listen to".to_owned()));
             assert!(find_named(&page, "input").is_none());
+        });
+    }
+
+    #[test]
+    fn a_file_page_shows_the_text_file_only_when_that_is_where_it_saves() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::File);
+            let shown = texts(&page);
+            assert!(
+                shown.contains(&"Save to a text file".to_owned()),
+                "{shown:?}"
+            );
+            let id = ui.editor.borrow().as_ref().unwrap().id.clone();
+            let mut processing = ui.processing();
+            processing.graph_mut(&id).unwrap().outputs = vec![
+                myna_core::graphs::Output::default(),
+                myna_core::graphs::Output {
+                    sink: Sink::Clipboard,
+                    steps: Vec::new(),
+                },
+            ];
+            ui.write(&processing);
+            let shown = texts(&page);
+            assert!(
+                shown.contains(&"Copy to the clipboard".to_owned()),
+                "{shown:?}"
+            );
+            assert!(
+                !shown.contains(&"Save to a text file".to_owned()),
+                "{shown:?}"
+            );
+            assert!(
+                !shown.contains(&"Type into the app".to_owned()),
+                "{shown:?}"
+            );
         });
     }
 

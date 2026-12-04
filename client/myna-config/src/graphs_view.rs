@@ -229,10 +229,41 @@ pub fn sink_free(graph: &Graph, index: Option<usize>, sink: &Sink) -> bool {
     })
 }
 
+/// Whether a whole transcribed file can go to `sink`: only the clipboard
+/// and files; typing, captions and reading aloud are for what is said live.
+pub fn file_can_use(sink: &Sink) -> bool {
+    matches!(sink, Sink::Clipboard | Sink::File { .. })
+}
+
+/// Whether a setup shows `sink` among its outputs: a file setup leaves
+/// out the ones a file never uses.
+pub fn shows_output(graph: &Graph, sink: &Sink) -> bool {
+    graph.kind != Kind::File || file_can_use(sink)
+}
+
+/// Whether a file setup saves a text file named after the recording
+/// because none of its outputs takes the transcript.
+pub fn saves_text_file(graph: &Graph) -> bool {
+    graph.kind == Kind::File && !graph.outputs.iter().any(|o| file_can_use(&o.sink))
+}
+
+/// The output a file setup falls back to, as a chip or row title.
+pub fn text_file_output() -> String {
+    gettextrs::gettext("Save to a text file")
+}
+
+/// Where that text file is, in words.
+pub fn text_file_note() -> String {
+    // TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
+    gettextrs::gettext("Named after the recording, saved in {folder}")
+        .replace("{folder}", graphs::OUTPUT_DIR)
+}
+
 /// Whether an output can still be added: one that runs today is not used.
 pub fn can_add_output(graph: &Graph) -> bool {
     [Sink::Type, Sink::Clipboard, Sink::Speak, SINKS[4]()]
         .iter()
+        .filter(|sink| shows_output(graph, sink))
         .any(|sink| sink_free(graph, None, sink))
 }
 
@@ -491,6 +522,25 @@ mod tests {
         ])
         .outputs;
         assert!(!can_add_output(&graph));
+    }
+
+    #[test]
+    fn a_file_setup_is_offered_the_clipboard_and_files_only() {
+        let mut graph = with_outputs(&[Sink::Type, Sink::Clipboard]);
+        graph.kind = Kind::File;
+        assert!(can_add_output(&graph));
+        graph.outputs =
+            with_outputs(&[Sink::Type, Sink::Clipboard, Sink::File { path: "x".into() }]).outputs;
+        assert!(!can_add_output(&graph));
+        assert!(!saves_text_file(&graph));
+        graph.outputs = with_outputs(&[Sink::Type, Sink::Speak]).outputs;
+        assert!(saves_text_file(&graph), "nothing a file can use is listed");
+        graph.outputs.clear();
+        assert!(saves_text_file(&graph));
+        assert!(!shows_output(&graph, &Sink::Type));
+        graph.kind = Kind::Dictation;
+        assert!(!saves_text_file(&graph));
+        assert!(shows_output(&graph, &Sink::Type));
     }
 
     #[test]

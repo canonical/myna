@@ -384,7 +384,12 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
     flow.append(&steps_chip);
     flow.append(&arrow());
     for (index, output) in graph.outputs.iter().enumerate() {
-        flow.append(&output_chip(ui, graph, index, &output.sink));
+        if graphs_view::shows_output(graph, &output.sink) {
+            flow.append(&output_chip(ui, graph, index, &output.sink));
+        }
+    }
+    if graphs_view::saves_text_file(graph) {
+        flow.append(&text_file_chip());
     }
     if graphs_view::can_add_output(graph) {
         flow.append(&add_output_chip(ui, graph));
@@ -860,6 +865,9 @@ pub(crate) fn sink_menu(
     };
     let clipboard = crate::platform::Platform::current().clipboard();
     for sink in [Sink::Type, Sink::Clipboard, Sink::Captions, Sink::Speak] {
+        if !graphs_view::shows_output(graph, &sink) {
+            continue;
+        }
         let note = match (&sink, clipboard) {
             (Sink::Speak, _) => Some(graphs_view::speak_note()),
             (Sink::Clipboard, Err(why)) => Some(graphs_view::clipboard_why(why)),
@@ -915,7 +923,9 @@ pub(crate) fn sink_menu(
         move |_| popover.set_child(Some(&file_name_page(&ui, &id, index, &popover, &name)))
     });
     list.append(&item);
-    if let Some(i) = index.filter(|_| graph.outputs.len() > 1) {
+    // A file setup may have none: it then saves a text file.
+    let removable = graph.outputs.len() > 1 || graph.kind == Kind::File;
+    if let Some(i) = index.filter(|_| removable) {
         list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let remove = menu_item(
             &gettextrs::gettext("Remove This Output"),
@@ -937,9 +947,13 @@ pub(crate) fn sink_menu(
         });
         list.append(&remove);
     }
-    list.append(&popover_note(&gettextrs::gettext(
-        "Typing into the app, saving to a file, copying and reading aloud work today; the others come later.",
-    )));
+    list.append(&popover_note(&if graph.kind == Kind::File {
+        gettextrs::gettext("A file's text can be copied or saved to a file.")
+    } else {
+        gettextrs::gettext(
+            "Typing into the app, saving to a file, copying and reading aloud work today; the others come later.",
+        )
+    }));
     list
 }
 
@@ -1016,6 +1030,16 @@ fn output_chip(ui: &Rc<ProcessingUi>, graph: &Graph, index: usize, sink: &Sink) 
         &frame.replace("{output}", &graphs_view::sink(sink)),
     );
     button
+}
+
+/// What a file setup with no output of its own does: it saves a text file.
+fn text_file_chip() -> gtk::Box {
+    let label = graphs_view::text_file_output();
+    let chip = chip_content(&label, Some("document-save-symbolic"));
+    chip.add_css_class("chip");
+    chip.add_css_class("output");
+    chip.set_tooltip_text(Some(&graphs_view::text_file_note()));
+    chip
 }
 
 /// The chip that adds another output: the same menu, for a new one.

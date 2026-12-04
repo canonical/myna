@@ -1877,6 +1877,10 @@ msgstr ""
 msgid "Remove This Output"
 msgstr ""
 
+#: src/graphs_ui.rs:951
+msgid "A file's text can be copied or saved to a file."
+msgstr ""
+
 #: src/graphs_ui.rs:941
 msgid ""
 "Typing into the app, saving to a file, copying and reading aloud work today; "
@@ -2189,6 +2193,15 @@ msgstr ""
 #. TRANSLATORS: an output; {file} is a file's name, such as "notes.md".
 #: src/graphs_view.rs:205
 msgid "Save to {file}"
+msgstr ""
+
+#: src/graphs_view.rs:252
+msgid "Save to a text file"
+msgstr ""
+
+#. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
+#: src/graphs_view.rs:258
+msgid "Named after the recording, saved in {folder}"
 msgstr ""
 
 #: src/graphs_view.rs:269
