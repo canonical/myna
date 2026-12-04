@@ -78,6 +78,10 @@ mod imp {
         const NAME: &'static str = "MynaCaption";
         type Type = super::Caption;
         type ParentType = gtk::Widget;
+
+        fn class_init(klass: &mut Self::Class) {
+            klass.set_accessible_role(gtk::AccessibleRole::Status);
+        }
     }
 
     impl ObjectImpl for Caption {
