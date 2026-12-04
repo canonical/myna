@@ -11,9 +11,12 @@ otherwise. The Figma mock draws Yaru.dart's green and outlined buttons; stock
 Adwaita was chosen over them. The window opens at the
 design's 800x600, and every step's header is flat and untitled; each step after
 the first carries a back arrow to the step before it. On first run Done
-closes Myna Settings; opened from the settings window's menu, it closes only
-the wizard, and the settings window stays and rediscovers. It closes each
-window rather than quitting, so their close handlers still stop what they run.
+opens the settings window and closes the wizard, so finishing leads into the
+application (until 2026-12 it closed Myna Settings; the first-run exit was
+the design of the wizard's first version, with no recorded reason beyond that).
+Closing the wizard any other way is not finishing, and still ends first run.
+Opened from the settings window's menu, Done closes only the wizard, and the
+settings window stays and rediscovers.
 The welcome step loads the application icon straight from the application's
 own resources, not by name through the icon theme: a stale icon cache that
 still lists a deleted hicolor copy made the theme fail without falling back.
@@ -238,8 +241,17 @@ re-login is asked for. A copy installed since login gets no call, since
 gnome-shell refuses it: the step writes what `EnableExtension` would, the
 uuid added to `enabled-extensions` and taken out of `disabled-extensions`,
 and gnome-shell starts it at the next login. While it waits for that, the
-last step shows a dimmed note under Set up shortcut, "Log out and back in to
-turn on the dictation indicator (GNOME Shell extension).", and Diagnostics
+last step shows a dimmed sentence under Set up shortcut naming what stays off
+until then, with a Log Out button that asks the desktop's session manager
+(`platform/logout.rs`: GNOME's normal mode, Plasma's prompt, Xfce's dialog; each
+confirms and none forces). The settings window shows the same sentence in a
+banner with Log Out, and the Captions tab says "Log out and back in to finish
+setting up captions" in place of Show Captions where the shell draws the
+overlay, until the next login. The same holds when the extension GNOME runs is
+not the one the deb installed (Ubuntu 27.04's own package ships an older copy
+that reports active): the path and version `GetExtensionInfo` reports are
+compared with the copy the next login loads, and Diagnostics says
+"replaced at the next login". Diagnostics
 reports the extension "installed since login, starts at the next one" rather
 than "not installed". A failed write names the setting it wrote in the
 report. An extension out of the wizard's reach (above) is not a step and is

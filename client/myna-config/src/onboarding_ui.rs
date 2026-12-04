@@ -67,10 +67,10 @@ enum Install {
     Confirming,
 }
 
-/// Where the wizard was opened from, which decides what Done closes.
+/// Where the wizard was opened from, which decides what Done does.
 #[derive(Clone, Copy)]
 pub enum Opener<'a> {
-    /// First run: Done closes Myna Settings.
+    /// First run: Done opens the settings window.
     FirstRun,
     /// The settings window's menu: modal over it, and Done closes only the
     /// wizard.
@@ -80,7 +80,7 @@ pub enum Opener<'a> {
 pub struct OnboardingUi {
     window: ui::OnboardingWindow,
     /// Done closes only the wizard, leaving the settings window it opened
-    /// from.
+    /// from; on first run there is none, and Done opens it.
     keeps_settings: bool,
     components_page: ui::OnboardingComponents,
     shortcut_page: ui::OnboardingShortcut,
@@ -805,24 +805,21 @@ impl OnboardingUi {
         self.shortcut.clone()
     }
 
-    /// Done closes only the wizard when it was opened from the settings
-    /// window, which stays and re-reads the machine; on first run it closes
-    /// Myna Settings. Closing, not quitting, so each window's close handler
-    /// still stops what it runs.
+    /// Done closes the wizard. On first run it opens the settings window
+    /// first, so the application never has none, and that window keeps asking
+    /// for a log out while one is still needed. Opened from the settings
+    /// window, the wizard closes alone and the window stays.
     fn finish(&self) {
-        if self.keeps_settings {
-            self.window.close();
-            return;
+        if !self.keeps_settings {
+            if let Some(application) = self.window.application().and_downcast::<adw::Application>()
+            {
+                crate::app::build_settings_window(
+                    &application,
+                    Waiting::of(&self.components.borrow()),
+                );
+            }
         }
-        let windows = self
-            .window
-            .application()
-            .map(|application| application.windows())
-            .unwrap_or_else(|| vec![self.window.clone().upcast()]);
         self.window.close();
-        for window in windows {
-            window.close();
-        }
     }
 
     fn render(self: &Rc<Self>) {
