@@ -80,7 +80,7 @@ mod imp {
         type ParentType = gtk::Widget;
 
         fn class_init(klass: &mut Self::Class) {
-            klass.set_accessible_role(gtk::AccessibleRole::Status);
+            klass.set_accessible_role(gtk::AccessibleRole::Label);
         }
     }
 
