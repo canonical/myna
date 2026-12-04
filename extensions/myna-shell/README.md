@@ -94,12 +94,24 @@ Driven entirely by `com.canonical.Myna.Dictation` (served by `myna-desktop`):
 With `CaptionsShown` true the extension draws one box per setup in the
 daemon's `Captions` property, on Wayland and X11, above every window
 fullscreen ones included (it is shell chrome, not a window). Settled words
-are white, the recogniser's guess grey, and a status line names the setup.
-Boxes are click-through and never take focus; while the pointer is near one
-(polled: a stage event filter sees no motion once a focused client is under
-it) a drag grip and a resize corner appear and take the pointer. Resizing
-sets the width and the number of lines, never the font. A paused source
-keeps its last words for 5 s, then shows the daemon's waiting message.
+are white, the recogniser's guess grey. Boxes are click-through and never
+take focus.
+
+Each box has the prototype's handles (`client/myna-captions`): a pill above
+it, always drawn and dim, that is the title ("<source> · <stream>" from the
+caption's optional `source` and `stream`, else the setup's name) and the
+drag handle; the pointer on the pill reveals a round close button and an
+L-shaped resize corner, and a 100 ms poll runs only while they are shown,
+to see the pointer leave (a stage event filter sees no motion once a
+focused client is under it). Resizing sets the width and the number of
+lines, never the font. A message (a closed tab, an unavailable setup) is
+shown whole, however many lines it wraps to. A paused source keeps its last
+words for 5 s, then shows the daemon's waiting message.
+
+Close hides that box; its captions go on. Closing the last one calls the
+daemon's `SetCaptionsShown(false)`, and if the daemon lacks it the boxes
+stay hidden anyway (logged once). Turning `CaptionsShown` off and on brings
+every box back.
 
 - A box is placed by fractions of its monitor and sized by a width fraction
   and a line count, stored per setup in

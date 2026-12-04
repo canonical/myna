@@ -7,6 +7,7 @@
 
 import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
@@ -16,36 +17,29 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {
     DEFAULT_LINES, DEFAULT_WIDTH, bodyOf, boxHeight, clampWidth, finishedSentences, layoutFromRect,
     markupOf, nearRect, parseCaptions, parseLayouts, placeBox, resizedBox, serializeLayouts,
-    splitStable, stackDefault, trackQuiet,
+    linesForMessage, splitStable, stackDefault, titleOf, trackQuiet,
 } from './captionsPlace.js';
 import {FALLBACK_BOTTOM} from './draftPlace.js';
 
 const PADDING_X = 20;
 const PADDING_Y = 14;
-const HOVER_SLACK = 10;
-const HIDE_GRIP_MS = 700;
-const POINTER_POLL_MS = 80;
-const GRIP = {width: 56, height: 14};
+const HOVER_SLACK = 12;
+const LINGER_MS = 1000;
+const POLL_MS = 100;
+const DIM = 115;
 const CORNER = 26;
+const CLOSE = 28;
 
 // The HUD pill's colour, as the draft bubble's.
-const BOX_STYLE = [
-    'background-color: #2f2f2f',
-    `border-radius: 20px`,
-    'color: #ffffff',
-].join('; ');
+const BOX_STYLE = 'background-color: #2f2f2f; border-radius: 20px; color: #ffffff';
 const BODY_STYLE = 'font-family: "Ubuntu Sans"; font-weight: 500; font-size: 26pt; color: #ffffff';
-const STATUS_STYLE = 'font-size: 12pt; color: #c8c8c8';
-const GRIP_STYLE = 'background-color: #8a8a8a; border-radius: 7px';
-const CORNER_STYLE = 'background-color: #8a8a8a; border-radius: 4px 4px 14px 4px';
-
-const DOT = {
-    listening: '#3cb371',
-    starting: '#3c8cd2',
-    waiting: '#e6a23c',
-    failed: '#d9534f',
-    unavailable: '#d9534f',
-};
+// The prototype's handle: an OSD pill with a drag icon and the title.
+const PILL_STYLE = 'background-color: rgba(30, 30, 30, 0.92); border-radius: 14px; ' +
+    'padding: 3px 10px; spacing: 6px; color: #ffffff; font-size: 10pt';
+const CLOSE_STYLE = 'background-color: rgba(30, 30, 30, 0.92); border-radius: 14px; ' +
+    'color: #ffffff; padding: 0';
+// The L-shaped resize corner: two bars.
+const BAR_STYLE = 'background-color: rgba(255, 255, 255, 0.7); border-radius: 2px';
 
 const LAYOUT_FILE = GLib.build_filenamev(
     [GLib.get_user_config_dir(), 'myna-shell', 'captions-layout.json']);
@@ -80,8 +74,11 @@ class CaptionBox {
         this.body = null;
         this.settings = {width: DEFAULT_WIDTH, lines: DEFAULT_LINES};
         this.rect = {x: 0, y: 0, width: 0, height: 0};
+        this.strip = 0;
         this._dragging = null;
-        this._hideId = 0;
+        this._revealed = false;
+        this._pollId = 0;
+        this._lastNear = 0;
 
         this.actor = new St.Widget({
             style: BOX_STYLE,
@@ -92,12 +89,6 @@ class CaptionBox {
             clip_to_allocation: true,
             accessible_role: Atk.Role.LABEL,
         });
-        this.status = new St.BoxLayout({style: STATUS_STYLE, reactive: false});
-        this.dot = new St.Label({text: '\u25cf', style: 'padding-right: 8px'});
-        this.name = new St.Label({x_expand: true});
-        this.name.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-        this.status.add_child(this.dot);
-        this.status.add_child(this.name);
         this.view = new St.Widget({
             layout_manager: new Clutter.FixedLayout(),
             clip_to_allocation: true,
@@ -110,27 +101,46 @@ class CaptionBox {
         text.ellipsize = Pango.EllipsizeMode.NONE;
         text.use_markup = true;
         this.view.add_child(this.words);
-        this.actor.add_child(this.status);
         this.actor.add_child(this.view);
 
-        this.grip = new St.Widget({style: GRIP_STYLE, reactive: true, visible: false,
-            width: GRIP.width, height: GRIP.height, can_focus: false});
-        this.corner = new St.Widget({style: CORNER_STYLE, reactive: true, visible: false,
-            width: CORNER, height: CORNER, can_focus: false});
+        // The pill above the box is the title and the drag handle, always
+        // drawn, dim until the pointer is near; the close button and the
+        // resize corner appear with it.
+        this.pill = new St.BoxLayout({style: PILL_STYLE, reactive: true, visible: false,
+            opacity: DIM, can_focus: false});
+        this.pill.add_child(new St.Icon({icon_name: 'list-drag-handle-symbolic', icon_size: 14}));
+        this.title = new St.Label({y_align: Clutter.ActorAlign.CENTER});
+        this.title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        this.pill.add_child(this.title);
+        this.close = new St.Button({style: CLOSE_STYLE, reactive: true, visible: false,
+            can_focus: false, width: CLOSE, height: CLOSE,
+            child: new St.Icon({icon_name: 'window-close-symbolic', icon_size: 16})});
+        this.close.connect('clicked', () => this._overlay.close(this));
+        this.corner = new St.Widget({layout_manager: new Clutter.FixedLayout(), reactive: true,
+            visible: false, width: CORNER, height: CORNER, can_focus: false});
+        const bar = (x, y, width, height) =>
+            this.corner.add_child(new St.Widget({style: BAR_STYLE, x, y, width, height}));
+        bar(CORNER - 7, CORNER - 22, 3, 18);
+        bar(CORNER - 22, CORNER - 7, 18, 3);
+
         Main.layoutManager.uiGroup.add_child(this.actor);
-        const chrome = [this.grip, this.corner].map(handle => this._addHandle(handle));
+        const chrome = [this.pill, this.close, this.corner].map(handle => this._addHandle(handle));
         this._chrome = chrome.every(Boolean);
-        this._wire(this.grip, 'move');
+        this.pill.connect('enter-event', () => {
+            this._reveal(true);
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this._wire(this.pill, 'move');
         this._wire(this.corner, 'size');
     }
 
     destroy() {
-        if (this._hideId)
-            GLib.source_remove(this._hideId);
-        this._hideId = 0;
+        if (this._pollId)
+            GLib.source_remove(this._pollId);
+        this._pollId = 0;
         this._dragging?.grab?.dismiss();
         this._dragging = null;
-        for (const handle of [this.grip, this.corner]) {
+        for (const handle of [this.pill, this.close, this.corner]) {
             if (this._chrome)
                 Main.layoutManager.removeChrome(handle);
             handle.destroy();
@@ -157,76 +167,90 @@ class CaptionBox {
 
     show(on) {
         this.actor.visible = on;
+        this.pill.visible = on;
         if (!on)
             this._reveal(false);
     }
 
-    /** Words and status, as `body` and the caption say. */
+    /** Title and words, as `body` and the caption say. */
     set(caption, body) {
         this.caption = caption;
         this.body = body;
-        const dot = DOT[caption.status] ?? DOT.starting;
-        this.dot.style = `padding-right: 8px; color: ${dot}`;
-        this.name.text = caption.name;
+        const title = titleOf(caption);
+        this.title.text = title;
         if (body.kind === 'words') {
             this.words.clutter_text.set_markup(markupOf(body.stable, body.tail));
-            this.actor.accessible_name = `${caption.name}: ${body.stable}${body.tail}`;
+            this.actor.accessible_name = `${title}: ${body.stable}${body.tail}`;
         } else {
             this.words.clutter_text.set_markup(esc(body.text));
-            this.actor.accessible_name = `${caption.name}: ${body.text}`;
+            this.actor.accessible_name = `${title}: ${body.text}`;
         }
     }
 
-    /** Lay the box out for `geometry` at its place; returns its rect. */
+    /** Lay the box out for `geometry`; returns its size. A message shows whole. */
     size({width, lines, geometry}) {
         const inner = width - 2 * PADDING_X;
-        const shown = this.body?.kind === 'message' ? 1 : lines;
-        const height = boxHeight({lines: shown, lineHeight: geometry.lineHeight,
-            statusHeight: geometry.statusHeight, padding: PADDING_Y});
-        this.status.set_position(PADDING_X, PADDING_Y);
-        this.status.set_width(inner);
-        this.view.set_position(PADDING_X, PADDING_Y + geometry.statusHeight);
-        this.view.set_size(inner, shown * geometry.lineHeight);
         this.words.set_width(inner);
         const [, content] = this.words.get_preferred_height(inner);
+        const shown = this.body?.kind === 'message'
+            ? linesForMessage(content, geometry.lineHeight) : lines;
+        const height = boxHeight({lines: shown, lineHeight: geometry.lineHeight,
+            statusHeight: 0, padding: PADDING_Y});
+        this.view.set_position(PADDING_X, PADDING_Y);
+        this.view.set_size(inner, shown * geometry.lineHeight);
         this.words.set_position(0, shown * geometry.lineHeight - content);
         this.actor.set_size(width, height);
+        this.strip = geometry.strip;
+        this.pill.set_width(-1);
+        const [, natural] = this.pill.get_preferred_width(-1);
+        this.pill.set_width(Math.min(natural, Math.max(60, width - CLOSE - 30)));
         return {width, height};
     }
 
     moveTo(x, y) {
         this.rect = {x, y, width: this.actor.width, height: this.actor.height};
         this.actor.set_position(x, y);
-        this.grip.set_position(
-            Math.round(x + (this.rect.width - GRIP.width) / 2), y + 3);
-        this.corner.set_position(x + this.rect.width - CORNER - 6, y + this.rect.height - CORNER - 6);
+        this.pill.set_position(x + 10, y - this.strip);
+        this.close.set_position(x + this.rect.width - CLOSE - 6, y + 6);
+        this.corner.set_position(x + this.rect.width - CORNER - 4, y + this.rect.height - CORNER - 4);
         const group = this.actor.get_parent();
         group?.set_child_above_sibling(this.actor, null);
-        group?.set_child_above_sibling(this.grip, null);
-        group?.set_child_above_sibling(this.corner, null);
+        for (const handle of [this.pill, this.close, this.corner])
+            group?.set_child_above_sibling(handle, null);
     }
 
-    pointerMoved(point) {
-        if (!this.actor.visible)
+    // Revealed from the pill; the poll runs only while it is, to see the
+    // pointer go.
+    _reveal(on) {
+        if (on === this._revealed)
             return;
-        if (this._dragging || nearRect(this.rect, point, HOVER_SLACK)) {
-            if (this._hideId) {
-                GLib.source_remove(this._hideId);
-                this._hideId = 0;
-            }
-            this._reveal(true);
-        } else if (this.grip.visible && !this._hideId) {
-            this._hideId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HIDE_GRIP_MS, () => {
-                this._hideId = 0;
-                this._reveal(false);
-                return GLib.SOURCE_REMOVE;
-            });
+        this._revealed = on;
+        this.close.visible = on;
+        this.corner.visible = on;
+        this.pill.opacity = on ? 255 : DIM;
+        if (on) {
+            this._lastNear = GLib.get_monotonic_time() / 1000;
+            this._pollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POLL_MS, () => this._poll());
+        } else if (this._pollId) {
+            GLib.source_remove(this._pollId);
+            this._pollId = 0;
         }
     }
 
-    _reveal(on) {
-        this.grip.visible = on;
-        this.corner.visible = on;
+    _poll() {
+        const [x, y] = global.get_pointer();
+        const now = GLib.get_monotonic_time() / 1000;
+        const area = {x: this.rect.x, y: this.rect.y - this.strip,
+            width: this.rect.width, height: this.rect.height + this.strip};
+        if (this._dragging || nearRect(area, {x, y}, HOVER_SLACK)) {
+            this._lastNear = now;
+            return GLib.SOURCE_CONTINUE;
+        }
+        if (now - this._lastNear < LINGER_MS)
+            return GLib.SOURCE_CONTINUE;
+        this._pollId = 0;
+        this._reveal(false);
+        return GLib.SOURCE_REMOVE;
     }
 
     _wire(handle, kind) {
@@ -283,7 +307,8 @@ export class CaptionsOverlay {
         this._captions = [];
         this._told = new Map();
         this._timer = 0;
-        this._pointerTimer = 0;
+        this._closed = new Set();
+        this._logged = false;
         this._probe = null;
     }
 
@@ -292,9 +317,10 @@ export class CaptionsOverlay {
         // Drawn, but clear and off screen: a hidden actor has no style yet.
         const probe = style => new St.Label({text: 'Ag', style, opacity: 0, x: -5000, reactive: false});
         this._probe = probe(BODY_STYLE);
-        this._statusProbe = probe(STATUS_STYLE);
+        this._pillProbe = new St.Label({text: 'Ag', style: 'font-size: 10pt; padding: 3px 10px',
+            opacity: 0, x: -5000, reactive: false});
         Main.layoutManager.uiGroup.add_child(this._probe);
-        Main.layoutManager.uiGroup.add_child(this._statusProbe);
+        Main.layoutManager.uiGroup.add_child(this._pillProbe);
         Main.layoutManager.connectObject('monitors-changed', () => this.relayout(), this);
         Main.sessionMode.connectObject('updated', () => this.relayout(), this);
         this._proxy.whenReady(() => {
@@ -310,9 +336,6 @@ export class CaptionsOverlay {
         this._proxy.proxy?.disconnectObject(this);
         Main.layoutManager.disconnectObject(this);
         Main.sessionMode.disconnectObject(this);
-        if (this._pointerTimer)
-            GLib.source_remove(this._pointerTimer);
-        this._pointerTimer = 0;
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
@@ -320,9 +343,9 @@ export class CaptionsOverlay {
             box.destroy();
         this._boxes.clear();
         this._probe?.destroy();
-        this._statusProbe?.destroy();
+        this._pillProbe?.destroy();
         this._probe = null;
-        this._statusProbe = null;
+        this._pillProbe = null;
     }
 
     _property(name) {
@@ -333,7 +356,8 @@ export class CaptionsOverlay {
         // The probes track text scaling: their style is resolved afresh.
         return {
             lineHeight: Math.ceil(this._probe.get_preferred_height(-1)[1]),
-            statusHeight: Math.ceil(this._statusProbe.get_preferred_height(-1)[1]) + 6,
+            statusHeight: 0,
+            strip: Math.ceil(this._pillProbe.get_preferred_height(-1)[1]) + 2,
         };
     }
 
@@ -347,6 +371,11 @@ export class CaptionsOverlay {
         if (!this._probe)
             return;
         const shown = this._property('CaptionsShown') === true;
+        if (!shown) {
+            // Turned off, by Settings or by closing the last box: the next
+            // turn-on brings every box back.
+            this._closed.clear();
+            }
         const captions = shown ? parseCaptions(this._property('Captions') ?? '') : [];
         this._captions = captions;
         const now = GLib.get_monotonic_time() / 1000;
@@ -364,7 +393,6 @@ export class CaptionsOverlay {
             if (!this._boxes.has(c.id))
                 this._boxes.set(c.id, new CaptionBox(c.id, this));
         }
-        this._bindPointer();
         this._speak(captions);
         this.relayout();
         this._armTimer(now);
@@ -383,25 +411,6 @@ export class CaptionsOverlay {
             this.relayout();
             this._armTimer(GLib.get_monotonic_time() / 1000);
             return GLib.SOURCE_REMOVE;
-        });
-    }
-
-    // Polled: a stage event filter sees no pointer motion once a focused
-    // client is under it.
-    _bindPointer() {
-        if (!this._boxes.size) {
-            if (this._pointerTimer)
-                GLib.source_remove(this._pointerTimer);
-            this._pointerTimer = 0;
-            return;
-        }
-        if (this._pointerTimer)
-            return;
-        this._pointerTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POINTER_POLL_MS, () => {
-            const [x, y] = global.get_pointer();
-            for (const box of this._boxes.values())
-                box.pointerMoved({x, y});
-            return GLib.SOURCE_CONTINUE;
         });
     }
 
@@ -441,6 +450,8 @@ export class CaptionsOverlay {
                 placed.push(box);
                 continue;
             }
+            if (this._closed.has(c.id))
+                continue;
             box.set(c, bodyOf(c, this._quiet.get(c.id), now));
             const layout = this._layouts[c.id];
             const monitor = this._monitor(layout ? layout.monitor : this._targetMonitor());
@@ -449,7 +460,7 @@ export class CaptionsOverlay {
             const size = box.size({width, lines: box.settings.lines, geometry});
             if (layout) {
                 const at = placeBox({layout, size, monitor});
-                box.moveTo(at.x, at.y);
+                box.moveTo(at.x, Math.max(at.y, monitor.y + geometry.strip));
             } else {
                 defaults.push({box, size, monitor});
             }
@@ -458,12 +469,13 @@ export class CaptionsOverlay {
         if (defaults.length) {
             const monitor = defaults[0].monitor;
             const work = this._workArea(monitor);
+            // Each box brings the strip of its pill above it.
             const spots = stackDefault({
-                sizes: defaults.map(d => d.size),
+                sizes: defaults.map(d => ({...d.size, height: d.size.height + geometry.strip})),
                 workArea: work,
                 avoidTop: this._avoidTop(work),
             });
-            defaults.forEach((d, i) => d.box.moveTo(spots[i].x, spots[i].y));
+            defaults.forEach((d, i) => d.box.moveTo(spots[i].x, spots[i].y + geometry.strip));
         }
         for (const box of placed)
             box.show(true);
@@ -500,7 +512,7 @@ export class CaptionsOverlay {
                 y: drag.rect.y + pointer.y - drag.from.y,
             };
             const at = placeBox({layout: layoutFromRect({rect, monitor}), size: rect, monitor});
-            box.moveTo(at.x, at.y);
+            box.moveTo(at.x, Math.max(at.y, monitor.y + box.strip));
             return;
         }
         const geometry = this._geometry();
@@ -514,6 +526,27 @@ export class CaptionsOverlay {
             width: clampWidth(grown.width / this._monitor(this._monitorIndexAt(drag.rect)).width),
             lines: grown.lines,
         };
+    }
+
+    /** The close button of `box`: it goes, its captions carry on. The last one turns the overlay off. */
+    close(box) {
+        this._closed.add(box.id);
+        box.show(false);
+        const open = this._captions.filter(c => !this._closed.has(c.id));
+        if (open.length)
+            return;
+        this._proxy.proxy?.call('SetCaptionsShown', new GLib.Variant('(b)', [false]),
+            Gio.DBusCallFlags.NO_AUTO_START, -1, null, (proxy, res) => {
+                try {
+                    proxy.call_finish(res);
+                } catch (e) {
+                    // An older daemon: the boxes stay hidden all the same.
+                    if (!this._logged) {
+                        this._logged = true;
+                        console.log(`[myna-shell] SetCaptionsShown failed: ${e.message ?? e}`);
+                    }
+                }
+            });
     }
 
     /** `box` was let go: remember its place and size. */
