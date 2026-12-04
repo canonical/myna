@@ -25,15 +25,27 @@ pub struct Tab {
 }
 
 /// Fill `nav` with the tab of `kind`'s setups, which `ui` keeps current.
-pub fn install(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind) {
+/// `indicator_waits` says the shell's extension starts only at the next login.
+pub fn install(
+    ui: &Rc<ProcessingUi>,
+    nav: &adw::NavigationView,
+    kind: Kind,
+    indicator_waits: bool,
+) {
     let surface = crate::platform::Platform::current()
         .profile()
         .captions_surface();
-    install_on(ui, nav, kind, surface);
+    install_on(ui, nav, kind, surface, indicator_waits);
 }
 
 /// [`install`] for captions drawn on `surface`.
-pub fn install_on(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind, surface: Surface) {
+pub fn install_on(
+    ui: &Rc<ProcessingUi>,
+    nav: &adw::NavigationView,
+    kind: Kind,
+    surface: Surface,
+    indicator_waits: bool,
+) {
     let page = adw::PreferencesPage::new();
     let intro = adw::PreferencesGroup::new();
     match kind {
@@ -50,7 +62,7 @@ pub fn install_on(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind, 
                     .title_lines(0)
                     .build(),
             );
-            for row in show_row(ui, surface) {
+            for row in show_row(ui, surface, indicator_waits) {
                 intro.add(&row);
             }
         }
@@ -120,25 +132,32 @@ fn files_note(graphs: &myna_core::graphs::Graphs) -> String {
 
 /// The row whose button shows the captions: the shell's overlay, or the
 /// caption window where the shell draws none.
-fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> Vec<adw::ActionRow> {
+fn show_row(ui: &Rc<ProcessingUi>, surface: Surface, waits: bool) -> Vec<adw::ActionRow> {
     let in_shell = crate::captions_live::draws_in_shell(surface, &ui.settings);
     let large =
         gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
+    // The overlay is the extension's: until the right copy runs, pressing
+    // the button would only set a key nothing reads.
+    let waits = waits && in_shell;
     let row = adw::ActionRow::builder()
         .title(gettextrs::gettext(if in_shell {
             "Caption Overlay"
         } else {
             "Caption Window"
         }))
-        .subtitle(gettextrs::gettext(
-            "Shows the words of the setups that are on",
-        ))
+        .subtitle(if waits {
+            gettextrs::gettext("Log out and back in to finish setting up captions")
+        } else {
+            gettextrs::gettext("Shows the words of the setups that are on")
+        })
+        .subtitle_lines(0)
         .build();
     let button = gtk::Button::builder()
         .label(crate::captions_live::button_label(
             crate::captions_live::shown(&ui.settings),
         ))
         .valign(gtk::Align::Center)
+        .sensitive(!waits)
         .build();
     if large {
         wrap_label(&button);
@@ -336,7 +355,7 @@ mod tests {
     fn tab_of(graphs: &Graphs, kind: Kind) -> (Rc<ProcessingUi>, adw::NavigationView) {
         let (ui, _page) = installed(graphs);
         let nav = adw::NavigationView::new();
-        install(&ui, &nav, kind);
+        install(&ui, &nav, kind, false);
         (ui, nav)
     }
 
@@ -519,7 +538,7 @@ mod tests {
     fn tab_on(surface: Surface) -> (Rc<ProcessingUi>, adw::NavigationView) {
         let (ui, _page) = installed(&with_kinds());
         let nav = adw::NavigationView::new();
-        install_on(&ui, &nav, Kind::Captions, surface);
+        install_on(&ui, &nav, Kind::Captions, surface, false);
         (ui, nav)
     }
 
@@ -547,6 +566,29 @@ mod tests {
             button.emit_clicked();
             assert!(!crate::captions_live::shown(&ui.settings));
             assert_eq!(button.label().as_deref(), Some("Show Captions"));
+        });
+    }
+
+    #[test]
+    fn the_overlay_cannot_be_shown_while_its_extension_waits_for_a_login() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) = installed(&with_kinds());
+            let nav = adw::NavigationView::new();
+            install_on(&ui, &nav, Kind::Captions, Surface::Shell, true);
+            let button = buttons(&nav)
+                .into_iter()
+                .find(|b| b.label().as_deref() == Some("Show Captions"))
+                .expect("a Show Captions button");
+            assert!(!button.is_sensitive());
+            assert!(texts(&nav)
+                .contains(&"Log out and back in to finish setting up captions".to_owned()));
+            // A window is no extension's: nothing waits there.
+            let nav = adw::NavigationView::new();
+            install_on(&ui, &nav, Kind::Captions, Surface::Window, true);
+            assert!(buttons(&nav)
+                .into_iter()
+                .find(|b| b.label().as_deref() == Some("Show Captions"))
+                .is_some_and(|b| b.is_sensitive()));
         });
     }
 

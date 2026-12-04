@@ -648,6 +648,52 @@ pub fn relogin_pending(components: &[Component]) -> bool {
     })
 }
 
+/// What waits for the next login, so what will not work until then can be
+/// said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Waiting {
+    /// The input method: Myna cannot type the words into other applications.
+    pub typing: bool,
+    /// The status surface: no captions overlay and no dictation indicator.
+    pub indicator: bool,
+}
+
+impl Waiting {
+    /// What the components wait for, or `None` when nothing waits.
+    pub fn of(components: &[Component]) -> Option<Self> {
+        let waits = |id| {
+            components
+                .iter()
+                .any(|c| c.id == id && c.state == ComponentState::AfterRelogin)
+        };
+        let waiting = Self {
+            typing: waits(ComponentId::InputMethod),
+            indicator: waits(ComponentId::StatusSurface),
+        };
+        (waiting.typing || waiting.indicator).then_some(waiting)
+    }
+
+    /// One sentence: the log out and what stays off until it.
+    pub fn sentence(self) -> String {
+        let gettext = gettextrs::gettext;
+        match (self.typing, self.indicator) {
+            (true, true) => gettext(
+                "Log out and back in to finish setting up: until then Myna cannot type \
+                 your words into other apps, and captions and the dictation indicator \
+                 do not show.",
+            ),
+            (true, false) => gettext(
+                "Log out and back in to finish setting up: until then Myna cannot type \
+                 your words into other apps.",
+            ),
+            _ => gettext(
+                "Log out and back in to finish setting up: until then captions and the \
+                 dictation indicator do not show.",
+            ),
+        }
+    }
+}
+
 /// Whether snapd's `experimental.user-daemons` flag is on.
 pub fn flag_enabled(components: &[Component]) -> bool {
     components
@@ -742,6 +788,39 @@ mod tests {
             status_surface: extension,
             ..ready()
         })
+    }
+
+    #[test]
+    fn a_login_is_asked_for_only_while_something_waits_for_it() {
+        let waiting = |extension, input_method| {
+            Waiting::of(&assess(Machine {
+                status_surface: extension,
+                input_method: Some(input_method),
+                ..ready()
+            }))
+        };
+        let (done, later) = (ComponentStatus::Active, ComponentStatus::ActiveAfterRelogin);
+        assert_eq!(waiting(done, done), None);
+        let sentence = |waiting: Option<Waiting>| waiting.map(Waiting::sentence);
+        assert_eq!(
+            sentence(waiting(later, done)).as_deref(),
+            Some(
+                "Log out and back in to finish setting up: until then captions and \
+                 the dictation indicator do not show."
+            )
+        );
+        assert_eq!(
+            sentence(waiting(done, later)).as_deref(),
+            Some(
+                "Log out and back in to finish setting up: until then Myna cannot \
+                 type your words into other apps."
+            )
+        );
+        let both = sentence(waiting(later, later)).unwrap();
+        assert!(
+            both.contains("cannot type") && both.contains("captions"),
+            "{both}"
+        );
     }
 
     #[test]

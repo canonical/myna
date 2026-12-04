@@ -25,9 +25,9 @@ use crate::domain::BackendSurfaceError;
 use crate::onboarding::{
     assess, can_advance, completes, failed_set_up_step, flag_enabled, forward_leads,
     input_method_blocker, install_view, installs, model_offer, needs_onboarding, next_install,
-    polls, relogin_pending, remaining_download, seed_spoken_language, set_up_plan, set_up_steps,
-    settled, spoken_language, while_installing, Component, ComponentId, ComponentState,
-    DownloadSize, InstallView, Machine, ModelOffer, Step, Unavailable,
+    polls, remaining_download, seed_spoken_language, set_up_plan, set_up_steps, settled,
+    spoken_language, while_installing, Component, ComponentId, ComponentState, DownloadSize,
+    InstallView, Machine, ModelOffer, Step, Unavailable, Waiting,
 };
 use crate::ports::{
     BackendRepository, ClientSettings, SystemConfigurator, SystemConfiguratorError,
@@ -238,6 +238,10 @@ impl OnboardingUi {
             daemon_start_timeout: Cell::new(DAEMON_START_TIMEOUT),
         });
 
+        shortcut_page.log_out_button().connect_clicked({
+            let overlay = window.overlay();
+            move |_| log_out(&overlay)
+        });
         ui.shortcut.connect_changed(Box::new({
             let ui = Rc::downgrade(&ui);
             move || {
@@ -840,9 +844,15 @@ impl OnboardingUi {
         let install_focused =
             gtk::prelude::GtkWindowExt::focus(&self.window).as_ref() == Some(install.upcast_ref());
         self.render_components(&components, setting_up);
-        let note = self.shortcut_page.relogin_note();
-        note.set_visible(relogin_pending(&components));
-        note.set_property("label", relogin_text(&components));
+        let waiting = Waiting::of(&components);
+        self.shortcut_page
+            .relogin_box()
+            .set_visible(waiting.is_some());
+        if let Some(waiting) = waiting {
+            self.shortcut_page
+                .relogin_note()
+                .set_property("label", waiting.sentence());
+        }
         let forward = self.window.forward_button();
         if step.next().is_some() {
             forward.set_label(&gettextrs::gettext("Next"));
@@ -1129,20 +1139,24 @@ async fn desktop_step(
     outcome
 }
 
-/// What the shortcut step says a re-login will turn on.
-fn relogin_text(components: &[Component]) -> String {
-    let pending = |id| {
-        components
-            .iter()
-            .any(|component| component.id == id && component.state == ComponentState::AfterRelogin)
-    };
-    if pending(ComponentId::InputMethod) && !pending(ComponentId::StatusSurface) {
-        gettextrs::gettext("Log out and back in to finish setting up the input method.")
-    } else {
-        gettextrs::gettext(
-            "Log out and back in to turn on the dictation indicator (GNOME Shell extension).",
-        )
-    }
+/// Ask the desktop's session manager to log out, which confirms with the
+/// user. Without one, or when it refuses, a toast says so.
+pub(crate) fn log_out(overlay: &adw::ToastOverlay) {
+    let overlay = overlay.clone();
+    glib::spawn_future_local(async move {
+        let Some(logout) = crate::platform::Platform::current().logout() else {
+            overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                "Log out from your desktop's menu.",
+            )));
+            return;
+        };
+        if let Err(error) = logout.log_out().await {
+            glib::g_warning!(crate::LOG_DOMAIN, "log out: {error}");
+            overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                "Could not ask the desktop to log out.",
+            )));
+        }
+    });
 }
 
 /// What a desktop component of the wizard is for.

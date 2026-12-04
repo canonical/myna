@@ -20,7 +20,11 @@ mod imp {
         #[template_child]
         pub shortcut_stack: gtk::TemplateChild<gtk::Stack>,
         #[template_child]
+        pub relogin_box: gtk::TemplateChild<gtk::Box>,
+        #[template_child]
         pub relogin_note: gtk::TemplateChild<crate::ui::BalancedLabel>,
+        #[template_child]
+        pub log_out_button: gtk::TemplateChild<gtk::Button>,
         #[template_child]
         pub capture_field: gtk::TemplateChild<gtk::Label>,
         #[template_child]
@@ -100,9 +104,19 @@ impl OnboardingShortcut {
         self.imp().shortcut_button.get()
     }
 
-    /// Says the extension starts at the next login.
+    /// Holds the note and the button while something waits for the next
+    /// login.
+    pub fn relogin_box(&self) -> gtk::Box {
+        self.imp().relogin_box.get()
+    }
+
+    /// Says what waits for the next login.
     pub fn relogin_note(&self) -> crate::ui::BalancedLabel {
         self.imp().relogin_note.get()
+    }
+
+    pub fn log_out_button(&self) -> gtk::Button {
+        self.imp().log_out_button.get()
     }
 
     pub fn in_place(&self) -> crate::shortcut_ui::InPlace {

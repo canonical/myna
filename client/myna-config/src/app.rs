@@ -125,14 +125,19 @@ fn build_window(application: &adw::Application) {
         if needs_onboarding(&components) {
             crate::onboarding_ui::OnboardingUi::present(&application, components);
         } else {
-            build_settings_window(&application);
+            build_settings_window(&application, crate::onboarding::Waiting::of(&components));
         }
         drop(hold);
     });
 }
 
-fn build_settings_window(application: &adw::Application) {
+/// The settings window; `waiting` says what a log out would still finish.
+pub(crate) fn build_settings_window(
+    application: &adw::Application,
+    waiting: Option<crate::onboarding::Waiting>,
+) {
     let window = ui::MainWindow::new(application);
+    show_waiting(&window, waiting);
     let general_nav = window.general_nav();
     // The model's settings: a page pushed over the Dictation tab from a
     // setup's model, holding the shown backend's page.
@@ -221,11 +226,13 @@ fn build_settings_window(application: &adw::Application) {
                     processing,
                     &window.captions_nav(),
                     myna_core::graphs::Kind::Captions,
+                    waiting.is_some_and(|waiting| waiting.indicator),
                 );
                 crate::kind_tabs::install(
                     processing,
                     &window.transcribe_nav(),
                     myna_core::graphs::Kind::File,
+                    false,
                 );
                 // Holds the page: nothing else does while it is not pushed.
                 // It opens over the setup that asked, on that setup's tab.
@@ -310,6 +317,21 @@ fn build_settings_window(application: &adw::Application) {
             });
         }
     ));
+}
+
+/// The banner that asks for a log out while something waits for it.
+fn show_waiting(window: &ui::MainWindow, waiting: Option<crate::onboarding::Waiting>) {
+    let banner = window.relogin_banner();
+    if let Some(waiting) = waiting {
+        banner.set_title(&waiting.sentence());
+        banner.set_revealed(true);
+    }
+    let log_out = gio::SimpleAction::new("log-out", None);
+    log_out.connect_activate({
+        let overlay = window.overlay();
+        move |_, _| crate::onboarding_ui::log_out(&overlay)
+    });
+    window.add_action(&log_out);
 }
 
 fn current_appearance_policy() -> AppearancePolicy {

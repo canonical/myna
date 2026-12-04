@@ -53,15 +53,23 @@ template $OnboardingShortcut: Adw.Bin {
                 sensitive: false;
               }
 
-              // While the extension waits for the next login.
-              $BalancedLabel relogin_note {
-                label: _("Log out and back in to turn on the dictation indicator (GNOME Shell extension).");
+              // While something waits for the next login.
+              Gtk.Box relogin_box {
+                orientation: vertical;
+                spacing: 12;
                 margin-top: 32;
                 visible: false;
 
-                styles [
-                  "dim-label",
-                ]
+                $BalancedLabel relogin_note {
+                  styles [
+                    "dim-label",
+                  ]
+                }
+
+                Gtk.Button log_out_button {
+                  label: _("Log Out");
+                  halign: center;
+                }
               }
             };
           }

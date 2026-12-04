@@ -32,6 +32,14 @@ template $MainWindow: Adw.ApplicationWindow {
         revealed: false;
       }
 
+      // Something waits for the next login.
+      [top]
+      Adw.Banner relogin_banner {
+        revealed: false;
+        button-label: _("Log Out");
+        action-name: "win.log-out";
+      }
+
       content: Adw.ViewStack view_stack {
         Adw.ViewStackPage {
           name: "general";
