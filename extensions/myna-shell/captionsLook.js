@@ -36,6 +36,7 @@ export function parseLook(json) {
         ink: color(wire.ink),
         tentative: color(wire.tentative),
         shadow: color(wire.shadow),
+        fade: wire.fade !== false,
     };
 }
 

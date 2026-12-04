@@ -37,7 +37,7 @@ const TODAY = {
 
 // --- The property ------------------------------------------------------------
 
-const NONE = {font: null, opacity: null, tint: null, ink: null, tentative: null, shadow: null};
+const NONE = {font: null, opacity: null, tint: null, ink: null, tentative: null, shadow: null, fade: true};
 
 eq('nothing set is nothing', parseLook('{}'), NONE);
 eq('a property the daemon has not published yet is nothing', parseLook(''), NONE);
@@ -48,12 +48,16 @@ eq('a whole property reads',
     parseLook('{"font":"Serif 30","opacity":0.3,"tint":"#ffffff","ink":"#141414",' +
         '"tentative":"#555555","shadow":"#ffffff"}'),
     {font: 'Serif 30', opacity: 0.3, tint: '#ffffff', ink: '#141414', tentative: '#555555',
-        shadow: '#ffffff'});
+        shadow: '#ffffff', fade: true});
 eq('parts of the wrong kind are dropped',
     parseLook('{"font":3,"opacity":"x","tint":"white","ink":"#12","tentative":7,"shadow":"#GGGGGG"}'),
     NONE);
 eq('opacity is kept between nothing and all',
     [parseLook('{"opacity":7}').opacity, parseLook('{"opacity":-1}').opacity], [1, 0]);
+
+eq('fading is on unless the daemon says off',
+    [parseLook('{}').fade, parseLook('{"fade":false}').fade, parseLook('{"fade":true}').fade,
+        parseLook('{"fade":"no"}').fade], [true, false, true, true]);
 
 // --- Unset is today's look -----------------------------------------------------
 

@@ -105,8 +105,13 @@ L-shaped resize corner, and a 100 ms poll runs only while they are shown,
 to see the pointer leave (a stage event filter sees no motion once a
 focused client is under it). Resizing sets the width and the number of
 lines, never the font. A message (a closed tab, an unavailable setup) is
-shown whole, however many lines it wraps to. A paused source keeps its last
-words for 5 s, then shows the daemon's waiting message.
+shown whole, however many lines it wraps to. A box is drawn only
+while the caption's `playing` flag is true, the daemon's word that sound
+flows from the source. A paused or closed source keeps its last words for
+5 s, then the box fades out and comes back with sound; the look's `fade`
+(`false` from the user's setting) keeps them until then. A problem shows
+in a box only while sound flows. A daemon that sends no `playing` gets the
+older behaviour: boxes always drawn, the waiting message after 5 s.
 
 Close hides that box; its captions go on. Closing the last one calls the
 daemon's `SetCaptionsShown(false)`, and if the daemon lacks it the boxes
@@ -118,7 +123,7 @@ every box back.
   `~/.config/myna-shell/captions-layout.json`; before a first move, boxes
   stack bottom-centre above the HUD pill and the draft bubble.
 - `CaptionsLook` carries the look the user chose in Settings, as JSON of
-  only the parts they set (`font`, `opacity` 0 to 1, `tint`) and the colours
+  only the parts they set (`font`, `opacity` 0 to 1, `tint`, `fade`) and the colours
   the daemon picked for the words on that tint (`ink`, `tentative`,
   `shadow`). `captionsLook.js` turns it into styles: nothing set is the
   overlay's own look, pixel for pixel; the font description's family,

@@ -38,6 +38,8 @@ export function parseCaptions(json) {
         message: text(c.message),
         text: text(c.text),
         stable: Number.isInteger(c.stable) && c.stable > 0 ? c.stable : 0,
+        // Absent from a daemon that does not say whether sound flows.
+        playing: typeof c.playing === 'boolean' ? c.playing : null,
     }));
 }
 
@@ -78,28 +80,58 @@ export function markupOf(stable, tail, guess = GUESS) {
 }
 
 /**
- * When each setup that is not hearing anything went quiet, so its last words
- * can stay a while: `previous` carried forward, the setups that speak again
- * or are gone dropped.
+ * Where each setup's box stands: whether it has been drawn since sound last
+ * began, and since when its source has been quiet. `previous` carried
+ * forward, the setups that are gone dropped.
  */
-export function trackQuiet(previous, captions, now) {
+export function trackPresence(previous, captions, now) {
     const next = new Map();
     for (const c of captions) {
-        if (QUIET.has(c.status))
-            next.set(c.id, previous.get(c.id) ?? now);
+        const before = previous.get(c.id);
+        if (c.playing === null) {
+            next.set(c.id, {shown: true, quietSince: QUIET.has(c.status) ? before?.quietSince ?? now : null});
+        } else if (c.playing) {
+            next.set(c.id, {shown: true, quietSince: null});
+        } else {
+            next.set(c.id, {shown: before?.shown ?? false,
+                quietSince: before?.shown ? before.quietSince ?? now : null});
+        }
     }
     return next;
 }
 
-/** What a caption's box says: its words, or why it has none. */
-export function bodyOf(caption, quietSince, now) {
-    const said = caption.status !== 'unavailable' && caption.text !== '';
-    const stale = quietSince !== undefined && now - quietSince >= PAUSE_KEEP_MS;
-    if (said && !stale) {
+/**
+ * What a caption's box says, or null when it has no box: its words, or why
+ * it has none. A box comes with sound, and only sound; once a source has
+ * paused the last words stay five seconds (for ever without `fade`) and
+ * nothing else is said.
+ */
+export function bodyOf(caption, presence, now, fade = true) {
+    const words = caption.status !== 'unavailable' && caption.text !== '';
+    const body = () => {
         const [stable, tail] = splitStable(caption.text, caption.stable);
         return {kind: 'words', stable, tail};
+    };
+    if (caption.playing === null) {
+        const stale = presence?.quietSince != null && now - presence.quietSince >= PAUSE_KEEP_MS;
+        return words && !stale ? body() : {kind: 'message', text: caption.message};
     }
-    return {kind: 'message', text: caption.message};
+    if (caption.playing)
+        return words ? body() : caption.message ? {kind: 'message', text: caption.message} : null;
+    if (!presence?.shown || !words)
+        return null;
+    if (fade && presence.quietSince !== null && now - presence.quietSince >= PAUSE_KEEP_MS)
+        return null;
+    return body();
+}
+
+/** When the earliest box that is waiting to fade is due to, in ms from `now`; null if none. */
+export function fadeDue(presences, now, fade = true) {
+    if (!fade)
+        return null;
+    const due = [...presences.values()].filter(p => p.shown && p.quietSince !== null)
+        .map(p => p.quietSince + PAUSE_KEEP_MS - now).filter(ms => ms > 0);
+    return due.length ? Math.min(...due) : null;
 }
 
 export function clampWidth(fraction) {

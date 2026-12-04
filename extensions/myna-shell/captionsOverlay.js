@@ -17,7 +17,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {
     DEFAULT_LINES, DEFAULT_WIDTH, bodyOf, boxHeight, clampWidth, finishedSentences, layoutFromRect,
     markupOf, nearRect, parseCaptions, parseLayouts, placeBox, resizedBox, serializeLayouts,
-    linesForMessage, splitStable, stackDefault, titleOf, trackQuiet,
+    linesForMessage, splitStable, stackDefault, titleOf, trackPresence, fadeDue,
 } from './captionsPlace.js';
 import {parseLook, stylesOf} from './captionsLook.js';
 import {FALLBACK_BOTTOM} from './draftPlace.js';
@@ -27,6 +27,7 @@ const PADDING_Y = 14;
 const HOVER_SLACK = 12;
 const LINGER_MS = 1000;
 const POLL_MS = 100;
+const FADE_MS = 400;
 const DIM = 115;
 const CORNER = 26;
 const CLOSE = 28;
@@ -170,11 +171,30 @@ class CaptionBox {
         return this._dragging !== null;
     }
 
-    show(on) {
-        this.actor.visible = on;
-        this.pill.visible = on;
-        if (!on)
-            this._reveal(false);
+    show(on, fade = false) {
+        const parts = [this.actor, this.pill];
+        for (const part of parts)
+            part.remove_all_transitions();
+        if (on) {
+            for (const part of parts) {
+                part.opacity = 255;
+                part.visible = true;
+            }
+            return;
+        }
+        this._reveal(false);
+        if (!fade || !this.actor.visible) {
+            for (const part of parts)
+                part.visible = false;
+            return;
+        }
+        for (const part of parts) {
+            part.ease({opacity: 0, duration: FADE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onComplete: () => {
+                    part.visible = false;
+                    part.opacity = 255;
+                }});
+        }
     }
 
     /** Draw in `styles`: the look the user gave, or the one the overlay always had. */
@@ -327,7 +347,8 @@ export class CaptionsOverlay {
         this._announce = announce;
         this._boxes = new Map();
         this._layouts = {};
-        this._quiet = new Map();
+        this._presence = new Map();
+        this._fade = true;
         this._captions = [];
         this._told = new Map();
         this._timer = 0;
@@ -399,7 +420,9 @@ export class CaptionsOverlay {
         if (json === this._lookJson)
             return;
         this._lookJson = json;
-        this._styles = stylesOf(parseLook(json));
+        const look = parseLook(json);
+        this._fade = look.fade;
+        this._styles = stylesOf(look);
         this._probe.style = this._styles.body;
         for (const box of this._boxes.values())
             box.restyle(this._styles);
@@ -418,7 +441,7 @@ export class CaptionsOverlay {
         const captions = shown ? parseCaptions(this._property('Captions') ?? '') : [];
         this._captions = captions;
         const now = GLib.get_monotonic_time() / 1000;
-        this._quiet = trackQuiet(this._quiet, captions, now);
+        this._presence = trackPresence(this._presence, captions, now);
 
         const ids = new Set(captions.map(c => c.id));
         for (const [id, box] of this._boxes) {
@@ -437,15 +460,15 @@ export class CaptionsOverlay {
         this._armTimer(now);
     }
 
-    // Words stay a while after a pause; wake when the earliest is stale.
+    // Words stay a while after a pause; wake when the earliest is due to fade.
     _armTimer(now) {
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
-        const due = [...this._quiet.values()].map(since => since + 5000 - now).filter(ms => ms > 0);
-        if (!due.length)
+        const due = fadeDue(this._presence, now, this._fade);
+        if (due === null)
             return;
-        this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.ceil(Math.min(...due)) + 20, () => {
+        this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.ceil(due) + 20, () => {
             this._timer = 0;
             this.relayout();
             this._armTimer(GLib.get_monotonic_time() / 1000);
@@ -491,7 +514,10 @@ export class CaptionsOverlay {
             }
             if (this._closed.has(c.id))
                 continue;
-            box.set(c, bodyOf(c, this._quiet.get(c.id), now));
+            const body = bodyOf(c, this._presence.get(c.id), now, this._fade);
+            if (!body)
+                continue;
+            box.set(c, body);
             const layout = this._layouts[c.id];
             const monitor = this._monitor(layout ? layout.monitor : this._targetMonitor());
             const width = Math.round(clampWidth(layout?.width ?? DEFAULT_WIDTH) * monitor.width);
@@ -520,7 +546,7 @@ export class CaptionsOverlay {
             box.show(true);
         for (const box of this._boxes.values()) {
             if (!placed.includes(box))
-                box.show(false);
+                box.show(false, true);
         }
     }
 

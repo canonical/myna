@@ -8,7 +8,7 @@ import System from 'system';
 import {
     DEFAULT_LINES, GAP, MAX_LINES, PAUSE_KEEP_MS, bodyOf, boxHeight, clampWidth, finishedSentences,
     layoutFromRect, linesForHeight, linesForMessage, titleOf, markupOf, nearRect, parseCaptions, parseLayouts,
-    placeBox, resizedBox, serializeLayouts, splitStable, stackDefault, trackQuiet,
+    placeBox, resizedBox, serializeLayouts, splitStable, stackDefault, trackPresence, fadeDue,
 } from '../captionsPlace.js';
 
 let failures = 0;
@@ -26,7 +26,7 @@ function eq(name, actual, expected) {
 
 const caption = (over = {}) => ({
     id: 'a', name: 'Meeting', source: '', stream: '', status: 'listening', message: '', text: '',
-    stable: 0, ...over,
+    stable: 0, playing: null, ...over,
 });
 
 // --- The property ------------------------------------------------------------
@@ -41,7 +41,7 @@ eq('an entry with no id is dropped',
     parseCaptions('{"captions":[{"name":"x"},{"id":"b"}]}').map(c => c.id), ['b']);
 eq('missing fields read as empty',
     parseCaptions('{"captions":[{"id":"b"}]}'),
-    [{id: 'b', name: '', source: '', stream: '', status: 'starting', message: '', text: '', stable: 0}]);
+    [{id: 'b', name: '', source: '', stream: '', status: 'starting', message: '', text: '', stable: 0, playing: null}]);
 
 eq('source and stream are read when the daemon sends them',
     parseCaptions('{"captions":[{"id":"a","name":"N","source":"Firefox","stream":"Daily standup"}]}')
@@ -78,37 +78,57 @@ eq('no guess, no span', markupOf('hello', ''), 'hello');
 eq('the guess takes the colour it is given', markupOf('hello', ' wor', '#5a5a5a'),
     'hello<span foreground="#5a5a5a"> wor</span>');
 
-// --- A pause keeps the last words for five seconds ----------------------------
+// --- A box comes with sound and goes five seconds after a pause --------------
 
-const listening = caption({text: 'one two', stable: 3});
-const waiting = caption({status: 'waiting', message: 'Waiting for Firefox to play.',
-    text: 'one two', stable: 7});
+const sound = (over = {}) => caption({text: 'one two', stable: 3, playing: true, ...over});
+const paused = (over = {}) => caption({status: 'waiting', message: 'Waiting for Firefox to play.',
+    text: 'one two', stable: 7, playing: false, ...over});
+const track = (...steps) => steps.reduce((p, [c, t]) => trackPresence(p, [c], t), new Map());
+const body = (c, presence, now, fade) => bodyOf(c, presence.get('a'), now, fade);
+const WORDS = {kind: 'words', stable: 'one two', tail: ''};
 
-let quiet = trackQuiet(new Map(), [listening], 1000);
-eq('listening is never quiet', [...quiet], []);
-quiet = trackQuiet(quiet, [waiting], 2000);
-eq('quiet since the status turned', [...quiet], [['a', 2000]]);
-quiet = trackQuiet(quiet, [waiting], 4000);
-eq('and keeps that time while it lasts', [...quiet], [['a', 2000]]);
-eq('words stay for the first five seconds',
-    bodyOf(waiting, quiet.get('a'), 2000 + PAUSE_KEEP_MS - 1),
-    {kind: 'words', stable: 'one two', tail: ''});
-eq('then the waiting message replaces them',
-    bodyOf(waiting, quiet.get('a'), 2000 + PAUSE_KEEP_MS),
-    {kind: 'message', text: 'Waiting for Firefox to play.'});
-eq('words that resume end the quiet', [...trackQuiet(quiet, [listening], 9000)], []);
-eq('a setup that goes is forgotten', [...trackQuiet(quiet, [], 9000)], []);
-eq('with no words yet the message shows at once',
-    bodyOf(caption({status: 'waiting', message: 'Gone'}), 0, 0),
-    {kind: 'message', text: 'Gone'});
-eq('an unavailable setup says why at once, even with old words',
-    bodyOf(caption({status: 'unavailable', message: 'Needs a model', text: 'x', stable: 1}), undefined, 0),
+eq('no sound, nothing said before: no box (login, an app never played)',
+    body(paused({text: ''}), track([paused({text: ''}), 0]), 0), null);
+eq('old words in a daemon that never saw sound play are not shown',
+    body(paused(), track([paused(), 0]), 0), null);
+eq('with sound the words show', body(sound(), track([sound(), 0]), 0), {kind: 'words', stable: 'one', tail: ' two'});
+eq('with sound and no words yet, a bare box says nothing',
+    body(sound({text: ''}), track([sound({text: ''}), 0]), 0), null);
+eq('a problem shows in a box while sound flows',
+    body(sound({text: '', status: 'failed', message: 'No model'}),
+        track([sound({text: ''}), 0]), 0), {kind: 'message', text: 'No model'});
+eq('a problem with no sound is for Settings alone',
+    body(paused({text: '', status: 'failed', message: 'No model'}), track([paused({text: ''}), 0]), 0), null);
+const pause = track([sound(), 1000], [paused(), 2000], [paused(), 4000]);
+eq('quiet since the pause', [...pause], [['a', {shown: true, quietSince: 2000}]]);
+eq('words stay for the first five seconds', body(paused(), pause, 2000 + PAUSE_KEEP_MS - 1), WORDS);
+eq('then the box goes, and no message replaces it', body(paused(), pause, 2000 + PAUSE_KEEP_MS), null);
+eq('with fading off the words stay', body(paused(), pause, 99999, false), WORDS);
+eq('sound again brings it back', body(sound(), trackPresence(pause, [sound()], 9000), 9000).kind, 'words');
+eq('sound ends the quiet', [...trackPresence(pause, [sound()], 9000)], [['a', {shown: true, quietSince: null}]]);
+eq('a setup that goes is forgotten', [...trackPresence(pause, [], 9000)], []);
+eq('a pause, a long wait, play: a box again',
+    body(sound(), trackPresence(trackPresence(pause, [paused()], 30000), [sound()], 31000), 31000).kind, 'words');
+eq('the fade is due five seconds after the pause', fadeDue(pause, 3000), 4000);
+eq('nothing is due with fading off', fadeDue(pause, 3000, false), null);
+eq('nothing is due before a box was shown',
+    fadeDue(track([paused(), 0]), 3000), null);
+
+// A daemon that does not say whether sound flows keeps the old boxes.
+const old = (over = {}) => caption({playing: null, ...over});
+const oldWaiting = old({status: 'waiting', message: 'Waiting for Firefox to play.', text: 'one two', stable: 7});
+const oldPause = track([old({text: 'one two', stable: 3}), 1000], [oldWaiting, 2000]);
+eq('an older daemon: words stay five seconds', body(oldWaiting, oldPause, 2000 + PAUSE_KEEP_MS - 1), WORDS);
+eq('an older daemon: then the waiting message',
+    body(oldWaiting, oldPause, 2000 + PAUSE_KEEP_MS), {kind: 'message', text: 'Waiting for Firefox to play.'});
+eq('an older daemon: a setup with nothing heard shows its message at once',
+    body(old({status: 'waiting', message: 'Gone'}), new Map(), 0), {kind: 'message', text: 'Gone'});
+eq('an older daemon: an unavailable setup says why',
+    body(old({status: 'unavailable', message: 'Needs a model', text: 'x', stable: 1}), new Map(), 0),
     {kind: 'message', text: 'Needs a model'});
-eq('listening with nothing heard yet has an empty body',
-    bodyOf(caption(), undefined, 0), {kind: 'message', text: ''});
-eq('listening words are split at the settled count',
-    bodyOf(caption({text: 'ab cd', stable: 2}), undefined, 0),
-    {kind: 'words', stable: 'ab', tail: ' cd'});
+eq('parseCaptions says whether sound flows, or nothing',
+    parseCaptions('{"captions":[{"id":"a","playing":true},{"id":"b","playing":false},{"id":"c"}]}')
+        .map(c => c.playing), [true, false, null]);
 
 // --- Size ------------------------------------------------------------------
 
