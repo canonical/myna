@@ -285,6 +285,37 @@ assert_on "the caption window's process is still up" 'pgrep -x myna-captions'
 assert_caption_window
 [ "$DESKTOP" != xubuntu ] || assert_on "the caption window is more than a 1x1 mapping" \
     'export DISPLAY=${DISPLAY:-:0}; for w in $(xdotool search --onlyvisible --pid "$(pgrep -x myna-captions)"); do eval "$(xdotool getwindowgeometry --shell $w)"; [ "$WIDTH" -gt 300 ] && [ "$HEIGHT" -gt 60 ] && exit 0; done; exit 1'
+ATSPI=$(mktemp)
+cat > "$ATSPI" <<'PY'
+import sys
+import gi
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi
+
+words, found, buttons = sys.argv[1].lower(), False, []
+desktop = Atspi.get_desktop(0)
+print("apps:", [desktop.get_child_at_index(i).get_name() for i in range(desktop.get_child_count())])
+def walk(node, depth=0):
+    global found
+    name = node.get_name() or ""
+    role = node.get_role_name()
+    print("  " * depth + role, repr(name), repr(node.get_description() or ""))
+    if any(w in name.lower() for w in words.split("|")):
+        found = True
+    if "button" in role:
+        buttons.append(name)
+    for i in range(node.get_child_count()):
+        walk(node.get_child_at_index(i), depth + 1)
+for i in range(desktop.get_child_count()):
+    app = desktop.get_child_at_index(i)
+    if "captions" in (app.get_name() or "").lower():
+        walk(app)
+print("text read:", found, "buttons:", buttons)
+sys.exit(0 if found and buttons else 1)
+PY
+lxc file push "$ATSPI" "$VM/home/ubuntu/myna-shot/atspi-walk.py" --uid 1000 --gid 1000 >/dev/null; rm -f "$ATSPI"
+assert_on "an AT-SPI client reads the caption window's words and its button" \
+    ". myna-shot/dictation-lib.sh; session_env; python3 myna-shot/atspi-walk.py '$WORDS' > myna-shot/out/atspi-captions.txt 2>&1; r=\$?; cat myna-shot/out/atspi-captions.txt; exit \$r"
 on 'pkill -x myna-captions; true' >/dev/null 2>&1
 fi
 evidence window
