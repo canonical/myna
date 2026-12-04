@@ -3069,6 +3069,22 @@ msgstr ""
 msgid "Turn an audio or video file into text"
 msgstr ""
 
+#: src/transcribe.rs:138
+msgid "Copied to the clipboard"
+msgstr ""
+
+#: src/transcribe.rs:139
+msgid "Copied to the clipboard and saved to {path}"
+msgstr ""
+
+#: src/transcribe.rs:140
+msgid "Saved to {path}"
+msgstr ""
+
+#: src/transcribe.rs:143
+msgid "Nothing was saved."
+msgstr ""
+
 #: src/transcribe_ui.rs:57
 msgid "Audio and video"
 msgstr ""
@@ -3111,14 +3127,6 @@ msgstr ""
 
 #: src/transcribe_ui.rs:326
 msgid "There is no setup to run the file through."
-msgstr ""
-
-#: src/transcribe_ui.rs:371
-msgid "Saved to {path}"
-msgstr ""
-
-#: src/transcribe_ui.rs:389
-msgid "Nothing was saved."
 msgstr ""
 
 #: src/transcribe_ui.rs:420

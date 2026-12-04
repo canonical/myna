@@ -3,7 +3,8 @@
 //! not confined, so it reads and decodes the file; the daemon only ever
 //! sees 16 kHz mono S16LE PCM on a pipe.
 
-use myna_core::graphs::{self, Graphs, Kind};
+use gettextrs::gettext;
+use myna_core::graphs::{self, Graphs, Kind, OUTPUT_DIR};
 use serde::Deserialize;
 
 /// Bytes per second of what the daemon is given.
@@ -104,6 +105,53 @@ pub struct FileResult {
     pub ok: bool,
     #[serde(default)]
     pub message: String,
+    /// The files written in the output folder; an older daemon does not
+    /// say, and its success is its one text file.
+    #[serde(default)]
+    pub saved: Option<Vec<String>>,
+    /// Whether the text is on the clipboard.
+    #[serde(default)]
+    pub copied: bool,
+}
+
+impl FileResult {
+    /// The files the transcript was written to.
+    pub fn files(&self) -> Vec<String> {
+        match &self.saved {
+            Some(saved) => saved.clone(),
+            None if self.ok => vec![self.name.clone()],
+            None => Vec::new(),
+        }
+    }
+
+    /// What happened to the text, in a line: where it went, then what
+    /// failed. A failure leads, so that a copy that fell back to a file
+    /// reads "Not copied: ... Saved to ...".
+    pub fn said(&self) -> String {
+        let files = self.files();
+        let place = match files.as_slice() {
+            [] => String::new(),
+            [one] => format!("{OUTPUT_DIR}/{one}"),
+            many => format!("{OUTPUT_DIR} ({})", many.join(", ")),
+        };
+        let went = match (self.ok && self.copied, files.is_empty()) {
+            (true, true) => gettext("Copied to the clipboard"),
+            (true, false) => gettext("Copied to the clipboard and saved to {path}"),
+            (false, false) => gettext("Saved to {path}"),
+            (false, true) => {
+                if self.message.is_empty() {
+                    gettext("Nothing was saved.")
+                } else {
+                    return self.message.clone();
+                }
+            }
+        }
+        .replace("{path}", &place);
+        match (self.message.is_empty(), self.ok) {
+            (false, true) => format!("{}. {went}", self.message.trim_end_matches('.')),
+            _ => went,
+        }
+    }
 }
 
 /// The result the property holds for `name`, if it is that file's.
@@ -204,5 +252,57 @@ mod tests {
         assert_eq!(result_for("", "a.txt"), None);
         assert!(refusal("GDBus.Error:...Failed: busy: dictation is recording").contains("busy"));
         assert!(refusal("...UnknownMethod...").contains("snap"));
+    }
+
+    fn result(ok: bool, message: &str, saved: Option<&[&str]>, copied: bool) -> FileResult {
+        FileResult {
+            name: "a.txt".into(),
+            ok,
+            message: message.into(),
+            saved: saved.map(|s| s.iter().map(|f| (*f).to_owned()).collect()),
+            copied,
+        }
+    }
+
+    #[test]
+    fn the_result_says_where_the_text_went_for_every_mix() {
+        let said = |ok, message, saved, copied| result(ok, message, saved, copied).said();
+        assert_eq!(
+            said(true, "", Some(&["a.txt"]), false),
+            "Saved to Documents/Myna/a.txt"
+        );
+        assert_eq!(said(true, "", Some(&[]), true), "Copied to the clipboard");
+        assert_eq!(
+            said(true, "", Some(&["notes.md"]), true),
+            "Copied to the clipboard and saved to Documents/Myna/notes.md"
+        );
+        assert_eq!(
+            said(true, "", Some(&["a.txt", "b.md"]), false),
+            "Saved to Documents/Myna (a.txt, b.md)"
+        );
+        assert_eq!(
+            said(
+                true,
+                "Not copied: Myna cannot reach the clipboard",
+                Some(&["a.txt"]),
+                false
+            ),
+            "Not copied: Myna cannot reach the clipboard. Saved to Documents/Myna/a.txt"
+        );
+        assert_eq!(
+            said(false, "No speech found", Some(&[]), false),
+            "No speech found"
+        );
+        assert_eq!(said(false, "", Some(&[]), false), "Nothing was saved.");
+    }
+
+    #[test]
+    fn an_older_daemon_that_only_says_ok_saved_its_one_text_file() {
+        let json = r#"{"name":"a.txt","ok":true,"message":""}"#;
+        let old = result_for(json, "a.txt").unwrap();
+        assert_eq!(old.files(), ["a.txt"]);
+        assert_eq!(old.said(), "Saved to Documents/Myna/a.txt");
+        let json = r#"{"name":"a.txt","ok":false,"message":"nope"}"#;
+        assert_eq!(result_for(json, "a.txt").unwrap().said(), "nope");
     }
 }

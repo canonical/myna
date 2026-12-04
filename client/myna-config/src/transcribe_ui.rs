@@ -366,31 +366,28 @@ fn settle(
     match outcome {
         Ok(result) if result.ok => {
             bar.set_fraction(1.0);
-            let saved = output_dir().join(&result.name);
-            status.set_label(
-                &gettext("Saved to {path}")
-                    .replace("{path}", &format!("{OUTPUT_DIR}/{}", result.name)),
-            );
-            open_text.set_visible(true);
-            open_folder.set_visible(true);
-            let uri = gio::File::for_path(&saved).uri();
-            open_text.connect_clicked(move |_| {
-                let _ = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
-            });
-            let folder = gio::File::for_path(output_dir()).uri();
-            open_folder.connect_clicked(move |_| {
-                let _ =
-                    gio::AppInfo::launch_default_for_uri(&folder, None::<&gio::AppLaunchContext>);
-            });
+            status.set_label(&result.said());
+            // The text is open only where a file was written.
+            if let Some(first) = result.files().first() {
+                open_text.set_visible(true);
+                open_folder.set_visible(true);
+                let uri = gio::File::for_path(output_dir().join(first)).uri();
+                open_text.connect_clicked(move |_| {
+                    let _ =
+                        gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
+                });
+                let folder = gio::File::for_path(output_dir()).uri();
+                open_folder.connect_clicked(move |_| {
+                    let _ = gio::AppInfo::launch_default_for_uri(
+                        &folder,
+                        None::<&gio::AppLaunchContext>,
+                    );
+                });
+            }
         }
         Ok(result) => {
             bar.set_visible(false);
-            let reason = if result.message.is_empty() {
-                gettext("Nothing was saved.")
-            } else {
-                result.message
-            };
-            status.set_label(&reason);
+            status.set_label(&result.said());
         }
         Err(message) => {
             bar.set_visible(false);
@@ -926,6 +923,8 @@ mod tests {
                 name: "a.txt".into(),
                 ok: false,
                 message: "This setup needs myna-whisper, which is not connected.".into(),
+                saved: Some(Vec::new()),
+                copied: false,
             };
             settle(Ok(result), &bar, &status, &open_text, &open_folder);
             assert_eq!(
@@ -933,6 +932,23 @@ mod tests {
                 "This setup needs myna-whisper, which is not connected."
             );
             assert!(!bar.is_visible() && !open_text.is_visible());
+        });
+    }
+
+    #[test]
+    fn a_copy_says_so_and_offers_no_file_to_open() {
+        crate::ui::on_gtk_thread(|| {
+            let (bar, status, open_text, open_folder) = panel();
+            let result = FileResult {
+                name: "a.txt".into(),
+                ok: true,
+                message: String::new(),
+                saved: Some(Vec::new()),
+                copied: true,
+            };
+            settle(Ok(result), &bar, &status, &open_text, &open_folder);
+            assert_eq!(status.label(), "Copied to the clipboard");
+            assert!(!open_text.is_visible() && !open_folder.is_visible());
         });
     }
 
