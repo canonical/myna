@@ -37,6 +37,51 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(2);
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(5);
 const SETTLE_POLL: Duration = Duration::from_millis(100);
 
+/// One copy of the extension: where it lives and its `version`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ShellCopy {
+    path: PathBuf,
+    version: Option<String>,
+}
+
+/// A version as `metadata.json` or gnome-shell writes it: a number or text.
+fn version_text(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// The copy gnome-shell says it runs. It sends `version` as a double.
+fn running_copy(info: &Variant) -> ShellCopy {
+    let dict = VariantDict::new(Some(info));
+    let path = dict
+        .lookup::<String>("path")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let version = dict
+        .lookup::<f64>("version")
+        .ok()
+        .flatten()
+        .map(|number| number.to_string())
+        .or_else(|| dict.lookup::<String>("version").ok().flatten());
+    ShellCopy {
+        path: PathBuf::from(path),
+        version,
+    }
+}
+
+/// The running copy is not the installed one and differs from it (a reply
+/// with no path says nothing to compare): another
+/// directory with the same version is the same code. A version either side
+/// does not say counts as different.
+fn superseded_by(running: &ShellCopy, installed: &ShellCopy) -> bool {
+    !running.path.as_os_str().is_empty()
+        && running.path != installed.path
+        && (running.version.is_none() || running.version != installed.version)
+}
+
 /// `ExtensionType.SYSTEM` in gnome-shell's `extensionUtils.js`.
 const TYPE_SYSTEM: f64 = 1.0;
 /// `ExtensionState.ACTIVE` and `ACTIVATING`.
@@ -148,6 +193,27 @@ impl GnomeComponents {
         parse_info(&info, self.user_extensions_enabled().await)
     }
 
+    /// The copy the next login runs: the first system data dir that has one,
+    /// in the order gnome-shell searches them.
+    fn installed_copy(&self, uuid: &str) -> Option<ShellCopy> {
+        self.data_dirs.iter().find_map(|dir| {
+            let path = dir.join("gnome-shell/extensions").join(uuid);
+            let metadata = std::fs::read_to_string(path.join("metadata.json")).ok()?;
+            let version = serde_json::from_str::<serde_json::Value>(&metadata)
+                .ok()
+                .and_then(|json| json.get("version").map(version_text));
+            Some(ShellCopy { path, version })
+        })
+    }
+
+    /// Whether gnome-shell runs a copy other than the one the next login
+    /// will: installed since login over an older one, as Ubuntu's own
+    /// extensions package is on Ubuntu 27.04.
+    fn superseded(&self, running: &Variant, uuid: &str) -> bool {
+        self.installed_copy(uuid)
+            .is_some_and(|installed| superseded_by(&running_copy(running), &installed))
+    }
+
     /// The Extensions app's switch. A shell that does not say is taken as
     /// running extensions.
     async fn user_extensions_enabled(&self) -> bool {
@@ -251,8 +317,18 @@ impl Components for GnomeComponents {
         if id != SHELL_EXTENSION_UUID {
             return ComponentStatus::Unavailable;
         }
-        let info = self.info(id).await;
-        extension_state(info, self.copies_on_disk(id), self.listing(id))
+        let raw = self.raw_info(id).await;
+        let info = match &raw {
+            Some(raw) => parse_info(raw, self.user_extensions_enabled().await),
+            None => None,
+        };
+        let status = extension_state(info, self.copies_on_disk(id), self.listing(id));
+        match &raw {
+            Some(raw) if status == ComponentStatus::Active && self.superseded(raw, id) => {
+                ComponentStatus::ActiveAfterRelogin
+            }
+            _ => status,
+        }
     }
 
     async fn enable(&self, id: &str) -> Result<(), ComponentError> {
@@ -393,11 +469,18 @@ pub fn extension_report(uuid: &str) -> ExtensionReport {
                 gio::Cancellable::NONE,
             )
         });
+    let extensions = GnomeComponents::new();
     let report = match reply {
-        Ok(reply) => parse_report(&reply.child_value(0), &glib::user_data_dir()),
+        Ok(reply) => {
+            let info = reply.child_value(0);
+            let mut report = parse_report(&info, &glib::user_data_dir());
+            if let ExtensionReport::Known { superseded, .. } = &mut report {
+                *superseded = extensions.superseded(&info, uuid);
+            }
+            report
+        }
         Err(_) => ExtensionReport::NoShell,
     };
-    let extensions = GnomeComponents::new();
     unscanned_report(
         report,
         extensions.copies_on_disk(uuid),
@@ -459,6 +542,8 @@ pub fn parse_report(info: &Variant, user_data_dir: &std::path::Path) -> Extensio
     ExtensionReport::Known {
         state: state_name(state),
         copy: ExtensionCopy::of(std::path::Path::new(&path), user_data_dir),
+        version: running_copy(info).version,
+        superseded: false,
         error,
     }
 }
@@ -617,6 +702,8 @@ mod tests {
                 ExtensionReport::Known {
                     state: "active".into(),
                     copy,
+                    version: None,
+                    superseded: false,
                     error: None,
                 },
                 "{path}"
@@ -627,6 +714,8 @@ mod tests {
             ExtensionReport::Known {
                 state: "error".into(),
                 copy: ExtensionCopy::UbuntuPackage,
+                version: None,
+                superseded: false,
                 error: Some("boom at /home/alice/x.js".into()),
             },
             "only the error state carries gnome-shell's error"

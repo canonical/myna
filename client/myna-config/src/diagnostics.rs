@@ -862,7 +862,13 @@ fn extension_summary(report: &ExtensionReport) -> String {
         ExtensionReport::SinceLogin {
             at_next_login: false,
         } => gettextrs::gettext("installed since login, not enabled"),
-        ExtensionReport::Known { state, copy, error } => {
+        ExtensionReport::Known {
+            state,
+            copy,
+            version,
+            superseded,
+            error,
+        } => {
             let copy = match copy {
                 ExtensionCopy::MynaConfigPackage => gettextrs::gettext("myna-config package"),
                 ExtensionCopy::UbuntuPackage => gettextrs::gettext("Ubuntu package"),
@@ -871,6 +877,16 @@ fn extension_summary(report: &ExtensionReport) -> String {
                 ExtensionCopy::OtherSystemCopy => gettextrs::gettext("other system copy"),
             };
             let mut summary = format!("{state}, {copy}");
+            if let Some(version) = version {
+                // TRANSLATORS: {version} is the extension's version number.
+                let frame = gettextrs::gettext("version {version}");
+                summary.push_str(", ");
+                summary.push_str(&frame.replace("{version}", version));
+            }
+            if *superseded {
+                summary.push_str(", ");
+                summary.push_str(&gettextrs::gettext("replaced at the next login"));
+            }
             if let Some(error) = error {
                 summary.push_str(&format!(" ({})", redact_text(error)));
             }
@@ -1343,6 +1359,8 @@ mod tests {
             extension: Some(ExtensionReport::Known {
                 state: "active".into(),
                 copy: ExtensionCopy::MynaConfigPackage,
+                version: None,
+                superseded: false,
                 error: None,
             }),
             desktop: Vec::new(),
@@ -1520,11 +1538,33 @@ mod tests {
     }
 
     #[test]
+    fn the_running_extension_is_named_with_its_version() {
+        let report = present_diagnostics(DiagnosticInput {
+            extension: Some(ExtensionReport::Known {
+                state: "active".into(),
+                copy: ExtensionCopy::UbuntuPackage,
+                version: Some("1".into()),
+                superseded: true,
+                error: None,
+            }),
+            ..running_daemon(None)
+        });
+        let text = report.copy_text();
+        assert_eq!(
+            field_value(&text, "Shell extension"),
+            Some("active, Ubuntu package, version 1, replaced at the next login"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn a_failed_extension_shows_gnome_shells_error_without_the_home() {
         let report = present_diagnostics(DiagnosticInput {
             extension: Some(ExtensionReport::Known {
                 state: "error".into(),
                 copy: ExtensionCopy::UserCopy,
+                version: None,
+                superseded: false,
                 error: Some(format!(
                     "SyntaxError at {}/x/extension.js: bad",
                     gio::glib::home_dir().display()

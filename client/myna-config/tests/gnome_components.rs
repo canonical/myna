@@ -622,3 +622,99 @@ fn an_extension_that_fails_while_activating_is_not_enabled() {
     assert_eq!(call, ENABLE_CALL);
     assert!(message.contains("gone mid-start"), "{message}");
 }
+
+/// Two system data dirs as an Ubuntu session lists them: the myna-config
+/// deb's `gnome` first, Ubuntu's own `share` after it. Each holds the copy
+/// asked for, at the version given.
+struct Packages {
+    _dirs: Vec<tempdir::Dir>,
+    deb: PathBuf,
+    ubuntu: PathBuf,
+    data_dirs: Vec<PathBuf>,
+}
+
+fn packages(deb_version: Option<u32>, ubuntu_version: Option<u32>) -> Packages {
+    let (deb, ubuntu) = (tempdir::Dir::new(), tempdir::Dir::new());
+    let write = |dir: &tempdir::Dir, version: Option<u32>| {
+        let Some(version) = version else { return };
+        let extension = dir
+            .path()
+            .join("gnome-shell/extensions")
+            .join(SHELL_EXTENSION_UUID);
+        std::fs::create_dir_all(&extension).unwrap();
+        std::fs::write(
+            extension.join("metadata.json"),
+            format!("{{\"version\": {version}}}"),
+        )
+        .unwrap();
+    };
+    write(&deb, deb_version);
+    write(&ubuntu, ubuntu_version);
+    Packages {
+        deb: deb
+            .path()
+            .join("gnome-shell/extensions")
+            .join(SHELL_EXTENSION_UUID),
+        ubuntu: ubuntu
+            .path()
+            .join("gnome-shell/extensions")
+            .join(SHELL_EXTENSION_UUID),
+        data_dirs: vec![deb.path().to_owned(), ubuntu.path().to_owned()],
+        _dirs: vec![deb, ubuntu],
+    }
+}
+
+/// What the Shell reports for the copy it runs: active, from `path`.
+fn running(path: &std::path::Path, version: f64, packages: &Packages) -> ComponentStatus {
+    on_own_context(|| {
+        let known = Rc::new(RefCell::new(vec![
+            ("type".to_owned(), 1.0.to_variant()),
+            ("state".to_owned(), 1.0.to_variant()),
+            ("version".to_owned(), version.to_variant()),
+            ("path".to_owned(), path.to_str().unwrap().to_variant()),
+        ]));
+        let (client, _server) = shell(known);
+        let extensions = GnomeComponents::with_connection(
+            client,
+            packages.data_dirs.clone(),
+            PathBuf::from("/nonexistent"),
+        );
+        block_on(extensions.status(SHELL_EXTENSION_UUID))
+    })
+}
+
+#[test]
+fn an_older_copy_running_while_the_debs_waits_needs_a_relogin() {
+    let machine = packages(Some(2), Some(1));
+    assert_eq!(
+        running(&machine.ubuntu, 1.0, &machine),
+        ComponentStatus::ActiveAfterRelogin
+    );
+}
+
+#[test]
+fn the_copy_the_deb_installed_running_is_active() {
+    let machine = packages(Some(2), Some(1));
+    assert_eq!(
+        running(&machine.deb, 2.0, &machine),
+        ComponentStatus::Active
+    );
+}
+
+#[test]
+fn ubuntus_copy_alone_is_the_one_to_run() {
+    let machine = packages(None, Some(1));
+    assert_eq!(
+        running(&machine.ubuntu, 1.0, &machine),
+        ComponentStatus::Active
+    );
+}
+
+#[test]
+fn another_path_with_the_same_version_is_the_same_code() {
+    let machine = packages(Some(1), Some(1));
+    assert_eq!(
+        running(&machine.ubuntu, 1.0, &machine),
+        ComponentStatus::Active
+    );
+}

@@ -300,6 +300,11 @@ pub enum ExtensionReport {
         /// gnome-shell's own state name, such as `active` or `error`.
         state: String,
         copy: ExtensionCopy,
+        /// The running copy's `version`, when gnome-shell says.
+        version: Option<String>,
+        /// What the myna-config package installed is a different copy, which
+        /// gnome-shell starts at the next login.
+        superseded: bool,
         /// gnome-shell's error for an extension in the error state. Error
         /// text: may name paths, redact before showing it.
         error: Option<String>,
