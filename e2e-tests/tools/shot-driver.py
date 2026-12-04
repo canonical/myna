@@ -19,6 +19,8 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        (use "name@radio button": a list item shares the name)
   waittext:<name>=<s>  wait (<=60 s) until the widget ("name@text") has text
                        containing s (a value or report that settles later)
+  notext:<name>=<s>    fail now if the widget ("name@text") has text containing s
+                       (after a waittext has shown the text settled)
   wait:<seconds>       sleep
   key:<keysym>         xdotool key (e.g. Escape, ctrl+w)
   type:<text>          xdotool type
@@ -414,6 +416,10 @@ def main(steps):
                 f"{name!r} containing {want!r}",
                 lambda name=name, want=want: want in text_of(find_spec(name)),
             )
+        elif verb == "notext":
+            name, _, unwanted = arg.partition("=")
+            if unwanted in text_of(find_spec(name)):
+                sys.exit(f"shot-driver: {name!r} contains {unwanted!r}")
         elif verb == "wait":
             time.sleep(float(arg))
         elif verb == "key":
