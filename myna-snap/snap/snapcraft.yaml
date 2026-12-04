@@ -47,6 +47,17 @@ apps:
     slots:
       - hud # com.canonical.Myna.Hud for the HUD's D-Bus service
 
+  # The live-captions window: follows the daemon's `Captions` property on
+  # the session bus (the same name the HUD reads) and shows what the
+  # switched-on captions graphs hear. Run it by hand, `myna.captions`.
+  captions:
+    command: bin/myna-captions
+    extensions: [gnome]
+    plugs:
+      - wayland
+      - x11
+      - desktop
+
   # The dictation daemon: hotkey → PipeWire capture → backend → IBus inject.
   myna:
     environment:
@@ -298,6 +309,7 @@ parts:
       cargo install -f --locked --path myna-desktop --root "$CRAFT_PART_INSTALL"
       cargo install -f --locked --path myna-cli --root "$CRAFT_PART_INSTALL"
       cargo install -f --locked --path myna-hud --root "$CRAFT_PART_INSTALL"
+      cargo install -f --locked --path myna-captions --root "$CRAFT_PART_INSTALL"
       rm -f "$CRAFT_PART_INSTALL"/.crates.toml "$CRAFT_PART_INSTALL"/.crates2.json
       # DWARF is ~30% of a release Rust binary and no user of a strict snap
       # can run a debugger against it anyway. --strip-debug, not --strip-all:
@@ -381,7 +393,7 @@ parts:
       # pointing at them. Over-pruning is not silent: snapcraft's `library`
       # linter reports anything left with a missing dependency.
        keep=$(mktemp) todo=$(mktemp) next=$(mktemp)
-      { ls bin/myna-desktop bin/myna-testbed bin/myna-hud usr/bin/* usr/libexec/* 2>/dev/null
+      { ls bin/myna-desktop bin/myna-testbed bin/myna-hud bin/myna-captions usr/bin/* usr/libexec/* 2>/dev/null
         find "$lib"/pipewire-0.3 "$lib"/spa-0.2 "$lib"/gio -name '*.so' 2>/dev/null
       } > "$todo" || true
       while [ -s "$todo" ]; do
