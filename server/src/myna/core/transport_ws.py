@@ -83,7 +83,7 @@ from myna.core.session import (
     session_config_from_wire,
     session_config_to_wire,
 )
-from myna.core.transport import AudioAborted, EventSink, SttService
+from myna.core.transport import AudioAborted, EventSink, ModelRouter, SttService
 from myna.core.wire_ie115 import (
     INPUT_AUDIO_APPEND,
     INPUT_AUDIO_COMMIT,
@@ -464,11 +464,18 @@ class _SessionHandler:
         ``session.updated`` echo, the adapter runs on ``adapter_config``, and
         the PCM is resampled between the two here, per utterance."""
         encoder = Ie115Encoder()
-        # One model per process: a request for a model this server does not
-        # serve is REJECTED, never silently answered by a different model (a
-        # compat client asking for X must not get Y). Selecting *which* server
-        # to dial is the discovery layer's job (plan T48), not this session's.
-        if requested_model is not None and requested_model not in caps.models:
+        # A request for a model this server does not serve is REJECTED, never
+        # silently answered by a different model (a compat client asking for X
+        # must not get Y). A server of several (model, engine) pairs routes the
+        # request to the pair's own service; any other serves its one model.
+        service: SttService = self._service
+        served = requested_model is None or requested_model in caps.models
+        if isinstance(self._service, ModelRouter):
+            routed = self._service.route(requested_model)
+            served = routed is not None
+            if routed is not None:
+                service = routed
+        if not served:
             error = TranscriptionError(
                 code="model_not_available",
                 message=f"this server serves {list(caps.models)!r}, not {requested_model!r}",
@@ -601,7 +608,7 @@ class _SessionHandler:
                 utterance = _Utterance()
                 encoder.begin_utterance()  # its events name the next committed item
                 await self._run_utterance(
-                    ingress, adapter_config, utterance.audio(), utterance.emit
+                    service, ingress, adapter_config, utterance.audio(), utterance.emit
                 )
                 await utterance.drain()
                 if utterance.closed or ingress.aborted:
@@ -655,12 +662,13 @@ class _SessionHandler:
 
         reader = asyncio.ensure_future(read_frames())
         try:
-            await self._run_utterance(ingress, config, audio_iter(), emit)
+            await self._run_utterance(self._service, ingress, config, audio_iter(), emit)
         finally:
             await self._end_connection(ws, ingress, reader)
 
     async def _run_utterance(
         self,
+        service: SttService,
         ingress: _Ingress,
         config: SessionConfig,
         audio: AsyncIterator[PcmChunk],
@@ -669,7 +677,7 @@ class _SessionHandler:
         """Run one adapter session, surfacing adapter bugs as a terminal error
         event (shared by both dialects). It runs as its own task so that an
         abort can cancel it wherever it is, a decode included."""
-        session = asyncio.ensure_future(self._service.run_session(config, audio, emit))
+        session = asyncio.ensure_future(service.run_session(config, audio, emit))
         ingress.serve(session)
         await asyncio.wait({session})  # the handler's exit aborts, cancelling it too
         if session.cancelled():

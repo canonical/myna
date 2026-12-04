@@ -100,6 +100,18 @@ class SttService(Protocol):
     ) -> None: ...
 
 
+@runtime_checkable
+class ModelRouter(Protocol):
+    """A service that holds several models, or one model on several engines.
+
+    ``route`` names the service that runs a session which asked for ``model``
+    (the IE115 ``transcription.model``), or ``None`` when this server does not
+    serve it. A server that is not a router serves exactly one model.
+    """
+
+    def route(self, model: str | None) -> SttService | None: ...
+
+
 class LoopbackClient:
     """In-process ``SttClient`` that runs an ``SttService`` directly.
 

@@ -119,7 +119,7 @@ def stock_session_update(model: str, **transcription: Any) -> dict[str, Any]:
 
 
 async def run_stock_utterance(
-    socket_path: Any, chunks: list[bytes] | None = None
+    socket_path: Any, chunks: list[bytes] | None = None, model: str = "fake"
 ) -> list[dict[str, Any]]:
     """One utterance the way a stock client drives it: wait for the greeting,
     configure, append base64 audio, commit, read to ``completed``. Returns
@@ -127,7 +127,7 @@ async def run_stock_utterance(
     frames: list[dict[str, Any]] = []
     async with unix_connect(str(socket_path), ping_interval=None) as ws:
         frames.append(json.loads(await ws.recv()))  # server speaks first
-        await ws.send(json.dumps(stock_session_update("fake", language="en")))
+        await ws.send(json.dumps(stock_session_update(model, language="en")))
         frames.append(json.loads(await ws.recv()))
         for chunk in chunks if chunks is not None else [_CHUNK] * _CHUNKS:
             append = rt.InputAudioBufferAppendEvent(
@@ -234,6 +234,85 @@ async def test_a_rejected_model_is_an_openai_error_event(tmp_path):
     assert error.type == "error"
     assert error.error.type == "invalid_request_error"
     assert "gpt-4o-transcribe" in error.error.message
+
+
+def _pool_of_two_engines(memory=None):
+    from myna.server.pool import ModelPool
+    from myna.testbed.fake import ScriptStep
+
+    def says(text):
+        return FakeAdapter(script=[ScriptStep(0.0, TranscriptionFinal(text=text))])
+
+    entries = [(says("on the cpu"), "cpu", None), (says("on the gpu"), "gpu", None)]
+    return ModelPool(entries, default="gpu", memory=memory)
+
+
+@pytest.mark.parametrize(
+    ("asked", "heard"),
+    [("fake@cpu", "on the cpu"), ("fake@gpu", "on the gpu"), ("fake", "on the gpu")],
+)
+async def test_a_model_with_an_engine_is_a_stock_openai_model_string(tmp_path, asked, heard):
+    """``base@gpu`` is only a convention inside ``transcription.model``: every
+    frame still validates against the SDK, the echo names what was asked, and
+    the transcript comes from that engine's copy."""
+    socket_path = tmp_path / "myna.sock"
+    async with serve_unix(_pool_of_two_engines(), socket_path):
+        frames = await run_stock_utterance(socket_path, model=asked)
+    for frame in frames:
+        if frame["type"] not in ADDITIVE_EVENTS:
+            as_openai_server_event(frame)
+    updated = next(f for f in frames if f["type"] == w.SESSION_UPDATED)
+    assert updated["session"]["audio"]["input"]["transcription"]["model"] == asked
+    assert frames[-1]["transcript"] == heard
+
+
+async def test_the_greeting_offers_the_default_engine(tmp_path):
+    socket_path = tmp_path / "myna.sock"
+    async with serve_unix(_pool_of_two_engines(), socket_path):
+        async with unix_connect(str(socket_path), ping_interval=None) as ws:
+            greeting = json.loads(await ws.recv())
+    assert greeting["session"]["audio"]["input"]["transcription"]["model"] == "fake@gpu"
+
+
+async def test_an_engine_this_machine_lacks_is_a_rejected_model(tmp_path):
+    from myna.server.pool import ModelPool
+
+    socket_path = tmp_path / "myna.sock"
+    async with serve_unix(ModelPool([(FakeAdapter(), "cpu", None)], default="cpu"), socket_path):
+        async with unix_connect(str(socket_path), ping_interval=None) as ws:
+            as_openai_server_event(json.loads(await ws.recv()))
+            await ws.send(json.dumps(stock_session_update("fake@gpu")))
+            error = as_openai_server_event(json.loads(await ws.recv()))
+    assert error.type == "error"
+    assert "fake@gpu" in error.error.message
+
+
+async def test_a_pair_that_does_not_fit_ends_as_an_openai_error_event(tmp_path):
+    from myna.server.lifecycle import MemoryCost
+    from myna.server.pool import ModelPool
+    from myna.testbed.fake import ScriptStep
+
+    class Nothing:
+        def free_ram(self):
+            return 1
+
+        def free_vram(self):
+            return 1
+
+    def says(text):
+        return FakeAdapter(script=[ScriptStep(0.0, TranscriptionFinal(text=text))])
+
+    cost = MemoryCost(ram=1024**3)
+    pool = ModelPool(
+        [(says("a"), "cpu", cost), (says("b"), "gpu", cost)], default="cpu", memory=Nothing()
+    )
+    socket_path = tmp_path / "myna.sock"
+    async with serve_unix(pool, socket_path):
+        frames = await run_stock_utterance(socket_path, model="fake@gpu")
+    error = as_openai_server_event(frames[-1])
+    assert error.type == "error"
+    assert "fake@gpu" in error.error.message
+    assert "memory" in error.error.message
 
 
 async def test_keywords_round_trips_as_a_stock_openai_field(tmp_path):

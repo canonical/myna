@@ -224,3 +224,35 @@ async def test_capabilities_query_round_trips_over_transport(transport, tmp_path
     assert caps == adapter.capabilities()
     assert caps.models == ("fake",)
     assert caps.input_formats  # non-empty: clients need a format to deliver
+
+
+# --- One server, several (model, engine) pairs -------------------------------
+
+
+def _pool_of_two_engines():
+    from myna.server.pool import ModelPool
+
+    def says(text):
+        return FakeAdapter(script=[ScriptStep(0.0, TranscriptionFinal(text=text))])
+
+    return ModelPool(
+        [(says("on the cpu"), "cpu", None), (says("on the gpu"), "gpu", None)], default="gpu"
+    )
+
+
+async def test_capabilities_list_every_pair_default_first(tmp_path):
+    async with ws_unix_transport(_pool_of_two_engines(), tmp_path) as client:
+        caps = await client.capabilities()
+
+    assert caps.models == ("fake@gpu", "fake@cpu")
+
+
+async def test_a_client_that_names_no_model_gets_the_default_pair(transport, tmp_path):
+    async with transport(_pool_of_two_engines(), tmp_path) as client:
+        record = await Harness().run(
+            client=client,
+            candidate=FakeAdapter().candidate,
+            source=SilenceSource(duration_seconds=0.2),
+        )
+
+    assert record.transcript == "on the gpu"
