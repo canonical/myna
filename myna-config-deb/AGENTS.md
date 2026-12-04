@@ -6,7 +6,7 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 # Overview
 
-This directory turns `client/myna-core`, `client/myna-platform`, `client/myna-freedesktop` and `client/myna-config` into the `myna-config` source package. The application must run unconfined because it drives snapd and escalates through polkit, which the `myna` snap cannot do, so it is the one piece of Myna shipped as a deb. `README.md` here is the human build recipe; this file carries what an agent must not get wrong.
+This directory turns `client/myna-core`, `client/myna-platform`, `client/myna-freedesktop`, `client/myna-audio` and `client/myna-config` into the `myna-config` source package. The application must run unconfined because it drives snapd and escalates through polkit, which the `myna` snap cannot do, so it is the one piece of Myna shipped as a deb. `README.md` here is the human build recipe; this file carries what an agent must not get wrong.
 
 # Important
 
@@ -16,6 +16,7 @@ This directory turns `client/myna-core`, `client/myna-platform`, `client/myna-fr
 - The unshare sbuild chroot unpacks under `$TMPDIR`. On a tmpfs `/tmp` a debuginfo build fills it; use `TMPDIR=/var/tmp`. Aborted builds leave multi-gigabyte directories there.
 - The binary package is `Architecture: amd64 arm64`. arm64 was added for a volunteer's first run on that hardware, with `deb.yml` sbuilding it (GTK tests included) on an arm64 runner. resolute's ppc64el build segfaulted in the GTK widget tests, so widen further only after someone runs the application there, and delete the stale binaries when narrowing: Launchpad never supersedes them.
 - `debian/postinst` moves a system off the retired `ppa:charles05/myna-config`: it replaces the source file `add-apt-repository` wrote for it with one for the team PPA, built from `debian/team-ppa.sources` (that PPA's signing key embedded, so no network in the maintainer script). It reaches those users only through a build copied into the retired PPA. Drop the postinst, the template and the `ppa-transition` autopkgtest once that PPA is deleted.
+- `myna-config` links `myna-audio` for the source picker, so the build needs `libpipewire-0.3-dev` and `libclang-dev` (the `pipewire-sys` bindgen) and the binary depends on libpipewire through shlibs. The staged workspace members, `snapshot-changelog.py`'s `PACKED` and `deb.yml`'s path filter all list `client/myna-audio`.
 - Keep the source lintian-clean. Run `lintian` on the staged source before uploading and fix tags rather than overriding them.
 - The GSettings schema, the desktop entry and the AppStream metainfo are installed by this package, not by the snap. Changing any of them in `client/` changes what this deb ships.
 - The vendored closure needs Rust 1.85, which the workspace `rust-version` and `debian/control` state. gtk-rs is held at 0.21 (gtk4 0.10) because 0.22 needs 1.92 and noble's newest toolchain is `rustc-1.91`. Noble's default `rustc` is 1.75, so `build-source.sh` swaps in the versioned `rustc-1.91`/`cargo-1.91` for `SERIES=noble` and `debian/rules` puts its `bin/` first on `PATH`.

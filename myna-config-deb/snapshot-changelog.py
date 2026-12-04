@@ -27,6 +27,7 @@ PACKED = [
     "client/myna-core",
     "client/myna-platform",
     "client/myna-freedesktop",
+    "client/myna-audio",
     "client/data",
     "client/build-support",
     "client/Cargo.toml",
