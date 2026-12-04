@@ -43,7 +43,6 @@ ALLOW='Allow Access to Documents/Myna'
 SETUP_PARTS='1. Input|2. Speech model|3. Steps (optional)|4. Outputs|Delete Setup'
 # Words of the real clip (Sister Carrie, read aloud), whatever the model.
 WORDS='carrie|letters|devil|wrinkles|get away|brow'
-CAPTIONS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation Captions'
 
 dict() { on "$LIB; $1"; }
 assert_dict() { # description command
@@ -54,8 +53,10 @@ connected() { echo "snap connections myna | grep -q 'myna:backend.*$1'"; }
 # slowpoll: up to 5 minutes by the clock, for a model that takes a while.
 # shellcheck disable=SC2016 # expands in the VM
 slowpoll() { printf 'sh:end=$(($(date +%%s) + 300)); while [ $(date +%%s) -lt $end ]; do { %s; } >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1' "$1"; }
-# captions_json: what the daemon says the captions hear, as JSON.
-captions_json() { printf '%s\n' "$CAPTIONS | sed -E \"s/^\\(<'//; s/'>,\\)\$//; s/\\\\\\\\'/'/g\""; }
+# captions_json: what the daemon says the captions hear, as JSON. busctl's
+# JSON carries the string as it is: gdbus prints one holding an apostrophe in
+# double quotes, which no sed of single quotes can undo.
+captions_json() { printf '%s\n' "busctl --user --json=short get-property com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation Captions | jq -r .data"; }
 # caption_is FIELD REGEX: the first captions graph's field matches.
 caption_is() { echo "$(captions_json) | jq -r '.captions[0].$1' | grep -qiE '$2'"; }
 evidence() {
