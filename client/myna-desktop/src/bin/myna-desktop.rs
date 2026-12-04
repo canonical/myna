@@ -777,6 +777,8 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
             .backend(Box::new(PipeWireBackend::new()))
             .build();
         let stop = source.stop_handle();
+        // Whether audio flows, which ends a wait on a quiet source.
+        let stats = Some(source.stats());
         let language = Some(graph.language.clone())
             .filter(|l| !l.is_empty())
             .or_else(|| self.language.get());
@@ -788,7 +790,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
             let mut sink = ChannelSink(events);
             run_dictation(&backend, config, source, &mut sink).await
         });
-        (run, stop).into()
+        Session { run, stop, stats }
     }
 }
 
@@ -820,6 +822,7 @@ fn spawn_captions(args: &Args, live: &LiveSettings, board: myna_desktop::caption
             sessions,
             board,
             myna_desktop::captions::Timing::default(),
+            myna_desktop::process::deliver::real_home(),
         )
         .await;
     });

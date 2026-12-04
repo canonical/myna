@@ -183,13 +183,15 @@ impl Drop for Task {
 
 /// Run the captions graphs `wanted` names for as long as they stay named:
 /// one task each, started when one appears, replaced when it changes and
-/// stopped when it goes. Nothing runs while nothing is wanted.
+/// stopped when it goes. Nothing runs while nothing is wanted. File outputs
+/// are saved under `home`.
 pub async fn serve(
     mut wanted: watch::Receiver<Vec<Graph>>,
     nodes: watch::Receiver<Vec<AudioNode>>,
     sessions: Arc<dyn CaptionSessions>,
     board: Board,
     timing: Timing,
+    home: Option<std::path::PathBuf>,
 ) {
     let mut running: HashMap<String, (Graph, Task)> = HashMap::new();
     loop {
@@ -213,6 +215,7 @@ pub async fn serve(
                 sessions.clone(),
                 board.clone(),
                 timing,
+                home.clone(),
             )));
             running.insert(graph.id.clone(), (graph, task));
         }
@@ -226,6 +229,9 @@ pub async fn serve(
 enum End {
     /// Its source went away; the transcript is kept.
     SourceGone,
+    /// Its source sent no audio: a paused video, a call on mute. Not a
+    /// failure: it is waited for.
+    Quiet,
     /// Rotated or ended by the backend.
     Finished,
     Failed(String),
@@ -240,6 +246,16 @@ struct Follow {
     timing: Timing,
     transcript: Transcript,
     items: u32,
+    /// The source has been quiet: its status stays waiting until audio
+    /// flows again, however many sessions that takes.
+    quiet: bool,
+    /// Where the graph's File outputs are saved, under the real home.
+    home: Option<std::path::PathBuf>,
+    /// The session item whose words were saved, so a session's closing
+    /// transcript is saved only when no piece of it was.
+    saved: Option<String>,
+    /// Why the last save failed, said beside the captions.
+    notice: String,
 }
 
 async fn follow(
@@ -248,6 +264,7 @@ async fn follow(
     sessions: Arc<dyn CaptionSessions>,
     board: Board,
     timing: Timing,
+    home: Option<std::path::PathBuf>,
 ) {
     let mut run = Follow {
         graph,
@@ -257,6 +274,10 @@ async fn follow(
         timing,
         transcript: Transcript::default(),
         items: 0,
+        quiet: false,
+        home,
+        saved: None,
+        notice: String::new(),
     };
     if let Some(why) = refusal(&run.graph.source) {
         run.show(Status::Unavailable, why);
@@ -280,6 +301,15 @@ async fn follow(
         };
         match run.session(target).await {
             End::SourceGone => {}
+            End::Quiet => {
+                run.quiet = true;
+                let what = describe(&run.graph.source);
+                run.show(
+                    Status::Waiting,
+                    gettext("Waiting for {source} to play.").replace("{source}", &what),
+                );
+                tokio::time::sleep(run.timing.gap).await;
+            }
             End::Finished => tokio::time::sleep(run.timing.gap).await,
             End::Failed(message) => {
                 run.show(Status::Failed, message);
@@ -307,9 +337,12 @@ impl Follow {
         self.items += 1;
         let item = self.items.to_string();
         let (events, mut heard) = mpsc::channel::<OrchestratorEvent>(64);
-        let Session { run, stop, .. } = self.sessions.start(&self.graph, target.clone(), events);
+        let Session { run, stop, stats } = self.sessions.start(&self.graph, target.clone(), events);
         tokio::pin!(run);
-        self.show(Status::Starting, String::new());
+        let mut stats = stats.unwrap_or_else(|| watch::channel(Default::default()).1);
+        if !self.quiet {
+            self.show(Status::Starting, String::new());
+        }
         let rotate = tokio::time::sleep(self.timing.rotate);
         tokio::pin!(rotate);
         let drain = tokio::time::sleep(Duration::MAX);
@@ -333,6 +366,13 @@ impl Follow {
                     drain.as_mut().reset(tokio::time::Instant::now() + self.timing.drain);
                 }
                 () = &mut drain => break,
+                // Audio flows again after a quiet spell.
+                Ok(()) = stats.changed(), if self.quiet => {
+                    if stats.borrow_and_update().captured > Duration::ZERO {
+                        self.quiet = false;
+                        self.show(Status::Listening, String::new());
+                    }
+                }
                 changed = self.nodes.changed() => {
                     if changed.is_err() {
                         return End::SourceGone;
@@ -354,6 +394,7 @@ impl Follow {
             }
         }
         match (failure, done) {
+            (Some(message), _) if message == quiet_headline() => End::Quiet,
             (Some(message), _) => End::Failed(message),
             (None, Some(Err(e))) => End::Failed(failed(&e)),
             (None, Some(Ok(SessionOutcome::Failed { failure, .. }))) => {
@@ -366,10 +407,17 @@ impl Follow {
     /// Fold one session event into the transcript and show it; a failure's
     /// headline when the event is one.
     fn fold(&mut self, item: &str, event: OrchestratorEvent) -> Option<String> {
+        let heard = matches!(
+            event,
+            OrchestratorEvent::Final(_)
+                | OrchestratorEvent::Unstable(_)
+                | OrchestratorEvent::Done(_)
+        );
         let status = match event {
             OrchestratorEvent::Loading => Status::Starting,
             OrchestratorEvent::Final(piece) => {
                 self.transcript.delta(item, &piece, false);
+                self.save(item, &piece);
                 Status::Listening
             }
             OrchestratorEvent::Unstable(text) => {
@@ -378,15 +426,41 @@ impl Follow {
             }
             OrchestratorEvent::Done(text) => {
                 self.transcript.completed(item, &text);
+                if self.saved.as_deref() != Some(item) {
+                    self.save(item, &text);
+                }
                 Status::Listening
             }
             OrchestratorEvent::Error { failure, .. } => return Some(failure.headline),
             OrchestratorEvent::Ready | OrchestratorEvent::Transcribing => Status::Listening,
             _ => return None,
         };
-        self.show(status, String::new());
+        // Quiet, a session's start says nothing new: only words, or the
+        // audio itself, end the wait.
+        if self.quiet && !heard {
+            return None;
+        }
+        self.quiet = false;
+        self.show(status, self.notice.clone());
         None
     }
+
+    /// Append `text`, heard in session `item`, to the graph's File outputs,
+    /// a line per piece as dictation saves a line per dictation.
+    fn save(&mut self, item: &str, text: &str) {
+        let report = crate::process::deliver::save(self.home.as_deref(), &self.graph, text);
+        if report.delivered.is_empty() {
+            return;
+        }
+        self.saved = Some(item.to_owned());
+        self.notice = report.notice.unwrap_or_default();
+    }
+}
+
+/// What the capture says when its source sends no audio for a while
+/// (`CaptureError::NoFlow`): the same headline the session reports it under.
+fn quiet_headline() -> String {
+    myna_orchestrator::failure::capture_headline(&myna_core::CaptureError::NoFlow(String::new()))
 }
 
 /// What a session that never ran says.
@@ -444,6 +518,9 @@ mod tests {
         script: Mutex<Vec<OrchestratorEvent>>,
         /// A session that fails to start, with this error.
         no_model: Mutex<bool>,
+        /// The source sends nothing: each session gets ready, then its
+        /// capture faults with no flow, as a paused video's does.
+        quiet: Mutex<bool>,
     }
 
     struct Alive(Arc<AtomicUsize>);
@@ -470,6 +547,22 @@ mod tests {
                     Err(BackendError::Resolve(
                         myna_orchestrator::backend::share::ResolveError::Absent("nemotron".into()),
                     ))
+                });
+                return (run, stop).into();
+            }
+            if *self.quiet.lock().unwrap() {
+                let run: crate::controller::SessionRun = Box::pin(async move {
+                    let fault = myna_core::CaptureError::NoFlow("no audio".into());
+                    for event in [
+                        OrchestratorEvent::Ready,
+                        OrchestratorEvent::Error {
+                            code: "capture_failed".into(),
+                            failure: myna_orchestrator::Failure::capture(&fault),
+                        },
+                    ] {
+                        events.send(event).await.unwrap();
+                    }
+                    Ok(SessionOutcome::Aborted)
                 });
                 return (run, stop).into();
             }
@@ -502,6 +595,14 @@ mod tests {
     }
 
     fn rig(nodes: Vec<AudioNode>, graphs: Vec<Graph>) -> Rig {
+        rig_saving(nodes, graphs, None)
+    }
+
+    fn rig_saving(
+        nodes: Vec<AudioNode>,
+        graphs: Vec<Graph>,
+        home: Option<std::path::PathBuf>,
+    ) -> Rig {
         let fake = Arc::new(Fake::default());
         let board = Board::default();
         let (wanted, wanted_rx) = watch::channel(graphs);
@@ -512,6 +613,7 @@ mod tests {
             fake.clone(),
             board.clone(),
             Timing::default(),
+            home,
         )));
         Rig {
             fake,
@@ -730,6 +832,78 @@ mod tests {
         assert!(caption.message.contains("nemotron"), "{}", caption.message);
         tokio::time::sleep(Timing::default().retry * 2).await;
         assert!(rig.fake.started.lock().unwrap().len() >= 2);
+    }
+
+    /// A paused video sends no audio. That is waited for, said once, and
+    /// never flips between listening and trying again; words end the wait.
+    #[tokio::test(start_paused = true)]
+    async fn a_quiet_source_is_waited_for_without_flipping() {
+        let rig = rig(
+            vec![app(7, "Firefox")],
+            vec![captions(
+                "talk",
+                Source::App {
+                    name: "Firefox".into(),
+                },
+            )],
+        );
+        *rig.fake.quiet.lock().unwrap() = true;
+        let mut seen = rig.board.subscribe();
+        settle().await;
+        seen.borrow_and_update();
+        let waiting = status(&rig, "talk").unwrap();
+        assert_eq!(waiting.status, Status::Waiting);
+        assert_eq!(waiting.message, "Waiting for Firefox to play.");
+
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        assert!(
+            rig.fake.started.lock().unwrap().len() >= 5,
+            "it keeps listening"
+        );
+        assert!(!seen.has_changed().unwrap(), "the status never moved");
+
+        *rig.fake.quiet.lock().unwrap() = false;
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("Back.".into())];
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let caption = status(&rig, "talk").unwrap();
+        assert_eq!(caption.status, Status::Listening);
+        assert_eq!(caption.text, "Back.");
+    }
+
+    /// A captions setup's File output gets every piece heard, a line each,
+    /// in the folder dictation saves to.
+    #[tokio::test(start_paused = true)]
+    async fn a_file_output_gets_every_piece_heard() {
+        let home = std::env::temp_dir().join(format!("myna-captions-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        let mut graph = captions(
+            "talk",
+            Source::App {
+                name: "Firefox".into(),
+            },
+        );
+        graph.outputs.push(Output {
+            sink: myna_core::graphs::Sink::File {
+                path: "meeting-notes.md".into(),
+            },
+            steps: vec![],
+        });
+        let rig = rig_saving(vec![app(7, "Firefox")], vec![graph], Some(home.clone()));
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Final("Hello there.".into()),
+            OrchestratorEvent::Unstable("How are".into()),
+            OrchestratorEvent::Final("How are you?".into()),
+        ];
+        settle().await;
+        let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(saved).unwrap(),
+            "Hello there.\nHow are you?\n"
+        );
+        let caption = status(&rig, "talk").unwrap();
+        assert_eq!(caption.message, "", "saved without a word");
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[tokio::test(start_paused = true)]
