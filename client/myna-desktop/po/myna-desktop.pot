@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 18:24+0000\n"
+"POT-Creation-Date: 2026-12-04 22:15+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -131,19 +131,23 @@ msgstr ""
 msgid "Not saved: Myna cannot use the folder Documents/Myna"
 msgstr ""
 
-#: src/process/pipeline.rs:443
+#: src/process/pipeline.rs:433
+msgid "A step cannot run here, so the words show as they were heard"
+msgstr ""
+
+#: src/process/pipeline.rs:467
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline.rs:454
+#: src/process/pipeline.rs:478
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline.rs:496
+#: src/process/pipeline.rs:520
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline.rs:498
+#: src/process/pipeline.rs:522
 msgid "No speech found"
 msgstr ""
 
@@ -225,18 +229,18 @@ msgstr ""
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:239 src/captions.rs:536
+#: src/files.rs:239 src/captions.rs:703
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
-#: src/captions.rs:155
+#: src/captions.rs:166
 msgid "Captions do not listen to a microphone yet."
 msgstr ""
 
-#: src/captions.rs:157
+#: src/captions.rs:168
 msgid "A file is not something captions can follow."
 msgstr ""
 
-#: src/captions.rs:305 src/captions.rs:320 src/captions.rs:407
+#: src/captions.rs:455
 msgid "Waiting for {source} to play."
 msgstr ""
