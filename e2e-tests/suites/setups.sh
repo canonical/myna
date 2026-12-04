@@ -283,6 +283,8 @@ shot waitfor:Diagnostics "tab:Captions" "waitfor:Caption Window" \
     || { echo "the caption window did not stay up" >&2; FAILED=1; }
 assert_on "the caption window's process is still up" 'pgrep -x myna-captions'
 assert_caption_window
+[ "$DESKTOP" != xubuntu ] || assert_on "the caption window is more than a 1x1 mapping" \
+    'export DISPLAY=${DISPLAY:-:0}; for w in $(xdotool search --onlyvisible --pid "$(pgrep -x myna-captions)"); do eval "$(xdotool getwindowgeometry --shell $w)"; [ "$WIDTH" -gt 300 ] && [ "$HEIGHT" -gt 60 ] && exit 0; done; exit 1'
 on 'pkill -x myna-captions; true' >/dev/null 2>&1
 fi
 evidence window
