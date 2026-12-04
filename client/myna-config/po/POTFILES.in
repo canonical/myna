@@ -35,6 +35,7 @@ src/processing_ui.rs
 src/graph_editor_ui.rs
 src/step_list_view.rs
 src/add_step_ui.rs
+src/add_setup_ui.rs
 src/plugins.rs
 src/plugins_ui.rs
 src/addons.rs
