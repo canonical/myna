@@ -633,9 +633,7 @@ fn no_answer_message() -> String {
 /// at open — names the usual cause (a masked/absent session manager).
 fn no_source_message(target: Option<&str>) -> String {
     match target {
-        Some(t) => format!(
-            "the microphone '{t}' is not connected - plug it in, or pick another in the dictation setup"
-        ),
+        Some(t) => format!("'{t}' is not connected - nothing in the audio graph matches it"),
         None => {
             "no audio source available - is a PipeWire session manager (e.g. WirePlumber) running?"
                 .to_string()
@@ -905,9 +903,10 @@ fn capture_session(
     match found {
         Ok(true) => {}
         Ok(false) => {
-            return Some(CaptureError::NoSource(no_source_message(
-                spec.target.as_deref(),
-            )));
+            return Some(match (&spec.target, spec.kind) {
+                (Some(node), TargetKind::Name) => CaptureError::MicrophoneGone(node.clone()),
+                _ => CaptureError::NoSource(no_source_message(spec.target.as_deref())),
+            });
         }
         Err(e) => return Some(e),
     }
@@ -1763,7 +1762,7 @@ mod tests {
 
     /// The no-source fault message is user-facing and actionable: with no
     /// target it names the missing session manager, with one it names the
-    /// microphone that is not connected. Content-free either way.
+    /// target that is not connected. Content-free either way.
     #[test]
     fn link_wait_timeout_message() {
         let plain = no_source_message(None);

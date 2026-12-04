@@ -46,6 +46,9 @@ pub fn capture_headline(fault: &CaptureError) -> String {
         CaptureError::DeviceUnavailable(_) => tr("Microphone unavailable"),
         CaptureError::ServiceUnresponsive(_) => tr("Audio system not responding"),
         CaptureError::NoSource(_) => tr("No microphone found"),
+        CaptureError::MicrophoneGone(_) => tr(
+            "The microphone chosen for this setup is not connected. Plug it in, or pick another in the setup.",
+        ),
         CaptureError::NoFlow(_) => tr("Microphone silent"),
         CaptureError::UnsupportedFormat(_) => tr("Microphone format unsupported"),
         CaptureError::Backend(_) => tr("Audio system error"),
@@ -112,6 +115,10 @@ mod tests {
             ),
             (CaptureError::NoSource("x".into()), "No microphone found"),
             (CaptureError::NoFlow("x".into()), "Microphone silent"),
+            (
+                CaptureError::MicrophoneGone("x".into()),
+                "The microphone chosen for this setup is not connected. Plug it in, or pick another in the setup.",
+            ),
             (CaptureError::Backend("x".into()), "Audio system error"),
             (CaptureError::Overloaded(2.5), "System overloaded"),
         ];
@@ -162,6 +169,7 @@ mod tests {
             CaptureError::UnsupportedFormat(AudioFormat::default()),
             CaptureError::ServiceUnresponsive("x".into()),
             CaptureError::NoSource("x".into()),
+            CaptureError::MicrophoneGone("x".into()),
             CaptureError::NoFlow("x".into()),
             CaptureError::Backend("x".into()),
             CaptureError::Overloaded(1.0),

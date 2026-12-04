@@ -38,6 +38,10 @@ pub enum CaptureError {
     /// The audio graph has no usable capture source.
     #[error("audio device unavailable: {0}")]
     NoSource(String),
+    /// The microphone a setup picked is not in the audio graph. Carries its
+    /// node name, for the log: a person is never shown it.
+    #[error("audio device unavailable: microphone '{0}' is not connected")]
+    MicrophoneGone(String),
     /// The capture stream opened, but no audio flowed from it.
     #[error("audio device unavailable: {0}")]
     NoFlow(String),

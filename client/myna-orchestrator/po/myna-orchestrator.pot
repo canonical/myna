@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 18:24+0000\n"
+"POT-Creation-Date: 2026-12-04 22:13+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -69,43 +69,49 @@ msgstr ""
 msgid "No microphone found"
 msgstr ""
 
-#: src/failure.rs:49
-msgid "Microphone silent"
-msgstr ""
-
 #: src/failure.rs:50
-msgid "Microphone format unsupported"
-msgstr ""
-
-#: src/failure.rs:51
-msgid "Audio system error"
+msgid ""
+"The microphone chosen for this setup is not connected. Plug it in, or pick "
+"another in the setup."
 msgstr ""
 
 #: src/failure.rs:52
+msgid "Microphone silent"
+msgstr ""
+
+#: src/failure.rs:53
+msgid "Microphone format unsupported"
+msgstr ""
+
+#: src/failure.rs:54
+msgid "Audio system error"
+msgstr ""
+
+#: src/failure.rs:55
 msgid "System overloaded"
 msgstr ""
 
-#: src/failure.rs:58
+#: src/failure.rs:61
 msgid "Transcription failed"
 msgstr ""
 
-#: src/failure.rs:66
+#: src/failure.rs:69
 msgid ""
 "Not enough free memory to start the speech model. Close other applications."
 msgstr ""
 
-#: src/failure.rs:75
+#: src/failure.rs:78
 msgid "Model not responding"
 msgstr ""
 
-#: src/failure.rs:80
+#: src/failure.rs:83
 msgid "Model connection lost"
 msgstr ""
 
-#: src/failure.rs:87
+#: src/failure.rs:90
 msgid "Using the CPU: GPU unavailable"
 msgstr ""
 
-#: src/failure.rs:88
+#: src/failure.rs:91
 msgid "Dictation is slow: low memory"
 msgstr ""

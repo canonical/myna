@@ -286,6 +286,7 @@ fn device_unavailable(state: Option<&CaptureHealth>) -> String {
         Some(CaptureHealth::Faulted(
             CaptureError::DeviceUnavailable(msg)
             | CaptureError::NoSource(msg)
+            | CaptureError::MicrophoneGone(msg)
             | CaptureError::NoFlow(msg),
         )) => msg.clone(),
         other => panic!("expected a device fault, got {other:?}"),
@@ -461,10 +462,7 @@ async fn unknown_target_faults_at_discovery() {
     let (states, took) = health_to_end(health, Duration::from_secs(3)).await;
     assert!(took < Duration::from_secs(1), "faulted after {took:?}");
     let msg = device_unavailable(states.last());
-    assert!(
-        msg.contains("the microphone 'myna-no-such-node' is not connected"),
-        "got: {msg}"
-    );
+    assert!(msg == "myna-no-such-node", "got: {msg}");
 }
 
 /// A graceful stop while the daemon has not answered discovery ends capture
