@@ -549,13 +549,9 @@ async fn transcribe_file(
             }
         },
     );
-    let mut outcome = Err(String::new());
-    for attempt in 0..LATE_CONNECT_TRIES {
-        if attempt > 0 {
-            glib::timeout_future(LATE_CONNECT_PAUSE).await;
-        }
+    let outcome = retrying(LATE_CONNECT_TRIES, LATE_CONNECT_PAUSE, || {
         *published.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        outcome = hand_over(
+        hand_over(
             &connection,
             &proxy,
             &uri,
@@ -567,13 +563,30 @@ async fn transcribe_file(
             progress,
             &published,
         )
-        .await;
+    })
+    .await;
+    drop(subscription);
+    outcome
+}
+
+/// Run `attempt` again, `pause` apart, while the daemon says a model was
+/// connected after it started, up to `tries` times in all.
+async fn retrying<F: std::future::Future<Output = Result<FileResult, String>>>(
+    tries: u32,
+    pause: Duration,
+    mut attempt: impl FnMut() -> F,
+) -> Result<FileResult, String> {
+    let mut outcome = Err(String::new());
+    for n in 0..tries {
+        if n > 0 {
+            glib::timeout_future(pause).await;
+        }
+        outcome = attempt().await;
         match &outcome {
             Ok(result) if transcribe::is_late_connect(result) => {}
             _ => break,
         }
     }
-    drop(subscription);
     outcome
 }
 
@@ -1035,6 +1048,43 @@ mod tests {
             settle(Ok(result), &bar, &status, &open_text, &open_folder);
             assert_eq!(status.label(), "Copied to the clipboard");
             assert!(!open_text.is_visible() && !open_folder.is_visible());
+        });
+    }
+
+    #[test]
+    fn a_refusal_by_the_late_connect_is_retried_and_nothing_else_is() {
+        crate::ui::on_gtk_thread(|| {
+            let result = |ok, message: &str| FileResult {
+                name: "a.txt".into(),
+                ok,
+                message: message.into(),
+                saved: None,
+                copied: false,
+            };
+            let late = "a model was connected after Dictation started";
+            let run = |answers: Vec<FileResult>| {
+                let calls = Cell::new(0);
+                let outcome =
+                    glib::MainContext::default().block_on(retrying(4, Duration::ZERO, || {
+                        let answer = answers[calls.get().min(answers.len() - 1)].clone();
+                        calls.set(calls.get() + 1);
+                        async move { Ok(answer) }
+                    }));
+                (calls.get(), outcome.unwrap())
+            };
+            let (calls, outcome) = run(vec![
+                result(false, late),
+                result(false, late),
+                result(true, ""),
+            ]);
+            assert_eq!((calls, outcome.ok), (3, true));
+            let (calls, outcome) = run(vec![result(false, late)]);
+            assert_eq!((calls, outcome.ok), (4, false));
+            let (calls, outcome) = run(vec![result(false, "Myna is not allowed")]);
+            assert_eq!(
+                (calls, outcome.message.as_str()),
+                (1, "Myna is not allowed")
+            );
         });
     }
 
