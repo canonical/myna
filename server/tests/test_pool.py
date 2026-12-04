@@ -5,8 +5,9 @@ import asyncio
 
 import pytest
 
-from myna.core import Capabilities, SessionConfig
+from myna.core import Capabilities, SessionConfig, TranscriptionError
 from myna.server import lifecycle
+from myna.server.lifecycle import MemoryCost
 from myna.server.pairs import CPU, GPU, Pair
 from myna.server.pool import ModelPool
 from myna.testbed.adapter import Candidate
@@ -193,3 +194,163 @@ async def test_unload_through_the_pool_drops_every_copy():
     await pool.maybe_release("unload", asyncio.Event())
 
     assert (cpu.unloaded, gpu.unloaded) == (1, 1)
+
+
+# --- Memory: say so and do not start, never swap to another pair -------------
+
+GB = 1024**3
+
+
+class Host:
+    """Free memory the pool sees; an adapter's unload hands its cost back."""
+
+    def __init__(self, ram, vram):
+        self.ram, self.vram = ram, vram
+
+    def free_ram(self):
+        return self.ram
+
+    def free_vram(self):
+        return self.vram
+
+
+class Freeing(StubAdapter):
+    def __init__(self, host, cost, **kwargs):
+        super().__init__(**kwargs)
+        self.host, self.cost = host, cost
+
+    async def run_session(self, config, audio, emit):
+        await super().run_session(config, audio, emit)
+        self.host.ram -= self.cost.ram
+        self.host.vram -= self.cost.vram
+
+    async def unload(self):
+        await super().unload()
+        self.host.ram += self.cost.ram
+        self.host.vram += self.cost.vram
+
+
+CPU_COST = MemoryCost(ram=int(1.5 * GB))
+GPU_COST = MemoryCost(ram=int(1.1 * GB), vram=int(3.5 * GB))
+
+
+def sized(ram, vram):
+    host = Host(ram, vram)
+    cpu = Freeing(host, CPU_COST, device="cpu")
+    gpu = Freeing(host, GPU_COST, device="gpu")
+    pool = ModelPool([(cpu, CPU, CPU_COST), (gpu, GPU, GPU_COST)], default=CPU, memory=host)
+    return pool, cpu, gpu, host
+
+
+class Sink:
+    def __init__(self):
+        self.events = []
+
+    async def __call__(self, event):
+        self.events.append(event)
+
+
+async def run_into(service, sink):
+    await service.run_session(SessionConfig(), _audio(), sink)
+
+
+async def test_a_pair_that_fits_loads_and_nothing_unloads():
+    pool, cpu, gpu, _ = sized(ram=8 * GB, vram=8 * GB)
+    sink = Sink()
+
+    await run_into(pool.route("base@cpu"), sink)
+    await run_into(pool.route("base@gpu"), sink)
+
+    assert (cpu.ran, gpu.ran) == (1, 1)
+    assert (cpu.unloaded, gpu.unloaded) == (0, 0)
+    assert sink.events == []
+
+
+async def test_an_idle_pair_unloads_to_make_room():
+    pool, cpu, gpu, host = sized(ram=int(2.5 * GB), vram=8 * GB)
+    sink = Sink()
+    await run_into(pool.route("base@cpu"), sink)  # leaves 1.0 GB RAM
+
+    await run_into(pool.route("base@gpu"), sink)  # needs 1.1 GB
+
+    assert cpu.unloaded == 1
+    assert gpu.ran == 1
+    assert sink.events == []
+
+
+async def test_a_pair_that_cannot_fit_is_refused_not_swapped():
+    pool, cpu, gpu, host = sized(ram=8 * GB, vram=2 * GB)
+    cpu.gate = asyncio.Event()
+    pool.route("base@cpu").life.mark_loaded()
+    busy = asyncio.ensure_future(run(pool.route("base@cpu")))
+    await asyncio.sleep(0)
+    sink = Sink()
+
+    await run_into(pool.route("base@gpu"), sink)
+
+    assert gpu.ran == 0
+    assert (cpu.unloaded, gpu.unloaded) == (0, 0)
+    (error,) = sink.events
+    assert isinstance(error, TranscriptionError)
+    assert error.code == "out_of_memory"
+    assert "base@gpu" in error.message
+    assert "3.5 GB of video memory" in error.message
+    cpu.gate.set()
+    await busy
+
+
+async def test_video_memory_no_idle_pair_holds_is_still_refused():
+    pool, cpu, gpu, host = sized(ram=8 * GB, vram=2 * GB)
+    sink = Sink()
+    await run_into(pool.route("base@cpu"), sink)
+
+    await run_into(pool.route("base@gpu"), sink)
+
+    assert cpu.unloaded == 1  # it was idle, so it was tried first
+    assert gpu.ran == 0
+    assert [e.code for e in sink.events] == ["out_of_memory"]
+
+
+async def test_a_loaded_pair_is_not_asked_again():
+    pool, cpu, gpu, host = sized(ram=8 * GB, vram=8 * GB)
+    await run(pool.route("base@cpu"))
+    host.ram = 0  # the copy is already paid for
+
+    sink = Sink()
+    await run_into(pool.route("base@cpu"), sink)
+
+    assert cpu.ran == 2
+    assert sink.events == []
+
+
+async def test_a_pool_of_one_pair_never_refuses():
+    host = Host(0, 0)
+    adapter = StubAdapter()
+    pool = ModelPool([(adapter, CPU, CPU_COST)], default=CPU, memory=host)
+
+    await run(pool.route("base"))
+
+    assert adapter.ran == 1
+
+
+async def test_two_loads_do_not_race_for_the_same_memory():
+    pool, cpu, gpu, host = sized(ram=8 * GB, vram=8 * GB)
+    release = asyncio.Event()
+
+    class Slow(Freeing):
+        async def run_session(self, config, audio, emit):
+            await release.wait()
+            await emit("loaded")
+            await super().run_session(config, audio, emit)
+
+    slow = Slow(host, CPU_COST, device="cpu")
+    pool = ModelPool([(slow, CPU, CPU_COST), (gpu, GPU, GPU_COST)], default=CPU, memory=host)
+    first = asyncio.ensure_future(run_into(pool.route("base@cpu"), Sink()))
+    second = asyncio.ensure_future(run(pool.route("base@gpu")))
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+    assert gpu.ran == 0  # waits until the first copy has taken its memory
+    release.set()
+    await asyncio.gather(first, second)
+    assert gpu.ran == 1

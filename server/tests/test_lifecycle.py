@@ -15,10 +15,13 @@ from myna.server import lifecycle
 from myna.server.lifecycle import (
     MAJOR_PAGE_FAULT_THRESHOLD,
     PSI_SOME_AVG10_THRESHOLD,
+    HostMemory,
     LifecycleService,
+    MemoryCost,
     MemoryPressureMonitor,
     idle_monitor,
     sample_majflt,
+    shortfall,
 )
 from myna.testbed import FakeAdapter, Harness
 from myna.testbed.adapter import Candidate
@@ -346,3 +349,108 @@ def test_cgroup_memory_limit_none_when_nothing_is_limited(tmp_path, monkeypatch)
 
     monkeypatch.setattr(lifecycle, "Path", fake_path)
     assert lifecycle._cgroup_memory_limit_bytes() is None
+
+
+# --- Memory a pair needs, and what the host has ------------------------------
+
+
+async def test_a_copy_is_loaded_from_its_first_session_until_unloaded():
+    life = LifecycleService(StubService())
+    assert not life.loaded
+
+    await _run_one(life)
+    assert life.loaded
+
+    await life.unload()
+    assert not life.loaded
+
+    life.mark_loaded()
+    assert life.loaded
+
+
+def test_host_memory_reads_available_ram(tmp_path):
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal:  16000000 kB\nMemFree:  100 kB\nMemAvailable:  2048 kB\n")
+
+    assert HostMemory(meminfo=meminfo).free_ram() == 2048 * 1024
+
+
+def test_host_memory_without_meminfo_is_unknown(tmp_path):
+    assert HostMemory(meminfo=tmp_path / "missing").free_ram() is None
+
+
+def test_host_memory_asks_the_driver_for_free_video_memory():
+    class Nvml:
+        def nvmlInit_v2(self):
+            return 0
+
+        def nvmlDeviceGetHandleByIndex_v2(self, index, handle):
+            return 0
+
+        def nvmlDeviceGetMemoryInfo(self, handle, info):
+            info._obj.free = 7 * 1024**3
+            return 0
+
+    assert HostMemory(load_nvml=lambda: Nvml()).free_vram() == 7 * 1024**3
+
+
+def test_host_memory_without_a_driver_has_no_video_memory_to_report():
+    def missing():
+        raise OSError("no libnvidia-ml")
+
+    assert HostMemory(load_nvml=missing).free_vram() is None
+
+
+def test_host_memory_whose_driver_refuses_is_unknown():
+    class Broken:
+        def nvmlInit_v2(self):
+            return 9
+
+    assert HostMemory(load_nvml=lambda: Broken()).free_vram() is None
+
+
+GB = 1024**3
+
+
+class Free:
+    def __init__(self, ram=None, vram=None):
+        self.ram, self.vram = ram, vram
+
+    def free_ram(self):
+        return self.ram
+
+    def free_vram(self):
+        return self.vram
+
+
+def test_nothing_is_short_when_both_fit():
+    assert shortfall(MemoryCost(ram=1 * GB, vram=3 * GB), Free(2 * GB, 4 * GB)) is None
+
+
+def test_ram_that_does_not_fit_is_named_in_plain_words():
+    why = shortfall(MemoryCost(ram=3 * GB, vram=0), Free(1 * GB, None))
+
+    assert why is not None
+    assert "3.0 GB of memory" in why
+    assert "1.0 GB" in why
+    assert "video" not in why
+
+
+def test_video_memory_that_does_not_fit_is_named():
+    why = shortfall(MemoryCost(ram=1 * GB, vram=3 * GB), Free(8 * GB, 2 * GB))
+
+    assert why is not None
+    assert "3.0 GB of video memory" in why
+    assert "2.0 GB" in why
+
+
+def test_both_short_names_both():
+    why = shortfall(MemoryCost(ram=3 * GB, vram=3 * GB), Free(1 * GB, 1 * GB))
+
+    assert why is not None
+    assert "video memory" in why
+    assert "3.0 GB of memory" in why
+
+
+def test_what_the_host_cannot_report_is_not_held_against_the_pair():
+    assert shortfall(MemoryCost(ram=99 * GB, vram=99 * GB), Free(None, None)) is None

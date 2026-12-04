@@ -35,10 +35,10 @@ import logging
 import os
 import resource
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Protocol
 
 from myna.core import Capabilities, EventSink, PcmChunk, SessionConfig
 
@@ -264,6 +264,100 @@ class MemoryPressureMonitor:
         return MEMORY_PRESSURE_MESSAGE
 
 
+@dataclass(frozen=True)
+class MemoryCost:
+    """What one loaded copy of a pair holds, in bytes."""
+
+    ram: int = 0
+    vram: int = 0
+
+
+class OutOfMemory(Exception):
+    """A pair cannot start: what it needs is not free and nothing idle is left
+    to unload. The message is for the person."""
+
+
+class MemoryProbe(Protocol):
+    def free_ram(self) -> int | None: ...
+
+    def free_vram(self) -> int | None: ...
+
+
+class _NvmlMemory(ctypes.Structure):
+    _fields_ = (
+        ("total", ctypes.c_ulonglong),
+        ("free", ctypes.c_ulonglong),
+        ("used", ctypes.c_ulonglong),
+    )
+
+
+def _load_nvml() -> Any:
+    for name in ("libnvidia-ml.so.1", "/var/lib/snapd/lib/gl/libnvidia-ml.so.1"):
+        try:
+            return ctypes.CDLL(name)
+        except OSError:
+            continue
+    raise OSError("libnvidia-ml.so.1 cannot be loaded")
+
+
+class HostMemory:
+    """Free memory on this machine. ``None`` means the host cannot say, which
+    never counts against a pair: only a shortfall that was seen is reported."""
+
+    def __init__(
+        self,
+        *,
+        meminfo: Path | str = "/proc/meminfo",
+        load_nvml: Callable[[], Any] = _load_nvml,
+    ) -> None:
+        self._meminfo = Path(meminfo)
+        self._load_nvml = load_nvml
+
+    def free_ram(self) -> int | None:
+        try:
+            lines = self._meminfo.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return None
+        for line in lines:
+            if line.startswith("MemAvailable:"):
+                try:
+                    return int(line.split()[1]) * 1024
+                except (IndexError, ValueError):
+                    return None
+        return None
+
+    def free_vram(self) -> int | None:
+        try:
+            nvml = self._load_nvml()
+        except OSError:
+            return None
+        handle = ctypes.c_void_p()
+        info = _NvmlMemory()
+        if nvml.nvmlInit_v2() != 0:
+            return None
+        if nvml.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(handle)) != 0:
+            return None
+        if nvml.nvmlDeviceGetMemoryInfo(handle, ctypes.byref(info)) != 0:
+            return None
+        return int(info.free)
+
+
+def _gb(size: int) -> str:
+    return f"{size / 1024**3:.1f} GB"
+
+
+def shortfall(cost: MemoryCost, memory: MemoryProbe) -> str | None:
+    """What of ``cost`` is not free, in plain words, or ``None`` when it fits."""
+    short: list[str] = []
+    for label, need, free in (
+        ("video memory", cost.vram, memory.free_vram() if cost.vram else None),
+        ("memory", cost.ram, memory.free_ram() if cost.ram else None),
+    ):
+        if free is not None and need > free:
+            short.append(f"{_gb(need)} of {label} ({_gb(free)} free)")
+    return " and ".join(short) or None
+
+
 class LifecycleService:
     """Wraps an ``SttService``, tracking activity for idle release."""
 
@@ -272,6 +366,16 @@ class LifecycleService:
         self._active = 0
         self._last = time.monotonic()
         self._released = False
+        self._loaded = False
+
+    @property
+    def loaded(self) -> bool:
+        """Whether a copy is, or is being, held: from the first session (or
+        ``mark_loaded``) until ``unload``."""
+        return self._loaded
+
+    def mark_loaded(self) -> None:
+        self._loaded = True
 
     @property
     def candidate(self) -> Candidate:
@@ -290,6 +394,7 @@ class LifecycleService:
     ) -> None:
         self._active += 1
         self._released = False  # re-arm: a fresh session means a loaded model
+        self._loaded = True
         try:
             await self._service.run_session(config, audio, emit)
         finally:
@@ -304,6 +409,7 @@ class LifecycleService:
         return 0.0 if self.busy else time.monotonic() - self._last
 
     async def unload(self) -> None:
+        self._loaded = False
         unload = getattr(self._service, "unload", None)
         if unload is not None:
             await unload()

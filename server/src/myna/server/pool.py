@@ -12,28 +12,38 @@ cannot offer a second engine looks the same as it did before pools.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import logging
 from collections.abc import AsyncIterator, Sequence
 from typing import TYPE_CHECKING
 
-from myna.core import Capabilities, EventSink, PcmChunk, SessionConfig
-from myna.server.lifecycle import LifecycleService
+from myna.core import Capabilities, EventSink, PcmChunk, SessionConfig, TranscriptionError
+from myna.server.lifecycle import (
+    HostMemory,
+    LifecycleService,
+    MemoryCost,
+    MemoryProbe,
+    OutOfMemory,
+    shortfall,
+)
 from myna.server.pairs import Pair, parse_pair
 
 if TYPE_CHECKING:
-    import asyncio
-
+    from myna.core import TranscriptionEvent
     from myna.testbed.adapter import Adapter, Candidate
 
 
 class PooledPair:
     """The service for one pair: what ``ModelPool.route`` hands the transport."""
 
-    def __init__(self, pool: ModelPool, pair: Pair, life: LifecycleService) -> None:
+    def __init__(
+        self, pool: ModelPool, pair: Pair, life: LifecycleService, cost: MemoryCost | None
+    ) -> None:
         self._pool = pool
         self.pair = pair
         self.life = life
+        self.cost = cost
 
     @property
     def candidate(self) -> Candidate:
@@ -49,21 +59,67 @@ class PooledPair:
     async def run_session(
         self, config: SessionConfig, audio: AsyncIterator[PcmChunk], emit: EventSink
     ) -> None:
-        await self.life.run_session(config, audio, emit)
+        """Run on this pair's copy. A copy that is not loaded is first checked
+        against free memory: short of it, the session ends with
+        ``out_of_memory`` and nothing else runs in its place."""
+        if self.life.loaded or not self._pool.guards(self):
+            await self.life.run_session(config, audio, emit)
+            return
+        async with self._pool.admission() as admitted:
+            try:
+                await self._pool.make_room(self)
+            except OutOfMemory as exc:
+                await emit(TranscriptionError(code="out_of_memory", message=str(exc)))
+                return
+            self.life.mark_loaded()
+
+            async def release_on_first_event(event: TranscriptionEvent) -> None:
+                admitted.release()
+                await emit(event)
+
+            await self.life.run_session(config, audio, release_on_first_event)
+
+
+class _Admission:
+    """The pool's admission lock, held from the memory check until the copy
+    has loaded (its first event) or the session ended, so two loads never
+    count the same free memory. Released at most once."""
+
+    def __init__(self, lock: asyncio.Lock) -> None:
+        self._lock = lock
+        self._held = False
+
+    async def __aenter__(self) -> _Admission:
+        await self._lock.acquire()
+        self._held = True
+        return self
+
+    def release(self) -> None:
+        if self._held:
+            self._held = False
+            self._lock.release()
+
+    async def __aexit__(self, *exc: object) -> None:
+        self.release()
 
 
 class ModelPool:
     def __init__(
         self,
-        entries: Sequence[tuple[Adapter, str, None]],
+        entries: Sequence[tuple[Adapter, str, MemoryCost | None]],
         *,
         default: str,
+        memory: MemoryProbe | None = None,
+        log: logging.Logger | None = None,
     ) -> None:
+        self._memory = memory or HostMemory()
+        self._log = log or logging.getLogger(__name__)
+        self._lock = asyncio.Lock()
         self._entries: dict[Pair, PooledPair] = {}
-        for adapter, engine, _cost in entries:
+        for adapter, engine, cost in entries:
             model = adapter.capabilities().models[0]
             pair = Pair(model, engine)
-            self._entries[pair] = PooledPair(self, pair, LifecycleService(adapter))
+            self._entries[pair] = PooledPair(self, pair, LifecycleService(adapter), cost)
         self._default = next(p for p in self._entries if p.engine == default)
 
     @property
@@ -105,6 +161,33 @@ class ModelPool:
         self, config: SessionConfig, audio: AsyncIterator[PcmChunk], emit: EventSink
     ) -> None:
         await self.default.run_session(config, audio, emit)
+
+    def guards(self, entry: PooledPair) -> bool:
+        """A lone pair has nothing to share memory with, so it is never held
+        back: it behaves as a server without a pool."""
+        return len(self._entries) > 1 and entry.cost is not None
+
+    def admission(self) -> _Admission:
+        return _Admission(self._lock)
+
+    async def make_room(self, entry: PooledPair) -> None:
+        """Unload idle copies, longest idle first, until ``entry`` fits.
+        Raises ``OutOfMemory`` when it does not fit and nothing idle is left."""
+        assert entry.cost is not None
+        while (short := shortfall(entry.cost, self._memory)) is not None:
+            idle = [
+                e
+                for e in self._entries.values()
+                if e is not entry and e.life.loaded and not e.life.busy
+            ]
+            if not idle:
+                raise OutOfMemory(
+                    f"Not enough free memory to start {entry.pair}: it needs {short}. "
+                    "Close other applications, or choose a smaller model."
+                )
+            victim = max(idle, key=lambda e: e.life.idle_seconds())
+            self._log.info("memory short for %s -> unloading idle %s", entry.pair, victim.pair)
+            await victim.life.unload()
 
     @property
     def busy(self) -> bool:
