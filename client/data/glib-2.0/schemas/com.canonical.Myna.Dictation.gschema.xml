@@ -140,6 +140,16 @@
         window; reset the key to get it back.
       </description>
     </key>
+    <key name="captions-fade-on-pause" type="b">
+      <default>true</default>
+      <summary>Fade the captions when the source pauses</summary>
+      <description>
+        Whether the caption box fades out a few seconds after the video or
+        call it follows pauses or closes, and comes back when sound flows
+        again. When off, the last words stay until the source plays again
+        or the box is closed.
+      </description>
+    </key>
     <key name="captions-tint" type="s">
       <default>'#2f2f2f'</default>
       <summary>Background tint of the captions</summary>

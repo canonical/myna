@@ -34,7 +34,7 @@ pub const KEY_CAPTIONS_ANNOUNCE: &str = "captions-announce";
 pub const KEY_SPEECH_MODEL: &str = "speech-model";
 
 /// The processing keys; no generic settings row shows them.
-pub const KEYS: [&str; 12] = [
+pub const KEYS: [&str; 13] = [
     KEY_GRAPHS,
     KEY_ACTIVE_DICTATION_GRAPH,
     KEY_ENABLED_CAPTIONS,
@@ -43,6 +43,7 @@ pub const KEYS: [&str; 12] = [
     crate::captions_look::KEY_FONT,
     crate::captions_look::KEY_OPACITY,
     crate::captions_look::KEY_TINT,
+    crate::captions_look::KEY_FADE,
     KEY_SPEECH_MODEL,
     crate::history::KEY_PROCESSING_HISTORY,
     crate::history::KEY_KEEP,

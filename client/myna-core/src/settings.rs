@@ -321,6 +321,12 @@ impl Store {
         self.settings.user_value(key)?.str().map(str::to_owned)
     }
 
+    /// The same for a `b` key.
+    pub fn stored_flag(&self, key: &str) -> Option<bool> {
+        self.has(key)?;
+        self.settings.user_value(key)?.get::<bool>()
+    }
+
     /// The same for an `i` key.
     pub fn stored_int(&self, key: &str) -> Option<i32> {
         self.has(key)?;
@@ -993,11 +999,12 @@ mod tests {
     /// look back, and a part that cannot be read is none.
     #[test]
     fn the_captions_look_is_only_what_the_user_stored() {
-        use crate::captions_look::{Look, Rgb, KEY_FONT, KEY_OPACITY, KEY_TINT};
+        use crate::captions_look::{Look, Rgb, KEY_FADE, KEY_FONT, KEY_OPACITY, KEY_TINT};
         let store = test_store();
         assert!(Settings::from_store(&store).captions_look.is_default());
         store.settings.set_int(KEY_OPACITY, 100).unwrap();
         store.settings.set_string(KEY_TINT, "#2f2f2f").unwrap();
+        store.settings.set_boolean(KEY_FADE, true).unwrap();
         store
             .settings
             .set_string(KEY_FONT, "Serif Italic 30")
@@ -1008,11 +1015,12 @@ mod tests {
                 font: Some("Serif Italic 30".into()),
                 opacity: Some(100),
                 tint: Some(Rgb(0x2f, 0x2f, 0x2f)),
+                fade: Some(true),
             }
         );
         store.settings.set_string(KEY_TINT, "teal").unwrap();
         assert_eq!(Settings::from_store(&store).captions_look.tint, None);
-        for key in [KEY_FONT, KEY_OPACITY, KEY_TINT] {
+        for key in [KEY_FONT, KEY_OPACITY, KEY_TINT, KEY_FADE] {
             store.settings.reset(key);
         }
         assert!(Settings::from_store(&store).captions_look.is_default());

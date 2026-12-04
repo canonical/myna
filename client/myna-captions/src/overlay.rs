@@ -655,6 +655,7 @@ mod tests {
             font: font.map(Into::into),
             opacity,
             tint: tint.and_then(Rgb::parse),
+            fade: None,
         }
     }
 

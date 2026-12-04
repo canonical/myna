@@ -11,6 +11,9 @@ use crate::settings::Store;
 pub const KEY_FONT: &str = "captions-font";
 pub const KEY_OPACITY: &str = "captions-opacity";
 pub const KEY_TINT: &str = "captions-tint";
+/// Whether the box fades out some seconds after its source pauses. Not part
+/// of how the captions look, but it travels with the look.
+pub const KEY_FADE: &str = "captions-fade-on-pause";
 
 /// What the shell's overlay and the caption window look like with nothing set.
 pub const SHELL_TINT: Rgb = Rgb(0x2f, 0x2f, 0x2f);
@@ -104,6 +107,8 @@ pub struct Look {
     /// Percent.
     pub opacity: Option<u8>,
     pub tint: Option<Rgb>,
+    /// Whether the box fades when its source pauses; fading when unset.
+    pub fade: Option<bool>,
 }
 
 impl Look {
@@ -116,7 +121,13 @@ impl Look {
                 .filter(|f| !f.is_empty()),
             opacity: store.stored_int(KEY_OPACITY).map(|p| p.clamp(0, 100) as u8),
             tint: store.stored_text(KEY_TINT).as_deref().and_then(Rgb::parse),
+            fade: store.stored_flag(KEY_FADE),
         }
+    }
+
+    /// Whether the box fades when its source pauses.
+    pub fn fades(&self) -> bool {
+        self.fade.unwrap_or(true)
     }
 
     pub fn is_default(&self) -> bool {
@@ -159,6 +170,9 @@ impl Look {
         if let Some(tint) = self.tint {
             wire.insert("tint".into(), tint.hex().into());
         }
+        if let Some(fade) = self.fade {
+            wire.insert("fade".into(), fade.into());
+        }
         if let Some(p) = self.palette(SHELL_TINT) {
             wire.insert("ink".into(), p.ink.hex().into());
             wire.insert("tentative".into(), p.tentative.hex().into());
@@ -179,6 +193,7 @@ impl Look {
                 .as_f64()
                 .map(|o| (o * 100.0).round().clamp(0.0, 100.0) as u8),
             tint: wire["tint"].as_str().and_then(Rgb::parse),
+            fade: wire["fade"].as_bool(),
         }
     }
 }
@@ -282,11 +297,13 @@ mod tests {
             font: Some("Serif Italic 30".into()),
             opacity: Some(30),
             tint: Rgb::parse("#ffffff"),
+            fade: Some(false),
         };
         let json: serde_json::Value = serde_json::from_str(&look.to_wire()).unwrap();
         assert_eq!(json["font"], "Serif Italic 30");
         assert_eq!(json["opacity"], 0.3);
         assert_eq!(json["tint"], "#ffffff");
+        assert_eq!(json["fade"], false);
         assert_eq!(json["ink"], "#141414");
         assert_eq!(json["shadow"], "#ffffff");
         assert!(json["tentative"].is_string());
@@ -307,7 +324,10 @@ mod tests {
         }
         let look = Look::from_wire(r##"{"font":3,"opacity":"x","tint":"#12"}"##);
         assert_eq!(look, Look::default());
-        let look = Look::from_wire(r#"{"opacity":7}"#);
+        let look = Look::from_wire(r#"{"opacity":7,"fade":"no"}"#);
         assert_eq!(look.opacity, Some(100));
+        assert_eq!(look.fade, None);
+        assert!(look.fades());
+        assert!(!Look::from_wire(r#"{"fade":false}"#).fades());
     }
 }
