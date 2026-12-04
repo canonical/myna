@@ -1,0 +1,271 @@
+#!/usr/bin/env bash
+# snapshot: rig
+# requires: E2E_MYNA_DEB
+# Dictation, a file setup and a captions setup at once, on the real models
+# (Parakeet and Whisper, from the store), the installed myna snap and the
+# desktop's own session. Nothing here is the fake backend: the new features
+# run together, the way a person's machine runs them.
+#
+#   1. side by side: a file setup's model chip picks Whisper while Parakeet
+#      stays connected; one connect change, no disconnect, the setup keeps
+#      the pick and Myna's own model is untouched
+#   2. dictation still types, on Parakeet, with both models connected
+#   3. Transcribe: a setup whose model is not connected ends at once with
+#      that message; connected again, a recording ends on "Saved to
+#      Documents/Myna/<name>.txt" with its words in the file and the daemon
+#      never recording (no press, no pill); Stop ends a running job
+#   4. Captions: an app source ("Firefox", a pulsesink-style client playing
+#      the clip into a null sink) shows its words; paused, it reads "Waiting
+#      for Firefox to play." without flipping; a File output gets a line per
+#      sentence; Show Captions opens the window, which owns its bus name
+#   5. everything on at once: dictation types while the captions run, and
+#      the whole run ends with no AppArmor denial (run-suite.sh's gate)
+set -uo pipefail
+# shellcheck source=e2e-tests/suites/lib.sh
+source "$(dirname "$0")/lib.sh"
+
+REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+LIB='. myna-shot/dictation-lib.sh'
+S=shots/setups
+# shellcheck disable=SC2016 # expands in the VM
+STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
+# shellcheck disable=SC2016 # expands in the VM
+DOCS='$HOME/Documents/Myna'
+PARAKEET='myna-parakeet:provider'
+WHISPER='myna-whisper:provider'
+MODEL_CHIP='Parakeet, speech model, choose another or open its settings'
+WHISPER_CHIP='Whisper, speech model, choose another or open its settings'
+# Words of the real clip (Sister Carrie, read aloud), whatever the model.
+WORDS='carrie|letters|devil|wrinkles|get away|brow'
+CAPTIONS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation Captions'
+
+dict() { on "$LIB; $1"; }
+assert_dict() { # description command
+    if dict "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
+}
+# assert_known TASK "description" "cmd": a behaviour that is a product bug with
+# its own task. It does not fail the suite either way: KNOWN says it is still
+# wrong, XPASS says the task can be closed and this marker removed.
+assert_known() {
+    if on "$3" >/dev/null 2>&1; then
+        echo "XPASS: $2 (task $1 may be done: drop the marker)"
+    else
+        echo "KNOWN: $2 (task $1)"
+    fi
+}
+step() { echo "-- $1. $2"; }
+connected() { echo "snap connections myna | grep -q 'myna:backend.*$1'"; }
+# slowpoll: up to 3 minutes by the clock, for a model that takes a while.
+# shellcheck disable=SC2016 # expands in the VM
+slowpoll() { printf 'sh:end=$(($(date +%%s) + 180)); while [ $(date +%%s) -lt $end ]; do { %s; } >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1' "$1"; }
+# captions_json: what the daemon says the captions hear, as JSON.
+captions_json() { printf '%s\n' "$CAPTIONS | sed -E \"s/^\\(<'//; s/'>,\\)\$//; s/\\\\\\\\'/'/g\""; }
+# caption_is FIELD REGEX: the first captions graph's field matches.
+caption_is() { echo "$(captions_json) | jq -r '.captions[0].$1' | grep -qiE '$2'"; }
+evidence() {
+    dict "cd myna-shot/out
+        cp field.json field-$1.json 2>/dev/null
+        snap connections myna > connections-$1.txt 2>&1
+        snap changes > changes-$1.txt 2>&1
+        grep -E '^(graphs|active-dictation-graph|speech-model|enabled-caption-graphs)=' $STORE > keyfile-$1.txt 2>&1
+        $(captions_json) > captions-$1.json 2>&1
+        ls -l $DOCS > docs-$1.txt 2>&1
+        journalctl --user -u snap.myna.myna.service --no-pager -o short-precise > daemon.log 2>&1
+        true" >/dev/null 2>&1
+    return 0
+}
+# A dictation of the looped clip into the plain field.
+dictate() {
+    assert_dict "the field is cleared" 'field_clear'
+    assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
+    dict dictation_toggle
+    assert_dict "recording" 'wait_until 20 dictation_state_is recording'
+    assert_dict "the daemon hears the clip" 'wait_until 20 dictation_hears_audio'
+    # The clip says the phrase in its first seconds; the model needs them.
+    sleep 12
+    dict dictation_toggle
+    assert_dict "idle after the stop" 'wait_until 60 dictation_state_is idle'
+    assert_dict "the words are in the field" "words() { field_get plain | grep -qiE '$WORDS'; }; wait_until 20 words"
+}
+
+step 0 "the rig: the deb, a virtual microphone, the field app, the recordings"
+lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
+PROXY=$(apt_proxy)
+assert_on "the myna-config deb installs with its dependencies" \
+    "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${PROXY:+-o Acquire::http::Proxy=$PROXY} /root/myna-config.deb && dpkg -s myna-config | grep -q '^Status: install ok installed' && which gst-launch-1.0"
+on 'mkdir -p myna-shot/out Documents Music'
+lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" \
+    "$VM/home/ubuntu/myna-shot/speech.wav"
+lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" \
+    "$VM/home/ubuntu/Music/recording.wav"
+# A recording long enough to stop: the clip eight times over.
+on 'python3 - <<PY
+import wave
+src = wave.open("Music/recording.wav")
+params, frames = src.getparams(), src.readframes(src.getnframes())
+out = wave.open("Music/long.wav", "wb")
+out.setparams(params)
+for _ in range(8):
+    out.writeframes(frames)
+out.close()
+PY'
+assert_on "precondition: Parakeet is connected, Whisper installed and not" \
+    "$(connected "$PARAKEET") && snap list myna-whisper && ! $(connected "$WHISPER")"
+assert_on "precondition: no file or captions setup yet" \
+    "! grep -q '\"kind\":\"file\"' $STORE && ! grep -q '\"kind\":\"captions\"' $STORE"
+# File outputs write to ~/Documents/Myna through the personal-files plug
+# `dictations`, which nothing connects: not a sideload, not Settings (task
+# file-output-needs-dictations-grant). This is the person's `snap connect`.
+assert_on "the dictations plug is connected, as a person would by hand" \
+    "sudo snap connect myna:dictations && snap connections myna | grep -q 'personal-files.*myna:dictations.*:personal-files'"
+assert_on "the dictation language is English" "snap run myna.config set language en"
+assert_dict "the virtual microphone is made the default source" 'mic_make_default'
+dict 'mic_start myna-shot/speech.wav'
+assert_dict "the virtual keyboard is up" 'keys_start'
+dict 'key escape'
+assert_dict "the field app is up" 'field_start'
+
+step 1 "a file setup picks Whisper beside Parakeet"
+shot --polkit allow --monitor "setups-sbs-$REL" \
+    waitfor:Diagnostics shot:$S/01-transcribe.png "tab:Transcribe" "click:Edit Setups" \
+    "click:Add Setup" "waitfor:Delete Setup" "click:Back" \
+    "waitfor:$MODEL_CHIP" shot:$S/02-file-setup.png \
+    "click:$MODEL_CHIP" "popclick:Whisper@$RADIO" \
+    "$(poll "$(connected "$WHISPER")")" \
+    "waitfor:$WHISPER_CHIP" shot:$S/03-whisper-picked.png \
+    || { echo "picking Whisper failed" >&2; FAILED=1; }
+assert_on "Whisper is connected" "$(connected "$WHISPER")"
+assert_on "Parakeet is still connected" "$(connected "$PARAKEET")"
+# shellcheck disable=SC2016 # expands in the VM
+assert_on "one connect change, no disconnect, for the pick" \
+    '[ "$(snap changes | grep -c "Connect myna:backend to myna-whisper")" = 1 ] && ! snap changes | grep -q Disconnect'
+assert_known side-by-side-first-pick-loses-model "the file setup keeps Whisper as its own model after the first pick" \
+    "grep -o '\"kind\":\"file\"[^]]*' $STORE | grep -q '\"model\":{\"snap\":\"myna-whisper\"}'"
+# The first pick ever stores Myna's own model too (pin_myna_model); when that
+# write loses the pick, pick again, which is the only way left to go on.
+if ! on "grep -o '\"kind\":\"file\"[^]]*' $STORE | grep -q '\"model\":{\"snap\":\"myna-whisper\"}'"; then
+    echo "-- the pick was lost; picking Whisper a second time to go on"
+    shot --polkit allow waitfor:Diagnostics "tab:Transcribe" "click:Edit Setups" \
+        "click:$MODEL_CHIP" "popclick:Whisper@$RADIO" "waitfor:$WHISPER_CHIP" \
+        "$(poll "grep -o '\"kind\":\"file\"[^]]*' $STORE | grep -q 'myna-whisper'")" \
+        || { echo "the second pick failed" >&2; FAILED=1; }
+fi
+assert_on "Myna's own model is still Parakeet" "grep -q \"^speech-model='myna-parakeet'\" $STORE"
+assert_soon "the daemon is back and idle" "$LIB && dictation_state_is idle"
+evidence sidebyside
+
+step 2 "dictation still types, on Parakeet"
+dictate
+assert_dict "Parakeet and Whisper both stay connected" "$(connected "$PARAKEET") && $(connected "$WHISPER")"
+evidence dictation
+
+step 3 "Transcribe: a model that is not connected ends at once"
+assert_on "Whisper is disconnected" "sudo snap disconnect myna:backend $WHISPER"
+assert_soon "the daemon restarted without it" "$LIB && dictation_state_is idle && ! $(connected "$WHISPER")"
+started=$(date +%s)
+shot waitfor:Diagnostics "tab:Transcribe" \
+    "sh:./myna-config /home/ubuntu/Music/recording.wav" \
+    "waitfor:Transcribing" wait:2 shot:$S/04-not-connected.png \
+    "waitfor:which is not connected" \
+    || { echo "the unconnected message did not show" >&2; FAILED=1; }
+echo "-- the message took $(($(date +%s) - started)) s from launch to read"
+assert_on "no recording was started for it" "test ! -e $DOCS/recording.txt"
+evidence notconnected
+
+step 3b "Transcribe: connected, the recording is saved"
+assert_on "Whisper is connected again" "sudo snap connect myna:backend $WHISPER && systemctl --user restart snap.myna.myna.service && $LIB && wait_until 30 dictation_state_is idle"
+shot waitfor:Diagnostics "tab:Transcribe" \
+    "sh:./myna-config /home/ubuntu/Music/recording.wav" \
+    "waitfor:Transcribing" \
+    "sh:bash -c '. ./dictation-lib.sh; ! dictation_state_is recording'" shot:$S/05-running.png \
+    "$(slowpoll "test -s $DOCS/recording.txt")" \
+    "waitfor:Saved to Documents/Myna/recording.txt" shot:$S/06-saved.png \
+    || { echo "the file did not save" >&2; FAILED=1; }
+assert_on "the text is in Documents/Myna" "grep -qiE '$WORDS' $DOCS/recording.txt"
+assert_on "Whisper, not Parakeet, transcribed it" \
+    "sudo journalctl -u snap.myna-whisper.server.service --no-pager | grep -q 'Processing audio with duration 00:28'"
+assert_soon "the daemon never recorded for it and is idle" "$LIB && dictation_state_is idle"
+evidence transcribed
+
+step 3c "Transcribe: Stop ends a running job, and keeps what was heard"
+FILE_RESULT='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation FileResult'
+shot waitfor:Diagnostics "tab:Transcribe" \
+    "sh:./myna-config /home/ubuntu/Music/long.wav" \
+    "waitfor:Transcribing" "waitfor:Stop@$BTN" shot:$S/07-stop-offered.png \
+    "click:Stop@$BTN" \
+    "$(slowpoll "$FILE_RESULT | grep -q 'long'")" \
+    "waitfor:Close#last" "gone:Stopping" shot:$S/08-stopped.png \
+    || { echo "Stop did not end the job" >&2; FAILED=1; }
+assert_soon "the daemon is idle after the stop" "$LIB && dictation_state_is idle"
+assert_on "what was heard before Stop is kept" "grep -qiE '$WORDS' $DOCS/long.txt"
+evidence stopped
+
+step 4 "Captions: an app source plays into a null sink"
+assert_on "a null sink and an app playing the clip into it" \
+    "pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=myna_test_sink media.class=Audio/Sink object.linger=true audio.position=[FL FR] node.description=MynaTestSink }' >/dev/null &&
+     systemd-run --user --unit=corker python3 myna-shot/cork-player.py Firefox myna_test_sink myna-shot/speech.wav"
+assert_soon "the app's stream is on the graph" \
+    "pw-dump | jq -e '.[] | select(.info.props[\"application.name\"] == \"Firefox\" and .info.props[\"media.class\"] == \"Stream/Output/Audio\")'"
+shot --monitor "setups-captions-$REL" \
+    waitfor:Diagnostics shot:$S/09-captions-tab.png "tab:Captions" "click:Edit Setups" \
+    "click:Add Setup" "waitfor:Delete Setup" "click:Back" \
+    "click:Default microphone, source, choose another" "popclick:Firefox@button" \
+    "waitfor:Firefox, source, choose another" \
+    "click:Add an output to New setup" "popclick:Save to a File…@button" \
+    "key:ctrl+a" "type:captions.txt" key:Return \
+    "$(poll "grep -qF 'captions.txt' $STORE")" shot:$S/10-captions-setup.png \
+    "click:Use New setup" \
+    "$(poll "grep -q \"^enabled-caption-graphs=\\['[^']\" $STORE")" \
+    "$(slowpoll "$(caption_is text "$WORDS")")" \
+    shot:$S/11-captions-on.png \
+    || { echo "the captions setup failed" >&2; FAILED=1; }
+evidence captions
+assert_on "the setup is switched on" "grep -q \"^enabled-caption-graphs=\\['[^']\" $STORE"
+assert_on "the daemon reports the captions graph listening to Firefox" \
+    "$(caption_is status 'listening')"
+assert_on "its words are the clip's, not the file setup's" "$(caption_is text "$WORDS")"
+assert_on "no caption failed or complained about the microphone" \
+    "! $(captions_json) | jq -r '.captions[].message' | grep -qiE 'microphone|trying again|failed'"
+
+step 4b "Captions: paused, the app reads Waiting for Firefox to play, steady"
+assert_on "Firefox pauses (its stream is corked, as a browser's is)" \
+    'systemctl --user kill -s USR1 corker && sleep 2 && pw-dump | jq -e ".[] | select(.type == \"PipeWire:Interface:Node\" and .info.props[\"application.name\"] == \"Firefox\" and .info.state == \"idle\")"'
+assert_soon "the caption reads: Waiting for Firefox to play." "$(caption_is message '^Waiting for Firefox to play\.$')"
+# Twelve seconds of a paused app: the line must not flip to a failure and
+# back (Trying again, Microphone silent, Listening).
+assert_on "twelve seconds paused never flip the status" \
+    "seen=''; for _ in \$(seq 12); do seen=\"\$seen \$($(captions_json) | jq -r '.captions[0].status + \"/\" + .captions[0].message' | tr ' ' _)\"; sleep 1; done
+     [ \$(echo \$seen | tr ' ' '\\n' | sort -u | wc -l) = 1 ] && echo \$seen | grep -q Waiting_for_Firefox_to_play"
+assert_on "Firefox plays again" 'systemctl --user kill -s USR2 corker'
+assert_soon "the caption listens again" "$(caption_is status 'listening')"
+evidence paused
+
+step 4c "Captions: the File output has a line per sentence"
+assert_on "captions.txt is in Documents/Myna with the clip's words" "grep -qiE '$WORDS' $DOCS/captions.txt"
+# A line is written when a heard piece ends a sentence (or the session ends),
+# so a piece of several sentences is one line: every line ends a sentence.
+assert_on "every line ends a sentence and none is empty" \
+    "[ \$(wc -l < $DOCS/captions.txt) -ge 1 ] && ! grep -qvE '[.?!…]\$' $DOCS/captions.txt && ! grep -q '^\$' $DOCS/captions.txt"
+assert_known captions-file-line-per-sentence "no line holds two sentences" \
+    "! grep -qE '[.?!…] [A-Za-z]' $DOCS/captions.txt"
+on "cp $DOCS/captions.txt myna-shot/out/captions.txt" >/dev/null 2>&1
+
+step 4d "Captions: Show Captions opens the window, which owns its bus name"
+shot waitfor:Diagnostics "tab:Captions" "waitfor:Caption Window" \
+    "click:Caption Window@button" \
+    "$(poll 'busctl --user list | grep -q com.canonical.Myna.Captions')" wait:3 \
+    "sh:busctl --user list | grep -q com.canonical.Myna.Captions" shot:$S/12-show-captions.png "sh:sleep 4" \
+    || { echo "the caption window did not stay up" >&2; FAILED=1; }
+assert_on "the caption window's process is still up" 'pgrep -x myna-captions'
+assert_caption_window
+on 'pkill -x myna-captions; true' >/dev/null 2>&1
+evidence window
+
+step 5 "everything at once: dictation types while the captions run"
+assert_on "the captions are still on and the file setup is still Whisper" \
+    "grep -q \"^enabled-caption-graphs=\\['[^']\" $STORE && $(connected "$WHISPER") && $(connected "$PARAKEET")"
+dictate
+assert_on "the captions kept listening through it" "$(caption_is status 'listening|waiting')"
+evidence final
+on 'systemctl --user stop corker; true' >/dev/null 2>&1
+suite_status

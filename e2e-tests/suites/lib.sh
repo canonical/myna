@@ -104,6 +104,24 @@ assert_hud_host_up() {
     assert_soon "the HUD host is running" 'pgrep -u "$USER" -x myna-hud-host'
 }
 
+# The caption window (myna.captions, class com.canonical.Myna.Captions) is
+# mapped on the real session, and photographed where the desktop allows: KWin
+# lists it for Plasma and Spectacle photographs it; on Xfce it is on the
+# display the shot sees. GNOME's Shell offers a client no window list, so
+# there the bus name and the process are the assertion.
+# shellcheck disable=SC2016 # the commands expand in the VM
+assert_caption_window() {
+    case $DESKTOP in
+        kde)
+            assert_on "KWin shows the caption window" \
+                '. myna-shot/dictation-lib.sh; session_env; kwin_windows | grep -q " com.canonical.Myna.Captions "'
+            on 'mkdir -p myna-shot/out/shots/setups; spectacle -b -n -f -o myna-shot/out/shots/setups/13-caption-window.png' >/dev/null 2>&1 || true ;;
+        xubuntu)
+            assert_on "the caption window is mapped on the X11 display" \
+                'DISPLAY=${DISPLAY:-:0} xdotool search --onlyvisible --class "com.canonical.Myna.Captions" | grep -q .' ;;
+    esac
+}
+
 suite_status() {
     [ $FAILED -eq 0 ] || { echo "suite had failures" >&2; exit 1; }
 }

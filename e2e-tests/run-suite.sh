@@ -15,6 +15,8 @@
 # E2E_MYNA_SNAP=PATH installs that myna snap (`make snap-myna`) over the
 # store's edge one in each run, keeping its connections (not on a machine
 # that has none yet, nor for a suite headed `# myna: store`).
+# E2E_MYNA_DEB=PATH names the myna-config deb for the suites that `# requires:`
+# it (`setups` installs it with its dependencies).
 # E2E_COVERAGE=1 builds the binaries with coverage instrumentation, and
 # after the run writes what the suites executed to
 # client/target/coverage/e2e-<tag>.cobertura.xml for dev/patch_cov.py.
@@ -39,7 +41,7 @@ while [ $# -gt 0 ]; do
         --desktop) E2E_DESKTOP=$2; shift 2 ;;
         --binary) BINARY=$2; shift 2 ;;
         --build-only) BUILD_ONLY=1; shift ;;
-        -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) SUITES+=("$1"); shift ;;
     esac
 done
