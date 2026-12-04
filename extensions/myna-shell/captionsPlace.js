@@ -71,10 +71,10 @@ function escape(text) {
     return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-/** Pango markup: the settled words plain, the recogniser's guess grey. */
-export function markupOf(stable, tail) {
+/** Pango markup: the settled words plain, the recogniser's guess in `guess`, grey by default. */
+export function markupOf(stable, tail, guess = GUESS) {
     return escape(stable) +
-        (tail ? `<span foreground="${GUESS}">${escape(tail)}</span>` : '');
+        (tail ? `<span foreground="${guess}">${escape(tail)}</span>` : '');
 }
 
 /**

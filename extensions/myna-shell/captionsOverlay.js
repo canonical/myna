@@ -19,6 +19,7 @@ import {
     markupOf, nearRect, parseCaptions, parseLayouts, placeBox, resizedBox, serializeLayouts,
     linesForMessage, splitStable, stackDefault, titleOf, trackQuiet,
 } from './captionsPlace.js';
+import {parseLook, stylesOf} from './captionsLook.js';
 import {FALLBACK_BOTTOM} from './draftPlace.js';
 
 const PADDING_X = 20;
@@ -29,17 +30,6 @@ const POLL_MS = 100;
 const DIM = 115;
 const CORNER = 26;
 const CLOSE = 28;
-
-// The HUD pill's colour, as the draft bubble's.
-const BOX_STYLE = 'background-color: #2f2f2f; border-radius: 20px; color: #ffffff';
-const BODY_STYLE = 'font-family: "Ubuntu Sans"; font-weight: 500; font-size: 26pt; color: #ffffff';
-// The prototype's handle: an OSD pill with a drag icon and the title.
-const PILL_STYLE = 'background-color: rgba(30, 30, 30, 0.92); border-radius: 14px; ' +
-    'padding: 3px 10px; spacing: 6px; color: #ffffff; font-size: 10pt';
-const CLOSE_STYLE = 'background-color: rgba(30, 30, 30, 0.92); border-radius: 14px; ' +
-    'color: #ffffff; padding: 0';
-// The L-shaped resize corner: two bars.
-const BAR_STYLE = 'background-color: rgba(255, 255, 255, 0.7); border-radius: 2px';
 
 const LAYOUT_FILE = GLib.build_filenamev(
     [GLib.get_user_config_dir(), 'myna-shell', 'captions-layout.json']);
@@ -67,9 +57,10 @@ function esc(text) {
 }
 
 class CaptionBox {
-    constructor(id, overlay) {
+    constructor(id, overlay, styles) {
         this.id = id;
         this._overlay = overlay;
+        this.styles = styles;
         this.caption = null;
         this.body = null;
         this.settings = {width: DEFAULT_WIDTH, lines: DEFAULT_LINES};
@@ -81,7 +72,7 @@ class CaptionBox {
         this._lastNear = 0;
 
         this.actor = new St.Widget({
-            style: BOX_STYLE,
+            style: styles.box,
             layout_manager: new Clutter.FixedLayout(),
             reactive: false,
             can_focus: false,
@@ -94,33 +85,46 @@ class CaptionBox {
             clip_to_allocation: true,
             reactive: false,
         });
-        this.words = new St.Label({style: BODY_STYLE, reactive: false});
+        // Under the words, in the shadow's colour: a second glow thickens the
+        // outline that keeps them readable when the box is faint.
+        this.halo = new St.Label({style: styles.halo ?? styles.body, reactive: false,
+            visible: !!styles.halo, accessible_role: Atk.Role.REDUNDANT_OBJECT});
+        this.words = new St.Label({style: styles.body, reactive: false});
+        for (const label of [this.halo, this.words]) {
+            const text = label.clutter_text;
+            text.line_wrap = true;
+            text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+            text.ellipsize = Pango.EllipsizeMode.NONE;
+        }
         const text = this.words.clutter_text;
-        text.line_wrap = true;
-        text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
-        text.ellipsize = Pango.EllipsizeMode.NONE;
         text.use_markup = true;
+        this.halo.clutter_text.use_markup = true;
+        this.view.add_child(this.halo);
         this.view.add_child(this.words);
         this.actor.add_child(this.view);
 
         // The pill above the box is the title and the drag handle, always
         // drawn, its title always readable and its drag icon dim until the pointer is near; the close button and the
         // resize corner appear with it.
-        this.pill = new St.BoxLayout({style: PILL_STYLE, reactive: true, visible: false,
+        this.pill = new St.BoxLayout({style: styles.pill, reactive: true, visible: false,
             can_focus: false});
         this.grab = new St.Icon({icon_name: 'list-drag-handle-symbolic', icon_size: 14, opacity: DIM});
         this.pill.add_child(this.grab);
         this.title = new St.Label({y_align: Clutter.ActorAlign.CENTER});
         this.title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         this.pill.add_child(this.title);
-        this.close = new St.Button({style: CLOSE_STYLE, reactive: true, visible: false,
+        this.close = new St.Button({style: styles.close, reactive: true, visible: false,
             can_focus: false, width: CLOSE, height: CLOSE,
             child: new St.Icon({icon_name: 'window-close-symbolic', icon_size: 16})});
         this.close.connect('clicked', () => this._overlay.close(this));
         this.corner = new St.Widget({layout_manager: new Clutter.FixedLayout(), reactive: true,
             visible: false, width: CORNER, height: CORNER, can_focus: false});
-        const bar = (x, y, width, height) =>
-            this.corner.add_child(new St.Widget({style: BAR_STYLE, x, y, width, height}));
+        this._bars = [];
+        const bar = (x, y, width, height) => {
+            const widget = new St.Widget({style: styles.bar, x, y, width, height});
+            this._bars.push(widget);
+            this.corner.add_child(widget);
+        };
         bar(CORNER - 7, CORNER - 22, 3, 18);
         bar(CORNER - 22, CORNER - 7, 18, 3);
 
@@ -173,6 +177,21 @@ class CaptionBox {
             this._reveal(false);
     }
 
+    /** Draw in `styles`: the look the user gave, or the one the overlay always had. */
+    restyle(styles) {
+        this.styles = styles;
+        this.actor.style = styles.box;
+        this.words.style = styles.body;
+        this.halo.style = styles.halo ?? styles.body;
+        this.halo.visible = !!styles.halo;
+        this.pill.style = styles.pill;
+        this.close.style = styles.close;
+        for (const bar of this._bars)
+            bar.style = styles.bar;
+        if (this.caption && this.body)
+            this.set(this.caption, this.body);
+    }
+
     /** Title and words, as `body` and the caption say. */
     set(caption, body) {
         this.caption = caption;
@@ -180,10 +199,12 @@ class CaptionBox {
         const title = titleOf(caption);
         this.title.text = title;
         if (body.kind === 'words') {
-            this.words.clutter_text.set_markup(markupOf(body.stable, body.tail));
+            this.words.clutter_text.set_markup(markupOf(body.stable, body.tail, this.styles.guess));
+            this.halo.clutter_text.set_markup(esc(body.stable + body.tail));
             this.actor.accessible_name = `${title}: ${body.stable}${body.tail}`;
         } else {
             this.words.clutter_text.set_markup(esc(body.text));
+            this.halo.clutter_text.set_markup(esc(body.text));
             this.actor.accessible_name = `${title}: ${body.text}`;
         }
     }
@@ -192,6 +213,7 @@ class CaptionBox {
     size({width, lines, geometry}) {
         const inner = width - 2 * PADDING_X;
         this.words.set_width(inner);
+        this.halo.set_width(inner);
         const [, content] = this.words.get_preferred_height(inner);
         const shown = this.body?.kind === 'message'
             ? linesForMessage(content, geometry.lineHeight) : lines;
@@ -200,6 +222,7 @@ class CaptionBox {
         this.view.set_position(PADDING_X, PADDING_Y);
         this.view.set_size(inner, shown * geometry.lineHeight);
         this.words.set_position(0, shown * geometry.lineHeight - content);
+        this.halo.set_position(0, shown * geometry.lineHeight - content);
         this.actor.set_size(width, height);
         this.strip = geometry.strip;
         this.pill.set_width(-1);
@@ -311,13 +334,15 @@ export class CaptionsOverlay {
         this._closed = new Set();
         this._logged = false;
         this._probe = null;
+        this._lookJson = '';
+        this._styles = stylesOf(parseLook(''));
     }
 
     enable() {
         this._layouts = loadLayouts();
         // Drawn, but clear and off screen: a hidden actor has no style yet.
         const probe = style => new St.Label({text: 'Ag', style, opacity: 0, x: -5000, reactive: false});
-        this._probe = probe(BODY_STYLE);
+        this._probe = probe(this._styles.body);
         this._pillProbe = new St.Label({text: 'Ag', style: 'font-size: 10pt; padding: 3px 10px',
             opacity: 0, x: -5000, reactive: false});
         Main.layoutManager.uiGroup.add_child(this._probe);
@@ -368,9 +393,22 @@ export class CaptionsOverlay {
         return {x: m.x, y: m.y, width: m.width, height: m.height};
     }
 
+    // The look the daemon publishes; boxes and the measuring probe follow it.
+    _followLook() {
+        const json = this._property('CaptionsLook') ?? '';
+        if (json === this._lookJson)
+            return;
+        this._lookJson = json;
+        this._styles = stylesOf(parseLook(json));
+        this._probe.style = this._styles.body;
+        for (const box of this._boxes.values())
+            box.restyle(this._styles);
+    }
+
     _reflect() {
         if (!this._probe)
             return;
+        this._followLook();
         const shown = this._property('CaptionsShown') === true;
         if (!shown) {
             // Turned off, by Settings or by closing the last box: the next
@@ -392,7 +430,7 @@ export class CaptionsOverlay {
         }
         for (const c of captions) {
             if (!this._boxes.has(c.id))
-                this._boxes.set(c.id, new CaptionBox(c.id, this));
+                this._boxes.set(c.id, new CaptionBox(c.id, this, this._styles));
         }
         this._speak(captions);
         this.relayout();

@@ -94,7 +94,7 @@ Driven entirely by `com.canonical.Myna.Dictation` (served by `myna-desktop`):
 With `CaptionsShown` true the extension draws one box per setup in the
 daemon's `Captions` property, on Wayland and X11, above every window
 fullscreen ones included (it is shell chrome, not a window). Settled words
-are white, the recogniser's guess grey. Boxes are click-through and never
+are white, the recogniser's guess grey, unless the user chose a look. Boxes are click-through and never
 take focus.
 
 Each box has the prototype's handles (`client/myna-captions`): a pill above
@@ -117,6 +117,15 @@ every box back.
   and a line count, stored per setup in
   `~/.config/myna-shell/captions-layout.json`; before a first move, boxes
   stack bottom-centre above the HUD pill and the draft bubble.
+- `CaptionsLook` carries the look the user chose in Settings, as JSON of
+  only the parts they set (`font`, `opacity` 0 to 1, `tint`) and the colours
+  the daemon picked for the words on that tint (`ink`, `tentative`,
+  `shadow`). `captionsLook.js` turns it into styles: nothing set is the
+  overlay's own look, pixel for pixel; the font description's family,
+  weight, style and size all apply, in points so the desktop's text scaling
+  still scales it, and the box heights follow the new line height. The tint
+  colours the box and the title pill, and the words stay opaque on a halo
+  of the shadow colour. A daemon without the property leaves the look alone.
 - With `CaptionsAnnounce` true each finished sentence of the settled words
   is put into a hidden live region (`announcer.js` `LiveRegion`), politely.
   Off by default; the box is always readable by flat review.

@@ -75,6 +75,8 @@ eq('settled words are plain, the guess is grey',
 eq('markup characters are escaped', markupOf('a < b', ' & c'),
     'a &lt; b<span foreground="#a9a9a9"> &amp; c</span>');
 eq('no guess, no span', markupOf('hello', ''), 'hello');
+eq('the guess takes the colour it is given', markupOf('hello', ' wor', '#5a5a5a'),
+    'hello<span foreground="#5a5a5a"> wor</span>');
 
 // --- A pause keeps the last words for five seconds ----------------------------
 
