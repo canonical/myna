@@ -29,6 +29,15 @@ pub struct Transcript {
     tentative: String,
     /// The draft before `tentative`, for [`Revisions::Steady`].
     previous: String,
+    /// Committed text not yet taken by [`Transcript::take_committed`]. It
+    /// grows by the same pieces `committed` and `item` do, joined the same
+    /// way, but is never trimmed, so a writer sees every word the display
+    /// ever commits.
+    unsent: String,
+    /// How much of `item` is in `unsent` or already taken.
+    item_sent: usize,
+    /// Something was committed before, so the next item joins with a space.
+    sent_any: bool,
 }
 
 impl Transcript {
@@ -47,16 +56,51 @@ impl Transcript {
             });
             self.tentative.clear();
             self.previous.clear();
+            self.send_item();
         }
     }
 
-    /// The item's terminal transcript, which supersedes its deltas.
-    pub fn completed(&mut self, item_id: &str, transcript: &str) {
+    /// The item's terminal transcript, which supersedes its deltas. Text
+    /// already taken is never taken back: when the closing transcript goes
+    /// on from it, the rest is taken next; when it changes words already
+    /// taken, nothing more of the item is, and this answers true.
+    pub fn completed(&mut self, item_id: &str, transcript: &str) -> bool {
         self.enter(item_id);
-        self.item = transcript.trim().to_owned();
+        let closing = transcript.trim();
+        let sent = self.item[..self.item_sent].trim_end();
+        let contradicted = !closing.starts_with(sent);
+        self.item_sent = if contradicted {
+            closing.len()
+        } else {
+            sent.len()
+        };
+        self.item = closing.to_owned();
         self.tentative.clear();
         self.previous.clear();
+        self.send_item();
         self.close_item();
+        contradicted
+    }
+
+    /// Move what the open item gained into `unsent`.
+    fn send_item(&mut self) {
+        let new = &self.item[self.item_sent..];
+        if new.is_empty() {
+            return;
+        }
+        if self.item_sent == 0 && self.sent_any && !self.unsent.ends_with(char::is_whitespace) {
+            self.unsent.push(' ');
+        }
+        self.unsent.push_str(new);
+        self.item_sent = self.item.len();
+        self.sent_any = true;
+    }
+
+    /// The committed text since the last call, as [`Transcript::display`]
+    /// showed it: the same words in the same joins, with none of its
+    /// trimming of old text.
+    pub fn take_committed(&mut self) -> String {
+        std::mem::take(&mut self.unsent)
     }
 
     fn enter(&mut self, item_id: &str) {
@@ -68,6 +112,7 @@ impl Transcript {
 
     fn close_item(&mut self) {
         let item = std::mem::take(&mut self.item);
+        self.item_sent = 0;
         push_words(&mut self.committed, &item);
         self.item_id.clear();
         if self.committed.len() > KEEP_CHARS {
@@ -210,6 +255,65 @@ mod tests {
         t.delta("a", "First.", false);
         t.delta("b", "Second", false);
         assert_eq!(t.display(Revisions::Draft), ("First. Second".into(), 13));
+    }
+
+    #[test]
+    fn taken_text_is_what_the_display_commits() {
+        let mut t = Transcript::default();
+        t.delta("a", " Bring", false);
+        t.delta("a", " thousand", false);
+        t.delta("a", "s of flav", false);
+        assert_eq!(t.take_committed(), "Bring thousands of flav");
+        t.delta("a", "or.", false);
+        t.delta("b", " Next", false);
+        t.delta("b", " one", true);
+        assert_eq!(t.take_committed(), "or. Next");
+        assert_eq!(t.take_committed(), "");
+        assert_eq!(t.display(Revisions::Final).0, "Bring thousands of flavor. Next");
+    }
+
+    #[test]
+    fn a_closing_transcript_that_goes_on_adds_only_the_rest() {
+        let mut t = Transcript::default();
+        t.delta("a", "Hello there", false);
+        assert_eq!(t.take_committed(), "Hello there");
+        assert!(!t.completed("a", "Hello there, friend."));
+        assert_eq!(t.take_committed(), ", friend.");
+        assert!(!t.completed("b", "Alone."));
+        assert_eq!(t.take_committed(), " Alone.");
+        assert_eq!(t.display(Revisions::Final).0, "Hello there, friend. Alone.");
+    }
+
+    #[test]
+    fn a_closing_transcript_that_changes_taken_words_takes_nothing_back() {
+        let mut t = Transcript::default();
+        t.delta("a", "hello thre", false);
+        assert_eq!(t.take_committed(), "hello thre");
+        assert!(t.completed("a", "Hello there."));
+        assert_eq!(t.take_committed(), "");
+        assert_eq!(t.display(Revisions::Final).0, "Hello there.");
+        t.delta("b", "Next", false);
+        assert_eq!(t.take_committed(), " Next");
+    }
+
+    #[test]
+    fn a_closing_transcript_alone_is_taken_whole() {
+        let mut t = Transcript::default();
+        t.delta("a", "partial", true);
+        assert!(!t.completed("a", " All of it. "));
+        assert_eq!(t.take_committed(), "All of it.");
+    }
+
+    #[test]
+    fn trimmed_old_text_was_still_taken() {
+        let mut t = Transcript::default();
+        let mut all = String::new();
+        for i in 0..2000 {
+            t.completed(&i.to_string(), "word");
+            all.push_str(&t.take_committed());
+        }
+        assert!(t.display(Revisions::Final).0.len() <= KEEP_CHARS);
+        assert_eq!(all.split(' ').count(), 2000);
     }
 
     #[test]
