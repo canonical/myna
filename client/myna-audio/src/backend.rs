@@ -16,12 +16,87 @@ use crate::snr::SnrEstimator;
 use crate::stats::AudioStats;
 use crate::voice::{HighPass, VoiceTracker, FRAME as VOICE_FRAME, HIGH_PASS_HZ};
 
+/// How a [`Target`] names its node.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TargetKind {
+    /// A node's stable `node.name`: a microphone.
+    #[default]
+    Name,
+    /// An `object.serial`: an application's stream, which has no stable name.
+    Serial,
+    /// The `node.name` of an output device, captured at its monitor.
+    SinkMonitor,
+}
+
+/// A node to capture from, and how `value` names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Target {
+    pub kind: TargetKind,
+    pub value: String,
+}
+
+impl Target {
+    pub fn name(node_name: impl Into<String>) -> Self {
+        Self {
+            kind: TargetKind::Name,
+            value: node_name.into(),
+        }
+    }
+
+    pub fn serial(serial: u64) -> Self {
+        Self {
+            kind: TargetKind::Serial,
+            value: serial.to_string(),
+        }
+    }
+
+    pub fn sink_monitor(sink_name: impl Into<String>) -> Self {
+        Self {
+            kind: TargetKind::SinkMonitor,
+            value: sink_name.into(),
+        }
+    }
+}
+
+/// What the capture stream tells the session manager it is for. The policy
+/// that routes, ducks or echo-cancels streams keys on it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CaptureRole {
+    /// Dictation: `Communication`, as it always was.
+    #[default]
+    Dictation,
+    /// Captions: `Accessibility`, which a call-style policy leaves alone.
+    Captions,
+}
+
+impl CaptureRole {
+    pub(crate) fn media_role(self) -> &'static str {
+        match self {
+            Self::Dictation => "Communication",
+            Self::Captions => "Accessibility",
+        }
+    }
+
+    /// The stream's own `node.name`, which enumeration skips.
+    pub(crate) fn node_name(self) -> &'static str {
+        match self {
+            Self::Dictation => "myna-dictate",
+            Self::Captions => "myna-captions",
+        }
+    }
+}
+
 /// What to capture. The adapter passes this through from its builder.
 pub struct CaptureSpec {
     /// Produce EXACTLY this; the backend owns any conversion (§7).
     pub format: AudioFormat,
-    /// PipeWire node to capture from, by stable `node.name`; `None` = default.
+    /// PipeWire node to capture from; `None` = default. A plain `node.name`
+    /// unless [`CaptureSpec::kind`] says otherwise.
     pub target: Option<String>,
+    /// How `target` names its node.
+    pub kind: TargetKind,
+    /// What the stream announces itself as.
+    pub role: CaptureRole,
     /// Channel indices to pick/downmix on multi-channel devices (§9). Honored
     /// by the native backend (T52); the subprocess backend must error on
     /// `Some` rather than silently capture the wrong channels.

@@ -42,7 +42,7 @@ use pipewire::{
     stream::{Stream, StreamFlags, StreamRc, StreamState},
 };
 
-use crate::backend::{CaptureBackend, CaptureSpec, Producer};
+use crate::backend::{CaptureBackend, CaptureSpec, Producer, TargetKind};
 
 /// Width of `spa_audio_info_raw`'s channel-position array, which
 /// [`AudioInfoRaw::set_position`] takes whole regardless of the channel count.
@@ -658,6 +658,23 @@ fn no_flow_message(target: Option<&str>) -> String {
     }
 }
 
+/// Is this node the one `target` names, as `kind` says it does? A sink's
+/// monitor is the sink node itself, so a monitor target must be an
+/// `Audio/Sink`: a microphone of the same name does not count.
+fn target_matches<'a>(
+    kind: TargetKind,
+    target: &str,
+    lookup: impl Fn(&str) -> Option<&'a str>,
+) -> bool {
+    match kind {
+        TargetKind::Name => lookup("node.name") == Some(target),
+        TargetKind::SinkMonitor => {
+            lookup("node.name") == Some(target) && lookup("media.class") == Some("Audio/Sink")
+        }
+        TargetKind::Serial => lookup("object.serial") == Some(target),
+    }
+}
+
 /// Roundtrip the registry once and report whether the graph has a usable
 /// capture source: any real `Audio/Source` (the device-enumeration mapping),
 /// or — with an explicit target — a node with that `node.name`. Runs the loop
@@ -667,6 +684,7 @@ fn graph_has_source(
     main_loop: &MainLoopRc,
     core: &pipewire::core::CoreRc,
     target: Option<&str>,
+    kind: TargetKind,
 ) -> Result<bool, CaptureError> {
     let registry = core.get_registry_rc().map_err(|e| {
         CaptureError::DeviceUnavailable(format!("cannot get PipeWire registry: {e}"))
@@ -684,7 +702,7 @@ fn graph_has_source(
                 }
                 let Some(props) = &global.props else { return };
                 let hit = match &target {
-                    Some(t) => props.get("node.name") == Some(t.as_str()),
+                    Some(t) => target_matches(kind, t, |k| props.get(k)),
                     None => crate::devices::map_input_device(|k| props.get(k)).is_some(),
                 };
                 if hit {
@@ -880,7 +898,7 @@ fn capture_session(
 
     // No-source graph check: refuse to open a stream the graph could never
     // feed. Skipped roundtrips would be a silent empty capture (§3).
-    let found = graph_has_source(&main_loop, &core, spec.target.as_deref());
+    let found = graph_has_source(&main_loop, &core, spec.target.as_deref(), spec.kind);
     if let Some(why) = ending.borrow_mut().take() {
         return why.into_fault();
     }
@@ -899,11 +917,14 @@ fn capture_session(
     let mut props = properties! {
         *keys::MEDIA_TYPE => "Audio",
         *keys::MEDIA_CATEGORY => "Capture",
-        *keys::MEDIA_ROLE => "Communication",
-        *keys::NODE_NAME => "myna-dictate",
+        *keys::MEDIA_ROLE => spec.role.media_role(),
+        *keys::NODE_NAME => spec.role.node_name(),
     };
     if let Some(target) = &spec.target {
         props.insert(*keys::TARGET_OBJECT, target.as_str());
+        if spec.kind == TargetKind::SinkMonitor {
+            props.insert(*keys::STREAM_CAPTURE_SINK, "true");
+        }
     }
 
     let stream = match StreamRc::new(core, "myna-capture", props) {
@@ -1121,6 +1142,57 @@ fn downmix_s16<'a>(
 
 #[cfg(test)]
 mod tests {
+    /// Dictation's stream must stay exactly what it was: the role the
+    /// session manager's policy keys on and the name the node enumeration
+    /// skips.
+    #[test]
+    fn dictation_keeps_its_role_and_node_name() {
+        assert_eq!(
+            crate::backend::CaptureRole::Dictation.media_role(),
+            "Communication"
+        );
+        assert_eq!(
+            crate::backend::CaptureRole::Dictation.node_name(),
+            "myna-dictate"
+        );
+        assert_eq!(
+            crate::backend::CaptureRole::Captions.media_role(),
+            "Accessibility"
+        );
+        assert_eq!(
+            crate::backend::CaptureRole::Captions.node_name(),
+            "myna-captions"
+        );
+    }
+
+    #[test]
+    fn a_target_matches_its_node_as_its_kind_says() {
+        let sink: std::collections::HashMap<&str, &str> = [
+            ("node.name", "spk"),
+            ("media.class", "Audio/Sink"),
+            ("object.serial", "10"),
+        ]
+        .into_iter()
+        .collect();
+        let mic: std::collections::HashMap<&str, &str> = [
+            ("node.name", "spk"),
+            ("media.class", "Audio/Source"),
+            ("object.serial", "11"),
+        ]
+        .into_iter()
+        .collect();
+        let hit = |kind, target: &str, p: &std::collections::HashMap<&str, &str>| {
+            target_matches(kind, target, |k| p.get(k).copied())
+        };
+        assert!(hit(TargetKind::Name, "spk", &sink));
+        assert!(hit(TargetKind::Name, "spk", &mic));
+        assert!(hit(TargetKind::SinkMonitor, "spk", &sink));
+        assert!(!hit(TargetKind::SinkMonitor, "spk", &mic));
+        assert!(hit(TargetKind::Serial, "10", &sink));
+        assert!(!hit(TargetKind::Serial, "10", &mic));
+        assert!(!hit(TargetKind::Serial, "spk", &sink));
+    }
+
     use super::*;
     use crate::CaptureSource;
     use futures_util::StreamExt;

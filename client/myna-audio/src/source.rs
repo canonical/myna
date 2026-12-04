@@ -18,7 +18,7 @@ use myna_core::{
 };
 use tokio::sync::watch;
 
-use crate::backend::{CaptureBackend, CaptureSpec, Producer};
+use crate::backend::{CaptureBackend, CaptureRole, CaptureSpec, Producer, Target, TargetKind};
 use crate::ring::Ring;
 use crate::stats::AudioStats;
 
@@ -43,6 +43,8 @@ pub struct CaptureSource {
     ring_depth: Duration,
     chunk: Duration,
     target: Option<String>,
+    kind: TargetKind,
+    role: CaptureRole,
     channels: Option<Vec<u8>>,
     backend: Box<dyn CaptureBackend>,
     stop: StopHandle,
@@ -61,6 +63,8 @@ impl CaptureSource {
             ring_depth: DEFAULT_RING_DEPTH,
             chunk: DEFAULT_CHUNK,
             target: None,
+            kind: TargetKind::Name,
+            role: CaptureRole::Dictation,
             channels: None,
             backend: None,
         }
@@ -124,6 +128,8 @@ impl AudioSource for CaptureSource {
         let spec = CaptureSpec {
             format: self.format,
             target: self.target,
+            kind: self.kind,
+            role: self.role,
             channels: self.channels,
             stop: self.stop.clone(),
         };
@@ -163,6 +169,8 @@ pub struct CaptureSourceBuilder {
     ring_depth: Duration,
     chunk: Duration,
     target: Option<String>,
+    kind: TargetKind,
+    role: CaptureRole,
     channels: Option<Vec<u8>>,
     backend: Option<Box<dyn CaptureBackend>>,
 }
@@ -186,6 +194,21 @@ impl CaptureSourceBuilder {
     /// Capture from this PipeWire node (stable `node.name`, §9).
     pub fn target(mut self, node: impl Into<String>) -> Self {
         self.target = Some(node.into());
+        self.kind = TargetKind::Name;
+        self
+    }
+
+    /// Capture from this node, named as its kind says: a microphone, an
+    /// application's stream or an output device's monitor.
+    pub fn capture_target(mut self, target: Target) -> Self {
+        self.target = Some(target.value);
+        self.kind = target.kind;
+        self
+    }
+
+    /// What the stream announces itself as (default: dictation's).
+    pub fn role(mut self, role: CaptureRole) -> Self {
+        self.role = role;
         self
     }
 
@@ -211,6 +234,8 @@ impl CaptureSourceBuilder {
             ring_depth: self.ring_depth,
             chunk: self.chunk,
             target: self.target,
+            kind: self.kind,
+            role: self.role,
             channels: self.channels,
             backend: self.backend.expect("CaptureSource requires a backend (§5)"),
             stop: StopHandle::default(),

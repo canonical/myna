@@ -46,7 +46,7 @@ mod source;
 mod stats;
 mod voice;
 
-pub use backend::{CaptureBackend, CaptureSpec, Producer};
+pub use backend::{CaptureBackend, CaptureRole, CaptureSpec, Producer, Target, TargetKind};
 pub use devices::{InputDevice, InputDevices};
 pub use fake::{ScriptedBackend, Step};
 pub use native::PipeWireBackend;
