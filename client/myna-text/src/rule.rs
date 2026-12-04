@@ -91,6 +91,11 @@ fn number(word: &str) -> bool {
 /// Words that start a clause, which a stuttered opening "so" leads into.
 const CLAUSE_STARTS: &[&str] = &["yeah", "i", "we", "you", "he", "she", "they", "it", "the"];
 
+/// Words that name what a doubled digit after them labels ("gate two two").
+const LABELS: &[&str] = &[
+    "room", "gate", "flight", "line", "platform", "number", "code",
+];
+
 /// Whether the doubled word at `at` is a stutter by its place in the
 /// sentence, for the words the list and the numbers otherwise protect: a
 /// "so" that opens a sentence before a clause, and one to nine said twice
@@ -100,7 +105,12 @@ fn stutter_in_context(toks: &[Tok], at: usize) -> bool {
     let next = word(at + 2).unwrap_or_default();
     match word(at).unwrap_or_default().as_str() {
         "so" => {
-            (at == 0 || toks[at - 1].closes_sentence()) && CLAUSE_STARTS.contains(&next.as_str())
+            let mut start = at;
+            while start > 0 && Lang::Any.is_pause(&toks[start - 1].word) {
+                start -= 1;
+            }
+            (start == 0 || toks[start - 1].closes_sentence())
+                && CLAUSE_STARTS.contains(&next.as_str())
         }
         "one" | "two" | "three" | "four" | "five" | "six" | "seven" | "eight" | "nine" => {
             let plural = next.len() > 3
@@ -109,7 +119,9 @@ fn stutter_in_context(toks: &[Tok], at: usize) -> bool {
             let or_so = next == "or" && word(at + 3).as_deref() == Some("so");
             toks[at + 1].trail.is_empty()
                 && (plural || or_so)
-                && (at == 0 || !number(&toks[at - 1].word))
+                && (at == 0
+                    || !(number(&toks[at - 1].word)
+                        || LABELS.contains(&word(at - 1).unwrap().as_str())))
         }
         _ => false,
     }
@@ -331,6 +343,11 @@ mod tests {
             en("Fine. So so the plan works."),
             "Fine. So the plan works."
         );
+        assert_eq!(
+            en("Um so so yeah, that looks good."),
+            "So yeah, that looks good."
+        );
+        assert_eq!(en("Fine. Uh, so so we go."), "Fine. So we go.");
     }
 
     #[test]
@@ -370,6 +387,10 @@ mod tests {
             "It is twenty twenty six.",
             "Twenty twenty elections.",
             "Gate two two plus one.",
+            "Gate two two closes at nine.",
+            "Room two two opens early.",
+            "Flight two two leaves at noon.",
+            "Room two two doors.",
         ] {
             assert_eq!(en(kept), kept);
         }
