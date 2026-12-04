@@ -57,12 +57,6 @@ pub fn install(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind) {
     let group = adw::PreferencesGroup::builder()
         .title(gettextrs::gettext("Setups"))
         .build();
-    if kind == Kind::File {
-        group.set_description(Some(&gettextrs::gettext(
-            "A file runs through the first setup listed here. With none, it \
-             runs through the dictation setup in use.",
-        )));
-    }
     page.add(&group);
     let tab = Rc::new(Tab {
         kind,
@@ -84,6 +78,17 @@ pub fn install(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind) {
         .build()]);
     ui.add_tab(nav, tab.clone());
     tab.refresh(ui);
+}
+
+/// Which setup a file chosen or dropped on the tab runs through, as
+/// `transcribe::setup_for` picks it.
+fn files_note(graphs: &myna_core::graphs::Graphs) -> String {
+    match crate::transcribe::setup_for(graphs) {
+        // TRANSLATORS: {setup} is a setup's name, such as "Meeting recordings".
+        Some(graph) => gettextrs::gettext("A file given on this tab runs through {setup}.")
+            .replace("{setup}", &crate::graphs_view::name(graph)),
+        None => gettextrs::gettext("There is no setup to run a file through."),
+    }
 }
 
 /// The row that opens a file chooser, which transcribes what it returns.
@@ -133,6 +138,10 @@ impl Tab {
             self.group.remove(&row);
         }
         let (world, dictated) = (ui.world(), ui.dictated());
+        if self.kind == Kind::File {
+            self.group
+                .set_description(Some(&files_note(&ui.processing())));
+        }
         let mut rows = Vec::new();
         for graph in ui
             .processing()
@@ -255,6 +264,19 @@ mod tests {
             assert!(!shown.contains(&"Subs".to_owned()));
             assert!(shown.iter().any(|t| t.contains("Transcribe with Myna")));
             assert!(shown.contains(&"Choose File…".to_owned()));
+        });
+    }
+
+    #[test]
+    fn the_transcribe_tab_names_the_setup_a_file_runs_through() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, nav) = tab_of(&with_kinds(), Kind::File);
+            let shown = texts(&nav);
+            assert!(
+                shown.contains(&"A file given on this tab runs through Files.".to_owned()),
+                "{shown:?}"
+            );
+            assert!(!shown.iter().any(|t| t.contains("first setup listed")));
         });
     }
 

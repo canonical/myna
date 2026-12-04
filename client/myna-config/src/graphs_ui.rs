@@ -246,6 +246,7 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
         .wrap(true)
         .css_classes(["dim-label"])
         .build();
+    status.set_visible(!status.label().is_empty());
     let named = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     named.append(&title);
     let large = gtk::Settings::default().is_some_and(|s| graphs_view::large_text(s.gtk_xft_dpi()));

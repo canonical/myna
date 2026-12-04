@@ -313,11 +313,14 @@ pub fn status(graph: &Graph, on: bool) -> String {
         }
         (Kind::Dictation, true) => gettextrs::gettext("Press your shortcut and speak"),
         (Kind::Dictation, false) => gettextrs::gettext("Off"),
-        (Kind::File, _) => gettextrs::gettext("Drop audio or video on this card"),
+        // The card's drop zone says it; a file setup has no state to report.
+        (Kind::File, _) => String::new(),
         (Kind::Captions, _) => gettextrs::gettext("Off · does not run yet"),
     };
     if graph.modified() {
-        said.push_str(" · ");
+        if !said.is_empty() {
+            said.push_str(" · ");
+        }
         said.push_str(&gettextrs::gettext("Modified"));
     }
     said
@@ -597,6 +600,14 @@ mod tests {
         changed.steps.push(GraphStep::new("text.emoji"));
         assert!(status(&changed, false).ends_with("Modified"));
         assert!(note(&changed).is_some());
+    }
+
+    #[test]
+    fn a_file_setup_has_no_status_line_unless_modified() {
+        let mut graph = Graph::new("f", "Files", vec![]);
+        graph.kind = Kind::File;
+        graph.preset = None;
+        assert_eq!(status(&graph, false), "");
     }
 
     /// A graph's trigger is its own, else its kind's, in words.

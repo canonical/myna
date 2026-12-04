@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 00:50+0000\n"
+"POT-Creation-Date: 2026-12-04 00:53+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -99,11 +99,11 @@ msgstr ""
 msgid "Dictation"
 msgstr ""
 
-#: data/main-window.blp:45 src/kind_tabs.rs:78 src/graphs_view.rs:89
+#: data/main-window.blp:45 src/kind_tabs.rs:72 src/graphs_view.rs:89
 msgid "Captions"
 msgstr ""
 
-#: data/main-window.blp:52 src/kind_tabs.rs:79
+#: data/main-window.blp:52 src/kind_tabs.rs:73
 msgid "Transcribe"
 msgstr ""
 
@@ -136,7 +136,7 @@ msgid "Press a shortcut…"
 msgstr ""
 
 #: data/myna-page.blp:57 data/onboarding-shortcut.blp:134
-#: src/shortcut_ui.rs:501 src/graphs_ui.rs:707 src/graphs_ui.rs:790
+#: src/shortcut_ui.rs:501 src/graphs_ui.rs:708 src/graphs_ui.rs:791
 #: src/plugins_ui.rs:322
 msgid "Cancel"
 msgstr ""
@@ -223,7 +223,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app.rs:141 src/graphs_ui.rs:1219
+#: src/app.rs:141 src/graphs_ui.rs:1220
 msgid "Model Settings"
 msgstr ""
 
@@ -981,24 +981,24 @@ msgstr ""
 msgid "Keep the shortcut as it was."
 msgstr ""
 
-#: src/shortcut_ui.rs:477 src/graphs_ui.rs:779
+#: src/shortcut_ui.rs:477 src/graphs_ui.rs:780
 msgid "{keys} is reserved for “{action}”. Press a different shortcut."
 msgstr ""
 
-#: src/shortcut_ui.rs:495 src/graphs_ui.rs:785
+#: src/shortcut_ui.rs:495 src/graphs_ui.rs:786
 msgid ""
 "{keys} is already used for “{action}”. Replacing it removes it from there."
 msgstr ""
 
-#: src/shortcut_ui.rs:500 src/graphs_ui.rs:789
+#: src/shortcut_ui.rs:500 src/graphs_ui.rs:790
 msgid "Replace Shortcut?"
 msgstr ""
 
-#: src/shortcut_ui.rs:502 src/graphs_ui.rs:791
+#: src/shortcut_ui.rs:502 src/graphs_ui.rs:792
 msgid "Replace"
 msgstr ""
 
-#: src/shortcut_ui.rs:562 src/graphs_ui.rs:807 src/processing_ui.rs:252
+#: src/shortcut_ui.rs:562 src/graphs_ui.rs:808 src/processing_ui.rs:252
 msgid "Could not set up the shortcut"
 msgstr ""
 
@@ -1280,7 +1280,7 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:579 src/diagnostics.rs:828 src/graphs_ui.rs:1263
+#: src/diagnostics.rs:579 src/diagnostics.rs:828 src/graphs_ui.rs:1264
 msgid "not running"
 msgstr ""
 
@@ -1797,168 +1797,168 @@ msgid "No speech model"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
-#: src/graphs_ui.rs:278 src/processing_ui.rs:757
+#: src/graphs_ui.rs:279 src/processing_ui.rs:757
 msgid "Delete {setup}"
 msgstr ""
 
 #. TRANSLATORS: the switch on a graph's card; {name} is the graph.
-#: src/graphs_ui.rs:298
+#: src/graphs_ui.rs:299
 msgid "Use {name}"
 msgstr ""
 
 #. TRANSLATORS: the steps chip read aloud; {steps} lists them in order.
-#: src/graphs_ui.rs:363
+#: src/graphs_ui.rs:364
 msgid "Steps: {steps}, choose what to do"
 msgstr ""
 
-#: src/graphs_ui.rs:378
+#: src/graphs_ui.rs:379
 msgid "Add a step"
 msgstr ""
 
 #. TRANSLATORS: the add-step chip read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:383
+#: src/graphs_ui.rs:384
 msgid "Add a step to {setup}"
 msgstr ""
 
-#: src/graphs_ui.rs:408
+#: src/graphs_ui.rs:409
 msgid "Drop audio or video here"
 msgstr ""
 
-#: src/graphs_ui.rs:474
+#: src/graphs_ui.rs:475
 msgid "Edit Steps"
 msgstr ""
 
-#: src/graphs_ui.rs:489 src/plugins_ui.rs:31 src/step_options_ui.rs:470
+#: src/graphs_ui.rs:490 src/plugins_ui.rs:31 src/step_options_ui.rs:470
 msgid "Manage Plugins"
 msgstr ""
 
 #. TRANSLATORS: a menu item read aloud when it is the one in use.
-#: src/graphs_ui.rs:580
+#: src/graphs_ui.rs:581
 msgid "{item}, in use"
 msgstr ""
 
-#: src/graphs_ui.rs:603 src/kind_tabs.rs:92
+#: src/graphs_ui.rs:604 src/kind_tabs.rs:97
 msgid "Choose File…"
 msgstr ""
 
 #. TRANSLATORS: the Choose File button read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:609
+#: src/graphs_ui.rs:610
 msgid "Choose File to transcribe with {setup}"
 msgstr ""
 
 #. TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
-#: src/graphs_ui.rs:639
+#: src/graphs_ui.rs:640
 msgid "{trigger}, trigger, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:649
+#: src/graphs_ui.rs:650
 msgid "Dictation Shortcut"
 msgstr ""
 
-#: src/graphs_ui.rs:669
+#: src/graphs_ui.rs:670
 msgid "Record Shortcut…"
 msgstr ""
 
-#: src/graphs_ui.rs:684
+#: src/graphs_ui.rs:685
 msgid ""
 "Pressing a recorded shortcut starts a dictation with this setup, whichever "
 "one the dictation shortcut runs."
 msgstr ""
 
-#: src/graphs_ui.rs:702
+#: src/graphs_ui.rs:703
 msgid "Record Shortcut"
 msgstr ""
 
-#: src/graphs_ui.rs:704
+#: src/graphs_ui.rs:705
 msgid "Press the keys to use, or Escape to cancel."
 msgstr ""
 
-#: src/graphs_ui.rs:757
+#: src/graphs_ui.rs:758
 msgid "{keys} is the dictation shortcut. Press a different shortcut."
 msgstr ""
 
-#: src/graphs_ui.rs:763
+#: src/graphs_ui.rs:764
 msgid "{keys} already starts “{setup}”. Press a different shortcut."
 msgstr ""
 
-#: src/graphs_ui.rs:883
+#: src/graphs_ui.rs:884
 msgid "Save to a File…"
 msgstr ""
 
-#: src/graphs_ui.rs:909
+#: src/graphs_ui.rs:910
 msgid "Remove This Output"
 msgstr ""
 
-#: src/graphs_ui.rs:929
+#: src/graphs_ui.rs:930
 msgid ""
 "Typing into the app, saving to a file, copying and reading aloud work today; "
 "the others come later."
 msgstr ""
 
-#: src/graphs_ui.rs:949
+#: src/graphs_ui.rs:950
 msgid "File name"
 msgstr ""
 
-#: src/graphs_ui.rs:954
+#: src/graphs_ui.rs:955
 msgid "Save to This File"
 msgstr ""
 
 #. TRANSLATORS: an output's chip read aloud; {output} is where text goes.
-#: src/graphs_ui.rs:1001
+#: src/graphs_ui.rs:1002
 msgid "{output}, output, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1015
+#: src/graphs_ui.rs:1016
 msgid "Add Output"
 msgstr ""
 
 #. TRANSLATORS: the add-output chip read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:1022
+#: src/graphs_ui.rs:1023
 msgid "Add an output to {setup}"
 msgstr ""
 
-#: src/graphs_ui.rs:1036
+#: src/graphs_ui.rs:1037
 msgid "Microphone"
 msgstr ""
 
-#: src/graphs_ui.rs:1049
+#: src/graphs_ui.rs:1050
 msgid "Other sources come with captions"
 msgstr ""
 
 #. TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
-#: src/graphs_ui.rs:1062
+#: src/graphs_ui.rs:1063
 msgid "{source}, source, choose another"
 msgstr ""
 
 #. TRANSLATORS: the model chip read aloud; {model} is the speech model.
-#: src/graphs_ui.rs:1099
+#: src/graphs_ui.rs:1100
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:1143
+#: src/graphs_ui.rs:1144
 msgid "Changing model…"
 msgstr ""
 
-#: src/graphs_ui.rs:1189
+#: src/graphs_ui.rs:1190
 msgid ""
 "Only one speech model runs at a time, so choosing another also changes the "
 "one dictation uses."
 msgstr ""
 
-#: src/graphs_ui.rs:1194
+#: src/graphs_ui.rs:1195
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui.rs:1268
+#: src/graphs_ui.rs:1269
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:1271
+#: src/graphs_ui.rs:1272
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:1277
+#: src/graphs_ui.rs:1278
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
@@ -1995,29 +1995,32 @@ msgstr ""
 msgid "Setups"
 msgstr ""
 
-#: src/kind_tabs.rs:62
-msgid ""
-"A file runs through the first setup listed here. With none, it              "
-"runs through the dictation setup in use."
+#. TRANSLATORS: {setup} is a setup's name, such as "Meeting recordings".
+#: src/kind_tabs.rs:88
+msgid "A file given on this tab runs through {setup}."
 msgstr ""
 
-#: src/kind_tabs.rs:93
+#: src/kind_tabs.rs:90
+msgid "There is no setup to run a file through."
+msgstr ""
+
+#: src/kind_tabs.rs:98
 msgid "Audio or video"
 msgstr ""
 
-#: src/kind_tabs.rs:106
+#: src/kind_tabs.rs:111
 msgid "Edit Setups"
 msgstr ""
 
-#: src/kind_tabs.rs:109
+#: src/kind_tabs.rs:114
 msgid "Choose what captions listen to and do to the words"
 msgstr ""
 
-#: src/kind_tabs.rs:111
+#: src/kind_tabs.rs:116
 msgid "Choose what a file goes through and where the text is saved"
 msgstr ""
 
-#: src/kind_tabs.rs:174
+#: src/kind_tabs.rs:183
 msgid "No setups yet"
 msgstr ""
 
@@ -2118,7 +2121,7 @@ msgstr ""
 msgid "Save to {file}"
 msgstr ""
 
-#: src/graphs_view.rs:248 src/graphs_view.rs:321
+#: src/graphs_view.rs:248 src/graphs_view.rs:324
 msgid "Modified"
 msgstr ""
 
@@ -2153,62 +2156,58 @@ msgstr ""
 msgid "Press your shortcut and speak"
 msgstr ""
 
-#: src/graphs_view.rs:316
-msgid "Drop audio or video on this card"
-msgstr ""
-
-#: src/graphs_view.rs:317
+#: src/graphs_view.rs:318
 msgid "Off · does not run yet"
 msgstr ""
 
 #. TRANSLATORS: {keys} is a shortcut, such as "Super + K".
-#: src/graphs_view.rs:339
+#: src/graphs_view.rs:342
 msgid "Press {keys} and speak"
 msgstr ""
 
-#: src/graphs_view.rs:343
+#: src/graphs_view.rs:346
 msgid "types into the app you are in"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language dictated, such as "Deutsch".
-#: src/graphs_view.rs:351
+#: src/graphs_view.rs:354
 msgid "No step runs in {language}; your words are typed unchanged"
 msgstr ""
 
 #. TRANSLATORS: a link after "Cannot run on <language>"; opens a web page to ask for support.
-#: src/graphs_view.rs:358
+#: src/graphs_view.rs:361
 msgid "Ask for it"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Opens a web page to ask for it.
-#: src/graphs_view.rs:364
+#: src/graphs_view.rs:367
 msgid "Ask for {step} in {language} on the web"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Names a link that asks a plugin for it.
-#: src/graphs_view.rs:372
+#: src/graphs_view.rs:375
 msgid "Ask for {step} in {language}"
 msgstr ""
 
-#: src/graphs_view.rs:389
+#: src/graphs_view.rs:392
 msgid "Runs whenever you press its keys"
 msgstr ""
 
-#: src/graphs_view.rs:392
+#: src/graphs_view.rs:395
 msgid "One dictation setup is always on"
 msgstr ""
 
-#: src/graphs_view.rs:394
+#: src/graphs_view.rs:397
 msgid "Shares the microphone with dictation; each has its own session"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:423
+#: src/graphs_view.rs:426
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:426
+#: src/graphs_view.rs:429
 msgid "{n} MB"
 msgstr ""
 
@@ -2945,23 +2944,23 @@ msgstr ""
 msgid "There is no setup to run the file through."
 msgstr ""
 
-#: src/transcribe_ui.rs:337
+#: src/transcribe_ui.rs:366
 msgid "Saved to {path}"
 msgstr ""
 
-#: src/transcribe_ui.rs:358
+#: src/transcribe_ui.rs:387
 msgid "Nothing was saved."
 msgstr ""
 
-#: src/transcribe_ui.rs:420
+#: src/transcribe_ui.rs:432
 msgid "Myna cannot read this file."
 msgstr ""
 
-#: src/transcribe_ui.rs:486
+#: src/transcribe_ui.rs:498
 msgid "Myna cannot decode audio here: GStreamer is missing."
 msgstr ""
 
-#: src/transcribe_ui.rs:530
+#: src/transcribe_ui.rs:564
 msgid "Myna stopped before the text was saved."
 msgstr ""
 
