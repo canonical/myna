@@ -149,6 +149,9 @@ pub struct Settings {
     pub processing: Graphs,
     /// Ids of the captions graphs switched on; none by default.
     pub enabled_captions: Vec<String>,
+    /// The snap a graph naming no model of its own runs on; `None` for
+    /// the only one connected.
+    pub speech_model: Option<String>,
     /// Whether processed dictations are recorded, as heard and as typed.
     pub processing_history: bool,
     /// Seconds the record keeps a dictation.
@@ -168,6 +171,7 @@ impl Default for Settings {
             vocabulary: Vec::new(),
             processing: Graphs::default(),
             enabled_captions: Vec::new(),
+            speech_model: None,
             processing_history: false,
             history_keep: crate::history::DEFAULT_KEEP_SECS,
         }
@@ -208,6 +212,7 @@ impl Settings {
             enabled_captions: store
                 .strings(crate::graphs::KEY_ENABLED_CAPTIONS)
                 .unwrap_or(default.enabled_captions),
+            speech_model: store.text(crate::graphs::KEY_SPEECH_MODEL),
             processing_history: store
                 .flag(crate::history::KEY_PROCESSING_HISTORY)
                 .unwrap_or(default.processing_history),
@@ -882,6 +887,21 @@ mod tests {
         assert_eq!(
             Settings::from_store(&store).enabled_captions,
             ["talk", "radio"]
+        );
+    }
+
+    /// A graph naming no model runs on the one stored; empty is none.
+    #[test]
+    fn myna_speech_model_reads_as_stored_and_empty_as_none() {
+        let store = test_store();
+        assert_eq!(Settings::from_store(&store).speech_model, None);
+        store
+            .settings
+            .set_string(crate::graphs::KEY_SPEECH_MODEL, "myna-parakeet")
+            .unwrap();
+        assert_eq!(
+            Settings::from_store(&store).speech_model.as_deref(),
+            Some("myna-parakeet")
         );
     }
 }

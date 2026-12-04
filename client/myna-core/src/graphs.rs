@@ -25,12 +25,16 @@ pub const KEY_ACTIVE_DICTATION_GRAPH: &str = "active-dictation-graph";
 /// The ids of the captions graphs switched on. Captions listen without a
 /// press, so none runs until its id is here; unset means none.
 pub const KEY_ENABLED_CAPTIONS: &str = "enabled-caption-graphs";
+/// The snap of the speech model a graph naming none of its own runs on.
+/// Several models may be connected; empty means the only one connected.
+pub const KEY_SPEECH_MODEL: &str = "speech-model";
 
 /// The processing keys; no generic settings row shows them.
-pub const KEYS: [&str; 6] = [
+pub const KEYS: [&str; 7] = [
     KEY_GRAPHS,
     KEY_ACTIVE_DICTATION_GRAPH,
     KEY_ENABLED_CAPTIONS,
+    KEY_SPEECH_MODEL,
     crate::history::KEY_PROCESSING_HISTORY,
     crate::history::KEY_KEEP,
     crate::history::KEY_KEEP_UNIT,
@@ -303,6 +307,12 @@ struct Document {
     graphs: Vec<Graph>,
 }
 
+/// The model snap a graph runs on: its own, else Myna's (`default`), else
+/// none, which is the only model connected.
+pub fn model_snap(own: Option<String>, default: Option<String>) -> Option<String> {
+    own.or(default)
+}
+
 /// The saved graphs and the dictation graph in use.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Graphs {
@@ -454,6 +464,25 @@ pub fn activate_in(settings: &gio::Settings, id: Option<&str>) -> Result<(), Str
     } else {
         processing.write(settings).map_err(|e| e.to_string())?;
     }
+    gio::Settings::sync();
+    Ok(())
+}
+
+/// Myna's model in `settings`: what a graph naming none runs on. None when
+/// unset, or under a schema older than the key.
+pub fn speech_model_in(settings: &gio::Settings) -> Option<String> {
+    settings
+        .settings_schema()
+        .is_some_and(|schema| schema.has_key(KEY_SPEECH_MODEL))
+        .then(|| settings.string(KEY_SPEECH_MODEL).to_string())
+        .filter(|snap| !snap.is_empty())
+}
+
+/// Make `snap` Myna's model in `settings`.
+pub fn set_speech_model_in(settings: &gio::Settings, snap: &str) -> Result<(), String> {
+    settings
+        .set_string(KEY_SPEECH_MODEL, snap)
+        .map_err(|e| e.to_string())?;
     gio::Settings::sync();
     Ok(())
 }

@@ -148,6 +148,8 @@ struct Resolved {
     processing: myna_core::graphs::Graphs,
     /// The captions graphs switched on.
     captions: Vec<myna_core::graphs::Graph>,
+    /// The model a graph naming none of its own runs on.
+    speech_model: Option<String>,
 }
 
 impl Resolved {
@@ -175,6 +177,7 @@ impl Resolved {
                 &settings.processing,
                 &settings.enabled_captions,
             ),
+            speech_model: settings.speech_model.clone(),
         }
     }
 }
@@ -249,6 +252,8 @@ struct LiveSettings {
     files: Arc<myna_desktop::files::FileJobs>,
     /// The captions graphs switched on, as the caption runner follows them.
     captions: Arc<tokio::sync::watch::Sender<Vec<myna_core::graphs::Graph>>>,
+    /// Myna's model: what a graph naming none runs on, read per session.
+    speech_model: Live<Option<String>>,
 }
 
 impl LiveSettings {
@@ -273,6 +278,7 @@ impl LiveSettings {
             requested: Default::default(),
             files: Default::default(),
             captions: Arc::new(tokio::sync::watch::Sender::new(resolved.captions.clone())),
+            speech_model: Live::new(resolved.speech_model.clone()),
         }
     }
 
@@ -292,6 +298,15 @@ impl LiveSettings {
         let requested = self.requested.get();
         let processing = self.processing.lock().unwrap_or_else(|p| p.into_inner());
         processing.for_press(requested.as_deref()).cloned()
+    }
+
+    /// The model snap `graph` runs on: its own, else Myna's, else none (the
+    /// only one connected). Read per session, so a change applies at the next.
+    fn model_for(&self, graph: Option<&myna_core::graphs::Graph>) -> Option<String> {
+        myna_core::graphs::model_snap(
+            graph.and_then(|g| g.model.snap.clone()),
+            self.speech_model.get(),
+        )
     }
 
     /// The graph the file job under way runs: the setup it names, whatever
@@ -415,6 +430,17 @@ impl LiveSettings {
                 resolved.auto_stop.silence
             );
             self.auto_stop.set(resolved.auto_stop);
+        }
+        if self.speech_model.get() != resolved.speech_model {
+            myna_core::info_log!(
+                "settings",
+                "speech model -> {} (live, from the next session)",
+                resolved
+                    .speech_model
+                    .as_deref()
+                    .unwrap_or("(the only one connected)")
+            );
+            self.speech_model.set(resolved.speech_model.clone());
         }
         *self.processing.lock().unwrap_or_else(|p| p.into_inner()) = resolved.processing.clone();
         self.captions.send_if_modified(|on| {
@@ -651,7 +677,7 @@ fn make_session(
         } else {
             live.press_graph()
         };
-        let wanted = graph.and_then(|g| g.model.snap);
+        let wanted = live.model_for(graph.as_ref());
         let socket = match backend_socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => provider.socket,
             Err(e) => {
@@ -728,6 +754,7 @@ fn make_session(
 struct CaptionBackend {
     socket: BackendSocket,
     language: Live<Option<String>>,
+    speech_model: Live<Option<String>>,
 }
 
 impl myna_desktop::captions::CaptionSessions for CaptionBackend {
@@ -737,7 +764,9 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
         target: myna_audio::Target,
         events: mpsc::Sender<OrchestratorEvent>,
     ) -> Session {
-        let socket = match self.socket.resolve_for(graph.model.snap.as_deref()) {
+        let wanted =
+            myna_core::graphs::model_snap(graph.model.snap.clone(), self.speech_model.get());
+        let socket = match self.socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => provider.socket,
             Err(e) => return no_backend(e),
         };
@@ -779,6 +808,7 @@ fn spawn_captions(args: &Args, live: &LiveSettings, board: myna_desktop::caption
     let sessions = Arc::new(CaptionBackend {
         socket,
         language: live.language.clone(),
+        speech_model: live.speech_model.clone(),
     });
     let wanted = live.captions.subscribe();
     tokio::spawn(async move {
@@ -2284,6 +2314,30 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert!(!live.preedit.get(), "the batch backend's answer landed");
+    }
+
+    /// Several models may be connected: a graph naming none runs on Myna's,
+    /// as the settings hold it at the session's start; one naming its own
+    /// keeps it.
+    #[test]
+    fn a_graph_naming_no_model_follows_myna_s_model_live() {
+        let args = Args::default();
+        let live = LiveSettings::new(&resolved(&args, &unset()), Live::default());
+        let mut own = myna_core::graphs::Graph::new("files", "Files", Vec::new());
+        own.model.snap = Some("myna-whisper".into());
+        let plain = myna_core::graphs::Graph::new("d", "D", Vec::new());
+        assert_eq!(live.model_for(Some(&plain)), None);
+        let settings = myna_core::Settings {
+            speech_model: Some("myna-parakeet".into()),
+            ..unset()
+        };
+        live.settings_changed(&args, &settings);
+        assert_eq!(
+            live.model_for(Some(&plain)).as_deref(),
+            Some("myna-parakeet")
+        );
+        assert_eq!(live.model_for(None).as_deref(), Some("myna-parakeet"));
+        assert_eq!(live.model_for(Some(&own)).as_deref(), Some("myna-whisper"));
     }
 
     #[tokio::test]

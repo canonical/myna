@@ -86,6 +86,15 @@
         one has.
       </description>
     </key>
+    <key name="speech-model" type="s">
+      <default>''</default>
+      <summary>Myna's speech model</summary>
+      <description>
+        The snap of the speech model a graph naming none of its own runs
+        on. Several models may be connected at once; empty means the only
+        one connected.
+      </description>
+    </key>
     <key name="enabled-caption-graphs" type="as">
       <default>[]</default>
       <summary>The captions graphs switched on</summary>
