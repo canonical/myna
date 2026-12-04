@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 17:27+0000\n"
+"POT-Creation-Date: 2026-12-04 18:24+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -89,18 +89,23 @@ msgstr ""
 msgid "Transcription failed"
 msgstr ""
 
-#: src/failure.rs:63
-msgid "Model not responding"
-msgstr ""
-
-#: src/failure.rs:68
-msgid "Model connection lost"
+#: src/failure.rs:66
+msgid ""
+"Not enough free memory to start the speech model. Close other applications."
 msgstr ""
 
 #: src/failure.rs:75
+msgid "Model not responding"
+msgstr ""
+
+#: src/failure.rs:80
+msgid "Model connection lost"
+msgstr ""
+
+#: src/failure.rs:87
 msgid "Using the CPU: GPU unavailable"
 msgstr ""
 
-#: src/failure.rs:76
+#: src/failure.rs:88
 msgid "Dictation is slow: low memory"
 msgstr ""

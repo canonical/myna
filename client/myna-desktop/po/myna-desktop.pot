@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 17:27+0000\n"
+"POT-Creation-Date: 2026-12-04 18:24+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -225,7 +225,7 @@ msgstr ""
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:239 src/captions.rs:523
+#: src/files.rs:239 src/captions.rs:536
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
@@ -237,6 +237,6 @@ msgstr ""
 msgid "A file is not something captions can follow."
 msgstr ""
 
-#: src/captions.rs:302 src/captions.rs:317 src/captions.rs:398
+#: src/captions.rs:305 src/captions.rs:320 src/captions.rs:407
 msgid "Waiting for {source} to play."
 msgstr ""
