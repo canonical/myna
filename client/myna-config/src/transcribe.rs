@@ -161,6 +161,27 @@ pub fn result_for(json: &str, name: &str) -> Option<FileResult> {
         .filter(|result| result.name == name)
 }
 
+/// The `FileResult` a `PropertiesChanged` signal carries, if it does. Only
+/// what the daemon publishes after a job was handed over is a result of
+/// that job: the property still holds the last job's until then.
+pub fn published_result(params: &gtk4::glib::Variant) -> Option<String> {
+    let (_, changed, _): (
+        String,
+        std::collections::HashMap<String, gtk4::glib::Variant>,
+        Vec<String>,
+    ) = params.get()?;
+    changed.get("FileResult")?.str().map(str::to_owned)
+}
+
+/// Whether the daemon refused the file because snapd's connect had just
+/// rebuilt its mounts; true for a couple of seconds after a grant.
+pub fn is_late_connect(result: &FileResult) -> bool {
+    !result.ok
+        && result
+            .message
+            .contains("a model was connected after Dictation started")
+}
+
 /// What the daemon's refusal of `TranscribeFile` tells the user.
 pub fn refusal(error: &str) -> &'static str {
     if error.contains("busy") {
@@ -304,5 +325,44 @@ mod tests {
         assert_eq!(old.said(), "Saved to Documents/Myna/a.txt");
         let json = r#"{"name":"a.txt","ok":false,"message":"nope"}"#;
         assert_eq!(result_for(json, "a.txt").unwrap().said(), "nope");
+    }
+
+    #[test]
+    fn only_a_published_change_carries_a_result() {
+        use gtk4::glib::prelude::ToVariant;
+        let json = r#"{"name":"a.txt","ok":false,"message":"nope"}"#;
+        let changed: std::collections::HashMap<String, gtk4::glib::Variant> =
+            [("FileResult".to_owned(), json.to_variant())].into();
+        let params = (
+            "com.canonical.Myna.Dictation",
+            changed,
+            Vec::<String>::new(),
+        )
+            .to_variant();
+        assert_eq!(published_result(&params).as_deref(), Some(json));
+        let other: std::collections::HashMap<String, gtk4::glib::Variant> =
+            [("Activity".to_owned(), "x".to_variant())].into();
+        let params = ("com.canonical.Myna.Dictation", other, Vec::<String>::new()).to_variant();
+        assert_eq!(published_result(&params), None);
+    }
+
+    #[test]
+    fn a_model_connected_after_start_is_a_gap_worth_retrying() {
+        let late = |message: &str, ok| FileResult {
+            name: "a.txt".into(),
+            ok,
+            message: message.into(),
+            saved: None,
+            copied: false,
+        };
+        assert!(is_late_connect(&late(
+            "a model was connected after Dictation started",
+            false
+        )));
+        assert!(!is_late_connect(&late("Myna is not allowed", false)));
+        assert!(!is_late_connect(&late(
+            "a model was connected after Dictation started",
+            true
+        )));
     }
 }

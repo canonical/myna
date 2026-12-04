@@ -7,6 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gettextrs::gettext;
@@ -456,6 +457,9 @@ fn media_pipeline(uri: &str) -> Vec<String> {
     .to_vec()
 }
 
+const LATE_CONNECT_TRIES: u32 = 5;
+const LATE_CONNECT_PAUSE: Duration = Duration::from_millis(1500);
+
 /// Decode `file` into the daemon's pipe and wait for its result.
 async fn transcribe_file(
     file: &gio::File,
@@ -507,6 +511,67 @@ async fn transcribe_file(
         }
     });
 
+    // Only a result published after the job was handed over is its own.
+    let published = Arc::new(Mutex::new(None::<String>));
+    let subscription = connection.subscribe_to_signal(
+        Some(DICTATION_BUS),
+        Some("org.freedesktop.DBus.Properties"),
+        Some("PropertiesChanged"),
+        Some(DICTATION_PATH),
+        None,
+        gio::DBusSignalFlags::NONE,
+        {
+            let published = Arc::clone(&published);
+            move |signal| {
+                if let Some(json) = transcribe::published_result(signal.parameters) {
+                    *published.lock().unwrap_or_else(|e| e.into_inner()) = Some(json);
+                }
+            }
+        },
+    );
+    let mut outcome = Err(String::new());
+    for attempt in 0..LATE_CONNECT_TRIES {
+        if attempt > 0 {
+            glib::timeout_future(LATE_CONNECT_PAUSE).await;
+        }
+        *published.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        outcome = hand_over(
+            &connection,
+            &proxy,
+            &uri,
+            seconds,
+            &text,
+            setup,
+            stop,
+            skip,
+            progress,
+            &published,
+        )
+        .await;
+        match &outcome {
+            Ok(result) if transcribe::is_late_connect(result) => {}
+            _ => break,
+        }
+    }
+    drop(subscription);
+    outcome
+}
+
+/// Hand the file to the daemon once and wait for its result.
+#[allow(clippy::too_many_arguments)]
+async fn hand_over(
+    connection: &gio::DBusConnection,
+    proxy: &gio::DBusProxy,
+    uri: &glib::GString,
+    seconds: f64,
+    text: &str,
+    setup: &str,
+    stop: &Rc<Cell<bool>>,
+    skip: &Rc<Cell<bool>>,
+    progress: &impl Fn(f64, Option<f64>),
+    published: &Arc<Mutex<Option<String>>>,
+) -> Result<FileResult, String> {
+    let unreadable = || gettext("Myna cannot read this file.");
     let (read, write) = std::os::unix::net::UnixStream::pair().map_err(|e| e.to_string())?;
     {
         // The list holds a copy of the read end: it goes with `read` once
@@ -514,7 +579,7 @@ async fn transcribe_file(
         let read: OwnedFd = read.into();
         let fds = gio::UnixFDList::new();
         let index = fds.append(&read).map_err(|e| e.to_string())?;
-        let args = (setup, text.as_str(), glib::variant::Handle(index)).to_variant();
+        let args = (setup, text, glib::variant::Handle(index)).to_variant();
         connection
             .call_with_unix_fd_list_future(
                 Some(DICTATION_BUS),
@@ -532,13 +597,14 @@ async fn transcribe_file(
     }
 
     let result_json = || {
-        proxy
-            .cached_property("FileResult")
-            .and_then(|v| v.str().map(str::to_owned))
+        published
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
             .unwrap_or_default()
     };
     // Feed the daemon as it takes the audio.
-    let argv = media_pipeline(&uri);
+    let argv = media_pipeline(uri);
     let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
     let decoder = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE)
         .map_err(|_| gettext("Myna cannot decode audio here: GStreamer is missing."))?;
@@ -548,14 +614,14 @@ async fn transcribe_file(
         &source,
         sink.upcast_ref(),
         || stop.get(),
-        || transcribe::result_for(&result_json(), &text).is_some(),
+        || transcribe::result_for(&result_json(), text).is_some(),
         |sent| progress(transcribe::fraction(sent, seconds), Some(seconds)),
     )
     .await;
     decoder.force_exit();
     shut(sink).await;
     // A daemon that ended the job early has said why, whatever the feed hit.
-    if let Some(result) = transcribe::result_for(&result_json(), &text) {
+    if let Some(result) = transcribe::result_for(&result_json(), text) {
         return Ok(result);
     }
     if fed? == Fed::Nothing && !stop.get() {
@@ -565,7 +631,7 @@ async fn transcribe_file(
 
     // The daemon finishes the text, then says how it went.
     await_result(
-        &text,
+        text,
         result_json,
         || skip.take(),
         || async {
