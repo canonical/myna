@@ -296,6 +296,7 @@ export class CaptionsOverlay {
         Main.layoutManager.uiGroup.add_child(this._probe);
         Main.layoutManager.uiGroup.add_child(this._statusProbe);
         Main.layoutManager.connectObject('monitors-changed', () => this.relayout(), this);
+        Main.sessionMode.connectObject('updated', () => this.relayout(), this);
         this._proxy.whenReady(() => {
             if (!this._probe)
                 return;
@@ -308,6 +309,7 @@ export class CaptionsOverlay {
     disable() {
         this._proxy.proxy?.disconnectObject(this);
         Main.layoutManager.disconnectObject(this);
+        Main.sessionMode.disconnectObject(this);
         if (this._pointerTimer)
             GLib.source_remove(this._pointerTimer);
         this._pointerTimer = 0;
@@ -421,6 +423,12 @@ export class CaptionsOverlay {
     relayout() {
         if (!this._probe)
             return;
+        // What is said on the computer is not for the lock screen.
+        if (Main.sessionMode.isLocked) {
+            for (const box of this._boxes.values())
+                box.show(false);
+            return;
+        }
         const now = GLib.get_monotonic_time() / 1000;
         const geometry = this._geometry();
         const placed = [];
