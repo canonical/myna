@@ -329,43 +329,7 @@ impl Job {
         close.set_visible(true);
         dialog.set_can_close(true);
         let done = Rc::new(Cell::new(false));
-        match outcome {
-            Ok(result) if result.ok => {
-                bar.set_fraction(1.0);
-                let saved = output_dir().join(&result.name);
-                status.set_label(
-                    &gettext("Saved to {path}")
-                        .replace("{path}", &format!("{OUTPUT_DIR}/{}", result.name)),
-                );
-                open_text.set_visible(true);
-                open_folder.set_visible(true);
-                let uri = gio::File::for_path(&saved).uri();
-                open_text.connect_clicked(move |_| {
-                    let _ =
-                        gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
-                });
-                let folder = gio::File::for_path(output_dir()).uri();
-                open_folder.connect_clicked(move |_| {
-                    let _ = gio::AppInfo::launch_default_for_uri(
-                        &folder,
-                        None::<&gio::AppLaunchContext>,
-                    );
-                });
-            }
-            Ok(result) => {
-                bar.set_visible(false);
-                let reason = if result.message.is_empty() {
-                    gettext("Nothing was saved.")
-                } else {
-                    result.message
-                };
-                status.set_label(&reason);
-            }
-            Err(message) => {
-                bar.set_visible(false);
-                status.set_label(&message);
-            }
-        }
+        settle(outcome, &bar, &status, &open_text, &open_folder);
         dialog.set_default_widget(Some(&close));
         let closed = Rc::new(Cell::new(false));
         close.connect_clicked({
@@ -381,6 +345,51 @@ impl Job {
         });
         while !closed.get() {
             glib::timeout_future(Duration::from_millis(100)).await;
+        }
+    }
+}
+
+/// What the dialog says once the job is over, whatever came of it: the
+/// status line always changes, so nothing is left on "Stopping…".
+fn settle(
+    outcome: Result<FileResult, String>,
+    bar: &gtk::ProgressBar,
+    status: &gtk::Label,
+    open_text: &gtk::Button,
+    open_folder: &gtk::Button,
+) {
+    match outcome {
+        Ok(result) if result.ok => {
+            bar.set_fraction(1.0);
+            let saved = output_dir().join(&result.name);
+            status.set_label(
+                &gettext("Saved to {path}")
+                    .replace("{path}", &format!("{OUTPUT_DIR}/{}", result.name)),
+            );
+            open_text.set_visible(true);
+            open_folder.set_visible(true);
+            let uri = gio::File::for_path(&saved).uri();
+            open_text.connect_clicked(move |_| {
+                let _ = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
+            });
+            let folder = gio::File::for_path(output_dir()).uri();
+            open_folder.connect_clicked(move |_| {
+                let _ =
+                    gio::AppInfo::launch_default_for_uri(&folder, None::<&gio::AppLaunchContext>);
+            });
+        }
+        Ok(result) => {
+            bar.set_visible(false);
+            let reason = if result.message.is_empty() {
+                gettext("Nothing was saved.")
+            } else {
+                result.message
+            };
+            status.set_label(&reason);
+        }
+        Err(message) => {
+            bar.set_visible(false);
+            status.set_label(&message);
         }
     }
 }
@@ -512,21 +521,43 @@ async fn transcribe_file(
     progress(1.0, None);
 
     // The daemon finishes the text, then says how it went.
-    loop {
-        glib::timeout_future(Duration::from_millis(250)).await;
-        let json = proxy
-            .cached_property("FileResult")
-            .and_then(|v| v.str().map(str::to_owned))
-            .unwrap_or_default();
-        if let Some(result) = transcribe::result_for(&json, &text) {
-            return Ok(result);
-        }
-        if skip.take() {
+    await_result(
+        &text,
+        || {
+            proxy
+                .cached_property("FileResult")
+                .and_then(|v| v.str().map(str::to_owned))
+                .unwrap_or_default()
+        },
+        || skip.take(),
+        || async {
             let _ = proxy
                 .call_future("SkipStep", None, gio::DBusCallFlags::NO_AUTO_START, 5_000)
                 .await;
+        },
+        || proxy.name_owner().is_none(),
+    )
+    .await
+}
+
+/// Wait for the result of the file saved as `text`, or for the daemon to
+/// vanish, which ends the wait with an error.
+async fn await_result<F: std::future::Future<Output = ()>>(
+    text: &str,
+    result_json: impl Fn() -> String,
+    skip_asked: impl Fn() -> bool,
+    skip_step: impl Fn() -> F,
+    daemon_gone: impl Fn() -> bool,
+) -> Result<FileResult, String> {
+    loop {
+        glib::timeout_future(Duration::from_millis(250)).await;
+        if let Some(result) = transcribe::result_for(&result_json(), text) {
+            return Ok(result);
         }
-        if proxy.name_owner().is_none() {
+        if skip_asked() {
+            skip_step().await;
+        }
+        if daemon_gone() {
             return Err(gettext("Myna stopped before the text was saved."));
         }
     }
@@ -620,6 +651,73 @@ mod tests {
             assert!(types.contains(&gdk::FileList::static_type()), "{types:?}");
             assert!(types.contains(&gio::File::static_type()), "{types:?}");
             assert!(target.actions().contains(gdk::DragAction::COPY));
+        });
+    }
+
+    fn panel() -> (gtk::ProgressBar, gtk::Label, gtk::Button, gtk::Button) {
+        gtk::init().expect("display");
+        let status = gtk::Label::new(Some("Stopping\u{2026}"));
+        (
+            gtk::ProgressBar::new(),
+            status,
+            gtk::Button::builder().visible(false).build(),
+            gtk::Button::builder().visible(false).build(),
+        )
+    }
+
+    #[test]
+    fn an_error_result_replaces_stopping_with_its_message() {
+        crate::ui::on_gtk_thread(|| {
+            let (bar, status, open_text, open_folder) = panel();
+            let result = FileResult {
+                name: "a.txt".into(),
+                ok: false,
+                message: "This setup needs myna-whisper, which is not connected.".into(),
+            };
+            settle(Ok(result), &bar, &status, &open_text, &open_folder);
+            assert_eq!(
+                status.label(),
+                "This setup needs myna-whisper, which is not connected."
+            );
+            assert!(!bar.is_visible() && !open_text.is_visible());
+        });
+    }
+
+    #[test]
+    fn a_failure_with_no_message_still_leaves_stopping() {
+        crate::ui::on_gtk_thread(|| {
+            let (bar, status, open_text, open_folder) = panel();
+            settle(Err("boom".into()), &bar, &status, &open_text, &open_folder);
+            assert_eq!(status.label(), "boom");
+        });
+    }
+
+    #[test]
+    fn the_wait_ends_with_an_error_when_the_daemon_vanishes() {
+        crate::ui::on_gtk_thread(|| {
+            let outcome = glib::MainContext::default().block_on(await_result(
+                "a.txt",
+                String::new,
+                || false,
+                || async {},
+                || true,
+            ));
+            assert!(outcome.is_err_and(|e| !e.is_empty()));
+        });
+    }
+
+    #[test]
+    fn the_wait_ends_with_the_result_the_daemon_publishes() {
+        crate::ui::on_gtk_thread(|| {
+            let json = r#"{"name":"a.txt","ok":false,"message":"nope"}"#;
+            let outcome = glib::MainContext::default().block_on(await_result(
+                "a.txt",
+                || json.to_owned(),
+                || false,
+                || async {},
+                || false,
+            ));
+            assert_eq!(outcome.unwrap().message, "nope");
         });
     }
 
