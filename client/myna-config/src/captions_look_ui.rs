@@ -15,8 +15,8 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use myna_core::captions_look::{
-    Rgb, DEFAULT_FONT, KEY_FONT, KEY_OPACITY, KEY_TINT, SHELL_OPACITY, SHELL_TINT, WINDOW_OPACITY,
-    WINDOW_TINT,
+    Rgb, DEFAULT_FONT, KEY_FADE, KEY_FONT, KEY_OPACITY, KEY_TINT, SHELL_OPACITY, SHELL_TINT,
+    WINDOW_OPACITY, WINDOW_TINT,
 };
 use myna_platform::captions::Surface;
 
@@ -49,6 +49,7 @@ struct Appearance {
     font: gtk::FontDialogButton,
     opacity: gtk::Scale,
     tint: gtk::ColorDialogButton,
+    fade: Option<adw::SwitchRow>,
     reset: gtk::Button,
     syncing: Cell<bool>,
     pending: RefCell<Option<glib::SourceId>>,
@@ -84,6 +85,17 @@ pub fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::Preferences
             .build(),
     ));
     tint.set_valign(gtk::Align::Center);
+    let fade = settings
+        .settings_schema()
+        .is_some_and(|schema| schema.has_key(KEY_FADE))
+        .then(|| {
+            adw::SwitchRow::builder()
+                .title(gettext("Fade When Paused"))
+                .subtitle(gettext(
+                    "The words fade a few seconds after the sound stops. Off, they stay until it plays again.",
+                ))
+                .build()
+        });
     let reset = gtk::Button::builder()
         .label(gettext("Reset"))
         .valign(gtk::Align::Center)
@@ -95,6 +107,7 @@ pub fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::Preferences
         font,
         opacity,
         tint,
+        fade,
         reset,
         syncing: Cell::new(false),
         pending: RefCell::default(),
@@ -130,6 +143,9 @@ pub fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::Preferences
     {
         group.add(&row);
     }
+    if let Some(fade) = &appearance.fade {
+        group.add(fade);
+    }
     let back = adw::ActionRow::builder()
         .title(gettext("Reset Appearance"))
         .subtitle(gettext("Back to the built-in look"))
@@ -141,7 +157,7 @@ pub fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::Preferences
     let id = appearance.settings.connect_changed(None, {
         let appearance = appearance.clone();
         move |_, key| {
-            if [KEY_FONT, KEY_OPACITY, KEY_TINT].contains(&key) {
+            if [KEY_FONT, KEY_OPACITY, KEY_TINT, KEY_FADE].contains(&key) {
                 appearance.refresh();
             }
         }
@@ -219,6 +235,9 @@ impl Appearance {
             f32::from(tint.2) / 255.0,
             1.0,
         ));
+        if let Some(fade) = &self.fade {
+            fade.set_active(self.settings.boolean(KEY_FADE));
+        }
         self.reset.set_sensitive(
             [KEY_FONT, KEY_OPACITY, KEY_TINT]
                 .iter()
@@ -289,6 +308,19 @@ impl Appearance {
                 this.pending.replace(Some(id));
             }
         });
+        if let Some(fade) = &self.fade {
+            fade.connect_active_notify({
+                let this = Rc::downgrade(self);
+                move |row| {
+                    let Some(this) = this.upgrade().filter(|t| !t.syncing.get()) else {
+                        return;
+                    };
+                    if let Err(e) = this.settings.set_boolean(KEY_FADE, row.is_active()) {
+                        eprintln!("myna-config: cannot store the captions fade: {e}");
+                    }
+                }
+            });
+        }
         self.reset.connect_clicked({
             let this = Rc::downgrade(self);
             move |_| {
@@ -429,6 +461,26 @@ mod tests {
             tint.set_rgba(&gdk::RGBA::new(1.0, 243.0 / 255.0, 176.0 / 255.0, 1.0));
             assert_eq!(ui.settings.string(KEY_TINT), "#fff3b0");
             assert!(reset.is_sensitive());
+        });
+    }
+
+    #[test]
+    fn the_fade_switch_is_on_by_default_and_writes_its_own_key() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, group) = built(Surface::Shell);
+            let mut widgets = Vec::new();
+            all(group.upcast_ref(), &mut widgets);
+            let row = widgets
+                .iter()
+                .find_map(|w| w.clone().downcast::<adw::SwitchRow>().ok())
+                .expect("a switch row");
+            assert_eq!(row.title(), "Fade When Paused");
+            assert!(row.is_active());
+            assert!(!stored(&ui.settings, KEY_FADE));
+            row.set_active(false);
+            assert!(!ui.settings.boolean(KEY_FADE));
+            ui.settings.set_boolean(KEY_FADE, true).unwrap();
+            assert!(row.is_active());
         });
     }
 
