@@ -23,7 +23,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
-use myna_audio::{CaptureSource, InputDevices, PipeWireBackend};
+use myna_audio::{
+    group, resolve, AudioNodes, CaptureRole, CaptureSource, InputDevices, NodeKind,
+    PipeWireBackend, Resolved,
+};
+use myna_core::graphs::Source;
 use myna_core::{
     AudioFormat, AudioSource, CaptureError, CaptureHealth, CaptureHealthStream, CaptureStream,
     PcmChunk,
@@ -1570,4 +1574,234 @@ fn a_cue_nothing_plays_is_an_error_not_a_hang() {
         "gave up only after {:?}",
         started.elapsed()
     );
+}
+
+/// A null sink of its own, which nothing else in the graph plays into: tones
+/// sent to it are never heard, on a developer's real session or in CI. Made
+/// by an interactive `pw-cli` that keeps it alive until dropped.
+struct NullSink {
+    child: Child,
+    name: String,
+}
+
+impl NullSink {
+    fn spawn(name: &str) -> Self {
+        use std::io::Write;
+        let mut child = Command::new("pw-cli")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn pw-cli ({e}). {HOW_TO_RUN}"));
+        writeln!(
+            child.stdin.as_mut().expect("piped stdin"),
+            "create-node adapter {{ factory.name=support.null-audio-sink node.name={name} \
+             node.description=\"Test sink\" media.class=Audio/Sink audio.position=[FL,FR] \
+             node.pause-on-idle=false monitor.channel-volumes=true }}"
+        )
+        .expect("ask pw-cli for a null sink");
+        let sink = Self {
+            child,
+            name: name.to_string(),
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let listed = format!("node.name = \"{name}\"");
+        loop {
+            let out = Command::new("pw-cli").args(["ls", "Node"]).output();
+            if out.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(&listed)) {
+                return sink;
+            }
+            assert!(Instant::now() < deadline, "{name} never appeared");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+impl Drop for NullSink {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// An application playing a tone into `sink`, under the application name
+/// `app` (what a caption setup would store).
+fn play_tone(tag: &str, app: &str, sink: &str) -> Killed {
+    let pcm = scratch_dir(tag).join("tone.raw");
+    write_stereo_probe(&pcm, 440.0, 440.0, 20.0);
+    Killed(
+        Command::new("pw-cat")
+            .args(["--playback", "--raw", "--format", "s16", "--channels", "2"])
+            .args(["--rate", &PROBE_RATE.to_string(), "--target", sink])
+            .args(["-P", &format!("{{ application.name = \"{app}\" }}")])
+            .arg(&pcm)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn pw-cat ({e}). {HOW_TO_RUN}")),
+    )
+}
+
+/// Wait until `nodes` holds what `ready` wants.
+async fn nodes_until(
+    nodes: &AudioNodes,
+    ready: impl Fn(&[myna_audio::AudioNode]) -> bool,
+) -> Vec<myna_audio::AudioNode> {
+    let mut watch = nodes.watch();
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            let now = watch.borrow_and_update().clone();
+            if ready(&now) {
+                return now;
+            }
+            watch.changed().await.expect("node watcher alive");
+        }
+    })
+    .await
+    .unwrap_or_else(|_| {
+        panic!(
+            "the graph never reached the awaited state: {:?}",
+            nodes.list()
+        )
+    })
+}
+
+/// Capture `how` for a moment under the captions role and return the loudest
+/// sample heard.
+async fn peak_of(target: myna_audio::Target) -> (i16, Option<CaptureError>) {
+    let source = CaptureSource::builder(AudioFormat::default())
+        .ring_depth(Duration::from_secs(30))
+        .capture_target(target)
+        .role(CaptureRole::Captions)
+        .backend(Box::new(PipeWireBackend::new()))
+        .build();
+    let stop = source.stop_handle();
+    let stream = Box::new(source).capture();
+    let mut stream = stream;
+    let mut peak = 0i16;
+    let mut fault = None;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(4);
+    while let Ok(Some(item)) = tokio::time::timeout_at(deadline, stream.next()).await {
+        match item {
+            Ok(c) => {
+                for s in c.data.chunks_exact(2) {
+                    peak = peak.max(i16::from_le_bytes([s[0], s[1]]).saturating_abs());
+                }
+            }
+            Err(e) => fault = Some(e),
+        }
+    }
+    stop.stop();
+    let _ = drain_with_timeout(stream, Duration::from_secs(3)).await;
+    (peak, fault)
+}
+
+/// A null sink and an application playing into it appear in the live node
+/// list, group into one choice each, and drop out again when they go.
+#[tokio::test]
+async fn nodes_list_a_sink_and_an_app_and_drop_them() {
+    skip_unless_enabled!();
+    let nodes = AudioNodes::new().expect("registry connect");
+    let sink = NullSink::spawn("myna-test-nodes-sink");
+    let app = play_tone("nodes-app", "myna-test-nodes-app", &sink.name);
+    let seen = nodes_until(&nodes, |n| {
+        n.iter()
+            .any(|x| x.kind == NodeKind::Sink && x.name == sink.name)
+            && n.iter()
+                .any(|x| x.kind == NodeKind::App && x.title == "myna-test-nodes-app")
+    })
+    .await;
+    let choices = group(&seen);
+    assert!(choices.iter().any(|c| c.label == "Test sink output"
+        && c.source
+            == Source::Output {
+                sink: sink.name.clone()
+            }));
+    assert!(choices.iter().any(|c| c.source
+        == Source::App {
+            name: "myna-test-nodes-app".into()
+        }));
+    assert!(
+        seen.iter()
+            .all(|n| !["myna-dictate", "myna-captions", "myna-cue"].contains(&n.name.as_str())),
+        "Myna's own streams are not offered"
+    );
+    drop(app);
+    nodes_until(&nodes, |n| {
+        n.iter().all(|x| x.title != "myna-test-nodes-app")
+    })
+    .await;
+    drop(sink);
+    nodes_until(&nodes, |n| {
+        n.iter().all(|x| x.name != "myna-test-nodes-sink")
+    })
+    .await;
+}
+
+/// Audit risk 1, the app half: a stored application name resolves to its
+/// stream's serial and capture by that serial hears the tone it plays.
+#[tokio::test]
+async fn capture_hears_an_application_stream_by_serial() {
+    skip_unless_enabled!();
+    let nodes = AudioNodes::new().expect("registry connect");
+    let sink = NullSink::spawn("myna-test-app-sink");
+    let _app = play_tone("app-capture", "myna-test-app-capture", &sink.name);
+    let source = Source::App {
+        name: "myna-test-app-capture".into(),
+    };
+    let seen = nodes_until(&nodes, |n| resolve(n, &source) != Resolved::Gone).await;
+    let Resolved::Node(target) = resolve(&seen, &source) else {
+        unreachable!()
+    };
+    let (peak, fault) = peak_of(target).await;
+    assert!(fault.is_none(), "{fault:?}");
+    eprintln!("app stream by serial: peak {peak}");
+    assert!(
+        peak > 1_000,
+        "the application's tone was heard, peak {peak}"
+    );
+}
+
+/// Audit risk 1, the output half: the monitor of a sink carries what plays
+/// into it.
+#[tokio::test]
+async fn capture_hears_a_sink_monitor() {
+    skip_unless_enabled!();
+    let nodes = AudioNodes::new().expect("registry connect");
+    let sink = NullSink::spawn("myna-test-monitor-sink");
+    let _app = play_tone("monitor-capture", "myna-test-monitor-app", &sink.name);
+    let source = Source::Output {
+        sink: sink.name.clone(),
+    };
+    let seen = nodes_until(&nodes, |n| resolve(n, &source) != Resolved::Gone).await;
+    let Resolved::Node(target) = resolve(&seen, &source) else {
+        unreachable!()
+    };
+    let (peak, fault) = peak_of(target).await;
+    assert!(fault.is_none(), "{fault:?}");
+    eprintln!("sink monitor: peak {peak}");
+    assert!(
+        peak > 1_000,
+        "the sink's monitor carried the tone, peak {peak}"
+    );
+}
+
+/// The control for the two above: a sink nothing plays into is heard as
+/// silence, so their peaks are the tone and not the harness.
+#[tokio::test]
+async fn a_silent_sink_monitor_is_silent() {
+    skip_unless_enabled!();
+    let nodes = AudioNodes::new().expect("registry connect");
+    let sink = NullSink::spawn("myna-test-silent-sink");
+    let source = Source::Output {
+        sink: sink.name.clone(),
+    };
+    let seen = nodes_until(&nodes, |n| resolve(n, &source) != Resolved::Gone).await;
+    let Resolved::Node(target) = resolve(&seen, &source) else {
+        unreachable!()
+    };
+    let (peak, fault) = peak_of(target).await;
+    assert!(fault.is_none(), "{fault:?}");
+    assert_eq!(peak, 0, "nothing played, nothing heard");
 }
