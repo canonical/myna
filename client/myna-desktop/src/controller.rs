@@ -618,7 +618,6 @@ impl DesktopController {
         // no focused field, secure field or focus move can touch it.
         self.processor.prepare();
         let types = self.processor.types();
-        let offline = self.processor.offline();
         let capabilities = self.injector.capabilities();
         if types && !dictates_into(capabilities.secure_field_detection) {
             self.abort_before_capture(InjectError::SecureField).await;
@@ -680,8 +679,7 @@ impl DesktopController {
         };
 
         tokio::pin!(run);
-        // A file is ended by its audio, never by a key.
-        let mut trigger_open = !offline;
+        let mut trigger_open = true;
         let mut cancelled = false;
         let mut focus_open = true;
         let mut events_open = true;
@@ -984,11 +982,6 @@ impl DesktopController {
             }
         }
 
-        if offline {
-            // The press that started it was a poke, never answered by a
-            // release: the next poke is a press again.
-            self.trigger.resync().await;
-        }
         advance(&mut self.state, DictationState::Idle);
         // Drain any hotkey pokes that queued while we were in Finalizing (with
         // the trigger paused): otherwise the outer `run()` loop would deliver

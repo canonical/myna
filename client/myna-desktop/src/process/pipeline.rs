@@ -55,11 +55,6 @@ pub trait Processor: Send {
         None
     }
 
-    /// Whether this dictation is a file: no key ends it, no field is held.
-    fn offline(&self) -> bool {
-        false
-    }
-
     /// What to tell the user about a failed delivery of the dictation that
     /// just `finished`, once.
     fn notice(&mut self) -> Option<String> {
@@ -416,10 +411,6 @@ impl Processor for Pipeline {
 
     fn cancel(&self) -> Option<std::sync::Arc<Cancel>> {
         self.activity.as_ref().map(|a| a.cancel())
-    }
-
-    fn offline(&self) -> bool {
-        self.file.is_some()
     }
 
     fn notice(&mut self) -> Option<String> {
@@ -1157,7 +1148,7 @@ mod tests {
         p.home = Some(home.clone());
         p.record_to = None;
         p.prepare();
-        assert!(p.types() && !p.offline(), "a press is a dictation");
+        assert!(p.types(), "a press is a dictation");
 
         let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
         assert!(files.submit(FileJob {
@@ -1166,7 +1157,7 @@ mod tests {
             pcm: read.into(),
         }));
         p.prepare();
-        assert!(p.offline() && !p.types(), "a file types nowhere");
+        assert!(!p.types(), "a file types nowhere");
         p.passed("One.");
         p.finished(Ending::Typed, "").await;
         let saved = std::fs::read_to_string(home.join("Documents/Myna/talk.txt")).unwrap();
@@ -1176,7 +1167,6 @@ mod tests {
 
         // The next press is a dictation again; a silent file says so.
         p.prepare();
-        assert!(!p.offline());
         let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
         files.submit(FileJob {
             setup: "s".into(),
