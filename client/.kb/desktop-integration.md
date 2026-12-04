@@ -51,6 +51,8 @@ Committed segments may be coalesced before IBus insertion because rapid adjacent
 
 In streaming mode, unstable hypotheses may replace the target's preedit region when the injector supports it. Preedit is volatile, clears before commits and on cancellation, and follows the same secure-field and focus-loss guards as committed text. The IBus preedit carries one WHOLE hint over its length only once `FocusInId` has named a non-`gnome-shell` client (unnamed contexts and `gnome-shell`, which on Wayland fronts every application, get none): libibus 1.5.33 and 1.5.34 give it a floating attribute list that GJS sinks and IBus then frees, so a non-empty list corrupts the Shell's heap and eventually segfaults it (#18, fixed upstream in 1.5.35). An empty list takes the safe path; drop the exception once every supported series ships the fix.
 
+Live captions run beside dictation, never through the controller. `captions::serve` follows the captions graphs that are switched on and runs one task per graph, each with its own backend sessions (`CaptionSessions`) and the same `Transcript` fold in `myna-core`; a session that fails or ends is retried, a vanished source is waited for. What the graphs hear is the `Captions` property (JSON `{captions: [{id, name, status, message, text, stable}]}`), which `myna-captions` (`myna.captions`) shows in a translucent window. A backend connected after the daemon started is not picked up, because only a dictation press restarts the daemon for it, and that restart ends the captions.
+
 ## Why an input method, not emulated input
 
 The cross-desktop direction for synthetic input is libei/libeis mediated by the
