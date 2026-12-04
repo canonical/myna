@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 15:19+0000\n"
+"POT-Creation-Date: 2026-12-04 15:46+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -99,11 +99,11 @@ msgstr ""
 msgid "Dictation"
 msgstr ""
 
-#: data/main-window.blp:45 src/kind_tabs.rs:92 src/graphs_view.rs:95
+#: data/main-window.blp:45 src/kind_tabs.rs:94 src/graphs_view.rs:95
 msgid "Captions"
 msgstr ""
 
-#: data/main-window.blp:52 src/kind_tabs.rs:93
+#: data/main-window.blp:52 src/kind_tabs.rs:95
 msgid "Transcribe"
 msgstr ""
 
@@ -136,7 +136,7 @@ msgid "Press a shortcut…"
 msgstr ""
 
 #: data/myna-page.blp:57 data/onboarding-shortcut.blp:134
-#: src/shortcut_ui.rs:501 src/graphs_ui.rs:707 src/graphs_ui.rs:790
+#: src/shortcut_ui.rs:501 src/graphs_ui.rs:718 src/graphs_ui.rs:801
 #: src/plugins_ui.rs:322
 msgid "Cancel"
 msgstr ""
@@ -223,13 +223,13 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app.rs:141 src/graphs_ui.rs:1326
+#: src/app.rs:141 src/graphs_ui.rs:1337
 msgid "Model Settings"
 msgstr ""
 
 #. TRANSLATORS: the name of a setting of a processing step.
 #: src/app.rs:152 src/backend_apply.rs:384 src/diagnostics.rs:628
-#: src/presentation.rs:157 src/graph_editor_ui.rs:331 po/task-labels.rs:13
+#: src/presentation.rs:157 src/graph_editor_ui.rs:341 po/task-labels.rs:13
 msgid "Model"
 msgstr ""
 
@@ -414,7 +414,7 @@ msgstr ""
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui.rs:2057 src/processing_ui.rs:1107
+#: src/backend_ui.rs:2057 src/processing_ui.rs:1157
 msgid "Could not open the web browser"
 msgstr ""
 
@@ -970,7 +970,7 @@ msgstr ""
 msgid "Change shortcut"
 msgstr ""
 
-#: src/shortcut_ui.rs:286 src/graph_editor_ui.rs:344
+#: src/shortcut_ui.rs:286 src/graph_editor_ui.rs:354
 msgid "Change"
 msgstr ""
 
@@ -988,26 +988,26 @@ msgstr ""
 msgid "Keep the shortcut as it was."
 msgstr ""
 
-#: src/shortcut_ui.rs:477 src/graphs_ui.rs:779
+#: src/shortcut_ui.rs:477 src/graphs_ui.rs:790
 #, rust-format
 msgid "{keys} is reserved for “{action}”. Press a different shortcut."
 msgstr ""
 
-#: src/shortcut_ui.rs:495 src/graphs_ui.rs:785
+#: src/shortcut_ui.rs:495 src/graphs_ui.rs:796
 #, rust-format
 msgid ""
 "{keys} is already used for “{action}”. Replacing it removes it from there."
 msgstr ""
 
-#: src/shortcut_ui.rs:500 src/graphs_ui.rs:789
+#: src/shortcut_ui.rs:500 src/graphs_ui.rs:800
 msgid "Replace Shortcut?"
 msgstr ""
 
-#: src/shortcut_ui.rs:502 src/graphs_ui.rs:791
+#: src/shortcut_ui.rs:502 src/graphs_ui.rs:802
 msgid "Replace"
 msgstr ""
 
-#: src/shortcut_ui.rs:562 src/graphs_ui.rs:807 src/processing_ui.rs:281
+#: src/shortcut_ui.rs:562 src/graphs_ui.rs:818 src/processing_ui.rs:281
 msgid "Could not set up the shortcut"
 msgstr ""
 
@@ -1290,7 +1290,7 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:577 src/diagnostics.rs:826 src/graphs_ui.rs:1377
+#: src/diagnostics.rs:577 src/diagnostics.rs:826 src/graphs_ui.rs:1388
 msgid "not running"
 msgstr ""
 
@@ -1818,7 +1818,7 @@ msgid "No speech model"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
-#: src/graphs_ui.rs:263 src/processing_ui.rs:879
+#: src/graphs_ui.rs:263 src/processing_ui.rs:889
 #, rust-format
 msgid "Delete {setup}"
 msgstr ""
@@ -1858,136 +1858,136 @@ msgid "Manage Plugins"
 msgstr ""
 
 #. TRANSLATORS: a menu item read aloud when it is the one in use.
-#: src/graphs_ui.rs:580
+#: src/graphs_ui.rs:591
 #, rust-format
 msgid "{item}, in use"
 msgstr ""
 
-#: src/graphs_ui.rs:603 src/kind_tabs.rs:182
+#: src/graphs_ui.rs:614 src/kind_tabs.rs:206
 msgid "Choose File…"
 msgstr ""
 
 #. TRANSLATORS: the Choose File button read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:609
+#: src/graphs_ui.rs:620
 #, rust-format
 msgid "Choose File to transcribe with {setup}"
 msgstr ""
 
 #. TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
-#: src/graphs_ui.rs:639
+#: src/graphs_ui.rs:650
 #, rust-format
 msgid "{trigger}, trigger, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:649
+#: src/graphs_ui.rs:660
 msgid "Dictation Shortcut"
 msgstr ""
 
-#: src/graphs_ui.rs:669
+#: src/graphs_ui.rs:680
 msgid "Record Shortcut…"
 msgstr ""
 
-#: src/graphs_ui.rs:684
+#: src/graphs_ui.rs:695
 msgid ""
 "Pressing a recorded shortcut starts a dictation with this setup, whichever "
 "one the dictation shortcut runs."
 msgstr ""
 
-#: src/graphs_ui.rs:702
+#: src/graphs_ui.rs:713
 msgid "Record Shortcut"
 msgstr ""
 
-#: src/graphs_ui.rs:704
+#: src/graphs_ui.rs:715
 msgid "Press the keys to use, or Escape to cancel."
 msgstr ""
 
-#: src/graphs_ui.rs:757
+#: src/graphs_ui.rs:768
 #, rust-format
 msgid "{keys} is the dictation shortcut. Press a different shortcut."
 msgstr ""
 
-#: src/graphs_ui.rs:763
+#: src/graphs_ui.rs:774
 #, rust-format
 msgid "{keys} already starts “{setup}”. Press a different shortcut."
 msgstr ""
 
-#: src/graphs_ui.rs:884
+#: src/graphs_ui.rs:895
 msgid "Save to a File…"
 msgstr ""
 
-#: src/graphs_ui.rs:910
+#: src/graphs_ui.rs:921
 msgid "Remove This Output"
 msgstr ""
 
-#: src/graphs_ui.rs:930
+#: src/graphs_ui.rs:941
 msgid ""
 "Typing into the app, saving to a file, copying and reading aloud work today; "
 "the others come later."
 msgstr ""
 
-#: src/graphs_ui.rs:950
+#: src/graphs_ui.rs:961
 msgid "File name"
 msgstr ""
 
-#: src/graphs_ui.rs:955
+#: src/graphs_ui.rs:966
 msgid "Save to This File"
 msgstr ""
 
 #. TRANSLATORS: an output's chip read aloud; {output} is where text goes.
-#: src/graphs_ui.rs:1002
+#: src/graphs_ui.rs:1013
 #, rust-format
 msgid "{output}, output, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1016 src/graph_editor_ui.rs:391 src/graph_editor_ui.rs:392
+#: src/graphs_ui.rs:1027 src/graph_editor_ui.rs:401 src/graph_editor_ui.rs:402
 msgid "Add Output"
 msgstr ""
 
 #. TRANSLATORS: the add-output chip read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:1023
+#: src/graphs_ui.rs:1034
 #, rust-format
 msgid "Add an output to {setup}"
 msgstr ""
 
-#: src/graphs_ui.rs:1074
+#: src/graphs_ui.rs:1085
 msgid "Microphone"
 msgstr ""
 
 #. TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
-#: src/graphs_ui.rs:1080
+#: src/graphs_ui.rs:1091
 #, rust-format
 msgid "{source}, source, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1083
+#: src/graphs_ui.rs:1094
 msgid "Where the audio comes from"
 msgstr ""
 
 #. TRANSLATORS: the model chip read aloud; {model} is the speech model.
-#: src/graphs_ui.rs:1215
+#: src/graphs_ui.rs:1226
 #, rust-format
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:1259
+#: src/graphs_ui.rs:1270
 msgid "Changing model…"
 msgstr ""
 
-#: src/graphs_ui.rs:1301
+#: src/graphs_ui.rs:1312
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui.rs:1382
+#: src/graphs_ui.rs:1393
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:1385
+#: src/graphs_ui.rs:1396
 #, rust-format
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:1391
+#: src/graphs_ui.rs:1402
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
@@ -2068,65 +2068,65 @@ msgid ""
 "Captions follow an app or what your computer plays, not a microphone yet"
 msgstr ""
 
-#: src/kind_tabs.rs:56
+#: src/kind_tabs.rs:58
 msgid "Transcribe Files"
 msgstr ""
 
-#: src/kind_tabs.rs:58
+#: src/kind_tabs.rs:60
 msgid ""
 "Turn a recording into text on this computer. Drop an audio or video file on "
 "this window, or in Files choose Open With, then Transcribe with Myna."
 msgstr ""
 
-#: src/kind_tabs.rs:69
+#: src/kind_tabs.rs:71
 msgid "Setups"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Meeting recordings".
-#: src/kind_tabs.rs:108
+#: src/kind_tabs.rs:110
 #, rust-format
 msgid "A file given on this tab runs through {setup}."
 msgstr ""
 
-#: src/kind_tabs.rs:110
+#: src/kind_tabs.rs:112
 msgid "There is no setup to run a file through."
 msgstr ""
 
-#: src/kind_tabs.rs:125
+#: src/kind_tabs.rs:127
 msgid "Shows the words of the setups that are on"
 msgstr ""
 
-#: src/kind_tabs.rs:167
+#: src/kind_tabs.rs:191
 msgid "Announce finished sentences"
 msgstr ""
 
-#: src/kind_tabs.rs:169
+#: src/kind_tabs.rs:193
 msgid ""
 "A screen reader says each sentence once it ends. Off by default, as it talks "
 "over what is playing"
 msgstr ""
 
-#: src/kind_tabs.rs:183
+#: src/kind_tabs.rs:207
 msgid "Audio or video"
 msgstr ""
 
-#: src/kind_tabs.rs:196
+#: src/kind_tabs.rs:220
 msgid "Edit Setups"
 msgstr ""
 
-#: src/kind_tabs.rs:199
+#: src/kind_tabs.rs:223
 msgid "Choose what captions listen to and do to the words"
 msgstr ""
 
-#: src/kind_tabs.rs:201
+#: src/kind_tabs.rs:225
 msgid "Choose what a file goes through and where the text is saved"
 msgstr ""
 
-#: src/kind_tabs.rs:271
+#: src/kind_tabs.rs:295
 msgid "No setups yet"
 msgstr ""
 
-#: src/graphs_view.rs:35 src/processing_ui.rs:1078
+#: src/graphs_view.rs:35 src/processing_ui.rs:1128
 msgid "Nothing"
 msgstr ""
 
@@ -2264,7 +2264,7 @@ msgstr ""
 msgid "no steps"
 msgstr ""
 
-#: src/graphs_view.rs:309 src/processing_ui.rs:757
+#: src/graphs_view.rs:309 src/processing_ui.rs:767
 msgid "In use."
 msgstr ""
 
@@ -2386,69 +2386,69 @@ msgid "{setup} copy"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:691 src/processing_ui.rs:1089
+#: src/processing_ui.rs:691 src/processing_ui.rs:1139
 #, rust-format
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:765
+#: src/processing_ui.rs:775
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:774
+#: src/processing_ui.rs:784
 #, rust-format
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:799
+#: src/processing_ui.rs:809
 #, rust-format
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:805
+#: src/processing_ui.rs:815
 #, rust-format
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:847
+#: src/processing_ui.rs:857
 #, rust-format
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:907
+#: src/processing_ui.rs:917
 #, rust-format
 msgid "Deleted {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:910 src/step_options_ui.rs:192
+#: src/processing_ui.rs:920 src/step_options_ui.rs:192
 msgid "Undo"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
-#: src/processing_ui.rs:938
+#: src/processing_ui.rs:948
 #, rust-format
 msgid "Reset {setup} to how it shipped"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader; {setup} is a setup's name.
-#: src/processing_ui.rs:952
+#: src/processing_ui.rs:962
 #, rust-format
 msgid "{setup} reset"
 msgstr ""
 
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:1002
+#: src/processing_ui.rs:1012
 #, rust-format
 msgid "Use {setup}"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1093
+#: src/processing_ui.rs:1143
 #, rust-format
 msgid "{steps} (some steps cannot run)"
 msgstr ""
@@ -2489,32 +2489,32 @@ msgstr ""
 msgid "None"
 msgstr ""
 
-#: src/graph_editor_ui.rs:302
+#: src/graph_editor_ui.rs:310
 msgid "The file you transcribe"
 msgstr ""
 
-#: src/graph_editor_ui.rs:304
+#: src/graph_editor_ui.rs:312
 msgid "Choose it on the Transcribe tab, or drop it on this window"
 msgstr ""
 
-#: src/graph_editor_ui.rs:313
+#: src/graph_editor_ui.rs:322
 msgid "Listen to"
 msgstr ""
 
-#: src/graph_editor_ui.rs:328
+#: src/graph_editor_ui.rs:338
 msgid ""
 "Captions read best with a model that shows words as they are said, such as "
 "Nemotron"
 msgstr ""
 
 #. TRANSLATORS: the Change button of an output, read aloud; {output} is where text goes.
-#: src/graph_editor_ui.rs:351
+#: src/graph_editor_ui.rs:361
 #, rust-format
 msgid "Change {output}"
 msgstr ""
 
 #. TRANSLATORS: removes an output; {output} is where text goes.
-#: src/graph_editor_ui.rs:361
+#: src/graph_editor_ui.rs:371
 #, rust-format
 msgid "Remove {output}"
 msgstr ""
