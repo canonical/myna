@@ -197,7 +197,7 @@ fn add_plugin(
         .valign(gtk::Align::Center)
         .sensitive(!ui.busy())
         .build();
-    remove.add_css_class("flat");
+    remove.add_css_class("destructive-action");
     // TRANSLATORS: {name} is what is removed, such as "Translation".
     let what = gettextrs::gettext("Remove {name}").replace("{name}", &name);
     crate::processing_ui::name_button(&remove, &what);

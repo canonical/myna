@@ -302,6 +302,7 @@ fn offer_install(
     // The install control and Remove share one end, as wide on every row,
     // so what sits before them lines up whichever shows.
     let ends = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+    let buttons = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     for &family in families {
         let shown = model_family(family.snap_name());
         let row = adw::ActionRow::builder()
@@ -331,11 +332,16 @@ fn offer_install(
         show_languages(&languages, family, user_language.as_deref());
         row.add_suffix(&languages);
         let control = ui::InstallControl::new();
+        control.set_hexpand(true);
+        control.set_halign(gtk::Align::End);
+        buttons.add_widget(&control.button());
         let end = gtk::Box::builder()
             .valign(gtk::Align::Center)
             .halign(gtk::Align::End)
+            .spacing(12)
             .build();
         end.append(&control);
+        stack_when_narrow(&row, &end);
         ends.add_widget(&end);
         row.add_suffix(&end);
         control.button().connect_clicked({
@@ -345,9 +351,10 @@ fn offer_install(
         let remove_button = gtk::Button::builder()
             .label(gettextrs::gettext("Remove"))
             .valign(gtk::Align::Center)
-            .css_classes(["flat"])
+            .css_classes(["destructive-action"])
             .visible(false)
             .build();
+        buttons.add_widget(&remove_button);
         // TRANSLATORS: the Remove button's name to assistive technology; {model} is a model family, such as "Whisper".
         let what = gettextrs::gettext("Remove {model}").replace("{model}", &shown.name);
         remove_button.update_property(&[gtk::accessible::Property::Label(&what)]);
@@ -371,6 +378,28 @@ fn offer_install(
     }
     list.replace_rows(offered.iter().map(|offered| offered.row.clone()).collect());
     offered
+}
+
+/// Below this a row has no room for the install control and Remove side by
+/// side beside its title.
+const NARROW_ROW: i32 = 480;
+
+/// Put `end`'s children one over the other while `row` is narrow.
+fn stack_when_narrow(row: &adw::ActionRow, end: &gtk::Box) {
+    let end = end.downgrade();
+    row.add_tick_callback(move |row, _| {
+        if let Some(end) = end.upgrade() {
+            let want = if row.width() < NARROW_ROW {
+                gtk::Orientation::Vertical
+            } else {
+                gtk::Orientation::Horizontal
+            };
+            if end.orientation() != want {
+                end.set_orientation(want);
+            }
+        }
+        glib::ControlFlow::Continue
+    });
 }
 
 /// An offered family's subtitle: what it is good at, then what installing it
@@ -5077,6 +5106,23 @@ mod tests {
                 .collect();
             assert!(xs.iter().all(|x| *x == xs[0]), "{xs:?}");
             window.destroy();
+        });
+    }
+
+    #[test]
+    fn remove_is_a_destructive_button() {
+        crate::ui::on_gtk_thread(|| {
+            use myna_core::language::ModelFamily;
+            let list = ui::SpeechModels::new();
+            let offer = InstallOffer {
+                families: ModelFamily::ALL.to_vec(),
+                recommended: None,
+                user_language: Some("en".into()),
+            };
+            let nothing: InstallFamily = Rc::new(|_| {});
+            let rows = offer_install(&list, &offer, false, nothing.clone(), nothing);
+            assert!(rows[0].remove.has_css_class("destructive-action"));
+            assert!(!rows[0].remove.has_css_class("flat"));
         });
     }
 
