@@ -541,7 +541,12 @@ pub(crate) fn menu_item(label: &str, icon: &str, current: bool) -> gtk::Button {
 }
 
 /// A menu item with a dimmed line under its label, read with it.
-pub(crate) fn menu_item_noted(label: &str, note: Option<&str>, icon: &str, current: bool) -> gtk::Button {
+pub(crate) fn menu_item_noted(
+    label: &str,
+    note: Option<&str>,
+    icon: &str,
+    current: bool,
+) -> gtk::Button {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let image = gtk::Image::from_icon_name(icon);
     image.set_accessible_role(gtk::AccessibleRole::Presentation);
@@ -1030,7 +1035,11 @@ pub(crate) fn source_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButt
     source_chip_with(ui, graph, true)
 }
 
-pub(crate) fn source_chip_with(ui: &Rc<ProcessingUi>, graph: &Graph, wrap: bool) -> gtk::MenuButton {
+pub(crate) fn source_chip_with(
+    ui: &Rc<ProcessingUi>,
+    graph: &Graph,
+    wrap: bool,
+) -> gtk::MenuButton {
     let popover = gtk::Popover::new();
     let button = gtk::MenuButton::builder()
         .always_show_arrow(true)
@@ -1622,13 +1631,11 @@ mod tests {
         let (ui, _hub, _asked) = with_switches();
         ui.set_source_catalog(Rc::new(FakeNodes(Some(audio))));
         ui.add_graph(Kind::Captions);
-        let made = ui
-            .processing()
+        ui.processing()
             .graphs
             .into_iter()
             .find(|g| g.kind == Kind::Captions)
-            .expect("the new setup");
-        made
+            .expect("the new setup")
     }
 
     #[test]

@@ -274,11 +274,7 @@ fn named_part(widget: &gtk::Widget) -> Option<String> {
 
 /// A row of a part: `title` over a dimmed `note`, and `control` at its
 /// end, which a press anywhere on the row operates.
-fn part_row(
-    title: &str,
-    note: Option<&str>,
-    control: &impl IsA<gtk::Widget>,
-) -> adw::ActionRow {
+fn part_row(title: &str, note: Option<&str>, control: &impl IsA<gtk::Widget>) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(title)
         .title_lines(0)
@@ -324,9 +320,13 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
     let chip = graphs_ui::model_chip_with(ui, graph, &name, false);
     chip.set_widget_name("model");
     let note = (graph.kind == Kind::Captions
-        && !snap.as_deref().is_some_and(crate::setup_start::suits_captions))
+        && !snap
+            .as_deref()
+            .is_some_and(crate::setup_start::suits_captions))
     .then(|| {
-        gettextrs::gettext("Captions read best with a model that shows words as they are said, such as Nemotron")
+        gettextrs::gettext(
+            "Captions read best with a model that shows words as they are said, such as Nemotron",
+        )
     });
     let row = part_row(&gettextrs::gettext("Model"), note.as_deref(), &chip);
     put(&editor.model, row.upcast());
@@ -334,7 +334,12 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
     for (index, output) in graph.outputs.iter().enumerate() {
         let said = graphs_view::sink_short(&output.sink);
         let popover = gtk::Popover::new();
-        popover.set_child(Some(&graphs_ui::sink_menu(ui, graph, Some(index), &popover)));
+        popover.set_child(Some(&graphs_ui::sink_menu(
+            ui,
+            graph,
+            Some(index),
+            &popover,
+        )));
         let change = gtk::MenuButton::builder()
             .label(gettextrs::gettext("Change"))
             .valign(gtk::Align::Center)
@@ -371,7 +376,9 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
         }
         put(&editor.outputs, row.upcast());
     }
-    if graphs_view::can_add_output(graph) || (graph.kind == Kind::Captions && graphs_view::sink_free(graph, None, &Sink::Captions)) {
+    if graphs_view::can_add_output(graph)
+        || (graph.kind == Kind::Captions && graphs_view::sink_free(graph, None, &Sink::Captions))
+    {
         let popover = gtk::Popover::new();
         popover.set_child(Some(&graphs_ui::sink_menu(ui, graph, None, &popover)));
         let add = gtk::MenuButton::builder()
@@ -462,7 +469,10 @@ mod tests {
             let (_ui, page) = open_new(Kind::Captions);
             let shown = texts(&page);
             assert!(shown.contains(&"Listen to".to_owned()), "{shown:?}");
-            assert!(shown.contains(&"Captions on screen".to_owned()), "{shown:?}");
+            assert!(
+                shown.contains(&"Captions on screen".to_owned()),
+                "{shown:?}"
+            );
             assert!(shown.contains(&"None".to_owned()), "no steps: {shown:?}");
         });
     }
@@ -472,7 +482,10 @@ mod tests {
         crate::ui::on_gtk_thread(|| {
             let (_ui, page) = open_new(Kind::File);
             let shown = texts(&page);
-            assert!(shown.contains(&"The file you transcribe".to_owned()), "{shown:?}");
+            assert!(
+                shown.contains(&"The file you transcribe".to_owned()),
+                "{shown:?}"
+            );
             assert!(!shown.contains(&"Listen to".to_owned()));
             assert!(find_named(&page, "input").is_none());
         });
@@ -484,18 +497,23 @@ mod tests {
             let (ui, page) = open_new(Kind::Captions);
             let id = ui.editor.borrow().as_ref().unwrap().id.clone();
             let mut processing = ui.processing();
-            processing.graph_mut(&id).unwrap().outputs.push(
-                myna_core::graphs::Output {
+            processing
+                .graph_mut(&id)
+                .unwrap()
+                .outputs
+                .push(myna_core::graphs::Output {
                     sink: Sink::Speak,
                     steps: Vec::new(),
-                },
-            );
+                });
             ui.write(&processing);
             let mut widgets = Vec::new();
             all(&page, &mut widgets);
             let titles: Vec<String> = widgets
                 .iter()
-                .filter_map(|w| w.downcast_ref::<adw::ActionRow>().map(|r| r.title().to_string()))
+                .filter_map(|w| {
+                    w.downcast_ref::<adw::ActionRow>()
+                        .map(|r| r.title().to_string())
+                })
                 .collect();
             assert!(titles.contains(&"Read aloud".to_owned()), "{titles:?}");
             assert_eq!(

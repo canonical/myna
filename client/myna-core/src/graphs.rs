@@ -250,13 +250,7 @@ impl Graph {
                 &origin.trigger,
                 same_source(&origin.source, &self.source),
                 origin.kind == Kind::Captions || origin.model == self.model,
-            ) != (
-                shape(self),
-                &self.outputs,
-                &self.trigger,
-                true,
-                true,
-            )
+            ) != (shape(self), &self.outputs, &self.trigger, true, true)
         })
     }
 

@@ -215,7 +215,12 @@ mod tests {
     fn adding_a_ready_made_setup_that_is_gone_restores_it_under_its_id() {
         let mut processing = Graphs::default();
         let shipped = myna_core::graphs::presets().remove(1);
-        let id = add_ready_made(&mut processing, shipped.clone(), "new", "Clean and tidy copy");
+        let id = add_ready_made(
+            &mut processing,
+            shipped.clone(),
+            "new",
+            "Clean and tidy copy",
+        );
         assert_eq!(id, "clean-and-tidy");
         assert_eq!(processing.graphs, [shipped]);
     }
@@ -227,7 +232,12 @@ mod tests {
         mine.steps.clear();
         *processing.graph_mut("clean-and-tidy").unwrap() = mine.clone();
         let shipped = myna_core::graphs::presets().remove(1);
-        let id = add_ready_made(&mut processing, shipped.clone(), "new", "Clean and tidy copy");
+        let id = add_ready_made(
+            &mut processing,
+            shipped.clone(),
+            "new",
+            "Clean and tidy copy",
+        );
         assert_eq!(id, "new");
         assert_eq!(processing.graph("clean-and-tidy"), Some(&mine));
         let copy = processing.graph("new").unwrap();

@@ -95,7 +95,10 @@ mod tests {
         let (ui, _page) = installed(graphs);
         let menu = button(&ui, kind);
         let mut widgets = Vec::new();
-        all(menu.popover().unwrap().child().unwrap().upcast_ref(), &mut widgets);
+        all(
+            menu.popover().unwrap().child().unwrap().upcast_ref(),
+            &mut widgets,
+        );
         let buttons = widgets
             .into_iter()
             .filter_map(|w| w.downcast::<gtk::Button>().ok())
@@ -107,14 +110,14 @@ mod tests {
         buttons
             .iter()
             .find(|b| {
-                b.child()
-                    .is_some_and(|c| {
-                        let mut all_of = Vec::new();
-                        all(&c, &mut all_of);
-                        all_of.iter().any(|w| {
-                            w.downcast_ref::<gtk::Label>().is_some_and(|l| l.label() == text)
-                        })
+                b.child().is_some_and(|c| {
+                    let mut all_of = Vec::new();
+                    all(&c, &mut all_of);
+                    all_of.iter().any(|w| {
+                        w.downcast_ref::<gtk::Label>()
+                            .is_some_and(|l| l.label() == text)
                     })
+                })
             })
             .cloned()
             .unwrap_or_else(|| panic!("{text} in the menu"))
