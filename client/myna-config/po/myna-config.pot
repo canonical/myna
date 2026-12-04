@@ -969,18 +969,26 @@ msgid "Starting dictation"
 msgstr ""
 
 #: src/onboarding.rs:680
+msgid "Log out and back in to finish setting up"
+msgstr ""
+
+#: src/onboarding.rs:681
+msgid "Log out and back in to type your words into other apps"
+msgstr ""
+
+#: src/onboarding.rs:690
 msgid ""
 "Log out and back in to finish setting up: until then Myna cannot type your "
 "words into other apps, and captions and the dictation indicator do not show."
 msgstr ""
 
-#: src/onboarding.rs:681
+#: src/onboarding.rs:691
 msgid ""
 "Log out and back in to finish setting up: until then Myna cannot type your "
 "words into other apps."
 msgstr ""
 
-#: src/onboarding.rs:682
+#: src/onboarding.rs:692
 msgid ""
 "Log out and back in to finish setting up: until then captions and the "
 "dictation indicator do not show."
@@ -2191,7 +2199,7 @@ msgstr ""
 msgid "There is no setup to run a file through."
 msgstr ""
 
-#: src/kind_tabs.rs:149
+#: src/kind_tabs.rs:149 src/onboarding.rs:682
 msgid "Log out and back in to finish setting up captions"
 msgstr ""
 
