@@ -338,6 +338,7 @@ fn offer_install(
         let end = gtk::Box::builder()
             .valign(gtk::Align::Center)
             .halign(gtk::Align::End)
+            .hexpand(false)
             .spacing(12)
             .build();
         end.append(&control);
@@ -388,7 +389,7 @@ const NARROW_ROW: i32 = 480;
 fn stack_when_narrow(row: &adw::ActionRow, end: &gtk::Box) {
     let end = end.downgrade();
     row.add_tick_callback(move |row, _| {
-        if let Some(end) = end.upgrade() {
+        if let Some(end) = end.upgrade().filter(|_| row.width() > 0) {
             let want = if row.width() < NARROW_ROW {
                 gtk::Orientation::Vertical
             } else {
