@@ -18,6 +18,7 @@ mod captions_look_ui;
 pub mod command;
 pub mod diagnostics;
 pub mod domain;
+pub mod engine_row;
 pub mod graph_edit;
 pub mod graph_editor_ui;
 pub mod graphs_ui;

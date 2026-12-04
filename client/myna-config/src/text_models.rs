@@ -16,25 +16,44 @@ pub fn parse(json: Option<&str>) -> Vec<Served> {
         .unwrap_or_default()
 }
 
-fn read(proxy: &gio::DBusProxy) -> Vec<Served> {
-    let value = proxy.cached_property(PROPERTY);
-    parse(value.as_ref().and_then(|v| v.str()))
+/// A string property of the daemon as the proxy last saw it.
+fn property_text(proxy: &gio::DBusProxy, property: &str) -> Option<String> {
+    let value = proxy.cached_property(property);
+    value.as_ref().and_then(|v| v.str()).map(str::to_owned)
 }
 
 /// Calls `changed` on this thread's main context with what the daemon
 /// serves now, then again whenever that changes or the daemon comes or
 /// goes, for as long as the application runs.
 pub fn follow(changed: impl Fn(Vec<Served>) + 'static) {
+    follow_property(PROPERTY, move |json| changed(parse(json.as_deref())));
+}
+
+/// [`follow`] for any string property of the daemon: `changed` gets its text,
+/// none while the daemon is away or too old to publish it.
+pub fn follow_property(property: &'static str, changed: impl Fn(Option<String>) + 'static) {
     glib::MainContext::default().spawn_local(async move {
         match gio::bus_get_future(gio::BusType::Session).await {
-            Ok(connection) => follow_on(&connection, changed).await,
-            Err(e) => glib::g_warning!(crate::LOG_DOMAIN, "{PROPERTY} not followed: {e}"),
+            Ok(connection) => follow_property_on(&connection, property, changed).await,
+            Err(e) => glib::g_warning!(crate::LOG_DOMAIN, "{property} not followed: {e}"),
         }
     });
 }
 
 /// [`follow`] on `connection`; never returns once it is following.
 pub async fn follow_on(connection: &gio::DBusConnection, changed: impl Fn(Vec<Served>) + 'static) {
+    follow_property_on(connection, PROPERTY, move |json| {
+        changed(parse(json.as_deref()))
+    })
+    .await;
+}
+
+/// [`follow_property`] on `connection`; never returns once it is following.
+pub async fn follow_property_on(
+    connection: &gio::DBusConnection,
+    property: &'static str,
+    changed: impl Fn(Option<String>) + 'static,
+) {
     let proxy = gio::DBusProxy::new_future(
         connection,
         gio::DBusProxyFlags::DO_NOT_AUTO_START,
@@ -47,20 +66,20 @@ pub async fn follow_on(connection: &gio::DBusConnection, changed: impl Fn(Vec<Se
     let proxy = match proxy {
         Ok(proxy) => proxy,
         Err(e) => {
-            return glib::g_warning!(crate::LOG_DOMAIN, "{PROPERTY} not followed: {e}");
+            return glib::g_warning!(crate::LOG_DOMAIN, "{property} not followed: {e}");
         }
     };
     let changed = std::rc::Rc::new(changed);
-    changed(read(&proxy));
+    changed(property_text(&proxy, property));
     proxy.connect_local("g-properties-changed", false, {
         let changed = changed.clone();
         move |values| {
-            changed(read(&values[0].get().ok()?));
+            changed(property_text(&values[0].get().ok()?, property));
             None
         }
     });
     proxy.connect_notify_local(Some("g-name-owner"), move |proxy, _| {
-        changed(read(proxy));
+        changed(property_text(proxy, property));
     });
     // The proxy lives as long as this task.
     std::future::pending::<()>().await;

@@ -50,6 +50,9 @@ pub struct ProcessingUi {
     group: adw::PreferencesGroup,
     rows: RefCell<Vec<adw::ActionRow>>,
     pub(crate) served: RefCell<Vec<Served>>,
+    /// The speech models that offer a choice of engine, as the daemon
+    /// last published them.
+    pub(crate) engines: RefCell<Vec<myna_core::engines::ModelEngines>>,
     pub(crate) editor: RefCell<Option<crate::graph_editor_ui::Editor>>,
     /// Each curated provider snap's standing, as snapd last said.
     pub(crate) standings: RefCell<BTreeMap<String, Standing>>,
@@ -156,6 +159,7 @@ impl ProcessingUi {
             group,
             rows: RefCell::default(),
             served: RefCell::default(),
+            engines: RefCell::default(),
             editor: RefCell::default(),
             standings: RefCell::default(),
             busy: RefCell::default(),
@@ -230,6 +234,18 @@ impl ProcessingUi {
                 if let Some(ui) = ui.upgrade() {
                     if *ui.served.borrow() != served {
                         *ui.served.borrow_mut() = served;
+                        ui.refresh();
+                    }
+                }
+            }
+        });
+        crate::text_models::follow_property("ModelEngines", {
+            let ui = Rc::downgrade(&ui);
+            move |json| {
+                if let Some(ui) = ui.upgrade() {
+                    let engines = crate::engine_row::parse(json.as_deref());
+                    if *ui.engines.borrow() != engines {
+                        *ui.engines.borrow_mut() = engines;
                         ui.refresh();
                     }
                 }

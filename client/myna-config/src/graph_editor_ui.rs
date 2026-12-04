@@ -14,6 +14,7 @@ use libadwaita::prelude::*;
 use myna_core::graphs::{Graph, Kind, Sink};
 
 use crate::add_step_ui::AddStep;
+use crate::engine_row;
 use crate::graph_edit::{self, Edit};
 use crate::graphs_ui;
 use crate::graphs_view;
@@ -297,6 +298,111 @@ fn part_row(title: &str, note: Option<&str>, control: &impl IsA<gtk::Widget>) ->
     row
 }
 
+/// "Runs on", what the choice costs and, when it will not fit, the warning:
+/// only for a model that offers more than one engine.
+fn runs_on_rows(
+    ui: &Rc<ProcessingUi>,
+    graph: &Graph,
+    snap: Option<&str>,
+    model: &str,
+) -> Vec<adw::PreferencesRow> {
+    let all = ui.engines.borrow();
+    let Some(engines) = engine_row::offered(&all, snap) else {
+        return Vec::new();
+    };
+    let chosen = graph
+        .model
+        .engine
+        .as_deref()
+        .filter(|c| engines.engines().iter().any(|e| e == c));
+    let label = chosen.map_or_else(
+        || gettextrs::gettext("Same as everyone"),
+        engine_row::engine_label,
+    );
+    let popover = gtk::Popover::new();
+    let choices = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    choices.set_margin_top(6);
+    choices.set_margin_bottom(6);
+    choices.set_margin_start(6);
+    choices.set_margin_end(6);
+    let mut group: Option<gtk::CheckButton> = None;
+    let options = std::iter::once((None, gettextrs::gettext("Same as everyone"))).chain(
+        engines
+            .engines()
+            .into_iter()
+            .map(|e| (Some(e.clone()), engine_row::engine_label(&e))),
+    );
+    for (value, text) in options {
+        let radio = gtk::CheckButton::builder()
+            .label(&text)
+            .active(value.as_deref() == chosen)
+            .build();
+        radio.set_group(group.as_ref());
+        group.get_or_insert_with(|| radio.clone());
+        radio.connect_toggled({
+            let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
+            move |radio| {
+                let Some(ui) = ui.upgrade().filter(|_| radio.is_active()) else {
+                    return;
+                };
+                popover.popdown();
+                graphs_ui::change(&ui, &id, |g| g.model.engine = value.clone());
+            }
+        });
+        choices.append(&radio);
+    }
+    popover.set_child(Some(&choices));
+    // Wraps at a few letters, so at large text "Same as everyone" leaves the
+    // title its room instead of squeezing it to a letter a line.
+    let words = gtk::Label::builder()
+        .label(&label)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .max_width_chars(10)
+        .justify(gtk::Justification::Right)
+        .build();
+    let button = gtk::MenuButton::builder()
+        .child(&words)
+        .always_show_arrow(true)
+        .popover(&popover)
+        .css_classes(["flat"])
+        .valign(gtk::Align::Center)
+        .build();
+    button.set_widget_name("runs-on");
+    // TRANSLATORS: the Runs on button read aloud; {choice} is Same as everyone, CPU or GPU.
+    let frame = gettextrs::gettext("Runs on {choice}, choose where this setup runs the model");
+    graphs_ui::name_menu(&button, &frame.replace("{choice}", &label));
+    let mut rows = vec![part_row(&gettextrs::gettext("Runs on"), None, &button).upcast()];
+
+    let Some(engine) = engines.effective(chosen) else {
+        return rows;
+    };
+    let graphs = ui.processing().graphs.clone();
+    let models = ui.models.borrow().clone();
+    let snap_of = |g: &Graph| graphs_ui::model_snap(ui, g, &models);
+    let sharers = engine_row::sharers(&graphs, graph, &snap_of, engines);
+    let line = engine_row::memory_line(model, &engine, engines.cost(&engine), &sharers);
+    let memory = adw::ActionRow::builder()
+        .title(gettextrs::gettext("Memory"))
+        .subtitle(&line)
+        .title_lines(0)
+        .subtitle_lines(0)
+        .use_markup(false)
+        .build();
+    rows.push(memory.upcast());
+    if let Some(warning) = engine_row::warning(engines.short_of(&engine), engines) {
+        let row = adw::ActionRow::builder()
+            .title(&warning)
+            .title_lines(0)
+            .use_markup(false)
+            .css_classes(["error"])
+            .build();
+        row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+        rows.push(row.upcast());
+    }
+    rows
+}
+
 /// Input, speech model and outputs, as stored.
 fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
     let mut shown = editor.shown.borrow_mut();
@@ -340,6 +446,9 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
     });
     let row = part_row(&gettextrs::gettext("Model"), note.as_deref(), &chip);
     put(&editor.model, row.upcast());
+    for row in runs_on_rows(ui, graph, snap.as_deref(), &name) {
+        put(&editor.model, row);
+    }
 
     for (index, output) in graph.outputs.iter().enumerate() {
         if !graphs_view::shows_output(graph, &output.sink) {
