@@ -553,14 +553,25 @@ pub(crate) fn menu_item_noted(
     content.append(&image);
     let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
     text.set_hexpand(true);
-    text.append(&gtk::Label::builder().label(label).xalign(0.0).build());
+    // A note keeps a width in characters, which large text turns into more
+    // than a narrow window has.
+    let large = gtk::Settings::default().is_some_and(|s| graphs_view::large_text(s.gtk_xft_dpi()));
+    let note_width = if large { 12 } else { 30 };
+    text.append(
+        &gtk::Label::builder()
+            .label(label)
+            .xalign(0.0)
+            .wrap(true)
+            .max_width_chars(note_width)
+            .build(),
+    );
     if let Some(note) = note {
         text.append(
             &gtk::Label::builder()
                 .label(note)
                 .xalign(0.0)
                 .wrap(true)
-                .max_width_chars(30)
+                .max_width_chars(note_width)
                 .css_classes(["dim-label", "caption"])
                 .build(),
         );

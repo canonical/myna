@@ -698,19 +698,28 @@ impl ProcessingUi {
             let row = self.row(&crate::graphs_view::name(graph), &line, &graph.id);
             row.1
                 .set_active(active.as_deref() == Some(graph.id.as_str()));
+            // Beside the name at normal size; wrapping under it when large
+            // text would squeeze the name to a letter a line.
+            let large = gtk::Settings::default()
+                .is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
+            let host = if large {
+                adw::ActionRow::new()
+            } else {
+                row.0.clone()
+            };
             let shown = crate::graph_edit::steps(graph, &dictated, &world, |_| false);
             let target = shown
                 .into_iter()
                 .enumerate()
                 .find_map(|(index, step)| Some((index, step.targets.clone()?, step)));
             if let Some((index, targets, step)) = target {
-                self.add_target(&row.0, graph, index, targets);
+                self.add_target(&host, graph, index, targets);
                 // A language picked that is not installed yet: offer it here,
                 // not only in the editor.
                 if let Some(install) = step.install {
                     crate::step_list_view::install_button(
                         self,
-                        &row.0,
+                        &host,
                         &step.title,
                         Some(&crate::graphs_view::name(graph)),
                         install,
@@ -721,16 +730,17 @@ impl ProcessingUi {
                 let title = spoken.first().map(|s| s.title.clone()).unwrap_or_default();
                 crate::step_list_view::install_button(
                     self,
-                    &row.0,
+                    &host,
                     &title,
                     Some(&crate::graphs_view::name(graph)),
                     install,
                 );
             }
+            if large {
+                wrap_suffixes(&host, &row.0);
+            }
             // A pill beside the name at normal size; under the subtitle
             // when large text would squeeze the row.
-            let large = gtk::Settings::default()
-                .is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
             let mut pills = Vec::new();
             if let Some(caveat) = crate::graphs_view::caveat(graph) {
                 pills.push(caveat);
@@ -1025,6 +1035,46 @@ impl ProcessingUi {
 }
 
 /// A small dimmed pill saying what a setup's user should know first.
+fn descendants(w: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
+    let mut child = w.first_child();
+    while let Some(x) = child {
+        out.push(x.clone());
+        descendants(&x, out);
+        child = x.next_sibling();
+    }
+}
+
+/// Move the controls added to `from` into `to` as a suffix that wraps,
+/// so they stack when the row is narrow.
+fn wrap_suffixes(from: &adw::ActionRow, to: &adw::ActionRow) {
+    let mut all = Vec::new();
+    descendants(from.upcast_ref(), &mut all);
+    let control = all.iter().find(|w| w.is::<gtk::DropDown>()).or_else(|| {
+        all.iter()
+            .find(|w| w.is::<gtk::Button>() && w.parent().is_some_and(|p| p.is::<gtk::Box>()))
+    });
+    let Some(suffixes) = control.and_then(|c| c.parent()) else {
+        return;
+    };
+    let mut controls = Vec::new();
+    let mut child = suffixes.first_child();
+    while let Some(x) = child {
+        child = x.next_sibling();
+        controls.push(x);
+    }
+    let flow = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .min_children_per_line(1)
+        .max_children_per_line(2)
+        .valign(gtk::Align::Center)
+        .build();
+    for control in controls {
+        control.unparent();
+        flow.append(&control);
+    }
+    to.add_suffix(&flow);
+}
+
 pub(crate) fn caveat_pill(text: &str) -> gtk::Label {
     gtk::Label::builder()
         .label(text)
