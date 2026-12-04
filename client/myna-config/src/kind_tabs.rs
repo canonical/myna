@@ -160,8 +160,8 @@ fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> Vec<adw::ActionRow> {
     }
     // Beside the words, the button and the shortest word of its title
     // are wider than a narrow window at large text: it takes a row below.
-    let large = gtk::Settings::default()
-        .is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
+    let large =
+        gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
     if !large {
         row.add_suffix(&button);
         row.set_activatable_widget(Some(&button));
@@ -574,4 +574,3 @@ mod tests {
         });
     }
 }
-
