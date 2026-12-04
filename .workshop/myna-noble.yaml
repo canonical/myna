@@ -14,6 +14,10 @@ sdks:
   # .workshop/desktop/sdk.yaml.
   - name: project-desktop
 
+  # libpipewire-0.3 dev headers and libclang: Myna Settings links myna-audio
+  # for its source picker. See .workshop/pipewire/sdk.yaml.
+  - name: project-pipewire
+
 actions:
   # Myna Settings' suites, GTK ones included, on this base's toolkit.
   config-check: |
