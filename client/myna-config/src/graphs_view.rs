@@ -36,6 +36,8 @@ fn preset_name(preset: Option<&str>) -> Option<String> {
         "clean-and-tidy" => gettextrs::gettext("Clean and tidy"),
         "another-language" => gettextrs::gettext("Translate"),
         "interpreter" => gettextrs::gettext("Interpreter"),
+        "captions-call" => gettextrs::gettext("Caption a video or call"),
+        "captions-everything" => gettextrs::gettext("Caption everything you hear"),
         _ => return None,
     })
 }
@@ -55,6 +57,10 @@ pub fn blurb(graph: &Graph) -> Option<String> {
     }
     Some(match graph.preset.as_deref()? {
         "just-my-words" => gettextrs::gettext("Your words, unchanged"),
+        "captions-call" => gettextrs::gettext("Words on screen for one app, such as Firefox"),
+        "captions-everything" => {
+            gettextrs::gettext("Words on screen for everything your computer plays")
+        }
         "clean-and-tidy" => gettextrs::gettext("Drops “um”s and repeats, writes numbers as digits"),
         "another-language" => {
             let to = graph
@@ -105,7 +111,7 @@ pub fn source(source: &Source) -> String {
 pub fn sink(sink: &Sink) -> String {
     match sink {
         Sink::Type => gettextrs::gettext("Type into the app"),
-        Sink::Captions => gettextrs::gettext("Caption overlay"),
+        Sink::Captions => gettextrs::gettext("Captions on screen"),
         Sink::Clipboard => gettextrs::gettext("Copy to the clipboard"),
         Sink::File { path } => path.clone(),
         Sink::Speak => gettextrs::gettext("Read aloud"),

@@ -605,15 +605,60 @@ impl ProcessingUi {
         }
     }
 
+    /// The installed speech models, Myna's recommendation first.
+    fn installed_models(&self) -> Vec<String> {
+        self.model_hub().map_or_else(Vec::new, |hub| {
+            hub.choices()
+                .into_iter()
+                .filter(|c| c.installing.is_none())
+                .map(|c| c.snap)
+                .collect()
+        })
+    }
+
+    /// Add a setup of `kind` from scratch, filled in so that it can run as
+    /// created, and open it.
     pub(crate) fn add_graph(self: &Rc<Self>, kind: Kind) {
         let mut processing = self.processing();
         let id = glib::uuid_string_random().to_string();
-        let mut graph = Graph::new(&id, &gettextrs::gettext("New setup"), vec![]);
-        graph.kind = kind;
-        if kind == Kind::File {
-            graph.source = myna_core::graphs::Source::File;
-        }
+        let name = match kind {
+            Kind::Captions => gettextrs::gettext("New caption setup"),
+            _ => gettextrs::gettext("New setup"),
+        };
+        let nodes = self.source_nodes();
+        let graph = crate::setup_start::scratch(
+            kind,
+            &id,
+            &name,
+            nodes.as_deref(),
+            &self.installed_models(),
+        );
         processing.graphs.push(graph);
+        self.write(&processing);
+        crate::graph_editor_ui::open(self, &id);
+    }
+
+    /// Add the ready-made setup `preset` of `kind` and open it: back as
+    /// shipped when it was deleted, a copy when it is still there.
+    pub(crate) fn add_ready_made(self: &Rc<Self>, kind: Kind, preset: &str) {
+        let Some(shipped) = myna_core::graphs::ready_made(kind)
+            .into_iter()
+            .find(|g| g.id == preset)
+        else {
+            return;
+        };
+        let nodes = self.source_nodes();
+        let shipped = crate::setup_start::fit(shipped, nodes.as_deref(), &self.installed_models());
+        // TRANSLATORS: the name of a copy of a setup; {setup} is its name.
+        let copy = gettextrs::gettext("{setup} copy")
+            .replace("{setup}", &crate::graphs_view::name(&shipped));
+        let mut processing = self.processing();
+        let id = crate::setup_start::add_ready_made(
+            &mut processing,
+            shipped,
+            &glib::uuid_string_random(),
+            &copy,
+        );
         self.write(&processing);
         crate::graph_editor_ui::open(self, &id);
     }

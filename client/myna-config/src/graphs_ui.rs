@@ -128,24 +128,7 @@ fn refresh_page(ui: &Rc<ProcessingUi>, advanced: &Advanced) {
     let graphs = adw::PreferencesGroup::builder()
         .title(gettextrs::gettext("Your setups"))
         .build();
-    let add = gtk::Button::builder()
-        .child(
-            &adw::ButtonContent::builder()
-                .icon_name("list-add-symbolic")
-                .label(gettextrs::gettext("Add Setup"))
-                .build(),
-        )
-        .valign(gtk::Align::Center)
-        .build();
-    add.add_css_class("flat");
-    add.connect_clicked({
-        let ui = Rc::downgrade(ui);
-        move |_| {
-            if let Some(ui) = ui.upgrade() {
-                ui.add_graph(kind);
-            }
-        }
-    });
+    let add = crate::add_setup_ui::button(ui, kind);
     graphs.set_header_suffix(Some(&add));
     let cards = gtk::Box::new(gtk::Orientation::Vertical, 18);
     for graph in processing.graphs.iter().filter(|g| shown_on(g, kind)) {
@@ -177,7 +160,7 @@ fn refresh_page(ui: &Rc<ProcessingUi>, advanced: &Advanced) {
 }
 
 /// The graph's own model snap, or else the one Myna is connected to.
-fn model_snap(ui: &ProcessingUi, graph: &Graph, models: &[String]) -> Option<String> {
+pub(crate) fn model_snap(ui: &ProcessingUi, graph: &Graph, models: &[String]) -> Option<String> {
     let switched = || {
         let hub = ui.model_hub()?;
         let choices = hub.choices();
@@ -191,7 +174,7 @@ fn model_snap(ui: &ProcessingUi, graph: &Graph, models: &[String]) -> Option<Str
         .or_else(|| models.first().cloned())
 }
 
-fn model_name(snap: Option<&str>) -> String {
+pub(crate) fn model_name(snap: Option<&str>) -> String {
     match snap {
         Some(snap) => crate::model_family::model_family(snap).name,
         None => gettextrs::gettext("No speech model"),
@@ -440,7 +423,7 @@ fn arrow() -> gtk::Label {
     arrow
 }
 
-fn chip_content(label: &str, icon: Option<&str>) -> gtk::Box {
+pub(crate) fn chip_content(label: &str, icon: Option<&str>) -> gtk::Box {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     if let Some(icon) = icon {
         let image = gtk::Image::from_icon_name(icon);
@@ -520,7 +503,7 @@ fn steps_menu(
     button.upcast()
 }
 
-fn name_menu(button: &gtk::MenuButton, name: &str) {
+pub(crate) fn name_menu(button: &gtk::MenuButton, name: &str) {
     button.update_property(&[gtk::accessible::Property::Label(name)]);
     if let Some(inner) = button.first_child() {
         inner.update_property(&[gtk::accessible::Property::Label(name)]);
@@ -528,7 +511,7 @@ fn name_menu(button: &gtk::MenuButton, name: &str) {
 }
 
 /// Change graph `id` as `change` does and store it, if it is still there.
-fn change(ui: &ProcessingUi, id: &str, change: impl FnOnce(&mut Graph)) {
+pub(crate) fn change(ui: &ProcessingUi, id: &str, change: impl FnOnce(&mut Graph)) {
     let mut processing = ui.processing();
     if let Some(graph) = processing.graph_mut(id) {
         change(graph);
@@ -536,7 +519,7 @@ fn change(ui: &ProcessingUi, id: &str, change: impl FnOnce(&mut Graph)) {
     }
 }
 
-fn popover_list() -> gtk::Box {
+pub(crate) fn popover_list() -> gtk::Box {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 4);
     list.set_margin_top(6);
     list.set_margin_bottom(6);
@@ -546,12 +529,12 @@ fn popover_list() -> gtk::Box {
 }
 
 /// A flat menu item in a chip's popover, ticked when it is the current one.
-fn menu_item(label: &str, icon: &str, current: bool) -> gtk::Button {
+pub(crate) fn menu_item(label: &str, icon: &str, current: bool) -> gtk::Button {
     menu_item_noted(label, None, icon, current)
 }
 
 /// A menu item with a dimmed line under its label, read with it.
-fn menu_item_noted(label: &str, note: Option<&str>, icon: &str, current: bool) -> gtk::Button {
+pub(crate) fn menu_item_noted(label: &str, note: Option<&str>, icon: &str, current: bool) -> gtk::Button {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let image = gtk::Image::from_icon_name(icon);
     image.set_accessible_role(gtk::AccessibleRole::Presentation);
@@ -591,7 +574,7 @@ fn menu_item_noted(label: &str, note: Option<&str>, icon: &str, current: bool) -
 }
 
 /// Text in a popover: dimmed, wrapping.
-fn popover_note(text: &str) -> gtk::Label {
+pub(crate) fn popover_note(text: &str) -> gtk::Label {
     gtk::Label::builder()
         .label(text)
         .xalign(0.0)
@@ -830,7 +813,7 @@ fn store_keys(ui: &Rc<ProcessingUi>, id: &str, keys: String) {
 
 /// Every output a graph can send its text to, as a menu: picking one sets
 /// output `index`, or adds one when there is no index.
-fn sink_menu(
+pub(crate) fn sink_menu(
     ui: &Rc<ProcessingUi>,
     graph: &Graph,
     index: Option<usize>,
@@ -872,6 +855,7 @@ fn sink_menu(
             free && match sink {
                 Sink::Type | Sink::Speak => true,
                 Sink::Clipboard => clipboard.is_ok(),
+                Sink::Captions => graph.kind == Kind::Captions,
                 _ => false,
             },
         );
@@ -1035,7 +1019,7 @@ fn add_output_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
 /// Where the audio comes from. The menu lists what the sound server has now,
 /// by what the setup can use, and follows it while open; a source that is
 /// stored but gone stays on it, flagged.
-fn source_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
+pub(crate) fn source_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
     let popover = gtk::Popover::new();
     let button = gtk::MenuButton::builder()
         .always_show_arrow(true)
@@ -1168,7 +1152,7 @@ fn source_list(
 }
 
 /// The speech model: pick another installed one, or open its settings.
-fn model_chip(
+pub(crate) fn model_chip(
     ui: &Rc<ProcessingUi>,
     graph: &Graph,
     _models: &[String],
@@ -1595,8 +1579,60 @@ mod tests {
                 .iter()
                 .map(|g| (g.kind, g.source.clone()))
                 .collect();
-            assert!(made.contains(&(Kind::Captions, Source::DefaultMic)));
+            assert!(made.contains(&(
+                Kind::Captions,
+                Source::Output {
+                    sink: String::new()
+                }
+            )));
             assert!(made.contains(&(Kind::File, Source::File)));
+        });
+    }
+
+    fn running(node: AudioNode) -> AudioNode {
+        AudioNode {
+            running: true,
+            ..node
+        }
+    }
+
+    /// A setup made from scratch on the Captions tab, as the page makes
+    /// it: with `audio` for the catalog and the two models of `Switches`.
+    fn scratch_captions(audio: Vec<AudioNode>) -> Graph {
+        let (ui, _hub, _asked) = with_switches();
+        ui.set_source_catalog(Rc::new(FakeNodes(Some(audio))));
+        ui.add_graph(Kind::Captions);
+        let made = ui
+            .processing()
+            .graphs
+            .into_iter()
+            .find(|g| g.kind == Kind::Captions)
+            .expect("the new setup");
+        made
+    }
+
+    #[test]
+    fn a_captions_setup_made_from_scratch_can_run_as_created() {
+        crate::ui::on_gtk_thread(|| {
+            let made = scratch_captions(vec![
+                fake_node(NodeKind::Sink, "alsa_output.pci", "Speakers", ""),
+                running(fake_node(NodeKind::App, "", "Firefox", "Meet")),
+            ]);
+            assert_eq!(crate::captions_live::refusal(&made), None);
+            assert_eq!(
+                made.source,
+                Source::App {
+                    name: "Firefox".into()
+                }
+            );
+            assert_eq!(made.model.snap.as_deref(), Some("myna-parakeet"));
+            assert_eq!(
+                made.outputs,
+                [Output {
+                    sink: Sink::Captions,
+                    steps: Vec::new()
+                }]
+            );
         });
     }
 

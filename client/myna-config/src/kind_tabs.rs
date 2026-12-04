@@ -68,6 +68,9 @@ pub fn install_on(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind, 
     let group = adw::PreferencesGroup::builder()
         .title(gettextrs::gettext("Setups"))
         .build();
+    if kind != Kind::Dictation {
+        group.set_header_suffix(Some(&crate::add_setup_ui::button(ui, kind)));
+    }
     page.add(&group);
     let tab = Rc::new(Tab {
         kind,
@@ -380,7 +383,7 @@ mod tests {
             ui.add_graph(Kind::Captions);
             let shown = texts(&nav);
             assert!(!shown.contains(&"No setups yet".to_owned()), "{shown:?}");
-            assert!(shown.contains(&"New setup".to_owned()));
+            assert!(shown.contains(&"New caption setup".to_owned()));
         });
     }
 
