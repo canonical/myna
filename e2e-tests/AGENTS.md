@@ -114,6 +114,22 @@ CI runs it alone in a dispatched E2E run that `snaps.yml` starts after
 releasing a candidate to a branch. A sideloaded snap cannot test this: it
 keeps no store components and skips the old revision's refresh-mode.
 
+The `setups` suite is the one that runs the new features together on the
+real models: from `rig` (no fake backend) with the tree's snap and, through
+`E2E_MYNA_DEB=PATH` (`# requires:`), the tree's myna-config deb installed
+with its dependencies, so a missing package shows as the failure a person
+would see. Dictation on Parakeet, a file setup picked onto Whisper, and a
+captions setup on an app source are all on at once. Transcribe goes in
+through `myna-config FILE`, the way the file manager's Open With does
+(GTK's native file picker is a portal dialog on the real session, which
+AT-SPI under Xvfb cannot see), so the picker button itself is not driven. The
+app source is `tools/cork-player.py`, a libpulse client named Firefox that
+SIGUSR1/SIGUSR2 cork and uncork as a browser does; stopping a player process
+only starves its stream and is not a pause. The clip is read aloud text, so
+assertions match some of its words, not a sentence. File outputs need the
+`myna:dictations` personal-files plug, which nothing connects (see the task
+file-output-needs-dictations-grant); the suite connects it as a person would.
+
 CI does not provision on every job: `.github/workflows/e2e-images.yml`
 provisions each desktop and release daily (the store's edge snaps go in
 it, so the nightly run sees them fresh) and `vm/image.sh push`es the VM up
