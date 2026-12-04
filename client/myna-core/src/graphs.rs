@@ -22,11 +22,15 @@ use serde::{Deserialize, Serialize};
 
 pub const KEY_GRAPHS: &str = "graphs";
 pub const KEY_ACTIVE_DICTATION_GRAPH: &str = "active-dictation-graph";
+/// The ids of the captions graphs switched on. Captions listen without a
+/// press, so none runs until its id is here; unset means none.
+pub const KEY_ENABLED_CAPTIONS: &str = "enabled-caption-graphs";
 
 /// The processing keys; no generic settings row shows them.
-pub const KEYS: [&str; 5] = [
+pub const KEYS: [&str; 6] = [
     KEY_GRAPHS,
     KEY_ACTIVE_DICTATION_GRAPH,
+    KEY_ENABLED_CAPTIONS,
     crate::history::KEY_PROCESSING_HISTORY,
     crate::history::KEY_KEEP,
     crate::history::KEY_KEEP_UNIT,
@@ -473,6 +477,23 @@ pub fn on_change_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The installed daemon reads the store Settings writes: no stored
+    /// source may change meaning or shape.
+    #[test]
+    fn stored_sources_keep_their_serde_shape() {
+        let cases = [
+            (Source::DefaultMic, r#"{"kind":"default-mic"}"#),
+            (Source::Mic { node: "n".into() }, r#"{"kind":"mic","node":"n"}"#),
+            (Source::App { name: "Firefox".into() }, r#"{"kind":"app","name":"Firefox"}"#),
+            (Source::Output { sink: "s".into() }, r#"{"kind":"output","sink":"s"}"#),
+            (Source::File, r#"{"kind":"file"}"#),
+        ];
+        for (source, json) in cases {
+            assert_eq!(serde_json::to_string(&source).unwrap(), json);
+            assert_eq!(serde_json::from_str::<Source>(json).unwrap(), source);
+        }
+    }
 
     /// A stored document round-trips, and fields left out read as a
     /// dictation graph on the default mic typing into the focused field.
