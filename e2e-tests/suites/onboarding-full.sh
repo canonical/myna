@@ -2,9 +2,9 @@
 # snapshot: bare
 # The whole first-run onboarding on a bare machine: Welcome -> Install all
 # components (snapd flag, Dictation app, model; polkit allowed) -> How to
-# dictate -> Done closes the app. Afterwards the machine must be exactly
-# what onboarding promises: flag on, snaps installed, backend connected,
-# daemon active, shortcut set. On Xfce and Plasma the myna-config deb has
+# dictate -> Done opens the Settings window. Afterwards the machine must be
+# exactly what onboarding promises: flag on, snaps installed, backend
+# connected, daemon active, shortcut set. On Xfce and Plasma the myna-config deb has
 # just been installed, so the indicator's host is not running yet: the run
 # starts it (issue #79).
 set -uo pipefail
@@ -22,8 +22,7 @@ shot --polkit allow --monitor "$P" \
     "click:Install all components" "gone:Install all components" shot:$S/03-installing.png \
     "burst:$P-install:5:900:How to dictate" \
     "waitfor:Done@$BTN" shot:$S/04-how-to-dictate.png \
-    "click:Done@$BTN" \
-    "$(poll '! pgrep -x myna-config')"
+    "click:Done@$BTN" "waitfor:Diagnostics" shot:$S/05-settings.png
 ran=$?
 # Where an install's time went, task by task: a download, a snapd refresh.
 # shellcheck disable=SC2016 # expands in the VM
