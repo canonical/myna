@@ -25,6 +25,7 @@
 //! controller through the mocks.
 
 pub mod activity;
+pub mod captions;
 pub mod controller;
 pub mod dbus;
 pub mod files;

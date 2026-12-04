@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 00:50+0000\n"
+"POT-Creation-Date: 2026-12-04 01:09+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -67,7 +67,7 @@ msgstr ""
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: src/controller.rs:186 src/controller.rs:1037
+#: src/controller.rs:186 src/controller.rs:1030
 msgid "Focus lost"
 msgstr ""
 
@@ -79,27 +79,27 @@ msgstr ""
 msgid "Background noise is high"
 msgstr ""
 
-#: src/controller.rs:900
+#: src/controller.rs:898
 msgid "Text field closed"
 msgstr ""
 
-#: src/controller.rs:908
+#: src/controller.rs:906
 msgid "Dictation cancelled"
 msgstr ""
 
-#: src/controller.rs:1035
+#: src/controller.rs:1028
 msgid "Password field skipped"
 msgstr ""
 
-#: src/controller.rs:1036
+#: src/controller.rs:1029
 msgid "No text field focused"
 msgstr ""
 
-#: src/controller.rs:1038
+#: src/controller.rs:1031
 msgid "Typing unavailable"
 msgstr ""
 
-#: src/controller.rs:1039
+#: src/controller.rs:1032
 msgid "Typing failed"
 msgstr ""
 
@@ -131,19 +131,19 @@ msgstr ""
 msgid "Not saved: Myna cannot use the folder Documents/Myna"
 msgstr ""
 
-#: src/process/pipeline.rs:452
+#: src/process/pipeline.rs:443
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline.rs:463
+#: src/process/pipeline.rs:454
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline.rs:480
+#: src/process/pipeline.rs:471
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline.rs:482
+#: src/process/pipeline.rs:473
 msgid "No speech found"
 msgstr ""
 
@@ -225,6 +225,18 @@ msgstr ""
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:228
+#: src/files.rs:228 src/captions.rs:396
 msgid "This setup needs {model}, which is not connected."
+msgstr ""
+
+#: src/captions.rs:150
+msgid "Captions do not listen to a microphone yet."
+msgstr ""
+
+#: src/captions.rs:152
+msgid "A file is not something captions can follow."
+msgstr ""
+
+#: src/captions.rs:273 src/captions.rs:345
+msgid "{source} is not playing or not connected."
 msgstr ""

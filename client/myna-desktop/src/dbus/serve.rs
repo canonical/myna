@@ -98,6 +98,8 @@ struct ServedState {
     activity: String,
     /// What a screen reader is to be told next, as JSON.
     announcement: String,
+    /// The live captions, as JSON; empty for none.
+    captions: String,
 }
 
 impl ServedState {
@@ -573,6 +575,18 @@ impl DictationObject {
             .clone()
     }
 
+    /// `Captions`: what each switched-on captions graph hears, as JSON
+    /// (`{"captions": [{id, name, status, message, text, stable}]}`); empty
+    /// until one runs. A caption window follows it.
+    #[zbus(property)]
+    async fn captions(&self) -> String {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .captions
+            .clone()
+    }
+
     /// `Activity`: what the daemon is doing, as JSON
     /// (`myna_core::activity::Activity`); empty when nothing is. A reader
     /// counts the elapsed time on its own clock.
@@ -634,7 +648,7 @@ impl ZbusBus {
     /// and the caller falls back to `NotifyIndicator` (P15);
     /// [`ServeError::AlreadyRunning`] means a second daemon and is fatal.
     pub async fn serve() -> Result<Self, ServeError> {
-        Self::serve_with(None, None, None, None, None, None).await
+        Self::serve_with(None, None, None, None, None, None, None).await
     }
 
     /// Like [`serve`](Self::serve), with `Toggle` poking `trigger`,
@@ -647,6 +661,7 @@ impl ZbusBus {
         clipboard: Option<Arc<Broker>>,
         files: Option<Arc<crate::files::FileJobs>>,
         activity: Option<Arc<crate::activity::Tracker>>,
+        captions: Option<crate::captions::Board>,
     ) -> Result<Self, ServeError> {
         let conn = connect_session().await?;
         let served = Arc::new(Mutex::new(ServedState::new()));
@@ -704,6 +719,9 @@ impl ZbusBus {
                 if let Some(files) = files {
                     bus.spawn_file_announcer(&files);
                 }
+                if let Some(board) = captions {
+                    bus.spawn_caption_announcer(&board);
+                }
                 Ok(bus)
             }
             RequestNameReply::Exists | RequestNameReply::InQueue => {
@@ -739,6 +757,33 @@ impl ZbusBus {
                     .await
                 {
                     myna_core::dbg_log!("dbus", "clipboard request publish failed: {e}");
+                }
+            }
+        });
+    }
+
+    /// Publish the captions as `Captions` whenever they change. Only the
+    /// latest matters, so a burst of words is one signal.
+    fn spawn_caption_announcer(&self, board: &crate::captions::Board) {
+        let mut rx = board.subscribe();
+        let conn = self.conn.clone();
+        let served = Arc::clone(&self.served);
+        tokio::spawn(async move {
+            loop {
+                let json = crate::captions::to_json(&rx.borrow_and_update());
+                served.lock().expect("served state poisoned").captions = json;
+                if let Ok(iface_ref) = conn
+                    .object_server()
+                    .interface::<_, DictationObject>(OBJECT_PATH)
+                    .await
+                {
+                    let iface = iface_ref.get().await;
+                    if let Err(e) = iface.captions_changed(iface_ref.signal_emitter()).await {
+                        myna_core::dbg_log!("dbus", "captions publish failed: {e}");
+                    }
+                }
+                if rx.changed().await.is_err() {
+                    break;
                 }
             }
         });

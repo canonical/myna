@@ -146,6 +146,8 @@ struct Resolved {
     graph: Option<myna_core::graphs::Graph>,
     /// Every saved graph: a press may run one other than the one in use.
     processing: myna_core::graphs::Graphs,
+    /// The captions graphs switched on.
+    captions: Vec<myna_core::graphs::Graph>,
 }
 
 impl Resolved {
@@ -169,6 +171,10 @@ impl Resolved {
             sound_set: settings.sound_set,
             graph: settings.processing.active().cloned(),
             processing: settings.processing.clone(),
+            captions: myna_desktop::captions::enabled_graphs(
+                &settings.processing,
+                &settings.enabled_captions,
+            ),
         }
     }
 }
@@ -241,6 +247,8 @@ struct LiveSettings {
     requested: myna_desktop::shortcut::control::Requested,
     /// The file being transcribed, which names its own setup.
     files: Arc<myna_desktop::files::FileJobs>,
+    /// The captions graphs switched on, as the caption runner follows them.
+    captions: Arc<tokio::sync::watch::Sender<Vec<myna_core::graphs::Graph>>>,
 }
 
 impl LiveSettings {
@@ -264,6 +272,7 @@ impl LiveSettings {
             processing: Arc::new(std::sync::Mutex::new(resolved.processing.clone())),
             requested: Default::default(),
             files: Default::default(),
+            captions: Arc::new(tokio::sync::watch::Sender::new(resolved.captions.clone())),
         }
     }
 
@@ -408,6 +417,18 @@ impl LiveSettings {
             self.auto_stop.set(resolved.auto_stop);
         }
         *self.processing.lock().unwrap_or_else(|p| p.into_inner()) = resolved.processing.clone();
+        self.captions.send_if_modified(|on| {
+            let changed = *on != resolved.captions;
+            if changed {
+                myna_core::info_log!(
+                    "settings",
+                    "captions graphs on: {}",
+                    resolved.captions.len()
+                );
+                on.clone_from(&resolved.captions);
+            }
+            changed
+        });
         if *self.graph.borrow() != resolved.graph {
             myna_core::info_log!(
                 "settings",
@@ -700,6 +721,80 @@ fn make_session(
     }
 }
 
+/// The captions graphs' own sessions: a capture of the node a source
+/// resolved to, through the same backend socket dictation uses. A backend
+/// connected after the daemon started is not picked up here: only a press
+/// restarts the daemon, and a restart would end the captions.
+struct CaptionBackend {
+    socket: BackendSocket,
+    language: Live<Option<String>>,
+}
+
+impl myna_desktop::captions::CaptionSessions for CaptionBackend {
+    fn start(
+        &self,
+        graph: &myna_core::graphs::Graph,
+        target: myna_audio::Target,
+        events: mpsc::Sender<OrchestratorEvent>,
+    ) -> Session {
+        let socket = match self.socket.resolve_for(graph.model.snap.as_deref()) {
+            Ok(provider) => provider.socket,
+            Err(e) => return no_backend(e),
+        };
+        let backend = WsUnixIe115Backend::new(&socket);
+        let source = CaptureSource::builder(AudioFormat::default())
+            .capture_target(target)
+            .role(myna_audio::CaptureRole::Captions)
+            .backend(Box::new(PipeWireBackend::new()))
+            .build();
+        let stop = source.stop_handle();
+        let language = Some(graph.language.clone())
+            .filter(|l| !l.is_empty())
+            .or_else(|| self.language.get());
+        let config = SessionConfig {
+            language,
+            ..Default::default()
+        };
+        let run: SessionRun = Box::pin(async move {
+            let mut sink = ChannelSink(events);
+            run_dictation(&backend, config, source, &mut sink).await
+        });
+        (run, stop).into()
+    }
+}
+
+/// Follow the captions graphs that are switched on. Without PipeWire there
+/// is nothing to listen to: said once, and dictation goes on.
+fn spawn_captions(args: &Args, live: &LiveSettings, board: myna_desktop::captions::Board) {
+    let Some(socket) = args.backend.clone() else {
+        return;
+    };
+    let nodes = match myna_audio::AudioNodes::new() {
+        Ok(nodes) => nodes,
+        Err(e) => {
+            myna_core::info_log!("captions", "off: cannot list audio nodes ({e})");
+            return;
+        }
+    };
+    let sessions = Arc::new(CaptionBackend {
+        socket,
+        language: live.language.clone(),
+    });
+    let wanted = live.captions.subscribe();
+    tokio::spawn(async move {
+        // Kept for as long as the runner runs: dropping it ends the watch.
+        let _nodes_alive = &nodes;
+        myna_desktop::captions::serve(
+            wanted,
+            nodes.watch(),
+            sessions,
+            board,
+            myna_desktop::captions::Timing::default(),
+        )
+        .await;
+    });
+}
+
 /// A file whose pipe could not be read: the session fails at once.
 fn failed_file(e: std::io::Error) -> Session {
     let run: SessionRun = Box::pin(async move { Err(BackendError::Transport(e.to_string())) });
@@ -752,6 +847,8 @@ struct Handles {
     clipboard: std::sync::Arc<myna_desktop::dbus::clipboard::Broker>,
     /// What `TranscribeFile` queues and the pipeline and session run.
     files: std::sync::Arc<myna_desktop::files::FileJobs>,
+    /// What the live captions say, published as `Captions`.
+    captions: myna_desktop::captions::Board,
     /// The long phases, shown and said; `activity_out` is what it
     /// publishes, taken once the bus is up.
     activity: std::sync::Arc<myna_desktop::activity::Tracker>,
@@ -770,6 +867,7 @@ impl Handles {
             rescan: Default::default(),
             clipboard: Default::default(),
             files: Default::default(),
+            captions: Default::default(),
         }
     }
 }
@@ -817,6 +915,7 @@ async fn run_controller(
         clipboard,
         files,
         activity,
+        captions,
         ..
     } = handles;
     let live = LiveSettings::new(&resolved, sounds.set)
@@ -883,6 +982,11 @@ async fn run_controller(
         file_pipeline,
         Some(activity.clone()),
     ));
+    // Live captions: off until a captions graph is switched on, and only
+    // where the bus can show them.
+    if pump_bus.is_some() {
+        spawn_captions(&args, &live, captions);
+    }
     if let Some(bus) = &pump_bus {
         tokio::spawn(publish_processing(
             bus.clone(),
@@ -1450,6 +1554,7 @@ async fn run_headless_dbus(args: Args, resolved: Resolved, mut handles: Handles)
         Some(handles.clipboard.clone()),
         Some(handles.files.clone()),
         Some(handles.activity.clone()),
+        Some(handles.captions.clone()),
     );
     match served.await {
         Ok(bus) => {
