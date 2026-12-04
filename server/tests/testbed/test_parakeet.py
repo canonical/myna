@@ -35,6 +35,7 @@ from myna.server.lifecycle import MemoryPressureMonitor
 from myna.testbed.keyword_bias import KeywordBias, keyword_bias, keyword_corrector
 from myna.testbed.parakeet import (
     _COLLAPSE_RETRY_PAD_S,
+    _RETRY_PADS,
     BATCH_WINDOW_CAP_S,
     CUDA_PROVIDER,
     FP32_ENCODER_FILE,
@@ -463,6 +464,19 @@ async def test_a_dictation_the_ladder_recovers_ends_in_its_words(streaming):
     assert events[-1].text.split() == ["got", "it"]
 
 
+def test_a_window_the_short_pads_cannot_recover_is_nudged_wider():
+    """Measured on chug, 19 collapsed 6 s windows of one clip: 0.2 s of pad
+    recovered 9, 0.3 s 13, 2 s of pad 17."""
+    wide = int(2.0 * PARAKEET_RATE)
+    samples = _speech(6.0)
+    covered = ([f" w{i}" for i in range(20)], [0.3 * i for i in range(20)])
+    model = _LadderModel(lambda n, call: covered if n == len(samples) + 2 * wide else ([], []))
+
+    tokens, _ = model._transcribe_guarded(samples)
+
+    assert tokens == covered[0]
+
+
 # ─── Collapse guard (2026-08-28) ─────────────────────────────────────────────
 #
 # The encoder returns blank-at-every-frame for particular window lengths; a
@@ -588,7 +602,7 @@ def test_a_collapse_the_ladder_cannot_recover_keeps_the_best_attempt():
     model = _bare_model(script)
     tokens, timestamps = model._transcribe_guarded(_speech(13.0))
 
-    assert len(model.calls) == 1 + len(RETRY_PADS), "the ladder runs once, not forever"
+    assert len(model.calls) == 1 + len(_RETRY_PADS), "the ladder runs once, not forever"
     assert (tokens, timestamps) == ([" one"], [0.2])
 
 
@@ -632,7 +646,7 @@ def test_the_retried_decode_count_is_bounded():
 
     model._transcribe_guarded(_speech(60.0))
 
-    assert len(model.calls) == 1 + len(RETRY_PADS)
+    assert len(model.calls) == 1 + len(_RETRY_PADS)
 
 
 def test_a_gap_the_ladder_cannot_close_is_logged(caplog):

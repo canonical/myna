@@ -248,6 +248,10 @@ def _letters(text: str) -> str:
 # Set for a decode that only feeds the unstable display: it skips scoring
 # keywords against the audio, which only matters for committed text and
 # costs joint calls on every partial.
+# The shared pads, then a wide one: on 19 collapsed 6 s windows of one clip,
+# 0.2 s of pad recovered 9, 0.3 s 13 and 2 s 17 (chug, 2026-12-04).
+_RETRY_PADS = (*RETRY_PADS, 2.0)
+
 _DISPLAY_ONLY = threading.local()
 
 
@@ -1028,7 +1032,7 @@ class _ParakeetOnnx:
         gap = untranscribed_gap(samples, [(t, t) for t in timestamps])
         if gap >= UNTRANSCRIBED_GAP_S:
             best, best_rank = (tokens, timestamps), (gap, -len(tokens))
-            for pad_s in RETRY_PADS:
+            for pad_s in _RETRY_PADS:
                 retry = self._padded(samples, pad_s, bias)
                 rank = (untranscribed_gap(samples, [(t, t) for t in retry[1]]), -len(retry[0]))
                 if rank < best_rank:
@@ -1040,7 +1044,7 @@ class _ParakeetOnnx:
                     "parakeet left %.1f s of %.1f s untranscribed after %d nudged re-decodes",
                     best_rank[0],
                     len(samples) / PARAKEET_RATE,
-                    len(RETRY_PADS),
+                    len(_RETRY_PADS),
                 )
             return best
         seconds = len(samples) / PARAKEET_RATE
