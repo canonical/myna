@@ -425,8 +425,8 @@ fn offer_subtitle(description: Option<&str>, offer: ModelOffer) -> String {
 }
 
 /// Runtime coordinator that keeps the Backend/Diagnostics tabs in sync with a
-/// [`BackendController`]. Model Settings always shows the single active
-/// backend; there is no chooser or per-backend list to maintain.
+/// [`BackendController`]. Model Settings shows the model a setup opened it
+/// on, else the single active backend; there is no chooser to maintain.
 /// What connecting a model makes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
@@ -434,6 +434,12 @@ pub(crate) enum Role {
     Myna,
     /// Only the model of the setups naming it.
     Beside,
+}
+
+/// A model Model Settings was opened on, and who else runs on it.
+struct OpenedModel {
+    snap: String,
+    shared: Option<String>,
 }
 
 pub struct BackendUi {
@@ -469,6 +475,9 @@ pub struct BackendUi {
     apply_state: RefCell<BTreeMap<String, PendingChange>>,
     /// The active-backend state Model Settings last rendered.
     shown_state: RefCell<Option<ActiveBackendState>>,
+    /// The model a setup opened Model Settings on, which then shows it
+    /// instead of Myna's model.
+    opened: RefCell<Option<OpenedModel>>,
     backend_tab_shown: std::cell::Cell<bool>,
     installed_snaps: RefCell<Vec<InstalledSnap>>,
     /// Warns when the myna snap is not this build; set by the window.
@@ -685,6 +694,7 @@ impl BackendUi {
             backend_page: ui::BackendPage::new(),
             apply_state: RefCell::new(BTreeMap::new()),
             shown_state: RefCell::new(None),
+            opened: RefCell::new(None),
             backend_tab_shown: std::cell::Cell::new(false),
             installed_snaps: RefCell::new(Vec::new()),
             version_banner: RefCell::default(),
@@ -1334,6 +1344,31 @@ impl BackendUi {
         }
     }
 
+    /// Have Model Settings show `snap`, or Myna's model for none; `shared`
+    /// says who else runs on it.
+    fn open_model(self: &Rc<Self>, snap: Option<&str>, shared: Option<String>) {
+        if let Some(name) = self.shown_backend() {
+            self.controller.cancel_page(&name);
+        }
+        *self.opened.borrow_mut() = snap.map(|snap| OpenedModel {
+            snap: snap.to_owned(),
+            shared,
+        });
+        match snap {
+            Some(snap) => self.rebuild_backend_page(snap),
+            None => {
+                *self.shown_state.borrow_mut() = None;
+                self.sync_backend_tab();
+            }
+        }
+        if let Some(name) = self
+            .shown_backend()
+            .filter(|_| self.backend_tab_shown.get())
+        {
+            self.trigger_snapshot(&name);
+        }
+    }
+
     /// The settings window's own actions: `win.setup` reopens the onboarding
     /// wizard over it, and `win.refresh` refreshes the tab on show. Regaining
     /// focus rediscovers the installed models.
@@ -1797,6 +1832,15 @@ impl BackendUi {
             self.controller.cancel_page(&name);
         }
         *self.shown_state.borrow_mut() = Some(state.clone());
+        let opened = self
+            .opened
+            .borrow()
+            .as_ref()
+            .map(|opened| opened.snap.clone());
+        if let Some(name) = opened {
+            self.rebuild_backend_page(&name);
+            return;
+        }
         let (title, description) = match state {
             ActiveBackendState::Connected(identity) => {
                 let name = identity.snap_name();
@@ -1847,8 +1891,26 @@ impl BackendUi {
         }
     }
 
+    /// Who else runs on `snap`, when a setup opened its page.
+    fn shared_note(&self, snap: &str) -> Option<String> {
+        self.opened
+            .borrow()
+            .as_ref()
+            .filter(|opened| opened.snap == snap)
+            .and_then(|opened| opened.shared.clone())
+    }
+
     /// The snap whose page Model Settings shows, if any.
     fn shown_backend(&self) -> Option<String> {
+        if let Some(opened) = self.opened.borrow().as_ref() {
+            return Some(opened.snap.clone());
+        }
+        self.active_model()
+    }
+
+    /// The model Model Settings shows with no setup's choice, whose page
+    /// holds dictation's own choices.
+    fn active_model(&self) -> Option<String> {
         match self.shown_state.borrow().as_ref() {
             Some(ActiveBackendState::Connected(identity)) => Some(identity.snap_name().to_owned()),
             _ => None,
@@ -2765,8 +2827,15 @@ fn populate_backend_page(page_widget: &ui::BackendPage, page: &BackendPage, ui: 
         overview.add(&service_row);
     }
     groups.push(overview);
+    if let Some(shared) = ui.shared_note(page.identity().snap_name()) {
+        groups.push(adw::PreferencesGroup::builder().description(shared).build());
+    }
     if ui.shown_backend().as_deref() == Some(page.identity().snap_name()) {
-        groups.extend(ui.model_groups_for(page.identity().snap_name()));
+        if ui.active_model().as_deref() == Some(page.identity().snap_name()) {
+            groups.extend(ui.model_groups_for(page.identity().snap_name()));
+        } else {
+            ui.detach_model_groups();
+        }
     }
 
     if page.loading() && page.snapshot().is_none() {
@@ -3484,6 +3553,12 @@ impl crate::processing_ui::ModelHub for BackendUi {
         *self.store.borrow_mut() = Some(store.clone());
     }
 
+    fn show_model(&self, snap: Option<&str>, shared: Option<String>) {
+        if let Some(ui) = self.this.upgrade() {
+            ui.open_model(snap, shared);
+        }
+    }
+
     fn switch_to(&self, snap: &str) {
         let Some(ui) = self.this.upgrade() else {
             return;
@@ -3685,6 +3760,7 @@ mod tests {
             backend_page: ui::BackendPage::new(),
             apply_state: RefCell::new(BTreeMap::new()),
             shown_state: RefCell::new(None),
+            opened: RefCell::new(None),
             backend_tab_shown: std::cell::Cell::new(false),
             installed_snaps: RefCell::new(Vec::new()),
             version_banner: RefCell::default(),
@@ -4013,6 +4089,65 @@ mod tests {
         let ui = general_ui(PARAKEET_CONNECTED_WHISPER_INSTALLED);
         ui.set_preferred_languages(languages.iter().map(|l| l.to_string()).collect());
         ui
+    }
+
+    /// Model Settings opened from the model chip of a setup, `own` naming
+    /// its model or none; what the page then shows.
+    fn model_settings_from(own: Option<&str>) -> (Rc<BackendUi>, Vec<String>) {
+        let ui = general_ui(PARAKEET_CONNECTED_WHISPER_INSTALLED);
+        let (processing, _page) =
+            crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+        let hub: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
+            Rc::downgrade(&ui) as std::rc::Weak<BackendUi>;
+        processing.set_model_hub(hub);
+        let mut graph = myna_core::graphs::Graph::new("mine", "Mine", Vec::new());
+        graph.model.snap = own.map(str::to_owned);
+        let chip = crate::graphs_ui::model_chip_with(&processing, &graph, "Model", true);
+        let popover = chip.popover().expect("the chip's popover");
+        let open = descendants(popover.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .find(|button| button.label().as_deref() == Some("Model Settings"))
+            .expect("a Model Settings button");
+        open.emit_clicked();
+        let texts = descendants(ui.backend_page.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .map(|label| label.label().to_string())
+            .collect();
+        (ui, texts)
+    }
+
+    #[test]
+    fn a_setup_on_whisper_opens_whispers_settings() {
+        on_gtk_thread(|| {
+            let (ui, _) = model_settings_from(Some("myna-whisper"));
+            assert_eq!(ui.backend_page.title(), "Whisper");
+        });
+    }
+
+    #[test]
+    fn a_setup_naming_no_model_opens_myna_models_settings() {
+        on_gtk_thread(|| {
+            let (ui, _) = model_settings_from(None);
+            assert_eq!(ui.backend_page.title(), "Parakeet");
+        });
+    }
+
+    #[test]
+    fn the_page_says_who_else_runs_on_the_model() {
+        on_gtk_thread(|| {
+            let (_ui, texts) = model_settings_from(None);
+            assert!(
+                texts.iter().any(|text| text.starts_with("Also used by ")),
+                "{texts:?}"
+            );
+            let (_ui, texts) = model_settings_from(Some("myna-whisper"));
+            assert!(
+                !texts.iter().any(|text| text.starts_with("Also used by ")),
+                "{texts:?}"
+            );
+        });
     }
 
     #[test]

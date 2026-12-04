@@ -228,23 +228,32 @@ fn build_settings_window(application: &adw::Application) {
                     myna_core::graphs::Kind::File,
                 );
                 // Holds the page: nothing else does while it is not pushed.
-                let (nav, page) = (general_nav.downgrade(), model_page.clone());
-                let stack_of = view_stack.downgrade();
-                processing.set_open_model(move || {
-                    let Some(nav) = nav.upgrade() else {
+                // It opens over the setup that asked, on that setup's tab.
+                let (home, page) = (general_nav.downgrade(), model_page.clone());
+                processing.set_open_model(move |title, from| {
+                    let Some(home) = home.upgrade() else {
                         return;
                     };
-                    let stack = nav.navigation_stack();
-                    let pushed = (0..stack.n_items())
-                        .any(|i| stack.item(i).as_ref() == Some(page.upcast_ref()));
-                    if pushed {
-                        nav.pop_to_page(&page);
-                    } else {
-                        nav.push(&page);
+                    let nav = from
+                        .ancestor(adw::NavigationView::static_type())
+                        .and_downcast::<adw::NavigationView>()
+                        .unwrap_or(home);
+                    page.set_title(title);
+                    let held = page
+                        .ancestor(adw::NavigationView::static_type())
+                        .and_downcast::<adw::NavigationView>();
+                    match held {
+                        Some(held) if held == nav => {
+                            nav.pop_to_page(&page);
+                            return;
+                        }
+                        Some(held) => {
+                            held.pop_to_page(&page);
+                            held.pop();
+                        }
+                        None => {}
                     }
-                    if let Some(stack) = stack_of.upgrade() {
-                        stack.set_visible_child_name("general");
-                    }
+                    nav.push(&page);
                 });
                 let processing = Rc::downgrade(processing);
                 window.connect_is_active_notify(move |window| {

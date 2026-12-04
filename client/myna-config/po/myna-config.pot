@@ -2321,6 +2321,17 @@ msgstr ""
 msgid "Could not remove {addon}"
 msgstr ""
 
+#: src/processing_ui.rs:627
+msgid ""
+"Also used by {setups}. Its settings belong to the model and apply to every "
+"setup using it."
+msgstr ""
+
+#. TRANSLATORS: the title of a speech model's settings page; {model} is its name.
+#: src/processing_ui.rs:638
+msgid "{model} Settings"
+msgstr ""
+
 #: src/processing_ui.rs:625
 msgid "New caption setup"
 msgstr ""

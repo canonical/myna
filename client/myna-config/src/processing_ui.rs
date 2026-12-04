@@ -71,7 +71,7 @@ pub struct ProcessingUi {
     /// The open Advanced pages, one per kind of setup.
     pub(crate) advanced: RefCell<Vec<crate::graphs_ui::Advanced>>,
     /// Shows Model Settings; the window sets it.
-    open_model: RefCell<Option<Box<dyn Fn()>>>,
+    open_model: RefCell<Option<OpenModel>>,
     /// Model Settings' installed models, its switch and its installs.
     pub(crate) model_hub: RefCell<Option<std::rc::Weak<dyn ModelHub>>>,
     /// What the daemon says each caption is doing; `None` when it says
@@ -83,6 +83,9 @@ pub struct ProcessingUi {
     /// Advanced page last drew them.
     model_summary: RefCell<Vec<(String, bool, bool)>>,
 }
+
+/// Shows Model Settings: the page's title and the widget it opens from.
+type OpenModel = Box<dyn Fn(&str, &gtk::Widget)>;
 
 /// An installed speech model as Model Settings lists it.
 #[derive(Debug)]
@@ -123,6 +126,9 @@ pub trait ModelHub {
     /// use: keyfile handles on one file each write the whole of what they
     /// last read, so two would undo each other's writes.
     fn use_store(&self, _store: &gio::Settings) {}
+    /// Have Model Settings show `snap`, or Myna's model for none, and say
+    /// `shared` about who else runs on it.
+    fn show_model(&self, _snap: Option<&str>, _shared: Option<String>) {}
 }
 
 impl ProcessingUi {
@@ -522,8 +528,9 @@ impl ProcessingUi {
         World::new(&crate::addons::merged(&self.served.borrow()))
     }
 
-    /// Have the window show Model Settings with `open`.
-    pub fn set_open_model(&self, open: impl Fn() + 'static) {
+    /// Have the window show Model Settings with `open`, given the page's
+    /// title and the widget it was opened from.
+    pub fn set_open_model(&self, open: impl Fn(&str, &gtk::Widget) + 'static) {
         *self.open_model.borrow_mut() = Some(Box::new(open));
     }
 
@@ -599,9 +606,42 @@ impl ProcessingUi {
         self.model_hub.borrow().as_ref()?.upgrade()
     }
 
-    pub fn open_model(&self) {
+    /// Show the settings of the model setup `id` runs on, which is `own`
+    /// or, naming none, Myna's. `from` is the widget that asked, over
+    /// whose setup the page opens.
+    pub fn open_model(&self, id: &str, own: Option<&str>, from: &gtk::Widget) {
+        let Some(hub) = self.model_hub() else {
+            return;
+        };
+        let choices = hub.choices();
+        let mine = choices.iter().find(|c| c.in_use).map(|c| c.snap.as_str());
+        let snap = own.or(mine);
+        let runs_on = |graph: &Graph| graph.model.snap.as_deref().or(mine) == snap;
+        let others: Vec<String> = self
+            .processing()
+            .graphs
+            .iter()
+            .filter(|graph| graph.id != id && snap.is_some() && runs_on(graph))
+            .map(|graph| graph.name.clone())
+            .collect();
+        let shared = (!others.is_empty()).then(|| {
+            let frame = gettextrs::gettext(
+                "Also used by {setups}. Its settings belong to the model and apply to every setup using it.",
+            );
+            frame.replace("{setups}", &others.join(", "))
+        });
+        hub.show_model(snap, shared);
+        let name = choices
+            .iter()
+            .find(|c| Some(c.snap.as_str()) == snap)
+            .map(|c| c.name.clone());
+        let title = match name {
+            // TRANSLATORS: the title of a speech model's settings page; {model} is its name.
+            Some(name) => gettextrs::gettext("{model} Settings").replace("{model}", &name),
+            None => gettextrs::gettext("Model Settings"),
+        };
         if let Some(open) = self.open_model.borrow().as_ref() {
-            open();
+            open(&title, from);
         }
     }
 

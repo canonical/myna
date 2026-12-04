@@ -1362,12 +1362,17 @@ fn model_list(
         .css_classes(["flat"])
         .build();
     settings.connect_clicked({
-        let (ui, popover) = (Rc::downgrade(ui), popover.clone());
+        let (ui, id, own, popover) = (
+            Rc::downgrade(ui),
+            id.to_owned(),
+            own.map(str::to_owned),
+            popover.clone(),
+        );
         move |_| {
-            popover.popdown();
             if let Some(ui) = ui.upgrade() {
-                ui.open_model();
+                ui.open_model(&id, own.as_deref(), popover.upcast_ref());
             }
+            popover.popdown();
         }
     });
     list.append(&settings);
