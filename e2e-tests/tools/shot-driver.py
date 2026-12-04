@@ -29,6 +29,8 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
   burst:<prefix>:<interval>:<max_s>[:<name>]
                        screenshot <prefix>-NNN.png every <interval> s, for at
                        most <max_s> s or until a widget named <name> shows
+  order:<a|b|c>        the showing widgets named a, b, c lie top to bottom in
+                       that order (each name as for waitfor)
   dump                 print the showing accessible tree (name/role) to stdout
   blur                 open a stand-in window (xmessage) and give it focus
   refocus              give the app's window focus again, close the stand-in
@@ -448,6 +450,13 @@ def main(steps):
                 if time.monotonic() - start > float(limit):
                     break
                 time.sleep(float(interval))
+        elif verb == "order":
+            tops = []
+            for name in arg.split("|"):
+                node = wait_for(name)
+                tops.append((node.get_extents(Atspi.CoordType.WINDOW).y, name))
+            if [t for t, _ in tops] != sorted({t for t, _ in tops}):
+                sys.exit(f"shot-driver: not in this order top to bottom: {tops}")
         elif verb == "dump":
             dump()
         elif verb == "blur":
