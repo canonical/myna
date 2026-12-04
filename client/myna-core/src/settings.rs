@@ -904,4 +904,22 @@ mod tests {
             Some("myna-parakeet")
         );
     }
+
+    /// Settings stores Myna's model where the daemon reads it.
+    #[test]
+    fn myna_s_model_is_stored_where_it_is_read() {
+        let store = test_store();
+        assert_eq!(crate::graphs::speech_model_in(&store.settings), None);
+        crate::graphs::set_speech_model_in(&store.settings, "myna-whisper").unwrap();
+        assert_eq!(
+            crate::graphs::speech_model_in(&store.settings).as_deref(),
+            Some("myna-whisper")
+        );
+        assert_eq!(
+            Settings::from_store(&store).speech_model.as_deref(),
+            Some("myna-whisper")
+        );
+        crate::graphs::set_speech_model_in(&store.settings, "").unwrap();
+        assert_eq!(crate::graphs::speech_model_in(&store.settings), None);
+    }
 }

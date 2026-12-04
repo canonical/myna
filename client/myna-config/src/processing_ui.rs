@@ -85,6 +85,7 @@ pub struct ProcessingUi {
 }
 
 /// An installed speech model as Model Settings lists it.
+#[derive(Debug)]
 pub struct ModelChoice {
     pub snap: String,
     pub name: String,

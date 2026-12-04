@@ -6150,4 +6150,257 @@ mod tests {
             window.destroy();
         });
     }
+
+    /// snapd as side-by-side models see it: a switch's connect adds its
+    /// model beside the connected ones, and discoveries mark Myna's model
+    /// as the settings hold it.
+    struct SideBySide {
+        connected: RefCell<Vec<&'static str>>,
+        store: gio::Settings,
+        plans: RefCell<Vec<String>>,
+    }
+
+    impl SideBySide {
+        fn snapshot(&self) -> crate::domain::ConnectionSnapshot {
+            let backend = |snap: &str| BackendIdentity::new(snap, "provider");
+            let connected: Vec<_> = self.connected.borrow().iter().map(|s| backend(s)).collect();
+            let active = match connected.as_slice() {
+                [] => ActiveBackendState::Disconnected,
+                [one] => ActiveBackendState::Connected(one.clone()),
+                many => ActiveBackendState::MultiplyConnected(many.to_vec()),
+            };
+            let models = ["myna-nemotron", "myna-parakeet", "myna-whisper"];
+            crate::domain::ConnectionSnapshot::new(models.map(backend).to_vec(), active)
+                .prefer(myna_core::graphs::speech_model_in(&self.store).as_deref())
+        }
+    }
+
+    #[async_trait::async_trait(?Send)]
+    impl BackendRepository for SideBySide {
+        async fn discover(
+            &self,
+            _cancellation: CancellationToken,
+        ) -> Result<crate::domain::ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+            Ok(self.snapshot())
+        }
+
+        async fn read_snapshot(
+            &self,
+            backend: &BackendIdentity,
+            _cancellation: CancellationToken,
+        ) -> crate::domain::BackendSnapshot {
+            crate::domain::BackendSnapshot::empty(backend.clone())
+        }
+
+        async fn refresh(
+            &self,
+            _cancellation: CancellationToken,
+        ) -> Result<crate::domain::ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+            Ok(self.snapshot())
+        }
+    }
+
+    #[async_trait::async_trait(?Send)]
+    impl SystemConfigurator for SideBySide {
+        async fn user_daemons_enabled(
+            &self,
+            _cancellation: CancellationToken,
+        ) -> Result<bool, String> {
+            Ok(true)
+        }
+
+        async fn set_up(
+            &self,
+            _plan: &crate::ports::SetUpPlan,
+            _cancellation: CancellationToken,
+        ) -> Result<(), crate::ports::SystemConfiguratorError> {
+            unreachable!("connecting a model never sets up")
+        }
+
+        async fn install_snap(
+            &self,
+            _snap: &str,
+            _cancellation: CancellationToken,
+        ) -> Result<Option<String>, crate::ports::SystemConfiguratorError> {
+            unreachable!("connecting a model never installs one")
+        }
+
+        async fn snap_change(
+            &self,
+            _change_id: &str,
+            _cancellation: CancellationToken,
+        ) -> Result<crate::snap_changes::ChangeInProgress, String> {
+            unreachable!("connecting a model follows no install")
+        }
+
+        async fn execute_backend_switch(
+            &self,
+            plan: &crate::active_backend::SwitchPlan,
+            _cancellation: CancellationToken,
+        ) -> Result<Vec<crate::domain::CommandResult>, crate::ports::SystemConfiguratorFailure>
+        {
+            for operation in plan.operations() {
+                self.plans
+                    .borrow_mut()
+                    .push(operation.arguments().join(" "));
+            }
+            let snap = plan.selected().snap_name();
+            let snap = ["myna-nemotron", "myna-parakeet", "myna-whisper"]
+                .into_iter()
+                .find(|known| *known == snap)
+                .expect("a known model");
+            self.connected.borrow_mut().push(snap);
+            Ok(Vec::new())
+        }
+
+        async fn restart_myna(
+            &self,
+            _cancellation: CancellationToken,
+        ) -> Result<(), crate::ports::SystemConfiguratorError> {
+            Ok(())
+        }
+
+        async fn apply_backend_config(
+            &self,
+            _preview: &ApplyPreview,
+            _cancellation: CancellationToken,
+        ) -> Result<Vec<crate::domain::CommandResult>, crate::ports::SystemConfiguratorFailure>
+        {
+            unreachable!("connecting a model applies no settings")
+        }
+    }
+
+    fn side_by_side() -> (Rc<BackendUi>, Rc<SideBySide>) {
+        let machine = Rc::new(SideBySide {
+            connected: RefCell::new(vec!["myna-parakeet"]),
+            store: crate::processing_ui::tests::store(&myna_core::graphs::Graphs::shipped()),
+            plans: RefCell::default(),
+        });
+        let controller = BackendController::new(machine.clone());
+        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), machine.clone());
+        *ui.store.borrow_mut() = Some(machine.store.clone());
+        ui.controller.observe({
+            let ui = Rc::downgrade(&ui);
+            move |event| {
+                if let Some(ui) = ui.upgrade() {
+                    ui.on_controller_event(event);
+                }
+            }
+        });
+        ui.trigger_discovery();
+        settle(|| ui.active_backend.chosen().is_some());
+        (ui, machine)
+    }
+
+    fn myna_s(ui: &BackendUi) -> Option<String> {
+        ui.active_backend
+            .chosen()
+            .map(|backend| backend.snap_name().to_owned())
+    }
+
+    /// A file on Whisper, captions on Nemotron and dictation on Parakeet run
+    /// at once: each pick connects its model beside the others and leaves
+    /// Myna's model, stored before the second connect so setups naming none
+    /// never lose theirs.
+    #[test]
+    fn models_picked_for_setups_connect_beside_myna_s_model() {
+        on_gtk_thread(|| {
+            let (ui, machine) = side_by_side();
+            assert_eq!(myna_s(&ui).as_deref(), Some("myna-parakeet"));
+            assert_eq!(ui.myna_model(), None, "one model needs no stored choice");
+
+            ModelHub::connect(ui.as_ref(), "myna-whisper");
+            settle(|| {
+                machine.connected.borrow().len() == 2 && ui.active_backend.switching_to().is_none()
+            });
+            assert_eq!(
+                ui.myna_model().as_deref(),
+                Some("myna-parakeet"),
+                "pinned first"
+            );
+            ModelHub::connect(ui.as_ref(), "myna-nemotron");
+            settle(|| {
+                machine.connected.borrow().len() == 3 && ui.active_backend.switching_to().is_none()
+            });
+
+            assert_eq!(
+                *machine.plans.borrow(),
+                [
+                    "connect myna:backend myna-whisper:provider",
+                    "--user restart snap.myna.myna.service",
+                    "connect myna:backend myna-nemotron:provider",
+                    "--user restart snap.myna.myna.service",
+                ],
+                "nothing disconnected"
+            );
+            assert_eq!(myna_s(&ui).as_deref(), Some("myna-parakeet"));
+            let choices = ModelHub::choices(ui.as_ref());
+            assert!(choices.iter().all(|c| c.connected), "{choices:?}");
+            assert_eq!(
+                choices
+                    .iter()
+                    .filter(|c| c.in_use)
+                    .map(|c| c.snap.as_str())
+                    .collect::<Vec<_>>(),
+                ["myna-parakeet"]
+            );
+        });
+    }
+
+    /// Making a connected model Myna's is a setting: no connect, no restart.
+    #[test]
+    fn a_connected_model_becomes_myna_s_without_a_connect() {
+        on_gtk_thread(|| {
+            let (ui, machine) = side_by_side();
+            machine.connected.borrow_mut().push("myna-whisper");
+            ui.trigger_discovery();
+            settle(|| {
+                ModelHub::choices(ui.as_ref())
+                    .iter()
+                    .all(|c| c.snap == "myna-nemotron" || c.connected)
+            });
+
+            ModelHub::switch_to(ui.as_ref(), "myna-whisper");
+            settle(|| ui.active_backend.switching_to().is_none() && ui.myna_model().is_some());
+
+            assert!(
+                machine.plans.borrow().is_empty(),
+                "{:?}",
+                machine.plans.borrow()
+            );
+            assert_eq!(ui.myna_model().as_deref(), Some("myna-whisper"));
+            assert_eq!(myna_s(&ui).as_deref(), Some("myna-whisper"));
+        });
+    }
+
+    /// Several connected and none stored: Model Settings says to choose.
+    #[test]
+    fn several_models_and_none_chosen_ask_for_a_choice() {
+        on_gtk_thread(|| {
+            let (ui, machine) = side_by_side();
+            machine.connected.borrow_mut().push("myna-whisper");
+            ui.trigger_discovery();
+            settle(|| ui.active_backend.chosen().is_none());
+            ui.sync_backend_tab();
+            let mut labels = Vec::new();
+            fn walk(widget: &gtk::Widget, out: &mut Vec<String>) {
+                if let Some(page) = widget.downcast_ref::<adw::StatusPage>() {
+                    out.push(page.title().to_string());
+                }
+                if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                    out.push(label.label().to_string());
+                }
+                let mut child = widget.first_child();
+                while let Some(c) = child {
+                    walk(&c, out);
+                    child = c.next_sibling();
+                }
+            }
+            walk(ui.backend_slot.upcast_ref(), &mut labels);
+            assert!(
+                labels.iter().any(|l| l == "No model chosen for dictation"),
+                "{labels:?}"
+            );
+        });
+    }
 }

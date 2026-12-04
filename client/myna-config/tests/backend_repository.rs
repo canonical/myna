@@ -183,6 +183,46 @@ fn discovers_installed_connected_and_unconnected_backends_once() {
     assert!(runner.calls().is_empty(), "ran {:?}", runner.calls());
 }
 
+/// Several models connected: the one the settings name as Myna's is the
+/// active one, read at each discovery.
+#[test]
+fn discovery_marks_myna_s_model_among_several_connected() {
+    let connections = serde_json::json!({"slots": [
+        {"snap": "myna-parakeet", "slot": "provider",
+         "attrs": {"content": "inference-provider"},
+         "connections": [{"snap": "myna", "plug": "backend"}]},
+        {"snap": "myna-whisper", "slot": "provider",
+         "attrs": {"content": "inference-provider"},
+         "connections": [{"snap": "myna", "plug": "backend"}]},
+    ]});
+    let snapd = Arc::new(FakeSnapd::answering(
+        Ok(Vec::new()),
+        Ok(serde_json::from_value(connections).unwrap()),
+    ));
+    let preferred = std::rc::Rc::new(std::cell::RefCell::new(Some("myna-whisper".to_owned())));
+    let repository = SnapBackendRepository::new(Arc::new(FakeCommandRunner::default()), snapd)
+        .preferring({
+            let preferred = std::rc::Rc::clone(&preferred);
+            move || preferred.borrow().clone()
+        });
+    let whisper = BackendIdentity::new("myna-whisper", "provider");
+    let parakeet = BackendIdentity::new("myna-parakeet", "provider");
+
+    let discovered = block_on(repository.discover(CancellationToken::new())).unwrap();
+    assert_eq!(
+        discovered.active_state(),
+        ActiveBackendState::Connected(whisper)
+    );
+    assert_eq!(discovered.connected().len(), 2);
+
+    *preferred.borrow_mut() = Some("myna-parakeet".to_owned());
+    let discovered = block_on(repository.discover(CancellationToken::new())).unwrap();
+    assert_eq!(
+        discovered.active_state(),
+        ActiveBackendState::Connected(parakeet)
+    );
+}
+
 #[test]
 fn no_installed_backends_is_a_successful_empty_discovery() {
     let (repository, _, _) = snapd_repository(FakeSnapd::answering(
