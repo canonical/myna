@@ -116,7 +116,7 @@ ALLOWED: tuple[Allowed, ...] = (
     ),
     Allowed(
         {
-            "subject": r"snap\.myna\.hud",
+            "subject": r"snap\.myna\.(hud|captions)",
             "operation": "dbus_method_call",
             "interface": r"org\.freedesktop\.host\.portal\.Registry",
             "member": "Register",
