@@ -7,7 +7,7 @@ import System from 'system';
 
 import {
     DEFAULT_LINES, GAP, MAX_LINES, PAUSE_KEEP_MS, bodyOf, boxHeight, clampWidth, finishedSentences,
-    layoutFromRect, linesForHeight, markupOf, nearRect, parseCaptions, parseLayouts,
+    layoutFromRect, linesForHeight, linesForMessage, titleOf, markupOf, nearRect, parseCaptions, parseLayouts,
     placeBox, resizedBox, serializeLayouts, splitStable, stackDefault, trackQuiet,
 } from '../captionsPlace.js';
 
@@ -25,7 +25,8 @@ function eq(name, actual, expected) {
 }
 
 const caption = (over = {}) => ({
-    id: 'a', name: 'Meeting', status: 'listening', message: '', text: '', stable: 0, ...over,
+    id: 'a', name: 'Meeting', source: '', stream: '', status: 'listening', message: '', text: '',
+    stable: 0, ...over,
 });
 
 // --- The property ------------------------------------------------------------
@@ -40,7 +41,20 @@ eq('an entry with no id is dropped',
     parseCaptions('{"captions":[{"name":"x"},{"id":"b"}]}').map(c => c.id), ['b']);
 eq('missing fields read as empty',
     parseCaptions('{"captions":[{"id":"b"}]}'),
-    [{id: 'b', name: '', status: 'starting', message: '', text: '', stable: 0}]);
+    [{id: 'b', name: '', source: '', stream: '', status: 'starting', message: '', text: '', stable: 0}]);
+
+eq('source and stream are read when the daemon sends them',
+    parseCaptions('{"captions":[{"id":"a","name":"N","source":"Firefox","stream":"Daily standup"}]}')
+        .map(c => [c.source, c.stream]), [['Firefox', 'Daily standup']]);
+
+// --- The title ---------------------------------------------------------------
+
+eq('the title is the app and the stream',
+    titleOf(caption({source: 'Firefox', stream: 'Daily standup'})), 'Firefox \u00b7 Daily standup');
+eq('the app alone when the stream has no name', titleOf(caption({source: 'Firefox'})), 'Firefox');
+eq('the stream alone when the app is unknown', titleOf(caption({stream: 'Radio'})), 'Radio');
+eq('the setup name when both are empty', titleOf(caption({name: 'Meeting'})), 'Meeting');
+eq('blanks count as empty', titleOf(caption({source: ' ', stream: '', name: 'M'})), 'M');
 
 // --- Settled and guessed words ----------------------------------------------
 
@@ -104,6 +118,9 @@ eq('a height asks for the nearest whole number of lines',
     [linesForHeight(99, 40), linesForHeight(119, 40), linesForHeight(121, 40)], [2, 3, 3]);
 eq('lines stay between one and the most', [linesForHeight(1, 40), linesForHeight(9000, 40)],
     [1, MAX_LINES]);
+eq('a message gets as many lines as it wraps to, never fewer',
+    [linesForMessage(40, 40), linesForMessage(41, 40), linesForMessage(0, 40)], [1, 2, 1]);
+eq('but not past the most', linesForMessage(9000, 40), MAX_LINES);
 eq('two lines are the start', DEFAULT_LINES, 2);
 
 // --- Placement ---------------------------------------------------------------

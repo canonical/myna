@@ -32,11 +32,24 @@ export function parseCaptions(json) {
     return wire.captions.filter(c => typeof c?.id === 'string').map(c => ({
         id: c.id,
         name: text(c.name),
+        source: text(c.source),
+        stream: text(c.stream),
         status: text(c.status) || 'starting',
         message: text(c.message),
         text: text(c.text),
         stable: Number.isInteger(c.stable) && c.stable > 0 ? c.stable : 0,
     }));
+}
+
+/** What a box is called: the app and the stream, else the setup's name. */
+export function titleOf(caption) {
+    const named = [caption.source, caption.stream].map(p => p.trim()).filter(Boolean);
+    return named.length ? named.join(' \u00b7 ') : caption.name;
+}
+
+/** The lines a message wraps to: all of them, up to the most. */
+export function linesForMessage(contentHeight, lineHeight) {
+    return clamp(Math.ceil(contentHeight / lineHeight), MIN_LINES, MAX_LINES);
 }
 
 /** `text` cut where its first `bytes` UTF-8 bytes end: [settled, guess]. */
