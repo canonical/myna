@@ -2719,7 +2719,7 @@ fn populate_backend_page(page_widget: &ui::BackendPage, page: &BackendPage, ui: 
     let health = adw::ActionRow::builder()
         .title(gettextrs::gettext("Connection"))
         .subtitle(escape_markup(&match short.connection {
-            ConnectionKind::Active => gettextrs::gettext("Connected to Myna."),
+            ConnectionKind::Connected => gettextrs::gettext("Connected to Myna."),
             ConnectionKind::Disconnected => gettextrs::gettext("Not connected to Myna."),
         }))
         .build();
@@ -3087,7 +3087,7 @@ fn backend_diagnostic_from(page: &BackendPage, snaps: &[InstalledSnap]) -> Backe
         memory: crate::machine::snap_process(&snap_name),
         snap_name,
         connection: match page.connection() {
-            ConnectionKind::Active => DiagnosticConnection::Connected,
+            ConnectionKind::Connected => DiagnosticConnection::Connected,
             ConnectionKind::Disconnected => DiagnosticConnection::NotConnected,
         },
         engine: short.active_engine.clone(),
@@ -3525,7 +3525,39 @@ impl crate::processing_ui::ModelHub for BackendUi {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::diagnostics::{present_diagnostics, DiagnosticInput};
+    use crate::domain::ConnectionSnapshot;
     use std::sync::Arc;
+
+    #[test]
+    fn the_report_reads_every_connected_model_as_connected() {
+        let names = ["myna-nemotron", "myna-parakeet", "myna-whisper"];
+        let models: Vec<BackendIdentity> = names
+            .iter()
+            .map(|name| BackendIdentity::new(*name, "provider"))
+            .collect();
+        let controller = BackendController::detached();
+        let request = controller.begin_discovery();
+        let snapshot = ConnectionSnapshot::new(
+            models.clone(),
+            ActiveBackendState::MultiplyConnected(models),
+        )
+        .prefer(Some("myna-parakeet"));
+        controller.complete_discovery(request, Ok(snapshot));
+
+        let backends = controller
+            .pages()
+            .iter()
+            .map(|page| backend_diagnostic_from(page, &[]))
+            .collect();
+        let report = present_diagnostics(DiagnosticInput {
+            backends,
+            ..DiagnosticInput::default()
+        });
+        let text = report.copy_text();
+        assert_eq!(text.matches(" - Connected\n").count(), 3, "{text}");
+        assert!(!text.contains("Not connected"), "{text}");
+    }
 
     #[test]
     fn setup_is_off_while_its_wizard_is_open() {

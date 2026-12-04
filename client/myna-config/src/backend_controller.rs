@@ -30,8 +30,8 @@ pub enum ConnectionKind {
     /// The backend is installed but not connected to the Myna daemon.
     Disconnected,
     /// `myna:backend` is connected to it; others may be too, each serving
-    /// the setups that name it.
-    Active,
+    /// the setups that name it. Says nothing of which one Myna's model is.
+    Connected,
 }
 
 /// Public, read-only view of a single backend page.
@@ -454,6 +454,11 @@ fn apply_discovery(
 ) {
     let discovered: Vec<BackendIdentity> = snapshot.backends().to_vec();
     let active = snapshot.active_state();
+    let connected_names: Vec<String> = snapshot
+        .connected()
+        .iter()
+        .map(|identity| identity.snap_name().to_owned())
+        .collect();
     let discovered_names: Vec<String> = discovered
         .iter()
         .map(|identity| identity.snap_name().to_owned())
@@ -504,19 +509,10 @@ fn apply_discovery(
 
     inner.order = discovered_names.clone();
 
-    let active_names: Vec<String> = match &active {
-        ActiveBackendState::Connected(identity) => vec![identity.snap_name().to_owned()],
-        ActiveBackendState::MultiplyConnected(identities) => identities
-            .iter()
-            .map(|identity| identity.snap_name().to_owned())
-            .collect(),
-        ActiveBackendState::Disconnected => Vec::new(),
-    };
-
     for (name, entry) in inner.pages.iter_mut() {
         let previous = entry.connection;
-        entry.connection = if active_names.iter().any(|active| active == name) {
-            ConnectionKind::Active
+        entry.connection = if connected_names.contains(name) {
+            ConnectionKind::Connected
         } else {
             ConnectionKind::Disconnected
         };
@@ -663,7 +659,7 @@ mod tests {
         let pages = controller.pages();
         assert_eq!(pages.len(), 2);
         assert_eq!(pages[0].identity(), &parakeet());
-        assert_eq!(pages[0].connection(), ConnectionKind::Active);
+        assert_eq!(pages[0].connection(), ConnectionKind::Connected);
         assert_eq!(pages[1].identity(), &whisper());
         assert_eq!(pages[1].connection(), ConnectionKind::Disconnected);
         assert!(events
@@ -738,6 +734,21 @@ mod tests {
     }
 
     #[test]
+    fn every_connected_model_reads_connected_whichever_is_preferred() {
+        let controller = BackendController::detached();
+        let request = controller.begin_discovery();
+        let three = ConnectionSnapshot::new(
+            vec![funasr(), parakeet(), whisper()],
+            ActiveBackendState::MultiplyConnected(vec![funasr(), parakeet(), whisper()]),
+        )
+        .prefer(Some("myna-parakeet"));
+        controller.complete_discovery(request, Ok(three));
+
+        let kinds: Vec<_> = controller.pages().iter().map(|p| p.connection()).collect();
+        assert_eq!(kinds, vec![ConnectionKind::Connected; 3]);
+    }
+
+    #[test]
     fn several_connected_models_are_each_active() {
         let controller = BackendController::detached();
         let request = controller.begin_discovery();
@@ -747,7 +758,7 @@ mod tests {
         assert_eq!(pages.len(), 2);
         assert!(pages
             .iter()
-            .all(|page| page.connection() == ConnectionKind::Active));
+            .all(|page| page.connection() == ConnectionKind::Connected));
         assert!(matches!(
             controller.connection_snapshot().active_state(),
             ActiveBackendState::MultiplyConnected(_)
