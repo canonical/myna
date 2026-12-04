@@ -104,11 +104,12 @@ class CaptionBox {
         this.actor.add_child(this.view);
 
         // The pill above the box is the title and the drag handle, always
-        // drawn, dim until the pointer is near; the close button and the
+        // drawn, its title always readable and its drag icon dim until the pointer is near; the close button and the
         // resize corner appear with it.
         this.pill = new St.BoxLayout({style: PILL_STYLE, reactive: true, visible: false,
-            opacity: DIM, can_focus: false});
-        this.pill.add_child(new St.Icon({icon_name: 'list-drag-handle-symbolic', icon_size: 14}));
+            can_focus: false});
+        this.grab = new St.Icon({icon_name: 'list-drag-handle-symbolic', icon_size: 14, opacity: DIM});
+        this.pill.add_child(this.grab);
         this.title = new St.Label({y_align: Clutter.ActorAlign.CENTER});
         this.title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         this.pill.add_child(this.title);
@@ -227,7 +228,7 @@ class CaptionBox {
         this._revealed = on;
         this.close.visible = on;
         this.corner.visible = on;
-        this.pill.opacity = on ? 255 : DIM;
+        this.grab.opacity = on ? 255 : DIM;
         if (on) {
             this._lastNear = GLib.get_monotonic_time() / 1000;
             this._pollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POLL_MS, () => this._poll());
