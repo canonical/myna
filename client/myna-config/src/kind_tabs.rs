@@ -571,6 +571,41 @@ mod tests {
         });
     }
 
+    /// The widgets whose own minimum width is over `limit`, named.
+    fn too_wide(root: &gtk::Widget, limit: i32) -> Vec<String> {
+        let mut widgets = Vec::new();
+        all(root, &mut widgets);
+        widgets
+            .iter()
+            .filter(|w| w.measure(gtk::Orientation::Horizontal, -1).0 > limit)
+            .map(|w| {
+                format!(
+                    "{} {:?} {}",
+                    w.type_().name(),
+                    w.css_name(),
+                    w.measure(gtk::Orientation::Horizontal, -1).0
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn each_kind_tab_fits_a_narrow_window_at_large_text() {
+        crate::ui::on_gtk_thread(|| {
+            let settings = gtk::Settings::default().unwrap();
+            let dpi = settings.gtk_xft_dpi();
+            settings.set_gtk_xft_dpi(192 * 1024);
+            for kind in [Kind::Captions, Kind::File] {
+                let (_ui, nav) = tab_of(&with_kinds(), kind);
+                let page = nav.visible_page().unwrap();
+                let wide = too_wide(page.upcast_ref(), 360);
+                let min = nav.measure(gtk::Orientation::Horizontal, -1).0;
+                assert!(min <= 360, "{kind:?} needs {min} px: {wide:#?}");
+            }
+            settings.set_gtk_xft_dpi(dpi);
+        });
+    }
+
     #[test]
     fn the_announce_switch_is_on_the_shell_only_and_off_until_flipped() {
         crate::ui::on_gtk_thread(|| {

@@ -69,6 +69,7 @@ pub fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::Preferences
             .build(),
     ));
     font.set_valign(gtk::Align::Center);
+    shrink_labels(font.upcast_ref());
     let opacity = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
     opacity.set_draw_value(true);
     opacity.set_value_pos(gtk::PositionType::Right);
@@ -170,6 +171,19 @@ fn rows(title: &str, control: &impl IsA<gtk::Widget>, large: bool) -> Vec<adw::A
     let below = adw::ActionRow::new();
     below.add_suffix(control);
     vec![row, below]
+}
+
+/// Let every label under `widget` end in an ellipsis, so a long font name
+/// narrows the button instead of widening the window.
+fn shrink_labels(widget: &gtk::Widget) {
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    }
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        shrink_labels(&c);
+        child = c.next_sibling();
+    }
 }
 
 impl Appearance {
@@ -334,6 +348,41 @@ mod tests {
         let (ui, _page) = crate::processing_ui::tests::installed(&Graphs::shipped());
         let group = group(&ui, surface).expect("the group");
         (ui, group)
+    }
+
+    #[test]
+    fn the_group_fits_a_narrow_window_at_large_text_whatever_the_font() {
+        crate::ui::on_gtk_thread(|| {
+            let gtk_settings = gtk::Settings::default().unwrap();
+            let dpi = gtk_settings.gtk_xft_dpi();
+            gtk_settings.set_gtk_xft_dpi(192 * 1024);
+            let (ui, group) = built(Surface::Shell);
+            ui.settings
+                .set_string(
+                    KEY_FONT,
+                    "Ubuntu Sans Medium Condensed Extra Bold Italic 26",
+                )
+                .unwrap();
+            let min = group.measure(gtk::Orientation::Horizontal, -1).0;
+            gtk_settings.set_gtk_xft_dpi(dpi);
+            assert!(min <= 360 - 24, "the group needs {min} px");
+            let (font, ..) = controls(&group);
+            let mut inside = Vec::new();
+            all(font.upcast_ref(), &mut inside);
+            let names: Vec<_> = inside
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                .collect();
+            assert!(!names.is_empty());
+            for label in names {
+                assert_ne!(
+                    label.ellipsize(),
+                    gtk::pango::EllipsizeMode::None,
+                    "{:?} cannot shrink",
+                    label.label()
+                );
+            }
+        });
     }
 
     fn stored(settings: &gio::Settings, key: &str) -> bool {
