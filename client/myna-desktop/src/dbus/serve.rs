@@ -89,6 +89,9 @@ struct ServedState {
     active_chain: String,
     /// The connected providers' models, as JSON capabilities.
     text_models: String,
+    /// The engines each connected speech model offers, as JSON; empty when
+    /// none offers a choice.
+    model_engines: String,
     /// The id of the latest clipboard request, for the component that owns
     /// the clipboard to fetch; never the text.
     clipboard_request: String,
@@ -572,6 +575,19 @@ impl DictationObject {
             .clone()
     }
 
+    /// `ModelEngines`: the connected speech models that offer a choice of
+    /// engine, as a JSON list of `myna_core::engines::ModelEngines` with what
+    /// each costs in memory and what is free. A model with one engine, or no
+    /// answer, is not listed.
+    #[zbus(property)]
+    async fn model_engines(&self) -> String {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .model_engines
+            .clone()
+    }
+
     /// `ClipboardRequest`: the id of the latest request to put text on the
     /// clipboard. The text is fetched with `TakeClipboard`, never broadcast.
     #[zbus(property)]
@@ -1017,6 +1033,7 @@ impl Bus for ZbusBus {
                     ("DraftTail", PropertyValue::Str(s)) => served.draft_tail = s.clone(),
                     ("ActiveChain", PropertyValue::Str(s)) => served.active_chain = s.clone(),
                     ("TextModels", PropertyValue::Str(s)) => served.text_models = s.clone(),
+                    ("ModelEngines", PropertyValue::Str(s)) => served.model_engines = s.clone(),
                     ("Activity", PropertyValue::Str(s)) => served.activity = s.clone(),
                     ("Announcement", PropertyValue::Str(s)) => served.announcement = s.clone(),
                     ("CaptionsShown", PropertyValue::Bool(b)) => served.captions_shown = *b,
@@ -1056,6 +1073,7 @@ impl Bus for ZbusBus {
                 "DraftTail" => iface.draft_tail_changed(emitter).await,
                 "ActiveChain" => iface.active_chain_changed(emitter).await,
                 "TextModels" => iface.text_models_changed(emitter).await,
+                "ModelEngines" => iface.model_engines_changed(emitter).await,
                 "Activity" => iface.activity_changed(emitter).await,
                 "Announcement" => iface.announcement_changed(emitter).await,
                 "CaptionsShown" => iface.captions_shown_changed(emitter).await,

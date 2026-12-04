@@ -215,6 +215,22 @@ pub fn text_providers(dir: &Path) -> Vec<Provider> {
     )
 }
 
+/// Every speech backend connected under `dir`, whichever the daemon runs a
+/// setup on: the shares that are not text providers.
+pub fn speech_providers(dir: &Path) -> Vec<Provider> {
+    serving(dir, is_mount_point).map_or_else(
+        |_| Vec::new(),
+        |(serving, _)| {
+            serving
+                .into_iter()
+                .filter_map(|(provider, role)| {
+                    (role.as_deref() != Some(ROLE_TEXT)).then_some(provider)
+                })
+                .collect()
+        },
+    )
+}
+
 /// A provider with a live socket, and the role it declares.
 type Serving = (Provider, Option<String>);
 
@@ -414,6 +430,18 @@ impl BackendSocket {
         }
     }
 
+    /// Every speech backend connected now: the share's, or the one fixed
+    /// socket, whose snap is unknown.
+    pub fn providers(&self) -> Vec<Provider> {
+        match self {
+            Self::Fixed(path) => vec![Provider {
+                socket: path.clone(),
+                snap_name: None,
+            }],
+            Self::Search(dir) => speech_providers(dir),
+        }
+    }
+
     /// What to show the user when nothing is wired up yet.
     pub fn describe(&self) -> String {
         match self {
@@ -494,6 +522,9 @@ mod tests {
         let _text = UnixListener::bind(text.join("myna.sock")).expect("bind");
         let speech = resolve_with(&dir, None, |_| true).expect("one speech backend");
         assert_eq!(speech.snap_name.as_deref(), Some("myna-parakeet"));
+        let speeches = speech_providers(&dir);
+        assert_eq!(speeches.len(), 1);
+        assert_eq!(speeches[0].snap_name.as_deref(), Some("myna-parakeet"));
         let texts = text_providers(&dir);
         assert_eq!(texts.len(), 1);
         assert_eq!(texts[0].snap_name.as_deref(), Some("myna-text"));

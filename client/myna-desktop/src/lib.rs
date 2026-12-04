@@ -29,6 +29,7 @@ pub mod captions;
 pub mod captions_file;
 pub mod controller;
 pub mod dbus;
+pub mod engines;
 pub mod files;
 pub mod hold;
 pub mod indicator;

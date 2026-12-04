@@ -1053,6 +1053,9 @@ async fn run_controller(
             pipeline.catalog(),
         ));
     }
+    if let (Some(bus), Some(backend)) = (&pump_bus, args.backend.clone()) {
+        tokio::spawn(publish_engines(bus.clone(), backend));
+    }
     let injector = LazyInjector::new(IbusConnect);
     // Every poke reaches the text input backend at once, a held key's repeats
     // too: they keep its grab's blip open while the controller is busy.
@@ -1162,6 +1165,35 @@ async fn publish_processing(
         if changed.is_err() {
             return;
         }
+    }
+}
+
+/// How often `ModelEngines` is read again: what is free and what is loaded
+/// move with the machine, and Settings shows them before a person chooses.
+const ENGINES_EVERY: Duration = Duration::from_secs(15);
+
+/// Publish `ModelEngines` as the connected models report it, only when it
+/// changes.
+async fn publish_engines(
+    bus: SharedBus,
+    backend: myna_orchestrator::backend::share::BackendSocket,
+) {
+    let mut last = String::new();
+    loop {
+        let found = myna_desktop::engines::scan(&backend).await;
+        let json = if found.is_empty() {
+            String::new()
+        } else {
+            serde_json::to_string(&found).unwrap_or_default()
+        };
+        if json != last {
+            bus.lock()
+                .await
+                .set_property("ModelEngines", PropertyValue::Str(json.clone()))
+                .await;
+            last = json;
+        }
+        tokio::time::sleep(ENGINES_EVERY).await;
     }
 }
 
