@@ -251,9 +251,12 @@ struct Follow {
     quiet: bool,
     /// Where the graph's File outputs are saved, under the real home.
     home: Option<std::path::PathBuf>,
-    /// The session item whose words were saved, so a session's closing
-    /// transcript is saved only when no piece of it was.
-    saved: Option<String>,
+    /// Committed words not saved yet: a file gets a line per sentence, not
+    /// per piece, since a streaming model commits a few words at a time.
+    line: String,
+    /// This session committed pieces, so its closing transcript repeats
+    /// them; a model that only closes is saved from that.
+    committed: bool,
     /// Why the last save failed, said beside the captions.
     notice: String,
 }
@@ -276,7 +279,8 @@ async fn follow(
         items: 0,
         quiet: false,
         home,
-        saved: None,
+        line: String::new(),
+        committed: false,
         notice: String::new(),
     };
     if let Some(why) = refusal(&run.graph.source) {
@@ -337,6 +341,7 @@ impl Follow {
         self.items += 1;
         let item = self.items.to_string();
         let (events, mut heard) = mpsc::channel::<OrchestratorEvent>(64);
+        self.committed = false;
         let Session { run, stop, stats } = self.sessions.start(&self.graph, target.clone(), events);
         tokio::pin!(run);
         let mut stats = stats.unwrap_or_else(|| watch::channel(Default::default()).1);
@@ -347,7 +352,7 @@ impl Follow {
         tokio::pin!(rotate);
         let drain = tokio::time::sleep(Duration::MAX);
         tokio::pin!(drain);
-        let (mut rotating, mut open, mut failure) = (false, true, None::<String>);
+        let (mut rotating, mut open, mut failure) = (false, true, None::<(String, String)>);
         let mut done = None;
         loop {
             tokio::select! {
@@ -393,20 +398,25 @@ impl Follow {
                 break;
             }
         }
-        match (failure, done) {
-            (Some(message), _) if message == quiet_headline() => End::Quiet,
-            (Some(message), _) => End::Failed(message),
-            (None, Some(Err(e))) => End::Failed(failed(&e)),
-            (None, Some(Ok(SessionOutcome::Failed { failure, .. }))) => {
-                End::Failed(failure.headline)
-            }
-            _ => End::Finished,
+        // Words of an unfinished sentence are not held past their session.
+        self.save();
+        let failure = failure.or(match done {
+            Some(Ok(SessionOutcome::Failed { code, failure })) => Some((code, failure.headline)),
+            Some(Err(e)) => Some((String::new(), failed(&e))),
+            _ => None,
+        });
+        match failure {
+            // The capture stopped getting audio: the app paused or went
+            // quiet, which is no failure of the captions.
+            Some((code, _)) if code == CAPTURE_FAILED => End::Quiet,
+            Some((_, headline)) => End::Failed(headline),
+            None => End::Finished,
         }
     }
 
     /// Fold one session event into the transcript and show it; a failure's
-    /// headline when the event is one.
-    fn fold(&mut self, item: &str, event: OrchestratorEvent) -> Option<String> {
+    /// code and headline when the event is one.
+    fn fold(&mut self, item: &str, event: OrchestratorEvent) -> Option<(String, String)> {
         let heard = matches!(
             event,
             OrchestratorEvent::Final(_)
@@ -417,7 +427,11 @@ impl Follow {
             OrchestratorEvent::Loading => Status::Starting,
             OrchestratorEvent::Final(piece) => {
                 self.transcript.delta(item, &piece, false);
-                self.save(item, &piece);
+                self.committed = true;
+                crate::hold::append(&mut self.line, &piece);
+                if ends_sentence(&self.line) {
+                    self.save();
+                }
                 Status::Listening
             }
             OrchestratorEvent::Unstable(text) => {
@@ -426,12 +440,13 @@ impl Follow {
             }
             OrchestratorEvent::Done(text) => {
                 self.transcript.completed(item, &text);
-                if self.saved.as_deref() != Some(item) {
-                    self.save(item, &text);
+                if !self.committed {
+                    crate::hold::append(&mut self.line, &text);
                 }
+                self.save();
                 Status::Listening
             }
-            OrchestratorEvent::Error { failure, .. } => return Some(failure.headline),
+            OrchestratorEvent::Error { code, failure } => return Some((code, failure.headline)),
             OrchestratorEvent::Ready | OrchestratorEvent::Transcribing => Status::Listening,
             _ => return None,
         };
@@ -445,23 +460,34 @@ impl Follow {
         None
     }
 
-    /// Append `text`, heard in session `item`, to the graph's File outputs,
-    /// a line per piece as dictation saves a line per dictation.
-    fn save(&mut self, item: &str, text: &str) {
-        let report = crate::process::deliver::save(self.home.as_deref(), &self.graph, text);
-        if report.delivered.is_empty() {
-            return;
+    /// Append the words not saved yet to the graph's File outputs, as a
+    /// line.
+    fn save(&mut self) {
+        let line = std::mem::take(&mut self.line);
+        let report = crate::process::deliver::save(self.home.as_deref(), &self.graph, &line);
+        if !report.delivered.is_empty() {
+            self.notice = report.notice.unwrap_or_default();
         }
-        self.saved = Some(item.to_owned());
-        self.notice = report.notice.unwrap_or_default();
     }
 }
 
-/// What the capture says when its source sends no audio for a while
-/// (`CaptureError::NoFlow`): the same headline the session reports it under.
-fn quiet_headline() -> String {
-    myna_orchestrator::failure::capture_headline(&myna_core::CaptureError::NoFlow(String::new()))
+/// Switched off or edited, a graph's task is dropped mid-session: what it
+/// heard of the open sentence still reaches its files.
+impl Drop for Follow {
+    fn drop(&mut self) {
+        self.save();
+    }
 }
+
+/// Whether `text` ends a sentence, in any script the models write.
+fn ends_sentence(text: &str) -> bool {
+    text.trim_end()
+        .ends_with(['.', '?', '!', '…', '。', '？', '！', '।'])
+}
+
+/// The code a session fails with when its capture does: for captions, the
+/// source stopped sending audio (a paused video), whatever the headline.
+const CAPTURE_FAILED: &str = "capture_failed";
 
 /// What a session that never ran says.
 fn failed(e: &BackendError) -> String {
@@ -551,18 +577,28 @@ mod tests {
                 return (run, stop).into();
             }
             if *self.quiet.lock().unwrap() {
+                // Both ways a session reports its capture stopping: an error
+                // event, or (a pause mid-speech) only its failed outcome,
+                // under "Some audio lost".
+                let as_event = self.started.lock().unwrap().len() % 2 == 0;
                 let run: crate::controller::SessionRun = Box::pin(async move {
                     let fault = myna_core::CaptureError::NoFlow("no audio".into());
-                    for event in [
-                        OrchestratorEvent::Ready,
-                        OrchestratorEvent::Error {
-                            code: "capture_failed".into(),
-                            failure: myna_orchestrator::Failure::capture(&fault),
-                        },
-                    ] {
-                        events.send(event).await.unwrap();
+                    events.send(OrchestratorEvent::Ready).await.unwrap();
+                    if as_event {
+                        let failure = myna_orchestrator::Failure::capture(&fault);
+                        events
+                            .send(OrchestratorEvent::Error {
+                                code: "capture_failed".into(),
+                                failure,
+                            })
+                            .await
+                            .unwrap();
+                        return Ok(SessionOutcome::Aborted);
                     }
-                    Ok(SessionOutcome::Aborted)
+                    Ok(SessionOutcome::Failed {
+                        code: "capture_failed".into(),
+                        failure: myna_orchestrator::Failure::audio_lost(&fault),
+                    })
                 });
                 return (run, stop).into();
             }
@@ -891,18 +927,28 @@ mod tests {
         });
         let rig = rig_saving(vec![app(7, "Firefox")], vec![graph], Some(home.clone()));
         *rig.fake.script.lock().unwrap() = vec![
-            OrchestratorEvent::Final("Hello there.".into()),
+            OrchestratorEvent::Final("Hello".into()),
+            OrchestratorEvent::Final("there.".into()),
             OrchestratorEvent::Unstable("How are".into()),
             OrchestratorEvent::Final("How are you?".into()),
+            OrchestratorEvent::Final("Fine and".into()),
         ];
         settle().await;
         let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
         assert_eq!(
-            std::fs::read_to_string(saved).unwrap(),
-            "Hello there.\nHow are you?\n"
+            std::fs::read_to_string(&saved).unwrap(),
+            "Hello there.\nHow are you?\n",
+            "a line per sentence, the open one held"
         );
         let caption = status(&rig, "talk").unwrap();
         assert_eq!(caption.message, "", "saved without a word");
+        rig.wanted.send(Vec::new()).unwrap();
+        settle().await;
+        assert_eq!(
+            std::fs::read_to_string(&saved).unwrap(),
+            "Hello there.\nHow are you?\nFine and\n",
+            "switched off, the open sentence is kept"
+        );
         let _ = std::fs::remove_dir_all(&home);
     }
 
