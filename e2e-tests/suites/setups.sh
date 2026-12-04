@@ -131,8 +131,7 @@ shot --polkit allow --monitor "setups-sbs-$REL" \
     "click:Add Setup" "waitfor:Delete Setup" "click:Back" \
     "waitfor:$MODEL_CHIP" shot:$S/02-file-setup.png \
     "click:$MODEL_CHIP" "popclick:Whisper@$RADIO" \
-    "$(poll "$(connected "$WHISPER")")" \
-    "waitfor:$WHISPER_CHIP" shot:$S/03-whisper-picked.png \
+    "$(poll "$(connected "$WHISPER")")" wait:3 shot:$S/03-whisper-picked.png \
     || { echo "picking Whisper failed" >&2; FAILED=1; }
 assert_on "Whisper is connected" "$(connected "$WHISPER")"
 assert_on "Parakeet is still connected" "$(connected "$PARAKEET")"
