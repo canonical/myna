@@ -1,5 +1,7 @@
 //! What the daemon's `Captions` property says, and which caption to show.
 
+use std::time::{Duration, Instant};
+
 use serde::Deserialize;
 
 /// One captions graph, as `myna_desktop::captions::Caption` publishes it.
@@ -14,6 +16,9 @@ pub struct Caption {
     pub text: String,
     #[serde(default)]
     pub stable: usize,
+    /// Sound flows from the source; absent from a daemon that does not say.
+    #[serde(default)]
+    pub playing: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -43,20 +48,64 @@ pub struct View {
 /// that has something to say, else the first. None when no graph is on.
 /// A graph that has nothing yet shows why, when it has a reason.
 pub fn view(captions: &[Caption], preferred: Option<&str>) -> Option<View> {
-    let chosen = preferred
+    Some(describe(choose(captions, preferred)?))
+}
+
+/// The caption `view` shows.
+pub fn choose<'a>(captions: &'a [Caption], preferred: Option<&str>) -> Option<&'a Caption> {
+    preferred
         .and_then(|id| captions.iter().find(|c| c.id == id))
         .or_else(|| captions.iter().find(|c| !c.text.is_empty()))
-        .or_else(|| captions.first())?;
+        .or_else(|| captions.first())
+}
+
+/// How long the last words stay after the source pauses, with fading on.
+pub const KEEP: Duration = Duration::from_secs(5);
+
+/// Whether the window is up: only while sound flows, and for [`KEEP`] after
+/// a pause (for ever with fading off) once it has been. A daemon that does
+/// not say whether sound flows gets a window whenever there is a caption.
+#[derive(Default)]
+pub struct Presence {
+    shown: bool,
+    quiet_since: Option<Instant>,
+}
+
+impl Presence {
+    pub fn visible(&mut self, chosen: Option<&Caption>, now: Instant, fade: bool) -> bool {
+        let Some(caption) = chosen else {
+            *self = Self::default();
+            return false;
+        };
+        match caption.playing {
+            None => true,
+            Some(true) => {
+                self.shown = true;
+                self.quiet_since = None;
+                !caption.text.is_empty() || !caption.message.is_empty()
+            }
+            Some(false) => {
+                if !self.shown || caption.text.is_empty() {
+                    return false;
+                }
+                let since = *self.quiet_since.get_or_insert(now);
+                !fade || now.duration_since(since) < KEEP
+            }
+        }
+    }
+}
+
+fn describe(chosen: &Caption) -> View {
     let (text, stable) = if chosen.text.is_empty() {
         (chosen.message.clone(), 0)
     } else {
         (chosen.text.clone(), chosen.stable)
     };
-    Some(View {
+    View {
         title: chosen.name.clone(),
         text,
         stable,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -71,6 +120,7 @@ mod tests {
             message: message.into(),
             text: text.into(),
             stable: text.len(),
+            playing: None,
         }
     }
 
@@ -114,6 +164,58 @@ mod tests {
         assert_eq!(
             (shown.text.as_str(), shown.stable),
             ("Firefox is not connected.", 0)
+        );
+    }
+
+    fn flowing(playing: bool, text: &str, message: &str) -> Caption {
+        Caption {
+            playing: Some(playing),
+            ..caption("a", text, message)
+        }
+    }
+
+    #[test]
+    fn no_window_until_sound_flows_and_none_for_old_words_or_a_silent_stream() {
+        let t = Instant::now();
+        let mut presence = Presence::default();
+        assert!(!presence.visible(None, t, true));
+        assert!(!presence.visible(Some(&flowing(false, "", "Waiting")), t, true));
+        assert!(!presence.visible(Some(&flowing(false, "old", "")), t, true));
+        assert!(!presence.visible(Some(&flowing(true, "", "")), t, true));
+        assert!(presence.visible(Some(&flowing(true, "Hi", "")), t, true));
+    }
+
+    #[test]
+    fn a_pause_keeps_the_words_five_seconds_then_the_window_goes_and_sound_brings_it_back() {
+        let t = Instant::now();
+        let mut presence = Presence::default();
+        presence.visible(Some(&flowing(true, "Hi", "")), t, true);
+        let paused = flowing(false, "Hi", "Waiting");
+        let at = |s| t + Duration::from_secs(s);
+        assert!(presence.visible(Some(&paused), at(1), true));
+        assert!(presence.visible(Some(&paused), at(5), true));
+        assert!(!presence.visible(Some(&paused), at(6), true));
+        assert!(presence.visible(Some(&flowing(true, "Hi", "")), at(30), true));
+        assert!(presence.visible(Some(&paused), at(31), true));
+    }
+
+    #[test]
+    fn with_fading_off_the_words_stay_until_sound_plays_again() {
+        let t = Instant::now();
+        let mut presence = Presence::default();
+        presence.visible(Some(&flowing(true, "Hi", "")), t, false);
+        let paused = flowing(false, "Hi", "Waiting");
+        assert!(presence.visible(Some(&paused), t + Duration::from_secs(600), false));
+    }
+
+    #[test]
+    fn a_daemon_that_does_not_say_whether_sound_flows_gets_a_window() {
+        let mut presence = Presence::default();
+        let old = caption("a", "", "");
+        assert!(presence.visible(Some(&old), Instant::now(), true));
+        assert_eq!(
+            parse(r#"{"captions":[{"id":"a","name":"A","status":"x"}]}"#)[0].playing,
+            None
         );
     }
 }

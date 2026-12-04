@@ -115,6 +115,8 @@ mod imp {
         pub style: RefCell<Style>,
         pub changed: Cell<Instant>,
         pub fade: RefCell<Option<adw::TimedAnimation>>,
+        /// Fade the words after a quiet spell; off, they stay.
+        pub fades: Cell<bool>,
     }
 
     impl Default for Caption {
@@ -125,6 +127,7 @@ mod imp {
                 style: RefCell::default(),
                 changed: Cell::new(Instant::now()),
                 fade: RefCell::default(),
+                fades: Cell::new(true),
             }
         }
     }
@@ -258,7 +261,8 @@ impl Caption {
     /// when nobody is talking. New words bring it straight back.
     fn fade_if_quiet(&self) {
         let imp = self.imp();
-        if self.opacity() < 1.0
+        if !imp.fades.get()
+            || self.opacity() < 1.0
             || imp.fade.borrow().is_some()
             || imp.changed.get().elapsed() < FADE_AFTER
         {
@@ -359,6 +363,7 @@ fn chrome_css(look: &Look) -> String {
 /// Draw `caption` and its chrome in `look`.
 pub fn follow(caption: &Caption, look: &Look) {
     LOOK_CSS.with(|css| css.load_from_string(&chrome_css(look)));
+    caption.imp().fades.set(look.fades());
     caption.set_style(Style::of(look));
 }
 

@@ -62,10 +62,22 @@ fn activate(app: &adw::Application) {
         .and_downcast::<gtk::Label>();
     let preferred = preferred();
     let look: Rc<RefCell<Option<Look>>> = Rc::default();
+    let last = Rc::new(RefCell::new(String::new()));
+    let presence = Rc::new(RefCell::new(model::Presence::default()));
     let show = {
-        let (window, caption) = (window.clone(), caption.clone());
-        Rc::new(
-            move |json: &str| match model::view(&model::parse(json), preferred.as_deref()) {
+        let (window, caption, look) = (window.clone(), caption.clone(), look.clone());
+        let (last, presence) = (last.clone(), presence.clone());
+        Rc::new(move |json: &str| {
+            if *last.borrow() != json {
+                last.replace(json.to_owned());
+            }
+            let captions = model::parse(json);
+            let chosen = model::choose(&captions, preferred.as_deref());
+            let fade = look.borrow().as_ref().is_none_or(Look::fades);
+            let up = presence
+                .borrow_mut()
+                .visible(chosen, std::time::Instant::now(), fade);
+            match model::view(&captions, preferred.as_deref()).filter(|_| up) {
                 Some(view) => {
                     if let Some(label) = &title {
                         label.set_text(&view.title);
@@ -76,9 +88,17 @@ fn activate(app: &adw::Application) {
                     }
                 }
                 None => window.set_visible(false),
-            },
-        )
+            }
+        })
     };
+    glib::timeout_add_local(std::time::Duration::from_millis(250), {
+        let (show, last) = (show.clone(), last.clone());
+        move || {
+            let json = last.borrow().clone();
+            show(&json);
+            glib::ControlFlow::Continue
+        }
+    });
     let proxy: Rc<RefCell<Option<gio::DBusProxy>>> = Rc::default();
     gio::DBusProxy::for_bus(
         gio::BusType::Session,
