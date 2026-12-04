@@ -9,13 +9,22 @@ use std::sync::Mutex;
 
 use bytes::Bytes;
 use futures_util::StreamExt;
+use gettextrs::gettext;
+use myna_core::activity::Kind;
 use myna_core::graphs::{Graph, Output, Sink};
+use myna_core::history::Outcome as Ending;
 use myna_core::{AudioFormat, CaptureHealth, CaptureHealthStream, PcmChunk};
+use myna_orchestrator::backend::share::ResolveError;
 use myna_orchestrator::{AudioSource, CaptureError, CaptureStream};
+use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome};
 use serde::Serialize;
 use tokio::io::AsyncReadExt;
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
+
+use crate::activity::Tracker;
+use crate::controller::{Session, SessionFactory};
+use crate::process::pipeline::Processor;
 
 /// One file to transcribe.
 pub struct FileJob {
@@ -49,6 +58,7 @@ struct Jobs {
 pub struct FileJobs {
     jobs: Mutex<Jobs>,
     announce: Mutex<Option<mpsc::UnboundedSender<FileResult>>>,
+    queued: tokio::sync::Notify,
 }
 
 impl FileJobs {
@@ -64,10 +74,16 @@ impl FileJobs {
             return false;
         }
         jobs.queued = Some(job);
+        self.queued.notify_one();
         true
     }
 
-    /// Take a queued job as its press begins.
+    /// Resolves when a job has been queued since the last wait.
+    pub async fn submitted(&self) {
+        self.queued.notified().await;
+    }
+
+    /// Take a queued job as its run begins.
     pub fn begin(&self) -> bool {
         let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
         let Some(job) = jobs.queued.take() else {
@@ -114,6 +130,104 @@ impl FileJobs {
         if let Some(tx) = announce.as_ref() {
             let _ = tx.send(FileResult { name, ok, message });
         }
+    }
+}
+
+/// Run the jobs `files` queues, one after another, for as long as the
+/// daemon lives. A file is no dictation: nothing here touches the indicator,
+/// the cues or a text field; Settings' own window shows the job.
+pub async fn serve(
+    files: std::sync::Arc<FileJobs>,
+    mut session: impl SessionFactory,
+    mut processor: impl Processor,
+    activity: Option<std::sync::Arc<Tracker>>,
+) {
+    loop {
+        run_queued(&files, &mut session, &mut processor, activity.as_deref()).await;
+        files.submitted().await;
+    }
+}
+
+/// Run the queued job, if there is one, to its result.
+pub async fn run_queued(
+    files: &FileJobs,
+    session: &mut dyn SessionFactory,
+    processor: &mut dyn Processor,
+    activity: Option<&Tracker>,
+) {
+    if files.setup().is_none() {
+        return;
+    }
+    // Takes the job from the queue.
+    processor.prepare();
+    if files.running().is_none() {
+        return;
+    }
+    if let Some(activity) = activity {
+        activity.base(Some(Kind::Transcribing));
+    }
+    let (events, mut heard) = mpsc::channel::<OrchestratorEvent>(64);
+    let Session { run, .. } = session.start(events);
+    tokio::pin!(run);
+    let cancel = processor.cancel();
+    let mut text = String::new();
+    let mut failure: Option<String> = None;
+    let mut cancelled = false;
+    let mut done = None;
+    let mut open = true;
+    while open || done.is_none() {
+        tokio::select! {
+            event = heard.recv(), if open => match event {
+                Some(OrchestratorEvent::Final(piece)) => crate::hold::append(&mut text, &piece),
+                Some(OrchestratorEvent::Error { failure: f, .. }) => {
+                    failure.get_or_insert(f.headline);
+                }
+                Some(_) => {}
+                None => open = false,
+            },
+            result = &mut run, if done.is_none() => done = Some(result),
+            () = async {
+                match &cancel {
+                    Some(cancel) => cancel.wait().await,
+                    None => std::future::pending().await,
+                }
+            }, if !cancelled => {
+                cancelled = true;
+                break;
+            }
+        }
+    }
+    if let Some(activity) = activity {
+        activity.base(None);
+    }
+    if cancelled {
+        processor.finished(Ending::Cancelled, "").await;
+        return;
+    }
+    let failure = failure.or_else(|| match done {
+        Some(Err(e)) => Some(failed(&e)),
+        Some(Ok(SessionOutcome::Failed { failure, .. })) => Some(failure.headline),
+        _ => None,
+    });
+    if let Some(message) = failure {
+        files.finish(false, message);
+        return;
+    }
+    if processor.holds() {
+        processor.process(text.trim().to_owned()).await;
+    } else {
+        processor.passed(&text);
+    }
+    processor.finished(Ending::Typed, "").await;
+}
+
+/// What a session that never ran says to the person who gave the file.
+fn failed(e: &BackendError) -> String {
+    match e {
+        BackendError::Resolve(ResolveError::Absent(model)) => {
+            gettext("This setup needs {model}, which is not connected.").replace("{model}", model)
+        }
+        e => e.to_string(),
     }
 }
 
@@ -211,6 +325,113 @@ mod tests {
     fn rustix_pipe() -> (OwnedFd, OwnedFd) {
         let (read, write) = std::os::unix::net::UnixStream::pair().unwrap();
         (read.into(), write.into())
+    }
+
+    /// A processor that saves nothing, but begins and ends the job as the
+    /// pipeline does.
+    struct Taker {
+        files: std::sync::Arc<FileJobs>,
+        passed: String,
+    }
+
+    #[async_trait::async_trait]
+    impl Processor for Taker {
+        fn prepare(&mut self) {
+            self.files.begin();
+        }
+        async fn process(&mut self, text: String) -> String {
+            text
+        }
+        fn passed(&mut self, text: &str) {
+            self.passed.push_str(text);
+        }
+        async fn finished(&mut self, _ending: Ending, _unprocessed: &str) {
+            self.files.finish(true, String::new());
+        }
+    }
+
+    fn run_with(
+        session: impl FnMut(mpsc::Sender<OrchestratorEvent>) -> Session + Send,
+    ) -> (FileResult, String) {
+        let files = std::sync::Arc::new(FileJobs::default());
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        files.announce_on(tx);
+        let (queued, _write) = job("files", "talk.txt");
+        assert!(files.submit(queued));
+        let mut taker = Taker {
+            files: files.clone(),
+            passed: String::new(),
+        };
+        let mut session = session;
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(5),
+                    run_queued(&files, &mut session, &mut taker, None),
+                )
+                .await
+                .expect("the job ends");
+            });
+        (rx.try_recv().expect("a result"), taker.passed)
+    }
+
+    #[test]
+    fn a_file_job_runs_on_its_own_session_and_ends_with_its_text() {
+        let (result, text) = run_with(|events| {
+            let run: crate::controller::SessionRun = Box::pin(async move {
+                events
+                    .send(OrchestratorEvent::Final("Hello there.".into()))
+                    .await
+                    .unwrap();
+                Ok(SessionOutcome::Completed {
+                    transcript: "Hello there.".into(),
+                })
+            });
+            (run, myna_core::StopHandle::default()).into()
+        });
+        assert_eq!((result.name.as_str(), result.ok), ("talk.txt", true));
+        assert_eq!(text, "Hello there.");
+    }
+
+    #[test]
+    fn a_file_on_a_model_that_is_not_connected_fails_at_once_naming_it() {
+        let (result, text) = run_with(|_| {
+            let run: crate::controller::SessionRun = Box::pin(async {
+                Err(BackendError::Resolve(ResolveError::Absent(
+                    "myna-whisper".into(),
+                )))
+            });
+            (run, myna_core::StopHandle::default()).into()
+        });
+        assert!(!result.ok);
+        assert!(
+            result.message.contains("myna-whisper"),
+            "{}",
+            result.message
+        );
+        assert_eq!(text, "");
+    }
+
+    #[test]
+    fn a_backend_error_event_ends_the_file_with_that_error() {
+        let (result, _) = run_with(|events| {
+            let run: crate::controller::SessionRun = Box::pin(async move {
+                events
+                    .send(OrchestratorEvent::Error {
+                        code: "x".into(),
+                        failure: myna_orchestrator::Failure::new("Model crashed", "detail"),
+                    })
+                    .await
+                    .unwrap();
+                Ok(SessionOutcome::Aborted)
+            });
+            (run, myna_core::StopHandle::default()).into()
+        });
+        assert!(!result.ok);
+        assert_eq!(result.message, "Model crashed");
     }
 
     #[test]

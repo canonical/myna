@@ -263,7 +263,8 @@ impl DictationObject {
     }
 
     /// `TranscribeFile`: run the PCM on pipe `pcm` (16 kHz mono S16LE, ended
-    /// by closing it) through setup `setup` as one dictation that saves its
+    /// by closing it) through setup `setup` as its own job, never a dictation
+    /// (no pill, no cues, no press), that saves its
     /// text to `name` in the output folder; `FileResult` follows. Refused
     /// while a dictation or another file is under way.
     async fn transcribe_file(
@@ -273,7 +274,7 @@ impl DictationObject {
         pcm: zbus::zvariant::OwnedFd,
     ) -> zbus::fdo::Result<()> {
         use zbus::fdo::Error;
-        let (Some(files), Some(trigger)) = (&self.files, &self.trigger) else {
+        let Some(files) = &self.files else {
             return Err(Error::NotSupported(
                 "this daemon cannot transcribe files".into(),
             ));
@@ -299,17 +300,16 @@ impl DictationObject {
             name: name.to_owned(),
             pcm: std::os::fd::OwnedFd::from(pcm),
         };
-        if !files.submit(job) {
-            return Err(Error::Failed(
-                "busy: another file is being transcribed".into(),
-            ));
-        }
         self.served
             .lock()
             .expect("served state poisoned")
             .file_result
             .clear();
-        trigger.poke_setup(Some(setup.to_owned()));
+        if !files.submit(job) {
+            return Err(Error::Failed(
+                "busy: another file is being transcribed".into(),
+            ));
+        }
         Ok(())
     }
 
@@ -979,6 +979,35 @@ mod tests {
     fn player() -> Player {
         Player::spawn_with_output(Live::new(myna_core::SoundSet::Myna), |_| Ok(()))
             .expect("player thread")
+    }
+
+    /// A file is a job of its own: it never pokes the trigger, which would
+    /// start a dictation (pill, cues, microphone path).
+    #[tokio::test]
+    async fn a_file_job_never_pokes_the_dictation_trigger() {
+        use std::sync::{Arc, Mutex};
+        let trigger = crate::shortcut::control::ControlTrigger::new();
+        let poke = trigger.poke();
+        let files = Arc::new(crate::files::FileJobs::default());
+        let object = super::DictationObject {
+            served: Arc::new(Mutex::new(super::ServedState::new())),
+            trigger: Some(poke.clone()),
+            preview: None,
+            clients: Arc::default(),
+            rescan: None,
+            clipboard: None,
+            files: Some(files.clone()),
+            activity: None,
+        };
+        let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
+        let fd = zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read));
+        object
+            .transcribe_file("files", "talk.txt", fd)
+            .await
+            .unwrap();
+        assert_eq!(files.setup().as_deref(), Some("files"));
+        assert_eq!(poke.requested().get(), None, "no press was asked for");
+        drop(trigger);
     }
 
     /// Between sessions every set previews, whatever is showing.

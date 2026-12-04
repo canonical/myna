@@ -282,13 +282,15 @@ impl LiveSettings {
     fn press_graph(&self) -> Option<myna_core::graphs::Graph> {
         let requested = self.requested.get();
         let processing = self.processing.lock().unwrap_or_else(|p| p.into_inner());
-        // A file runs the setup it names, whatever its kind.
-        if let Some(setup) = self.files.setup() {
-            if let Some(graph) = processing.graph(&setup) {
-                return Some(graph.clone());
-            }
-        }
         processing.for_press(requested.as_deref()).cloned()
+    }
+
+    /// The graph the file job under way runs: the setup it names, whatever
+    /// its kind.
+    fn file_graph(&self) -> Option<myna_core::graphs::Graph> {
+        let setup = self.files.setup()?;
+        let processing = self.processing.lock().unwrap_or_else(|p| p.into_inner());
+        processing.graph(&setup).cloned()
     }
 
     /// Subscribe to the settings store, writing every change through these
@@ -594,7 +596,7 @@ fn make_session(
     readiness: Readiness,
     pump_bus: Option<SharedBus>,
     restart: Arc<tokio::sync::Notify>,
-    files: Arc<myna_desktop::files::FileJobs>,
+    files: Option<Arc<myna_desktop::files::FileJobs>>,
 ) -> impl FnMut(mpsc::Sender<OrchestratorEvent>) -> Session + Send + 'static {
     let backend_socket = args.backend.clone().expect("daemon requires a backend");
     let language = live.language.clone();
@@ -623,7 +625,12 @@ fn make_session(
         // Re-resolved per Press, so a backend connected (or refreshed, or
         // swapped) after the daemon started is picked up without a restart,
         // and a switch to a graph on another model applies at once.
-        let wanted = live.press_graph().and_then(|g| g.model.snap);
+        let graph = if files.is_some() {
+            live.file_graph()
+        } else {
+            live.press_graph()
+        };
+        let wanted = graph.and_then(|g| g.model.snap);
         let socket = match backend_socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => provider.socket,
             Err(e) => {
@@ -636,7 +643,10 @@ fn make_session(
         let backend = WsUnixIe115Backend::new(&socket);
         // A file is a pipe of PCM: no microphone, no level meter, ended by
         // its own end.
-        let pipe = files.take_pcm().map(myna_desktop::files::PcmPipe::new);
+        let pipe = files
+            .as_ref()
+            .and_then(|files| files.take_pcm())
+            .map(myna_desktop::files::PcmPipe::new);
         let capture = match pipe {
             Some(Ok(pipe)) => Err(pipe),
             Some(Err(e)) => return failed_file(e),
@@ -835,14 +845,44 @@ async fn run_controller(
         },
     );
     let pipeline = pipeline
-        .clipboard(clipboard)
-        .files(files.clone())
-        .activity(activity);
+        .clipboard(clipboard.clone())
+        .activity(activity.clone());
     let pipeline = pipeline.per_press({
         let live = live.clone();
         move || live.press_graph()
     });
     pipeline.rescan_on(rescan);
+    // A file is its own job beside the dictation: its steps and outputs, its
+    // own backend session, no indicator, cues or press.
+    let file_pipeline = Pipeline::new(
+        live.graph.subscribe(),
+        live.language.clone(),
+        live.history.clone(),
+        {
+            let dir = backend_watched.clone();
+            move || dir.as_deref().map(providers::sources).unwrap_or_default()
+        },
+    )
+    .clipboard(clipboard)
+    .files(files.clone())
+    .activity(activity.clone())
+    .per_press({
+        let live = live.clone();
+        move || live.file_graph()
+    });
+    tokio::spawn(myna_desktop::files::serve(
+        files.clone(),
+        make_session(
+            &args,
+            &live,
+            Readiness::new(),
+            None,
+            restart.clone(),
+            Some(files.clone()),
+        ),
+        file_pipeline,
+        Some(activity.clone()),
+    ));
     if let Some(bus) = &pump_bus {
         tokio::spawn(publish_processing(
             bus.clone(),
@@ -863,7 +903,7 @@ async fn run_controller(
             readiness,
             pump_bus.clone(),
             restart.clone(),
-            files.clone(),
+            None,
         ))
         .preedit(live.preedit.clone())
         .auto_stop(live.auto_stop.clone())
@@ -2129,14 +2169,7 @@ mod tests {
         };
         let live = LiveSettings::new(&resolved(&args, &unset()), Live::default());
         assert!(live.preedit.get());
-        let mut factory = make_session(
-            &args,
-            &live,
-            Readiness::new(),
-            None,
-            Arc::default(),
-            Arc::default(),
-        );
+        let mut factory = make_session(&args, &live, Readiness::new(), None, Arc::default(), None);
         let (events_tx, _events_rx) = mpsc::channel(16);
         let session = factory(events_tx);
         session.stop.stop();
@@ -2201,7 +2234,7 @@ mod tests {
             readiness.clone(),
             None,
             Arc::default(),
-            Arc::default(),
+            None,
         );
         let (events_tx, _events_rx) = mpsc::channel(1);
         // Calling the factory is synchronous; `run` below is deliberately
