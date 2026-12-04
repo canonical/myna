@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 11:32+0000\n"
+"POT-Creation-Date: 2026-12-04 13:41+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -103,31 +103,31 @@ msgstr ""
 msgid "Typing failed"
 msgstr ""
 
-#: src/process/deliver.rs:127
+#: src/process/deliver.rs:136
 msgid "Not copied: Myna cannot reach the clipboard"
 msgstr ""
 
-#: src/process/deliver.rs:130
+#: src/process/deliver.rs:139
 msgid "Not copied: the desktop did not take the text"
 msgstr ""
 
-#: src/process/deliver.rs:158
+#: src/process/deliver.rs:167
 msgid "Not spoken: Myna cannot reach the speech service"
 msgstr ""
 
-#: src/process/deliver.rs:161
+#: src/process/deliver.rs:170
 msgid "Not spoken: the speech service did not take the text"
 msgstr ""
 
-#: src/process/deliver.rs:173
+#: src/process/deliver.rs:182
 msgid "Not saved: the output's file name is not valid"
 msgstr ""
 
-#: src/process/deliver.rs:175
+#: src/process/deliver.rs:184
 msgid "Not saved: Myna is not allowed to use the folder Documents/Myna"
 msgstr ""
 
-#: src/process/deliver.rs:177
+#: src/process/deliver.rs:186
 msgid "Not saved: Myna cannot use the folder Documents/Myna"
 msgstr ""
 
@@ -225,22 +225,18 @@ msgstr ""
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:228 src/captions.rs:496
+#: src/files.rs:228 src/captions.rs:523
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
-#: src/captions.rs:150
+#: src/captions.rs:155
 msgid "Captions do not listen to a microphone yet."
 msgstr ""
 
-#: src/captions.rs:152
+#: src/captions.rs:157
 msgid "A file is not something captions can follow."
 msgstr ""
 
-#: src/captions.rs:298 src/captions.rs:390
-msgid "{source} is not playing or not connected."
-msgstr ""
-
-#: src/captions.rs:313
+#: src/captions.rs:302 src/captions.rs:317 src/captions.rs:398
 msgid "Waiting for {source} to play."
 msgstr ""
