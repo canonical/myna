@@ -49,7 +49,7 @@ struct Appearance {
     font: gtk::FontDialogButton,
     opacity: gtk::Scale,
     tint: gtk::ColorDialogButton,
-    fade: Option<adw::SwitchRow>,
+    fade: Option<(adw::ActionRow, gtk::Switch)>,
     reset: gtk::Button,
     syncing: Cell<bool>,
     pending: RefCell<Option<glib::SourceId>>,
@@ -89,12 +89,21 @@ pub fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::Preferences
         .settings_schema()
         .is_some_and(|schema| schema.has_key(KEY_FADE))
         .then(|| {
-            adw::SwitchRow::builder()
+            let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
+            switch.update_property(&[gtk::accessible::Property::Label(&gettext(
+                "Fade When Paused",
+            ))]);
+            let row = adw::ActionRow::builder()
                 .title(gettext("Fade When Paused"))
                 .subtitle(gettext(
                     "The words fade a few seconds after the sound stops. Off, they stay until it plays again.",
                 ))
-                .build()
+                .title_lines(0)
+                .subtitle_lines(0)
+                .activatable_widget(&switch)
+                .build();
+            row.add_suffix(&switch);
+            (row, switch)
         });
     let reset = gtk::Button::builder()
         .label(gettext("Reset"))
@@ -143,8 +152,8 @@ pub fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::Preferences
     {
         group.add(&row);
     }
-    if let Some(fade) = &appearance.fade {
-        group.add(fade);
+    if let Some((row, _)) = &appearance.fade {
+        group.add(row);
     }
     let back = adw::ActionRow::builder()
         .title(gettext("Reset Appearance"))
@@ -235,7 +244,7 @@ impl Appearance {
             f32::from(tint.2) / 255.0,
             1.0,
         ));
-        if let Some(fade) = &self.fade {
+        if let Some((_, fade)) = &self.fade {
             fade.set_active(self.settings.boolean(KEY_FADE));
         }
         self.reset.set_sensitive(
@@ -308,14 +317,14 @@ impl Appearance {
                 this.pending.replace(Some(id));
             }
         });
-        if let Some(fade) = &self.fade {
+        if let Some((_, fade)) = &self.fade {
             fade.connect_active_notify({
                 let this = Rc::downgrade(self);
-                move |row| {
+                move |switch| {
                     let Some(this) = this.upgrade().filter(|t| !t.syncing.get()) else {
                         return;
                     };
-                    if let Err(e) = this.settings.set_boolean(KEY_FADE, row.is_active()) {
+                    if let Err(e) = this.settings.set_boolean(KEY_FADE, switch.is_active()) {
                         eprintln!("myna-config: cannot store the captions fade: {e}");
                     }
                 }
@@ -472,9 +481,17 @@ mod tests {
             all(group.upcast_ref(), &mut widgets);
             let row = widgets
                 .iter()
-                .find_map(|w| w.clone().downcast::<adw::SwitchRow>().ok())
-                .expect("a switch row");
-            assert_eq!(row.title(), "Fade When Paused");
+                .find_map(|w| {
+                    w.clone()
+                        .downcast::<adw::ActionRow>()
+                        .ok()
+                        .filter(|r| r.title() == "Fade When Paused")
+                })
+                .expect("the fade row");
+            let row = row
+                .activatable_widget()
+                .and_downcast::<gtk::Switch>()
+                .expect("its switch");
             assert!(row.is_active());
             assert!(!stored(&ui.settings, KEY_FADE));
             row.set_active(false);
