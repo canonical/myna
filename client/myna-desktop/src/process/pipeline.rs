@@ -466,14 +466,17 @@ impl Processor for Pipeline {
                         own.outputs = vec![crate::files::own(name)];
                         let saved = deliver::save(self.home.as_deref(), &own, &entry.typed);
                         report.delivered.extend(saved.delivered);
-                        report.notice = report.notice.or(saved.notice);
+                        report.notice = match (report.notice, saved.notice) {
+                            (Some(first), Some(then)) => Some(format!("{first}. {then}")),
+                            (first, then) => first.or(then),
+                        };
                     }
                 }
                 self.notice = report.notice;
                 entry.delivered = report.delivered;
             }
         }
-        if let (Some(files), Some(name)) = (&self.files, self.file.take()) {
+        if let (Some(files), Some(_)) = (&self.files, self.file.take()) {
             let done = |output: &str| {
                 entry
                     .delivered
@@ -1316,6 +1319,7 @@ mod tests {
         let result = file_job_in(&home, vec![Sink::Clipboard], None).await;
         assert!(!result.ok && result.saved.is_empty() && !result.copied);
         assert!(result.message.starts_with("Not copied"), "{result:?}");
+        assert!(result.message.contains(". Not saved"), "{result:?}");
         std::fs::remove_dir_all(&home).unwrap();
     }
 
