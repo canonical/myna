@@ -28,6 +28,8 @@ use crate::live::Live;
 /// How long one step may take, all its models together.
 pub const STEP_BUDGET: Duration = Duration::from_millis(1000);
 const WARM_WITHIN: Duration = Duration::from_secs(30);
+/// How long text waits for the providers to say what they serve.
+const CATALOG_WAIT: Duration = Duration::from_secs(2);
 
 /// Turns heard text into the text to type.
 #[async_trait]
@@ -52,6 +54,12 @@ pub trait Processor: Send {
 
     /// Set when the user gives the dictation up with Escape.
     fn cancel(&self) -> Option<std::sync::Arc<Cancel>> {
+        None
+    }
+
+    /// Why a step could not run on the last text, said once to the person
+    /// when the text went through as heard; none when every step ran.
+    fn problem(&self) -> Option<String> {
         None
     }
 
@@ -115,6 +123,8 @@ pub struct Pipeline {
     file: Option<String>,
     /// What the steps and outputs report about a long wait.
     activity: Option<std::sync::Arc<Tracker>>,
+    /// A step the last text went through without, for want of a model.
+    skipped: bool,
 }
 
 impl Pipeline {
@@ -142,6 +152,7 @@ impl Pipeline {
             files: None,
             file: None,
             activity: None,
+            skipped: false,
         };
         pipeline.prepare();
         pipeline
@@ -382,10 +393,18 @@ impl Processor for Pipeline {
         let (Some(graph), language) = &self.started else {
             return text;
         };
+        // The providers are asked when a dictation starts; text that comes
+        // before they have answered waits a moment rather than skip its steps.
+        if self.catalog.borrow().models.is_empty() && !(self.sources)().is_empty() {
+            let mut found = self.catalog.subscribe();
+            let _ = tokio::time::timeout(CATALOG_WAIT, found.changed()).await;
+        }
         let catalog = self.catalog.borrow().clone();
         crate::hold::append(&mut self.record.heard, &text);
         let mut text = text;
-        for step in plan(graph, language.as_deref(), &catalog) {
+        let planned = plan(graph, language.as_deref(), &catalog);
+        self.skipped = planned.len() < graph.steps.iter().filter(|s| s.on).count();
+        for step in planned {
             if self.cancel().is_some_and(|c| c.is_set()) {
                 break;
             }
@@ -407,6 +426,11 @@ impl Processor for Pipeline {
 
     fn types(&self) -> bool {
         self.started.0.as_ref().is_none_or(deliver::types)
+    }
+
+    fn problem(&self) -> Option<String> {
+        self.skipped
+            .then(|| gettext("A step cannot run here, so the words show as they were heard"))
     }
 
     fn cancel(&self) -> Option<std::sync::Arc<Cancel>> {
