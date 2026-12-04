@@ -1493,6 +1493,36 @@ mod tests {
         graph
     }
 
+    fn chip_words_wrap(chip: &gtk::MenuButton) -> bool {
+        let mut inside = Vec::new();
+        all(chip.upcast_ref(), &mut inside);
+        inside
+            .iter()
+            .find_map(|w| w.downcast_ref::<gtk::Label>())
+            .expect("the chip's words")
+            .wraps()
+    }
+
+    #[test]
+    fn a_chip_breaks_its_words_on_a_card_and_keeps_them_whole_in_a_row() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) = installed(&Graphs::shipped());
+            let graph = ui.processing().graphs[0].clone();
+            assert!(chip_words_wrap(&source_chip(&ui, &graph)));
+            assert!(!chip_words_wrap(&source_chip_with(&ui, &graph, false)));
+            assert!(chip_words_wrap(&model_chip(
+                &ui,
+                &graph,
+                &[],
+                None,
+                "Firefox"
+            )));
+            assert!(!chip_words_wrap(&model_chip_with(
+                &ui, &graph, "Firefox", false
+            )));
+        });
+    }
+
     #[test]
     fn a_setup_shows_a_chip_per_output_and_one_to_add_another() {
         crate::ui::on_gtk_thread(|| {

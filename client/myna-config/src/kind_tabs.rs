@@ -349,7 +349,7 @@ impl Tab {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::processing_ui::tests::{all, installed};
+    use crate::processing_ui::tests::{all, installed, NarrowWindow};
     use myna_core::graphs::{Graph, Graphs};
 
     fn tab_of(graphs: &Graphs, kind: Kind) -> (Rc<ProcessingUi>, adw::NavigationView) {
@@ -613,38 +613,21 @@ mod tests {
         });
     }
 
-    /// The widgets whose own minimum width is over `limit`, named.
-    fn too_wide(root: &gtk::Widget, limit: i32) -> Vec<String> {
-        let mut widgets = Vec::new();
-        all(root, &mut widgets);
-        widgets
-            .iter()
-            .filter(|w| w.measure(gtk::Orientation::Horizontal, -1).0 > limit)
-            .map(|w| {
-                format!(
-                    "{} {:?} {}",
-                    w.type_().name(),
-                    w.css_name(),
-                    w.measure(gtk::Orientation::Horizontal, -1).0
-                )
-            })
-            .collect()
-    }
-
     #[test]
-    fn each_kind_tab_fits_a_narrow_window_at_large_text() {
+    fn show_captions_takes_a_row_below_its_words_only_at_large_text() {
         crate::ui::on_gtk_thread(|| {
-            let settings = gtk::Settings::default().unwrap();
-            let dpi = settings.gtk_xft_dpi();
-            settings.set_gtk_xft_dpi(192 * 1024);
-            for kind in [Kind::Captions, Kind::File] {
-                let (_ui, nav) = tab_of(&with_kinds(), kind);
-                let page = nav.visible_page().unwrap();
-                let wide = too_wide(page.upcast_ref(), 360);
-                let min = nav.measure(gtk::Orientation::Horizontal, -1).0;
-                assert!(min <= 360, "{kind:?} needs {min} px: {wide:#?}");
-            }
-            settings.set_gtk_xft_dpi(dpi);
+            let row_title = |large: bool| {
+                let _window = large.then(NarrowWindow::large_text);
+                let (_ui, nav) = tab_on(Surface::Shell);
+                let button = buttons(&nav)
+                    .into_iter()
+                    .find(|b| b.label().as_deref() == Some("Show Captions"))
+                    .expect("a Show Captions button");
+                let row = button.ancestor(adw::ActionRow::static_type());
+                row.and_downcast::<adw::ActionRow>().unwrap().title()
+            };
+            assert_eq!(row_title(false), "Caption Overlay");
+            assert_eq!(row_title(true), "");
         });
     }
 

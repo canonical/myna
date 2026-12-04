@@ -1288,6 +1288,72 @@ pub(crate) mod tests {
         }
     }
 
+    /// A narrow window, in pixels.
+    pub(crate) const NARROW: i32 = 360;
+
+    /// A narrow window under text at 200%, restored when dropped. Text
+    /// only grows in widgets a window holds, and only for a change made
+    /// after the window is up, so the window comes first and the pages
+    /// are built, and shown, after it.
+    pub(crate) struct NarrowWindow {
+        window: gtk::Window,
+        dpi: i32,
+    }
+
+    impl NarrowWindow {
+        pub(crate) fn large_text() -> Self {
+            let window = gtk::Window::builder().default_width(NARROW).build();
+            window.present();
+            settle();
+            let settings = gtk::Settings::default().unwrap();
+            let dpi = settings.gtk_xft_dpi();
+            settings.set_gtk_xft_dpi(192 * 1024);
+            settle();
+            Self { window, dpi }
+        }
+
+        /// The narrowest window `measured` fits while `placed`, which holds
+        /// it or is it, is shown in this one, and what is wider than that.
+        pub(crate) fn needs(
+            &self,
+            placed: &impl IsA<gtk::Widget>,
+            measured: &gtk::Widget,
+        ) -> (i32, Vec<String>) {
+            self.window.set_child(Some(placed));
+            settle();
+            let seen = (min_width(measured), too_wide(measured, NARROW));
+            self.window.set_child(gtk::Widget::NONE);
+            seen
+        }
+    }
+
+    impl Drop for NarrowWindow {
+        fn drop(&mut self) {
+            gtk::Settings::default().unwrap().set_gtk_xft_dpi(self.dpi);
+            self.window.destroy();
+        }
+    }
+
+    pub(crate) fn settle() {
+        while glib::MainContext::default().iteration(false) {}
+    }
+
+    /// The minimum width of `widget`: the narrowest window it fits.
+    pub(crate) fn min_width(widget: &impl IsA<gtk::Widget>) -> i32 {
+        widget.measure(gtk::Orientation::Horizontal, -1).0
+    }
+
+    /// The widgets under `root` whose own minimum width is over `limit`.
+    pub(crate) fn too_wide(root: &gtk::Widget, limit: i32) -> Vec<String> {
+        let mut widgets = Vec::new();
+        all(root, &mut widgets);
+        widgets
+            .iter()
+            .filter(|w| min_width(*w) > limit)
+            .map(|w| format!("{} {:?} {}", w.type_().name(), w.css_name(), min_width(w)))
+            .collect()
+    }
+
     fn shipped_with(change: impl FnOnce(&mut Graphs)) -> Graphs {
         let mut graphs = Graphs::shipped();
         change(&mut graphs);
@@ -1331,6 +1397,34 @@ pub(crate) mod tests {
             });
             graph.steps[0].params.insert("to".into(), "de".into());
         })
+    }
+
+    #[test]
+    fn a_rows_language_and_install_wrap_under_its_name_only_at_large_text() {
+        crate::ui::on_gtk_thread(|| {
+            let beside_name = |large: bool| {
+                let _window = large.then(NarrowWindow::large_text);
+                let (_ui, page) = installed(&Graphs::shipped());
+                let row = row_of(&page, "another-language");
+                let mut widgets = Vec::new();
+                all(row.upcast_ref(), &mut widgets);
+                let picker = widgets
+                    .iter()
+                    .find(|w| w.is::<gtk::DropDown>())
+                    .expect("the language picker");
+                let install = widgets
+                    .iter()
+                    .find(|w| {
+                        w.downcast_ref::<gtk::Button>()
+                            .is_some_and(|b| b.label().as_deref() == Some("Install"))
+                    })
+                    .expect("an Install button");
+                let wrapped = |w: &gtk::Widget| w.ancestor(gtk::FlowBox::static_type()).is_some();
+                (wrapped(picker), wrapped(install))
+            };
+            assert_eq!(beside_name(false), (false, false));
+            assert_eq!(beside_name(true), (true, true));
+        });
     }
 
     #[test]

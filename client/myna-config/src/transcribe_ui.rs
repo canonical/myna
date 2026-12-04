@@ -1112,6 +1112,31 @@ mod tests {
     }
 
     #[test]
+    fn the_transcribe_dialogs_buttons_fit_a_narrow_window_at_large_text() {
+        use crate::processing_ui::tests::{NarrowWindow, NARROW};
+        crate::ui::on_gtk_thread(|| {
+            let window = NarrowWindow::large_text();
+            let labels = [
+                "Stop".to_owned(),
+                gettext("Allow Access to {folder}").replace("{folder}", OUTPUT_DIR),
+                "Show in Files".to_owned(),
+                "Open".to_owned(),
+                "Close".to_owned(),
+            ];
+            let buttons: Vec<gtk::Button> =
+                labels.iter().map(|l| gtk::Button::with_label(l)).collect();
+            let row = gtk::Box::builder()
+                .spacing(6)
+                .halign(gtk::Align::End)
+                .build();
+            arrange(&row, &buttons.iter().collect::<Vec<_>>());
+            // The dialog's content has 18 px of margin on each side.
+            let (min, wide) = window.needs(&row, row.upcast_ref());
+            assert!(min <= NARROW - 36, "the buttons need {min} px: {wide:#?}");
+        });
+    }
+
+    #[test]
     fn a_failure_with_no_message_still_leaves_stopping() {
         crate::ui::on_gtk_thread(|| {
             let (bar, status, open_text, open_folder) = panel();

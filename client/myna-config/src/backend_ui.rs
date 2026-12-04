@@ -5299,6 +5299,51 @@ mod tests {
     }
 
     #[test]
+    fn a_model_rows_end_does_not_expand_and_stays_flat_until_the_row_has_a_width() {
+        crate::ui::on_gtk_thread(|| {
+            use myna_core::language::ModelFamily;
+            let list = ui::SpeechModels::new();
+            let offer = InstallOffer {
+                families: ModelFamily::ALL.to_vec(),
+                recommended: None,
+                user_language: Some("en".into()),
+            };
+            let nothing: InstallFamily = Rc::new(|_| {});
+            let rows = offer_install(&list, &offer, false, nothing.clone(), nothing);
+            let ends: Vec<gtk::Box> = rows
+                .iter()
+                .map(|offered| {
+                    offered
+                        .control
+                        .parent()
+                        .and_downcast()
+                        .expect("the end box")
+                })
+                .collect();
+            let stacked = Rc::new(std::cell::Cell::new(0));
+            for end in &ends {
+                assert!(!end.compute_expand(gtk::Orientation::Horizontal));
+                end.connect_orientation_notify({
+                    let stacked = stacked.clone();
+                    move |_| stacked.set(stacked.get() + 1)
+                });
+            }
+            let window = gtk::Window::builder()
+                .child(&list)
+                .default_width(800)
+                .build();
+            window.present();
+            for _ in 0..20 {
+                let end = glib::MainContext::default();
+                while end.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            assert_eq!(stacked.get(), 0, "stacked before the rows had a width");
+            window.destroy();
+        });
+    }
+
+    #[test]
     fn remove_is_a_destructive_button() {
         crate::ui::on_gtk_thread(|| {
             use myna_core::language::ModelFamily;

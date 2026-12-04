@@ -547,7 +547,7 @@ fn find(root: &gtk::Widget, wanted: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::processing_ui::tests::{all, installed};
+    use crate::processing_ui::tests::{all, installed, settle, NarrowWindow, NARROW};
     use myna_core::graphs::Graphs;
 
     fn open_new(kind: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
@@ -574,6 +574,119 @@ mod tests {
             .iter()
             .position(|t| t == text)
             .unwrap_or_else(|| panic!("{text} in {shown:?}"))
+    }
+
+    /// A page, and the widget to measure: the page itself, or a menu's
+    /// content, which its button has to hold.
+    type Built = (Rc<ProcessingUi>, gtk::Widget, gtk::Widget);
+    type Build = Box<dyn Fn() -> Built>;
+
+    fn whole(kind: Kind, build: fn(Kind) -> (Rc<ProcessingUi>, gtk::Widget)) -> Built {
+        let (ui, page) = build(kind);
+        (ui, page.clone(), page)
+    }
+
+    /// A setup's page, which the navigation view that pushed it holds.
+    fn pushed(kind: Kind) -> Built {
+        let (ui, page) = open_new(kind);
+        let nav = ui.nav().upcast();
+        (ui, nav, page)
+    }
+
+    fn tab(kind: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
+        let (ui, _page) = installed(&Graphs::shipped());
+        let nav = adw::NavigationView::new();
+        crate::kind_tabs::install(&ui, &nav, kind, false);
+        (ui, nav.upcast())
+    }
+
+    fn setups(_: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
+        let (ui, page) = installed(&Graphs::shipped());
+        (ui, page.upcast())
+    }
+
+    fn menu(kind: Kind) -> Built {
+        let (ui, _page) = installed(&Graphs::shipped());
+        let button = crate::add_setup_ui::button(&ui, kind);
+        let content = button.popover().unwrap().child().unwrap();
+        (ui, button.upcast(), content)
+    }
+
+    /// Every page a person can open, shown in a 360 px window at 200%
+    /// text: none may need more.
+    #[test]
+    fn every_page_fits_a_narrow_window_at_large_text() {
+        crate::ui::on_gtk_thread(|| {
+            let window = NarrowWindow::large_text();
+            let pages: Vec<(&str, Build)> = vec![
+                ("Dictation tab", Box::new(|| whole(Kind::Dictation, setups))),
+                ("Captions tab", Box::new(|| whole(Kind::Captions, tab))),
+                ("Transcribe tab", Box::new(|| whole(Kind::File, tab))),
+                ("Dictation setup", Box::new(|| pushed(Kind::Dictation))),
+                ("Captions setup", Box::new(|| pushed(Kind::Captions))),
+                ("Transcribe setup", Box::new(|| pushed(Kind::File))),
+                (
+                    "Dictation Add Setup menu",
+                    Box::new(|| menu(Kind::Dictation)),
+                ),
+                ("Captions Add Setup menu", Box::new(|| menu(Kind::Captions))),
+                ("Transcribe Add Setup menu", Box::new(|| menu(Kind::File))),
+            ];
+            let mut over = Vec::new();
+            for (name, build) in &pages {
+                let (_ui, place, measured) = build();
+                let (min, wide) = window.needs(&place, &measured);
+                if min > NARROW {
+                    over.push(format!("{name} needs {min} px: {wide:#?}"));
+                }
+            }
+            assert!(over.is_empty(), "wider than {NARROW} px: {over:#?}");
+        });
+    }
+
+    #[test]
+    fn the_pages_input_and_model_are_flat_buttons_whose_words_stay_whole() {
+        crate::ui::on_gtk_thread(|| {
+            for kind in [Kind::Dictation, Kind::Captions] {
+                let (_ui, page) = open_new(kind);
+                for name in ["input", "model"] {
+                    let chip = find_named(&page, name)
+                        .and_downcast::<gtk::MenuButton>()
+                        .unwrap_or_else(|| panic!("{kind:?} {name}"));
+                    assert!(chip.has_css_class("flat"), "{kind:?} {name}");
+                    assert!(!chip.has_css_class("chip"), "{kind:?} {name}");
+                    assert_eq!(chip.valign(), gtk::Align::Center, "{kind:?} {name}");
+                    let mut inside = Vec::new();
+                    all(chip.upcast_ref(), &mut inside);
+                    let words = inside
+                        .iter()
+                        .find_map(|w| w.downcast_ref::<gtk::Label>())
+                        .expect("the chip's words");
+                    assert!(!words.wraps(), "{kind:?} {name} breaks its words");
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn opening_a_page_leaves_the_name_unselected() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Dictation);
+            let window = gtk::Window::builder()
+                .child(&ui.nav())
+                .default_width(NARROW)
+                .build();
+            window.present();
+            settle();
+            let mut widgets = Vec::new();
+            all(&page, &mut widgets);
+            let name = widgets
+                .iter()
+                .find_map(|w| w.downcast_ref::<adw::EntryRow>())
+                .expect("the name");
+            assert_eq!(name.selection_bounds().map(|(a, b)| b - a), None);
+            window.destroy();
+        });
     }
 
     #[test]
