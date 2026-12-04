@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 15:46+0000\n"
+"POT-Creation-Date: 2026-12-04 15:47+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -35,6 +35,7 @@ msgid "Finishing"
 msgstr ""
 
 #: src/indicator/mod.rs:88
+#, c-format
 msgid "Error: %s"
 msgstr ""
 
@@ -147,33 +148,28 @@ msgid "No speech found"
 msgstr ""
 
 #: src/activity.rs:135
-#, rust-format
 msgid "{n} hour"
 msgid_plural "{n} hours"
 msgstr[0] ""
 msgstr[1] ""
 
 #: src/activity.rs:138
-#, rust-format
 msgid "{n} minute"
 msgid_plural "{n} minutes"
 msgstr[0] ""
 msgstr[1] ""
 
 #: src/activity.rs:141
-#, rust-format
 msgid "{n} second"
 msgid_plural "{n} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
 #: src/activity.rs:152
-#, rust-format
 msgid "Running {name}"
 msgstr ""
 
 #: src/activity.rs:153
-#, rust-format
 msgid "Delivering to {name}"
 msgstr ""
 
@@ -186,12 +182,10 @@ msgid "Press Escape twice to cancel."
 msgstr ""
 
 #: src/activity.rs:178 src/activity.rs:191
-#, rust-format
 msgid "Still running {name}"
 msgstr ""
 
 #: src/activity.rs:181 src/activity.rs:192
-#, rust-format
 msgid "Still delivering to {name}"
 msgstr ""
 
@@ -200,32 +194,26 @@ msgid "Still transcribing"
 msgstr ""
 
 #: src/activity.rs:201
-#, rust-format
 msgid "{n} percent"
 msgstr ""
 
 #: src/activity.rs:209
-#, rust-format
 msgid "{name} finished"
 msgstr ""
 
 #: src/activity.rs:210
-#, rust-format
 msgid "{name} did not finish"
 msgstr ""
 
 #: src/activity.rs:211
-#, rust-format
 msgid "{name} skipped"
 msgstr ""
 
 #: src/activity.rs:212
-#, rust-format
 msgid "Delivered to {name}"
 msgstr ""
 
 #: src/activity.rs:213
-#, rust-format
 msgid "Could not deliver to {name}"
 msgstr ""
 
@@ -238,7 +226,6 @@ msgid "Esc to skip"
 msgstr ""
 
 #: src/files.rs:228 src/captions.rs:523
-#, rust-format
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
@@ -251,6 +238,5 @@ msgid "A file is not something captions can follow."
 msgstr ""
 
 #: src/captions.rs:302 src/captions.rs:317
-#, rust-format
 msgid "Waiting for {source} to play."
 msgstr ""
