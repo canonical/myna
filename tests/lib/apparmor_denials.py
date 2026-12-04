@@ -124,6 +124,19 @@ ALLOWED: tuple[Allowed, ...] = (
         "GTK before f4206d04 takes a snap for unsandboxed and registers it with"
         " the portal, ignoring the error",
     ),
+    Allowed(
+        {
+            "subject": r"snap\.myna\.captions",
+            "operation": "dbus_signal",
+            "interface": r"org\.a11y\.atspi\.Event\.Object",
+            "member": "StateChanged",
+            "path": r"/com/canonical/Myna/Captions/a11y/[0-9a-f_]+",
+        },
+        "snapd's desktop-legacy rules admit these signals only from"
+        " /org/a11y/atspi/accessible/[0-9]*, the ATK numbering; GTK 4 names its"
+        " accessibles under the app path. A screen reader still reads the"
+        " window by querying it, only its state events never arrive",
+    ),
 )
 
 
