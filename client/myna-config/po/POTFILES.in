@@ -28,6 +28,7 @@ src/step_view.rs
 src/graph_edit.rs
 src/graphs_ui.rs
 src/captions_live.rs
+src/captions_look_ui.rs
 src/kind_tabs.rs
 src/graphs_view.rs
 src/sources.rs

@@ -83,6 +83,11 @@ pub fn install_on(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind, 
     let edit = adw::PreferencesGroup::new();
     edit.add(&edit_row(ui, kind));
     page.add(&edit);
+    if kind == Kind::Captions {
+        if let Some(appearance) = crate::captions_look_ui::group(ui, surface) {
+            page.add(&appearance);
+        }
+    }
     if kind == Kind::Captions
         && crate::captions_live::draws_in_shell(surface, &ui.settings)
         && crate::captions_live::can_announce(&ui.settings)
@@ -371,6 +376,26 @@ mod tests {
             assert!(shown.contains(&BANNER.to_owned()), "{shown:?}");
             assert!(shown.contains(&"Show Captions".to_owned()), "{shown:?}");
             assert!(shown.contains(&"Edit Setups".to_owned()));
+        });
+    }
+
+    #[test]
+    fn the_captions_tab_has_an_appearance_group_and_the_transcribe_tab_has_none() {
+        crate::ui::on_gtk_thread(|| {
+            for surface in [Surface::Shell, Surface::Window] {
+                let (_ui, nav) = tab_on(surface);
+                let shown = texts(&nav);
+                for want in [
+                    "Appearance",
+                    "Font",
+                    "Background Opacity",
+                    "Background Tint",
+                ] {
+                    assert!(shown.contains(&want.to_owned()), "{want} in {shown:?}");
+                }
+            }
+            let (_ui, nav) = tab_of(&with_kinds(), Kind::File);
+            assert!(!texts(&nav).contains(&"Appearance".to_owned()));
         });
     }
 
