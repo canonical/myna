@@ -39,6 +39,7 @@ mod backend;
 mod devices;
 mod fake;
 mod native;
+mod nodes;
 pub mod playback;
 mod ring;
 mod snr;
@@ -50,6 +51,7 @@ pub use backend::{CaptureBackend, CaptureRole, CaptureSpec, Producer, Target, Ta
 pub use devices::{InputDevice, InputDevices};
 pub use fake::{ScriptedBackend, Step};
 pub use native::PipeWireBackend;
+pub use nodes::{group, resolve, AudioNode, AudioNodes, Choice, NodeKind, Resolved};
 pub use source::{CaptureSource, CaptureSourceBuilder};
 pub use stats::AudioStats;
 
