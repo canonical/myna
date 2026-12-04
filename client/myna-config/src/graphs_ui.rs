@@ -1331,7 +1331,7 @@ fn model_list(
 /// setup keeps the pick as its own. Models are connected side by side, so
 /// a model not yet connected is connected beside the others, and no other
 /// setup's model changes.
-fn pick_model(ui: &Rc<ProcessingUi>, id: &str, snap: &str, own: bool, connected: bool) {
+pub(crate) fn pick_model(ui: &Rc<ProcessingUi>, id: &str, snap: &str, own: bool, connected: bool) {
     let mut processing = ui.processing();
     let keeps = own
         || processing

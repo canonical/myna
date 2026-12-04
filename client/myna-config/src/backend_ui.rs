@@ -575,14 +575,15 @@ impl BackendUi {
         let store = crate::adapters::client_settings::GioClientSettings::open()
             .ok()
             .map(|settings| settings.gio().clone());
+        let window: Rc<std::cell::OnceCell<std::rc::Weak<Self>>> = Rc::default();
         let repository: Rc<dyn BackendRepository> = Rc::new(
             SnapBackendRepository::new(
                 Arc::new(GioCommandRunner),
                 Arc::new(UnixSocketSnapdClient::new()),
             )
             .preferring({
-                let store = store.clone();
-                move || store.as_ref().and_then(myna_core::graphs::speech_model_in)
+                let window = Rc::clone(&window);
+                move || window.get()?.upgrade()?.myna_model()
             }),
         );
         let configurator: Rc<dyn SystemConfigurator> =
@@ -598,6 +599,7 @@ impl BackendUi {
             diagnostics_page,
         );
         *ui.store.borrow_mut() = store;
+        let _ = window.set(Rc::downgrade(&ui));
         ui.read_preferred_languages(|| {
             myna_core::locale::preferred_languages(&myna_core::locale::SystemLocale::default())
         });
@@ -3430,6 +3432,10 @@ impl crate::processing_ui::ModelHub for BackendUi {
                 }
             })
             .collect()
+    }
+
+    fn use_store(&self, store: &gio::Settings) {
+        *self.store.borrow_mut() = Some(store.clone());
     }
 
     fn switch_to(&self, snap: &str) {
@@ -6271,14 +6277,24 @@ mod tests {
     }
 
     fn side_by_side() -> (Rc<BackendUi>, Rc<SideBySide>) {
+        let store = crate::processing_ui::tests::store(&myna_core::graphs::Graphs::shipped());
+        side_by_side_over(store.clone(), store)
+    }
+
+    /// `snapd_store` is what discoveries read; `ui_store` is the handle
+    /// the window starts with.
+    fn side_by_side_over(
+        snapd_store: gio::Settings,
+        ui_store: gio::Settings,
+    ) -> (Rc<BackendUi>, Rc<SideBySide>) {
         let machine = Rc::new(SideBySide {
             connected: RefCell::new(vec!["myna-parakeet"]),
-            store: crate::processing_ui::tests::store(&myna_core::graphs::Graphs::shipped()),
+            store: snapd_store,
             plans: RefCell::default(),
         });
         let controller = BackendController::new(machine.clone());
         let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), machine.clone());
-        *ui.store.borrow_mut() = Some(machine.store.clone());
+        *ui.store.borrow_mut() = Some(ui_store);
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
             move |event| {
@@ -6400,6 +6416,64 @@ mod tests {
             assert!(
                 labels.iter().any(|l| l == "No model chosen for dictation"),
                 "{labels:?}"
+            );
+        });
+    }
+
+    /// The first pick of an unconnected model on a file setup, with no
+    /// model stored for Myna, stores the setup's model and Myna's, whatever
+    /// handles the pages were opened with: each keyfile handle writes the
+    /// whole file from what it has read.
+    #[test]
+    fn the_first_pick_on_a_file_setup_is_stored_with_myna_s_model() {
+        on_gtk_thread(|| {
+            let dir = std::env::temp_dir().join(format!("myna-first-pick-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let file = dir.join("keyfile");
+            let _ = std::fs::remove_file(&file);
+            let handle = || {
+                crate::processing_ui::tests::store_over(
+                    &gio::functions::keyfile_settings_backend_new(
+                        file.to_str().unwrap(),
+                        "/",
+                        None,
+                    ),
+                )
+            };
+            let mut graphs = myna_core::graphs::Graphs::shipped();
+            let mut setup = myna_core::graphs::Graph::new("files", "Files", vec![]);
+            setup.kind = myna_core::graphs::Kind::File;
+            setup.source = myna_core::graphs::Source::File;
+            graphs.graphs.push(setup);
+            let pages = handle();
+            graphs.write(&pages).unwrap();
+            let (ui, machine) = side_by_side_over(pages.clone(), handle());
+            let processing = crate::processing_ui::ProcessingUi::install(
+                &adw::NavigationView::new(),
+                &adw::PreferencesPage::new(),
+                &adw::ToastOverlay::new(),
+                pages,
+            );
+            let hub: std::rc::Weak<dyn ModelHub> = Rc::downgrade(&ui) as _;
+            processing.set_model_hub(hub);
+
+            crate::graphs_ui::pick_model(&processing, "files", "myna-whisper", false, false);
+            settle(|| {
+                machine.connected.borrow().len() == 2 && ui.active_backend.switching_to().is_none()
+            });
+
+            let stored = handle();
+            assert_eq!(
+                myna_core::graphs::Graphs::read(&stored)
+                    .graph("files")
+                    .and_then(|g| g.model.snap.clone())
+                    .as_deref(),
+                Some("myna-whisper"),
+                "the setup keeps its model"
+            );
+            assert_eq!(
+                myna_core::graphs::speech_model_in(&stored).as_deref(),
+                Some("myna-parakeet")
             );
         });
     }

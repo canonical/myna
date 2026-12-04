@@ -119,6 +119,10 @@ pub trait ModelHub {
     fn speech_models(&self, ask: crate::backend_ui::AskRemove) -> Option<crate::ui::SpeechModels>;
     /// What Manage Speech Models says under it: a better model, an install.
     fn hint(&self) -> Option<String>;
+    /// Read and write the settings through `store`, the handle the setups
+    /// use: keyfile handles on one file each write the whole of what they
+    /// last read, so two would undo each other's writes.
+    fn use_store(&self, _store: &gio::Settings) {}
 }
 
 impl ProcessingUi {
@@ -524,6 +528,9 @@ impl ProcessingUi {
     }
 
     pub fn set_model_hub(&self, hub: std::rc::Weak<dyn ModelHub>) {
+        if let Some(hub) = hub.upgrade() {
+            hub.use_store(&self.settings);
+        }
         *self.model_hub.borrow_mut() = Some(hub);
     }
 
@@ -1081,6 +1088,13 @@ pub(crate) mod tests {
 
     /// The shipped schema over a memory store, holding `graphs`.
     pub(crate) fn store(graphs: &Graphs) -> gio::Settings {
+        let settings = store_over(&gio::functions::memory_settings_backend_new());
+        graphs.write(&settings).unwrap();
+        settings
+    }
+
+    /// The shipped schema over `backend`.
+    pub(crate) fn store_over(backend: &gio::SettingsBackend) -> gio::Settings {
         let dir = std::env::temp_dir().join(format!("myna-ui-schema-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let source =
@@ -1099,13 +1113,7 @@ pub(crate) mod tests {
             .unwrap()
             .lookup(myna_core::settings::SCHEMA_ID, true)
             .unwrap();
-        let settings = gio::Settings::new_full(
-            &schema,
-            Some(&gio::functions::memory_settings_backend_new()),
-            None,
-        );
-        graphs.write(&settings).unwrap();
-        settings
+        gio::Settings::new_full(&schema, Some(backend), None)
     }
 
     /// The setups list over `graphs`.
