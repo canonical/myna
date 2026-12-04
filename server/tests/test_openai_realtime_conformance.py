@@ -313,6 +313,7 @@ async def test_a_pair_that_does_not_fit_ends_as_an_openai_error_event(tmp_path):
     assert error.type == "error"
     assert "fake@gpu" in error.error.message
     assert "memory" in error.error.message
+    assert error.error.code == "out_of_memory"
 
 
 async def test_keywords_round_trips_as_a_stock_openai_field(tmp_path):

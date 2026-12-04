@@ -108,6 +108,7 @@ _ERROR_TO_IE115 = {
     "model_not_available": ("invalid_request_error", "invalid_parameter"),
     "invalid_parameter": ("invalid_request_error", "invalid_parameter"),
     "unknown_parameter": ("invalid_request_error", "unknown_parameter"),
+    "out_of_memory": ("server_error", "out_of_memory"),
     "inference_failed": ("server_error", "server_error"),
     "adapter_crash": ("server_error", "server_error"),
     "internal": ("server_error", "server_error"),
