@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use myna_core::graphs::{Graph, GraphStep, Graphs};
+use myna_core::graphs::{Graph, GraphStep, Graphs, Kind, Source};
 use myna_core::text::Tongue;
 
 use crate::addons::LanguageRequest;
@@ -81,6 +81,39 @@ pub fn apply(processing: &mut Graphs, id: &str, edit: Edit) -> bool {
         | Edit::Delete => return false,
     }
     true
+}
+
+/// What a captions setup listening to `source` is called when nobody named it.
+fn named_for(source: &Source) -> String {
+    match source {
+        Source::Output { .. } => gettextrs::gettext("Caption everything you hear"),
+        other => gettextrs::gettext("Caption {source}")
+            .replace("{source}", &crate::graphs_view::source(other)),
+    }
+}
+
+/// Listen to `to` instead. A ready-made captions setup that was never given
+/// a name of the person's own takes the name of what it now follows, so
+/// "Caption everything you hear" does not stay on Firefox.
+pub fn retarget(graph: &mut Graph, to: Source) {
+    let unedited = graph.kind == Kind::Captions
+        && graph.origin().is_some_and(|origin| {
+            graph.name == origin.name || graph.name == named_for(&graph.source)
+        });
+    let shipped = graph
+        .origin()
+        .filter(|origin| {
+            origin.source == to
+                || matches!(
+                    (&origin.source, &to),
+                    (Source::Output { .. }, Source::Output { .. })
+                )
+        })
+        .map(|origin| origin.name);
+    graph.source = to;
+    if unedited {
+        graph.name = shipped.unwrap_or_else(|| named_for(&graph.source));
+    }
 }
 
 /// What to install for a step: downloads of one add-on, or with none the
@@ -562,5 +595,65 @@ mod tests {
             idle(&steps(&none, &farsi, &world(), |_| false), &farsi),
             None
         );
+    }
+
+    fn shipped(id: &str) -> Graph {
+        myna_core::graphs::ready_made(Kind::Captions)
+            .into_iter()
+            .find(|g| g.id == id)
+            .unwrap()
+    }
+
+    fn firefox() -> Source {
+        Source::App {
+            name: "Firefox".into(),
+        }
+    }
+
+    #[test]
+    fn a_ready_made_captions_setup_never_named_takes_the_name_of_its_new_input() {
+        let mut graph = shipped("captions-everything");
+        retarget(&mut graph, firefox());
+        assert_eq!(graph.name, "Caption Firefox");
+        retarget(
+            &mut graph,
+            Source::App {
+                name: "Spotify".into(),
+            },
+        );
+        assert_eq!(graph.name, "Caption Spotify", "its own name follows again");
+        retarget(
+            &mut graph,
+            Source::Output {
+                sink: "speakers".into(),
+            },
+        );
+        assert_eq!(graph.name, "Caption everything you hear");
+        let mut call = shipped("captions-call");
+        retarget(
+            &mut call,
+            Source::Output {
+                sink: String::new(),
+            },
+        );
+        assert_eq!(call.name, "Caption everything you hear");
+        retarget(&mut call, firefox());
+        assert_eq!(
+            call.name, "Caption a video or call",
+            "back to what it shipped as"
+        );
+    }
+
+    #[test]
+    fn a_name_the_person_gave_or_a_setup_of_their_own_is_left_alone() {
+        let mut graph = shipped("captions-everything");
+        graph.name = "Meeting".into();
+        retarget(&mut graph, firefox());
+        assert_eq!(graph.name, "Meeting");
+        assert_eq!(graph.source, firefox());
+        let mut own = Graph::new("mine", "Caption everything you hear", vec![]);
+        own.kind = Kind::Captions;
+        retarget(&mut own, firefox());
+        assert_eq!(own.name, "Caption everything you hear");
     }
 }

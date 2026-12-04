@@ -1191,7 +1191,9 @@ fn source_list(
                 move |_| {
                     popover.popdown();
                     if let Some(ui) = ui.upgrade() {
-                        change(&ui, &id, |graph| graph.source = source.clone());
+                        change(&ui, &id, |graph| {
+                            crate::graph_edit::retarget(graph, source.clone());
+                        });
                     }
                 }
             });
