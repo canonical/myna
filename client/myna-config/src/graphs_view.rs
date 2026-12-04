@@ -235,10 +235,31 @@ pub fn file_can_use(sink: &Sink) -> bool {
     matches!(sink, Sink::Clipboard | Sink::File { .. })
 }
 
-/// Whether a setup shows `sink` among its outputs: a file setup leaves
-/// out the ones a file never uses.
+/// Whether captions do anything with `sink`: they show on screen and save to
+/// a file, and do not type, copy or read aloud.
+pub fn captions_can_use(sink: &Sink) -> bool {
+    matches!(sink, Sink::Captions | Sink::File { .. })
+}
+
+/// Whether a setup shows `sink` among its outputs: a file setup and a
+/// captions setup leave out the ones they never use. A stored one stays in
+/// the store.
 pub fn shows_output(graph: &Graph, sink: &Sink) -> bool {
-    graph.kind != Kind::File || file_can_use(sink)
+    match graph.kind {
+        Kind::File => file_can_use(sink),
+        Kind::Captions => captions_can_use(sink),
+        Kind::Dictation => true,
+    }
+}
+
+/// The sentence for a captions setup that still stores outputs it hides.
+pub fn hidden_outputs_note(graph: &Graph) -> Option<String> {
+    (graph.kind == Kind::Captions && graph.outputs.iter().any(|o| !shows_output(graph, &o.sink)))
+        .then(|| {
+            gettextrs::gettext(
+                "Captions do not type, copy or read aloud yet, so those outputs do nothing",
+            )
+        })
 }
 
 /// Whether a file setup saves a text file named after the recording
@@ -428,8 +449,11 @@ pub fn note(graph: &Graph) -> Option<String> {
     if own_keys(graph).is_some() {
         return Some(gettextrs::gettext("Runs whenever you press its keys"));
     }
-    match (graph.kind, &graph.source) {
-        (Kind::Dictation, _) => Some(gettextrs::gettext("One dictation setup is always on")),
+    if graph.kind == Kind::Captions {
+        return hidden_outputs_note(graph);
+    }
+    match graph.kind {
+        Kind::Dictation => Some(gettextrs::gettext("One dictation setup is always on")),
         _ => None,
     }
 }
@@ -471,6 +495,7 @@ mod tests {
         let mut graph = Graph::new("c", "C", vec![]);
         graph.kind = Kind::Captions;
         graph.source = Source::DefaultMic;
+        graph.outputs.clear();
         assert_eq!(note(&graph), None);
     }
 
@@ -541,6 +566,31 @@ mod tests {
         graph.kind = Kind::Dictation;
         assert!(!saves_text_file(&graph));
         assert!(shows_output(&graph, &Sink::Type));
+    }
+
+    #[test]
+    fn captions_offer_the_screen_and_files_only() {
+        let mut graph = with_outputs(&[Sink::Type, Sink::Clipboard, Sink::Speak]);
+        graph.kind = Kind::Captions;
+        for sink in [Sink::Type, Sink::Clipboard, Sink::Speak] {
+            assert!(!shows_output(&graph, &sink));
+        }
+        for sink in [Sink::Captions, Sink::File { path: "x".into() }] {
+            assert!(shows_output(&graph, &sink));
+        }
+        assert!(can_add_output(&graph), "a file is still free");
+        graph.outputs = with_outputs(&[Sink::Type, Sink::File { path: "x".into() }]).outputs;
+        assert!(!can_add_output(&graph));
+    }
+
+    #[test]
+    fn captions_with_stored_hidden_outputs_say_so() {
+        let mut graph = with_outputs(&[Sink::Captions]);
+        graph.kind = Kind::Captions;
+        assert_eq!(note(&graph), None);
+        graph.outputs = with_outputs(&[Sink::Captions, Sink::Clipboard]).outputs;
+        let said = note(&graph).unwrap();
+        assert!(said.contains("so those outputs do nothing"), "{said}");
     }
 
     #[test]

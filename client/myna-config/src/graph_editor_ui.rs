@@ -669,7 +669,9 @@ mod tests {
                 .unwrap()
                 .outputs
                 .push(myna_core::graphs::Output {
-                    sink: Sink::Speak,
+                    sink: Sink::File {
+                        path: "/tmp/notes.md".into(),
+                    },
                     steps: Vec::new(),
                 });
             ui.write(&processing);
@@ -682,7 +684,10 @@ mod tests {
                         .map(|r| r.title().to_string())
                 })
                 .collect();
-            assert!(titles.contains(&"Read aloud".to_owned()), "{titles:?}");
+            assert!(
+                titles.contains(&"Save to notes.md".to_owned()),
+                "{titles:?}"
+            );
             assert_eq!(
                 titles.iter().filter(|t| *t == "Captions on screen").count(),
                 1,

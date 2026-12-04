@@ -949,6 +949,8 @@ pub(crate) fn sink_menu(
     }
     list.append(&popover_note(&if graph.kind == Kind::File {
         gettextrs::gettext("A file's text can be copied or saved to a file.")
+    } else if graph.kind == Kind::Captions {
+        gettextrs::gettext("Captions can show on the screen or be saved to a file.")
     } else {
         gettextrs::gettext(
             "Typing into the app, saving to a file, copying and reading aloud work today; the others come later.",
@@ -1908,6 +1910,37 @@ mod tests {
                 assert!(shown.iter().any(|t| t == want), "{want} in {shown:?}");
             }
             assert!(!shown.iter().any(|t| t.contains("come with captions")));
+        });
+    }
+
+    #[test]
+    fn a_captions_output_menu_offers_only_what_captions_do() {
+        crate::ui::on_gtk_thread(|| {
+            let mut graph = Graph::new("s", "Setup", vec![]);
+            graph.kind = Kind::Captions;
+            graph.outputs = vec![
+                Output {
+                    sink: Sink::Captions,
+                    steps: vec![],
+                },
+                Output {
+                    sink: Sink::Clipboard,
+                    steps: vec![],
+                },
+            ];
+            let mut graphs = Graphs::shipped();
+            graphs.graphs.push(graph.clone());
+            let (ui, _page) = installed(&graphs);
+            let popover = gtk::Popover::new();
+            let menu = sink_menu(&ui, &graph, Some(0), &popover);
+            let shown = texts(menu.upcast_ref());
+            for want in ["Captions on screen", "Save to a File…"] {
+                assert!(shown.iter().any(|t| t == want), "{want} in {shown:?}");
+            }
+            for not in ["Type into the app", "Copy to the clipboard", "Read aloud"] {
+                assert!(!shown.iter().any(|t| t == not), "{not} in {shown:?}");
+            }
+            assert!(shown.iter().any(|t| t.contains("saved to a file")));
         });
     }
 

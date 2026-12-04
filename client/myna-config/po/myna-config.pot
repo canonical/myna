@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 21:58+0000\n"
+"POT-Creation-Date: 2026-12-04 22:20+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -221,7 +221,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app.rs:146 src/graphs_ui.rs:1363 src/processing_ui.rs:657
+#: src/app.rs:146 src/graphs_ui.rs:1365 src/processing_ui.rs:657
 msgid "Model Settings"
 msgstr ""
 
@@ -969,26 +969,18 @@ msgid "Starting dictation"
 msgstr ""
 
 #: src/onboarding.rs:680
-msgid "Log out and back in to finish setting up"
-msgstr ""
-
-#: src/onboarding.rs:681
-msgid "Log out and back in to type your words into other apps"
-msgstr ""
-
-#: src/onboarding.rs:690
 msgid ""
 "Log out and back in to finish setting up: until then Myna cannot type your "
 "words into other apps, and captions and the dictation indicator do not show."
 msgstr ""
 
-#: src/onboarding.rs:691
+#: src/onboarding.rs:681
 msgid ""
 "Log out and back in to finish setting up: until then Myna cannot type your "
 "words into other apps."
 msgstr ""
 
-#: src/onboarding.rs:692
+#: src/onboarding.rs:682
 msgid ""
 "Log out and back in to finish setting up: until then captions and the "
 "dictation indicator do not show."
@@ -1319,7 +1311,7 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:579 src/diagnostics.rs:832 src/graphs_ui.rs:1419
+#: src/diagnostics.rs:579 src/diagnostics.rs:832 src/graphs_ui.rs:1421
 msgid "not running"
 msgstr ""
 
@@ -1975,75 +1967,79 @@ msgstr ""
 msgid "A file's text can be copied or saved to a file."
 msgstr ""
 
-#: src/graphs_ui.rs:954
+#: src/graphs_ui.rs:953
+msgid "Captions can show on the screen or be saved to a file."
+msgstr ""
+
+#: src/graphs_ui.rs:956
 msgid ""
 "Typing into the app, saving to a file, copying and reading aloud work today; "
 "the others come later."
 msgstr ""
 
-#: src/graphs_ui.rs:975
+#: src/graphs_ui.rs:977
 msgid "File name"
 msgstr ""
 
-#: src/graphs_ui.rs:980
+#: src/graphs_ui.rs:982
 msgid "Save to This File"
 msgstr ""
 
 #. TRANSLATORS: an output's chip read aloud; {output} is where text goes.
-#: src/graphs_ui.rs:1027
+#: src/graphs_ui.rs:1029
 #, rust-format
 msgid "{output}, output, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1051 src/graph_editor_ui.rs:523 src/graph_editor_ui.rs:524
+#: src/graphs_ui.rs:1053 src/graph_editor_ui.rs:523 src/graph_editor_ui.rs:524
 msgid "Add Output"
 msgstr ""
 
 #. TRANSLATORS: the add-output chip read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:1058
+#: src/graphs_ui.rs:1060
 #, rust-format
 msgid "Add an output to {setup}"
 msgstr ""
 
-#: src/graphs_ui.rs:1109
+#: src/graphs_ui.rs:1111
 msgid "Microphone"
 msgstr ""
 
 #. TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
-#: src/graphs_ui.rs:1115
+#: src/graphs_ui.rs:1117
 #, rust-format
 msgid "{source}, source, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1118
+#: src/graphs_ui.rs:1120
 msgid "Where the audio comes from"
 msgstr ""
 
 #. TRANSLATORS: the model chip read aloud; {model} is the speech model.
-#: src/graphs_ui.rs:1252
+#: src/graphs_ui.rs:1254
 #, rust-format
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:1296
+#: src/graphs_ui.rs:1298
 msgid "Changing model…"
 msgstr ""
 
-#: src/graphs_ui.rs:1338
+#: src/graphs_ui.rs:1340
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui.rs:1424
+#: src/graphs_ui.rs:1426
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:1427
+#: src/graphs_ui.rs:1429
 #, rust-format
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:1433
+#: src/graphs_ui.rs:1435
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
@@ -2199,7 +2195,7 @@ msgstr ""
 msgid "There is no setup to run a file through."
 msgstr ""
 
-#: src/kind_tabs.rs:149 src/onboarding.rs:682
+#: src/kind_tabs.rs:149
 msgid "Log out and back in to finish setting up captions"
 msgstr ""
 
@@ -2435,18 +2431,18 @@ msgstr ""
 msgid "Runs whenever you press its keys"
 msgstr ""
 
-#: src/graphs_view.rs:463
+#: src/graphs_view.rs:456
 msgid "One dictation setup is always on"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:491
+#: src/graphs_view.rs:484
 #, rust-format
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:494
+#: src/graphs_view.rs:487
 #, rust-format
 msgid "{n} MB"
 msgstr ""
