@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 10:54+0000\n"
+"POT-Creation-Date: 2026-12-04 11:32+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -355,7 +355,7 @@ msgid "Installing {model} failed"
 msgstr ""
 
 #: src/backend_ui.rs:1263 src/onboarding_ui.rs:622 src/ui/status_page.rs:70
-#: src/processing_ui.rs:477
+#: src/processing_ui.rs:478
 msgid "Details"
 msgstr ""
 
@@ -403,7 +403,7 @@ msgstr ""
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui.rs:2025 src/processing_ui.rs:1054
+#: src/backend_ui.rs:2025 src/processing_ui.rs:1055
 msgid "Could not open the web browser"
 msgstr ""
 
@@ -615,7 +615,7 @@ msgstr ""
 msgid "Runtime"
 msgstr ""
 
-#: src/backend_ui.rs:2835 src/graphs_ui.rs:106 src/processing_ui.rs:169
+#: src/backend_ui.rs:2835 src/graphs_ui.rs:106 src/processing_ui.rs:170
 msgid "Advanced"
 msgstr ""
 
@@ -988,7 +988,7 @@ msgstr ""
 msgid "Replace"
 msgstr ""
 
-#: src/shortcut_ui.rs:562 src/graphs_ui.rs:812 src/processing_ui.rs:276
+#: src/shortcut_ui.rs:562 src/graphs_ui.rs:812 src/processing_ui.rs:277
 msgid "Could not set up the shortcut"
 msgstr ""
 
@@ -1784,7 +1784,7 @@ msgid "No speech model"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
-#: src/graphs_ui.rs:280 src/processing_ui.rs:826
+#: src/graphs_ui.rs:280 src/processing_ui.rs:827
 msgid "Delete {setup}"
 msgstr ""
 
@@ -1990,7 +1990,7 @@ msgstr ""
 msgid "Could not open the captions: {why}"
 msgstr ""
 
-#: src/captions_live.rs:208 src/processing_ui.rs:504
+#: src/captions_live.rs:208 src/processing_ui.rs:505
 msgid "Could not save the change"
 msgstr ""
 
@@ -2063,7 +2063,7 @@ msgstr ""
 msgid "No setups yet"
 msgstr ""
 
-#: src/graphs_view.rs:35 src/processing_ui.rs:1025
+#: src/graphs_view.rs:35 src/processing_ui.rs:1026
 msgid "Nothing"
 msgstr ""
 
@@ -2179,7 +2179,7 @@ msgstr ""
 msgid "no steps"
 msgstr ""
 
-#: src/graphs_view.rs:303 src/processing_ui.rs:704
+#: src/graphs_view.rs:303 src/processing_ui.rs:705
 msgid "In use."
 msgstr ""
 
@@ -2255,87 +2255,87 @@ msgstr ""
 msgid "Not connected ({source})"
 msgstr ""
 
-#: src/processing_ui.rs:133
+#: src/processing_ui.rs:134
 msgid "What Myna Does to Your Words"
 msgstr ""
 
-#: src/processing_ui.rs:135
+#: src/processing_ui.rs:136
 msgid "Configure how Myna behaves with your audio."
 msgstr ""
 
-#: src/processing_ui.rs:171
+#: src/processing_ui.rs:172
 msgid "Make your own setups, change what one does, or manage plugins"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:430
+#: src/processing_ui.rs:431
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:442
+#: src/processing_ui.rs:443
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:603
+#: src/processing_ui.rs:604
 msgid "New setup"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:638 src/processing_ui.rs:1036
+#: src/processing_ui.rs:639 src/processing_ui.rs:1037
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:712
+#: src/processing_ui.rs:713
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:721
+#: src/processing_ui.rs:722
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:746
+#: src/processing_ui.rs:747
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:752
+#: src/processing_ui.rs:753
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:794
+#: src/processing_ui.rs:795
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:854
+#: src/processing_ui.rs:855
 msgid "Deleted {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:857 src/step_options_ui.rs:192
+#: src/processing_ui.rs:858 src/step_options_ui.rs:192
 msgid "Undo"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
-#: src/processing_ui.rs:885
+#: src/processing_ui.rs:886
 msgid "Reset {setup} to how it shipped"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader; {setup} is a setup's name.
-#: src/processing_ui.rs:899
+#: src/processing_ui.rs:900
 msgid "{setup} reset"
 msgstr ""
 
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:949
+#: src/processing_ui.rs:950
 msgid "Use {setup}"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1040
+#: src/processing_ui.rs:1041
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
