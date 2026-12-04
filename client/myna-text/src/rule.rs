@@ -88,6 +88,33 @@ fn number(word: &str) -> bool {
         || (!word.is_empty() && word.chars().all(|c| c.is_ascii_digit()))
 }
 
+/// Words that start a clause, which a stuttered opening "so" leads into.
+const CLAUSE_STARTS: &[&str] = &["yeah", "i", "we", "you", "he", "she", "they", "it", "the"];
+
+/// Whether the doubled word at `at` is a stutter by its place in the
+/// sentence, for the words the list and the numbers otherwise protect: a
+/// "so" that opens a sentence before a clause, and one to nine said twice
+/// to count something ("two two or so things", "three three options").
+fn stutter_in_context(toks: &[Tok], at: usize) -> bool {
+    let word = |i: usize| toks.get(i).map(|t| t.word.to_lowercase());
+    let next = word(at + 2).unwrap_or_default();
+    match word(at).unwrap_or_default().as_str() {
+        "so" => {
+            (at == 0 || toks[at - 1].closes_sentence()) && CLAUSE_STARTS.contains(&next.as_str())
+        }
+        "one" | "two" | "three" | "four" | "five" | "six" | "seven" | "eight" | "nine" => {
+            let plural = next.len() > 3
+                && next.ends_with('s')
+                && !["ss", "us", "is"].iter().any(|e| next.ends_with(e));
+            let or_so = next == "or" && word(at + 3).as_deref() == Some("so");
+            toks[at + 1].trail.is_empty()
+                && (plural || or_so)
+                && (at == 0 || !number(&toks[at - 1].word))
+        }
+        _ => false,
+    }
+}
+
 const FUNCTION_WORDS: &[&str] = &[
     "i", "we", "you", "he", "she", "it", "they", "the", "a", "an", "and", "but", "or", "to", "of",
     "in", "on", "at", "for", "with", "is", "are", "was", "my", "your", "our", "if",
@@ -142,6 +169,9 @@ fn stutter(toks: &[Tok], at: usize, k: usize) -> bool {
         .all(|(x, y)| !x.word.is_empty() && x.word.to_lowercase() == y.word.to_lowercase());
     if !same || a.iter().any(Tok::closes_sentence) || b.iter().all(|t| name(&t.word)) {
         return false;
+    }
+    if k == 1 && stutter_in_context(toks, at) {
+        return true;
     }
     if a.iter().all(|t| number(&t.word)) {
         return false;
@@ -285,6 +315,64 @@ mod tests {
         }
         // A number among other words is still part of a repeated phrase.
         assert_eq!(en("We need two cups two cups."), "We need two cups.");
+    }
+
+    #[test]
+    fn a_doubled_so_opening_a_clause_is_a_stutter() {
+        assert_eq!(
+            en("So so yeah, that looks good. Uh"),
+            "So yeah, that looks good."
+        );
+        assert_eq!(
+            en("So, so I think we should go."),
+            "So I think we should go."
+        );
+        assert_eq!(
+            en("Fine. So so the plan works."),
+            "Fine. So the plan works."
+        );
+    }
+
+    #[test]
+    fn a_doubled_so_before_anything_else_stays() {
+        for kept in [
+            "It is so so good.",
+            "So so many people came.",
+            "The food was so so.",
+            "So so.",
+            "Well, so so yeah.",
+        ] {
+            assert_eq!(en(kept), kept);
+        }
+    }
+
+    #[test]
+    fn a_doubled_count_before_or_so_or_a_plural_is_a_stutter() {
+        assert_eq!(
+            en("Um I have like two two or so things, right?"),
+            "I have like two or so things, right?"
+        );
+        assert_eq!(
+            en("We have three three options here."),
+            "We have three options here."
+        );
+        assert_eq!(en("I need two two tickets."), "I need two tickets.");
+    }
+
+    #[test]
+    fn a_doubled_count_that_may_be_a_label_stays() {
+        for kept in [
+            "Room two two, please.",
+            "Press four four now.",
+            "Take two two.",
+            "Take two two or three.",
+            "Dial five five one two.",
+            "It is twenty twenty six.",
+            "Twenty twenty elections.",
+            "Gate two two plus one.",
+        ] {
+            assert_eq!(en(kept), kept);
+        }
     }
 
     #[test]
