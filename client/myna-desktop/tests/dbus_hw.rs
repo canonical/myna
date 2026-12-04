@@ -243,8 +243,8 @@ async fn the_published_activation_is_readable_on_the_bus() {
     assert_eq!(read(published), "control");
 }
 
-/// The shell that draws the captions follows two booleans: a publish reaches
-/// a reader as a bool, not a string.
+/// The shell that draws the captions follows two booleans and a look: a
+/// publish reaches a reader as a bool, and the look as a string.
 #[tokio::test]
 async fn the_caption_overlay_switches_are_readable_on_the_bus() {
     use myna_desktop::dbus::{Bus, PropertyValue, OBJECT_PATH};
@@ -270,6 +270,24 @@ async fn the_caption_overlay_switches_are_readable_on_the_bus() {
         let now = properties.get(interface.clone(), name).await.expect(name);
         assert!(bool::try_from(now).unwrap(), "{name} after publish");
     }
+    let wire = r#"{"opacity":0.3}"#;
+    let initial: String = properties
+        .get(interface.clone(), "CaptionsLook")
+        .await
+        .expect("CaptionsLook")
+        .try_into()
+        .unwrap();
+    assert_eq!(initial, "");
+    owner
+        .set_property("CaptionsLook", PropertyValue::Str(wire.into()))
+        .await;
+    let now: String = properties
+        .get(interface.clone(), "CaptionsLook")
+        .await
+        .expect("CaptionsLook")
+        .try_into()
+        .unwrap();
+    assert_eq!(now, wire);
 }
 
 /// The last error is what Settings Diagnostics reads: a publish reaches a

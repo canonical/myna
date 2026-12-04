@@ -257,6 +257,7 @@ struct LiveSettings {
     /// The caption overlay's switches, published to the shell that draws it.
     captions_shown: Arc<tokio::sync::watch::Sender<bool>>,
     captions_announce: Arc<tokio::sync::watch::Sender<bool>>,
+    captions_look: Arc<tokio::sync::watch::Sender<myna_core::captions_look::Look>>,
 }
 
 impl LiveSettings {
@@ -284,6 +285,7 @@ impl LiveSettings {
             speech_model: Live::new(resolved.speech_model.clone()),
             captions_shown: Arc::new(tokio::sync::watch::Sender::new(false)),
             captions_announce: Arc::new(tokio::sync::watch::Sender::new(false)),
+            captions_look: Arc::new(tokio::sync::watch::Sender::new(Default::default())),
         }
     }
 
@@ -358,6 +360,7 @@ impl LiveSettings {
                 bus,
                 self.captions_shown.subscribe(),
                 self.captions_announce.subscribe(),
+                self.captions_look.subscribe(),
             ));
         }
         watch
@@ -374,6 +377,11 @@ impl LiveSettings {
         });
         self.captions_announce.send_if_modified(|on| {
             std::mem::replace(on, settings.captions_announce) != settings.captions_announce
+        });
+        self.captions_look.send_if_modified(|look| {
+            let changed = *look != settings.captions_look;
+            look.clone_from(&settings.captions_look);
+            changed
         });
     }
 

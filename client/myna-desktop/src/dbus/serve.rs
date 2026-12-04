@@ -104,6 +104,8 @@ struct ServedState {
     /// finished sentences.
     captions_shown: bool,
     captions_announce: bool,
+    /// How they look, as JSON (`myna_core::captions_look::Look::to_wire`).
+    captions_look: String,
 }
 
 impl ServedState {
@@ -623,6 +625,18 @@ impl DictationObject {
             .captions_announce
     }
 
+    /// `CaptionsLook`: the font, background opacity and tint the user chose
+    /// for the captions, as JSON (`{}` while none is set), from the
+    /// `captions-font`, `captions-opacity` and `captions-tint` settings.
+    #[zbus(property)]
+    async fn captions_look(&self) -> String {
+        self.served
+            .lock()
+            .expect("served state poisoned")
+            .captions_look
+            .clone()
+    }
+
     /// `Activity`: what the daemon is doing, as JSON
     /// (`myna_core::activity::Activity`); empty when nothing is. A reader
     /// counts the elapsed time on its own clock.
@@ -1007,6 +1021,7 @@ impl Bus for ZbusBus {
                     ("Announcement", PropertyValue::Str(s)) => served.announcement = s.clone(),
                     ("CaptionsShown", PropertyValue::Bool(b)) => served.captions_shown = *b,
                     ("CaptionsAnnounce", PropertyValue::Bool(b)) => served.captions_announce = *b,
+                    ("CaptionsLook", PropertyValue::Str(s)) => served.captions_look = s.clone(),
                     _ => {
                         myna_core::dbg_log!("dbus", "ignoring unknown property set: {name}");
                         return Ok(());
@@ -1045,6 +1060,7 @@ impl Bus for ZbusBus {
                 "Announcement" => iface.announcement_changed(emitter).await,
                 "CaptionsShown" => iface.captions_shown_changed(emitter).await,
                 "CaptionsAnnounce" => iface.captions_announce_changed(emitter).await,
+                "CaptionsLook" => iface.captions_look_changed(emitter).await,
                 _ => Ok(()),
             }
         }
