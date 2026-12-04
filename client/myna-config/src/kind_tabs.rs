@@ -50,7 +50,9 @@ pub fn install_on(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind, 
                     .title_lines(0)
                     .build(),
             );
-            intro.add(&show_row(ui, surface));
+            for row in show_row(ui, surface) {
+                intro.add(&row);
+            }
         }
         Kind::File => {
             intro.set_title(&gettextrs::gettext("Transcribe Files"));
@@ -113,7 +115,7 @@ fn files_note(graphs: &myna_core::graphs::Graphs) -> String {
 
 /// The row whose button shows the captions: the shell's overlay, or the
 /// caption window where the shell draws none.
-fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> adw::ActionRow {
+fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> Vec<adw::ActionRow> {
     let in_shell = crate::captions_live::draws_in_shell(surface, &ui.settings);
     let row = adw::ActionRow::builder()
         .title(gettextrs::gettext(if in_shell {
@@ -131,6 +133,7 @@ fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> adw::ActionRow {
         ))
         .valign(gtk::Align::Center)
         .build();
+    wrap_label(&button);
     button.connect_clicked({
         let ui = Rc::downgrade(ui);
         move |_| {
@@ -150,13 +153,34 @@ fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> adw::ActionRow {
                         button.set_label(&crate::captions_live::button_label(
                             crate::captions_live::shown(settings),
                         ));
+                        wrap_label(&button);
                     }
                 }
             });
     }
-    row.add_suffix(&button);
-    row.set_activatable_widget(Some(&button));
-    row
+    // Beside the words, the button and the shortest word of its title
+    // are wider than a narrow window at large text: it takes a row below.
+    let large = gtk::Settings::default()
+        .is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
+    if !large {
+        row.add_suffix(&button);
+        row.set_activatable_widget(Some(&button));
+        return vec![row];
+    }
+    button.set_hexpand(true);
+    let below = adw::ActionRow::new();
+    below.add_suffix(&button);
+    below.set_activatable_widget(Some(&button));
+    vec![row, below]
+}
+
+/// Let the button's words break over lines, so large text narrows it
+/// instead of widening the window.
+fn wrap_label(button: &gtk::Button) {
+    if let Some(label) = button.child().and_downcast::<gtk::Label>() {
+        label.set_wrap(true);
+        label.set_justify(gtk::Justification::Center);
+    }
 }
 
 /// The switch that has a screen reader say each finished sentence, on the
@@ -550,3 +574,4 @@ mod tests {
         });
     }
 }
+
