@@ -9,3 +9,4 @@ src/controller.rs
 src/process/deliver.rs
 src/process/pipeline.rs
 src/activity.rs
+src/files.rs
