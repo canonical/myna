@@ -62,6 +62,14 @@ dictate() { # description
     dict dictation_toggle
     assert_dict "$1: idle after the stop" 'wait_until 60 dictation_state_is idle'
 }
+# The tagger component has no public home, so CI runs without it and Tidy up
+# speech serves nothing: its cases are skipped, said so in the job summary.
+needs_tagger() { # description command...
+    local what=$1; shift
+    if [ -n "${E2E_TEXT_COMP:-}" ]; then "$@"; return; fi
+    echo "SKIP: $what (no E2E_TEXT_COMP)"
+    [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $REL: step-settings case SKIPPED: $what (no E2E_TEXT_COMP)" >> "$GITHUB_STEP_SUMMARY"
+}
 typed() { printf "tail -n1 %s | jq -r .typed" "$HISTORY"; }
 # typed_is DESCRIPTION REGEX: the dictation ended with typed text matching.
 typed_is() { assert_on "$1" "$(typed) | grep -qE '$2'"; }
@@ -137,7 +145,7 @@ evidence plaintable
 step 4 "remove: Yeah. at the end of the text is scratched"
 apply "remove" '{}' '{"remove":"Yeah. = end"}'
 dictate remove
-typed_not "remove: Yeah. is gone" 'yeah'
+needs_tagger "remove: Yeah. is gone" typed_not "remove: Yeah. is gone" 'yeah'
 typed_is "remove: the rest is typed" 'smiley, thanks'
 evidence remove
 
@@ -154,7 +162,7 @@ apply "settings" '{}' '{}'
 shot --polkit allow --monitor "step-settings-$REL" \
     waitfor:Diagnostics "click:Advanced" "click:$STEPS" "popclick:Edit Steps" \
     "click:Settings for Spoken punctuation" "waitfor:Commas and sentence ends" \
-    "click:Commas and sentence ends@switch" \
+    "click:Commas and sentence ends@$SWITCH" \
     "$(poll "grep -qE 'groups\":\"layout quotes brackets marks sentence\"' $STORE")" \
     "click:Back" "click:Settings for Tidy up speech" "click:Add Phrase@list item" \
     "click:Remove@text" "type:Yeah." \
@@ -167,7 +175,7 @@ assert_on "Settings stored the phrase to remove" "grep -qF '\"remove\":\"Yeah. =
 dictate settings
 typed_not "settings: the word comma is gone" 'comma'
 typed_is "settings: a comma stands in its place" 'Hello, world'
-typed_not "settings: Yeah. is gone" 'yeah'
+needs_tagger "settings: Yeah. is gone" typed_not "settings: Yeah. is gone" 'yeah'
 typed_is "settings: the rest is typed" 'smiley, thanks'
 evidence settings
 suite_status

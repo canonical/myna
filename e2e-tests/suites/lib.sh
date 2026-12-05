@@ -135,7 +135,10 @@ BTN=button
 # And a radio in a popover is a "check box" there.
 RADIO="radio button"
 [ "$REL" != noble ] || RADIO="check box"
-export BTN RADIO
+# And a switch is a "check box" there too.
+SWITCH=switch
+[ "$REL" != noble ] || SWITCH="check box"
+export BTN RADIO SWITCH
 
 # A fresh GNOME login in the running VM, so gnome-shell scans the extension
 # directories again (the deb installed mid-session; the shell only scans at
