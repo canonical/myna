@@ -154,4 +154,18 @@ mod tests {
         engines.memory.clear();
         assert_eq!(engines.short_of("gpu"), Short::default());
     }
+
+    #[test]
+    fn exactly_what_is_free_is_not_short_and_one_engine_is_no_choice() {
+        let mut engines = parakeet();
+        engines.free.insert("vram".into(), 3 * GB);
+        assert_eq!(engines.short_of("gpu"), Short::default());
+        engines.memory.get_mut("p@gpu").unwrap().ram = 8 * GB;
+        assert_eq!(engines.short_of("gpu"), Short::default());
+        let one = Capabilities {
+            models: vec!["w@gpu".into()],
+            ..Default::default()
+        };
+        assert_eq!(ModelEngines::from_capabilities("myna-whisper", &one), None);
+    }
 }

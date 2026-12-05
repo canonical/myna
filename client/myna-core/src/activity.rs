@@ -328,4 +328,16 @@ mod tests {
         assert_eq!(Activity::parse(""), None);
         assert_eq!(Announcement::parse(""), None);
     }
+
+    #[test]
+    fn an_announcement_reads_back_from_its_json() {
+        let said = Announcement {
+            seq: 3,
+            text: "Ask AI finished".into(),
+            file: true,
+        };
+        let json = serde_json::to_string(&said).unwrap();
+        assert_eq!(Announcement::parse(&json), Some(said));
+        assert_eq!(Announcement::parse("not json"), None);
+    }
 }

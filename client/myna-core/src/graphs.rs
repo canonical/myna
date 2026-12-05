@@ -780,4 +780,45 @@ mod tests {
         alone.hand_over("only");
         assert_eq!(alone.active, None);
     }
+
+    #[test]
+    fn a_picked_file_is_shown_by_its_path_and_opened_by_its_grant() {
+        assert_eq!(
+            picked_file(Path::new("/home/a/notes.txt"), Path::new("/run/grant/1")),
+            Sink::File {
+                path: "/home/a/notes.txt".into(),
+                grant: Some("/run/grant/1".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn a_graph_is_found_and_edited_by_its_id() {
+        let mut graphs = Graphs::shipped();
+        let id = graphs.graphs[0].id.clone();
+        graphs.graph_mut(&id).unwrap().name = "Edited".into();
+        assert_eq!(graphs.graph(&id).unwrap().name, "Edited");
+        assert!(graphs.graph_mut("no-such-graph").is_none());
+    }
+
+    #[test]
+    fn a_graphs_own_model_else_the_default_runs_it() {
+        assert_eq!(
+            model_snap(Some("own".into()), Some("d".into())),
+            Some("own".into())
+        );
+        assert_eq!(model_snap(None, Some("d".into())), Some("d".into()));
+        assert_eq!(model_snap(None, None), None);
+    }
+
+    #[test]
+    fn a_dictation_setup_is_modified_by_its_model_and_a_captions_one_is_not() {
+        let mut dictation = presets().remove(0);
+        assert!(!dictation.modified());
+        dictation.model.snap = Some("another".into());
+        assert!(dictation.modified());
+        let mut captions = caption_presets().remove(0);
+        captions.model.snap = Some("another".into());
+        assert!(!captions.modified());
+    }
 }

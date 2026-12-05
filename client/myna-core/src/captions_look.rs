@@ -330,4 +330,12 @@ mod tests {
         assert!(look.fades());
         assert!(!Look::from_wire(r#"{"fade":false}"#).fades());
     }
+
+    #[test]
+    fn luminance_runs_from_black_to_white_through_the_dark_linear_part() {
+        assert!(Rgb(0, 0, 0).luminance().abs() < 1e-9);
+        assert!((Rgb(255, 255, 255).luminance() - 1.0).abs() < 1e-9);
+        assert!((Rgb(10, 10, 10).luminance() - 0.003_035).abs() < 1e-5);
+        assert!((Rgb(128, 128, 128).luminance() - 0.2159).abs() < 1e-3);
+    }
 }

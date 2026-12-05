@@ -318,4 +318,28 @@ mod tests {
         assert_eq!(from_readable("a\u{21e0}b"), "a\u{21e0}b");
         assert_eq!(from_readable(""), "");
     }
+
+    #[test]
+    fn unicode_escapes_are_read_and_written_back() {
+        assert_eq!(
+            parse_raw("a\\u00e9"),
+            Some(vec![Part::Text("a\u{e9}".into())])
+        );
+        assert_eq!(parse_raw("\\u00e"), None, "too short");
+        assert_eq!(parse_raw("\\uzzzz"), None);
+        assert_eq!(
+            to_raw(&[Part::Text("a\u{7}b".into())]),
+            "a\\u0007b",
+            "a control character is spelled out"
+        );
+        assert_eq!(
+            parse_raw(&to_raw(&[Part::Text("a\u{7}b".into())])),
+            Some(vec![Part::Text("a\u{7}b".into())])
+        );
+    }
+
+    #[test]
+    fn typed_letters_make_one_text_part() {
+        assert_eq!(parse_readable("abc"), vec![Part::Text("abc".into())]);
+    }
 }
