@@ -295,6 +295,7 @@ async def test_a_pair_that_cannot_fit_is_refused_not_swapped():
     assert error.code == "out_of_memory"
     assert "base@gpu" in error.message
     assert "3.5 GB of video memory" in error.message
+    assert error.message.endswith("Close other applications, or choose a smaller model.")
     cpu.gate.set()
     await busy
 
@@ -433,3 +434,55 @@ def test_one_pair_reports_no_memory_as_before():
     pool = ModelPool([(adapter, CPU, CPU_COST)], default=CPU, memory=Host(GB, GB))
 
     assert pool.capabilities() == adapter.capabilities()
+
+
+class Echo(StubAdapter):
+    """Says one event and keeps what it was given."""
+
+    async def run_session(self, config, audio, emit):
+        self.seen = (config, audio)
+        await emit("heard")
+
+
+@pytest.mark.parametrize("lone", [True, False])
+async def test_a_session_reaches_its_adapter_whole_and_its_events_the_client(lone):
+    echo = Echo(device="gpu")
+    if lone:
+        pool = ModelPool([(echo, GPU, None)], default=GPU)
+    else:
+        pool = ModelPool(
+            [(Echo(device="cpu"), CPU, GPU_COST), (echo, GPU, GPU_COST)],
+            default=GPU,
+            memory=Host(8 * GB, 8 * GB),
+        )
+    config, audio, sink = SessionConfig(), _audio(), Sink()
+
+    await pool.route("base@gpu").run_session(config, audio, sink)
+    assert echo.seen[0] is config and echo.seen[1] is audio
+    assert sink.events == ["heard"]
+
+    sink2 = Sink()
+    again = SessionConfig()
+    await pool.run_session(again, audio, sink2)
+    assert sink2.events == ["heard"]
+    assert echo.seen[0] is again
+
+
+async def test_the_copy_idle_the_longest_is_the_one_unloaded():
+    host = Host(int(3.2 * GB), 0)
+    adapters = {name: Freeing(host, CPU_COST, model=name, device="cpu") for name in ("a", "b", "c")}
+    pool = ModelPool(
+        [(adapter, CPU, CPU_COST) for adapter in adapters.values()],
+        default=CPU,
+        memory=host,
+    )
+    sink = Sink()
+    await run_into(pool.route("b@cpu"), sink)
+    await asyncio.sleep(0.05)
+    await run_into(pool.route("a@cpu"), sink)
+
+    await run_into(pool.route("c@cpu"), sink)
+
+    assert (adapters["a"].unloaded, adapters["b"].unloaded) == (0, 1)
+    assert adapters["c"].ran == 1
+    assert sink.events == []
