@@ -11,7 +11,8 @@
 #
 #   1. no settings: the commands in the words are typed as said
 #   2. Spoken punctuation `groups` with the sentence group: "comma" types ","
-#   3. Spoken punctuation `table`: a row of the user's own types its text
+#   3. Spoken punctuation `table.en`: a row of the user's own types its text
+#      under English, and a French row (`table.fr`) does not apply to it
 #   4. Tidy up speech `remove` with the row "Yeah.": it is gone
 #   5. a setting taken away again: the words come back as said
 #   6. the same two settings changed in Settings itself, by its switch and
@@ -118,12 +119,20 @@ typed_is "groups: Yeah. stays" 'Yeah\.'
 evidence groups
 
 step 3 "table: a row of the user's own types its text"
-apply "table" '{"groups":"layout quotes brackets marks sentence","table":"smiley = :)"}' '{}'
+apply "table" '{"groups":"layout quotes brackets marks sentence","table.en":"smiley = :)","table.fr":"comma = XX"}' '{}'
 dictate table
 typed_not "table: the word smiley is gone" 'smiley'
 typed_is "table: the row's text is typed" ':\)'
 typed_not "table: the word comma is still a command" 'comma'
+typed_is "table: the French row did not change the English comma" 'Hello, world'
+typed_not "table: the French row's text is not typed" 'XX'
 evidence table
+
+step 3b "a table kept for no language is not read"
+apply "plain table" '{"groups":"layout quotes brackets marks sentence","table":"smiley = :)"}' '{}'
+dictate plaintable
+typed_is "plain table: the word smiley stays" 'smiley'
+evidence plaintable
 
 step 4 "remove: Yeah. at the end of the text is scratched"
 apply "remove" '{}' '{"remove":"Yeah. = end"}'
