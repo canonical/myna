@@ -1,0 +1,112 @@
+{
+  "slots": [
+    {
+      "snap": "gemma4",
+      "slot": "provider",
+      "interface": "content",
+      "attrs": {
+        "content": "inference-provider",
+        "source": {
+          "read": [
+            "$SNAP_COMMON/share/provider"
+          ]
+        }
+      },
+      "apps": [
+        "server-webui",
+        "gemma4",
+        "server"
+      ]
+    },
+    {
+      "snap": "myna-funasr",
+      "slot": "provider",
+      "interface": "content",
+      "attrs": {
+        "content": "inference-provider",
+        "source": {
+          "write": [
+            "$SNAP_COMMON/share/provider"
+          ]
+        }
+      },
+      "apps": [
+        "funasr",
+        "server"
+      ],
+      "connections": [
+        {
+          "snap": "myna",
+          "plug": "backend"
+        }
+      ]
+    },
+    {
+      "snap": "myna-parakeet",
+      "slot": "provider",
+      "interface": "content",
+      "attrs": {
+        "content": "inference-provider",
+        "source": {
+          "write": [
+            "$SNAP_COMMON/share/provider"
+          ]
+        }
+      },
+      "apps": [
+        "parakeet",
+        "server"
+      ],
+      "connections": [
+        {
+          "snap": "myna",
+          "plug": "backend"
+        }
+      ]
+    },
+    {
+      "snap": "myna-text",
+      "slot": "provider",
+      "interface": "content",
+      "attrs": {
+        "content": "inference-provider",
+        "source": {
+          "write": [
+            "$SNAP_COMMON/share/provider"
+          ]
+        }
+      },
+      "apps": [
+        "server"
+      ],
+      "connections": [
+        {
+          "snap": "myna",
+          "plug": "backend"
+        }
+      ]
+    },
+    {
+      "snap": "myna-translation",
+      "slot": "provider",
+      "interface": "content",
+      "attrs": {
+        "content": "inference-provider",
+        "source": {
+          "write": [
+            "$SNAP_COMMON/share/provider"
+          ]
+        }
+      },
+      "apps": [
+        "server"
+      ],
+      "connections": [
+        {
+          "snap": "myna",
+          "plug": "backend"
+        }
+      ]
+    }
+  ]
+}

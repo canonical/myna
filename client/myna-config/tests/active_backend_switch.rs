@@ -11,6 +11,7 @@ use myna_config::active_backend::{
     SetupError, SetupStage, SnapdWait, SwitchNotice, SwitchOutcome, SwitchPlan,
 };
 use myna_config::backend_apply::ApplyPreview;
+use myna_config::backend_controller::BackendController;
 use myna_config::command::{CancellationToken, CommandRequest};
 use myna_config::domain::{
     connection_snapshot, ActiveBackendState, BackendIdentity, BackendSnapshot, BackendSurface,
@@ -281,52 +282,87 @@ fn execution_rediscovers_before_and_after_and_reports_agreement() {
 }
 
 #[test]
-fn stale_discovery_and_disappearing_selection_are_blocked_without_privilege() {
-    for current in [
-        connections(&["old", "new", "external"], &["old", "external"]),
-        connections(&["old"], &["old"]),
-    ] {
-        let original = connections(&["old", "new"], &["old"]);
-        let plan = SwitchPlan::new(&original, BackendIdentity::new("new", "provider")).unwrap();
-        let repository = FakeRepository::new([Ok(current.clone())]);
-        let configurator = FakeConfigurator::returning(Ok(vec![]));
-        let outcome = block_on(execute_switch(
-            &plan,
-            &configurator,
-            &repository,
-            CancellationToken::new(),
-        ));
-        assert!(matches!(
-            outcome,
-            SwitchOutcome::StaleDiscovery { final_snapshot } if final_snapshot == current
-        ));
-        assert!(configurator.calls().is_empty());
-        assert_eq!(repository.calls(), 1);
-    }
-}
-
-#[test]
-fn cached_noop_is_rechecked_and_external_change_is_reported_without_privilege() {
-    let cached = connections(&["old", "new"], &["new"]);
-    let changed = connections(&["old", "new"], &["old"]);
-    let plan = SwitchPlan::new(&cached, BackendIdentity::new("new", "provider")).unwrap();
-    assert!(plan.is_noop());
-    let repository = FakeRepository::new([Ok(changed.clone())]);
+fn a_disappearing_selection_is_blocked_without_privilege() {
+    let current = connections(&["old"], &["old"]);
+    let original = connections(&["old", "new"], &["old"]);
+    let plan = SwitchPlan::new(&original, BackendIdentity::new("new", "provider")).unwrap();
+    let repository = FakeRepository::new([Ok(current.clone())]);
     let configurator = FakeConfigurator::returning(Ok(vec![]));
-
     let outcome = block_on(execute_switch(
         &plan,
         &configurator,
         &repository,
         CancellationToken::new(),
     ));
-
     assert!(matches!(
         outcome,
-        SwitchOutcome::StaleDiscovery { final_snapshot } if final_snapshot == changed
+        SwitchOutcome::StaleDiscovery { final_snapshot } if final_snapshot == current
     ));
-    assert_eq!(repository.calls(), 1);
     assert!(configurator.calls().is_empty());
+    assert_eq!(repository.calls(), 1);
+}
+
+#[test]
+fn a_plan_made_on_moved_connections_is_made_again_from_the_preflight() {
+    let original = connections(&["old", "new", "external"], &["old"]);
+    let current = connections(&["old", "new", "external"], &["old", "external"]);
+    let after = connections(&["old", "new", "external"], &["old", "external", "new"]);
+    let plan = SwitchPlan::new(&original, BackendIdentity::new("new", "provider")).unwrap();
+    let repository = FakeRepository::new([Ok(current.clone()), Ok(after.clone())]);
+    let fresh = SwitchPlan::new(&current, BackendIdentity::new("new", "provider")).unwrap();
+    let configurator = FakeConfigurator::returning(Ok(success(&fresh)));
+    let outcome = block_on(execute_switch(
+        &plan,
+        &configurator,
+        &repository,
+        CancellationToken::new(),
+    ));
+    assert!(matches!(
+        outcome,
+        SwitchOutcome::Applied { final_snapshot, .. } if final_snapshot == after
+    ));
+    assert_eq!(configurator.calls(), [fresh.operations()]);
+}
+
+#[test]
+fn a_noop_plan_whose_model_was_disconnected_meanwhile_connects_it() {
+    let cached = connections(&["old", "new"], &["new"]);
+    let changed = connections(&["old", "new"], &["old"]);
+    let after = connections(&["old", "new"], &["old", "new"]);
+    let plan = SwitchPlan::new(&cached, BackendIdentity::new("new", "provider")).unwrap();
+    assert!(plan.is_noop());
+    let fresh = SwitchPlan::new(&changed, BackendIdentity::new("new", "provider")).unwrap();
+    let repository = FakeRepository::new([Ok(changed), Ok(after)]);
+    let configurator = FakeConfigurator::returning(Ok(success(&fresh)));
+    let outcome = block_on(execute_switch(
+        &plan,
+        &configurator,
+        &repository,
+        CancellationToken::new(),
+    ));
+    assert!(matches!(outcome, SwitchOutcome::Applied { .. }));
+    assert_eq!(configurator.calls(), [fresh.operations()]);
+}
+
+/// Charles' laptop, 2026-12-05: FunASR and Parakeet connected beside the
+/// curated text snaps, Parakeet Myna's model. The window's snapshot kept
+/// only the active one, so every switch read the wiring as changed.
+#[test]
+fn the_window_snapshot_of_several_connected_models_matches_the_preflight() {
+    let connections: ContentConnections =
+        serde_json::from_str(include_str!("fixtures/snapd-connections-multi-model.json")).unwrap();
+    let discovered = connection_snapshot(&connections).prefer(Some("myna-parakeet"));
+    assert_eq!(discovered.connected().len(), 2);
+
+    let controller = BackendController::detached();
+    let request = controller.begin_discovery();
+    controller.complete_discovery(request, Ok(discovered.clone()));
+    let held = controller.connection_snapshot();
+    assert!(held.same_wiring(&discovered));
+    assert_eq!(held.active_state(), discovered.active_state());
+
+    let plan = SwitchPlan::new(&held, BackendIdentity::new("myna-funasr", "provider")).unwrap();
+    assert!(plan.is_noop());
 }
 
 #[test]

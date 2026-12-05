@@ -169,7 +169,7 @@ pub struct BackendController {
 struct Inner {
     pages: BTreeMap<String, PageEntry>,
     order: Vec<String>,
-    active: ActiveBackendState,
+    snapshot: ConnectionSnapshot,
     discovery_generation: u64,
     latest_completed_discovery: u64,
     discovery_token: Option<CancellationToken>,
@@ -238,15 +238,7 @@ impl BackendController {
     }
 
     pub fn connection_snapshot(&self) -> ConnectionSnapshot {
-        let inner = self.inner.borrow();
-        ConnectionSnapshot::new(
-            inner
-                .order
-                .iter()
-                .filter_map(|snap| inner.pages.get(snap).map(|page| page.identity.clone()))
-                .collect(),
-            inner.active.clone(),
-        )
+        self.inner.borrow().snapshot.clone()
     }
 
     pub fn begin_discovery(&self) -> DiscoveryRequest {
@@ -436,7 +428,7 @@ impl Default for Inner {
         Self {
             pages: BTreeMap::new(),
             order: Vec::new(),
-            active: ActiveBackendState::Disconnected,
+            snapshot: ConnectionSnapshot::new(Vec::new(), ActiveBackendState::Disconnected),
             discovery_generation: 0,
             latest_completed_discovery: 0,
             discovery_token: None,
@@ -453,7 +445,6 @@ fn apply_discovery(
     events: &mut Vec<ControllerEvent>,
 ) {
     let discovered: Vec<BackendIdentity> = snapshot.backends().to_vec();
-    let active = snapshot.active_state();
     let connected_names: Vec<String> = snapshot
         .connected()
         .iter()
@@ -522,7 +513,7 @@ fn apply_discovery(
         }
     }
 
-    inner.active = active;
+    inner.snapshot = snapshot;
 
     if structure_changed {
         events.push(ControllerEvent::DiscoveryChanged);

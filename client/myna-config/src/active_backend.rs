@@ -205,20 +205,26 @@ pub async fn execute_switch(
         }
     };
 
-    if plan.is_noop() {
-        // A no-op plan's baseline has the selected backend connected.
-        if preflight.same_wiring(plan.baseline()) {
-            return SwitchOutcome::Noop {
-                final_snapshot: preflight,
-            };
+    // The connections moved since the plan was made: plan again from what
+    // was just read, once, so a mismatch cannot repeat on every attempt.
+    let replanned;
+    let plan = if preflight.same_wiring(plan.baseline()) {
+        plan
+    } else {
+        match SwitchPlan::new(&preflight, plan.selected().clone()) {
+            Ok(fresh) => {
+                replanned = fresh;
+                &replanned
+            }
+            Err(_) => {
+                return SwitchOutcome::StaleDiscovery {
+                    final_snapshot: preflight,
+                }
+            }
         }
-        return SwitchOutcome::StaleDiscovery {
-            final_snapshot: preflight,
-        };
-    }
-
-    if !preflight.same_wiring(plan.baseline()) || !preflight.backends().contains(plan.selected()) {
-        return SwitchOutcome::StaleDiscovery {
+    };
+    if plan.is_noop() {
+        return SwitchOutcome::Noop {
             final_snapshot: preflight,
         };
     }
