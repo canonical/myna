@@ -90,6 +90,21 @@ in both. The port is not the cause; keep the adapter's retry
 this as an export or runtime bug. Reproduce with that probe (`git show ee25a97a:dev/parakeet/collapse_probe.py`)
 run once per backend and diff the collapsed-window sets.
 
+The edges decide it (2026-12-05, e2e clip and LibriSpeech): of random
+6-9 s windows, 22 of 82 collapse when the first frame holds speech and 21 of
+77 when the last does; 3 of 33 and 2 of 28 when that edge is quiet, 0 of 13
+when both are. Windows opened on the clip's leading silence never collapse,
+at 67 lengths from 12 to 28 s. int8 and fp32 collapse the same windows; ORT
+optimisation level, thread count and repeat runs change nothing, so nothing
+the server did before a session matters. The encoder lands in a flat state
+(frame norms 0.4-0.5, never the 0.9+ of a healthy window). Zero pads,
+noise pads, tapering, `length` and mel padding only reshuffle which
+windows fail. What works: a ladder of padded re-decodes, then cutting at the
+quietest point and decoding each half (19 of 20), then trimming 0.2 s from
+both ends; 0 of 200 random windows lost, against 8 with the pads alone.
+`_gap` counts a second of loud untokened audio, not two: 1.9 s hid a dropped
+3.4 s head. A dictation that still loses a stretch ends with a warning.
+
 ## fp32 ONNX parity with NeMo PyTorch
 
 - fp32 ONNX transcripts equal NeMo PyTorch: 0.00% WER between them, 82 clips.
