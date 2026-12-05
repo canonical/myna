@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 01:13+0000\n"
+"POT-Creation-Date: 2026-12-05 03:38+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -221,7 +221,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app.rs:146 src/graphs_ui.rs:1365 src/processing_ui.rs:657
+#: src/app.rs:146 src/graphs_ui.rs:1457 src/processing_ui.rs:657
 msgid "Model Settings"
 msgstr ""
 
@@ -1300,7 +1300,7 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:579 src/diagnostics.rs:832 src/graphs_ui.rs:1421
+#: src/diagnostics.rs:579 src/diagnostics.rs:832 src/graphs_ui.rs:1520
 msgid "not running"
 msgstr ""
 
@@ -1830,7 +1830,7 @@ msgstr ""
 msgid "Your setups"
 msgstr ""
 
-#: src/graphs_ui.rs:180
+#: src/graphs_ui.rs:180 src/graphs_ui.rs:1328
 msgid "No speech model"
 msgstr ""
 
@@ -1981,24 +1981,41 @@ msgstr ""
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:1298
+#: src/graphs_ui.rs:1294
+msgid "Back"
+msgstr ""
+
+#: src/graphs_ui.rs:1315
+msgid "Used by every setup that does not choose its own model"
+msgstr ""
+
+#. TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
+#: src/graphs_ui.rs:1330
+msgid "Same as everyone ({model})"
+msgstr ""
+
+#: src/graphs_ui.rs:1367
 msgid "Changing model…"
 msgstr ""
 
-#: src/graphs_ui.rs:1340
+#: src/graphs_ui.rs:1412
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui.rs:1426
+#: src/graphs_ui.rs:1427
+msgid "Change the Shared Model"
+msgstr ""
+
+#: src/graphs_ui.rs:1525
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:1429
+#: src/graphs_ui.rs:1528
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:1435
+#: src/graphs_ui.rs:1534
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."

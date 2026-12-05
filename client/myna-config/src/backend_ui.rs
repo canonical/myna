@@ -6737,7 +6737,7 @@ mod tests {
             let hub: std::rc::Weak<dyn ModelHub> = Rc::downgrade(&ui) as _;
             processing.set_model_hub(hub);
 
-            crate::graphs_ui::pick_model(&processing, "files", "myna-whisper", false, false);
+            crate::graphs_ui::pick_model(&processing, "files", "myna-whisper", false);
             settle(|| {
                 machine.connected.borrow().len() == 2 && ui.active_backend.switching_to().is_none()
             });

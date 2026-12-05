@@ -1258,13 +1258,24 @@ pub(crate) fn model_chip_with(
 
 /// The installed models as Model Settings lists them, each with its
 /// recommendation; then Manage Speech Models and Model Settings. A setup
-/// with no model of its own (dictation) uses the one Myna is switched to,
-/// so picking one switches Myna; one naming its own model keeps its pick.
+/// with no model of its own runs on Myna's, which the first row says by
+/// name; picking another model names it on this setup alone, and the
+/// shared model is changed from its own list.
 fn model_list(
     ui: &Rc<ProcessingUi>,
     id: &str,
     own: Option<&str>,
     popover: &gtk::Popover,
+) -> gtk::Box {
+    model_menu(ui, id, own, popover, false)
+}
+
+fn model_menu(
+    ui: &Rc<ProcessingUi>,
+    id: &str,
+    own: Option<&str>,
+    popover: &gtk::Popover,
+    shared: bool,
 ) -> gtk::Box {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 6);
     list.set_margin_top(6);
@@ -1278,11 +1289,69 @@ fn model_list(
     let choices = hub.choices();
     // One switch at a time: the others wait until it is done.
     let switching = choices.iter().any(|c| c.switching);
+    if shared {
+        let back = gtk::Button::builder()
+            .label(gettextrs::gettext("Back"))
+            .css_classes(["flat"])
+            .halign(gtk::Align::Start)
+            .build();
+        back.connect_clicked({
+            let (ui, id, own, popover) = (
+                Rc::downgrade(ui),
+                id.to_owned(),
+                own.map(str::to_owned),
+                popover.clone(),
+            );
+            move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    popover.set_child(Some(&model_menu(&ui, &id, own.as_deref(), &popover, false)));
+                }
+            }
+        });
+        list.append(&back);
+        list.append(
+            &gtk::Label::builder()
+                .label(gettextrs::gettext(
+                    "Used by every setup that does not choose its own model",
+                ))
+                .wrap(true)
+                .max_width_chars(32)
+                .xalign(0.0)
+                .css_classes(["dim-label", "caption"])
+                .build(),
+        );
+    } else {
+        let shared_name = choices
+            .iter()
+            .find(|c| c.in_use)
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|| gettextrs::gettext("No speech model"));
+        // TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
+        let frame = gettextrs::gettext("Same as everyone ({model})");
+        let radio = gtk::CheckButton::builder()
+            .label(frame.replace("{model}", &shared_name))
+            .active(own.is_none())
+            .sensitive(!switching)
+            .build();
+        radio.connect_toggled({
+            let (ui, id, popover) = (Rc::downgrade(ui), id.to_owned(), popover.clone());
+            move |radio| {
+                let Some(ui) = ui.upgrade().filter(|_| radio.is_active()) else {
+                    return;
+                };
+                popover.popdown();
+                use_shared_model(&ui, &id);
+            }
+        });
+        group = Some(radio.clone());
+        list.append(&radio);
+    }
     for choice in choices {
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let picked = match own {
-            Some(own) => own == choice.snap,
-            None => choice.in_use,
+        let picked = if shared {
+            choice.in_use
+        } else {
+            own == Some(choice.snap.as_str())
         };
         let radio = gtk::CheckButton::builder()
             .label(&choice.name)
@@ -1317,10 +1386,9 @@ fn model_list(
             crate::processing_ui::describe(radio.upcast_ref(), best);
         }
         radio.connect_toggled({
-            let (ui, id, own, snap, connected, popover) = (
+            let (ui, id, snap, connected, popover) = (
                 Rc::downgrade(ui),
                 id.to_owned(),
-                own.is_some(),
                 choice.snap.clone(),
                 choice.connected,
                 popover.clone(),
@@ -1330,7 +1398,11 @@ fn model_list(
                     return;
                 };
                 popover.popdown();
-                pick_model(&ui, &id, &snap, own, connected);
+                if shared {
+                    hub_switch(&ui, &snap);
+                } else {
+                    pick_model(&ui, &id, &snap, connected);
+                }
             }
         });
         list.append(&line);
@@ -1350,6 +1422,26 @@ fn model_list(
         }
     });
     list.append(&manage);
+    if !shared {
+        let change = gtk::Button::builder()
+            .label(gettextrs::gettext("Change the Shared Model"))
+            .css_classes(["flat"])
+            .build();
+        change.connect_clicked({
+            let (ui, id, own, popover) = (
+                Rc::downgrade(ui),
+                id.to_owned(),
+                own.map(str::to_owned),
+                popover.clone(),
+            );
+            move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    popover.set_child(Some(&model_menu(&ui, &id, own.as_deref(), &popover, true)));
+                }
+            }
+        });
+        list.append(&change);
+    }
     if let Some(hint) = hub.hint() {
         crate::processing_ui::describe(manage.upcast_ref(), &hint);
         list.append(
@@ -1383,24 +1475,14 @@ fn model_list(
     list
 }
 
-/// Picking `snap` on setup `id`. A dictation setup naming no model of its
-/// own makes `snap` Myna's model, which every such setup runs on; any other
-/// setup keeps the pick as its own. Models are connected side by side, so
-/// a model not yet connected is connected beside the others, and no other
-/// setup's model changes.
-pub(crate) fn pick_model(ui: &Rc<ProcessingUi>, id: &str, snap: &str, own: bool, connected: bool) {
-    let mut processing = ui.processing();
-    let keeps = own
-        || processing
-            .graph(id)
-            .is_some_and(|g| g.kind != Kind::Dictation);
+/// Picking `snap` on setup `id` names it on that setup alone; every other
+/// setup keeps its model. Models are connected side by side, so one not
+/// yet connected is connected beside the others.
+pub(crate) fn pick_model(ui: &Rc<ProcessingUi>, id: &str, snap: &str, connected: bool) {
     let Some(hub) = ui.model_hub() else {
         return;
     };
-    if !keeps {
-        hub.switch_to(snap);
-        return;
-    }
+    let mut processing = ui.processing();
     if let Some(graph) = processing.graph_mut(id) {
         if graph.model.snap.as_deref() != Some(snap) {
             graph.model.snap = Some(snap.to_owned());
@@ -1409,6 +1491,23 @@ pub(crate) fn pick_model(ui: &Rc<ProcessingUi>, id: &str, snap: &str, own: bool,
     }
     if !connected {
         hub.connect(snap);
+    }
+}
+
+/// Setup `id` stops naming a model and follows Myna's again.
+pub(crate) fn use_shared_model(ui: &Rc<ProcessingUi>, id: &str) {
+    let mut processing = ui.processing();
+    if let Some(graph) = processing.graph_mut(id) {
+        if graph.model.snap.take().is_some() {
+            ui.write(&processing);
+        }
+    }
+}
+
+/// Make `snap` the model every setup naming none runs on.
+fn hub_switch(ui: &Rc<ProcessingUi>, snap: &str) {
+    if let Some(hub) = ui.model_hub() {
+        hub.switch_to(snap);
     }
 }
 
@@ -2117,7 +2216,7 @@ mod tests {
         crate::ui::on_gtk_thread(|| {
             let (ui, _hub, asked) = with_switches();
             let before = models_of(&ui);
-            pick_model(&ui, "files", "myna-whisper", false, false);
+            pick_model(&ui, "files", "myna-whisper", false);
             let after = models_of(&ui);
             for ((id, was), (_, now)) in before.iter().zip(&after) {
                 if id == "files" {
@@ -2134,7 +2233,7 @@ mod tests {
     fn picking_a_connected_model_on_a_file_setup_connects_nothing() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _hub, asked) = with_switches();
-            pick_model(&ui, "files", "myna-parakeet", false, true);
+            pick_model(&ui, "files", "myna-parakeet", true);
             assert!(asked.borrow().is_empty());
             let stored = models_of(&ui);
             assert!(stored.contains(&("files".into(), Some("myna-parakeet".into()))));
@@ -2142,13 +2241,96 @@ mod tests {
     }
 
     #[test]
-    fn picking_a_model_on_a_dictation_setup_makes_it_myna_s_model() {
+    fn picking_a_model_on_a_dictation_setup_names_it_on_that_setup_only() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _hub, asked) = with_switches();
             let before = models_of(&ui);
-            pick_model(&ui, "clean-and-tidy", "myna-whisper", false, false);
-            assert_eq!(models_of(&ui), before);
+            pick_model(&ui, "clean-and-tidy", "myna-whisper", false);
+            for ((id, was), (_, now)) in before.iter().zip(models_of(&ui)) {
+                if id == "clean-and-tidy" {
+                    assert_eq!(now.as_deref(), Some("myna-whisper"));
+                } else {
+                    assert_eq!(*was, now, "{id} must keep following Myna's model");
+                }
+            }
+            assert_eq!(*asked.borrow(), ["connect myna-whisper"]);
+        });
+    }
+
+    #[test]
+    fn choosing_the_shared_model_takes_the_setup_s_own_back() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, asked) = with_switches();
+            pick_model(&ui, "clean-and-tidy", "myna-whisper", false);
+            use_shared_model(&ui, "clean-and-tidy");
+            let now = models_of(&ui);
+            assert!(now.contains(&("clean-and-tidy".into(), None)));
+            assert_eq!(*asked.borrow(), ["connect myna-whisper"]);
+        });
+    }
+
+    fn radios(root: &gtk::Widget) -> Vec<gtk::CheckButton> {
+        let mut widgets = Vec::new();
+        all(root, &mut widgets);
+        widgets
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::CheckButton>().ok())
+            .collect()
+    }
+
+    #[test]
+    fn the_model_menu_says_which_model_a_setup_without_its_own_uses() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, _asked) = with_switches();
+            let popover = gtk::Popover::new();
+            let list = model_list(&ui, "clean-and-tidy", None, &popover);
+            let rows = radios(list.upcast_ref());
+            let labels: Vec<_> = rows
+                .iter()
+                .map(|r| (r.label().unwrap_or_default().to_string(), r.is_active()))
+                .collect();
+            assert_eq!(
+                labels,
+                [
+                    ("Same as everyone (myna-parakeet)".to_owned(), true),
+                    ("myna-parakeet".to_owned(), false),
+                    ("myna-whisper".to_owned(), false),
+                ]
+            );
+        });
+    }
+
+    #[test]
+    fn the_model_menu_marks_a_setup_s_own_model_instead_of_the_shared_one() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, _asked) = with_switches();
+            let popover = gtk::Popover::new();
+            let list = model_list(&ui, "clean-and-tidy", Some("myna-whisper"), &popover);
+            let on: Vec<_> = radios(list.upcast_ref())
+                .iter()
+                .filter(|r| r.is_active())
+                .map(|r| r.label().unwrap_or_default().to_string())
+                .collect();
+            assert_eq!(on, ["myna-whisper"]);
+        });
+    }
+
+    #[test]
+    fn the_shared_model_is_changed_from_its_own_list_in_the_menu() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, asked) = with_switches();
+            let popover = gtk::Popover::new();
+            let list = model_list(&ui, "clean-and-tidy", None, &popover);
+            button_labelled(list.upcast_ref(), "Change the Shared Model").emit_clicked();
+            let shared = popover.child().expect("the shared list replaces the menu");
+            let rows = radios(&shared);
+            assert_eq!(rows.len(), 2);
+            assert!(rows[0].is_active());
+            rows[1].set_active(true);
             assert_eq!(*asked.borrow(), ["switch myna-whisper"]);
+            assert!(!models_of(&ui)
+                .iter()
+                .any(|(_, snap)| snap.as_deref() == Some("myna-whisper")));
         });
     }
 
@@ -2156,7 +2338,7 @@ mod tests {
     fn a_dictation_setup_naming_its_own_model_keeps_it_beside_myna_s() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _hub, asked) = with_switches();
-            pick_model(&ui, "clean-and-tidy", "myna-whisper", true, false);
+            pick_model(&ui, "clean-and-tidy", "myna-whisper", false);
             let mine = ("clean-and-tidy".into(), Some("myna-whisper".into()));
             assert!(models_of(&ui).contains(&mine));
             assert_eq!(*asked.borrow(), ["connect myna-whisper"]);
