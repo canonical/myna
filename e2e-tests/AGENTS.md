@@ -147,13 +147,21 @@ the setup's own model (Whisper), not Myna's.
 
 The `step-settings` suite (`# requires: E2E_TEXT_SNAP`) proves a step's
 settings reach the confined `myna-text` provider through the daemon. It
-sideloads the tree's myna-text (`E2E_TEXT_SNAP`, with its tagger in
-`E2E_TEXT_COMP`) and fake backend (`E2E_FAKE_SNAP`), whose `transcript`
+sideloads the tree's myna-text (`E2E_TEXT_SNAP`, with its tagger in the
+optional `E2E_TEXT_COMP`) and fake backend (`E2E_FAKE_SNAP`), whose `transcript`
 option (`snap set myna-fake-backend transcript=TEXT`) pins what the steps
 hear. One setup of Spoken punctuation and Tidy up speech gets `groups`, a
 `table` row and a `remove` row written to the keyfile, one dictation each,
 and then the groups switch and the Add Phrase row are used in Settings
 itself; the history's `steps` show what each step received and returned.
+CI runs it on every GNOME job: the `text-snap` job packs the tree's snap
+(the tagger has no public home, so with an empty component and no
+`E2E_TEXT_COMP`; the cases that need Tidy up speech print `SKIP` and go to
+the job summary) and the e2e
+job passes it with the fake-backend artifact. A suite that skips because its
+`# requires:` variable is unset is written to the job summary, and
+`E2E_REQUIRE="step-settings"` (set by the workflow for GNOME) makes that skip
+fail the run, so it can never pass green by not running.
 
 Seeing the shell extension (the captions overlay, the clipboard output) needs
 a GNOME that has scanned it, and gnome-shell scans only at start. After the

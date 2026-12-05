@@ -54,7 +54,7 @@ jobs:
           run=true
           if [ -n "$PR" ]; then
             gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename' > files
-            grep -qE '^(client|myna-snap|myna-config-deb|fake-snap|e2e-tests|tests/lib)/|^\.github/workflows/e2e\.yml$' files || run=false
+            grep -qE '^(client|myna-snap|myna-config-deb|fake-snap|text-snap|e2e-tests|tests/lib)/|^\.github/workflows/e2e\.yml$' files || run=false
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
@@ -116,8 +116,48 @@ jobs:
           path: snap-cache/*.snap
           retention-days: 7
 
+  # The myna-text snap of this tree, for the step-settings suite, cached like
+  # the myna snap by the content it packs. The tagger component has no public
+  # home (text-snap/README.md), so the snap is packed with an empty one and
+  # only the snap is sideloaded: the suite proves the steps' settings reach
+  # the provider, which the rule-based steps do without the tagger.
+  text-snap:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: snap-cache
+          key: text-snap-${{ hashFiles('client/**', 'text-snap/**', 'server/uv.lock', 'LICENSE', 'dev/version.sh', 'dev/stage-*.sh') }}
+      - name: Stage the myna-text snap
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p text-snap/components/model-disfluency-en
+          text-snap/dev/prepare.sh
+      - uses: snapcore/action-build@v1
+        if: steps.cache.outputs.cache-hit != 'true'
+        id: build
+        with:
+          path: text-snap
+      - name: Keep the snap for the cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p snap-cache
+          cp "${{ steps.build.outputs.snap }}" snap-cache/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: text-snap
+          path: snap-cache/*.snap
+          retention-days: 7
+
   e2e:
-    needs: [fake-backend, myna-snap]
+    needs: [fake-backend, myna-snap, text-snap]
     strategy:
       fail-fast: false
       matrix:
@@ -182,6 +222,17 @@ jobs:
         run: |
           until [ -e "$RUNNER_TEMP/pull.rc" ]; do sleep 2; done
           cat "$RUNNER_TEMP/pull.log"
+      - uses: actions/download-artifact@v8
+        with:
+          name: text-snap
+          path: text-snap
+      # The step-settings suite sideloads the tree's myna-text and fake
+      # backend. It runs on GNOME, where it must: a run that skips it fails
+      # (E2E_REQUIRE), and a skip anywhere is listed in the job summary.
+      - if: matrix.desktop == 'gnome'
+        run: |
+          echo "E2E_FAKE_SNAP=$(ls "$PWD"/fake-snap/myna-fake-backend_*_amd64.snap)" >> "$GITHUB_ENV"
+          echo "E2E_TEXT_SNAP=$(ls "$PWD"/text-snap/myna-text_*_amd64.snap)" >> "$GITHUB_ENV"
       - run: |
           E2E_MYNA_SNAP=$(ls "$PWD"/myna-snap/myna_*_amd64.snap) \
             make e2e E2E_RELEASE=${{ matrix.release }} E2E_DESKTOP=${{ matrix.desktop }} \
@@ -189,6 +240,7 @@ jobs:
         env:
           E2E_POOL: e2e
           E2E_UPGRADE_CHANNEL: ${{ inputs.upgrade_channel }}
+          E2E_REQUIRE: ${{ matrix.desktop == 'gnome' && !inputs.upgrade_channel && 'step-settings' || '' }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
