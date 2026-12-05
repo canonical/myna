@@ -252,10 +252,22 @@ mod tests {
         groups.push("sentence".to_owned());
         let said = |text: &str| engine::apply(&table, &groups, text);
         for (heard, typed) in [
-            ("I like tea, semicolon. My sister prefers coffee.", "I like tea; my sister prefers coffee."),
-            ("Hi Priya, comma. Could you send it?", "Hi Priya, could you send it?"),
-            ("Running late, comma. Sorry. Exclamation mark. Be there soon.", "Running late, sorry! Be there soon."),
-            ("Mix the flour, comma. Then add eggs, full stop. Stir.", "Mix the flour, then add eggs. Stir."),
+            (
+                "I like tea, semicolon. My sister prefers coffee.",
+                "I like tea; my sister prefers coffee.",
+            ),
+            (
+                "Hi Priya, comma. Could you send it?",
+                "Hi Priya, could you send it?",
+            ),
+            (
+                "Running late, comma. Sorry. Exclamation mark. Be there soon.",
+                "Running late, sorry! Be there soon.",
+            ),
+            (
+                "Mix the flour, comma. Then add eggs, full stop. Stir.",
+                "Mix the flour, then add eggs. Stir.",
+            ),
             ("Note, colon. I will call.", "Note: I will call."),
             ("Note, colon. I'll call.", "Note: I'll call."),
             ("Note, colon. NASA called.", "Note: NASA called."),
@@ -266,12 +278,44 @@ mod tests {
         }
     }
 
+    /// An opener binds to what follows, so the model's pause is only before
+    /// it. A closer does too when something is open, and not otherwise, or
+    /// "Please, close quote requests" would close a quote.
+    #[test]
+    fn an_opener_needs_the_pause_only_before_it() {
+        for (heard, typed) in [
+            (
+                "The station, open bracket Paddington, close bracket, is closed today.",
+                "The station (Paddington) is closed today.",
+            ),
+            (
+                "The station, open bracket Paddington, close bracket is closed today.",
+                "The station (Paddington) is closed today.",
+            ),
+            (
+                "Please, close quote requests sold out.",
+                "Please, close quote requests sold out.",
+            ),
+            (
+                "Open quote, hello Sam, close quote, was all it said.",
+                "\u{201c}Hello Sam\u{201d} was all it said.",
+            ),
+        ] {
+            assert_eq!(say(heard), typed, "{heard:?}");
+        }
+    }
 
     #[test]
     fn the_models_spellings_of_a_command_work() {
         for (heard, typed) in [
-            ("We left early, semi-colon, the traffic was dreadful.", "We left early; the traffic was dreadful."),
-            ("The rota, open parenthesis, Tuesday, closed parenthesis, starts.", "The rota (Tuesday) starts."),
+            (
+                "We left early, semi-colon, the traffic was dreadful.",
+                "We left early; the traffic was dreadful.",
+            ),
+            (
+                "The rota, open parenthesis, Tuesday, closed parenthesis, starts.",
+                "The rota (Tuesday) starts.",
+            ),
         ] {
             assert_eq!(say(heard), typed, "{heard:?}");
         }

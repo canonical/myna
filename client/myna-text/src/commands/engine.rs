@@ -123,6 +123,31 @@ fn typed(run: &[&Entry], spaces: bool, span: (usize, usize)) -> Typed {
     }
 }
 
+/// An opener binds to the words after it, so it needs the model's pause
+/// only before it.
+fn is_opener(entry: &Entry) -> bool {
+    entry.glue_after && !entry.glue_before && !is_punctuation(&[entry])
+}
+
+/// A closer binds to the words before it.
+fn is_closer(entry: &Entry) -> bool {
+    entry.glue_before && !entry.glue_after && !is_punctuation(&[entry])
+}
+
+/// The longest run of openers, and of closers if something is `open`, that
+/// starts `words`, with words after it. A closer with nothing to close
+/// stays a word: "Please, close quote requests".
+fn prefix<'a>(words: &[String], commands: &[&'a Entry], open: usize) -> Option<Vec<&'a Entry>> {
+    let usable: Vec<&Entry> = commands
+        .iter()
+        .copied()
+        .filter(|e| is_opener(e) || open > 0 && is_closer(e))
+        .collect();
+    (1..words.len())
+        .rev()
+        .find_map(|n| decompose(&words[..n], &usable))
+}
+
 /// Whether `word` takes its capital with it: "I", "I'll", "NASA", "iPhone".
 fn keeps_capital(word: &str) -> bool {
     let mut letters = word.chars().filter(|c| c.is_alphabetic());
@@ -168,6 +193,7 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
     let mut cuts: Vec<(usize, usize)> = Vec::new();
     let mut fired: Vec<Typed> = Vec::new();
     let mut at = 0;
+    let mut open = 0usize;
     while at < toks.len() {
         if toks[at].kind == Kind::Mark {
             at += 1;
@@ -195,8 +221,19 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
                 }
             }
         }
-        if let Some(run) = decompose(&words, &commands) {
-            let (first, last) = (clause[0], clause[clause.len() - 1]);
+        let left_mark = (0..at)
+            .rev()
+            .find(|&i| toks[i].kind != Kind::Space)
+            .is_some_and(|i| toks[i].kind == Kind::Mark);
+        let found = decompose(&words, &commands)
+            .map(|run| (run, words.len()))
+            .or_else(|| {
+                let run = prefix(&words, &commands, open).filter(|_| left_mark)?;
+                let used: usize = run.iter().map(|e| e.said.len()).sum();
+                Some((run, used))
+            });
+        if let Some((run, used)) = found {
+            let (first, last) = (clause[0], clause[used - 1]);
             // The mark before stays if it ends a sentence, unless the run is
             // punctuation that replaces it; the one after goes. The spaces
             // between are the commands' own.
@@ -244,10 +281,27 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
             let swallowed = toks
                 .get(after)
                 .is_some_and(|m| m.kind == Kind::Mark && m.end == end && ends_sentence(after));
-            done.lower = swallowed
-                && !done.capital
-                && is_punctuation(&run)
-                && !done.text.ends_with(STOPS);
+            done.lower =
+                swallowed && !done.capital && is_punctuation(&run) && !done.text.ends_with(STOPS);
+            let opens = run[0].glue_after && !run[0].glue_before && !done.capital;
+            let starts = (0..first)
+                .rev()
+                .find(|&i| toks[i].kind != Kind::Space)
+                .is_none_or(|i| toks[i].kind == Kind::Mark && ends_sentence(i));
+            let capped = text[toks[first].start..]
+                .chars()
+                .next()
+                .is_some_and(char::is_uppercase);
+            done.capital = done.capital || (opens && starts && capped);
+            for entry in &run {
+                open = if is_opener(entry) {
+                    open + 1
+                } else if is_closer(entry) {
+                    open.saturating_sub(1)
+                } else {
+                    open
+                };
+            }
             fired.push(done);
         }
         at = end.max(at + 1);
@@ -270,37 +324,36 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
     let mut out = String::new();
     let (mut join, mut capital, mut lower) = (Join::Free, false, false);
     let mut cursor = 0;
-    let place =
-        |out: &mut String,
-         part: String,
-         glue_next: bool,
-         join: &mut Join,
-         capital: &mut bool,
-         lower: &mut bool| {
-            let mut part = match join {
-                Join::Free => part,
-                Join::Glued => part.trim_start().to_owned(),
-                Join::Spaced if part.trim().is_empty() => String::new(),
-                Join::Spaced if part.starts_with(STOPS) => part,
-                Join::Spaced => format!(" {}", part.trim_start()),
-            };
-            if glue_next {
-                part = part.trim_end().to_owned();
-            }
-            if *capital && !part.trim().is_empty() {
-                part = capitalise(&part);
-                *capital = false;
-            } else if *lower && !part.trim().is_empty() {
-                part = lowercase(&part);
-            }
-            if !part.trim().is_empty() {
-                *lower = false;
-            }
-            if !part.trim().is_empty() {
-                *join = Join::Free;
-            }
-            out.push_str(&part);
+    let place = |out: &mut String,
+                 part: String,
+                 glue_next: bool,
+                 join: &mut Join,
+                 capital: &mut bool,
+                 lower: &mut bool| {
+        let mut part = match join {
+            Join::Free => part,
+            Join::Glued => part.trim_start().to_owned(),
+            Join::Spaced if part.trim().is_empty() => String::new(),
+            Join::Spaced if part.starts_with(STOPS) => part,
+            Join::Spaced => format!(" {}", part.trim_start()),
         };
+        if glue_next {
+            part = part.trim_end().to_owned();
+        }
+        if *capital && !part.trim().is_empty() {
+            part = capitalise(&part);
+            *capital = false;
+        } else if *lower && !part.trim().is_empty() {
+            part = lowercase(&part);
+        }
+        if !part.trim().is_empty() {
+            *lower = false;
+        }
+        if !part.trim().is_empty() {
+            *join = Join::Free;
+        }
+        out.push_str(&part);
+    };
     for command in &fired {
         let before = plain(cursor, command.span.0.max(cursor));
         place(
