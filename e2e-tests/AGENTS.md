@@ -91,8 +91,8 @@ edge's. Inference snaps are the
 store's edge ones too, so a fix in `whisper-snap` is invisible until it is
 published; `E2E_WHISPER_SNAP` (with `E2E_WHISPER_COMP` for the
 `model-base` component, which a sideload does not keep) installs the tree's
-over it. `E2E_RUN_SUFFIX=-x` names the VM copy `<vm>-run-x`, so runs from
-separate trees (or agents) on one host do not delete each other's.
+over it. `E2E_RUN_SUFFIX=-x` names the VM copy `<vm>-run-x` (default `-PID`), so
+concurrent runs on one host never delete each other's copy.
 
 The pill case (Xubuntu, Plasma) waits for the HUD to register with the daemon
 (`hud_registered`) before dictating, since until then the daemon toasts

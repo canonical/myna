@@ -15,8 +15,8 @@
 # E2E_MYNA_SNAP=PATH installs that myna snap (`make snap-myna`) over the
 # store's edge one in each run, keeping its connections (not on a machine
 # that has none yet, nor for a suite headed `# myna: store`).
-# E2E_RUN_SUFFIX=-b names the VM copy <vm>-run-b, so two runs from separate
-# trees can share a host.
+# E2E_RUN_SUFFIX=-x names the VM copy <vm>-run-x (default -PID of the runner),
+# so concurrent runs share a host without deleting each other's copy.
 # E2E_WHISPER_SNAP=PATH (and E2E_WHISPER_COMP=PATH for its model-base
 # component, which a sideload does not keep) installs the tree's myna-whisper
 # over the store's, whose edge revision predates fixes the tree has.
@@ -64,8 +64,10 @@ REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 
 # However this ends, the suite's copy goes (a killed run left it running).
 STAGED='' sampler=''
+# The run's VM copy is its own: concurrent runners never delete each other's.
+RUN_SUFFIX=${E2E_RUN_SUFFIX:--$$}
 # shellcheck disable=SC2329 # runs on exit
-cleanup() { [ -z "$sampler" ] || kill "$sampler" 2>/dev/null; lxc delete --force "$VM-run${E2E_RUN_SUFFIX:-}" >/dev/null 2>&1 || true; [ -z "$STAGED" ] || rm -f "$REPO/client/.version"; }
+cleanup() { [ -z "$sampler" ] || kill "$sampler" 2>/dev/null; lxc delete --force "$VM-run$RUN_SUFFIX" >/dev/null 2>&1 || true; [ -z "$STAGED" ] || rm -f "$REPO/client/.version"; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
@@ -102,7 +104,7 @@ fi
 # One run of $SUITE from $SNAP into $ARTIFACTS; sets src, and rc on denials.
 attempt() {
     echo "== $SUITE: from $VM/$SNAP"
-    RUN=$VM-run${E2E_RUN_SUFFIX:-}
+    RUN=$VM-run$RUN_SUFFIX
     lxc delete --force "$RUN" 2>/dev/null || true
     lxc copy "$VM/$SNAP" "$RUN" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY"
     lxc start "$RUN"
