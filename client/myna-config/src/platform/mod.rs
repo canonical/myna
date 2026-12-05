@@ -436,7 +436,14 @@ mod tests {
             gtk::init().expect("display");
             adw::init().expect("libadwaita");
             let settings = gtk::Settings::default().expect("display");
-            let scheme = |profile| Platform::for_profile(profile).color_scheme();
+            // The session's settings portal outranks the GTK theme and
+            // answers from the host's own dark preference.
+            let scheme = |profile| {
+                let platform = Platform::for_profile(profile);
+                let gtk: Rc<dyn Appearance> = Rc::new(appearance::GtkAppearance::default());
+                let _ = platform.appearance.set(gtk);
+                platform.color_scheme()
+            };
             settings.set_gtk_theme_name(Some("Greybird-dark"));
             assert_eq!(scheme(Profile::Generic), adw::ColorScheme::ForceDark);
             assert_eq!(scheme(Profile::Kde), adw::ColorScheme::ForceDark);
