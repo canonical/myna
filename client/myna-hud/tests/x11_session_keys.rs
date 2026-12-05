@@ -33,6 +33,10 @@ struct Desk {
 }
 
 fn keycode(conn: &RustConnection) -> u8 {
+    keycode_of(conn, ESCAPE)
+}
+
+fn keycode_of(conn: &RustConnection, keysym: u32) -> u8 {
     let setup = conn.setup();
     let map = conn
         .get_keyboard_mapping(setup.min_keycode, setup.max_keycode - setup.min_keycode + 1)
@@ -42,7 +46,7 @@ fn keycode(conn: &RustConnection) -> u8 {
     let at = map
         .keysyms
         .chunks(usize::from(map.keysyms_per_keycode))
-        .position(|syms| syms.contains(&ESCAPE))
+        .position(|syms| syms.contains(&keysym))
         .unwrap();
     setup.min_keycode + u8::try_from(at).unwrap()
 }
@@ -135,4 +139,52 @@ fn the_x11_grab_conforms() {
     let mut desk = Desk::new(&xvfb.display);
     let report = run(&mut desk);
     assert_eq!(report.passed.len(), 6, "{report:?}");
+}
+
+#[test]
+fn escape_is_taken_whatever_the_lock_keys_say() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    let xvfb = Headless::spawn("640x480x24").expect("Xvfb");
+    let mut desk = Desk::new(&xvfb.display);
+    let presses = Arc::new(AtomicUsize::new(0));
+    let counted = presses.clone();
+    let _grab = X11SessionKeys::new(Some(&desk.display))
+        .grab(
+            Key::Escape,
+            Box::new(move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+            }),
+        )
+        .unwrap();
+    let caps = keycode_of(&desk.typist, 0xffe5);
+    let num = keycode_of(&desk.typist, 0xff7f);
+    let tap = |desk: &Desk, code: u8| {
+        for kind in [2, 3] {
+            desk.typist
+                .xtest_fake_input(kind, code, 0, desk.root, 0, 0, 0)
+                .unwrap();
+        }
+    };
+    let escape = |desk: &mut Desk| {
+        desk.press(Key::Escape);
+    };
+    escape(&mut desk);
+    assert_eq!(presses.load(Ordering::SeqCst), 1, "no lock");
+    tap(&desk, caps);
+    desk.settle();
+    escape(&mut desk);
+    assert_eq!(presses.load(Ordering::SeqCst), 2, "Caps Lock on");
+    tap(&desk, num);
+    desk.settle();
+    escape(&mut desk);
+    assert_eq!(presses.load(Ordering::SeqCst), 3, "Caps Lock and Num Lock");
+    tap(&desk, caps);
+    desk.settle();
+    escape(&mut desk);
+    assert_eq!(presses.load(Ordering::SeqCst), 4, "Num Lock alone");
+    assert_eq!(
+        desk.received, 3,
+        "the application heard the lock keys and no Escape"
+    );
 }

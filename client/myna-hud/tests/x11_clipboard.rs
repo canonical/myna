@@ -167,3 +167,11 @@ fn the_other_targets_are_answered_and_unknown_ones_refused() {
     other.set("Theirs.").unwrap();
     assert_eq!(reader.paste(reader.utf8), b"Theirs.");
 }
+
+#[test]
+fn a_text_is_taken_up_to_a_mebibyte_and_refused_beyond() {
+    let xvfb = Headless::spawn("640x480x24").expect("Xvfb");
+    let owner = X11Clipboard::connect(Some(&xvfb.display)).unwrap();
+    owner.set(&"a".repeat(1 << 20)).unwrap();
+    assert!(owner.set(&"a".repeat((1 << 20) + 1)).is_err());
+}
