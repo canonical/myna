@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 12:03+0000\n"
+"POT-Creation-Date: 2026-12-05 15:38+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -67,39 +67,39 @@ msgstr ""
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: src/controller.rs:186 src/controller.rs:1030
+#: src/controller.rs:187 src/controller.rs:1031
 msgid "Focus lost"
 msgstr ""
 
-#: src/controller.rs:188
+#: src/controller.rs:189
 msgid "No speech detected"
 msgstr ""
 
-#: src/controller.rs:192
+#: src/controller.rs:193
 msgid "Background noise is high"
 msgstr ""
 
-#: src/controller.rs:898
+#: src/controller.rs:899
 msgid "Text field closed"
 msgstr ""
 
-#: src/controller.rs:906
+#: src/controller.rs:907
 msgid "Dictation cancelled"
 msgstr ""
 
-#: src/controller.rs:1028
+#: src/controller.rs:1029
 msgid "Password field skipped"
 msgstr ""
 
-#: src/controller.rs:1029
+#: src/controller.rs:1030
 msgid "No text field focused"
 msgstr ""
 
-#: src/controller.rs:1031
+#: src/controller.rs:1032
 msgid "Typing unavailable"
 msgstr ""
 
-#: src/controller.rs:1032
+#: src/controller.rs:1033
 msgid "Typing failed"
 msgstr ""
 
@@ -129,27 +129,27 @@ msgstr ""
 msgid "Not saved: Myna was never given {file}. Choose the file again"
 msgstr ""
 
-#: src/process/pipeline.rs:460
+#: src/process/pipeline.rs:474
 msgid "A step cannot run here, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:464
+#: src/process/pipeline.rs:478
 msgid "A step is not answering, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:502
+#: src/process/pipeline.rs:516
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline.rs:513
+#: src/process/pipeline.rs:527
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline.rs:555
+#: src/process/pipeline.rs:569
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline.rs:557
+#: src/process/pipeline.rs:571
 msgid "No speech found"
 msgstr ""
 
@@ -231,7 +231,7 @@ msgstr ""
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:239 src/captions.rs:729
+#: src/files.rs:240 src/captions.rs:729
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 

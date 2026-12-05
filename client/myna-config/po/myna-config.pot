@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 12:03+0000\n"
+"POT-Creation-Date: 2026-12-05 15:38+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1056,7 +1056,7 @@ msgid "Add a word or phrase"
 msgstr ""
 
 #: src/list_editor_ui.rs:84 src/graph_editor_ui.rs:72
-#: src/step_options_ui.rs:1008
+#: src/step_options_ui.rs:1073
 msgid "Add"
 msgstr ""
 
@@ -1782,8 +1782,10 @@ msgstr ""
 msgid "Can reach the internet"
 msgstr ""
 
+#. TRANSLATORS: beside a group of commands the step does not
+#. listen for; they stay listed so they can be found and edited.
 #: src/graph_edit.rs:303 src/captions_live.rs:99 src/graphs_view.rs:356
-#: src/graphs_view.rs:359
+#: src/graphs_view.rs:359 src/step_options_ui.rs:771
 msgid "Off"
 msgstr ""
 
@@ -1863,7 +1865,7 @@ msgstr ""
 msgid "Edit Steps"
 msgstr ""
 
-#: src/graphs_ui.rs:492 src/plugins_ui.rs:31 src/step_options_ui.rs:470
+#: src/graphs_ui.rs:492 src/plugins_ui.rs:31 src/step_options_ui.rs:477
 msgid "Manage Plugins"
 msgstr ""
 
@@ -2105,8 +2107,8 @@ msgid ""
 "plays again."
 msgstr ""
 
-#: src/captions_look_ui.rs:109 src/step_options_ui.rs:292
-#: src/step_options_ui.rs:974
+#: src/captions_look_ui.rs:109 src/step_options_ui.rs:299
+#: src/step_options_ui.rs:1039
 msgid "Reset"
 msgstr ""
 
@@ -2493,7 +2495,7 @@ msgstr ""
 msgid "Deleted {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:983 src/step_options_ui.rs:192
+#: src/processing_ui.rs:983 src/step_options_ui.rs:199
 msgid "Undo"
 msgstr ""
 
@@ -3333,197 +3335,193 @@ msgstr ""
 msgid "There is no setup to run the file through."
 msgstr ""
 
-#: src/transcribe_ui.rs:446 src/transcribe_ui.rs:578
+#: src/transcribe_ui.rs:446 src/transcribe_ui.rs:577
 msgid "Myna cannot read this file."
 msgstr ""
 
-#: src/transcribe_ui.rs:614
+#: src/transcribe_ui.rs:613
 msgid "Myna cannot decode audio here: GStreamer is missing."
 msgstr ""
 
-#: src/transcribe_ui.rs:665
+#: src/transcribe_ui.rs:664
 msgid "Transcribed {done} of {total}"
 msgstr ""
 
-#: src/transcribe_ui.rs:668
+#: src/transcribe_ui.rs:667
 msgid "Transcribing\\u{2026}"
 msgstr ""
 
-#: src/transcribe_ui.rs:779
+#: src/transcribe_ui.rs:778
 msgid "Myna stopped before the text was saved."
 msgstr ""
 
-#: src/transcribe_ui.rs:990
+#: src/transcribe_ui.rs:989
 msgid "Allow Access to {folder}"
 msgstr ""
 
 #. TRANSLATORS: a chip standing for a line break a command types.
-#: src/step_options.rs:140
+#: src/step_options.rs:153
 msgid "New line"
 msgstr ""
 
 #. TRANSLATORS: the name of a chip for a blank line between paragraphs.
-#: src/step_options.rs:142
+#: src/step_options.rs:155
 msgid "New paragraph"
 msgstr ""
 
-#: src/step_options.rs:143
+#: src/step_options.rs:156
 msgid "Tab"
 msgstr ""
 
 #. TRANSLATORS: a chip: what a command types has no space before it.
-#: src/step_options.rs:145
-msgid "Joins to the previous word"
+#: src/step_options.rs:158
+msgid "No space before"
 msgstr ""
 
 #. TRANSLATORS: a chip: what a command types has no space after it.
-#: src/step_options.rs:147
-msgid "Joins to the next word"
+#: src/step_options.rs:160
+msgid "No space after"
 msgstr ""
 
 #. TRANSLATORS: a chip: the word after a command starts with a capital.
-#: src/step_options.rs:149
+#: src/step_options.rs:162
 msgid "Aa"
 msgstr ""
 
-#: src/step_options.rs:149
-msgid "Capitalises the next word"
+#: src/step_options.rs:162
+msgid "Capitalise next word"
 msgstr ""
 
-#: src/step_options.rs:183 src/step_options_ui.rs:287
+#: src/step_options.rs:214 src/step_options_ui.rs:294
 msgid "Changed"
 msgstr ""
 
-#: src/step_options.rs:184
+#: src/step_options.rs:215 src/step_options.rs:548
 msgid "Yours"
 msgstr ""
 
-#: src/step_options.rs:185
+#: src/step_options.rs:216
 msgid "Deleted"
 msgstr ""
 
-#: src/step_options.rs:236
+#: src/step_options.rs:267
 msgid "This is needed"
 msgstr ""
 
-#: src/step_options.rs:237
+#: src/step_options.rs:268
 msgid "Choose one of the offered values"
 msgstr ""
 
-#: src/step_options.rs:238 src/step_options.rs:247
+#: src/step_options.rs:269 src/step_options.rs:278
 msgid "Enter a number"
 msgstr ""
 
-#: src/step_options.rs:242
+#: src/step_options.rs:273
 msgid "Between {min} and {max}"
 msgstr ""
 
-#: src/step_options.rs:245
+#: src/step_options.rs:276
 msgid "At least {min}"
 msgstr ""
 
-#: src/step_options.rs:246
+#: src/step_options.rs:277
 msgid "At most {max}"
 msgstr ""
 
-#: src/step_options.rs:250
+#: src/step_options.rs:281
 msgid "Enter a web address"
 msgstr ""
 
 #. TRANSLATORS: {why} is what is wrong with a regular expression, in English.
-#: src/step_options.rs:253
+#: src/step_options.rs:284
 msgid "Not a valid regular expression: {why}"
 msgstr ""
 
-#: src/step_options.rs:255 src/step_options.rs:258
+#: src/step_options.rs:286 src/step_options.rs:289
 msgid "This is not accepted"
 msgstr ""
 
-#: src/step_options.rs:257
+#: src/step_options.rs:288
 msgid "Already a row"
 msgstr ""
 
-#: src/step_options.rs:424
+#: src/step_options.rs:456
 msgid "None installed"
 msgstr ""
 
-#: src/step_options.rs:520
+#: src/step_options.rs:606
 msgid "Add Row"
 msgstr ""
 
 #. TRANSLATORS: announced after a setting is reset; {setting} is its name.
-#: src/step_options.rs:581
+#: src/step_options.rs:668
 msgid "{setting} reset"
 msgstr ""
 
-#: src/step_options.rs:588
+#: src/step_options.rs:675
 msgid "All settings reset"
 msgstr ""
 
 #. TRANSLATORS: announced after a row is deleted; {row} is what it said.
-#: src/step_options.rs:654
+#: src/step_options.rs:765
 msgid "{row} deleted"
 msgstr ""
 
-#: src/step_options.rs:659
+#: src/step_options.rs:770
 msgid "{row} reset"
 msgstr ""
 
-#: src/step_options_ui.rs:63 src/step_options_ui.rs:67
+#: src/step_options_ui.rs:64 src/step_options_ui.rs:68
 msgid "Search settings"
 msgstr ""
 
-#: src/step_options_ui.rs:237
+#: src/step_options_ui.rs:244
 msgid "Reset All"
 msgstr ""
 
 #. TRANSLATORS: a button's name; {setting} is a setting's name.
-#: src/step_options_ui.rs:297
+#: src/step_options_ui.rs:304
 msgid "Reset {setting}"
 msgstr ""
 
 #. TRANSLATORS: {on} of {all} choices are turned on.
-#: src/step_options_ui.rs:500
+#: src/step_options_ui.rs:507
 msgid "{on} of {all} on"
 msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name, such as "API key".
-#: src/step_options_ui.rs:628
+#: src/step_options_ui.rs:635
 msgid "{setting} (saved in your keyring)"
 msgstr ""
 
-#: src/step_options_ui.rs:653
+#: src/step_options_ui.rs:660
 msgid "Could not save to your keyring"
 msgstr ""
 
-#: src/step_options_ui.rs:677 src/step_options_ui.rs:681
+#: src/step_options_ui.rs:685 src/step_options_ui.rs:689
 msgid "Filter"
 msgstr ""
 
-#: src/step_options_ui.rs:866
+#: src/step_options_ui.rs:931
 msgid "Restore"
 msgstr ""
 
 #. TRANSLATORS: a button's name; {row} is the words a row says.
-#: src/step_options_ui.rs:870
+#: src/step_options_ui.rs:935
 msgid "Restore {row}"
 msgstr ""
 
-#: src/step_options_ui.rs:980
+#: src/step_options_ui.rs:1045
 msgid "Delete"
 msgstr ""
 
 #. TRANSLATORS: a menu button's name; {row} is the words a row says.
-#: src/step_options_ui.rs:993
+#: src/step_options_ui.rs:1058
 msgid "Actions for {row}"
 msgstr ""
 
-#: src/step_options_ui.rs:1162
+#: src/step_options_ui.rs:1259
 msgid "Edit"
-msgstr ""
-
-#: src/step_options_ui.rs:1296 src/step_options_ui.rs:1297
-msgid "joins"
 msgstr ""
 
 #: src/version_skew.rs:59
