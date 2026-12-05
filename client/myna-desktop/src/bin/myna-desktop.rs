@@ -882,7 +882,6 @@ fn spawn_captions(args: &Args, live: &LiveSettings, board: myna_desktop::caption
             sessions,
             board,
             myna_desktop::captions::Timing::default(),
-            myna_desktop::process::deliver::real_home(),
         )
         .await;
     });

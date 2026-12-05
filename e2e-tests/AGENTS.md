@@ -126,12 +126,9 @@ AT-SPI under Xvfb cannot see), so the picker button itself is not driven. The
 app source is `tools/cork-player.py`, a libpulse client named Firefox that
 SIGUSR1/SIGUSR2 cork and uncork as a browser does; stopping a player process
 only starves its stream and is not a pause. The clip is read aloud text, so
-assertions match some of its words, not a sentence. File outputs need the
-`myna:dictations` personal-files plug, which a sideload does not connect: the
-suite starts without it, lets the Transcribe dialog fail the first save, and
-clicks its "Allow Access to Documents/Myna" button (the polkit agent says
-yes), as a person would. The daemon's refused `mkdir` of that folder is the
-one AppArmor denial the gate allows for it. Settings pages are driven by the
+assertions match some of its words, not a sentence. File outputs are picked in the desktop's own file chooser (a portal dialog on
+the real session, driven by the virtual keyboard's `chooser_save`) and granted
+to the daemon through the document portal, so no plug is connected for them. Settings pages are driven by the
 names the page gives its widgets; `shot-driver.py`'s `order:a|b|c` asserts
 the setup page's parts lie top to bottom (Input, Speech model, Steps,
 Outputs). `tools/captions-vs-file.py` compares a captions File output with

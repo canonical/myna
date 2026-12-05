@@ -78,17 +78,6 @@ ALLOWED: tuple[Allowed, ...] = (
         " store does not auto-connect myna-text:hardware-observe",
     ),
     Allowed(
-        {
-            "subject": r"snap\.myna\.myna",
-            "operation": "mkdir",
-            "name": r"/home/[^/]+/Documents/Myna/?",
-        },
-        "the first save into Documents/Myna before the person grants the"
-        " personal-files plug `dictations` (snapd does not auto-connect it): the"
-        " daemon tries the folder, answers Not saved, and Transcribe offers Allow"
-        " Access",
-    ),
-    Allowed(
         {"operation": "open", "name": r"/proc/sys/kernel/arch"},
         "snapd's base template grants osrelease and ostype but not arch;"
         " modelctl's lscompute falls back to uname(2)",

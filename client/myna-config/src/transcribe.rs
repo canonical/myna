@@ -4,7 +4,7 @@
 //! sees 16 kHz mono S16LE PCM on a pipe.
 
 use gettextrs::gettext;
-use myna_core::graphs::{self, Graphs, Kind, OUTPUT_DIR};
+use myna_core::graphs::{self, Graphs, Kind};
 use serde::Deserialize;
 
 /// Bytes per second of what the daemon is given.
@@ -114,6 +114,14 @@ pub struct FileResult {
     pub copied: bool,
 }
 
+/// `path` from the home folder when it is in it.
+fn shown(path: &str) -> String {
+    let home = gtk4::glib::home_dir();
+    std::path::Path::new(path)
+        .strip_prefix(&home)
+        .map_or_else(|_| path.to_owned(), |p| p.to_string_lossy().into_owned())
+}
+
 impl FileResult {
     /// The files the transcript was written to.
     pub fn files(&self) -> Vec<String> {
@@ -131,8 +139,15 @@ impl FileResult {
         let files = self.files();
         let place = match files.as_slice() {
             [] => String::new(),
-            [one] => format!("{OUTPUT_DIR}/{one}"),
-            many => format!("{OUTPUT_DIR} ({})", many.join(", ")),
+            [one] => shown(one),
+            many => format!(
+                "{} ({})",
+                shown(many[0].rsplit_once('/').map_or("", |(dir, _)| dir)),
+                many.iter()
+                    .map(|f| f.rsplit_once('/').map_or(f.as_str(), |(_, name)| name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         };
         let went = match (self.ok && self.copied, files.is_empty()) {
             (true, true) => gettext("Copied to the clipboard"),
@@ -152,6 +167,21 @@ impl FileResult {
             _ => went,
         }
     }
+}
+
+/// `result` with the daemon's portal path `grant` named by the file's real
+/// `path`, which is what the person knows it by.
+pub fn at_path(mut result: FileResult, grant: &str, path: &str) -> FileResult {
+    let named = |s: &mut String| {
+        if s == grant {
+            *s = path.to_owned();
+        }
+    };
+    named(&mut result.name);
+    if let Some(saved) = result.saved.as_mut() {
+        saved.iter_mut().for_each(named);
+    }
+    result
 }
 
 /// The result the property holds for `name`, if it is that file's.
@@ -242,7 +272,10 @@ mod tests {
             text_name(&"é".repeat(300), none),
             text_name("tab\there.mp3", none),
         ] {
-            assert!(graphs::output_file_name(&name).is_some(), "{name:?}");
+            assert!(
+                !name.contains('/') && !name.starts_with('.') && name.len() <= 255,
+                "{name:?}"
+            );
         }
     }
 
@@ -287,25 +320,29 @@ mod tests {
 
     #[test]
     fn the_result_says_where_the_text_went_for_every_mix() {
-        let said = |ok, message, saved, copied| result(ok, message, saved, copied).said();
+        let h = |name: &str| format!("{}/Documents/Myna/{name}", gtk4::glib::home_dir().display());
+        let said = |ok, message, saved: Option<&[String]>, copied| {
+            let saved: Option<Vec<&str>> = saved.map(|s| s.iter().map(String::as_str).collect());
+            result(ok, message, saved.as_deref(), copied).said()
+        };
         assert_eq!(
-            said(true, "", Some(&["a.txt"]), false),
+            said(true, "", Some(&[h("a.txt")]), false),
             "Saved to Documents/Myna/a.txt"
         );
         assert_eq!(said(true, "", Some(&[]), true), "Copied to the clipboard");
         assert_eq!(
-            said(true, "", Some(&["notes.md"]), true),
+            said(true, "", Some(&[h("notes.md")]), true),
             "Copied to the clipboard and saved to Documents/Myna/notes.md"
         );
         assert_eq!(
-            said(true, "", Some(&["a.txt", "b.md"]), false),
+            said(true, "", Some(&[h("a.txt"), h("b.md")]), false),
             "Saved to Documents/Myna (a.txt, b.md)"
         );
         assert_eq!(
             said(
                 true,
                 "Not copied: Myna cannot reach the clipboard",
-                Some(&["a.txt"]),
+                Some(&[h("a.txt")]),
                 false
             ),
             "Not copied: Myna cannot reach the clipboard. Saved to Documents/Myna/a.txt"
@@ -322,7 +359,7 @@ mod tests {
         let json = r#"{"name":"a.txt","ok":true,"message":""}"#;
         let old = result_for(json, "a.txt").unwrap();
         assert_eq!(old.files(), ["a.txt"]);
-        assert_eq!(old.said(), "Saved to Documents/Myna/a.txt");
+        assert_eq!(old.said(), "Saved to a.txt");
         let json = r#"{"name":"a.txt","ok":false,"message":"nope"}"#;
         assert_eq!(result_for(json, "a.txt").unwrap().said(), "nope");
     }

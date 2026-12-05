@@ -14,7 +14,7 @@
 //! typing what was said, as before setups existed.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use gio::glib::{self, prelude::ObjectExt, value::ToValue};
 use gio::prelude::SettingsExt;
@@ -133,25 +133,12 @@ pub struct Model {
     pub engine: Option<String>,
 }
 
-/// The one folder file outputs write into, under the real home: the
-/// daemon's `dictations` plug names the same path.
+/// The folder under the home where Settings keeps the text of a transcribed
+/// file, made and granted to the daemon when the job starts.
 pub const OUTPUT_DIR: &str = "Documents/Myna";
 
 /// The file name a new file output starts with.
 pub const DEFAULT_OUTPUT_FILE: &str = "dictations.txt";
-
-/// A file output's stored value as a name inside [`OUTPUT_DIR`]: trimmed,
-/// and none when it is empty, hidden, or names a place rather than a file.
-pub fn output_file_name(stored: &str) -> Option<&str> {
-    let name = stored.trim();
-    let bad = name.is_empty()
-        || name.starts_with('.')
-        || name.len() > 255
-        || name
-            .chars()
-            .any(|c| c == '/' || c == '\\' || c.is_control());
-    (!bad).then_some(name)
-}
 
 /// A file the user picked, as an output: `path` is shown, `grant` opened.
 pub fn picked_file(path: &Path, grant: &Path) -> Sink {
@@ -159,11 +146,6 @@ pub fn picked_file(path: &Path, grant: &Path) -> Sink {
         path: path.to_string_lossy().into_owned(),
         grant: Some(grant.to_string_lossy().into_owned()),
     }
-}
-
-/// Where a file output stored as `stored` writes, under `home`.
-pub fn output_file_path(home: &Path, stored: &str) -> Option<PathBuf> {
-    Some(home.join(OUTPUT_DIR).join(output_file_name(stored)?))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,9 +156,9 @@ pub enum Sink {
     Type,
     Captions,
     Clipboard,
-    /// A bare name is a file in [`OUTPUT_DIR`] (the text file a file setup
-    /// falls back to). An absolute path is a file the user picked: `grant`
-    /// is where the sandboxed daemon opens it, through the document portal.
+    /// A file Settings granted: `path` is where it is, `grant` is where the
+    /// sandboxed daemon opens it, through the document portal. A file
+    /// without a grant cannot be written, and the daemon says so.
     File {
         path: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -797,29 +779,5 @@ mod tests {
         };
         alone.hand_over("only");
         assert_eq!(alone.active, None);
-    }
-
-    #[test]
-    fn a_file_output_is_a_name_inside_the_folder() {
-        let home = Path::new("/home/u");
-        assert_eq!(
-            output_file_path(home, " notes.txt "),
-            Some(PathBuf::from("/home/u/Documents/Myna/notes.txt"))
-        );
-        for bad in [
-            "",
-            "  ",
-            "..",
-            ".",
-            ".hidden",
-            "a/b",
-            "/etc/passwd",
-            "a\\b",
-            "a\nb",
-        ] {
-            assert_eq!(output_file_path(home, bad), None, "{bad:?}");
-        }
-        assert_eq!(output_file_name(&"x".repeat(256)), None);
-        assert!(output_file_name(DEFAULT_OUTPUT_FILE).is_some());
     }
 }

@@ -27,16 +27,11 @@ sudo snap set system experimental.user-daemons=true
 ./dev/prepare.sh && snapcraft pack
 sudo snap install --dangerous ./myna_*.snap
 
-# 3. Connect the two manual interfaces
+# 3. Connect the manual interfaces
 sudo snap connect myna:pipewire                          # mic capture (snapd gates it)
 sudo snap connect myna:backend myna-whisper:provider         # the backend session socket
 #    Upgrading from a build with the old `ubustt-socket` slot? snapd keeps that
 #    connection across the refresh: `sudo snap disconnect myna:backend` first.
-sudo snap connect myna:dictations                        # file outputs: ~/Documents/Myna
-#    A personal-files plug: a sideload needs this connect. The store needs an
-#    auto-connect declaration for it (to be requested); until then store
-#    installs connect it by hand too. Without it a file output is not saved
-#    and the daemon says so.
 
 # 4. Focus a text field, tap the key, speak, tap again →
 #    transcript injected.

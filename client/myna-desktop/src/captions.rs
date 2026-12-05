@@ -220,15 +220,13 @@ impl Drop for Task {
 
 /// Run the captions graphs `wanted` names for as long as they stay named:
 /// one task each, started when one appears, replaced when it changes and
-/// stopped when it goes. Nothing runs while nothing is wanted. File outputs
-/// are saved under `home`.
+/// stopped when it goes. Nothing runs while nothing is wanted.
 pub async fn serve(
     mut wanted: watch::Receiver<Vec<Graph>>,
     nodes: watch::Receiver<Vec<AudioNode>>,
     sessions: Arc<dyn CaptionSessions>,
     board: Board,
     timing: Timing,
-    home: Option<std::path::PathBuf>,
 ) {
     let mut running: HashMap<String, (Graph, Task)> = HashMap::new();
     loop {
@@ -252,7 +250,6 @@ pub async fn serve(
                 sessions.clone(),
                 board.clone(),
                 timing,
-                home.clone(),
             )));
             running.insert(graph.id.clone(), (graph, task));
         }
@@ -296,8 +293,6 @@ struct Follow {
     rearm: bool,
     /// What the caption last said, so a change of `playing` can say it again.
     said: Option<(Status, String)>,
-    /// Where the graph's File outputs are saved, under the real home.
-    home: Option<std::path::PathBuf>,
     /// How committed words are laid out in the files.
     lines: Lines,
     /// The name of the stream being followed, empty when none is.
@@ -316,7 +311,6 @@ async fn follow(
     sessions: Arc<dyn CaptionSessions>,
     board: Board,
     timing: Timing,
-    home: Option<std::path::PathBuf>,
 ) {
     let mut run = Follow {
         graph,
@@ -330,7 +324,6 @@ async fn follow(
         playing: false,
         rearm: false,
         said: None,
-        home,
         lines: Lines::default(),
         stream: String::new(),
         notice: String::new(),
@@ -698,7 +691,7 @@ impl Follow {
     }
 
     fn write(&mut self, out: &str) {
-        let report = crate::process::deliver::write(self.home.as_deref(), &self.graph, out);
+        let report = crate::process::deliver::write(&self.graph, out);
         if !report.delivered.is_empty() {
             self.notice = report.notice.unwrap_or_default();
         }
@@ -947,14 +940,10 @@ mod tests {
     }
 
     fn rig(nodes: Vec<AudioNode>, graphs: Vec<Graph>) -> Rig {
-        rig_saving(nodes, graphs, None)
+        rig_saving(nodes, graphs)
     }
 
-    fn rig_saving(
-        nodes: Vec<AudioNode>,
-        graphs: Vec<Graph>,
-        home: Option<std::path::PathBuf>,
-    ) -> Rig {
+    fn rig_saving(nodes: Vec<AudioNode>, graphs: Vec<Graph>) -> Rig {
         let fake = Arc::new(Fake::default());
         let board = Board::default();
         let (wanted, wanted_rx) = watch::channel(graphs);
@@ -965,7 +954,6 @@ mod tests {
             fake.clone(),
             board.clone(),
             Timing::default(),
-            home,
         )));
         Rig {
             fake,
@@ -1415,21 +1403,10 @@ mod tests {
     async fn a_file_output_gets_every_piece_heard() {
         let home = std::env::temp_dir().join(format!("myna-captions-save-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join("Documents")).unwrap();
-        let mut graph = captions(
-            "talk",
-            Source::App {
-                name: "Firefox".into(),
-            },
-        );
-        graph.outputs.push(Output {
-            sink: myna_core::graphs::Sink::File {
-                path: "meeting-notes.md".into(),
-                grant: None,
-            },
-            steps: vec![],
-        });
-        let rig = rig_saving(vec![app(7, "Firefox")], vec![graph], Some(home.clone()));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("meeting-notes.md"), "").unwrap();
+        let graph = saving_graph(&home);
+        let rig = rig_saving(vec![app(7, "Firefox")], vec![graph]);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Final("Hello".into()),
             OrchestratorEvent::Final(" there.".into()),
@@ -1438,7 +1415,7 @@ mod tests {
             OrchestratorEvent::Final(" Fine and".into()),
         ];
         settle().await;
-        let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
+        let saved = home.join("meeting-notes.md");
         assert_eq!(
             std::fs::read_to_string(&saved).unwrap(),
             "Hello there.\nHow are you?\nFine and",
@@ -1456,7 +1433,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    fn saving_graph() -> Graph {
+    fn saving_graph(home: &std::path::Path) -> Graph {
         let mut graph = captions(
             "talk",
             Source::App {
@@ -1464,9 +1441,9 @@ mod tests {
             },
         );
         graph.outputs.push(Output {
-            sink: myna_core::graphs::Sink::File {
-                path: "meeting-notes.md".into(),
-                grant: None,
+            sink: {
+                let file = home.join("meeting-notes.md");
+                myna_core::graphs::picked_file(&file, &file)
             },
             steps: vec![],
         });
@@ -1485,13 +1462,10 @@ mod tests {
     async fn the_file_holds_the_committed_text_the_overlay_was_sent() {
         let home = std::env::temp_dir().join(format!("myna-captions-same-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join("Documents")).unwrap();
-        let rig = rig_saving(
-            vec![app(7, "Firefox")],
-            vec![saving_graph()],
-            Some(home.clone()),
-        );
-        let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("meeting-notes.md"), "").unwrap();
+        let rig = rig_saving(vec![app(7, "Firefox")], vec![saving_graph(&home)]);
+        let saved = home.join("meeting-notes.md");
         let piece = |s: &str| OrchestratorEvent::Final(s.into());
 
         *rig.fake.script.lock().unwrap() = vec![
@@ -1549,11 +1523,11 @@ mod tests {
                 .join(format!("myna-captions-late-{}-{steps}", std::process::id()));
             let _ = std::fs::remove_dir_all(&home);
             std::fs::create_dir_all(&home).unwrap();
-            let mut graph = saving_graph();
+            let mut graph = saving_graph(&home);
             if steps {
                 graph.steps = spanish().steps;
             }
-            let rig = rig_saving(vec![app(7, "Firefox")], vec![graph], Some(home.clone()));
+            let rig = rig_saving(vec![app(7, "Firefox")], vec![graph]);
             *rig.fake.provider.lock().unwrap() = Some(translator(
                 if steps { "late-es" } else { "late" },
                 "es",
@@ -1566,12 +1540,13 @@ mod tests {
             rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
             until(&rig, "the first sentence", |c| c.text.contains("Hello")).await;
             tokio::time::sleep(Duration::from_millis(200)).await;
-            std::fs::create_dir_all(home.join("Documents")).unwrap();
+            std::fs::create_dir_all(&home).unwrap();
+            std::fs::write(home.join("meeting-notes.md"), "").unwrap();
             rig.nodes.send(vec![]).unwrap();
             tokio::time::sleep(Duration::from_millis(300)).await;
             rig.wanted.send(Vec::new()).unwrap();
             tokio::time::sleep(Duration::from_millis(100)).await;
-            let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
+            let saved = home.join("meeting-notes.md");
             let file = std::fs::read_to_string(&saved).unwrap();
             let _ = std::fs::remove_dir_all(&home);
             assert!(
@@ -1589,11 +1564,7 @@ mod tests {
         let home = std::env::temp_dir().join(format!("myna-captions-said-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(&home).unwrap();
-        let rig = rig_saving(
-            vec![app(7, "Firefox")],
-            vec![saving_graph()],
-            Some(home.clone()),
-        );
+        let rig = rig_saving(vec![app(7, "Firefox")], vec![saving_graph(&home)]);
         *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("Hello there.".into())];
         *rig.fake.on_stop.lock().unwrap() = vec![OrchestratorEvent::Final(" Again.".into())];
         rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
@@ -1601,7 +1572,8 @@ mod tests {
         assert!(caption.text.contains("Hello"), "the words still show");
         assert!(caption.save.contains("Not saved"), "{caption:?}");
         assert_eq!(caption.message, "", "said once, not twice");
-        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("meeting-notes.md"), "").unwrap();
         rig.nodes.send(vec![]).unwrap();
         let caption = until(&rig, "saving again", |c| c.save.is_empty()).await;
         assert_eq!(caption.notice, "");
@@ -1636,12 +1608,9 @@ mod tests {
     async fn a_closing_transcript_does_not_rewrite_but_adds_what_follows() {
         let home = std::env::temp_dir().join(format!("myna-captions-close-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join("Documents")).unwrap();
-        let rig = rig_saving(
-            vec![app(7, "Firefox")],
-            vec![saving_graph()],
-            Some(home.clone()),
-        );
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("meeting-notes.md"), "").unwrap();
+        let rig = rig_saving(vec![app(7, "Firefox")], vec![saving_graph(&home)]);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Final("hello ther".into()),
             OrchestratorEvent::Final("e. how are you".into()),
@@ -1654,7 +1623,7 @@ mod tests {
         );
         rig.wanted.send(Vec::new()).unwrap();
         settle().await;
-        let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
+        let saved = home.join("meeting-notes.md");
         assert_eq!(
             std::fs::read_to_string(&saved).unwrap(),
             "hello there.\nhow are you?\nFine, thanks.\n"
@@ -1797,10 +1766,11 @@ mod tests {
     async fn the_file_holds_the_processed_text_the_overlay_settled_on() {
         let home = std::env::temp_dir().join(format!("myna-captions-steps-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join("Documents")).unwrap();
-        let mut graph = saving_graph();
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("meeting-notes.md"), "").unwrap();
+        let mut graph = saving_graph(&home);
         graph.steps = spanish().steps;
-        let rig = rig_saving(vec![app(7, "Firefox")], vec![graph], Some(home.clone()));
+        let rig = rig_saving(vec![app(7, "Firefox")], vec![graph]);
         *rig.fake.provider.lock().unwrap() = Some(translator("file", "es", Duration::ZERO));
         let piece = |s: &str| OrchestratorEvent::Final(s.into());
         *rig.fake.script.lock().unwrap() = vec![
@@ -1820,7 +1790,7 @@ mod tests {
         );
         rig.wanted.send(Vec::new()).unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
+        let saved = home.join("meeting-notes.md");
         let file = std::fs::read_to_string(&saved).unwrap();
         let _ = std::fs::remove_dir_all(&home);
         assert_eq!(words(&file), heard, "file:\n{file}");
@@ -1992,10 +1962,11 @@ mod tests {
     async fn a_source_that_goes_before_a_commit_has_its_last_words_finished() {
         let home = std::env::temp_dir().join(format!("myna-captions-drain-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join("Documents")).unwrap();
-        let mut graph = saving_graph();
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("meeting-notes.md"), "").unwrap();
+        let mut graph = saving_graph(&home);
         graph.steps = spanish().steps;
-        let rig = rig_saving(vec![app(7, "Firefox")], vec![graph], Some(home.clone()));
+        let rig = rig_saving(vec![app(7, "Firefox")], vec![graph]);
         *rig.fake.provider.lock().unwrap() = Some(translator("drain", "es", Duration::ZERO));
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Unstable("They were".into()),
@@ -2013,7 +1984,7 @@ mod tests {
         assert!(!caption.playing, "nothing plays any more");
         rig.wanted.send(Vec::new()).unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
+        let saved = home.join("meeting-notes.md");
         let file = std::fs::read_to_string(&saved).unwrap();
         let _ = std::fs::remove_dir_all(&home);
         assert_eq!(words(&file), "[es] They were walking home.", "{file}");

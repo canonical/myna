@@ -18,8 +18,6 @@ use libadwaita::prelude::*;
 use myna_core::activity::{Activity, Announcement, Kind};
 use myna_core::graphs::{Graphs, OUTPUT_DIR};
 
-use crate::adapters::snapd_client::{DictationsAccess, SnapdError, UnixSocketSnapdClient};
-use crate::command::CancellationToken;
 use crate::transcribe::{self, FileResult};
 
 const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";
@@ -225,11 +223,6 @@ impl Job {
             .label(gettext("Show in Files"))
             .visible(false)
             .build();
-        let allow = gtk::Button::builder()
-            .label(gettext("Allow Access to {folder}").replace("{folder}", OUTPUT_DIR))
-            .css_classes(["suggested-action"])
-            .visible(false)
-            .build();
         let close = gtk::Button::builder()
             .label(gettext("Close"))
             .visible(false)
@@ -238,10 +231,7 @@ impl Job {
             .spacing(6)
             .halign(gtk::Align::End)
             .build();
-        arrange(
-            &buttons,
-            &[&cancel, &allow, &open_folder, &open_text, &close],
-        );
+        arrange(&buttons, &[&cancel, &open_folder, &open_text, &close]);
         let content = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)
@@ -332,11 +322,7 @@ impl Job {
         close.set_visible(true);
         dialog.set_can_close(true);
         let done = Rc::new(Cell::new(false));
-        let refused = matches!(&outcome, Ok(result) if !result.ok);
         settle(outcome, &bar, &status, &open_text, &open_folder);
-        if refused {
-            offer_access(Rc::new(UnixSocketSnapdClient::new()), &status, &allow).await;
-        }
         dialog.set_default_widget(Some(&close));
         let closed = Rc::new(Cell::new(false));
         close.connect_clicked({
@@ -373,12 +359,17 @@ fn settle(
             if let Some(first) = result.files().first() {
                 open_text.set_visible(true);
                 open_folder.set_visible(true);
-                let uri = gio::File::for_path(output_dir().join(first)).uri();
+                let uri = gio::File::for_path(first).uri();
                 open_text.connect_clicked(move |_| {
                     let _ =
                         gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
                 });
-                let folder = gio::File::for_path(output_dir()).uri();
+                let folder = gio::File::for_path(
+                    std::path::Path::new(first)
+                        .parent()
+                        .unwrap_or_else(|| std::path::Path::new("/")),
+                )
+                .uri();
                 open_folder.connect_clicked(move |_| {
                     let _ = gio::AppInfo::launch_default_for_uri(
                         &folder,
@@ -396,54 +387,6 @@ fn settle(
             status.set_label(&message);
         }
     }
-}
-
-/// After a save that failed, offer the grant of `Documents/Myna` when the
-/// plug that allows it is not connected: one click asks snapd, which asks
-/// the person once.
-async fn offer_access(access: Rc<dyn DictationsAccess>, status: &gtk::Label, allow: &gtk::Button) {
-    let said = gettext("Myna can now save in {folder}. Choose the file again.")
-        .replace("{folder}", OUTPUT_DIR);
-    let status = status.clone();
-    offer_access_saying(access, allow, said, move |text| status.set_label(text)).await;
-}
-
-/// The grant behind `allow`, shown only while the plug is unconnected;
-/// `say` tells the person how it went, `done` being what it says on success.
-pub(crate) async fn offer_access_saying(
-    access: Rc<dyn DictationsAccess>,
-    allow: &gtk::Button,
-    done: String,
-    say: impl Fn(&str) + Clone + 'static,
-) {
-    if !matches!(access.granted(CancellationToken::new()).await, Ok(false)) {
-        return;
-    }
-    allow.set_visible(true);
-    allow.connect_clicked({
-        let allow = allow.clone();
-        move |_| {
-            let (access, say, allow, done) =
-                (access.clone(), say.clone(), allow.clone(), done.clone());
-            allow.set_sensitive(false);
-            glib::spawn_future_local(async move {
-                match access.grant(CancellationToken::new()).await {
-                    Ok(()) => {
-                        allow.set_visible(false);
-                        say(&done);
-                    }
-                    Err(SnapdError::Cancelled | SnapdError::AuthorizationDenied { .. }) => {
-                        allow.set_sensitive(true);
-                    }
-                    Err(error) => {
-                        allow.set_sensitive(true);
-                        say(&gettext("Could not allow access: {why}")
-                            .replace("{why}", &error.to_string()));
-                    }
-                }
-            });
-        }
-    });
 }
 
 fn media_pipeline(uri: &str) -> Vec<String> {
@@ -505,6 +448,17 @@ async fn transcribe_file(
     let seconds = probe_duration(&uri).await.ok_or_else(unreadable)?;
 
     let text = transcribe::text_name(name, |candidate| output_dir().join(candidate).exists());
+    // The daemon is confined: Settings makes the text file and hands it the
+    // portal's path to it, so no folder needs a plug.
+    std::fs::create_dir_all(output_dir()).map_err(|e| e.to_string())?;
+    let path = output_dir().join(&text);
+    let grant = crate::file_grant::grant(&path, true)
+        .await
+        .map_err(|e| e.to_string())?;
+    let (path, grant) = (
+        path.to_string_lossy().into_owned(),
+        grant.to_string_lossy().into_owned(),
+    );
     let connection = gio::bus_get_future(gio::BusType::Session)
         .await
         .map_err(|e| e.to_string())?;
@@ -566,7 +520,7 @@ async fn transcribe_file(
             &proxy,
             &uri,
             seconds,
-            &text,
+            &grant,
             setup,
             stop,
             skip,
@@ -576,6 +530,12 @@ async fn transcribe_file(
     })
     .await;
     drop(subscription);
+    let outcome = outcome.map(|result| transcribe::at_path(result, &grant, &path));
+    // A job that wrote nothing leaves no empty text behind.
+    let wrote = matches!(&outcome, Ok(result) if result.ok && result.files().contains(&path));
+    if !wrote && std::fs::metadata(&path).is_ok_and(|m| m.len() == 0) {
+        let _ = std::fs::remove_file(&path);
+    }
     outcome
 }
 
@@ -920,108 +880,6 @@ mod tests {
             gtk::Button::builder().visible(false).build(),
             gtk::Button::builder().visible(false).build(),
         )
-    }
-
-    struct Access {
-        granted: Cell<bool>,
-        answer: RefCell<Option<SnapdError>>,
-        grants: Cell<u32>,
-    }
-
-    #[async_trait::async_trait(?Send)]
-    impl DictationsAccess for Access {
-        async fn granted(&self, _: CancellationToken) -> Result<bool, SnapdError> {
-            Ok(self.granted.get())
-        }
-
-        async fn grant(&self, _: CancellationToken) -> Result<(), SnapdError> {
-            self.grants.set(self.grants.get() + 1);
-            match self.answer.borrow_mut().take() {
-                Some(error) => Err(error),
-                None => {
-                    self.granted.set(true);
-                    Ok(())
-                }
-            }
-        }
-    }
-
-    fn access(granted: bool) -> Rc<Access> {
-        Rc::new(Access {
-            granted: Cell::new(granted),
-            answer: RefCell::default(),
-            grants: Cell::new(0),
-        })
-    }
-
-    fn settle_loop(done: impl Fn() -> bool) {
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while !done() && std::time::Instant::now() < deadline {
-            glib::MainContext::default().iteration(false);
-        }
-    }
-
-    #[test]
-    fn a_missing_grant_is_offered_and_one_click_makes_it() {
-        crate::ui::on_gtk_thread(|| {
-            let (_, status, allow, _) = panel();
-            status.set_label("Not saved: Myna is not allowed to use the folder Documents/Myna");
-            let snapd = access(false);
-            glib::spawn_future_local({
-                let (snapd, status, allow) = (snapd.clone(), status.clone(), allow.clone());
-                async move { offer_access(snapd, &status, &allow).await }
-            });
-            settle_loop(|| allow.is_visible());
-            assert!(allow.is_visible(), "the grant is offered");
-            assert!(status.label().starts_with("Not saved"), "the reason stays");
-
-            allow.emit_clicked();
-            settle_loop(|| snapd.grants.get() > 0 && !allow.is_visible());
-            assert_eq!(snapd.grants.get(), 1);
-            assert!(!allow.is_visible());
-            assert_eq!(
-                status.label(),
-                "Myna can now save in Documents/Myna. Choose the file again."
-            );
-        });
-    }
-
-    #[test]
-    fn a_declined_prompt_keeps_the_offer() {
-        crate::ui::on_gtk_thread(|| {
-            let (_, status, allow, _) = panel();
-            let snapd = access(false);
-            *snapd.answer.borrow_mut() = Some(SnapdError::Cancelled);
-            glib::spawn_future_local({
-                let (snapd, status, allow) = (snapd.clone(), status.clone(), allow.clone());
-                async move { offer_access(snapd, &status, &allow).await }
-            });
-            settle_loop(|| allow.is_visible());
-            allow.emit_clicked();
-            settle_loop(|| snapd.grants.get() > 0);
-            settle_loop(|| allow.is_sensitive());
-            assert!(allow.is_visible() && allow.is_sensitive());
-            assert_eq!(snapd.grants.get(), 1);
-        });
-    }
-
-    #[test]
-    fn a_granted_folder_offers_nothing() {
-        crate::ui::on_gtk_thread(|| {
-            let (_, status, allow, _) = panel();
-            let snapd = access(true);
-            let done = Rc::new(Cell::new(false));
-            glib::spawn_future_local({
-                let (snapd, status, allow, done) =
-                    (snapd.clone(), status.clone(), allow.clone(), done.clone());
-                async move {
-                    offer_access(snapd, &status, &allow).await;
-                    done.set(true);
-                }
-            });
-            settle_loop(|| done.get());
-            assert!(!allow.is_visible());
-        });
     }
 
     #[test]

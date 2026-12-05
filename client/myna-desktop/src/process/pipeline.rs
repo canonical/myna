@@ -119,8 +119,6 @@ pub struct Pipeline {
     history: Live<Option<u64>>,
     record: Entry,
     record_to: Option<PathBuf>,
-    /// The home file outputs write under.
-    home: Option<PathBuf>,
     speaker: std::sync::Arc<dyn Speaker>,
     clipboard: Option<std::sync::Arc<dyn Clipboard>>,
     notice: Option<String>,
@@ -153,7 +151,6 @@ impl Pipeline {
             history,
             record: Entry::default(),
             record_to: history::path(),
-            home: deliver::real_home(),
             speaker: std::sync::Arc::new(crate::speech::Ssip::user()),
             clipboard: None,
             notice: None,
@@ -501,7 +498,7 @@ impl Processor for Pipeline {
         // microphone is closed before anything is spoken.
         if ending != Ending::Cancelled {
             if let Some(graph) = &self.started.0 {
-                let mut report = deliver::save(self.home.as_deref(), graph, &entry.typed);
+                let mut report = deliver::save(graph, &entry.typed);
                 self.delivering(deliver::copies(graph, &entry.typed), gettext("Clipboard"));
                 let copied = match &self.clipboard {
                     Some(clipboard) => deliver::copy(clipboard.as_ref(), graph, &entry.typed).await,
@@ -526,7 +523,7 @@ impl Processor for Pipeline {
                     if lost && !entry.typed.trim().is_empty() {
                         let mut own = graph.clone();
                         own.outputs = vec![crate::files::own(name)];
-                        let saved = deliver::save(self.home.as_deref(), &own, &entry.typed);
+                        let saved = deliver::save(&own, &entry.typed);
                         report.delivered.extend(saved.delivered);
                         report.notice = match (report.notice, saved.notice) {
                             (Some(first), Some(then)) => Some(format!("{first}. {then}")),
@@ -1185,23 +1182,28 @@ mod tests {
         );
     }
 
+    /// A scratch folder and an empty file in it, granted as Settings does.
+    fn granted(tag: &str, name: &str) -> (PathBuf, PathBuf, myna_core::graphs::Sink) {
+        let dir = std::env::temp_dir().join(format!("myna-file-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, "").unwrap();
+        let sink = myna_core::graphs::picked_file(&path, &path);
+        (dir, path, sink)
+    }
+
     #[tokio::test]
     async fn a_file_output_saves_the_dictation_and_types_nothing() {
-        use myna_core::graphs::{Output, Sink};
-        let home = std::env::temp_dir().join(format!("myna-saves-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        use myna_core::graphs::Output;
+        let (dir, path, sink) = granted("saves", "d.txt");
         let mut p = pipeline(None, Vec::new()).await;
         let mut graph = Graph::new("s", "S", Vec::new());
         graph.outputs = vec![Output {
-            sink: Sink::File {
-                path: "d.txt".into(),
-                grant: None,
-            },
+            sink,
             steps: Vec::new(),
         }];
         p.graph = tokio::sync::watch::channel(Some(graph)).1;
-        p.home = Some(home.clone());
         p.record_to = None;
         p.prepare();
         assert!(!p.types());
@@ -1209,24 +1211,23 @@ mod tests {
         p.passed(" Two.");
         p.finished(Ending::Typed, "").await;
         assert_eq!(p.notice(), None);
-        let saved = std::fs::read_to_string(home.join("Documents/Myna/d.txt")).unwrap();
-        assert_eq!(saved, "One. Two.\n");
-        p.home = Some(home.join("nowhere"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "One. Two.\n");
+        std::fs::remove_file(&path).unwrap();
         p.prepare();
         p.passed("Lost?");
         p.finished(Ending::Typed, "").await;
         assert!(p.notice().is_some());
         assert_eq!(p.notice(), None, "told once");
-        std::fs::remove_dir_all(&home).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
     async fn a_file_job_types_nothing_saves_its_text_and_reports_back() {
         use crate::files::{FileJob, FileJobs};
         use myna_core::graphs::{Output, Sink};
-        let home = std::env::temp_dir().join(format!("myna-file-job-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        let (dir, talk, _) = granted("job", "talk.txt");
+        let none = dir.join("none.txt");
+        std::fs::write(&none, "").unwrap();
         let files = std::sync::Arc::new(FileJobs::default());
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         files.announce_on(tx);
@@ -1244,7 +1245,6 @@ mod tests {
         ];
         let mut p = pipeline(None, Vec::new()).await.files(files.clone());
         p.graph = tokio::sync::watch::channel(Some(graph)).1;
-        p.home = Some(home.clone());
         p.record_to = None;
         p.prepare();
         assert!(p.types(), "a press is a dictation");
@@ -1252,50 +1252,50 @@ mod tests {
         let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
         assert!(files.submit(FileJob {
             setup: "s".into(),
-            name: "talk.txt".into(),
+            name: talk.to_string_lossy().into_owned(),
             pcm: read.into(),
         }));
         p.prepare();
         assert!(!p.types(), "a file types nowhere");
         p.passed("One.");
         p.finished(Ending::Typed, "").await;
-        let saved = std::fs::read_to_string(home.join("Documents/Myna/talk.txt")).unwrap();
-        assert_eq!(saved, "One.\n");
+        assert_eq!(std::fs::read_to_string(&talk).unwrap(), "One.\n");
         let result = rx.try_recv().unwrap();
-        assert_eq!((result.name.as_str(), result.ok), ("talk.txt", true));
+        assert_eq!(
+            (result.name.as_str(), result.ok),
+            (talk.to_str().unwrap(), true)
+        );
 
         // The next press is a dictation again; a silent file says so.
         p.prepare();
         let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
         files.submit(FileJob {
             setup: "s".into(),
-            name: "none.txt".into(),
+            name: none.to_string_lossy().into_owned(),
             pcm: read.into(),
         });
         p.prepare();
         p.finished(Ending::Typed, "").await;
         let result = rx.try_recv().unwrap();
         assert!(!result.ok);
-        assert!(!home.join("Documents/Myna/none.txt").exists());
-        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(std::fs::read_to_string(&none).unwrap(), "");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A file job through `outputs`, with the clipboard `board`; the
-    /// folder it saved in and the result it announced.
+    /// folder and the text file Settings granted, and the result announced.
     async fn file_job(
         outputs: Vec<myna_core::graphs::Sink>,
         board: Option<std::sync::Arc<Board>>,
         tag: &str,
-    ) -> (PathBuf, crate::files::FileResult) {
-        let home = std::env::temp_dir().join(format!("myna-file-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join("Documents")).unwrap();
-        let result = file_job_in(&home, outputs, board).await;
-        (home, result)
+    ) -> (PathBuf, PathBuf, crate::files::FileResult) {
+        let (dir, talk, _) = granted(tag, "talk.txt");
+        let result = file_job_in(&talk, outputs, board).await;
+        (dir, talk, result)
     }
 
     async fn file_job_in(
-        home: &std::path::Path,
+        text: &std::path::Path,
         outputs: Vec<myna_core::graphs::Sink>,
         board: Option<std::sync::Arc<Board>>,
     ) -> crate::files::FileResult {
@@ -1317,12 +1317,11 @@ mod tests {
             p = p.clipboard(board);
         }
         p.graph = tokio::sync::watch::channel(Some(graph)).1;
-        p.home = Some(home.to_owned());
         p.record_to = None;
         let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
         assert!(files.submit(FileJob {
             setup: "s".into(),
-            name: "talk.txt".into(),
+            name: text.to_string_lossy().into_owned(),
             pcm: read.into(),
         }));
         p.prepare();
@@ -1335,60 +1334,53 @@ mod tests {
     async fn a_file_with_only_the_clipboard_is_copied_and_saves_no_text() {
         use myna_core::graphs::Sink;
         let board = std::sync::Arc::new(Board(Default::default()));
-        let (home, result) = file_job(vec![Sink::Clipboard], Some(board.clone()), "clip").await;
+        let (dir, talk, result) =
+            file_job(vec![Sink::Clipboard], Some(board.clone()), "clip").await;
         assert_eq!(*board.0.lock().unwrap(), ["One."]);
-        assert!(!home.join("Documents/Myna/talk.txt").exists());
+        assert_eq!(std::fs::read_to_string(&talk).unwrap(), "");
         assert!(result.ok, "{result:?}");
         assert!(result.copied && result.saved.is_empty() && result.message.is_empty());
-        std::fs::remove_dir_all(&home).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
     async fn a_clipboard_that_fails_saves_the_text_instead_and_says_both() {
         use myna_core::graphs::Sink;
-        let (home, result) = file_job(vec![Sink::Clipboard], None, "lost").await;
-        let saved = std::fs::read_to_string(home.join("Documents/Myna/talk.txt")).unwrap();
-        assert_eq!(saved, "One.\n");
+        let (dir, talk, result) = file_job(vec![Sink::Clipboard], None, "lost").await;
+        assert_eq!(std::fs::read_to_string(&talk).unwrap(), "One.\n");
         assert!(result.ok && !result.copied, "{result:?}");
-        assert_eq!(result.saved, ["talk.txt"]);
+        assert_eq!(result.saved, [talk.to_str().unwrap()]);
         assert!(result.message.starts_with("Not copied"), "{result:?}");
-        std::fs::remove_dir_all(&home).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
     async fn the_clipboard_and_a_file_both_get_the_text_and_no_other_file() {
         use myna_core::graphs::Sink;
         let board = std::sync::Arc::new(Board(Default::default()));
-        let notes = Sink::File {
-            path: "notes.md".into(),
-            grant: None,
-        };
-        let (home, result) =
-            file_job(vec![Sink::Clipboard, notes], Some(board.clone()), "both").await;
+        let (dir, notes, sink) = granted("both", "notes.md");
+        let talk = dir.join("talk.txt");
+        std::fs::write(&talk, "").unwrap();
+        let result = file_job_in(&talk, vec![Sink::Clipboard, sink], Some(board.clone())).await;
         assert_eq!(*board.0.lock().unwrap(), ["One."]);
-        assert!(home.join("Documents/Myna/notes.md").exists());
-        assert!(!home.join("Documents/Myna/talk.txt").exists());
+        assert_eq!(std::fs::read_to_string(&notes).unwrap(), "One.\n");
+        assert_eq!(std::fs::read_to_string(&talk).unwrap(), "");
         assert!(result.ok && result.copied && result.message.is_empty());
-        assert_eq!(result.saved, ["notes.md"]);
-        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(result.saved, [notes.to_str().unwrap()]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
     async fn a_file_that_cannot_be_saved_anywhere_is_not_ok() {
         use myna_core::graphs::Sink;
-        let (home, _) = file_job(vec![Sink::Type], None, "nowhere").await;
-        std::fs::remove_dir_all(&home).unwrap();
-        // Same job with no folder to write in.
-        let home = std::env::temp_dir().join(format!("myna-file-gone-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join("Documents")).unwrap();
-        std::fs::write(home.join("Documents/Myna"), "a file in the way").unwrap();
-        // The folder cannot be made, so the job reports it.
-        let result = file_job_in(&home, vec![Sink::Clipboard], None).await;
+        let (dir, talk, _) = granted("nowhere", "talk.txt");
+        std::fs::remove_file(&talk).unwrap();
+        // The granted text file is gone, so the job reports it.
+        let result = file_job_in(&talk, vec![Sink::Clipboard], None).await;
         assert!(!result.ok && result.saved.is_empty() && !result.copied);
         assert!(result.message.starts_with("Not copied"), "{result:?}");
         assert!(result.message.contains(". Not saved"), "{result:?}");
-        std::fs::remove_dir_all(&home).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

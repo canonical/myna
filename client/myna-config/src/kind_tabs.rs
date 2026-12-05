@@ -157,59 +157,15 @@ fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> Vec<adw::ActionRow> {
     vec![row, below]
 }
 
-/// What a captions setup says when its File output is refused: the
-/// daemon's reason, and Allow Access to the folder, as Transcribe offers it,
-/// while snapd shows the plug that grants it unconnected.
-fn refused_save_rows(
-    why: &str,
-    access: Rc<dyn crate::adapters::snapd_client::DictationsAccess>,
-) -> Vec<adw::ActionRow> {
-    let large =
-        gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
-    let row = adw::ActionRow::builder()
+/// What a captions setup says when its File output cannot be saved: the
+/// daemon's reason, which a pick of the file again fixes.
+fn refused_save_row(why: &str) -> adw::ActionRow {
+    adw::ActionRow::builder()
         .title(why)
         .title_lines(0)
         .use_markup(false)
         .css_classes(["refused-save"])
-        .build();
-    let button = gtk::Button::builder()
-        .label(
-            gettextrs::gettext("Allow Access to {folder}")
-                .replace("{folder}", myna_core::graphs::OUTPUT_DIR),
-        )
-        .valign(gtk::Align::Center)
-        .css_classes(["suggested-action"])
-        .visible(false)
-        .build();
-    if large {
-        wrap_label(&button);
-    }
-    gtk::glib::spawn_future_local({
-        let (row, button) = (row.clone(), button.clone());
-        async move {
-            let said = gettextrs::gettext(
-                "Myna can now save in {folder}. Captions save from their next words.",
-            )
-            .replace("{folder}", myna_core::graphs::OUTPUT_DIR);
-            crate::transcribe_ui::offer_access_saying(access, &button, said, move |text| {
-                row.set_title(text);
-            })
-            .await;
-        }
-    });
-    if !large {
-        row.add_suffix(&button);
-        return vec![row];
-    }
-    button.set_hexpand(true);
-    let below = adw::ActionRow::new();
-    below.add_suffix(&button);
-    below.set_visible(false);
-    button.connect_visible_notify({
-        let below = below.clone();
-        move |button| below.set_visible(button.is_visible())
-    });
-    vec![row, below]
+        .build()
 }
 
 /// Let the button's words break over lines, so large text narrows it
@@ -331,11 +287,9 @@ impl Tab {
                 .captions_save(graph)
                 .filter(|_| self.kind == Kind::Captions)
             {
-                let access = Rc::new(crate::adapters::snapd_client::UnixSocketSnapdClient::new());
-                for row in refused_save_rows(&why, access) {
-                    self.group.add(&row);
-                    rows.push(row);
-                }
+                let row = refused_save_row(&why);
+                self.group.add(&row);
+                rows.push(row);
             }
         }
         if rows.is_empty() {
@@ -653,87 +607,7 @@ mod tests {
         });
     }
 
-    struct Plug {
-        connected: std::cell::Cell<bool>,
-        grants: std::cell::Cell<u32>,
-    }
-
-    #[async_trait::async_trait(?Send)]
-    impl crate::adapters::snapd_client::DictationsAccess for Plug {
-        async fn granted(
-            &self,
-            _: crate::command::CancellationToken,
-        ) -> Result<bool, crate::adapters::snapd_client::SnapdError> {
-            Ok(self.connected.get())
-        }
-
-        async fn grant(
-            &self,
-            _: crate::command::CancellationToken,
-        ) -> Result<(), crate::adapters::snapd_client::SnapdError> {
-            self.grants.set(self.grants.get() + 1);
-            self.connected.set(true);
-            Ok(())
-        }
-    }
-
-    fn settle(done: impl Fn() -> bool) {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !done() && std::time::Instant::now() < deadline {
-            gtk::glib::MainContext::default().iteration(false);
-        }
-    }
-
-    const REFUSED: &str = "Not saved: Myna is not allowed to use the folder Documents/Myna";
-
-    #[test]
-    fn a_refused_file_output_says_so_on_the_setup_and_offers_the_grant() {
-        crate::ui::on_gtk_thread(|| {
-            let plug = Rc::new(Plug {
-                connected: false.into(),
-                grants: 0.into(),
-            });
-            let rows = refused_save_rows(REFUSED, plug.clone());
-            let mut widgets = Vec::new();
-            all(rows[0].upcast_ref(), &mut widgets);
-            let button = widgets
-                .iter()
-                .find_map(|w| w.downcast_ref::<gtk::Button>().cloned())
-                .expect("a button");
-            assert_eq!(rows[0].title(), REFUSED);
-            settle(|| button.is_visible());
-            assert!(button.is_visible(), "the grant is offered");
-            assert_eq!(
-                button.label().as_deref(),
-                Some("Allow Access to Documents/Myna")
-            );
-            button.emit_clicked();
-            settle(|| plug.grants.get() > 0 && !button.is_visible());
-            assert_eq!(plug.grants.get(), 1);
-            assert!(!button.is_visible());
-            assert!(rows[0].title().starts_with("Myna can now save in"));
-        });
-    }
-
-    #[test]
-    fn a_connected_plug_offers_no_grant() {
-        crate::ui::on_gtk_thread(|| {
-            let plug = Rc::new(Plug {
-                connected: true.into(),
-                grants: 0.into(),
-            });
-            let rows = refused_save_rows(REFUSED, plug);
-            for _ in 0..50 {
-                gtk::glib::MainContext::default().iteration(false);
-            }
-            let mut widgets = Vec::new();
-            all(rows[0].upcast_ref(), &mut widgets);
-            assert!(widgets
-                .iter()
-                .filter_map(|w| w.downcast_ref::<gtk::Button>())
-                .all(|b| !b.is_visible()));
-        });
-    }
+    const REFUSED: &str = "Not saved: Myna cannot reach caps.txt. Choose the file again";
 
     #[test]
     fn the_captions_tab_shows_the_refusal_the_daemon_reports() {

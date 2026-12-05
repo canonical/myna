@@ -956,38 +956,48 @@ fn sink_menu_with(
         }
     }
     // A file the user picks: the pick is also the daemon's access to it.
-    let file = match current {
-        Some(Sink::File { path, .. }) => graphs_view::sink_short(&Sink::File {
-            path: path.clone(),
-            grant: None,
-        }),
-        _ => gettextrs::gettext("Save to a File…"),
-    };
-    let item = menu_item(
-        &file,
-        "document-save-symbolic",
-        matches!(current, Some(Sink::File { .. })),
-    );
-    item.set_sensitive(graphs_view::sink_free(
+    // A new file is made by the save chooser, an existing one is added to
+    // by the open chooser, so neither ever says "replace" of a file Myna
+    // only appends to.
+    let free = graphs_view::sink_free(
         graph,
         index,
         &Sink::File {
             path: String::new(),
             grant: None,
         },
-    ));
-    item.connect_clicked({
-        let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
-        let was = match current {
-            Some(Sink::File { path, .. }) => Some(path.clone()),
-            _ => None,
-        };
-        move |_| {
-            popover.popdown();
-            pick_file(&ui, &id, index, was.as_deref());
-        }
-    });
-    list.append(&item);
+    );
+    let was = match current {
+        Some(Sink::File { path, .. }) => Some(path.clone()),
+        _ => None,
+    };
+    for (label, mode) in [
+        (gettextrs::gettext("Save to a New File…"), PickMode::New),
+        (
+            gettextrs::gettext("Add to an Existing File…"),
+            PickMode::Existing,
+        ),
+    ] {
+        let item = menu_item(
+            &label,
+            if mode == PickMode::New {
+                "document-save-symbolic"
+            } else {
+                "document-open-symbolic"
+            },
+            false,
+        );
+        item.set_sensitive(free);
+        item.connect_clicked({
+            let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
+            let was = was.clone();
+            move |_| {
+                popover.popdown();
+                pick_file(&ui, &id, index, was.as_deref(), mode);
+            }
+        });
+        list.append(&item);
+    }
     // A file setup may have none: it then saves a text file.
     let removable = graph.outputs.len() > 1 || graph.kind == Kind::File;
     if let Some(i) = index.filter(|_| removable) {
@@ -1024,37 +1034,56 @@ fn sink_menu_with(
     list
 }
 
-/// Ask where to save: the file chooser, then the daemon's access to what
-/// it returns. A pick the daemon cannot use is not added.
-fn pick_file(ui: &std::rc::Weak<ProcessingUi>, id: &str, index: Option<usize>, was: Option<&str>) {
+/// Which chooser a file output is picked in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PickMode {
+    /// The save chooser: a name for a file that is not there. A name that
+    /// is, which the chooser has asked the person to replace, is emptied.
+    New,
+    /// The open chooser: a file that is there, which is added to.
+    Existing,
+}
+
+/// Ask for the file: the chooser, then the daemon's access to what it
+/// returns. A pick the daemon cannot use is not added.
+fn pick_file(
+    ui: &std::rc::Weak<ProcessingUi>,
+    id: &str,
+    index: Option<usize>,
+    was: Option<&str>,
+    mode: PickMode,
+) {
     let Some(strong) = ui.upgrade() else { return };
     let was = was.map(Path::new);
-    let dialog = gtk::FileDialog::builder()
-        .title(gettextrs::gettext("Save Text to a File"))
-        .accept_label(gettextrs::gettext("Save to This File"))
-        .initial_name(was.and_then(Path::file_name).map_or_else(
-            || graphs::DEFAULT_OUTPUT_FILE.into(),
-            |n| n.to_string_lossy(),
-        ))
-        .build();
+    let dialog = gtk::FileDialog::builder().build();
+    if mode == PickMode::New {
+        dialog.set_title(&gettextrs::gettext("Save Text to a New File"));
+        dialog.set_accept_label(Some(&gettextrs::gettext("Save to This File")));
+        dialog.set_initial_name(Some(graphs::DEFAULT_OUTPUT_FILE));
+    } else {
+        dialog.set_title(&gettextrs::gettext("Add Text to a File"));
+        dialog.set_accept_label(Some(&gettextrs::gettext("Add to This File")));
+    }
     if let Some(folder) = was.and_then(Path::parent).filter(|p| p.is_absolute()) {
         dialog.set_initial_folder(Some(&gio::File::for_path(folder)));
     }
     let (ui, id) = (ui.clone(), id.to_owned());
-    dialog.save(
-        strong.root().and_downcast_ref::<gtk::Window>(),
-        gio::Cancellable::NONE,
-        move |chosen| {
-            // A dismissed chooser is an error that says nothing.
-            let Some(path) = chosen.ok().and_then(|f| f.path()) else {
-                return;
-            };
-            gtk::glib::spawn_future_local(async move {
-                let granted = crate::file_grant::grant(&path).await;
-                file_granted(&ui, &id, index, &path, granted);
-            });
-        },
-    );
+    let window = strong.root().and_downcast::<gtk::Window>();
+    let done = move |chosen: Result<gio::File, gtk::glib::Error>| {
+        // A dismissed chooser is an error that says nothing.
+        let Some(path) = chosen.ok().and_then(|f| f.path()) else {
+            return;
+        };
+        gtk::glib::spawn_future_local(async move {
+            let granted = crate::file_grant::grant(&path, mode == PickMode::New).await;
+            file_granted(&ui, &id, index, &path, granted);
+        });
+    };
+    if mode == PickMode::New {
+        dialog.save(window.as_ref(), gio::Cancellable::NONE, done);
+    } else {
+        dialog.open(window.as_ref(), gio::Cancellable::NONE, done);
+    }
 }
 
 /// Add the picked file as an output when the daemon can open it; otherwise
@@ -1793,7 +1822,7 @@ mod tests {
             };
             assert!(!item("Type into the app").is_sensitive());
             assert!(item("Read aloud").is_sensitive());
-            assert!(item("Save to a File…").is_sensitive());
+            assert!(item("Save to a New File…").is_sensitive());
         });
     }
 
@@ -2188,7 +2217,7 @@ mod tests {
             let popover = gtk::Popover::new();
             let menu = sink_menu(&ui, &graph, Some(0), &popover);
             let shown = texts(menu.upcast_ref());
-            for want in ["Captions on screen", "Save to a File…"] {
+            for want in ["Captions on screen", "Save to a New File…"] {
                 assert!(shown.iter().any(|t| t == want), "{want} in {shown:?}");
             }
             for not in ["Type into the app", "Copy to the clipboard", "Read aloud"] {

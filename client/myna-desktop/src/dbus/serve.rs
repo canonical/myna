@@ -274,7 +274,7 @@ impl DictationObject {
     /// `TranscribeFile`: run the PCM on pipe `pcm` (16 kHz mono S16LE, ended
     /// by closing it) through setup `setup` as its own job, never a dictation
     /// (no pill, no cues, no press), that saves its
-    /// text to `name` in the output folder; `FileResult` follows. Refused
+    /// text to `name`, a file granted to the daemon; `FileResult` follows. Refused
     /// while a dictation or another file is under way.
     async fn transcribe_file(
         &self,
@@ -288,8 +288,11 @@ impl DictationObject {
                 "this daemon cannot transcribe files".into(),
             ));
         };
-        let name = myna_core::graphs::output_file_name(name)
-            .ok_or_else(|| Error::InvalidArgs(format!("not a file name: {name:?}")))?;
+        let name = std::path::Path::new(name)
+            .is_absolute()
+            .then_some(name)
+            .filter(|n| std::path::Path::new(n).file_name().is_some())
+            .ok_or_else(|| Error::InvalidArgs(format!("not a granted file: {name:?}")))?;
         let state = self
             .served
             .lock()
@@ -1095,7 +1098,7 @@ mod tests {
         let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
         let fd = zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read));
         object
-            .transcribe_file("files", "talk.txt", fd)
+            .transcribe_file("files", "/run/user/1000/doc/ab/talk.txt", fd)
             .await
             .unwrap();
         assert_eq!(files.setup().as_deref(), Some("files"));

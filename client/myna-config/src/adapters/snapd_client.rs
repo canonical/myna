@@ -731,98 +731,6 @@ impl SnapdReads for UnixSocketSnapdClient {
     }
 }
 
-/// The plug that lets Myna save files in `Documents/Myna`.
-const DICTATIONS_PLUG: &str = "dictations";
-
-/// Where snapd lists the personal-files slot every machine offers.
-const PERSONAL_FILES: &str = "/v2/connections?select=all&interface=personal-files";
-
-/// Whether Myna may write `Documents/Myna`, and the grant.
-#[async_trait(?Send)]
-pub trait DictationsAccess {
-    /// Whether the `dictations` plug is connected.
-    async fn granted(&self, cancellation: CancellationToken) -> Result<bool, SnapdError>;
-
-    /// Connect it as `snap connect myna:dictations` does; snapd asks polkit.
-    async fn grant(&self, cancellation: CancellationToken) -> Result<(), SnapdError>;
-}
-
-/// Whether the plug is connected, and the snap whose personal-files slot
-/// takes it, from snapd's connections answer.
-fn read_dictations(json: &serde_json::Value) -> (bool, String) {
-    let connected = json["established"].as_array().is_some_and(|all| {
-        all.iter()
-            .any(|c| c["plug"]["snap"] == MYNA_PLUG_SNAP && c["plug"]["plug"] == DICTATIONS_PLUG)
-    });
-    let slot_snap = json["slots"]
-        .as_array()
-        .and_then(|all| {
-            all.iter()
-                .find(|s| s["slot"] == "personal-files")
-                .and_then(|s| s["snap"].as_str())
-        })
-        .unwrap_or("snapd")
-        .to_owned();
-    (connected, slot_snap)
-}
-
-fn dictations_body(slot_snap: &str) -> Result<String, SnapdError> {
-    if !is_valid_snap_name(slot_snap) {
-        return Err(SnapdError::Transport {
-            message: format!("invalid snap name: {slot_snap}"),
-        });
-    }
-    Ok(serde_json::json!({
-        "action": "connect",
-        "plugs": [{"snap": MYNA_PLUG_SNAP, "plug": DICTATIONS_PLUG}],
-        "slots": [{"snap": slot_snap, "slot": "personal-files"}],
-    })
-    .to_string())
-}
-
-fn blocking_dictations(
-    socket_path: &Path,
-    timeouts: SnapdTimeouts,
-    cancellation: &CancellationToken,
-) -> Result<(bool, String), SnapdError> {
-    let found = blocking_get(
-        socket_path,
-        timeouts,
-        PERSONAL_FILES,
-        "the personal-files connections",
-        cancellation,
-    )?;
-    Ok(read_dictations(&found.json))
-}
-
-#[async_trait(?Send)]
-impl DictationsAccess for UnixSocketSnapdClient {
-    async fn granted(&self, cancellation: CancellationToken) -> Result<bool, SnapdError> {
-        let (socket_path, timeouts) = (self.socket_path.clone(), self.timeouts);
-        let handle =
-            gio::spawn_blocking(move || blocking_dictations(&socket_path, timeouts, &cancellation));
-        Ok(handle.await.map_err(worker_panicked)??.0)
-    }
-
-    async fn grant(&self, cancellation: CancellationToken) -> Result<(), SnapdError> {
-        let (socket_path, timeouts) = (self.socket_path.clone(), self.timeouts);
-        let handle = gio::spawn_blocking(move || {
-            let (_, slot_snap) = blocking_dictations(&socket_path, timeouts, &cancellation)?;
-            let body = dictations_body(&slot_snap)?;
-            blocking_write(
-                &socket_path,
-                timeouts,
-                "POST",
-                INTERFACES,
-                &body,
-                cancellation,
-            )
-            .map(|_| ())
-        });
-        handle.await.map_err(worker_panicked)?
-    }
-}
-
 /// One `GET` whose sync `result` decodes as `T`.
 fn blocking_read<T: serde::de::DeserializeOwned>(
     socket_path: &Path,
@@ -1694,36 +1602,6 @@ fn parse_headers(text: &str) -> Result<Headers, SnapdError> {
 #[cfg(test)]
 mod tests {
 
-    #[test]
-    fn the_dictations_plug_is_read_as_connected_only_when_established() {
-        let none = serde_json::json!({
-            "slots": [{"snap": "snapd", "slot": "personal-files"}]
-        });
-        assert_eq!(read_dictations(&none), (false, "snapd".into()));
-        let some = serde_json::json!({
-            "established": [
-                {"plug": {"snap": "myna", "plug": "pipewire"}, "slot": {"snap": "snapd", "slot": "pipewire"}},
-                {"plug": {"snap": "myna", "plug": "dictations"}, "slot": {"snap": "core", "slot": "personal-files"}}
-            ],
-            "slots": [{"snap": "core", "slot": "personal-files"}]
-        });
-        assert_eq!(read_dictations(&some), (true, "core".into()));
-    }
-
-    #[test]
-    fn the_grant_names_only_the_dictations_plug_and_a_personal_files_slot() {
-        let body: serde_json::Value =
-            serde_json::from_str(&dictations_body("snapd").unwrap()).unwrap();
-        assert_eq!(
-            body,
-            serde_json::json!({
-                "action": "connect",
-                "plugs": [{"snap": "myna", "plug": "dictations"}],
-                "slots": [{"snap": "snapd", "slot": "personal-files"}],
-            })
-        );
-        assert!(dictations_body("x\"y").is_err());
-    }
     use super::*;
 
     extern "C" fn ignore_signal(_: libc::c_int) {}

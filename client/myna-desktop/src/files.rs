@@ -31,7 +31,7 @@ use crate::process::pipeline::Processor;
 pub struct FileJob {
     /// The setup whose model and steps run it, of any kind.
     pub setup: String,
-    /// Bare name of the text file the transcript is saved to.
+    /// The granted path of the text file the transcript is saved to.
     pub name: String,
     pub pcm: OwnedFd,
 }
@@ -256,12 +256,12 @@ pub fn for_file(mut graph: Graph, name: &str) -> Graph {
     graph
 }
 
-/// The text file named after the recording, as an output.
-pub fn own(name: &str) -> Output {
+/// The text file Settings made and granted for the recording, as an output.
+pub fn own(grant: &str) -> Output {
     Output {
         sink: Sink::File {
-            path: name.into(),
-            grant: None,
+            path: grant.into(),
+            grant: Some(grant.into()),
         },
         steps: Vec::new(),
     }
@@ -539,8 +539,8 @@ mod tests {
     fn a_setup_with_no_output_a_file_can_use_saves_its_own_text() {
         for listed in [vec![Sink::Type], vec![Sink::Speak, Sink::Type], vec![]] {
             assert_eq!(
-                sinks(for_file(outputs(listed), "talk.txt")),
-                [file("talk.txt")]
+                sinks(for_file(outputs(listed), "/run/user/1/doc/a/talk.txt")),
+                [own("/run/user/1/doc/a/talk.txt").sink]
             );
         }
     }

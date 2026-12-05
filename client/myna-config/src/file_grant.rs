@@ -35,16 +35,18 @@ pub fn doc_path(mountpoint: &Path, id: &str, name: &std::ffi::OsStr) -> PathBuf 
     mountpoint.join(id).join(name)
 }
 
-/// Make `file` exist (never truncating it) and share it read-write with
-/// the daemon; the path the daemon opens.
-pub async fn grant(file: &Path) -> Result<PathBuf, GrantError> {
+/// Make `file` exist and share it read-write with the daemon; the path the
+/// daemon opens. `empty` starts it empty (a name the person chose to
+/// replace, or a new one); otherwise what is in it stays.
+pub async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantError> {
     let name = file.file_name().ok_or(GrantError::NotAFile)?.to_owned();
     if !file.is_absolute() || file.is_dir() {
         return Err(GrantError::NotAFile);
     }
     std::fs::OpenOptions::new()
         .create(true)
-        .append(true)
+        .write(true)
+        .truncate(empty)
         .open(file)
         .map_err(|e| GrantError::Unreachable(e.to_string()))?;
     let raw = {
@@ -123,8 +125,8 @@ mod tests {
     fn a_folder_or_a_relative_name_is_not_a_file_to_share() {
         let done = futures_lite_block(async {
             (
-                grant(Path::new("/tmp")).await,
-                grant(Path::new("notes.txt")).await,
+                grant(Path::new("/tmp"), false).await,
+                grant(Path::new("notes.txt"), false).await,
             )
         });
         assert_eq!(done.0, Err(GrantError::NotAFile));
