@@ -128,11 +128,7 @@ button.chip.add {
   border: 1px dashed alpha(currentColor, 0.35);
 }
 
-menubutton.chip.source > button {
-  background-color: alpha(@accent_bg_color, 0.1);
-  border: 1px solid alpha(@accent_color, 0.6);
-}
-
+menubutton.chip.source > button,
 menubutton.chip.model > button {
   background-color: transparent;
   border: 1px solid alpha(currentColor, 0.25);

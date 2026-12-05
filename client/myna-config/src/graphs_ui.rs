@@ -1178,11 +1178,11 @@ pub(crate) fn source_chip_with(
                 return;
             }
             let (label, present) = crate::sources::describe(nodes.as_deref(), &stored);
-            // Short on the chip, so a whole graph fits a line; the menu and
-            // the spoken name keep the full words.
-            let short = match (&stored, present) {
-                (_, false) => crate::sources::not_connected(),
-                (Source::DefaultMic, _) => gettextrs::gettext("Microphone"),
+            // Short on the chip, so a whole graph fits a line. The chip
+            // always names its source; not being there is told by the
+            // tooltip and the spoken name, never by the label.
+            let short = match &stored {
+                Source::DefaultMic => gettextrs::gettext("Microphone"),
                 _ => label.clone(),
             };
             button.set_child(Some(&chip_content_with(&short, None, wrap)));
@@ -1193,7 +1193,7 @@ pub(crate) fn source_chip_with(
             button.set_tooltip_text(Some(&if present {
                 gettextrs::gettext("Where the audio comes from")
             } else {
-                label.clone()
+                crate::sources::not_connected()
             }));
             popover.set_child(Some(&source_list(
                 &ui,
@@ -2266,14 +2266,16 @@ mod tests {
     }
 
     #[test]
-    fn a_gone_source_reads_not_connected_on_the_chip_and_aloud() {
+    fn a_gone_source_keeps_its_name_on_the_chip_and_says_not_connected_in_the_tooltip() {
         crate::ui::on_gtk_thread(|| {
             let zoom = Source::App {
                 name: "Zoom".into(),
             };
             let (_ui, card) = source_card(Kind::Captions, zoom, Some(audio()));
             let chip = source_chip_of(&card);
-            assert!(texts(chip.upcast_ref()).contains(&"Not connected".to_owned()));
+            let shown = texts(chip.upcast_ref());
+            assert_eq!(shown.first().map(String::as_str), Some("Zoom"), "{shown:?}");
+            assert_eq!(chip.tooltip_text().as_deref(), Some("Not connected"));
             let menu = texts(&chip.popover().unwrap().child().unwrap());
             assert!(menu.iter().any(|t| t == "Zoom"), "{menu:?}");
         });
