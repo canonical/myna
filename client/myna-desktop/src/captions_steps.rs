@@ -398,7 +398,7 @@ impl Steps {
             .char_indices()
             .filter(|(_, c)| CLAUSE.contains(c))
             .map(|(i, c)| i + c.len_utf8())
-            .last()
+            .next_back()
             .unwrap_or(0);
         let (head, _) = pending.split_at(cut);
         let words = head.split_whitespace().count();
