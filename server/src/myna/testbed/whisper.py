@@ -721,7 +721,15 @@ class FasterWhisperAdapter:
                 await self._run_streaming_session(model, config, audio, emit)
                 return
 
-            finals = await self._run_batch_session(model, config, audio, emit)
+            from myna.testbed.streaming.coverage import speech_lost_error, speech_partly_lost
+
+            lost: list[float] = []
+            finals = await self._run_batch_session(model, config, audio, emit, lost)
+            if lost and not any(f.text.strip() for f in finals):
+                await emit(speech_lost_error())
+                return
+            if lost:
+                await emit(speech_partly_lost(lost))
             for final in finals:
                 await emit(final)
             await emit(TranscriptionDone(text="".join(f.text for f in finals)))
@@ -830,6 +838,7 @@ class FasterWhisperAdapter:
         config: SessionConfig,
         audio: AsyncIterator[PcmChunk],
         emit: LanguageReport,
+        lost: list[float],
     ) -> list[TranscriptionFinal]:
         """Decode bounded regions, collecting one committed final per Whisper
         segment for presentation after the audio ends.
@@ -972,6 +981,7 @@ class FasterWhisperAdapter:
                     if best_rank[0] < UNTRANSCRIBED_GAP_S:
                         break
                 if best_rank[0] >= UNTRANSCRIBED_GAP_S:
+                    lost.append(best_rank[0])
                     _log.warning(
                         "whisper left %.1f s of the %.1f s region at %.1f s untranscribed "
                         "after %d nudged re-decodes",

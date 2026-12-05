@@ -109,9 +109,12 @@ from myna.testbed.keyword_bias import (
     near_misses,
 )
 from myna.testbed.streaming.coverage import (
+    LOUD_GAP_S,
     RETRY_PADS,
     UNTRANSCRIBED_GAP_S,
     has_speech,
+    speech_lost_error,
+    speech_partly_lost,
     untranscribed_gap,
 )
 from myna.testbed.streaming.loop import MIN_DECODE_S
@@ -277,7 +280,6 @@ _TRIMS = (0.2, 0.4)
 _SPLIT_DEPTH = 2
 _CUT_FRAME = 800  # 50 ms
 _CUT_HOP = 160
-_LOUD_GAP_S = 1.0
 
 _DISPLAY_ONLY = threading.local()
 
@@ -1148,14 +1150,11 @@ class _ParakeetOnnx:
         return _tokens_to_words(tokens, timestamps)
 
 
-SPEECH_NOT_TRANSCRIBED = "speech_not_transcribed"
-
-
 def _gap(samples: NDArray[np.float32], timestamps: list[float]) -> float:
     """The longest stretch of loud audio no token covers. A second of it
     counts, not two: the head of a window dropped with 1.9 s of loud audio in
     a 3.4 s stretch (speech and a pause) lost ten words below the line."""
-    return untranscribed_gap(samples, [(t, t) for t in timestamps], _LOUD_GAP_S)
+    return untranscribed_gap(samples, [(t, t) for t in timestamps], LOUD_GAP_S)
 
 
 def _rank(
@@ -1171,19 +1170,6 @@ def _lost(rank: tuple[bool, float, int]) -> bool:
     """A rank that still leaves speech untranscribed: no word at all in a
     region that held speech, or a long gap."""
     return rank[0] or rank[1] >= UNTRANSCRIBED_GAP_S
-
-
-def _speech_partly_lost(lost: list[float]) -> TranscriptionProgress:
-    return TranscriptionProgress(
-        warning=f"About {sum(lost):.0f} s of the speech could not be transcribed."
-    )
-
-
-def _speech_lost_error() -> TranscriptionError:
-    return TranscriptionError(
-        code=SPEECH_NOT_TRANSCRIBED,
-        message="The speech could not be transcribed. Please try again.",
-    )
 
 
 def _default_model_dir() -> str:
@@ -1366,10 +1352,10 @@ class ParakeetAdapter:
                 await emit(TranscriptionDone(text=""))
                 return
             if lost and not text.strip():
-                await emit(_speech_lost_error())
+                await emit(speech_lost_error())
                 return
             if lost:
-                await emit(_speech_partly_lost(lost))
+                await emit(speech_partly_lost(lost))
             # Batch mode is degenerate streaming (I7): one committed final.
             heard = LanguageReport(emit)
             heard.hear(detect_text(text, _LANGUAGE_SET))
@@ -1501,8 +1487,8 @@ class ParakeetAdapter:
             display_decode=functools.partial(decode, display=True),
         )
         if lost and not transcript.strip():
-            await emit(_speech_lost_error())
+            await emit(speech_lost_error())
             return
         if lost:
-            await emit(_speech_partly_lost(lost))
+            await emit(speech_partly_lost(lost))
         await emit(TranscriptionDone(text=transcript))

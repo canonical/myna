@@ -28,12 +28,19 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import NDArray
 
+from myna.core import TranscriptionError, TranscriptionProgress
 from myna.testbed.streaming.highpass import HighPass
+
+SPEECH_NOT_TRANSCRIBED = "speech_not_transcribed"
 
 # A stretch of loud audio with no token in it is never legitimate; 2 s is well
 # clear of the pauses and timestamp coarseness of a healthy decode.
 UNTRANSCRIBED_GAP_S = 2.0
 RETRY_PADS = (0.2, 0.3)
+# Loud audio, in all, that no token covers before a stretch counts as lost
+# speech when tokens are timed at their onsets (parakeet): the first 3.4 s of a
+# window went missing with 1.9 s of it loud.
+LOUD_GAP_S = 1.0
 
 _RATE = 16_000
 _FRAME = 480  # 30 ms, the VAD's frame
@@ -116,3 +123,18 @@ def untranscribed_gap(
                 worst = start - covered
         covered = max(covered, end)
     return worst
+
+
+def speech_partly_lost(lost: list[float]) -> TranscriptionProgress:
+    """The warning for a session whose ladder left ``lost`` seconds of speech
+    untranscribed."""
+    return TranscriptionProgress(
+        warning=f"About {sum(lost):.0f} s of the speech could not be transcribed."
+    )
+
+
+def speech_lost_error() -> TranscriptionError:
+    return TranscriptionError(
+        code=SPEECH_NOT_TRANSCRIBED,
+        message="The speech could not be transcribed. Please try again.",
+    )

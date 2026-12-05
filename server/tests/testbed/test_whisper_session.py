@@ -673,6 +673,65 @@ async def test_batch_re_decodes_a_region_that_left_speech_untranscribed():
     assert len(model.calls) == 3
 
 
+class _HeadDroppingModel(_PositionalModel):
+    """Whisper dropping the first words of a window opened mid-speech: its
+    first segment still starts at 0.0, and the same audio nudged by a pad
+    transcribes whole."""
+
+    drop = range(0, 3)
+
+    def __init__(self, pcm, **kwargs):
+        super().__init__(np.concatenate([pcm, np.zeros(RATE, pcm.dtype)]), **kwargs)
+
+    def transcribe(self, samples, **kwargs):
+        segments, info = super().transcribe(samples, **kwargs)
+        segments = list(segments)
+        if samples[0]:
+            for segment in segments:
+                segment.words = [w for w in segment.words if int(w.word[2:]) not in self.drop]
+            segments = [s for s in segments if s.words]
+            segments[0].start = 0.0
+        return iter(segments), info
+
+
+async def test_batch_re_decodes_a_window_whose_head_was_dropped():
+    plan = [(10.0, True), (2.0, False)]
+    model, events = await _run_positional(
+        plan, model=_HeadDroppingModel, timestamp_granularity="word"
+    )
+
+    committed = [e for _, e in events if isinstance(e, TranscriptionFinal)]
+    assert "".join(e.text for e in committed).split() == _labels(plan)
+    assert len(model.calls) == 2
+
+
+async def test_batch_warns_of_speech_the_ladder_could_not_recover():
+    class _Stubborn(_HeadDroppingModel):
+        def transcribe(self, samples, **kwargs):
+            samples = samples.copy()
+            samples[:1] = 1e-9
+            return super().transcribe(samples, **kwargs)
+
+    plan = [(10.0, True), (2.0, False)]
+    _, events = await _run_positional(plan, model=_Stubborn, timestamp_granularity="word")
+
+    warnings = [e.warning for _, e in events if isinstance(e, TranscriptionProgress) and e.warning]
+    assert warnings and warnings[0].startswith("About 3 s of the speech")
+    assert not [e for _, e in events if isinstance(e, TranscriptionError)]
+
+
+async def test_batch_fails_when_all_the_speech_was_lost():
+    class _Deaf(_PositionalModel):
+        def transcribe(self, samples, **kwargs):
+            return iter(()), SimpleNamespace(language="en")
+
+    _, events = await _run_positional([(10.0, True), (2.0, False)], model=_Deaf)
+
+    errors = [e for _, e in events if isinstance(e, TranscriptionError)]
+    assert [e.code for e in errors] == ["speech_not_transcribed"]
+    assert not [e for _, e in events if isinstance(e, TranscriptionDone)]
+
+
 class _AlwaysSkippingModel(_SkippingModel):
     """A collapse no nudge recovers: the words stay missing at every pad."""
 

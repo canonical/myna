@@ -395,6 +395,18 @@ What it took to keep streaming and latency whole:
 - Word alignment bought only for keyword confidences must not change the
   coverage check: onset-only read a two-second "1717." as a hole and
   re-decoded it twice (+4 s).
+- A window opened mid-speech can lose its first sentence fragment (small,
+  int8 CPU and fp16 GPU; session 158 of the 160-session seed-1 socket rig,
+  "go to the devil.", 1.6 s) because the first segment starts at 0.0 and the
+  hole is under two seconds. Measured 2026-12-05, not adopted: always
+  padding the head by 0.2 s recovers 158 but loses the same words in another
+  window (a lottery, 1 to 3 of 162 offset windows lost 3+ words under plain,
+  pad 0.2, trim 0.2 and both-sided pads; pad 0.5 lost nine mid-window).
+  Aligning every decode so the head shows costs +0.8 s mean finalize latency
+  (+44%, 200 windows) and its one-second check still missed 158 and its
+  nudged re-decodes did not recover it. A loss the ladder cannot close now
+  reaches the client as a warning, or as `speech_not_transcribed` when
+  nothing was transcribed, as for Parakeet.
 
 The subsections below are the offline sweeps that set each constant: plain
 `transcribe()` or the adapter's decode internals per clip, not the adapter's
