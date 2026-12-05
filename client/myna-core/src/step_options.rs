@@ -672,4 +672,26 @@ mod tests {
         assert!(compile_user_regex(&deep).is_err());
         assert!(compile_user_regex("(?i)yeah\\.?$").is_ok());
     }
+
+    #[test]
+    fn a_number_may_sit_on_either_bound_and_no_further() {
+        let number = spec("number", r#","min":1,"max":3"#);
+        for ok in ["1", "3", " 2 "] {
+            assert_eq!(number.check(ok), Ok(()), "{ok}");
+        }
+        for bad in ["0.99", "3.01", "inf"] {
+            assert!(
+                matches!(number.check(bad), Err(Invalid::OutOfRange { .. })),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_table_of_two_columns_or_more_holds_diffs() {
+        let columns = r#","columns":[{"key":"a","label":"A"},{"key":"b","label":"B"}]"#;
+        assert!(spec("table", columns).is_diff_table());
+        assert!(!spec("table", r#","columns":[{"key":"a","label":"A"}]"#).is_diff_table());
+        assert!(!spec("string", columns).is_diff_table());
+    }
 }
