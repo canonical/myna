@@ -3888,7 +3888,7 @@ mod tests {
             assert!(on_model_tab(&ui, &row));
             let focus = gtk::prelude::GtkWindowExt::focus(&window).expect("a focus widget");
             assert!(
-                focus.has_focus() && focus.is_ancestor(&row),
+                focus.is_focus() && focus.is_ancestor(&row),
                 "focus left the row"
             );
             assert_eq!(row.text().as_str(), "fr");
