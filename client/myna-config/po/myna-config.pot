@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 03:38+0000\n"
+"POT-Creation-Date: 2026-12-05 03:41+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -221,7 +221,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app.rs:146 src/graphs_ui.rs:1457 src/processing_ui.rs:657
+#: src/app.rs:146 src/graphs_ui.rs:1518 src/processing_ui.rs:657
 msgid "Model Settings"
 msgstr ""
 
@@ -1300,7 +1300,7 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:579 src/diagnostics.rs:832 src/graphs_ui.rs:1520
+#: src/diagnostics.rs:579 src/diagnostics.rs:832 src/graphs_ui.rs:1581
 msgid "not running"
 msgstr ""
 
@@ -1830,7 +1830,7 @@ msgstr ""
 msgid "Your setups"
 msgstr ""
 
-#: src/graphs_ui.rs:180 src/graphs_ui.rs:1328
+#: src/graphs_ui.rs:180 src/graphs_ui.rs:1389
 msgid "No speech model"
 msgstr ""
 
@@ -1919,103 +1919,115 @@ msgstr ""
 msgid "{keys} already starts “{setup}”. Press a different shortcut."
 msgstr ""
 
-#: src/graphs_ui.rs:903
+#: src/graphs_ui.rs:851
+msgid "Turn On"
+msgstr ""
+
+#: src/graphs_ui.rs:871
+msgid "Turned on. Copying starts the next time you log in."
+msgstr ""
+
+#: src/graphs_ui.rs:874
+msgid "Could not turn it on"
+msgstr ""
+
+#: src/graphs_ui.rs:964
 msgid "Save to a File…"
 msgstr ""
 
-#: src/graphs_ui.rs:931
+#: src/graphs_ui.rs:992
 msgid "Remove This Output"
 msgstr ""
 
-#: src/graphs_ui.rs:951
+#: src/graphs_ui.rs:1012
 msgid "A file's text can be copied or saved to a file."
 msgstr ""
 
-#: src/graphs_ui.rs:953
+#: src/graphs_ui.rs:1014
 msgid "Captions can show on the screen or be saved to a file."
 msgstr ""
 
-#: src/graphs_ui.rs:956
+#: src/graphs_ui.rs:1017
 msgid ""
 "Typing into the app, saving to a file, copying and reading aloud work today; "
 "the others come later."
 msgstr ""
 
-#: src/graphs_ui.rs:977
+#: src/graphs_ui.rs:1038
 msgid "File name"
 msgstr ""
 
-#: src/graphs_ui.rs:982
+#: src/graphs_ui.rs:1043
 msgid "Save to This File"
 msgstr ""
 
 #. TRANSLATORS: an output's chip read aloud; {output} is where text goes.
-#: src/graphs_ui.rs:1029
+#: src/graphs_ui.rs:1090
 msgid "{output}, output, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1053 src/graph_editor_ui.rs:523 src/graph_editor_ui.rs:524
+#: src/graphs_ui.rs:1114 src/graph_editor_ui.rs:523 src/graph_editor_ui.rs:524
 msgid "Add Output"
 msgstr ""
 
 #. TRANSLATORS: the add-output chip read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:1060
+#: src/graphs_ui.rs:1121
 msgid "Add an output to {setup}"
 msgstr ""
 
-#: src/graphs_ui.rs:1111
+#: src/graphs_ui.rs:1172
 msgid "Microphone"
 msgstr ""
 
 #. TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
-#: src/graphs_ui.rs:1117
+#: src/graphs_ui.rs:1178
 msgid "{source}, source, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1120
+#: src/graphs_ui.rs:1181
 msgid "Where the audio comes from"
 msgstr ""
 
 #. TRANSLATORS: the model chip read aloud; {model} is the speech model.
-#: src/graphs_ui.rs:1254
+#: src/graphs_ui.rs:1315
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:1294
+#: src/graphs_ui.rs:1355
 msgid "Back"
 msgstr ""
 
-#: src/graphs_ui.rs:1315
+#: src/graphs_ui.rs:1376
 msgid "Used by every setup that does not choose its own model"
 msgstr ""
 
 #. TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
-#: src/graphs_ui.rs:1330
+#: src/graphs_ui.rs:1391
 msgid "Same as everyone ({model})"
 msgstr ""
 
-#: src/graphs_ui.rs:1367
+#: src/graphs_ui.rs:1428
 msgid "Changing model…"
 msgstr ""
 
-#: src/graphs_ui.rs:1412
+#: src/graphs_ui.rs:1473
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui.rs:1427
+#: src/graphs_ui.rs:1488
 msgid "Change the Shared Model"
 msgstr ""
 
-#: src/graphs_ui.rs:1525
+#: src/graphs_ui.rs:1586
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:1528
+#: src/graphs_ui.rs:1589
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:1534
+#: src/graphs_ui.rs:1595
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."

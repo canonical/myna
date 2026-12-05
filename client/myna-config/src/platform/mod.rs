@@ -260,6 +260,19 @@ fn immediately<T>(future: impl Future<Output = T>) -> Option<T> {
     }
 }
 
+/// Turn on what owns the clipboard for Myna: the component hosting the
+/// status surface, which is the GNOME extension, the HUD host elsewhere.
+pub async fn enable_clipboard_host(components: &dyn Components) -> Result<(), ComponentError> {
+    let host = components
+        .required()
+        .into_iter()
+        .find(|component| component.purpose == Purpose::StatusSurface);
+    match host {
+        Some(component) => components.enable(&component.id).await,
+        None => Err(ComponentError::Unknown("the clipboard's owner".into())),
+    }
+}
+
 /// A failed component step as the failure report names it: a call as a
 /// D-Bus call, a setting as a setting, a command with its executable.
 pub fn step_failure(error: ComponentError) -> SystemConfiguratorError {
@@ -333,6 +346,45 @@ mod tests {
             step_failure(ComponentError::Cancelled),
             SystemConfiguratorError::Cancelled
         );
+    }
+
+    struct Enabling(std::cell::RefCell<Vec<String>>);
+
+    #[async_trait(?Send)]
+    impl Components for Enabling {
+        fn required(&self) -> Vec<Component> {
+            vec![
+                Component {
+                    id: "ibus".into(),
+                    purpose: Purpose::TextInput,
+                },
+                Component {
+                    id: "surface".into(),
+                    purpose: Purpose::StatusSurface,
+                },
+            ]
+        }
+        async fn status(&self, _id: &str) -> ComponentStatus {
+            ComponentStatus::Inactive
+        }
+        async fn enable(&self, id: &str) -> Result<(), ComponentError> {
+            self.0.borrow_mut().push(id.to_owned());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_clipboard_is_turned_on_through_the_status_surface_component() {
+        let components = Enabling(Default::default());
+        let done = immediately(enable_clipboard_host(&components));
+        assert_eq!(done, Some(Ok(())));
+        assert_eq!(*components.0.borrow(), ["surface"]);
+    }
+
+    #[test]
+    fn a_desktop_with_no_owner_to_turn_on_says_so() {
+        let done = immediately(enable_clipboard_host(&NoComponents));
+        assert!(matches!(done, Some(Err(ComponentError::Unknown(_)))));
     }
 
     #[test]

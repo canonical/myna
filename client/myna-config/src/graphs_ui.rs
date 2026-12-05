@@ -839,6 +839,50 @@ fn store_keys(ui: &Rc<ProcessingUi>, id: &str, keys: String) {
     }
 }
 
+/// Under the greyed clipboard row: turn on what owns the clipboard, then
+/// show the menu again with the row live.
+fn turn_on_button(
+    ui: &Rc<ProcessingUi>,
+    graph: &Graph,
+    index: Option<usize>,
+    popover: &gtk::Popover,
+) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .label(gettextrs::gettext("Turn On"))
+        .css_classes(["flat", "turn-on"])
+        .halign(gtk::Align::Start)
+        .build();
+    button.connect_clicked({
+        let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
+        move |button| {
+            button.set_sensitive(false);
+            let (ui, id, popover) = (ui.clone(), id.clone(), popover.clone());
+            gtk::glib::spawn_future_local(async move {
+                let components = crate::platform::Platform::current().components();
+                let done = crate::platform::enable_clipboard_host(components.as_ref()).await;
+                let Some(ui) = ui.upgrade() else { return };
+                let Some(graph) = ui.processing().graph(&id).cloned() else {
+                    return;
+                };
+                let clipboard = crate::platform::Platform::current().clipboard();
+                match (done, clipboard) {
+                    (Ok(()), Ok(())) => {}
+                    (Ok(()), Err(_)) => ui.toast(adw::Toast::new(&gettextrs::gettext(
+                        "Turned on. Copying starts the next time you log in.",
+                    ))),
+                    (Err(_), _) => {
+                        ui.toast(adw::Toast::new(&gettextrs::gettext("Could not turn it on")))
+                    }
+                }
+                popover.set_child(Some(&sink_menu_with(
+                    &ui, &graph, index, &popover, clipboard,
+                )));
+            });
+        }
+    });
+    button
+}
+
 /// Every output a graph can send its text to, as a menu: picking one sets
 /// output `index`, or adds one when there is no index.
 pub(crate) fn sink_menu(
@@ -846,6 +890,17 @@ pub(crate) fn sink_menu(
     graph: &Graph,
     index: Option<usize>,
     popover: &gtk::Popover,
+) -> gtk::Box {
+    let clipboard = crate::platform::Platform::current().clipboard();
+    sink_menu_with(ui, graph, index, popover, clipboard)
+}
+
+fn sink_menu_with(
+    ui: &Rc<ProcessingUi>,
+    graph: &Graph,
+    index: Option<usize>,
+    popover: &gtk::Popover,
+    clipboard: Result<(), graphs_view::ClipboardWhy>,
 ) -> gtk::Box {
     let list = popover_list();
     let current = index.and_then(|i| graph.outputs.get(i)).map(|o| &o.sink);
@@ -863,7 +918,6 @@ pub(crate) fn sink_menu(
             }
         }
     };
-    let clipboard = crate::platform::Platform::current().clipboard();
     for sink in [Sink::Type, Sink::Clipboard, Sink::Captions, Sink::Speak] {
         if !graphs_view::shows_output(graph, &sink) {
             continue;
@@ -890,12 +944,19 @@ pub(crate) fn sink_menu(
                 _ => false,
             },
         );
-        let (picked, popover) = (set(sink), popover.clone());
+        let (picked, closing) = (set(sink.clone()), popover.clone());
         item.connect_clicked(move |_| {
-            popover.popdown();
+            closing.popdown();
             picked();
         });
         list.append(&item);
+        if sink == Sink::Clipboard && free {
+            if let Err(why) = clipboard {
+                if why != graphs_view::ClipboardWhy::Desktop {
+                    list.append(&turn_on_button(ui, graph, index, popover));
+                }
+            }
+        }
     }
     // A file name in the one folder; asked in this same popover.
     let file = match current {
@@ -2063,6 +2124,30 @@ mod tests {
                 assert!(!shown.iter().any(|t| t == not), "{not} in {shown:?}");
             }
             assert!(shown.iter().any(|t| t.contains("saved to a file")));
+        });
+    }
+
+    fn dictation_sink_menu(clipboard: Result<(), graphs_view::ClipboardWhy>) -> Vec<String> {
+        let graph = Graph::new("d", "Mine", vec![]);
+        let mut graphs = Graphs::shipped();
+        graphs.graphs.push(graph.clone());
+        let (ui, _page) = installed(&graphs);
+        let popover = gtk::Popover::new();
+        texts(sink_menu_with(&ui, &graph, None, &popover, clipboard).upcast_ref())
+    }
+
+    #[test]
+    fn a_greyed_clipboard_row_offers_to_turn_its_owner_on() {
+        use graphs_view::ClipboardWhy::{Desktop, Extension, StatusSurface};
+        crate::ui::on_gtk_thread(|| {
+            for why in [Extension, StatusSurface] {
+                let shown = dictation_sink_menu(Err(why));
+                assert!(shown.iter().any(|t| t == "Turn On"), "{why:?}: {shown:?}");
+            }
+            for clipboard in [Ok(()), Err(Desktop)] {
+                let shown = dictation_sink_menu(clipboard);
+                assert!(!shown.iter().any(|t| t == "Turn On"), "{shown:?}");
+            }
         });
     }
 
