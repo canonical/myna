@@ -200,6 +200,11 @@ impl Provider {
         // A hand-edited keyfile must not reach a model unchecked: the page
         // refuses these values, and so does the provider.
         let declared = self.catalog.tasks.iter().find(|t| t.task == task);
+        let language = params.get("language").map_or("", String::as_str);
+        let options = &declared.map_or_else(
+            || options.clone(),
+            |t| step_options::for_language(&t.options, options, language),
+        );
         if declared.is_some_and(|t| step_options::refusal(&t.options, options).is_some()) {
             return Err(Refused("invalid setting".into()));
         }
@@ -501,7 +506,10 @@ pub(crate) mod tests {
                 id: "echo".into(),
                 label: "Echo, for tests".into(),
                 task: "text.echo".into(),
-                covers: BTreeMap::from([("language".into(), vec!["en".into()])]),
+                covers: BTreeMap::from([(
+                    "language".into(),
+                    vec!["en".into(), "fr".into(), "de".into()],
+                )]),
                 ..Default::default()
             }
         }
@@ -554,6 +562,31 @@ pub(crate) mod tests {
         assert_eq!(said, r#"{"text":"{\"language\": \"en\", \"n\": \"2\"}"}"#);
         let said = provider.handle(&call("{}"));
         assert_eq!(said, r#"{"text":"{\"language\": \"en\"}"}"#);
+    }
+
+    #[test]
+    fn a_table_difference_applies_only_in_the_language_it_was_made_in() {
+        let provider = echoing();
+        let call = |language: &str, options: &str| {
+            format!(
+                r#"{{"op":"run","model":"echo","task":"text.echo","params":{{"language":"{language}"}},"options":{options},"text":"x","deadline_ms":100}}"#
+            )
+        };
+        let own = r#"{"table.en":"a = c","table.fr":"a = d","table":"a = old"}"#;
+        let said = provider.handle(&call("en", own));
+        assert_eq!(
+            said,
+            r#"{"text":"{\"language\": \"en\", \"table\": \"a = c\"}"}"#
+        );
+        let said = provider.handle(&call("fr", own));
+        assert_eq!(
+            said,
+            r#"{"text":"{\"language\": \"fr\", \"table\": \"a = d\"}"}"#
+        );
+        let said = provider.handle(&call("de", own));
+        assert_eq!(said, r#"{"text":"{\"language\": \"de\"}"}"#);
+        let bad = r#"{"table.fr":"what"}"#;
+        assert!(provider.handle(&call("en", bad)).starts_with(r#"{"text""#));
     }
 
     #[test]

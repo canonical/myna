@@ -1508,23 +1508,23 @@ mod tests {
                 .unwrap();
             types.set_text("~\\n\\n~");
             types.emit_activate();
-            assert_eq!(stored(&ui)["cmds"], "[layout]\nnew line = ~\\n\\n~\n");
+            assert_eq!(stored(&ui)["cmds.en"], "[layout]\nnew line = ~\\n\\n~\n");
             named(&page, "opt-cmds-end_quote-delete")
                 .downcast::<gtk::Button>()
                 .unwrap()
                 .emit_clicked();
-            assert!(stored(&ui)["cmds"].starts_with("-end quote\n"));
+            assert!(stored(&ui)["cmds.en"].starts_with("-end quote\n"));
             named(&page, "opt-cmds-end_quote-restore")
                 .downcast::<gtk::Button>()
                 .unwrap()
                 .emit_clicked();
-            assert_eq!(stored(&ui)["cmds"], "[layout]\nnew line = ~\\n\\n~\n");
+            assert_eq!(stored(&ui)["cmds.en"], "[layout]\nnew line = ~\\n\\n~\n");
             named(&page, "opt-cmds-new_line-reset")
                 .downcast::<gtk::Button>()
                 .unwrap()
                 .emit_clicked();
             assert!(
-                !stored(&ui).contains_key("cmds"),
+                !stored(&ui).contains_key("cmds.en"),
                 "nothing differs, nothing stored"
             );
         });
@@ -1636,7 +1636,7 @@ mod tests {
                 .downcast::<gtk::Button>()
                 .unwrap()
                 .emit_clicked();
-            assert!(!stored(&ui).contains_key("cmds"));
+            assert!(!stored(&ui).contains_key("cmds.en"));
             assert!(say.has_css_class("error"));
             say.set_text("smiley");
             types.set_text("🙂");
@@ -1644,7 +1644,7 @@ mod tests {
                 .downcast::<gtk::Button>()
                 .unwrap()
                 .emit_clicked();
-            assert_eq!(stored(&ui)["cmds"], "smiley = 🙂\n");
+            assert_eq!(stored(&ui)["cmds.en"], "smiley = 🙂\n");
             assert!(named(&page, "opt-cmds-smiley-say").is::<gtk::Entry>());
         });
     }

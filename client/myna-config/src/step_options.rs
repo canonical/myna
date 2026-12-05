@@ -349,6 +349,7 @@ pub fn page(
     secret_set: &dyn Fn(&str) -> bool,
 ) -> Page {
     let task = &resolved(task);
+    let values = &schema::for_language(&task.options, values, language);
     let options = arranged(&task.options);
     let rows = rows(&options, &options, values, language, secret_set);
     let count = schema::leaves(&task.options).len();
@@ -559,11 +560,12 @@ fn leaf<'a>(options: &'a [OptionSpec], key: &str) -> Option<&'a OptionSpec> {
 pub fn apply(
     task: &Task,
     language: &str,
-    values: &Values,
+    stored: &Values,
     change: Change,
 ) -> Result<Applied, Invalid> {
     let task = &resolved(task);
     let options = &task.options;
+    let values = &schema::for_language(options, stored, language);
     let mut next = values.clone();
     let title = |key: &str| leaf(options, key).map_or_else(String::new, |o| translated(&o.label));
     let (said, undo) = match change {
@@ -598,10 +600,34 @@ pub fn apply(
         }
     };
     Ok(Applied {
-        values: next,
+        values: stored_for(options, stored, next, language),
         said,
         undo,
     })
+}
+
+/// `edited`, made on what a step reads in `language`, as the step stores
+/// it: a table's difference goes back under its language, the other
+/// languages' stay as they were.
+fn stored_for(options: &[OptionSpec], stored: &Values, edited: Values, language: &str) -> Values {
+    let mut out = edited;
+    if schema::language_key(language).is_empty() {
+        return out;
+    }
+    for spec in schema::leaves(options)
+        .into_iter()
+        .filter(|o| o.per_language())
+    {
+        let own = spec.param_key(language);
+        let prefix = format!("{}.", spec.key);
+        let kept = stored
+            .iter()
+            .filter(|(k, _)| k.starts_with(&prefix) && **k != own);
+        let edit = out.remove(&spec.key);
+        out.extend(kept.map(|(k, v)| (k.clone(), v.clone())));
+        out.extend(edit.map(|v| (own, v)));
+    }
+    out
 }
 
 fn table_change(
@@ -682,9 +708,13 @@ pub trait SecretStore {
 /// Whether any setting of `task` in `values` differs from how it ships.
 pub fn changed(task: &Task, values: &Values) -> bool {
     let task = &resolved(task);
+    let kept = |o: &OptionSpec| {
+        let prefix = format!("{}.", o.key);
+        o.per_language() && values.keys().any(|k| k.starts_with(&prefix))
+    };
     schema::leaves(&task.options)
         .iter()
-        .any(|o| is_changed(o, values))
+        .any(|o| is_changed(o, values) || kept(o))
 }
 
 /// Every secret option a task declares, so "Reset all" clears them.
@@ -880,7 +910,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(a.values["cmds"], "[layout]\nnew line = ~\\n\\n~\n");
+        assert_eq!(a.values["cmds.en"], "[layout]\nnew line = ~\\n\\n~\n");
         let b = edit(
             &a.values,
             TableEdit::Add {
@@ -900,12 +930,52 @@ mod tests {
         );
         let c = edit(&b.values, TableEdit::Delete("end quote".into())).unwrap();
         assert!(c.undo && c.said.contains("end quote"));
-        assert!(c.values["cmds"].starts_with("-end quote\n"));
+        assert!(c.values["cmds.en"].starts_with("-end quote\n"));
         let d = edit(&c.values, TableEdit::Restore("end quote".into())).unwrap();
-        assert_eq!(d.values["cmds"], b.values["cmds"]);
+        assert_eq!(d.values["cmds.en"], b.values["cmds.en"]);
         let e = edit(&d.values, TableEdit::Reset("new line".into())).unwrap();
         let f = edit(&e.values, TableEdit::Delete("smiley".into())).unwrap();
         assert!(f.values.is_empty(), "no difference left, nothing stored");
+    }
+
+    #[test]
+    fn a_tables_difference_is_kept_for_the_language_it_was_made_in() {
+        let t = task(ALL);
+        let add = |values: &Values, language: &str, key: &str| {
+            let edit = TableEdit::Add {
+                key: key.into(),
+                value: "x".into(),
+            };
+            let change = Change::Table {
+                key: "cmds".into(),
+                edit,
+            };
+            apply(&t, language, values, change).unwrap().values
+        };
+        let english = add(&Values::new(), "en-GB", "smiley");
+        assert_eq!(english, values(&[("cmds.en", "smiley = x\n")]));
+        let both = add(&english, "fr", "sourire");
+        assert_eq!(
+            both,
+            values(&[("cmds.en", "smiley = x\n"), ("cmds.fr", "sourire = x\n")])
+        );
+        let yours = |values: &Values, language: &str| {
+            let shown = page(&t, "Demo", values, language, &|_| false);
+            let Body::Table(table) = &row(&shown, "cmds").body else {
+                panic!()
+            };
+            let rows = table.rows.iter().filter(|r| r.state == State::Yours);
+            rows.map(|r| r.key.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(yours(&both, "en"), ["smiley"]);
+        assert_eq!(yours(&both, "fr"), ["sourire"]);
+        assert!(yours(&both, "de").is_empty());
+        assert!(changed(&t, &english));
+        let reset = apply(&t, "fr", &both, Change::ResetAll).unwrap();
+        assert_eq!(reset.values, values(&[("cmds.en", "smiley = x\n")]));
+        let stale = values(&[("cmds", "old = x\n")]);
+        assert!(yours(&stale, "en").is_empty());
+        assert_eq!(add(&stale, "en", "a"), values(&[("cmds.en", "a = x\n")]));
     }
 
     #[test]
@@ -959,7 +1029,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(a.values["cmds"], "-end quote\nclose it = ~”\n");
+        assert_eq!(a.values["cmds.en"], "-end quote\nclose it = ~”\n");
     }
 
     #[test]
@@ -1028,7 +1098,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(a.values["cmds"], "hi = x\n");
+        assert_eq!(a.values["cmds.de"], "hi = x\n");
     }
 
     const TIDY: &str = r#"[

@@ -237,6 +237,20 @@ impl OptionSpec {
         }
     }
 
+    /// Whether the shipped rows come by language, so the user's difference
+    /// from them is kept per language too.
+    pub fn per_language(&self) -> bool {
+        self.kind == Kind::Table && !self.rows_from.is_empty()
+    }
+
+    /// The param this option is stored under for `language`.
+    pub fn param_key(&self, language: &str) -> String {
+        match language_key(language) {
+            tag if self.per_language() && !tag.is_empty() => format!("{}.{tag}", self.key),
+            _ => self.key.clone(),
+        }
+    }
+
     /// Whether this option holds a value of its own: not a group, not a type
     /// this client does not know.
     pub fn holds_value(&self) -> bool {
@@ -417,6 +431,40 @@ fn is_url(value: &str) -> bool {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
     scheme_ok && !rest.is_empty() && !value.contains(char::is_whitespace)
+}
+
+/// The language a table's difference is kept under: its primary subtag,
+/// lower case. Empty when the language is not known.
+pub fn language_key(language: &str) -> String {
+    language
+        .split(['-', '_'])
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase()
+}
+
+/// `params` as a model reads them for `language`: each table whose shipped
+/// rows come by language (`key.<language>` in the store) is read as plain
+/// `key`, the other languages' differences and a stale plain `key` left
+/// out. With no language everything is as stored.
+pub fn for_language(
+    options: &[OptionSpec],
+    params: &BTreeMap<String, String>,
+    language: &str,
+) -> BTreeMap<String, String> {
+    let mut out = params.clone();
+    if language_key(language).is_empty() {
+        return out;
+    }
+    for option in leaves(options).into_iter().filter(|o| o.per_language()) {
+        let prefix = format!("{}.", option.key);
+        out.retain(|key, _| key != &option.key && !key.starts_with(&prefix));
+        if let Some(own) = params.get(&option.param_key(language)) {
+            out.insert(option.key.clone(), own.clone());
+        }
+    }
+    out
 }
 
 /// Every option with a value of its own, groups flattened, in order.
@@ -602,6 +650,34 @@ mod tests {
         table.rows.insert("en".into(), vec![row("a")]);
         assert_eq!(table.rows_for("en-GB")[0].cells[0], "a");
         assert!(table.rows_for("fr").is_empty());
+    }
+
+    #[test]
+    fn a_table_of_shipped_rows_keeps_one_difference_per_language() {
+        let options = parse(
+            r#"[{"key":"table","type":"table","label":"T","rows_from":"data",
+                 "columns":[{"key":"a","label":"A"},{"key":"b","label":"B"}]},
+                {"key":"n","type":"number","label":"N"}]"#,
+        );
+        assert_eq!(options[0].param_key("fr-CA"), "table.fr");
+        assert_eq!(options[0].param_key("EN"), "table.en");
+        assert_eq!(options[0].param_key(""), "table");
+        assert_eq!(options[1].param_key("fr"), "n");
+        let stored = BTreeMap::from([
+            ("table".to_owned(), "old = x".to_owned()),
+            ("table.en".to_owned(), "a = b".to_owned()),
+            ("table.fr".to_owned(), "c = d".to_owned()),
+            ("n".to_owned(), "3".to_owned()),
+            ("to".to_owned(), "es".to_owned()),
+        ]);
+        let for_fr = for_language(&options, &stored, "fr-FR");
+        assert_eq!(for_fr["table"], "c = d");
+        assert_eq!(for_fr["n"], "3");
+        assert_eq!(for_fr["to"], "es");
+        assert!(!for_fr.contains_key("table.en") && !for_fr.contains_key("table.fr"));
+        let for_de = for_language(&options, &stored, "de");
+        assert!(!for_de.contains_key("table"));
+        assert_eq!(for_language(&options, &stored, "").len(), 5);
     }
 
     #[test]
