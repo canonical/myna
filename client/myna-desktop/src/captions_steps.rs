@@ -38,7 +38,7 @@ struct Done {
 struct Shared {
     done: Mutex<VecDeque<Done>>,
     /// The newest draft waiting to be run; an older one is replaced.
-    draft: Mutex<Option<String>>,
+    draft: Mutex<Option<(u64, String)>>,
     /// The newest draft's input and what the steps made of it.
     drafted: Mutex<Option<(String, String)>>,
     problem: Mutex<Option<String>>,
@@ -47,6 +47,14 @@ struct Shared {
     /// How many drafts have been run.
     ran: AtomicU64,
 }
+
+/// What ends a clause, where a draft is cut.
+const CLAUSE: [char; 9] = [
+    '.', '!', '?', ',', ';', ':', '\u{2026}', '\u{3002}', '\u{ff0c}',
+];
+
+/// How long the words after the last clause end wait to be translated.
+const TAIL_AFTER: Duration = Duration::from_millis(1800);
 
 /// How long newer words wait for their draft before they show as heard.
 const HOLD: Duration = Duration::from_millis(400);
@@ -63,16 +71,21 @@ const DRAFT_BUDGET: Duration = Duration::from_millis(300);
 /// or the like, followed by a space or the end. What is left is the start
 /// of one more.
 pub fn sentences(buffer: &str) -> (Vec<String>, String) {
+    cut_at(buffer, &TERMINAL)
+}
+
+/// `sentences`, cut at any of `stops`.
+fn cut_at(buffer: &str, stops: &[char]) -> (Vec<String>, String) {
     let mut out = Vec::new();
     let mut start = 0;
     let mut chars = buffer.char_indices().peekable();
     while let Some((i, c)) = chars.next() {
-        if !(TERMINAL.contains(&c) || c == '\u{ff1f}') {
+        if !(stops.contains(&c) || c == '\u{ff1f}') {
             continue;
         }
         let mut end = i + c.len_utf8();
         while let Some(&(j, next)) = chars.peek() {
-            if TERMINAL.contains(&next) || next == '\u{ff1f}' {
+            if stops.contains(&next) || next == '\u{ff1f}' {
                 end = j + next.len_utf8();
                 chars.next();
             } else {
@@ -120,10 +133,74 @@ pub struct Steps {
     shown: Transcript,
     /// The text last handed to the steps as a draft, and when.
     asked: (String, Option<Instant>),
+    /// Words up to the last clause end, and since when a new one ended.
+    clause_words: usize,
+    clause_since: Option<Instant>,
     /// Since when a draft asked for has not been answered, and how many
     /// answers had come by then.
     unanswered: Option<Instant>,
     answers_seen: u64,
+}
+
+/// How much of `a` is in `b` and the other way round, by words.
+fn alike(a: &str, b: &str) -> f64 {
+    let words = |t: &str| -> std::collections::HashSet<String> {
+        t.split_whitespace()
+            .map(|w| {
+                w.chars()
+                    .filter(|c| c.is_alphanumeric())
+                    .flat_map(char::to_lowercase)
+                    .collect::<String>()
+            })
+            .filter(|w| !w.is_empty())
+            .collect()
+    };
+    let (a, b) = (words(a), words(b));
+    let shared = a.intersection(&b).count() as f64;
+    let all = a.union(&b).count() as f64;
+    if all == 0.0 {
+        1.0
+    } else {
+        shared / all
+    }
+}
+
+/// How alike a sentence must stay to keep the translation it first got.
+const KEEP_ALIKE: f64 = 0.6;
+
+/// `input` through the steps, a clause at a time. A clause that has
+/// ended keeps the translation it first got while the model's next
+/// hypotheses only word it a little differently, so only the sentence being
+/// said is rewritten; the committed text settles the rest.
+async fn draft_through(
+    processor: &mut dyn Processor,
+    frozen: &mut Vec<(String, String)>,
+    input: &str,
+) -> String {
+    let (mut pieces, rest) = cut_at(input, &CLAUSE);
+    if !rest.is_empty() {
+        pieces.push(rest);
+    }
+    let last = pieces.len().saturating_sub(1);
+    frozen.truncate(last);
+    let mut out = Vec::new();
+    for (i, piece) in pieces.iter().enumerate() {
+        if i < last {
+            if let Some((source, made)) = frozen.get(i) {
+                if alike(source, piece) >= KEEP_ALIKE {
+                    out.push(made.clone());
+                    continue;
+                }
+            }
+        }
+        let made = processor.process_draft(piece.clone()).await;
+        if i < last {
+            frozen.truncate(i);
+            frozen.push((piece.clone(), made.clone()));
+        }
+        out.push(made);
+    }
+    out.join(" ")
 }
 
 async fn run_worker(
@@ -133,6 +210,8 @@ async fn run_worker(
     wake: Arc<Notify>,
     tick: watch::Sender<u64>,
 ) {
+    let mut frozen: Vec<(String, String)> = Vec::new();
+    let mut epoch = 0;
     loop {
         // Sentences first, then the newest draft: a draft never holds up a
         // commit.
@@ -162,10 +241,14 @@ async fn run_worker(
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .take();
-        if let Some(input) = draft {
+        if let Some((at, input)) = draft {
+            if at != epoch {
+                epoch = at;
+                frozen.clear();
+            }
             if !shared.slow.load(Ordering::Relaxed) {
                 let started = Instant::now();
-                let out = processor.process_draft(input.clone()).await;
+                let out = draft_through(processor.as_mut(), &mut frozen, &input).await;
                 if started.elapsed() > DRAFT_BUDGET {
                     shared.slow.store(true, Ordering::Relaxed);
                 }
@@ -216,6 +299,8 @@ impl Steps {
             next: 0,
             shown: Transcript::default(),
             asked: (String::new(), None),
+            clause_words: 0,
+            clause_since: None,
             unanswered: None,
             answers_seen: 0,
         }
@@ -283,19 +368,50 @@ impl Steps {
 
     /// What is still to come as heard: sentences waiting for their turn,
     /// the start of the next, and the draft.
-    fn ahead(&self, heard: &Transcript) -> String {
-        // Only the words two hypotheses in a row agree on: a draft the model
-        // rewrites every time would be rewritten in the target language too.
-        let (all, _) = heard.display(Revisions::Steady);
+    fn ahead(&mut self, heard: &Transcript) -> String {
+        let (all, _) = heard.display(Revisions::Draft);
         let (committed, _) = heard.display(Revisions::Final);
         let guess = all[committed.len()..].trim();
+        let pending = [self.buffer.trim(), guess]
+            .iter()
+            .filter(|p| !p.is_empty())
+            .copied()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let shown = self.clauses(&pending);
         self.waiting
             .iter()
             .map(|(_, s)| s.as_str())
-            .chain([self.buffer.trim(), guess])
+            .chain([shown.as_str()])
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    /// The part of `pending` to run the steps on: up to its last clause end,
+    /// where the model rarely changes its mind, and the few words after it
+    /// once no new clause has ended for a moment, so no word waits long
+    /// however the model words the rest. One word that flips holds nothing
+    /// back: what follows it is translated all the same.
+    fn clauses(&mut self, pending: &str) -> String {
+        let cut = pending
+            .char_indices()
+            .filter(|(_, c)| CLAUSE.contains(c))
+            .map(|(i, c)| i + c.len_utf8())
+            .last()
+            .unwrap_or(0);
+        let (head, _) = pending.split_at(cut);
+        let words = head.split_whitespace().count();
+        if words > self.clause_words || self.clause_since.is_none() {
+            self.clause_since = Some(Instant::now());
+        }
+        self.clause_words = words;
+        let waited = self.clause_since.is_some_and(|t| t.elapsed() >= TAIL_AFTER);
+        if words == 0 || waited {
+            pending.to_owned()
+        } else {
+            head.trim().to_owned()
+        }
     }
 
     /// Ask again, as time may have passed since words were held back.
@@ -340,7 +456,7 @@ impl Steps {
         }
         self.asked = (ahead.clone(), Some(Instant::now()));
         self.unanswered.get_or_insert_with(Instant::now);
-        *self.shared.draft.lock().unwrap_or_else(|p| p.into_inner()) = Some(ahead);
+        *self.shared.draft.lock().unwrap_or_else(|p| p.into_inner()) = Some((self.next, ahead));
         self.wake.notify_one();
     }
 
@@ -444,6 +560,48 @@ mod tests {
         assert_eq!(
             done.join(" ").split_whitespace().count() + rest.split_whitespace().count(),
             100
+        );
+    }
+
+    struct Mark(Vec<String>);
+
+    #[async_trait::async_trait]
+    impl Processor for Mark {
+        async fn process(&mut self, text: String) -> String {
+            self.0.push(text.clone());
+            format!("[es] {text}")
+        }
+    }
+
+    /// A sentence that has ended keeps the translation it first got, though
+    /// the next hypothesis words it differently: only the one being said is
+    /// ever rewritten.
+    #[tokio::test]
+    async fn an_ended_sentence_keeps_its_translation_across_hypotheses() {
+        let mut mark = Mark(Vec::new());
+        let mut frozen = Vec::new();
+        let first = draft_through(
+            &mut mark,
+            &mut frozen,
+            "Sentence one is here. Second goes on.",
+        )
+        .await;
+        assert_eq!(first, "[es] Sentence one is here. [es] Second goes on.");
+        let next = draft_through(
+            &mut mark,
+            &mut frozen,
+            "Sentence one is changed here. Second goes on and on.",
+        )
+        .await;
+        assert_eq!(
+            next,
+            "[es] Sentence one is here. [es] Second goes on and on."
+        );
+        assert_eq!(
+            mark.0.len(),
+            3,
+            "the ended sentence was not run again: {:?}",
+            mark.0
         );
     }
 }

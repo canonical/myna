@@ -1839,6 +1839,45 @@ mod tests {
         assert_eq!(caption.stable, 0, "still a draft, so dimmed");
     }
 
+    /// The journey that froze: the model flips one early word ("Carey" and
+    /// "Carrie") in every hypothesis while the speaker goes on. The flip
+    /// holds nothing back: the clauses that have ended are translated at once
+    /// and the words after them a moment later.
+    #[tokio::test]
+    async fn one_word_the_model_keeps_flipping_does_not_hold_back_what_follows() {
+        let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
+        *rig.fake.provider.lock().unwrap() = Some(translator("flip", "es", Duration::ZERO));
+        let said = |t: &str| OrchestratorEvent::Unstable(t.into());
+        *rig.fake.script.lock().unwrap() = vec![
+            said("He could arrange that satisfactorily, for Carey"),
+            said("He could arrange that satisfactorily, for Carrie would be glad to wait. His first"),
+            said("He could arrange that satisfactorily, for Carey would be glad to wait. His first impulse was to write four words."),
+            said("He could arrange that satisfactorily, for Carrie would be glad to wait. His first impulse was to write four words. He began to wish that"),
+        ];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let clauses = "[es] He could arrange that satisfactorily, [es] for Carrie would be glad to wait. [es] His first impulse was to write four words.";
+        let started = std::time::Instant::now();
+        until(&rig, "the finished clauses", |c| {
+            c.text.starts_with(clauses)
+        })
+        .await;
+        assert!(
+            started.elapsed() < Duration::from_millis(900),
+            "{:?}",
+            started.elapsed()
+        );
+        let all = until(&rig, "the words after them", |c| {
+            c.text.ends_with("[es] He began to wish that")
+        })
+        .await;
+        assert!(
+            started.elapsed() < Duration::from_millis(2500),
+            "{:?}",
+            started.elapsed()
+        );
+        assert_eq!(all.stable, 0, "all still a draft");
+    }
+
     /// A step that cannot run leaves the draft as heard, with the notice.
     #[tokio::test]
     async fn the_draft_stays_as_heard_when_the_step_cannot_run() {
