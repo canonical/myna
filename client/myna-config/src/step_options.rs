@@ -155,12 +155,29 @@ pub fn part_chip(part: &myna_core::command_output::Part) -> Option<(String, Stri
         Part::Paragraph => ("\u{b6}".to_owned(), gettext("New paragraph")),
         Part::Tab => ("\u{21e5}".to_owned(), gettext("Tab")),
         // TRANSLATORS: a chip: what a command types has no space before it.
-        Part::JoinPrevious => ("\u{21e0}".to_owned(), gettext("Joins to the previous word")),
+        Part::JoinPrevious => ("\u{21e0}".to_owned(), gettext("No space before")),
         // TRANSLATORS: a chip: what a command types has no space after it.
-        Part::JoinNext => ("\u{21e2}".to_owned(), gettext("Joins to the next word")),
+        Part::JoinNext => ("\u{21e2}".to_owned(), gettext("No space after")),
         // TRANSLATORS: a chip: the word after a command starts with a capital.
-        Part::Capitalise => (gettext("Aa"), gettext("Capitalises the next word")),
+        Part::Capitalise => (gettext("Aa"), gettext("Capitalise next word")),
     })
+}
+
+/// What a command's output says about its neighbours, in words, one line:
+/// empty when it says nothing.
+pub fn mark_words(marks: myna_core::command_output::Marks) -> String {
+    use myna_core::command_output::Part;
+    let named = [
+        (marks.before, Part::JoinPrevious),
+        (marks.after, Part::JoinNext),
+        (marks.capital, Part::Capitalise),
+    ];
+    let words: Vec<String> = named
+        .iter()
+        .filter(|(on, _)| *on)
+        .filter_map(|(_, part)| part_chip(part).map(|(_, name)| name))
+        .collect();
+    words.join(" \u{b7} ")
 }
 
 /// A command's output said in words, for assistive technology.
@@ -1278,13 +1295,15 @@ mod tests {
     fn a_command_output_is_spoken_in_words_not_escapes() {
         assert_eq!(
             output_spoken("~\\n~^"),
-            "Joins to the previous word, New line, Joins to the next word, \
-             Capitalises the next word"
+            "No space before, New line, No space after, Capitalise next word"
         );
+        assert_eq!(output_spoken("\u{201c}~"), "\u{201c}, No space after");
+        let marks = |raw: &str| myna_core::command_output::split_marks(raw).0;
         assert_eq!(
-            output_spoken("\u{201c}~"),
-            "\u{201c}, Joins to the next word"
+            mark_words(marks("\u{21e0}x\u{21e7}")),
+            "No space before \u{b7} Capitalise next word"
         );
+        assert_eq!(mark_words(marks("x")), "");
         assert_eq!(
             output_spoken("\\q"),
             "\\q",

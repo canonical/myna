@@ -862,9 +862,12 @@ impl StepSettings {
                     });
                     Cell::Check(check)
                 }
-                _ if column.command_output => {
-                    Cell::Output(OutputCell::new(&text, &column.label, changed.clone()))
-                }
+                _ if column.command_output => Cell::Output(OutputCell::new(
+                    &text,
+                    &column.label,
+                    &name,
+                    changed.clone(),
+                )),
                 _ => {
                     let entry = gtk::Entry::builder()
                         .text(&text)
@@ -887,9 +890,6 @@ impl StepSettings {
             };
             let widget = cell.widget();
             widget.set_widget_name(&name);
-            if let Cell::Output(output) = &cell {
-                output.entry.set_widget_name(&format!("{name}-entry"));
-            }
             widget.update_property(&[gtk::accessible::Property::Label(&column.label)]);
             made.push(cell);
         }
@@ -1192,27 +1192,33 @@ impl Grid {
     }
 }
 
-/// The cell of a column that holds what a command types: its parts as
-/// chips until clicked, then a line of text with a chip to insert each.
-/// A text that cannot be shown as parts without changing is edited as
-/// written.
+/// The cell of a column that holds what a command types: the text and
+/// line breaks with its spacing in words until clicked, then a line of
+/// text, a button for each line break and a switch for each thing it says
+/// about its neighbours. A text that cannot be shown without changing is
+/// edited as written.
 struct OutputCell {
     root: gtk::Stack,
     entry: gtk::Entry,
-    /// Whether the entry holds the data file's text, not the readable one.
-    plain: bool,
+    /// No space before, no space after, capital next; none for a text
+    /// shown as written.
+    switches: Vec<gtk::CheckButton>,
 }
 
 impl OutputCell {
-    fn new(raw: &str, label: &str, changed: Rc<dyn Fn()>) -> Self {
+    fn new(raw: &str, label: &str, name: &str, changed: Rc<dyn Fn()>) -> Self {
         use myna_core::command_output as co;
         let readable = co::readable(raw);
-        let plain = readable.is_none();
+        let (marks, body) = match &readable {
+            Some(line) => co::split_marks(line),
+            None => (co::Marks::default(), raw.to_owned()),
+        };
         let entry = gtk::Entry::builder()
-            .text(readable.as_deref().unwrap_or(raw))
+            .text(&body)
             .hexpand(true)
             .width_chars(8)
             .build();
+        entry.set_widget_name(&format!("{name}-entry"));
         entry.update_property(&[gtk::accessible::Property::Label(label)]);
         let root = gtk::Stack::builder()
             .hhomogeneous(false)
@@ -1225,24 +1231,22 @@ impl OutputCell {
         root.add_named(&view, Some("view"));
         let edit = gtk::Box::new(gtk::Orientation::Vertical, 4);
         edit.append(&entry);
-        if !plain {
-            // The chips wrap to the column's width; they never widen it.
-            let inserts = gtk::ScrolledWindow::builder()
-                .hscrollbar_policy(gtk::PolicyType::Never)
-                .vscrollbar_policy(gtk::PolicyType::Never)
-                .propagate_natural_height(true)
-                .propagate_natural_width(false)
-                .child(&Self::inserts(&entry))
-                .build();
-            edit.append(&inserts);
+        let mut switches = Vec::new();
+        if readable.is_some() {
+            let flags = Self::switches(name, marks, &mut switches);
+            edit.append(&Self::inserts(&entry, &flags));
         }
         root.add_named(&edit, Some("edit"));
-        let this = Self { root, entry, plain };
+        let this = Self {
+            root,
+            entry,
+            switches,
+        };
         let show = {
-            let (root, view, entry) = (this.root.clone(), view.clone(), this.entry.clone());
+            let (root, view, this) = (this.root.clone(), view.clone(), this.parts());
             let label = label.to_owned();
             Rc::new(move || {
-                view.set_child(Some(&Self::chips(&entry.text(), plain, &label, &view)));
+                view.set_child(Some(&Self::chips(&this(), &label, &view)));
                 root.set_visible_child_name("view");
             })
         };
@@ -1272,24 +1276,72 @@ impl OutputCell {
         this
     }
 
-    /// What the cell holds as the data file writes it.
-    fn value(&self) -> String {
-        let text = self.entry.text().to_string();
-        if self.plain {
-            text
-        } else {
-            myna_core::command_output::from_readable(&text)
+    /// What the cell holds now, as its readable line and whether that is
+    /// the data file's text as written.
+    fn parts(&self) -> impl Fn() -> (String, bool) {
+        let (entry, switches) = (self.entry.clone(), self.switches.clone());
+        move || {
+            let text = entry.text().to_string();
+            if switches.is_empty() {
+                return (text, true);
+            }
+            let on = |at: usize| switches[at].is_active();
+            let marks = myna_core::command_output::Marks {
+                before: on(0),
+                after: on(1),
+                capital: on(2),
+            };
+            (myna_core::command_output::join_marks(marks, &text), false)
         }
     }
 
-    /// A chip for each part that is not text, and the text between.
-    fn chips(line: &str, plain: bool, label: &str, owner: &gtk::Button) -> gtk::Widget {
+    /// What the cell holds as the data file writes it.
+    fn value(&self) -> String {
+        match self.parts()() {
+            (text, true) => text,
+            (line, false) => myna_core::command_output::from_readable(&line),
+        }
+    }
+
+    /// The switches for what a command says about its neighbours, named
+    /// `<name>-before`, `-after` and `-capital`.
+    fn switches(
+        name: &str,
+        marks: myna_core::command_output::Marks,
+        made: &mut Vec<gtk::CheckButton>,
+    ) -> Vec<gtk::CheckButton> {
+        use myna_core::command_output::Part;
+        let each = [
+            ("before", marks.before, Part::JoinPrevious),
+            ("after", marks.after, Part::JoinNext),
+            ("capital", marks.capital, Part::Capitalise),
+        ];
+        for (suffix, on, part) in each {
+            let words = model::part_chip(&part).map(|(_, words)| words);
+            let check = gtk::CheckButton::builder()
+                .label(words.unwrap_or_default())
+                .active(on)
+                .focus_on_click(false)
+                .build();
+            check.set_widget_name(&format!("{name}-{suffix}"));
+            made.push(check);
+        }
+        made.clone()
+    }
+
+    /// What is typed as the view shows it: the text and a chip for each
+    /// line break, then the spacing in words.
+    fn chips(line: &(String, bool), label: &str, owner: &gtk::Button) -> gtk::Widget {
         use myna_core::command_output as co;
+        let (text, plain) = line;
         let flow = gtk::Box::builder()
             .spacing(4)
             .halign(gtk::Align::Start)
             .build();
-        if line.is_empty() {
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        column.set_halign(gtk::Align::Start);
+        column.append(&flow);
+        if text.is_empty() {
             let blank = gtk::Label::builder()
                 .label(label)
                 .xalign(0.0)
@@ -1297,17 +1349,22 @@ impl OutputCell {
                 .build();
             flow.append(&blank);
             owner.update_property(&[gtk::accessible::Property::Label(label)]);
-            return flow.upcast();
+            return column.upcast();
         }
-        let raw = if plain {
-            line.to_owned()
+        let raw = if *plain {
+            text.clone()
         } else {
-            co::from_readable(line)
+            co::from_readable(text)
         };
-        let parts = if plain {
-            vec![co::Part::Text(line.to_owned())]
+        let (marks, body) = if *plain {
+            (co::Marks::default(), text.clone())
         } else {
-            co::parse_readable(line)
+            co::split_marks(text)
+        };
+        let parts = if *plain {
+            vec![co::Part::Text(body)]
+        } else {
+            co::parse_readable(&body)
         };
         for part in &parts {
             let widget = match model::part_chip(part) {
@@ -1331,69 +1388,74 @@ impl OutputCell {
             };
             flow.append(&widget);
         }
+        let words = model::mark_words(marks);
+        if !words.is_empty() {
+            let note = gtk::Label::builder()
+                .label(&words)
+                .xalign(0.0)
+                .wrap(true)
+                .css_classes(["dim-label", "caption"])
+                .build();
+            column.append(&note);
+        }
         let spoken = format!("{label}: {}", model::output_spoken(&raw));
         owner.update_property(&[gtk::accessible::Property::Label(&spoken)]);
-        flow.upcast()
+        column.upcast()
     }
 
-    /// The chips that put a part into the line being edited.
-    fn inserts(entry: &gtk::Entry) -> gtk::Widget {
+    /// The buttons that put a line break into the line being edited, and
+    /// the switches for the spacing, wrapped to the column's width.
+    fn inserts(entry: &gtk::Entry, switches: &[gtk::CheckButton]) -> gtk::Widget {
         use myna_core::command_output as co;
         let bar = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
-            .column_spacing(4)
+            .column_spacing(8)
             .row_spacing(4)
             .min_children_per_line(1)
             .max_children_per_line(5)
             .homogeneous(false)
             .focusable(false)
             .build();
-        let add = |part: co::Part| {
+        for part in [co::Part::NewLine, co::Part::Paragraph] {
             let Some((glyph, name)) = model::part_chip(&part) else {
-                return;
-            };
-            // TRANSLATORS: beside an arrow on a button: what a command types
-            // joins to the neighbouring word, with no space.
-            let word = match part {
-                co::Part::JoinPrevious => format!("{glyph} {}", gettextrs::gettext("joins")),
-                co::Part::JoinNext => format!("{} {glyph}", gettextrs::gettext("joins")),
-                _ => glyph,
+                continue;
             };
             let button = gtk::Button::builder()
-                .label(word)
+                .label(format!("{glyph} {name}"))
                 .focus_on_click(false)
-                .tooltip_text(&name)
                 .build();
             button.add_css_class("output-chip");
             crate::processing_ui::name_button(&button, &name);
             let entry = entry.clone();
             button.connect_clicked(move |_| {
-                let text = entry.text().to_string();
-                match &part {
-                    co::Part::NewLine | co::Part::Paragraph => {
-                        let glyph = co::to_readable(std::slice::from_ref(&part));
-                        let mut at = entry.position();
-                        entry.insert_text(&glyph, &mut at);
-                        entry.set_position(at);
-                    }
-                    mark => {
-                        entry.set_text(&co::toggle(&text, mark));
-                        entry.set_position(-1);
-                    }
-                }
+                let glyph = co::to_readable(std::slice::from_ref(&part));
+                let mut at = entry.position();
+                entry.insert_text(&glyph, &mut at);
+                entry.set_position(at);
             });
-            let child = gtk::FlowBoxChild::builder()
-                .child(&button)
-                .focusable(false)
-                .build();
-            bar.append(&child);
-        };
-        add(co::Part::NewLine);
-        add(co::Part::Paragraph);
-        add(co::Part::JoinPrevious);
-        add(co::Part::JoinNext);
-        add(co::Part::Capitalise);
-        bar.upcast()
+            bar.append(
+                &gtk::FlowBoxChild::builder()
+                    .child(&button)
+                    .focusable(false)
+                    .build(),
+            );
+        }
+        for check in switches {
+            bar.append(
+                &gtk::FlowBoxChild::builder()
+                    .child(check)
+                    .focusable(false)
+                    .build(),
+            );
+        }
+        let scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .propagate_natural_width(false)
+            .child(&bar)
+            .build();
+        scroll.upcast()
     }
 }
 
@@ -1630,25 +1692,52 @@ mod tests {
     }
 
     #[test]
-    fn a_command_output_shows_chips_and_edits_as_readable_text_stored_exactly() {
+    fn a_command_output_says_its_spacing_in_words_and_edits_it_with_switches() {
         crate::ui::on_gtk_thread(|| {
-            let (ui, page, _) = setup_with(COMMANDS, &[("cmds", "a = ~\\n~^\nb = \\u0041\n")]);
+            let (ui, page, _) = setup_with(
+                COMMANDS,
+                &[("cmds", "a = ~\\n~^\nb = \\u0041\nc = \u{201c}~\n")],
+            );
             let shown = labels_under(&named(&page, "opt-cmds-a-types"));
+            assert!(shown.contains(&"\u{23ce}".to_string()), "{shown:?}");
             assert!(
-                shown.contains(&"\u{23ce}".to_string()) && shown.contains(&"Aa".to_string()),
-                "chips, not escapes: {shown:?}"
+                shown.contains(
+                    &"No space before \u{b7} No space after \u{b7} Capitalise next word"
+                        .to_string()
+                ),
+                "spacing in words: {shown:?}"
             );
             assert!(
-                !shown.iter().any(|t| t.contains('\\')),
-                "no raw escape in view: {shown:?}"
+                !shown
+                    .iter()
+                    .any(|t| t.contains('\\') || t.contains('\u{21e0}') || t.contains('\u{21e2}')),
+                "no escape or arrow in view: {shown:?}"
+            );
+            let quote = labels_under(&named(&page, "opt-cmds-c-types"));
+            assert!(
+                quote.contains(&"\u{201c}".to_string())
+                    && quote.contains(&"No space after".to_string()),
+                "{quote:?}"
             );
             let entry = named(&page, "opt-cmds-a-types-entry")
                 .downcast::<gtk::Entry>()
                 .unwrap();
-            assert_eq!(entry.text(), "\u{21e0}\u{23ce}\u{21e2}\u{21e7}");
-            entry.set_text("\u{21e0}\u{b6}\u{21e2}\u{21e7}");
+            assert_eq!(entry.text(), "\u{23ce}", "marks are switches, not glyphs");
+            let switch = |name: &str| {
+                named(&page, &format!("opt-cmds-a-types-{name}"))
+                    .downcast::<gtk::CheckButton>()
+                    .unwrap()
+            };
+            assert!(switch("before").is_active() && switch("after").is_active());
+            assert!(switch("capital").is_active());
+            assert_eq!(switch("capital").label().unwrap(), "Capitalise next word");
+            switch("capital").set_active(false);
+            entry.set_text("\u{b6}");
             entry.emit_activate();
-            assert_eq!(stored(&ui)["cmds"], "a = ~\\n\\n~^\nb = \\u0041\n");
+            assert_eq!(
+                stored(&ui)["cmds"],
+                "a = ~\\n\\n~\nb = \\u0041\nc = \u{201c}~\n"
+            );
             let plain = named(&page, "opt-cmds-b-types-entry")
                 .downcast::<gtk::Entry>()
                 .unwrap();
@@ -1657,7 +1746,20 @@ mod tests {
                 "\\u0041",
                 "a text that would change is shown as written"
             );
+            assert!(
+                named(&page, "opt-cmds-b-types")
+                    .downcast_ref::<gtk::Stack>()
+                    .is_some()
+                    && !all_named(&page, "opt-cmds-b-types-before"),
+                "no switches beside a text shown as written"
+            );
         });
+    }
+
+    fn all_named(page: &StepSettings, name: &str) -> bool {
+        let mut widgets = Vec::new();
+        all(page.content.upcast_ref(), &mut widgets);
+        widgets.iter().any(|w| w.widget_name() == name)
     }
 
     #[test]

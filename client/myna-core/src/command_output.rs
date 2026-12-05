@@ -188,24 +188,51 @@ pub fn parse_readable(line: &str) -> Vec<Part> {
     parts
 }
 
-/// `line` with `mark` switched: added where it belongs (a join to the
-/// previous word first, a join to the next word and a capital last) or,
-/// when it is already there, taken off. Other parts are not marks.
-pub fn toggle(line: &str, mark: &Part) -> String {
-    let mut parts = parse_readable(line);
-    if let Some(at) = parts.iter().position(|p| p == mark) {
-        parts.remove(at);
-    } else {
-        match mark {
-            Part::JoinPrevious => parts.insert(0, Part::JoinPrevious),
-            Part::JoinNext => {
-                let at = parts.len() - usize::from(parts.last() == Some(&Part::Capitalise));
-                parts.insert(at, Part::JoinNext);
-            }
-            Part::Capitalise => parts.push(Part::Capitalise),
-            _ => {}
-        }
+/// The three things a command's output says about its neighbours, apart
+/// from the text it types.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Marks {
+    /// No space before what is typed.
+    pub before: bool,
+    /// No space after it.
+    pub after: bool,
+    /// The next word starts with a capital.
+    pub capital: bool,
+}
+
+impl Marks {
+    fn parts(self) -> (Option<Part>, Option<Part>, Option<Part>) {
+        (
+            self.before.then_some(Part::JoinPrevious),
+            self.after.then_some(Part::JoinNext),
+            self.capital.then_some(Part::Capitalise),
+        )
     }
+}
+
+/// A readable line as its marks and the line without them.
+pub fn split_marks(line: &str) -> (Marks, String) {
+    let parts = parse_readable(line);
+    let has = |mark: Part| parts.contains(&mark);
+    let marks = Marks {
+        before: has(Part::JoinPrevious),
+        after: has(Part::JoinNext),
+        capital: has(Part::Capitalise),
+    };
+    let body: Vec<Part> = parts
+        .into_iter()
+        .filter(|p| !matches!(p, Part::JoinPrevious | Part::JoinNext | Part::Capitalise))
+        .collect();
+    (marks, to_readable(&body))
+}
+
+/// The readable line of `body` (marks in it are dropped) with `marks`.
+pub fn join_marks(marks: Marks, body: &str) -> String {
+    let mut parts = parse_readable(&split_marks(body).1);
+    let (before, after, capital) = marks.parts();
+    parts.splice(0..0, before);
+    parts.extend(after);
+    parts.extend(capital);
     to_readable(&parts)
 }
 
@@ -299,15 +326,28 @@ mod tests {
     }
 
     #[test]
-    fn a_mark_is_switched_in_its_place() {
+    fn marks_come_apart_from_the_line_and_go_back_in_their_place() {
         let (b, a, c) = ('\u{21e0}', '\u{21e2}', '\u{21e7}');
-        let on = |line: &str, m: Part| toggle(line, &m);
-        assert_eq!(on("x", Part::JoinPrevious), format!("{b}x"));
-        assert_eq!(on(&format!("{b}x"), Part::JoinPrevious), "x");
-        assert_eq!(on(&format!("x{c}"), Part::JoinNext), format!("x{a}{c}"));
-        assert_eq!(on("x", Part::Capitalise), format!("x{c}"));
-        assert_eq!(on(&format!("x{a}{c}"), Part::Capitalise), format!("x{a}"));
-        assert_eq!(on("", Part::JoinNext), a.to_string());
+        let line = format!("{b}\u{23ce}{a}{c}");
+        let (marks, body) = split_marks(&line);
+        assert_eq!(
+            marks,
+            Marks {
+                before: true,
+                after: true,
+                capital: true
+            }
+        );
+        assert_eq!(body, "\u{23ce}");
+        assert_eq!(join_marks(marks, &body), line);
+        assert_eq!(join_marks(Marks::default(), &line), "\u{23ce}");
+        let after = Marks {
+            after: true,
+            ..Marks::default()
+        };
+        assert_eq!(join_marks(after, "x"), format!("x{a}"));
+        assert_eq!(join_marks(after, ""), a.to_string());
+        assert_eq!(from_readable(&join_marks(after, "\u{201c}")), "\u{201c}~");
     }
 
     #[test]
