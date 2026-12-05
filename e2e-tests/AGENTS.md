@@ -142,6 +142,23 @@ The suite also reads Diagnostics' report text
 control, a disconnected one, and opens a file setup's Model Settings to see
 the setup's own model (Whisper), not Myna's.
 
+Seeing the shell extension (the captions overlay, the clipboard output) needs
+a GNOME that has scanned it, and gnome-shell scans only at start. After the
+deb installs, `gnome_relogin` (`suites/lib.sh`) is the log out and in: it
+clears `disable-user-extensions` (the VM images set it, no desktop does) and
+restarts `gdm3`, whose autologin starts a fresh session in 16 s (16 s
+measured on chug, resolute). The user manager survives, so PipeWire, the
+daemon and the virtual microphone stay; the field app and anything else
+started from the old session must be started again. `extension_state` reads
+`1` once it is active. A logout through the shell does not work: GDM's
+autologin fires once per boot. `session_shot NAME` photographs the real
+session (shell overlay, panel, dock) through the screenshot portal
+(`tools/portal-shot.sh` pre-grants the permission store); `shot` still sees
+only its Xvfb, and QEMU's monitor socket is held by LXD. A mid-session
+`apt install speech-dispatcher` leaves its user socket unstarted: `systemctl
+--user start speech-dispatcher.socket`, or Read aloud fails with "speech
+service is unavailable".
+
 CI does not provision on every job: `.github/workflows/e2e-images.yml`
 provisions each desktop and release daily (the store's edge snaps go in
 it, so the nightly run sees them fresh) and `vm/image.sh push`es the VM up

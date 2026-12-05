@@ -8,6 +8,8 @@
 #   assert_shortcut_bound            the dictation key is in the desktop's store
 #   assert_input_method_up           the injector's input method is running
 #   suite_status                     exit 1 if any assertion failed
+#   gnome_relogin                    a fresh GNOME login (extensions rescanned)
+#   session_shot NAME                the real session, shots/<suite>/NAME.png
 #
 # DESKTOP (gnome|xubuntu|kde) is exported by run-suite.sh. Where the desktops
 # legitimately differ, the difference lives here, not in the suites.
@@ -134,3 +136,38 @@ BTN=button
 RADIO="radio button"
 [ "$REL" != noble ] || RADIO="check box"
 export BTN RADIO
+
+# A fresh GNOME login in the running VM, so gnome-shell scans the extension
+# directories again (the deb installed mid-session; the shell only scans at
+# start). The VM's GDM autologin fires once per boot, so restarting gdm3 is
+# the log out and in: the session, the shell and every client of it go, the
+# user manager (PipeWire, the myna daemon) stays. The VM images set
+# disable-user-extensions, which no real desktop has; it is cleared first.
+# The field app and anything else started from the old session must be
+# started again after it. Waits for the shell to answer and reports the
+# extension's state (1 = active).
+gnome_relogin() {
+    on 'gsettings set org.gnome.shell disable-user-extensions false'
+    lxc exec "$VM" -- systemctl restart gdm3
+    local _
+    for _ in $(seq 60); do
+        lxc exec "$VM" -- pgrep -u ubuntu -x gnome-shell >/dev/null 2>&1 && break
+        sleep 2
+    done
+    for _ in $(seq 60); do
+        on "$(session_up)" >/dev/null 2>&1 && break
+        sleep 2
+    done
+    sleep 10
+}
+
+# The extension's state number after a login (1 is active), 0 when unknown.
+extension_state() {
+    on "gdbus call --session -d org.gnome.Shell.Extensions -o /org/gnome/Shell/Extensions -m org.gnome.Shell.Extensions.GetExtensionInfo myna-shell@canonical.com | grep -o \"'state': <[0-9.]*>\" | grep -o '[0-9]' | head -1"
+}
+
+# session_shot NAME: the real GNOME session through the screenshot portal,
+# kept beside the suite's other shots (the overlay is only on this screen).
+session_shot() {
+    on "mkdir -p myna-shot/out/shots/${SUITE_NAME:-session} && myna-shot/portal-shot.sh myna-shot/out/shots/${SUITE_NAME:-session}/$1.png"
+}
