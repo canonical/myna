@@ -44,6 +44,15 @@ evidence() {
         journalctl --user -u snap.myna.myna.service --no-pager -o short-precise > daemon.log 2>&1
         true" >/dev/null 2>&1
 }
+# store_state NAME: the store as it is now, with its age, for a failure
+# that reads it a moment after something else saw it change.
+store_state() { on "cd myna-shot/out; { date +%T.%N; stat -c '%y %s' $STORE; } > store-$1.txt 2>&1; cp $STORE keyfile-$1.txt 2>/dev/null; true" >/dev/null 2>&1; }
+# assert_words DESC NAME: the plain field holds some of the clip's words; the
+# field as it stood is kept as field-NAME.json, so a miss shows what was typed.
+assert_words() {
+    assert_dict "$1" "words() { field_get plain | grep -qiE '$WORDS'; }; wait_until 45 words"
+    on "cp \$HOME/myna-shot/out/field.json \$HOME/myna-shot/out/field-$2.json" >/dev/null 2>&1
+}
 dictate() {
     assert_dict "the field is cleared" 'field_clear'
     assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
@@ -99,12 +108,12 @@ assert_soon "the daemon is back and idle" "$LIB && dictation_state_is idle"
 before=$(on "$WHISPER_RUNS" 2>/dev/null | head -1)
 assert_on "Nothing (Whisper) is the active setup" "$EDIT set active-dictation-graph \"'just-my-words'\""
 dictate
-assert_dict "setup B types its words" "words() { field_get plain | grep -qiE '$WORDS'; }; wait_until 45 words"
+assert_words "setup B types its words" b
 assert_on "Whisper transcribed B's dictation" "[ \$($WHISPER_RUNS) -gt ${before:-0} ]"
 after=$(on "$WHISPER_RUNS" 2>/dev/null | head -1)
 assert_on "Clean and tidy (Parakeet) is the active setup" "$EDIT set active-dictation-graph \"'clean-and-tidy'\""
 dictate
-assert_dict "setup A types its words" "words() { field_get plain | grep -qiE '$WORDS'; }; wait_until 45 words"
+assert_words "setup A types its words" a
 assert_on "Whisper did not transcribe A's dictation" "[ \$($WHISPER_RUNS) = ${after:-0} ]"
 evidence models
 
@@ -127,11 +136,12 @@ shot --monitor "choices-clipboard-pick-$REL" \
     "click:Add an output to Nothing" "waitfor:Copy to the clipboard" "gone:Turn On" shot:$S/06-live.png \
     "popclick:Copy to the clipboard@$BTN" "$(poll "grep -q '\"sink\":{\"kind\":\"clipboard\"}' $STORE")" \
     || { echo "the clipboard output could not be chosen after Turn On" >&2; FAILED=1; }
+store_state pick
 assert_on "the clipboard output is stored" "grep -q '\"sink\":{\"kind\":\"clipboard\"}' $STORE"
 assert_on "Nothing, which has the output, is the active setup" "$EDIT set active-dictation-graph \"'just-my-words'\""
 dictate
 assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
-assert_dict "the clipboard holds the dictation" "words() { field_get plain | grep -qiE '$WORDS'; }; wait_until 45 words"
+assert_words "the clipboard holds the dictation" clipboard
 evidence clipboard
 
 suite_status
