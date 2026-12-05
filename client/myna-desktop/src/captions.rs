@@ -88,6 +88,11 @@ pub struct Caption {
     /// heard.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub notice: String,
+    /// Why the words cannot be saved to the setup's File outputs, while they
+    /// cannot: for Settings to offer the fix; the overlay says it as part
+    /// of `notice`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub save: String,
     /// Sound is flowing from the source, so a window may be showing this.
     /// Not while the source is paused or closed, or only silent.
     pub playing: bool,
@@ -301,7 +306,7 @@ struct Follow {
     lines: Lines,
     /// The name of the stream being followed, empty when none is.
     stream: String,
-    /// Why the last save failed, said beside the captions.
+    /// Why the last save failed, said beside the captions and in `save`.
     notice: String,
     /// The graph's steps, run on what is heard; none when it has none.
     steps: Option<Steps>,
@@ -436,18 +441,8 @@ impl Follow {
         let out = self.lines.feed(&text);
         self.write(&out);
         if let Some((status, message)) = self.said.clone() {
-            let message = if message.is_empty() {
-                self.note()
-            } else {
-                message
-            };
             self.show(status, message);
         }
-    }
-
-    /// What to say beside the words: a failed save.
-    fn note(&self) -> String {
-        self.notice.clone()
     }
 
     /// Nothing plays on the source: say so, and that no sound flows.
@@ -493,7 +488,11 @@ impl Follow {
                 .steps
                 .as_ref()
                 .and_then(|s| s.problem())
-                .unwrap_or_default(),
+                .into_iter()
+                .chain((!self.notice.is_empty()).then(|| self.notice.clone()))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            save: self.notice.clone(),
             playing: self.playing,
         });
     }
@@ -677,7 +676,7 @@ impl Follow {
             return None;
         }
         self.quiet = false;
-        self.show(status, self.note());
+        self.show(status, String::new());
         None
     }
 
@@ -1601,6 +1600,50 @@ mod tests {
         }
     }
 
+    /// A file that cannot be saved is said beside the words, once its
+    /// reason is known, and goes when saving works again.
+    #[tokio::test]
+    async fn a_refused_file_is_said_beside_the_words_until_it_saves_again() {
+        let home = std::env::temp_dir().join(format!("myna-captions-said-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let rig = rig_saving(
+            vec![app(7, "Firefox")],
+            vec![saving_graph()],
+            Some(home.clone()),
+        );
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("Hello there.".into())];
+        *rig.fake.on_stop.lock().unwrap() = vec![OrchestratorEvent::Final(" Again.".into())];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let caption = until(&rig, "a refusal", |c| c.notice.contains("Not saved")).await;
+        assert!(caption.text.contains("Hello"), "the words still show");
+        assert!(caption.save.contains("Not saved"), "{caption:?}");
+        assert_eq!(caption.message, "", "said once, not twice");
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        rig.nodes.send(vec![]).unwrap();
+        let caption = until(&rig, "saving again", |c| c.save.is_empty()).await;
+        assert_eq!(caption.notice, "");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// A provider that goes away mid-captions leaves the words as heard,
+    /// and says why.
+    #[tokio::test]
+    async fn a_provider_that_goes_away_is_said_beside_the_words() {
+        let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
+        let socket = translator("gone", "es", Duration::ZERO);
+        *rig.fake.provider.lock().unwrap() = Some(socket.clone());
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("One.".into())];
+        *rig.fake.on_stop.lock().unwrap() = vec![OrchestratorEvent::Final(" Two.".into())];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        until(&rig, "the first", |c| c.text.contains("[es] One.")).await;
+        std::fs::remove_file(&socket).unwrap();
+        rig.nodes.send(vec![]).unwrap();
+        let caption = until(&rig, "a notice", |c| !c.notice.is_empty()).await;
+        assert!(caption.notice.contains("not answering"), "{}", caption.notice);
+        assert!(caption.text.contains("Two."), "{}", caption.text);
+    }
+
     /// Words already on disk stay as they were heard; what the closing
     /// transcript adds after them is written whatever it recased.
     #[tokio::test(start_paused = true)]
@@ -2020,6 +2063,7 @@ mod tests {
             text: "Hi".into(),
             stable: 2,
             notice: String::new(),
+            save: String::new(),
             playing: false,
         }]);
         assert_eq!(

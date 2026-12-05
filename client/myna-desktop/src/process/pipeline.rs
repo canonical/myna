@@ -131,6 +131,8 @@ pub struct Pipeline {
     activity: Option<std::sync::Arc<Tracker>>,
     /// A step the last text went through without, for want of a model.
     skipped: bool,
+    /// A step's provider did not answer the last text.
+    silent: bool,
 }
 
 impl Pipeline {
@@ -159,6 +161,7 @@ impl Pipeline {
             file: None,
             activity: None,
             skipped: false,
+            silent: false,
         };
         pipeline.prepare();
         pipeline
@@ -319,7 +322,7 @@ async fn for_speaking(
     let mut text = typed.to_owned();
     let mut trace = Vec::new();
     for step in plan(&sub, Some(&language), catalog) {
-        let answered = run(catalog, &step, &text, &mut trace, None).await;
+        let answered = run(catalog, &step, &text, &mut trace, None, &mut false).await;
         if let Some(answer) = answered {
             text = answer;
         }
@@ -348,6 +351,7 @@ impl Pipeline {
         let planned = plan(graph, language.as_deref(), &catalog);
         self.skipped = planned.len() < graph.steps.iter().filter(|s| s.on).count();
         let mut scratch = Vec::new();
+        self.silent = false;
         for step in planned {
             if self.cancel().is_some_and(|c| c.is_set()) {
                 break;
@@ -362,6 +366,7 @@ impl Pipeline {
                     &mut scratch
                 },
                 self.activity.as_deref(),
+                &mut self.silent,
             )
             .await
             {
@@ -453,8 +458,17 @@ impl Processor for Pipeline {
     }
 
     fn problem(&self) -> Option<String> {
-        self.skipped
-            .then(|| gettext("A step cannot run here, so the words show as they were heard"))
+        if self.skipped {
+            Some(gettext(
+                "A step cannot run here, so the words show as they were heard",
+            ))
+        } else if self.silent {
+            Some(gettext(
+                "A step is not answering, so the words show as they were heard",
+            ))
+        } else {
+            None
+        }
     }
 
     fn cancel(&self) -> Option<std::sync::Arc<Cancel>> {
@@ -599,6 +613,7 @@ async fn run(
     text: &str,
     trace: &mut Vec<history::Step>,
     activity: Option<&Tracker>,
+    silent: &mut bool,
 ) -> Option<String> {
     let models = &step.models;
     let budget = models.iter().map(|&i| catalog.models[i].budget).max();
@@ -660,7 +675,10 @@ async fn run(
             },
             Some(Ok(None)) => "no text".into(),
             Some(Err(wire::WireError::Refused(_))) => "refused".into(),
-            Some(Err(e)) => e.to_string(),
+            Some(Err(e)) => {
+                *silent = true;
+                e.to_string()
+            }
             None => "skipped by the user".into(),
         };
         step.ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
