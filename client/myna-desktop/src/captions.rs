@@ -2009,6 +2009,74 @@ mod tests {
     }
 
     #[test]
+    fn the_board_target_is_present_by_serial_or_by_microphone_name() {
+        let nodes = [
+            node(7, NodeKind::Mic, "alsa_input.usb", "USB"),
+            node(8, NodeKind::App, "Firefox", "Firefox"),
+        ];
+        assert!(present(&nodes, &Target::serial(8)));
+        assert!(!present(&nodes, &Target::serial(9)));
+        assert!(present(&nodes, &Target::name("alsa_input.usb")));
+        assert!(!present(&nodes, &Target::name("alsa_input.other")));
+        assert!(
+            !present(&nodes, &Target::name("Firefox")),
+            "a name is a microphone's, not an app's"
+        );
+        assert!(
+            !present(&nodes, &Target::name("8")),
+            "a name is not a serial"
+        );
+    }
+
+    #[test]
+    fn the_board_target_runs_only_while_its_own_node_does() {
+        let mut idle_mic = node(7, NodeKind::Mic, "alsa_input.usb", "USB");
+        idle_mic.running = false;
+        let nodes = [idle_mic, app(8, "Firefox")];
+        assert!(running(&nodes, &Target::serial(8)));
+        assert!(!running(&nodes, &Target::serial(7)), "present but idle");
+        assert!(!running(&nodes, &Target::serial(9)));
+        assert!(!running(&nodes, &Target::name("alsa_input.usb")));
+        assert!(!running(&nodes, &Target::name("Firefox")));
+        let mut live_mic = nodes[0].clone();
+        live_mic.running = true;
+        assert!(running(&[live_mic], &Target::name("alsa_input.usb")));
+    }
+
+    #[test]
+    fn the_board_publishes_only_what_changed() {
+        let board = Board::default();
+        let mut seen = board.subscribe();
+        let caption = |text: &str| Caption {
+            id: "talk".into(),
+            name: "Talk".into(),
+            status: Status::Listening,
+            message: String::new(),
+            source: String::new(),
+            stream: String::new(),
+            text: text.into(),
+            stable: 0,
+            notice: String::new(),
+            save: String::new(),
+            playing: false,
+        };
+        board.put(caption("a"));
+        assert!(seen.has_changed().unwrap(), "a new caption");
+        seen.mark_unchanged();
+        board.put(caption("a"));
+        assert!(!seen.has_changed().unwrap(), "the same caption again");
+        board.put(caption("b"));
+        assert!(seen.has_changed().unwrap());
+        assert_eq!(board.snapshot()[0].text, "b");
+        seen.mark_unchanged();
+        board.remove("other");
+        assert!(!seen.has_changed().unwrap(), "nothing of that id to remove");
+        board.remove("talk");
+        assert!(seen.has_changed().unwrap());
+        assert!(board.snapshot().is_empty());
+    }
+
+    #[test]
     fn the_property_is_json_a_window_can_read() {
         let json = to_json(&[Caption {
             id: "talk".into(),

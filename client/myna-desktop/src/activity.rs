@@ -793,7 +793,8 @@ mod tests {
             (seen[0].text.as_str(), seen[0].status.as_str()),
             ("Ask AI", "")
         );
-        assert!(seen[0].skippable && seen[0].since_ms > 0);
+        assert!(seen[0].skippable && seen[0].since_ms > 1_700_000_000_000);
+        assert_eq!(seen[0].hint, "Esc to skip");
         assert_eq!(seen[1].status, "Thinking");
         assert_eq!(seen[1].percent, Some(100));
         assert_eq!(
@@ -897,6 +898,64 @@ mod tests {
     }
 
     #[test]
+    fn one_escape_marks_the_running_step_skipped() {
+        let (tracker, _rx) = Tracker::new(timing());
+        processing(&tracker, Kind::Transcribing);
+        tracker.begin_at(0, Kind::Step, "Ask AI");
+        tracker.escape_at(0);
+        assert!(tracker.was_skipped("Ask AI"));
+        tracker.begin_dictation();
+        tracker.begin_at(0, Kind::Delivering, "File");
+        tracker.escape_at(0);
+        assert!(!tracker.was_skipped("File"));
+    }
+
+    #[test]
+    fn escape_on_the_real_clock_skips_the_step() {
+        let (tracker, _rx) = Tracker::new(timing());
+        processing(&tracker, Kind::Transcribing);
+        tracker.begin(Kind::Step, "Ask AI");
+        assert_eq!(tracker.escape(), Some(Tap::Skip));
+    }
+
+    #[test]
+    fn a_step_after_a_step_is_a_new_phase_that_ends_the_first() {
+        let mut policy = Policy::new(timing());
+        policy.set(0, Some(step("Ask AI", "")), Ending::Done);
+        assert!(policy.tick(6 * S).is_some());
+        assert_eq!(
+            policy.set(7 * S, Some(step("Translate", "")), Ending::Done),
+            Some("Ask AI finished".into())
+        );
+    }
+
+    #[test]
+    fn the_session_is_published_as_listening_or_transcribing() {
+        let (tracker, mut rx) = Tracker::new(timing());
+        tracker.base(Some(Kind::Listening));
+        tracker.base(Some(Kind::Transcribing));
+        let seen = activities(&drain(&mut rx));
+        assert_eq!(
+            seen.iter().map(|a| a.text.as_str()).collect::<Vec<_>>(),
+            ["Listening", "Transcribing"]
+        );
+        assert!(seen.iter().all(|a| a.hint.is_empty() && !a.skippable));
+    }
+
+    #[test]
+    fn the_clock_ticks_announce_a_phase_that_has_run_long_enough() {
+        let (tracker, mut rx) = Tracker::new(Timing {
+            show_after_s: 0,
+            ..timing()
+        });
+        tracker.begin(Kind::Step, "Ask AI");
+        tracker.tick();
+        assert!(drain(&mut rx)
+            .iter()
+            .any(|o| matches!(o, Out::Announcement(_))));
+    }
+
+    #[test]
     fn a_new_dictation_forgets_the_last_one_s_cancel_and_first_press() {
         let (tracker, _rx) = Tracker::new(timing());
         processing(&tracker, Kind::Transcribing);
@@ -924,6 +983,15 @@ mod tests {
         let step = tokio::spawn(async move { skipped.skipped().await });
         let waiter = tokio::spawn(async move { cancelled.wait().await });
         tokio::task::yield_now().await;
+        assert!(
+            tokio::time::timeout(
+                std::time::Duration::from_millis(50),
+                tracker.cancel().wait()
+            )
+            .await
+            .is_err(),
+            "nothing is cancelled yet"
+        );
         tracker.escape_at(0);
         tracker.escape_at(100);
         tokio::time::timeout(std::time::Duration::from_secs(1), async {
