@@ -79,6 +79,16 @@ impl Transcript {
         lined_up.is_none()
     }
 
+    /// The session ended with a draft the backend never committed: keep it
+    /// as what was said, so the end of the last sentence is not lost.
+    pub fn commit_draft(&mut self, item_id: &str) {
+        let draft = std::mem::take(&mut self.tentative);
+        self.previous.clear();
+        if !draft.is_empty() {
+            self.delta(item_id, &format!(" {draft}"), false);
+        }
+    }
+
     /// Move what the open item gained into `unsent`.
     fn send_item(&mut self) {
         let new = &self.item[self.item_sent..];
@@ -378,5 +388,19 @@ mod tests {
         assert!(t.is_empty());
         t.delta("a", "hi", true);
         assert!(!t.is_empty());
+    }
+
+    #[test]
+    fn a_draft_left_at_the_end_is_kept_as_said() {
+        let mut t = Transcript::default();
+        t.delta("a", "They were", true);
+        t.commit_draft("a");
+        assert_eq!(t.display(Revisions::Draft), ("They were".into(), 9));
+        assert_eq!(t.take_committed(), "They were");
+        t.delta("b", "Next", true);
+        t.commit_draft("b");
+        assert_eq!(t.take_committed(), " Next");
+        t.commit_draft("b");
+        assert_eq!(t.take_committed(), "");
     }
 }
