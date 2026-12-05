@@ -192,7 +192,7 @@ mod tests {
         let mut groups = table.default.clone();
         groups.push("sentence".to_owned());
         let said = |text: &str| engine::apply(&table, &groups, text);
-        assert_eq!(said("Tab. Comma. Good thanks."), "Tab, Good thanks.");
+        assert_eq!(said("Tab. Comma. Good thanks."), "Tab, good thanks.");
         assert_eq!(said("Fine, full stop."), "Fine.");
         assert_eq!(
             say("Hello. Open brackets. Hi. Close brackets."),
@@ -242,6 +242,29 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
+    /// A comma, semicolon or colon the speaker asked for takes the place of
+    /// the sentence the model ended at the command, so the capital the model
+    /// owed that sentence goes. From Charles' recordings, 2026-12-05.
+    #[test]
+    fn a_clause_mark_lowercases_the_word_the_model_capitalised() {
+        let table = english();
+        let mut groups = table.default.clone();
+        groups.push("sentence".to_owned());
+        let said = |text: &str| engine::apply(&table, &groups, text);
+        for (heard, typed) in [
+            ("I like tea, semicolon. My sister prefers coffee.", "I like tea; my sister prefers coffee."),
+            ("Hi Priya, comma. Could you send it?", "Hi Priya, could you send it?"),
+            ("Running late, comma. Sorry. Exclamation mark. Be there soon.", "Running late, sorry! Be there soon."),
+            ("Mix the flour, comma. Then add eggs, full stop. Stir.", "Mix the flour, then add eggs. Stir."),
+            ("Note, colon. I will call.", "Note: I will call."),
+            ("Note, colon. I'll call.", "Note: I'll call."),
+            ("Note, colon. NASA called.", "Note: NASA called."),
+            ("Note, colon, Tom called.", "Note: Tom called."),
+            ("Fine, full stop. Then go.", "Fine. Then go."),
+        ] {
+            assert_eq!(said(heard), typed, "{heard:?}");
+        }
+    }
 
 
     #[test]

@@ -18,7 +18,7 @@ const STOPS: &[char] = &[
 
 /// Marks inside a clause. A run that types only these or [`STOPS`] is
 /// punctuation the speaker asked for, so it takes the place of the model's
-/// mark before it: "Tab. Comma. Good" is "Tab, Good", not "Tab., Good".
+/// mark before it: "Tab. Comma. Good" is "Tab, good", not "Tab., Good".
 const CLAUSE: &[char] = &[
     ',', ';', ':', '\u{3001}', '\u{ff0c}', '\u{ff1b}', '\u{ff1a}', '\u{060c}', '\u{061b}',
 ];
@@ -97,6 +97,8 @@ struct Typed {
     glue_before: bool,
     glue_after: bool,
     capital: bool,
+    /// The word after it loses the capital the model gave it.
+    lower: bool,
     /// The bytes of the text it replaces, with the marks beside it.
     span: (usize, usize),
 }
@@ -116,7 +118,29 @@ fn typed(run: &[&Entry], spaces: bool, span: (usize, usize)) -> Typed {
         glue_before: first.glue_before,
         glue_after: last.glue_after,
         capital: last.capital,
+        lower: false,
         span,
+    }
+}
+
+/// Whether `word` takes its capital with it: "I", "I'll", "NASA", "iPhone".
+fn keeps_capital(word: &str) -> bool {
+    let mut letters = word.chars().filter(|c| c.is_alphabetic());
+    let first = letters.next();
+    let rest: Vec<char> = letters.collect();
+    first == Some('I') && (rest.is_empty() || word[1..].starts_with(['\'', '\u{2019}']))
+        || rest.iter().any(|c| c.is_uppercase())
+}
+
+fn lowercase(text: &str) -> String {
+    let lead = text.len() - text.trim_start().len();
+    let word = text[lead..].split_whitespace().next().unwrap_or("");
+    let mut rest = text[lead..].chars();
+    match rest.next() {
+        Some(first) if first.is_uppercase() && !keeps_capital(word) => {
+            format!("{}{}{}", &text[..lead], first.to_lowercase(), rest.as_str())
+        }
+        _ => text.to_owned(),
     }
 }
 
@@ -215,7 +239,16 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
                 _ => toks[last].end,
             };
             let span = (toks[before].start, end);
-            fired.push(typed(&run, table.spaces, span));
+            let mut done = typed(&run, table.spaces, span);
+            let ends_sentence = |i: usize| text[toks[i].start..toks[i].end].contains(STOPS);
+            let swallowed = toks
+                .get(after)
+                .is_some_and(|m| m.kind == Kind::Mark && m.end == end && ends_sentence(after));
+            done.lower = swallowed
+                && !done.capital
+                && is_punctuation(&run)
+                && !done.text.ends_with(STOPS);
+            fired.push(done);
         }
         at = end.max(at + 1);
     }
@@ -235,10 +268,15 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
         out
     };
     let mut out = String::new();
-    let (mut join, mut capital) = (Join::Free, false);
+    let (mut join, mut capital, mut lower) = (Join::Free, false, false);
     let mut cursor = 0;
     let place =
-        |out: &mut String, part: String, glue_next: bool, join: &mut Join, capital: &mut bool| {
+        |out: &mut String,
+         part: String,
+         glue_next: bool,
+         join: &mut Join,
+         capital: &mut bool,
+         lower: &mut bool| {
             let mut part = match join {
                 Join::Free => part,
                 Join::Glued => part.trim_start().to_owned(),
@@ -252,6 +290,11 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
             if *capital && !part.trim().is_empty() {
                 part = capitalise(&part);
                 *capital = false;
+            } else if *lower && !part.trim().is_empty() {
+                part = lowercase(&part);
+            }
+            if !part.trim().is_empty() {
+                *lower = false;
             }
             if !part.trim().is_empty() {
                 *join = Join::Free;
@@ -266,6 +309,7 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
             command.glue_before,
             &mut join,
             &mut capital,
+            &mut lower,
         );
         let spaced = !out.trim().is_empty() && !out.ends_with(char::is_whitespace);
         if spaced && table.spaces && !command.glue_before && join != Join::Glued {
@@ -278,9 +322,10 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
             Join::Spaced
         };
         capital = command.capital || (capital && command.glue_before);
+        lower = command.lower && !capital;
         cursor = command.span.1.max(cursor);
     }
     let rest = plain(cursor, text.len());
-    place(&mut out, rest, false, &mut join, &mut capital);
+    place(&mut out, rest, false, &mut join, &mut capital, &mut lower);
     out
 }
