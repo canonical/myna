@@ -1,0 +1,104 @@
+"""dev/plugin_eval*.py: the eval files parse, the scorer and the recorder hold."""
+
+from __future__ import annotations
+
+import stat
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.repo_tree
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "dev"))
+
+import plugin_eval  # noqa: E402
+import plugin_eval_record  # noqa: E402
+
+EVAL = REPO_ROOT / "text-snap/evals/punctuation/spoken-punctuation-en-GB.md"
+
+
+def test_the_punctuation_set_is_fifty_cases_that_name_known_options():
+    setup, cases = plugin_eval.parse(EVAL.read_text())
+    assert [c.id for c in cases] == [f"{i:02d}" for i in range(1, 51)]
+    for case in cases:
+        plugin_eval.options_for(setup, case.options)
+    assert plugin_eval.options_for(setup, "+sentence")["groups"].endswith("sentence")
+
+
+def test_every_command_phrase_of_the_table_is_read_in_some_case():
+    setup, cases = plugin_eval.parse(EVAL.read_text())
+    said = plugin_eval.phrases((EVAL.parent / setup["commands"]).read_text())
+    prompts = " | ".join(c.prompt.lower() for c in cases)
+    assert [p for p in said if p not in prompts] == []
+
+
+def test_a_command_phrase_stands_apart_but_not_inside_another_word():
+    said = ["new line", "colon"]
+    assert plugin_eval.pieces("Dear Sam new line thanks", said) == [
+        "Dear Sam",
+        "new line",
+        "thanks",
+    ]
+    assert plugin_eval.pieces("a colonel spoke", said) == ["a colonel spoke"]
+
+
+def test_edit_distance_counts_characters_and_newlines():
+    assert plugin_eval.edit_distance("kitten", "sitting") == 3
+    assert plugin_eval.edit_distance("a\nb", "a b") == 1
+    assert plugin_eval.edit_distance("", "ab") == 2
+
+
+def test_a_closing_full_stop_is_forgiven_only_after_a_word_in_the_golden():
+    assert plugin_eval.score("Charles", "Charles.")["exact"]
+    assert not plugin_eval.score("Charles", "Charles!")["exact"]
+    assert not plugin_eval.score("Done (x).", "Done (x)")["exact"]
+
+
+def test_dropping_a_group_also_leaves_the_default_list(tmp_path):
+    models = tmp_path / "m" / "p" / "commands"
+    models.mkdir(parents=True)
+    (models / "en.conf").write_text(
+        "[meta]\ndefault = layout quotes\n\n[layout]\nnew line = ~\\n\n\n[quotes]\nopen quote = x\n"
+    )
+    out = plugin_eval.drop_group(tmp_path / "m", "quotes", tmp_path / "out")
+    text = (out / "p/commands/en.conf").read_text()
+    assert "[quotes]" not in text and "open quote" not in text
+    assert "default = layout" in text and "quotes" not in text
+    assert "new line" in text
+
+
+def test_recording_keeps_a_take_and_redo_replaces_it(tmp_path, monkeypatch):
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    stub = bin_ / "pw-record"
+    stub.write_text('#!/bin/sh\nfor a; do f=$a; done\necho "$$" >> "$f"\nexec sleep 30\n')
+    stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bin_}:/usr/bin:/bin")
+    keys = iter(["", "", "r", "", "", ""])
+
+    def key(_prompt=""):
+        time.sleep(0.3)
+        return next(keys)
+
+    monkeypatch.setattr("builtins.input", key)
+    case = plugin_eval.Case("07", ["colon"], "default", "a colon b", "a: b")
+    out = tmp_path / "audio"
+    plugin_eval_record.session([case], out, redo=False)
+    assert (out / "07.wav").read_text().count("\n") == 1
+    assert next(keys, "end") == "end"
+    assert not list(out.glob("*.part.wav"))
+
+
+def test_a_take_with_no_audio_is_not_kept(tmp_path, monkeypatch):
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    stub = bin_ / "pw-record"
+    stub.write_text("#!/bin/sh\nexec sleep 30\n")
+    stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bin_}:/usr/bin:/bin")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "")
+    assert plugin_eval_record.take(tmp_path / "01.wav") is False
+    assert not (tmp_path / "01.wav").exists()
