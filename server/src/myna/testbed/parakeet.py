@@ -277,6 +277,7 @@ _TRIMS = (0.2, 0.4)
 _SPLIT_DEPTH = 2
 _CUT_FRAME = 800  # 50 ms
 _CUT_HOP = 160
+_LOUD_GAP_S = 1.0
 
 _DISPLAY_ONLY = threading.local()
 
@@ -1057,7 +1058,7 @@ class _ParakeetOnnx:
     ) -> tuple[list[str], list[float]]:
         """`transcribe`, retried when the result looks collapsed: either too
         few tokens for the whole region, or a long stretch of loud audio with
-        no token in it at all (a partial collapse, `untranscribed_gap`).
+        no token in it at all (a partial collapse, `_gap`).
 
         A region holding no speech at all is decoded once: nothing a retry
         could find is in it, and the shipped streaming config re-decodes the
@@ -1067,7 +1068,7 @@ class _ParakeetOnnx:
         tokens, timestamps = self.transcribe(samples, bias=bias)
         if not has_speech(samples):
             return tokens, timestamps
-        gap = untranscribed_gap(samples, [(t, t) for t in timestamps])
+        gap = _gap(samples, timestamps)
         if gap >= UNTRANSCRIBED_GAP_S or not tokens:
             best, best_rank = (tokens, timestamps), _rank(samples, tokens, timestamps)
             for pad_s in _RETRY_PADS:
@@ -1139,7 +1140,7 @@ class _ParakeetOnnx:
         finally:
             _DISPLAY_ONLY.on = False
         if on_lost is not None:
-            gap = untranscribed_gap(samples, [(t, t) for t in timestamps])
+            gap = _gap(samples, timestamps)
             if gap >= UNTRANSCRIBED_GAP_S:
                 on_lost(gap)
             elif not tokens and has_speech(samples):
@@ -1150,13 +1151,20 @@ class _ParakeetOnnx:
 SPEECH_NOT_TRANSCRIBED = "speech_not_transcribed"
 
 
+def _gap(samples: NDArray[np.float32], timestamps: list[float]) -> float:
+    """The longest stretch of loud audio no token covers. A second of it
+    counts, not two: the head of a window dropped with 1.9 s of loud audio in
+    a 3.4 s stretch (speech and a pause) lost ten words below the line."""
+    return untranscribed_gap(samples, [(t, t) for t in timestamps], _LOUD_GAP_S)
+
+
 def _rank(
     samples: NDArray[np.float32], tokens: list[str], timestamps: list[float]
 ) -> tuple[bool, float, int]:
     """How well a decode covers ``samples``, lower being better: no word at
     all, then the longest stretch of loud audio no word covers, then more
     words."""
-    return (not tokens, untranscribed_gap(samples, [(t, t) for t in timestamps]), -len(tokens))
+    return (not tokens, _gap(samples, timestamps), -len(tokens))
 
 
 def _lost(rank: tuple[bool, float, int]) -> bool:

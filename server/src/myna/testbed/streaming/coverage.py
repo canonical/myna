@@ -74,7 +74,11 @@ def has_speech(samples: NDArray[np.float32]) -> bool:
     return rms is not None and _speech_level(rms) > 0.0
 
 
-def untranscribed_gap(samples: NDArray[np.float32], spans: list[tuple[float, float]]) -> float:
+def untranscribed_gap(
+    samples: NDArray[np.float32],
+    spans: list[tuple[float, float]],
+    loud_s: float = UNTRANSCRIBED_GAP_S,
+) -> float:
     """The longest stretch of loud audio in ``samples`` that no token covers.
 
     ``spans`` are the (start, end) seconds each token or word accounts for,
@@ -83,6 +87,9 @@ def untranscribed_gap(samples: NDArray[np.float32], spans: list[tuple[float, flo
     does an aligned whisper word, whose *end* stretches across a stretch the
     decode skipped and would hide it. A segment-level time, where one span
     stands for the words inside it, accounts for the whole span.
+
+    ``loud_s`` is how much loud audio a stretch holds before it counts as
+    speech skipped, when its median alone does not say so.
 
     A region with no speech in it has no gap, whatever its level."""
     rms = _frame_rms(samples)
@@ -104,8 +111,8 @@ def untranscribed_gap(samples: NDArray[np.float32], spans: list[tuple[float, flo
             # The median alone misses a long skip over speech with pauses in
             # it: 26 s of read sentences sat just under the line (whisper,
             # 2026-10-13). Two seconds of loud audio in all is words too.
-            loud_s = np.count_nonzero(stretch > loud) * _FRAME / _RATE
-            if float(np.median(stretch)) > loud or loud_s >= UNTRANSCRIBED_GAP_S:
+            loud_for = np.count_nonzero(stretch > loud) * _FRAME / _RATE
+            if float(np.median(stretch)) > loud or loud_for >= loud_s:
                 worst = start - covered
         covered = max(covered, end)
     return worst

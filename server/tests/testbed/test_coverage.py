@@ -155,3 +155,16 @@ def test_a_long_skip_over_paused_speech_is_a_gap():
     region = np.concatenate([_speech(4.0), *[sentence] * 10, _speech(4.0)])
 
     assert untranscribed_gap(region, _onsets(0.5, 1.5, 2.5, 29.5, 30.5)) == pytest.approx(27.0)
+
+
+def test_a_stretch_of_paused_speech_counts_by_the_loud_seconds_the_caller_names():
+    """3.4 s with 1.6 s of speech in it: two words' worth of pauses between
+    the bursts, the median quiet, and the loud time under the two seconds
+    the default wants."""
+    burst, pause = _noise(0.8, 0.05, 1), _noise(1.0, 0.001, 2)
+    head = np.concatenate([burst, pause, burst, _noise(0.8, 0.001, 3)])
+    region = np.concatenate([head, _speech(3.0)])
+    spans = _onsets(3.4, 3.6, 4.0, 4.5, 5.0, 5.5, 6.0)
+
+    assert untranscribed_gap(region, spans) < UNTRANSCRIBED_GAP_S
+    assert untranscribed_gap(region, spans, loud_s=1.0) == pytest.approx(3.4)
