@@ -1180,9 +1180,9 @@ impl Grid {
         }
     }
 
-    /// One line: `cells` in their columns, then `end`. A line wraps its
-    /// last cells below the first when it is too narrow, as every line of
-    /// the table does at the same width, so no phrase is cut short.
+    /// One line: `cells` in their columns, then `end`. A line puts all but
+    /// the first cell below it when it is too narrow, as every line of the
+    /// table does at the same width, so no phrase is cut short.
     fn line(&self, cells: &[gtk::Widget], end: &gtk::Widget) -> gtk::FlowBox {
         let line = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -1190,25 +1190,33 @@ impl Grid {
             .column_spacing(8)
             .row_spacing(2)
             .min_children_per_line(1)
-            .max_children_per_line(u32::try_from(cells.len() + 1).unwrap_or(4))
+            .max_children_per_line(2)
             .focusable(false)
             .build();
-        let append = |widget: &gtk::Widget| {
-            let child = gtk::FlowBoxChild::builder()
-                .child(widget)
-                .focusable(false)
-                .build();
-            line.append(&child);
-        };
+        let rest = gtk::Box::builder().spacing(8).hexpand(true).build();
         for (at, cell) in cells.iter().enumerate() {
             if let Some(group) = self.columns.get(at) {
                 group.add_widget(cell);
             }
-            append(cell);
+            if at == 0 {
+                let first = gtk::FlowBoxChild::builder()
+                    .child(cell)
+                    .focusable(false)
+                    .build();
+                line.append(&first);
+            } else {
+                rest.append(cell);
+            }
         }
         self.end.add_widget(end);
         end.set_halign(gtk::Align::End);
-        append(end);
+        rest.append(end);
+        let rest = gtk::FlowBoxChild::builder()
+            .child(&rest)
+            .focusable(false)
+            .hexpand(true)
+            .build();
+        line.append(&rest);
         line
     }
 }
@@ -1415,6 +1423,7 @@ impl OutputCell {
                 .label(&words)
                 .xalign(0.0)
                 .wrap(true)
+                .max_width_chars(30)
                 .css_classes(["dim-label", "caption"])
                 .build();
             column.append(&note);
