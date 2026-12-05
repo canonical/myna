@@ -317,4 +317,48 @@ mod tests {
         diff.delete(&ship, "smiley");
         assert!(diff.is_empty());
     }
+
+    #[test]
+    fn a_mistake_reads_as_its_line_and_words() {
+        let error = parse("a = b\nno equals sign").unwrap_err();
+        assert_eq!(error.to_string(), format!("line 2: {}", error.message));
+        assert!(error.to_string().starts_with("line 2: "));
+    }
+
+    #[test]
+    fn taking_a_row_away_twice_is_once_however_it_is_spaced_or_cased() {
+        let diff = parse("-New  Line\n-new line").unwrap();
+        assert_eq!(diff.removed, ["New  Line"]);
+    }
+
+    #[test]
+    fn a_diff_is_empty_only_with_neither_rows_nor_removals() {
+        assert!(Diff::default().is_empty());
+        let row = DiffRow {
+            group: String::new(),
+            key: "a".into(),
+            value: "b".into(),
+        };
+        let rows = Diff {
+            rows: vec![row],
+            removed: vec![],
+        };
+        assert!(!rows.is_empty());
+        let removed = Diff {
+            rows: vec![],
+            removed: vec!["x".into()],
+        };
+        assert!(!removed.is_empty());
+    }
+
+    #[test]
+    fn setting_a_row_brings_back_only_that_row() {
+        let mut diff = Diff {
+            rows: vec![],
+            removed: vec!["End Quote".into(), "new paragraph".into()],
+        };
+        diff.set(&shipped(), "end quote", "~x");
+        assert_eq!(diff.removed, ["new paragraph"]);
+        assert_eq!(diff.rows.len(), 1);
+    }
 }

@@ -694,4 +694,25 @@ mod tests {
         assert!(!spec("table", r#","columns":[{"key":"a","label":"A"}]"#).is_diff_table());
         assert!(!spec("string", columns).is_diff_table());
     }
+
+    #[test]
+    fn a_value_option_is_found_for_change_through_its_group_and_nothing_else_is() {
+        let mut options = parse(
+            r#"[
+          {"key":"a","type":"string","label":"A"},
+          {"key":"g","type":"group","label":"G","options":[
+             {"key":"b","type":"string","label":"B"}]},
+          {"key":"x","type":"colour","label":"X"}
+        ]"#,
+        );
+        find_mut(&mut options, "b").unwrap().label = "Changed".into();
+        assert_eq!(find(&options, "b").unwrap().label, "Changed");
+        assert_eq!(find_mut(&mut options, "a").unwrap().key, "a");
+        assert!(
+            find_mut(&mut options, "g").is_none(),
+            "a group holds no value"
+        );
+        assert!(find_mut(&mut options, "x").is_none(), "nor an unknown type");
+        assert!(find_mut(&mut options, "nope").is_none());
+    }
 }
