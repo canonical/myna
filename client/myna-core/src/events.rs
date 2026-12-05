@@ -140,6 +140,10 @@ pub struct TranscriptionFinal {
     pub disposition: Disposition,
     #[serde(default)]
     pub segment_index: Option<u32>,
+    /// The language the speech model heard, as a bare code ("es"); none from
+    /// a backend that reports none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 /// `transcription.error` payload — stable machine-readable `code`, human
@@ -309,6 +313,7 @@ mod tests {
                 segments: vec![],
                 disposition: Disposition::default(),
                 segment_index: None,
+                language: None,
             }),
             r#"{"event": "transcription.final", "data": {"text": "The quick brown fox", "segments": [], "disposition": "committed", "segment_index": null}}"#,
         );
@@ -327,8 +332,21 @@ mod tests {
                 }],
                 disposition: Disposition::default(),
                 segment_index: None,
+                language: None,
             }),
             r#"{"event": "transcription.final", "data": {"text": "hi", "segments": [{"start": 0.0, "end": 1.0, "text": "hi", "score": null}], "disposition": "committed", "segment_index": null}}"#,
+        );
+    }
+
+    #[test]
+    fn done_with_the_language_heard() {
+        assert_wire(
+            &TranscriptionEvent::Done(TranscriptionFinal {
+                text: "hola".into(),
+                language: Some("es".into()),
+                ..Default::default()
+            }),
+            r#"{"event": "transcription.done", "data": {"text": "hola", "segments": [], "disposition": "committed", "segment_index": null, "language": "es"}}"#,
         );
     }
 
@@ -340,6 +358,7 @@ mod tests {
                 segments: vec![],
                 disposition: Disposition::default(),
                 segment_index: None,
+                language: None,
             }),
             r#"{"event": "transcription.done", "data": {"text": "full text", "segments": [], "disposition": "committed", "segment_index": null}}"#,
         );
@@ -399,6 +418,7 @@ mod tests {
                 segments: vec![],
                 disposition: Disposition::Committed,
                 segment_index: Some(0),
+                language: None,
             }),
             r#"{"event": "transcription.final", "data": {"text": "Hello world", "segments": [], "disposition": "committed", "segment_index": 0}}"#,
         );
@@ -412,6 +432,7 @@ mod tests {
                 segments: vec![],
                 disposition: Disposition::Unstable,
                 segment_index: None,
+                language: None,
             }),
             r#"{"event": "transcription.final", "data": {"text": "Hello wor", "segments": [], "disposition": "unstable", "segment_index": null}}"#,
         );

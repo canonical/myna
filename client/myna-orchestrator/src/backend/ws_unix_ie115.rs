@@ -53,6 +53,16 @@ const STATUS_EVENT: &str = "status";
 const MODEL_LOADED: &str = "model.loaded";
 const MODEL_UNLOADED: &str = "model.unloaded";
 const TRANSCRIPTION_DELTA: &str = "conversation.item.input_audio_transcription.delta";
+/// The language the server heard, on a `delta` or `completed` frame that
+/// names one.
+fn heard_language(frame: &Value) -> Option<String> {
+    frame
+        .get("language")
+        .and_then(Value::as_str)
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+}
+
 const TRANSCRIPTION_COMPLETED: &str = "conversation.item.input_audio_transcription.completed";
 const ERROR: &str = "error";
 
@@ -296,6 +306,7 @@ fn decode_frame(value: &Value, after_commit: bool) -> Vec<TranscriptionEvent> {
                 segments: vec![],
                 disposition,
                 segment_index,
+                language: heard_language(value),
             })]
         }
         Some(TRANSCRIPTION_COMPLETED) => {
@@ -315,6 +326,7 @@ fn decode_frame(value: &Value, after_commit: bool) -> Vec<TranscriptionEvent> {
                 vec![TranscriptionEvent::Done(TranscriptionFinal {
                     text,
                     segments: vec![],
+                    language: heard_language(value),
                     ..Default::default()
                 })]
             }
@@ -461,6 +473,38 @@ mod tests {
         );
         assert!(matches!(&done[0], TranscriptionEvent::Done(t) if t.text == "one two"));
         assert!(done[0].is_terminal());
+    }
+
+    #[test]
+    fn the_language_a_frame_names_reaches_the_event() {
+        let named = decode_frame(
+            &json!({
+                "type": TRANSCRIPTION_DELTA, "item_id": "i1", "content_index": 0,
+                "delta": "hola", "language": "es"
+            }),
+            false,
+        );
+        assert!(
+            matches!(&named[0], TranscriptionEvent::Final(f) if f.language.as_deref() == Some("es"))
+        );
+        let done = decode_frame(
+            &json!({
+                "type": TRANSCRIPTION_COMPLETED, "item_id": "i1", "content_index": 0,
+                "transcript": "hola", "language": "es"
+            }),
+            false,
+        );
+        assert!(
+            matches!(&done[0], TranscriptionEvent::Done(t) if t.language.as_deref() == Some("es"))
+        );
+        let silent = decode_frame(
+            &json!({
+                "type": TRANSCRIPTION_COMPLETED, "item_id": "i1", "content_index": 0,
+                "transcript": "hola"
+            }),
+            false,
+        );
+        assert!(matches!(&silent[0], TranscriptionEvent::Done(t) if t.language.is_none()));
     }
 
     #[test]

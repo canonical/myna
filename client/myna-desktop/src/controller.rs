@@ -159,6 +159,7 @@ pub fn event_to_indicator(
             Some(IndicatorState::critical(failure.headline.clone()))
         }
         OrchestratorEvent::Done(_)
+        | OrchestratorEvent::Language(_)
         | OrchestratorEvent::Snippet(_)
         | OrchestratorEvent::Final(_)
         | OrchestratorEvent::Unstable(_)
@@ -1147,6 +1148,9 @@ async fn route_event(
             .await);
     }
 
+    if let OrchestratorEvent::Language(language) = &event {
+        held.processor.heard_language(language);
+    }
     if let OrchestratorEvent::Transcribing = event {
         if *state == DictationState::Recording {
             advance(state, DictationState::Transcribing);

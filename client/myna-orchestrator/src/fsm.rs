@@ -104,6 +104,9 @@ pub enum OrchestratorEvent {
     Unstable(String),
     /// Utterance complete — the full transcript. Terminal.
     Done(String),
+    /// The language the speech model heard changed: the text after this is
+    /// in it. A bare code, as the backend reports it.
+    Language(String),
     /// A backend error surfaced. Terminal — the session is over. (Every
     /// `transcription.error` is terminal on the wire today; if T31 defines
     /// recoverable/advisory errors, the disposition must ride the wire — e.g.
@@ -190,6 +193,8 @@ pub struct Fsm {
     session: SessionState,
     residency: Residency,
     transcript: String,
+    /// The language last reported, so only a change reaches the client.
+    language: Option<String>,
     failure: Option<(String, Failure)>,
     /// A capture fault the utterance is being salvaged from (see
     /// [`Input::CaptureLost`]): held here until the terminal, where it fails
@@ -214,6 +219,7 @@ impl Fsm {
             session: SessionState::Active,
             residency: Residency::Unloaded,
             transcript: String::new(),
+            language: None,
             failure: None,
             capture_fault: None,
         }
@@ -329,6 +335,7 @@ impl Fsm {
                 // only (Unstable) and must never reach an injector (FR-007).
                 match f.disposition {
                     myna_core::Disposition::Committed => {
+                        self.on_language(f.language, out);
                         out.push(Action::Emit(OrchestratorEvent::Final(f.text)))
                     }
                     myna_core::Disposition::Unstable => {
@@ -337,6 +344,7 @@ impl Fsm {
                 }
             }
             TranscriptionEvent::Done(d) => {
+                self.on_language(d.language, out);
                 self.transcript = d.text.clone();
                 out.push(Action::Emit(OrchestratorEvent::Done(d.text)));
                 // The transcript the salvage was for is out; now the device
@@ -348,6 +356,15 @@ impl Fsm {
                 }
             }
             TranscriptionEvent::Error(e) => self.on_error(e, out),
+        }
+    }
+
+    /// Tell the client the language of the text that follows, when the
+    /// backend reports one that differs from the last.
+    fn on_language(&mut self, heard: Option<String>, out: &mut Vec<Action>) {
+        if let Some(heard) = heard.filter(|l| self.language.as_ref() != Some(l)) {
+            self.language = Some(heard.clone());
+            out.push(Action::Emit(OrchestratorEvent::Language(heard)));
         }
     }
 
@@ -501,6 +518,7 @@ mod tests {
             segments: vec![],
             disposition: myna_core::Disposition::Committed,
             segment_index: Some(segment_index),
+            language: None,
         })
     }
 
@@ -511,6 +529,7 @@ mod tests {
             segments: vec![],
             disposition: myna_core::Disposition::Unstable,
             segment_index: None,
+            language: None,
         })
     }
 
@@ -796,6 +815,43 @@ mod tests {
             Some(SessionOutcome::Completed {
                 transcript: "the quick brown fox".into(),
             })
+        );
+    }
+
+    #[test]
+    fn a_language_the_backend_names_is_announced_before_its_text_and_only_when_it_changes() {
+        let mut fsm = Fsm::new();
+        fsm.on_input(Input::Backend(progress(PHASE_READY)));
+        let heard = |text: &str, language: &str| {
+            let TranscriptionEvent::Final(f) = committed_seg(text, 0) else {
+                unreachable!()
+            };
+            Input::Backend(TranscriptionEvent::Final(TranscriptionFinal {
+                language: Some(language.into()),
+                ..f
+            }))
+        };
+        assert_eq!(
+            emitted(&fsm.on_input(heard("hola", "es"))),
+            vec![
+                OrchestratorEvent::Language("es".into()),
+                OrchestratorEvent::Final("hola".into())
+            ]
+        );
+        assert_eq!(
+            emitted(&fsm.on_input(heard("amigo", "es"))),
+            vec![OrchestratorEvent::Final("amigo".into())]
+        );
+        assert_eq!(
+            emitted(&fsm.on_input(heard("hello", "en"))),
+            vec![
+                OrchestratorEvent::Language("en".into()),
+                OrchestratorEvent::Final("hello".into())
+            ]
+        );
+        assert_eq!(
+            emitted(&fsm.on_input(Input::Backend(done("hello")))),
+            vec![OrchestratorEvent::Done("hello".into())]
         );
     }
 

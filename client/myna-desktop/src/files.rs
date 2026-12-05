@@ -187,6 +187,7 @@ pub async fn run_queued(
         tokio::select! {
             event = heard.recv(), if open => match event {
                 Some(OrchestratorEvent::Final(piece)) => crate::hold::append(&mut text, &piece),
+                Some(OrchestratorEvent::Language(language)) => processor.heard_language(&language),
                 Some(OrchestratorEvent::Error { failure: f, .. }) => {
                     failure.get_or_insert(f.headline);
                 }

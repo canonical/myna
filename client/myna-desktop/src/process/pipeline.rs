@@ -47,6 +47,9 @@ pub trait Processor: Send {
     /// passes its input on, so a dictation is never lost to processing.
     async fn process(&mut self, text: String) -> String;
 
+    /// The speech model reports `language` for the text that follows.
+    fn heard_language(&mut self, _language: &str) {}
+
     /// `process` for text that may still change and is shown, not kept: it
     /// leaves no record.
     async fn process_draft(&mut self, text: String) -> String {
@@ -114,6 +117,9 @@ pub struct Pipeline {
     /// The graph and language as the dictation started: a switch applies
     /// from the next dictation.
     started: (Option<Graph>, Option<String>),
+    /// The language the speech model last reported for this dictation; it
+    /// outranks the spoken-language setting `started` carries.
+    heard: Option<String>,
     /// Whether dictations are recorded, and this one so far.
     /// Seconds a dictation is kept in the record; none while not recording.
     history: Live<Option<u64>>,
@@ -148,6 +154,7 @@ impl Pipeline {
             sources: std::sync::Arc::new(sources),
             catalog: std::sync::Arc::new(tokio::sync::watch::Sender::new(Catalog::default())),
             started: (None, None),
+            heard: None,
             history,
             record: Entry::default(),
             record_to: history::path(),
@@ -331,9 +338,10 @@ async fn for_speaking(
 impl Pipeline {
     /// The steps run on `text`; `record` keeps it in the dictation's record.
     async fn through(&mut self, text: String, record: bool) -> String {
-        let (Some(graph), language) = &self.started.clone() else {
+        let (Some(graph), setting) = &self.started.clone() else {
             return text;
         };
+        let language = &self.heard.clone().or_else(|| setting.clone());
         // The providers are asked when a dictation starts; text that comes
         // before they have answered waits a moment rather than skip its steps.
         if self.catalog.borrow().models.is_empty() && !(self.sources)().is_empty() {
@@ -343,6 +351,7 @@ impl Pipeline {
         let catalog = self.catalog.borrow().clone();
         if record {
             crate::hold::append(&mut self.record.heard, &text);
+            self.record.language = myna_core::language::dictated(language.as_deref()).to_string();
         }
         let mut text = text;
         let planned = plan(graph, language.as_deref(), &catalog);
@@ -407,6 +416,7 @@ impl Processor for Pipeline {
             (_, graph) => graph,
         };
         self.started = (graph, self.language.get());
+        self.heard = None;
         self.record = Entry::default();
         if let Some(activity) = &self.activity {
             activity.begin_dictation();
@@ -440,6 +450,10 @@ impl Processor for Pipeline {
             .0
             .as_ref()
             .is_some_and(|graph| graph.steps.iter().any(|s| s.on))
+    }
+
+    fn heard_language(&mut self, language: &str) {
+        self.heard = Some(language.to_owned());
     }
 
     async fn process(&mut self, text: String) -> String {
@@ -1061,6 +1075,24 @@ mod tests {
         assert_eq!(good.process("um so we go".into()).await, "So we go.");
         let mut bad = pipeline(Some(provider("bad", "So we leave.")), tidy).await;
         assert_eq!(bad.process("um so we go".into()).await, "um so we go");
+    }
+
+    #[tokio::test]
+    async fn the_language_the_model_heard_routes_the_steps_over_the_setting() {
+        let tidy = vec![GraphStep::new("text.cleanup")];
+        let mut set = pipeline(Some(provider("setting", "So we go.")), tidy.clone()).await;
+        assert_eq!(set.process("um so we go".into()).await, "So we go.");
+        assert_eq!(set.record.language, "en");
+        let mut heard = pipeline(Some(provider("heard", "So we go.")), tidy).await;
+        heard.heard_language("es");
+        assert_eq!(
+            heard.process("um so we go".into()).await,
+            "um so we go",
+            "an English-only cleanup does not run on Spanish"
+        );
+        assert_eq!(heard.record.language, "es");
+        heard.prepare();
+        assert_eq!(heard.heard, None, "the next dictation starts afresh");
     }
 
     #[tokio::test]

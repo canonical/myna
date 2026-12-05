@@ -28,6 +28,7 @@ impl TextSink for StdoutSink {
             OrchestratorEvent::Loading => println!("⏳ loading model…"),
             OrchestratorEvent::Ready => println!("🎤 ready — listening"),
             OrchestratorEvent::Transcribing => {}
+            OrchestratorEvent::Language(language) => println!("   [{language}]"),
             OrchestratorEvent::Snippet(text) => println!("   … {text}"),
             OrchestratorEvent::Final(text) => println!("   » {text}"),
             // T034: unstable hypothesis — `~` prefix, display-only.

@@ -300,6 +300,7 @@ mod tests {
                 segments: vec![],
                 disposition: Disposition::Committed,
                 segment_index: Some(i),
+                language: None,
             })
         };
         let unstable = |text: &str| {
@@ -308,6 +309,7 @@ mod tests {
                 segments: vec![],
                 disposition: Disposition::Unstable,
                 segment_index: None,
+                language: None,
             })
         };
 
