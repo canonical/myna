@@ -212,6 +212,17 @@ class CaptionBox {
             this.set(this.caption, this.body);
     }
 
+    /**
+     * Put `markup` in `label`. St keeps a label's text shadow as a picture of
+     * the text it had when the label last changed size, and drops it only
+     * when St's own `text` setter changes the text: set through the
+     * ClutterText alone, the old words stay drawn under the new.
+     */
+    _setMarkup(label, markup) {
+        label.text = '';
+        label.clutter_text.set_markup(markup);
+    }
+
     /** Title and words, as `body` and the caption say. */
     set(caption, body) {
         this.caption = caption;
@@ -220,13 +231,13 @@ class CaptionBox {
         this.title.text = title;
         if (body.kind === 'words') {
             const said = body.notice ? `${body.notice}\n` : '';
-            this.words.clutter_text.set_markup(
+            this._setMarkup(this.words,
                 (said ? `<i>${esc(said)}</i>` : '') + markupOf(body.stable, body.tail, this.styles.guess));
-            this.halo.clutter_text.set_markup(esc(said + body.stable + body.tail));
+            this._setMarkup(this.halo, esc(said + body.stable + body.tail));
             this.actor.accessible_name = `${title}: ${said}${body.stable}${body.tail}`;
         } else {
-            this.words.clutter_text.set_markup(esc(body.text));
-            this.halo.clutter_text.set_markup(esc(body.text));
+            this._setMarkup(this.words, esc(body.text));
+            this._setMarkup(this.halo, esc(body.text));
             this.actor.accessible_name = `${title}: ${body.text}`;
         }
     }
