@@ -20,6 +20,8 @@
 # E2E_WHISPER_SNAP=PATH (and E2E_WHISPER_COMP=PATH for its model-base
 # component, which a sideload does not keep) installs the tree's myna-whisper
 # over the store's, whose edge revision predates fixes the tree has.
+# E2E_PARAKEET_SNAP=PATH (and E2E_PARAKEET_COMP=PATH for its
+# model-parakeet-int8 component) does the same for myna-parakeet.
 # E2E_MYNA_DEB=PATH names the myna-config deb for the suites that `# requires:`
 # it (`setups` installs it with its dependencies).
 # E2E_COVERAGE=1 builds the binaries with coverage instrumentation, and
@@ -139,6 +141,16 @@ attempt() {
             comp=/root/myna-whisper+model-base.comp
         fi
         lxc exec "$RUN" -- snap install --dangerous /root/myna-whisper.snap $comp
+    fi
+
+    if [ -n "${E2E_PARAKEET_SNAP:-}" ] && lxc exec "$RUN" -- snap list myna-parakeet >/dev/null 2>&1; then
+        lxc file push "$E2E_PARAKEET_SNAP" "$RUN/root/myna-parakeet.snap"
+        comp=''
+        if [ -n "${E2E_PARAKEET_COMP:-}" ]; then
+            lxc file push "$E2E_PARAKEET_COMP" "$RUN/root/myna-parakeet+model-parakeet-int8.comp"
+            comp=/root/myna-parakeet+model-parakeet-int8.comp
+        fi
+        lxc exec "$RUN" -- snap install --dangerous /root/myna-parakeet.snap $comp
     fi
 
     on_vm "$RUN" 'mkdir -p myna-shot/schemas'
