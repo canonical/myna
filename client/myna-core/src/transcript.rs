@@ -95,7 +95,11 @@ impl Transcript {
         if new.is_empty() {
             return;
         }
-        if self.item_sent == 0 && self.sent_any && !self.unsent.ends_with(char::is_whitespace) {
+        if self.item_sent == 0
+            && self.sent_any
+            && !self.unsent.ends_with(char::is_whitespace)
+            && spaced(&self.unsent, new)
+        {
             self.unsent.push(' ');
         }
         self.unsent.push_str(new);
@@ -204,10 +208,19 @@ fn push_words(into: &mut String, text: &str) {
     if text.is_empty() {
         return;
     }
-    if !into.is_empty() {
+    if !into.is_empty() && spaced(into, text) {
         into.push(' ');
     }
     into.push_str(text);
+}
+
+/// Whether a space goes between `left` and `right`: not beside a script
+/// written without spaces, nor its fullwidth marks.
+fn spaced(left: &str, right: &str) -> bool {
+    let bare = |c: char| {
+        crate::word_diff::spaceless(c) || matches!(u32::from(c), 0x3000..=0x303F | 0xFF00..=0xFFEF)
+    };
+    !(left.chars().next_back().is_some_and(bare) || right.chars().next().is_some_and(bare))
 }
 
 #[cfg(test)]
@@ -264,6 +277,25 @@ mod tests {
             t.display(Revisions::Draft).0,
             "Bring hundreds of thousands of flavor."
         );
+    }
+
+    #[test]
+    fn items_of_an_unspaced_script_join_without_a_space() {
+        let mut t = Transcript::default();
+        t.delta("a", "危害性。", false);
+        t.delta("b", "一名观察者", false);
+        t.delta("b", "形容。", true);
+        assert_eq!(t.display(Revisions::Draft).0, "危害性。一名观察者形容。");
+        assert_eq!(t.take_committed(), "危害性。一名观察者");
+    }
+
+    #[test]
+    fn items_of_a_spaced_script_still_join_with_one() {
+        let mut t = Transcript::default();
+        t.delta("a", "Hello.", false);
+        t.delta("b", "World.", false);
+        assert_eq!(t.display(Revisions::Draft).0, "Hello. World.");
+        assert_eq!(t.take_committed(), "Hello. World.");
     }
 
     #[test]
