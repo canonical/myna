@@ -74,6 +74,9 @@ x11rb::atom_manager! {
 
 type XResult<T> = Result<T, Box<dyn Error>>;
 
+/// How long a layout under the content may stand before it is a fault.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// `_NET_WM_STATE` client message action.
 const STATE_ADD: u32 = 1;
 /// EWMH source indication: a normal application.
@@ -113,6 +116,8 @@ pub struct X11Host {
     display: gdk::Display,
     /// The monitor the pill is pinned to while mapped.
     monitor: Cell<Option<usize>>,
+    /// A layout under the content is waiting to be followed by a good one.
+    undersized: Cell<bool>,
 }
 
 impl X11Host {
@@ -144,6 +149,7 @@ impl X11Host {
             window,
             display,
             monitor: Cell::new(None),
+            undersized: Cell::new(false),
         });
         host.claim().map_err(HostError::X)?;
         host.watch(&surface);
@@ -238,17 +244,43 @@ impl X11Host {
     /// GTK checks an allocation against the content only in its debug
     /// builds, which the snap's is and the distribution's is not: check it
     /// here, so a window laid out too small fails the tests either way.
-    fn check_layout(&self, width: i32, height: i32) {
+    ///
+    /// GDK lays the window out once at a stale size when content grows
+    /// between its resize and the window manager's ack of it (GTK #8511),
+    /// and the next layout mends it. Only a window still too small after
+    /// [`SETTLE`] is a fault.
+    fn check_layout(self: &Rc<Self>, width: i32, height: i32) {
+        let (min_width, min_height) = self.content_minimum(width);
+        if width >= min_width && height >= min_height {
+            self.undersized.set(false);
+            return;
+        }
+        if self.undersized.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local_once(SETTLE, move || {
+            let Some(host) = weak.upgrade() else { return };
+            if !host.undersized.replace(false) || !host.window.is_mapped() {
+                return;
+            }
+            let (width, height) = (host.window.width(), host.window.height());
+            let (min_width, min_height) = host.content_minimum(width);
+            if width < min_width || height < min_height {
+                glib::g_critical!(
+                    "myna-hud",
+                    "x11 host: laid out at {width}x{height}, under the content's {min_width}x{min_height}"
+                );
+            }
+        });
+    }
+
+    fn content_minimum(&self, width: i32) -> (i32, i32) {
         let (min_width, ..) = self.window.measure(gtk::Orientation::Horizontal, -1);
         let (min_height, ..) = self
             .window
             .measure(gtk::Orientation::Vertical, width.max(min_width));
-        if width < min_width || height < min_height {
-            glib::g_critical!(
-                "myna-hud",
-                "x11 host: laid out at {width}x{height}, under the content's {min_width}x{min_height}"
-            );
-        }
+        (min_width, min_height)
     }
 
     /// Log a failed step; the HUD keeps rendering wherever the window is.
