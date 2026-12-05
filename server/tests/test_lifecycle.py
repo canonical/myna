@@ -362,7 +362,7 @@ async def test_a_copy_is_loaded_from_its_first_session_until_unloaded():
     assert life.loaded
 
     await life.unload()
-    assert not life.loaded
+    assert life.loaded is False
 
     life.mark_loaded()
     assert life.loaded
@@ -454,3 +454,113 @@ def test_both_short_names_both():
 
 def test_what_the_host_cannot_report_is_not_held_against_the_pair():
     assert shortfall(MemoryCost(ram=99 * GB, vram=99 * GB), Free(None, None)) is None
+
+
+async def test_a_service_with_nothing_to_unload_still_leaves_a_copy_unloaded():
+    class Bare:
+        candidate = Candidate("m", "e", "s")
+
+    life = LifecycleService(Bare())
+    life.mark_loaded()
+
+    await life.unload()
+
+    assert life.loaded is False
+
+
+async def test_a_copy_is_never_idle_while_a_session_runs():
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    class Slow(StubService):
+        async def run_session(self, config, audio, emit):
+            started.set()
+            await finish.wait()
+
+    life = LifecycleService(Slow())
+    session = asyncio.create_task(_run_one(life))
+    await started.wait()
+    await asyncio.sleep(0.01)
+
+    assert life.idle_seconds() == 0.0
+
+    finish.set()
+    await session
+    assert life.idle_seconds() >= 0.0
+
+
+def test_host_memory_reads_this_machine_by_default():
+    assert HostMemory().free_ram() > 0
+
+
+def test_the_first_card_is_the_one_asked_with_real_handles():
+    import ctypes
+
+    class Nvml:
+        def nvmlInit_v2(self):
+            return 0
+
+        def nvmlDeviceGetHandleByIndex_v2(self, index, handle):
+            assert isinstance(handle._obj, ctypes.c_void_p)
+            return 0 if index == 0 else 5
+
+        def nvmlDeviceGetMemoryInfo(self, handle, info):
+            assert handle is not None
+            info._obj.free = 3 * 1024**3
+            return 0
+
+    assert HostMemory(load_nvml=lambda: Nvml()).free_vram() == 3 * 1024**3
+
+
+def test_a_driver_that_cannot_give_the_card_or_its_memory_is_unknown():
+    class NoCard:
+        def nvmlInit_v2(self):
+            return 0
+
+        def nvmlDeviceGetHandleByIndex_v2(self, index, handle):
+            return 5
+
+    class NoInfo(NoCard):
+        def nvmlDeviceGetHandleByIndex_v2(self, index, handle):
+            return 0
+
+        def nvmlDeviceGetMemoryInfo(self, handle, info):
+            return 5
+
+    assert HostMemory(load_nvml=lambda: NoCard()).free_vram() is None
+    assert HostMemory(load_nvml=lambda: NoInfo()).free_vram() is None
+
+
+def test_exactly_what_is_free_is_not_short():
+    assert shortfall(MemoryCost(ram=2 * GB, vram=4 * GB), Free(2 * GB, 4 * GB)) is None
+
+
+def test_a_shortfall_reads_as_sizes_and_what_is_free():
+    assert shortfall(MemoryCost(ram=3 * GB, vram=0), Free(GB, None)) == (
+        "3.0 GB of memory (1.0 GB free)"
+    )
+    both = shortfall(MemoryCost(ram=3 * GB, vram=5 * GB), Free(GB, 2 * GB))
+    assert both == ("5.0 GB of video memory (2.0 GB free) and 3.0 GB of memory (1.0 GB free)")
+
+
+def test_sizes_are_read_in_binary_gigabytes():
+    why = shortfall(MemoryCost(ram=int(30.5 * GB), vram=0), Free(GB, None))
+    assert why == "30.5 GB of memory (1.0 GB free)"
+
+
+def test_a_pair_that_needs_no_video_memory_never_asks_for_it():
+    class NoCardProbe(Free):
+        def free_vram(self):
+            raise AssertionError("asked for video memory")
+
+        def free_ram(self):
+            return GB
+
+    assert shortfall(MemoryCost(ram=GB, vram=0), NoCardProbe()) is None
+
+
+def test_a_pair_that_needs_no_ram_never_asks_for_it():
+    class NoRamProbe(Free):
+        def free_ram(self):
+            raise AssertionError("asked for memory")
+
+    assert shortfall(MemoryCost(ram=0, vram=GB), NoRamProbe(vram=2 * GB)) is None
