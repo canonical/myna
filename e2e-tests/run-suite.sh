@@ -22,6 +22,9 @@
 # over the store's, whose edge revision predates fixes the tree has.
 # E2E_PARAKEET_SNAP=PATH (and E2E_PARAKEET_COMP=PATH for its
 # model-parakeet-int8 component) does the same for myna-parakeet.
+# E2E_FUNASR_SNAP=PATH (and E2E_FUNASR_COMP=PATH for its model-sensevoice
+# component) is what `backend-switch-connected` sideloads beside the models
+# the snapshot has; the suite is skipped without it.
 # E2E_MYNA_DEB=PATH names the myna-config deb for the suites that `# requires:`
 # it (`setups` installs it with its dependencies).
 # E2E_COVERAGE=1 builds the binaries with coverage instrumentation, and

@@ -145,6 +145,21 @@ The suite also reads Diagnostics' report text
 control, a disconnected one, and opens a file setup's Model Settings to see
 the setup's own model (Whisper), not Myna's.
 
+The `backend-switch-connected` suite (`# requires: E2E_FUNASR_SNAP`, with
+`E2E_FUNASR_COMP` for its model-sensevoice component) drives what a person
+does on a machine with several models connected side by side: it stores
+Parakeet as Myna's model as Settings does, sideloads myna-funasr, connects
+Whisper, FunASR and myna-text beside Parakeet, then Dictation > Advanced > a
+model chip > Change the Shared Model > FunASR, a model already connected. No
+prompt or failure toast may appear, every chip reads FunASR and a dictation
+runs; then a disconnected Whisper is chosen the same way and connects. The
+popover takes the keyboard (`popclick` for its buttons, one `key:Down` to
+reach the checked radio, then `popclick` on the radio, which presses Down
+once): a `click:` on a popover button does nothing, and a Down from "Same as
+everyone" in the setup's own list names a model on that setup, which then
+reads "Modified". The daemon must be the tree's (`E2E_MYNA_SNAP`): the store's
+edge one refuses several connected models.
+
 The `step-settings` suite (`# requires: E2E_TEXT_SNAP`) proves a step's
 settings reach the confined `myna-text` provider through the daemon. It
 sideloads the tree's myna-text (`E2E_TEXT_SNAP`, with its tagger in the
