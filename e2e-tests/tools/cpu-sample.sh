@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# cpu-sample.sh FILE: until killed, one line a second of how the machine's
-# CPUs spent it. run-suite.sh runs it in the VM and on the host for every
+# cpu-sample.sh FILE [PID]: until killed or PID exits, one line a second of
+# how the machine's CPUs spent it. run-suite.sh runs it in the VM and on the host for every
 # suite, so lost capture can be laid against time a hypervisor took from
 # the vCPUs (steal), which no guest-side priority can win back.
 #
@@ -13,8 +13,11 @@
 # A second past 200 ms of pressure adds a line naming the five busiest
 # processes over the next 0.2 s. A line `data-loops:` lists every PipeWire
 # data-loop thread (pid/comm, class, priority) whenever that set changes,
-# so a capture thread that never ran realtime shows.
+# so a capture thread that never ran realtime shows. PID is the runner the
+# sampling serves: a runner killed past its traps (SIGKILL) must not leave
+# the sampler running for days.
 set -u
+watch=${2:-}
 exec >>"$1" 2>/dev/null
 cpus=$(nproc)
 stat() { read -r _ user nice system idle iowait irq softirq steal _ < /proc/stat; }
@@ -29,6 +32,7 @@ stat; p_busy=$((user + nice + system + irq + softirq)) p_steal=$steal
 p_total=$((p_busy + idle + iowait + steal)) p_psi=$(psi)
 echo "time busy% steal% psi-ms load1 ($cpus CPUs)"
 while sleep 1; do
+    [ -z "$watch" ] || kill -0 "$watch" 2>/dev/null || exit 0
     stat; busy=$((user + nice + system + irq + softirq))
     total=$((busy + idle + iowait + steal)) now=$(psi)
     span=$((total - p_total)); [ "$span" -gt 0 ] || span=1

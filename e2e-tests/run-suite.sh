@@ -58,9 +58,9 @@ TAG=$REL; [ "$E2E_DESKTOP" = gnome ] || TAG=$E2E_DESKTOP-$REL
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 
 # However this ends, the suite's copy goes (a killed run left it running).
-STAGED=
+STAGED='' sampler=''
 # shellcheck disable=SC2329 # runs on exit
-cleanup() { lxc delete --force "$VM-run" >/dev/null 2>&1 || true; [ -z "$STAGED" ] || rm -f "$REPO/client/.version"; }
+cleanup() { [ -z "$sampler" ] || kill "$sampler" 2>/dev/null; lxc delete --force "$VM-run" >/dev/null 2>&1 || true; [ -z "$STAGED" ] || rm -f "$REPO/client/.version"; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
@@ -133,12 +133,12 @@ attempt() {
     # The guest's CPU time against the host's, to lay lost capture against.
     on_vm "$RUN" 'mkdir -p myna-shot/out'
     lxc exec "$RUN" -- setsid -f /home/ubuntu/myna-shot/cpu-sample.sh /home/ubuntu/myna-shot/out/cpu-guest.log
-    "$HERE"/tools/cpu-sample.sh "$ARTIFACTS/cpu-host.log" & sampler=$!
+    "$HERE"/tools/cpu-sample.sh "$ARTIFACTS/cpu-host.log" $$ & sampler=$!
 
     src=0
     VM=$RUN REL=$REL DESKTOP=$E2E_DESKTOP bash "$FILE" || src=$?
     echo "== $SUITE rc=$src"
-    kill "$sampler"
+    kill "$sampler"; sampler=''
 
     lxc file pull -r "$RUN/home/ubuntu/myna-shot/out" "$ARTIFACTS/" || true
     if [ -d "$ARTIFACTS/out/shots/$SUITE" ]; then
