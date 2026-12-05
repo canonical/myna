@@ -1447,6 +1447,7 @@ mod tests {
         graph.outputs.push(Output {
             sink: myna_core::graphs::Sink::File {
                 path: "meeting-notes.md".into(),
+                grant: None,
             },
             steps: vec![],
         });
@@ -1487,6 +1488,7 @@ mod tests {
         graph.outputs.push(Output {
             sink: myna_core::graphs::Sink::File {
                 path: "meeting-notes.md".into(),
+                grant: None,
             },
             steps: vec![],
         });

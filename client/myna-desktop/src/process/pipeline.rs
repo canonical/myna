@@ -1196,6 +1196,7 @@ mod tests {
         graph.outputs = vec![Output {
             sink: Sink::File {
                 path: "d.txt".into(),
+                grant: None,
             },
             steps: Vec::new(),
         }];
@@ -1360,6 +1361,7 @@ mod tests {
         let board = std::sync::Arc::new(Board(Default::default()));
         let notes = Sink::File {
             path: "notes.md".into(),
+            grant: None,
         };
         let (home, result) =
             file_job(vec![Sink::Clipboard, notes], Some(board.clone()), "both").await;

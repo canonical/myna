@@ -160,6 +160,14 @@ pub fn output_file_name(stored: &str) -> Option<&str> {
     (!bad).then_some(name)
 }
 
+/// A file the user picked, as an output: `path` is shown, `grant` opened.
+pub fn picked_file(path: &Path, grant: &Path) -> Sink {
+    Sink::File {
+        path: path.to_string_lossy().into_owned(),
+        grant: Some(grant.to_string_lossy().into_owned()),
+    }
+}
+
 /// Where a file output stored as `stored` writes, under `home`.
 pub fn output_file_path(home: &Path, stored: &str) -> Option<PathBuf> {
     Some(home.join(OUTPUT_DIR).join(output_file_name(stored)?))
@@ -173,8 +181,13 @@ pub enum Sink {
     Type,
     Captions,
     Clipboard,
+    /// A bare name is a file in [`OUTPUT_DIR`] (the text file a file setup
+    /// falls back to). An absolute path is a file the user picked: `grant`
+    /// is where the sandboxed daemon opens it, through the document portal.
     File {
         path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        grant: Option<String>,
     },
     Speak,
 }

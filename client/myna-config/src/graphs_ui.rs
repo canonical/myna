@@ -958,9 +958,12 @@ fn sink_menu_with(
             }
         }
     }
-    // A file name in the one folder; asked in this same popover.
+    // A file the user picks: the pick is also the daemon's access to it.
     let file = match current {
-        Some(Sink::File { path }) => graphs_view::sink_short(&Sink::File { path: path.clone() }),
+        Some(Sink::File { path, .. }) => graphs_view::sink_short(&Sink::File {
+            path: path.clone(),
+            grant: None,
+        }),
         _ => gettextrs::gettext("Save to a File…"),
     };
     let item = menu_item(
@@ -973,15 +976,19 @@ fn sink_menu_with(
         index,
         &Sink::File {
             path: String::new(),
+            grant: None,
         },
     ));
     item.connect_clicked({
         let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
-        let name = match current {
-            Some(Sink::File { path }) => path.clone(),
-            _ => graphs::DEFAULT_OUTPUT_FILE.to_owned(),
+        let was = match current {
+            Some(Sink::File { path, .. }) => Some(path.clone()),
+            _ => None,
         };
-        move |_| popover.set_child(Some(&file_name_page(&ui, &id, index, &popover, &name)))
+        move |_| {
+            popover.popdown();
+            pick_file(&ui, &id, index, was.as_deref());
+        }
     });
     list.append(&item);
     // A file setup may have none: it then saves a text file.
@@ -1020,44 +1027,53 @@ fn sink_menu_with(
     list
 }
 
-/// The popover's second page: the name of the file in the output folder.
-fn file_name_page(
+/// Ask where to save: the file chooser, then the daemon's access to what
+/// it returns. A pick the daemon cannot use is not added.
+fn pick_file(ui: &std::rc::Weak<ProcessingUi>, id: &str, index: Option<usize>, was: Option<&str>) {
+    let Some(strong) = ui.upgrade() else { return };
+    let was = was.map(Path::new);
+    let dialog = gtk::FileDialog::builder()
+        .title(gettextrs::gettext("Save Text to a File"))
+        .accept_label(gettextrs::gettext("Save to This File"))
+        .initial_name(was.and_then(Path::file_name).map_or_else(
+            || graphs::DEFAULT_OUTPUT_FILE.into(),
+            |n| n.to_string_lossy(),
+        ))
+        .build();
+    if let Some(folder) = was.and_then(Path::parent).filter(|p| p.is_absolute()) {
+        dialog.set_initial_folder(Some(&gio::File::for_path(folder)));
+    }
+    let (ui, id) = (ui.clone(), id.to_owned());
+    dialog.save(
+        strong.root().and_downcast_ref::<gtk::Window>(),
+        gio::Cancellable::NONE,
+        move |chosen| {
+            // A dismissed chooser is an error that says nothing.
+            let Some(path) = chosen.ok().and_then(|f| f.path()) else {
+                return;
+            };
+            gtk::glib::spawn_future_local(async move {
+                let granted = crate::file_grant::grant(&path).await;
+                file_granted(&ui, &id, index, &path, granted);
+            });
+        },
+    );
+}
+
+/// Add the picked file as an output when the daemon can open it; otherwise
+/// say so and leave the setup as it was.
+pub(crate) fn file_granted(
     ui: &std::rc::Weak<ProcessingUi>,
     id: &str,
     index: Option<usize>,
-    popover: &gtk::Popover,
-    name: &str,
-) -> gtk::Box {
-    let page = popover_list();
-    let entry = gtk::Entry::builder()
-        .text(name)
-        .width_chars(24)
-        .activates_default(false)
-        .build();
-    entry.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
-        "File name",
-    ))]);
-    page.append(&entry);
-    page.append(&popover_note(&graphs_view::saved_in()));
-    let save = gtk::Button::builder()
-        .label(gettextrs::gettext("Save to This File"))
-        .css_classes(["suggested-action"])
-        .build();
-    page.append(&save);
-    let commit = {
-        let (ui, id, popover, entry) = (ui.clone(), id.to_owned(), popover.clone(), entry.clone());
-        move || {
-            let Some(name) = graphs::output_file_name(&entry.text()).map(str::to_owned) else {
-                entry.add_css_class("error");
-                return;
-            };
-            let Some(ui) = ui.upgrade() else { return };
-            if let Err(e) = graphs_view::make_output_folder(&glib::home_dir()) {
-                eprintln!("myna-config: output folder not made: {e}");
-            }
-            popover.popdown();
-            let sink = Sink::File { path: name };
-            change(&ui, &id, |graph| match index {
+    picked: &Path,
+    granted: Result<std::path::PathBuf, crate::file_grant::GrantError>,
+) {
+    let Some(ui) = ui.upgrade() else { return };
+    match granted {
+        Ok(grant) => {
+            let sink = graphs::picked_file(picked, &grant);
+            change(&ui, id, |graph| match index {
                 Some(i) if i < graph.outputs.len() => graph.outputs[i].sink = sink,
                 _ => graph.outputs.push(Output {
                     sink,
@@ -1065,14 +1081,14 @@ fn file_name_page(
                 }),
             });
         }
-    };
-    entry.connect_changed(|entry| entry.remove_css_class("error"));
-    entry.connect_activate({
-        let commit = commit.clone();
-        move |_| commit()
-    });
-    save.connect_clicked(move |_| commit());
-    page
+        Err(e) => {
+            eprintln!("myna-config: file output {picked:?} not granted: {e}");
+            // TRANSLATORS: {file} is a file's name; it was not added as an output.
+            let said = gettextrs::gettext("Not added: Myna cannot save to {file}");
+            let file = picked.file_name().unwrap_or_default().to_string_lossy();
+            ui.toast(adw::Toast::new(&said.replace("{file}", &file)));
+        }
+    }
 }
 
 /// Where the text goes; its menu switches it to another output.
@@ -1715,6 +1731,30 @@ mod tests {
     }
 
     #[test]
+    fn a_picked_file_is_an_output_only_once_the_daemon_can_open_it() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) = installed(&Graphs::shipped());
+            ui.add_graph(Kind::Captions);
+            let id = ui.processing().graphs.last().unwrap().id.clone();
+            let outputs = |ui: &ProcessingUi| ui.processing().graph(&id).unwrap().outputs.clone();
+            let before = outputs(&ui);
+            let weak = Rc::downgrade(&ui);
+            let picked = Path::new("/home/u/Desktop/caps.txt");
+            let refused = crate::file_grant::GrantError::Refused("no portal".into());
+            file_granted(&weak, &id, None, picked, Err(refused));
+            assert_eq!(outputs(&ui), before, "a refused grant adds nothing");
+            let doc = std::path::PathBuf::from("/run/user/1000/doc/ab12/caps.txt");
+            file_granted(&weak, &id, None, picked, Ok(doc.clone()));
+            let after = outputs(&ui);
+            assert_eq!(after.len(), before.len() + 1);
+            assert_eq!(
+                after.last().unwrap().sink,
+                graphs::picked_file(picked, &doc)
+            );
+        });
+    }
+
+    #[test]
     fn the_add_chip_offers_only_outputs_not_there_yet() {
         crate::ui::on_gtk_thread(|| {
             let card = card_of(&with_sinks(&[Sink::Type]));
@@ -1781,6 +1821,7 @@ mod tests {
                 Sink::Speak,
                 Sink::File {
                     path: "a.md".into(),
+                    grant: None,
                 },
             ]));
             assert!(chips(&card, "add").is_empty());

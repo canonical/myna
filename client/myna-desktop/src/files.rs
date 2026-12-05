@@ -259,7 +259,10 @@ pub fn for_file(mut graph: Graph, name: &str) -> Graph {
 /// The text file named after the recording, as an output.
 pub fn own(name: &str) -> Output {
     Output {
-        sink: Sink::File { path: name.into() },
+        sink: Sink::File {
+            path: name.into(),
+            grant: None,
+        },
         steps: Vec::new(),
     }
 }
@@ -504,7 +507,10 @@ mod tests {
     }
 
     fn file(name: &str) -> Sink {
-        Sink::File { path: name.into() }
+        Sink::File {
+            path: name.into(),
+            grant: None,
+        }
     }
 
     #[test]

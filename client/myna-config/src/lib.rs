@@ -19,6 +19,7 @@ pub mod command;
 pub mod diagnostics;
 pub mod domain;
 pub mod engine_row;
+mod file_grant;
 pub mod graph_edit;
 pub mod graph_editor_ui;
 pub mod graphs_ui;

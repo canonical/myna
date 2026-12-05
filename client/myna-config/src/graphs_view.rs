@@ -113,7 +113,7 @@ pub fn sink(sink: &Sink) -> String {
         Sink::Type => gettextrs::gettext("Type into the app"),
         Sink::Captions => gettextrs::gettext("Captions on screen"),
         Sink::Clipboard => gettextrs::gettext("Copy to the clipboard"),
-        Sink::File { path } => path.clone(),
+        Sink::File { path, .. } => path.clone(),
         Sink::Speak => gettextrs::gettext("Read aloud"),
     }
 }
@@ -162,18 +162,6 @@ pub fn clipboard_why(why: ClipboardWhy) -> String {
     }
 }
 
-/// Where a file output saves, in words.
-pub fn saved_in() -> String {
-    // TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
-    gettextrs::gettext("Saved in {folder}").replace("{folder}", graphs::OUTPUT_DIR)
-}
-
-/// Make the folder file outputs save into, under `home`. The daemon cannot
-/// create it past its plug, so choosing a file output does.
-pub fn make_output_folder(home: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(home.join(graphs::OUTPUT_DIR))
-}
-
 /// What starts `graph`: its own trigger, else its kind's; none for a
 /// file graph, which runs when a file is given.
 pub fn trigger_of(graph: &Graph) -> Option<Trigger> {
@@ -197,7 +185,7 @@ pub fn trigger(trigger: &Trigger) -> String {
 /// An output's chip: a file by its name, not its whole path.
 pub fn sink_short(sink: &Sink) -> String {
     match sink {
-        Sink::File { path } => {
+        Sink::File { path, .. } => {
             let file = Path::new(path)
                 .file_name()
                 .map_or_else(|| path.clone(), |f| f.to_string_lossy().into_owned());
@@ -217,6 +205,7 @@ pub const SINKS: [fn() -> Sink; 5] = [
     || Sink::Speak,
     || Sink::File {
         path: String::new(),
+        grant: None,
     },
 ];
 
@@ -531,7 +520,10 @@ mod tests {
 
     #[test]
     fn an_output_already_there_is_not_offered_again() {
-        let file = |path: &str| Sink::File { path: path.into() };
+        let file = |path: &str| Sink::File {
+            path: path.into(),
+            grant: None,
+        };
         let graph = with_outputs(&[Sink::Type, file("a.md")]);
         assert!(!sink_free(&graph, None, &Sink::Type));
         assert!(!sink_free(&graph, None, &file("b.md")));
@@ -550,7 +542,10 @@ mod tests {
             Sink::Type,
             Sink::Clipboard,
             Sink::Speak,
-            Sink::File { path: "x".into() },
+            Sink::File {
+                path: "x".into(),
+                grant: None,
+            },
         ])
         .outputs;
         assert!(!can_add_output(&graph));
@@ -561,8 +556,15 @@ mod tests {
         let mut graph = with_outputs(&[Sink::Type, Sink::Clipboard]);
         graph.kind = Kind::File;
         assert!(can_add_output(&graph));
-        graph.outputs =
-            with_outputs(&[Sink::Type, Sink::Clipboard, Sink::File { path: "x".into() }]).outputs;
+        graph.outputs = with_outputs(&[
+            Sink::Type,
+            Sink::Clipboard,
+            Sink::File {
+                path: "x".into(),
+                grant: None,
+            },
+        ])
+        .outputs;
         assert!(!can_add_output(&graph));
         assert!(!saves_text_file(&graph));
         graph.outputs = with_outputs(&[Sink::Type, Sink::Speak]).outputs;
@@ -582,11 +584,24 @@ mod tests {
         for sink in [Sink::Type, Sink::Clipboard, Sink::Speak] {
             assert!(!shows_output(&graph, &sink));
         }
-        for sink in [Sink::Captions, Sink::File { path: "x".into() }] {
+        for sink in [
+            Sink::Captions,
+            Sink::File {
+                path: "x".into(),
+                grant: None,
+            },
+        ] {
             assert!(shows_output(&graph, &sink));
         }
         assert!(can_add_output(&graph), "a file is still free");
-        graph.outputs = with_outputs(&[Sink::Type, Sink::File { path: "x".into() }]).outputs;
+        graph.outputs = with_outputs(&[
+            Sink::Type,
+            Sink::File {
+                path: "x".into(),
+                grant: None,
+            },
+        ])
+        .outputs;
         assert!(!can_add_output(&graph));
     }
 
@@ -756,20 +771,9 @@ mod tests {
         assert_eq!(trigger_of(&graph), None);
         let file = Sink::File {
             path: "/home/u/notes.md".into(),
+            grant: None,
         };
         assert_eq!(sink_short(&file), "Save to notes.md");
-    }
-
-    /// Choosing a file output makes the folder, once and quietly again.
-    #[test]
-    fn the_output_folder_is_made() {
-        let home = std::env::temp_dir().join(format!("myna-folder-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        make_output_folder(&home).unwrap();
-        make_output_folder(&home).unwrap();
-        assert!(home.join("Documents/Myna").is_dir());
-        assert_eq!(saved_in(), "Saved in Documents/Myna");
-        std::fs::remove_dir_all(&home).unwrap();
     }
 
     /// A setup stored under a name it shipped with before shows today's.

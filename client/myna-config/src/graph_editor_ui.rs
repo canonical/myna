@@ -784,6 +784,7 @@ mod tests {
                 .push(myna_core::graphs::Output {
                     sink: Sink::File {
                         path: "/tmp/notes.md".into(),
+                        grant: None,
                     },
                     steps: Vec::new(),
                 });

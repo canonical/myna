@@ -1,5 +1,6 @@
-//! Outputs other than typing: a dictation appended to a file in the one
-//! folder the `dictations` plug opens, put on the clipboard, or read aloud.
+//! Outputs other than typing: a dictation appended to a file the user
+//! picked (shared through the document portal) or to one in the folder the
+//! `dictations` plug opens, put on the clipboard, or read aloud.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -49,36 +50,48 @@ pub fn types(graph: &Graph) -> bool {
     graph.outputs.iter().any(|o| o.sink == Sink::Type) || !graph.outputs.iter().any(elsewhere)
 }
 
-/// The distinct file names `graph` saves to, as stored.
-fn files(graph: &Graph) -> Vec<&str> {
-    let mut names: Vec<&str> = Vec::new();
+/// A file output as stored: its path and, for a file the user picked, where
+/// the document portal shows it to the daemon.
+type Target<'a> = (&'a str, Option<&'a str>);
+
+/// The distinct files `graph` saves to.
+fn files(graph: &Graph) -> Vec<Target<'_>> {
+    let mut found: Vec<Target> = Vec::new();
     for output in &graph.outputs {
-        if let Sink::File { path } = &output.sink {
-            if !names.contains(&path.as_str()) {
-                names.push(path);
+        if let Sink::File { path, grant } = &output.sink {
+            let target = (path.as_str(), grant.as_deref());
+            if !found.contains(&target) {
+                found.push(target);
             }
         }
     }
-    names
+    found
 }
 
-/// Append `text` exactly to `name` in the folder under `home`, creating the
-/// folder if it can. A file never begins with a line break: the line it
-/// would end was refused before the file existed.
-fn append(home: &Path, name: &str, text: &str) -> io::Result<()> {
-    let path = graphs::output_file_path(home, name)
-        .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-    if let Some(folder) = path.parent() {
-        // Only the leaf: the plug does not reach its parent, so this
-        // fails on a missing Documents and the user is told.
-        if !folder.is_dir() {
-            std::fs::create_dir(folder)?;
+/// Append `text` exactly to the file, a name in the folder under `home` or
+/// the granted path of a picked file. A file never begins with a line break:
+/// the line it would end was refused before the file existed.
+fn append(home: &Path, (name, grant): Target, text: &str) -> io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.append(true);
+    let path = match grant {
+        Some(grant) if Path::new(grant).is_absolute() => PathBuf::from(grant),
+        Some(_) => return Err(io::Error::from(io::ErrorKind::InvalidInput)),
+        None => {
+            let path = graphs::output_file_path(home, name)
+                .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+            if let Some(folder) = path.parent() {
+                // Only the leaf: the plug does not reach its parent, so this
+                // fails on a missing Documents and the user is told.
+                if !folder.is_dir() {
+                    std::fs::create_dir(folder)?;
+                }
+            }
+            options.create(true);
+            path
         }
-    }
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?;
+    };
+    let mut file = options.open(path)?;
     let text = if file.metadata()?.len() == 0 {
         text.trim_start_matches('\n')
     } else {
@@ -103,14 +116,16 @@ pub fn write(home: Option<&Path>, graph: &Graph, raw: &str) -> Report {
     if raw.is_empty() {
         return report;
     }
-    for name in files(graph) {
-        let result = match home {
-            Some(home) => append(home, name, raw),
-            None => Err(io::Error::from(io::ErrorKind::NotFound)),
+    for target in files(graph) {
+        let name = target.0;
+        let result = match (home, target.1) {
+            (Some(home), _) => append(home, target, raw),
+            (None, Some(_)) => append(Path::new(""), target, raw),
+            (None, None) => Err(io::Error::from(io::ErrorKind::NotFound)),
         };
         let failure = result.err().map(|e| {
             myna_core::info_log!("process", "file output {name:?} failed: {e}");
-            failure(&e)
+            failure(&e, target)
         });
         report.record(format!("file:{name}"), failure);
     }
@@ -183,7 +198,15 @@ pub async fn speak(
 }
 
 /// A failure in the words the user is shown.
-fn failure(error: &io::Error) -> String {
+fn failure(error: &io::Error, (name, grant): Target) -> String {
+    if grant.is_some() {
+        let file = Path::new(name)
+            .file_name()
+            .map_or_else(|| name.to_owned(), |f| f.to_string_lossy().into_owned());
+        // TRANSLATORS: {file} is a file's name; Settings chooses it again.
+        return gettext("Not saved: Myna cannot reach {file}. Choose the file again")
+            .replace("{file}", &file);
+    }
     match error.kind() {
         io::ErrorKind::InvalidInput => gettext("Not saved: the output's file name is not valid"),
         io::ErrorKind::PermissionDenied => {
@@ -211,7 +234,10 @@ mod tests {
     }
 
     fn file(name: &str) -> Sink {
-        Sink::File { path: name.into() }
+        Sink::File {
+            path: name.into(),
+            grant: None,
+        }
     }
 
     fn home(tag: &str) -> PathBuf {
@@ -242,6 +268,40 @@ mod tests {
         assert_eq!(save(Some(&home), &graph, "Two.").notice, None);
         let text = std::fs::read_to_string(home.join("Documents/Myna/d.txt")).unwrap();
         assert_eq!(text, "One.\nTwo.\n", "one entry per dictation");
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    fn picked(path: &Path, grant: &Path) -> Sink {
+        graphs::picked_file(path, grant)
+    }
+
+    #[test]
+    fn a_picked_file_is_written_where_it_was_granted_and_not_in_the_folder() {
+        let home = home("picked");
+        let grant = home.join("doc-1/caps.txt");
+        std::fs::create_dir_all(grant.parent().unwrap()).unwrap();
+        std::fs::write(&grant, "").unwrap();
+        let graph = setup(vec![picked(Path::new("/home/u/Desktop/caps.txt"), &grant)]);
+        assert_eq!(save(None, &graph, "One.").notice, None, "no home needed");
+        assert_eq!(save(Some(&home), &graph, "Two.").notice, None);
+        assert_eq!(std::fs::read_to_string(&grant).unwrap(), "One.\nTwo.\n");
+        assert!(!home.join("Documents/Myna").exists());
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn a_picked_file_that_is_gone_says_which_and_is_not_made() {
+        let home = home("gone");
+        let grant = home.join("doc-1/caps.txt");
+        let graph = setup(vec![picked(Path::new("/home/u/Desktop/caps.txt"), &grant)]);
+        let report = save(Some(&home), &graph, "Hi.");
+        assert_eq!(
+            report.notice.as_deref(),
+            Some("Not saved: Myna cannot reach caps.txt. Choose the file again")
+        );
+        assert!(!grant.exists());
+        let relative = setup(vec![picked(Path::new("/x/y.txt"), Path::new("y.txt"))]);
+        assert!(save(Some(&home), &relative, "Hi.").notice.is_some());
         std::fs::remove_dir_all(&home).unwrap();
     }
 
@@ -279,8 +339,11 @@ mod tests {
     #[test]
     fn a_denied_folder_says_the_permission_is_off() {
         let denied = io::Error::from(io::ErrorKind::PermissionDenied);
-        assert!(failure(&denied).contains("not allowed"));
-        assert!(!failure(&io::Error::from(io::ErrorKind::NotFound)).contains("not allowed"));
+        assert!(failure(&denied, ("a", None)).contains("not allowed"));
+        assert!(
+            !failure(&io::Error::from(io::ErrorKind::NotFound), ("a", None))
+                .contains("not allowed")
+        );
     }
 
     struct Said(std::sync::Mutex<Vec<(String, Option<String>)>>, bool);
