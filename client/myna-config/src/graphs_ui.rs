@@ -1331,6 +1331,16 @@ fn model_list(
     model_menu(ui, id, own, popover, false)
 }
 
+/// Let a radio's words break over lines, so large text narrows the menu
+/// instead of running it past a narrow window.
+fn wrap_radio(radio: &gtk::CheckButton) {
+    if let Some(label) = radio.last_child().and_downcast::<gtk::Label>() {
+        label.set_wrap(true);
+        label.set_xalign(0.0);
+        label.set_max_width_chars(22);
+    }
+}
+
 fn model_menu(
     ui: &Rc<ProcessingUi>,
     id: &str,
@@ -1394,6 +1404,7 @@ fn model_menu(
             .active(own.is_none())
             .sensitive(!switching)
             .build();
+        wrap_radio(&radio);
         radio.connect_toggled({
             let (ui, id, popover) = (Rc::downgrade(ui), id.to_owned(), popover.clone());
             move |radio| {
@@ -1420,6 +1431,7 @@ fn model_menu(
             .hexpand(true)
             .sensitive(choice.installing.is_none() && !switching)
             .build();
+        wrap_radio(&radio);
         radio.set_group(group.as_ref());
         group.get_or_insert_with(|| radio.clone());
         line.append(&radio);
@@ -1441,6 +1453,8 @@ fn model_menu(
             let pill = gtk::Label::builder()
                 .label(best)
                 .valign(gtk::Align::Center)
+                .wrap(true)
+                .max_width_chars(12)
                 .css_classes(["recommended-pill"])
                 .build();
             line.append(&pill);
@@ -1473,6 +1487,7 @@ fn model_menu(
         .label(gettextrs::gettext("Manage Speech Models"))
         .css_classes(["flat"])
         .build();
+    crate::kind_tabs::wrap_label(&manage);
     manage.connect_clicked({
         let (ui, popover) = (Rc::downgrade(ui), popover.clone());
         move |_| {
@@ -1488,6 +1503,7 @@ fn model_menu(
             .label(gettextrs::gettext("Change the Shared Model"))
             .css_classes(["flat"])
             .build();
+        crate::kind_tabs::wrap_label(&change);
         change.connect_clicked({
             let (ui, id, own, popover) = (
                 Rc::downgrade(ui),
@@ -1518,6 +1534,7 @@ fn model_menu(
         .label(gettextrs::gettext("Model Settings"))
         .css_classes(["flat"])
         .build();
+    crate::kind_tabs::wrap_label(&settings);
     settings.connect_clicked({
         let (ui, id, own, popover) = (
             Rc::downgrade(ui),
@@ -2382,6 +2399,20 @@ mod tests {
                     ("myna-whisper".to_owned(), false),
                 ]
             );
+        });
+    }
+
+    #[test]
+    fn the_model_menu_fits_a_narrow_window_at_large_text() {
+        use crate::processing_ui::tests::{NarrowWindow, NARROW};
+        crate::ui::on_gtk_thread(|| {
+            let window = NarrowWindow::large_text();
+            let (ui, _hub, _asked) = with_switches();
+            let popover = gtk::Popover::new();
+            let list = model_list(&ui, "clean-and-tidy", None, &popover);
+            // The popover has a few pixels of margin on each side.
+            let (min, wide) = window.needs(&list, list.upcast_ref());
+            assert!(min <= NARROW - 24, "the menu needs {min} px: {wide:#?}");
         });
     }
 
