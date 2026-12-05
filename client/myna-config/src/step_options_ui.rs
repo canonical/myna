@@ -95,6 +95,12 @@ pub(crate) fn open_with(
     });
     this.rebuild(None);
     ui.nav().push(&this.page);
+    // Its widgets reach it only weakly; the page is what keeps it alive,
+    // until the user leaves it.
+    let kept = RefCell::new(Some(this.clone()));
+    this.page.connect_hidden(move |_| {
+        kept.borrow_mut().take();
+    });
     Some(this)
 }
 
@@ -1476,6 +1482,25 @@ mod tests {
 
     fn stored(ui: &ProcessingUi) -> BTreeMap<String, String> {
         ui.processing().graph("g").unwrap().steps[0].params.clone()
+    }
+
+    #[test]
+    fn the_page_keeps_working_when_the_caller_lets_go_of_it() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[]);
+            let content = page.content.clone();
+            drop(page);
+            let mut widgets = Vec::new();
+            all(content.upcast_ref(), &mut widgets);
+            let on = widgets
+                .into_iter()
+                .find(|w| w.widget_name() == "opt-on")
+                .unwrap()
+                .downcast::<adw::SwitchRow>()
+                .unwrap();
+            on.set_active(false);
+            assert_eq!(stored(&ui)["on"], "false");
+        });
     }
 
     #[test]
