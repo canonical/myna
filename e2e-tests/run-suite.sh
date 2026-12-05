@@ -28,7 +28,9 @@
 # after the run writes what the suites executed to
 # client/target/coverage/e2e-<tag>.cobertura.xml for dev/patch_cov.py.
 # Not with --binary: the export needs the build's own objects.
-# A suite headed `# requires: VAR` is skipped unless VAR is set.
+# A suite headed `# requires: VAR` is skipped unless VAR is set, and said so
+# in the job summary. E2E_REQUIRE="SUITE ..." names suites that must run: one
+# of them skipped fails the run (CI sets it where it supplies the inputs).
 # Suites live in suites/; none given runs them all. The build also yields
 # myna-hud-host (the Xfce HUD supervisor, which the dictation suite starts the
 # way the deb's autostart entry does); it is pushed from beside --binary.
@@ -190,6 +192,8 @@ for SUITE in "${SUITES[@]}"; do
     NEEDS=$(sed -n 's/^# requires: //p' "$FILE")
     if [ -n "$NEEDS" ] && [ -z "${!NEEDS:-}" ]; then
         echo "== $SUITE: skipped, $NEEDS is not set"
+        [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $TAG: suite \`$SUITE\` SKIPPED, $NEEDS is not set" >> "$GITHUB_STEP_SUMMARY"
+        case " ${E2E_REQUIRE:-} " in *" $SUITE "*) echo "== $SUITE: required, so the run fails"; rc=1 ;; esac
         continue
     fi
     snapshots "$VM" | grep -qx "$SNAP" \
