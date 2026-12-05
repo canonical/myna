@@ -47,6 +47,12 @@ pub trait Processor: Send {
     /// passes its input on, so a dictation is never lost to processing.
     async fn process(&mut self, text: String) -> String;
 
+    /// `process` for text that may still change and is shown, not kept: it
+    /// leaves no record.
+    async fn process_draft(&mut self, text: String) -> String {
+        self.process(text).await
+    }
+
     /// Whether text goes into the field; not when the dictation only saves.
     fn types(&self) -> bool {
         true
@@ -323,6 +329,51 @@ async fn for_speaking(
 }
 
 impl Pipeline {
+    /// The steps run on `text`; `record` keeps it in the dictation's record.
+    async fn through(&mut self, text: String, record: bool) -> String {
+        let (Some(graph), language) = &self.started.clone() else {
+            return text;
+        };
+        // The providers are asked when a dictation starts; text that comes
+        // before they have answered waits a moment rather than skip its steps.
+        if self.catalog.borrow().models.is_empty() && !(self.sources)().is_empty() {
+            let mut found = self.catalog.subscribe();
+            let _ = tokio::time::timeout(CATALOG_WAIT, found.changed()).await;
+        }
+        let catalog = self.catalog.borrow().clone();
+        if record {
+            crate::hold::append(&mut self.record.heard, &text);
+        }
+        let mut text = text;
+        let planned = plan(graph, language.as_deref(), &catalog);
+        self.skipped = planned.len() < graph.steps.iter().filter(|s| s.on).count();
+        let mut scratch = Vec::new();
+        for step in planned {
+            if self.cancel().is_some_and(|c| c.is_set()) {
+                break;
+            }
+            if let Some(answer) = run(
+                &catalog,
+                &step,
+                &text,
+                if record {
+                    &mut self.record.steps
+                } else {
+                    &mut scratch
+                },
+                self.activity.as_deref(),
+            )
+            .await
+            {
+                text = answer;
+            }
+        }
+        if record {
+            crate::hold::append(&mut self.record.typed, &text);
+        }
+        text
+    }
+
     fn delivering(&self, to_do: bool, name: String) {
         if let (Some(activity), true) = (&self.activity, to_do) {
             activity.begin(Kind::Delivering, &name);
@@ -390,38 +441,11 @@ impl Processor for Pipeline {
     }
 
     async fn process(&mut self, text: String) -> String {
-        let (Some(graph), language) = &self.started else {
-            return text;
-        };
-        // The providers are asked when a dictation starts; text that comes
-        // before they have answered waits a moment rather than skip its steps.
-        if self.catalog.borrow().models.is_empty() && !(self.sources)().is_empty() {
-            let mut found = self.catalog.subscribe();
-            let _ = tokio::time::timeout(CATALOG_WAIT, found.changed()).await;
-        }
-        let catalog = self.catalog.borrow().clone();
-        crate::hold::append(&mut self.record.heard, &text);
-        let mut text = text;
-        let planned = plan(graph, language.as_deref(), &catalog);
-        self.skipped = planned.len() < graph.steps.iter().filter(|s| s.on).count();
-        for step in planned {
-            if self.cancel().is_some_and(|c| c.is_set()) {
-                break;
-            }
-            if let Some(answer) = run(
-                &catalog,
-                &step,
-                &text,
-                &mut self.record.steps,
-                self.activity.as_deref(),
-            )
-            .await
-            {
-                text = answer;
-            }
-        }
-        crate::hold::append(&mut self.record.typed, &text);
-        text
+        self.through(text, true).await
+    }
+
+    async fn process_draft(&mut self, text: String) -> String {
+        self.through(text, false).await
     }
 
     fn types(&self) -> bool {
