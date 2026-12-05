@@ -137,4 +137,20 @@ mod tests {
         let ctx = glib::MainContext::new();
         ctx.block_on(f)
     }
+
+    #[test]
+    fn each_refusal_says_what_the_person_can_act_on() {
+        assert_eq!(
+            GrantError::NotAFile.to_string(),
+            "That is not a file Myna can save to"
+        );
+        assert_eq!(
+            GrantError::Unreachable("no space".into()).to_string(),
+            "Could not open the file: no space"
+        );
+        assert_eq!(
+            GrantError::Refused("denied".into()).to_string(),
+            "The desktop would not share the file with Myna: denied"
+        );
+    }
 }

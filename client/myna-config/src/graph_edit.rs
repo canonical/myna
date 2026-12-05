@@ -631,4 +631,30 @@ mod tests {
         retarget(&mut own, firefox());
         assert_eq!(own.name, "Caption my talks");
     }
+
+    #[test]
+    fn an_edit_of_the_step_just_past_the_end_changes_nothing() {
+        let mut processing = two_graphs();
+        let end = processing.graphs[0].steps.len();
+        for edit in [
+            Edit::Remove(end),
+            Edit::Switch {
+                step: end,
+                on: false,
+            },
+            Edit::Target {
+                step: end,
+                to: "fr".into(),
+            },
+            Edit::Params {
+                step: end,
+                params: Default::default(),
+            },
+            Edit::Move { from: end, to: 0 },
+            Edit::Move { from: 0, to: end },
+        ] {
+            assert!(!apply(&mut processing, "one", edit.clone()), "{edit:?}");
+        }
+        assert_eq!(processing, two_graphs());
+    }
 }
