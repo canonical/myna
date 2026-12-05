@@ -242,6 +242,18 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
+
+
+    #[test]
+    fn the_models_spellings_of_a_command_work() {
+        for (heard, typed) in [
+            ("We left early, semi-colon, the traffic was dreadful.", "We left early; the traffic was dreadful."),
+            ("The rota, open parenthesis, Tuesday, closed parenthesis, starts.", "The rota (Tuesday) starts."),
+        ] {
+            assert_eq!(say(heard), typed, "{heard:?}");
+        }
+    }
+
     #[test]
     fn a_command_among_other_words_is_typed_as_said() {
         for said in [
