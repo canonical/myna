@@ -8,10 +8,12 @@
 //! being said, show dimmed as heard.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use myna_core::transcript::{Revisions, Transcript};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, watch, Notify};
 
 use crate::process::pipeline::Processor;
 
@@ -29,8 +31,23 @@ enum Job {
 struct Done {
     seq: u64,
     text: String,
-    problem: Option<String>,
 }
+
+/// What the worker and the caption share.
+#[derive(Default)]
+struct Shared {
+    done: Mutex<VecDeque<Done>>,
+    /// The newest draft waiting to be run; an older one is replaced.
+    draft: Mutex<Option<String>>,
+    /// The newest draft's input and what the steps made of it.
+    drafted: Mutex<Option<(String, String)>>,
+    problem: Mutex<Option<String>>,
+    /// A draft took longer than [`DRAFT_BUDGET`]: none are run after that.
+    slow: AtomicBool,
+}
+
+/// How long a step may take on a draft and still keep up with it.
+const DRAFT_BUDGET: Duration = Duration::from_millis(300);
 
 /// Cut `buffer` into the sentences it holds: those ended by `.`, `!`, `?`
 /// or the like, followed by a space or the end. What is left is the start
@@ -81,7 +98,8 @@ pub fn sentences(buffer: &str) -> (Vec<String>, String) {
 
 pub struct Steps {
     jobs: mpsc::UnboundedSender<Job>,
-    done: Arc<Mutex<VecDeque<Done>>>,
+    shared: Arc<Shared>,
+    wake: Arc<Notify>,
     updates: watch::Receiver<u64>,
     /// Committed text of sentences not yet cut off.
     buffer: String,
@@ -90,48 +108,113 @@ pub struct Steps {
     next: u64,
     /// The processed text, settled.
     shown: Transcript,
-    /// Why a step could not run, while one cannot.
-    pub problem: Option<String>,
+    steady: bool,
+}
+
+async fn run_worker(
+    mut processor: Box<dyn Processor>,
+    mut queue: mpsc::UnboundedReceiver<Job>,
+    shared: Arc<Shared>,
+    wake: Arc<Notify>,
+    tick: watch::Sender<u64>,
+) {
+    loop {
+        // Sentences first, then the newest draft: a draft never holds up a
+        // commit.
+        let job = match queue.try_recv() {
+            Ok(job) => Some(job),
+            Err(mpsc::error::TryRecvError::Empty) => None,
+            Err(mpsc::error::TryRecvError::Disconnected) => return,
+        };
+        if let Some(job) = job {
+            match job {
+                Job::Prepare => processor.prepare(),
+                Job::Text(seq, text) => {
+                    let text = processor.process(text).await;
+                    *shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = processor.problem();
+                    shared
+                        .done
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .push_back(Done { seq, text });
+                    tick.send_modify(|n| *n += 1);
+                }
+            }
+            continue;
+        }
+        let draft = shared
+            .draft
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take();
+        if let Some(input) = draft {
+            if !shared.slow.load(Ordering::Relaxed) {
+                let started = Instant::now();
+                let out = processor.process_draft(input.clone()).await;
+                if started.elapsed() > DRAFT_BUDGET {
+                    shared.slow.store(true, Ordering::Relaxed);
+                }
+                *shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = processor.problem();
+                *shared.drafted.lock().unwrap_or_else(|p| p.into_inner()) = Some((input, out));
+                tick.send_modify(|n| *n += 1);
+            }
+            continue;
+        }
+        tokio::select! {
+            job = queue.recv() => match job {
+                Some(Job::Prepare) => processor.prepare(),
+                Some(Job::Text(seq, text)) => {
+                    let text = processor.process(text).await;
+                    *shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = processor.problem();
+                    shared.done.lock().unwrap_or_else(|p| p.into_inner()).push_back(Done { seq, text });
+                    tick.send_modify(|n| *n += 1);
+                }
+                None => return,
+            },
+            () = wake.notified() => {}
+        }
+    }
 }
 
 impl Steps {
     /// Run `processor` on a task of its own, for as long as this lives.
-    pub fn spawn(mut processor: Box<dyn Processor>) -> Self {
-        let (jobs, mut queue) = mpsc::unbounded_channel::<Job>();
+    pub fn spawn(processor: Box<dyn Processor>) -> Self {
+        let (jobs, queue) = mpsc::unbounded_channel::<Job>();
         let (tick, updates) = watch::channel(0u64);
-        let done = Arc::new(Mutex::new(VecDeque::new()));
-        let answers = done.clone();
-        tokio::spawn(async move {
-            while let Some(job) = queue.recv().await {
-                match job {
-                    Job::Prepare => processor.prepare(),
-                    Job::Text(seq, text) => {
-                        let text = processor.process(text).await;
-                        let problem = processor.problem();
-                        answers
-                            .lock()
-                            .unwrap_or_else(|p| p.into_inner())
-                            .push_back(Done { seq, text, problem });
-                        tick.send_modify(|n| *n += 1);
-                    }
-                }
-            }
-        });
+        let shared = Arc::new(Shared::default());
+        let wake = Arc::new(Notify::new());
+        tokio::spawn(run_worker(
+            processor,
+            queue,
+            shared.clone(),
+            wake.clone(),
+            tick,
+        ));
         Self {
             jobs,
-            done,
+            shared,
+            wake,
             updates,
             buffer: String::new(),
             waiting: VecDeque::new(),
             next: 0,
             shown: Transcript::default(),
-            problem: None,
+            steady: std::env::var_os("MYNA_CAPTIONS_STEADY").is_some(),
         }
     }
 
     /// Woken whenever an answer is waiting to be [`apply`](Self::apply)'d.
     pub fn updates(&self) -> watch::Receiver<u64> {
         self.updates.clone()
+    }
+
+    /// Why a step cannot run, while one cannot.
+    pub fn problem(&self) -> Option<String> {
+        self.shared
+            .problem
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     /// A session is starting: warm the models.
@@ -166,6 +249,7 @@ impl Steps {
     /// should hold it.
     pub fn apply(&mut self) -> String {
         let answers: Vec<Done> = self
+            .shared
             .done
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -175,31 +259,88 @@ impl Steps {
             self.waiting.retain(|(seq, _)| *seq != answer.seq);
             self.shown
                 .delta(&answer.seq.to_string(), &answer.text, false);
-            self.problem = answer.problem;
         }
         self.shown.take_committed()
     }
 
-    /// The text to show and how much of it is settled: the processed
-    /// sentences, then what is still to come as heard, dimmed.
-    pub fn display(&self, heard: &Transcript) -> (String, usize) {
-        let (mut text, stable) = self.shown.display(Revisions::Final);
-        let (all, _) = heard.display(Revisions::Draft);
+    /// What is still to come as heard: sentences waiting for their turn,
+    /// the start of the next, and the draft.
+    fn ahead(&self, heard: &Transcript) -> String {
+        let (all, _) = heard.display(if self.steady {
+            Revisions::Steady
+        } else {
+            Revisions::Draft
+        });
         let (committed, _) = heard.display(Revisions::Final);
         let guess = all[committed.len()..].trim();
-        let ahead = self
-            .waiting
+        self.waiting
             .iter()
             .map(|(_, s)| s.as_str())
             .chain([self.buffer.trim(), guess])
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
-            .join(" ");
-        if !ahead.is_empty() {
+            .join(" ")
+    }
+
+    /// Ask the steps to run on what is still to come, as it is now: only the
+    /// newest asked-for draft is ever run. Not for a step too slow to keep up.
+    pub fn draft(&mut self, heard: &Transcript) {
+        if self.shared.slow.load(Ordering::Relaxed) {
+            return;
+        }
+        let ahead = self.ahead(heard);
+        if ahead.is_empty() {
+            return;
+        }
+        let same = self
+            .shared
+            .drafted
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .is_some_and(|(input, _)| *input == ahead);
+        if same {
+            return;
+        }
+        *self.shared.draft.lock().unwrap_or_else(|p| p.into_inner()) = Some(ahead);
+        self.wake.notify_one();
+    }
+
+    /// The text to show and how much of it is settled: the processed
+    /// sentences, then what is still to come, dimmed, as the steps make of
+    /// it. Only a step that cannot run, or is too slow to keep up with a
+    /// draft, leaves it as heard.
+    pub fn display(&mut self, heard: &Transcript) -> (String, usize) {
+        let (mut text, stable) = self.shown.display(Revisions::Final);
+        let ahead = self.ahead(heard);
+        let made = self
+            .shared
+            .drafted
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        let dim = match made {
+            _ if ahead.is_empty() => String::new(),
+            _ if self.shared.slow.load(Ordering::Relaxed) => ahead,
+            Some((input, out)) if input == ahead => out,
+            // Words said since the last draft was run show as heard until
+            // the next one is, which is milliseconds.
+            Some((input, out)) if ahead.starts_with(&input) => {
+                let rest = ahead[input.len()..].trim();
+                [out.as_str(), rest]
+                    .iter()
+                    .filter(|p| !p.is_empty())
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            }
+            _ => ahead,
+        };
+        if !dim.is_empty() {
             if !text.is_empty() {
                 text.push(' ');
             }
-            text.push_str(&ahead);
+            text.push_str(&dim);
         }
         (text, stable)
     }

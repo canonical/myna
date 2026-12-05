@@ -305,6 +305,8 @@ struct Follow {
     notice: String,
     /// The graph's steps, run on what is heard; none when it has none.
     steps: Option<Steps>,
+    /// The source is gone and its session is saying its last words.
+    draining: bool,
 }
 
 async fn follow(
@@ -332,6 +334,7 @@ async fn follow(
         stream: String::new(),
         notice: String::new(),
         steps: None,
+        draining: false,
     };
     if let Some(why) = refusal(&run.graph.source) {
         run.show(Status::Unavailable, why);
@@ -466,8 +469,11 @@ impl Follow {
 
     fn show(&mut self, status: Status, message: String) {
         self.said = Some((status, message.clone()));
-        let (text, stable) = match &self.steps {
-            Some(steps) => steps.display(&self.transcript),
+        let (text, stable) = match &mut self.steps {
+            Some(steps) => {
+                steps.draft(&self.transcript);
+                steps.display(&self.transcript)
+            }
             None => self.transcript.display(Revisions::Draft),
         };
         self.board.put(Caption {
@@ -482,7 +488,7 @@ impl Follow {
             notice: self
                 .steps
                 .as_ref()
-                .and_then(|s| s.problem.clone())
+                .and_then(|s| s.problem())
                 .unwrap_or_default(),
             playing: self.playing,
         });
@@ -512,6 +518,7 @@ impl Follow {
         tokio::pin!(drain);
         let (mut rotating, mut open, mut failure) = (false, true, None::<(String, String)>);
         let mut done = None;
+        let mut gone = false;
         loop {
             tokio::select! {
                 event = heard.recv(), if open => match event {
@@ -556,14 +563,21 @@ impl Follow {
                         return End::SourceGone;
                     }
                     let now = self.nodes.borrow_and_update().clone();
-                    if !present(&now, &target) {
+                    if !present(&now, &target) && !gone {
                         myna_core::info_log!("captions", "{}: source gone", self.graph.id);
+                        gone = true;
+                        self.draining = true;
                         self.stream.clear();
-                        self.break_line();
                         self.wait_for_play();
-                        return End::SourceGone;
+                        // End the session properly: what it heard last is
+                        // finished by the backend, not dropped.
+                        if !rotating {
+                            rotating = true;
+                            stop.stop();
+                            drain.as_mut().reset(tokio::time::Instant::now() + self.timing.drain);
+                        }
                     }
-                    if self.playing && !running(&now, &target) {
+                    if !gone && self.playing && !running(&now, &target) {
                         self.quiet = true;
                         self.wait_for_play();
                     }
@@ -572,6 +586,14 @@ impl Follow {
             if done.is_some() && !open {
                 break;
             }
+        }
+        // Whatever the backend left as a draft is what was said.
+        self.transcript.commit_draft(&item);
+        self.save(true);
+        self.draining = false;
+        if gone {
+            self.break_line();
+            return End::SourceGone;
         }
         let failure = failure.or(match done {
             Some(Ok(SessionOutcome::Failed { code, failure })) => Some((code, failure.headline)),
@@ -606,7 +628,7 @@ impl Follow {
                 | OrchestratorEvent::Unstable(_)
                 | OrchestratorEvent::Done(_)
         );
-        if heard {
+        if heard && !self.draining {
             self.playing = true;
         }
         let status = match event {
@@ -762,6 +784,8 @@ mod tests {
         fault: Arc<std::sync::atomic::AtomicBool>,
         /// Where the newest session's capture level is reported.
         level: Mutex<Option<watch::Sender<myna_audio::AudioStats>>>,
+        /// What a session says as it is stopped: its closing transcript.
+        on_stop: Mutex<Vec<OrchestratorEvent>>,
         /// A text provider the steps run through, when there is one.
         provider: Mutex<Option<std::path::PathBuf>>,
     }
@@ -872,6 +896,7 @@ mod tests {
             let script = self.script.lock().unwrap().clone();
             let watch = stop.clone();
             let fault = self.fault.clone();
+            let on_stop = self.on_stop.lock().unwrap().clone();
             let (level, stats) = watch::channel(myna_audio::AudioStats::default());
             *self.level.lock().unwrap() = Some(level);
             let run: crate::controller::SessionRun = Box::pin(async move {
@@ -888,6 +913,9 @@ mod tests {
                         });
                     }
                     tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                for event in on_stop {
+                    events.send(event).await.unwrap();
                 }
                 Ok(SessionOutcome::Completed {
                     transcript: String::new(),
@@ -1670,7 +1698,10 @@ mod tests {
         ];
         rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
         let caption = until(&rig, "spanish", |c| c.text.starts_with("[es] Hello")).await;
-        assert_eq!(caption.text, "[es] Hello everyone. And welcome to the show");
+        assert_eq!(
+            caption.text,
+            "[es] Hello everyone. [es] And welcome to the show"
+        );
         assert_eq!(&caption.text[..caption.stable], "[es] Hello everyone.");
     }
 
@@ -1727,7 +1758,7 @@ mod tests {
     async fn a_slow_step_never_blocks_the_next_words() {
         let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
         *rig.fake.provider.lock().unwrap() =
-            Some(translator("slow", "es", Duration::from_millis(200)));
+            Some(translator("slow", "es", Duration::from_millis(400)));
         let piece = |s: &str| OrchestratorEvent::Final(s.into());
         *rig.fake.script.lock().unwrap() = vec![
             piece("A one."),
@@ -1772,6 +1803,101 @@ mod tests {
             caption.text
         );
         assert!(!caption.text.contains("morning"), "{}", caption.text);
+    }
+
+    /// The journey of continuous speech: the model commits every 16 to 20 s
+    /// and shows its drafts between. The draft shows in the target language
+    /// from the first words, dimmed, and never as heard.
+    #[tokio::test]
+    async fn the_draft_shows_in_the_target_language_before_any_commit() {
+        let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
+        *rig.fake.provider.lock().unwrap() = Some(translator("draft", "es", Duration::ZERO));
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Unstable("He would".into()),
+            OrchestratorEvent::Unstable("He would see them".into()),
+        ];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let caption = until(&rig, "a spanish draft", |c| {
+            c.text == "[es] He would see them"
+        })
+        .await;
+        assert_eq!(caption.stable, 0, "still a draft, so dimmed");
+    }
+
+    /// A step that cannot run leaves the draft as heard, with the notice.
+    #[tokio::test]
+    async fn the_draft_stays_as_heard_when_the_step_cannot_run() {
+        let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
+        *rig.fake.provider.lock().unwrap() = Some(translator("nodraft", "fr", Duration::ZERO));
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Unstable("He would see".into())];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let caption = until(&rig, "notice", |c| !c.notice.is_empty()).await;
+        assert_eq!(caption.text, "He would see");
+    }
+
+    /// A step too slow to keep up with drafts is not asked for them, and
+    /// they never queue behind it.
+    #[tokio::test]
+    async fn a_step_too_slow_for_drafts_is_skipped_for_them() {
+        let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
+        *rig.fake.provider.lock().unwrap() =
+            Some(translator("slowdraft", "es", Duration::from_millis(600)));
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Unstable("One".into()),
+            OrchestratorEvent::Unstable("One two".into()),
+            OrchestratorEvent::Unstable("One two three".into()),
+        ];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let caption = until(&rig, "heard", |c| c.text == "One two three").await;
+        assert_eq!(caption.stable, 0);
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_eq!(status(&rig, "talk").unwrap().text, "One two three");
+    }
+
+    /// The journey of short clips: the source goes before the model commits.
+    /// The session is ended and drained, so the end of the last sentence is
+    /// finished, translated, shown as settled and saved.
+    #[tokio::test]
+    async fn a_source_that_goes_before_a_commit_has_its_last_words_finished() {
+        let home = std::env::temp_dir().join(format!("myna-captions-drain-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        let mut graph = saving_graph();
+        graph.steps = spanish().steps;
+        let rig = rig_saving(vec![app(7, "Firefox")], vec![graph], Some(home.clone()));
+        *rig.fake.provider.lock().unwrap() = Some(translator("drain", "es", Duration::ZERO));
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Unstable("They were".into())];
+        *rig.fake.on_stop.lock().unwrap() =
+            vec![OrchestratorEvent::Done("They were walking home.".into())];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        until(&rig, "the draft", |c| c.text == "[es] They were").await;
+        rig.nodes.send(vec![]).unwrap();
+        let caption = until(&rig, "finished", |c| {
+            c.text == "[es] They were walking home." && c.stable == c.text.len()
+        })
+        .await;
+        assert!(!caption.playing, "nothing plays any more");
+        rig.wanted.send(Vec::new()).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
+        let file = std::fs::read_to_string(&saved).unwrap();
+        let _ = std::fs::remove_dir_all(&home);
+        assert_eq!(words(&file), "[es] They were walking home.", "{file}");
+    }
+
+    /// A backend that says nothing as it stops: the draft is what was said.
+    #[tokio::test]
+    async fn a_draft_the_backend_never_closes_is_kept_when_the_source_goes() {
+        let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
+        *rig.fake.provider.lock().unwrap() = Some(translator("keep", "es", Duration::ZERO));
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Unstable("They were".into())];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        until(&rig, "the draft", |c| c.text == "[es] They were").await;
+        rig.nodes.send(vec![]).unwrap();
+        until(&rig, "kept", |c| {
+            c.text == "[es] They were" && c.stable == c.text.len()
+        })
+        .await;
     }
 
     #[test]
