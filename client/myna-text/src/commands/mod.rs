@@ -352,6 +352,7 @@ mod tests {
         }
         .option_rows();
         assert_eq!(shipped_rows[0].0, table.key);
+        assert_eq!(table.group_by, groups.key);
         for rows in shipped_rows[0].1.values() {
             for row in rows {
                 let ok = |cell: &str, column: usize| {

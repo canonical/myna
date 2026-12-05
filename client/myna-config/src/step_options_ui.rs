@@ -19,7 +19,8 @@ use myna_core::text_wire::Task;
 use crate::graph_edit::Edit;
 use crate::processing_ui::ProcessingUi;
 use crate::step_options::{
-    self as model, Body, Change, Row, SecretId, SecretStore, TableBody, TableEdit, TableRowView,
+    self as model, Body, Change, GroupView, Row, SecretId, SecretStore, TableBody, TableEdit,
+    TableRowView,
 };
 
 pub struct StepSettings {
@@ -672,6 +673,7 @@ impl StepSettings {
         expander.add_suffix(&self.marks(row));
         let grid = Grid::new(table.columns.len());
         let mut rows = Vec::new();
+        let heads: Rc<RefCell<Vec<(String, gtk::Widget)>>> = Rc::default();
         if table.searchable() {
             let filter = gtk::SearchEntry::builder()
                 .placeholder_text(gettextrs::gettext("Filter"))
@@ -686,19 +688,37 @@ impl StepSettings {
             expander.add_row(&filter_row);
             let shown: Rc<RefCell<Vec<(TableRowView, gtk::Widget)>>> = Rc::default();
             filter.connect_search_changed({
-                let shown = shown.clone();
+                let (shown, heads) = (shown.clone(), heads.clone());
                 move |filter| {
                     let query = filter.text();
                     for (view, widget) in shown.borrow().iter() {
                         widget.set_visible(view.matches(&query));
+                    }
+                    for (group, widget) in heads.borrow().iter() {
+                        let any = shown
+                            .borrow()
+                            .iter()
+                            .any(|(v, _)| v.group == *group && v.matches(&query));
+                        widget.set_visible(any);
                     }
                 }
             });
             rows = vec![shown];
         }
         expander.add_row(&Self::header_line(table, &grid));
+        let mut under: Option<&str> = None;
         for view in &table.rows {
+            if under != Some(view.group.as_str()) {
+                under = Some(view.group.as_str());
+                if let Some(group) = table.groups.iter().find(|g| g.name == view.group) {
+                    let head = Self::group_head(&row.key, group);
+                    expander.add_row(&head);
+                    heads.borrow_mut().push((group.name.clone(), head));
+                }
+            }
             let widget = self.table_line(&row.key, table, view, &grid);
+            let off = table.groups.iter().any(|g| g.name == view.group && !g.on);
+            widget.set_opacity(if off { 0.55 } else { 1.0 });
             expander.add_row(&widget);
             if let Some(shown) = rows.first() {
                 shown.borrow_mut().push((view.clone(), widget));
@@ -725,6 +745,42 @@ impl StepSettings {
         });
         expander.add_row(&add);
         expander.upcast()
+    }
+
+    /// The heading above a group's rows: its name, and in words when the
+    /// step is not listening for it.
+    fn group_head(key: &str, group: &GroupView) -> gtk::Widget {
+        let line = gtk::Box::builder().spacing(8).build();
+        let name = gtk::Label::builder()
+            .label(&group.label)
+            .xalign(0.0)
+            .hexpand(true)
+            .css_classes(["heading"])
+            .build();
+        line.append(&name);
+        let mut spoken = group.label.clone();
+        if !group.on {
+            // TRANSLATORS: beside a group of commands the step does not
+            // listen for; they stay listed so they can be found and edited.
+            let off = gettextrs::gettext("Off");
+            let note = gtk::Label::builder()
+                .label(&off)
+                .css_classes(["dim-label", "caption"])
+                .build();
+            line.append(&note);
+            spoken = format!("{spoken}, {off}");
+        }
+        line.set_margin_top(10);
+        line.set_margin_bottom(2);
+        line.set_margin_start(12);
+        line.set_margin_end(12);
+        let row = adw::PreferencesRow::new();
+        row.set_activatable(false);
+        row.set_focusable(false);
+        row.set_title(&spoken);
+        row.set_widget_name(&format!("opt-{key}-group-{}", group.name));
+        row.set_child(Some(&line));
+        row.upcast()
     }
 
     /// The column names above a table's rows, so an empty table still says
@@ -1613,6 +1669,47 @@ mod tests {
                         && w.is_ancestor(&named(&many_page, "opt-cmds"))),
                 "nine rows get a filter"
             );
+        });
+    }
+
+    const GROUPED: &str = r#"[
+      {"key":"groups","type":"set","label":"Listen for","default":"layout",
+       "choices":[{"value":"layout","label":"New lines"},{"value":"quotes","label":"Quotes"}]},
+      {"key":"cmds","type":"table","label":"Commands","rows_from":"data","group_by":"groups",
+       "columns":[{"key":"say","label":"You say"},{"key":"types","label":"Types"}],
+       "rows":{"en":[
+         {"group":"layout","cells":["new line","~\\n~"]},
+         {"group":"quotes","cells":["open quote","“~"]},
+         {"group":"quotes","cells":["end quote","~”"]}]}}
+    ]"#;
+
+    fn heading(page: &StepSettings, group: &str) -> adw::PreferencesRow {
+        named(page, &format!("opt-cmds-group-{group}"))
+            .downcast::<adw::PreferencesRow>()
+            .unwrap()
+    }
+
+    #[test]
+    fn rows_sit_under_their_group_and_a_group_not_listened_for_says_off() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, page, _) = setup_with(GROUPED, &[]);
+            assert_eq!(heading(&page, "layout").title(), "New lines");
+            assert_eq!(heading(&page, "quotes").title(), "Quotes, Off");
+            let labels = labels_under(heading(&page, "quotes").upcast_ref());
+            assert_eq!(labels, ["Quotes", "Off"]);
+            let line = |say: &str| named(&page, &format!("opt-cmds-{}-say", say.replace(' ', "_")));
+            let rows = |w: &gtk::Widget| w.ancestor(adw::PreferencesRow::static_type()).unwrap();
+            assert!(rows(&line("open quote")).opacity() < 1.0);
+            assert_eq!(rows(&line("new line")).opacity(), 1.0);
+            page.change(Change::Set {
+                key: "groups".into(),
+                value: "layout quotes".into(),
+            })
+            .unwrap();
+            assert_eq!(heading(&page, "quotes").title(), "Quotes");
+            let line = named(&page, "opt-cmds-open_quote-say");
+            let row = line.ancestor(adw::PreferencesRow::static_type()).unwrap();
+            assert_eq!(row.opacity(), 1.0);
         });
     }
 

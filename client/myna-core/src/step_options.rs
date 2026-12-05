@@ -190,6 +190,11 @@ pub struct OptionSpec {
     /// `data` for a table whose shipped rows the provider serves in `rows`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rows_from: String,
+    /// For a table whose rows come in groups: the key of the set option
+    /// that names and switches those groups, whose choices label the
+    /// headings the rows are listed under.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group_by: String,
     /// The shipped rows by language tag, filled in by the provider, never
     /// by the data file.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

@@ -142,6 +142,7 @@
         "help": "What you say, and what Myna types. Yours are kept when Myna updates its own.",
         "add_label": "Add Command",
         "rows_from": "data",
+        "group_by": "groups",
         "columns": [
           {
             "key": "say",

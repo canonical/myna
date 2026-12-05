@@ -91,6 +91,19 @@ pub struct TableBody {
     pub language: String,
     /// The button that adds a row, as the schema words it.
     pub add_label: String,
+    /// The groups the rows are listed under, in the order they first
+    /// appear; empty for a table whose rows are not in groups.
+    pub groups: Vec<GroupView>,
+}
+
+/// A heading in a table of rows in groups.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroupView {
+    /// The group's name as the rows carry it; empty for the user's own.
+    pub name: String,
+    pub label: String,
+    /// Whether the step listens for this group; the user's own always do.
+    pub on: bool,
 }
 
 /// A column of a table: what its cells are and how they read.
@@ -168,6 +181,7 @@ pub fn output_spoken(raw: &str) -> String {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TableRowView {
+    pub group: String,
     pub key: String,
     pub value: String,
     /// Every cell, the key first, a missing one at its default.
@@ -462,7 +476,7 @@ fn row(
         Kind::Secret => Body::Secret {
             is_set: secret_set(&spec.key),
         },
-        Kind::Table => Body::Table(table_body(spec, &value, language)),
+        Kind::Table => Body::Table(table_body(spec, &value, language, root, values)),
         Kind::Group => Body::Group {
             collapsed: spec.collapsed,
             rows: rows(&spec.options, root, values, language, secret_set),
@@ -487,11 +501,64 @@ fn row(
     }
 }
 
-fn table_body(spec: &OptionSpec, value: &str, language: &str) -> TableBody {
+/// The headings of a table whose rows are in groups: each group in the
+/// order the rows bring it, labelled and switched by the choices of the
+/// option the table is `group_by`. The user's own rows come last.
+fn group_views(
+    spec: &OptionSpec,
+    rows: &[table_diff::Shown],
+    root: &[OptionSpec],
+    values: &Values,
+) -> Vec<GroupView> {
+    let Some(by) = schema::find(root, &spec.group_by) else {
+        return Vec::new();
+    };
+    let listened = value_of(by, values);
+    let listened: Vec<&str> = listened.split_whitespace().collect();
+    let mut names: Vec<&str> = Vec::new();
+    for row in rows {
+        if !names.contains(&row.group.as_str()) {
+            names.push(&row.group);
+        }
+    }
+    names.sort_by_key(|name| name.is_empty());
+    names
+        .into_iter()
+        .map(|name| {
+            let choice = by.choices.iter().find(|c| c.value == name);
+            let label = match (choice, name.is_empty()) {
+                (Some(choice), _) => translated(&choice.label),
+                (None, true) => gettextrs::gettext("Yours"),
+                (None, false) => name.to_owned(),
+            };
+            GroupView {
+                name: name.to_owned(),
+                label,
+                on: name.is_empty() || listened.contains(&name),
+            }
+        })
+        .collect()
+}
+
+fn table_body(
+    spec: &OptionSpec,
+    value: &str,
+    language: &str,
+    root: &[OptionSpec],
+    values: &Values,
+) -> TableBody {
     let diff = table_diff::parse(value).unwrap_or_default();
-    let rows = table_diff::shown(spec.rows_for(language), &diff)
+    let shown = table_diff::shown(spec.rows_for(language), &diff);
+    let groups = group_views(spec, &shown, root, values);
+    let mut shown = shown;
+    if !groups.is_empty() {
+        let at = |group: &str| groups.iter().position(|g| g.name == group);
+        shown.sort_by_key(|r| at(&r.group));
+    }
+    let rows = shown
         .into_iter()
         .map(|r| TableRowView {
+            group: r.group,
             cells: spec.cells(&r.key, &r.value),
             key: r.key,
             value: r.value,
@@ -516,6 +583,7 @@ fn table_body(spec: &OptionSpec, value: &str, language: &str) -> TableBody {
             })
             .collect(),
         rows,
+        groups,
         language: language.to_owned(),
         add_label: if spec.add_label.is_empty() {
             gettextrs::gettext("Add Row")
@@ -936,6 +1004,58 @@ mod tests {
         let e = edit(&d.values, TableEdit::Reset("new line".into())).unwrap();
         let f = edit(&e.values, TableEdit::Delete("smiley".into())).unwrap();
         assert!(f.values.is_empty(), "no difference left, nothing stored");
+    }
+
+    #[test]
+    fn rows_are_listed_under_the_groups_the_step_names_and_say_if_it_listens() {
+        let t = task(
+            r#"[{"key":"groups","type":"set","label":"Listen for","default":"layout",
+                 "choices":[{"value":"layout","label":"New lines"},
+                            {"value":"quotes","label":"Quotes"}]},
+                {"key":"cmds","type":"table","label":"Commands","rows_from":"data",
+                 "group_by":"groups",
+                 "columns":[{"key":"say","label":"You say"},{"key":"types","label":"Types"}],
+                 "rows":{"en":[{"group":"layout","cells":["new line","~"]},
+                               {"group":"layout","cells":["newline","~"]},
+                               {"group":"quotes","cells":["end quote","~"]},
+                               {"group":"misc","cells":["odd","x"]}]}}]"#,
+        );
+        let table = |values: &Values| {
+            let shown = page(&t, "Demo", values, "en", &|_| false);
+            let Body::Table(table) = &row(&shown, "cmds").body else {
+                panic!()
+            };
+            table.clone()
+        };
+        let plain = table(&Values::new());
+        let groups: Vec<_> = plain
+            .groups
+            .iter()
+            .map(|g| (g.name.as_str(), g.label.as_str(), g.on))
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                ("layout", "New lines", true),
+                ("quotes", "Quotes", false),
+                ("misc", "misc", false)
+            ]
+        );
+        let rows: Vec<_> = plain.rows.iter().map(|r| r.group.as_str()).collect();
+        assert_eq!(rows, ["layout", "layout", "quotes", "misc"]);
+        let both = values(&[("groups", "layout quotes"), ("cmds.en", "smiley = x\n")]);
+        let own = table(&both);
+        assert!(own.groups[1].on);
+        let last = own.groups.last().unwrap();
+        assert_eq!(
+            (last.name.as_str(), last.label.as_str(), last.on),
+            ("", "Yours", true)
+        );
+        let flat = view(&Values::new());
+        let Body::Table(ungrouped) = &row(&flat, "cmds").body else {
+            panic!()
+        };
+        assert!(ungrouped.groups.is_empty());
     }
 
     #[test]
