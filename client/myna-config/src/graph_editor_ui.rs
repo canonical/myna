@@ -435,16 +435,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
     let chip = graphs_ui::model_chip_with(ui, graph, &name, false);
     chip.set_widget_name("model");
     plain(&chip);
-    let note = (graph.kind == Kind::Captions
-        && !snap
-            .as_deref()
-            .is_some_and(crate::setup_start::suits_captions))
-    .then(|| {
-        gettextrs::gettext(
-            "Captions read best with a model that shows words as they are said, such as Nemotron",
-        )
-    });
-    let row = part_row(&gettextrs::gettext("Model"), note.as_deref(), &chip);
+    let row = part_row(&gettextrs::gettext("Model"), None, &chip);
     put(&editor.model, row.upcast());
     for row in runs_on_rows(ui, graph, snap.as_deref(), &name) {
         put(&editor.model, row);
@@ -596,7 +587,7 @@ mod tests {
     fn tab(kind: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
         let (ui, _page) = installed(&Graphs::shipped());
         let nav = adw::NavigationView::new();
-        crate::kind_tabs::install(&ui, &nav, kind, false);
+        crate::kind_tabs::install(&ui, &nav, kind);
         (ui, nav.upcast())
     }
 

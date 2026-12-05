@@ -149,9 +149,8 @@ pub struct Settings {
     pub processing: Graphs,
     /// Ids of the captions graphs switched on; none by default.
     pub enabled_captions: Vec<String>,
-    /// Whether the shell draws the captions, and whether it reads their
-    /// finished sentences to a screen reader.
-    pub captions_shown: bool,
+    /// Whether the shell reads the finished sentences of the captions to a
+    /// screen reader.
     pub captions_announce: bool,
     /// How the captions look, each part `None` until the user sets it.
     pub captions_look: crate::captions_look::Look,
@@ -177,7 +176,6 @@ impl Default for Settings {
             vocabulary: Vec::new(),
             processing: Graphs::default(),
             enabled_captions: Vec::new(),
-            captions_shown: false,
             captions_announce: false,
             captions_look: crate::captions_look::Look::default(),
             speech_model: None,
@@ -221,9 +219,6 @@ impl Settings {
             enabled_captions: store
                 .strings(crate::graphs::KEY_ENABLED_CAPTIONS)
                 .unwrap_or(default.enabled_captions),
-            captions_shown: store
-                .flag(crate::graphs::KEY_CAPTIONS_SHOWN)
-                .unwrap_or(default.captions_shown),
             captions_announce: store
                 .flag(crate::graphs::KEY_CAPTIONS_ANNOUNCE)
                 .unwrap_or(default.captions_announce),
@@ -344,22 +339,6 @@ impl Store {
                 .map(|s| s.to_string())
                 .collect(),
         )
-    }
-
-    /// Turn the caption overlay on or off. Writes this one key and syncs.
-    ///
-    /// A keyfile handle writes the whole file from what it last read, and a
-    /// process with no GLib loop on its thread never hears of a change made
-    /// since. Open the store for this write alone, so it reads the file as
-    /// it is now, and drop it after.
-    pub fn set_captions_shown(&self, shown: bool) -> Result<(), String> {
-        self.has(crate::graphs::KEY_CAPTIONS_SHOWN)
-            .ok_or_else(|| "no captions-shown key".to_owned())?;
-        self.settings
-            .set_boolean(crate::graphs::KEY_CAPTIONS_SHOWN, shown)
-            .map_err(|e| e.to_string())?;
-        gio::Settings::sync();
-        Ok(())
     }
 
     fn has(&self, key: &str) -> Option<()> {
@@ -587,39 +566,6 @@ mod tests {
             .set_string(KEY_STREAMING_MODE, mode_nick(mode))
             .expect("schema accepts nick");
         gio::Settings::sync();
-    }
-
-    /// A write from a store opened just for it keeps what other handles
-    /// stored since the first one was opened.
-    #[test]
-    fn captions_shown_is_written_without_putting_old_values_back() {
-        let dir = std::env::temp_dir().join(format!("myna-shown-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("keyfile");
-        let _early = store_on(&path);
-        let other = store_on(&path);
-        other.settings.set_string(KEY_LANGUAGE, "pt").unwrap();
-        other
-            .settings
-            .set_string(crate::graphs::KEY_SPEECH_MODEL, "myna-nemotron")
-            .unwrap();
-        gio::Settings::sync();
-
-        store_on(&path).set_captions_shown(true).unwrap();
-
-        let read = store_on(&path);
-        assert_eq!(read.flag(crate::graphs::KEY_CAPTIONS_SHOWN), Some(true));
-        assert_eq!(read.text(KEY_LANGUAGE).as_deref(), Some("pt"));
-        assert_eq!(
-            read.text(crate::graphs::KEY_SPEECH_MODEL).as_deref(),
-            Some("myna-nemotron")
-        );
-        store_on(&path).set_captions_shown(false).unwrap();
-        assert_eq!(
-            store_on(&path).flag(crate::graphs::KEY_CAPTIONS_SHOWN),
-            Some(false)
-        );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// T046: the preference round-trips through the settings store.
@@ -975,18 +921,11 @@ mod tests {
         );
     }
 
-    /// The caption overlay is hidden and silent until Settings turns each on.
+    /// The captions are silent to a screen reader until Settings turns that on.
     #[test]
-    fn the_caption_overlay_is_hidden_and_silent_until_switched_on() {
+    fn the_captions_are_silent_until_switched_on() {
         let store = test_store();
-        let fresh = Settings::from_store(&store);
-        assert!(!fresh.captions_shown && !fresh.captions_announce);
-        store
-            .settings
-            .set_boolean(crate::graphs::KEY_CAPTIONS_SHOWN, true)
-            .unwrap();
-        let shown = Settings::from_store(&store);
-        assert!(shown.captions_shown && !shown.captions_announce);
+        assert!(!Settings::from_store(&store).captions_announce);
         store
             .settings
             .set_boolean(crate::graphs::KEY_CAPTIONS_ANNOUNCE, true)

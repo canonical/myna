@@ -25,8 +25,6 @@ pub const KEY_ACTIVE_DICTATION_GRAPH: &str = "active-dictation-graph";
 /// The ids of the captions graphs switched on. Captions listen without a
 /// press, so none runs until its id is here; unset means none.
 pub const KEY_ENABLED_CAPTIONS: &str = "enabled-caption-graphs";
-/// Whether the shell draws the captions of the setups that are on.
-pub const KEY_CAPTIONS_SHOWN: &str = "captions-shown";
 /// Whether the finished sentences of the captions are read to a screen reader.
 pub const KEY_CAPTIONS_ANNOUNCE: &str = "captions-announce";
 /// The snap of the speech model a graph naming none of its own runs on.
@@ -34,11 +32,10 @@ pub const KEY_CAPTIONS_ANNOUNCE: &str = "captions-announce";
 pub const KEY_SPEECH_MODEL: &str = "speech-model";
 
 /// The processing keys; no generic settings row shows them.
-pub const KEYS: [&str; 13] = [
+pub const KEYS: [&str; 12] = [
     KEY_GRAPHS,
     KEY_ACTIVE_DICTATION_GRAPH,
     KEY_ENABLED_CAPTIONS,
-    KEY_CAPTIONS_SHOWN,
     KEY_CAPTIONS_ANNOUNCE,
     crate::captions_look::KEY_FONT,
     crate::captions_look::KEY_OPACITY,
@@ -105,10 +102,6 @@ pub enum Source {
     /// An application's output, followed across its streams.
     App {
         name: String,
-    },
-    /// An output device's monitor.
-    Output {
-        sink: String,
     },
     /// The file the user chose (file kind only).
     File,
@@ -269,9 +262,15 @@ impl Graph {
                 shape(&origin),
                 &origin.outputs,
                 &origin.trigger,
-                same_source(&origin.source, &self.source),
+                &origin.source,
                 origin.kind == Kind::Captions || origin.model == self.model,
-            ) != (shape(self), &self.outputs, &self.trigger, true, true)
+            ) != (
+                shape(self),
+                &self.outputs,
+                &self.trigger,
+                &self.source,
+                true,
+            )
         })
     }
 
@@ -286,16 +285,6 @@ impl Graph {
     }
 }
 
-/// Whether `now` is the source a ready-made setup shipped with: a
-/// shipped output with no name stands for whichever output the computer
-/// has, so any output matches it.
-fn same_source(shipped: &Source, now: &Source) -> bool {
-    match (shipped, now) {
-        (Source::Output { sink }, Source::Output { .. }) if sink.is_empty() => true,
-        _ => shipped == now,
-    }
-}
-
 /// The ready-made setups of `kind`, as shipped.
 pub fn ready_made(kind: Kind) -> Vec<Graph> {
     match kind {
@@ -306,9 +295,7 @@ pub fn ready_made(kind: Kind) -> Vec<Graph> {
 }
 
 /// The ready-made captions setups. Not stored until the person adds one,
-/// and never switched on: captions listen as soon as they are on. An
-/// output with no name is the computer's own, which the page fills in
-/// with the one it finds.
+/// and never switched on: captions listen as soon as they are on.
 pub fn caption_presets() -> Vec<Graph> {
     let caption = |id: &str, name: &str, source| Graph {
         kind: Kind::Captions,
@@ -320,22 +307,13 @@ pub fn caption_presets() -> Vec<Graph> {
         preset: Some(id.to_owned()),
         ..Graph::new(id, name, vec![])
     };
-    vec![
-        caption(
-            "captions-call",
-            "Caption a video or call",
-            Source::App {
-                name: "Firefox".to_owned(),
-            },
-        ),
-        caption(
-            "captions-everything",
-            "Caption everything you hear",
-            Source::Output {
-                sink: String::new(),
-            },
-        ),
-    ]
+    vec![caption(
+        "captions-call",
+        "Caption a video or call",
+        Source::App {
+            name: "Firefox".to_owned(),
+        },
+    )]
 }
 
 /// The ready-made dictation setups, as shipped. Their names are English
@@ -588,7 +566,7 @@ mod tests {
         let made = caption_presets();
         assert_eq!(
             made.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(),
-            ["captions-call", "captions-everything"]
+            ["captions-call"]
         );
         for graph in &made {
             assert_eq!(graph.kind, Kind::Captions);
@@ -615,16 +593,13 @@ mod tests {
     }
 
     #[test]
-    fn an_output_preset_is_unchanged_on_whichever_output_it_found() {
-        let mut everything = caption_presets().remove(1);
-        everything.source = Source::Output {
-            sink: "alsa_output.pci".into(),
+    fn a_captions_preset_is_modified_once_it_follows_another_app() {
+        let mut call = caption_presets().remove(0);
+        assert!(!call.modified());
+        call.source = Source::App {
+            name: "Spotify".into(),
         };
-        assert!(!everything.modified());
-        everything.source = Source::App {
-            name: "Firefox".into(),
-        };
-        assert!(everything.modified());
+        assert!(call.modified());
     }
 
     #[test]
@@ -640,10 +615,6 @@ mod tests {
                     name: "Firefox".into(),
                 },
                 r#"{"kind":"app","name":"Firefox"}"#,
-            ),
-            (
-                Source::Output { sink: "s".into() },
-                r#"{"kind":"output","sink":"s"}"#,
             ),
             (Source::File, r#"{"kind":"file"}"#),
         ];

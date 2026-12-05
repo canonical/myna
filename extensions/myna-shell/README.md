@@ -91,8 +91,8 @@ Driven entirely by `com.canonical.Myna.Dictation` (served by `myna-desktop`):
 
 ## Live captions
 
-With `CaptionsShown` true the extension draws one box per setup in the
-daemon's `Captions` property, on Wayland and X11, above every window
+The extension draws one box per setup in the daemon's `Captions` property
+(the setups switched on), on Wayland and X11, above every window
 fullscreen ones included (it is shell chrome, not a window). Settled words
 are white, the recogniser's guess grey, unless the user chose a look. Boxes are click-through and never
 take focus.
@@ -113,10 +113,8 @@ flows from the source. A paused or closed source keeps its last words for
 in a box only while sound flows. A step that cannot run is said once, as a line above the words, from the caption's `notice`. A daemon that sends no `playing` gets the
 older behaviour: boxes always drawn, the waiting message after 5 s.
 
-Close hides that box; its captions go on. Closing the last one calls the
-daemon's `SetCaptionsShown(false)`, and if the daemon lacks it the boxes
-stay hidden anyway (logged once). Turning `CaptionsShown` off and on brings
-every box back.
+Close hides that box; its captions go on. It comes back once its setup is
+switched off and on again.
 
 - A box is placed by fractions of its monitor and sized by a width fraction
   and a line count, stored per setup in

@@ -199,7 +199,7 @@ impl CaptureSourceBuilder {
     }
 
     /// Capture from this node, named as its kind says: a microphone, an
-    /// application's stream or an output device's monitor.
+    /// application's stream.
     pub fn capture_target(mut self, target: Target) -> Self {
         self.target = Some(target.value);
         self.kind = target.kind;

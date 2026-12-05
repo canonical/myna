@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 03:59+0000\n"
+"POT-Creation-Date: 2026-12-05 10:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -103,31 +103,36 @@ msgstr ""
 msgid "Typing failed"
 msgstr ""
 
-#: src/process/deliver.rs:142
+#: src/process/deliver.rs:157
 msgid "Not copied: Myna cannot reach the clipboard"
 msgstr ""
 
-#: src/process/deliver.rs:145
+#: src/process/deliver.rs:160
 msgid "Not copied: the desktop did not take the text"
 msgstr ""
 
-#: src/process/deliver.rs:173
+#: src/process/deliver.rs:188
 msgid "Not spoken: Myna cannot reach the speech service"
 msgstr ""
 
-#: src/process/deliver.rs:176
+#: src/process/deliver.rs:191
 msgid "Not spoken: the speech service did not take the text"
 msgstr ""
 
-#: src/process/deliver.rs:188
+#. TRANSLATORS: {file} is a file's name; Settings chooses it again.
+#: src/process/deliver.rs:207
+msgid "Not saved: Myna cannot reach {file}. Choose the file again"
+msgstr ""
+
+#: src/process/deliver.rs:211
 msgid "Not saved: the output's file name is not valid"
 msgstr ""
 
-#: src/process/deliver.rs:190
+#: src/process/deliver.rs:213
 msgid "Not saved: Myna is not allowed to use the folder Documents/Myna"
 msgstr ""
 
-#: src/process/deliver.rs:192
+#: src/process/deliver.rs:215
 msgid "Not saved: Myna cannot use the folder Documents/Myna"
 msgstr ""
 
@@ -233,18 +238,18 @@ msgstr ""
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:239 src/captions.rs:740
+#: src/files.rs:239 src/captions.rs:736
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
-#: src/captions.rs:175
+#: src/captions.rs:174
 msgid "Captions do not listen to a microphone yet."
 msgstr ""
 
-#: src/captions.rs:177
+#: src/captions.rs:176
 msgid "A file is not something captions can follow."
 msgstr ""
 
-#: src/captions.rs:454
+#: src/captions.rs:450
 msgid "Waiting for {source} to play."
 msgstr ""

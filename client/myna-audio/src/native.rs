@@ -656,9 +656,7 @@ fn no_flow_message(target: Option<&str>) -> String {
     }
 }
 
-/// Is this node the one `target` names, as `kind` says it does? A sink's
-/// monitor is the sink node itself, so a monitor target must be an
-/// `Audio/Sink`: a microphone of the same name does not count.
+/// Is this node the one `target` names, as `kind` says it does?
 fn target_matches<'a>(
     kind: TargetKind,
     target: &str,
@@ -666,9 +664,6 @@ fn target_matches<'a>(
 ) -> bool {
     match kind {
         TargetKind::Name => lookup("node.name") == Some(target),
-        TargetKind::SinkMonitor => {
-            lookup("node.name") == Some(target) && lookup("media.class") == Some("Audio/Sink")
-        }
         TargetKind::Serial => lookup("object.serial") == Some(target),
     }
 }
@@ -921,9 +916,6 @@ fn capture_session(
     };
     if let Some(target) = &spec.target {
         props.insert(*keys::TARGET_OBJECT, target.as_str());
-        if spec.kind == TargetKind::SinkMonitor {
-            props.insert(*keys::STREAM_CAPTURE_SINK, "true");
-        }
     }
 
     let stream = match StreamRc::new(core, "myna-capture", props) {
@@ -1185,8 +1177,6 @@ mod tests {
         };
         assert!(hit(TargetKind::Name, "spk", &sink));
         assert!(hit(TargetKind::Name, "spk", &mic));
-        assert!(hit(TargetKind::SinkMonitor, "spk", &sink));
-        assert!(!hit(TargetKind::SinkMonitor, "spk", &mic));
         assert!(hit(TargetKind::Serial, "10", &sink));
         assert!(!hit(TargetKind::Serial, "10", &mic));
         assert!(!hit(TargetKind::Serial, "spk", &sink));

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 03:46+0000\n"
+"POT-Creation-Date: 2026-12-05 10:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -99,15 +99,16 @@ msgid "Log Out"
 msgstr ""
 
 #: data/main-window.blp:46 data/onboarding-window.blp:7
-#: src/onboarding_ui.rs:1437 src/shortcut_ui.rs:591 src/graphs_view.rs:94
+#: src/onboarding_ui.rs:1437 src/shortcut_ui.rs:591 src/graphs_view.rs:90
 msgid "Dictation"
 msgstr ""
 
-#: data/main-window.blp:53 src/kind_tabs.rs:111 src/graphs_view.rs:95
+#: data/main-window.blp:53 src/kind_tabs.rs:41 src/kind_tabs.rs:91
+#: src/graphs_view.rs:91
 msgid "Captions"
 msgstr ""
 
-#: data/main-window.blp:60 src/kind_tabs.rs:112
+#: data/main-window.blp:60 src/kind_tabs.rs:92
 msgid "Transcribe"
 msgstr ""
 
@@ -140,7 +141,7 @@ msgid "Press a shortcut…"
 msgstr ""
 
 #: data/myna-page.blp:57 data/onboarding-shortcut.blp:142
-#: src/shortcut_ui.rs:501 src/graphs_ui.rs:723 src/graphs_ui.rs:806
+#: src/shortcut_ui.rs:501 src/graphs_ui.rs:720 src/graphs_ui.rs:803
 #: src/plugins_ui.rs:322
 msgid "Cancel"
 msgstr ""
@@ -209,11 +210,11 @@ msgstr ""
 msgid "Copy the full failure details to the clipboard"
 msgstr ""
 
-#: data/status-page.blp:8 src/app.rs:152 src/app.rs:408
+#: data/status-page.blp:8 src/app.rs:152 src/app.rs:406
 msgid "Loading Myna Settings"
 msgstr ""
 
-#: data/status-page.blp:9 src/app.rs:153 src/app.rs:409
+#: data/status-page.blp:9 src/app.rs:153 src/app.rs:407
 msgid "Reading the installed settings schema…"
 msgstr ""
 
@@ -221,13 +222,13 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app.rs:146 src/graphs_ui.rs:1518 src/processing_ui.rs:665
+#: src/app.rs:146 src/graphs_ui.rs:1560 src/processing_ui.rs:665
 msgid "Model Settings"
 msgstr ""
 
 #. TRANSLATORS: the name of a setting of a processing step.
 #: src/app.rs:157 src/backend_apply.rs:384 src/diagnostics.rs:634
-#: src/presentation.rs:157 src/graph_editor_ui.rs:447 po/task-labels.rs:13
+#: src/presentation.rs:157 src/graph_editor_ui.rs:438 po/task-labels.rs:13
 msgid "Model"
 msgstr ""
 
@@ -239,31 +240,31 @@ msgstr ""
 msgid "Diagnostics appear once Myna finds your models."
 msgstr ""
 
-#: src/app.rs:413
+#: src/app.rs:411
 msgid "No Myna Settings"
 msgstr ""
 
-#: src/app.rs:414
+#: src/app.rs:412
 msgid "The installed schema does not declare any settings."
 msgstr ""
 
-#: src/app.rs:434
+#: src/app.rs:432
 msgid "Myna Settings Unavailable"
 msgstr ""
 
-#: src/app.rs:435
+#: src/app.rs:433
 msgid "Myna Settings could not start."
 msgstr ""
 
-#: src/app.rs:891
+#: src/app.rs:889
 msgid "Could not save the setting"
 msgstr ""
 
-#: src/app.rs:923
+#: src/app.rs:921
 msgid "Preview"
 msgstr ""
 
-#: src/app.rs:928
+#: src/app.rs:926
 msgid "Preview sound style"
 msgstr ""
 
@@ -401,7 +402,7 @@ msgstr ""
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui.rs:2121 src/processing_ui.rs:1221
+#: src/backend_ui.rs:2121 src/processing_ui.rs:1220
 msgid "Could not open the web browser"
 msgstr ""
 
@@ -960,7 +961,7 @@ msgstr ""
 msgid "Log out and back in to type your words into other apps"
 msgstr ""
 
-#: src/onboarding.rs:682 src/kind_tabs.rs:149
+#: src/onboarding.rs:682
 msgid "Log out and back in to finish setting up captions"
 msgstr ""
 
@@ -986,7 +987,7 @@ msgstr ""
 msgid "Change shortcut"
 msgstr ""
 
-#: src/shortcut_ui.rs:286 src/graph_editor_ui.rs:466
+#: src/shortcut_ui.rs:286 src/graph_editor_ui.rs:457
 msgid "Change"
 msgstr ""
 
@@ -1003,24 +1004,24 @@ msgstr ""
 msgid "Keep the shortcut as it was."
 msgstr ""
 
-#: src/shortcut_ui.rs:477 src/graphs_ui.rs:795
+#: src/shortcut_ui.rs:477 src/graphs_ui.rs:792
 msgid "{keys} is reserved for “{action}”. Press a different shortcut."
 msgstr ""
 
-#: src/shortcut_ui.rs:495 src/graphs_ui.rs:801
+#: src/shortcut_ui.rs:495 src/graphs_ui.rs:798
 msgid ""
 "{keys} is already used for “{action}”. Replacing it removes it from there."
 msgstr ""
 
-#: src/shortcut_ui.rs:500 src/graphs_ui.rs:805
+#: src/shortcut_ui.rs:500 src/graphs_ui.rs:802
 msgid "Replace Shortcut?"
 msgstr ""
 
-#: src/shortcut_ui.rs:502 src/graphs_ui.rs:807
+#: src/shortcut_ui.rs:502 src/graphs_ui.rs:804
 msgid "Replace"
 msgstr ""
 
-#: src/shortcut_ui.rs:562 src/graphs_ui.rs:823 src/processing_ui.rs:303
+#: src/shortcut_ui.rs:562 src/graphs_ui.rs:820 src/processing_ui.rs:303
 msgid "Could not set up the shortcut"
 msgstr ""
 
@@ -1190,7 +1191,7 @@ msgstr ""
 msgid "Connected"
 msgstr ""
 
-#: src/diagnostics.rs:420 src/sources.rs:206
+#: src/diagnostics.rs:420 src/sources.rs:184
 msgid "Not connected"
 msgstr ""
 
@@ -1300,7 +1301,7 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:579 src/diagnostics.rs:832 src/graphs_ui.rs:1581
+#: src/diagnostics.rs:579 src/diagnostics.rs:832 src/graphs_ui.rs:1624
 msgid "not running"
 msgstr ""
 
@@ -1761,7 +1762,7 @@ msgid "Rewriting"
 msgstr ""
 
 #: src/step_view.rs:343
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:225
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:217
 msgid "Vocabulary"
 msgstr ""
 
@@ -1769,52 +1770,48 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
-#: src/graph_edit.rs:89 src/graphs_view.rs:40
-msgid "Caption everything you hear"
-msgstr ""
-
-#: src/graph_edit.rs:90
+#: src/graph_edit.rs:88
 msgid "Caption {source}"
 msgstr ""
 
-#: src/graph_edit.rs:258
+#: src/graph_edit.rs:248
 msgid "Settings changed"
 msgstr ""
 
-#: src/graph_edit.rs:263
+#: src/graph_edit.rs:253
 msgid "Can reach the internet"
 msgstr ""
 
-#: src/graph_edit.rs:313 src/captions_live.rs:113 src/graphs_view.rs:373
-#: src/graphs_view.rs:376
+#: src/graph_edit.rs:303 src/captions_live.rs:99 src/graphs_view.rs:356
+#: src/graphs_view.rs:359
 msgid "Off"
 msgstr ""
 
-#: src/graph_edit.rs:314
+#: src/graph_edit.rs:304
 msgid "Needs a download"
 msgstr ""
 
-#: src/graph_edit.rs:315
+#: src/graph_edit.rs:305
 msgid "No installed provider offers this step"
 msgstr ""
 
 #. TRANSLATORS: a step that converts only {language}, such as 中文.
-#: src/graph_edit.rs:318
+#: src/graph_edit.rs:308
 msgid "Only for {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:322
+#: src/graph_edit.rs:312
 msgid "Reads {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:324
+#: src/graph_edit.rs:314
 msgid "Nothing to do: already {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:326
+#: src/graph_edit.rs:316
 msgid "Cannot run on {language}"
 msgstr ""
 
@@ -1830,104 +1827,104 @@ msgstr ""
 msgid "Your setups"
 msgstr ""
 
-#: src/graphs_ui.rs:180 src/graphs_ui.rs:1389
+#: src/graphs_ui.rs:180 src/graphs_ui.rs:1424
 msgid "No speech model"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
-#: src/graphs_ui.rs:263 src/processing_ui.rs:953
+#: src/graphs_ui.rs:263 src/processing_ui.rs:952
 msgid "Delete {setup}"
 msgstr ""
 
 #. TRANSLATORS: the switch on a graph's card; {name} is the graph.
-#: src/graphs_ui.rs:283 src/captions_live.rs:250
+#: src/graphs_ui.rs:283 src/captions_live.rs:187
 msgid "Use {name}"
 msgstr ""
 
 #. TRANSLATORS: the steps chip read aloud; {steps} lists them in order.
-#: src/graphs_ui.rs:351
+#: src/graphs_ui.rs:354
 msgid "Steps: {steps}, choose what to do"
 msgstr ""
 
-#: src/graphs_ui.rs:366
+#: src/graphs_ui.rs:369
 msgid "Add a step"
 msgstr ""
 
 #. TRANSLATORS: the add-step chip read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:371
+#: src/graphs_ui.rs:374
 msgid "Add a step to {setup}"
 msgstr ""
 
-#: src/graphs_ui.rs:401
+#: src/graphs_ui.rs:404
 msgid "Drop audio or video here"
 msgstr ""
 
-#: src/graphs_ui.rs:474
+#: src/graphs_ui.rs:477
 msgid "Edit Steps"
 msgstr ""
 
-#: src/graphs_ui.rs:489 src/plugins_ui.rs:31 src/step_options_ui.rs:470
+#: src/graphs_ui.rs:492 src/plugins_ui.rs:31 src/step_options_ui.rs:470
 msgid "Manage Plugins"
 msgstr ""
 
 #. TRANSLATORS: a menu item read aloud when it is the one in use.
-#: src/graphs_ui.rs:596
+#: src/graphs_ui.rs:599
 msgid "{item}, in use"
 msgstr ""
 
-#: src/graphs_ui.rs:619 src/kind_tabs.rs:289
+#: src/graphs_ui.rs:622 src/kind_tabs.rs:244
 msgid "Choose File…"
 msgstr ""
 
 #. TRANSLATORS: the Choose File button read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:625
+#: src/graphs_ui.rs:628
 msgid "Choose File to transcribe with {setup}"
 msgstr ""
 
 #. TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
-#: src/graphs_ui.rs:655
+#: src/graphs_ui.rs:658
 msgid "{trigger}, trigger, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:665
+#: src/graphs_ui.rs:662
 msgid "Dictation Shortcut"
 msgstr ""
 
-#: src/graphs_ui.rs:685
+#: src/graphs_ui.rs:682
 msgid "Record Shortcut…"
 msgstr ""
 
-#: src/graphs_ui.rs:700
+#: src/graphs_ui.rs:697
 msgid ""
 "Pressing a recorded shortcut starts a dictation with this setup, whichever "
 "one the dictation shortcut runs."
 msgstr ""
 
-#: src/graphs_ui.rs:718
+#: src/graphs_ui.rs:715
 msgid "Record Shortcut"
 msgstr ""
 
-#: src/graphs_ui.rs:720
+#: src/graphs_ui.rs:717
 msgid "Press the keys to use, or Escape to cancel."
 msgstr ""
 
-#: src/graphs_ui.rs:773
+#: src/graphs_ui.rs:770
 msgid "{keys} is the dictation shortcut. Press a different shortcut."
 msgstr ""
 
-#: src/graphs_ui.rs:779
+#: src/graphs_ui.rs:776
 msgid "{keys} already starts “{setup}”. Press a different shortcut."
 msgstr ""
 
-#: src/graphs_ui.rs:851
+#: src/graphs_ui.rs:848
 msgid "Turn On"
 msgstr ""
 
-#: src/graphs_ui.rs:871
+#: src/graphs_ui.rs:868
 msgid "Turned on. Copying starts the next time you log in."
 msgstr ""
 
-#: src/graphs_ui.rs:874
+#: src/graphs_ui.rs:871
 msgid "Could not turn it on"
 msgstr ""
 
@@ -1935,158 +1932,146 @@ msgstr ""
 msgid "Save to a File…"
 msgstr ""
 
-#: src/graphs_ui.rs:992
+#: src/graphs_ui.rs:996
 msgid "Remove This Output"
 msgstr ""
 
-#: src/graphs_ui.rs:1012
+#: src/graphs_ui.rs:1016
 msgid "A file's text can be copied or saved to a file."
 msgstr ""
 
-#: src/graphs_ui.rs:1014
+#: src/graphs_ui.rs:1018
 msgid "Captions can show on the screen or be saved to a file."
 msgstr ""
 
-#: src/graphs_ui.rs:1017
+#: src/graphs_ui.rs:1021
 msgid ""
 "Typing into the app, saving to a file, copying and reading aloud work today; "
 "the others come later."
 msgstr ""
 
-#: src/graphs_ui.rs:1038
-msgid "File name"
+#: src/graphs_ui.rs:1033
+msgid "Save Text to a File"
 msgstr ""
 
-#: src/graphs_ui.rs:1043
+#: src/graphs_ui.rs:1034
 msgid "Save to This File"
 msgstr ""
 
+#. TRANSLATORS: {file} is a file's name; it was not added as an output.
+#: src/graphs_ui.rs:1084
+msgid "Not added: Myna cannot save to {file}"
+msgstr ""
+
 #. TRANSLATORS: an output's chip read aloud; {output} is where text goes.
-#: src/graphs_ui.rs:1090
+#: src/graphs_ui.rs:1103
 msgid "{output}, output, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1114 src/graph_editor_ui.rs:523 src/graph_editor_ui.rs:524
+#: src/graphs_ui.rs:1127 src/graph_editor_ui.rs:514 src/graph_editor_ui.rs:515
 msgid "Add Output"
 msgstr ""
 
 #. TRANSLATORS: the add-output chip read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:1121
+#: src/graphs_ui.rs:1134
 msgid "Add an output to {setup}"
 msgstr ""
 
-#: src/graphs_ui.rs:1172
+#: src/graphs_ui.rs:1185
 msgid "Microphone"
 msgstr ""
 
 #. TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
-#: src/graphs_ui.rs:1178
+#: src/graphs_ui.rs:1191
 msgid "{source}, source, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1181
+#: src/graphs_ui.rs:1194
 msgid "Where the audio comes from"
 msgstr ""
 
 #. TRANSLATORS: the model chip read aloud; {model} is the speech model.
-#: src/graphs_ui.rs:1315
+#: src/graphs_ui.rs:1327
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:1355
+#: src/graphs_ui.rs:1390
 msgid "Back"
 msgstr ""
 
-#: src/graphs_ui.rs:1376
+#: src/graphs_ui.rs:1411
 msgid "Used by every setup that does not choose its own model"
 msgstr ""
 
 #. TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
-#: src/graphs_ui.rs:1391
+#: src/graphs_ui.rs:1426
 msgid "Same as everyone ({model})"
 msgstr ""
 
-#: src/graphs_ui.rs:1428
+#: src/graphs_ui.rs:1466
 msgid "Changing model…"
 msgstr ""
 
-#: src/graphs_ui.rs:1473
+#: src/graphs_ui.rs:1513
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui.rs:1488
+#: src/graphs_ui.rs:1529
 msgid "Change the Shared Model"
 msgstr ""
 
-#: src/graphs_ui.rs:1586
+#: src/graphs_ui.rs:1629
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:1589
+#: src/graphs_ui.rs:1632
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:1595
+#: src/graphs_ui.rs:1638
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
 msgstr ""
 
-#: src/captions_live.rs:100
-msgid "Captions do not listen to a microphone yet"
-msgstr ""
-
-#: src/captions_live.rs:116
+#: src/captions_live.rs:102
 msgid "On · no word from Myna yet"
 msgstr ""
 
-#: src/captions_live.rs:118 src/captions_live.rs:120
+#: src/captions_live.rs:104 src/captions_live.rs:106
 msgid "Starting…"
 msgstr ""
 
-#. TRANSLATORS: {source} is an app or device being captioned, such as "Firefox".
-#: src/captions_live.rs:123
+#. TRANSLATORS: {source} is the app being captioned, such as "Firefox".
+#: src/captions_live.rs:109
 msgid "Listening to {source}"
 msgstr ""
 
 #. TRANSLATORS: {source} is an app, such as "Firefox".
-#: src/captions_live.rs:129
+#: src/captions_live.rs:114
 msgid "Waiting for {source} to play"
 msgstr ""
 
-#. TRANSLATORS: {source} is an audio device.
-#: src/captions_live.rs:132
-msgid "Waiting for {source}"
-msgstr ""
-
 #. TRANSLATORS: {why} is what went wrong.
-#: src/captions_live.rs:138
+#: src/captions_live.rs:119
 msgid "Trying again · {why}"
 msgstr ""
 
-#: src/captions_live.rs:141
+#: src/captions_live.rs:122
 msgid "Cannot run"
 msgstr ""
 
-#: src/captions_live.rs:149 src/graphs_view.rs:306 src/graphs_view.rs:382
+#: src/captions_live.rs:130 src/graphs_view.rs:289 src/graphs_view.rs:365
 msgid "Modified"
 msgstr ""
 
 #. TRANSLATORS: {why} is the system's reason.
-#: src/captions_live.rs:166 src/captions_live.rs:215
+#: src/captions_live.rs:147
 msgid "Could not open the captions: {why}"
 msgstr ""
 
-#: src/captions_live.rs:197
-msgid "Hide captions"
-msgstr ""
-
-#: src/captions_live.rs:199
-msgid "Show Captions"
-msgstr ""
-
-#: src/captions_live.rs:265 src/processing_ui.rs:531
+#: src/captions_live.rs:198 src/processing_ui.rs:531
 msgid "Could not save the change"
 msgstr ""
 
@@ -2141,90 +2126,85 @@ msgstr ""
 msgid "Back to the built-in look"
 msgstr ""
 
-#: src/kind_tabs.rs:53
-msgid "Live Captions"
-msgstr ""
-
-#: src/kind_tabs.rs:55
+#: src/kind_tabs.rs:43
 msgid "Captions show what is said on your computer as text on the screen."
 msgstr ""
 
-#: src/kind_tabs.rs:60
-msgid ""
-"Captions follow an app or what your computer plays, not a microphone yet"
-msgstr ""
-
-#: src/kind_tabs.rs:70
+#: src/kind_tabs.rs:50
 msgid "Transcribe Files"
 msgstr ""
 
-#: src/kind_tabs.rs:72
+#: src/kind_tabs.rs:52
 msgid ""
 "Turn a recording into text on this computer. Drop an audio "
 "or                  video file on this window, or in Files choose Open With, "
 "then                  Transcribe with Myna."
 msgstr ""
 
-#: src/kind_tabs.rs:83
+#: src/kind_tabs.rs:63
 msgid "Setups"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Meeting recordings".
-#: src/kind_tabs.rs:127
+#: src/kind_tabs.rs:107
 msgid "A file given on this tab runs through {setup}."
 msgstr ""
 
-#: src/kind_tabs.rs:129
+#: src/kind_tabs.rs:109
 msgid "There is no setup to run a file through."
 msgstr ""
 
-#: src/kind_tabs.rs:144
-msgid "Caption Overlay"
+#: src/kind_tabs.rs:123
+msgid "Caption Window"
 msgstr ""
 
-#: src/kind_tabs.rs:151
+#: src/kind_tabs.rs:125
 msgid "Shows the words of the setups that are on"
 msgstr ""
 
-#: src/kind_tabs.rs:222 src/transcribe_ui.rs:229 src/transcribe_ui.rs:1131
+#: src/kind_tabs.rs:130
+msgid "Show Captions"
+msgstr ""
+
+#: src/kind_tabs.rs:177 src/transcribe_ui.rs:229 src/transcribe_ui.rs:1131
 msgid "Allow Access to {folder}"
 msgstr ""
 
-#: src/kind_tabs.rs:236
+#: src/kind_tabs.rs:191
 msgid "Myna can now save in {folder}. Captions save from their next words."
 msgstr ""
 
-#: src/kind_tabs.rs:274
+#: src/kind_tabs.rs:229
 msgid "Announce finished sentences"
 msgstr ""
 
-#: src/kind_tabs.rs:276
+#: src/kind_tabs.rs:231
 msgid ""
 "A screen reader says each sentence once it ends. Off by default, as it talks "
 "over what is playing"
 msgstr ""
 
-#: src/kind_tabs.rs:290
+#: src/kind_tabs.rs:245
 msgid "Audio or video"
 msgstr ""
 
-#: src/kind_tabs.rs:303
+#: src/kind_tabs.rs:258
 msgid "Edit Setups"
 msgstr ""
 
-#: src/kind_tabs.rs:306
+#: src/kind_tabs.rs:261
 msgid "Choose what captions listen to and do to the words"
 msgstr ""
 
-#: src/kind_tabs.rs:308
+#: src/kind_tabs.rs:263
 msgid "Choose what a file goes through and where the text is saved"
 msgstr ""
 
-#: src/kind_tabs.rs:388
+#: src/kind_tabs.rs:343
 msgid "No setups yet"
 msgstr ""
 
-#: src/graphs_view.rs:35 src/processing_ui.rs:1192
+#: src/graphs_view.rs:35 src/processing_ui.rs:1191
 msgid "Nothing"
 msgstr ""
 
@@ -2245,206 +2225,187 @@ msgstr ""
 msgid "Caption a video or call"
 msgstr ""
 
-#: src/graphs_view.rs:49
+#: src/graphs_view.rs:48
 msgid "Experimental · English only"
 msgstr ""
 
-#: src/graphs_view.rs:59
+#: src/graphs_view.rs:58
 msgid "Your words, unchanged"
 msgstr ""
 
-#: src/graphs_view.rs:60
+#: src/graphs_view.rs:59
 msgid "Words on screen for one app, such as Firefox"
 msgstr ""
 
-#: src/graphs_view.rs:62
-msgid "Words on screen for everything your computer plays"
-msgstr ""
-
-#: src/graphs_view.rs:64
+#: src/graphs_view.rs:60
 msgid "Drops “um”s and repeats, writes numbers as digits"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language typed, such as "Español".
-#: src/graphs_view.rs:73
+#: src/graphs_view.rs:69
 msgid "Types your words in {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language read aloud, such as "Español".
-#: src/graphs_view.rs:85
+#: src/graphs_view.rs:81
 msgid "Types what you say, reads it aloud in {language}"
 msgstr ""
 
-#: src/graphs_view.rs:96
+#: src/graphs_view.rs:92
 msgid "Files"
 msgstr ""
 
-#: src/graphs_view.rs:102 src/sources.rs:133 src/sources.rs:235
+#: src/graphs_view.rs:98 src/sources.rs:128 src/sources.rs:213
 msgid "Default microphone"
 msgstr ""
 
-#: src/graphs_view.rs:113
+#: src/graphs_view.rs:108
 msgid "Type into the app"
 msgstr ""
 
-#: src/graphs_view.rs:114
+#: src/graphs_view.rs:109
 msgid "Captions on screen"
 msgstr ""
 
-#: src/graphs_view.rs:115
+#: src/graphs_view.rs:110
 msgid "Copy to the clipboard"
 msgstr ""
 
-#: src/graphs_view.rs:117
+#: src/graphs_view.rs:112
 msgid "Read aloud"
 msgstr ""
 
-#: src/graphs_view.rs:123
+#: src/graphs_view.rs:118
 msgid "Spoken out loud, so people nearby can hear it"
 msgstr ""
 
-#: src/graphs_view.rs:155
+#: src/graphs_view.rs:150
 msgid "Not available on this desktop yet"
 msgstr ""
 
-#: src/graphs_view.rs:157
+#: src/graphs_view.rs:152
 msgid "Needs the Myna extension turned on in GNOME Shell"
 msgstr ""
 
-#: src/graphs_view.rs:160
+#: src/graphs_view.rs:155
 msgid "Needs Myna's status indicator, which is not running"
 msgstr ""
 
-#. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
-#: src/graphs_view.rs:168
-msgid "Saved in {folder}"
-msgstr ""
-
-#: src/graphs_view.rs:191
+#: src/graphs_view.rs:174
 msgid "Shortcut"
 msgstr ""
 
-#: src/graphs_view.rs:193
+#: src/graphs_view.rs:176
 msgid "While on"
 msgstr ""
 
 #. TRANSLATORS: an output; {file} is a file's name, such as "notes.md".
-#: src/graphs_view.rs:205
+#: src/graphs_view.rs:188
 msgid "Save to {file}"
 msgstr ""
 
-#: src/graphs_view.rs:260
+#: src/graphs_view.rs:244
 msgid ""
 "Captions do not type, copy or read aloud yet, so those outputs do nothing"
 msgstr ""
 
-#: src/graphs_view.rs:273
+#: src/graphs_view.rs:257
 msgid "Save to a text file"
 msgstr ""
 
 #. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
-#: src/graphs_view.rs:279
+#: src/graphs_view.rs:263
 msgid "Named after the recording, saved in {folder}"
 msgstr ""
 
-#: src/graphs_view.rs:321
+#: src/graphs_view.rs:304
 msgid "Nowhere"
 msgstr ""
 
 #. TRANSLATORS: a setup for files read aloud after its name; {kind},
 #. {model}, {steps} and {outputs} are as above, with no trigger or source.
-#: src/graphs_view.rs:333
+#: src/graphs_view.rs:316
 msgid "{kind}: {model}, then {steps}, then {outputs}."
 msgstr ""
 
-#: src/graphs_view.rs:340
+#: src/graphs_view.rs:323
 msgid ""
 "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}."
 msgstr ""
 
-#: src/graphs_view.rs:345
+#: src/graphs_view.rs:328
 msgid "no steps"
 msgstr ""
 
-#: src/graphs_view.rs:361 src/processing_ui.rs:831
+#: src/graphs_view.rs:344 src/processing_ui.rs:830
 msgid "In use."
 msgstr ""
 
-#: src/graphs_view.rs:370
+#: src/graphs_view.rs:353
 msgid "Press your shortcut and speak · types into the app you are in"
 msgstr ""
 
-#: src/graphs_view.rs:372
+#: src/graphs_view.rs:355
 msgid "Press your shortcut and speak"
 msgstr ""
 
 #. TRANSLATORS: {keys} is a shortcut, such as "Super + K".
-#: src/graphs_view.rs:400
+#: src/graphs_view.rs:383
 msgid "Press {keys} and speak"
 msgstr ""
 
-#: src/graphs_view.rs:404
+#: src/graphs_view.rs:387
 msgid "types into the app you are in"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language dictated, such as "Deutsch".
-#: src/graphs_view.rs:412
+#: src/graphs_view.rs:395
 msgid "No step runs in {language}; your words are typed unchanged"
 msgstr ""
 
 #. TRANSLATORS: a link after "Cannot run on <language>"; opens a web page to ask for support.
-#: src/graphs_view.rs:419
+#: src/graphs_view.rs:402
 msgid "Ask for it"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Opens a web page to ask for it.
-#: src/graphs_view.rs:425
+#: src/graphs_view.rs:408
 msgid "Ask for {step} in {language} on the web"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Names a link that asks a plugin for it.
-#: src/graphs_view.rs:433
+#: src/graphs_view.rs:416
 msgid "Ask for {step} in {language}"
 msgstr ""
 
-#: src/graphs_view.rs:450
+#: src/graphs_view.rs:433
 msgid "Runs whenever you press its keys"
 msgstr ""
 
-#: src/graphs_view.rs:463
+#: src/graphs_view.rs:439
 msgid "One dictation setup is always on"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:491
+#: src/graphs_view.rs:467
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:494
+#: src/graphs_view.rs:470
 msgid "{n} MB"
 msgstr ""
 
-#: src/sources.rs:74
+#: src/sources.rs:72
 msgid "Microphones"
 msgstr ""
 
-#: src/sources.rs:75
+#: src/sources.rs:73
 msgid "Applications"
 msgstr ""
 
-#: src/sources.rs:76
-msgid "Outputs"
-msgstr ""
-
-#: src/sources.rs:201
-msgid ""
-"Captions cannot listen to a microphone yet, so pick an application or an "
-"output"
-msgstr ""
-
 #. TRANSLATORS: a source that is stored but not there now; {source} is its name.
-#: src/sources.rs:215
+#: src/sources.rs:193
 msgid "Not connected ({source})"
 msgstr ""
 
@@ -2490,65 +2451,65 @@ msgid "New setup"
 msgstr ""
 
 #. TRANSLATORS: the name of a copy of a setup; {setup} is its name.
-#: src/processing_ui.rs:717
+#: src/processing_ui.rs:716
 msgid "{setup} copy"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:755 src/processing_ui.rs:1203
+#: src/processing_ui.rs:754 src/processing_ui.rs:1202
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:839
+#: src/processing_ui.rs:838
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:848
+#: src/processing_ui.rs:847
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:873
+#: src/processing_ui.rs:872
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:879
+#: src/processing_ui.rs:878
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:921
+#: src/processing_ui.rs:920
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:981
+#: src/processing_ui.rs:980
 msgid "Deleted {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:984 src/step_options_ui.rs:192
+#: src/processing_ui.rs:983 src/step_options_ui.rs:192
 msgid "Undo"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
-#: src/processing_ui.rs:1012
+#: src/processing_ui.rs:1011
 msgid "Reset {setup} to how it shipped"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader; {setup} is a setup's name.
-#: src/processing_ui.rs:1026
+#: src/processing_ui.rs:1025
 msgid "{setup} reset"
 msgstr ""
 
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:1076
+#: src/processing_ui.rs:1075
 msgid "Use {setup}"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1207
+#: src/processing_ui.rs:1206
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
@@ -2641,19 +2602,13 @@ msgstr ""
 msgid "Listen to"
 msgstr ""
 
-#: src/graph_editor_ui.rs:444
-msgid ""
-"Captions read best with a model that shows words as they are said, such as "
-"Nemotron"
-msgstr ""
-
 #. TRANSLATORS: the Change button of an output, read aloud; {output} is where text goes.
-#: src/graph_editor_ui.rs:473
+#: src/graph_editor_ui.rs:464
 msgid "Change {output}"
 msgstr ""
 
 #. TRANSLATORS: removes an output; {output} is where text goes.
-#: src/graph_editor_ui.rs:483
+#: src/graph_editor_ui.rs:474
 msgid "Remove {output}"
 msgstr ""
 
@@ -3162,41 +3117,31 @@ msgid ""
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:109
-msgid "Show the captions"
-msgstr ""
-
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:110
-msgid ""
-"Whether the desktop's shell draws the captions of the setups that are on, "
-"above every window. Settings' Show Captions button flips it."
-msgstr ""
-
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:117
 msgid "Read finished caption sentences aloud"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:118
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:110
 msgid ""
 "Whether a screen reader is told each sentence of the captions as it ends. "
 "Off by default: it would talk over the video being captioned."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:125
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:117
 msgid "Font of the captions"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:126
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:118
 msgid ""
 "A Pango font description, such as \"Serif Italic 30\", for the live "
 "captions. A user value overrides the built-in look; reset the key to get it "
 "back. The desktop's text scaling applies on top."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:135
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:127
 msgid "Background opacity of the captions"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:136
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:128
 msgid ""
 "How opaque the box behind the captions is, in percent. The words themselves "
 "stay fully opaque. A user value overrides the built-in look, which differs "
@@ -3204,92 +3149,92 @@ msgid ""
 "back."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:145
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:137
 msgid "Fade the captions when the source pauses"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:146
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:138
 msgid ""
 "Whether the caption box fades out a few seconds after the video or call it "
 "follows pauses or closes, and comes back when sound flows again. When off, "
 "the last words stay until the source plays again or the box is closed."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:155
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:147
 msgid "Background tint of the captions"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:156
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:148
 msgid ""
 "The colour of the box behind the captions and of its title, as #rrggbb. The "
 "words turn light or dark to stay readable on it. A user value overrides the "
 "built-in look; reset the key to get it back."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:165
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:157
 msgid "Sounds on start, stop and error"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:166
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:158
 msgid ""
 "Play a short sound when dictation starts listening, when it stops, and when "
 "it fails."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:174
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:166
 msgid "Sound style"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:175
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:167
 msgid ""
 "Which sounds play: Chime is a struck bar, Bird whistled chirps, Voice the "
 "hums people make while listening, Marimba a rising fifth, Water falling "
 "drops, Radio a walkie-talkie and Strings a plucked koto."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:184
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:176
 msgid "When to transcribe"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:185
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:177
 msgid ""
 "As you speak shows partial text in the field while you talk; When you stop "
 "injects the whole transcript once the utterance ends."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:193
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:185
 msgid "Spoken language"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:194
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:186
 msgid ""
 "A BCP-47-ish code (en, fr, zh) for the language you dictate in. The model "
 "skips language detection and decodes in this language; a code that does not "
 "match what is spoken degrades the transcript. Empty lets the model decide."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:204
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:196
 msgid "Indicator style"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:205
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:197
 msgid ""
 "All three render the same calibrated audio envelope: Default is a level bar "
 "in the accent colour, Ribbon a flowing GPU wave, VU meter a segmented meter."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:215
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:207
 msgid "Stop after silence (seconds)"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:216
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:208
 msgid ""
 "With tap-to-start activation, end the dictation session on its own after "
 "this many seconds without speech. 0 keeps it running until the next tap. "
 "Hold-to-talk always ends with the key."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:226
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:218
 msgid ""
 "Names and terms you use that speech recognition might get wrong, such as a "
 "colleague's name, a product or a term from your field: \"Nguyen\", "

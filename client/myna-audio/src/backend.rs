@@ -24,8 +24,6 @@ pub enum TargetKind {
     Name,
     /// An `object.serial`: an application's stream, which has no stable name.
     Serial,
-    /// The `node.name` of an output device, captured at its monitor.
-    SinkMonitor,
 }
 
 /// A node to capture from, and how `value` names it.
@@ -47,13 +45,6 @@ impl Target {
         Self {
             kind: TargetKind::Serial,
             value: serial.to_string(),
-        }
-    }
-
-    pub fn sink_monitor(sink_name: impl Into<String>) -> Self {
-        Self {
-            kind: TargetKind::SinkMonitor,
-            value: sink_name.into(),
         }
     }
 }

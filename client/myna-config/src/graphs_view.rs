@@ -37,7 +37,6 @@ fn preset_name(preset: Option<&str>) -> Option<String> {
         "another-language" => gettextrs::gettext("Translate"),
         "interpreter" => gettextrs::gettext("Interpreter"),
         "captions-call" => gettextrs::gettext("Caption a video or call"),
-        "captions-everything" => gettextrs::gettext("Caption everything you hear"),
         _ => return None,
     })
 }
@@ -58,9 +57,6 @@ pub fn blurb(graph: &Graph) -> Option<String> {
     Some(match graph.preset.as_deref()? {
         "just-my-words" => gettextrs::gettext("Your words, unchanged"),
         "captions-call" => gettextrs::gettext("Words on screen for one app, such as Firefox"),
-        "captions-everything" => {
-            gettextrs::gettext("Words on screen for everything your computer plays")
-        }
         "clean-and-tidy" => gettextrs::gettext("Drops “um”s and repeats, writes numbers as digits"),
         "another-language" => {
             let to = graph
@@ -102,7 +98,6 @@ pub fn source(source: &Source) -> String {
         Source::DefaultMic => gettextrs::gettext("Default microphone"),
         Source::Mic { node } => node.clone(),
         Source::App { name } => name.clone(),
-        Source::Output { sink } => sink.clone(),
         // A file setup names no source: the card has a button for the file.
         Source::File => String::new(),
     }
@@ -278,12 +273,11 @@ pub fn can_add_output(graph: &Graph) -> bool {
 }
 
 /// Whether a dictation setup waits for a feature that is not there yet:
-/// listening to an app or to what the computer plays (a video call). Such
+/// listening to an app (a video call). Such
 /// a setup stays in the store and is not listed. Captions run those, so
 /// none of theirs is hidden.
 pub fn cannot_run_yet(graph: &Graph) -> bool {
-    graph.kind == Kind::Dictation
-        && matches!(graph.source, Source::App { .. } | Source::Output { .. })
+    graph.kind == Kind::Dictation && matches!(graph.source, Source::App { .. })
 }
 
 /// The line under a setup's name in the setups list: what it does, then
@@ -439,14 +433,7 @@ pub fn note(graph: &Graph) -> Option<String> {
         return Some(gettextrs::gettext("Runs whenever you press its keys"));
     }
     if graph.kind == Kind::Captions {
-        let notes: Vec<String> = [
-            hidden_outputs_note(graph),
-            crate::sources::refused(graph.kind, &graph.source).then(crate::sources::refusal),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        return (!notes.is_empty()).then(|| notes.join(". "));
+        return hidden_outputs_note(graph);
     }
     match graph.kind {
         Kind::Dictation => Some(gettextrs::gettext("One dictation setup is always on")),
@@ -486,15 +473,6 @@ pub fn bytes(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn a_microphone_captions_setup_has_no_small_print_promising_a_session() {
-        let mut graph = Graph::new("c", "C", vec![]);
-        graph.kind = Kind::Captions;
-        graph.source = Source::DefaultMic;
-        graph.outputs.clear();
-        assert_eq!(note(&graph), Some(crate::sources::refusal()));
-    }
-
     #[test]
     fn the_ask_link_is_described_by_its_step_and_language() {
         assert_eq!(
@@ -606,7 +584,7 @@ mod tests {
     }
 
     #[test]
-    fn captions_with_stored_hidden_outputs_or_a_microphone_say_so() {
+    fn captions_with_stored_hidden_outputs_say_so() {
         let mut graph = with_outputs(&[Sink::Captions]);
         graph.kind = Kind::Captions;
         graph.source = Source::App {
@@ -616,19 +594,6 @@ mod tests {
         graph.outputs = with_outputs(&[Sink::Captions, Sink::Clipboard]).outputs;
         let said = note(&graph).unwrap();
         assert!(said.contains("so those outputs do nothing"), "{said}");
-        assert!(!said.contains("microphone"));
-        graph.source = Source::DefaultMic;
-        let said = note(&graph).unwrap();
-        assert!(
-            said.contains("outputs do nothing. Captions cannot listen"),
-            "{said}"
-        );
-        graph.outputs.truncate(1);
-        let said = note(&graph).unwrap();
-        assert!(
-            said.starts_with("Captions cannot listen to a microphone"),
-            "{said}"
-        );
     }
 
     #[test]
@@ -637,15 +602,11 @@ mod tests {
         assert!(!cannot_run_yet(&graph));
         graph.kind = Kind::Captions;
         assert!(!cannot_run_yet(&graph));
-        graph.source = Source::Output { sink: "x".into() };
-        assert!(!cannot_run_yet(&graph));
         graph.kind = Kind::Dictation;
         graph.source = Source::DefaultMic;
         graph.source = Source::App {
             name: "Meet".into(),
         };
-        assert!(cannot_run_yet(&graph));
-        graph.source = Source::Output { sink: "x".into() };
         assert!(cannot_run_yet(&graph));
     }
 

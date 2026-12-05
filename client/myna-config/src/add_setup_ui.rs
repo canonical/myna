@@ -132,13 +132,12 @@ mod tests {
     }
 
     #[test]
-    fn the_captions_menu_lists_the_two_ready_made_setups_then_a_blank_one() {
+    fn the_captions_menu_lists_the_ready_made_setup_then_a_blank_one() {
         crate::ui::on_gtk_thread(|| {
             let (_ui, buttons) = items(Kind::Captions, &Graphs::shipped());
             labelled(&buttons, "Caption a video or call");
-            labelled(&buttons, "Caption everything you hear");
             labelled(&buttons, "Start from scratch");
-            assert_eq!(buttons.len(), 3);
+            assert_eq!(buttons.len(), 2);
         });
     }
 
@@ -159,7 +158,6 @@ mod tests {
             let made = of_kind(&ui, Kind::Captions);
             assert_eq!(made.len(), 1);
             assert_eq!(made[0].id, "captions-call");
-            assert_eq!(crate::captions_live::refusal(&made[0]), None);
             assert!(crate::captions_live::enabled(&ui.settings).is_empty());
         });
     }
@@ -168,7 +166,7 @@ mod tests {
     fn a_deleted_ready_made_setup_comes_back_as_shipped_and_a_kept_one_is_copied() {
         crate::ui::on_gtk_thread(|| {
             let (ui, buttons) = items(Kind::Captions, &Graphs::shipped());
-            let add = labelled(&buttons, "Caption everything you hear");
+            let add = labelled(&buttons, "Caption a video or call");
             add.emit_clicked();
             let first = of_kind(&ui, Kind::Captions).remove(0);
             ui.delete(&first.id);
@@ -186,7 +184,7 @@ mod tests {
             assert_eq!(all_of.len(), 2);
             assert_eq!(all_of[0], mine, "the person's own is not touched");
             assert_ne!(all_of[1].id, mine.id);
-            assert_eq!(all_of[1].name, "Caption everything you hear copy");
+            assert_eq!(all_of[1].name, "Caption a video or call copy");
         });
     }
 }

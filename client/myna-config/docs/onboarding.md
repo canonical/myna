@@ -245,9 +245,7 @@ last step shows a dimmed sentence under Set up shortcut naming what stays off
 until then, with a Log Out button that asks the desktop's session manager
 (`platform/logout.rs`: GNOME's normal mode, Plasma's prompt, Xfce's dialog; each
 confirms and none forces). The settings window shows the same sentence in a
-banner with Log Out, and the Captions tab says "Log out and back in to finish
-setting up captions" in place of Show Captions where the shell draws the
-overlay, until the next login. The same holds when the extension GNOME runs is
+banner with Log Out. The same holds when the extension GNOME runs is
 not the one the deb installed (Ubuntu 27.04's own package ships an older copy
 that reports active): the path and version `GetExtensionInfo` reports are
 compared with the copy the next login loads, and Diagnostics says

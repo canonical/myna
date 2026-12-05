@@ -323,8 +323,11 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
             move |files| crate::transcribe_ui::open_for(&files, Some(&id))
         });
     } else {
-        flow.append(&trigger_chip(ui, graph));
-        flow.append(&arrow());
+        // Captions run while on: a chip saying so only takes room.
+        if graph.kind == Kind::Dictation {
+            flow.append(&trigger_chip(ui, graph));
+            flow.append(&arrow());
+        }
         flow.append(&source_chip(ui, graph));
     }
     flow.append(&arrow());
@@ -646,19 +649,13 @@ fn trigger_label(trigger: Option<&Trigger>) -> String {
     }
 }
 
-/// What starts the graph: the dictation shortcut, or one recorded for it
-/// alone (captions: while on, which is no menu).
+/// What starts a dictation setup: the dictation shortcut, or one recorded
+/// for it alone.
 fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::Widget {
     let current = graphs_view::trigger_of(graph);
     let label = trigger_label(current.as_ref());
     // TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
     let frame = gettextrs::gettext("{trigger}, trigger, choose another");
-    if graph.kind != Kind::Dictation {
-        let chip = chip(&label, Some(trigger_icon(current.as_ref())), "trigger");
-        chip.set_can_target(false);
-        chip.set_focusable(false);
-        return chip.upcast();
-    }
     let popover = gtk::Popover::new();
     let list = popover_list();
     let own = menu_item(
@@ -1256,7 +1253,6 @@ fn source_list(
             let icon = match section.group {
                 crate::sources::Group::Microphones => "audio-input-microphone-symbolic",
                 crate::sources::Group::Applications => "applications-multimedia-symbolic",
-                crate::sources::Group::Outputs => "audio-speakers-symbolic",
             };
             let note = (!entry.note.is_empty()).then_some(entry.note.as_str());
             let item = menu_item_noted(&entry.label, note, icon, &entry.source == stored);
@@ -1373,7 +1369,20 @@ fn model_menu(
         return list;
     };
     let mut group: Option<gtk::CheckButton> = None;
-    let choices = hub.choices();
+    let mut choices = hub.choices();
+    // Captions show words as they are said: only a model that streams.
+    let captions = !shared
+        && ui
+            .processing()
+            .graph(id)
+            .is_some_and(|g| g.kind == Kind::Captions);
+    let shared_streams = choices
+        .iter()
+        .find(|c| c.in_use)
+        .is_some_and(|c| crate::setup_start::suits_captions(&c.snap));
+    if captions {
+        choices.retain(|c| crate::setup_start::suits_captions(&c.snap));
+    }
     // One switch at a time: the others wait until it is done.
     let switching = choices.iter().any(|c| c.switching);
     if shared {
@@ -1419,6 +1428,7 @@ fn model_menu(
             .label(frame.replace("{model}", &shared_name))
             .active(own.is_none())
             .sensitive(!switching)
+            .visible(!captions || shared_streams)
             .build();
         wrap_radio(&radio);
         radio.connect_toggled({
@@ -1902,8 +1912,8 @@ mod tests {
                 .collect();
             assert!(made.contains(&(
                 Kind::Captions,
-                Source::Output {
-                    sink: String::new()
+                Source::App {
+                    name: "Firefox".into()
                 }
             )));
             assert!(made.contains(&(Kind::File, Source::File)));
@@ -1933,11 +1943,12 @@ mod tests {
     #[test]
     fn a_captions_setup_made_from_scratch_can_run_as_created() {
         crate::ui::on_gtk_thread(|| {
-            let made = scratch_captions(vec![
-                fake_node(NodeKind::Sink, "alsa_output.pci", "Speakers", ""),
-                running(fake_node(NodeKind::App, "", "Firefox", "Meet")),
-            ]);
-            assert_eq!(crate::captions_live::refusal(&made), None);
+            let made = scratch_captions(vec![running(fake_node(
+                NodeKind::App,
+                "",
+                "Firefox",
+                "Meet",
+            ))]);
             assert_eq!(
                 made.source,
                 Source::App {
@@ -2102,7 +2113,6 @@ mod tests {
         vec![
             fake_node(NodeKind::Mic, "alsa_input.usb-headset", "Headset", ""),
             fake_node(NodeKind::App, "", "Firefox", "Meet"),
-            fake_node(NodeKind::Sink, "alsa_output.pci", "Speakers", ""),
         ]
     }
 
@@ -2141,14 +2151,17 @@ mod tests {
     }
 
     #[test]
-    fn a_captions_source_menu_lists_applications_and_outputs_but_no_microphone() {
+    fn a_captions_source_menu_lists_applications_only() {
         crate::ui::on_gtk_thread(|| {
             let (_ui, card) = source_card(Kind::Captions, Source::DefaultMic, Some(audio()));
             let menu = source_chip_of(&card).popover().unwrap().child().unwrap();
             let shown = texts(&menu);
             assert!(!shown.iter().any(|t| t == "Headset"), "{shown:?}");
-            for want in ["Applications", "Firefox", "Outputs", "Speakers output"] {
+            for want in ["Applications", "Firefox"] {
                 assert!(shown.iter().any(|t| t == want), "{want} in {shown:?}");
+            }
+            for not in ["Outputs", "Speakers output", "Microphones"] {
+                assert!(!shown.iter().any(|t| t == not), "{not} in {shown:?}");
             }
             assert!(!shown.iter().any(|t| t.contains("come with captions")));
         });
@@ -2210,13 +2223,12 @@ mod tests {
     }
 
     #[test]
-    fn a_captions_setup_with_a_stored_microphone_says_it_does_nothing() {
+    fn a_captions_card_has_no_trigger_chip_and_a_dictation_card_keeps_its() {
         crate::ui::on_gtk_thread(|| {
             let (_ui, card) = source_card(Kind::Captions, Source::DefaultMic, Some(audio()));
-            let menu = texts(&source_chip_of(&card).popover().unwrap().child().unwrap());
-            let said = crate::sources::refusal();
-            assert!(menu.contains(&said), "{menu:?}");
-            assert!(texts(card.upcast_ref()).contains(&said));
+            assert!(!texts(card.upcast_ref()).contains(&"While on".to_owned()));
+            let (_ui, card) = source_card(Kind::Dictation, Source::DefaultMic, Some(audio()));
+            assert!(texts(card.upcast_ref()).contains(&"Shortcut".to_owned()));
         });
     }
 
@@ -2228,7 +2240,7 @@ mod tests {
             assert!(texts(chip.upcast_ref()).contains(&"Microphone".to_owned()));
             let shown = texts(&chip.popover().unwrap().child().unwrap());
             assert!(shown.iter().any(|t| t == "Headset"), "{shown:?}");
-            for not in ["Applications", "Firefox", "Outputs", "Speakers output"] {
+            for not in ["Applications", "Firefox"] {
                 assert!(!shown.iter().any(|t| t == not), "{not} in {shown:?}");
             }
             assert!(!shown.iter().any(|t| t.contains("come with captions")));
@@ -2440,6 +2452,28 @@ mod tests {
                     ("myna-whisper".to_owned(), false),
                 ]
             );
+        });
+    }
+
+    #[test]
+    fn a_captions_setups_model_menu_lists_only_models_that_stream() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, _asked) = with_switches();
+            ui.add_graph(Kind::Captions);
+            let id = ui
+                .processing()
+                .graphs
+                .into_iter()
+                .find(|g| g.kind == Kind::Captions)
+                .expect("the new setup")
+                .id;
+            let list = model_list(&ui, &id, None, &gtk::Popover::new());
+            let shown: Vec<_> = radios(list.upcast_ref())
+                .iter()
+                .filter(|r| r.is_visible())
+                .map(|r| r.label().unwrap_or_default().to_string())
+                .collect();
+            assert_eq!(shown, ["Same as everyone (myna-parakeet)", "myna-parakeet"]);
         });
     }
 

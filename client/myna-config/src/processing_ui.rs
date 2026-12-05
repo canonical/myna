@@ -711,8 +711,7 @@ impl ProcessingUi {
         else {
             return;
         };
-        let nodes = self.source_nodes();
-        let shipped = crate::setup_start::fit(shipped, nodes.as_deref(), &self.installed_models());
+        let shipped = crate::setup_start::fit(shipped, &self.installed_models());
         // TRANSLATORS: the name of a copy of a setup; {setup} is its name.
         let copy = gettextrs::gettext("{setup} copy")
             .replace("{setup}", &crate::graphs_view::name(&shipped));

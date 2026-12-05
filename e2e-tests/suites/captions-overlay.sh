@@ -80,8 +80,8 @@ echo "extension state: $(extension_state)"
 if [ "$(extension_state)" = 1 ]; then echo "PASS: the extension is active"; else echo "FAIL: the extension is active"; FAILED=1; fi
 
 step 1 "a setup whose file is refused says so"
-assert_on "the setup is stored, switched on, shown, in a red box" \
-    "$EDIT add '$CAPTIONS_GRAPH' set enabled-caption-graphs \"['cap-es']\" set captions-shown true set captions-tint \"'#e11d28'\" set captions-opacity 1.0"
+assert_on "the setup is stored, switched on, in a red box" \
+    "$EDIT add '$CAPTIONS_GRAPH' set enabled-caption-graphs \"['cap-es']\" set captions-tint \"'#e11d28'\" set captions-opacity 1.0"
 on 'mkdir -p myna-shot/out/shots/captions-overlay'
 burst refused 4
 assert_soon "the caption has Spanish words" "$(caption_is text "$WORDS")"

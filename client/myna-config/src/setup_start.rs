@@ -23,28 +23,18 @@ pub fn suits_captions(snap: &str) -> bool {
 }
 
 /// What captions listen to when nothing was chosen: an application that
-/// is playing now, else the computer's output.
+/// is playing now, else the first the sound server lists, else Firefox,
+/// which a setup may name before it runs.
 pub fn captions_source(nodes: Option<&[AudioNode]>) -> Source {
-    let choices = myna_audio::group(nodes.unwrap_or_default());
-    choices
-        .iter()
-        .find(|c| c.kind == NodeKind::App && c.running)
-        .map_or_else(|| output_source(nodes), |c| c.source.clone())
-}
-
-/// The computer's output, the running one first; unnamed when there is
-/// none to name.
-pub fn output_source(nodes: Option<&[AudioNode]>) -> Source {
     myna_audio::group(nodes.unwrap_or_default())
         .into_iter()
-        .find(|c| c.kind == NodeKind::Sink)
-        .map_or_else(unnamed_output, |c| c.source)
-}
-
-fn unnamed_output() -> Source {
-    Source::Output {
-        sink: String::new(),
-    }
+        .find(|c| c.kind == NodeKind::App)
+        .map_or_else(
+            || Source::App {
+                name: "Firefox".to_owned(),
+            },
+            |c| c.source,
+        )
 }
 
 /// A setup of `kind` that can run as created.
@@ -75,12 +65,9 @@ pub fn scratch(
     graph
 }
 
-/// `ready_made` with what the computer has filled in: its own output,
-/// and for captions an installed model that suits them.
-pub fn fit(mut ready_made: Graph, nodes: Option<&[AudioNode]>, installed: &[String]) -> Graph {
-    if matches!(&ready_made.source, Source::Output { sink } if sink.is_empty()) {
-        ready_made.source = output_source(nodes);
-    }
+/// `ready_made` with what the computer has filled in: for captions an
+/// installed model that suits them.
+pub fn fit(mut ready_made: Graph, installed: &[String]) -> Graph {
     if ready_made.kind == Kind::Captions && ready_made.model.snap.is_none() {
         ready_made.model.snap = captions_model(installed);
     }
@@ -142,25 +129,17 @@ mod tests {
     }
 
     #[test]
-    fn captions_listen_to_a_playing_app_else_the_output() {
+    fn captions_listen_to_a_playing_app_else_any_app_else_firefox() {
         let nodes = [
-            node(NodeKind::Sink, "alsa_output.pci", "Speakers", false),
             node(NodeKind::App, "", "Firefox", false),
             node(NodeKind::App, "", "Totem", true),
         ];
-        assert_eq!(
-            captions_source(Some(&nodes)),
-            Source::App {
-                name: "Totem".into()
-            }
-        );
-        assert_eq!(
-            captions_source(Some(&nodes[..2])),
-            Source::Output {
-                sink: "alsa_output.pci".into()
-            }
-        );
-        assert_eq!(captions_source(None), unnamed_output());
+        let app = |name: &str| Source::App { name: name.into() };
+        assert_eq!(captions_source(Some(&nodes)), app("Totem"));
+        assert_eq!(captions_source(Some(&nodes[..1])), app("Firefox"));
+        let mic = [node(NodeKind::Mic, "usb", "Webcam", true)];
+        assert_eq!(captions_source(Some(&mic)), app("Firefox"));
+        assert_eq!(captions_source(None), app("Firefox"));
     }
 
     #[test]
@@ -188,34 +167,12 @@ mod tests {
     }
 
     #[test]
-    fn the_output_preset_listens_to_the_computers_output_and_a_model_that_streams() {
-        let shipped = myna_core::graphs::caption_presets().remove(1);
-        let nodes = [node(NodeKind::Sink, "alsa_output.pci", "Speakers", true)];
-        let fitted = fit(shipped, Some(&nodes), &snaps(&["myna-nemotron"]));
-        assert_eq!(
-            fitted.source,
-            Source::Output {
-                sink: "alsa_output.pci".into()
-            }
-        );
+    fn the_captions_preset_gets_a_model_that_streams_and_keeps_its_app() {
+        let shipped = myna_core::graphs::caption_presets().remove(0);
+        let fitted = fit(shipped.clone(), &snaps(&["myna-nemotron"]));
+        assert_eq!(fitted.source, shipped.source);
         assert_eq!(fitted.model.snap.as_deref(), Some("myna-nemotron"));
         assert!(!fitted.modified());
-    }
-
-    #[test]
-    fn the_output_preset_still_names_no_app_when_an_app_is_playing() {
-        let shipped = myna_core::graphs::caption_presets().remove(1);
-        let nodes = [
-            node(NodeKind::Sink, "alsa_output.pci", "Speakers", false),
-            node(NodeKind::App, "", "Firefox", true),
-        ];
-        let fitted = fit(shipped, Some(&nodes), &[]);
-        assert_eq!(
-            fitted.source,
-            Source::Output {
-                sink: "alsa_output.pci".into()
-            }
-        );
     }
 
     #[test]

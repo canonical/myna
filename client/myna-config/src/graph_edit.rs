@@ -85,16 +85,12 @@ pub fn apply(processing: &mut Graphs, id: &str, edit: Edit) -> bool {
 
 /// What a captions setup listening to `source` is called when nobody named it.
 fn named_for(source: &Source) -> String {
-    match source {
-        Source::Output { .. } => gettextrs::gettext("Caption everything you hear"),
-        other => gettextrs::gettext("Caption {source}")
-            .replace("{source}", &crate::graphs_view::source(other)),
-    }
+    gettextrs::gettext("Caption {source}").replace("{source}", &crate::graphs_view::source(source))
 }
 
 /// Listen to `to` instead. A ready-made captions setup that was never given
 /// a name of the person's own takes the name of what it now follows, so
-/// "Caption everything you hear" does not stay on Firefox.
+/// "Caption a video or call" does not stay on Spotify.
 pub fn retarget(graph: &mut Graph, to: Source) {
     let unedited = graph.kind == Kind::Captions
         && graph.origin().is_some_and(|origin| {
@@ -102,13 +98,7 @@ pub fn retarget(graph: &mut Graph, to: Source) {
         });
     let shipped = graph
         .origin()
-        .filter(|origin| {
-            origin.source == to
-                || matches!(
-                    (&origin.source, &to),
-                    (Source::Output { .. }, Source::Output { .. })
-                )
-        })
+        .filter(|origin| origin.source == to)
         .map(|origin| origin.name);
     graph.source = to;
     if unedited {
@@ -612,31 +602,16 @@ mod tests {
 
     #[test]
     fn a_ready_made_captions_setup_never_named_takes_the_name_of_its_new_input() {
-        let mut graph = shipped("captions-everything");
-        retarget(&mut graph, firefox());
-        assert_eq!(graph.name, "Caption Firefox");
+        let mut call = shipped("captions-call");
         retarget(
-            &mut graph,
+            &mut call,
             Source::App {
                 name: "Spotify".into(),
             },
         );
-        assert_eq!(graph.name, "Caption Spotify", "its own name follows again");
-        retarget(
-            &mut graph,
-            Source::Output {
-                sink: "speakers".into(),
-            },
-        );
-        assert_eq!(graph.name, "Caption everything you hear");
-        let mut call = shipped("captions-call");
-        retarget(
-            &mut call,
-            Source::Output {
-                sink: String::new(),
-            },
-        );
-        assert_eq!(call.name, "Caption everything you hear");
+        assert_eq!(call.name, "Caption Spotify");
+        retarget(&mut call, Source::App { name: "mpv".into() });
+        assert_eq!(call.name, "Caption mpv", "its own name follows again");
         retarget(&mut call, firefox());
         assert_eq!(
             call.name, "Caption a video or call",
@@ -646,14 +621,14 @@ mod tests {
 
     #[test]
     fn a_name_the_person_gave_or_a_setup_of_their_own_is_left_alone() {
-        let mut graph = shipped("captions-everything");
+        let mut graph = shipped("captions-call");
         graph.name = "Meeting".into();
         retarget(&mut graph, firefox());
         assert_eq!(graph.name, "Meeting");
         assert_eq!(graph.source, firefox());
-        let mut own = Graph::new("mine", "Caption everything you hear", vec![]);
+        let mut own = Graph::new("mine", "Caption my talks", vec![]);
         own.kind = Kind::Captions;
         retarget(&mut own, firefox());
-        assert_eq!(own.name, "Caption everything you hear");
+        assert_eq!(own.name, "Caption my talks");
     }
 }

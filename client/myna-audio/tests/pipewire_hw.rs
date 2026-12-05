@@ -1695,27 +1695,20 @@ async fn peak_of(target: myna_audio::Target) -> (i16, Option<CaptureError>) {
     (peak, fault)
 }
 
-/// A null sink and an application playing into it appear in the live node
-/// list, group into one choice each, and drop out again when they go.
+/// An application playing into a null sink appears in the live node list,
+/// groups into one choice, and drops out again when it goes.
 #[tokio::test]
-async fn nodes_list_a_sink_and_an_app_and_drop_them() {
+async fn nodes_list_an_app_and_drop_it() {
     skip_unless_enabled!();
     let nodes = AudioNodes::new().expect("registry connect");
     let sink = NullSink::spawn("myna-test-nodes-sink");
     let app = play_tone("nodes-app", "myna-test-nodes-app", &sink.name);
     let seen = nodes_until(&nodes, |n| {
         n.iter()
-            .any(|x| x.kind == NodeKind::Sink && x.name == sink.name)
-            && n.iter()
-                .any(|x| x.kind == NodeKind::App && x.title == "myna-test-nodes-app")
+            .any(|x| x.kind == NodeKind::App && x.title == "myna-test-nodes-app")
     })
     .await;
     let choices = group(&seen);
-    assert!(choices.iter().any(|c| c.label == "Test sink output"
-        && c.source
-            == Source::Output {
-                sink: sink.name.clone()
-            }));
     assert!(choices.iter().any(|c| c.source
         == Source::App {
             name: "myna-test-nodes-app".into()
@@ -1759,47 +1752,4 @@ async fn capture_hears_an_application_stream_by_serial() {
         peak > 1_000,
         "the application's tone was heard, peak {peak}"
     );
-}
-
-/// Audit risk 1, the output half: the monitor of a sink carries what plays
-/// into it.
-#[tokio::test]
-async fn capture_hears_a_sink_monitor() {
-    skip_unless_enabled!();
-    let nodes = AudioNodes::new().expect("registry connect");
-    let sink = NullSink::spawn("myna-test-monitor-sink");
-    let _app = play_tone("monitor-capture", "myna-test-monitor-app", &sink.name);
-    let source = Source::Output {
-        sink: sink.name.clone(),
-    };
-    let seen = nodes_until(&nodes, |n| resolve(n, &source) != Resolved::Gone).await;
-    let Resolved::Node(target) = resolve(&seen, &source) else {
-        unreachable!()
-    };
-    let (peak, fault) = peak_of(target).await;
-    assert!(fault.is_none(), "{fault:?}");
-    eprintln!("sink monitor: peak {peak}");
-    assert!(
-        peak > 1_000,
-        "the sink's monitor carried the tone, peak {peak}"
-    );
-}
-
-/// The control for the two above: a sink nothing plays into is heard as
-/// silence, so their peaks are the tone and not the harness.
-#[tokio::test]
-async fn a_silent_sink_monitor_is_silent() {
-    skip_unless_enabled!();
-    let nodes = AudioNodes::new().expect("registry connect");
-    let sink = NullSink::spawn("myna-test-silent-sink");
-    let source = Source::Output {
-        sink: sink.name.clone(),
-    };
-    let seen = nodes_until(&nodes, |n| resolve(n, &source) != Resolved::Gone).await;
-    let Resolved::Node(target) = resolve(&seen, &source) else {
-        unreachable!()
-    };
-    let (peak, fault) = peak_of(target).await;
-    assert!(fault.is_none(), "{fault:?}");
-    assert_eq!(peak, 0, "nothing played, nothing heard");
 }

@@ -49,7 +49,6 @@ pub fn rig_catalog() -> Option<Box<dyn SourceCatalog>> {
             serial,
             kind: match kind.as_str() {
                 "app" => NodeKind::App,
-                "sink" => NodeKind::Sink,
                 _ => NodeKind::Mic,
             },
             name,
@@ -65,7 +64,6 @@ pub fn rig_catalog() -> Option<Box<dyn SourceCatalog>> {
 pub enum Group {
     Microphones,
     Applications,
-    Outputs,
 }
 
 impl Group {
@@ -73,7 +71,6 @@ impl Group {
         match self {
             Group::Microphones => gettextrs::gettext("Microphones"),
             Group::Applications => gettextrs::gettext("Applications"),
-            Group::Outputs => gettextrs::gettext("Outputs"),
         }
     }
 
@@ -81,7 +78,6 @@ impl Group {
         match source {
             Source::DefaultMic | Source::Mic { .. } => Some(Group::Microphones),
             Source::App { .. } => Some(Group::Applications),
-            Source::Output { .. } => Some(Group::Outputs),
             Source::File => None,
         }
     }
@@ -106,10 +102,9 @@ pub struct Section {
 }
 
 /// The menu for a setup of `kind` that now stores `stored`. Dictation lists
-/// microphones; captions list applications and outputs, since they refuse a
-/// microphone; a file setup has no source. The stored source is always
-/// there, flagged when gone, and a stored microphone of captions says why it
-/// does nothing.
+/// microphones; captions list applications only; a file setup has no source.
+/// The stored source is always there, flagged when gone, so an application
+/// that is not running stays pickable by name.
 pub fn sections(kind: Kind, nodes: Option<&[AudioNode]>, stored: &Source) -> Vec<Section> {
     if kind == Kind::File {
         return Vec::new();
@@ -141,7 +136,6 @@ pub fn sections(kind: Kind, nodes: Option<&[AudioNode]>, stored: &Source) -> Vec
             NodeKind::Mic if kind == Kind::Captions => continue,
             NodeKind::Mic => Group::Microphones,
             NodeKind::App if kind == Kind::Captions => Group::Applications,
-            NodeKind::Sink if kind == Kind::Captions => Group::Outputs,
             _ => continue,
         };
         add(
@@ -159,11 +153,9 @@ pub fn sections(kind: Kind, nodes: Option<&[AudioNode]>, stored: &Source) -> Vec
         let listed = out
             .iter()
             .any(|s| s.entries.iter().any(|e| &e.source == stored));
-        if !listed {
+        if !listed && (kind != Kind::Captions || group == Group::Applications) {
             let (label, present) = describe(nodes, stored);
-            let note = if refused(kind, stored) {
-                refusal()
-            } else if present {
+            let note = if present {
                 String::new()
             } else {
                 not_connected()
@@ -183,23 +175,9 @@ pub fn sections(kind: Kind, nodes: Option<&[AudioNode]>, stored: &Source) -> Vec
     let rank = |g: Group| match g {
         Group::Microphones => 0,
         Group::Applications => 1,
-        Group::Outputs => 2,
     };
     out.sort_by_key(|s| rank(s.group));
     out
-}
-
-/// Whether `stored` is an input that `kind` is stored with but cannot run:
-/// captions do not listen to a microphone yet.
-pub fn refused(kind: Kind, stored: &Source) -> bool {
-    kind == Kind::Captions && matches!(stored, Source::DefaultMic | Source::Mic { .. })
-}
-
-/// What a person is told about such an input, and what to do.
-pub fn refusal() -> String {
-    gettextrs::gettext(
-        "Captions cannot listen to a microphone yet, so pick an application or an output",
-    )
 }
 
 pub fn not_connected() -> String {
@@ -235,7 +213,6 @@ pub fn describe(nodes: Option<&[AudioNode]>, stored: &Source) -> (String, bool) 
         (Source::DefaultMic, _) => gettextrs::gettext("Default microphone"),
         (_, Some(label)) => label,
         (Source::Mic { node }, None) => tidy(node),
-        (Source::Output { sink }, None) => tidy(sink),
         (Source::App { name }, None) => name.clone(),
         (Source::File, None) => String::new(),
     };
@@ -243,7 +220,7 @@ pub fn describe(nodes: Option<&[AudioNode]>, stored: &Source) -> (String, bool) 
 }
 
 /// A node name a person can read: `alsa_input.usb-Blue_Yeti-00.analog` is
-/// "Blue Yeti-00". All a stored microphone or output leaves once it is gone.
+/// "Blue Yeti-00". All a stored microphone leaves once it is gone.
 fn tidy(node: &str) -> String {
     let device = node.split_once('.').map_or(node, |(_, rest)| rest);
     let device = device.split('.').next().unwrap_or(device);
@@ -271,7 +248,6 @@ mod tests {
 
     fn graph() -> Vec<AudioNode> {
         vec![
-            node(10, NodeKind::Sink, "alsa_output.pci.analog", "Speakers", ""),
             node(11, NodeKind::App, "", "Firefox", "Meet"),
             node(15, NodeKind::App, "", "Firefox", "Old tab"),
             node(12, NodeKind::Mic, "alsa_input.usb-headset", "Headset", ""),
@@ -298,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn captions_list_applications_and_outputs_but_no_microphone() {
+    fn captions_list_applications_only() {
         let got = sections(
             Kind::Captions,
             Some(&graph()),
@@ -308,10 +284,7 @@ mod tests {
         );
         assert_eq!(
             titles(&got),
-            [
-                (Group::Applications, vec!["Firefox".to_owned()]),
-                (Group::Outputs, vec!["Speakers output".to_owned()]),
-            ]
+            [(Group::Applications, vec!["Firefox".to_owned()])]
         );
         let app = &got[0].entries[0];
         assert_eq!(
@@ -321,25 +294,6 @@ mod tests {
             }
         );
         assert!(app.present);
-    }
-
-    #[test]
-    fn a_stored_microphone_of_captions_stays_and_says_it_does_nothing() {
-        for stored in [
-            Source::DefaultMic,
-            Source::Mic {
-                node: "alsa_input.usb-headset".into(),
-            },
-        ] {
-            assert!(refused(Kind::Captions, &stored));
-            assert!(!refused(Kind::Dictation, &stored));
-            let got = sections(Kind::Captions, Some(&graph()), &stored);
-            let mics = got.iter().find(|s| s.group == Group::Microphones).unwrap();
-            assert_eq!(mics.entries.len(), 1, "only the stored one");
-            assert_eq!(mics.entries[0].source, stored);
-            assert_eq!(mics.entries[0].note, refusal());
-        }
-        assert!(!refused(Kind::Captions, &Source::App { name: "x".into() }));
     }
 
     #[test]
@@ -395,13 +349,6 @@ mod tests {
             node: "alsa_input.usb-headset".into(),
         };
         assert_eq!(describe(Some(&graph()), &mic), ("Headset".to_owned(), true));
-        let out = Source::Output {
-            sink: "alsa_output.pci.analog".into(),
-        };
-        assert_eq!(
-            describe(Some(&graph()), &out),
-            ("Speakers output".to_owned(), true)
-        );
         assert_eq!(
             describe(Some(&graph()), &Source::DefaultMic),
             ("Default microphone".to_owned(), true)

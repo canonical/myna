@@ -24,7 +24,7 @@
 #      the clip into a null sink) shows its words; paused, it reads "Waiting
 #      for Firefox to play." without flipping; a File output gets a line per
 #      sentence and holds the committed text the daemon published; the Add
-#      Setup menu restores the ready-made setup; Show Captions opens the
+#      Setup menu restores the ready-made setup; the Caption Window button opens the
 #      window, which owns its bus name
 #   5. everything on at once: dictation types while the captions run, and
 #      the whole run ends with no AppArmor denial (run-suite.sh's gate)
@@ -244,7 +244,7 @@ assert_soon "the app's stream is on the graph" \
     "pw-dump | jq -e '.[] | select(.info.props[\"application.name\"] == \"Firefox\" and .info.props[\"media.class\"] == \"Stream/Output/Audio\")'"
 shot --monitor "setups-captions-$REL" \
     waitfor:Diagnostics shot:$S/09-captions-tab.png "tab:Captions" "click:Edit Setups" \
-    "click:Add Setup" "waitfor:Caption everything you hear" "waitfor:Start from scratch" shot:$S/09b-add-menu.png \
+    "click:Add Setup" "waitfor:Caption a video or call" "waitfor:Start from scratch" shot:$S/09b-add-menu.png \
     "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
     "order:$SETUP_PARTS" "waitfor:Listen to" "waitfor:Captions on screen" shot:$S/09c-scratch-captions.png \
     "gone:Default microphone" "click:Delete Setup" "waitfor:Add Setup" \
@@ -299,14 +299,10 @@ assert_on "no line holds two sentences" \
     "! grep -qE '[.?!…] [A-Za-z]' $DOCS/captions.txt"
 on "cp $DOCS/captions.txt myna-shot/out/captions.txt" >/dev/null 2>&1
 
-SHOWN='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation CaptionsShown'
 if [ "$DESKTOP" = gnome ]; then
-    step 4d "Captions: Show Captions flips the shell overlay, and opens no window"
-    shot waitfor:Diagnostics "tab:Captions" "waitfor:Show Captions" \
-        "click:Show Captions" "waitfor:Hide captions" \
-        "$(poll "$SHOWN | grep -q true")" shot:$S/12-show-captions.png \
-        || { echo "the overlay did not switch on" >&2; FAILED=1; }
-    assert_on "the daemon publishes CaptionsShown to the shell" "$SHOWN | grep -q true"
+    step 4d "Captions: the tab has no overlay button, and opens no window"
+    shot waitfor:Diagnostics "tab:Captions" "waitfor:Edit Setups" shot:$S/12-show-captions.png \
+        || { echo "the Captions tab did not open" >&2; FAILED=1; }
     # The deb installed mid-session: gnome-shell only scans extensions at its
     # next start, so the overlay itself is drawn after a re-login, which this
     # suite does not do (unproven here, see the report).

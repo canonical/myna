@@ -4,10 +4,9 @@
 //!
 //! Beside dictation, never through it: a caption graph gets its own backend
 //! sessions (see [`CaptionSessions`]) and its own capture, so the controller,
-//! the indicator and the cues are untouched. Only applications and output
-//! devices run; a microphone source says why it does not. A source that goes
-//! away (a tab closed, a device unplugged) is waited for and followed to its
-//! next node.
+//! the indicator and the cues are untouched. Only applications run; a
+//! microphone source says why it does not. A source that goes away (a tab
+//! closed) is waited for and followed to its next node.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -175,14 +174,13 @@ pub fn refusal(source: &Source) -> Option<String> {
             Some(gettext("Captions do not listen to a microphone yet."))
         }
         Source::File => Some(gettext("A file is not something captions can follow.")),
-        Source::App { .. } | Source::Output { .. } => None,
+        Source::App { .. } => None,
     }
 }
 
 fn describe(source: &Source) -> String {
     match source {
         Source::App { name } => name.clone(),
-        Source::Output { sink } => sink.clone(),
         Source::Mic { node } => node.clone(),
         Source::DefaultMic | Source::File => String::new(),
     }
@@ -193,7 +191,6 @@ fn present(nodes: &[AudioNode], target: &Target) -> bool {
     nodes.iter().any(|n| match target.kind {
         TargetKind::Serial => n.serial.to_string() == target.value,
         TargetKind::Name => n.kind == NodeKind::Mic && n.name == target.value,
-        TargetKind::SinkMonitor => n.kind == NodeKind::Sink && n.name == target.value,
     })
 }
 
@@ -208,7 +205,6 @@ fn running(nodes: &[AudioNode], target: &Target) -> bool {
             && match target.kind {
                 TargetKind::Serial => n.serial.to_string() == target.value,
                 TargetKind::Name => n.kind == NodeKind::Mic && n.name == target.value,
-                TargetKind::SinkMonitor => n.kind == NodeKind::Sink && n.name == target.value,
             }
     })
 }
@@ -1079,24 +1075,6 @@ mod tests {
         rig.nodes.send(vec![]).unwrap();
         settle().await;
         assert_eq!(status(&rig, "talk").unwrap().stream, "");
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn an_output_graph_taps_the_monitor_of_its_sink() {
-        let rig = rig(
-            vec![node(3, NodeKind::Sink, "speakers", "Speakers")],
-            vec![captions(
-                "tv",
-                Source::Output {
-                    sink: "speakers".into(),
-                },
-            )],
-        );
-        settle().await;
-        assert_eq!(
-            *rig.fake.started.lock().unwrap(),
-            [("tv".to_owned(), Target::sink_monitor("speakers"))]
-        );
     }
 
     #[tokio::test(start_paused = true)]

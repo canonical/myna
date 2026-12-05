@@ -1,7 +1,7 @@
 // captionsOverlay.js - live captions drawn by the shell, above every window.
 //
 // The daemon publishes what each switched-on captions setup hears as the
-// `Captions` property, and whether to draw them as `CaptionsShown`. One box
+// `Captions` property, only for the setups that are switched on. One box
 // per setup, each its own place and size. A window cannot stay above a
 // fullscreen one on Wayland; shell chrome can.
 
@@ -379,7 +379,6 @@ export class CaptionsOverlay {
         this._told = new Map();
         this._timer = 0;
         this._closed = new Set();
-        this._logged = false;
         this._probe = null;
         this._lookJson = '';
         this._styles = stylesOf(parseLook(''));
@@ -458,14 +457,13 @@ export class CaptionsOverlay {
         if (!this._probe)
             return;
         this._followLook();
-        const shown = this._property('CaptionsShown') === true;
-        if (!shown) {
-            // Turned off, by Settings or by closing the last box: the next
-            // turn-on brings every box back.
-            this._closed.clear();
-            }
-        const captions = shown ? parseCaptions(this._property('Captions') ?? '') : [];
+        const captions = parseCaptions(this._property('Captions') ?? '');
         this._captions = captions;
+        // A closed box stays closed only while its setup is on.
+        for (const id of this._closed) {
+            if (!captions.some(c => c.id === id))
+                this._closed.delete(id);
+        }
         const now = GLib.get_monotonic_time() / 1000;
         this._presence = trackPresence(this._presence, captions, now);
 
@@ -619,25 +617,10 @@ export class CaptionsOverlay {
         };
     }
 
-    /** The close button of `box`: it goes, its captions carry on. The last one turns the overlay off. */
+    /** The close button of `box`: it goes, its captions carry on, and it comes back with its setup. */
     close(box) {
         this._closed.add(box.id);
         box.show(false);
-        const open = this._captions.filter(c => !this._closed.has(c.id));
-        if (open.length)
-            return;
-        this._proxy.proxy?.call('SetCaptionsShown', new GLib.Variant('(b)', [false]),
-            Gio.DBusCallFlags.NO_AUTO_START, -1, null, (proxy, res) => {
-                try {
-                    proxy.call_finish(res);
-                } catch (e) {
-                    // An older daemon: the boxes stay hidden all the same.
-                    if (!this._logged) {
-                        this._logged = true;
-                        console.log(`[myna-shell] SetCaptionsShown failed: ${e.message ?? e}`);
-                    }
-                }
-            });
     }
 
     /** `box` was let go: remember its place and size. */

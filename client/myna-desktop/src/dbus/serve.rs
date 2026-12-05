@@ -103,9 +103,7 @@ struct ServedState {
     announcement: String,
     /// The live captions, as JSON; empty for none.
     captions: String,
-    /// Whether the shell draws them, and tells a screen reader their
-    /// finished sentences.
-    captions_shown: bool,
+    /// Whether the shell tells a screen reader their finished sentences.
     captions_announce: bool,
     /// How they look, as JSON (`myna_core::captions_look::Look::to_wire`).
     captions_look: String,
@@ -332,18 +330,6 @@ impl DictationObject {
         if let Some(rescan) = &self.rescan {
             rescan.notify_one();
         }
-    }
-
-    /// `SetCaptionsShown`: turn the caption overlay on or off from the shell.
-    /// It goes to the settings store, which stays the source of truth:
-    /// `CaptionsShown` and Myna Settings follow once the daemon reads the
-    /// change back. The store is opened for this call alone, so the write
-    /// carries the file as it is now.
-    async fn set_captions_shown(&self, shown: bool) -> zbus::fdo::Result<()> {
-        myna_core::settings::Store::open()
-            .ok_or_else(|| zbus::fdo::Error::Failed("no settings schema".into()))?
-            .set_captions_shown(shown)
-            .map_err(zbus::fdo::Error::Failed)
     }
 
     /// `PreviewSounds`: play the start, stop and error cues of the set named
@@ -619,16 +605,6 @@ impl DictationObject {
             .expect("served state poisoned")
             .captions
             .clone()
-    }
-
-    /// `CaptionsShown`: whether the shell draws the captions, from the
-    /// `captions-shown` setting.
-    #[zbus(property)]
-    async fn captions_shown(&self) -> bool {
-        self.served
-            .lock()
-            .expect("served state poisoned")
-            .captions_shown
     }
 
     /// `CaptionsAnnounce`: whether the shell tells a screen reader each
@@ -1036,7 +1012,6 @@ impl Bus for ZbusBus {
                     ("ModelEngines", PropertyValue::Str(s)) => served.model_engines = s.clone(),
                     ("Activity", PropertyValue::Str(s)) => served.activity = s.clone(),
                     ("Announcement", PropertyValue::Str(s)) => served.announcement = s.clone(),
-                    ("CaptionsShown", PropertyValue::Bool(b)) => served.captions_shown = *b,
                     ("CaptionsAnnounce", PropertyValue::Bool(b)) => served.captions_announce = *b,
                     ("CaptionsLook", PropertyValue::Str(s)) => served.captions_look = s.clone(),
                     _ => {
@@ -1076,7 +1051,6 @@ impl Bus for ZbusBus {
                 "ModelEngines" => iface.model_engines_changed(emitter).await,
                 "Activity" => iface.activity_changed(emitter).await,
                 "Announcement" => iface.announcement_changed(emitter).await,
-                "CaptionsShown" => iface.captions_shown_changed(emitter).await,
                 "CaptionsAnnounce" => iface.captions_announce_changed(emitter).await,
                 "CaptionsLook" => iface.captions_look_changed(emitter).await,
                 _ => Ok(()),

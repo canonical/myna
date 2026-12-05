@@ -104,14 +104,6 @@
         until its id is listed here, and a microphone source never runs.
       </description>
     </key>
-    <key name="captions-shown" type="b">
-      <default>false</default>
-      <summary>Show the captions</summary>
-      <description>
-        Whether the desktop's shell draws the captions of the setups that
-        are on, above every window. Settings' Show Captions button flips it.
-      </description>
-    </key>
     <key name="captions-announce" type="b">
       <default>false</default>
       <summary>Read finished caption sentences aloud</summary>

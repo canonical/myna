@@ -1,5 +1,5 @@
-//! What a caption source can be: applications playing audio, output devices
-//! (their monitor carries everything they play) and microphones.
+//! What a caption source can be: applications playing audio, and the
+//! microphones dictation lists.
 //!
 //! An application is followed across the streams it creates (Firefox makes
 //! one per media element, a player one per track), so what a setup stores is
@@ -36,8 +36,6 @@ pub enum NodeKind {
     App,
     /// A capture device (`Audio/Source`).
     Mic,
-    /// An output device (`Audio/Sink`), tapped at its monitor.
-    Sink,
 }
 
 /// One node of the PipeWire graph that could be captured.
@@ -284,12 +282,6 @@ pub(crate) fn map_node<'a>(lookup: impl Fn(&str) -> Option<&'a str>) -> Option<A
                 .unwrap_or("Unknown application");
             (NodeKind::App, title)
         }
-        "Audio/Sink" => (
-            NodeKind::Sink,
-            prop("node.description")
-                .or(node_name)
-                .filter(|_| node_name.is_some())?,
-        ),
         "Audio/Source" => {
             if node_name.is_some_and(|n| n.ends_with(".monitor")) {
                 return None;
@@ -321,11 +313,11 @@ fn newest_of<'a>(nodes: impl Iterator<Item = &'a AudioNode>) -> Option<&'a Audio
 }
 
 /// What the user can pick: one choice per application however many streams it
-/// has, one per output device and one per microphone. Applications first,
-/// then microphones, then outputs; what is playing before what is not.
+/// has and one per microphone. Applications first, then microphones; what is
+/// playing before what is not.
 pub fn group(nodes: &[AudioNode]) -> Vec<Choice> {
     let mut choices: Vec<Choice> = Vec::new();
-    for kind in [NodeKind::App, NodeKind::Mic, NodeKind::Sink] {
+    for kind in [NodeKind::App, NodeKind::Mic] {
         let mut keys: Vec<&str> = Vec::new();
         for node in nodes.iter().filter(|n| n.kind == kind) {
             let key = if kind == NodeKind::App {
@@ -366,13 +358,6 @@ pub fn group(nodes: &[AudioNode]) -> Vec<Choice> {
                     best.title.clone(),
                     String::new(),
                 ),
-                NodeKind::Sink => (
-                    Source::Output {
-                        sink: key.to_owned(),
-                    },
-                    format!("{} output", best.title),
-                    String::new(),
-                ),
             };
             choices.push(Choice {
                 source,
@@ -387,7 +372,6 @@ pub fn group(nodes: &[AudioNode]) -> Vec<Choice> {
         let rank = |k: NodeKind| match k {
             NodeKind::App => 0,
             NodeKind::Mic => 1,
-            NodeKind::Sink => 2,
         };
         (rank(a.kind), !a.running, &a.label).cmp(&(rank(b.kind), !b.running, &b.label))
     });
@@ -395,7 +379,7 @@ pub fn group(nodes: &[AudioNode]) -> Vec<Choice> {
 }
 
 /// The node a stored source names, now. Only ever what the source names: an
-/// application by name across its streams, a microphone or output by its
+/// application by name across its streams, a microphone by its
 /// `node.name`, and nothing else whatever else the graph holds.
 pub fn resolve(nodes: &[AudioNode], source: &Source) -> Resolved {
     match source {
@@ -411,12 +395,6 @@ pub fn resolve(nodes: &[AudioNode], source: &Source) -> Resolved {
             .iter()
             .find(|n| n.kind == NodeKind::Mic && n.name == *node)
             .map_or(Resolved::Gone, |n| Resolved::Node(Target::name(&n.name))),
-        Source::Output { sink } => nodes
-            .iter()
-            .find(|n| n.kind == NodeKind::Sink && n.name == *sink)
-            .map_or(Resolved::Gone, |n| {
-                Resolved::Node(Target::sink_monitor(&n.name))
-            }),
     }
 }
 
@@ -497,12 +475,11 @@ mod tests {
     }
 
     #[test]
-    fn map_node_keeps_apps_mics_and_sinks_and_skips_the_rest() {
+    fn map_node_keeps_apps_and_mics_and_skips_the_rest() {
         let kinds: Vec<_> = nodes().iter().map(|n| (n.serial, n.kind)).collect();
         assert_eq!(
             kinds,
             [
-                (10, NodeKind::Sink),
                 (11, NodeKind::App),
                 (15, NodeKind::App),
                 (12, NodeKind::Mic),
@@ -528,7 +505,7 @@ mod tests {
 
     #[test]
     fn map_node_needs_a_serial() {
-        let p: Props = [("media.class", "Audio/Sink"), ("node.name", "x")]
+        let p: Props = [("media.class", "Audio/Source"), ("node.name", "x")]
             .into_iter()
             .collect();
         assert!(map_node(|k| p.get(k).copied()).is_none());
@@ -537,9 +514,9 @@ mod tests {
     #[test]
     fn an_application_is_named_by_application_name_then_node_name() {
         let n = nodes();
-        assert_eq!(n[1].title, "Firefox");
-        assert_eq!(n[5].title, "mpv-stream");
-        assert_eq!(n[1].media, "Old tab");
+        assert_eq!(n[0].title, "Firefox");
+        assert_eq!(n[4].title, "mpv-stream");
+        assert_eq!(n[0].media, "Old tab");
     }
 
     #[test]
@@ -551,16 +528,10 @@ mod tests {
             .collect();
         assert_eq!(
             shown,
-            [
-                ("Firefox", "Meet"),
-                ("mpv-stream", "song"),
-                ("Headset", ""),
-                ("Speakers output", ""),
-            ]
+            [("Firefox", "Meet"), ("mpv-stream", "song"), ("Headset", ""),]
         );
         assert_eq!(choices[0].source, app("Firefox"));
         assert_eq!(choices[2].source, Source::Mic { node: "mic".into() });
-        assert_eq!(choices[3].source, Source::Output { sink: "spk".into() });
     }
 
     #[test]
@@ -584,21 +555,13 @@ mod tests {
     }
 
     #[test]
-    fn resolve_gives_a_mic_by_name_and_an_output_as_its_monitor() {
+    fn resolve_gives_a_mic_by_name() {
         let mic = Source::Mic { node: "mic".into() };
-        let out = Source::Output { sink: "spk".into() };
         assert_eq!(
             resolve(&nodes(), &mic),
             Resolved::Node(Target {
                 kind: TargetKind::Name,
                 value: "mic".into()
-            })
-        );
-        assert_eq!(
-            resolve(&nodes(), &out),
-            Resolved::Node(Target {
-                kind: TargetKind::SinkMonitor,
-                value: "spk".into()
             })
         );
     }
@@ -608,15 +571,6 @@ mod tests {
         assert_eq!(resolve(&nodes(), &app("Spotify")), Resolved::Gone);
         assert_eq!(
             resolve(&nodes(), &Source::Mic { node: "usb".into() }),
-            Resolved::Gone
-        );
-        assert_eq!(
-            resolve(
-                &nodes(),
-                &Source::Output {
-                    sink: "hdmi".into()
-                }
-            ),
             Resolved::Gone
         );
         assert_eq!(resolve(&nodes(), &Source::File), Resolved::Gone);
@@ -658,13 +612,6 @@ mod tests {
             };
             assert_eq!((t.kind, t.value.as_str()), (TargetKind::Name, name));
             by_name(NodeKind::Mic, name);
-        }
-        for name in ["spk", "mic", "Firefox", "Speakers"] {
-            let Resolved::Node(t) = resolve(&n, &Source::Output { sink: name.into() }) else {
-                continue;
-            };
-            assert_eq!((t.kind, t.value.as_str()), (TargetKind::SinkMonitor, name));
-            by_name(NodeKind::Sink, name);
         }
         // A mic never answers for an application of the same name, nor the
         // reverse.

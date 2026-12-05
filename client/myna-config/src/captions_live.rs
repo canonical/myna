@@ -1,6 +1,6 @@
 //! Running live captions from Settings: the switch on a captions setup, the
 //! daemon's word on how each one is doing (its `Captions` property) and the
-//! button that opens the caption window.
+//! launcher of the caption window.
 //!
 //! A captions setup runs while its id is in `enabled-caption-graphs`; the
 //! daemon starts and stops it as the list changes. Everything but the
@@ -13,10 +13,7 @@ use gio::prelude::*;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
-use myna_core::graphs::{
-    Graph, Source, KEY_CAPTIONS_ANNOUNCE, KEY_CAPTIONS_SHOWN, KEY_ENABLED_CAPTIONS,
-};
-use myna_platform::captions::Surface;
+use myna_core::graphs::{Graph, KEY_CAPTIONS_ANNOUNCE, KEY_ENABLED_CAPTIONS};
 use serde::Deserialize;
 
 use crate::processing_ui::ProcessingUi;
@@ -93,25 +90,14 @@ pub fn set_enabled(settings: &gio::Settings, id: &str, on: bool) -> Result<(), g
     settings.set_strv(KEY_ENABLED_CAPTIONS, next.as_slice())
 }
 
-/// Why `graph` cannot be switched on, in words.
-pub fn refusal(graph: &Graph) -> Option<String> {
-    match graph.source {
-        Source::DefaultMic | Source::Mic { .. } => Some(gettextrs::gettext(
-            "Captions do not listen to a microphone yet",
-        )),
-        _ => None,
-    }
-}
-
 /// The line under a captions setup's name: off, or what the daemon says it
 /// is doing. `live` is `None` when the daemon does not say.
 pub fn status_line(graph: &Graph, on: bool, live: Option<&[Live]>) -> String {
     let gettext = gettextrs::gettext;
     let source = crate::graphs_view::source(&graph.source);
-    let mut said = match (refusal(graph), on) {
-        (Some(why), _) => why,
-        (None, false) => gettext("Off"),
-        (None, true) => match live {
+    let mut said = match on {
+        false => gettext("Off"),
+        true => match live {
             // Not running, or too old to say: claim nothing about listening.
             None => gettext("On · no word from Myna yet"),
             Some(all) => match all.iter().find(|l| l.id == graph.id) {
@@ -119,18 +105,13 @@ pub fn status_line(graph: &Graph, on: bool, live: Option<&[Live]>) -> String {
                 Some(l) => match l.status {
                     Standing::Starting | Standing::Other => gettext("Starting…"),
                     Standing::Listening => {
-                        // TRANSLATORS: {source} is an app or device being captioned, such as "Firefox".
+                        // TRANSLATORS: {source} is the app being captioned, such as "Firefox".
                         let frame = gettext("Listening to {source}");
                         frame.replace("{source}", &source)
                     }
                     Standing::Waiting => {
-                        let frame = if matches!(graph.source, Source::App { .. }) {
-                            // TRANSLATORS: {source} is an app, such as "Firefox".
-                            gettext("Waiting for {source} to play")
-                        } else {
-                            // TRANSLATORS: {source} is an audio device.
-                            gettext("Waiting for {source}")
-                        };
+                        // TRANSLATORS: {source} is an app, such as "Firefox".
+                        let frame = gettext("Waiting for {source} to play");
                         frame.replace("{source}", &source)
                     }
                     Standing::Failed => {
@@ -174,49 +155,9 @@ fn has_key(settings: &gio::Settings, key: &str) -> bool {
         .is_some_and(|schema| schema.has_key(key))
 }
 
-/// Whether the shell draws the captions now.
-pub fn shown(settings: &gio::Settings) -> bool {
-    has_key(settings, KEY_CAPTIONS_SHOWN) && settings.boolean(KEY_CAPTIONS_SHOWN)
-}
-
-/// Whether the shell draws the captions on `surface`: it does, and the store
-/// has the key that tells it (a store from before it has none, and setting
-/// one that is not in the schema aborts).
-pub fn draws_in_shell(surface: Surface, settings: &gio::Settings) -> bool {
-    surface == Surface::Shell && has_key(settings, KEY_CAPTIONS_SHOWN)
-}
-
 /// Whether the store can say if finished sentences are read aloud.
 pub fn can_announce(settings: &gio::Settings) -> bool {
     has_key(settings, KEY_CAPTIONS_ANNOUNCE)
-}
-
-/// What the button that shows the captions says.
-pub fn button_label(shown: bool) -> String {
-    if shown {
-        gettextrs::gettext("Hide captions")
-    } else {
-        gettextrs::gettext("Show Captions")
-    }
-}
-
-/// The button: flip the overlay where the shell draws it, else open the
-/// caption window.
-pub fn press(
-    surface: Surface,
-    settings: &gio::Settings,
-    launcher: &dyn Launch,
-) -> Result<(), String> {
-    if draws_in_shell(surface, settings) {
-        return settings
-            .set_boolean(KEY_CAPTIONS_SHOWN, !shown(settings))
-            .map_err(|e| {
-                // TRANSLATORS: {why} is the system's reason.
-                gettextrs::gettext("Could not open the captions: {why}")
-                    .replace("{why}", &e.to_string())
-            });
-    }
-    show(launcher)
 }
 
 /// The real launcher: detached through GIO, so the window outlives
@@ -236,25 +177,17 @@ impl Launch for GioLauncher {
     }
 }
 
-/// The switch on a captions setup `graph`, `name` as shown. Insensitive,
-/// off, with the reason as its tooltip when the setup cannot run.
+/// The switch on a captions setup `graph`, `name` as shown.
 pub fn switch(ui: &Rc<ProcessingUi>, graph: &Graph, name: &str) -> gtk::Switch {
-    let refused = refusal(graph);
-    let on = refused.is_none() && enabled(&ui.settings).contains(&graph.id);
     let switch = gtk::Switch::builder()
-        .active(on)
+        .active(enabled(&ui.settings).contains(&graph.id))
         .valign(gtk::Align::Center)
-        .sensitive(refused.is_none())
         .build();
     // TRANSLATORS: the switch on a graph's card; {name} is the graph.
     let frame = gettextrs::gettext("Use {name}");
     switch.update_property(&[gtk::accessible::Property::Label(
         &frame.replace("{name}", name),
     )]);
-    if let Some(why) = &refused {
-        switch.set_tooltip_text(Some(why));
-        switch.update_property(&[gtk::accessible::Property::Description(why)]);
-    }
     switch.connect_state_set({
         let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
         move |_, state| {
@@ -315,6 +248,7 @@ pub fn follow(changed: impl Fn(Option<Vec<Live>>) + 'static) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use myna_core::graphs::Source;
     use std::cell::RefCell;
 
     fn caption(source: Source) -> Graph {
@@ -362,18 +296,6 @@ mod tests {
     }
 
     #[test]
-    fn a_microphone_setup_is_refused_with_the_reason() {
-        for source in [Source::DefaultMic, Source::Mic { node: "n".into() }] {
-            assert_eq!(
-                refusal(&caption(source)).as_deref(),
-                Some("Captions do not listen to a microphone yet")
-            );
-        }
-        assert_eq!(refusal(&firefox()), None);
-        assert_eq!(refusal(&caption(Source::Output { sink: "S".into() })), None);
-    }
-
-    #[test]
     fn the_status_line_says_what_the_daemon_says() {
         let line = |on, live: Option<&[Live]>| status_line(&firefox(), on, live);
         assert_eq!(line(false, None), "Off");
@@ -408,87 +330,6 @@ mod tests {
         let said = status_line(&firefox(), true, None);
         assert!(said.starts_with("On"), "{said}");
         assert!(!said.contains("Listening"), "{said}");
-    }
-
-    #[test]
-    fn a_microphone_setup_reads_its_reason_not_off() {
-        let mic = caption(Source::DefaultMic);
-        assert_eq!(
-            status_line(&mic, false, None),
-            "Captions do not listen to a microphone yet"
-        );
-    }
-
-    #[test]
-    fn an_output_setup_waits_for_its_device_not_for_it_to_play() {
-        let graph = caption(Source::Output {
-            sink: "Speakers".into(),
-        });
-        assert_eq!(
-            status_line(&graph, true, Some(&live(Standing::Waiting, ""))),
-            "Waiting for Speakers"
-        );
-    }
-
-    fn store() -> gio::Settings {
-        crate::processing_ui::tests::store(&myna_core::graphs::Graphs::shipped())
-    }
-
-    #[test]
-    fn on_a_shell_that_draws_captions_the_button_flips_the_overlay_and_launches_nothing() {
-        let (settings, launcher) = (store(), Fake(RefCell::default(), Ok(())));
-        assert!(!shown(&settings));
-        assert_eq!(press(Surface::Shell, &settings, &launcher), Ok(()));
-        assert!(shown(&settings));
-        assert_eq!(press(Surface::Shell, &settings, &launcher), Ok(()));
-        assert!(!shown(&settings));
-        assert!(launcher.0.borrow().is_empty());
-    }
-
-    #[test]
-    fn elsewhere_the_button_opens_the_window_and_leaves_the_overlay_alone() {
-        let (settings, launcher) = (store(), Fake(RefCell::default(), Ok(())));
-        assert_eq!(press(Surface::Window, &settings, &launcher), Ok(()));
-        assert_eq!(*launcher.0.borrow(), ["snap run myna.captions"]);
-        assert!(!shown(&settings));
-    }
-
-    /// A store from before the key: writing it would abort the process.
-    #[test]
-    fn a_store_without_the_overlay_key_falls_back_to_the_window() {
-        let dir = std::env::temp_dir().join(format!("myna-old-schema-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
-            dir.join("old.gschema.xml"),
-            r#"<schemalist><schema id="old.Myna" path="/old/"><key name="sounds" type="b">
-            <default>true</default></key></schema></schemalist>"#,
-        )
-        .unwrap();
-        assert!(std::process::Command::new("glib-compile-schemas")
-            .arg(&dir)
-            .status()
-            .unwrap()
-            .success());
-        let schema = gio::SettingsSchemaSource::from_directory(&dir, None, false)
-            .unwrap()
-            .lookup("old.Myna", true)
-            .unwrap();
-        let settings = gio::Settings::new_full(
-            &schema,
-            Some(&gio::functions::memory_settings_backend_new()),
-            None,
-        );
-        let launcher = Fake(RefCell::default(), Ok(()));
-        assert!(!draws_in_shell(Surface::Shell, &settings));
-        assert_eq!(press(Surface::Shell, &settings, &launcher), Ok(()));
-        assert_eq!(launcher.0.borrow().len(), 1);
-        assert!(!shown(&settings));
-    }
-
-    #[test]
-    fn the_button_says_what_it_will_do() {
-        assert_eq!(button_label(false), "Show Captions");
-        assert_eq!(button_label(true), "Hide captions");
     }
 
     struct Fake(RefCell<Vec<String>>, Result<(), String>);

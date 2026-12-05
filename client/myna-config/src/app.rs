@@ -226,13 +226,11 @@ pub(crate) fn build_settings_window(
                     processing,
                     &window.captions_nav(),
                     myna_core::graphs::Kind::Captions,
-                    waiting.is_some_and(|waiting| waiting.indicator),
                 );
                 crate::kind_tabs::install(
                     processing,
                     &window.transcribe_nav(),
                     myna_core::graphs::Kind::File,
-                    false,
                 );
                 // Holds the page: nothing else does while it is not pushed.
                 // It opens over the setup that asked, on that setup's tab.
