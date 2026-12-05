@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 01:13+0000\n"
+"POT-Creation-Date: 2026-12-05 03:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -103,51 +103,55 @@ msgstr ""
 msgid "Typing failed"
 msgstr ""
 
-#: src/process/deliver.rs:136
+#: src/process/deliver.rs:142
 msgid "Not copied: Myna cannot reach the clipboard"
 msgstr ""
 
-#: src/process/deliver.rs:139
+#: src/process/deliver.rs:145
 msgid "Not copied: the desktop did not take the text"
 msgstr ""
 
-#: src/process/deliver.rs:167
+#: src/process/deliver.rs:173
 msgid "Not spoken: Myna cannot reach the speech service"
 msgstr ""
 
-#: src/process/deliver.rs:170
+#: src/process/deliver.rs:176
 msgid "Not spoken: the speech service did not take the text"
 msgstr ""
 
-#: src/process/deliver.rs:182
+#: src/process/deliver.rs:188
 msgid "Not saved: the output's file name is not valid"
 msgstr ""
 
-#: src/process/deliver.rs:184
+#: src/process/deliver.rs:190
 msgid "Not saved: Myna is not allowed to use the folder Documents/Myna"
 msgstr ""
 
-#: src/process/deliver.rs:186
+#: src/process/deliver.rs:192
 msgid "Not saved: Myna cannot use the folder Documents/Myna"
 msgstr ""
 
-#: src/process/pipeline.rs:433
+#: src/process/pipeline.rs:463
 msgid "A step cannot run here, so the words show as they were heard"
 msgstr ""
 
 #: src/process/pipeline.rs:467
+msgid "A step is not answering, so the words show as they were heard"
+msgstr ""
+
+#: src/process/pipeline.rs:505
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline.rs:478
+#: src/process/pipeline.rs:516
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline.rs:520
+#: src/process/pipeline.rs:558
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline.rs:522
+#: src/process/pipeline.rs:560
 msgid "No speech found"
 msgstr ""
 
@@ -229,18 +233,18 @@ msgstr ""
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:239 src/captions.rs:705
+#: src/files.rs:239 src/captions.rs:740
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
-#: src/captions.rs:170
+#: src/captions.rs:175
 msgid "Captions do not listen to a microphone yet."
 msgstr ""
 
-#: src/captions.rs:172
+#: src/captions.rs:177
 msgid "A file is not something captions can follow."
 msgstr ""
 
-#: src/captions.rs:452
+#: src/captions.rs:454
 msgid "Waiting for {source} to play."
 msgstr ""
