@@ -144,6 +144,16 @@ The suite also reads Diagnostics' report text
 control, a disconnected one, and opens a file setup's Model Settings to see
 the setup's own model (Whisper), not Myna's.
 
+The `step-settings` suite (`# requires: E2E_TEXT_SNAP`) proves a step's
+settings reach the confined `myna-text` provider through the daemon. It
+sideloads the tree's myna-text (`E2E_TEXT_SNAP`, with its tagger in
+`E2E_TEXT_COMP`) and fake backend (`E2E_FAKE_SNAP`), whose `transcript`
+option (`snap set myna-fake-backend transcript=TEXT`) pins what the steps
+hear. One setup of Spoken punctuation and Tidy up speech gets `groups`, a
+`table` row and a `remove` row written to the keyfile, one dictation each,
+and then the groups switch and the Add Phrase row are used in Settings
+itself; the history's `steps` show what each step received and returned.
+
 Seeing the shell extension (the captions overlay, the clipboard output) needs
 a GNOME that has scanned it, and gnome-shell scans only at start. After the
 deb installs, `gnome_relogin` (`suites/lib.sh`) is the log out and in: it
