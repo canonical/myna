@@ -72,24 +72,24 @@ assert_on "a null sink and an app named Firefox playing the clip into it" \
     "pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=myna_test_sink media.class=Audio/Sink object.linger=true audio.position=[FL FR] node.description=MynaTestSink }' >/dev/null &&
      systemd-run --user --unit=corker python3 myna-shot/cork-player.py Firefox myna_test_sink myna-shot/speech.wav"
 
-step 1 "a setup whose file is refused says so"
-assert_on "the setup is stored, switched on, shown, in a red box" \
-    "$EDIT add '$CAPTIONS_GRAPH' set enabled-caption-graphs \"['cap-es']\" set captions-shown true set captions-tint \"'#e11d28'\" set captions-opacity 1.0"
-assert_soon "the caption has Spanish words" "$(caption_is text "$WORDS")"
-assert_soon "the caption says the file is not saved, in notice" "$(caption_is notice 'Not saved')"
-assert_on "and alone in save, with no second copy in message" \
-    "$(caption_is save 'Not saved: Myna is not allowed') && ! $(caption_is message 'Not saved')"
-evidence refused
 echo "-- gnome_relogin: the shell scans the extension"
 on "gsettings set org.gnome.shell enabled-extensions \"['myna-shell@canonical.com']\"" >/dev/null 2>&1
 gnome_relogin
 on 'systemctl --user restart corker' >/dev/null 2>&1
 echo "extension state: $(extension_state)"
 if [ "$(extension_state)" = 1 ]; then echo "PASS: the extension is active"; else echo "FAIL: the extension is active"; FAILED=1; fi
+
+step 1 "a setup whose file is refused says so"
+assert_on "the setup is stored, switched on, shown, in a red box" \
+    "$EDIT add '$CAPTIONS_GRAPH' set enabled-caption-graphs \"['cap-es']\" set captions-shown true set captions-tint \"'#e11d28'\" set captions-opacity 1.0"
 on 'mkdir -p myna-shot/out/shots/captions-overlay'
-assert_soon "the caption has Spanish words after the login" "$(caption_is text "$WORDS")"
-burst refused 8
-evidence refused-shown
+burst refused 4
+assert_soon "the caption has Spanish words" "$(caption_is text "$WORDS")"
+assert_soon "the caption says the file is not saved, in notice" "$(caption_is notice 'Not saved')"
+assert_on "and alone in save, with no second copy in message" \
+    "$(caption_is save 'Not saved: Myna is not allowed') && ! $(caption_is message 'Not saved')"
+evidence refused
+burst refused-b 6
 
 step 2 "the plug connected: the notice goes and the file has no empty line"
 assert_on "the dictations plug is connected" "sudo snap connect myna:dictations"
@@ -99,6 +99,13 @@ assert_on "the file has the words" \
 assert_on "and no empty line" "! grep -q '^\$' $DOCS/captions.txt && [ \"\$(head -c1 $DOCS/captions.txt | od -An -c | tr -d ' ')\" != '\\\\n' ]"
 on "cp $DOCS/captions.txt myna-shot/out/captions.txt" >/dev/null 2>&1
 burst saved 3
+
+step 3a "the translation provider stops answering under the running captions"
+on 'sudo snap stop myna-translation' >/dev/null 2>&1
+assert_soon "the caption says a step is not answering" "$(caption_is notice 'not answering')"
+burst outage 3
+on 'sudo snap start myna-translation' >/dev/null 2>&1
+assert_soon "the notice goes once the provider answers again" "! $(caption_is notice 'not answering')"
 
 step 3 "a second language installs under the running captions"
 on "( sudo snap install myna-translation+model-translate-en-fr --edge > myna-shot/out/install-fr.log 2>&1 & )" >/dev/null 2>&1
