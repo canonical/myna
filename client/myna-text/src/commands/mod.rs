@@ -200,6 +200,48 @@ mod tests {
         );
     }
 
+    /// A closer keeps the model's full stop after it, a capital owed passes
+    /// through it, and an opener glues to the opener after it.
+    #[test]
+    fn closers_and_openers_chain() {
+        let table = english();
+        let mut groups = table.default.clone();
+        groups.push("sentence".to_owned());
+        let mut wrong = Vec::new();
+        for (said, typed) in [
+            (
+                "He shouted, open quote, Stop, exclamation mark, close quote, she stopped, full stop.",
+                "He shouted \u{201c}Stop!\u{201d} She stopped.",
+            ),
+            (
+                "The sign read, open quotes, Closed for lunch, full stop, close quotes.",
+                "The sign read \u{201c}Closed for lunch.\u{201d}",
+            ),
+            (
+                "Parking is free, open parenthesis, Saturdays only, end brackets.",
+                "Parking is free (Saturdays only).",
+            ),
+            (
+                "Lunch is free, open brackets, Friday only, end of brackets.",
+                "Lunch is free (Friday only).",
+            ),
+            (
+                "The note, open bracket, open quote, Back at noon, close quote, close bracket, was on the door.",
+                "The note (\u{201c}Back at noon\u{201d}) was on the door.",
+            ),
+            (
+                "He called it, open quote, Greenfield, open bracket, really a garage, close brackets, close quote.",
+                "He called it \u{201c}Greenfield (really a garage)\u{201d}.",
+            ),
+        ] {
+            let got = engine::apply(&table, &groups, said);
+            if got != typed {
+                wrong.push(format!("{said:?} gave {got:?}, not {typed:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     #[test]
     fn a_command_among_other_words_is_typed_as_said() {
         for said in [

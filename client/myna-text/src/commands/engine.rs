@@ -190,8 +190,28 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
             while after < toks.len() && toks[after].kind == Kind::Space {
                 after += 1;
             }
+            // A closer keeps the model's full stop after it, unless one
+            // stands before it already.
+            let closer =
+                run[0].glue_before && !run[run.len() - 1].glue_after && !is_punctuation(&run);
+            let typed_stop = fired.last().is_some_and(|p| {
+                p.text.ends_with(STOPS)
+                    && text[p.span.1..toks[first].start]
+                        .chars()
+                        .all(|c| class(c) != Kind::Word)
+            });
+            let stopped = typed_stop
+                || before > 0
+                    && toks[before].kind != Kind::Mark
+                    && toks[before - 1].kind == Kind::Mark
+                    && text[toks[before - 1].start..toks[before - 1].end].contains(STOPS);
             let end = match toks.get(after) {
-                Some(mark) if mark.kind == Kind::Mark => mark.end,
+                Some(mark)
+                    if mark.kind == Kind::Mark
+                        && !(closer && !stopped && text[mark.start..mark.end].contains(STOPS)) =>
+                {
+                    mark.end
+                }
                 _ => toks[last].end,
             };
             let span = (toks[before].start, end);
@@ -223,6 +243,7 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
                 Join::Free => part,
                 Join::Glued => part.trim_start().to_owned(),
                 Join::Spaced if part.trim().is_empty() => String::new(),
+                Join::Spaced if part.starts_with(STOPS) => part,
                 Join::Spaced => format!(" {}", part.trim_start()),
             };
             if glue_next {
@@ -247,7 +268,7 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
             &mut capital,
         );
         let spaced = !out.trim().is_empty() && !out.ends_with(char::is_whitespace);
-        if spaced && table.spaces && !command.glue_before {
+        if spaced && table.spaces && !command.glue_before && join != Join::Glued {
             out.push(' ');
         }
         out.push_str(&command.text);
@@ -256,7 +277,7 @@ pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
         } else {
             Join::Spaced
         };
-        capital = command.capital;
+        capital = command.capital || (capital && command.glue_before);
         cursor = command.span.1.max(cursor);
     }
     let rest = plain(cursor, text.len());

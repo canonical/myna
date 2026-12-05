@@ -24,10 +24,6 @@ Per case: exact match and character edit distance. Per speech model: exact match
 
 `dev/plugin_eval.py` holds parse, scoring, the provider client (`myna-text-v1`, one JSON line per call, see `client/myna-core/src/text_wire.rs`) and the speech client (`myna.testbed.Harness` over `WsUnixClient`, the same path as `dev/transcribe.py`). The recorder and the synthesizer import it. Tests: `server/tests/test_plugin_eval.py`.
 
-## Known misses on ideal speech (2026-12-05)
+## Oracle
 
-With `--oracle` on `spoken-punctuation-en-GB`, 29 of 34 cases pass. The five that do not are engine behaviour, for the owner of `client/myna-text` to decide, not bad goldens or bad runs:
-
-- 22: a capital owed by `exclamation mark` is lost across a glued `close quote` (`Stop!" she stopped`).
-- 26, 27, 30: the model's closing full stop after `end brackets`, `end of brackets` or a closing quote is swallowed, so the sentence ends without one.
-- 29: `open bracket` followed by `open quote` types `( "` with a space between.
+With `--oracle` on `spoken-punctuation-en-GB`, all 34 testable cases pass (the engine keeps a closer's full stop, carries a capital through a glued closer and glues an opener to an opener).
