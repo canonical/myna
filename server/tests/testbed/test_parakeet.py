@@ -20,6 +20,7 @@ np = pytest.importorskip("numpy", reason="adapter extras not installed")
 
 from test_emission_invariants import assert_batch_degenerate
 
+import myna.testbed.parakeet as parakeet_module
 from myna.core import (
     PHASE_READY,
     WARNING_GPU_UNAVAILABLE,
@@ -31,6 +32,7 @@ from myna.core import (
     TranscriptionDone,
     TranscriptionError,
     TranscriptionFinal,
+    TranscriptionProgress,
 )
 from myna.server.cli import build_adapter, build_parser
 from myna.server.lifecycle import MemoryPressureMonitor
@@ -396,6 +398,8 @@ class _LadderModel(_FakeParakeetModel):
 
     _transcribe_guarded = _ParakeetOnnx._transcribe_guarded
     _padded = _ParakeetOnnx._padded
+    _decode_halves = _ParakeetOnnx._decode_halves
+    _trimmed = _ParakeetOnnx._trimmed
     transcribe_words = _ParakeetOnnx.transcribe_words
 
     def __init__(self, script):
@@ -502,6 +506,13 @@ def _speech(seconds: float, rms: float = 0.05, floor: float = 0.006) -> np.ndarr
             block = rng.standard_normal(int(span * PARAKEET_RATE)).astype(np.float32)
             out.append(block * (level / np.sqrt(np.mean(block * block))))
     return np.concatenate(out)[: int(seconds * PARAKEET_RATE)]
+
+
+@pytest.fixture(autouse=True)
+def _no_split_rung(monkeypatch):
+    """The ladder tests below count decodes; the split and trim rungs have their own."""
+    monkeypatch.setattr(parakeet_module, "_SPLIT_DEPTH", 0)
+    monkeypatch.setattr(parakeet_module, "_TRIMS", ())
 
 
 def _bare_model(script):
@@ -1464,7 +1475,7 @@ def test_guarded_retries_decode_with_the_same_bias():
     model.transcribe = transcribe
     bias = object()
     model.transcribe_words(_speech(1.5), bias=bias)
-    assert len(seen) == 2 and all(b is bias for b in seen)
+    assert len(seen) == 1 + len(_RETRY_PADS) and all(b is bias for b in seen)
 
 
 def test_the_parakeet_adapter_advertises_keywords():
@@ -1592,3 +1603,90 @@ async def test_a_spanish_dictation_reports_spanish_and_an_unclear_one_none(strea
         assert committed
         assert {e.language for e in committed} == {language}
         assert events[-1].language == language
+
+
+# ─── The last rung: cut at the quietest point (2026-12-05) ────────────────────
+
+
+def test_a_window_no_nudge_recovers_is_cut_at_its_quietest_point(monkeypatch):
+    """A window with speech at both edges decodes to nothing about a third of
+    the time; each half of one cut in a pause has a quiet edge and decodes."""
+    monkeypatch.setattr(parakeet_module, "_SPLIT_DEPTH", 2)
+    samples = _speech(13.0)
+    half = [f" w{i}" for i in range(20)]
+
+    def script(n, call):
+        if n >= 8 * PARAKEET_RATE:
+            return [], []
+        return half, list(np.linspace(0, n / PARAKEET_RATE - 0.3, 20))
+
+    model = _bare_model(script)
+    tokens, timestamps = model._transcribe_guarded(samples)
+
+    head = next(n for n in model.calls if n < 8 * PARAKEET_RATE)
+    around = samples[head - 400 : head + 400]
+    assert float(np.sqrt(np.mean(around * around))) < 0.01, "the cut must fall in a pause"
+    assert 0.3 * len(samples) <= head <= 0.7 * len(samples)
+    assert len(tokens) == 40
+    assert timestamps == sorted(timestamps)
+    assert timestamps[20] == pytest.approx(head / PARAKEET_RATE)
+
+
+def test_the_split_rung_is_bounded(monkeypatch):
+    monkeypatch.setattr(parakeet_module, "_SPLIT_DEPTH", 2)
+    model = _bare_model(lambda n, call: ([], []))
+
+    model._transcribe_guarded(_speech(60.0))
+
+    assert len(model.calls) <= 40
+
+
+def test_a_window_too_short_to_halve_is_not_cut(monkeypatch):
+    monkeypatch.setattr(parakeet_module, "_SPLIT_DEPTH", 2)
+    model = _bare_model(lambda n, call: ([], []))
+
+    model._transcribe_guarded(_speech(3.5))
+
+    assert len(model.calls) == 1 + len(_RETRY_PADS)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_a_dictation_that_lost_part_of_its_speech_says_so(streaming):
+    adapter = ParakeetAdapter(streaming=streaming)
+    adapter._model = _LadderModel(lambda n, call: ([" one"], [0.2]))
+
+    events = await _session_of(adapter, _speech(6.0))
+
+    assert not [e for e in events if isinstance(e, TranscriptionError)]
+    (progress,) = [e for e in events if isinstance(e, TranscriptionProgress) and e.warning]
+    assert "could not be transcribed" in progress.warning
+    assert events.index(progress) < len(events) - 1
+    assert events[-1].text.split() == ["one"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_a_fully_transcribed_dictation_carries_no_warning(streaming):
+    adapter = ParakeetAdapter(streaming=streaming)
+    covered = ([f" w{i}" for i in range(20)], [0.3 * i for i in range(20)])
+    adapter._model = _LadderModel(lambda n, call: covered)
+
+    events = await _session_of(adapter, _speech(6.0))
+
+    assert not [e for e in events if isinstance(e, TranscriptionProgress) and e.warning]
+
+
+def test_a_window_too_short_to_halve_is_decoded_with_its_edges_trimmed(monkeypatch):
+    monkeypatch.setattr(parakeet_module, "_SPLIT_DEPTH", 2)
+    monkeypatch.setattr(parakeet_module, "_TRIMS", (0.2, 0.4))
+    samples = _speech(3.5)
+    covered = ([f" w{i}" for i in range(10)], [0.3 * i for i in range(10)])
+    trimmed = len(samples) - 2 * int(0.2 * PARAKEET_RATE)
+    model = _bare_model(lambda n, call: covered if n == trimmed else ([], []))
+
+    tokens, timestamps = model._transcribe_guarded(samples)
+
+    assert tokens == covered[0]
+    assert timestamps == pytest.approx([t + 0.2 for t in covered[1]])
+    assert len(model.calls) == 1 + len(_RETRY_PADS) + 1, "the wider trim is not tried"

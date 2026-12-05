@@ -253,6 +253,31 @@ def _letters(text: str) -> str:
 # 0.2 s of pad recovered 9, 0.3 s 13 and 2 s 17 (chug, 2026-12-04).
 _RETRY_PADS = (*RETRY_PADS, 2.0)
 
+# A window that opens or ends in the middle of speech decodes to nothing about
+# a third of the time (measured 2026-12-05 on the fixture and on LibriSpeech:
+# 22 of 82 windows with speech at the first frame, 21 of 77 at the last; 2 of
+# 28 and 3 of 33 when the edge is quiet, 0 of 13 when both are; a window opened
+# on the clip's own leading silence never collapsed at any of 67 lengths from
+# 12 to 28 s). int8 and fp32 collapse alike, whatever ORT's optimisation level,
+# thread count or run: the same audio always decodes the same, so the state of
+# the server or the engine that ran before it is not a factor. The encoder
+# lands in a flat state (frame norms ~0.4-0.5, never the 0.9+ of a healthy
+# window) and the joint reads blank at every frame; the nudges are a lottery
+# per window (0.2 s on both ends recovered 56% of the collapsed set, the whole
+# ladder ~90%). Cutting the window at its quietest point puts a quiet edge on
+# both halves, which recovered 19 of 20 of the collapsed windows without any
+# pad, so it is the ladder's last rung. 4 s is two halves of 2 s, the least
+# that holds a few words.
+_SPLIT_MIN_S = 2.0
+# Where there is no halving (a window under 4 s) or it fails, the window is
+# decoded with its edges trimmed by each of these, both ends: 6 of the 6
+# 4 s windows the ladder and the cut left empty came back at 0.2 s or more,
+# for the cost of the edge syllable.
+_TRIMS = (0.2, 0.4)
+_SPLIT_DEPTH = 2
+_CUT_FRAME = 800  # 50 ms
+_CUT_HOP = 160
+
 _DISPLAY_ONLY = threading.local()
 
 
@@ -1016,8 +1041,19 @@ class _ParakeetOnnx:
         end = len(samples) / PARAKEET_RATE
         return tokens, [min(max(0.0, t - pad_s), end) for t in timestamps]
 
+    def _trimmed(
+        self, samples: NDArray[np.float32], trim_s: float, bias: KeywordBias | None = None
+    ) -> tuple[list[str], list[float]]:
+        """Decode ``samples`` without ``trim_s`` at either end."""
+        edge = int(trim_s * PARAKEET_RATE)
+        tokens, timestamps = self.transcribe(samples[edge:-edge], bias=bias)
+        return tokens, [t + trim_s for t in timestamps]
+
     def _transcribe_guarded(
-        self, samples: NDArray[np.float32], bias: KeywordBias | None = None
+        self,
+        samples: NDArray[np.float32],
+        bias: KeywordBias | None = None,
+        splits: int | None = None,
     ) -> tuple[list[str], list[float]]:
         """`transcribe`, retried when the result looks collapsed: either too
         few tokens for the whole region, or a long stretch of loud audio with
@@ -1032,19 +1068,32 @@ class _ParakeetOnnx:
         if not has_speech(samples):
             return tokens, timestamps
         gap = untranscribed_gap(samples, [(t, t) for t in timestamps])
-        if gap >= UNTRANSCRIBED_GAP_S:
-            best, best_rank = (tokens, timestamps), (gap, -len(tokens))
+        if gap >= UNTRANSCRIBED_GAP_S or not tokens:
+            best, best_rank = (tokens, timestamps), _rank(samples, tokens, timestamps)
             for pad_s in _RETRY_PADS:
                 retry = self._padded(samples, pad_s, bias)
-                rank = (untranscribed_gap(samples, [(t, t) for t in retry[1]]), -len(retry[0]))
+                rank = _rank(samples, *retry)
                 if rank < best_rank:
                     best, best_rank = retry, rank
-                if best_rank[0] < UNTRANSCRIBED_GAP_S:
+                if not _lost(best_rank):
                     break
-            if best_rank[0] >= UNTRANSCRIBED_GAP_S:
+            splits = _SPLIT_DEPTH if splits is None else splits
+            if _lost(best_rank) and splits and len(samples) >= (2 * _SPLIT_MIN_S * PARAKEET_RATE):
+                halves = self._decode_halves(samples, bias, splits - 1)
+                rank = _rank(samples, *halves)
+                if rank < best_rank:
+                    best, best_rank = halves, rank
+            for trim_s in _TRIMS:
+                if not _lost(best_rank) or len(samples) < 4 * trim_s * PARAKEET_RATE:
+                    break
+                retry = self._trimmed(samples, trim_s, bias)
+                rank = _rank(samples, *retry)
+                if rank < best_rank:
+                    best, best_rank = retry, rank
+            if _lost(best_rank):
                 _log.warning(
                     "parakeet left %.1f s of %.1f s untranscribed after %d nudged re-decodes",
-                    best_rank[0],
+                    len(samples) / PARAKEET_RATE if best_rank[0] else best_rank[1],
                     len(samples) / PARAKEET_RATE,
                     len(_RETRY_PADS),
                 )
@@ -1057,6 +1106,20 @@ class _ParakeetOnnx:
             return tokens, timestamps
         return retry_tokens, retry_timestamps
 
+    def _decode_halves(
+        self, samples: NDArray[np.float32], bias: KeywordBias | None, splits: int
+    ) -> tuple[list[str], list[float]]:
+        """``samples`` cut at the quietest frame of its middle, each half
+        decoded on its own: the cut leaves a quiet edge on both."""
+        lo, hi = int(len(samples) * 0.3), int(len(samples) * 0.7)
+        starts = range(lo, max(lo + 1, hi - _CUT_FRAME), _CUT_HOP)
+        energy = [float(np.mean(samples[a : a + _CUT_FRAME] ** 2)) for a in starts]
+        cut = starts[int(np.argmin(energy))] + _CUT_FRAME // 2
+        head = self._transcribe_guarded(samples[:cut], bias, splits)
+        tail = self._transcribe_guarded(samples[cut:], bias, splits)
+        shift = cut / PARAKEET_RATE
+        return head[0] + tail[0], head[1] + [t + shift for t in tail[1]]
+
     def transcribe_words(
         self,
         samples: NDArray[np.float32],
@@ -1068,18 +1131,44 @@ class _ParakeetOnnx:
         """``display`` marks a pass that only feeds the unstable display.
 
         ``on_lost`` hears the seconds of a region that held speech and came
-        back without a word, after the whole retry ladder."""
+        back without a word, or with a stretch of loud audio no word covers,
+        after the whole retry ladder."""
         _DISPLAY_ONLY.on = display
         try:
             tokens, timestamps = self._transcribe_guarded(samples, bias)
         finally:
             _DISPLAY_ONLY.on = False
-        if on_lost is not None and not tokens and has_speech(samples):
-            on_lost(len(samples) / PARAKEET_RATE)
+        if on_lost is not None:
+            gap = untranscribed_gap(samples, [(t, t) for t in timestamps])
+            if gap >= UNTRANSCRIBED_GAP_S:
+                on_lost(gap)
+            elif not tokens and has_speech(samples):
+                on_lost(len(samples) / PARAKEET_RATE)
         return _tokens_to_words(tokens, timestamps)
 
 
 SPEECH_NOT_TRANSCRIBED = "speech_not_transcribed"
+
+
+def _rank(
+    samples: NDArray[np.float32], tokens: list[str], timestamps: list[float]
+) -> tuple[bool, float, int]:
+    """How well a decode covers ``samples``, lower being better: no word at
+    all, then the longest stretch of loud audio no word covers, then more
+    words."""
+    return (not tokens, untranscribed_gap(samples, [(t, t) for t in timestamps]), -len(tokens))
+
+
+def _lost(rank: tuple[bool, float, int]) -> bool:
+    """A rank that still leaves speech untranscribed: no word at all in a
+    region that held speech, or a long gap."""
+    return rank[0] or rank[1] >= UNTRANSCRIBED_GAP_S
+
+
+def _speech_partly_lost(lost: list[float]) -> TranscriptionProgress:
+    return TranscriptionProgress(
+        warning=f"About {sum(lost):.0f} s of the speech could not be transcribed."
+    )
 
 
 def _speech_lost_error() -> TranscriptionError:
@@ -1271,6 +1360,8 @@ class ParakeetAdapter:
             if lost and not text.strip():
                 await emit(_speech_lost_error())
                 return
+            if lost:
+                await emit(_speech_partly_lost(lost))
             # Batch mode is degenerate streaming (I7): one committed final.
             heard = LanguageReport(emit)
             heard.hear(detect_text(text, _LANGUAGE_SET))
@@ -1404,4 +1495,6 @@ class ParakeetAdapter:
         if lost and not transcript.strip():
             await emit(_speech_lost_error())
             return
+        if lost:
+            await emit(_speech_partly_lost(lost))
         await emit(TranscriptionDone(text=transcript))
