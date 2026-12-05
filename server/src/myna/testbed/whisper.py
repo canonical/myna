@@ -150,6 +150,7 @@ def batch_decode_options(
     word_timestamps: bool = False,
     condition_on_previous_text: bool = True,
     vad_filter: bool = False,
+    speech: bool = False,
 ) -> dict[str, object]:
     """Decode parameters for the batch path, in one place.
 
@@ -162,6 +163,13 @@ def batch_decode_options(
     never asks the time, and on whenever the session requests timestamps,
     because whisper's unaligned segment boundaries are quantised to whole
     seconds.
+
+    ``speech`` says the audio holds speech (`streaming.coverage.has_speech`).
+    Whisper's own silence gate then stands down: with `_LOG_PROB_THRESHOLD`
+    raised to -0.5 it skips a whole window whenever no_speech_prob > 0.6 and
+    the average log-probability is under -0.5, and a window opened mid-word
+    sits right there (0.55-0.67 and -0.5 to -0.67): the speech is dropped and
+    nothing says so. Audio with no speech in it keeps the gate.
 
     ``condition_on_previous_text`` and ``vad_filter`` are the per-model batch
     decode policy: the inference snaps ship it as MODEL_BATCH_* environment
@@ -197,6 +205,8 @@ def batch_decode_options(
     }
     if word_timestamps:
         options["word_timestamps"] = True
+    if speech:
+        options["no_speech_threshold"] = None
     return options
 
 
@@ -856,6 +866,7 @@ class FasterWhisperAdapter:
         from myna.testbed.streaming.coverage import (
             RETRY_PADS,
             UNTRANSCRIBED_GAP_S,
+            has_speech,
             untranscribed_gap,
         )
 
@@ -891,6 +902,7 @@ class FasterWhisperAdapter:
                 word_timestamps=word_timestamps,
                 condition_on_previous_text=self._batch_condition_on_previous_text,
                 vad_filter=self._batch_vad_filter,
+                speech=has_speech(samples),
             )
             windows: dict[int, tuple[Any, Any]] | None = {} if corrector is not None else None
             segments, info = self._drain(model, samples, options, windows)

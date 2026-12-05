@@ -105,6 +105,49 @@ both ends; 0 of 200 random windows lost, against 8 with the pads alone.
 `_gap` counts a second of loud untokened audio, not two: 1.9 s hid a dropped
 3.4 s head. A dictation that still loses a stretch ends with a warning.
 
+## Whisper drops speech at windows opened mid-speech (2026-12-05)
+
+Two separate causes, found by replaying single windows with faster-whisper
+1.2.1 (temperature 0, shipped options) and reading the tokens, not by sweeping
+knobs. Neither is Myna's region logic: a window under 30 s is one region, so
+the overlap dedup never runs, and `vad_filter` is off for small.
+
+**The silence gate (fixed).** `generate_with_fallback` returns an accepted
+decode, then `generate_segments` skips the whole 30 s window when
+`no_speech_prob > 0.6` unless `avg_logprob > log_prob_threshold`. Myna raises
+that threshold to -0.5 (`_LOG_PROB_THRESHOLD`, so silence sticks), and a
+window opened mid-word lands inside both: no_speech_prob 0.55-0.67,
+avg_logprob -0.53 to -0.67. The text is there (`finished 11th in the men's
+standing super G.`) and is thrown away with no signal; it is not the model
+failing to hear it. The same gate drops the tail: when a decode ends on a
+timestamp, faster-whisper seeks to it and decodes the remainder as a new
+window, and a 1.6 s remainder ("go to the devil.") is skipped the same way.
+Re-decodes with a pad only reshuffle no_speech_prob around 0.6 (0.668 at pad
+0.2, 0.555 at 0.3), which is why the pad ladder was a lottery. The batch
+decode now turns the gate off (`no_speech_threshold=None`) when
+`has_speech` says the region holds speech; regions without speech keep it.
+On quiet audio `has_speech` is False (FLEURS windows peak at rms 0.002, under
+its 0.004 floor), so the gate stays on there.
+
+**Beam pruning (not fixed).** Session 158 of the seed-1 rig (window 26.58 s
+into the clip, 12.4 s) opens 0.14 s into "go" and keeps the final "go to the
+devil." only when the beam is not 5: beams 1, 2, 3 and 8 emit it. The head
+hypothesis exists and ties the winner (total log-likelihood -12.58 against
+-12.59, 51 tokens against 44); beam 5 prunes it at equal step counts, so all
+five survivors skip the head. Greedy's length-normalised score is better than
+beam 5's (-0.246 against -0.286), so seeding a greedy hypothesis into the
+decision recovers it (one extra single-row decode, a patch of
+`generate_with_fallback`), but it moves other windows by the same noise and
+needs a private faster-whisper method patched, so it is not shipped. Changing
+the beam is not an option either: beam 1 costs 0.50 pp WER, and no beam size
+removed every loss (564 windows of the looped fixture, loss of 3 or more
+words: beam 1 5, 2 3, 3 3, 5 7, 8 5; two of those are the reference spelling
+"carrie" for "Kerry").
+
+Windows that begin mid-speech are rare in dictation: a pause cut opens in
+silence, and only a forced cut after 60 s without a 0.5 s pause, or a
+session started mid-word, opens on speech.
+
 ## fp32 ONNX parity with NeMo PyTorch
 
 - fp32 ONNX transcripts equal NeMo PyTorch: 0.00% WER between them, 82 clips.

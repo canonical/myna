@@ -705,6 +705,46 @@ async def test_batch_re_decodes_a_window_whose_head_was_dropped():
     assert len(model.calls) == 2
 
 
+class _SilenceGatedModel(_PositionalModel):
+    """faster-whisper's own silence gate: a window whose no_speech_prob is high
+    and whose log-probability is low is skipped whole and silently, which is
+    what a window opened mid-word looks like to it. Nudging the audio does not
+    help; only the gate being off does."""
+
+    def transcribe(self, samples, **kwargs):
+        if kwargs.get("no_speech_threshold", 0.6) is not None:
+            self.calls.append({"first": None, "samples": len(samples), **kwargs})
+            return iter(()), SimpleNamespace(language=self._language)
+        return super().transcribe(samples, **kwargs)
+
+
+async def test_batch_speech_is_not_dropped_by_whispers_silence_gate():
+    plan = [(10.0, True), (2.0, False)]
+    model, events = await _run_positional(plan, model=_SilenceGatedModel)
+
+    committed = [e for _, e in events if isinstance(e, TranscriptionFinal)]
+    assert "".join(e.text for e in committed).split() == _labels(plan)
+    assert len(model.calls) == 1
+
+
+async def test_batch_keeps_whispers_silence_gate_for_a_region_without_speech():
+    rng = np.random.default_rng(5)
+    tone = rng.standard_normal(5 * RATE)
+    pcm = (tone * (0.02 * 32768 / np.sqrt(np.mean(tone * tone)))).astype(np.int16)
+    adapter = FasterWhisperAdapter("tiny")
+    adapter._model = _SilenceGatedModel(pcm)
+
+    async def emit(_event):
+        pass
+
+    await adapter.run_session(
+        SessionConfig(audio_format=FORMAT, language="en"), _chunks(pcm, 0.5, []), emit
+    )
+
+    assert adapter._model.calls
+    assert all("no_speech_threshold" not in call for call in adapter._model.calls)
+
+
 async def test_batch_warns_of_speech_the_ladder_could_not_recover():
     class _Stubborn(_HeadDroppingModel):
         def transcribe(self, samples, **kwargs):
