@@ -7,8 +7,13 @@ export PYTHONPATH="$SNAP/usr/local/lib/python3.12/dist-packages"
 # streaming script, for the e2e preedit case.
 streaming=()
 [ "$(snapctl get streaming)" = true ] && streaming=(--streaming)
+# `snap set myna-fake-backend transcript="..."`: say that text, whatever the
+# audio.
+transcript=()
+[ -z "$(snapctl get transcript)" ] || transcript=(--transcript "$(snapctl get transcript)")
 exec /usr/bin/python3 -m myna.server \
   --adapter fake \
   --socket "$SNAP_COMMON/share/provider/myna.sock" \
   --share-provider \
-  "${streaming[@]}"
+  "${streaming[@]}" \
+  "${transcript[@]}"

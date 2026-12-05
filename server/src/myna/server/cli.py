@@ -103,6 +103,11 @@ def build_parser() -> argparse.ArgumentParser:
         "fake: one unstable hypothesis ahead of the first segment)",
     )
     parser.add_argument(
+        "--transcript",
+        default=None,
+        help="fake: say this text as one committed segment, whatever the audio",
+    )
+    parser.add_argument(
         "--stream-cadence-s",
         type=float,
         default=None,
@@ -223,7 +228,11 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
         # takes keywords (and ignores them) so those clients cover that too.
         from myna.testbed.fake import FakeAdapter
 
-        return FakeAdapter(streaming=args.streaming, keywords=True)
+        return FakeAdapter(
+            streaming=args.streaming,
+            keywords=True,
+            transcript=getattr(args, "transcript", None),
+        )
 
     if args.adapter == "whisper":
         from myna.testbed.whisper import (

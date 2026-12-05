@@ -72,6 +72,24 @@ def test_the_served_fake_takes_keywords_so_wire_clients_can_cover_them():
     assert build_adapter(parse("--adapter", "fake")).capabilities().keywords is True
 
 
+async def test_the_served_fake_says_the_transcript_it_is_given():
+    from myna.core import SessionConfig, TranscriptionFinal
+
+    adapter = build_adapter(parse("--adapter", "fake", "--transcript", "Hi Sam, comma, thanks."))
+    events = []
+
+    async def emit(event):
+        events.append(event)
+
+    async def no_audio():
+        return
+        yield
+
+    await adapter.run_session(SessionConfig(), no_audio(), emit)
+    finals = [e.text for e in events if isinstance(e, TranscriptionFinal)]
+    assert finals == ["Hi Sam, comma, thanks."]
+
+
 def test_whisper_streaming_defaults_are_the_measured_ones():
     """The re-decode cadence is a measured value, not a taste.
 

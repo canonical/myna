@@ -54,6 +54,16 @@ def default_script() -> tuple[ScriptStep, ...]:
     )
 
 
+def transcript_script(text: str) -> tuple[ScriptStep, ...]:
+    """One committed segment of ``text``: the fixture for what a downstream
+    step does with a given utterance."""
+    return (
+        ScriptStep(0.0, TranscriptionProgress(phase=PHASE_PREPARING)),
+        ScriptStep(0.05, TranscriptionProgress(phase=PHASE_READY)),
+        ScriptStep(0.05, TranscriptionFinal(text=text)),
+    )
+
+
 def streaming_script() -> tuple[ScriptStep, ...]:
     """The default script with one unstable hypothesis ahead of the first
     committed segment, as a streaming engine sends: what a client in streaming
@@ -84,9 +94,13 @@ class FakeAdapter:
         done_after_audio_ends: bool = True,
         streaming: bool = False,
         keywords: bool = False,
+        transcript: str | None = None,
     ) -> None:
         if script is None:
-            script = streaming_script() if streaming else default_script()
+            if transcript:
+                script = transcript_script(transcript)
+            else:
+                script = streaming_script() if streaming else default_script()
         self._script = tuple(script)
         self._done_after_audio_ends = done_after_audio_ends
         self._streaming = streaming
