@@ -63,7 +63,8 @@ fn files(graph: &Graph) -> Vec<&str> {
 }
 
 /// Append `text` exactly to `name` in the folder under `home`, creating the
-/// folder if it can.
+/// folder if it can. A file never begins with a line break: the line it
+/// would end was refused before the file existed.
 fn append(home: &Path, name: &str, text: &str) -> io::Result<()> {
     let path = graphs::output_file_path(home, name)
         .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
@@ -78,6 +79,11 @@ fn append(home: &Path, name: &str, text: &str) -> io::Result<()> {
         .create(true)
         .append(true)
         .open(path)?;
+    let text = if file.metadata()?.len() == 0 {
+        text.trim_start_matches('\n')
+    } else {
+        text
+    };
     file.write_all(text.as_bytes())
 }
 
@@ -236,6 +242,18 @@ mod tests {
         assert_eq!(save(Some(&home), &graph, "Two.").notice, None);
         let text = std::fs::read_to_string(home.join("Documents/Myna/d.txt")).unwrap();
         assert_eq!(text, "One.\nTwo.\n", "one entry per dictation");
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn a_file_never_begins_with_a_line_break() {
+        let home = home("lead");
+        let graph = setup(vec![file("d.txt")]);
+        assert_eq!(write(Some(&home), &graph, "\n").notice, None);
+        assert_eq!(write(Some(&home), &graph, "\n\nOne.").notice, None);
+        write(Some(&home), &graph, "\nTwo.\n");
+        let text = std::fs::read_to_string(home.join("Documents/Myna/d.txt")).unwrap();
+        assert_eq!(text, "One.\nTwo.\n", "only an empty file loses them");
         std::fs::remove_dir_all(&home).unwrap();
     }
 

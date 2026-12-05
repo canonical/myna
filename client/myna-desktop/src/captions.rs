@@ -1561,6 +1561,46 @@ mod tests {
         }
     }
 
+    /// Words refused before the folder was open are gone: the line they
+    /// left open is not a line the file has to end.
+    #[tokio::test]
+    async fn a_file_made_after_a_refusal_does_not_begin_with_a_line_break() {
+        for steps in [false, true] {
+            let home = std::env::temp_dir().join(format!(
+                "myna-captions-late-{}-{steps}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&home);
+            std::fs::create_dir_all(&home).unwrap();
+            let mut graph = saving_graph();
+            if steps {
+                graph.steps = spanish().steps;
+            }
+            let rig = rig_saving(vec![app(7, "Firefox")], vec![graph], Some(home.clone()));
+            *rig.fake.provider.lock().unwrap() = Some(translator(
+                if steps { "late-es" } else { "late" },
+                "es",
+                Duration::ZERO,
+            ));
+            *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("Hello there.".into())];
+            *rig.fake.on_stop.lock().unwrap() =
+                vec![OrchestratorEvent::Final(" How are you?".into())];
+            rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+            until(&rig, "the first sentence", |c| c.text.contains("Hello")).await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            std::fs::create_dir_all(home.join("Documents")).unwrap();
+            rig.nodes.send(vec![]).unwrap();
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            rig.wanted.send(Vec::new()).unwrap();
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
+            let file = std::fs::read_to_string(&saved).unwrap();
+            let _ = std::fs::remove_dir_all(&home);
+            assert!(!file.is_empty() && !file.starts_with('\n'), "steps {steps}: {file:?}");
+            assert!(file.contains("How are you?"), "steps {steps}: {file:?}");
+        }
+    }
+
     /// Words already on disk stay as they were heard; what the closing
     /// transcript adds after them is written whatever it recased.
     #[tokio::test(start_paused = true)]
