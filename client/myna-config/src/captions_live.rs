@@ -47,6 +47,9 @@ pub struct Live {
     pub status: Standing,
     #[serde(default)]
     pub message: String,
+    /// Why the words cannot be saved to a File output, while they cannot.
+    #[serde(default)]
+    pub save: String,
 }
 
 /// What the property holds; `None` when the daemon does not publish it
@@ -332,6 +335,7 @@ mod tests {
             id: "cap".into(),
             status,
             message: message.into(),
+            save: String::new(),
         }]
     }
 

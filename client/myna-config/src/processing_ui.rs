@@ -588,6 +588,14 @@ impl ProcessingUi {
         crate::captions_live::status_line(graph, on, self.live.borrow().as_deref())
     }
 
+    /// Why the daemon cannot save captions setup `graph`'s File output, as
+    /// it last said.
+    pub(crate) fn captions_save(&self, graph: &Graph) -> Option<String> {
+        let live = self.live.borrow();
+        let said = live.as_ref()?.iter().find(|l| l.id == graph.id)?;
+        Some(said.save.clone()).filter(|why| !why.is_empty())
+    }
+
     /// Where the source chips find the audio nodes to list.
     pub fn set_source_catalog(&self, catalog: Rc<dyn crate::sources::SourceCatalog>) {
         *self.sources.borrow_mut() = Some(catalog);

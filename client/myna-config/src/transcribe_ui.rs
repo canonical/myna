@@ -402,33 +402,43 @@ fn settle(
 /// plug that allows it is not connected: one click asks snapd, which asks
 /// the person once.
 async fn offer_access(access: Rc<dyn DictationsAccess>, status: &gtk::Label, allow: &gtk::Button) {
+    let said = gettext("Myna can now save in {folder}. Choose the file again.")
+        .replace("{folder}", OUTPUT_DIR);
+    let status = status.clone();
+    offer_access_saying(access, allow, said, move |text| status.set_label(text)).await;
+}
+
+/// The grant behind `allow`, shown only while the plug is unconnected;
+/// `say` tells the person how it went, `done` being what it says on success.
+pub(crate) async fn offer_access_saying(
+    access: Rc<dyn DictationsAccess>,
+    allow: &gtk::Button,
+    done: String,
+    say: impl Fn(&str) + Clone + 'static,
+) {
     if !matches!(access.granted(CancellationToken::new()).await, Ok(false)) {
         return;
     }
     allow.set_visible(true);
     allow.connect_clicked({
-        let (status, allow) = (status.clone(), allow.clone());
+        let allow = allow.clone();
         move |_| {
-            let (access, status, allow) = (access.clone(), status.clone(), allow.clone());
+            let (access, say, allow, done) =
+                (access.clone(), say.clone(), allow.clone(), done.clone());
             allow.set_sensitive(false);
             glib::spawn_future_local(async move {
                 match access.grant(CancellationToken::new()).await {
                     Ok(()) => {
                         allow.set_visible(false);
-                        status.set_label(
-                            &gettext("Myna can now save in {folder}. Choose the file again.")
-                                .replace("{folder}", OUTPUT_DIR),
-                        );
+                        say(&done);
                     }
                     Err(SnapdError::Cancelled | SnapdError::AuthorizationDenied { .. }) => {
                         allow.set_sensitive(true);
                     }
                     Err(error) => {
                         allow.set_sensitive(true);
-                        status.set_label(
-                            &gettext("Could not allow access: {why}")
-                                .replace("{why}", &error.to_string()),
-                        );
+                        say(&gettext("Could not allow access: {why}")
+                            .replace("{why}", &error.to_string()));
                     }
                 }
             });
