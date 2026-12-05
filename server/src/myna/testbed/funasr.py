@@ -301,12 +301,13 @@ class FunasrAdapter:
             await self._load_model_with_heartbeat(emit)
             # Ready AFTER warm-up — the client gates on it.
 
+            language = self._session_language(config.language)
             if self._streaming:
-                await self._run_streaming_session(audio, emit, config.keywords)
+                await self._run_streaming_session(audio, emit, config.keywords, language)
                 return
             # Batch: nothing is shown until the audio ends, but the decode
             # runs over bounded regions (streaming.batch).
-            text = await self._run_batch_session(audio, emit, config.keywords)
+            text = await self._run_batch_session(audio, emit, config.keywords, language)
             # Silence decodes to control tags alone, leaving nothing to commit.
             # An empty final is not harmless: the harness counts it as a
             # committed segment and dates time_to_first_final from it. Same
@@ -322,8 +323,17 @@ class FunasrAdapter:
                 )
             )
 
+    def _session_language(self, spoken: str | None) -> str:
+        """The language SenseVoice is told: the constructor's when it names
+        one, else the session's spoken language when SenseVoice has it. Left to
+        detect it, a window of a second or two is often taken for English."""
+        if self._language != "auto" or not spoken:
+            return self._language
+        base = spoken.replace("_", "-").split("-")[0].lower()
+        return base if base in _LANGUAGES else "auto"
+
     def _hypothesis_decoder(
-        self, keywords: tuple[str, ...], *, trim: bool = False
+        self, keywords: tuple[str, ...], language: str, *, trim: bool = False
     ) -> tuple[
         Callable[[NDArray[np.float32], float], Hypothesis],
         Callable[[str], None],
@@ -344,7 +354,7 @@ class FunasrAdapter:
             end = offset + len(samples) / FUNASR_RATE
             if trim:
                 samples = _speech_span(samples)
-            text = _strip_tags(self._decode(samples, keywords)) if len(samples) else ""
+            text = _strip_tags(self._decode(samples, keywords, language)) if len(samples) else ""
             if not any(c.isalnum() for c in text):  # punctuation alone is silence
                 return Hypothesis()
             tokens = _TOKEN_RE.findall(text)
@@ -359,12 +369,16 @@ class FunasrAdapter:
         return decode, committed
 
     async def _run_batch_session(
-        self, audio: AsyncIterator[PcmChunk], emit: EventSink, keywords: tuple[str, ...] = ()
+        self,
+        audio: AsyncIterator[PcmChunk],
+        emit: EventSink,
+        keywords: tuple[str, ...] = (),
+        language: str = "auto",
     ) -> str:
         """Decode bounded regions and return their joined, tag-free text."""
         from myna.testbed.streaming.batch import run_deferred_batch
 
-        decode, committed = self._hypothesis_decoder(keywords)
+        decode, committed = self._hypothesis_decoder(keywords, language)
         parts: list[str] = []
 
         async def on_commit(text: str, _words: list[Word]) -> None:
@@ -375,7 +389,11 @@ class FunasrAdapter:
         return "".join(parts)
 
     async def _run_streaming_session(
-        self, audio: AsyncIterator[PcmChunk], emit: EventSink, keywords: tuple[str, ...] = ()
+        self,
+        audio: AsyncIterator[PcmChunk],
+        emit: EventSink,
+        keywords: tuple[str, ...] = (),
+        language: str = "auto",
     ) -> None:
         """Chunked commit, as Parakeet and IndicConformer do it: a pause past
         the arm point cuts the audio, each region is decoded once and committed
@@ -386,7 +404,7 @@ class FunasrAdapter:
         from myna.testbed.streaming.loop import run_streaming_loop
         from myna.testbed.streaming.strategies import SilenceCut
 
-        decode, committed = self._hypothesis_decoder(keywords, trim=True)
+        decode, committed = self._hypothesis_decoder(keywords, language, trim=True)
 
         async def observe(event: TranscriptionEvent) -> None:
             if isinstance(event, TranscriptionFinal) and event.disposition == Disposition.COMMITTED:
@@ -414,16 +432,18 @@ class FunasrAdapter:
     # Decode
     # ------------------------------------------------------------------
 
-    def _decode(self, samples: NDArray[np.float32], keywords: tuple[str, ...] = ()) -> str:
+    def _decode(
+        self, samples: NDArray[np.float32], keywords: tuple[str, ...], language: str
+    ) -> str:
         """Run SenseVoiceSmall(waveform) with language + textnorm. Returns
         raw model output (control tags intact — stripped by caller)."""
         model = self._model
         assert model is not None
         if keywords:
-            return self._decode_toward(model, samples, keywords)
+            return self._decode_toward(model, samples, keywords, language)
         result = model(
             samples,
-            language=self._language,
+            language=language,
             textnorm=self._textnorm,
         )
         # SenseVoiceSmall returns list[str]; take first element.
@@ -432,17 +452,17 @@ class FunasrAdapter:
         return str(result)
 
     def _decode_toward(
-        self, model: Any, samples: NDArray[np.float32], keywords: tuple[str, ...]
+        self, model: Any, samples: NDArray[np.float32], keywords: tuple[str, ...], language: str
     ) -> str:
         """``SenseVoiceSmall.__call__``'s steps, keeping the CTC output to
         correct toward ``keywords``: Han, kana and Hangul ones scored against
         the audio (keyword_acoustic), the rest by Parakeet's text correction
         on the tokens' peak probabilities. Uncorrected output is the library's
         own text."""
-        language, textnorm = model.read_tags(self._language, self._textnorm)
+        tag, textnorm = model.read_tags(language, self._textnorm)
         feats, feats_len = model.extract_feat(model.load_data(samples))
         logits, lengths = model.infer(
-            feats, feats_len, np.array(language, dtype=np.int32), np.array(textnorm, dtype=np.int32)
+            feats, feats_len, np.array(tag, dtype=np.int32), np.array(textnorm, dtype=np.int32)
         )
         x = np.asarray(logits[0, : int(lengths[0])], dtype=np.float32)
         log_probs = x - x.max(-1, keepdims=True)

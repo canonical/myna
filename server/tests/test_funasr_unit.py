@@ -436,6 +436,33 @@ async def test_decode_passes_language_and_textnorm_through():
     assert kwargs == {"language": "ja", "textnorm": "woitn"}
 
 
+@pytest.mark.parametrize(
+    ("spoken", "told"),
+    [
+        ("zh-Hans", "zh"),
+        ("zh_CN", "zh"),
+        ("yue", "yue"),
+        ("ja_JP", "ja"),
+        ("fr", "auto"),
+        (None, "auto"),
+    ],
+)
+async def test_the_sessions_spoken_language_is_what_sensevoice_is_told(spoken, told):
+    adapter = FunasrAdapter()
+    model = _StubModel()
+    adapter._load_model = _stub_load(adapter, model)
+    await _drive_session(adapter, SessionConfig(language=spoken), [_pcm_seconds(0.1)])
+    assert model.calls[-1][1]["language"] == told
+
+
+async def test_a_language_set_on_the_adapter_wins_over_the_sessions():
+    adapter = FunasrAdapter(language="en")
+    model = _StubModel()
+    adapter._load_model = _stub_load(adapter, model)
+    await _drive_session(adapter, SessionConfig(language="zh"), [_pcm_seconds(0.1)])
+    assert model.calls[-1][1]["language"] == "en"
+
+
 async def test_decode_receives_normalised_float32_samples():
     # SenseVoice expects normalised mono float32; verify the s16le conversion.
     adapter = FunasrAdapter()
