@@ -15,6 +15,11 @@
 # E2E_MYNA_SNAP=PATH installs that myna snap (`make snap-myna`) over the
 # store's edge one in each run, keeping its connections (not on a machine
 # that has none yet, nor for a suite headed `# myna: store`).
+# E2E_RUN_SUFFIX=-b names the VM copy <vm>-run-b, so two runs from separate
+# trees can share a host.
+# E2E_WHISPER_SNAP=PATH (and E2E_WHISPER_COMP=PATH for its model-base
+# component, which a sideload does not keep) installs the tree's myna-whisper
+# over the store's, whose edge revision predates fixes the tree has.
 # E2E_MYNA_DEB=PATH names the myna-config deb for the suites that `# requires:`
 # it (`setups` installs it with its dependencies).
 # E2E_COVERAGE=1 builds the binaries with coverage instrumentation, and
@@ -41,7 +46,7 @@ while [ $# -gt 0 ]; do
         --desktop) E2E_DESKTOP=$2; shift 2 ;;
         --binary) BINARY=$2; shift 2 ;;
         --build-only) BUILD_ONLY=1; shift ;;
-        -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) SUITES+=("$1"); shift ;;
     esac
 done
@@ -60,7 +65,7 @@ REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 # However this ends, the suite's copy goes (a killed run left it running).
 STAGED='' sampler=''
 # shellcheck disable=SC2329 # runs on exit
-cleanup() { [ -z "$sampler" ] || kill "$sampler" 2>/dev/null; lxc delete --force "$VM-run" >/dev/null 2>&1 || true; [ -z "$STAGED" ] || rm -f "$REPO/client/.version"; }
+cleanup() { [ -z "$sampler" ] || kill "$sampler" 2>/dev/null; lxc delete --force "$VM-run${E2E_RUN_SUFFIX:-}" >/dev/null 2>&1 || true; [ -z "$STAGED" ] || rm -f "$REPO/client/.version"; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
@@ -97,7 +102,7 @@ fi
 # One run of $SUITE from $SNAP into $ARTIFACTS; sets src, and rc on denials.
 attempt() {
     echo "== $SUITE: from $VM/$SNAP"
-    RUN=$VM-run
+    RUN=$VM-run${E2E_RUN_SUFFIX:-}
     lxc delete --force "$RUN" 2>/dev/null || true
     lxc copy "$VM/$SNAP" "$RUN" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY"
     lxc start "$RUN"
@@ -122,6 +127,16 @@ attempt() {
     echo "the HUD did not stop" >&2; exit 1'
         lxc exec "$RUN" -- snap install --dangerous /root/myna.snap
         on_vm "$RUN" 'systemctl --user start snap.myna.myna.service'
+    fi
+
+    if [ -n "${E2E_WHISPER_SNAP:-}" ] && lxc exec "$RUN" -- snap list myna-whisper >/dev/null 2>&1; then
+        lxc file push "$E2E_WHISPER_SNAP" "$RUN/root/myna-whisper.snap"
+        comp=''
+        if [ -n "${E2E_WHISPER_COMP:-}" ]; then
+            lxc file push "$E2E_WHISPER_COMP" "$RUN/root/myna-whisper+model-base.comp"
+            comp=/root/myna-whisper+model-base.comp
+        fi
+        lxc exec "$RUN" -- snap install --dangerous /root/myna-whisper.snap $comp
     fi
 
     on_vm "$RUN" 'mkdir -p myna-shot/schemas'

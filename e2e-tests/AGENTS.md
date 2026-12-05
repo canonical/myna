@@ -87,7 +87,12 @@ Overview, where a new window is not focused). Helpers are in
 `myna-hud-host` supervisor from the build (what the deb's autostart entry
 runs) so the HUD pill exists; the VM has no deb. CI builds the tree's myna snap and passes it
 as `E2E_MYNA_SNAP`, so the daemon and HUD under test are the tree's, not
-edge's.
+edge's. Inference snaps are the
+store's edge ones too, so a fix in `whisper-snap` is invisible until it is
+published; `E2E_WHISPER_SNAP` (with `E2E_WHISPER_COMP` for the
+`model-base` component, which a sideload does not keep) installs the tree's
+over it. `E2E_RUN_SUFFIX=-x` names the VM copy `<vm>-run-x`, so runs from
+separate trees (or agents) on one host do not delete each other's.
 
 The pill case (Xubuntu, Plasma) waits for the HUD to register with the daemon
 (`hud_registered`) before dictating, since until then the daemon toasts
