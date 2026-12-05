@@ -8,6 +8,8 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 An eval is one markdown file beside the plugin, `text-snap/evals/<plugin>/<set>.md`: a `setup` block (task, model id, language, the step options each case names, the table the synthetic generator reads) and 50 fenced `case` blocks (`id`, `tags`, `options`, `prompt`, `golden`). A person reads each `prompt` aloud; the runner plays the audio through every speech model, sends the transcript to the real `myna-text` provider over its socket with the case's options, and scores the typed text against `golden`.
 
+Cases tagged `itn` (the golden depends on how the speech model writes numbers, times and dates) are scored apart: the runner prints the step cases without them, the `itn` cases, and all cases, each with exact, distance and CER. The step's own number is the first.
+
 Per case: exact match and character edit distance. Per speech model: exact matches, summed distance and CER (distance over golden length), plus the same two for the speech model's raw text with no step, so the step's contribution is visible. A closing full stop that the golden lacks after a word is not held against the step.
 
 # Important
@@ -16,6 +18,7 @@ Per case: exact match and character edit distance. Per speech model: exact match
 - Run the runner on chug, never the laptop, `nice`d, with the server venv (`PYTHONPATH=server/src ~/Projects/myna-processing-graph/server/.venv/bin/python dev/plugin_eval.py ...`; the module docstring has the full command). Build the provider from the tree: `cargo build --release -p myna-text`, then `--text-bin target/release/myna-text --text-models text-snap/builtin`; the runner starts it on a private socket. `--text-socket` uses a running one (the installed snap may be older than the tree).
 - Speech sockets are the snaps' `/var/snap/myna-<engine>/common/share/provider/myna.sock`. Transcripts are cached beside the audio by WAV hash, so editing the tables and rescoring costs no decoding.
 - A regression is shown with `--drop-group G` (tables without group G; also leaves it out of the default list). `--oracle` skips audio and feeds each prompt as a speech model that marks every beat would write it; it validates the goldens against the step. Cases tagged `itn` and cases without a command are left out of it.
+- Goldens cannot depend on a capital the speaker cannot say: the first word inside a quote or bracket is lowercase unless it is a name or "I" (19, 22, 29 were changed for this on 2026-12-05). A word after a spoken comma, semicolon or colon is lowercased by the engine when the model ended a sentence at the command, and so is a proper noun there (no lexicon).
 - `dev/plugin_eval_record.py` records the set (`--list`, `--redo ID`); `dev/plugin_eval_synth.py` makes robot audio with espeak-ng `en-gb-x-rp`. Synthetic scores prove the runner, never a speaker. Label them so.
 - Cases tagged `false-friend` and `literal` are read straight through, with no beat.
 - A new plugin gets a file in the same format; nothing in the runner names punctuation beyond the `setup` block.

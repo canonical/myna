@@ -83,7 +83,7 @@ golden: Happy birthday Tom! See you on Saturday.
 
 ```case
 id: 05
-tags: period, capital-after-mark
+tags: period, capital-after-mark, itn
 options: +sentence
 prompt: The meeting is at ten period bring your laptop period
 golden: The meeting is at ten. Bring your laptop.
@@ -197,8 +197,8 @@ golden: She said “I will be late” and hung up.
 id: 19
 tags: quotes, open-quotes, close-quotes, full-stop, consecutive
 options: +sentence
-prompt: The sign read open quotes Closed for lunch full stop close quotes
-golden: The sign read “Closed for lunch.”
+prompt: The sign read open quotes closed for lunch full stop close quotes
+golden: The sign read “closed for lunch.”
 ```
 
 ```case
@@ -221,8 +221,8 @@ golden: “Hello Sam” was all it said.
 id: 22
 tags: quotes, exclamation-mark, consecutive, caret-through-glue
 options: +sentence
-prompt: He shouted open quote Stop exclamation mark close quote she stopped full stop
-golden: He shouted “Stop!” She stopped.
+prompt: He shouted open quote stop exclamation mark close quote she stopped full stop
+golden: He shouted “stop!” She stopped.
 ```
 
 ```case
@@ -267,7 +267,7 @@ golden: Lunch is free (Friday only).
 
 ```case
 id: 28
-tags: control, no-punctuation-words, long
+tags: control, no-punctuation-words, long, itn
 options: default
 prompt: We should leave by seven if we want to avoid the traffic on the ring road
 golden: We should leave by seven if we want to avoid the traffic on the ring road.
@@ -277,8 +277,8 @@ golden: We should leave by seven if we want to avoid the traffic on the ring roa
 id: 29
 tags: nesting, quotes, brackets, consecutive
 options: default
-prompt: The note open bracket open quote Back at noon close quote close bracket was on the door
-golden: The note (“Back at noon”) was on the door.
+prompt: The note open bracket open quote back at noon close quote close bracket was on the door
+golden: The note (“back at noon”) was on the door.
 ```
 
 ```case

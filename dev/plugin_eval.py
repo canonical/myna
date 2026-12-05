@@ -188,7 +188,15 @@ def score(golden: str, got: str) -> dict:
     return {"exact": got == golden, "dist": edit_distance(golden, got)}
 
 
-def summarize(rows: list[dict], golden_len: int) -> dict:
+def split_itn(rows: list[dict]) -> tuple[list[dict], list[dict]]:
+    """The rows of the step's own cases and of the `itn` ones, whose golden
+    depends on how the speech model writes numbers, times and dates."""
+    return [r for r in rows if not r["itn"]], [r for r in rows if r["itn"]]
+
+
+def summarize(rows: list[dict], golden_len: int | None = None) -> dict:
+    if golden_len is None:
+        golden_len = sum(r["golden_len"] for r in rows)
     n = len(rows)
     return {
         "n": n,
@@ -271,7 +279,7 @@ def main() -> None:
         for name, speech in systems.items():
             cache_file = (args.audio or tmp) / f".transcripts-{name}.json"
             cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
-            rows, raw_rows, golden_len = [], [], 0
+            rows, raw_rows = [], []
             for case in cases:
                 beats = [] if set(case.tags) & set(UNBEATEN) else said
                 if args.oracle and ("itn" in case.tags or not pieces(case.prompt, beats)[1:]):
@@ -284,9 +292,9 @@ def main() -> None:
                         continue
                     heard = transcript(cache, speech, wav, setup["language"])
                 typed = provider.run(heard, options_for(setup, case.options))
-                rows.append({**score(case.golden, typed), "id": case.id, "typed": typed})
-                raw_rows.append(score(case.golden, heard))
-                golden_len += len(case.golden)
+                info = {"itn": "itn" in case.tags, "golden_len": len(case.golden)}
+                rows.append({**score(case.golden, typed), **info, "id": case.id, "typed": typed})
+                raw_rows.append({**score(case.golden, heard), **info})
                 if args.out:
                     with args.out.open("a") as f:
                         f.write(
@@ -297,6 +305,7 @@ def main() -> None:
                                     "label": args.label,
                                     "drop_group": args.drop_group,
                                     "case": case.id,
+                                    "itn": "itn" in case.tags,
                                     "heard": heard,
                                     "typed": typed,
                                     "golden": case.golden,
@@ -310,23 +319,35 @@ def main() -> None:
                     print(f"  typed : {typed!r}\n  golden: {case.golden!r}")
             if not args.oracle:
                 cache_file.write_text(json.dumps(cache))
-            report.append((name, summarize(rows, golden_len), summarize(raw_rows, golden_len)))
+            report.append((name, rows, raw_rows))
 
-        title = "oracle (ideal speech text)" if args.oracle else "speech model"
         regress = f"  [without group {args.drop_group}]" if args.drop_group else ""
         print(f"\n{args.eval_file.stem}{regress} {args.label}")
         head = ("cases", "exact", "edit dist", "CER %", "no step: exact", "CER %")
-        print(f"{title:28} " + " ".join(f"{h:>9}" for h in head))
-        for name, s, raw in report:
-            cells = (
-                s["n"],
-                f"{s['exact']}/{s['n']}",
-                s["dist"],
-                f"{100 * s['cer']:.1f}",
-                f"{raw['exact']}/{raw['n']}",
-                f"{100 * raw['cer']:.1f}",
-            )
-            print(f"{name:28} " + " ".join(f"{c!s:>9}" for c in cells))
+        parts = (
+            ("step cases (itn left out)", 0),
+            ("itn cases (the speech model's numbers)", 1),
+            ("all cases", None),
+        )
+        for label, which in parts:
+            print(f"\n{label:36} " + " ".join(f"{h:>9}" for h in head))
+            for name, rows, raw_rows in report:
+                if which is None:
+                    pick, raw = rows, raw_rows
+                else:
+                    pick, raw = split_itn(rows)[which], split_itn(raw_rows)[which]
+                if not pick:
+                    continue
+                s, r = summarize(pick), summarize(raw)
+                cells = (
+                    s["n"],
+                    f"{s['exact']}/{s['n']}",
+                    s["dist"],
+                    f"{100 * s['cer']:.1f}",
+                    f"{r['exact']}/{r['n']}",
+                    f"{100 * r['cer']:.1f}",
+                )
+                print(f"{name:36} " + " ".join(f"{c!s:>9}" for c in cells))
     finally:
         if proc:
             proc.terminate()

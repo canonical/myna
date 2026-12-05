@@ -32,7 +32,10 @@ def test_every_command_phrase_of_the_table_is_read_in_some_case():
     setup, cases = plugin_eval.parse(EVAL.read_text())
     said = plugin_eval.phrases((EVAL.parent / setup["commands"]).read_text())
     prompts = " | ".join(c.prompt.lower() for c in cases)
-    assert [p for p in said if p not in prompts] == []
+    # A speech model's spelling ("semi-colon") or mishearing ("closed") of a
+    # phrase is read as the phrase.
+    spoken = (p.replace("closed ", "close ").replace("-", " ") for p in said)
+    assert [p for p in spoken if p not in prompts] == []
 
 
 def test_a_command_phrase_stands_apart_but_not_inside_another_word():
@@ -49,6 +52,21 @@ def test_edit_distance_counts_characters_and_newlines():
     assert plugin_eval.edit_distance("kitten", "sitting") == 3
     assert plugin_eval.edit_distance("a\nb", "a b") == 1
     assert plugin_eval.edit_distance("", "ab") == 2
+
+
+def test_itn_cases_are_scored_apart_from_the_step_cases():
+    _, cases = plugin_eval.parse(EVAL.read_text())
+    itn = [c.id for c in cases if "itn" in c.tags]
+    assert itn == ["05", "28", "34", "37", "38", "39", "40"]
+    rows = [
+        {"id": "01", "itn": False, "exact": True, "dist": 0, "golden_len": 10},
+        {"id": "05", "itn": True, "exact": False, "dist": 2, "golden_len": 10},
+    ]
+    step, numbers = plugin_eval.split_itn(rows)
+    assert [r["id"] for r in step] == ["01"] and [r["id"] for r in numbers] == ["05"]
+    assert plugin_eval.summarize(step)["cer"] == 0
+    assert plugin_eval.summarize(numbers)["cer"] == 0.2
+    assert plugin_eval.summarize(rows)["exact"] == 1
 
 
 def test_a_closing_full_stop_is_forgiven_only_after_a_word_in_the_golden():
