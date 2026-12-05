@@ -535,7 +535,9 @@ async def test_batch_decodes_a_long_utterance_in_bounded_regions(retained, secon
     assert 0 < retained[0] <= 65 * RATE * 2
     final_events = [e for _, e in events if isinstance(e, TranscriptionFinal)]
     assert "".join(e.text for e in final_events).split() == _labels(plan)
-    assert events[-1][1] == TranscriptionDone(text="".join(e.text for e in final_events))
+    assert events[-1][1] == TranscriptionDone(
+        text="".join(e.text for e in final_events), language="en"
+    )
 
 
 async def test_batch_presents_nothing_until_the_audio_has_ended():
@@ -560,7 +562,7 @@ async def test_batch_long_silence_stays_bounded_and_says_nothing(retained):
 
     await adapter.run_session(SessionConfig(audio_format=FORMAT), _chunks(pcm, 1.0, []), emit)
 
-    assert events[-1] == TranscriptionDone(text="")
+    assert events[-1] == TranscriptionDone(text="", language="en")
     assert not finals(events)
     assert max(call["samples"] for call in model.calls) <= 65 * RATE
     assert 0 < retained[0] <= 65 * RATE * 2
@@ -579,7 +581,7 @@ async def test_batch_decodes_the_shortest_input():
     await adapter.run_session(SessionConfig(audio_format=FORMAT), blip(), emit)
 
     assert [call["samples"] for call in adapter._model.calls] == [160]
-    assert events[-1] == TranscriptionDone(text="hi")
+    assert events[-1] == TranscriptionDone(text="hi", language="en")
 
 
 async def test_batch_speech_across_pause_cuts_resumes_at_each_cut():
@@ -1136,3 +1138,21 @@ async def test_keyword_alignment_leaves_the_coverage_check_as_without_keywords(m
     await run_session(adapter, audio_seconds=2.0, keywords=("Kaliko",))
 
     assert seen and all(span[0] != span[1] for spans in seen for span in spans)
+
+
+async def test_the_language_it_detected_rides_the_finals_and_done():
+    class Heard(_FakeWhisperModel):
+        def transcribe(self, samples, **kwargs):
+            segments, _ = super().transcribe(samples, **kwargs)
+            return segments, SimpleNamespace(language="es")
+
+    adapter = FasterWhisperAdapter("tiny")
+    adapter._model = Heard(_Segment(" hola"))
+    events = []
+
+    async def emit(event):
+        events.append(event)
+
+    await adapter.run_session(SessionConfig(audio_format=FORMAT), pcm_audio(1.0), emit)
+    assert [f.language for f in finals(events)] == ["es"]
+    assert events[-1].language == "es"

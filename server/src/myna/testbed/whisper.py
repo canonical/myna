@@ -50,6 +50,7 @@ from myna.core import (
     TranscriptionFinal,
     TranscriptionProgress,
 )
+from myna.core.language import LanguageReport
 from myna.server.lifecycle import GPU_UNAVAILABLE_MESSAGE
 from myna.testbed.adapter import Candidate, runtime_versions
 from myna.testbed.keyword_bias import KeywordCorrector, keyword_corrector, near_misses
@@ -680,8 +681,9 @@ class FasterWhisperAdapter:
         self,
         config: SessionConfig,
         audio: AsyncIterator[PcmChunk],
-        emit: EventSink,
+        sink: EventSink,
     ) -> None:
+        emit = LanguageReport(sink)
         fmt = config.audio_format
         # The accepted format is advertised via capabilities() (T24); the
         # client delivers it (audio-push: client owns capture + conversion).
@@ -733,7 +735,7 @@ class FasterWhisperAdapter:
         model: Any,
         config: SessionConfig,
         audio: AsyncIterator[PcmChunk],
-        emit: EventSink,
+        emit: LanguageReport,
     ) -> None:
         """Feature 008: rolling re-decode with a commit strategy. Emits
         committed/unstable finals while audio is still arriving (FR-001/002);
@@ -762,6 +764,7 @@ class FasterWhisperAdapter:
                 ]
                 regions.append((seg, pairs))
                 words.extend(w for w, _ in pairs)
+            emit.hear(getattr(info, "language", None))
             last.update(
                 samples=samples,
                 windows=windows or {},
@@ -826,7 +829,7 @@ class FasterWhisperAdapter:
         model: Any,
         config: SessionConfig,
         audio: AsyncIterator[PcmChunk],
-        emit: EventSink,
+        emit: LanguageReport,
     ) -> list[TranscriptionFinal]:
         """Decode bounded regions, collecting one committed final per Whisper
         segment for presentation after the audio ends.
@@ -915,6 +918,7 @@ class FasterWhisperAdapter:
                 words.extend(w for w, _ in pairs)
             if language is None:
                 language = info.language
+            emit.hear(language)
             return words
 
         # Words aligned only for keyword confidences are judged as segments

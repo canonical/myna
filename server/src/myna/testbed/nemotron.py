@@ -56,6 +56,7 @@ from myna.core import (
     TranscriptionFinal,
     TranscriptionProgress,
 )
+from myna.core.language import LanguageReport
 from myna.testbed.adapter import Candidate, runtime_versions
 
 RATE = 16_000
@@ -241,6 +242,14 @@ def detokenize(pieces: list[str], tokens: list[int]) -> str:
     return _LANGUAGE_TAG.sub("", text)
 
 
+def tagged_language(pieces: list[str], tokens: list[int]) -> str | None:
+    """The language the model wrote after a sentence in ``tokens``, if it
+    wrote one: "<fr-FR>" is "fr"."""
+    text = "".join(pieces[t] for t in tokens).replace("▁", " ")
+    found = _LANGUAGE_TAG.findall(text)
+    return found[-1].strip(" <>") if found else None
+
+
 class _Model:
     """The ONNX sessions, shared by every stream on this server."""
 
@@ -325,6 +334,7 @@ class Stream:
     decoder: Decoder = field(init=False)
     caches: dict[str, NDArray[Any]] = field(init=False)
     next_frame: int = 0
+    heard: str | None = None
 
     def __post_init__(self) -> None:
         shape = self.model.shape
@@ -348,6 +358,7 @@ class Stream:
             tokens += self._step()
             self.next_frame += shape.chunk
             self.mel.release(self.next_frame - shape.pre_cache)
+        self.heard = tagged_language(self.model.pieces, tokens) or self.heard
         return detokenize(self.model.pieces, tokens)
 
     def finish(self) -> str:
@@ -471,8 +482,9 @@ class NemotronAdapter:
         self,
         config: SessionConfig,
         audio: AsyncIterator[PcmChunk],
-        emit: EventSink,
+        sink: EventSink,
     ) -> None:
+        emit = LanguageReport(sink)
         fmt = config.audio_format
         if fmt.channels != 1 or fmt.sample_width_bytes != 2 or fmt.sample_rate_hz != RATE:
             await emit(
@@ -508,8 +520,12 @@ class NemotronAdapter:
             step = commit if self._streaming else _append_to(held)
             async for chunk in audio:
                 samples = np.frombuffer(chunk.data, "<i2").astype(np.float32) / 32768.0
-                await step(await asyncio.to_thread(stream.feed, samples))
-            await step(await asyncio.to_thread(stream.finish))
+                text = await asyncio.to_thread(stream.feed, samples)
+                emit.hear(stream.heard)
+                await step(text)
+            text = await asyncio.to_thread(stream.finish)
+            emit.hear(stream.heard)
+            await step(text)
             await commit("".join(held))
             await emit(TranscriptionDone(text="".join(committed)))
         except Exception as exc:

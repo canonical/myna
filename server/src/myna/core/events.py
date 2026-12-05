@@ -47,6 +47,10 @@ Semantics:
 - ``transcription.final``    — stable, committed text for one utterance
   segment. Never retracted.
 - ``transcription.done``     — end of session; carries the complete transcript.
+  ``final`` and ``done`` may carry ``language``, the bare lower-case code of
+  the language the speech model heard (``"es"``, ``"yue"``); ``None`` from a
+  backend that reports none. Additive and optional, per segment so a client
+  can route held text before the utterance ends. See ``myna.core.language``.
 - ``transcription.error``    — structured error; terminal for the session.
 
 The wire encoding here is a transport-agnostic JSON object shape
@@ -124,6 +128,7 @@ class TranscriptionFinal:
     segments: tuple[Segment, ...] = ()
     disposition: Disposition = Disposition.COMMITTED  # Default: committed (backward-compat)
     segment_index: int | None = None  # Monotonic index for committed segments
+    language: str | None = None  # What the model heard; None when it reports none
 
 
 @dataclass(frozen=True)
@@ -133,6 +138,7 @@ class TranscriptionDone:
     type: ClassVar[str] = "transcription.done"
     text: str = ""
     segments: tuple[Segment, ...] = ()
+    language: str | None = None  # What the model heard; None when it reports none
 
 
 @dataclass(frozen=True)

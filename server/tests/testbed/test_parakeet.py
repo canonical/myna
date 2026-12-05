@@ -25,10 +25,12 @@ from myna.core import (
     WARNING_GPU_UNAVAILABLE,
     WARNING_MEMORY_PRESSURE,
     AudioFormat,
+    Disposition,
     PcmChunk,
     SessionConfig,
     TranscriptionDone,
     TranscriptionError,
+    TranscriptionFinal,
 )
 from myna.server.cli import build_adapter, build_parser
 from myna.server.lifecycle import MemoryPressureMonitor
@@ -1570,3 +1572,23 @@ def test_a_display_only_decode_skips_the_audio_check(monkeypatch):
     assert calls == []
     model.transcribe_words(np.zeros(1, np.float32), bias)
     assert calls == [1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_a_spanish_dictation_reports_spanish_and_an_unclear_one_none(streaming):
+    spanish = "esto parece tener sentido ya que en la tierra no se percibe su movimiento"
+    for text, language in ((spanish, "es"), ("hello", None)):
+        adapter = ParakeetAdapter(streaming=streaming)
+        adapter._model = _FakeParakeetModel(text)
+        events = await run_session(adapter, audio_seconds=2.0)
+        committed = [
+            e
+            for e in events
+            if isinstance(e, TranscriptionFinal)
+            and e.text
+            and e.disposition == Disposition.COMMITTED
+        ]
+        assert committed
+        assert {e.language for e in committed} == {language}
+        assert events[-1].language == language

@@ -42,6 +42,7 @@ from myna.core import (
     TranscriptionFinal,
     TranscriptionProgress,
 )
+from myna.core.language import LanguageReport
 from myna.testbed.adapter import Candidate, runtime_versions
 from myna.testbed.keyword_acoustic import LETTER, CtcKeywords, CtcToken, greedy
 from myna.testbed.keyword_bias import keyword_corrector
@@ -85,6 +86,7 @@ _PROGRESS_INTERVAL_S = 1.0
 # Tag stripping regex matches the reference app's rich_transcription_postprocess
 # (research.md Decision 6): removes <|zh|>, <|HAPPY|>, <|nospeech|>, etc.
 _TAG_RE = re.compile(r"<\|.*?\|>")
+_LANGUAGE_TAG = re.compile(r"\s*<\|([a-z]{2,3})\|>")
 
 _BPE_FILE = "chn_jpn_yue_eng_ko_spectok.bpe.model"
 
@@ -280,8 +282,9 @@ class FunasrAdapter:
         self,
         config: SessionConfig,
         audio: AsyncIterator[PcmChunk],
-        emit: EventSink,
+        sink: EventSink,
     ) -> None:
+        emit = LanguageReport(sink)
         fmt = config.audio_format
         # Audio-push invariant (FR-002): reject off-format, never resample.
         if fmt.channels != 1 or fmt.sample_width_bytes != 2 or fmt.sample_rate_hz != FUNASR_RATE:
@@ -333,7 +336,12 @@ class FunasrAdapter:
         return base if base in _LANGUAGES else "auto"
 
     def _hypothesis_decoder(
-        self, keywords: tuple[str, ...], language: str, *, trim: bool = False
+        self,
+        keywords: tuple[str, ...],
+        language: str,
+        heard: LanguageReport,
+        *,
+        trim: bool = False,
     ) -> tuple[
         Callable[[NDArray[np.float32], float], Hypothesis],
         Callable[[str], None],
@@ -354,9 +362,12 @@ class FunasrAdapter:
             end = offset + len(samples) / FUNASR_RATE
             if trim:
                 samples = _speech_span(samples)
-            text = _strip_tags(self._decode(samples, keywords, language)) if len(samples) else ""
+            raw = self._decode(samples, keywords, language) if len(samples) else ""
+            text = _strip_tags(raw)
             if not any(c.isalnum() for c in text):  # punctuation alone is silence
                 return Hypothesis()
+            if (tag := _LANGUAGE_TAG.match(raw)) is not None:
+                heard.hear(tag.group(1))
             tokens = _TOKEN_RE.findall(text)
             if last_char and not _UNSPACED_RE.match(last_char) and not _UNSPACED_RE.match(text[0]):
                 tokens[0] = " " + tokens[0]
@@ -371,14 +382,14 @@ class FunasrAdapter:
     async def _run_batch_session(
         self,
         audio: AsyncIterator[PcmChunk],
-        emit: EventSink,
+        emit: LanguageReport,
         keywords: tuple[str, ...] = (),
         language: str = "auto",
     ) -> str:
         """Decode bounded regions and return their joined, tag-free text."""
         from myna.testbed.streaming.batch import run_deferred_batch
 
-        decode, committed = self._hypothesis_decoder(keywords, language)
+        decode, committed = self._hypothesis_decoder(keywords, language, emit)
         parts: list[str] = []
 
         async def on_commit(text: str, _words: list[Word]) -> None:
@@ -391,7 +402,7 @@ class FunasrAdapter:
     async def _run_streaming_session(
         self,
         audio: AsyncIterator[PcmChunk],
-        emit: EventSink,
+        emit: LanguageReport,
         keywords: tuple[str, ...] = (),
         language: str = "auto",
     ) -> None:
@@ -404,7 +415,7 @@ class FunasrAdapter:
         from myna.testbed.streaming.loop import run_streaming_loop
         from myna.testbed.streaming.strategies import SilenceCut
 
-        decode, committed = self._hypothesis_decoder(keywords, language, trim=True)
+        decode, committed = self._hypothesis_decoder(keywords, language, emit, trim=True)
 
         async def observe(event: TranscriptionEvent) -> None:
             if isinstance(event, TranscriptionFinal) and event.disposition == Disposition.COMMITTED:

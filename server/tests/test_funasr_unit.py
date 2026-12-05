@@ -558,7 +558,7 @@ async def test_long_audio_decodes_in_bounded_regions_into_one_final(seconds):
     finals = [e for e in events if isinstance(e, TranscriptionFinal)]
     expected = " ".join(f"w{t}" for t in range(int(seconds)))
     assert [f.text for f in finals] == [expected]
-    assert events[-1] == TranscriptionDone(text=expected)
+    assert events[-1] == TranscriptionDone(text=expected, language="en")
     assert [e for e in events if isinstance(e, (TranscriptionDone, TranscriptionError))] == [
         events[-1]
     ]
@@ -683,7 +683,7 @@ async def test_streamed_commits_are_the_batch_transcript(say):
     committed = _finals(events, Disposition.COMMITTED)
     assert [e.segment_index for e in committed] == [0, 1, 2]
     assert "".join(e.text for e in committed) == expected
-    assert events[-1] == TranscriptionDone(text=expected)
+    assert events[-1] == TranscriptionDone(text=expected, language="en")
     assert expected == _written(_spoken(24.0, _STREAM_PAUSES, say))
 
 
@@ -826,3 +826,18 @@ async def test_a_latin_miss_too_far_for_the_text_rule_is_scored_against_the_audi
     )
     done = await _keyword_session(model, ("Kaliko",))
     assert done.text == "returned Kaliko."
+
+
+async def test_the_language_tag_it_wrote_rides_the_final_and_done():
+    adapter = FunasrAdapter()
+    adapter._load_model = _stub_load(adapter, _StubModel(output="<|ko|><|NEUTRAL|>안녕하세요"))
+    events = await _drive_session(adapter, SessionConfig(), [_pcm_seconds(0.1)])
+    final = next(e for e in events if isinstance(e, TranscriptionFinal))
+    assert (final.language, events[-1].language) == ("ko", "ko")
+
+
+async def test_a_transcript_without_a_tag_reports_no_language():
+    adapter = FunasrAdapter()
+    adapter._load_model = _stub_load(adapter, _StubModel(output="hello world"))
+    events = await _drive_session(adapter, SessionConfig(), [_pcm_seconds(0.1)])
+    assert events[-1].language is None

@@ -252,6 +252,7 @@ class ScriptedStream:
 
     texts: list[str] = []
     fail = False
+    heard = None
 
     def __init__(self, model, prompt=None):
         self.model, self.prompt = model, prompt
@@ -322,6 +323,20 @@ async def test_batch_holds_every_step_for_one_final(adapter):
     assert [(f.text, f.segment_index) for f in finals] == [("Hello world.", 0)]
     assert events[-1] == TranscriptionDone(text="Hello world.")
     assert not adapter.capabilities().streaming
+
+
+@pytest.mark.parametrize("streaming", [True, False])
+async def test_the_language_a_stream_heard_rides_its_commits_and_done(adapter, streaming):
+    adapter._streaming = streaming
+    ScriptedStream.texts = [" Hola", "", " mundo."]
+    ScriptedStream.heard = "es-ES"
+    try:
+        events = await run(adapter)
+    finally:
+        ScriptedStream.heard = None
+    finals = [e for e in events if isinstance(e, TranscriptionFinal)]
+    assert finals and {f.language for f in finals} == {"es"}
+    assert events[-1].language == "es"
 
 
 async def test_leading_space_only_text_is_not_a_commit(adapter):
@@ -414,3 +429,12 @@ def test_the_language_prompt(tmp_path):
     assert int(np.argmax(model.prompt_vector("sw"))) == 0  # a slot, but untrained
     assert int(np.argmax(model.prompt_vector("zz"))) == 0
     assert int(np.argmax(model.prompt_vector(None))) == 0
+
+
+def test_the_language_the_model_writes_after_a_sentence_is_the_one_heard(tmp_path):
+    (tmp_path / "vocab.txt").write_text(
+        "<unk> 0\n▁hola 1\n. 2\n▁<es-ES> 3\n<blk> 4\n", encoding="utf-8"
+    )
+    pieces = load_vocab(tmp_path / "vocab.txt")
+    assert nemotron.tagged_language(pieces, [1, 2, 3]) == "es-ES"
+    assert nemotron.tagged_language(pieces, [1, 2]) is None

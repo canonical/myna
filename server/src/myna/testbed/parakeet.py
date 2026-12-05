@@ -95,6 +95,7 @@ from myna.core import (
     TranscriptionFinal,
     TranscriptionProgress,
 )
+from myna.core.language import LanguageReport, detect_text
 from myna.server.lifecycle import GPU_UNAVAILABLE_MESSAGE, MemoryPressureMonitor, sample_majflt
 from myna.testbed.adapter import Candidate, runtime_versions
 from myna.testbed.keyword_acoustic import tdt_log_likelihood
@@ -283,6 +284,7 @@ LANGUAGES = (
     "sv",
     "uk",
 )
+_LANGUAGE_SET = frozenset(LANGUAGES)
 
 _LOAD_HEARTBEAT_SECONDS = 2.0
 _PROGRESS_INTERVAL_SECONDS = 1.0
@@ -1270,8 +1272,10 @@ class ParakeetAdapter:
                 await emit(_speech_lost_error())
                 return
             # Batch mode is degenerate streaming (I7): one committed final.
-            await emit(TranscriptionFinal(text=text, disposition=Disposition.COMMITTED))
-            await emit(TranscriptionDone(text=text))
+            heard = LanguageReport(emit)
+            heard.hear(detect_text(text, _LANGUAGE_SET))
+            await heard(TranscriptionFinal(text=text, disposition=Disposition.COMMITTED))
+            await heard(TranscriptionDone(text=text))
         except Exception as exc:
             await emit(
                 TranscriptionError(code="inference_failed", message=f"{type(exc).__name__}: {exc}")
@@ -1338,7 +1342,7 @@ class ParakeetAdapter:
         self,
         model: _ParakeetOnnx,
         audio: AsyncIterator[PcmChunk],
-        emit: EventSink,
+        sink: EventSink,
         *,
         bias: KeywordBias | None = None,
     ) -> None:
@@ -1351,6 +1355,7 @@ class ParakeetAdapter:
         from myna.testbed.streaming.loop import run_streaming_loop
         from myna.testbed.streaming.strategies import SilenceCut
 
+        emit = LanguageReport(sink)
         # T10: `decode` runs on run_streaming_loop's dedicated worker thread
         # (not the event loop), so a detected warning can't be `await
         # emit(...)`ed directly from here -- it's handed to the loop via
@@ -1375,6 +1380,8 @@ class ParakeetAdapter:
                     warning=warning, warning_code=WARNING_MEMORY_PRESSURE
                 )
                 asyncio.run_coroutine_threadsafe(emit_on_loop(progress), event_loop)
+            if words:
+                emit.hear(detect_text("".join(w.text for w in words), _LANGUAGE_SET))
             return Hypothesis(words=[Word(w.text, w.start + offset, w.end + offset) for w in words])
 
         transcript = await run_streaming_loop(

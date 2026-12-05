@@ -32,6 +32,9 @@ What the mapping does:
   mapping is **lossy** (our richer codes collapse onto IE115's four) — that
   lossiness is the T31 evidence, kept on purpose.
 
+``delta`` (committed) and ``completed`` may carry ``language``, the language
+the speech model heard: an additive key, absent when the backend reports none.
+
 Audio: ``input_audio_buffer.append`` carries base64 PCM16 in JSON; the transport
 also accepts raw WS binary frames (the frame-type hatch). Decoding the base64
 payload lives here.
@@ -366,6 +369,8 @@ class Ie115Encoder:
                 frame["segment_index"] = event.segment_index
             if event.segments:
                 frame["segments"] = segments_to_ie115(event.segments)
+            if event.language:
+                frame["language"] = event.language
             return frame
         if isinstance(event, TranscriptionDone):
             item = self._item()
@@ -378,6 +383,8 @@ class Ie115Encoder:
             }
             if event.segments:
                 frame["segments"] = segments_to_ie115(event.segments)
+            if event.language:  # additive, optional: the language the model heard
+                frame["language"] = event.language
             return frame
         if isinstance(event, TranscriptionError):
             etype, ecode = _ERROR_TO_IE115.get(event.code, ("server_error", "server_error"))
