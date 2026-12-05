@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 10:55+0000\n"
+"POT-Creation-Date: 2026-12-05 12:03+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -198,7 +198,7 @@ msgstr ""
 msgid "Full details are shown below. You can copy them to share with support."
 msgstr ""
 
-#: data/operation-error-dialog.blp:12 src/transcribe_ui.rs:234
+#: data/operation-error-dialog.blp:12 src/transcribe_ui.rs:227
 msgid "Close"
 msgstr ""
 
@@ -222,7 +222,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app.rs:146 src/graphs_ui.rs:1560 src/processing_ui.rs:665
+#: src/app.rs:146 src/graphs_ui.rs:1589 src/processing_ui.rs:665
 msgid "Model Settings"
 msgstr ""
 
@@ -1301,7 +1301,7 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:579 src/diagnostics.rs:832 src/graphs_ui.rs:1624
+#: src/diagnostics.rs:579 src/diagnostics.rs:832 src/graphs_ui.rs:1653
 msgid "not running"
 msgstr ""
 
@@ -1827,7 +1827,7 @@ msgstr ""
 msgid "Your setups"
 msgstr ""
 
-#: src/graphs_ui.rs:180 src/graphs_ui.rs:1424
+#: src/graphs_ui.rs:180 src/graphs_ui.rs:1453
 msgid "No speech model"
 msgstr ""
 
@@ -1872,7 +1872,7 @@ msgstr ""
 msgid "{item}, in use"
 msgstr ""
 
-#: src/graphs_ui.rs:622 src/kind_tabs.rs:244
+#: src/graphs_ui.rs:622 src/kind_tabs.rs:200
 msgid "Choose File…"
 msgstr ""
 
@@ -1928,108 +1928,120 @@ msgstr ""
 msgid "Could not turn it on"
 msgstr ""
 
-#: src/graphs_ui.rs:964
-msgid "Save to a File…"
+#: src/graphs_ui.rs:975
+msgid "Save to a New File…"
 msgstr ""
 
-#: src/graphs_ui.rs:996
+#: src/graphs_ui.rs:977
+msgid "Add to an Existing File…"
+msgstr ""
+
+#: src/graphs_ui.rs:1006
 msgid "Remove This Output"
 msgstr ""
 
-#: src/graphs_ui.rs:1016
+#: src/graphs_ui.rs:1026
 msgid "A file's text can be copied or saved to a file."
 msgstr ""
 
-#: src/graphs_ui.rs:1018
+#: src/graphs_ui.rs:1028
 msgid "Captions can show on the screen or be saved to a file."
 msgstr ""
 
-#: src/graphs_ui.rs:1021
+#: src/graphs_ui.rs:1031
 msgid ""
 "Typing into the app, saving to a file, copying and reading aloud work today; "
 "the others come later."
 msgstr ""
 
-#: src/graphs_ui.rs:1033
-msgid "Save Text to a File"
+#: src/graphs_ui.rs:1060
+msgid "Save Text to a New File"
 msgstr ""
 
-#: src/graphs_ui.rs:1034
+#: src/graphs_ui.rs:1061
 msgid "Save to This File"
 msgstr ""
 
+#: src/graphs_ui.rs:1064
+msgid "Add Text to a File"
+msgstr ""
+
+#: src/graphs_ui.rs:1065
+msgid "Add to This File"
+msgstr ""
+
 #. TRANSLATORS: {file} is a file's name; it was not added as an output.
-#: src/graphs_ui.rs:1084
+#: src/graphs_ui.rs:1113
 msgid "Not added: Myna cannot save to {file}"
 msgstr ""
 
 #. TRANSLATORS: an output's chip read aloud; {output} is where text goes.
-#: src/graphs_ui.rs:1103
+#: src/graphs_ui.rs:1132
 msgid "{output}, output, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1127 src/graph_editor_ui.rs:514 src/graph_editor_ui.rs:515
+#: src/graphs_ui.rs:1156 src/graph_editor_ui.rs:514 src/graph_editor_ui.rs:515
 msgid "Add Output"
 msgstr ""
 
 #. TRANSLATORS: the add-output chip read aloud; {setup} is the setup's name.
-#: src/graphs_ui.rs:1134
+#: src/graphs_ui.rs:1163
 msgid "Add an output to {setup}"
 msgstr ""
 
-#: src/graphs_ui.rs:1185
+#: src/graphs_ui.rs:1214
 msgid "Microphone"
 msgstr ""
 
 #. TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
-#: src/graphs_ui.rs:1191
+#: src/graphs_ui.rs:1220
 msgid "{source}, source, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1194
+#: src/graphs_ui.rs:1223
 msgid "Where the audio comes from"
 msgstr ""
 
 #. TRANSLATORS: the model chip read aloud; {model} is the speech model.
-#: src/graphs_ui.rs:1327
+#: src/graphs_ui.rs:1356
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:1390
+#: src/graphs_ui.rs:1419
 msgid "Back"
 msgstr ""
 
-#: src/graphs_ui.rs:1411
+#: src/graphs_ui.rs:1440
 msgid "Used by every setup that does not choose its own model"
 msgstr ""
 
 #. TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
-#: src/graphs_ui.rs:1426
+#: src/graphs_ui.rs:1455
 msgid "Same as everyone ({model})"
 msgstr ""
 
-#: src/graphs_ui.rs:1466
+#: src/graphs_ui.rs:1495
 msgid "Changing model…"
 msgstr ""
 
-#: src/graphs_ui.rs:1513
+#: src/graphs_ui.rs:1542
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui.rs:1529
+#: src/graphs_ui.rs:1558
 msgid "Change the Shared Model"
 msgstr ""
 
-#: src/graphs_ui.rs:1629
+#: src/graphs_ui.rs:1658
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:1632
+#: src/graphs_ui.rs:1661
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:1638
+#: src/graphs_ui.rs:1667
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
@@ -2166,41 +2178,33 @@ msgstr ""
 msgid "Show Captions"
 msgstr ""
 
-#: src/kind_tabs.rs:177 src/transcribe_ui.rs:229 src/transcribe_ui.rs:1131
-msgid "Allow Access to {folder}"
-msgstr ""
-
-#: src/kind_tabs.rs:191
-msgid "Myna can now save in {folder}. Captions save from their next words."
-msgstr ""
-
-#: src/kind_tabs.rs:229
+#: src/kind_tabs.rs:185
 msgid "Announce finished sentences"
 msgstr ""
 
-#: src/kind_tabs.rs:231
+#: src/kind_tabs.rs:187
 msgid ""
 "A screen reader says each sentence once it ends. Off by default, as it talks "
 "over what is playing"
 msgstr ""
 
-#: src/kind_tabs.rs:245
+#: src/kind_tabs.rs:201
 msgid "Audio or video"
 msgstr ""
 
-#: src/kind_tabs.rs:258
+#: src/kind_tabs.rs:214
 msgid "Edit Setups"
 msgstr ""
 
-#: src/kind_tabs.rs:261
+#: src/kind_tabs.rs:217
 msgid "Choose what captions listen to and do to the words"
 msgstr ""
 
-#: src/kind_tabs.rs:263
+#: src/kind_tabs.rs:219
 msgid "Choose what a file goes through and where the text is saved"
 msgstr ""
 
-#: src/kind_tabs.rs:343
+#: src/kind_tabs.rs:297
 msgid "No setups yet"
 msgstr ""
 
@@ -3273,88 +3277,84 @@ msgstr ""
 msgid "Turn an audio or video file into text"
 msgstr ""
 
-#: src/transcribe.rs:138
+#: src/transcribe.rs:153
 msgid "Copied to the clipboard"
 msgstr ""
 
-#: src/transcribe.rs:139
+#: src/transcribe.rs:154
 msgid "Copied to the clipboard and saved to {path}"
 msgstr ""
 
-#: src/transcribe.rs:140
+#: src/transcribe.rs:155
 msgid "Saved to {path}"
 msgstr ""
 
-#: src/transcribe.rs:143
+#: src/transcribe.rs:158
 msgid "Nothing was saved."
 msgstr ""
 
-#: src/transcribe_ui.rs:58
+#: src/transcribe_ui.rs:56
 msgid "Audio and video"
 msgstr ""
 
-#: src/transcribe_ui.rs:64
+#: src/transcribe_ui.rs:62
 msgid "Choose Audio or Video"
 msgstr ""
 
-#: src/transcribe_ui.rs:146
+#: src/transcribe_ui.rs:144
 msgid "Myna can only transcribe audio and video files."
 msgstr ""
 
-#: src/transcribe_ui.rs:198
+#: src/transcribe_ui.rs:196
 msgid "Transcribing"
 msgstr ""
 
-#: src/transcribe_ui.rs:210
+#: src/transcribe_ui.rs:208
 msgid "Reading the file…"
 msgstr ""
 
-#: src/transcribe_ui.rs:216
+#: src/transcribe_ui.rs:214
 msgid "Stop"
 msgstr ""
 
-#: src/transcribe_ui.rs:220
+#: src/transcribe_ui.rs:218
 msgid "Open"
 msgstr ""
 
-#: src/transcribe_ui.rs:225
+#: src/transcribe_ui.rs:223
 msgid "Show in Files"
 msgstr ""
 
-#: src/transcribe_ui.rs:281
+#: src/transcribe_ui.rs:271
 msgid "Stopping…"
 msgstr ""
 
-#: src/transcribe_ui.rs:328
+#: src/transcribe_ui.rs:318
 msgid "There is no setup to run the file through."
 msgstr ""
 
-#: src/transcribe_ui.rs:405
-msgid "Myna can now save in {folder}. Choose the file again."
-msgstr ""
-
-#: src/transcribe_ui.rs:440
-msgid "Could not allow access: {why}"
-msgstr ""
-
-#: src/transcribe_ui.rs:503 src/transcribe_ui.rs:617
+#: src/transcribe_ui.rs:446 src/transcribe_ui.rs:578
 msgid "Myna cannot read this file."
 msgstr ""
 
-#: src/transcribe_ui.rs:653
+#: src/transcribe_ui.rs:614
 msgid "Myna cannot decode audio here: GStreamer is missing."
 msgstr ""
 
-#: src/transcribe_ui.rs:704
+#: src/transcribe_ui.rs:665
 msgid "Transcribed {done} of {total}"
 msgstr ""
 
-#: src/transcribe_ui.rs:707
+#: src/transcribe_ui.rs:668
 msgid "Transcribing\\u{2026}"
 msgstr ""
 
-#: src/transcribe_ui.rs:818
+#: src/transcribe_ui.rs:779
 msgid "Myna stopped before the text was saved."
+msgstr ""
+
+#: src/transcribe_ui.rs:990
+msgid "Allow Access to {folder}"
 msgstr ""
 
 #. TRANSLATORS: a chip standing for a line break a command types.
