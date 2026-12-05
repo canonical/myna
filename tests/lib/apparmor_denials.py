@@ -126,16 +126,17 @@ ALLOWED: tuple[Allowed, ...] = (
     ),
     Allowed(
         {
-            "subject": r"snap\.myna\.captions",
+            "subject": r"snap\.myna\.(captions|hud)",
             "operation": "dbus_signal",
             "interface": r"org\.a11y\.atspi\.Event\.Object",
             "member": "StateChanged",
-            "path": r"/com/canonical/Myna/Captions/a11y/[0-9a-f_]+",
+            "path": r"/com/canonical/Myna/(Captions|Hud)/a11y/[0-9a-f_]+",
         },
         "snapd's desktop-legacy rules admit these signals only from"
         " /org/a11y/atspi/accessible/[0-9]*, the ATK numbering; GTK 4 names its"
         " accessibles under the app path. A screen reader still reads the"
-        " window by querying it, only its state events never arrive",
+        " window by querying it, only its state events never arrive (the HUD's"
+        " too, when something queries it as the pill maps)",
     ),
 )
 
