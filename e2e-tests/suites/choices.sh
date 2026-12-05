@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 # snapshot: rig
 # requires: E2E_MYNA_DEB
-# Three Settings choices that used to do something other than what they say,
+# Two Settings choices that used to do something other than what they say,
 # on the installed snap and deb in a real GNOME session, on the real models.
 #
 #   1. a model picked on one dictation setup names it on that setup only:
 #      B runs Whisper, A follows Myna's Parakeet, and each types with its own
 #   2. with the shell extension installed and off, the clipboard output is
 #      greyed with Turn On; the button enables it, and copying works
-#   3. a captions setup whose File output the sandbox refuses says so on its
-#      row and offers Allow Access, after which the file is saved
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -22,12 +20,9 @@ S=shots/choices
 # shellcheck disable=SC2016 # expands in the VM
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 # shellcheck disable=SC2016 # expands in the VM
-DOCS='$HOME/Documents/Myna'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 PARAKEET='myna-parakeet:provider'
 WHISPER='myna-whisper:provider'
-DICTATIONS="snap connections myna | grep -q 'personal-files.*myna:dictations.*:personal-files'"
-ALLOW='Allow Access to Documents/Myna'
 WORDS='carrie|letters|devil|wrinkles|get away|brow'
 WHISPER_RUNS="sudo journalctl -u snap.myna-whisper.server.service --no-pager | grep -c 'Processing audio'"
 
@@ -72,7 +67,6 @@ assert_on "precondition: the extension is not enabled" \
     "! gsettings get org.gnome.shell enabled-extensions | grep -q myna-shell"
 assert_on "precondition: Parakeet is connected, Whisper installed and not" \
     "$(connected "$PARAKEET") && snap list myna-whisper && ! $(connected "$WHISPER")"
-assert_on "precondition: the dictations plug is not connected" "! $DICTATIONS"
 gnome_relogin
 echo "extension state after the login: $(extension_state) (1 would be active)"
 if [ "$(extension_state)" != 1 ]; then echo "PASS: the extension is installed and not running"; else echo "FAIL: the extension is not running"; FAILED=1; fi
@@ -140,23 +134,4 @@ assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus
 assert_dict "the clipboard holds the dictation" "words() { field_get plain | grep -qiE '$WORDS'; }; wait_until 45 words"
 evidence clipboard
 
-step 3 "a captions File output the sandbox refuses says so, and Allow Access fixes it"
-assert_on "a null sink and an app named Firefox playing the clip into it" \
-    "pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=myna_test_sink media.class=Audio/Sink object.linger=true audio.position=[FL FR] node.description=MynaTestSink }' >/dev/null &&
-     systemd-run --user --unit=corker python3 myna-shot/cork-player.py Firefox myna_test_sink myna-shot/speech.wav"
-CAPTIONS_GRAPH='{"id":"cap-file","name":"Caption a video or call","kind":"captions","preset":"captions-call","source":{"kind":"app","name":"Firefox"},"model":{"snap":"myna-parakeet"},"steps":[],"outputs":[{"sink":{"kind":"captions"}},{"sink":{"kind":"file","path":"captions.txt"}}]}'
-assert_on "the setup is stored and switched on" \
-    "$EDIT add '$CAPTIONS_GRAPH' set enabled-caption-graphs \"['cap-file']\""
-assert_soon "the daemon says the file is not saved" "$(caption_is save 'Not saved')"
-shot --polkit allow --monitor "choices-captions-$REL" \
-    waitfor:Diagnostics "tab:Captions" "waitfor:Not saved" "waitfor:$ALLOW" shot:$S/07-refused.png \
-    "click:$ALLOW@$BTN" "$(poll "$DICTATIONS")" wait:3 shot:$S/08-allowed.png \
-    || { echo "the captions row did not offer Allow Access, or it did not grant" >&2; FAILED=1; }
-assert_on "the grant connected the dictations plug" "$DICTATIONS"
-assert_soon "the daemon no longer says the file is not saved" "! $(caption_is save 'Not saved')"
-assert_on "the file holds the clip's words" \
-    "end=\$((\$(date +%s) + 180)); until grep -qiE '$WORDS' $DOCS/captions.txt 2>/dev/null; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 1; done"
-on "cp $DOCS/captions.txt myna-shot/out/captions.txt" >/dev/null 2>&1
-evidence captions
-on 'systemctl --user stop corker; true' >/dev/null 2>&1
 suite_status

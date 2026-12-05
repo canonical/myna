@@ -9,6 +9,8 @@
 #      on the Captions tab or from the daemon
 #   2. the clip's words land in that file
 #   3. the daemon restarts and still writes to it
+#   4. a second setup adds to that existing file through the open chooser,
+#      which never asks to replace it and leaves what is in it
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -71,7 +73,7 @@ step 1 "picking ~/Desktop/caps.txt in the chooser is the whole grant"
 shot --monitor "file-output-pick-$REL" \
     waitfor:Diagnostics "tab:Captions" "click:Edit Setups" \
     "click:Add Setup" "popclick:Caption a video or call@$BTN" "waitfor:Delete Setup" \
-    "click:Add Output@toggle button" "popclick:Save to a File…@$BTN" wait:4 \
+    "click:Add Output@toggle button" "popclick:Save to a New File…@$BTN" wait:4 \
     "sh:mkdir -p out/shots/$SUITE_NAME && $PSHOT out/shots/$SUITE_NAME/01-chooser.png" \
     "sh:bash -c '$INLIB; chooser_save /home/ubuntu/Desktop caps.txt'" wait:1 \
     "sh:$PSHOT out/shots/$SUITE_NAME/02-typed.png; bash -c '$INLIB; key enter'" \
@@ -101,5 +103,20 @@ assert_soon "still no save complaint" "! $(caption_is save 'Not saved')"
 shot --monitor "file-output-after-$REL" waitfor:Diagnostics "tab:Captions" wait:2 shot:$S/05-after-restart.png \
     || FAILED=1
 evidence restarted
+step 4 "an existing file is added to through the open chooser, and kept"
+assert_on "the file's length now" "wc -c < $FILE > myna-shot/out/len-before-open"
+shot --monitor "file-output-existing-$REL" \
+    waitfor:Diagnostics "tab:Captions" "click:Edit Setups" \
+    "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
+    "click:Add Output@toggle button" "popclick:Add to an Existing File…@$BTN" wait:4 \
+    "sh:$PSHOT out/shots/$SUITE_NAME/06-open-chooser.png" \
+    "sh:bash -c '$INLIB; key ctrl+l; keys_type /home/ubuntu/Desktop/caps.txt'" wait:1 \
+    "sh:$PSHOT out/shots/$SUITE_NAME/07-open-typed.png; bash -c '$INLIB; key enter; sleep 1; key enter'" \
+    "waitfor:Save to caps.txt" shot:$S/08-second-setup.png \
+    || { echo "adding to the existing file failed" >&2; FAILED=1; }
+assert_on "two setups name the file, each with a portal path" \
+    "[ \$(grep -o '/doc/[0-9a-f]*/caps.txt' $STORE | wc -l) -ge 2 ]"
+assert_on "nothing in the file was lost" \
+    "[ \$(wc -c < $FILE) -ge \$(cat myna-shot/out/len-before-open) ]"
 on 'systemctl --user stop corker; true' >/dev/null 2>&1
 suite_status

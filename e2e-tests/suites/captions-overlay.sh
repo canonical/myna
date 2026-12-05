@@ -7,12 +7,12 @@
 # running captions, and while the font changes.
 #
 #   1. a captions setup (Firefox, Parakeet, Translate to Spanish, on screen
-#      and Save to captions.txt) is stored the way Settings stores it, with
-#      the dictations plug not connected: the daemon's Captions property
-#      says the file is not saved, in `save` and in `notice`, and the shell
-#      overlay shows it above the words once
-#   2. the plug connected: the notice goes, and the file holds the words
-#      with no empty line
+#      and Save to captions.txt) is stored with a file nobody granted the
+#      daemon: its Captions property says the file is not saved, in `save`
+#      and in `notice`, and the shell overlay shows it above the words once
+#   2. the file granted through the document portal, as Settings does when
+#      it is picked: the notice goes, and the file holds the words with no
+#      empty line
 #   3. a second language installs while the captions run: the words show as
 #      heard with a notice saying a step is not answering, once
 #   4. the font changes under running captions: a burst of real session
@@ -28,10 +28,9 @@ export SUITE_NAME
 # shellcheck disable=SC2016 # expands in the VM
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 # shellcheck disable=SC2016 # expands in the VM
-DOCS='$HOME/Documents/Myna'
+CAPFILE='$HOME/Documents/captions.txt'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 WORDS='arrugas|ojos|diablo|cartas|frente|Carrie'
-DICTATIONS="snap connections myna | grep -q 'personal-files.*myna:dictations.*:personal-files'"
 
 step() { echo "-- $1. $2"; }
 captions_json() { printf '%s\n' "busctl --user --json=short get-property com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation Captions | jq -r .data"; }
@@ -64,7 +63,6 @@ assert_on "the myna-config deb installs with its dependencies" \
 on 'mkdir -p myna-shot/out Documents'
 lxc file push --uid 1000 --gid 1000 "$(dirname "$0")/../../tests/spread/adapter-smoke/fixture.wav" \
     "$VM/home/ubuntu/myna-shot/speech.wav"
-assert_on "precondition: the dictations plug is not connected" "! $DICTATIONS"
 assert_on "myna-translation and the English to Spanish pair are installed and connected" \
     "sudo snap install myna-translation --edge && sudo snap install myna-translation+model-translate-en-es --edge && sudo snap connect myna:backend myna-translation:provider"
 assert_soon "the daemon is up" "$LIB && wait_until 30 dictation_state_is idle"
@@ -87,17 +85,19 @@ burst refused 4
 assert_soon "the caption has Spanish words" "$(caption_is text "$WORDS")"
 assert_soon "the caption says the file is not saved, in notice" "$(caption_is notice 'Not saved')"
 assert_on "and alone in save, with no second copy in message" \
-    "$(caption_is save 'Not saved: Myna is not allowed') && ! $(caption_is message 'Not saved')"
+    "$(caption_is save 'Not saved: Myna was never given captions.txt') && ! $(caption_is message 'Not saved')"
 evidence refused
 burst refused-b 6
 
-step 2 "the plug connected: the notice goes and the file has no empty line"
-assert_on "the dictations plug is connected" "sudo snap connect myna:dictations"
+step 2 "the file granted: the notice goes and the file has no empty line"
+GRANTED_GRAPH=${CAPTIONS_GRAPH/'"path":"captions.txt"'/'"path":"/home/ubuntu/Documents/captions.txt","grant":"@GRANT@"'}
+assert_on "the file is shared with the daemon and the setup names it" \
+    "$EDIT add \"\$(python3 myna-shot/grant-file.py $CAPFILE '$GRANTED_GRAPH')\""
 assert_soon "the caption no longer says the file is not saved" "! $(caption_is save 'Not saved')"
 assert_on "the file has the words" \
-    "end=\$((\$(date +%s) + 120)); until grep -qiE '$WORDS' $DOCS/captions.txt 2>/dev/null; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 1; done"
-assert_on "and no empty line" "! grep -q '^\$' $DOCS/captions.txt && [ \"\$(head -c1 $DOCS/captions.txt | od -An -c | tr -d ' ')\" != '\\\\n' ]"
-on "cp $DOCS/captions.txt myna-shot/out/captions.txt" >/dev/null 2>&1
+    "end=\$((\$(date +%s) + 120)); until grep -qiE '$WORDS' $CAPFILE 2>/dev/null; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 1; done"
+assert_on "and no empty line" "! grep -q '^\$' $CAPFILE && [ \"\$(head -c1 $CAPFILE | od -An -c | tr -d ' ')\" != '\\\\n' ]"
+on "cp $CAPFILE myna-shot/out/captions.txt" >/dev/null 2>&1
 burst saved 3
 
 step 3a "the translation provider stops answering under the running captions"

@@ -15,9 +15,8 @@
 #      disconnect, the other as not connected); step 1 also opens the file
 #      setup's Model Settings, which must show Whisper, not Myna's model
 #   3. Transcribe: a setup whose model is not connected ends at once with
-#      that message; connected again, the first save is refused until the
-#      dialog's "Allow Access to Documents/Myna" button grants the folder;
-#      then a recording ends on "Saved to Documents/Myna/<name>.txt" with its
+#      that message; connected again, a recording ends on "Saved to
+#      Documents/Myna/<name>.txt", made and granted by Settings, with its
 #      words in the file and the daemon never recording (no press, no pill);
 #      Stop ends a running job with the dialog still open
 #   4. Captions: an app source ("Firefox", a pulsesink-style client playing
@@ -42,11 +41,12 @@ DOCS='$HOME/Documents/Myna'
 # shellcheck disable=SC2016 # expands in the VM, whose steps run in myna-shot
 INLIB='. $HOME/myna-shot/dictation-lib.sh'
 # shellcheck disable=SC2016 # expands in the VM
-CAPFILE='$HOME/Documents/captions.txt'
+PSHOT='$HOME/myna-shot/portal-shot.sh'
+# shellcheck disable=SC2016 # expands in the VM
+CAPFILE='$HOME/Desktop/captions.txt'
 PARAKEET='myna-parakeet:provider'
 DICTATIONS="snap connections myna | grep -q 'personal-files.*myna:dictations.*:personal-files'"
 WHISPER='myna-whisper:provider'
-ALLOW='Allow Access to Documents/Myna'
 REPORT='Diagnostic report@text'
 SETUP_PARTS='1. Input|2. Speech model|3. Steps (optional)|4. Outputs|Delete Setup'
 # Words of the real clip (Sister Carrie, read aloud), whatever the model.
@@ -120,10 +120,8 @@ assert_on "precondition: Parakeet is connected, Whisper installed and not" \
     "$(connected "$PARAKEET") && snap list myna-whisper && ! $(connected "$WHISPER")"
 assert_on "precondition: no file or captions setup yet" \
     "! grep -q '\"kind\":\"file\"' $STORE && ! grep -q '\"kind\":\"captions\"' $STORE"
-# File outputs write to ~/Documents/Myna through the personal-files plug
-# `dictations`, which nothing connects on a sideload: the Transcribe dialog's
-# Allow Access button does (step 3b), as a person would click it.
-assert_on "precondition: the dictations plug is not connected yet" "! $DICTATIONS"
+# Files are written through the document portal, so no plug is ever connected.
+assert_on "precondition: the dictations plug is not connected" "! $DICTATIONS"
 assert_on "the dictation language is English" "snap run myna.config set language en"
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 dict 'mic_start myna-shot/speech.wav'
@@ -137,7 +135,8 @@ shot --polkit allow --monitor "setups-sbs-$REL" \
     "click:Add Setup" "waitfor:Start from scratch" shot:$S/01b-add-menu.png \
     "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
     "order:$SETUP_PARTS" "waitfor:The file you transcribe" shot:$S/02-file-setup.png \
-    "click:Model@toggle button" "popclick:Whisper@$RADIO" \
+    "click:Model@toggle button" wait:1 shot:$S/02b-model-menu.png "popclick:Parakeet@$RADIO" wait:2 \
+    "click:Model@toggle button" "popclick:Whisper@$RADIO" wait:2 shot:$S/02c-after-click.png \
     "$(poll "$(connected "$WHISPER")")" "waitfor:Whisper@label" wait:3 shot:$S/03-whisper-picked.png \
     "click:Model@toggle button" "popclick:Model Settings" \
     "waitfor:Whisper Settings" "waitfor:Connected to Myna." "gone:Parakeet" shot:$S/03b-whisper-settings.png \
@@ -182,27 +181,16 @@ assert_on "no recording was started for it" "test ! -e $DOCS/recording.txt"
 evidence notconnected
 
 FILE_RESULT='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation FileResult'
-step 3b "Transcribe: connected; Documents/Myna is not allowed until the dialog's button grants it"
+step 3b "Transcribe: connected again, with no plug and no grant to click"
 assert_on "Whisper is connected again" "sudo snap connect myna:backend $WHISPER && systemctl --user restart snap.myna.myna.service && $LIB && wait_until 30 dictation_state_is idle"
-shot --polkit allow waitfor:Diagnostics "tab:Transcribe" \
-    "sh:./myna-config /home/ubuntu/Music/recording.wav" \
-    "$(slowpoll "$FILE_RESULT | grep -q recording")" \
-    "waitfor:Not saved" "waitfor:$ALLOW" shot:$S/05a-not-allowed.png \
-    "click:$ALLOW@$BTN" "waitfor:Myna can now save in" \
-    "$(poll "$DICTATIONS")" shot:$S/05b-allowed.png \
-    || { echo "the Allow Access button did not grant the folder" >&2; FAILED=1; }
-assert_on "the grant connected the dictations plug" "$DICTATIONS"
-assert_on "nothing was saved before the grant" "test ! -e $DOCS/recording.txt"
-assert_soon "the daemon is back and idle after the grant" "$LIB && dictation_state_is idle"
-step 3b2 "Transcribe: allowed, choosing the same file again saves it"
-# The dialog's own words after the grant are "Choose the file again".
 shot waitfor:Diagnostics "tab:Transcribe" \
-    "sh:./myna-config /home/ubuntu/Music/recording.wav" wait:3 shot:$S/05c-same-file.png \
+    "sh:./myna-config /home/ubuntu/Music/recording.wav" \
     "$(slowpoll "test -s $DOCS/recording.txt")" \
-    "waitfor:Saved to Documents/Myna/recording.txt" shot:$S/05d-same-file-saved.png \
-    || { echo "choosing the same file again did not save it" >&2; FAILED=1; }
-assert_on "the same file, chosen again, is saved with its words" "grep -qiE '$WORDS' $DOCS/recording.txt"
-assert_soon "the daemon is idle after the second choice" "$LIB && dictation_state_is idle"
+    "waitfor:Saved to Documents/Myna/recording.txt" shot:$S/05-saved-without-a-grant.png \
+    || { echo "the first recording did not save" >&2; FAILED=1; }
+assert_on "it was saved with its words" "grep -qiE '$WORDS' $DOCS/recording.txt"
+assert_on "the dictations plug was never connected" "! $DICTATIONS"
+assert_soon "the daemon is idle after it" "$LIB && dictation_state_is idle"
 evidence sameagain
 
 step 3b3 "Transcribe: allowed, a recording is saved"
@@ -254,9 +242,10 @@ shot --monitor "setups-captions-$REL" \
     "gone:Default microphone" "click:Delete Setup" "waitfor:Add Setup" \
     "click:Add Setup" "popclick:Caption a video or call@$BTN" "waitfor:Delete Setup" \
     "order:$SETUP_PARTS" "waitfor:Firefox" shot:$S/09d-ready-made.png \
-    "click:Add Output@toggle button" "popclick:Save to a File…@$BTN" \
-    wait:4 "sh:bash -c '$INLIB; chooser_save /home/ubuntu/Documents captions.txt'" wait:1 \
-    "sh:bash -c '$INLIB; key enter'" \
+    "click:Add Output@toggle button" "popclick:Save to a New File…@$BTN" \
+    wait:4 "sh:mkdir -p out/shots/setups && $PSHOT out/shots/setups/10a-chooser.png" \
+    "sh:bash -c '$INLIB; chooser_save /home/ubuntu/Desktop captions.txt'" wait:1 \
+    "sh:$PSHOT out/shots/setups/10b-typed.png; bash -c '$INLIB; key enter'" \
     "$(poll "grep -qF 'captions.txt' $STORE")" "waitfor:captions.txt" shot:$S/10-captions-setup.png \
     "click:Back" "click:Use Caption a video or call" \
     "$(poll "grep -q \"^enabled-caption-graphs=\\['[^']\" $STORE")" \
@@ -296,7 +285,7 @@ evidence paused
 assert_dict "captions typed nothing into the focused field" "field_is plain ''"
 
 step 4c "Captions: the File output has a line per sentence"
-assert_on "captions.txt is in Documents with the clip's words" "grep -qiE '$WORDS' $CAPFILE"
+assert_on "captions.txt is on the Desktop with the clip's words" "grep -qiE '$WORDS' $CAPFILE"
 # A line is written when a heard piece ends a sentence or the session ends.
 assert_on "the file has lines and none is empty" \
     "[ \$(wc -l < $CAPFILE) -ge 1 ] && ! grep -q '^\$' $CAPFILE"
