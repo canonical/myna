@@ -342,7 +342,11 @@ async fn follow(
     }
     let processor = run.sessions.processor(&run.graph);
     if processor.holds() {
-        run.steps = Some(Steps::spawn(processor));
+        let german =
+            run.graph.steps.iter().any(|step| {
+                step.on && step.params.get("to").is_some_and(|to| to.starts_with("de"))
+            });
+        run.steps = Some(Steps::spawn(processor, german));
     }
     let mut answers = run
         .steps

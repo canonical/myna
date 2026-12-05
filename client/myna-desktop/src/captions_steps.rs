@@ -176,6 +176,7 @@ async fn draft_through(
     processor: &mut dyn Processor,
     frozen: &mut Vec<(String, String)>,
     input: &str,
+    lower_joins: bool,
 ) -> String {
     let (mut pieces, rest) = cut_at(input, &CLAUSE);
     if !rest.is_empty() {
@@ -198,9 +199,28 @@ async fn draft_through(
             frozen.truncate(i);
             frozen.push((piece.clone(), made.clone()));
         }
-        out.push(made);
+        let continues = i > 0
+            && lower_joins
+            && !pieces[i - 1].ends_with([
+                '.', '!', '?', '\u{2026}', '\u{3002}', '\u{ff01}', '\u{ff1f}',
+            ])
+            && piece.chars().next().is_some_and(char::is_lowercase);
+        out.push(if continues { lowered(&made) } else { made });
     }
     out.join(" ")
+}
+
+/// `text` with its first letter lower case, unless that word is an acronym.
+fn lowered(text: &str) -> String {
+    let mut chars = text.chars();
+    match (chars.next(), chars.clone().next()) {
+        (Some(first), second)
+            if first.is_uppercase() && !second.is_some_and(char::is_uppercase) =>
+        {
+            first.to_lowercase().chain(chars).collect()
+        }
+        _ => text.to_owned(),
+    }
 }
 
 async fn run_worker(
@@ -209,6 +229,7 @@ async fn run_worker(
     shared: Arc<Shared>,
     wake: Arc<Notify>,
     tick: watch::Sender<u64>,
+    lower_joins: bool,
 ) {
     let mut frozen: Vec<(String, String)> = Vec::new();
     let mut epoch = 0;
@@ -248,7 +269,7 @@ async fn run_worker(
             }
             if !shared.slow.load(Ordering::Relaxed) {
                 let started = Instant::now();
-                let out = draft_through(processor.as_mut(), &mut frozen, &input).await;
+                let out = draft_through(processor.as_mut(), &mut frozen, &input, lower_joins).await;
                 if started.elapsed() > DRAFT_BUDGET {
                     shared.slow.store(true, Ordering::Relaxed);
                 }
@@ -277,7 +298,9 @@ async fn run_worker(
 
 impl Steps {
     /// Run `processor` on a task of its own, for as long as this lives.
-    pub fn spawn(processor: Box<dyn Processor>) -> Self {
+    /// `capitals` is whether the language the steps write capitalises words
+    /// in a sentence (German does), so a clause is left as translated.
+    pub fn spawn(processor: Box<dyn Processor>, capitals: bool) -> Self {
         let (jobs, queue) = mpsc::unbounded_channel::<Job>();
         let (tick, updates) = watch::channel(0u64);
         let shared = Arc::new(Shared::default());
@@ -288,6 +311,7 @@ impl Steps {
             shared.clone(),
             wake.clone(),
             tick,
+            !capitals,
         ));
         Self {
             jobs,
@@ -584,6 +608,7 @@ mod tests {
             &mut mark,
             &mut frozen,
             "Sentence one is here. Second goes on.",
+            true,
         )
         .await;
         assert_eq!(first, "[es] Sentence one is here. [es] Second goes on.");
@@ -591,6 +616,7 @@ mod tests {
             &mut mark,
             &mut frozen,
             "Sentence one is changed here. Second goes on and on.",
+            true,
         )
         .await;
         assert_eq!(
@@ -603,5 +629,42 @@ mod tests {
             "the ended sentence was not run again: {:?}",
             mark.0
         );
+    }
+
+    struct Cap;
+
+    #[async_trait::async_trait]
+    impl Processor for Cap {
+        async fn process(&mut self, text: String) -> String {
+            let mut c = text.chars();
+            c.next()
+                .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+        }
+    }
+
+    /// A clause translated by itself starts with a capital; one that goes
+    /// on from a comma starts in lower case again, unless it begins with a
+    /// name.
+    #[tokio::test]
+    async fn a_clause_that_continues_a_sentence_starts_in_lower_case() {
+        let mut frozen = Vec::new();
+        let out = draft_through(
+            &mut Cap,
+            &mut frozen,
+            "he could arrange it, for the money would wait, and then he left. Carrie said so, Carrie went.",
+            true,
+        )
+        .await;
+        assert_eq!(
+            out,
+            "He could arrange it, for the money would wait, and then he left. Carrie said so, Carrie went."
+        );
+    }
+
+    #[tokio::test]
+    async fn a_language_that_capitalises_inside_a_sentence_is_left_as_translated() {
+        let mut frozen = Vec::new();
+        let out = draft_through(&mut Cap, &mut frozen, "he came, and then he left.", false).await;
+        assert_eq!(out, "He came, And then he left.");
     }
 }
