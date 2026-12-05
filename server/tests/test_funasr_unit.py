@@ -166,8 +166,11 @@ def test_candidate_model_is_leaf_of_explicit_dir():
     )
 
 
-def test_adapter_is_batch_only():
-    assert FunasrAdapter().streaming is False  # FR-004
+def test_adapter_is_batch_unless_asked_to_stream():
+    assert FunasrAdapter().streaming is False
+    assert FunasrAdapter(streaming=True).streaming is True
+    assert FunasrAdapter(streaming=True).capabilities().streaming is True
+    assert FunasrAdapter(streaming=True).candidate.streaming_strategy == "chunked-commit"
 
 
 # --- tag stripping (FR-005, SC-006) ----------------------------------------
@@ -602,6 +605,99 @@ async def test_regions_split_at_pauses_join_without_a_space_beside_unspaced_text
 
     assert len(model.inputs) == 3
     assert events[-1].text == _written(_spoken(70.0, _PAUSES, say))
+
+
+# --- streaming (chunked commit) ---------------------------------------------
+
+
+async def _streamed_session(seconds: float, *, pauses=(), arm=5.0, **say):
+    pcm = _positional_speech(seconds, pauses)
+    model = _PositionalSenseVoice(pcm, **say)
+    adapter = FunasrAdapter(streaming=True, stream_arm_s=arm)
+    adapter._load_model = _stub_load(adapter, model)
+    events = await _drive_session(adapter, SessionConfig(), _chunked(pcm, 0.1))
+    return model, events
+
+
+def _finals(events, disposition):
+    return [e for e in events if isinstance(e, TranscriptionFinal) and e.disposition == disposition]
+
+
+async def test_streaming_shows_unstable_text_while_audio_still_arrives():
+    _, events = await _streamed_session(20.0, say=lambda t: chr(0x4E00 + t))
+
+    unstable = _finals(events, Disposition.UNSTABLE)
+    assert unstable
+    assert all(e.segment_index is None for e in unstable)
+    assert unstable[0].text == chr(0x4E00)  # the first second, not the whole clip
+    assert len(unstable[-1].text) > len(unstable[0].text)
+    first_text = next(i for i, e in enumerate(events) if isinstance(e, TranscriptionFinal))
+    assert events[first_text].disposition == Disposition.UNSTABLE
+
+
+_STREAM_PAUSES = ((7.0, 1.0), (15.0, 1.0))
+
+
+@pytest.mark.parametrize(
+    "say",
+    [
+        pytest.param(lambda t: f"w{t}", id="spaced"),
+        pytest.param(lambda t: chr(0x4E00 + t), id="unspaced"),
+    ],
+)
+async def test_streamed_commits_are_the_batch_transcript(say):
+    pcm = _positional_speech(24.0, _STREAM_PAUSES)
+    batch = FunasrAdapter()
+    batch._load_model = _stub_load(batch, _PositionalSenseVoice(pcm, say=say))
+    expected = (await _drive_session(batch, SessionConfig(), _chunked(pcm, 0.1)))[-1].text
+
+    _, events = await _streamed_session(24.0, pauses=_STREAM_PAUSES, say=say)
+
+    committed = _finals(events, Disposition.COMMITTED)
+    assert [e.segment_index for e in committed] == [0, 1, 2]
+    assert "".join(e.text for e in committed) == expected
+    assert events[-1] == TranscriptionDone(text=expected)
+    assert expected == _written(_spoken(24.0, _STREAM_PAUSES, say))
+
+
+async def test_a_pause_inside_the_arm_point_commits_nothing_early():
+    _, events = await _streamed_session(10.0, pauses=((2.0, 1.0),), arm=30.0)
+
+    committed = _finals(events, Disposition.COMMITTED)
+    assert len(committed) == 1  # only the end of the audio resolves the tail
+    assert events[-1].text == committed[0].text
+
+
+async def test_streaming_decodes_no_silence_and_hands_the_model_only_the_speech():
+    """SenseVoice writes "I." for silence; the window it is shown must hold
+    speech or it is not shown at all."""
+    pcm = np.concatenate(
+        [
+            np.zeros(3 * _RATE, np.int16),
+            _positional_speech(2.0)[: 2 * _RATE],
+            np.zeros(_RATE, np.int16),
+        ]
+    )
+    model = _StubModel(output="<|en|>I.")
+    adapter = FunasrAdapter(streaming=True)
+    adapter._load_model = _stub_load(adapter, model)
+    events = await _drive_session(adapter, SessionConfig(), _chunked(pcm, 0.1))
+
+    warm_up, *decodes = model.calls
+    assert decodes
+    assert all(0 < len(samples) <= 2.5 * _RATE for samples, _ in decodes)
+    assert all(np.abs(samples).max() > 0 for samples, _ in decodes)
+    first = next(e for e in events if isinstance(e, TranscriptionFinal))
+    assert first.text == "I."  # the speech span decodes
+    silent_adapter = FunasrAdapter(streaming=True)
+    silent = _StubModel(output="<|en|>I.")
+    silent_adapter._load_model = _stub_load(silent_adapter, silent)
+    events = await _drive_session(
+        silent_adapter, SessionConfig(), _chunked(np.zeros(6 * _RATE, np.int16), 0.1)
+    )
+    assert len(silent.calls) == 1  # the warm-up
+    assert not any(isinstance(e, TranscriptionFinal) for e in events)
+    assert events[-1] == TranscriptionDone(text="")
 
 
 # --- keywords ----------------------------------------------------------------

@@ -1,7 +1,8 @@
 """FunASR / SenseVoice-Small adapter (feature 009).
 
-Batch-mode CTC recognition via ONNX Runtime. Multilingual: auto/zh/en/yue/ja/ko
-with auto-detection as default. Punctuated and truecased output, natively: the
+CTC recognition via ONNX Runtime, batch or chunked-commit streaming.
+Multilingual: auto/zh/en/yue/ja/ko with auto-detection as default. Punctuated
+and truecased output, natively: the
 ``textnorm`` flag is a prompt token the encoder consumes, and ``withitn`` makes
 the same CTC head emit punctuation and casing for free (see ``textnorm`` on the
 constructor). Both wire dialects supported unchanged through the existing codec.
@@ -19,7 +20,7 @@ import asyncio
 import gc
 import os
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
 
@@ -37,13 +38,21 @@ from myna.core import (
     SessionConfig,
     TranscriptionDone,
     TranscriptionError,
+    TranscriptionEvent,
     TranscriptionFinal,
     TranscriptionProgress,
 )
 from myna.testbed.adapter import Candidate, runtime_versions
 from myna.testbed.keyword_acoustic import LETTER, CtcKeywords, CtcToken, greedy
 from myna.testbed.keyword_bias import keyword_corrector
-from myna.testbed.streaming.strategies import UNSPACED_CHARS
+from myna.testbed.streaming.strategies import (
+    SC_ARM_S,
+    SC_FORCE_CUT_S,
+    SC_SILENCE_CUT_S,
+    UNSPACED_CHARS,
+    Hypothesis,
+    Word,
+)
 
 FUNASR_RATE = 16_000
 FUNASR_FORMAT = AudioFormat(sample_rate_hz=FUNASR_RATE, channels=1, sample_width_bytes=2)
@@ -52,13 +61,26 @@ FUNASR_FORMAT = AudioFormat(sample_rate_hz=FUNASR_RATE, channels=1, sample_width
 # https://github.com/FunAudioLLM/SenseVoice
 _LANGUAGES = ("auto", "zh", "en", "yue", "ja", "ko")
 
-# The adapter is batch-only by spec (FR-004). Warm-up uses identical
-# parameters to the reference MyVoiceTyping app (research.md Decision 8).
+# Warm-up uses identical parameters to the reference MyVoiceTyping app
+# (research.md Decision 8).
 _WARMUP_SECONDS = 6.0
 _WARMUP_AMPLITUDE = 50.0
 _WARMUP_SEED = 0
 
 _LOAD_HEARTBEAT_SECONDS = 2.0
+
+STREAM_OVERLAP_S = 1.0
+# SenseVoice writes a word ("I.", "Yeah.", a Hangul syllable) for silence, and a
+# streamed window is mostly silence at its edges: the lead before the first
+# word and the pause after the last. A frame is speech above this share of
+# the window's loud frames, at least ``_SPEECH_FLOOR_RMS`` (room tone sits
+# below it), and a decode sees the span of speech plus a margin.
+_TRIM_FRAME = 320
+_SPEECH_FLOOR_RMS = 0.004
+_SPEECH_SHARE = 0.1
+_TRIM_MARGIN_FRAMES = 10
+PARTIAL_CADENCE_S = 0.5
+_PROGRESS_INTERVAL_S = 1.0
 
 # Tag stripping regex matches the reference app's rich_transcription_postprocess
 # (research.md Decision 6): removes <|zh|>, <|HAPPY|>, <|nospeech|>, etc.
@@ -102,6 +124,11 @@ class FunasrAdapter:
         *,
         language: str = "auto",
         textnorm: str = "withitn",
+        streaming: bool = False,
+        stream_arm_s: float = SC_ARM_S,
+        stream_silence_cut_s: float = SC_SILENCE_CUT_S,
+        stream_force_cut_s: float = SC_FORCE_CUT_S,
+        stream_partial_cadence_s: float = PARTIAL_CADENCE_S,
     ) -> None:
         """``textnorm`` selects the decoder prompt, and with it whether the
         transcript is punctuated.
@@ -126,6 +153,11 @@ class FunasrAdapter:
         if textnorm not in ("woitn", "withitn"):
             raise ValueError(f"textnorm must be 'woitn' or 'withitn', got {textnorm!r}")
         self._model_dir = model_dir
+        self._streaming = streaming
+        self._stream_arm_s = stream_arm_s
+        self._stream_silence_cut_s = stream_silence_cut_s
+        self._stream_force_cut_s = stream_force_cut_s
+        self._stream_partial_cadence_s = stream_partial_cadence_s
         self._language = language
         self._textnorm = textnorm
         self._model: Any | None = None
@@ -138,7 +170,7 @@ class FunasrAdapter:
 
     @property
     def streaming(self) -> bool:
-        return False  # batch-only (FR-004)
+        return self._streaming
 
     @property
     def candidate(self) -> Candidate:
@@ -148,7 +180,7 @@ class FunasrAdapter:
         return Candidate(
             model=label,
             engine="funasr-onnx-cpu",
-            streaming_strategy="commit-on-finalize",
+            streaming_strategy="chunked-commit" if self._streaming else "commit-on-finalize",
         )
 
     def capabilities(self) -> Capabilities:
@@ -269,8 +301,11 @@ class FunasrAdapter:
             await self._load_model_with_heartbeat(emit)
             # Ready AFTER warm-up — the client gates on it.
 
-            # Batch mode (FR-004): nothing is shown until the audio ends, but
-            # the decode runs over bounded regions (streaming.batch).
+            if self._streaming:
+                await self._run_streaming_session(audio, emit, config.keywords)
+                return
+            # Batch: nothing is shown until the audio ends, but the decode
+            # runs over bounded regions (streaming.batch).
             text = await self._run_batch_session(audio, emit, config.keywords)
             # Silence decodes to control tags alone, leaving nothing to commit.
             # An empty final is not harmless: the harness counts it as a
@@ -287,39 +322,93 @@ class FunasrAdapter:
                 )
             )
 
-    async def _run_batch_session(
-        self, audio: AsyncIterator[PcmChunk], emit: EventSink, keywords: tuple[str, ...] = ()
-    ) -> str:
-        """Decode bounded regions and return their joined, tag-free text.
+    def _hypothesis_decoder(
+        self, keywords: tuple[str, ...], *, trim: bool = False
+    ) -> tuple[
+        Callable[[NDArray[np.float32], float], Hypothesis],
+        Callable[[str], None],
+    ]:
+        """``decode`` for the streaming loop, and the callback that tells it
+        what was committed last.
 
         SenseVoice gives no timestamps, so a region's words carry its whole
         span: a forced cut holds none of them back and its overlap is
-        deduplicated on text alone. Regions join
-        with a space unless the text on either side of the join is written
-        without spaces (Chinese, Japanese)."""
-        from myna.testbed.streaming.batch import run_deferred_batch
-        from myna.testbed.streaming.strategies import Hypothesis, Word
-
+        deduplicated on text alone. The text a decode starts is joined to what
+        is already committed with a space unless the text on either side of the
+        join is written without spaces (Chinese, Japanese). ``trim`` decodes
+        only the span of speech in a region, and nothing at all for a region
+        without any."""
         last_char = ""
-        parts: list[str] = []
 
         def decode(samples: NDArray[np.float32], offset: float) -> Hypothesis:
-            nonlocal last_char
-            text = _strip_tags(self._decode(samples, keywords))
-            if not text:
-                return Hypothesis()
             end = offset + len(samples) / FUNASR_RATE
+            if trim:
+                samples = _speech_span(samples)
+            text = _strip_tags(self._decode(samples, keywords)) if len(samples) else ""
+            if not any(c.isalnum() for c in text):  # punctuation alone is silence
+                return Hypothesis()
             tokens = _TOKEN_RE.findall(text)
             if last_char and not _UNSPACED_RE.match(last_char) and not _UNSPACED_RE.match(text[0]):
                 tokens[0] = " " + tokens[0]
-            last_char = text[-1]
             return Hypothesis(words=[Word(token, offset, end) for token in tokens])
+
+        def committed(text: str) -> None:
+            nonlocal last_char
+            last_char = text[-1] if text else last_char
+
+        return decode, committed
+
+    async def _run_batch_session(
+        self, audio: AsyncIterator[PcmChunk], emit: EventSink, keywords: tuple[str, ...] = ()
+    ) -> str:
+        """Decode bounded regions and return their joined, tag-free text."""
+        from myna.testbed.streaming.batch import run_deferred_batch
+
+        decode, committed = self._hypothesis_decoder(keywords)
+        parts: list[str] = []
 
         async def on_commit(text: str, _words: list[Word]) -> None:
             parts.append(text)
+            committed(text)
 
         await run_deferred_batch(audio, emit, decode, on_commit)
         return "".join(parts)
+
+    async def _run_streaming_session(
+        self, audio: AsyncIterator[PcmChunk], emit: EventSink, keywords: tuple[str, ...] = ()
+    ) -> None:
+        """Chunked commit, as Parakeet and IndicConformer do it: a pause past
+        the arm point cuts the audio, each region is decoded once and committed
+        wholesale, and between cuts the uncommitted window is re-decoded for
+        unstable display text. SenseVoice is non-autoregressive and runs at an
+        RTF of ~0.017, so the re-decode is cheap, while decode-once commits keep
+        streamed CER at batch parity."""
+        from myna.testbed.streaming.loop import run_streaming_loop
+        from myna.testbed.streaming.strategies import SilenceCut
+
+        decode, committed = self._hypothesis_decoder(keywords, trim=True)
+
+        async def observe(event: TranscriptionEvent) -> None:
+            if isinstance(event, TranscriptionFinal) and event.disposition == Disposition.COMMITTED:
+                committed(event.text)
+            await emit(event)
+
+        transcript = await run_streaming_loop(
+            audio,
+            observe,
+            decode,
+            SilenceCut(
+                arm_seconds=self._stream_arm_s,
+                silence_cut_seconds=self._stream_silence_cut_s,
+                force_cut_seconds=self._stream_force_cut_s,
+            ),
+            cadence_seconds=_PROGRESS_INTERVAL_S,
+            window_cap_seconds=self._stream_force_cut_s + 5.0,
+            overlap_seconds=STREAM_OVERLAP_S,
+            partial_cadence_seconds=self._stream_partial_cadence_s or None,
+            silence_cut_overlap=False,
+        )
+        await emit(TranscriptionDone(text=transcript))
 
     # ------------------------------------------------------------------
     # Decode
@@ -411,6 +500,24 @@ class FunasrAdapter:
 # ------------------------------------------------------------------
 # Helpers
 # ------------------------------------------------------------------
+
+
+def _speech_span(samples: NDArray[np.float32]) -> NDArray[np.float32]:
+    """``samples`` cut to the frames of speech and a margin beside them, empty
+    when no frame is speech."""
+    frames = len(samples) // _TRIM_FRAME
+    if not frames:
+        return samples[:0]
+    rms = np.sqrt(
+        np.mean(samples[: frames * _TRIM_FRAME].reshape(frames, _TRIM_FRAME) ** 2, axis=1)
+    )
+    threshold = max(_SPEECH_FLOOR_RMS, _SPEECH_SHARE * float(np.percentile(rms, 90)))
+    loud = np.flatnonzero(rms > threshold)
+    if not len(loud):
+        return samples[:0]
+    first = max(0, int(loud[0]) - _TRIM_MARGIN_FRAMES) * _TRIM_FRAME
+    last = (int(loud[-1]) + 1 + _TRIM_MARGIN_FRAMES) * _TRIM_FRAME
+    return samples[first : min(last, len(samples))]
 
 
 def _strip_tags(text: str) -> str:

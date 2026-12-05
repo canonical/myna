@@ -142,7 +142,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help="seconds of uncommitted audio before SilenceCut can commit (parakeet, "
-        "indicconformer) "
+        "indicconformer, funasr) "
         "(default 15; lower for earlier chunks)",
     )
     parser.add_argument(
@@ -150,21 +150,21 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help="pause duration in seconds that cuts a streaming chunk (parakeet, "
-        "indicconformer; default 0.5)",
+        "indicconformer, funasr; default 0.5)",
     )
     parser.add_argument(
         "--stream-force-cut-s",
         type=float,
         default=None,
         help="max uncommitted audio window before a forced commit (parakeet, "
-        "indicconformer; default 60)",
+        "indicconformer, funasr; default 60)",
     )
     parser.add_argument(
         "--stream-partial-cadence-s",
         type=float,
         default=None,
         help="seconds between unstable-partial ticks between commits (parakeet, "
-        "indicconformer) "
+        "indicconformer, funasr) "
         "(default 2.0, perf T04; 0 shows nothing until the first cut)",
     )
     parser.add_argument(
@@ -291,7 +291,7 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
         )
 
     if args.adapter == "funasr":
-        from myna.testbed.funasr import FunasrAdapter
+        from myna.testbed.funasr import PARTIAL_CADENCE_S, FunasrAdapter
 
         # --model is the ONNX model dir; absent = the staged
         # ModelScope cache snapshot (dev/fetch_funasr_model.py).
@@ -299,6 +299,13 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
             args.model,
             language=args.funasr_language,
             textnorm=args.funasr_textnorm,
+            streaming=args.streaming,
+            stream_arm_s=getattr(args, "stream_arm_s", None) or 15.0,
+            stream_silence_cut_s=getattr(args, "stream_silence_cut_s", None) or 0.5,
+            stream_force_cut_s=getattr(args, "stream_force_cut_s", None) or 60.0,
+            stream_partial_cadence_s=_default_if_none(
+                getattr(args, "stream_partial_cadence_s", None), PARTIAL_CADENCE_S
+            ),
         )
 
     raise ValueError(f"unknown adapter: {args.adapter!r}")

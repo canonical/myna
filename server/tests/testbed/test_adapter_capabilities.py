@@ -20,10 +20,19 @@ from myna.testbed.whisper import FasterWhisperAdapter
         (ParakeetAdapter(streaming=False), False),
         (FasterWhisperAdapter("tiny", streaming=True), True),
         (FasterWhisperAdapter("tiny", streaming=False), False),
+        (FunasrAdapter(streaming=True), True),
         (FunasrAdapter(), False),
         (FakeAdapter(), False),
     ],
-    ids=["parakeet-stream", "parakeet-batch", "whisper-stream", "whisper-batch", "funasr", "fake"],
+    ids=[
+        "parakeet-stream",
+        "parakeet-batch",
+        "whisper-stream",
+        "whisper-batch",
+        "funasr-stream",
+        "funasr-batch",
+        "fake",
+    ],
 )
 def test_capabilities_advertise_the_streaming_mode(adapter, streams):
     assert adapter.capabilities().streaming is streams
