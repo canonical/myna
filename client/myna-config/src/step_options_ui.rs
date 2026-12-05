@@ -833,6 +833,9 @@ impl StepSettings {
         changed: Rc<dyn Fn()>,
     ) -> Vec<Cell> {
         let mut made = Vec::new();
+        // The phrase column is as wide as its longest phrase, to a limit.
+        let longest = table.rows.iter().map(|r| r.key.chars().count()).max();
+        let phrase_width = i32::try_from(longest.unwrap_or(0).clamp(6, 24)).unwrap_or(6);
         for (at, column) in table.columns.iter().enumerate() {
             let text = cells.get(at).cloned().unwrap_or_default();
             let name = format!("opt-{key}-{slug}-{}", column.key);
@@ -871,7 +874,7 @@ impl StepSettings {
                 _ => {
                     let entry = gtk::Entry::builder()
                         .text(&text)
-                        .width_chars(6)
+                        .width_chars(if at == 0 { phrase_width } else { 6 })
                         .hexpand(at == 0)
                         .build();
                     entry.set_placeholder_text(Some(&column.label));
@@ -1177,17 +1180,35 @@ impl Grid {
         }
     }
 
-    /// One line: `cells` in their columns, then `end`.
-    fn line(&self, cells: &[gtk::Widget], end: &gtk::Widget) -> gtk::Box {
-        let line = gtk::Box::builder().spacing(8).build();
+    /// One line: `cells` in their columns, then `end`. A line wraps its
+    /// last cells below the first when it is too narrow, as every line of
+    /// the table does at the same width, so no phrase is cut short.
+    fn line(&self, cells: &[gtk::Widget], end: &gtk::Widget) -> gtk::FlowBox {
+        let line = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .homogeneous(false)
+            .column_spacing(8)
+            .row_spacing(2)
+            .min_children_per_line(1)
+            .max_children_per_line(u32::try_from(cells.len() + 1).unwrap_or(4))
+            .focusable(false)
+            .build();
+        let append = |widget: &gtk::Widget| {
+            let child = gtk::FlowBoxChild::builder()
+                .child(widget)
+                .focusable(false)
+                .build();
+            line.append(&child);
+        };
         for (at, cell) in cells.iter().enumerate() {
             if let Some(group) = self.columns.get(at) {
                 group.add_widget(cell);
             }
-            line.append(cell);
+            append(cell);
         }
         self.end.add_widget(end);
-        line.append(end);
+        end.set_halign(gtk::Align::End);
+        append(end);
         line
     }
 }
