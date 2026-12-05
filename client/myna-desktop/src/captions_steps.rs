@@ -667,4 +667,36 @@ mod tests {
         let out = draft_through(&mut Cap, &mut frozen, "he came, and then he left.", false).await;
         assert_eq!(out, "He came, And then he left.");
     }
+
+    #[test]
+    fn a_sentence_is_cut_only_past_the_longest() {
+        let exact = "ab ".repeat(LONGEST / 3);
+        assert_eq!(exact.chars().count(), LONGEST);
+        assert_eq!(cut_at(&exact, &TERMINAL), (vec![], exact.clone()));
+        let past = format!("{exact}ab");
+        let (done, rest) = cut_at(&past, &TERMINAL);
+        assert_eq!(done.len(), 1);
+        assert_eq!(rest, "ab");
+    }
+
+    #[test]
+    fn two_texts_are_alike_by_the_words_they_share() {
+        assert!((alike("The cat sat", "the CAT, sat!") - 1.0).abs() < 1e-9);
+        assert!((alike("a b c", "a b d") - 0.5).abs() < 1e-9);
+        assert!(alike("a", "b").abs() < 1e-9);
+        assert!(alike("a b", "").abs() < 1e-9);
+        assert!(
+            (alike("", "!!") - 1.0).abs() < 1e-9,
+            "nothing against nothing"
+        );
+    }
+
+    #[test]
+    fn only_a_word_that_is_not_an_acronym_loses_its_capital() {
+        assert_eq!(lowered("Hello there"), "hello there");
+        assert_eq!(lowered("A"), "a");
+        assert_eq!(lowered("NASA says"), "NASA says");
+        assert_eq!(lowered("hello"), "hello");
+        assert_eq!(lowered(""), "");
+    }
 }
