@@ -117,10 +117,10 @@ jobs:
           retention-days: 7
 
   # The myna-text snap of this tree, for the step-settings suite, cached like
-  # the myna snap by the content it packs. The tagger component has no public
-  # home (text-snap/README.md), so the snap is packed with an empty one and
-  # only the snap is sideloaded: the suite proves the steps' settings reach
-  # the provider, which the rule-based steps do without the tagger.
+  # the myna snap by the content it packs, and the tagger component the store
+  # publishes (revision 6 of model-disfluency-en, pinned by hash). The snap is
+  # packed with an empty component, which snapcraft needs, and the store's
+  # weights are sideloaded beside it.
   text-snap:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -150,10 +150,22 @@ jobs:
         run: |
           mkdir -p snap-cache
           cp "${{ steps.build.outputs.snap }}" snap-cache/
+      - name: Fetch the tagger component
+        run: |
+          mkdir -p snap-cache
+          curl --fail --silent --show-error --location --retry 5 -o snap-cache/myna-text+model-disfluency-en.comp \
+            https://api.snapcraft.io/api/v1/snaps/resources/download/snap_mzPec2ZfqbJiZsxtVtqO9bzmQ4pcMRVp.model-disfluency-en_6
+          python3 - <<'PY'
+          import hashlib
+          h = hashlib.sha3_384(open("snap-cache/myna-text+model-disfluency-en.comp", "rb").read()).hexdigest()
+          assert h == "95380ec35aa2a2b8e6d36323eea29b2ef851f11864af4b5cd604a112efc1f3d723ad10737bc91c50188207140202960c", h
+          PY
       - uses: actions/upload-artifact@v7
         with:
           name: text-snap
-          path: snap-cache/*.snap
+          path: |
+            snap-cache/*.snap
+            snap-cache/*.comp
           retention-days: 7
 
   e2e:
@@ -226,13 +238,15 @@ jobs:
         with:
           name: text-snap
           path: text-snap
-      # The step-settings suite sideloads the tree's myna-text and fake
-      # backend. It runs on GNOME, where it must: a run that skips it fails
-      # (E2E_REQUIRE), and a skip anywhere is listed in the job summary.
-      - if: matrix.desktop == 'gnome'
-        run: |
-          echo "E2E_FAKE_SNAP=$(ls "$PWD"/fake-snap/myna-fake-backend_*_amd64.snap)" >> "$GITHUB_ENV"
-          echo "E2E_TEXT_SNAP=$(ls "$PWD"/text-snap/myna-text_*_amd64.snap)" >> "$GITHUB_ENV"
+      # The step-settings suite sideloads the tree's myna-text, the store's
+      # tagger and the fake backend. It runs on every desktop: a run that
+      # skips it fails (E2E_REQUIRE), and a skip is listed in the job summary.
+      - run: |
+          {
+            echo "E2E_TEXT_COMP=$(ls "$PWD"/text-snap/myna-text+model-disfluency-en.comp)"
+            echo "E2E_FAKE_SNAP=$(ls "$PWD"/fake-snap/myna-fake-backend_*_amd64.snap)"
+            echo "E2E_TEXT_SNAP=$(ls "$PWD"/text-snap/myna-text_*_amd64.snap)"
+          } >> "$GITHUB_ENV"
       - run: |
           E2E_MYNA_SNAP=$(ls "$PWD"/myna-snap/myna_*_amd64.snap) \
             make e2e E2E_RELEASE=${{ matrix.release }} E2E_DESKTOP=${{ matrix.desktop }} \
@@ -240,7 +254,7 @@ jobs:
         env:
           E2E_POOL: e2e
           E2E_UPGRADE_CHANNEL: ${{ inputs.upgrade_channel }}
-          E2E_REQUIRE: ${{ matrix.desktop == 'gnome' && !inputs.upgrade_channel && 'step-settings' || '' }}
+          E2E_REQUIRE: ${{ !inputs.upgrade_channel && 'step-settings' || '' }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
