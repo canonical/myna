@@ -130,7 +130,7 @@ mod tests {
         assert!(streams_by_default("myna-parakeet"));
         assert!(streams_by_default("myna-indicconformer"));
         assert!(!streams_by_default("myna-whisper"));
-        assert!(!streams_by_default("myna-funasr"));
+        assert!(streams_by_default("myna-funasr"));
         assert!(!streams_by_default("myna-fake-backend"));
     }
 

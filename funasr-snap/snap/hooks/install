@@ -28,6 +28,16 @@ modelctl set --package sleep-idle-seconds="300"
 # so this is the key to turn if "2025" for "twenty twenty five" is unwanted -
 # at the price of committing unpunctuated text.
 modelctl set --package textnorm="withitn"
+# Emission mode. true = chunked commit with unstable text between commits (what
+# captions need); false = one final when the audio ends. A key rather than a
+# hardcoded flag so the batch baseline stays measurable on the same build.
+modelctl set --package streaming="true"
+# SilenceCut chunked-commit defaults (seconds); a pause past the arm point cuts.
+modelctl set --package stream-arm-seconds="15"
+modelctl set --package stream-silence-cut-seconds="0.5"
+modelctl set --package stream-force-cut-seconds="60"
+# Unstable partials between commits (display only). 0 = off.
+modelctl set --package stream-partial-cadence-seconds="0.5"
 
 #
 # Activate the single engine.

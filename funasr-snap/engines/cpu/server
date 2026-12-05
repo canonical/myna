@@ -13,11 +13,27 @@ idle="$(modelctl get sleep-idle-seconds)"
 # reachable on a shipped snap.
 textnorm="$(modelctl get textnorm 2>/dev/null || true)"
 
+# Streaming, set at install and overridable with `modelctl set streaming=`.
+# `${x:-default}` would treat an explicit 0 cadence (partials off) as unset.
+streaming="$(modelctl get streaming 2>/dev/null || true)"
+stream_args=()
+[ "${streaming:-true}" = "true" ] && stream_args=(--streaming)
+stream_arm="$(modelctl get stream-arm-seconds 2>/dev/null || true)"
+stream_silence_cut="$(modelctl get stream-silence-cut-seconds 2>/dev/null || true)"
+stream_force_cut="$(modelctl get stream-force-cut-seconds 2>/dev/null || true)"
+stream_partial_cadence="$(modelctl get stream-partial-cadence-seconds 2>/dev/null || true)"
+[ -z "$stream_partial_cadence" ] && stream_partial_cadence=0.5
+
 exec "$SNAP/bin/myna-server" \
     --socket "$socket_path" \
     --share-provider \
     --adapter funasr \
     --funasr-textnorm "${textnorm:-withitn}" \
+    "${stream_args[@]}" \
+    --stream-arm-s "${stream_arm:-15}" \
+    --stream-silence-cut-s "${stream_silence_cut:-0.5}" \
+    --stream-force-cut-s "${stream_force_cut:-60}" \
+    --stream-partial-cadence-s "$stream_partial_cadence" \
     --model "${MODEL_DIR:?MODEL_DIR unset — is a model component installed? try: myna-funasr.funasr use-model sensevoice}" \
     --sleep-idle-seconds "${idle:-0}" \
     --idle-action unload \

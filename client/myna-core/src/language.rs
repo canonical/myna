@@ -60,7 +60,10 @@ impl ModelFamily {
 
     /// The `streaming` value the family's snap installs with.
     pub fn streams_by_default(self) -> bool {
-        matches!(self, Self::Parakeet | Self::IndicConformer | Self::Nemotron)
+        matches!(
+            self,
+            Self::Parakeet | Self::FunAsr | Self::IndicConformer | Self::Nemotron
+        )
     }
 }
 
@@ -677,7 +680,7 @@ mod tests {
             .into_iter()
             .filter(|family| family.streams_by_default())
             .collect();
-        assert_eq!(streamers, [Parakeet, IndicConformer, Nemotron]);
+        assert_eq!(streamers, [Parakeet, FunAsr, IndicConformer, Nemotron]);
     }
 
     #[test]

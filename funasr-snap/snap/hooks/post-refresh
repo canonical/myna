@@ -15,6 +15,15 @@ fi
 # path in package scope, which a presence check would keep.
 modelctl set --package ws.unix-socket="$SNAP_COMMON/share/provider/myna.sock"
 
+# Defaults for refreshes from revisions that predate streaming. Preserve any
+# user-set values.
+for key_default in streaming=true stream-arm-seconds=15 stream-silence-cut-seconds=0.5 \
+    stream-force-cut-seconds=60 stream-partial-cadence-seconds=0.5; do
+    if ! modelctl get "${key_default%%=*}" >/dev/null 2>&1; then
+        modelctl set --package "$key_default"
+    fi
+done
+
 # Refresh the active engine: apply configuration changes and, if the active
 # engine has been removed, auto-select another (needs hardware info).
 if snapctl is-connected hardware-observe; then
