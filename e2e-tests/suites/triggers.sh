@@ -9,7 +9,7 @@
 #   2. pressing the keys on the real seat starts a dictation with that
 #      setup, not the one the dictation shortcut runs
 #   3. its output set to Save to a File: the text lands in
-#      ~/Documents/Myna and nothing is typed
+#      the file picked in the chooser and nothing is typed
 #   4. its output set to Read aloud: the text reaches speech-dispatcher's
 #      socket (a stand-in that logs what it is sent), after the microphone
 #      closed, and the dictation says it was spoken
@@ -26,7 +26,10 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 # shellcheck disable=SC2016 # expands in the VM
 HISTORY='$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl'
 # shellcheck disable=SC2016 # expands in the VM
-SAVED='$HOME/Documents/Myna/dictations.txt'
+SAVED='$HOME/Documents/dictations.txt'
+# shellcheck disable=SC2016 # expands in the VM, whose steps run in myna-shot
+INLIB='. $HOME/myna-shot/dictation-lib.sh'
+PICKED=/home/ubuntu/Documents/dictations.txt
 
 dict() { on "$LIB; $1"; }
 assert_dict() { # description command
@@ -121,16 +124,17 @@ assert_on "the history names that setup" "$(chain_ran 'New setup')"
 assert_on "the history holds its id" "tail -n1 $HISTORY | jq -e '.chain[0] == \"$ID\"'"
 evidence keys
 
-step 3 "a File output saves into Documents/Myna and types nothing"
+step 3 "a File output picked in the chooser is saved and types nothing"
 shot --polkit allow --monitor "triggers-file-$REL" \
     waitfor:Diagnostics "click:Advanced" "waitfor:Delete New setup" \
     "click:Type into the app, $OUTPUT" "waitfor:Save to a File…" \
-    "popclick:Save to a File…" "waitfor:Save to This File" shot:$S/04-file.png \
-    "popclick:Save to This File" \
-    "$(poll "grep -q 'dictations.txt' $STORE")" "waitfor:dictations.txt, $OUTPUT" shot:$S/05-file-set.png \
+    "popclick:Save to a File…" wait:4 \
+    "sh:bash -c '$INLIB; chooser_save /home/ubuntu/Documents dictations.txt'" wait:1 \
+    "sh:bash -c '$INLIB; key enter'" \
+    "$(poll "grep -q 'dictations.txt' $STORE")" "waitfor:$PICKED, $OUTPUT" shot:$S/05-file-set.png \
     || { echo "choosing the file output failed" >&2; FAILED=1; }
 # shellcheck disable=SC2016 # expands in the VM
-assert_on "the folder exists" 'test -d "$HOME/Documents/Myna"'
+assert_on "the picked file exists" "test -f $SAVED"
 assert_dict "the field is cleared" 'field_clear'
 assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
 by_keys file
@@ -138,7 +142,7 @@ stop_by_keys file
 assert_on "the text was saved" "grep -q 'quick brown fox' $SAVED"
 assert_dict "nothing was typed" 'sleep 2; field_is plain ""'
 assert_on "the history says it was delivered to the file" \
-    "tail -n1 $HISTORY | jq -e '.delivered | any(.output == \"file:dictations.txt\" and .ok)'"
+    "tail -n1 $HISTORY | jq -e '.delivered | any(.output == \"file:$PICKED\" and .ok)'"
 evidence file
 
 step 4 "a Read aloud output reaches speech-dispatcher, once the microphone is closed"
@@ -148,7 +152,7 @@ dict "systemctl --user stop speech-dispatcher.socket speech-dispatcher.service 2
 assert_on "the speech service stand-in is up" "grep -q READY $SPEECHLOG"
 shot --polkit allow --monitor "triggers-speak-$REL" \
     waitfor:Diagnostics "click:Advanced" "waitfor:Delete New setup" \
-    "click:dictations.txt, $OUTPUT" "waitfor:Read aloud, Spoken out loud" \
+    "click:$PICKED, $OUTPUT" "waitfor:Read aloud, Spoken out loud" \
     "popclick:Read aloud, Spoken out loud" "waitfor:Read aloud, $OUTPUT" shot:$S/06-speak.png \
     || { echo "choosing read aloud failed" >&2; FAILED=1; }
 assert_dict "the field is cleared" 'field_clear'

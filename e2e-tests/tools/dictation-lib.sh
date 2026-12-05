@@ -59,6 +59,31 @@ keys_start() {
 # shellcheck disable=SC2016 # expands in the inner shell
 key() { timeout 5 sh -c 'echo "$1" > "$2"' sh "$1" "$KEYS_FIFO"; }
 
+# Type TEXT (letters, digits, "/", "." and "-") on the virtual
+# keyboard, as a person types a path into a file chooser.
+keys_type() {
+    local i c
+    for ((i = 0; i < ${#1}; i++)); do
+        c=${1:i:1}
+        case $c in
+            /) c='slash' ;;
+            .) c='dot' ;;
+            -) c='minus' ;;
+            [A-Z]) c=shift+${c,,} ;;
+        esac
+        key "$c" || return 1
+        sleep 0.05
+    done
+}
+
+# In the desktop's file chooser for saving: open folder DIR through the
+# location bar, then give the file the name NAME. Enter then saves it.
+chooser_save() {
+    key ctrl+l && keys_type "$1/" && key enter && sleep 2 || return 1
+    key tab && key tab && sleep 0.5 && key enter && sleep 0.5 || return 1
+    key ctrl+a && keys_type "$2"
+}
+
 # Bind CHORD (e.g. "<Super>j") to the daemon's Toggle in the desktop's own
 # shortcut store, the way a user's custom shortcut is.
 bind_toggle_key() {

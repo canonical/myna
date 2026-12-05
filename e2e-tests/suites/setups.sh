@@ -39,6 +39,10 @@ S=shots/setups
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 # shellcheck disable=SC2016 # expands in the VM
 DOCS='$HOME/Documents/Myna'
+# shellcheck disable=SC2016 # expands in the VM, whose steps run in myna-shot
+INLIB='. $HOME/myna-shot/dictation-lib.sh'
+# shellcheck disable=SC2016 # expands in the VM
+CAPFILE='$HOME/Documents/captions.txt'
 PARAKEET='myna-parakeet:provider'
 DICTATIONS="snap connections myna | grep -q 'personal-files.*myna:dictations.*:personal-files'"
 WHISPER='myna-whisper:provider'
@@ -251,7 +255,8 @@ shot --monitor "setups-captions-$REL" \
     "click:Add Setup" "popclick:Caption a video or call@$BTN" "waitfor:Delete Setup" \
     "order:$SETUP_PARTS" "waitfor:Firefox" shot:$S/09d-ready-made.png \
     "click:Add Output@toggle button" "popclick:Save to a File…@$BTN" \
-    "key:ctrl+a" "type:captions.txt" key:Return \
+    wait:4 "sh:bash -c '$INLIB; chooser_save /home/ubuntu/Documents captions.txt'" wait:1 \
+    "sh:bash -c '$INLIB; key enter'" \
     "$(poll "grep -qF 'captions.txt' $STORE")" "waitfor:captions.txt" shot:$S/10-captions-setup.png \
     "click:Back" "click:Use Caption a video or call" \
     "$(poll "grep -q \"^enabled-caption-graphs=\\['[^']\" $STORE")" \
@@ -268,7 +273,7 @@ assert_on "no caption failed or complained about the microphone" \
 
 # A line is written when a heard piece ends a sentence: pause only after one.
 assert_on "a first sentence reached the File output" \
-    "end=\$((\$(date +%s) + 120)); until test -s $DOCS/captions.txt; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 1; done"
+    "end=\$((\$(date +%s) + 120)); until test -s $CAPFILE; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 1; done"
 
 step 4b "Captions: paused, the app reads Waiting for Firefox to play, steady"
 assert_on "Firefox pauses (its stream is corked, as a browser's is)" \
@@ -283,21 +288,21 @@ assert_on "twelve seconds paused never flip the status" \
 # the file holds the committed words, and the same ones, as the daemon
 # published them, whatever the line breaks.
 assert_soon "the File output holds the committed text the daemon published, apart from line breaks" \
-    "$(captions_json) | python3 myna-shot/captions-vs-file.py $DOCS/captions.txt"
-on "$(captions_json) | python3 myna-shot/captions-vs-file.py $DOCS/captions.txt > myna-shot/out/captions-vs-file.txt 2>&1; cp $DOCS/captions.txt myna-shot/out/captions-paused.txt; true" >/dev/null 2>&1
+    "$(captions_json) | python3 myna-shot/captions-vs-file.py $CAPFILE"
+on "$(captions_json) | python3 myna-shot/captions-vs-file.py $CAPFILE > myna-shot/out/captions-vs-file.txt 2>&1; cp $CAPFILE myna-shot/out/captions-paused.txt; true" >/dev/null 2>&1
 assert_on "Firefox plays again" 'systemctl --user kill -s USR2 corker'
 assert_soon "the caption listens again" "$(caption_is status 'listening')"
 evidence paused
 assert_dict "captions typed nothing into the focused field" "field_is plain ''"
 
 step 4c "Captions: the File output has a line per sentence"
-assert_on "captions.txt is in Documents/Myna with the clip's words" "grep -qiE '$WORDS' $DOCS/captions.txt"
+assert_on "captions.txt is in Documents with the clip's words" "grep -qiE '$WORDS' $CAPFILE"
 # A line is written when a heard piece ends a sentence or the session ends.
 assert_on "the file has lines and none is empty" \
-    "[ \$(wc -l < $DOCS/captions.txt) -ge 1 ] && ! grep -q '^\$' $DOCS/captions.txt"
+    "[ \$(wc -l < $CAPFILE) -ge 1 ] && ! grep -q '^\$' $CAPFILE"
 assert_on "no line holds two sentences" \
-    "! grep -qE '[.?!…] [A-Za-z]' $DOCS/captions.txt"
-on "cp $DOCS/captions.txt myna-shot/out/captions.txt" >/dev/null 2>&1
+    "! grep -qE '[.?!…] [A-Za-z]' $CAPFILE"
+on "cp $CAPFILE myna-shot/out/captions.txt" >/dev/null 2>&1
 
 if [ "$DESKTOP" = gnome ]; then
     step 4d "Captions: the tab has no overlay button, and opens no window"
