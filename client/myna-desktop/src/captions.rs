@@ -1565,10 +1565,8 @@ mod tests {
     #[tokio::test]
     async fn a_file_made_after_a_refusal_does_not_begin_with_a_line_break() {
         for steps in [false, true] {
-            let home = std::env::temp_dir().join(format!(
-                "myna-captions-late-{}-{steps}",
-                std::process::id()
-            ));
+            let home = std::env::temp_dir()
+                .join(format!("myna-captions-late-{}-{steps}", std::process::id()));
             let _ = std::fs::remove_dir_all(&home);
             std::fs::create_dir_all(&home).unwrap();
             let mut graph = saving_graph();
@@ -1581,7 +1579,8 @@ mod tests {
                 "es",
                 Duration::ZERO,
             ));
-            *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("Hello there.".into())];
+            *rig.fake.script.lock().unwrap() =
+                vec![OrchestratorEvent::Final("Hello there.".into())];
             *rig.fake.on_stop.lock().unwrap() =
                 vec![OrchestratorEvent::Final(" How are you?".into())];
             rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
@@ -1595,7 +1594,10 @@ mod tests {
             let saved = myna_core::graphs::output_file_path(&home, "meeting-notes.md").unwrap();
             let file = std::fs::read_to_string(&saved).unwrap();
             let _ = std::fs::remove_dir_all(&home);
-            assert!(!file.is_empty() && !file.starts_with('\n'), "steps {steps}: {file:?}");
+            assert!(
+                !file.is_empty() && !file.starts_with('\n'),
+                "steps {steps}: {file:?}"
+            );
             assert!(file.contains("How are you?"), "steps {steps}: {file:?}");
         }
     }
@@ -1640,7 +1642,11 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
         rig.nodes.send(vec![]).unwrap();
         let caption = until(&rig, "a notice", |c| !c.notice.is_empty()).await;
-        assert!(caption.notice.contains("not answering"), "{}", caption.notice);
+        assert!(
+            caption.notice.contains("not answering"),
+            "{}",
+            caption.notice
+        );
         assert!(caption.text.contains("Two."), "{}", caption.text);
     }
 
