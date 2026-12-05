@@ -8,7 +8,7 @@
 //! being said, show dimmed as heard.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -44,7 +44,17 @@ struct Shared {
     problem: Mutex<Option<String>>,
     /// A draft took longer than [`DRAFT_BUDGET`]: none are run after that.
     slow: AtomicBool,
+    /// How many drafts have been run.
+    ran: AtomicU64,
 }
+
+/// How long newer words wait for their draft before they show as heard.
+const HOLD: Duration = Duration::from_millis(400);
+
+/// A draft that only adds words is asked for after this many of them, or
+/// this long after the last one.
+const DRAFT_WORDS: usize = 4;
+const DRAFT_EVERY: Duration = Duration::from_millis(1000);
 
 /// How long a step may take on a draft and still keep up with it.
 const DRAFT_BUDGET: Duration = Duration::from_millis(300);
@@ -108,7 +118,12 @@ pub struct Steps {
     next: u64,
     /// The processed text, settled.
     shown: Transcript,
-    steady: bool,
+    /// The text last handed to the steps as a draft, and when.
+    asked: (String, Option<Instant>),
+    /// Since when a draft asked for has not been answered, and how many
+    /// answers had come by then.
+    unanswered: Option<Instant>,
+    answers_seen: u64,
 }
 
 async fn run_worker(
@@ -156,6 +171,7 @@ async fn run_worker(
                 }
                 *shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = processor.problem();
                 *shared.drafted.lock().unwrap_or_else(|p| p.into_inner()) = Some((input, out));
+                shared.ran.fetch_add(1, Ordering::Relaxed);
                 tick.send_modify(|n| *n += 1);
             }
             continue;
@@ -199,7 +215,9 @@ impl Steps {
             waiting: VecDeque::new(),
             next: 0,
             shown: Transcript::default(),
-            steady: std::env::var_os("MYNA_CAPTIONS_STEADY").is_some(),
+            asked: (String::new(), None),
+            unanswered: None,
+            answers_seen: 0,
         }
     }
 
@@ -266,11 +284,9 @@ impl Steps {
     /// What is still to come as heard: sentences waiting for their turn,
     /// the start of the next, and the draft.
     fn ahead(&self, heard: &Transcript) -> String {
-        let (all, _) = heard.display(if self.steady {
-            Revisions::Steady
-        } else {
-            Revisions::Draft
-        });
+        // Only the words two hypotheses in a row agree on: a draft the model
+        // rewrites every time would be rewritten in the target language too.
+        let (all, _) = heard.display(Revisions::Steady);
         let (committed, _) = heard.display(Revisions::Final);
         let guess = all[committed.len()..].trim();
         self.waiting
@@ -280,6 +296,11 @@ impl Steps {
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    /// Ask again, as time may have passed since words were held back.
+    pub fn refresh(&mut self, heard: &Transcript) {
+        self.draft(heard);
     }
 
     /// Ask the steps to run on what is still to come, as it is now: only the
@@ -302,6 +323,23 @@ impl Steps {
         if same {
             return;
         }
+        // Words that only add to the last draft wait for a clause end, a few
+        // more words or a moment, so the translation is not redone, and its
+        // start not rewritten, with every word.
+        let (last, since) = &self.asked;
+        if let Some(rest) = ahead
+            .strip_prefix(last.as_str())
+            .filter(|_| !last.is_empty())
+        {
+            let clause = ahead.ends_with(['.', '!', '?', ',', ';', ':', '\u{2026}']);
+            let grown = rest.split_whitespace().count();
+            let late = since.is_none_or(|t| t.elapsed() >= DRAFT_EVERY);
+            if !(clause || grown >= DRAFT_WORDS || late) {
+                return;
+            }
+        }
+        self.asked = (ahead.clone(), Some(Instant::now()));
+        self.unanswered.get_or_insert_with(Instant::now);
         *self.shared.draft.lock().unwrap_or_else(|p| p.into_inner()) = Some(ahead);
         self.wake.notify_one();
     }
@@ -319,22 +357,39 @@ impl Steps {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .clone();
+        let ran = self.shared.ran.load(Ordering::Relaxed);
+        if ran != self.answers_seen {
+            self.answers_seen = ran;
+            self.unanswered = None;
+        }
+        let slow = self.shared.slow.load(Ordering::Relaxed);
+        let behind = |input: &str, out: &str, ahead: &str| {
+            // What the draft covers, and the words since as heard.
+            let rest = ahead.strip_prefix(input).unwrap_or(ahead).trim();
+            [out, rest]
+                .iter()
+                .filter(|p| !p.is_empty())
+                .copied()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
         let dim = match made {
             _ if ahead.is_empty() => String::new(),
-            _ if self.shared.slow.load(Ordering::Relaxed) => ahead,
+            _ if slow => ahead,
             Some((input, out)) if input == ahead => out,
-            // Words said since the last draft was run show as heard until
-            // the next one is, which is milliseconds.
-            Some((input, out)) if ahead.starts_with(&input) => {
-                let rest = ahead[input.len()..].trim();
-                [out.as_str(), rest]
-                    .iter()
-                    .filter(|p| !p.is_empty())
-                    .copied()
-                    .collect::<Vec<_>>()
-                    .join(" ")
+            made => {
+                // Newer words are waiting for their draft, either to be asked
+                // for or to be run, which takes milliseconds: the last draft
+                // stays on screen and not the words as heard, unless the
+                // steps are late with it.
+                let late = self.unanswered.is_some_and(|t| t.elapsed() > HOLD);
+                match made {
+                    Some((input, out)) if late => behind(&input, &out, &ahead),
+                    None if late => ahead,
+                    Some((input, out)) if ahead.starts_with(&input) => out,
+                    _ => String::new(),
+                }
             }
-            _ => ahead,
         };
         if !dim.is_empty() {
             if !text.is_empty() {

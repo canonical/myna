@@ -519,6 +519,7 @@ impl Follow {
         let (mut rotating, mut open, mut failure) = (false, true, None::<(String, String)>);
         let mut done = None;
         let mut gone = false;
+        let mut refresh = tokio::time::interval(Duration::from_millis(500));
         loop {
             tokio::select! {
                 event = heard.recv(), if open => match event {
@@ -546,6 +547,15 @@ impl Follow {
                 }
                 () = &mut drain => break,
                 Ok(()) = answers.changed() => self.apply(),
+                // Words held back from a draft are asked for in time.
+                _ = refresh.tick(), if self.steps.is_some() => {
+                    if let Some(steps) = &mut self.steps {
+                        steps.refresh(&self.transcript);
+                    }
+                    if let Some((status, message)) = self.said.clone() {
+                        self.show(status, message);
+                    }
+                }
                 // Sound, the first of a playback or the first after a pause.
                 Ok(()) = stats.changed(), if !self.playing => {
                     if stats.borrow_and_update().peak > SOUND {
@@ -1695,9 +1705,13 @@ mod tests {
             OrchestratorEvent::Final("Hello everyone.".into()),
             OrchestratorEvent::Final(" And welcome".into()),
             OrchestratorEvent::Unstable("to the show".into()),
+            OrchestratorEvent::Unstable("to the show".into()),
         ];
         rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
-        let caption = until(&rig, "spanish", |c| c.text.starts_with("[es] Hello")).await;
+        let caption = until(&rig, "spanish", |c| {
+            c.text == "[es] Hello everyone. [es] And welcome to the show"
+        })
+        .await;
         assert_eq!(
             caption.text,
             "[es] Hello everyone. [es] And welcome to the show"
@@ -1815,6 +1829,7 @@ mod tests {
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Unstable("He would".into()),
             OrchestratorEvent::Unstable("He would see them".into()),
+            OrchestratorEvent::Unstable("He would see them".into()),
         ];
         rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
         let caption = until(&rig, "a spanish draft", |c| {
@@ -1829,7 +1844,10 @@ mod tests {
     async fn the_draft_stays_as_heard_when_the_step_cannot_run() {
         let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
         *rig.fake.provider.lock().unwrap() = Some(translator("nodraft", "fr", Duration::ZERO));
-        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Unstable("He would see".into())];
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Unstable("He would see".into()),
+            OrchestratorEvent::Unstable("He would see".into()),
+        ];
         rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
         let caption = until(&rig, "notice", |c| !c.notice.is_empty()).await;
         assert_eq!(caption.text, "He would see");
@@ -1845,6 +1863,7 @@ mod tests {
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Unstable("One".into()),
             OrchestratorEvent::Unstable("One two".into()),
+            OrchestratorEvent::Unstable("One two three".into()),
             OrchestratorEvent::Unstable("One two three".into()),
         ];
         rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
@@ -1866,7 +1885,10 @@ mod tests {
         graph.steps = spanish().steps;
         let rig = rig_saving(vec![app(7, "Firefox")], vec![graph], Some(home.clone()));
         *rig.fake.provider.lock().unwrap() = Some(translator("drain", "es", Duration::ZERO));
-        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Unstable("They were".into())];
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Unstable("They were".into()),
+            OrchestratorEvent::Unstable("They were".into()),
+        ];
         *rig.fake.on_stop.lock().unwrap() =
             vec![OrchestratorEvent::Done("They were walking home.".into())];
         rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
@@ -1890,7 +1912,10 @@ mod tests {
     async fn a_draft_the_backend_never_closes_is_kept_when_the_source_goes() {
         let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
         *rig.fake.provider.lock().unwrap() = Some(translator("keep", "es", Duration::ZERO));
-        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Unstable("They were".into())];
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Unstable("They were".into()),
+            OrchestratorEvent::Unstable("They were".into()),
+        ];
         rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
         until(&rig, "the draft", |c| c.text == "[es] They were").await;
         rig.nodes.send(vec![]).unwrap();
