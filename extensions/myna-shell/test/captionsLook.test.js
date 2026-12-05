@@ -27,6 +27,7 @@ const check = (name, ok) => eq(name, !!ok, true);
 const TODAY = {
     box: 'background-color: #2f2f2f; border-radius: 20px; color: #ffffff',
     body: 'font-family: "Ubuntu Sans"; font-weight: 500; font-size: 26pt; color: #ffffff',
+    note: 'font-size: 14pt; font-style: italic; color: #ffffff',
     pill: 'background-color: rgba(30, 30, 30, 0.92); border-radius: 14px; ' +
         'padding: 3px 10px; spacing: 6px; color: #ffffff; font-size: 10pt',
     close: 'background-color: rgba(30, 30, 30, 0.92); border-radius: 14px; ' +

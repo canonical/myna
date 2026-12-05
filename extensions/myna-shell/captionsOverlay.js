@@ -103,6 +103,13 @@ class CaptionBox {
         this.view.add_child(this.halo);
         this.view.add_child(this.words);
         this.actor.add_child(this.view);
+        // A step's notice stays above the words, which scroll.
+        this.note = new St.Label({style: styles.note, reactive: false, visible: false});
+        this.note.clutter_text.line_wrap = true;
+        this.note.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+        this.note.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        this.actor.add_child(this.note);
+        this.noteHeight = 0;
 
         // The pill above the box is the title and the drag handle, always
         // drawn, its title always readable and its drag icon dim until the pointer is near; the close button and the
@@ -204,6 +211,7 @@ class CaptionBox {
         this.words.style = styles.body;
         this.halo.style = styles.halo ?? styles.body;
         this.halo.visible = !!styles.halo;
+        this.note.style = styles.note;
         this.pill.style = styles.pill;
         this.close.style = styles.close;
         for (const bar of this._bars)
@@ -230,12 +238,14 @@ class CaptionBox {
         const title = titleOf(caption);
         this.title.text = title;
         if (body.kind === 'words') {
-            const said = body.notice ? `${body.notice}\n` : '';
-            this._setMarkup(this.words,
-                (said ? `<i>${esc(said)}</i>` : '') + markupOf(body.stable, body.tail, this.styles.guess));
-            this._setMarkup(this.halo, esc(said + body.stable + body.tail));
-            this.actor.accessible_name = `${title}: ${said}${body.stable}${body.tail}`;
+            const said = body.notice ?? '';
+            this.note.text = said;
+            this.note.visible = !!said;
+            this._setMarkup(this.words, markupOf(body.stable, body.tail, this.styles.guess));
+            this._setMarkup(this.halo, esc(body.stable + body.tail));
+            this.actor.accessible_name = `${title}: ${said ? `${said}\n` : ''}${body.stable}${body.tail}`;
         } else {
+            this.note.visible = false;
             this._setMarkup(this.words, esc(body.text));
             this._setMarkup(this.halo, esc(body.text));
             this.actor.accessible_name = `${title}: ${body.text}`;
@@ -250,9 +260,12 @@ class CaptionBox {
         const [, content] = this.words.get_preferred_height(inner);
         const shown = this.body?.kind === 'message'
             ? linesForMessage(content, geometry.lineHeight) : lines;
+        this.note.set_width(inner);
+        this.noteHeight = this.note.visible ? Math.ceil(this.note.get_preferred_height(inner)[1]) : 0;
         const height = boxHeight({lines: shown, lineHeight: geometry.lineHeight,
-            statusHeight: 0, padding: PADDING_Y});
-        this.view.set_position(PADDING_X, PADDING_Y);
+            statusHeight: this.noteHeight, padding: PADDING_Y});
+        this.note.set_position(PADDING_X, PADDING_Y);
+        this.view.set_position(PADDING_X, PADDING_Y + this.noteHeight);
         this.view.set_size(inner, shown * geometry.lineHeight);
         this.words.set_position(0, shown * geometry.lineHeight - content);
         this.halo.set_position(0, shown * geometry.lineHeight - content);
@@ -596,7 +609,7 @@ export class CaptionsOverlay {
         const geometry = this._geometry();
         const grown = resizedBox({
             rect: drag.rect, pointer, monitor: this._monitor(this._monitorIndexAt(drag.rect)),
-            lineHeight: geometry.lineHeight, statusHeight: geometry.statusHeight, padding: PADDING_Y,
+            lineHeight: geometry.lineHeight, statusHeight: box.noteHeight, padding: PADDING_Y,
         });
         box.size({width: grown.width, lines: grown.lines, geometry});
         box.moveTo(grown.x, grown.y);

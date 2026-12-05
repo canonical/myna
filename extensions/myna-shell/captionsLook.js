@@ -83,6 +83,7 @@ export function stylesOf(look) {
         box: `background-color: ${fill}; border-radius: 20px; color: ${ink}`,
         body: `${font}; color: ${ink}${shadow}`,
         halo,
+        note: `font-size: 14pt; font-style: italic; color: ${ink}${shadow}`,
         pill: `background-color: ${chrome}; border-radius: 14px; padding: 3px 10px; ` +
             `spacing: 6px; color: ${ink}; font-size: 10pt`,
         close: `background-color: ${chrome}; border-radius: 14px; color: ${ink}; padding: 0`,
