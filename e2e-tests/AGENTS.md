@@ -146,8 +146,7 @@ Seeing the shell extension (the captions overlay, the clipboard output) needs
 a GNOME that has scanned it, and gnome-shell scans only at start. After the
 deb installs, `gnome_relogin` (`suites/lib.sh`) is the log out and in: it
 clears `disable-user-extensions` (the VM images set it, no desktop does) and
-restarts `gdm3`, whose autologin starts a fresh session in 16 s (
-on chug, resolute). The user manager survives, so PipeWire, the
+restarts `gdm3`, whose autologin starts a fresh session in 16 s on chug (resolute). The user manager survives, so PipeWire, the
 daemon and the virtual microphone stay; the field app and anything else
 started from the old session must be started again. `extension_state` reads
 `1` once it is active. A logout through the shell does not work: GDM's
