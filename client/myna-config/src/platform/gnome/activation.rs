@@ -56,6 +56,10 @@ impl GnomeActivation {
         self.list.strv(LIST_KEY).iter().any(|path| path == PATH)
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "CUSTOM_KEYBINDING schema presence is verified in open()"
+    )]
     fn setup_entry(&self, id: &str) -> gio::Settings {
         let schema = self
             .source

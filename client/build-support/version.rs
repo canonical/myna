@@ -62,6 +62,10 @@ fn stdout(command: &mut Command) -> Option<String> {
     expect(dead_code, reason = "tests include this file for resolve alone")
 )]
 pub(crate) fn emit() {
+    #[expect(
+        clippy::expect_used,
+        reason = "Cargo always sets CARGO_MANIFEST_DIR for build scripts"
+    )]
     let manifest =
         PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let workspace = manifest.join("..");

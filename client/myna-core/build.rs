@@ -13,6 +13,10 @@
 //! anything that can build this crate can compile the schema. A missing
 //! compiler is therefore a broken environment, not a reason to skip.
 
+#![expect(
+    clippy::expect_used,
+    reason = "build script panics on broken build environment"
+)]
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

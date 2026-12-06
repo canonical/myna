@@ -2,6 +2,7 @@
 //! can be seen, and against that backend with one flaw each, which the suite
 //! must reject.
 
+#![expect(clippy::expect_used, reason = "integration test helpers")]
 use std::sync::Arc;
 use std::time::Duration;
 

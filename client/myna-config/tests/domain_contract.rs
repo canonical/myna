@@ -1,3 +1,4 @@
+#![expect(clippy::expect_used, reason = "integration test helpers")]
 use myna_config::domain::{
     connection_snapshot, parse_engine_options, parse_model_options, parse_modelctl_config,
     parse_status, ActiveBackendState, BackendIdentity, ClientSetting, ClientSettingKey,

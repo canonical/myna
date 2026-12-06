@@ -890,6 +890,10 @@ fn build_model(state: &PillState) -> crate::ribbon::RibbonModel {
 fn load_resources() {
     static ICONS: std::sync::Once = std::sync::Once::new();
     ICONS.call_once(|| {
+        #[expect(
+            clippy::expect_used,
+            reason = "embedded myna-hud.gresource is compiled into the binary by build.rs"
+        )]
         gtk::gio::resources_register_include!("myna-hud.gresource")
             .expect("the HUD's icon resources");
     });

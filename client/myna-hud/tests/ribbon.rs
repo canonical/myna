@@ -1,3 +1,4 @@
+#![expect(clippy::expect_used, reason = "integration test helpers")]
 // tests/ribbon.rs — hermetic contract test for the pure wave-ribbon logic
 // (feature 004, 2026-07-30 wave-ribbon redesign + the "fabric in gentle
 // airflow" refinement; contract extension.md RC24). No Shell, no D-Bus.

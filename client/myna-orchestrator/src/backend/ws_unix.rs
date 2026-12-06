@@ -63,11 +63,14 @@ impl BackendClient for WsUnixBackend {
             protocol_version: PROTOCOL_VERSION.to_string(),
             config,
         };
-        ws.send(Message::text(
-            serde_json::to_string(&start).expect("serializable"),
-        ))
-        .await
-        .map_err(|e| BackendError::Transport(e.to_string()))?;
+        #[expect(
+            clippy::expect_used,
+            reason = "derived Serialize on ClientControl cannot fail"
+        )]
+        let start_json = serde_json::to_string(&start).expect("serializable");
+        ws.send(Message::text(start_json))
+            .await
+            .map_err(|e| BackendError::Transport(e.to_string()))?;
 
         // Await the handshake reply: `session.created` (success) or a terminal
         // `transcription.error` (rejection, e.g. bad protocol version).
@@ -135,10 +138,14 @@ async fn query_capabilities_unbounded(
         }
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "derived Serialize on ClientControl cannot fail"
+    )]
+    let query_json =
+        serde_json::to_string(&ClientControl::CapabilitiesQuery).expect("serializable");
     write
-        .send(Message::text(
-            serde_json::to_string(&ClientControl::CapabilitiesQuery).expect("serializable"),
-        ))
+        .send(Message::text(query_json))
         .await
         .map_err(|e| BackendError::Transport(e.to_string()))?;
 
@@ -208,9 +215,13 @@ impl Dialect for Internal {
             Outbound::Audio(chunk) => Message::binary(chunk.data),
             Outbound::Finish => {
                 myna_core::dbg_log!("ws", "-> session.finish");
-                Message::text(
-                    serde_json::to_string(&ClientControl::SessionFinish).expect("serializable"),
-                )
+                #[expect(
+                    clippy::expect_used,
+                    reason = "derived Serialize on ClientControl cannot fail"
+                )]
+                let finish_json =
+                    serde_json::to_string(&ClientControl::SessionFinish).expect("serializable");
+                Message::text(finish_json)
             }
         }
     }

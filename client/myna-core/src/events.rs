@@ -206,6 +206,10 @@ impl TranscriptionEvent {
 
     /// Encode to the `{"event": …, "data": {…}}` wire object (Python
     /// `event_to_wire`).
+    #[expect(
+        clippy::expect_used,
+        reason = "derived Serialize on TranscriptionEvent payloads cannot fail"
+    )]
     pub fn to_wire(&self) -> Value {
         let data = match self {
             TranscriptionEvent::Progress(p) => serde_json::to_value(p),

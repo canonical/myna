@@ -226,6 +226,10 @@ impl CaptureSourceBuilder {
 
     /// # Panics
     /// If no backend was set — a programming error, not a runtime condition.
+    #[expect(
+        clippy::expect_used,
+        reason = "builder contract: missing backend is a caller wiring bug"
+    )]
     pub fn build(self) -> CaptureSource {
         let (stats, _) = watch::channel(AudioStats::default());
         let (health, health_rx) = watch::channel(CaptureHealth::Opening);

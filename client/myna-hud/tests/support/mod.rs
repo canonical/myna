@@ -1,4 +1,5 @@
 //! A private session bus and X server for the tests that run the real binary.
+#![expect(clippy::expect_used, reason = "integration test helpers")]
 #![allow(
     dead_code,
     reason = "shared integration-test helper compiled per test binary"

@@ -1,3 +1,7 @@
+#![expect(
+    clippy::expect_used,
+    reason = "build script panics on broken build environment"
+)]
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};

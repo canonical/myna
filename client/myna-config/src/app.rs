@@ -697,6 +697,10 @@ fn ready_page(
                 add(row.upcast_ref());
             }
             WidgetKind::Number => {
+                #[expect(
+                    clippy::expect_used,
+                    reason = "WidgetKind::Number plans are always constructed with bounds"
+                )]
                 let (minimum, maximum) = plan.bounds.expect("Number plans carry bounds");
                 let row = adw::SpinRow::with_range(minimum as f64, maximum as f64, 1.0);
                 row.set_title(&plan.title);
@@ -891,12 +895,9 @@ fn ready_page(
                     }
                     if let Some(binding) = bindings.borrow().get(&key) {
                         if let Some(controller) = observed_controller.upgrade() {
-                            binding.apply(
-                                &controller
-                                    .shown_value(&key)
-                                    .expect("event refers to an existing row"),
-                                false,
-                            );
+                            if let Some(shown) = controller.shown_value(&key) {
+                                binding.apply(&shown, false);
+                            }
                         }
                     }
                 }

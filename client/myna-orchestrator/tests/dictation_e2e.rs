@@ -13,7 +13,11 @@
 //! `tests/ws_unix_backend.rs` (T39).
 
 #![expect(clippy::panic, reason = "integration test helpers")]
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration test helpers"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};

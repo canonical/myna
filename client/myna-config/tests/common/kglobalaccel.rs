@@ -10,7 +10,11 @@
 //!
 //! What the stand-in holds is shared with the test through [`State`].
 
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration test helpers"
+)]
 
 use std::sync::{Arc, Mutex};
 

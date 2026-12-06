@@ -11,7 +11,11 @@
 // Needs Xvfb and dbus-daemon, which the workshop has; it fails without them.
 
 #![expect(clippy::panic, reason = "integration test helpers")]
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration test helpers"
+)]
 
 mod support;
 

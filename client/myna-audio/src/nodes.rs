@@ -104,7 +104,11 @@ impl AudioNodes {
         std::thread::Builder::new()
             .name("myna-pw-nodes".into())
             .spawn(move || run_registry(tx, quit_rx, ready_tx))
-            .expect("spawning the PipeWire node-registry thread");
+            .map_err(|e| {
+                CaptureError::DeviceUnavailable(format!(
+                    "spawning the PipeWire node-registry thread: {e}"
+                ))
+            })?;
         match ready_rx.recv() {
             Ok(Ok(())) => Ok(Self {
                 nodes: rx,

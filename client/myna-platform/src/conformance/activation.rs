@@ -1,7 +1,11 @@
 //! The activation suite: the backend-neutral invariants of
 //! [`crate::activation`].
 
-#![expect(clippy::unwrap_used, reason = "conformance test suite")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "conformance test suite"
+)]
 
 use std::cell::Cell;
 use std::rc::Rc;

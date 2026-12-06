@@ -1,3 +1,4 @@
+#![expect(clippy::expect_used, reason = "integration test helpers")]
 // tests/shader.rs — conformance test for the GENERATED wave-ribbon shader
 // (feature 004, 2026-08-21 GPU rasterization pass). No GL context needed
 // for the constant/uniform conformance; glslangValidator (when installed)

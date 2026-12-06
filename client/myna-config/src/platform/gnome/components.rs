@@ -172,7 +172,13 @@ impl GnomeComponents {
                 interface,
                 method,
                 Some(&parameters),
-                Some(VariantTy::new(reply).expect("valid type")),
+                Some(
+                    #[expect(
+                        clippy::expect_used,
+                        reason = "callers pass static D-Bus reply signature literals"
+                    )]
+                    VariantTy::new(reply).expect("valid type"),
+                ),
                 gio::DBusCallFlags::NO_AUTO_START,
                 CALL_TIMEOUT.as_millis() as i32,
             )
@@ -464,7 +470,10 @@ pub fn extension_report(uuid: &str) -> ExtensionReport {
                 EXTENSIONS_INTERFACE,
                 "GetExtensionInfo",
                 Some(&(uuid,).to_variant()),
-                Some(VariantTy::new("(a{sv})").expect("valid type")),
+                Some(
+                    #[expect(clippy::expect_used, reason = "static D-Bus signature literal")]
+                    VariantTy::new("(a{sv})").expect("valid type"),
+                ),
                 gio::DBusCallFlags::NO_AUTO_START,
                 CALL_TIMEOUT.as_millis() as i32,
                 gio::Cancellable::NONE,
@@ -499,7 +508,10 @@ pub fn shell_version() -> Option<String> {
                 "org.freedesktop.DBus.Properties",
                 "Get",
                 Some(&(EXTENSIONS_INTERFACE, "ShellVersion").to_variant()),
-                Some(VariantTy::new("(v)").expect("valid type")),
+                Some(
+                    #[expect(clippy::expect_used, reason = "static D-Bus signature literal")]
+                    VariantTy::new("(v)").expect("valid type"),
+                ),
                 gio::DBusCallFlags::NO_AUTO_START,
                 CALL_TIMEOUT.as_millis() as i32,
                 gio::Cancellable::NONE,

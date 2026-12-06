@@ -6,7 +6,11 @@
 //! Waits are bounded: a hang fails the test instead of stalling the suite.
 
 #![expect(clippy::panic, reason = "integration test helpers")]
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration test helpers"
+)]
 
 use std::os::fd::{AsRawFd, RawFd};
 use std::path::PathBuf;

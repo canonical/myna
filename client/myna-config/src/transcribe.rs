@@ -60,6 +60,10 @@ pub fn text_name(file_name: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(&first) {
         return first;
     }
+    #[expect(
+        clippy::expect_used,
+        reason = "unbounded (2..) iterator searches for an unused filename suffix"
+    )]
     (2..)
         .map(|n| format!("{stem} {n}.txt"))
         .find(|name| !taken(name))

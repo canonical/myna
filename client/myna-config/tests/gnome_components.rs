@@ -2,7 +2,11 @@
 //! peer-to-peer D-Bus connection: no bus daemon, no real shell.
 
 #![expect(clippy::panic, reason = "integration test helpers")]
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration test helpers"
+)]
 
 use std::cell::RefCell;
 use std::os::unix::net::UnixStream;

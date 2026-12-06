@@ -330,7 +330,9 @@ thread_local! {
 pub(crate) fn install_css() {
     let provider = gtk::CssProvider::new();
     provider.load_from_string(CSS);
-    let display = gdk::Display::default().expect("a display");
+    let Some(display) = gdk::Display::default() else {
+        return;
+    };
     gtk::style_context_add_provider_for_display(
         &display,
         &provider,
@@ -412,8 +414,10 @@ pub(crate) fn window(
         .css_classes(["grip", "chrome"])
         .halign(gtk::Align::End)
         .valign(gtk::Align::End)
-        .cursor(&gdk::Cursor::from_name("se-resize", None).expect("cursor"))
         .build();
+    if let Some(cursor) = gdk::Cursor::from_name("se-resize", None) {
+        grip.set_cursor(Some(&cursor));
+    }
     let press = gtk::GestureClick::new();
     press.connect_pressed(glib::clone!(
         #[weak]

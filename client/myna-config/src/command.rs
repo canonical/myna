@@ -217,7 +217,7 @@ impl CancellationToken {
                     .inner
                     .wakers
                     .lock()
-                    .expect("cancellation token lock poisoned"),
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
             );
             for waker in wakers {
                 waker.wake();
@@ -245,7 +245,7 @@ impl CancellationToken {
             .inner
             .wakers
             .lock()
-            .expect("cancellation token lock poisoned");
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.is_cancelled() {
             return true;
         }
@@ -476,7 +476,7 @@ impl FakeCommandRunner {
     pub fn calls(&self) -> Vec<CommandRequest> {
         self.inner
             .lock()
-            .expect("fake runner lock poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .calls
             .clone()
     }
@@ -489,7 +489,10 @@ impl CommandRunner for FakeCommandRunner {
         request: CommandRequest,
         cancellation: CancellationToken,
     ) -> Result<CommandOutput, CommandError> {
-        let mut state = self.inner.lock().expect("fake runner lock poisoned");
+        let mut state = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         state.calls.push(request);
         if cancellation.is_cancelled() {
             return Err(CommandError::Cancelled);

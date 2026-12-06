@@ -151,6 +151,10 @@ fn empty_attach() -> HashMap<String, Value<'static>> {
 }
 
 /// `IBusAttrList` → `(sa{sv}av)`.
+#[expect(
+    clippy::expect_used,
+    reason = "StructureBuilder with non-empty static fields never fails"
+)]
 fn ibus_attr_list(attrs: Vec<Value<'static>>) -> Value<'static> {
     Value::from(
         StructureBuilder::new()
@@ -188,6 +192,10 @@ const ATTR_PREEDIT_WHOLE: u32 = 1;
 /// `IBusText` for preedit: the volatile hypothesis marked as composing over its
 /// whole length, leaving the client to choose the visual treatment. Without
 /// `hint` the attribute list is empty, the path libibus handles safely.
+#[expect(
+    clippy::expect_used,
+    reason = "StructureBuilder with non-empty static fields never fails"
+)]
 fn ibus_preedit_text(text: &str, hint: bool) -> Value<'static> {
     let attrs = if hint {
         let end = text.chars().count() as u32;
@@ -239,6 +247,10 @@ fn ibus_engine_desc() -> Value<'static> {
     for _ in 0..8 {
         b = b.add_field(String::new());
     }
+    #[expect(
+        clippy::expect_used,
+        reason = "StructureBuilder with non-empty static fields never fails"
+    )]
     Value::from(b.build().expect("IBusEngineDesc structure"))
 }
 
@@ -262,6 +274,10 @@ fn ibus_component() -> Value<'static> {
     }
     b = b.add_field(Vec::<Value>::new()); // observed paths (av)
     b = b.add_field(vec![ibus_engine_desc()]); // engines (av)
+    #[expect(
+        clippy::expect_used,
+        reason = "StructureBuilder with non-empty static fields never fails"
+    )]
     Value::from(b.build().expect("IBusComponent structure"))
 }
 

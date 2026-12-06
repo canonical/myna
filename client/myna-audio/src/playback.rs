@@ -235,6 +235,10 @@ pub fn play_on(clip: &Clip, remote: Option<&str>) -> Result<(), PlaybackError> {
     if let Some(position) = crate::native::channel_positions(None, clip.channels) {
         audio_info.set_position(position);
     }
+    #[expect(
+        clippy::expect_used,
+        reason = "in-memory SPA pod serialization of fixed AudioInfoRaw is infallible"
+    )]
     let format = PodSerializer::serialize(
         std::io::Cursor::new(Vec::new()),
         &Value::Object(Object {
@@ -246,6 +250,10 @@ pub fn play_on(clip: &Clip, remote: Option<&str>) -> Result<(), PlaybackError> {
     .expect("serializing audio format pod")
     .0
     .into_inner();
+    #[expect(
+        clippy::expect_used,
+        reason = "PodSerializer just produced a valid SPA pod header"
+    )]
     let mut params = [Pod::from_bytes(&format).expect("valid format pod")];
 
     stream

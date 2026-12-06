@@ -1,6 +1,8 @@
 //! The appearance suite against an in-memory reference desktop, and against
 //! that backend with one flaw each, which the suite must reject.
 
+#![expect(clippy::expect_used, reason = "integration test helpers")]
+
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 

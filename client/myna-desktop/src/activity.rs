@@ -337,14 +337,20 @@ impl Tracker {
     }
 
     pub fn base_at(&self, now_ms: u64, phase: Option<Phase>) {
-        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.base = phase;
         self.apply(&mut inner, now_ms, Ending::Done);
     }
 
     /// Whether the phases belong to a file job, whose own window speaks.
     pub fn file(&self, file: bool) {
-        self.inner.lock().expect("tracker poisoned").file = file;
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .file = file;
     }
 
     pub fn begin(&self, kind: Kind, name: &str) {
@@ -352,7 +358,10 @@ impl Tracker {
     }
 
     pub fn begin_at(&self, now_ms: u64, kind: Kind, name: &str) {
-        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.over = Some(Phase {
             kind,
             name: name.to_owned(),
@@ -367,7 +376,10 @@ impl Tracker {
     }
 
     pub fn report_at(&self, now_ms: u64, step: &StepProgress) {
-        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let Some(over) = inner.over.as_mut() else {
             return;
         };
@@ -381,7 +393,10 @@ impl Tracker {
     }
 
     pub fn end_at(&self, now_ms: u64, ending: Ending) {
-        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if inner.over.take().is_some() {
             self.apply(&mut inner, now_ms, ending);
         }
@@ -393,7 +408,10 @@ impl Tracker {
     }
 
     pub fn tick_at(&self, now_ms: u64) {
-        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let said = inner.policy.tick(now_ms);
         self.say(&mut inner, said);
     }
@@ -401,7 +419,10 @@ impl Tracker {
     /// Ends the wait on the step in progress, if it is one. False when
     /// there is none to end.
     pub fn skip(&self) -> bool {
-        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let name = inner
             .over
             .as_ref()
@@ -420,7 +441,7 @@ impl Tracker {
     pub fn was_skipped(&self, name: &str) -> bool {
         self.inner
             .lock()
-            .expect("tracker poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .skipped
             .contains(name)
     }
@@ -433,7 +454,10 @@ impl Tracker {
     /// A dictation begins: nothing of the one before carries over.
     pub fn begin_dictation(&self) {
         self.cancel.clear();
-        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.taps.reset();
         inner.skipped.clear();
     }
@@ -447,7 +471,10 @@ impl Tracker {
     }
 
     pub fn escape_at(&self, now_ms: u64) -> Option<Tap> {
-        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let phase = inner.over.as_ref().or(inner.base.as_ref());
         if !phase.is_some_and(|p| p.kind != Kind::Listening) {
             inner.taps.reset();
@@ -478,7 +505,10 @@ impl Tracker {
     /// still being processed it starts nothing, so it says what is running
     /// instead and the press is used up (true).
     pub fn busy(&self) -> bool {
-        let mut inner = self.inner.lock().expect("tracker poisoned");
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let after_listening = inner
             .base
             .as_ref()
@@ -525,7 +555,13 @@ impl Tracker {
                     String::new()
                 },
             })
-            .map(|a| serde_json::to_string(&a).expect("an activity serialises"))
+            .map(|a| {
+                #[expect(
+                    clippy::expect_used,
+                    reason = "derived Serialize on Activity cannot fail"
+                )]
+                serde_json::to_string(&a).expect("an activity serialises")
+            })
             .unwrap_or_default();
         if activity != inner.shown {
             inner.shown.clone_from(&activity);
@@ -543,6 +579,10 @@ impl Tracker {
                 text,
                 file: inner.file,
             };
+            #[expect(
+                clippy::expect_used,
+                reason = "derived Serialize on Announcement cannot fail"
+            )]
             let json = serde_json::to_string(&announcement).expect("an announcement serialises");
             if self.out.send(Out::Announcement(json)).is_err() {
                 myna_core::dbg_log!("activity", "announcement receiver dropped");

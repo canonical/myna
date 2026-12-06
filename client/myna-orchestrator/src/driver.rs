@@ -178,6 +178,10 @@ pub async fn run_session<B: BackendClient>(
         }
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "loop exits only on a terminal session, which always has an outcome"
+    )]
     Ok(fsm
         .outcome()
         .expect("loop exits only on a terminal session, which always has an outcome"))

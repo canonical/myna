@@ -557,6 +557,10 @@ impl DesktopControllerBuilder {
     }
 
     /// Finish the controller. Panics if any boundary is missing (a wiring bug).
+    #[expect(
+        clippy::expect_used,
+        reason = "builder contract: missing boundary is a caller wiring bug"
+    )]
     pub fn build(self) -> DesktopController {
         DesktopController {
             trigger: self.trigger.expect("DesktopController needs a Trigger"),

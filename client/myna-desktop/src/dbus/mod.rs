@@ -136,7 +136,7 @@ impl FakeBus {
     pub fn state_history(&self) -> Vec<String> {
         self.inner
             .lock()
-            .expect("fake bus poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .sets
             .iter()
             .filter_map(|(name, value)| match (name.as_str(), value) {
@@ -150,7 +150,7 @@ impl FakeBus {
     pub fn property(&self, name: &str) -> Option<PropertyValue> {
         self.inner
             .lock()
-            .expect("fake bus poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .properties
             .get(name)
             .cloned()
@@ -160,7 +160,10 @@ impl FakeBus {
 #[async_trait]
 impl Bus for FakeBus {
     async fn set_property(&mut self, name: &str, value: PropertyValue) {
-        let mut inner = self.inner.lock().expect("fake bus poisoned");
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.sets.push((name.to_string(), value.clone()));
         inner.properties.insert(name.to_string(), value);
     }

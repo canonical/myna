@@ -428,6 +428,10 @@ impl Graphs {
         (document.version <= VERSION).then_some(document.graphs)
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "derived Serialize on Document cannot fail"
+    )]
     pub fn to_json(&self) -> String {
         let document = Document {
             version: VERSION,

@@ -1,6 +1,10 @@
 //! The publisher the HUD consumes, reduced to what it reads.
 
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration test helpers"
+)]
 
 use myna_hud::dbus_consumer::{BUS_NAME, OBJECT_PATH};
 

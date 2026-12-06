@@ -81,7 +81,7 @@ impl SnapBackendRepository {
             let cache = self
                 .modelctl_cache
                 .lock()
-                .expect("modelctl app cache lock poisoned");
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             (cache.generation, cache.apps.get(snap).cloned())
         };
         if let Some(app) = cached {
@@ -129,7 +129,7 @@ impl SnapBackendRepository {
                     let mut cache = self
                         .modelctl_cache
                         .lock()
-                        .expect("modelctl app cache lock poisoned");
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
                     if cache.generation == generation {
                         cache.apps.insert(snap.to_owned(), candidate.clone());
                     }
@@ -153,7 +153,7 @@ impl SnapBackendRepository {
         let mut cache = self
             .modelctl_cache
             .lock()
-            .expect("modelctl app cache lock poisoned");
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if cache.generation == generation && cache.apps.get(snap).map(String::as_str) == Some(app) {
             cache.apps.remove(snap);
         }
@@ -331,7 +331,7 @@ impl BackendRepository for SnapBackendRepository {
             let mut cache = self
                 .modelctl_cache
                 .lock()
-                .expect("modelctl app cache lock poisoned");
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             cache.generation = cache.generation.wrapping_add(1);
             cache.apps.clear();
         }

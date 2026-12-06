@@ -35,6 +35,10 @@ pub use status_page::StatusPage;
 
 static RESOURCES: Once = Once::new();
 
+#[expect(
+    clippy::expect_used,
+    reason = "embedded myna-config.gresource is compiled into the binary by build.rs"
+)]
 pub fn register_resources() {
     RESOURCES.call_once(|| {
         gio::resources_register_include!("myna-config.gresource")

@@ -51,12 +51,11 @@ impl LazyInjector {
         }
     }
 
-    async fn reconnect(&mut self) -> Result<(), InjectError> {
+    async fn reconnect(&mut self) -> Result<&mut dyn Injector, InjectError> {
         self.inner = None;
         let inner = self.connect.connect().await?;
         *self.activation.lock().unwrap_or_else(|e| e.into_inner()) = inner.activation();
-        self.inner = Some(inner);
-        Ok(())
+        Ok(&mut **self.inner.insert(inner))
     }
 
     /// Drop the connection when the backend reported itself unreachable, so
@@ -74,15 +73,11 @@ impl LazyInjector {
 impl Injector for LazyInjector {
     async fn acquire(&mut self) -> Result<Box<dyn Target>, InjectError> {
         let held = self.inner.is_some();
-        if !held {
-            self.reconnect().await?;
-        }
-        let result = self
-            .inner
-            .as_mut()
-            .expect("connected just above")
-            .acquire()
-            .await;
+        let inner: &mut dyn Injector = match self.inner.as_deref_mut() {
+            Some(inner) => inner,
+            None => self.reconnect().await?,
+        };
+        let result = inner.acquire().await;
         match result {
             // A connection we were holding turned out to be dead: IBus was
             // restarted since the last utterance. The user is pressing *now*,
@@ -90,13 +85,7 @@ impl Injector for LazyInjector {
             // press the one that merely notices.
             Err(InjectError::Unavailable(why)) if held => {
                 myna_core::dbg_log!("inject", "held connection is stale ({why}); reconnecting");
-                self.reconnect().await?;
-                let result = self
-                    .inner
-                    .as_mut()
-                    .expect("connected just above")
-                    .acquire()
-                    .await;
+                let result = self.reconnect().await?.acquire().await;
                 if let Err(err) = &result {
                     self.note(err);
                 }

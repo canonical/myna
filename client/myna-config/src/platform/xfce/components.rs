@@ -62,6 +62,10 @@ impl IbusSetup for ImConfig {
                 Err(error) => last = Some((flag, error)),
             }
         }
+        #[expect(
+            clippy::expect_used,
+            reason = "loop over ['-n', '-w'] only reaches here after setting last"
+        )]
         let (flag, error) = last.expect("both flags were tried");
         Err(failed(
             &format!("im-config {flag} {IBUS}"),

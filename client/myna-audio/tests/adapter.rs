@@ -3,6 +3,7 @@
 //! drain-at-ready, graceful stop, abort, overflow policy, faults — with no
 //! PipeWire anywhere.
 
+#![expect(clippy::expect_used, reason = "integration test helpers")]
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 

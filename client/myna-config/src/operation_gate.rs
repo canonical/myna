@@ -59,7 +59,7 @@ impl OperationCoordinator {
         let mut state = self
             .inner
             .lock()
-            .expect("operation coordinator lock poisoned");
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if state.active.is_some() {
             return Err(BeginOperationError::Busy);
         }
@@ -85,7 +85,7 @@ impl OperationCoordinator {
     pub fn active(&self) -> Option<OperationKind> {
         self.inner
             .lock()
-            .expect("operation coordinator lock poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .active
             .as_ref()
             .map(|operation| operation.kind)
@@ -95,7 +95,7 @@ impl OperationCoordinator {
         let mut state = self
             .inner
             .lock()
-            .expect("operation coordinator lock poisoned");
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if !matches!(state.active.as_ref(), Some(operation) if operation.token == token) {
             return false;
         }
@@ -107,7 +107,7 @@ impl OperationCoordinator {
         let state = self
             .inner
             .lock()
-            .expect("operation coordinator lock poisoned");
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let Some(active) = state.active.as_ref() else {
             return false;
         };
@@ -122,12 +122,13 @@ impl OperationCoordinator {
         let mut state = self
             .inner
             .lock()
-            .expect("operation coordinator lock poisoned");
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if !matches!(state.active.as_ref(), Some(operation) if operation.token == token) {
             return false;
         }
-        let active = state.active.take().expect("matching active operation");
-        active.cancellation.cancel();
+        if let Some(active) = state.active.take() {
+            active.cancellation.cancel();
+        }
         true
     }
 }

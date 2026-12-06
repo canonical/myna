@@ -2,7 +2,11 @@
 //! lists them: a server that does not take them would refuse the session.
 
 #![expect(clippy::panic, reason = "integration test helpers")]
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration test helpers"
+)]
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};

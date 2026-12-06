@@ -1,3 +1,4 @@
+#![expect(clippy::expect_used, reason = "example binary")]
 // examples/render_check.rs — the HUD render check (feature 004, T121/T133).
 //
 // The unit tests prove what the indicators *should* draw; this proves GTK

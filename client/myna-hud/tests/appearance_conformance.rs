@@ -2,6 +2,7 @@
 //! under a display (`ui-check`). Gated like the other GTK suites, since a
 //! hermetic run has no display.
 
+#![expect(clippy::expect_used, reason = "integration test helpers")]
 use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;

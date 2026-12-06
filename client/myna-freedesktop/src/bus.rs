@@ -28,7 +28,13 @@ pub fn call(
         interface,
         method,
         Some(&parameters),
-        Some(VariantTy::new(reply).expect("valid type")),
+        Some(
+            #[expect(
+                clippy::expect_used,
+                reason = "callers pass static D-Bus reply signature literals"
+            )]
+            VariantTy::new(reply).expect("valid type"),
+        ),
         gio::DBusCallFlags::NONE,
         CALL_TIMEOUT.as_millis() as i32,
         gio::Cancellable::NONE,

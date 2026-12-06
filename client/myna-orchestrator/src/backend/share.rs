@@ -173,7 +173,7 @@ fn resolve_with(
     mounted: impl Fn(&Path) -> bool,
 ) -> Result<Provider, ResolveError> {
     let (serving, unusable) = serving(dir, mounted)?;
-    let mut found: Vec<Provider> = serving
+    let found: Vec<Provider> = serving
         .into_iter()
         .filter_map(|(provider, role)| (role.as_deref() != Some(ROLE_TEXT)).then_some(provider))
         .collect();
@@ -189,11 +189,16 @@ fn resolve_with(
                 }
             });
     }
-    match found.len() {
-        0 => Err(ResolveError::NotConnected(unusable)),
-        1 => Ok(found.pop().expect("length checked")),
-        _ => Err(ResolveError::Ambiguous(
-            found.into_iter().filter_map(|p| p.snap_name).collect(),
+    let mut iter = found.into_iter();
+    match (iter.next(), iter.next()) {
+        (None, _) => Err(ResolveError::NotConnected(unusable)),
+        (Some(only), None) => Ok(only),
+        (Some(first), Some(second)) => Err(ResolveError::Ambiguous(
+            [first, second]
+                .into_iter()
+                .chain(iter)
+                .filter_map(|p| p.snap_name)
+                .collect(),
         )),
     }
 }

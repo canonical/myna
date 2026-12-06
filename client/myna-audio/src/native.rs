@@ -1210,11 +1210,19 @@ fn open_leg(
         id: ParamType::EnumFormat.as_raw(),
         properties: audio_info.into(),
     };
+    #[expect(
+        clippy::expect_used,
+        reason = "in-memory SPA pod serialization of fixed AudioInfoRaw is infallible"
+    )]
     let values: Vec<u8> =
         PodSerializer::serialize(std::io::Cursor::new(Vec::new()), &Value::Object(obj))
             .expect("serializing audio format pod")
             .0
             .into_inner();
+    #[expect(
+        clippy::expect_used,
+        reason = "PodSerializer just produced a valid SPA pod header"
+    )]
     let mut params = [Pod::from_bytes(&values).expect("valid format pod")];
 
     // With an explicit target, forbid the reconnect/fallback that AUTOCONNECT

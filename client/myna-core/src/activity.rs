@@ -21,6 +21,10 @@ pub struct Timing {
 }
 
 impl Default for Timing {
+    #[expect(
+        clippy::expect_used,
+        reason = "embedded data/activity.json is static and validated by unit tests"
+    )]
     fn default() -> Self {
         serde_json::from_str(include_str!("../data/activity.json")).expect("data/activity.json")
     }

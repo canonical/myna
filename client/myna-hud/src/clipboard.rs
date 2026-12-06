@@ -130,7 +130,10 @@ impl X11Clipboard {
             return Err(ClipboardError::Refused("the text is too long".into()));
         }
         let refused = |e: &dyn std::fmt::Display| ClipboardError::Refused(e.to_string());
-        *self.held.lock().expect("held poisoned") = Some(text.to_owned());
+        *self
+            .held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(text.to_owned());
         self.conn
             .set_selection_owner(self.window, self.atoms.CLIPBOARD, CURRENT_TIME)
             .map_err(|e| refused(&e))?;
@@ -164,7 +167,9 @@ fn serve(conn: &RustConnection, atoms: &Atoms, held: &Mutex<Option<String>>) {
         )]
         match event {
             Event::SelectionClear(clear) if clear.selection == atoms.CLIPBOARD => {
-                *held.lock().expect("held poisoned") = None;
+                *held
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
             }
             Event::SelectionRequest(request) => {
                 let property = if request.property == NONE {
@@ -172,7 +177,10 @@ fn serve(conn: &RustConnection, atoms: &Atoms, held: &Mutex<Option<String>>) {
                 } else {
                     request.property
                 };
-                let text = held.lock().expect("held poisoned").clone();
+                let text = held
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone();
                 let sent = match (request.selection == atoms.CLIPBOARD, text) {
                     (true, Some(text)) => reply(conn, atoms, &request, property, &text),
                     _ => false,

@@ -3,7 +3,11 @@
 //! synchronously; the test acts as another client through the same
 //! connection.
 
-#![expect(clippy::unwrap_used, reason = "testing-feature private bus harness")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "testing-feature private bus harness"
+)]
 
 use std::io::BufRead;
 

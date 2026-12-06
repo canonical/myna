@@ -38,6 +38,10 @@ impl Accelerator {
 
     /// The modifiers, each by one name (`control`, `alt`, `super`, `shift`,
     /// `meta`, `hyper`) and sorted, and the key as it is spelled.
+    #[expect(
+        clippy::expect_used,
+        reason = "Accelerator::parse validates chord() on construction"
+    )]
     pub fn parts(&self) -> (Vec<&'static str>, &str) {
         chord(&self.0).expect("parsed")
     }

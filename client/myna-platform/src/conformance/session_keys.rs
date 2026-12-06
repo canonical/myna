@@ -1,6 +1,7 @@
 //! The session keys suite: the backend-neutral invariants of
 //! [`crate::session_keys`].
 
+#![expect(clippy::expect_used, reason = "conformance test harness")]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

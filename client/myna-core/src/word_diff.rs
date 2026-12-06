@@ -157,23 +157,24 @@ pub fn diff(from: &str, to: &str) -> Vec<Piece> {
 /// The runs of change in `pieces`, whitespace at their edges trimmed.
 pub fn changes(pieces: &[Piece]) -> Vec<Change> {
     let mut out: Vec<Change> = Vec::new();
-    let mut open = false;
+    let mut current: Option<Change> = None;
     for piece in pieces {
         if piece.op == Op::Same {
-            open = false;
+            if let Some(change) = current.take() {
+                out.push(change);
+            }
             continue;
         }
-        if !open {
-            out.push(Change::default());
-            open = true;
-        }
-        let change = out.last_mut().expect("a change is open");
+        let change = current.get_or_insert_with(Change::default);
         let side = if piece.op == Op::Removed {
             &mut change.removed
         } else {
             &mut change.added
         };
         side.push_str(&piece.text);
+    }
+    if let Some(change) = current {
+        out.push(change);
     }
     for change in &mut out {
         change.removed = change.removed.trim().to_owned();

@@ -11,6 +11,7 @@
 //! returned early because it could not find one would assert nothing and
 //! report green.
 
+#![expect(clippy::expect_used, reason = "integration test helpers")]
 use std::io::BufRead;
 use std::time::Duration;
 

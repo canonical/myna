@@ -27,6 +27,7 @@
 //! is a claim that the service is there, and a case that runs against no
 //! daemon asserts nothing while reporting green.
 
+#![expect(clippy::expect_used, reason = "integration test helpers")]
 #![expect(clippy::panic, reason = "integration test helpers")]
 
 use std::sync::Arc;

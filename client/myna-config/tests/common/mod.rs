@@ -1,7 +1,11 @@
 //! Stand-in desktop services on a private session bus
 //! ([`myna_freedesktop::testing`]), shared by the backends' tests: xfconfd
 //! here, kglobalaccel in [`kglobalaccel`].
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration test helpers"
+)]
 #![allow(
     dead_code,
     reason = "shared integration-test helper compiled per test binary"

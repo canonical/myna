@@ -679,6 +679,10 @@ fn make_session(
     restart: Arc<tokio::sync::Notify>,
     files: Option<Arc<myna_desktop::files::FileJobs>>,
 ) -> impl FnMut(mpsc::Sender<OrchestratorEvent>) -> Session + Send + 'static {
+    #[expect(
+        clippy::expect_used,
+        reason = "main validates args.backend.is_some() before starting the daemon"
+    )]
     let backend_socket = args.backend.clone().expect("daemon requires a backend");
     let language = live.language.clone();
     let vocabulary = live.vocabulary.clone();
@@ -1472,7 +1476,12 @@ fn print_status(args: &Args) -> ExitCode {
                     println!("  {:<15} {}", "resolves to", provider.socket.display());
                     // The share names the snap, not the model it serves, so
                     // ask the backend itself (T24 capabilities discovery).
-                    match caps.expect("asked whenever the provider resolved") {
+                    #[expect(
+                        clippy::expect_used,
+                        reason = "caps is populated whenever provider is Ok"
+                    )]
+                    let caps = caps.expect("asked whenever the provider resolved");
+                    match caps {
                         Ok(caps) => {
                             if caps.models.is_empty() {
                                 println!("  {:<15} (backend did not report one)", "model");
@@ -1590,7 +1599,13 @@ fn main() -> ExitCode {
     }
     if args.toggle {
         let path = control_path(&args);
-        let rt = cli_runtime().expect("runtime");
+        let rt = match cli_runtime() {
+            Ok(rt) => rt,
+            Err(e) => {
+                eprintln!("cannot start runtime: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
         return match rt.block_on(send_toggle(&path)) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {

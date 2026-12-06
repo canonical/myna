@@ -280,9 +280,9 @@ fn interface_request(request: &CommandRequest) -> String {
     reason = "SystemConfiguratorFailure is a cold error-path type returned to the UI"
 )]
 fn validate_switch_plan(plan: &SwitchPlan) -> Result<Vec<SwitchStep>, SystemConfiguratorFailure> {
-    if plan.operations().is_empty() {
+    let Some(last_operation) = plan.operations().last() else {
         return Ok(Vec::new());
-    }
+    };
 
     let mut result = Vec::with_capacity(plan.operations().len());
     for request in plan.operations() {
@@ -323,9 +323,7 @@ fn validate_switch_plan(plan: &SwitchPlan) -> Result<Vec<SwitchStep>, SystemConf
 
     if connect_indices.is_empty() {
         return Err(invalid_switch_plan(
-            plan.operations()
-                .last()
-                .expect("non-noop switch plan has operations"),
+            last_operation,
             "switch plan is missing the final connect",
         ));
     }
@@ -337,9 +335,7 @@ fn validate_switch_plan(plan: &SwitchPlan) -> Result<Vec<SwitchStep>, SystemConf
     }
     if restart_indices.is_empty() {
         return Err(invalid_switch_plan(
-            plan.operations()
-                .last()
-                .expect("non-noop switch plan has operations"),
+            last_operation,
             "switch plan is missing the final restart",
         ));
     }

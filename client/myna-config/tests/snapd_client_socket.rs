@@ -3,7 +3,11 @@
 //! a tiny thread bound to a per-test Unix socket in `target/`, scripts the
 //! responses, and asserts on the request byte stream + typed outcome.
 
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration test helpers"
+)]
 
 use std::io::{Read, Write};
 use std::os::unix::net::UnixListener;

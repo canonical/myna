@@ -1,6 +1,7 @@
 //! The text input suite: the backend-neutral invariants of
 //! [`crate::text_input`].
 
+#![expect(clippy::expect_used, reason = "conformance test harness")]
 #![expect(clippy::panic, reason = "conformance test suite assertions")]
 
 use std::time::Duration;

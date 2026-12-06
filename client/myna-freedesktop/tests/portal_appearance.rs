@@ -2,7 +2,11 @@
 //! `xdg-desktop-portal` on a private session bus: the conformance suite, and
 //! how it shares the answer with its fallback.
 
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration test helpers"
+)]
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;

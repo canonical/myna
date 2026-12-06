@@ -251,6 +251,10 @@ impl Provider {
             ),
             Ok(Call::Capabilities) => {
                 let caps = self.capabilities();
+                #[expect(
+                    clippy::expect_used,
+                    reason = "derived Serialize on Capabilities cannot fail"
+                )]
                 let line = serde_json::to_string(&caps).expect("capabilities serialise");
                 myna_core::info_log!("text", "capabilities: {} models", caps.models.len());
                 return line;
@@ -283,7 +287,12 @@ impl Provider {
                             progress: Some(step),
                             ..Default::default()
                         };
-                        !progress || said(serde_json::to_string(&line).expect("a reply serialises"))
+                        #[expect(
+                            clippy::expect_used,
+                            reason = "derived Serialize on Reply cannot fail"
+                        )]
+                        let serialized = serde_json::to_string(&line).expect("a reply serialises");
+                        !progress || said(serialized)
                     };
                     m.run_reporting(&text, params, deadline, &mut report)
                         .map(Some)
@@ -308,6 +317,7 @@ impl Provider {
         };
         let ms = started.elapsed().as_millis();
         myna_core::info_log!("text", "{op} {model} -> {outcome} in {ms} ms");
+        #[expect(clippy::expect_used, reason = "derived Serialize on Reply cannot fail")]
         serde_json::to_string(&reply).expect("a reply serialises")
     }
 }

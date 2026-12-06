@@ -54,14 +54,16 @@ pub enum BusEvent {
 /// A bus that cannot be reached is not fatal — the HUD simply stays
 /// dormant, exactly as it does when the publisher is not running.
 pub fn spawn(sender: async_channel::Sender<BusEvent>) {
-    std::thread::Builder::new()
+    if let Err(e) = std::thread::Builder::new()
         .name("myna-hud-dbus".into())
         .spawn(move || {
             if let Err(e) = run(sender) {
                 eprintln!("myna-hud: D-Bus worker stopped: {e}");
             }
         })
-        .expect("spawn D-Bus worker");
+    {
+        eprintln!("myna-hud: cannot spawn D-Bus worker: {e}");
+    }
 }
 
 fn run(sender: async_channel::Sender<BusEvent>) -> zbus::Result<()> {
@@ -100,6 +102,10 @@ fn run(sender: async_channel::Sender<BusEvent>) -> zbus::Result<()> {
     {
         let sender = sender.clone();
         let properties = properties.clone();
+        #[expect(
+            clippy::expect_used,
+            reason = "HUD property-watcher thread spawn failure is unrecoverable for live updates"
+        )]
         std::thread::Builder::new()
             .name("myna-hud-props".into())
             .spawn(move || {

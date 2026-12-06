@@ -60,7 +60,11 @@ impl InputDevices {
         std::thread::Builder::new()
             .name("myna-pw-devices".into())
             .spawn(move || run_registry(dev_tx, quit_rx, ready_tx))
-            .expect("spawning the PipeWire device-registry thread");
+            .map_err(|e| {
+                CaptureError::DeviceUnavailable(format!(
+                    "spawning the PipeWire device-registry thread: {e}"
+                ))
+            })?;
 
         match ready_rx.recv() {
             Ok(Ok(())) => Ok(Self {

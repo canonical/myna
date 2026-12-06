@@ -32,6 +32,10 @@ pub struct Addon {
 
 pub fn catalog() -> &'static [Addon] {
     static CATALOG: LazyLock<Vec<Addon>> = LazyLock::new(|| {
+        #[expect(
+            clippy::expect_used,
+            reason = "embedded data/addons.json is static and validated by unit tests"
+        )]
         serde_json::from_str(include_str!("../data/addons.json")).expect("the catalog reads")
     });
     &CATALOG

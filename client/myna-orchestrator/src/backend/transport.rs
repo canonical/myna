@@ -110,6 +110,10 @@ async fn pump<D: Dialect>(
                 }
             }
             () = out_of_grace(&mut failed), if failed.is_some() => {
+                #[expect(
+                    clippy::expect_used,
+                    reason = "select! arm guard checks failed.is_some()"
+                )]
                 let error = failed.take().expect("a failed write is the arm's precondition").error;
                 drop(events.send(Err(BackendError::Transport(error))).await);
                 return;
@@ -117,6 +121,10 @@ async fn pump<D: Dialect>(
             item = outbox.queue.recv(), if outbound_open && idle.is_some() => match item {
                 Some(item) => {
                     let message = dialect.encode(item);
+                    #[expect(
+                        clippy::expect_used,
+                        reason = "select! arm guard checks idle.is_some()"
+                    )]
                     let mut writer = idle.take().expect("an idle writer is the arm's precondition");
                     writing = Some(Box::pin(async move {
                         let sent = writer.send(message).await;

@@ -5,7 +5,11 @@
 //! synchronously; the test acts as another xfconf client through the same
 //! connection, the way xfce4-keyboard-settings would.
 
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "integration test helpers"
+)]
 
 mod common;
 

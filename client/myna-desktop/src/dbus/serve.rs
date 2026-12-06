@@ -142,7 +142,10 @@ pub struct ClientRegistry {
 
 impl ClientRegistry {
     pub(crate) fn insert(&self, sender: String) -> u32 {
-        let mut clients = self.clients.lock().expect("client registry poisoned");
+        let mut clients = self
+            .clients
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         clients.insert(sender);
         let count = clients.len() as u32;
         self.has_clients
@@ -151,7 +154,10 @@ impl ClientRegistry {
     }
 
     pub(crate) fn remove(&self, sender: &str) -> u32 {
-        let mut clients = self.clients.lock().expect("client registry poisoned");
+        let mut clients = self
+            .clients
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         clients.remove(sender);
         let count = clients.len() as u32;
         self.has_clients
@@ -160,7 +166,10 @@ impl ClientRegistry {
     }
 
     pub(crate) fn remove_if_present(&self, sender: &str) -> bool {
-        let mut clients = self.clients.lock().expect("client registry poisoned");
+        let mut clients = self
+            .clients
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let removed = clients.remove(sender);
         if removed {
             self.has_clients
@@ -176,7 +185,10 @@ impl ClientRegistry {
 
     /// Number of registered clients.
     fn len(&self) -> usize {
-        self.clients.lock().expect("client registry poisoned").len()
+        self.clients
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len()
     }
 }
 
@@ -297,7 +309,7 @@ impl DictationObject {
         let state = self
             .served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .state
             .clone();
         let idle = [wire_state::IDLE, wire_state::NOTICE, wire_state::ERROR];
@@ -311,7 +323,7 @@ impl DictationObject {
         };
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .file_result
             .clear();
         if !files.submit(job) {
@@ -339,7 +351,7 @@ impl DictationObject {
         let state = self
             .served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .state
             .clone();
         let result = preview_sounds(&state, set, self.preview.as_ref());
@@ -392,21 +404,24 @@ impl DictationObject {
     async fn state(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .state
             .clone()
     }
 
     #[zbus(property)]
     async fn audio_rms(&self) -> f64 {
-        self.served.lock().expect("served state poisoned").audio_rms
+        self.served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .audio_rms
     }
 
     #[zbus(property)]
     async fn audio_peak(&self) -> f64 {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .audio_peak
     }
 
@@ -415,7 +430,7 @@ impl DictationObject {
     async fn audio_dropped_not_active(&self) -> u64 {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .audio_dropped_not_active
     }
 
@@ -425,7 +440,7 @@ impl DictationObject {
     async fn input_offset(&self) -> f64 {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .input_offset
     }
 
@@ -434,7 +449,7 @@ impl DictationObject {
     async fn input_noise_floor(&self) -> f64 {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .input_noise_floor
     }
 
@@ -444,7 +459,7 @@ impl DictationObject {
     async fn input_speech_level(&self) -> f64 {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .input_speech_level
     }
 
@@ -452,14 +467,17 @@ impl DictationObject {
     /// dB; NaN until a session has ended, or when it had too little sound.
     #[zbus(property)]
     async fn input_snr(&self) -> f64 {
-        self.served.lock().expect("served state poisoned").input_snr
+        self.served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .input_snr
     }
 
     #[zbus(property)]
     async fn status_message(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .status_message
             .clone()
     }
@@ -469,7 +487,7 @@ impl DictationObject {
     async fn activation(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .activation
             .clone()
     }
@@ -480,7 +498,7 @@ impl DictationObject {
     async fn last_error(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .last_error
             .clone()
     }
@@ -491,7 +509,7 @@ impl DictationObject {
     async fn last_error_detail(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .last_error_detail
             .clone()
     }
@@ -502,7 +520,7 @@ impl DictationObject {
     async fn last_error_time(&self) -> i64 {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .last_error_time
     }
 
@@ -513,7 +531,7 @@ impl DictationObject {
     async fn backend_warning(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .backend_warning
             .clone()
     }
@@ -526,7 +544,7 @@ impl DictationObject {
     async fn hud_style(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .hud_style
             .clone()
     }
@@ -535,7 +553,7 @@ impl DictationObject {
     async fn draft_text(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .draft_text
             .clone()
     }
@@ -544,7 +562,7 @@ impl DictationObject {
     async fn draft_tail(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .draft_tail
             .clone()
     }
@@ -556,7 +574,7 @@ impl DictationObject {
     async fn text_models(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .text_models
             .clone()
     }
@@ -569,7 +587,7 @@ impl DictationObject {
     async fn model_engines(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .model_engines
             .clone()
     }
@@ -580,7 +598,7 @@ impl DictationObject {
     async fn clipboard_request(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clipboard_request
             .clone()
     }
@@ -590,7 +608,7 @@ impl DictationObject {
     async fn file_result(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .file_result
             .clone()
     }
@@ -602,7 +620,7 @@ impl DictationObject {
     async fn captions(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .captions
             .clone()
     }
@@ -613,7 +631,7 @@ impl DictationObject {
     async fn captions_announce(&self) -> bool {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .captions_announce
     }
 
@@ -624,7 +642,7 @@ impl DictationObject {
     async fn captions_look(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .captions_look
             .clone()
     }
@@ -636,7 +654,7 @@ impl DictationObject {
     async fn activity(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .activity
             .clone()
     }
@@ -647,7 +665,7 @@ impl DictationObject {
     async fn announcement(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .announcement
             .clone()
     }
@@ -659,7 +677,7 @@ impl DictationObject {
     async fn active_chain(&self) -> String {
         self.served
             .lock()
-            .expect("served state poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .active_chain
             .clone()
     }
@@ -784,7 +802,7 @@ impl ZbusBus {
             while let Some(id) = rx.recv().await {
                 served
                     .lock()
-                    .expect("served state poisoned")
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .clipboard_request = id;
                 let Ok(iface_ref) = conn
                     .object_server()
@@ -813,7 +831,10 @@ impl ZbusBus {
         tokio::spawn(async move {
             loop {
                 let json = crate::captions::to_json(&rx.borrow_and_update());
-                served.lock().expect("served state poisoned").captions = json;
+                served
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .captions = json;
                 if let Ok(iface_ref) = conn
                     .object_server()
                     .interface::<_, DictationObject>(OBJECT_PATH)
@@ -839,14 +860,16 @@ impl ZbusBus {
         let served = Arc::clone(&self.served);
         tokio::spawn(async move {
             while let Some(result) = rx.recv().await {
-                served.lock().expect("served state poisoned").file_result =
-                    match serde_json::to_string(&result) {
-                        Ok(json) => json,
-                        Err(err) => {
-                            myna_core::dbg_log!("dbus", "failed to serialize FileResult: {err}");
-                            String::new()
-                        }
-                    };
+                served
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .file_result = match serde_json::to_string(&result) {
+                    Ok(json) => json,
+                    Err(err) => {
+                        myna_core::dbg_log!("dbus", "failed to serialize FileResult: {err}");
+                        String::new()
+                    }
+                };
                 let Ok(iface_ref) = conn
                     .object_server()
                     .interface::<_, DictationObject>(OBJECT_PATH)
@@ -989,7 +1012,10 @@ impl Bus for ZbusBus {
             // Update the served snapshot, then emit PropertiesChanged with the
             // fresh value via the macro-generated helper.
             {
-                let mut served = self.served.lock().expect("served state poisoned");
+                let mut served = self
+                    .served
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 match (name, &value) {
                     ("State", PropertyValue::Str(s)) => served.state = s.clone(),
                     ("StatusMessage", PropertyValue::Str(s)) => served.status_message = s.clone(),

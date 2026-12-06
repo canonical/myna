@@ -53,12 +53,18 @@ impl Broker {
     /// Ids are published on `tx` once the bus serves them; until then a
     /// request is unavailable.
     pub fn announce_on(&self, tx: mpsc::UnboundedSender<String>) {
-        *self.announce.lock().expect("broker poisoned") = Some(tx);
+        *self
+            .announce
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(tx);
     }
 
     /// `TakeClipboard`: the text of request `id`, to the first asker only.
     pub fn take(&self, id: &str) -> Option<String> {
-        let mut requests = self.requests.lock().expect("broker poisoned");
+        let mut requests = self
+            .requests
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let slot = requests.get_mut(id)?;
         let text = slot.text.take()?;
         if let Some(taken) = slot.taken.take() {
@@ -69,7 +75,10 @@ impl Broker {
 
     /// `ClipboardOwned`: whether the desktop now holds request `id`'s text.
     pub fn owned(&self, id: &str, ok: bool) {
-        let mut requests = self.requests.lock().expect("broker poisoned");
+        let mut requests = self
+            .requests
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(done) = requests.get_mut(id).and_then(|s| s.done.take()) {
             let _sent = done.send(ok);
         }
@@ -89,21 +98,28 @@ impl Clipboard for Broker {
         if text.trim().is_empty() {
             return Ok(());
         }
-        let announce = self.announce.lock().expect("broker poisoned").clone();
+        let announce = self
+            .announce
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         let Some(announce) = announce else {
             return Err(ClipboardError::Unavailable("the bus is not served".into()));
         };
         let id = self.fresh_id();
         let (taken_tx, taken_rx) = oneshot::channel();
         let (done_tx, done_rx) = oneshot::channel();
-        self.requests.lock().expect("broker poisoned").insert(
-            id.clone(),
-            Slot {
-                text: Some(text.to_owned()),
-                taken: Some(taken_tx),
-                done: Some(done_tx),
-            },
-        );
+        self.requests
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(
+                id.clone(),
+                Slot {
+                    text: Some(text.to_owned()),
+                    taken: Some(taken_tx),
+                    done: Some(done_tx),
+                },
+            );
         let result = async {
             announce
                 .send(id.clone())
@@ -124,7 +140,10 @@ impl Clipboard for Broker {
             }
         }
         .await;
-        self.requests.lock().expect("broker poisoned").remove(&id);
+        self.requests
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&id);
         result
     }
 }

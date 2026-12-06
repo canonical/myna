@@ -68,6 +68,10 @@ impl Ring {
         })
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "audio ring mutex poison means a mid-push/pop panic; propagate honestly"
+    )]
     fn lock(&self) -> MutexGuard<'_, Inner> {
         // A poisoned mutex means a panic mid-push/pop; propagating the panic
         // is the honest failure mode for an in-process audio path.

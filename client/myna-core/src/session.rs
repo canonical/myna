@@ -39,6 +39,10 @@ pub struct SessionConfig {
 
 impl SessionConfig {
     /// Encode to the wire object (Python `session_config_to_wire`).
+    #[expect(
+        clippy::expect_used,
+        reason = "derived Serialize on SessionConfig cannot fail"
+    )]
     pub fn to_wire(&self) -> serde_json::Value {
         serde_json::to_value(self).expect("session config is always serializable")
     }
