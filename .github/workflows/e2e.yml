@@ -151,15 +151,7 @@ jobs:
           mkdir -p snap-cache
           cp "${{ steps.build.outputs.snap }}" snap-cache/
       - name: Fetch the tagger component
-        run: |
-          mkdir -p snap-cache
-          curl --fail --silent --show-error --location --retry 5 -o snap-cache/myna-text+model-disfluency-en.comp \
-            https://api.snapcraft.io/api/v1/snaps/resources/download/snap_mzPec2ZfqbJiZsxtVtqO9bzmQ4pcMRVp.model-disfluency-en_6
-          python3 - <<'PY'
-          import hashlib
-          h = hashlib.sha3_384(open("snap-cache/myna-text+model-disfluency-en.comp", "rb").read()).hexdigest()
-          assert h == "95380ec35aa2a2b8e6d36323eea29b2ef851f11864af4b5cd604a112efc1f3d723ad10737bc91c50188207140202960c", h
-          PY
+        run: dev/fetch-tagger.sh snap-cache
       - uses: actions/upload-artifact@v7
         with:
           name: text-snap
