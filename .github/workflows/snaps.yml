@@ -1,4 +1,4 @@
-# The five published snaps, built natively on an amd64 and an arm64 runner
+# The published snaps, built natively on an amd64 and an arm64 runner
 # (snapcraft does not cross-build), smoke-tested there with myna-bench on a few
 # LibriSpeech clips, and released. A release tag releases to edge; a manual run
 # can release to a branch such as edge/rc1 to try a candidate as a store
@@ -6,6 +6,14 @@
 # refused before anything is built. A push to a branch releases it to
 # edge/<branch> (edge/main for main), which is what the Testflinger nightly
 # installs. Bots' branches (dependabot, bump-pins) do not run this at all.
+#
+# myna-text and myna-translation are text models, not speech: they are
+# smoke-tested by asking the installed daemon for one answer (dev/smoke-text.py)
+# and a revision carries every component (snapcraft refuses an upload missing
+# one; myna-translation has 114, about 3.3 GB). So a branch push whose inputs
+# (dev/snap-inputs.py) are those of a revision this workflow already published
+# builds and uploads nothing: it releases that revision to the new channel.
+# The Actions cache maps inputs to revisions. Tags and manual runs always build.
 #
 # Publishing needs the store-edge environment's SNAPCRAFT_STORE_CREDENTIALS
 # (snapcraft export-login scoped to these snaps), so it only happens in a
@@ -62,7 +70,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]
-        snap: [myna, parakeet, whisper, funasr, nemotron, indicconformer]
+        snap: [myna, parakeet, whisper, funasr, nemotron, indicconformer, text, translation]
         include:
           - snap: myna
             name: myna
@@ -96,6 +104,23 @@ jobs:
             model: indicconformer-hi
             component: model-indicconformer-hi
             smoke: fleurs-smoke:hi_in
+          # The tagger has no public home: the snap packs beside an empty
+          # component and ships the store's revision of its weights (by hash),
+          # as e2e.yml's text-snap job does.
+          - snap: text
+            name: myna-text
+            fetch: dev/fetch-tagger.sh tagger && mkdir -p text-snap/components/model-disfluency-en
+            component: model-disfluency-en
+            probe: text
+            reuse: true
+          # Mozilla's students, one component per pair; the smoke installs
+          # en-fr only.
+          - snap: translation
+            name: myna-translation
+            fetch: cd translation-snap && ./dev/download-models.sh
+            component: model-translate-en-fr
+            probe: translation
+            reuse: true
     name: build (${{ matrix.snap }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 150
@@ -107,39 +132,101 @@ jobs:
 
       # The model components and the snapcraft build instance outgrow the
       # runner's free disk otherwise.
+      # A branch push of inputs the store already has a revision of builds
+      # nothing: dev/publish-snap.sh releases that revision.
+      - name: Inputs
+        id: inputs
+        if: matrix.reuse
+        run: echo "hash=$(python3 -I dev/snap-inputs.py ${{ matrix.snap }})" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@v6
+        id: released
+        if: matrix.reuse && github.event_name == 'push' && github.ref_type == 'branch'
+        with:
+          path: released
+          key: released-${{ matrix.name }}-${{ matrix.arch }}-${{ steps.inputs.outputs.hash }}
+
+      # The revision may have left every channel since (a branch's channel
+      # lapses): then build.
+      - name: Is the revision still in the store
+        id: store
+        if: steps.released.outputs.cache-hit == 'true'
+        run: |
+          revision=$(cat released/revision)
+          curl --fail --silent --show-error --retry 3 -H "Snap-Device-Series: 16" \
+              "https://api.snapcraft.io/v2/snaps/info/${{ matrix.name }}?fields=revision" >info.json || true
+          if python3 -I - "$revision" "${{ matrix.arch }}" info.json <<'PY'
+          import json, sys
+          revision, arch, path = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+          try:
+              entries = json.load(open(path))["channel-map"]
+          except (OSError, ValueError, KeyError):
+              sys.exit(1)
+          sys.exit(0 if any(e["revision"] == revision and e["channel"]["architecture"] == arch for e in entries) else 1)
+          PY
+          then
+              echo "revision=$revision" >> "$GITHUB_OUTPUT"
+              mkdir -p ${{ matrix.snap }}-snap
+              cp released/revision ${{ matrix.snap }}-snap/released-revision
+              echo "::notice::${{ matrix.name }} ${{ matrix.arch }}: reusing store revision $revision"
+          else
+              echo "::notice::${{ matrix.name }} ${{ matrix.arch }}: revision $revision is gone from the store, building"
+          fi
+
       - name: Free disk
+        if: steps.store.outputs.revision == ''
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
       - uses: astral-sh/setup-uv@v6
+        if: steps.store.outputs.revision == ''
 
       - name: Fetch models
-        if: matrix.fetch
+        if: steps.store.outputs.revision == '' && matrix.fetch
         run: |
           [ ${{ matrix.snap }} != whisper ] || uv tool install 'huggingface_hub[cli]'
           ${{ matrix.fetch }}
 
       - name: Stage
+        if: steps.store.outputs.revision == ''
         run: ${{ matrix.snap }}-snap/dev/prepare.sh
 
       - uses: snapcore/action-build@v1
         id: build
+        if: steps.store.outputs.revision == ''
         with:
           path: ${{ matrix.snap }}-snap
+
+      # The store's tagger replaces the empty component the snap packed with.
+      - name: Ship the store's tagger
+        if: matrix.snap == 'text' && steps.store.outputs.revision == ''
+        run: cp tagger/myna-text+model-disfluency-en.comp text-snap/
 
       # The client needs a desktop session to do anything, so it is only
       # installed; the backends transcribe real speech.
       - name: Smoke (install)
-        if: ${{ !matrix.model }}
+        if: ${{ !matrix.model && !matrix.probe && steps.store.outputs.revision == '' }}
         run: |
           sudo snap set system experimental.user-daemons=true
           sudo snap install --dangerous "${{ steps.build.outputs.snap }}"
           snap info --verbose ${{ matrix.name }} | sed -n '/^installed/p'
 
+      # The daemon answers over its socket, so it is asked once.
+      - name: Smoke (probe)
+        if: ${{ matrix.probe && steps.store.outputs.revision == '' }}
+        run: |
+          sudo snap install --dangerous \
+              ${{ matrix.snap }}-snap/${{ matrix.name }}_*.snap \
+              ${{ matrix.snap }}-snap/${{ matrix.name }}+${{ matrix.component }}.comp
+          sudo python3 -I dev/smoke-text.py ${{ matrix.probe }} || {
+              sudo snap logs -n 50 ${{ matrix.name }}
+              exit 1
+          }
+
       # psutil is compiled, so the pyz is built per architecture.
       - name: Build myna-bench
-        if: matrix.model
+        if: matrix.model && steps.store.outputs.revision == ''
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg python3-venv
           dev/build-bench.sh
@@ -194,6 +281,7 @@ jobs:
             ${{ matrix.snap }}-snap/*.snap
             ${{ matrix.snap }}-snap/*.comp
             ${{ matrix.snap }}-snap/version/version.metainfo.xml
+            ${{ matrix.snap }}-snap/released-revision
           if-no-files-found: error
 
       # What a tester runs: dev/bench-edge.sh against the edge snaps.
@@ -216,7 +304,12 @@ jobs:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]
-        snap: [myna, parakeet, whisper, funasr, nemotron, indicconformer]
+        snap: [myna, parakeet, whisper, funasr, nemotron, indicconformer, text, translation]
+        include:
+          - snap: text
+            reuse: true
+          - snap: translation
+            reuse: true
     name: publish (${{ matrix.snap }}, ${{ matrix.arch }})
     # publish-snap.sh names the .snap after this runner's architecture.
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
@@ -228,6 +321,7 @@ jobs:
           name: snap-${{ matrix.snap }}-${{ matrix.arch }}
           path: ${{ matrix.snap }}-snap
       - name: Upload and release
+        id: publish
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
           CHANNEL: ${{ inputs.channel }}
@@ -239,7 +333,22 @@ jobs:
           fi
           sudo apt-get update && sudo apt-get install -y squashfs-tools
           sudo snap install snapcraft --classic
+          if [ -f ${{ matrix.snap }}-snap/released-revision ]; then echo reused=true >> "$GITHUB_OUTPUT"; fi
           dev/publish-snap.sh ${{ matrix.snap }}-snap "$CHANNEL"
+
+      # What the next push of the same inputs releases instead of building.
+      - name: Inputs
+        id: inputs
+        if: matrix.reuse && steps.publish.outputs.reused != 'true' && github.event_name == 'push' && github.ref_type == 'branch'
+        run: |
+          echo "hash=$(python3 -I dev/snap-inputs.py ${{ matrix.snap }})" >> "$GITHUB_OUTPUT"
+          mkdir released
+          if [ -s ${{ matrix.snap }}-snap/released-revision ]; then cp ${{ matrix.snap }}-snap/released-revision released/revision; fi
+      - uses: actions/cache/save@v6
+        if: steps.inputs.outcome == 'success' && hashFiles('released/revision') != ''
+        with:
+          path: released
+          key: released-myna-${{ matrix.snap }}-${{ matrix.arch }}-${{ steps.inputs.outputs.hash }}
 
   # A candidate on a branch is tried as the upgrade users will get: the
   # store's edge snaps refreshed to it, in the e2e VMs (e2e-tests/suites/upgrade.sh).

@@ -353,8 +353,8 @@ run-config: ## Launch Myna Settings (myna-config) from the workspace
 ##@ Snaps
 
 # What the store carries, and where publish-<snap> releases a fresh build and
-# its components. text and translation wait for their first store uploads.
-PUBLISHED := $(filter-out fake text translation,$(SNAPS))
+# its components.
+PUBLISHED := $(filter-out fake,$(SNAPS))
 CHANNEL ?= latest/edge
 
 define snap_rule

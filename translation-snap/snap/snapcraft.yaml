@@ -33,6 +33,7 @@ compression: lzo
 
 platforms:
   amd64:
+  arm64:
 
 environment:
   # Where the installed model components are mounted.
