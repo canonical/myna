@@ -28,6 +28,11 @@ exempt = [
 
 # Approved production FFI / invariant / test-only-cfg suppressions.
 [[rust.approved]]
+path = "client/myna-core/src/socket/activation.rs"
+lint = "unsafe_code"
+why = "OwnedFd::from_raw_fd(3) to adopt systemd-activated listening socket"
+
+[[rust.approved]]
 path = "client/myna-hud/src/gl.rs"
 lint = "unsafe_code"
 why = "OpenGL ES / libepoxy FFI wrapper"

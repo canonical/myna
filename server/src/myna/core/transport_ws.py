@@ -275,6 +275,30 @@ def systemd_socket() -> socket.socket | None:
     )
 
 
+def _bind_atomic_unix(path: Path) -> socket.socket:
+    """Stage a Unix stream socket in a 0700 parent dir, chmod before visibility
+    (0666 when root so user clients can connect, else 0600), and atomically
+    rename into ``path``."""
+    if path.parent and str(path.parent) not in ("", "."):
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    staging = Path(f"{path}.tmp")
+    for candidate in (staging, path):
+        if candidate.exists() or candidate.is_symlink():
+            candidate.unlink()
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.bind(str(staging))
+        os.chmod(staging, 0o666 if os.geteuid() == 0 else 0o600)
+        sock.listen()
+        os.replace(staging, path)
+    except BaseException:
+        sock.close()
+        with contextlib.suppress(OSError):
+            staging.unlink()
+        raise
+    return sock
+
+
 @contextlib.asynccontextmanager
 async def serve_unix(
     service: SttService,
@@ -283,26 +307,28 @@ async def serve_unix(
     sock: socket.socket | None = None,
 ) -> AsyncIterator[Server]:
     """Serve ``service`` on a Unix socket; one WebSocket connection per
-    session. Use as an async context manager. Either binds ``socket_path``, or
-    serves on a pre-bound ``sock`` (e.g. from ``systemd_socket()``)."""
+    session. Use as an async context manager. Either binds ``socket_path``
+    atomically, or serves on a pre-bound ``sock`` (e.g. from
+    ``systemd_socket()``)."""
     handler = _SessionHandler(service)
+    owned_path: Path | None = None
     # ping_interval=None and max_queue: see the note at `_INGRESS_CAPACITY_BYTES`.
-    if sock is not None:
-        cm = unix_serve(
-            handler.handle, sock=sock, ping_interval=None, max_queue=_WS_MAX_QUEUE_FRAMES
-        )
-    else:
-        cm = unix_serve(
-            handler.handle,
-            path=str(socket_path),
-            ping_interval=None,
-            max_queue=_WS_MAX_QUEUE_FRAMES,
-        )
-    async with cast(contextlib.AbstractAsyncContextManager[Server], cm) as server:
-        try:
-            yield server
-        finally:
-            handler.abort_sessions()
+    if sock is None:
+        if socket_path is None:
+            raise ValueError("serve_unix requires either socket_path or sock")
+        owned_path = Path(socket_path)
+        sock = _bind_atomic_unix(owned_path)
+    cm = unix_serve(handler.handle, sock=sock, ping_interval=None, max_queue=_WS_MAX_QUEUE_FRAMES)
+    try:
+        async with cast(contextlib.AbstractAsyncContextManager[Server], cm) as server:
+            try:
+                yield server
+            finally:
+                handler.abort_sessions()
+    finally:
+        if owned_path is not None:
+            with contextlib.suppress(OSError):
+                owned_path.unlink()
 
 
 async def _discard_frames(ws: ServerConnection) -> None:

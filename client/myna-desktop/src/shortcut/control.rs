@@ -259,9 +259,9 @@ impl Trigger for ControlTrigger {
 /// repeats only under `MYNA_DEBUG`.
 pub async fn listen(path: PathBuf, poke: Poke) {
     let mut delay = RETRY_START;
-    let listener = loop {
+    let (listener, _socket) = loop {
         match bind(&path) {
-            Ok(listener) => break listener,
+            Ok(bound) => break bound,
             Err(e) if delay == RETRY_START => myna_core::info_log!(
                 "trigger",
                 "cannot bind control socket {} ({e}); retrying, backing off to {RETRY_MAX:?}",
@@ -272,7 +272,6 @@ pub async fn listen(path: PathBuf, poke: Poke) {
         tokio::time::sleep(delay).await;
         delay = (delay * 2).min(RETRY_MAX);
     };
-    let _socket = Socket(path);
     while let Ok((mut conn, _)) = listener.accept().await {
         let mut buf = [0u8; 16];
         drop(conn.read(&mut buf).await); // content ignored; presence is the signal
@@ -280,20 +279,12 @@ pub async fn listen(path: PathBuf, poke: Poke) {
     }
 }
 
-/// Bind, replacing a stale socket a crashed daemon left behind (which would
-/// otherwise fail with EADDRINUSE).
-fn bind(path: &Path) -> std::io::Result<UnixListener> {
-    drop(std::fs::remove_file(path));
-    UnixListener::bind(path)
-}
-
-/// Removes the socket file when the listener goes.
-struct Socket(PathBuf);
-
-impl Drop for Socket {
-    fn drop(&mut self) {
-        drop(std::fs::remove_file(&self.0));
-    }
+/// Atomically stage (0700 dir, 0600 mode before rename) and bind `path`,
+/// replacing a stale socket a crashed daemon left behind.
+fn bind(path: &Path) -> std::io::Result<(UnixListener, myna_core::socket::SocketGuard)> {
+    let (std_listener, guard) = myna_core::socket::bind(path)?.into_parts();
+    std_listener.set_nonblocking(true)?;
+    Ok((UnixListener::from_std(std_listener)?, guard))
 }
 
 /// Client side of `--toggle`: connect to the daemon's control socket and poke

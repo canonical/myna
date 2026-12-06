@@ -152,6 +152,21 @@ def test_systemd_socket_none_for_other_pid(monkeypatch):
     assert systemd_socket() is None
 
 
+async def test_serve_unix_stages_0700_dir_0600_socket_and_cleans_up(tmp_path):
+    path = tmp_path / "nested" / "svc.sock"
+    async with serve_unix(FakeAdapter(), path):
+        assert (path.parent.stat().st_mode & 0o777) == 0o700
+        assert (path.stat().st_mode & 0o777) == 0o600
+        assert not Path(f"{path}.tmp").exists()
+        record = await Harness().run(
+            client=WsUnixClient(path),
+            candidate=FakeAdapter().candidate,
+            source=SilenceSource(0.3),
+        )
+    assert record.events[-1].event.type == "transcription.done"
+    assert not path.exists()
+
+
 async def test_serves_on_a_pre_bound_socket(tmp_path):
     # the T28 mechanism: systemd hands us a bound+listening socket; we serve
     # on it instead of binding a path.
