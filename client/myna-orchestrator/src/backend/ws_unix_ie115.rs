@@ -8,8 +8,7 @@
 //! FSM (T40). This module and its parity tests define the frame contract.
 //!
 //! Client→server: `session.update` (nested config) up front, then PCM as raw
-//! binary frames (default) or base64 `input_audio_buffer.append` (OpenAI-parity,
-//! `--base64-audio`), then `input_audio_buffer.commit` at end-of-audio.
+//! binary frames, then `input_audio_buffer.commit` at end-of-audio.
 //! A session with keywords first reads the `session.created` greeting and
 //! sends them only if its transcription defaults list `keywords`.
 //! Server→client: `session.created`/`session.updated` (ignored control frames),
@@ -24,11 +23,10 @@
 //! failure — never a synthesised `done` (a dead server must not read as a
 //! successful, possibly truncated, utterance).
 
-use base64::Engine as _;
 use futures_util::{SinkExt, StreamExt};
 use myna_core::{
-    ErrorData, PcmChunk, Progress, SessionConfig, TranscriptionEvent, TranscriptionFinal,
-    PHASE_PREPARING, PHASE_READY, PHASE_TRANSCRIBING,
+    ErrorData, Progress, SessionConfig, TranscriptionEvent, TranscriptionFinal, PHASE_PREPARING,
+    PHASE_READY, PHASE_TRANSCRIBING,
 };
 use serde_json::{json, Value};
 use tokio::net::UnixStream;
@@ -39,7 +37,6 @@ use super::{BackendClient, BackendError, BackendHandle, Outbound};
 
 const OUTBOUND_CAPACITY: usize = 16;
 const EVENT_CAPACITY: usize = 64;
-const DEFAULT_WS_PATH: &str = "/";
 /// How long a session with keywords waits for the server's greeting. IE115
 /// servers send it on connect, so this only bounds one that never does.
 const GREETING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
@@ -47,11 +44,8 @@ const GREETING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 // IE115 frame type strings.
 const SESSION_CREATED: &str = "session.created";
 const SESSION_UPDATE: &str = "session.update";
-const INPUT_AUDIO_APPEND: &str = "input_audio_buffer.append";
 const INPUT_AUDIO_COMMIT: &str = "input_audio_buffer.commit";
 const STATUS_EVENT: &str = "status";
-const MODEL_LOADED: &str = "model.loaded";
-const MODEL_UNLOADED: &str = "model.unloaded";
 const TRANSCRIPTION_DELTA: &str = "conversation.item.input_audio_transcription.delta";
 /// The language the server heard, on a `delta` or `completed` frame that
 /// names one.
@@ -66,35 +60,16 @@ fn heard_language(frame: &Value) -> Option<String> {
 const TRANSCRIPTION_COMPLETED: &str = "conversation.item.input_audio_transcription.completed";
 const ERROR: &str = "error";
 
-/// Connects to an IE115-speaking server on a Unix socket. `base64_audio` selects
-/// the OpenAI-parity append path (base64-in-JSON) over raw binary frames.
+/// Connects to an IE115-speaking server on a Unix socket.
 pub struct WsUnixIe115Backend {
     socket_path: std::path::PathBuf,
-    base64_audio: bool,
-    ws_path: String,
 }
 
 impl WsUnixIe115Backend {
     pub fn new(socket_path: impl Into<std::path::PathBuf>) -> Self {
         Self {
             socket_path: socket_path.into(),
-            base64_audio: false,
-            ws_path: DEFAULT_WS_PATH.into(),
         }
-    }
-
-    /// Send audio as base64 `input_audio_buffer.append` frames (OpenAI parity)
-    /// instead of raw WS binary frames.
-    pub fn base64_audio(mut self, yes: bool) -> Self {
-        self.base64_audio = yes;
-        self
-    }
-
-    /// Override the WebSocket endpoint path (default `/`). The colleagues'
-    /// canonical/whisper-snap adapter serves at `/v1/realtime`.
-    pub fn ws_path(mut self, path: impl Into<String>) -> Self {
-        self.ws_path = path.into();
-        self
     }
 }
 
@@ -120,8 +95,6 @@ fn session_update_frame(config: &SessionConfig, model: Option<&str>) -> Value {
         "format".into(),
         json!({ "type": "audio/pcm", "rate": config.audio_format.sample_rate_hz }),
     );
-    // Only include transcription if non-empty — the canonical/whisper-snap
-    // adapter rejects an empty transcription object.
     if !transcription.is_empty() {
         input.insert("transcription".into(), Value::Object(transcription));
     }
@@ -197,8 +170,7 @@ impl BackendClient for WsUnixIe115Backend {
             BackendError::Connect(format!("{}: {e}", self.socket_path.display()))
         })?;
         myna_core::info_log!("backend", "connected to {}", self.socket_path.display());
-        let ws_url = format!("ws://localhost{}", self.ws_path);
-        let (mut ws, _resp) = tokio_tungstenite::client_async(&ws_url, stream)
+        let (mut ws, _resp) = tokio_tungstenite::client_async("ws://localhost/", stream)
             .await
             .map_err(|e| BackendError::Handshake(e.to_string()))?;
 
@@ -216,29 +188,14 @@ impl BackendClient for WsUnixIe115Backend {
             config.keywords.clear();
         }
 
-        // Send `session.update` if we have meaningful config to communicate.
-        // For external servers (ws_path != "/") that don't need the shape-sniff
-        // trigger, skip it when the update would be empty — their adapters may
-        // unconditionally reload the backend on any session.update (observed in
-        // canonical/whisper-snap, which kills the connection and loses audio).
+        // Always sent: the server picks the dialect from the first frame.
         let model = self.pair_for(&config).await;
-        let has_config = config.language.is_some()
-            || config.prompt.is_some()
-            || !config.keywords.is_empty()
-            || model.is_some();
-        let needs_shape_sniff = self.ws_path == DEFAULT_WS_PATH;
-        if has_config || needs_shape_sniff {
-            let frame = session_update_frame(&config, model.as_deref());
-            ws.send(Message::text(frame.to_string()))
-                .await
-                .map_err(|e| BackendError::Transport(e.to_string()))?;
-        }
+        let frame = session_update_frame(&config, model.as_deref());
+        ws.send(Message::text(frame.to_string()))
+            .await
+            .map_err(|e| BackendError::Transport(e.to_string()))?;
 
-        let dialect = Ie115 {
-            base64_audio: self.base64_audio,
-            after_commit: false,
-        };
-        let (sink, events) = transport::spawn(ws, dialect, OUTBOUND_CAPACITY, EVENT_CAPACITY);
+        let (sink, events) = transport::spawn(ws, Ie115, OUTBOUND_CAPACITY, EVENT_CAPACITY);
         // IE115 carries no protocol_version.
         Ok(BackendHandle::new(sink, events, None))
     }
@@ -247,10 +204,8 @@ impl BackendClient for WsUnixIe115Backend {
 /// Decode one IE115 server frame into zero or more internal events (the
 /// utterance terminal is a real frame, `completed` → `done`). Control frames
 /// (`session.created`/`session.updated`) yield nothing. Mirrors the Python
-/// test-side `Ie115Decoder`. `after_commit` says whether our `input_audio_buffer.commit`
-/// has gone out, which is what tells an answered commit from the canonical
-/// adapter's mid-stream resets.
-fn decode_frame(value: &Value, after_commit: bool) -> Vec<TranscriptionEvent> {
+/// test-side `Ie115Decoder`.
+fn decode_frame(value: &Value) -> Vec<TranscriptionEvent> {
     match value.get("type").and_then(Value::as_str) {
         Some(STATUS_EVENT) => {
             let phase = match value.get("state").and_then(Value::as_str) {
@@ -265,18 +220,6 @@ fn decode_frame(value: &Value, after_commit: bool) -> Vec<TranscriptionEvent> {
                 warning: text("warning"),
                 warning_code: text("warning_code"),
             })]
-        }
-        // canonical/whisper-snap adapter: model.loaded ≈ our STATUS{ready}
-        Some(MODEL_LOADED) => {
-            vec![TranscriptionEvent::Progress(Progress::phase(PHASE_READY))]
-        }
-        // canonical/whisper-snap adapter: model.unloaded ≈ our STATUS{loading}
-        // (their SetConfig unconditionally reloads the backend — closes the gate
-        // until the new connection's model.loaded arrives)
-        Some(MODEL_UNLOADED) => {
-            vec![TranscriptionEvent::Progress(Progress::phase(
-                PHASE_PREPARING,
-            ))]
         }
         Some(TRANSCRIPTION_DELTA) => {
             // Committed, append-only segment text — the IE115 face of
@@ -310,26 +253,19 @@ fn decode_frame(value: &Value, after_commit: bool) -> Vec<TranscriptionEvent> {
             })]
         }
         Some(TRANSCRIPTION_COMPLETED) => {
-            // The utterance terminal: full transcript for this commit. Before
-            // our commit, though, an empty transcript is the canonical
-            // whisper-snap adapter's revision-reset signal (clear the partial,
-            // re-send from scratch), not the end of anything. After the
-            // commit it is the terminal for an utterance nobody spoke into.
+            // The utterance terminal: full transcript for this commit, empty
+            // when nobody spoke.
             let text = value
                 .get("transcript")
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string();
-            if text.is_empty() && !after_commit {
-                vec![]
-            } else {
-                vec![TranscriptionEvent::Done(TranscriptionFinal {
-                    text,
-                    segments: vec![],
-                    language: heard_language(value),
-                    ..Default::default()
-                })]
-            }
+            vec![TranscriptionEvent::Done(TranscriptionFinal {
+                text,
+                segments: vec![],
+                language: heard_language(value),
+                ..Default::default()
+            })]
         }
         Some(ERROR) => {
             let err = value.get("error");
@@ -355,36 +291,21 @@ fn decode_frame(value: &Value, after_commit: bool) -> Vec<TranscriptionEvent> {
     }
 }
 
-/// Encode a PCM chunk as an `input_audio_buffer.append` frame (base64).
-fn append_frame(chunk: &PcmChunk) -> String {
-    let audio = base64::engine::general_purpose::STANDARD.encode(&chunk.data);
-    json!({ "type": INPUT_AUDIO_APPEND, "audio": audio }).to_string()
-}
-
-/// The IE115 framing. `after_commit` flips once our commit has been written,
-/// which is what tells an answered commit from a mid-stream reset.
-struct Ie115 {
-    base64_audio: bool,
-    after_commit: bool,
-}
+/// The IE115 framing.
+struct Ie115;
 
 impl Dialect for Ie115 {
     fn encode(&mut self, item: Outbound) -> Message {
         match item {
-            Outbound::Audio(chunk) if self.base64_audio => Message::text(append_frame(&chunk)),
             Outbound::Audio(chunk) => Message::binary(chunk.data),
             Outbound::Finish => Message::text(json!({ "type": INPUT_AUDIO_COMMIT }).to_string()),
         }
     }
 
-    fn written(&mut self, finish: bool) {
-        self.after_commit |= finish;
-    }
-
     fn decode(&mut self, text: &str) -> Result<Vec<TranscriptionEvent>, BackendError> {
         let value: Value = serde_json::from_str(text)
             .map_err(|e| BackendError::Transport(format!("bad JSON: {e}")))?;
-        Ok(decode_frame(&value, self.after_commit))
+        Ok(decode_frame(&value))
     }
 }
 
@@ -430,11 +351,11 @@ mod tests {
 
     #[test]
     fn decoder_maps_status_to_progress_phases() {
-        let loading = decode_frame(&json!({"type": "status", "state": "loading"}), false);
+        let loading = decode_frame(&json!({"type": "status", "state": "loading"}));
         assert!(
             matches!(&loading[0], TranscriptionEvent::Progress(p) if p.phase == PHASE_PREPARING)
         );
-        let ready = decode_frame(&json!({"type": "status", "state": "ready"}), false);
+        let ready = decode_frame(&json!({"type": "status", "state": "ready"}));
         assert!(matches!(&ready[0], TranscriptionEvent::Progress(p) if p.phase == PHASE_READY));
     }
 
@@ -442,7 +363,7 @@ mod tests {
     fn decoder_keeps_a_status_warning_and_its_code() {
         let frame = json!({"type": "status", "state": "ready",
             "warning": "no GPU", "warning_code": "gpu_unavailable"});
-        let [TranscriptionEvent::Progress(p)] = &decode_frame(&frame, false)[..] else {
+        let [TranscriptionEvent::Progress(p)] = &decode_frame(&frame)[..] else {
             panic!("one progress event")
         };
         assert_eq!(p.phase, PHASE_READY);
@@ -452,130 +373,75 @@ mod tests {
 
     #[test]
     fn decoder_delta_is_committed_final() {
-        let f = decode_frame(
-            &json!({
-                "type": TRANSCRIPTION_DELTA, "item_id": "i1", "content_index": 0,
-                "delta": "one"
-            }),
-            false,
-        );
+        let f = decode_frame(&json!({
+            "type": TRANSCRIPTION_DELTA, "item_id": "i1", "content_index": 0,
+            "delta": "one"
+        }));
         assert!(matches!(&f[0], TranscriptionEvent::Final(t) if t.text == "one"));
     }
 
     #[test]
     fn decoder_completed_is_the_terminal_done() {
-        let done = decode_frame(
-            &json!({
-                "type": TRANSCRIPTION_COMPLETED, "item_id": "i1", "content_index": 0,
-                "transcript": "one two"
-            }),
-            false,
-        );
+        let done = decode_frame(&json!({
+            "type": TRANSCRIPTION_COMPLETED, "item_id": "i1", "content_index": 0,
+            "transcript": "one two"
+        }));
         assert!(matches!(&done[0], TranscriptionEvent::Done(t) if t.text == "one two"));
         assert!(done[0].is_terminal());
     }
 
     #[test]
     fn the_language_a_frame_names_reaches_the_event() {
-        let named = decode_frame(
-            &json!({
-                "type": TRANSCRIPTION_DELTA, "item_id": "i1", "content_index": 0,
-                "delta": "hola", "language": "es"
-            }),
-            false,
-        );
+        let named = decode_frame(&json!({
+            "type": TRANSCRIPTION_DELTA, "item_id": "i1", "content_index": 0,
+            "delta": "hola", "language": "es"
+        }));
         assert!(
             matches!(&named[0], TranscriptionEvent::Final(f) if f.language.as_deref() == Some("es"))
         );
-        let done = decode_frame(
-            &json!({
-                "type": TRANSCRIPTION_COMPLETED, "item_id": "i1", "content_index": 0,
-                "transcript": "hola", "language": "es"
-            }),
-            false,
-        );
+        let done = decode_frame(&json!({
+            "type": TRANSCRIPTION_COMPLETED, "item_id": "i1", "content_index": 0,
+            "transcript": "hola", "language": "es"
+        }));
         assert!(
             matches!(&done[0], TranscriptionEvent::Done(t) if t.language.as_deref() == Some("es"))
         );
-        let silent = decode_frame(
-            &json!({
-                "type": TRANSCRIPTION_COMPLETED, "item_id": "i1", "content_index": 0,
-                "transcript": "hola"
-            }),
-            false,
-        );
+        let silent = decode_frame(&json!({
+            "type": TRANSCRIPTION_COMPLETED, "item_id": "i1", "content_index": 0,
+            "transcript": "hola"
+        }));
         assert!(matches!(&silent[0], TranscriptionEvent::Done(t) if t.language.is_none()));
     }
 
     #[test]
-    fn empty_completed_is_a_reset_before_our_commit_and_the_terminal_after_it() {
-        // The canonical adapter emits empty completeds mid-stream (interop
-        // report gap 3); our own server emits one when the user committed
-        // without saying anything, and a session that ignored it would hang.
-        let frame = json!({
+    fn an_empty_completed_is_still_the_terminal() {
+        // Our server sends one when the user committed without saying
+        // anything; a session that ignored it would hang.
+        let done = decode_frame(&json!({
             "type": TRANSCRIPTION_COMPLETED, "item_id": "i1", "content_index": 0,
             "transcript": ""
-        });
-        assert!(decode_frame(&frame, false).is_empty());
-        let done = decode_frame(&frame, true);
+        }));
         assert!(matches!(&done[0], TranscriptionEvent::Done(t) if t.text.is_empty()));
         assert!(done[0].is_terminal());
     }
 
     #[test]
     fn decoder_error_is_terminal() {
-        let e = decode_frame(
-            &json!({
-                "type": ERROR, "error": {"type": "server_error", "code": "server_error", "message": "boom"}
-            }),
-            false,
-        );
+        let e = decode_frame(&json!({
+            "type": ERROR, "error": {"type": "server_error", "code": "server_error", "message": "boom"}
+        }));
         assert!(matches!(&e[0], TranscriptionEvent::Error(err) if err.code == "server_error"));
         assert!(e[0].is_terminal());
     }
 
-    fn completed(transcript: &str) -> String {
-        json!({
-            "type": TRANSCRIPTION_COMPLETED, "item_id": "i1", "content_index": 0,
-            "transcript": transcript
-        })
-        .to_string()
-    }
-
     #[test]
-    fn only_a_written_commit_turns_an_empty_completed_into_the_terminal() {
-        let mut dialect = Ie115 {
-            base64_audio: false,
-            after_commit: false,
-        };
-        dialect.written(false);
-        assert!(dialect.decode(&completed("")).unwrap().is_empty());
-        dialect.written(true);
-        dialect.written(false);
-        let done = dialect.decode(&completed("")).unwrap();
-        assert!(matches!(&done[..], [TranscriptionEvent::Done(t)] if t.text.is_empty()));
-    }
-
-    #[test]
-    fn audio_is_framed_as_binary_or_base64_appends() {
-        let chunk = || PcmChunk::new(vec![1u8, 2, 3, 4], myna_core::AudioFormat::default());
-        let mut raw = Ie115 {
-            base64_audio: false,
-            after_commit: false,
-        };
+    fn audio_is_framed_as_binary_and_the_commit_as_text() {
+        let chunk = myna_core::PcmChunk::new(vec![1u8, 2, 3, 4], myna_core::AudioFormat::default());
         assert_eq!(
-            raw.encode(Outbound::Audio(chunk())),
+            Ie115.encode(Outbound::Audio(chunk)),
             Message::binary(vec![1u8, 2, 3, 4])
         );
-        let mut base64 = Ie115 {
-            base64_audio: true,
-            after_commit: false,
-        };
-        assert_eq!(
-            base64.encode(Outbound::Audio(chunk())),
-            Message::text(append_frame(&chunk()))
-        );
-        let commit: Value = match base64.encode(Outbound::Finish) {
+        let commit: Value = match Ie115.encode(Outbound::Finish) {
             Message::Text(text) => serde_json::from_str(&text).unwrap(),
             other => panic!("commit is a text frame, got {other:?}"),
         };
@@ -598,13 +464,12 @@ mod tests {
 
     #[test]
     fn decoder_ignores_control_frames() {
-        assert!(decode_frame(&json!({"type": "session.created", "session": {}}), false).is_empty());
-        assert!(decode_frame(&json!({"type": "session.updated", "session": {}}), false).is_empty());
+        assert!(decode_frame(&json!({"type": "session.created", "session": {}})).is_empty());
+        assert!(decode_frame(&json!({"type": "session.updated", "session": {}})).is_empty());
         // The commit acknowledgement (server-side conformance, 2026-09-13)
         // names the item, but carries no transcript: still a control frame.
         assert!(decode_frame(
-            &json!({"type": "input_audio_buffer.committed", "event_id": "e", "item_id": "i1"}),
-            false
+            &json!({"type": "input_audio_buffer.committed", "event_id": "e", "item_id": "i1"})
         )
         .is_empty());
     }

@@ -24,9 +24,6 @@ pub(crate) type Ws = WebSocketStream<UnixStream>;
 pub(crate) trait Dialect: Send + 'static {
     fn encode(&mut self, item: Outbound) -> Message;
 
-    /// An item finished writing; `finish` says it was the end of audio.
-    fn written(&mut self, _finish: bool) {}
-
     /// Decode one text frame. An `Err` ends the session.
     fn decode(&mut self, text: &str) -> Result<Vec<TranscriptionEvent>, BackendError>;
 }
@@ -45,14 +42,14 @@ pub(crate) fn spawn<D: Dialect>(
 }
 
 type Writer = SplitSink<Ws, Message>;
-type Write = Pin<Box<dyn Future<Output = (Writer, Result<(), WsError>, bool)> + Send>>;
+type Write = Pin<Box<dyn Future<Output = (Writer, Result<(), WsError>)> + Send>>;
 
 /// How long a session whose write failed keeps reading. A peer that hung up
 /// mid-write usually sent its error frame first, and that is already on its
 /// way; nothing else can arrive that this session could still act on.
 const WRITE_GRACE: Duration = Duration::from_secs(2);
 
-async fn in_flight(write: &mut Option<Write>) -> (Writer, Result<(), WsError>, bool) {
+async fn in_flight(write: &mut Option<Write>) -> (Writer, Result<(), WsError>) {
     match write {
         Some(write) => write.await,
         None => std::future::pending().await,
@@ -94,7 +91,7 @@ async fn pump<D: Dialect>(
                 myna_core::dbg_log!("ws", "-> abort");
                 return;
             }
-            (writer, sent, finish) = in_flight(&mut writing), if writing.is_some() => {
+            (writer, sent) = in_flight(&mut writing), if writing.is_some() => {
                 writing = None;
                 // A failed write stops writing, not reading: the peer may
                 // have sent its error just before hanging up. It gets
@@ -102,10 +99,7 @@ async fn pump<D: Dialect>(
                 // a peer that never closes cannot leave the session waiting
                 // on a queue nothing will ever take from again.
                 match sent {
-                    Ok(()) => {
-                        dialect.written(finish);
-                        idle = Some(writer);
-                    }
+                    Ok(()) => idle = Some(writer),
                     Err(e) => {
                         myna_core::dbg_log!("ws", "-> write failed: {e}");
                         failed = Some(Failed {
@@ -122,12 +116,11 @@ async fn pump<D: Dialect>(
             }
             item = outbox.queue.recv(), if outbound_open && idle.is_some() => match item {
                 Some(item) => {
-                    let finish = matches!(item, Outbound::Finish);
                     let message = dialect.encode(item);
                     let mut writer = idle.take().expect("an idle writer is the arm's precondition");
                     writing = Some(Box::pin(async move {
                         let sent = writer.send(message).await;
-                        (writer, sent, finish)
+                        (writer, sent)
                     }));
                 }
                 // Every sink is gone: stop sending, keep reading (commit-drain).

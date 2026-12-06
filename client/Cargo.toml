@@ -20,7 +20,6 @@ sha2 = "0.10"
 rubato = "1"
 audioadapter-buffers = "2"
 bytes = "1"
-base64 = "0.22"
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "net", "sync", "io-util", "io-std", "time", "process"] }
 tokio-tungstenite = "0.29"

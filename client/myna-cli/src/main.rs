@@ -48,8 +48,6 @@ struct Args {
     vocabulary: Vec<String>,
     realtime: bool,
     dialect: Dialect,
-    base64_audio: bool,
-    ws_path: Option<String>,
     show_unstable: bool,
     /// `--mode`; `None` defers to the user's choice, then the backend.
     mode: Option<myna_core::StreamingMode>,
@@ -91,10 +89,6 @@ OPTIONS:
     --vocabulary <word> name or phrase the backend should bias recognition
                        toward (repeatable; e.g. --vocabulary Siobhan)
     --dialect <name>   wire dialect: `internal` (default) or `ie115`
-    --base64-audio     (ie115) send audio as base64 input_audio_buffer.append
-                       frames instead of raw binary (OpenAI parity)
-    --ws-path <path>   (ie115) WebSocket endpoint path (default /; colleagues'
-                       adapter uses /v1/realtime)
     --show-unstable    display unstable hypothesis deltas as `~` lines
                        (streaming mode; off by default — FR-007)
     --mode <mode>      transcription mode: `streaming` or `batch`; overrides
@@ -115,8 +109,6 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     let mut vocabulary = Vec::new();
     let mut realtime = false;
     let mut dialect = Dialect::Internal;
-    let mut base64_audio = false;
-    let mut ws_path: Option<String> = None;
     let mut show_unstable = false;
     let mut mode = None;
     let mut it = args.into_iter();
@@ -144,8 +136,6 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
                     other => return Err(format!("unknown dialect: {other} (want internal|ie115)")),
                 }
             }
-            "--base64-audio" => base64_audio = true,
-            "--ws-path" => ws_path = Some(next(&mut it, "--ws-path")?),
             "--show-unstable" => show_unstable = true,
             "--mode" => {
                 mode = Some(match next(&mut it, "--mode")?.as_str() {
@@ -171,12 +161,6 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     if target.is_some() && !mic {
         return Err("--target only applies to --mic".into());
     }
-    if base64_audio && dialect != Dialect::Ie115 {
-        return Err("--base64-audio only applies to --dialect ie115".into());
-    }
-    if ws_path.is_some() && dialect != Dialect::Ie115 {
-        return Err("--ws-path only applies to --dialect ie115".into());
-    }
     let socket = resolve_socket(&backend)?;
 
     Ok(Args {
@@ -188,8 +172,6 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         vocabulary,
         realtime,
         dialect,
-        base64_audio,
-        ws_path,
         show_unstable,
         mode,
     })
@@ -319,13 +301,7 @@ async fn main() -> ExitCode {
     // don't change — only the BackendClient does (plan T43).
     match args.dialect {
         Dialect::Internal => dictate(WsUnixBackend::new(&args.socket), &args).await,
-        Dialect::Ie115 => {
-            let mut backend = WsUnixIe115Backend::new(&args.socket).base64_audio(args.base64_audio);
-            if let Some(ref path) = args.ws_path {
-                backend = backend.ws_path(path);
-            }
-            dictate(backend, &args).await
-        }
+        Dialect::Ie115 => dictate(WsUnixIe115Backend::new(&args.socket), &args).await,
     }
 }
 
