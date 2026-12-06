@@ -1612,19 +1612,27 @@ impl IbusTarget {
 
     async fn write(&mut self, text: &str) -> Result<(), InjectError> {
         // A commit clears the preedit region (contract injector.md): the
-        // volatile tail is superseded by stable text.
-        self.hide_preedit().await;
+        // volatile tail is superseded by stable text. The text goes first:
+        // IBus's Wayland frontend turns each signal into its own
+        // input-method transaction, and a client that acknowledges the
+        // cleared preedit in between makes the compositor drop the commit
+        // as stale. Clearing after the commit is safe there because
+        // text-input-v3 drops the preedit with the commit. GTK, Qt and XIM
+        // keep the preedit on CommitText, so the trailing hide is required.
         if !self.state.holds(self.lease) {
             myna_core::dbg_log!("inject", "commit REFUSED: focus lost");
+            self.preedit_active = false;
             return Err(InjectError::FocusLost);
         }
         if text.is_empty() {
+            self.hide_preedit().await;
             return Ok(());
         }
         // The content type can change after `acquire` (I5, FR-021).
         let content_type = self.state.content_type();
         if content_type.is_secure() {
             myna_core::dbg_log!("inject", "commit REFUSED: secure field {content_type:?}");
+            self.hide_preedit().await;
             return Err(InjectError::SecureField);
         }
         self.state.wrote(self.lease);
@@ -1641,6 +1649,7 @@ impl IbusTarget {
                 .await
                 .map_err(|e| classify("CommitText", e))?;
         }
+        self.hide_preedit().await;
         Ok(())
     }
 

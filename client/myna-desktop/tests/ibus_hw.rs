@@ -712,8 +712,11 @@ async fn ordinary_field_receives_preedit_and_commit() {
     target.set_preedit("hel").await;
     assert_eq!(field.next().await, Seen::Preedit("hel".into(), true));
     target.commit("hello").await.expect("commit hello");
-    assert_eq!(field.next().await, Seen::HidePreedit);
+    // The text comes before the clear: over IBus's Wayland frontend each
+    // signal is its own input-method transaction, and a clear the client
+    // acknowledges first makes the compositor drop the text that follows.
     assert_eq!(field.next().await, Seen::Commit("hello".into()));
+    assert_eq!(field.next().await, Seen::HidePreedit);
     // No preedit is up, so clearing it sends nothing.
     target.set_preedit("").await;
     field.expect_only_sentinel(target.as_mut()).await;
@@ -920,8 +923,8 @@ async fn a_focus_blip_around_an_activation_is_not_a_loss() {
     during.expect("a commit after the Toggle lands once focus is back");
     assert_eq!(field.next().await, Seen::Commit("held".into()));
     assert_eq!(field.next().await, Seen::Preedit("draft".into(), true));
-    assert_eq!(field.next().await, Seen::HidePreedit);
     assert_eq!(field.next().await, Seen::Commit("during".into()));
+    assert_eq!(field.next().await, Seen::HidePreedit);
     field.expect_only_sentinel(target.as_mut()).await;
     assert!(
         events.next().now_or_never().is_none(),
