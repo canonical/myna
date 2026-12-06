@@ -12,7 +12,12 @@ data/operation-error-dialog.blp
 data/status-page.blp
 src/app.rs
 src/active_backend.rs
-src/backend_ui.rs
+src/backend_ui/mod.rs
+src/backend_ui/apply.rs
+src/backend_ui/catalog.rs
+src/backend_ui/diagnostics.rs
+src/backend_ui/page.rs
+src/backend_ui/switch.rs
 src/backend_apply.rs
 src/onboarding_ui.rs
 src/onboarding.rs

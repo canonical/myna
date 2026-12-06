@@ -1,0 +1,947 @@
+//! Backend switching, active-model selection, and switch reporting.
+
+use std::rc::Rc;
+
+use gtk::glib;
+use gtk4 as gtk;
+use libadwaita as adw;
+
+use crate::active_backend::{execute_switch, PrepareSwitchError, SwitchNotice, SwitchOutcome};
+use crate::diagnostics;
+use crate::domain::{ActiveBackendState, BackendIdentity, ConnectionSnapshot};
+use crate::model_family::{
+    better_model_hint, installing_hint, is_recommended, model_family, recommendation_label,
+    recommended_first,
+};
+use crate::ui;
+
+use super::apply::system_error_details;
+use super::catalog::{AskRemove, ModelInstall};
+use super::{BackendUi, Role};
+
+impl BackendUi {
+    /// Choosing a model is the go-ahead: snapd's own authorization prompt is
+    /// the only question asked.
+    /// Connect `selected` beside the models connected, as Myna's model or
+    /// only for the setups naming it (`role`).
+    pub(crate) fn begin_backend_switch(self: &Rc<Self>, selected: BackendIdentity, role: Role) {
+        if self.installing(&selected).is_some() {
+            self.render_models();
+            return;
+        }
+        if role == Role::Beside {
+            self.pin_myna_model();
+        }
+        let request = match self.active_backend.begin(selected) {
+            Ok(request) => request,
+            Err(PrepareSwitchError::BackendUnavailable(_)) => {
+                self.render_models();
+                self.overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                    "This model is no longer installed.",
+                )));
+                self.trigger_discovery();
+                return;
+            }
+            Err(PrepareSwitchError::Busy) => {
+                self.render_models();
+                return;
+            }
+        };
+        self.render_models();
+        self.run_backend_switch(request, role);
+    }
+
+    /// Myna's model, as stored.
+    pub(super) fn myna_model(&self) -> Option<String> {
+        self.store
+            .borrow()
+            .as_ref()
+            .and_then(myna_core::graphs::speech_model_in)
+    }
+
+    fn set_myna_model(&self, snap: &str) {
+        if let Some(store) = self.store.borrow().as_ref() {
+            if let Err(e) = myna_core::graphs::set_speech_model_in(store, snap) {
+                glib::g_warning!(crate::LOG_DOMAIN, "speech model not stored: {e}");
+            }
+        }
+    }
+
+    /// Before a second model is connected, store the one connected as
+    /// Myna's: unstored, setups naming none would not know which to use.
+    pub(super) fn pin_myna_model(&self) {
+        if self.myna_model().is_some() {
+            return;
+        }
+        if let ActiveBackendState::Connected(active) = self.active_backend.snapshot().active_state()
+        {
+            self.set_myna_model(active.snap_name());
+        }
+    }
+
+    fn run_backend_switch(
+        self: &Rc<Self>,
+        request: crate::active_backend::SwitchRequest,
+        role: Role,
+    ) {
+        let Some(repository) = self.controller.repository().cloned() else {
+            self.active_backend.abandon();
+            self.render_models();
+            return;
+        };
+        let configurator = Rc::clone(&self.configurator);
+        let operation_token = request.operation_token();
+        let cancellation = request.cancellation();
+        let plan = request.plan().clone();
+        let coordinator = self.operation_coordinator.clone();
+        let ui = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let outcome = execute_switch(
+                &plan,
+                configurator.as_ref(),
+                repository.as_ref(),
+                cancellation,
+            )
+            .await;
+            coordinator.complete(operation_token);
+            if let Some(why) = switch_failure_log(&outcome) {
+                glib::g_message!(
+                    crate::LOG_DOMAIN,
+                    "switch to {}: {}",
+                    plan.selected().snap_name(),
+                    why
+                );
+            }
+            if let Some(ui) = ui.upgrade() {
+                let taken = matches!(
+                    outcome,
+                    SwitchOutcome::Applied { .. } | SwitchOutcome::Noop { .. }
+                );
+                if taken && role == Role::Myna {
+                    ui.set_myna_model(plan.selected().snap_name());
+                }
+                if ui.active_backend.complete(operation_token, outcome.clone()) {
+                    if let Some(snapshot) = outcome.final_snapshot() {
+                        let preferred = ui.myna_model();
+                        ui.active_backend
+                            .set_snapshot(snapshot.clone().prefer(preferred.as_deref()));
+                    }
+                    ui.render_models();
+                    ui.present_switch_outcome(plan.selected(), &outcome);
+                    ui.trigger_discovery();
+                }
+            }
+        });
+    }
+
+    /// Only a switch that did not take is announced: a toast naming the
+    /// model, whose Details button opens the full report.
+    fn present_switch_outcome(&self, target: &BackendIdentity, outcome: &SwitchOutcome) {
+        let model = model_family(target.snap_name()).name;
+        let heading = match outcome.notice() {
+            SwitchNotice::None => return,
+            SwitchNotice::Failed => gettextrs::gettext("Changing to {model} failed"),
+            SwitchNotice::Unconfirmed => {
+                gettextrs::gettext("Changing to {model} could not be confirmed")
+            }
+        }
+        .replace("{model}", &model);
+        let (summary, details) = switch_report(outcome);
+        self.toast_report(heading, summary, details);
+    }
+
+    pub(super) fn sync_active_backend(self: &Rc<Self>) {
+        if !self
+            .active_backend
+            .set_snapshot(self.controller.connection_snapshot())
+        {
+            return;
+        }
+        self.render_models();
+        self.sync_backend_tab();
+    }
+
+    pub(super) fn sync_backend_streams(&self) {
+        let Some(settings) = &self.client_settings else {
+            return;
+        };
+        settings.set_backend_streams(match self.active_backend.snapshot().active_state() {
+            ActiveBackendState::Connected(identity) => {
+                Some(myna_core::streams_by_default(identity.snap_name()))
+            }
+            ActiveBackendState::Disconnected | ActiveBackendState::MultiplyConnected(_) => None,
+        });
+    }
+}
+
+/// Why a switch did not take, in snapd's own words, for the journal: the
+/// toast leaves them to its Details. None for one that did, or was
+/// cancelled.
+fn switch_failure_log(outcome: &SwitchOutcome) -> Option<String> {
+    let why = match outcome {
+        SwitchOutcome::Busy { change, .. } => format!("snapd is still busy with \"{change}\""),
+        SwitchOutcome::Failed { error, .. } => error.to_string(),
+        SwitchOutcome::Disagreed { .. } => "the connections do not match it".to_owned(),
+        SwitchOutcome::StaleDiscovery { .. } => "the connections changed first".to_owned(),
+        SwitchOutcome::FinalDiscoveryFailed { error, .. } => error.message().to_owned(),
+        SwitchOutcome::Applied { .. }
+        | SwitchOutcome::Noop { .. }
+        | SwitchOutcome::Cancelled { .. } => return None,
+    };
+    Some(diagnostics::redact_text(&why))
+}
+
+/// A one-line reason and the copyable report for a switch that did not take.
+/// Everything goes through [`diagnostics::redact_text`], so neither the home
+/// directory nor a secret-looking value reaches the dialog.
+fn switch_report(outcome: &SwitchOutcome) -> (String, String) {
+    let mut details = String::new();
+    let summary = match outcome {
+        SwitchOutcome::Failed {
+            error,
+            discovery_error,
+            completed,
+            final_snapshot,
+        } => {
+            push_final_connections(
+                &mut details,
+                final_snapshot.as_ref(),
+                discovery_error.as_ref(),
+            );
+            push_completed_operations(&mut details, completed);
+            details.push_str(&gettextrs::gettext("Error:\n"));
+            details.push_str(&system_error_details(error));
+            gettextrs::gettext("The change could not be made.")
+        }
+        SwitchOutcome::Busy {
+            change,
+            final_snapshot,
+        } => {
+            push_final_connections(&mut details, Some(final_snapshot), None);
+            details.push_str(&gettextrs::gettext("snapd is still working on:\n"));
+            details.push_str(&diagnostics::redact_text(change));
+            gettextrs::gettext(
+                "The system is still installing or updating this model or Myna. Try again once it is done.",
+            )
+        }
+        SwitchOutcome::Disagreed {
+            completed,
+            final_snapshot,
+        } => {
+            push_final_connections(&mut details, Some(final_snapshot), None);
+            push_completed_operations(&mut details, completed);
+            gettextrs::gettext("The change ran, but the connections do not match it.")
+        }
+        SwitchOutcome::StaleDiscovery { final_snapshot } => {
+            push_final_connections(&mut details, Some(final_snapshot), None);
+            gettextrs::gettext("The connections changed before the change could start. Try again.")
+        }
+        SwitchOutcome::FinalDiscoveryFailed { error, completed } => {
+            push_completed_operations(&mut details, completed);
+            details.push_str(&gettextrs::gettext("Discovery error:\n"));
+            details.push_str(&diagnostics::redact_text(error.message()));
+            gettextrs::gettext("The change ran, but the connections could not be read back.")
+        }
+        SwitchOutcome::Applied { .. }
+        | SwitchOutcome::Noop { .. }
+        | SwitchOutcome::Cancelled { .. } => String::new(),
+    };
+    (summary, details.trim_end().to_owned())
+}
+
+fn push_final_connections(
+    out: &mut String,
+    final_snapshot: Option<&ConnectionSnapshot>,
+    discovery_error: Option<&crate::domain::BackendSurfaceError>,
+) {
+    match (final_snapshot, discovery_error) {
+        (Some(snapshot), _) => out.push_str(&format!(
+            "{} {}\n",
+            gettextrs::gettext("Final connections:"),
+            connection_state_summary(snapshot)
+        )),
+        (None, Some(discovery_error)) => out.push_str(&format!(
+            "{} {}\n",
+            gettextrs::gettext("Final connections could not be verified:"),
+            diagnostics::redact_text(discovery_error.message())
+        )),
+        (None, None) => out.push_str(&gettextrs::gettext(
+            "Final connections could not be verified.\n",
+        )),
+    }
+    out.push('\n');
+}
+
+fn push_completed_operations(out: &mut String, completed: &[crate::domain::CommandResult]) {
+    if completed.is_empty() {
+        out.push_str(&gettextrs::gettext("No snapd operations completed.\n"));
+        out.push('\n');
+        return;
+    }
+    out.push_str(&gettextrs::gettext("Completed snapd operations:\n"));
+    for result in completed {
+        out.push_str("  ");
+        out.push_str(&diagnostics::redact_text(result.executable()));
+        for arg in result.arguments() {
+            out.push(' ');
+            out.push_str(&diagnostics::redact_text(arg));
+        }
+        out.push_str(&format!(
+            "\n    {} {}\n",
+            gettextrs::gettext("Exit status:"),
+            result
+                .exit_status()
+                .map(|code| code.to_string())
+                .unwrap_or_else(|| "-".to_owned()),
+        ));
+        if !result.stderr().trim().is_empty() {
+            out.push_str(&format!(
+                "    {}\n    {}\n",
+                gettextrs::gettext("Standard error:"),
+                diagnostics::redact_text(result.stderr()).replace('\n', "\n    "),
+            ));
+        }
+    }
+    out.push('\n');
+}
+
+fn connection_state_summary(snapshot: &ConnectionSnapshot) -> String {
+    match snapshot.active_state() {
+        ActiveBackendState::Disconnected => gettextrs::gettext("no model connected"),
+        ActiveBackendState::Connected(backend) => {
+            format!(
+                "{}: {}",
+                gettextrs::gettext("connected"),
+                diagnostics::redact_text(backend.snap_name())
+            )
+        }
+        ActiveBackendState::MultiplyConnected(backends) => {
+            let names = backends
+                .iter()
+                .map(|b| diagnostics::redact_text(b.snap_name()))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("{}: {}", gettextrs::gettext("several models"), names)
+        }
+    }
+}
+
+impl crate::processing_ui::ModelHub for BackendUi {
+    fn choices(&self) -> Vec<crate::processing_ui::ModelChoice> {
+        let snapshot = self.active_backend.snapshot();
+        let recommended = self.recommendation().and_then(|found| found.installed);
+        let chosen = self.active_backend.chosen();
+        let switching_to = self.active_backend.switching_to();
+        let language = self.user_language();
+        recommended_first(snapshot.backends(), recommended)
+            .into_iter()
+            .map(|backend| {
+                let family = myna_core::language::ModelFamily::from_snap_name(backend.snap_name());
+                let best = family
+                    .filter(|_| is_recommended(&backend, recommended))
+                    .map(|family| recommendation_label(family, language.as_deref()).text);
+                // A model snapd lists before its install is done cannot be
+                // chosen: snapd would refuse the connect (#51).
+                let installing = self.installing(&backend).map(|install| {
+                    ui::installing_text(match install {
+                        ModelInstall::Running(percent) => percent,
+                        ModelInstall::Confirming => None,
+                    })
+                });
+                crate::processing_ui::ModelChoice {
+                    snap: backend.snap_name().to_owned(),
+                    name: model_family(backend.snap_name()).name,
+                    connected: snapshot.connected().contains(&backend),
+                    in_use: chosen.as_ref() == Some(&backend),
+                    switching: switching_to.as_ref() == Some(&backend),
+                    installing,
+                    best,
+                }
+            })
+            .collect()
+    }
+
+    fn use_store(&self, store: &gio::Settings) {
+        *self.store.borrow_mut() = Some(store.clone());
+    }
+
+    fn show_model(&self, snap: Option<&str>, shared: Option<String>) {
+        if let Some(ui) = self.this.upgrade() {
+            ui.open_model(snap, shared);
+        }
+    }
+
+    fn switch_to(&self, snap: &str) {
+        let Some(ui) = self.this.upgrade() else {
+            return;
+        };
+        let snapshot = self.active_backend.snapshot();
+        let backend = snapshot
+            .backends()
+            .iter()
+            .find(|backend| backend.snap_name() == snap)
+            .cloned();
+        if let Some(backend) = backend {
+            ui.begin_backend_switch(backend, Role::Myna);
+        }
+    }
+
+    fn connect(&self, snap: &str) {
+        let Some(ui) = self.this.upgrade() else {
+            return;
+        };
+        let snapshot = self.active_backend.snapshot();
+        let backend = snapshot
+            .backends()
+            .iter()
+            .find(|backend| backend.snap_name() == snap)
+            .cloned();
+        if let Some(backend) = backend {
+            ui.begin_backend_switch(backend, Role::Beside);
+        }
+    }
+
+    fn speech_models(&self, ask: AskRemove) -> Option<ui::SpeechModels> {
+        Some(self.this.upgrade()?.speech_models(ask))
+    }
+
+    fn hint(&self) -> Option<String> {
+        let running =
+            self.model_installs
+                .borrow()
+                .iter()
+                .find_map(|(family, install)| match install {
+                    ModelInstall::Running(percent) => Some((*family, *percent)),
+                    ModelInstall::Confirming => None,
+                });
+        let better = self.recommendation().and_then(|found| found.better);
+        match (running, better) {
+            (Some((family, percent)), _) => Some(installing_hint(family, percent).text),
+            (None, Some(family)) => {
+                Some(better_model_hint(family, self.user_language().as_deref()).text)
+            }
+            (None, None) => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::*;
+    use super::super::*;
+    use super::*;
+    use crate::backend_apply::ApplyPreview;
+    use crate::processing_ui::ModelHub;
+    #[test]
+    fn a_switch_report_says_what_ran_and_what_is_connected_now() {
+        let parakeet = BackendIdentity::new("myna-parakeet", "provider");
+        let snapshot = ConnectionSnapshot::new(
+            vec![parakeet.clone()],
+            ActiveBackendState::Connected(parakeet),
+        );
+        let ran = || {
+            vec![crate::domain::CommandResult::new(
+                "snap",
+                vec!["disconnect".to_owned(), "myna:backend".to_owned()],
+                Some(1),
+                "",
+                "cannot disconnect",
+            )]
+        };
+        let unread = crate::domain::BackendSurfaceError::new(
+            crate::domain::BackendSurface::Connections,
+            "snap connections failed",
+            "",
+        );
+
+        let (summary, details) = switch_report(&SwitchOutcome::Failed {
+            completed: ran(),
+            error: crate::ports::SystemConfiguratorError::authorization_denied(
+                "snap",
+                Vec::new(),
+                None,
+                "access denied",
+            ),
+            final_snapshot: None,
+            discovery_error: Some(unread.clone()),
+        });
+        assert_eq!(summary, "The change could not be made.");
+        for fact in [
+            "Final connections could not be verified: snap connections failed",
+            "snap disconnect myna:backend",
+            "cannot disconnect",
+            "access denied",
+        ] {
+            assert!(details.contains(fact), "{fact:?} missing from {details}");
+        }
+
+        let (summary, details) = switch_report(&SwitchOutcome::Disagreed {
+            completed: ran(),
+            final_snapshot: snapshot.clone(),
+        });
+        assert_eq!(
+            summary,
+            "The change ran, but the connections do not match it."
+        );
+        assert!(details.contains("Final connections: connected"));
+        assert!(details.contains("myna-parakeet"));
+        assert!(details.contains("snap disconnect myna:backend"));
+
+        let (summary, details) = switch_report(&SwitchOutcome::StaleDiscovery {
+            final_snapshot: snapshot,
+        });
+        assert_eq!(
+            summary,
+            "The connections changed before the change could start. Try again."
+        );
+        assert!(details.contains("Final connections: connected"));
+        assert!(!details.contains("snapd operations"));
+
+        let (summary, details) = switch_report(&SwitchOutcome::FinalDiscoveryFailed {
+            completed: Vec::new(),
+            error: unread,
+        });
+        assert_eq!(
+            summary,
+            "The change ran, but the connections could not be read back."
+        );
+        assert!(details.contains("No snapd operations completed."));
+        assert!(details.ends_with("snap connections failed"));
+    }
+
+    #[test]
+    fn a_switch_that_did_not_take_is_logged_in_snapds_words() {
+        let parakeet = BackendIdentity::new("myna-parakeet", "provider");
+        let snapshot = ConnectionSnapshot::new(
+            vec![parakeet.clone()],
+            ActiveBackendState::Connected(parakeet),
+        );
+        let refused = |message: &str| {
+            crate::ports::SystemConfiguratorError::snapd_execution(
+                "POST /v2/interfaces",
+                Some(409),
+                message,
+            )
+        };
+        let unread = crate::domain::BackendSurfaceError::new(
+            crate::domain::BackendSurface::Connections,
+            "snapd went away",
+            "",
+        );
+        for (outcome, logged) in [
+            (
+                SwitchOutcome::Busy {
+                    change: "Install \"myna-whisper\" snap".to_owned(),
+                    final_snapshot: snapshot.clone(),
+                },
+                Some("snapd is still busy with \"Install \"myna-whisper\" snap\""),
+            ),
+            (
+                SwitchOutcome::Failed {
+                    completed: Vec::new(),
+                    error: refused("installing"),
+                    final_snapshot: None,
+                    discovery_error: None,
+                },
+                Some("privileged configuration failed: installing"),
+            ),
+            (
+                SwitchOutcome::Disagreed {
+                    completed: Vec::new(),
+                    final_snapshot: snapshot.clone(),
+                },
+                Some("the connections do not match it"),
+            ),
+            (
+                SwitchOutcome::StaleDiscovery {
+                    final_snapshot: snapshot.clone(),
+                },
+                Some("the connections changed first"),
+            ),
+            (
+                SwitchOutcome::FinalDiscoveryFailed {
+                    completed: Vec::new(),
+                    error: unread,
+                },
+                Some("snapd went away"),
+            ),
+            (
+                SwitchOutcome::Applied {
+                    completed: Vec::new(),
+                    final_snapshot: snapshot.clone(),
+                },
+                None,
+            ),
+            (
+                SwitchOutcome::Noop {
+                    final_snapshot: snapshot.clone(),
+                },
+                None,
+            ),
+            (
+                SwitchOutcome::Cancelled {
+                    completed: Vec::new(),
+                    final_snapshot: Some(snapshot.clone()),
+                    discovery_error: None,
+                },
+                None,
+            ),
+        ] {
+            assert_eq!(
+                switch_failure_log(&outcome).as_deref(),
+                logged,
+                "{outcome:?}"
+            );
+        }
+    }
+
+    /// Issue #51: what held a switch, and a model that could not be put
+    /// back, are each said.
+    #[test]
+    fn a_switch_report_names_what_held_it() {
+        let parakeet = BackendIdentity::new("myna-parakeet", "provider");
+        let connected = ConnectionSnapshot::new(
+            vec![parakeet.clone()],
+            ActiveBackendState::Connected(parakeet.clone()),
+        );
+        let (summary, details) = switch_report(&SwitchOutcome::Busy {
+            change: "Install \"myna-whisper\" snap from \"edge\" channel".to_owned(),
+            final_snapshot: connected,
+        });
+        assert_eq!(
+            summary,
+            "The system is still installing or updating this model or Myna. Try again once it is done."
+        );
+        assert!(
+            details.contains("Final connections: connected"),
+            "{details}"
+        );
+        assert!(
+            details.ends_with(
+                "snapd is still working on:\nInstall \"myna-whisper\" snap from \"edge\" channel"
+            ),
+            "{details}"
+        );
+    }
+
+    /// snapd as side-by-side models see it: a switch's connect adds its
+    /// model beside the connected ones, and discoveries mark Myna's model
+    /// as the settings hold it.
+    struct SideBySide {
+        connected: RefCell<Vec<&'static str>>,
+        store: gio::Settings,
+        plans: RefCell<Vec<String>>,
+    }
+
+    impl SideBySide {
+        fn snapshot(&self) -> ConnectionSnapshot {
+            let backend = |snap: &str| BackendIdentity::new(snap, "provider");
+            let connected: Vec<_> = self.connected.borrow().iter().map(|s| backend(s)).collect();
+            let active = match connected.as_slice() {
+                [] => ActiveBackendState::Disconnected,
+                [one] => ActiveBackendState::Connected(one.clone()),
+                many => ActiveBackendState::MultiplyConnected(many.to_vec()),
+            };
+            let models = ["myna-nemotron", "myna-parakeet", "myna-whisper"];
+            ConnectionSnapshot::new(models.map(backend).to_vec(), active)
+                .prefer(myna_core::graphs::speech_model_in(&self.store).as_deref())
+        }
+    }
+
+    #[async_trait::async_trait(?Send)]
+    impl BackendRepository for SideBySide {
+        async fn discover(
+            &self,
+            _cancellation: CancellationToken,
+        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+            Ok(self.snapshot())
+        }
+
+        async fn read_snapshot(
+            &self,
+            backend: &BackendIdentity,
+            _cancellation: CancellationToken,
+        ) -> crate::domain::BackendSnapshot {
+            crate::domain::BackendSnapshot::empty(backend.clone())
+        }
+
+        async fn refresh(
+            &self,
+            _cancellation: CancellationToken,
+        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+            Ok(self.snapshot())
+        }
+    }
+
+    #[async_trait::async_trait(?Send)]
+    impl SystemConfigurator for SideBySide {
+        async fn user_daemons_enabled(
+            &self,
+            _cancellation: CancellationToken,
+        ) -> Result<bool, String> {
+            Ok(true)
+        }
+
+        async fn set_up(
+            &self,
+            _plan: &crate::ports::SetUpPlan,
+            _cancellation: CancellationToken,
+        ) -> Result<(), crate::ports::SystemConfiguratorError> {
+            unreachable!("connecting a model never sets up")
+        }
+
+        async fn install_snap(
+            &self,
+            _snap: &str,
+            _cancellation: CancellationToken,
+        ) -> Result<Option<String>, crate::ports::SystemConfiguratorError> {
+            unreachable!("connecting a model never installs one")
+        }
+
+        async fn snap_change(
+            &self,
+            _change_id: &str,
+            _cancellation: CancellationToken,
+        ) -> Result<crate::snap_changes::ChangeInProgress, String> {
+            unreachable!("connecting a model follows no install")
+        }
+
+        async fn execute_backend_switch(
+            &self,
+            plan: &crate::active_backend::SwitchPlan,
+            _cancellation: CancellationToken,
+        ) -> Result<Vec<crate::domain::CommandResult>, crate::ports::SystemConfiguratorFailure>
+        {
+            for operation in plan.operations() {
+                self.plans
+                    .borrow_mut()
+                    .push(operation.arguments().join(" "));
+            }
+            let snap = plan.selected().snap_name();
+            let snap = ["myna-nemotron", "myna-parakeet", "myna-whisper"]
+                .into_iter()
+                .find(|known| *known == snap)
+                .expect("a known model");
+            self.connected.borrow_mut().push(snap);
+            Ok(Vec::new())
+        }
+
+        async fn restart_myna(
+            &self,
+            _cancellation: CancellationToken,
+        ) -> Result<(), crate::ports::SystemConfiguratorError> {
+            Ok(())
+        }
+
+        async fn apply_backend_config(
+            &self,
+            _preview: &ApplyPreview,
+            _cancellation: CancellationToken,
+        ) -> Result<Vec<crate::domain::CommandResult>, crate::ports::SystemConfiguratorFailure>
+        {
+            unreachable!("connecting a model applies no settings")
+        }
+    }
+
+    fn side_by_side() -> (Rc<BackendUi>, Rc<SideBySide>) {
+        let store = crate::processing_ui::tests::store(&myna_core::graphs::Graphs::shipped());
+        side_by_side_over(store.clone(), store)
+    }
+
+    /// `snapd_store` is what discoveries read; `ui_store` is the handle
+    /// the window starts with.
+    fn side_by_side_over(
+        snapd_store: gio::Settings,
+        ui_store: gio::Settings,
+    ) -> (Rc<BackendUi>, Rc<SideBySide>) {
+        let machine = Rc::new(SideBySide {
+            connected: RefCell::new(vec!["myna-parakeet"]),
+            store: snapd_store,
+            plans: RefCell::default(),
+        });
+        let controller = BackendController::new(machine.clone());
+        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), machine.clone());
+        *ui.store.borrow_mut() = Some(ui_store);
+        ui.controller.observe({
+            let ui = Rc::downgrade(&ui);
+            move |event| {
+                if let Some(ui) = ui.upgrade() {
+                    ui.on_controller_event(event);
+                }
+            }
+        });
+        ui.trigger_discovery();
+        settle(|| ui.active_backend.chosen().is_some());
+        (ui, machine)
+    }
+
+    fn myna_s(ui: &BackendUi) -> Option<String> {
+        ui.active_backend
+            .chosen()
+            .map(|backend| backend.snap_name().to_owned())
+    }
+
+    /// A file on Whisper, captions on Nemotron and dictation on Parakeet run
+    /// at once: each pick connects its model beside the others and leaves
+    /// Myna's model, stored before the second connect so setups naming none
+    /// never lose theirs.
+    #[test]
+    fn models_picked_for_setups_connect_beside_myna_s_model() {
+        on_gtk_thread(|| {
+            let (ui, machine) = side_by_side();
+            assert_eq!(myna_s(&ui).as_deref(), Some("myna-parakeet"));
+            assert_eq!(ui.myna_model(), None, "one model needs no stored choice");
+
+            ModelHub::connect(ui.as_ref(), "myna-whisper");
+            settle(|| {
+                machine.connected.borrow().len() == 2 && ui.active_backend.switching_to().is_none()
+            });
+            assert_eq!(
+                ui.myna_model().as_deref(),
+                Some("myna-parakeet"),
+                "pinned first"
+            );
+            ModelHub::connect(ui.as_ref(), "myna-nemotron");
+            settle(|| {
+                machine.connected.borrow().len() == 3 && ui.active_backend.switching_to().is_none()
+            });
+
+            assert_eq!(
+                *machine.plans.borrow(),
+                [
+                    "connect myna:backend myna-whisper:provider",
+                    "--user restart snap.myna.myna.service",
+                    "connect myna:backend myna-nemotron:provider",
+                    "--user restart snap.myna.myna.service",
+                ],
+                "nothing disconnected"
+            );
+            assert_eq!(myna_s(&ui).as_deref(), Some("myna-parakeet"));
+            let choices = ModelHub::choices(ui.as_ref());
+            assert!(choices.iter().all(|c| c.connected), "{choices:?}");
+            assert_eq!(
+                choices
+                    .iter()
+                    .filter(|c| c.in_use)
+                    .map(|c| c.snap.as_str())
+                    .collect::<Vec<_>>(),
+                ["myna-parakeet"]
+            );
+        });
+    }
+
+    /// Making a connected model Myna's is a setting: no connect, no restart.
+    #[test]
+    fn a_connected_model_becomes_myna_s_without_a_connect() {
+        on_gtk_thread(|| {
+            let (ui, machine) = side_by_side();
+            machine.connected.borrow_mut().push("myna-whisper");
+            ui.trigger_discovery();
+            settle(|| {
+                ModelHub::choices(ui.as_ref())
+                    .iter()
+                    .all(|c| c.snap == "myna-nemotron" || c.connected)
+            });
+
+            ModelHub::switch_to(ui.as_ref(), "myna-whisper");
+            settle(|| ui.active_backend.switching_to().is_none() && ui.myna_model().is_some());
+
+            assert!(
+                machine.plans.borrow().is_empty(),
+                "{:?}",
+                machine.plans.borrow()
+            );
+            assert_eq!(ui.myna_model().as_deref(), Some("myna-whisper"));
+            assert_eq!(myna_s(&ui).as_deref(), Some("myna-whisper"));
+        });
+    }
+
+    /// Several connected and none stored: Model Settings says to choose.
+    #[test]
+    fn several_models_and_none_chosen_ask_for_a_choice() {
+        on_gtk_thread(|| {
+            let (ui, machine) = side_by_side();
+            machine.connected.borrow_mut().push("myna-whisper");
+            ui.trigger_discovery();
+            settle(|| ui.active_backend.chosen().is_none());
+            ui.sync_backend_tab();
+            let mut labels = Vec::new();
+            fn walk(widget: &gtk::Widget, out: &mut Vec<String>) {
+                if let Some(page) = widget.downcast_ref::<adw::StatusPage>() {
+                    out.push(page.title().to_string());
+                }
+                if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                    out.push(label.label().to_string());
+                }
+                let mut child = widget.first_child();
+                while let Some(c) = child {
+                    walk(&c, out);
+                    child = c.next_sibling();
+                }
+            }
+            walk(ui.backend_slot.upcast_ref(), &mut labels);
+            assert!(
+                labels.iter().any(|l| l == "No model chosen for dictation"),
+                "{labels:?}"
+            );
+        });
+    }
+
+    /// The first pick of an unconnected model on a file setup, with no
+    /// model stored for Myna, stores the setup's model and Myna's, whatever
+    /// handles the pages were opened with: each keyfile handle writes the
+    /// whole file from what it has read.
+    #[test]
+    fn the_first_pick_on_a_file_setup_is_stored_with_myna_s_model() {
+        on_gtk_thread(|| {
+            let dir = std::env::temp_dir().join(format!("myna-first-pick-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let file = dir.join("keyfile");
+            drop(std::fs::remove_file(&file));
+            let handle = || {
+                crate::processing_ui::tests::store_over(
+                    &gio::functions::keyfile_settings_backend_new(
+                        file.to_str().unwrap(),
+                        "/",
+                        None,
+                    ),
+                )
+            };
+            let mut graphs = myna_core::graphs::Graphs::shipped();
+            let mut setup = myna_core::graphs::Graph::new("files", "Files", vec![]);
+            setup.kind = myna_core::graphs::Kind::File;
+            setup.source = myna_core::graphs::Source::File;
+            graphs.graphs.push(setup);
+            let pages = handle();
+            graphs.write(&pages).unwrap();
+            let (ui, machine) = side_by_side_over(pages.clone(), handle());
+            let processing = crate::processing_ui::ProcessingUi::install(
+                &adw::NavigationView::new(),
+                &adw::PreferencesPage::new(),
+                &adw::ToastOverlay::new(),
+                pages,
+            );
+            let hub: std::rc::Weak<dyn ModelHub> = Rc::downgrade(&ui) as _;
+            processing.set_model_hub(hub);
+
+            crate::graphs_ui::pick_model(&processing, "files", "myna-whisper", false);
+            settle(|| {
+                machine.connected.borrow().len() == 2 && ui.active_backend.switching_to().is_none()
+            });
+
+            let stored = handle();
+            assert_eq!(
+                myna_core::graphs::Graphs::read(&stored)
+                    .graph("files")
+                    .and_then(|g| g.model.snap.clone())
+                    .as_deref(),
+                Some("myna-whisper"),
+                "the setup keeps its model"
+            );
+            assert_eq!(
+                myna_core::graphs::speech_model_in(&stored).as_deref(),
+                Some("myna-parakeet")
+            );
+        });
+    }
+}

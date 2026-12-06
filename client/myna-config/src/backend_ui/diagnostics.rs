@@ -1,0 +1,522 @@
+//! Diagnostics tab rendering, focus restoration, and issue reporting.
+
+use std::rc::Rc;
+
+use gtk::glib;
+use gtk4 as gtk;
+use libadwaita as adw;
+use libadwaita::prelude::*;
+
+use crate::backend_controller::{BackendPage, ConnectionKind};
+use crate::diagnostics::{
+    self, present_diagnostics, BackendDiagnostic, DiagnosticConnection, DiagnosticInput,
+    InstalledSnap, OnboardingState,
+};
+use crate::domain::{ActiveBackendState, ConnectionSnapshot, ServiceState};
+use crate::markup::escape_markup;
+use crate::ui;
+
+use super::{host_facts, BackendUi};
+
+/// Indents each line's wrapped continuation to `columns[line]` characters of
+/// the view's monospace font, so a long value wraps under itself.
+fn hang_continuations(view: &gtk::TextView, columns: &[usize]) {
+    let buffer = view.buffer();
+    let table = buffer.tag_table();
+    for (line, &column) in columns.iter().enumerate() {
+        if column == 0 {
+            continue;
+        }
+        let name = format!("hang-{column}");
+        let tag = table.lookup(&name).unwrap_or_else(|| {
+            let width = view
+                .create_pango_layout(Some(&" ".repeat(column)))
+                .pixel_size()
+                .0;
+            // Pango's negative indent keeps the first line at the margin
+            // and moves the others in by its size.
+            let tag = gtk::TextTag::builder()
+                .name(name.as_str())
+                .indent(-width)
+                .build();
+            table.add(&tag);
+            tag
+        });
+        let Ok(line) = i32::try_from(line) else {
+            break;
+        };
+        let (Some(start), Some(mut end)) = (buffer.iter_at_line(line), buffer.iter_at_line(line))
+        else {
+            continue;
+        };
+        end.forward_to_line_end();
+        buffer.apply_tag(&tag, &start, &end);
+    }
+}
+
+/// A model row's accessible description, its `parts` one per line: its
+/// subtitle, its install while one runs, then the pill's text when it is
+/// recommended. libadwaita describes the row by its subtitle label, which
+
+#[derive(Clone, Copy)]
+enum DiagnosticsFocus {
+    Copy,
+    Refresh,
+    Report,
+}
+
+impl BackendUi {
+    pub(super) fn rebuild_diagnostics_page(self: &Rc<Self>) {
+        let focus = self.diagnostics_focus();
+        let page = self.build_diagnostics_page();
+        *self.diagnostics_page.borrow_mut() = Some(page.clone());
+        self.diagnostics_nav.replace(&[page]);
+        self.restore_diagnostics_focus(focus);
+    }
+
+    fn diagnostics_focus(&self) -> Option<DiagnosticsFocus> {
+        let page = self
+            .diagnostics_page
+            .borrow()
+            .as_ref()?
+            .clone()
+            .downcast::<ui::DiagnosticsPage>()
+            .ok()?;
+        let window = self.overlay.root()?.downcast::<gtk::Window>().ok()?;
+        let focus = GtkWindowExt::focus(&window)?;
+        if focus == page.copy_button().upcast::<gtk::Widget>() {
+            Some(DiagnosticsFocus::Copy)
+        } else if focus == page.refresh_button().upcast::<gtk::Widget>() {
+            Some(DiagnosticsFocus::Refresh)
+        } else if focus == page.report_view().upcast::<gtk::Widget>() {
+            Some(DiagnosticsFocus::Report)
+        } else {
+            None
+        }
+    }
+
+    fn restore_diagnostics_focus(&self, target: Option<DiagnosticsFocus>) {
+        let Some(target) = target else {
+            return;
+        };
+        let Some(page) = self
+            .diagnostics_page
+            .borrow()
+            .as_ref()
+            .and_then(|page| page.clone().downcast::<ui::DiagnosticsPage>().ok())
+        else {
+            return;
+        };
+        match target {
+            DiagnosticsFocus::Copy => page.copy_button().grab_focus(),
+            DiagnosticsFocus::Refresh if page.refresh_button().is_sensitive() => {
+                page.refresh_button().grab_focus()
+            }
+            DiagnosticsFocus::Refresh => page.copy_button().grab_focus(),
+            DiagnosticsFocus::Report => page.report_view().grab_focus(),
+        };
+    }
+
+    /// Opens a new GitHub issue with the diagnostics already in it, so the
+    /// user only has to say what went wrong. A report too long for the URL
+    /// goes through the clipboard whole, never shortened.
+    /// The Diagnostics report as it stands now: the host and every backend
+    /// read afresh, since the user may never have opened Diagnostics, whose
+    /// tab is otherwise the only reader of the backends.
+    async fn report_text(self: &Rc<Self>) -> String {
+        if let Ok(host) = gio::spawn_blocking(host_facts).await {
+            *self.host.borrow_mut() = Some(host);
+        }
+        if let Some(repository) = self.controller.repository().cloned() {
+            for page in self.controller.pages() {
+                let snap = page.identity().snap_name();
+                let Some(request) = self.controller.begin_snapshot(snap) else {
+                    continue;
+                };
+                let token = request.token();
+                let snapshot = repository
+                    .read_snapshot(page.identity(), token.clone())
+                    .await;
+                if !token.is_cancelled() {
+                    self.controller.complete_snapshot(request, snapshot);
+                }
+            }
+        }
+        present_diagnostics(self.diagnostic_input()).copy_text()
+    }
+
+    pub(super) fn report_issue(self: &Rc<Self>, window: &ui::MainWindow) {
+        let ui = Rc::downgrade(self);
+        let window = window.downgrade();
+        glib::spawn_future_local(async move {
+            let Some(ui) = ui.upgrade() else {
+                return;
+            };
+            let text = ui.report_text().await;
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            let url = diagnostics::issue_url(&text).unwrap_or_else(|| {
+                window.clipboard().set_text(&text);
+                ui.overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                    "Diagnostics copied. Paste them into the issue.",
+                )));
+                diagnostics::issue_paste_url()
+            });
+            let overlay = ui.overlay.clone();
+            gtk::UriLauncher::new(&url).launch(
+                Some(&window),
+                gio::Cancellable::NONE,
+                move |result| {
+                    if result.is_err() {
+                        overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                            "Could not open the web browser",
+                        )));
+                    }
+                },
+            );
+        });
+    }
+
+    /// What Diagnostics reports, from what discovery last found.
+    fn diagnostic_input(&self) -> DiagnosticInput {
+        let pages = self.controller.pages();
+        let in_use = dictation_snap(&self.controller.connection_snapshot());
+        let discovery_error = self.controller.last_discovery_error();
+        let snaps = self.installed_snaps.borrow().clone();
+        let host = self.host.borrow().clone();
+        let (system, machine, daemon, daemon_report, desktop) = match host {
+            Some(host) => (
+                Some(crate::machine::SystemFacts {
+                    languages: self
+                        .preferred_languages
+                        .borrow()
+                        .clone()
+                        .unwrap_or_default(),
+                    ..host.system
+                }),
+                Some(host.machine),
+                host.daemon,
+                host.daemon_report,
+                host.desktop,
+            ),
+            None => (None, None, None, None, Default::default()),
+        };
+        DiagnosticInput {
+            inventory_complete: self.inventory_complete.get(),
+            system,
+            machine,
+            daemon,
+            daemon_report,
+            extension: desktop.extension,
+            desktop: desktop.components,
+            performance: self.performance.borrow().clone(),
+            backends: pages
+                .iter()
+                .map(|page| backend_diagnostic_from(page, &snaps, in_use.as_deref()))
+                .collect(),
+            problems: self
+                .inventory_failure
+                .borrow()
+                .iter()
+                .cloned()
+                .chain(discovery_error.as_ref().map(problem_from_surface_error))
+                .collect(),
+            installed_snaps: snaps,
+        }
+    }
+
+    fn build_diagnostics_page(self: &Rc<Self>) -> adw::NavigationPage {
+        let widget = ui::DiagnosticsPage::new();
+
+        let discovery_loading = self.controller.discovery_loading();
+
+        let report = present_diagnostics(self.diagnostic_input());
+
+        // Header buttons: refresh + copy.
+        let refresh_button = widget.refresh_button();
+        let copy_button = widget.copy_button();
+
+        refresh_button.set_sensitive(!discovery_loading);
+        refresh_button.set_tooltip_text(Some(&gettextrs::gettext("Refresh diagnostics")));
+        refresh_button.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+            "Refresh diagnostics",
+        ))]);
+        refresh_button.connect_clicked({
+            let ui = Rc::downgrade(self);
+            move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    ui.on_diagnostics_requested();
+                }
+            }
+        });
+
+        copy_button.set_tooltip_text(Some(&gettextrs::gettext("Copy privacy-safe diagnostics")));
+        copy_button.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+            "Copy diagnostics",
+        ))]);
+        {
+            let text = report.copy_text();
+            let overlay = self.overlay.clone();
+            copy_button.connect_clicked(move |button| {
+                let display = button.display();
+                display.clipboard().set_text(&text);
+                overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                    "Diagnostics copied to clipboard",
+                )));
+            });
+        }
+
+        // Warnings first: the page exists to say why dictation is slow.
+        let warnings_group = widget.warnings_group();
+        warnings_group.set_visible(!report.warnings().is_empty());
+        for warning in report.warnings() {
+            let row = adw::ActionRow::builder()
+                .title(escape_markup(&warning.cause))
+                .subtitle(escape_markup(&warning.remedy))
+                .build();
+            let icon = gtk::Image::from_icon_name("dialog-warning-symbolic");
+            icon.add_css_class("warning");
+            row.add_prefix(&icon);
+            warnings_group.add(&row);
+        }
+
+        // Fill the read-only report view.
+        let report_view = widget.report_view();
+        report_view.buffer().set_text(&report.copy_text());
+        hang_continuations(&report_view, report.continuation_columns());
+        report_view.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
+            "Diagnostic report",
+        ))]);
+
+        // What is missing installs from the wizard, never from a terminal.
+        let missing = match report.onboarding() {
+            OnboardingState::NoMyna => Some(gettextrs::gettext("Dictation is not installed")),
+            OnboardingState::NoBackend => Some(gettextrs::gettext("No model installed")),
+            OnboardingState::NoInputMethod => Some(gettextrs::gettext("No input method set up")),
+            OnboardingState::NoModelConnected
+            | OnboardingState::Ready
+            | OnboardingState::Unavailable => None,
+        };
+        let setup_group = widget.setup_group();
+        setup_group.set_visible(missing.is_some());
+        if let Some(title) = missing {
+            setup_group.set_title(&title);
+        }
+
+        widget.upcast()
+    }
+
+    pub(super) fn on_diagnostics_page_shown(self: &Rc<Self>) {
+        // Selecting Diagnostics performs an on-demand refresh.
+        self.on_diagnostics_requested();
+    }
+}
+
+pub(super) fn service_state_label(state: &ServiceState) -> String {
+    match state {
+        ServiceState::Active => gettextrs::gettext("Active"),
+        ServiceState::Inactive => gettextrs::gettext("Inactive"),
+        ServiceState::Failed => gettextrs::gettext("Failed"),
+        ServiceState::Unknown(value) => {
+            format!("{} ({value})", gettextrs::gettext("Unknown"))
+        }
+    }
+}
+
+/// The snap of the model dictation uses, when one is known.
+fn dictation_snap(snapshot: &ConnectionSnapshot) -> Option<String> {
+    match snapshot.active_state() {
+        ActiveBackendState::Connected(backend) => Some(backend.snap_name().to_owned()),
+        ActiveBackendState::Disconnected | ActiveBackendState::MultiplyConnected(_) => None,
+    }
+}
+
+fn backend_diagnostic_from(
+    page: &BackendPage,
+    snaps: &[InstalledSnap],
+    in_use: Option<&str>,
+) -> BackendDiagnostic {
+    let snap_name = page.identity().snap_name().to_owned();
+    let short = page.short_status();
+    let snapshot = page.snapshot();
+    BackendDiagnostic {
+        version: snaps
+            .iter()
+            .find(|snap| snap.name == snap_name)
+            .map(|snap| snap.version.clone())
+            .unwrap_or_default(),
+        memory: crate::machine::snap_process(&snap_name),
+        snap_name,
+        connection: match page.connection() {
+            ConnectionKind::Connected => DiagnosticConnection::Connected,
+            ConnectionKind::Disconnected => DiagnosticConnection::NotConnected,
+        },
+        used_for_dictation: in_use == Some(page.identity().snap_name()),
+        engine: short.active_engine.clone(),
+        model: short.active_model.clone(),
+        services: snapshot
+            .map(|snapshot| {
+                snapshot
+                    .status()
+                    .map(|status| {
+                        status
+                            .services()
+                            .iter()
+                            .map(|service| {
+                                format!(
+                                    "{}: {}",
+                                    service.name(),
+                                    service_state_label(service.state())
+                                )
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default(),
+        problems: page
+            .errors()
+            .iter()
+            .map(problem_from_surface_error)
+            .collect(),
+    }
+}
+
+/// One sentence naming the surface and what it said. Deliberately not the
+/// command line: the report is pasted into bug reports.
+pub(super) fn problem_from_surface_error(error: &crate::domain::BackendSurfaceError) -> String {
+    format!(
+        "{}: {}",
+        diagnostic_surface_label(error.surface()),
+        diagnostics::redact_text(error.message())
+    )
+}
+
+pub(super) fn diagnostic_surface_label(surface: crate::domain::BackendSurface) -> String {
+    use crate::domain::BackendSurface;
+    match surface {
+        BackendSurface::SnapInventory => gettextrs::gettext("Installed snaps"),
+        BackendSurface::Connections => gettextrs::gettext("Model connections"),
+        BackendSurface::ModelctlApp => gettextrs::gettext("Model control command"),
+        BackendSurface::ModelctlConfig => gettextrs::gettext("Model settings"),
+        BackendSurface::Status => gettextrs::gettext("Model status"),
+        BackendSurface::Models => gettextrs::gettext("Available models"),
+        BackendSurface::Engines => gettextrs::gettext("Available engines"),
+    }
+}
+
+pub(super) fn refresh_control_state(loading: bool, applying: bool) -> (bool, String) {
+    if applying {
+        (false, gettextrs::gettext("Applying changes…"))
+    } else if loading {
+        (false, gettextrs::gettext("Refreshing…"))
+    } else {
+        (true, gettextrs::gettext("Refresh"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::*;
+    use super::super::*;
+    use super::*;
+    use crate::diagnostics::{present_diagnostics, DiagnosticInput};
+    use crate::domain::BackendIdentity;
+    #[test]
+    fn the_report_reads_every_connected_model_as_connected() {
+        let names = ["myna-nemotron", "myna-parakeet", "myna-whisper"];
+        let models: Vec<BackendIdentity> = names
+            .iter()
+            .map(|name| BackendIdentity::new(*name, "provider"))
+            .collect();
+        let controller = BackendController::detached();
+        let request = controller.begin_discovery();
+        let snapshot = ConnectionSnapshot::new(
+            models.clone(),
+            ActiveBackendState::MultiplyConnected(models),
+        )
+        .prefer(Some("myna-parakeet"));
+        controller.complete_discovery(request, Ok(snapshot));
+        let in_use = dictation_snap(&controller.connection_snapshot());
+
+        let backends = controller
+            .pages()
+            .iter()
+            .map(|page| backend_diagnostic_from(page, &[], in_use.as_deref()))
+            .collect();
+        let report = present_diagnostics(DiagnosticInput {
+            backends,
+            ..DiagnosticInput::default()
+        });
+        let text = report.copy_text();
+        assert_eq!(text.matches(" - Connected\n").count(), 2, "{text}");
+        assert!(
+            text.contains("myna-parakeet - Connected, used for dictation\n"),
+            "{text}"
+        );
+        assert_eq!(text.matches("used for dictation").count(), 1, "{text}");
+        assert!(!text.contains("Not connected"), "{text}");
+    }
+
+    #[test]
+    fn refresh_control_is_pending_and_disabled_while_loading() {
+        assert_eq!(
+            refresh_control_state(true, false),
+            (false, gettextrs::gettext("Refreshing…"))
+        );
+        assert_eq!(
+            refresh_control_state(false, false),
+            (true, gettextrs::gettext("Refresh"))
+        );
+        assert_eq!(
+            refresh_control_state(false, true),
+            (false, gettextrs::gettext("Applying changes…"))
+        );
+    }
+
+    #[test]
+    fn switching_to_the_diagnostics_tab_triggers_a_refresh() {
+        on_gtk_thread(|| {
+            let TestUi { ui, view_stack } = test_ui(BackendController::detached());
+            assert!(ui.last_diagnostics_refresh.get().is_none());
+            view_stack.set_visible_child_name("diagnostics");
+            assert!(ui.last_diagnostics_refresh.get().is_some());
+        });
+    }
+
+    /// The model slots snapd lists, and the ones `myna:backend` is connected to.
+
+    #[test]
+    fn a_surface_failure_becomes_one_sentence_with_no_command_line() {
+        let error = crate::domain::BackendSurfaceError::new(
+            crate::domain::BackendSurface::Connections,
+            "snap connections failed",
+            "permission denied",
+        );
+
+        let problem = problem_from_surface_error(&error);
+        assert_eq!(problem, "Model connections: snap connections failed");
+    }
+
+    #[test]
+    fn a_report_reads_the_backends_it_describes() {
+        on_gtk_thread(|| {
+            let (ui, _repository, _window) = refocusable_ui();
+            assert!(
+                ui.controller
+                    .page("myna-parakeet")
+                    .is_some_and(|page| page.snapshot().is_none()),
+                "precondition: nothing has read the backend yet"
+            );
+
+            let text = glib::MainContext::default().block_on(ui.report_text());
+
+            let engine = text
+                .lines()
+                .find_map(|line| line.trim().strip_prefix("Engine"))
+                .map(str::trim);
+            assert_eq!(engine, Some("cpu"), "{text}");
+        });
+    }
+}
