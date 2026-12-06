@@ -232,7 +232,7 @@ impl Producer {
         if let Some(overload) = self.ring.push(chunk) {
             self.publish(CaptureHealth::Faulted(overload));
         }
-        let _ = self.stats.send(AudioStats {
+        let _sent = self.stats.send(AudioStats {
             rms,
             peak,
             session_peak: self.session_peak,

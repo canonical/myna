@@ -209,7 +209,7 @@ mod tests {
     /// An empty file in a scratch home, granted as Settings grants one.
     pub(crate) fn granted(tag: &str, name: &str) -> (PathBuf, Sink) {
         let dir = std::env::temp_dir().join(format!("myna-deliver-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
         std::fs::write(&path, "").unwrap();

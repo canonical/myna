@@ -1550,8 +1550,8 @@ fn init_i18n() {
             desktop = desktop.push(dir);
         }
     }
-    let _ = orchestrator.init();
-    let _ = desktop.init();
+    drop(orchestrator.init());
+    drop(desktop.init());
 }
 
 fn main() -> ExitCode {
@@ -1776,7 +1776,7 @@ mod tests {
             std::process::id(),
             std::thread::current().id()
         ));
-        let _ = std::fs::remove_dir_all(&base);
+        drop(std::fs::remove_dir_all(&base));
         std::fs::create_dir_all(&base).expect("tmpdir");
         base
     }
@@ -2393,7 +2393,7 @@ mod tests {
         }
         impl Drop for Dir {
             fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
+                drop(std::fs::remove_dir_all(&self.0));
             }
         }
     }
@@ -2422,7 +2422,7 @@ mod tests {
         let (events_tx, _events_rx) = mpsc::channel(16);
         let session = factory(events_tx);
         session.stop.stop();
-        let _ = tokio::time::timeout(Duration::from_secs(5), session.run).await;
+        drop(tokio::time::timeout(Duration::from_secs(5), session.run).await);
         let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
         while live.preedit.get() && tokio::time::Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(10)).await;

@@ -38,7 +38,7 @@ fn scratch_dir(tag: &str) -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("myna-{tag}-{}-{n}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
     std::fs::create_dir_all(&dir).expect("scratch dir");
     dir
 }
@@ -146,8 +146,8 @@ impl VirtualSource {
 
 impl Drop for VirtualSource {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        drop(self.child.kill());
+        drop(self.child.wait());
     }
 }
 
@@ -157,8 +157,8 @@ struct Killed(Child);
 
 impl Drop for Killed {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        drop(self.0.kill());
+        drop(self.0.wait());
     }
 }
 
@@ -196,8 +196,8 @@ impl NoSmDaemon {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        let _ = child.kill();
-        let _ = child.wait();
+        drop(child.kill());
+        drop(child.wait());
         panic!(
             "the private pipewire daemon never bound {}. {HOW_TO_RUN}",
             runtime_dir.join("pipewire-0").display()
@@ -213,9 +213,9 @@ impl NoSmDaemon {
 
 impl Drop for NoSmDaemon {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.runtime_dir);
+        drop(self.child.kill());
+        drop(self.child.wait());
+        drop(std::fs::remove_dir_all(&self.runtime_dir));
     }
 }
 
@@ -258,7 +258,7 @@ impl SilentDaemon {
 
 impl Drop for SilentDaemon {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
+        drop(std::fs::remove_dir_all(&self.dir));
     }
 }
 
@@ -1076,7 +1076,7 @@ async fn enumerated_name_is_a_usable_target() {
     .await
     .unwrap_or(false);
     stop.stop();
-    let _ = drain_with_timeout(stream, Duration::from_secs(3)).await;
+    drop(drain_with_timeout(stream, Duration::from_secs(3)).await);
     assert!(
         linked,
         "an enumerated device name is a usable capture target"
@@ -1240,7 +1240,7 @@ async fn stopped_process_faults_as_lost_audio() {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            let _ = tx.send(line);
+            drop(tx.send(line));
         }
     });
     let next_line = |prefix: &str| loop {
@@ -1262,7 +1262,7 @@ async fn stopped_process_faults_as_lost_audio() {
     signal("-CONT");
 
     let outcome = next_line("OUTCOME ");
-    let _ = child.wait();
+    drop(child.wait());
     assert!(
         outcome.contains("Faulted(Backend(") && outcome.contains("lost"),
         "expected lost audio to fault, got {outcome}"
@@ -1350,7 +1350,7 @@ mod watermarks {
         let captured = stats.borrow().captured - start;
         let elapsed = t0.elapsed();
         stop.stop();
-        let _ = drain_with_timeout(stream, Duration::from_secs(2)).await;
+        drop(drain_with_timeout(stream, Duration::from_secs(2)).await);
         let deficit = elapsed.saturating_sub(captured);
         eprintln!("capture pace: {captured:?} captured over {elapsed:?}");
         assert!(
@@ -1617,8 +1617,8 @@ impl NullSink {
 
 impl Drop for NullSink {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        drop(self.child.kill());
+        drop(self.child.wait());
     }
 }
 
@@ -1691,7 +1691,7 @@ async fn peak_of(target: myna_audio::Target) -> (i16, Option<CaptureError>) {
         }
     }
     stop.stop();
-    let _ = drain_with_timeout(stream, Duration::from_secs(3)).await;
+    drop(drain_with_timeout(stream, Duration::from_secs(3)).await);
     (peak, fault)
 }
 

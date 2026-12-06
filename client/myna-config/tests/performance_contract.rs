@@ -14,7 +14,7 @@ impl FakeSys {
     fn new(tag: &str) -> Self {
         let root =
             std::env::temp_dir().join(format!("myna-config-perf-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        drop(std::fs::remove_dir_all(&root));
         std::fs::create_dir_all(&root).unwrap();
         Self { root }
     }
@@ -57,7 +57,7 @@ impl FakeSys {
 
 impl Drop for FakeSys {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
+        drop(std::fs::remove_dir_all(&self.root));
     }
 }
 

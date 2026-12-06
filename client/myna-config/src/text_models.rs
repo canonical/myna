@@ -93,18 +93,20 @@ pub fn scan() {
         let Ok(connection) = gio::bus_get_future(gio::BusType::Session).await else {
             return;
         };
-        let _ = connection
-            .call_future(
-                Some(DICTATION_BUS),
-                DICTATION_PATH,
-                DICTATION_BUS,
-                "ScanTextModels",
-                None,
-                None,
-                gio::DBusCallFlags::NO_AUTO_START,
-                2_000,
-            )
-            .await;
+        drop(
+            connection
+                .call_future(
+                    Some(DICTATION_BUS),
+                    DICTATION_PATH,
+                    DICTATION_BUS,
+                    "ScanTextModels",
+                    None,
+                    None,
+                    gio::DBusCallFlags::NO_AUTO_START,
+                    2_000,
+                )
+                .await,
+        );
     });
 }
 

@@ -160,7 +160,7 @@ impl Conn {
     /// Send a frame. A client that already left is the test's to judge, by
     /// its outcome.
     async fn send_json(&mut self, value: Value) {
-        let _ = self.ws.send(Message::text(value.to_string())).await;
+        drop(self.ws.send(Message::text(value.to_string())).await);
     }
 
     async fn send_event(&mut self, event: TranscriptionEvent) {
@@ -501,7 +501,7 @@ async fn finalize_while_the_server_sends(
         conn.ready().await;
         for _ in 0..10 {
             tokio::time::sleep(BACKEND_PROGRESS_TIMEOUT / 5).await;
-            let _ = conn.ws.send(frame.clone()).await;
+            drop(conn.ws.send(frame.clone()).await);
         }
         conn.done("ok").await;
         tokio::time::sleep(Duration::from_secs(1)).await;

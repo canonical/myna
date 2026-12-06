@@ -136,7 +136,7 @@ impl FileJobs {
         let Some(name) = name else { return };
         let announce = self.announce.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(tx) = announce.as_ref() {
-            let _ = tx.send(FileResult { name, ..result });
+            drop(tx.send(FileResult { name, ..result }));
         }
     }
 }

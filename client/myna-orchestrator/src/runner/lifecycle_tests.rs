@@ -30,7 +30,7 @@ struct End {
 
 impl End {
     async fn emit(&self, event: TranscriptionEvent) {
-        let _ = self.events.send(Ok(event)).await;
+        drop(self.events.send(Ok(event)).await);
     }
 
     async fn loading(&self) {
@@ -98,7 +98,7 @@ struct Probe(mpsc::UnboundedSender<End>);
 impl BackendClient for Probe {
     async fn open_session(&self, _config: SessionConfig) -> Result<BackendHandle, BackendError> {
         let (sink, out, events, ev_tx) = channels(16, 64);
-        let _ = self.0.send(End { out, events: ev_tx });
+        drop(self.0.send(End { out, events: ev_tx }));
         Ok(BackendHandle::new(
             sink,
             events,

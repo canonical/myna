@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 #[test]
 fn the_daemon_shares_itself_as_a_text_provider_and_answers() {
     let dir = std::env::temp_dir().join(format!("myna-text-serve-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
     let socket = dir.join("share").join("text.sock");
     let catalog = dir.join("catalog");
     std::fs::create_dir_all(catalog.join("model-x")).unwrap();

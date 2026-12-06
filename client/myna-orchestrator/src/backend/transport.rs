@@ -111,7 +111,7 @@ async fn pump<D: Dialect>(
             }
             () = out_of_grace(&mut failed), if failed.is_some() => {
                 let error = failed.take().expect("a failed write is the arm's precondition").error;
-                let _ = events.send(Err(BackendError::Transport(error))).await;
+                drop(events.send(Err(BackendError::Transport(error))).await);
                 return;
             }
             item = outbox.queue.recv(), if outbound_open && idle.is_some() => match item {
@@ -143,7 +143,7 @@ async fn pump<D: Dialect>(
                             }
                         }
                         Err(e) => {
-                            let _ = events.send(Err(e)).await;
+                            drop(events.send(Err(e)).await);
                             return;
                         }
                     },
@@ -152,7 +152,7 @@ async fn pump<D: Dialect>(
                     Some(Ok(Message::Close(_))) | None => return,
                     Some(Ok(_)) => {} // binary, ping, pong
                     Some(Err(e)) => {
-                        let _ = events.send(Err(BackendError::Transport(e.to_string()))).await;
+                        drop(events.send(Err(BackendError::Transport(e.to_string()))).await);
                         return;
                     }
                 }

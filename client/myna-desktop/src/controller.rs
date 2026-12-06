@@ -339,7 +339,7 @@ pub struct ChannelSink(pub mpsc::Sender<OrchestratorEvent>);
 #[async_trait]
 impl TextSink for ChannelSink {
     async fn emit(&mut self, event: OrchestratorEvent) {
-        let _ = self.0.send(event).await;
+        drop(self.0.send(event).await);
     }
 }
 

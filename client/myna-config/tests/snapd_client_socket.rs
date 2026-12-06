@@ -60,7 +60,7 @@ struct FakeSnapd {
 impl FakeSnapd {
     fn start(steps: Vec<Step>) -> Self {
         let path = socket_path();
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         let listener = UnixListener::bind(&path).expect("bind fake snapd socket");
         let calls = Arc::new(Mutex::new(Vec::<String>::new()));
         let calls_thread = Arc::clone(&calls);
@@ -113,17 +113,17 @@ impl FakeSnapd {
                 }
                 if step.close_early {
                     // Send a partial header, then drop.
-                    let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100");
-                    let _ = stream.flush();
+                    drop(stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100"));
+                    drop(stream.flush());
                     drop(stream);
                     continue;
                 }
-                let _ = stream.write_all(step.response.as_bytes());
-                let _ = stream.flush();
+                drop(stream.write_all(step.response.as_bytes()));
+                drop(stream.flush());
                 drop(stream);
             }
             drop(listener);
-            let _ = std::fs::remove_file(&path_thread);
+            drop(std::fs::remove_file(&path_thread));
         });
         FakeSnapd {
             _thread: handle,

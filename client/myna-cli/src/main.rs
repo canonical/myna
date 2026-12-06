@@ -277,7 +277,7 @@ fn sha256_file(path: &std::path::Path) -> Result<String, std::io::Error> {
     std::io::copy(&mut file, &mut hasher)?;
     Ok(hasher.finalize().iter().fold(String::new(), |mut acc, b| {
         use std::fmt::Write as _;
-        let _ = write!(acc, "{b:02x}");
+        let _written = write!(acc, "{b:02x}");
         acc
     }))
 }
@@ -318,7 +318,7 @@ async fn list_devices() -> ExitCode {
     };
     let mut watch = devices.watch();
     // Give the registry a beat to deliver the initial set.
-    let _ = tokio::time::timeout(Duration::from_millis(500), watch.changed()).await;
+    drop(tokio::time::timeout(Duration::from_millis(500), watch.changed()).await);
     println!("input devices (Ctrl-C to stop watching):");
     let render = |list: &[myna_audio::InputDevice]| {
         if list.is_empty() {
@@ -375,11 +375,11 @@ async fn render_meter(mut stats: watch::Receiver<AudioStats>) {
         };
         let clip = if s.clipped { '!' } else { ' ' };
         print!("\r   ▐{bar}▌ {:>5.1} dBFS{clip}", db);
-        let _ = std::io::stdout().flush();
+        drop(std::io::stdout().flush());
     }
     // Leave the line clean so subsequent output isn't garbled.
     print!("\r\x1b[2K");
-    let _ = std::io::stdout().flush();
+    drop(std::io::stdout().flush());
 }
 
 /// T036 (feature 007): drops `Unstable` hypothesis events unless the user
@@ -428,7 +428,7 @@ impl TextSink for MicMeterSink {
     async fn emit(&mut self, event: myna_orchestrator::fsm::OrchestratorEvent) {
         // Erase whatever the meter drew on this line.
         print!("\r\x1b[2K");
-        let _ = std::io::stdout().flush();
+        drop(std::io::stdout().flush());
         self.0.emit(event).await;
     }
 }
@@ -598,9 +598,9 @@ async fn dictate_mic<B: BackendClient>(backend: B, args: &Args) -> ExitCode {
 
         // Stop the meter and ensure the line is clear before any outcome text.
         meter.abort();
-        let _ = meter.await;
+        drop(meter.await);
         print!("\r\x1b[2K");
-        let _ = std::io::stdout().flush();
+        drop(std::io::stdout().flush());
 
         match outcome {
             Ok(SessionOutcome::Completed { .. }) => {} // StdoutSink already printed it

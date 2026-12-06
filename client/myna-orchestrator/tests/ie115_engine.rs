@@ -12,7 +12,7 @@ struct Socket(std::path::PathBuf);
 
 impl Drop for Socket {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        drop(std::fs::remove_file(&self.0));
     }
 }
 
@@ -24,7 +24,7 @@ async fn model_sent(models: &[&str], engine: Option<&str>) -> Option<Value> {
         std::process::id(),
         engine.unwrap_or("none")
     ));
-    let _ = std::fs::remove_file(&path);
+    drop(std::fs::remove_file(&path));
     let socket = Socket(path.clone());
     let listener = UnixListener::bind(&path).unwrap();
     let models: Vec<String> = models.iter().map(|m| (*m).to_owned()).collect();
@@ -46,7 +46,7 @@ async fn model_sent(models: &[&str], engine: Option<&str>) -> Option<Value> {
                         let reply = json!({"type": "capabilities", "data": {"models": models}});
                         ws.send(Message::text(reply.to_string())).await.unwrap();
                     } else if let Some(sent) = sent.lock().unwrap().take() {
-                        let _ = sent.send(frame);
+                        drop(sent.send(frame));
                     }
                 }
             });

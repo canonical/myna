@@ -30,7 +30,7 @@ struct Sway {
 impl Sway {
     fn spawn() -> Self {
         let runtime = std::env::temp_dir().join(format!("myna-hud-sway-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&runtime);
+        drop(std::fs::remove_dir_all(&runtime));
         std::fs::create_dir_all(&runtime).unwrap();
         let config = runtime.join("config");
         std::fs::write(&config, "xwayland disable\n").unwrap();
@@ -58,9 +58,9 @@ impl Sway {
 
 impl Drop for Sway {
     fn drop(&mut self) {
-        let _ = self.compositor.kill();
-        let _ = self.compositor.wait();
-        let _ = std::fs::remove_dir_all(&self.runtime);
+        drop(self.compositor.kill());
+        drop(self.compositor.wait());
+        drop(std::fs::remove_dir_all(&self.runtime));
     }
 }
 

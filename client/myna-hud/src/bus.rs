@@ -31,7 +31,7 @@ fn try_register(connection: &Connection) {
     let Ok(proxy) = zbus::blocking::Proxy::new(connection, BUS_NAME, OBJECT_PATH, INTERFACE) else {
         return;
     };
-    let _: Result<u32, _> = proxy.call("RegisterClient", &());
+    drop(proxy.call::<_, _, u32>("RegisterClient", &()));
     // Keep the connection alive — its unique name is the client's identity
     // on the server. The server prunes on NameOwnerChanged, so an explicit
     // UnregisterClient on exit is not required.
@@ -86,7 +86,7 @@ fn run(sender: async_channel::Sender<BusEvent>) -> zbus::Result<()> {
     // (X8) — otherwise the HUD stays blank until the next transition.
     if dbus.name_has_owner(name.clone())? {
         if let Ok(snapshot) = read_snapshot(&properties) {
-            let _ = sender.send_blocking(BusEvent::NameAppeared(snapshot));
+            drop(sender.send_blocking(BusEvent::NameAppeared(snapshot)));
         }
     }
 

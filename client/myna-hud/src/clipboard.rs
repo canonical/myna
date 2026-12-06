@@ -186,8 +186,8 @@ fn serve(conn: &RustConnection, atoms: &Atoms, held: &Mutex<Option<String>>) {
                     target: request.target,
                     property: if sent { property } else { NONE },
                 };
-                let _ = conn.send_event(false, request.requestor, EventMask::NO_EVENT, notify);
-                let _ = conn.flush();
+                drop(conn.send_event(false, request.requestor, EventMask::NO_EVENT, notify));
+                drop(conn.flush());
             }
             _ => {}
         }
@@ -244,13 +244,16 @@ pub mod hosted {
 
     /// Serve requests on a thread of its own, for the life of the process.
     pub fn spawn() {
-        let _ = std::thread::Builder::new()
+        if let Err(e) = std::thread::Builder::new()
             .name("myna-hud-clipboard-bus".into())
             .spawn(|| {
                 if let Err(e) = run() {
                     eprintln!("myna-hud: clipboard requests stopped: {e}");
                 }
-            });
+            })
+        {
+            eprintln!("myna-hud: failed to spawn clipboard thread: {e}");
+        }
     }
 
     fn run() -> zbus::Result<()> {
@@ -292,7 +295,7 @@ pub mod hosted {
             if let Err(e) = &result {
                 eprintln!("myna-hud: clipboard: {e}");
             }
-            let _: Result<(), _> = daemon.call("ClipboardOwned", &(id.as_str(), result.is_ok()));
+            drop(daemon.call::<_, _, ()>("ClipboardOwned", &(id.as_str(), result.is_ok())));
         }
         Ok(())
     }

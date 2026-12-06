@@ -19,7 +19,7 @@ impl TaskGuard {
     /// Abort the task and wait until it has stopped.
     pub(crate) async fn cancel(mut self) {
         self.0.abort();
-        let _ = (&mut self.0).await;
+        drop((&mut self.0).await);
     }
 }
 

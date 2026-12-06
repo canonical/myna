@@ -8,7 +8,7 @@ const ID: &str = "com.canonical.Myna.Config";
 
 fn scratch(tag: &str) -> PathBuf {
     let directory = std::env::temp_dir().join(format!("myna-config-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&directory);
+    drop(std::fs::remove_dir_all(&directory));
     std::fs::create_dir_all(&directory).expect("scratch directory");
     directory
 }

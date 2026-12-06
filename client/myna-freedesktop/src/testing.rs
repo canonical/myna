@@ -13,9 +13,9 @@ pub struct Bus(std::process::Child, std::path::PathBuf);
 
 impl Drop for Bus {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-        let _ = std::fs::remove_file(&self.1);
+        drop(self.0.kill());
+        drop(self.0.wait());
+        drop(std::fs::remove_file(&self.1));
     }
 }
 

@@ -140,9 +140,9 @@ fn run_registry(
     ready_tx: mpsc::Sender<Result<(), CaptureError>>,
 ) {
     let fail = |what: &str, e: &dyn std::fmt::Display| {
-        let _ = ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
+        drop(ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
             "cannot {what}: {e}"
-        ))));
+        )))));
     };
     let main_loop = match MainLoopRc::new(None) {
         Ok(l) => l,
@@ -175,7 +175,7 @@ fn run_registry(
         move || {
             let mut list: Vec<AudioNode> = known.borrow().values().cloned().collect();
             list.sort_by_key(|n| n.serial);
-            let _ = tx.send(list);
+            drop(tx.send(list));
         }
     };
 
@@ -252,14 +252,16 @@ fn run_registry(
             Err(mpsc::TryRecvError::Empty) => {}
         }
     });
-    let _ = timer
-        .update_timer(
-            Some(Duration::from_millis(100)),
-            Some(Duration::from_millis(100)),
-        )
-        .into_result();
+    drop(
+        timer
+            .update_timer(
+                Some(Duration::from_millis(100)),
+                Some(Duration::from_millis(100)),
+            )
+            .into_result(),
+    );
 
-    let _ = ready_tx.send(Ok(()));
+    drop(ready_tx.send(Ok(())));
     main_loop.run();
     registry_slot.borrow_mut().take();
     drop(timer);

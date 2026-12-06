@@ -383,7 +383,7 @@ impl Drop for PersistenceWriterInner {
         self.sender.get_mut().ok().and_then(Option::take);
         if let Some(worker) = self.worker.get_mut().ok().and_then(Option::take) {
             std::thread::spawn(move || {
-                let _ = worker.join();
+                drop(worker.join());
             });
         }
     }
@@ -412,7 +412,7 @@ impl PersistenceWriter {
                     Ok(settings) => work.request.persist(settings),
                     Err(error) => Err(error.clone()),
                 };
-                let _ = work.completion.send(result);
+                drop(work.completion.send(result));
             }
         });
         Self {

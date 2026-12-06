@@ -844,9 +844,11 @@ impl CaptureBackend for PipeWireBackend {
         // lives on this thread. A failed spawn drops the producer, which
         // faults the capture rather than hanging it.
         let remote = self.remote;
-        let _ = std::thread::Builder::new()
-            .name("myna-pw-capture".into())
-            .spawn(move || run_capture(spec, producer, remote));
+        drop(
+            std::thread::Builder::new()
+                .name("myna-pw-capture".into())
+                .spawn(move || run_capture(spec, producer, remote)),
+        );
     }
 }
 
@@ -937,7 +939,7 @@ fn capture_session(
             }
         }
     });
-    let _ = timer.update_timer(Some(POLL), Some(POLL)).into_result();
+    drop(timer.update_timer(Some(POLL), Some(POLL)).into_result());
 
     let context = match ContextRc::new(&main_loop, None) {
         Ok(c) => c,

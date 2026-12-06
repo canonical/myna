@@ -273,14 +273,14 @@ mod tests {
                         }
                     }
                 });
-                let _ = ev_tx.send(Ok(loading())).await;
+                drop(ev_tx.send(Ok(loading())).await);
                 // A window in which an ungated client would leak audio early.
                 tokio::time::sleep(Duration::from_millis(50)).await;
                 ready_emitted.store(true, Ordering::SeqCst);
-                let _ = ev_tx.send(Ok(ready())).await;
-                let _ = drain.await; // audio streamed + finished
-                let _ = ev_tx.send(Ok(final_seg("ok"))).await;
-                let _ = ev_tx.send(Ok(done("ok"))).await;
+                drop(ev_tx.send(Ok(ready())).await);
+                drop(drain.await); // audio streamed + finished
+                drop(ev_tx.send(Ok(final_seg("ok"))).await);
+                drop(ev_tx.send(Ok(done("ok"))).await);
             });
             Ok(BackendHandle::new(
                 sink,
@@ -337,10 +337,10 @@ mod tests {
             let (sink, mut outbox, events, ev_tx) = channels(OUTBOUND_CAPACITY, EVENT_CAPACITY);
             let received = self.received.clone();
             tokio::spawn(async move {
-                let _ = ev_tx.send(Ok(loading())).await;
+                drop(ev_tx.send(Ok(loading())).await);
                 // The model "loads" for a beat while the client keeps capturing.
                 tokio::time::sleep(Duration::from_millis(200)).await;
-                let _ = ev_tx.send(Ok(ready())).await;
+                drop(ev_tx.send(Ok(ready())).await);
                 while let Some(o) = outbox.queue.recv().await {
                     match o {
                         Outbound::Audio(chunk) => {
@@ -349,8 +349,8 @@ mod tests {
                         Outbound::Finish => break,
                     }
                 }
-                let _ = ev_tx.send(Ok(final_seg("ok"))).await;
-                let _ = ev_tx.send(Ok(done("ok"))).await;
+                drop(ev_tx.send(Ok(final_seg("ok"))).await);
+                drop(ev_tx.send(Ok(done("ok"))).await);
             });
             Ok(BackendHandle::new(
                 sink,

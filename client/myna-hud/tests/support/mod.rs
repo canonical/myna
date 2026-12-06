@@ -57,7 +57,7 @@ impl PrivateBus {
             .ok()?;
         let address = address.trim().to_string();
         if address.is_empty() {
-            let _ = daemon.kill();
+            drop(daemon.kill());
             return None;
         }
         Some(Self { daemon, address })
@@ -66,8 +66,8 @@ impl PrivateBus {
 
 impl Drop for PrivateBus {
     fn drop(&mut self) {
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
+        drop(self.daemon.kill());
+        drop(self.daemon.wait());
     }
 }
 
@@ -94,7 +94,7 @@ impl Headless {
             .ok()?;
         let number = number.trim();
         if number.is_empty() {
-            let _ = server.kill();
+            drop(server.kill());
             return None;
         }
         Some(Self {
@@ -106,8 +106,8 @@ impl Headless {
 
 impl Drop for Headless {
     fn drop(&mut self) {
-        let _ = self.server.kill();
-        let _ = self.server.wait();
+        drop(self.server.kill());
+        drop(self.server.wait());
     }
 }
 
@@ -135,7 +135,7 @@ impl Hud {
 
 impl Drop for Hud {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        drop(self.0.kill());
+        drop(self.0.wait());
     }
 }

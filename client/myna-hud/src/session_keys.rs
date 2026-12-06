@@ -79,14 +79,14 @@ impl SessionKeys for X11SessionKeys {
         // is what lets a repeat be told from a second press.
         if let Ok(cookie) = conn.xkb_use_extension(1, 0) {
             if cookie.reply().is_ok_and(|r| r.supported) {
-                let _ = conn.xkb_per_client_flags(
+                drop(conn.xkb_per_client_flags(
                     xkb::ID::USE_CORE_KBD.into(),
                     xkb::PerClientFlag::DETECTABLE_AUTO_REPEAT,
                     xkb::PerClientFlag::DETECTABLE_AUTO_REPEAT,
                     xkb::BoolCtrl::from(0u32),
                     xkb::BoolCtrl::from(0u32),
                     xkb::BoolCtrl::from(0u32),
-                );
+                ));
             }
         }
 
@@ -156,13 +156,13 @@ impl SessionKeys for X11SessionKeys {
         Ok(Subscription::new(move || {
             stop.store(true, Ordering::SeqCst);
             for modifiers in [0, lock, num, lock | num] {
-                let _ = conn.ungrab_key(keycode, root, modifiers.into());
+                drop(conn.ungrab_key(keycode, root, modifiers.into()));
             }
             let message =
                 ClientMessageEvent::new(32, wake, conn.setup().roots[screen].root, [0; 5]);
-            let _ = conn.send_event(false, wake, EventMask::NO_EVENT, message);
-            let _ = conn.flush();
-            let _ = reader.join();
+            drop(conn.send_event(false, wake, EventMask::NO_EVENT, message));
+            drop(conn.flush());
+            drop(reader.join());
         }))
     }
 }

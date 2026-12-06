@@ -2080,7 +2080,7 @@ mod tests {
                 .downcast::<gtk::MenuButton>()
                 .unwrap();
             let list = steps.popover().expect("a menu").child().unwrap();
-            let _ = button_labelled(&list, "Edit Steps");
+            drop(button_labelled(&list, "Edit Steps"));
         });
     }
 
@@ -2100,7 +2100,7 @@ mod tests {
             assert!(!widgets.iter().any(|w| w.has_css_class("trigger")));
             assert!(!widgets.iter().any(|w| w.has_css_class("source")));
             assert!(widgets.iter().any(|w| w.has_css_class("choose")));
-            let _ = button_labelled(card.upcast_ref(), "Choose File\u{2026}");
+            drop(button_labelled(card.upcast_ref(), "Choose File\u{2026}"));
             let shown: Vec<String> = widgets
                 .iter()
                 .filter_map(|w| {

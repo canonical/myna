@@ -132,7 +132,7 @@ impl Player {
 
 impl Chime for Player {
     fn play(&self, cue: Cue) {
-        let _ = self.jobs.try_send(Job::Cue(cue));
+        drop(self.jobs.try_send(Job::Cue(cue)));
     }
 }
 

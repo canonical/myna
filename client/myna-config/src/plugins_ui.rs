@@ -485,7 +485,7 @@ pub(crate) mod tests {
                 *ui.requested.borrow(),
                 [("myna-text".to_owned(), Action::Remove(None))]
             );
-            let _ = button_in_row(&ui, "Translation", "Install");
+            drop(button_in_row(&ui, "Translation", "Install"));
         });
     }
 

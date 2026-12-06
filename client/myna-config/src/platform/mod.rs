@@ -441,7 +441,7 @@ mod tests {
             let scheme = |profile| {
                 let platform = Platform::for_profile(profile);
                 let gtk: Rc<dyn Appearance> = Rc::new(appearance::GtkAppearance::default());
-                let _ = platform.appearance.set(gtk);
+                drop(platform.appearance.set(gtk));
                 platform.color_scheme()
             };
             settings.set_gtk_theme_name(Some("Greybird-dark"));

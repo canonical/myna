@@ -62,7 +62,7 @@ impl Broker {
         let slot = requests.get_mut(id)?;
         let text = slot.text.take()?;
         if let Some(taken) = slot.taken.take() {
-            let _ = taken.send(());
+            let _sent = taken.send(());
         }
         Some(text)
     }
@@ -71,7 +71,7 @@ impl Broker {
     pub fn owned(&self, id: &str, ok: bool) {
         let mut requests = self.requests.lock().expect("broker poisoned");
         if let Some(done) = requests.get_mut(id).and_then(|s| s.done.take()) {
-            let _ = done.send(ok);
+            let _sent = done.send(ok);
         }
     }
 

@@ -152,9 +152,13 @@ fn window_manager(display: &str, atoms: Atoms) -> Receiver<Seen> {
         )]
         let seen = match event {
             Event::ConfigureRequest(e) => {
-                let _ = conn
-                    .configure_window(e.window, &ConfigureWindowAux::from_configure_request(&e));
-                let _ = conn.flush();
+                drop(
+                    conn.configure_window(
+                        e.window,
+                        &ConfigureWindowAux::from_configure_request(&e),
+                    ),
+                );
+                drop(conn.flush());
                 continue;
             }
             Event::MapRequest(e) => {
@@ -180,13 +184,13 @@ fn window_manager(display: &str, atoms: Atoms) -> Receiver<Seen> {
                 // As xfwm4 does, place a window that names no position.
                 let hints = cardinals(&conn, e.window, AtomEnum::WM_NORMAL_HINTS.into());
                 if hints.first().is_none_or(|flags| flags & 5 == 0) {
-                    let _ = conn.configure_window(e.window, &ConfigureWindowAux::new().x(0).y(0));
+                    drop(conn.configure_window(e.window, &ConfigureWindowAux::new().x(0).y(0)));
                 }
                 // As xfwm4 does when it frames a client: it copies the input
                 // shape to its frame only on a ShapeNotify.
-                let _ = conn.shape_select_input(e.window, true);
-                let _ = conn.map_window(e.window);
-                let _ = conn.flush();
+                drop(conn.shape_select_input(e.window, true));
+                drop(conn.map_window(e.window));
+                drop(conn.flush());
                 seen
             }
             Event::ShapeNotify(e) if e.shape_kind == SK::INPUT => {
@@ -466,7 +470,7 @@ fn the_x11_host_refuses_a_wayland_session() {
     let runtime = std::env::temp_dir().join(format!("myna-hud-x11-host-{}", std::process::id()));
     std::fs::create_dir_all(&runtime).unwrap();
     let socket = runtime.join("wayland-test");
-    let _ = std::fs::remove_file(&socket);
+    drop(std::fs::remove_file(&socket));
     let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
 
     let output = Command::new(env!("CARGO_BIN_EXE_myna-hud"))
@@ -476,7 +480,7 @@ fn the_x11_host_refuses_a_wayland_session() {
         .env("DISPLAY", ":99")
         .output()
         .expect("run myna-hud");
-    let _ = std::fs::remove_dir_all(&runtime);
+    drop(std::fs::remove_dir_all(&runtime));
 
     assert_eq!(output.status.code(), Some(78), "{output:?}");
     let stderr = String::from_utf8_lossy(&output.stderr);

@@ -44,7 +44,7 @@ impl Drop for QuitOnDrop {
     fn drop(&mut self) {
         // Sending (or dropping the sender) trips the loop's quit check.
         if let Some(tx) = self.0.take() {
-            let _ = tx.send(());
+            let _sent = tx.send(());
         }
     }
 }
@@ -102,36 +102,36 @@ fn run_registry(
     let main_loop = match MainLoopRc::new(None) {
         Ok(l) => l,
         Err(e) => {
-            let _ = ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
+            drop(ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
                 "cannot create PipeWire loop: {e}"
-            ))));
+            )))));
             return;
         }
     };
     let context = match ContextRc::new(&main_loop, None) {
         Ok(c) => c,
         Err(e) => {
-            let _ = ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
+            drop(ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
                 "cannot create PipeWire context: {e}"
-            ))));
+            )))));
             return;
         }
     };
     let core = match context.connect_rc(None) {
         Ok(c) => c,
         Err(e) => {
-            let _ = ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
+            drop(ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
                 "cannot connect to PipeWire: {e}"
-            ))));
+            )))));
             return;
         }
     };
     let registry = match core.get_registry_rc() {
         Ok(r) => r,
         Err(e) => {
-            let _ = ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
+            drop(ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
                 "cannot get PipeWire registry: {e}"
-            ))));
+            )))));
             return;
         }
     };
@@ -145,7 +145,7 @@ fn run_registry(
         move || {
             let mut list: Vec<InputDevice> = known.borrow().values().cloned().collect();
             list.sort_by(|a, b| a.node_name.cmp(&b.node_name));
-            let _ = dev_tx.send(list);
+            drop(dev_tx.send(list));
         }
     };
 
@@ -187,16 +187,18 @@ fn run_registry(
             }
         }
     });
-    let _ = timer
-        .update_timer(
-            Some(Duration::from_millis(100)),
-            Some(Duration::from_millis(100)),
-        )
-        .into_result();
+    drop(
+        timer
+            .update_timer(
+                Some(Duration::from_millis(100)),
+                Some(Duration::from_millis(100)),
+            )
+            .into_result(),
+    );
 
     // Registry callbacks fire during the initial roundtrip once the loop runs,
     // so signal readiness now; the first snapshot publishes as globals arrive.
-    let _ = ready_tx.send(Ok(()));
+    drop(ready_tx.send(Ok(())));
     main_loop.run();
     drop(timer);
 }

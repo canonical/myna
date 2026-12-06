@@ -226,7 +226,7 @@ async fn apply(
                 }
             }
             Action::Emit(event) => {
-                let _ = outputs.send(event).await;
+                drop(outputs.send(event).await);
             }
         }
     }
@@ -455,7 +455,7 @@ mod tests {
         control_tx.send(OrchestratorControl::Abort).await.unwrap();
 
         let outcome = driver.await.unwrap().expect("session opened");
-        let _ = collect(out_rx).await;
+        drop(collect(out_rx).await);
         assert_eq!(outcome, SessionOutcome::Aborted);
     }
 
@@ -475,7 +475,7 @@ mod tests {
             _config: SessionConfig,
         ) -> Result<BackendHandle, BackendError> {
             let (sink, out, events, ev_tx) = channels(16, 64);
-            let _ = self.0.send(End { out, events: ev_tx });
+            drop(self.0.send(End { out, events: ev_tx }));
             Ok(BackendHandle::new(sink, events, None))
         }
     }
@@ -503,7 +503,7 @@ mod tests {
             keywords: [" Myna ", "", "Myna", "Siobhan"].map(String::from).to_vec(),
             ..Default::default()
         };
-        let _ = run_session(&backend, config, in_rx, control_rx, out_tx).await;
+        drop(run_session(&backend, config, in_rx, control_rx, out_tx).await);
         assert_eq!(
             backend.0.lock().unwrap().as_deref(),
             Some(&["Myna".to_owned(), "Siobhan".to_owned()][..])

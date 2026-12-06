@@ -40,7 +40,7 @@ fn events_session(
         let stop = StopHandle::default();
         let run: SessionRun = Box::pin(async move {
             for e in events {
-                let _ = tx.send(e).await;
+                drop(tx.send(e).await);
             }
             Ok(outcome)
         });
@@ -77,8 +77,8 @@ fn build(
 #[tokio::test]
 async fn late_transcribing_event_after_release_does_not_reopen_recording() {
     let staged = |tx: mpsc::Sender<OrchestratorEvent>| -> (SessionRun, StopHandle) {
-        let _ = tx.try_send(OrchestratorEvent::Loading);
-        let _ = tx.try_send(OrchestratorEvent::Ready);
+        drop(tx.try_send(OrchestratorEvent::Loading));
+        drop(tx.try_send(OrchestratorEvent::Ready));
         let stop = StopHandle::default();
         let stop2 = stop.clone();
         let run: SessionRun = Box::pin(async move {
@@ -89,9 +89,9 @@ async fn late_transcribing_event_after_release_does_not_reopen_recording() {
             while !stop2.is_stopped() {
                 tokio::time::sleep(Duration::from_millis(2)).await;
             }
-            let _ = tx.send(OrchestratorEvent::Transcribing).await;
-            let _ = tx.send(OrchestratorEvent::Final("hello".into())).await;
-            let _ = tx.send(OrchestratorEvent::Done("hello".into())).await;
+            drop(tx.send(OrchestratorEvent::Transcribing).await);
+            drop(tx.send(OrchestratorEvent::Final("hello".into())).await);
+            drop(tx.send(OrchestratorEvent::Done("hello".into())).await);
             Ok(SessionOutcome::Completed {
                 transcript: "hello".into(),
             })
@@ -137,9 +137,9 @@ fn two_segment_focus_session(
     outcome: SessionOutcome,
 ) -> impl FnMut(mpsc::Sender<OrchestratorEvent>) -> (SessionRun, StopHandle) + Send {
     move |tx: mpsc::Sender<OrchestratorEvent>| {
-        let _ = tx.try_send(OrchestratorEvent::Loading);
-        let _ = tx.try_send(OrchestratorEvent::Ready);
-        let _ = tx.try_send(OrchestratorEvent::Final("first".into()));
+        drop(tx.try_send(OrchestratorEvent::Loading));
+        drop(tx.try_send(OrchestratorEvent::Ready));
+        drop(tx.try_send(OrchestratorEvent::Final("first".into())));
         let stop = StopHandle::default();
         let stop2 = stop.clone();
         let outcome = outcome.clone();
@@ -147,10 +147,11 @@ fn two_segment_focus_session(
             while !stop2.is_stopped() {
                 tokio::time::sleep(Duration::from_millis(2)).await;
             }
-            let _ = tx.send(OrchestratorEvent::Final("second".into())).await;
-            let _ = tx
-                .send(OrchestratorEvent::Done("first second".into()))
-                .await;
+            drop(tx.send(OrchestratorEvent::Final("second".into())).await);
+            drop(
+                tx.send(OrchestratorEvent::Done("first second".into()))
+                    .await,
+            );
             Ok(outcome)
         });
         (run, stop)
@@ -583,16 +584,16 @@ async fn a_live_preedit_switch_reaches_the_next_hypothesis() {
     let session = move |tx: mpsc::Sender<OrchestratorEvent>| {
         let switch = slot.take().expect("single-use session");
         let run: SessionRun = Box::pin(async move {
-            let _ = tx.send(OrchestratorEvent::Unstable("before".into())).await;
+            drop(tx.send(OrchestratorEvent::Unstable("before".into())).await);
             // A small sleep lets the controller's select poll `events_rx` and
             // route "before" (with preedit=false) before the switch flips.
             // `yield_now` is not sufficient without `biased` because the
             // select may re-poll `run` before `events_rx`.
             tokio::time::sleep(Duration::from_millis(10)).await;
             switch.set(true);
-            let _ = tx.send(OrchestratorEvent::Unstable("after".into())).await;
-            let _ = tx.send(OrchestratorEvent::Final("after".into())).await;
-            let _ = tx.send(OrchestratorEvent::Done("after".into())).await;
+            drop(tx.send(OrchestratorEvent::Unstable("after".into())).await);
+            drop(tx.send(OrchestratorEvent::Final("after".into())).await);
+            drop(tx.send(OrchestratorEvent::Done("after".into())).await);
             Ok(SessionOutcome::Completed {
                 transcript: "after".into(),
             })
@@ -1005,7 +1006,7 @@ fn scripted_sessions(
         let (events, outcome) = scripts.next().expect("one script per utterance");
         let run: SessionRun = Box::pin(async move {
             for e in events {
-                let _ = tx.send(e).await;
+                drop(tx.send(e).await);
             }
             Ok(outcome)
         });
@@ -1428,7 +1429,7 @@ fn retiring(
         let finish = finish.clone();
         let run: SessionRun = Box::pin(async move {
             finish.notified().await;
-            let _ = tx.send(OrchestratorEvent::Final("late".into())).await;
+            drop(tx.send(OrchestratorEvent::Final("late".into())).await);
             Ok(SessionOutcome::Completed {
                 transcript: "late".into(),
             })

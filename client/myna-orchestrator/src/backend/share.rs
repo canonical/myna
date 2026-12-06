@@ -462,7 +462,7 @@ mod tests {
             std::process::id(),
             std::thread::current().id()
         ));
-        let _ = std::fs::remove_dir_all(&base);
+        drop(std::fs::remove_dir_all(&base));
         std::fs::create_dir_all(&base).expect("tmpdir");
         base
     }

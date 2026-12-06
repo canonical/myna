@@ -41,14 +41,15 @@ async fn perf_hermetic_per_segment_overhead_within_tolerance() {
     // A session that commits SEGMENTS `Final`s then completes.
     let session = move |tx: mpsc::Sender<OrchestratorEvent>| -> (SessionRun, StopHandle) {
         let run: SessionRun = Box::pin(async move {
-            let _ = tx.send(OrchestratorEvent::Loading).await;
-            let _ = tx.send(OrchestratorEvent::Ready).await;
+            drop(tx.send(OrchestratorEvent::Loading).await);
+            drop(tx.send(OrchestratorEvent::Ready).await);
             for i in 0..SEGMENTS {
-                let _ = tx
-                    .send(OrchestratorEvent::Final(format!("segment {i}")))
-                    .await;
+                drop(
+                    tx.send(OrchestratorEvent::Final(format!("segment {i}")))
+                        .await,
+                );
             }
-            let _ = tx.send(OrchestratorEvent::Done(String::new())).await;
+            drop(tx.send(OrchestratorEvent::Done(String::new())).await);
             Ok(SessionOutcome::Completed {
                 transcript: String::new(),
             })

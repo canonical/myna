@@ -170,9 +170,11 @@ pub fn play_on(clip: &Clip, remote: Option<&str>) -> Result<(), PlaybackError> {
             )))
         }
     });
-    let _ = deadline
-        .update_timer(Some(clip.duration() + SLACK), None)
-        .into_result();
+    drop(
+        deadline
+            .update_timer(Some(clip.duration() + SLACK), None)
+            .into_result(),
+    );
 
     let props = properties! {
         *keys::MEDIA_TYPE => "Audio",
@@ -213,7 +215,7 @@ pub fn play_on(clip: &Clip, remote: Option<&str>) -> Result<(), PlaybackError> {
                 }
                 if *cursor == clip.samples.len() {
                     flushed = true;
-                    let _ = stream.flush(true);
+                    drop(stream.flush(true));
                 }
             }
         })
@@ -255,7 +257,7 @@ pub fn play_on(clip: &Clip, remote: Option<&str>) -> Result<(), PlaybackError> {
 
     main_loop.run();
 
-    let _ = stream.disconnect();
+    drop(stream.disconnect());
     drop(listener);
     drop(deadline);
     let result = outcome.borrow_mut().take();

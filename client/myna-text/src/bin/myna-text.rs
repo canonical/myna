@@ -58,7 +58,7 @@ fn run(
         std::fs::create_dir_all(dir)?;
     }
     // A socket left by a killed provider makes bind fail.
-    let _ = std::fs::remove_file(&socket);
+    drop(std::fs::remove_file(&socket));
     let listener = UnixListener::bind(&socket)?;
     // The daemon runs as the user, the provider as root.
     std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o666))?;

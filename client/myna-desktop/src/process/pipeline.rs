@@ -434,7 +434,7 @@ impl Pipeline {
         // before they have answered waits a moment rather than skip its steps.
         if self.catalog.borrow().models.is_empty() && !(self.sources)().is_empty() {
             let mut found = self.catalog.subscribe();
-            let _ = tokio::time::timeout(CATALOG_WAIT, found.changed()).await;
+            drop(tokio::time::timeout(CATALOG_WAIT, found.changed()).await);
         }
         // Text that is kept waits for the models of the language just heard,
         // which a step would otherwise give up on while they load.
@@ -832,7 +832,7 @@ mod tests {
     /// `answer`.
     fn provider(name: &str, answer: &'static str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("myna-pipeline-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("s.sock");
         let listener = UnixListener::bind(&path).unwrap();
@@ -897,7 +897,7 @@ mod tests {
     /// carrying the setting `tau` as 0.8 and hands the text back otherwise.
     fn provider_of_settings(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("myna-options-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("s.sock");
         let listener = UnixListener::bind(&path).unwrap();
@@ -940,7 +940,7 @@ mod tests {
     /// line)` of `script` in turn, and declare `budget_ms`.
     fn slow_provider(name: &str, budget_ms: u64, script: Vec<(u64, String)>) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("myna-slow-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("s.sock");
         let listener = UnixListener::bind(&path).unwrap();
@@ -955,7 +955,7 @@ mod tests {
                         let caps = format!(
                             r#"{{"protocol":"myna-text-v1","models":[{{"id":"t","task":"text.cleanup","class":"edit","budget_ms":{budget_ms},"covers":{{"language":["en"]}}}}],"tasks":[{{"task":"text.cleanup","label":"Ask AI","description":"d"}}]}}"#
                         );
-                        let _ = write.write_all(format!("{caps}\n").as_bytes()).await;
+                        drop(write.write_all(format!("{caps}\n").as_bytes()).await);
                         return;
                     }
                     for (wait, reply) in script {
@@ -1087,7 +1087,7 @@ mod tests {
             steps: Vec::new(),
         }];
         let path = std::env::temp_dir().join(format!("myna-esc-{}.jsonl", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         p.graph = tokio::sync::watch::channel(Some(graph)).1;
         p.record_to = Some(path.clone());
         p.history.set(Some(history::DEFAULT_KEEP_SECS));
@@ -1365,7 +1365,7 @@ mod tests {
     async fn a_dictation_without_a_graph_is_recorded_as_heard() {
         let mut p = pipeline(None, Vec::new()).await;
         let path = std::env::temp_dir().join(format!("myna-plain-{}.jsonl", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         p.record_to = Some(path.clone());
         p.history.set(Some(history::DEFAULT_KEEP_SECS));
         p.graph = tokio::sync::watch::channel(None).1;
@@ -1391,7 +1391,7 @@ mod tests {
         )
         .await;
         let path = std::env::temp_dir().join(format!("myna-rejected-{}.jsonl", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         p.record_to = Some(path.clone());
         p.history.set(Some(history::DEFAULT_KEEP_SECS));
         p.prepare();
@@ -1413,7 +1413,7 @@ mod tests {
         )
         .await;
         let path = std::env::temp_dir().join(format!("myna-record-{}.jsonl", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         p.record_to = Some(path.clone());
         p.history.set(Some(history::DEFAULT_KEEP_SECS));
         p.prepare();
@@ -1450,7 +1450,7 @@ mod tests {
     /// A scratch folder and an empty file in it, granted as Settings does.
     fn granted(tag: &str, name: &str) -> (PathBuf, PathBuf, myna_core::graphs::Sink) {
         let dir = std::env::temp_dir().join(format!("myna-file-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
         std::fs::write(&path, "").unwrap();
@@ -1724,7 +1724,7 @@ mod tests {
             steps: Vec::new(),
         }];
         let path = std::env::temp_dir().join(format!("myna-speak-{}.jsonl", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         p.graph = tokio::sync::watch::channel(Some(graph)).1;
         p.record_to = Some(path.clone());
         p.history.set(Some(history::DEFAULT_KEEP_SECS));
@@ -1781,7 +1781,7 @@ mod tests {
             steps: Vec::new(),
         }];
         let path = std::env::temp_dir().join(format!("myna-clip-{}.jsonl", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         p.graph = tokio::sync::watch::channel(Some(graph)).1;
         p.record_to = Some(path.clone());
         p.history.set(Some(history::DEFAULT_KEEP_SECS));

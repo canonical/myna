@@ -641,7 +641,7 @@ async fn session(purpose: u32, hints: u32) -> (Field, IbusInjector) {
         .await
         .expect("connect to IBus daemon");
     if let Ok(target) = injector.acquire().await {
-        let _ = target.release().await;
+        drop(target.release().await);
     }
     assert_eq!(global_engine().await.as_deref(), Some(PRIOR_ENGINE));
     field.forget_delivered();
@@ -721,7 +721,7 @@ async fn ordinary_field_receives_preedit_and_commit() {
     target.set_preedit("").await;
     field.expect_only_sentinel(target.as_mut()).await;
 
-    let _ = target.release().await;
+    drop(target.release().await);
     assert_eq!(
         global_engine().await.as_deref(),
         Some(PRIOR_ENGINE),
@@ -758,7 +758,7 @@ async fn the_engine_leaves_the_keyboard_layout_to_the_user() {
     };
     assert_eq!(desc.fields().get(2), Some(&Value::from(MYNA_ENGINE)));
     assert_eq!(desc.fields().get(9), Some(&Value::from("default")));
-    let _ = target.release().await;
+    drop(target.release().await);
 }
 
 fn long_text() -> String {
@@ -795,7 +795,7 @@ async fn a_long_commit_reaches_an_xim_field_in_pieces() {
     assert!(pieces.iter().all(|p| p.ends_with(' ')), "{pieces:?}");
     field.expect_only_sentinel(target.as_mut()).await;
 
-    let _ = target.release().await;
+    drop(target.release().await);
     field.close().await;
 }
 
@@ -813,7 +813,7 @@ async fn a_long_commit_reaches_any_other_field_whole() {
     assert_eq!(field.next().await, Seen::Commit(text));
     field.expect_only_sentinel(target.as_mut()).await;
 
-    let _ = target.release().await;
+    drop(target.release().await);
     field.close().await;
 }
 
@@ -865,7 +865,7 @@ async fn the_field_reports_the_text_before_its_cursor() {
     }
     assert_eq!(before, Some('.'));
 
-    let _ = target.release().await;
+    drop(target.release().await);
     field.close().await;
 }
 
@@ -883,7 +883,7 @@ async fn focus_leaving_the_field_ends_the_session() {
         .expect("a focus event within the hang guard");
     assert_eq!(event, Some(FocusEvent::FocusOut));
 
-    let _ = target.release().await;
+    drop(target.release().await);
     field.close().await;
 }
 
@@ -933,7 +933,7 @@ async fn a_focus_blip_around_an_activation_is_not_a_loss() {
         "the blip was reported as a focus loss"
     );
 
-    let _ = target.release().await;
+    drop(target.release().await);
     field.close().await;
 }
 
@@ -990,9 +990,9 @@ impl FreshDaemon {
 
 impl Drop for FreshDaemon {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
+        drop(self.child.kill());
+        drop(self.child.wait());
+        drop(std::fs::remove_dir_all(&self.dir));
     }
 }
 
@@ -1032,7 +1032,7 @@ async fn the_first_activation_on_a_fresh_daemon_reaches_the_field() {
         events.next().now_or_never().is_none(),
         "the key's release was reported as a focus loss"
     );
-    let _ = target.release().await;
+    drop(target.release().await);
     assert_eq!(field.next().await, Seen::Commit("first".into()));
     assert_eq!(field.next().await, Seen::Commit(" words".into()));
 }
@@ -1089,7 +1089,7 @@ async fn a_start_key_held_past_the_grace_still_reaches_the_field() {
     let (acquired, ()) = tokio::join!(injector.acquire(), hold);
     let mut target = acquired.expect("acquire with the key held");
     target.commit("held").await.expect("commit after the hold");
-    let _ = target.release().await;
+    drop(target.release().await);
     assert_eq!(field.next().await, Seen::Commit("held".into()));
     field.close().await;
 }
@@ -1129,7 +1129,7 @@ async fn focus_lost_right_before_completion_reports_focus_lost_not_hidden() {
     let states = indicator.log();
 
     let session = move |tx: tokio::sync::mpsc::Sender<myna_orchestrator::OrchestratorEvent>| {
-        let _ = tx.try_send(myna_orchestrator::OrchestratorEvent::Ready);
+        drop(tx.try_send(myna_orchestrator::OrchestratorEvent::Ready));
         let stop = myna_orchestrator::StopHandle::default();
         let stop2 = stop.clone();
         let focus_field = focus_field.clone();
@@ -1146,16 +1146,18 @@ async fn focus_lost_right_before_completion_reports_focus_lost_not_hidden() {
                 .await
                 .expect("FocusOut");
             tokio::time::sleep(EDGE_AFTER).await;
-            let _ = tx
-                .send(myna_orchestrator::OrchestratorEvent::Final(
+            drop(
+                tx.send(myna_orchestrator::OrchestratorEvent::Final(
                     "hello world".into(),
                 ))
-                .await;
-            let _ = tx
-                .send(myna_orchestrator::OrchestratorEvent::Done(
+                .await,
+            );
+            drop(
+                tx.send(myna_orchestrator::OrchestratorEvent::Done(
                     "hello world".into(),
                 ))
-                .await;
+                .await,
+            );
             Ok(myna_orchestrator::SessionOutcome::Completed {
                 transcript: "hello world".into(),
             })
@@ -1205,7 +1207,7 @@ async fn a_focus_blip_without_an_activation_ends_the_dictation() {
 
     field.focus_out().await;
     tokio::time::sleep(EDGE_AFTER).await;
-    let _ = target.commit("stray").await;
+    drop(target.commit("stray").await);
     tokio::time::sleep(BLIP).await;
     field.ic_call(IC_IFACE, "FocusIn", &()).await;
     let event = tokio::time::timeout(NOTICE, events.next()).await;
@@ -1264,7 +1266,7 @@ async fn releasing_a_superseded_target_leaves_the_live_engine_alone() {
         .await
         .expect("acquire it again, superseding the first lease");
 
-    let _ = superseded.release().await;
+    drop(superseded.release().await);
     assert_eq!(
         global_engine().await.as_deref(),
         Some(MYNA_ENGINE),
@@ -1294,7 +1296,7 @@ async fn release_clears_a_live_preedit_and_sends_nothing_without_one() {
     target.set_preedit("unstable").await;
     assert_eq!(field.next().await, Seen::Preedit("unstable".into(), true));
 
-    let _ = target.release().await;
+    drop(target.release().await);
     assert_eq!(
         field.next().await,
         Seen::HidePreedit,
@@ -1401,7 +1403,7 @@ async fn sentinel_via_fresh_acquire(
     earlier: Option<Box<dyn Target>>,
 ) -> Seen {
     if let Some(earlier) = earlier {
-        let _ = earlier.release().await;
+        drop(earlier.release().await);
     }
     let mut target = injector
         .acquire()
@@ -1409,7 +1411,7 @@ async fn sentinel_via_fresh_acquire(
         .expect("reacquire for the sentinel");
     target.commit(SENTINEL).await.expect("commit the sentinel");
     let seen = field.next().await;
-    let _ = target.release().await;
+    drop(target.release().await);
     seen
 }
 
@@ -1427,7 +1429,7 @@ async fn password_field_is_refused_at_acquire() {
         .expect("acquire the field once ordinary");
     field.expect_only_sentinel(target.as_mut()).await;
 
-    let _ = target.release().await;
+    drop(target.release().await);
     field.close().await;
 }
 
@@ -1460,7 +1462,7 @@ async fn field_turning_secure_mid_session_gets_no_text() {
         "commit never accepted the field after it turned ordinary"
     );
 
-    let _ = target.release().await;
+    drop(target.release().await);
     field.close().await;
 }
 
@@ -1484,7 +1486,7 @@ async fn private_field_is_not_refused() {
     target.commit("hello").await.expect("commit hello");
     assert_eq!(field.next().await, Seen::Commit("hello".into()));
 
-    let _ = target.release().await;
+    drop(target.release().await);
     field.close().await;
 }
 
@@ -1558,7 +1560,7 @@ async fn ibus_preedit_visual_probe() {
     eprintln!(">>> committing 'probe: committed.' — preedit must clear");
     target.commit("probe: committed.").await.expect("commit");
     tokio::time::sleep(Duration::from_secs(1)).await;
-    let _ = target.release().await;
+    drop(target.release().await);
     eprintln!("probe done — was the preedit visible and underlined?");
 }
 
@@ -1631,7 +1633,7 @@ async fn an_engine_taken_while_acquiring_is_claimed_back() {
             .expect("connect to the fresh daemon");
         let shell = async {
             tokio::time::sleep(Duration::from_millis(trial)).await;
-            let _ = shell_sets_global_engine(&field.conn, PRIOR_ENGINE).await;
+            drop(shell_sets_global_engine(&field.conn, PRIOR_ENGINE).await);
             Instant::now()
         };
         let ((acquired, acquire_returned), shell_answered) = tokio::join!(
@@ -1649,7 +1651,7 @@ async fn an_engine_taken_while_acquiring_is_claimed_back() {
         };
         let committed = target.commit("kept").await;
         let seen = field.next_within(NOTICE).await;
-        let _ = target.release().await;
+        drop(target.release().await);
         let restored = injector.global_engine().await;
         eprintln!("trial {trial}: commit {committed:?}, field saw {seen:?}, then {restored:?}");
         let taken_after =
@@ -1793,7 +1795,7 @@ async fn the_injector_outlives_the_daemons_broadcasts() {
         .await
         .expect("acquire answered")
         .expect("acquire");
-    let _ = target.release().await;
+    drop(target.release().await);
     field.close().await;
 }
 
@@ -1826,7 +1828,7 @@ async fn an_input_source_picked_mid_dictation_ends_it_and_is_kept() {
         Some(Some(FocusEvent::FocusOut)),
         "the refusal ends the dictation"
     );
-    let _ = target.release().await;
+    drop(target.release().await);
     assert_eq!(
         global_engine().await.as_deref(),
         Some(PICKED_ENGINE),

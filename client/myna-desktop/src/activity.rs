@@ -529,7 +529,7 @@ impl Tracker {
             .unwrap_or_default();
         if activity != inner.shown {
             inner.shown.clone_from(&activity);
-            let _ = self.out.send(Out::Activity(activity));
+            drop(self.out.send(Out::Activity(activity)));
         }
     }
 
@@ -542,7 +542,7 @@ impl Tracker {
                 file: inner.file,
             };
             let json = serde_json::to_string(&announcement).expect("an announcement serialises");
-            let _ = self.out.send(Out::Announcement(json));
+            drop(self.out.send(Out::Announcement(json)));
         }
     }
 }

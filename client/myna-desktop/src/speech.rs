@@ -130,7 +130,7 @@ async fn exchange(socket: &PathBuf, text: &str, language: Option<&str>) -> Resul
     expect(&mut read, 230).await?;
     send(&mut write, &frame(text)).await?;
     expect(&mut read, 225).await?;
-    let _ = send(&mut write, "QUIT\r\n").await;
+    drop(send(&mut write, "QUIT\r\n").await);
     Ok(())
 }
 
@@ -245,7 +245,7 @@ mod tests {
         fn setup(&mut self) -> Box<dyn Speaker> {
             self.heard.lock().unwrap().clear();
             let socket = self.dir.join("speechd.sock");
-            let _ = std::fs::remove_file(&socket);
+            drop(std::fs::remove_file(&socket));
             serve(socket.clone(), self.heard.clone(), true);
             Box::new(Ssip::new(Some(socket)))
         }
@@ -257,7 +257,7 @@ mod tests {
 
     fn dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("myna-ssip-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -307,7 +307,7 @@ mod tests {
         let listener = UnixListener::bind(&socket).unwrap();
         tokio::spawn(async move {
             let (mut stream, _) = listener.accept().await.unwrap();
-            let _ = stream.write_all(b"500 ERROR INTERNAL\r\n").await;
+            drop(stream.write_all(b"500 ERROR INTERNAL\r\n").await);
             tokio::time::sleep(Duration::from_secs(1)).await;
         });
         let result = Ssip::new(Some(socket)).speak("Hi.", None).await;

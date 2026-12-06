@@ -412,7 +412,7 @@ impl Steps {
 
     /// A session is starting: warm the models.
     pub fn prepare(&self) {
-        let _ = self.jobs.send(Job::Prepare);
+        drop(self.jobs.send(Job::Prepare));
     }
 
     /// Take `committed`, text the model will not change, and send each
@@ -435,7 +435,7 @@ impl Steps {
     fn send(&mut self, sentence: String) {
         self.next += 1;
         self.waiting.push_back((self.next, sentence.clone()));
-        let _ = self.jobs.send(Job::Text(self.next, sentence));
+        drop(self.jobs.send(Job::Text(self.next, sentence)));
     }
 
     /// Settle every answer that came; the text they make, as a file output

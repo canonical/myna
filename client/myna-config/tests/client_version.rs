@@ -24,7 +24,7 @@ fn repo_root() -> PathBuf {
 fn scratch(name: &str) -> PathBuf {
     let dir =
         std::env::temp_dir().join(format!("myna-client-version-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    drop(fs::remove_dir_all(&dir));
     fs::create_dir_all(dir.join("client")).unwrap();
     dir
 }

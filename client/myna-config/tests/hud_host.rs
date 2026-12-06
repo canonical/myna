@@ -15,8 +15,8 @@ struct Killer(Child);
 
 impl Drop for Killer {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        drop(self.0.kill());
+        drop(self.0.wait());
     }
 }
 
@@ -102,7 +102,7 @@ impl Daemon {
                                     None::<&gio::Cancellable>,
                                 )
                                 .unwrap();
-                                let _ = done.send(());
+                                let _sent = done.send(());
                             }
                             Err(std::sync::mpsc::TryRecvError::Empty) => {}
                             Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
@@ -135,7 +135,7 @@ impl Rig {
     /// `body` is the fake HUD's script; it gets the log path as `$LOG`.
     fn new(tag: &str, body: &str, grace_ms: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("hud-host-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let script = dir.join("hud");
         std::fs::write(
@@ -235,7 +235,7 @@ impl Rig {
                 break status;
             }
             if Instant::now() > deadline {
-                let _ = host.kill();
+                drop(host.kill());
                 panic!("the host outlived its display");
             }
             std::thread::sleep(Duration::from_millis(25));
@@ -248,8 +248,8 @@ impl Rig {
     /// Replace the host started without a display by one started with `vars`.
     fn restart_host_on(&mut self, vars: &[(&str, &str)]) -> Child {
         let mut idle = self.host.take().unwrap();
-        let _ = idle.kill();
-        let _ = idle.wait();
+        drop(idle.kill());
+        drop(idle.wait());
         self.start_host_on("3000", vars)
     }
 
@@ -266,11 +266,11 @@ impl Rig {
 impl Drop for Rig {
     fn drop(&mut self) {
         if let Some(mut host) = self.host.take() {
-            let _ = host.kill();
-            let _ = host.wait();
+            drop(host.kill());
+            drop(host.wait());
         }
-        let _ = Command::new("pkill").args(["-f", &self.marker()]).status();
-        let _ = std::fs::remove_dir_all(&self.dir);
+        drop(Command::new("pkill").args(["-f", &self.marker()]).status());
+        drop(std::fs::remove_dir_all(&self.dir));
     }
 }
 
@@ -433,8 +433,8 @@ impl Xvfb {
     }
 
     fn stop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        drop(self.0.kill());
+        drop(self.0.wait());
     }
 }
 

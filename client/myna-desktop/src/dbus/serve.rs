@@ -885,7 +885,7 @@ impl ZbusBus {
                     );
                 }
             }
-            let _ = lost.send(true);
+            let _sent = lost.send(true);
         });
     }
 
@@ -897,7 +897,7 @@ impl ZbusBus {
         let mut rx = self.lost.subscribe();
         async move {
             // Err means the sender is gone, which is the bus gone too.
-            let _ = rx.wait_for(|lost| *lost).await;
+            drop(rx.wait_for(|lost| *lost).await);
         }
     }
 
@@ -1153,7 +1153,7 @@ mod tests {
         let (_hold, held) = std::sync::mpsc::channel::<()>();
         let held = std::sync::Mutex::new(held);
         let busy = Player::spawn_with_output(Live::new(myna_core::SoundSet::Myna), move |_| {
-            let _ = held.lock().unwrap().recv();
+            let _received = held.lock().unwrap().recv();
             Ok(())
         })
         .expect("player thread");

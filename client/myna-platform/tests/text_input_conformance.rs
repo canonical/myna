@@ -192,7 +192,7 @@ impl Target for RefTarget {
             _ => {
                 let mut desk = self.desk.subscribe();
                 stream::once(async move {
-                    let _ = desk.wait_for(|d| d.lease != id || d.lost).await;
+                    drop(desk.wait_for(|d| d.lease != id || d.lost).await);
                     FocusEvent::FocusOut
                 })
                 .boxed()

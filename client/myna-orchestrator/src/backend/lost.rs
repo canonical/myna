@@ -128,7 +128,7 @@ mod tests {
         fn new(name: &str) -> Self {
             let root =
                 std::env::temp_dir().join(format!("myna-lost-{}-{name}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&root);
+            drop(std::fs::remove_dir_all(&root));
             std::fs::create_dir_all(root.join("backend")).expect("backend");
             Self { root }
         }
@@ -146,7 +146,7 @@ mod tests {
         /// The share's path now names the bare mount point.
         fn detach(&self, share: &str) {
             let aside = self.root.join(format!("aside-{share}"));
-            let _ = std::fs::remove_dir_all(&aside);
+            drop(std::fs::remove_dir_all(&aside));
             std::fs::rename(self.dir().join(share), aside).expect("aside");
             std::fs::create_dir(self.dir().join(share)).expect("mount point");
         }
@@ -167,7 +167,7 @@ mod tests {
 
     impl Drop for Backend {
         fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.root);
+            drop(std::fs::remove_dir_all(&self.root));
         }
     }
 

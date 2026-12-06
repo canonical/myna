@@ -1541,7 +1541,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_file_output_gets_every_piece_heard() {
         let home = std::env::temp_dir().join(format!("myna-captions-save-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("meeting-notes.md"), "").unwrap();
         let graph = saving_graph(&home);
@@ -1569,7 +1569,7 @@ mod tests {
             "Hello there.\nHow are you?\nFine and\n",
             "switched off, the open sentence is kept"
         );
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
     }
 
     fn saving_graph(home: &std::path::Path) -> Graph {
@@ -1600,7 +1600,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_file_holds_the_committed_text_the_overlay_was_sent() {
         let home = std::env::temp_dir().join(format!("myna-captions-same-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("meeting-notes.md"), "").unwrap();
         let rig = rig_saving(vec![app(7, "Firefox")], vec![saving_graph(&home)]);
@@ -1642,7 +1642,7 @@ mod tests {
         rig.wanted.send(Vec::new()).unwrap();
         settle().await;
         let file = std::fs::read_to_string(&saved).unwrap();
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
         // The box began again with the second playback; the file keeps both.
         let first = "Calisthenics and foundation. Progress disappeared , then it was gone.";
         assert_eq!(words(&file), format!("{first} {heard}"), "file:\n{file}");
@@ -1662,7 +1662,7 @@ mod tests {
         for steps in [false, true] {
             let home = std::env::temp_dir()
                 .join(format!("myna-captions-late-{}-{steps}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&home);
+            drop(std::fs::remove_dir_all(&home));
             std::fs::create_dir_all(&home).unwrap();
             let mut graph = saving_graph(&home);
             if steps {
@@ -1689,7 +1689,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(100)).await;
             let saved = home.join("meeting-notes.md");
             let file = std::fs::read_to_string(&saved).unwrap();
-            let _ = std::fs::remove_dir_all(&home);
+            drop(std::fs::remove_dir_all(&home));
             assert!(
                 !file.is_empty() && !file.starts_with('\n'),
                 "steps {steps}: {file:?}"
@@ -1703,7 +1703,7 @@ mod tests {
     #[tokio::test]
     async fn a_refused_file_is_said_beside_the_words_until_it_saves_again() {
         let home = std::env::temp_dir().join(format!("myna-captions-said-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
         std::fs::create_dir_all(&home).unwrap();
         let rig = rig_saving(vec![app(7, "Firefox")], vec![saving_graph(&home)]);
         *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("Hello there.".into())];
@@ -1718,7 +1718,7 @@ mod tests {
         rig.nodes.send(vec![]).unwrap();
         let caption = until(&rig, "saving again", |c| c.save.is_empty()).await;
         assert_eq!(caption.notice, "");
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
     }
 
     /// A provider that goes away mid-captions leaves the words as heard,
@@ -1748,7 +1748,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_closing_transcript_does_not_rewrite_but_adds_what_follows() {
         let home = std::env::temp_dir().join(format!("myna-captions-close-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("meeting-notes.md"), "").unwrap();
         let rig = rig_saving(vec![app(7, "Firefox")], vec![saving_graph(&home)]);
@@ -1769,7 +1769,7 @@ mod tests {
             std::fs::read_to_string(&saved).unwrap(),
             "hello there.\nhow are you?\nFine, thanks.\n"
         );
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
     }
 
     #[tokio::test(start_paused = true)]
@@ -1844,7 +1844,7 @@ mod tests {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
         let dir =
             std::env::temp_dir().join(format!("myna-captions-tr-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("t.sock");
         let listener = tokio::net::UnixListener::bind(&path).unwrap();
@@ -1929,7 +1929,7 @@ mod tests {
     #[tokio::test]
     async fn the_file_holds_the_processed_text_the_overlay_settled_on() {
         let home = std::env::temp_dir().join(format!("myna-captions-steps-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("meeting-notes.md"), "").unwrap();
         let mut graph = saving_graph(&home);
@@ -1956,7 +1956,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let saved = home.join("meeting-notes.md");
         let file = std::fs::read_to_string(&saved).unwrap();
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
         assert_eq!(words(&file), heard, "file:\n{file}");
         assert_eq!(file.lines().count(), 3, "a line a sentence: {file}");
     }
@@ -2253,7 +2253,7 @@ mod tests {
     #[tokio::test]
     async fn a_source_that_goes_before_a_commit_has_its_last_words_finished() {
         let home = std::env::temp_dir().join(format!("myna-captions-drain-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("meeting-notes.md"), "").unwrap();
         let mut graph = saving_graph(&home);
@@ -2278,7 +2278,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let saved = home.join("meeting-notes.md");
         let file = std::fs::read_to_string(&saved).unwrap();
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
         assert_eq!(words(&file), "[es] They were walking home.", "{file}");
     }
 

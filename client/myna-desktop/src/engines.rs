@@ -34,7 +34,7 @@ mod tests {
     /// A share with `provider.env` naming `snap`, whose socket lists `models`.
     fn share(snap: &str) -> (std::path::PathBuf, UnixListener) {
         let dir = std::env::temp_dir().join(format!("myna-engines-{}-{snap}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         let provider = dir.join("provider");
         std::fs::create_dir_all(&provider).unwrap();
         std::fs::write(
@@ -82,7 +82,7 @@ mod tests {
         assert_eq!(found[0].engines(), ["gpu", "cpu"]);
         assert_eq!(found[0].cost("gpu").unwrap().vram, 7);
         assert_eq!(found[0].free["ram"], 100);
-        let _ = std::fs::remove_dir_all(dir);
+        drop(std::fs::remove_dir_all(dir));
     }
 
     #[tokio::test]
@@ -92,7 +92,7 @@ mod tests {
         tokio::spawn(answer(listener, models));
 
         assert!(scan(&BackendSocket::Search(dir.clone())).await.is_empty());
-        let _ = std::fs::remove_dir_all(dir);
+        drop(std::fs::remove_dir_all(dir));
     }
 
     #[tokio::test]

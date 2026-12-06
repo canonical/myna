@@ -133,7 +133,7 @@ impl Poke {
         let gap = last.map(|before| at.duration_since(before));
         myna_core::dbg_log!("trigger", "poke, {gap:?} after the one before");
         *last = Some(at);
-        let _ = self.tx.try_send(Arrival { at, gap });
+        let _sent = self.tx.try_send(Arrival { at, gap });
     }
 }
 
@@ -275,7 +275,7 @@ pub async fn listen(path: PathBuf, poke: Poke) {
     let _socket = Socket(path);
     while let Ok((mut conn, _)) = listener.accept().await {
         let mut buf = [0u8; 16];
-        let _ = conn.read(&mut buf).await; // content ignored; presence is the signal
+        drop(conn.read(&mut buf).await); // content ignored; presence is the signal
         poke.poke();
     }
 }
@@ -283,7 +283,7 @@ pub async fn listen(path: PathBuf, poke: Poke) {
 /// Bind, replacing a stale socket a crashed daemon left behind (which would
 /// otherwise fail with EADDRINUSE).
 fn bind(path: &Path) -> std::io::Result<UnixListener> {
-    let _ = std::fs::remove_file(path);
+    drop(std::fs::remove_file(path));
     UnixListener::bind(path)
 }
 
@@ -292,7 +292,7 @@ struct Socket(PathBuf);
 
 impl Drop for Socket {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        drop(std::fs::remove_file(&self.0));
     }
 }
 
@@ -315,7 +315,7 @@ mod tests {
     fn listening_with(tag: &str, quiet: Duration) -> (ControlTrigger, PathBuf) {
         let path = std::env::temp_dir().join(format!("myna-ctl-{tag}-{}.sock", std::process::id()));
         let trigger = ControlTrigger::with_quiet(quiet);
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         tokio::spawn(listen(path.clone(), trigger.poke()));
         (trigger, path)
     }
@@ -371,7 +371,7 @@ mod tests {
     #[tokio::test]
     async fn toggle_without_daemon_errors_cleanly() {
         let path = std::env::temp_dir().join("myna-ctl-absent.sock");
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         assert!(send_toggle(&path).await.is_err());
     }
 
@@ -603,7 +603,7 @@ mod tests {
         assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Press));
         tokio::time::sleep(Duration::from_millis(300)).await;
         poke.poke();
-        let _ = tokio::time::timeout(Duration::from_millis(10), trigger.next_edge()).await;
+        drop(tokio::time::timeout(Duration::from_millis(10), trigger.next_edge()).await);
         trigger.discard_pending().await;
         tokio::time::sleep(REPEAT_FOLLOW).await;
         assert!(!has_edge(&mut trigger).await, "the discarded press toggled");
@@ -659,7 +659,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_bind_is_retried_until_the_directory_exists() {
         let dir = std::env::temp_dir().join(format!("myna-ctl-late-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         let path = dir.join("myna-desktop.sock");
         let mut trigger = ControlTrigger::new();
         tokio::spawn(listen(path.clone(), trigger.poke()));
@@ -671,6 +671,6 @@ mod tests {
 
         send_toggle(&path).await.unwrap();
         assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Press));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
     }
 }

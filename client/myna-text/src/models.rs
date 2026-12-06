@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn every_model_of_a_known_kind_is_found_and_the_rest_skipped() {
         let root = std::env::temp_dir().join(format!("myna-text-models-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        drop(std::fs::remove_dir_all(&root));
         let manifest = |dir: &str, json: &str| {
             std::fs::create_dir_all(root.join(dir)).unwrap();
             std::fs::write(root.join(dir).join(MANIFEST), json).unwrap();
@@ -148,7 +148,7 @@ mod tests {
     #[test]
     fn the_catalog_names_each_model_by_its_component() {
         let root = std::env::temp_dir().join(format!("myna-text-catalog-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        drop(std::fs::remove_dir_all(&root));
         for (dir, json) in [
             ("model-b", r#"{"kind":"k","id":"b","task":"text.shout"}"#),
             ("model-a", r#"{"kind":"k","id":"a","task":"text.shout"}"#),

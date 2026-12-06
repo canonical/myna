@@ -142,10 +142,10 @@ pub fn init_i18n() {
     // `<dir>/locale` and, finding no catalog, never selects the domain.
     if let Some(directory) = std::env::var_os("MYNA_CONFIG_LOCALEDIR").filter(|d| !d.is_empty()) {
         gettextrs::setlocale(gettextrs::LocaleCategory::LcAll, "");
-        let _ = gettextrs::bindtextdomain(GETTEXT_DOMAIN, directory);
-        let _ = gettextrs::bind_textdomain_codeset(GETTEXT_DOMAIN, "UTF-8");
-        let _ = gettextrs::textdomain(GETTEXT_DOMAIN);
+        drop(gettextrs::bindtextdomain(GETTEXT_DOMAIN, directory));
+        drop(gettextrs::bind_textdomain_codeset(GETTEXT_DOMAIN, "UTF-8"));
+        drop(gettextrs::textdomain(GETTEXT_DOMAIN));
         return;
     }
-    let _ = gettextrs::TextDomain::new(GETTEXT_DOMAIN).init();
+    drop(gettextrs::TextDomain::new(GETTEXT_DOMAIN).init());
 }

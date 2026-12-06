@@ -505,7 +505,7 @@ fn generated_shader_compiles_under_glslang() {
             output.status.success() && !text.contains("ERROR"),
             "compiles as {label}:\n{text}"
         );
-        let _ = std::fs::remove_file(&dir);
+        drop(std::fs::remove_file(&dir));
     }
 }
 
@@ -612,7 +612,7 @@ fn the_vertex_stage_compiles_under_glslang() {
             output.status.success() && !text.contains("ERROR"),
             "vertex stage compiles as {label}:\n{text}"
         );
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
     }
 }
 

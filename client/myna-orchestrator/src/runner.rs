@@ -131,7 +131,7 @@ async fn pump_capture<S: AudioSource>(
                 }
                 Some(CaptureHealth::Ended) if !ended => {
                     ended = true;
-                    let _ = control.send(OrchestratorControl::CaptureEnded).await;
+                    drop(control.send(OrchestratorControl::CaptureEnded).await);
                 }
                 Some(_) => {}
                 None => health_open = false,
@@ -183,9 +183,11 @@ async fn pump_capture<S: AudioSource>(
                 // speech an overloaded buffer refused - so it says so instead
                 // of reading like a clean end.
                 let fault = Failure::audio_lost(err);
-                let _ = control
-                    .send(OrchestratorControl::CaptureLost { fault })
-                    .await;
+                drop(
+                    control
+                        .send(OrchestratorControl::CaptureLost { fault })
+                        .await,
+                );
             }
         }
 
@@ -196,15 +198,17 @@ async fn pump_capture<S: AudioSource>(
             match fault.take() {
                 Some(err) if !accepted => {
                     let fault = Failure::capture(&err);
-                    let _ = control
-                        .send(OrchestratorControl::CaptureFailed { fault })
-                        .await;
+                    drop(
+                        control
+                            .send(OrchestratorControl::CaptureFailed { fault })
+                            .await,
+                    );
                     return;
                 }
                 _ => {
                     if !ended {
                         ended = true;
-                        let _ = control.send(OrchestratorControl::CaptureEnded).await;
+                        drop(control.send(OrchestratorControl::CaptureEnded).await);
                     }
                     pending = Some(OrchestratorInput::EndOfAudio);
                 }

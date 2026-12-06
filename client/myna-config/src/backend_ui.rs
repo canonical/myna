@@ -640,7 +640,7 @@ impl BackendUi {
             diagnostics_page,
         );
         *ui.store.borrow_mut() = store;
-        let _ = window.set(Rc::downgrade(&ui));
+        drop(window.set(Rc::downgrade(&ui)));
         ui.read_preferred_languages(|| {
             myna_core::locale::preferred_languages(&myna_core::locale::SystemLocale::default())
         });
@@ -1507,7 +1507,7 @@ impl BackendUi {
             Some("diagnostics") => self.on_diagnostics_requested(),
             _ if self.backend_tab_shown.get() => {
                 if let Some(page) = self.backend_slot.child() {
-                    let _ = WidgetExt::activate_action(&page, "backend.refresh", None);
+                    drop(WidgetExt::activate_action(&page, "backend.refresh", None));
                 }
             }
             _ => {}
@@ -6704,7 +6704,7 @@ mod tests {
             let dir = std::env::temp_dir().join(format!("myna-first-pick-{}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
             let file = dir.join("keyfile");
-            let _ = std::fs::remove_file(&file);
+            drop(std::fs::remove_file(&file));
             let handle = || {
                 crate::processing_ui::tests::store_over(
                     &gio::functions::keyfile_settings_backend_new(

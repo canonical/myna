@@ -930,8 +930,8 @@ impl EngineState {
     async fn standing(&self, id: u64, sure: bool) -> Standing {
         let mut rx = self.lease.subscribe();
         let mut standing = Standing::Lost;
-        let _ = rx
-            .wait_for(|lease| match lease.standing(id) {
+        drop(
+            rx.wait_for(|lease| match lease.standing(id) {
                 Some(Standing::Unsure) if sure => false,
                 Some(now) => {
                     standing = now;
@@ -939,7 +939,8 @@ impl EngineState {
                 }
                 None => false,
             })
-            .await;
+            .await,
+        );
         standing
     }
 
@@ -1033,11 +1034,13 @@ impl EngineState {
             if tokio::time::Instant::now() >= deadline {
                 break;
             }
-            let _ = tokio::time::timeout_at(
-                deadline,
-                rx.wait_for(|l| l.pending_deadline(id, started) != Some(deadline)),
-            )
-            .await;
+            drop(
+                tokio::time::timeout_at(
+                    deadline,
+                    rx.wait_for(|l| l.pending_deadline(id, started) != Some(deadline)),
+                )
+                .await,
+            );
         }
         let mut settled = false;
         self.lease.send_if_modified(|lease| {
@@ -1075,9 +1078,10 @@ impl EngineState {
             return false;
         }
         let mut rx = self.lease.subscribe();
-        let _ = rx
-            .wait_for(|l| l.id != id || !matches!(l.binding, Binding::Left { .. }))
-            .await;
+        drop(
+            rx.wait_for(|l| l.id != id || !matches!(l.binding, Binding::Left { .. }))
+                .await,
+        );
         self.holds(id)
     }
 
@@ -1095,7 +1099,7 @@ impl EngineState {
     fn loss(&self, id: u64) -> BoxStream<'static, FocusEvent> {
         let mut rx = self.lease.subscribe();
         stream::once(async move {
-            let _ = rx.wait_for(|l| !l.held_by(id)).await;
+            drop(rx.wait_for(|l| !l.held_by(id)).await);
             FocusEvent::FocusOut
         })
         .boxed()
@@ -1409,7 +1413,7 @@ impl IbusInjector {
     async fn rollback(&self, lease: u64) {
         let retired = self.state.retire(lease);
         if let Some(displaced) = self.state.reclaim(retired) {
-            let _ = call(&self.conn, "SetGlobalEngine", &(displaced,)).await;
+            drop(call(&self.conn, "SetGlobalEngine", &(displaced,)).await);
         }
     }
 }
@@ -1603,7 +1607,7 @@ impl IbusTarget {
     /// Best-effort; focus-out already discards it (`PREEDIT_MODE_CLEAR`).
     async fn hide_preedit(&mut self) {
         if std::mem::take(&mut self.preedit_active) && self.state.holds(self.lease) {
-            let _ = self.emit("HidePreeditText", &()).await;
+            drop(self.emit("HidePreeditText", &()).await);
         }
     }
 
@@ -1788,11 +1792,11 @@ impl Target for IbusTarget {
         // Retired first: the restore focuses our engine out.
         let retired = self.state.retire(self.lease);
         if std::mem::take(&mut self.preedit_active) && retired == Retired::Held {
-            let _ = self.emit("HidePreeditText", &()).await;
+            drop(self.emit("HidePreeditText", &()).await);
         }
         match self.state.reclaim(retired) {
             Some(displaced) => {
-                let _ = call(&self.conn, "SetGlobalEngine", &(displaced,)).await;
+                drop(call(&self.conn, "SetGlobalEngine", &(displaced,)).await);
             }
             None => myna_core::dbg_log!("inject", "release: nothing to restore ({retired:?})"),
         }
@@ -3195,7 +3199,7 @@ mod tests {
     fn temp_dir(tag: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("myna-ibus-test-{}-{}", std::process::id(), tag));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -3222,7 +3226,7 @@ mod tests {
             .collect();
         let addr = pick_address(files, Some("unix-wayland-0"), &snap_private).unwrap();
         assert!(addr.starts_with("unix:path="), "{addr}");
-        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        drop(std::fs::remove_dir_all(file.parent().unwrap()));
     }
 
     /// Under confinement the real home comes from snapd, not the user
@@ -3255,7 +3259,7 @@ mod tests {
 
         let want = std::fs::read_to_string(&file).unwrap();
         assert!(want.contains(&addr), "{addr} not from {}", file.display());
-        let _ = std::fs::remove_dir_all(&root);
+        drop(std::fs::remove_dir_all(&root));
     }
 
     /// A service's environment is frozen at its start, so an inherited
@@ -3277,7 +3281,7 @@ mod tests {
 
         let want = std::fs::read_to_string(&file).unwrap();
         assert!(want.contains(&addr), "{addr} not from {}", file.display());
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
     }
 
     #[test]
@@ -3296,7 +3300,7 @@ mod tests {
             discover_address_in(&|k| vars.get(k).cloned()).unwrap(),
             env_addr
         );
-        let _ = std::fs::remove_dir_all(&home);
+        drop(std::fs::remove_dir_all(&home));
     }
 
     /// With nothing to fall back to, the error must name the dead override,
@@ -3369,7 +3373,7 @@ mod tests {
         assert!(msg.contains("PID 4194303 is gone"), "{msg}");
         assert!(msg.contains("abc-unix-wayland-0"), "{msg}");
         assert!(!msg.contains("socket"), "the socket is there: {msg}");
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
     }
 
     /// The socket path in an address file is D-Bus percent-encoded: a home with
@@ -3401,7 +3405,7 @@ mod tests {
             .expect("a live daemon whose socket is there must be picked");
         // Handed to zbus still encoded: it unescapes the address itself.
         assert!(addr.contains("%40"), "{addr}");
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
     }
 
     /// The address handed to zbus carries the DECODED path: zbus 5.18 does not
@@ -3473,6 +3477,6 @@ mod tests {
             !msg.contains("is gone ("),
             "must not blame the live PID: {msg}"
         );
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
     }
 }

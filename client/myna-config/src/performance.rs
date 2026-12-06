@@ -364,7 +364,7 @@ pub fn spin_probe(cpu: u32) -> Option<u64> {
         }
     }
     stop.store(true, Ordering::Relaxed);
-    let _ = spinner.join();
+    drop(spinner.join());
     best
 }
 

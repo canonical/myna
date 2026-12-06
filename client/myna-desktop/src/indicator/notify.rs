@@ -99,7 +99,7 @@ impl Toasts for SessionToasts {
 
     async fn close(&self, id: u32) {
         if let Ok(proxy) = self.proxy().await {
-            let _ = proxy.close_notification(id).await;
+            drop(proxy.close_notification(id).await);
         }
     }
 }

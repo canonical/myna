@@ -97,7 +97,7 @@ mod tests {
     /// A provider that answers every line with `reply`, once per connection.
     fn provider(reply: &'static str) -> (std::path::PathBuf, tokio::task::JoinHandle<()>) {
         let dir = std::env::temp_dir().join(format!("myna-wire-{}-{reply:.8}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("s.sock");
         let listener = UnixListener::bind(&path).unwrap();

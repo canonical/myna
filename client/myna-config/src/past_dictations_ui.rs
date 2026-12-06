@@ -419,7 +419,7 @@ fn keep_for(settings: &gio::Settings) -> adw::ActionRow {
         let settings = settings.clone();
         move |unit| {
             if let Some(name) = history::UNITS.get(unit.selected() as usize) {
-                let _ = settings.set_string(history::KEY_KEEP_UNIT, name);
+                drop(settings.set_string(history::KEY_KEEP_UNIT, name));
             }
         }
     });

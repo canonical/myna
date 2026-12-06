@@ -120,6 +120,6 @@ mod tests {
             fake.property("StatusMessage").is_none(),
             "pump must not touch StatusMessage"
         );
-        let _ = Arc::strong_count(&service.bus());
+        let _count = Arc::strong_count(&service.bus());
     }
 }

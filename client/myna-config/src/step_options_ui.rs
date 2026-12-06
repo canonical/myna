@@ -157,7 +157,7 @@ impl StepSettings {
                 params,
             };
             crate::graph_editor_ui::edit(&self.ui, &self.setup, change);
-            let _ = ui;
+            drop(ui);
         }
     }
 
@@ -253,7 +253,7 @@ impl StepSettings {
             let this = Rc::downgrade(self);
             move |_| {
                 if let Some(this) = this.upgrade() {
-                    let _ = this.change(Change::ResetAll);
+                    drop(this.change(Change::ResetAll));
                 }
             }
         });
@@ -311,7 +311,7 @@ impl StepSettings {
                 let this = Rc::downgrade(self);
                 move |_| {
                     if let Some(this) = this.upgrade() {
-                        let _ = this.change(Change::Reset { key: key.clone() });
+                        drop(this.change(Change::Reset { key: key.clone() }));
                     }
                 }
             });
@@ -346,7 +346,7 @@ impl StepSettings {
                         let value = if switch.is_active() { "true" } else { "false" };
                         if let Some(this) = this.upgrade() {
                             if this.params_value(&change.0) != value {
-                                let _ = this.change(change.1(value.to_owned()));
+                                drop(this.change(change.1(value.to_owned())));
                             }
                         }
                     }
@@ -381,7 +381,7 @@ impl StepSettings {
                         let at = combo.selected() as usize;
                         if at != selected {
                             if let (Some(this), Some(value)) = (this.upgrade(), values.get(at)) {
-                                let _ = this.change(change.1(value.clone()));
+                                drop(this.change(change.1(value.clone())));
                             }
                         }
                     }
@@ -449,7 +449,7 @@ impl StepSettings {
                         }
                         if let Some(this) = this.upgrade() {
                             let text = format!("{:.*}", digits as usize, spin.value());
-                            let _ = this.change(change.1(text));
+                            drop(this.change(change.1(text)));
                         }
                     }
                 });
@@ -540,7 +540,7 @@ impl StepSettings {
                             key: key.clone(),
                             value: members.join(" "),
                         };
-                        let _ = this.change(change);
+                        drop(this.change(change));
                     }
                 }
             });
@@ -961,10 +961,10 @@ impl StepSettings {
                 move |_| {
                     if let Some(this) = this.upgrade() {
                         let edit = TableEdit::Restore(row.clone());
-                        let _ = this.change(Change::Table {
+                        drop(this.change(Change::Table {
                             key: key.clone(),
                             edit,
-                        });
+                        }));
                     }
                 }
             });
@@ -1047,10 +1047,10 @@ impl StepSettings {
                         }
                     }
                     if let Some(this) = this.upgrade() {
-                        let _ = this.change(Change::Table {
+                        drop(this.change(Change::Table {
                             key: key.clone(),
                             edit: edit.clone(),
-                        });
+                        }));
                     }
                 }
             });

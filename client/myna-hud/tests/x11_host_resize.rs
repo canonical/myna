@@ -67,20 +67,20 @@ fn window_manager(display: &str) {
                         request.width = request.width.map(|w| limits.0.clamp(w));
                         request.height = request.height.map(|h| limits.1.clamp(h));
                     }
-                    let _ = conn.configure_window(e.window, &request);
+                    drop(conn.configure_window(e.window, &request));
                     if managed.contains(&e.window) {
                         let _ = synthetic_configure(&conn, root, e.window);
                     }
-                    let _ = conn.flush();
+                    drop(conn.flush());
                 }
                 Event::MapRequest(e) => {
                     std::thread::sleep(LAG);
                     if !managed.contains(&e.window) {
                         managed.push(e.window);
                     }
-                    let _ = conn.map_window(e.window);
+                    drop(conn.map_window(e.window));
                     let _ = synthetic_configure(&conn, root, e.window);
-                    let _ = conn.flush();
+                    drop(conn.flush());
                 }
                 Event::UnmapNotify(e) => managed.retain(|&w| w != e.window),
                 _ => {}

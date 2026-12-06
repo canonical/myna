@@ -277,7 +277,7 @@ mod tests {
     async fn wedged_backend(tag: &str) -> (std::path::PathBuf, tokio::task::JoinHandle<()>) {
         let path =
             std::env::temp_dir().join(format!("myna-orch-{tag}-{}.sock", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         let listener = tokio::net::UnixListener::bind(&path).unwrap();
         let task = tokio::spawn(async move {
             let mut held = Vec::new();
@@ -294,7 +294,7 @@ mod tests {
         let started = std::time::Instant::now();
         let got = query_capabilities_within(&path, std::time::Duration::from_millis(200)).await;
         task.abort();
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         assert!(matches!(got, Err(BackendError::Transport(_))), "{got:?}");
         assert!(started.elapsed() < std::time::Duration::from_secs(3));
     }

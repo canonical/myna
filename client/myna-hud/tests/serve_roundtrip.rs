@@ -44,7 +44,7 @@ impl PrivateBus {
             .ok()?;
         let address = address.trim();
         if address.is_empty() {
-            let _ = child.kill();
+            drop(child.kill());
             return None;
         }
         std::env::set_var("DBUS_SESSION_BUS_ADDRESS", address);
@@ -54,8 +54,8 @@ impl PrivateBus {
 
 impl Drop for PrivateBus {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        drop(self.0.kill());
+        drop(self.0.wait());
     }
 }
 
