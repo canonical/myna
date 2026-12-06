@@ -35,10 +35,10 @@ const CLOSE = 28;
 const LAYOUT_FILE = GLib.build_filenamev(
     [GLib.get_user_config_dir(), 'myna-shell', 'captions-layout.json']);
 
-function loadLayouts() {
+async function loadLayouts(cancellable) {
     try {
-        const [ok, bytes] = GLib.file_get_contents(LAYOUT_FILE);
-        return ok ? parseLayouts(new TextDecoder().decode(bytes)) : {};
+        const [bytes] = await Gio.File.new_for_path(LAYOUT_FILE).load_contents_async(cancellable);
+        return parseLayouts(new TextDecoder().decode(bytes));
     } catch {
         return {};
     }
@@ -124,7 +124,7 @@ class CaptionBox {
         this.close = new St.Button({style: styles.close, reactive: true, visible: false,
             can_focus: false, width: CLOSE, height: CLOSE,
             child: new St.Icon({icon_name: 'window-close-symbolic', icon_size: 16})});
-        this.close.connect('clicked', () => this._overlay.close(this));
+        this.close.connectObject('clicked', () => this._overlay.close(this), this);
         this.corner = new St.Widget({layout_manager: new Clutter.FixedLayout(), reactive: true,
             visible: false, width: CORNER, height: CORNER, can_focus: false});
         this._bars = [];
@@ -139,10 +139,10 @@ class CaptionBox {
         Main.layoutManager.uiGroup.add_child(this.actor);
         const chrome = [this.pill, this.close, this.corner].map(handle => this._addHandle(handle));
         this._chrome = chrome.every(Boolean);
-        this.pill.connect('enter-event', () => {
+        this.pill.connectObject('enter-event', () => {
             this._reveal(true);
             return Clutter.EVENT_PROPAGATE;
-        });
+        }, this);
         this._wire(this.pill, 'move');
         this._wire(this.corner, 'size');
     }
@@ -154,11 +154,33 @@ class CaptionBox {
         this._dragging?.grab?.dismiss();
         this._dragging = null;
         for (const handle of [this.pill, this.close, this.corner]) {
+            handle.disconnectObject(this);
             if (this._chrome)
                 Main.layoutManager.removeChrome(handle);
-            handle.destroy();
         }
+        for (const bar of this._bars)
+            bar.destroy();
+        this._bars = [];
+        this.halo.destroy();
+        this.halo = null;
+        this.words.destroy();
+        this.words = null;
+        this.view.destroy();
+        this.view = null;
+        this.note.destroy();
+        this.note = null;
+        this.grab.destroy();
+        this.grab = null;
+        this.title.destroy();
+        this.title = null;
+        this.pill.destroy();
+        this.pill = null;
+        this.close.destroy();
+        this.close = null;
+        this.corner.destroy();
+        this.corner = null;
         this.actor.destroy();
+        this.actor = null;
     }
 
     // Shells before 48 take input only where chrome says so; later ones pick
@@ -324,7 +346,8 @@ class CaptionBox {
     }
 
     _wire(handle, kind) {
-        handle.connect('button-press-event', (_actor, event) => {
+        handle.connectObject(
+        'button-press-event', (_actor, event) => {
             if (event.get_button() !== Clutter.BUTTON_PRIMARY)
                 return Clutter.EVENT_PROPAGATE;
             const [x, y] = event.get_coords();
@@ -335,22 +358,22 @@ class CaptionBox {
                 grab: global.stage.grab(handle),
             };
             return Clutter.EVENT_STOP;
-        });
-        handle.connect('motion-event', (_actor, event) => {
+        },
+        'motion-event', (_actor, event) => {
             if (!this._dragging)
                 return Clutter.EVENT_PROPAGATE;
             const [x, y] = event.get_coords();
             this._overlay.dragged(this, this._dragging, {x, y});
             return Clutter.EVENT_STOP;
-        });
-        handle.connect('button-release-event', () => {
+        },
+        'button-release-event', () => {
             if (!this._dragging)
                 return Clutter.EVENT_PROPAGATE;
             this._dragging.grab?.dismiss();
             this._dragging = null;
             this._overlay.dropped(this);
             return Clutter.EVENT_STOP;
-        });
+        }, this);
     }
 }
 
@@ -385,7 +408,6 @@ export class CaptionsOverlay {
     }
 
     enable() {
-        this._layouts = loadLayouts();
         // Drawn, but clear and off screen: a hidden actor has no style yet.
         const probe = style => new St.Label({text: 'Ag', style, opacity: 0, x: -5000, reactive: false});
         this._probe = probe(this._styles.body);
@@ -395,12 +417,18 @@ export class CaptionsOverlay {
         Main.layoutManager.uiGroup.add_child(this._pillProbe);
         Main.layoutManager.connectObject('monitors-changed', () => this.relayout(), this);
         Main.sessionMode.connectObject('updated', () => this.relayout(), this);
-        this._proxy.whenReady(() => {
+        this._cancellable = new Gio.Cancellable();
+        loadLayouts(this._cancellable).then(layouts => {
             if (!this._probe)
                 return;
-            this._proxy.proxy.connectObject('g-properties-changed',
-                () => this._reflect(), this);
-            this._reflect();
+            this._layouts = layouts;
+            this._proxy.whenReady(() => {
+                if (!this._probe)
+                    return;
+                this._proxy.proxy.connectObject('g-properties-changed',
+                    () => this._reflect(), this);
+                this._reflect();
+            });
         });
     }
 
@@ -411,6 +439,8 @@ export class CaptionsOverlay {
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
+        this._cancellable?.cancel();
+        this._cancellable = null;
         for (const box of this._boxes.values())
             box.destroy();
         this._boxes.clear();

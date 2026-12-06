@@ -45,6 +45,7 @@ export default class MynaShellExtension extends Extension {
         // the compositor, on Wayland and X11 alike, focus-independent.
         this._clipboard = new ClipboardOwner({
             proxy: this._proxy,
+            // shexli-ci: EGO-A-005 - the daemon's Clipboard output is the feature: write-only, no read of the selection
             setText: text => St.Clipboard.get_default()
                 .set_text(St.ClipboardType.CLIPBOARD, text),
             log: msg => console.log(`[myna-shell] ${msg}`),
