@@ -253,6 +253,16 @@ jobs:
           name: ${{ matrix.desktop == 'gnome' && format('e2e-{0}', matrix.release) || format('e2e-{0}-{1}', matrix.desktop, matrix.release) }}
           retention-days: 14
           path: e2e-tests/.run/artifacts/
+      # The suites that failed only where the runner's host stopped the guest
+      # (e2e-tests/tools/inconclusive.py): e2e-result lists them and counts
+      # the nights in a row.
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.desktop == 'gnome' && format('inconclusive-{0}', matrix.release) || format('inconclusive-{0}-{1}', matrix.desktop, matrix.release) }}
+          retention-days: 14
+          if-no-files-found: ignore
+          path: e2e-tests/.run/inconclusive/
       # The checkpoints alone, kept longer than the whole artifact: the
       # contact sheet compares with the last green nightly's.
       - if: always()
@@ -266,11 +276,18 @@ jobs:
   # The one check to require: every e2e job passed, or none had to run. A
   # skipped matrix job reports under its unexpanded name, so requiring the
   # per-release checks would leave a pull request outside the paths waiting.
+  # A suite that failed only where the host stopped the guest passes its job
+  # as INCONCLUSIVE; this job lists those, and fails a nightly on main when
+  # one suite was inconclusive three nights running, so a real regression
+  # that loses audio cannot hide behind the host.
   e2e-result:
     if: always()
     needs: [changes, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}
@@ -280,6 +297,39 @@ jobs:
           echo "changes=$CHANGES run=$RUN e2e=$E2E"
           [ "$CHANGES" = success ] || exit 1
           [ "$RUN" = false ] || [ "$E2E" = success ]
+      - if: always()
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: e2e-tests/tools
+      - if: always()
+        run: python3 -I e2e-tests/tools/test_inconclusive.py
+      - if: always() && needs.changes.outputs.run == 'true'
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: inconclusive-*
+          path: inconclusive/current
+          merge-multiple: true
+      - if: always() && needs.changes.outputs.run == 'true'
+        name: List the inconclusive suites
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
+        run: |
+          mkdir -p inconclusive/current
+          previous=()
+          if [ "$NIGHTLY" = true ]; then
+            ids=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow e2e.yml --branch main --event schedule --status completed --limit 3 \
+              --json databaseId --jq '.[].databaseId')
+            for id in $ids; do
+              [ "$id" != "$GITHUB_RUN_ID" ] || continue
+              [ "${#previous[@]}" -lt 4 ] || break
+              mkdir -p "inconclusive/$id"
+              gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern 'inconclusive-*' --dir "inconclusive/$id" || true
+              previous+=(--previous "inconclusive/$id")
+            done
+          fi
+          python3 -I e2e-tests/tools/inconclusive.py result inconclusive/current "${previous[@]}" --summary "$GITHUB_STEP_SUMMARY"
 
   # Nightly (and on dispatch): the Xubuntu and Kubuntu screenshots of this run
   # beside the last approved run's. "Approved" is the newest green scheduled or
