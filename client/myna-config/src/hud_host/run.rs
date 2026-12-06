@@ -304,7 +304,7 @@ fn watch_display(shared: &Shared, display: Option<Display>) {
 
 fn is_executable(path: &str) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    let candidates: Vec<std::path::PathBuf> = if path.contains('/') {
+    let candidates: Vec<PathBuf> = if path.contains('/') {
         vec![path.into()]
     } else {
         std::env::var_os("PATH")

@@ -8,7 +8,7 @@ const LONGEST_DROP: usize = 6;
 
 /// Why an answer was not used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Rejected {
+pub(super) enum Rejected {
     Empty,
     /// An edit wrote a word that was not said, or reordered them.
     NewWord,
@@ -20,7 +20,7 @@ pub enum Rejected {
 }
 
 /// Whether `answer` may replace `input` for a step of `class`.
-pub fn verdict(class: Class, input: &str, answer: &str) -> Result<(), Rejected> {
+pub(super) fn verdict(class: Class, input: &str, answer: &str) -> Result<(), Rejected> {
     let breaks = class == Class::Format && answer.contains('\n');
     if answer.trim().is_empty() && !breaks {
         return Err(Rejected::Empty);

@@ -230,10 +230,7 @@ mod tests {
     #[test]
     fn a_missing_file_reports_the_os_error() {
         let err = WavFileSource::new("/nonexistent/clip.wav").err().unwrap();
-        assert_eq!(
-            err.to_string(),
-            std::io::Error::from_raw_os_error(2).to_string()
-        );
+        assert_eq!(err.to_string(), io::Error::from_raw_os_error(2).to_string());
     }
 
     #[tokio::test]

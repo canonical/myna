@@ -229,6 +229,10 @@ impl Host {
         let Ok(entries) = std::fs::read_dir(&self.proc_dir) else {
             return false;
         };
+        #[expect(
+            unsafe_code,
+            reason = "query current uid via getuid(2) to filter /proc entries"
+        )]
         // SAFETY: getuid has no preconditions and cannot fail.
         let uid = unsafe { libc::getuid() };
         entries.flatten().any(|entry| {

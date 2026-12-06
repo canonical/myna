@@ -1,9 +1,9 @@
 // Oldest release measured to compile data/*.blp to output equivalent to
 // 0.20.4's: noble's 0.12.0 differs only in writing translatable="true" for
 // "yes", which GtkBuilder reads alike.
-pub const MINIMUM: (u32, u32, u32) = (0, 12, 0);
+pub(crate) const MINIMUM: (u32, u32, u32) = (0, 12, 0);
 
-pub fn check(version_output: &str) -> Result<(), String> {
+pub(crate) fn check(version_output: &str) -> Result<(), String> {
     let found = version_output.trim();
     let (major, minor, patch) = MINIMUM;
     let install = format!("install blueprint-compiler {major}.{minor}.{patch} or newer");

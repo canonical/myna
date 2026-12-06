@@ -11,13 +11,13 @@ use myna_core::text_wire::{Capability, StepProgress};
 use crate::models::Manifest;
 use crate::provider::{Model, Params, Refused};
 
-pub struct Slow {
+pub(crate) struct Slow {
     capability: Capability,
     seconds: u64,
     statuses: Vec<String>,
 }
 
-pub fn build(_: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
+pub(crate) fn build(_: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
     let seconds = manifest
         .rest
         .get("seconds")

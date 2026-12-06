@@ -339,7 +339,14 @@ impl OptionSpec {
             }
             Kind::Url if !is_url(value) => return Err(Invalid::NotUrl),
             Kind::Table => return self.check_table(value),
-            _ => {}
+            Kind::Boolean
+            | Kind::Choice
+            | Kind::String
+            | Kind::Text
+            | Kind::Url
+            | Kind::Secret
+            | Kind::Group
+            | Kind::Unknown => {}
         }
         if let Some(rule) = &self.validate {
             if !rule.pattern.is_empty() && !matches(&rule.pattern, value) {
@@ -389,7 +396,17 @@ impl Column {
             Kind::Choice if !self.choices.iter().any(|c| c.value == cell) => {
                 return Err(Invalid::NotChoice)
             }
-            _ => {}
+            Kind::Boolean
+            | Kind::Choice
+            | Kind::Set
+            | Kind::String
+            | Kind::Text
+            | Kind::Number
+            | Kind::Url
+            | Kind::Secret
+            | Kind::Table
+            | Kind::Group
+            | Kind::Unknown => {}
         }
         let Some(rule) = &self.validate else {
             return Ok(());

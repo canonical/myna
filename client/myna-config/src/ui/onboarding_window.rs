@@ -11,11 +11,11 @@ mod imp {
     #[template(resource = "/com/canonical/Myna/Config/ui/onboarding-window.ui")]
     pub struct OnboardingWindow {
         #[template_child]
-        pub overlay: gtk::TemplateChild<adw::ToastOverlay>,
+        pub overlay: TemplateChild<adw::ToastOverlay>,
         #[template_child]
-        pub navigation: gtk::TemplateChild<adw::NavigationView>,
+        pub navigation: TemplateChild<adw::NavigationView>,
         #[template_child]
-        pub forward_button: gtk::TemplateChild<gtk::Button>,
+        pub forward_button: TemplateChild<gtk::Button>,
     }
 
     #[glib::object_subclass]

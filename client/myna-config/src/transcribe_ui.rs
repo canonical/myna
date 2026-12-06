@@ -29,12 +29,12 @@ thread_local! {
 }
 
 /// Files the file manager sent before the window could take them.
-pub fn open(files: &[gio::File]) {
+pub(crate) fn open(files: &[gio::File]) {
     open_for(files, None);
 }
 
 /// Like `open`, through the setup `setup` when given, else the usual choice.
-pub fn open_for(files: &[gio::File], setup: Option<&str>) {
+pub(crate) fn open_for(files: &[gio::File], setup: Option<&str>) {
     PENDING.with(|p| {
         p.borrow_mut()
             .extend(files.iter().map(|f| (f.clone(), setup.map(str::to_owned))))
@@ -45,12 +45,12 @@ pub fn open_for(files: &[gio::File], setup: Option<&str>) {
 }
 
 /// Ask for audio or video files and transcribe them as a drop would.
-pub fn choose(from: &gtk::Widget) {
+pub(crate) fn choose(from: &gtk::Widget) {
     choose_for(from, None);
 }
 
 /// Like `choose`, through the setup `setup` when given.
-pub fn choose_for(from: &gtk::Widget, setup: Option<&str>) {
+pub(crate) fn choose_for(from: &gtk::Widget, setup: Option<&str>) {
     let setup = setup.map(str::to_owned);
     let filter = gtk::FileFilter::new();
     filter.set_name(Some(&gettext("Audio and video")));
@@ -73,7 +73,10 @@ pub fn choose_for(from: &gtk::Widget, setup: Option<&str>) {
 }
 
 /// Make `window` take dropped files, and the ones sent to the application.
-pub fn install(window: &adw::ApplicationWindow, overlay: &adw::ToastOverlay) -> Rc<Transcriber> {
+pub(crate) fn install(
+    window: &adw::ApplicationWindow,
+    overlay: &adw::ToastOverlay,
+) -> Rc<Transcriber> {
     let transcriber = Rc::new(Transcriber {
         window: window.clone(),
         overlay: overlay.clone(),
@@ -90,7 +93,10 @@ pub fn install(window: &adw::ApplicationWindow, overlay: &adw::ToastOverlay) -> 
 }
 
 /// A drop target on `widget` for files, of one or many.
-pub fn accept_drops(widget: &impl IsA<gtk::Widget>, dropped: impl Fn(Vec<gio::File>) + 'static) {
+pub(crate) fn accept_drops(
+    widget: &impl IsA<gtk::Widget>,
+    dropped: impl Fn(Vec<gio::File>) + 'static,
+) {
     let target = gtk::DropTarget::new(glib::Type::INVALID, gdk::DragAction::COPY);
     target.set_types(&[gdk::FileList::static_type(), gio::File::static_type()]);
     target.connect_drop(move |_, value, _, _| {
@@ -107,7 +113,7 @@ pub fn accept_drops(widget: &impl IsA<gtk::Widget>, dropped: impl Fn(Vec<gio::Fi
     widget.add_controller(target);
 }
 
-pub struct Transcriber {
+pub(crate) struct Transcriber {
     window: adw::ApplicationWindow,
     overlay: adw::ToastOverlay,
     queue: RefCell<VecDeque<(gio::File, Option<String>)>>,
@@ -124,7 +130,7 @@ impl Transcriber {
     }
 
     /// Queue `files`; those that are not audio or video are refused, said once.
-    pub fn submit(self: &Rc<Self>, files: Vec<gio::File>) {
+    pub(crate) fn submit(self: &Rc<Self>, files: Vec<gio::File>) {
         self.submit_for(files.into_iter().map(|f| (f, None)).collect());
     }
 
@@ -561,7 +567,10 @@ async fn retrying<F: std::future::Future<Output = Result<FileResult, String>>>(
 }
 
 /// Hand the file to the daemon once and wait for its result.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal transcription handoff taking UI state handles explicitly"
+)]
 async fn hand_over(
     connection: &gio::DBusConnection,
     proxy: &gio::DBusProxy,

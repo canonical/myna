@@ -23,7 +23,7 @@ use crate::step_options::{
     TableRowView,
 };
 
-pub struct StepSettings {
+pub(crate) struct StepSettings {
     ui: Weak<ProcessingUi>,
     setup: String,
     index: usize,
@@ -41,7 +41,7 @@ pub struct StepSettings {
 
 /// Push the settings page of step `index` of setup `id`, if its provider
 /// declares any.
-pub fn open(ui: &Rc<ProcessingUi>, id: &str, index: usize) {
+pub(crate) fn open(ui: &Rc<ProcessingUi>, id: &str, index: usize) {
     open_with(ui, id, index, crate::secret_store::keyring());
 }
 
@@ -212,7 +212,7 @@ impl StepSettings {
 
     fn focus_name(&self) -> Option<String> {
         let root = self.page.root()?;
-        let focused = gtk::prelude::RootExt::focus(&root)?;
+        let focused = RootExt::focus(&root)?;
         let name = focused.widget_name().to_string();
         name.starts_with("opt-").then_some(name)
     }
@@ -1546,7 +1546,7 @@ mod tests {
             active: Some("g".into()),
         };
         let (ui, _page) = installed(&graphs);
-        let task = |task: &str, options: &str| myna_core::text_wire::Task {
+        let task = |task: &str, options: &str| Task {
             task: task.into(),
             label: task.into(),
             description: "Demo.".into(),
@@ -1984,7 +1984,7 @@ mod tests {
             active: Some("g".into()),
         };
         let (ui, _page) = installed(&graphs);
-        let task = myna_core::text_wire::Task {
+        let task = Task {
             task: "text.demo".into(),
             label: "Tidy".into(),
             description: "Demo.".into(),

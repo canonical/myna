@@ -11,19 +11,19 @@ mod imp {
     #[template(resource = "/com/canonical/Myna/Config/ui/diagnostics-page.ui")]
     pub struct DiagnosticsPage {
         #[template_child]
-        pub preferences_page: gtk::TemplateChild<adw::PreferencesPage>,
+        pub preferences_page: TemplateChild<adw::PreferencesPage>,
         #[template_child]
-        pub setup_group: gtk::TemplateChild<adw::PreferencesGroup>,
+        pub setup_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub warnings_group: gtk::TemplateChild<adw::PreferencesGroup>,
+        pub warnings_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub report_group: gtk::TemplateChild<adw::PreferencesGroup>,
+        pub report_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
-        pub report_view: gtk::TemplateChild<gtk::TextView>,
+        pub report_view: TemplateChild<gtk::TextView>,
         #[template_child]
-        pub copy_button: gtk::TemplateChild<gtk::Button>,
+        pub copy_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub refresh_button: gtk::TemplateChild<gtk::Button>,
+        pub refresh_button: TemplateChild<gtk::Button>,
     }
 
     #[glib::object_subclass]

@@ -21,8 +21,14 @@ use std::time::{Duration, Instant};
 use gtk4::glib;
 
 /// The installed handler for `signum`, `SIG_DFL` when there is none.
+#[expect(
+    unsafe_code,
+    reason = "query POSIX signal disposition via sigaction(2)"
+)]
 fn disposition(signum: libc::c_int) -> libc::sighandler_t {
+    // SAFETY: libc::sigaction is a plain C struct where all-zeros is valid before writing.
     let mut current: libc::sigaction = unsafe { std::mem::zeroed() };
+    // SAFETY: passing NULL for act queries the current disposition into `current`.
     let read = unsafe { libc::sigaction(signum, std::ptr::null(), &mut current) };
     assert_eq!(read, 0, "sigaction({signum}) failed");
     current.sa_sigaction
@@ -43,7 +49,13 @@ fn a_signal_reaches_the_main_loop_and_leaves_the_default_behind() {
     );
 
     // Unhandled, this kills the test binary — surviving it IS property 1.
-    assert_eq!(unsafe { libc::raise(libc::SIGTERM) }, 0);
+    #[expect(
+        unsafe_code,
+        reason = "raise SIGTERM to test signal handler installation"
+    )]
+    // SAFETY: raise(2) delivers SIGTERM to the current process, handled by quit_on_signal.
+    let raised = unsafe { libc::raise(libc::SIGTERM) };
+    assert_eq!(raised, 0);
 
     // Property 2. The watch is one-shot, so dispatching it drops GLib's last
     // SIGTERM source and the default disposition comes back.

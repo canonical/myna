@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 /// One captions graph, as `myna_desktop::captions::Caption` publishes it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-pub struct Caption {
+pub(crate) struct Caption {
     pub id: String,
     pub name: String,
     pub status: String,
@@ -32,7 +32,7 @@ struct Wire {
 
 /// The captions the property carries; none for empty or unreadable text,
 /// which is what a daemon with nothing running publishes.
-pub fn parse(json: &str) -> Vec<Caption> {
+pub(crate) fn parse(json: &str) -> Vec<Caption> {
     serde_json::from_str::<Wire>(json)
         .map(|wire| wire.captions)
         .unwrap_or_default()
@@ -40,7 +40,7 @@ pub fn parse(json: &str) -> Vec<Caption> {
 
 /// What the window shows.
 #[derive(Debug, PartialEq, Eq)]
-pub struct View {
+pub(crate) struct View {
     pub title: String,
     pub text: String,
     /// Bytes of `text` that are settled; the rest is a guess.
@@ -50,12 +50,12 @@ pub struct View {
 /// The caption to show: `preferred` when it is among them, else the graph
 /// that has something to say, else the first. None when no graph is on.
 /// A graph that has nothing yet shows why, when it has a reason.
-pub fn view(captions: &[Caption], preferred: Option<&str>) -> Option<View> {
+pub(crate) fn view(captions: &[Caption], preferred: Option<&str>) -> Option<View> {
     Some(describe(choose(captions, preferred)?))
 }
 
 /// The caption `view` shows.
-pub fn choose<'a>(captions: &'a [Caption], preferred: Option<&str>) -> Option<&'a Caption> {
+pub(crate) fn choose<'a>(captions: &'a [Caption], preferred: Option<&str>) -> Option<&'a Caption> {
     preferred
         .and_then(|id| captions.iter().find(|c| c.id == id))
         .or_else(|| captions.iter().find(|c| !c.text.is_empty()))
@@ -63,13 +63,13 @@ pub fn choose<'a>(captions: &'a [Caption], preferred: Option<&str>) -> Option<&'
 }
 
 /// How long the last words stay after the source pauses, with fading on.
-pub const KEEP: Duration = Duration::from_secs(5);
+pub(crate) const KEEP: Duration = Duration::from_secs(5);
 
 /// Whether the window is up: only while sound flows, and for [`KEEP`] after
 /// a pause (for ever with fading off) once it has been. A daemon that does
 /// not say whether sound flows gets a window whenever there is a caption.
 #[derive(Default)]
-pub struct Presence {
+pub(crate) struct Presence {
     shown: bool,
     quiet_since: Option<Instant>,
     /// The notice being said and since when, from the first time a window
@@ -78,17 +78,17 @@ pub struct Presence {
 }
 
 /// How long a notice is said.
-pub const NOTICE: Duration = Duration::from_secs(7);
+pub(crate) const NOTICE: Duration = Duration::from_secs(7);
 
 impl Presence {
     /// The notice to put above the words now: said for [`NOTICE`] from the
     /// first time the window was up with it, and not again.
-    pub fn notice(&self, now: Instant) -> Option<&str> {
+    pub(crate) fn notice(&self, now: Instant) -> Option<&str> {
         let (text, since) = self.noticed.as_ref()?;
         (now.duration_since((*since)?) < NOTICE).then_some(text.as_str())
     }
 
-    pub fn visible(&mut self, chosen: Option<&Caption>, now: Instant, fade: bool) -> bool {
+    pub(crate) fn visible(&mut self, chosen: Option<&Caption>, now: Instant, fade: bool) -> bool {
         let up = self.up(chosen, now, fade);
         let said = chosen.map(|c| c.notice.as_str()).filter(|n| !n.is_empty());
         match (said, &mut self.noticed) {

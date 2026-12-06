@@ -13,9 +13,9 @@ mod imp {
     #[template(resource = "/com/canonical/Myna/Config/ui/operation-error-dialog.ui")]
     pub struct OperationErrorDialog {
         #[template_child]
-        pub details_label: gtk::TemplateChild<gtk::Label>,
+        pub details_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub copy_button: gtk::TemplateChild<gtk::Button>,
+        pub copy_button: TemplateChild<gtk::Button>,
         pub details_text: RefCell<String>,
     }
 

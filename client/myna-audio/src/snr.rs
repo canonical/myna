@@ -13,7 +13,7 @@ use myna_core::PcmChunk;
 use crate::voice::{HighPass, FRAME};
 
 /// The cutoff that keeps rumble out of the estimate.
-pub const HIGH_PASS_HZ: f32 = 150.0;
+pub(crate) const HIGH_PASS_HZ: f32 = 150.0;
 
 /// Audio the estimate needs before it means anything.
 const MIN_SECONDS: f64 = 0.5;
@@ -40,7 +40,7 @@ const WADA_G: [f32; 71] = [
 
 /// Per-session WADA-SNR estimate of a capture. Feed it every chunk in order.
 #[derive(Clone, Debug)]
-pub struct SnrEstimator {
+pub(crate) struct SnrEstimator {
     filter: HighPass,
     channels: usize,
     frame_samples: usize,
@@ -49,7 +49,7 @@ pub struct SnrEstimator {
 }
 
 impl SnrEstimator {
-    pub fn new(sample_rate_hz: u32, channels: usize) -> Self {
+    pub(crate) fn new(sample_rate_hz: u32, channels: usize) -> Self {
         let channels = channels.max(1);
         let rate = f64::from(sample_rate_hz.max(1));
         Self {
@@ -64,7 +64,7 @@ impl SnrEstimator {
     /// Observe one chunk. S16LE only, like the rest of the tap. A frame of
     /// digital silence (a muted input, a Bluetooth profile switch) still runs
     /// through the filter but stays out of the estimate.
-    pub fn observe(&mut self, chunk: &PcmChunk) {
+    pub(crate) fn observe(&mut self, chunk: &PcmChunk) {
         if chunk.format.sample_width_bytes != 2 {
             return;
         }
@@ -87,7 +87,7 @@ impl SnrEstimator {
 
     /// The session's SNR in dB, clamped to -10..=60; `None` until half a
     /// second of non-silent audio has been heard.
-    pub fn snr_db(&self) -> Option<f32> {
+    pub(crate) fn snr_db(&self) -> Option<f32> {
         (self.heard.count >= self.min_samples)
             .then(|| self.heard.snr_db())
             .flatten()

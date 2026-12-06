@@ -788,7 +788,7 @@ struct CaptionBackend {
     language: Live<Option<String>>,
     speech_model: Live<Option<String>>,
     /// Where the text providers are, for the steps of a setup.
-    text_dir: Option<std::path::PathBuf>,
+    text_dir: Option<PathBuf>,
 }
 
 impl myna_desktop::captions::CaptionSessions for CaptionBackend {
@@ -933,18 +933,18 @@ struct Handles {
     trigger: ControlTrigger,
     sounds: Sounds,
     /// What `ScanTextModels` notifies.
-    rescan: std::sync::Arc<tokio::sync::Notify>,
+    rescan: Arc<tokio::sync::Notify>,
     /// What `TakeClipboard` and `ClipboardOwned` answer for, and the
     /// pipeline's Clipboard output asks through.
-    clipboard: std::sync::Arc<myna_desktop::dbus::clipboard::Broker>,
+    clipboard: Arc<myna_desktop::dbus::clipboard::Broker>,
     /// What `TranscribeFile` queues and the pipeline and session run.
-    files: std::sync::Arc<myna_desktop::files::FileJobs>,
+    files: Arc<myna_desktop::files::FileJobs>,
     /// What the live captions say, published as `Captions`.
     captions: myna_desktop::captions::Board,
     /// The long phases, shown and said; `activity_out` is what it
     /// publishes, taken once the bus is up.
-    activity: std::sync::Arc<myna_desktop::activity::Tracker>,
-    activity_out: Option<tokio::sync::mpsc::UnboundedReceiver<myna_desktop::activity::Out>>,
+    activity: Arc<myna_desktop::activity::Tracker>,
+    activity_out: Option<mpsc::UnboundedReceiver<myna_desktop::activity::Out>>,
 }
 
 impl Handles {
@@ -952,7 +952,7 @@ impl Handles {
         let (activity, activity_out) =
             myna_desktop::activity::Tracker::new(myna_core::activity::Timing::default());
         Self {
-            activity: std::sync::Arc::new(activity),
+            activity: Arc::new(activity),
             activity_out: Some(activity_out),
             trigger: ControlTrigger::new(),
             sounds: Sounds::spawn(resolved),
@@ -1207,10 +1207,7 @@ const ENGINES_EVERY: Duration = Duration::from_secs(15);
 
 /// Publish `ModelEngines` as the connected models report it, only when it
 /// changes.
-async fn publish_engines(
-    bus: SharedBus,
-    backend: myna_orchestrator::backend::share::BackendSocket,
-) {
+async fn publish_engines(bus: SharedBus, backend: BackendSocket) {
     let mut last = String::new();
     loop {
         let found = myna_desktop::engines::scan(&backend).await;
@@ -1810,7 +1807,7 @@ mod tests {
             .join("LC_MESSAGES");
         std::fs::create_dir_all(&mo_dir).expect("create mo dir");
         let mo = mo_dir.join(format!("{domain}.mo"));
-        std::process::Command::new(msgfmt)
+        Command::new(msgfmt)
             .arg(&po)
             .arg("-o")
             .arg(&mo)
@@ -1837,7 +1834,7 @@ mod tests {
     /// `localedef` is unavailable, so the test can skip on minimal hosts.
     fn build_locale_into(dir: &std::path::Path) -> bool {
         std::fs::create_dir_all(dir).expect("locale parent dir");
-        std::process::Command::new("localedef")
+        Command::new("localedef")
             .args(["--no-archive", "-i", "it_IT", "-f", "UTF-8"])
             .arg(dir.join("it_IT.UTF-8"))
             .status()
@@ -2039,7 +2036,7 @@ mod tests {
 
     #[test]
     fn a_press_runs_the_setup_the_poke_named() {
-        let poke = myna_desktop::shortcut::control::ControlTrigger::new().poke();
+        let poke = ControlTrigger::new().poke();
         let settings = myna_core::Settings {
             processing: myna_core::graphs::Graphs::shipped(),
             ..Default::default()
@@ -2345,7 +2342,7 @@ mod tests {
     /// A backend that answers `capabilities.query` the way `transport_ws.py`
     /// does: greeting first, then one reply. Any other opening frame (a
     /// session) is dropped.
-    async fn fake_backend(streaming: Option<bool>) -> (tempdir::Dir, std::path::PathBuf) {
+    async fn fake_backend(streaming: Option<bool>) -> (tempdir::Dir, PathBuf) {
         use futures_util::{SinkExt, StreamExt};
         use tokio_tungstenite::tungstenite::Message;
 
@@ -2379,9 +2376,9 @@ mod tests {
     }
 
     mod tempdir {
-        pub struct Dir(pub std::path::PathBuf);
+        pub(super) struct Dir(pub std::path::PathBuf);
         impl Dir {
-            pub fn new(tag: &str) -> Self {
+            pub(super) fn new(tag: &str) -> Self {
                 let path = std::env::temp_dir().join(format!(
                     "myna-desktop-{tag}-{}-{:?}",
                     std::process::id(),

@@ -12,29 +12,29 @@ mod imp {
     #[template(resource = "/com/canonical/Myna/Config/ui/onboarding-shortcut.ui")]
     pub struct OnboardingShortcut {
         #[template_child]
-        pub description: gtk::TemplateChild<crate::ui::BalancedLabel>,
+        pub description: TemplateChild<crate::ui::BalancedLabel>,
         #[template_child]
-        pub shortcut_box: gtk::TemplateChild<gtk::Box>,
+        pub shortcut_box: TemplateChild<gtk::Box>,
         #[template_child]
-        pub shortcut_button: gtk::TemplateChild<gtk::Button>,
+        pub shortcut_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub shortcut_stack: gtk::TemplateChild<gtk::Stack>,
+        pub shortcut_stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub relogin_box: gtk::TemplateChild<gtk::Box>,
+        pub relogin_box: TemplateChild<gtk::Box>,
         #[template_child]
-        pub relogin_note: gtk::TemplateChild<crate::ui::BalancedLabel>,
+        pub relogin_note: TemplateChild<crate::ui::BalancedLabel>,
         #[template_child]
-        pub log_out_button: gtk::TemplateChild<gtk::Button>,
+        pub log_out_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub capture_field: gtk::TemplateChild<gtk::Label>,
+        pub capture_field: TemplateChild<gtk::Label>,
         #[template_child]
-        pub capture_illustration: gtk::TemplateChild<gtk::Picture>,
+        pub capture_illustration: TemplateChild<gtk::Picture>,
         #[template_child]
-        pub capture_room: gtk::TemplateChild<gtk::Stack>,
+        pub capture_room: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub capture_refusal: gtk::TemplateChild<gtk::Label>,
+        pub capture_refusal: TemplateChild<gtk::Label>,
         #[template_child]
-        pub capture_cancel: gtk::TemplateChild<gtk::Button>,
+        pub capture_cancel: TemplateChild<gtk::Button>,
     }
 
     #[glib::object_subclass]
@@ -44,7 +44,7 @@ mod imp {
         type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
-            <crate::ui::BalancedLabel as glib::prelude::StaticTypeExt>::ensure_type();
+            <crate::ui::BalancedLabel as StaticTypeExt>::ensure_type();
             klass.bind_template();
         }
 

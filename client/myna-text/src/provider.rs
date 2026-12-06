@@ -352,7 +352,7 @@ pub(crate) mod tests {
     use super::*;
 
     /// Upper-cases what it is given and counts its warms.
-    pub struct Shout {
+    pub(crate) struct Shout {
         pub id: &'static str,
         pub warmed: Arc<Mutex<u32>>,
     }

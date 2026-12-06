@@ -30,11 +30,11 @@ use crate::stats::AudioStats;
 /// It is deliberately generous — 5 minutes (~9.6 MB at 16 kHz mono S16LE) — so
 /// normal dictation, including a slow cold load, never trips it. **Provisional**
 /// — revisit alongside T29.
-pub const DEFAULT_RING_DEPTH: Duration = Duration::from_secs(300);
+pub(crate) const DEFAULT_RING_DEPTH: Duration = Duration::from_secs(300);
 
 /// Default chunk duration (~100 ms, the prototype's value): small enough for
 /// low latency, large enough to avoid per-chunk overhead.
-pub const DEFAULT_CHUNK: Duration = Duration::from_millis(100);
+pub(crate) const DEFAULT_CHUNK: Duration = Duration::from_millis(100);
 
 /// The audio adapter: capture from a backend into a bounded ring, exactly one
 /// format, with a stats tap. Construct via [`CaptureSource::builder`].

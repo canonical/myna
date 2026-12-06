@@ -195,10 +195,10 @@ mod tempdir {
 
     static NEXT: AtomicUsize = AtomicUsize::new(0);
 
-    pub struct Dir(PathBuf);
+    pub(crate) struct Dir(PathBuf);
 
     impl Dir {
-        pub fn new() -> Self {
+        pub(crate) fn new() -> Self {
             let path = std::env::temp_dir().join(format!(
                 "myna-shell-extensions-{}-{}",
                 std::process::id(),
@@ -208,7 +208,7 @@ mod tempdir {
             Self(path)
         }
 
-        pub fn path(&self) -> &Path {
+        pub(crate) fn path(&self) -> &Path {
             &self.0
         }
     }

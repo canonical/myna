@@ -9,18 +9,18 @@ use std::time::Duration;
 
 /// Analysis frame. Short enough that a word boundary lands inside a chunk,
 /// long enough for a stable RMS at 16 kHz (320 samples).
-pub const FRAME: Duration = Duration::from_millis(20);
+pub(crate) const FRAME: Duration = Duration::from_millis(20);
 
 /// Voice must stay above the silence threshold this long before it counts.
 /// A keystroke or a cough decays through the smoother in well under this;
 /// a spoken word does not.
-pub const SUSTAIN: Duration = Duration::from_millis(200);
+pub(crate) const SUSTAIN: Duration = Duration::from_millis(200);
 
 /// The voice measurements ignore everything below this. Speech carries next
 /// to nothing under it, while a microphone's DC offset and the slow drift of
 /// its bias would otherwise read as one endless word (issue #64: a -13 dBFS
 /// offset on an AMD laptop's internal microphone).
-pub const HIGH_PASS_HZ: f32 = 80.0;
+pub(crate) const HIGH_PASS_HZ: f32 = 80.0;
 
 const INITIAL_FLOOR: f32 = 0.003;
 const SPEECH_MIN: f32 = 0.004;
@@ -29,7 +29,7 @@ const SILENCE_FACTOR: f32 = 0.6;
 
 /// Per-session voice tracker. Feed it one RMS per [`FRAME`], in order.
 #[derive(Clone, Debug)]
-pub struct VoiceTracker {
+pub(crate) struct VoiceTracker {
     /// The adaptive floor that decides speech vs silence (murmure's).
     adaptive_floor: f32,
     smoothed: Option<f32>,
@@ -58,7 +58,7 @@ impl Default for VoiceTracker {
 
 impl VoiceTracker {
     /// Observe one frame's RMS (linear full scale) covering `frame` of audio.
-    pub fn observe(&mut self, rms: f32, frame: Duration) {
+    pub(crate) fn observe(&mut self, rms: f32, frame: Duration) {
         self.position += frame;
         if rms < self.adaptive_floor {
             self.adaptive_floor = 0.2 * rms + 0.8 * self.adaptive_floor;
@@ -97,18 +97,18 @@ impl VoiceTracker {
     /// before the first frame. A session minimum rather than the adaptive
     /// floor: the adaptive one climbs slowly and would under-report a noisy
     /// input over a short utterance.
-    pub fn noise_floor(&self) -> f32 {
+    pub(crate) fn noise_floor(&self) -> f32 {
         self.noise_floor.unwrap_or(0.0)
     }
 
     /// The loudest smoothed level heard while voice was sustained, or `0.0`
     /// if no voice has been heard.
-    pub fn speech_level(&self) -> f32 {
+    pub(crate) fn speech_level(&self) -> f32 {
         self.speech_level
     }
 
     /// Capture time at the end of the last frame of sustained voice.
-    pub fn last_voice(&self) -> Option<Duration> {
+    pub(crate) fn last_voice(&self) -> Option<Duration> {
         self.last_voice
     }
 }
@@ -118,14 +118,14 @@ impl VoiceTracker {
 /// graph. Each channel starts from its first sample, so an offset present
 /// from the start never rings through as a step.
 #[derive(Clone, Debug)]
-pub struct HighPass {
+pub(crate) struct HighPass {
     pole: f32,
     /// Per channel: (previous input, previous output).
     state: Vec<Option<(f32, f32)>>,
 }
 
 impl HighPass {
-    pub fn new(sample_rate_hz: u32, channels: usize, cutoff_hz: f32) -> Self {
+    pub(crate) fn new(sample_rate_hz: u32, channels: usize, cutoff_hz: f32) -> Self {
         let pole = (-2.0 * std::f32::consts::PI * cutoff_hz / sample_rate_hz.max(1) as f32).exp();
         Self {
             pole,
@@ -134,7 +134,7 @@ impl HighPass {
     }
 
     /// Filter the next sample of `channel` (wrapped into range).
-    pub fn filter(&mut self, channel: usize, x: f32) -> f32 {
+    pub(crate) fn filter(&mut self, channel: usize, x: f32) -> f32 {
         let channels = self.state.len();
         let slot = &mut self.state[channel % channels];
         let (prev_in, prev_out) = slot.unwrap_or((x, 0.0));

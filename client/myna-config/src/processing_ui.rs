@@ -416,7 +416,13 @@ impl ProcessingUi {
         self.run_change(snap, action);
     }
 
-    #[cfg_attr(test, allow(dead_code))]
+    #[cfg_attr(
+        test,
+        expect(
+            dead_code,
+            reason = "unit tests record requested actions instead of driving snapd"
+        )
+    )]
     fn run_change(self: &Rc<Self>, snap: &str, action: Action) {
         *self.busy.borrow_mut() = Some(snap.to_owned());
         self.progress.set(None);
@@ -618,7 +624,7 @@ impl ProcessingUi {
     /// path. Without one every chip lists only what it stores.
     #[cfg(not(test))]
     fn connect_sources(ui: &Rc<Self>) {
-        gtk::glib::idle_add_local_once({
+        glib::idle_add_local_once({
             let ui = Rc::downgrade(ui);
             move || {
                 let Some(ui) = ui.upgrade() else { return };
@@ -1051,12 +1057,7 @@ impl ProcessingUi {
     fn focused_name(&self) -> Option<String> {
         let root = self.group.root()?;
         let window = root.downcast_ref::<gtk::Window>()?;
-        Some(
-            gtk::prelude::GtkWindowExt::focus(window)?
-                .widget_name()
-                .to_string(),
-        )
-        .filter(|name| !name.is_empty())
+        Some(GtkWindowExt::focus(window)?.widget_name().to_string()).filter(|name| !name.is_empty())
     }
 
     /// Give focus back to the control named `name` after a rebuild, or to
@@ -1181,7 +1182,7 @@ pub(crate) fn summary(
     graph: &Graph,
     lines: &[step_view::Line],
     world: &World,
-    dictated: &myna_core::text::Tongue,
+    dictated: &Tongue,
 ) -> String {
     let on = graph.steps.iter().zip(lines).filter(|(step, _)| step.on);
     if step_view::idle(on.map(|(_, line)| &line.state)) {

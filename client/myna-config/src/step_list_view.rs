@@ -13,7 +13,11 @@ use crate::graph_editor_ui::edit;
 use crate::processing_ui::ProcessingUi;
 
 /// A row for each of graph `id`'s `steps`.
-pub fn rows(ui: &Rc<ProcessingUi>, id: &str, steps: Vec<ShownStep>) -> Vec<adw::PreferencesRow> {
+pub(crate) fn rows(
+    ui: &Rc<ProcessingUi>,
+    id: &str,
+    steps: Vec<ShownStep>,
+) -> Vec<adw::PreferencesRow> {
     // A step without settings keeps their room, so the switches line up.
     let settings = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     let rows = steps.into_iter().enumerate();

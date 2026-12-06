@@ -488,7 +488,7 @@ mod tests {
         let mut graph = Graph::new("g", "G", vec![]);
         graph.outputs = sinks
             .iter()
-            .map(|sink| myna_core::graphs::Output {
+            .map(|sink| graphs::Output {
                 sink: sink.clone(),
                 steps: vec![],
             })

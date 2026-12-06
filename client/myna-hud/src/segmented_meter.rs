@@ -61,7 +61,10 @@ mod imp {
         /// segment. The state drives a fixed lit count (level) or a moving
         /// lit cluster (pulse), per
         /// [`crate::hud_logic::indicator_state`].
-        #[allow(deprecated)]
+        #[expect(
+            deprecated,
+            reason = "uses gtk_style_context_lookup_color via zone_color"
+        )]
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let widget = self.obj();
             let w = widget.width() as f64;
@@ -171,7 +174,10 @@ impl SegmentedMeterView {
 /// Uses the now-deprecated `gtk_style_context_lookup_color` — the only way to
 /// read a CSS custom-property value at runtime in this GTK; there is no
 /// non-deprecated replacement, so it is explicitly allowed here.
-#[allow(deprecated)]
+#[expect(
+    deprecated,
+    reason = "gtk_style_context_lookup_color has no GTK4 replacement for CSS custom properties"
+)]
 fn zone_color(style: &gtk::StyleContext, position: f64, alpha: f32) -> gtk::gdk::RGBA {
     let name = match segment_color(position) {
         SegmentColor::Red => "myna-vu-red",

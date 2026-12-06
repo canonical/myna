@@ -1,9 +1,12 @@
 //! Stand-in desktop services on a private session bus
 //! ([`myna_freedesktop::testing`]), shared by the backends' tests: xfconfd
 //! here, kglobalaccel in [`kglobalaccel`].
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "shared integration-test helper compiled per test binary"
+)]
 
-pub mod kglobalaccel;
+pub(crate) mod kglobalaccel;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -11,7 +14,7 @@ use std::rc::Rc;
 
 use gio::glib::{Variant, VariantTy};
 use gio::prelude::*;
-pub use myna_freedesktop::testing::*;
+pub(crate) use myna_freedesktop::testing::*;
 
 const XML: &str = "<node>\
   <interface name='org.xfce.Xfconf'>\
@@ -42,7 +45,7 @@ const NOT_FOUND: &str = "org.xfce.Xfconf.Error.PropertyNotFound";
 type Store = Rc<RefCell<BTreeMap<String, Variant>>>;
 
 /// Serve xfconf's methods on the bus at `address` until it goes.
-pub fn serve(address: &str, ready: std::sync::mpsc::Sender<()>) {
+pub(crate) fn serve(address: &str, ready: std::sync::mpsc::Sender<()>) {
     serve_as(address, "org.xfce.Xfconf", ready, |connection| {
         let store = Store::default();
         let interface = gio::DBusNodeInfo::for_xml(XML)
@@ -153,6 +156,6 @@ pub fn serve(address: &str, ready: std::sync::mpsc::Sender<()>) {
 
 /// The client end of a stand-in xfconfd on a fresh bus. The server thread
 /// ends when the bus does.
-pub fn connect() -> (gio::DBusConnection, Bus, std::thread::JoinHandle<()>) {
+pub(crate) fn connect() -> (gio::DBusConnection, Bus, std::thread::JoinHandle<()>) {
     connect_with(serve)
 }

@@ -152,7 +152,10 @@ impl OnboardingUi {
     /// own operations cannot start while the wizard sets a backend up.
     /// `languages` runs off the main thread, since the system reader may
     /// block on the system bus; nothing installs until it answers.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "dependency-injection entry point wiring onboarding ports and callbacks"
+    )]
     pub fn present_with_ports(
         application: &adw::Application,
         initial: Vec<Component>,
@@ -839,7 +842,7 @@ impl OnboardingUi {
         // then says nothing, so a finished run hands it to Next.
         let install = self.components_page.install_button();
         let install_focused =
-            gtk::prelude::GtkWindowExt::focus(&self.window).as_ref() == Some(install.upcast_ref());
+            GtkWindowExt::focus(&self.window).as_ref() == Some(install.upcast_ref());
         self.render_components(&components, setting_up);
         let waiting = Waiting::of(&components);
         self.shortcut_page

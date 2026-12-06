@@ -123,7 +123,7 @@ mod tests {
             .unwrap_or_else(|| panic!("{text} in the menu"))
     }
 
-    fn of_kind(ui: &ProcessingUi, kind: Kind) -> Vec<myna_core::graphs::Graph> {
+    fn of_kind(ui: &ProcessingUi, kind: Kind) -> Vec<graphs::Graph> {
         ui.processing()
             .graphs
             .into_iter()

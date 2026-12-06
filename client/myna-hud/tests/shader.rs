@@ -673,7 +673,7 @@ fn array_uniform_packing_and_upload_count_convention() {
     assert_eq!(style_spec.count, MAX_STRANDS, "uStrandStyle is an array");
     assert_eq!(style_spec.components, 3);
 
-    let model = myna_hud::ribbon::compute_ribbon_model(myna_hud::ribbon::RibbonInput {
+    let model = compute_ribbon_model(RibbonInput {
         envelope: 0.6,
         elapsed_ms: 100.0,
         ..Default::default()

@@ -379,8 +379,14 @@ fn stopping_the_supervisor_stops_the_hud() {
     rig.daemon_up();
     rig.wait_for("start", |log| Rig::count(log, "start") == 1);
     let mut host = rig.host.take().unwrap();
+    #[expect(
+        unsafe_code,
+        reason = "send SIGTERM to spawned test hud-host child via kill(2)"
+    )]
     // SAFETY: signalling our own child by pid.
-    unsafe { libc::kill(host.id() as i32, libc::SIGTERM) };
+    unsafe {
+        libc::kill(host.id() as i32, libc::SIGTERM)
+    };
     let status = host.wait().unwrap();
     assert!(status.success(), "{status:?}");
     rig.wait_for("term", |log| log.iter().any(|l| l == "term"));

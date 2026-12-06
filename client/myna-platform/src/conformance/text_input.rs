@@ -184,7 +184,7 @@ async fn no_commit_after_focus_loss(fixture: &mut dyn Fixture) -> bool {
             "{CHECK}: field shows {view:?}"
         );
     }
-    let _ = target.release().await;
+    drop(target.release().await);
     view.is_some()
 }
 
@@ -194,7 +194,7 @@ async fn late_focus_streams_still_report_the_loss(fixture: &mut dyn Fixture) {
     let target = acquire(injector.as_mut(), CHECK).await;
     field.lose_focus().await;
     expect_loss(target.as_ref(), CHECK).await;
-    let _ = target.release().await;
+    drop(target.release().await);
 }
 
 async fn a_focused_target_reports_nothing(fixture: &mut dyn Fixture) {
@@ -218,7 +218,7 @@ async fn a_newer_target_supersedes_the_older(fixture: &mut dyn Fixture) -> bool 
         "{CHECK}: the superseded target wrote: {refused:?}"
     );
     expect_loss(older.as_ref(), CHECK).await;
-    let _ = older.release().await;
+    drop(older.release().await);
     if let Err(err) = newer.commit("new").await {
         panic!("{CHECK}: releasing the older target broke the newer: {err}");
     }
@@ -239,7 +239,7 @@ async fn release_after_focus_loss_then_reacquire(fixture: &mut dyn Fixture) {
     let target = acquire(injector.as_mut(), CHECK).await;
     field.lose_focus().await;
     expect_loss(target.as_ref(), CHECK).await;
-    let _ = target.release().await;
+    drop(target.release().await);
     field.focus().await;
     let mut again = acquire(injector.as_mut(), CHECK).await;
     if let Err(err) = again.commit("again").await {
@@ -350,7 +350,7 @@ async fn secure_fields_are_refused(fixture: &mut dyn Fixture) -> bool {
                 "{CHECK}: commit into a secure field gave {refused:?}"
             );
             target.set_preedit("secret").await;
-            let _ = target.release().await;
+            drop(target.release().await);
         }
         Err(err) => panic!("{CHECK}: acquire failed for another reason: {err}"),
     }
@@ -400,7 +400,7 @@ async fn a_field_turning_secure_is_refused(fixture: &mut dyn Fixture) -> bool {
             "{CHECK}: field shows {view:?}"
         );
     }
-    let _ = target.release().await;
+    drop(target.release().await);
     view.is_some()
 }
 
@@ -458,7 +458,7 @@ async fn no_preedit_after_focus_loss(fixture: &mut dyn Fixture) -> bool {
             "{CHECK}: field shows {view:?}"
         );
     }
-    let _ = target.release().await;
+    drop(target.release().await);
     view.is_some()
 }
 

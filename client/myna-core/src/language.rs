@@ -447,7 +447,7 @@ mod tests {
             .into_iter()
             .filter(|family| family.takes_spoken_language())
             .collect();
-        assert_eq!(takers, [ModelFamily::Whisper, ModelFamily::Nemotron]);
+        assert_eq!(takers, [Whisper, Nemotron]);
     }
 
     #[test]

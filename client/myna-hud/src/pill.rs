@@ -277,7 +277,7 @@ impl Pill {
     }
 
     /// Current descriptor (for lab sync when the HUD auto-dismisses locally).
-    pub fn current_descriptor(&self) -> crate::states::Descriptor {
+    pub fn current_descriptor(&self) -> Descriptor {
         self.state.borrow().descriptor.clone()
     }
 

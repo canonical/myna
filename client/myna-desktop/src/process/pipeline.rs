@@ -1683,8 +1683,7 @@ mod tests {
         ];
         let said = for_speaking(&graph, Some("de"), &Catalog::default(), "Hallo.").await;
         assert_eq!(said, ("Hallo.".to_owned(), "de".to_owned()));
-        graph.outputs[1].steps =
-            vec![myna_core::graphs::GraphStep::new("text.translate").with("to", "fr")];
+        graph.outputs[1].steps = vec![GraphStep::new("text.translate").with("to", "fr")];
         let said = for_speaking(&graph, Some("de"), &Catalog::default(), "Hallo.").await;
         assert_eq!(
             said,

@@ -31,7 +31,10 @@ const APP_NAME: &str = "Myna";
     gen_blocking = false
 )]
 trait Notifications {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "matches org.freedesktop.Notifications.Notify D-Bus signature"
+    )]
     fn notify(
         &self,
         app_name: &str,

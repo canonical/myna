@@ -727,7 +727,7 @@ pub(crate) fn key_label(accelerator: &str) -> String {
 fn key_caps(accelerator: &str) -> Option<Vec<String>> {
     let (key, modifiers) = gtk::accelerator_parse(accelerator)?;
     let full = gtk::accelerator_get_label(key, modifiers);
-    let key_label = gtk::accelerator_get_label(key, gtk::gdk::ModifierType::empty());
+    let key_label = gtk::accelerator_get_label(key, gdk::ModifierType::empty());
     let prefix = full.strip_suffix(key_label.as_str())?;
     let mut caps: Vec<String> = prefix
         .split('+')

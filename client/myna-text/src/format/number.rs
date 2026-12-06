@@ -361,7 +361,7 @@ fn time(run: &Run<'_>, n: u64, used: usize) -> Option<(String, usize)> {
     }
 }
 
-pub fn apply(text: &str) -> String {
+pub(super) fn apply(text: &str) -> String {
     let toks = tokens(text);
     let mut changes = Vec::new();
     let mut at = 0;

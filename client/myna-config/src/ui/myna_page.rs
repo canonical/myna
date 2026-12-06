@@ -11,21 +11,21 @@ mod imp {
     #[template(resource = "/com/canonical/Myna/Config/ui/myna-page.ui")]
     pub struct MynaPage {
         #[template_child]
-        pub preferences_page: gtk::TemplateChild<adw::PreferencesPage>,
+        pub preferences_page: TemplateChild<adw::PreferencesPage>,
         #[template_child]
-        pub shortcut_row: gtk::TemplateChild<adw::ActionRow>,
+        pub shortcut_row: TemplateChild<adw::ActionRow>,
         #[template_child]
-        pub shortcut_keys: gtk::TemplateChild<gtk::Box>,
+        pub shortcut_keys: TemplateChild<gtk::Box>,
         #[template_child]
-        pub shortcut_button: gtk::TemplateChild<gtk::Button>,
+        pub shortcut_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub shortcut_stack: gtk::TemplateChild<gtk::Stack>,
+        pub shortcut_stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub capture_field: gtk::TemplateChild<gtk::Label>,
+        pub capture_field: TemplateChild<gtk::Label>,
         #[template_child]
-        pub capture_cancel: gtk::TemplateChild<gtk::Button>,
+        pub capture_cancel: TemplateChild<gtk::Button>,
         #[template_child]
-        pub settings_group: gtk::TemplateChild<adw::PreferencesGroup>,
+        pub settings_group: TemplateChild<adw::PreferencesGroup>,
     }
 
     #[glib::object_subclass]

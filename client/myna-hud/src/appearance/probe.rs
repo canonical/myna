@@ -75,6 +75,10 @@ pub fn decode_reduced_motion(value: &glib::Value) -> Option<bool> {
         return Some(flag);
     }
     if value.type_().is_a(glib::Type::ENUM) {
+        #[expect(
+            unsafe_code,
+            reason = "gtk-rs does not wrap GtkReducedMotion enum GValues"
+        )]
         // SAFETY: the GValue is known to hold an enum.
         let raw = unsafe { glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0) };
         return Some(raw != GTK_REDUCED_MOTION_NO_PREFERENCE);

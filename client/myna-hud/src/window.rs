@@ -121,11 +121,22 @@ impl HudWindow {
         // widgets forever), so without this the caller's Rc is the only owner
         // and the frame clock would stop the moment it drops while the
         // widgets stay displayed. Released on destroy to break the cycle.
+        #[expect(
+            unsafe_code,
+            reason = "GObject qdata ties HudWindow lifetime to its GTK window"
+        )]
+        // SAFETY: SELF_KEY is private to this module and only ever stores Rc<HudWindow>.
         unsafe {
             hud.window.set_data(SELF_KEY, hud.clone());
         }
-        hud.window.connect_destroy(|window| unsafe {
-            let _ = window.steal_data::<Rc<HudWindow>>(SELF_KEY);
+        hud.window.connect_destroy(|window| {
+            #[expect(
+                unsafe_code,
+                reason = "GObject qdata release breaks the HudWindow cycle on destroy"
+            )]
+            // SAFETY: SELF_KEY only ever stores Rc<HudWindow>, set immediately above.
+            let stolen = unsafe { window.steal_data::<Rc<HudWindow>>(SELF_KEY) };
+            drop(stolen);
         });
 
         hud.fit_size();

@@ -203,7 +203,7 @@ pub(crate) fn build_settings_window(
                 Err(error) => (error_page(&error.to_string()), None),
             };
             general_nav.replace(std::slice::from_ref(&myna_page));
-            let general = myna_page.clone().downcast::<crate::ui::MynaPage>().ok();
+            let general = myna_page.clone().downcast::<ui::MynaPage>().ok();
             let processing =
                 GioClientSettings::open()
                     .ok()
@@ -356,7 +356,7 @@ fn apply_appearance_policy(window: &gtk::Widget) {
 pub(crate) fn install_appearance_policy(window: &gtk::Widget) {
     let provider = gtk::CssProvider::new();
     provider.load_from_resource("/com/canonical/Myna/Config/ui/appearance.css");
-    let display = gtk::prelude::WidgetExt::display(window);
+    let display = WidgetExt::display(window);
     gtk::style_context_add_provider_for_display(
         &display,
         &provider,
@@ -389,7 +389,7 @@ pub(crate) fn install_appearance_policy(window: &gtk::Widget) {
             window,
             move |_| apply_appearance_policy(&window)
         )));
-    let subscription = std::cell::RefCell::new(Some(subscription));
+    let subscription = RefCell::new(Some(subscription));
     window.connect_destroy(move |_| drop(subscription.borrow_mut().take()));
 }
 

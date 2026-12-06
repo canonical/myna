@@ -255,6 +255,10 @@ impl Conn {
 /// Bytes waiting in a socket's receive queue.
 fn queued_bytes(fd: RawFd) -> usize {
     let mut queued: libc::c_int = 0;
+    #[expect(
+        unsafe_code,
+        reason = "query socket receive queue depth via FIONREAD ioctl"
+    )]
     // SAFETY: FIONREAD writes one int through the pointer on a valid fd.
     let rc = unsafe { libc::ioctl(fd, libc::FIONREAD, &mut queued) };
     assert_eq!(rc, 0, "FIONREAD failed");
@@ -266,7 +270,11 @@ fn queued_bytes(fd: RawFd) -> usize {
 fn socket_send_buffer() -> usize {
     let (socket, _peer) = std::os::unix::net::UnixStream::pair().unwrap();
     let mut size: libc::c_int = 0;
-    let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+    let mut len = size_of::<libc::c_int>() as libc::socklen_t;
+    #[expect(
+        unsafe_code,
+        reason = "query socket send buffer size via getsockopt(2)"
+    )]
     // SAFETY: SO_SNDBUF writes one int of `len` bytes on a valid fd.
     let rc = unsafe {
         libc::getsockopt(

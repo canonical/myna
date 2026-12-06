@@ -105,9 +105,9 @@ mod tests {
     #[test]
     fn capabilities_reply_matches_python() {
         let frame = ServerControl::Capabilities {
-            data: crate::capabilities::Capabilities {
+            data: Capabilities {
                 models: vec!["parakeet-tdt-0.6b-v2".into()],
-                ..crate::capabilities::Capabilities::default()
+                ..Capabilities::default()
             },
         };
         assert_eq!(
@@ -130,7 +130,7 @@ mod tests {
                 protocol_version: "1".into(),
             },
             ServerControl::Capabilities {
-                data: crate::capabilities::Capabilities::default(),
+                data: Capabilities::default(),
             },
         ] {
             let decoded: ServerControl = serde_json::from_value(wire(&frame)).unwrap();

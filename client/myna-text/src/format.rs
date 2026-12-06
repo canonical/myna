@@ -26,7 +26,7 @@ struct Rules {
 }
 
 /// The model of a `format` manifest, whose `rule` names which one.
-pub fn build(_: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
+pub(crate) fn build(_: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
     let rule = by_name(manifest.get("rule")?).ok_or("unknown rule")?;
     Ok(Box::new(Rules {
         capability: manifest.capability,

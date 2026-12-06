@@ -177,7 +177,7 @@ mod tests {
     #[test]
     fn entries_append_as_lines_the_owner_alone_reads() {
         let dir = std::env::temp_dir().join(format!("myna-history-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         let path = dir.join("history.jsonl");
         let entry = Entry {
             heard: "um hi".into(),
@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn an_append_forgets_dictations_older_than_the_keep_period() {
         let dir = std::env::temp_dir().join(format!("myna-expire-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         let path = dir.join("history.jsonl");
         let day = 24 * 3600;
         let now = 100 * day;
@@ -245,7 +245,7 @@ mod tests {
         assert!(std::fs::read_to_string(&path).unwrap().contains("newer"));
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0);
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
     }
 
     /// A keep time is its count in its unit; months and years are fixed

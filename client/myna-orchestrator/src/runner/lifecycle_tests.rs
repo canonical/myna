@@ -514,7 +514,7 @@ async fn capture_is_stopped_by_the_time_the_runner_returns() {
     let serve = async {
         let end = ends.recv().await.expect("a session opens");
         end.ready().await;
-        end.emit(TranscriptionEvent::Error(myna_core::ErrorData {
+        end.emit(TranscriptionEvent::Error(ErrorData {
             code: "inference_failed".into(),
             message: "boom".into(),
         }))

@@ -2988,7 +2988,7 @@ mod tests {
         let engine = engine(&state);
         engine.focus_in_id(FIELD.into(), "app".into()).await;
         let mut live = state.loss(lease);
-        assert!(futures_util::FutureExt::now_or_never(live.next()).is_none());
+        assert!(FutureExt::now_or_never(live.next()).is_none());
 
         engine.focus_out_id(FIELD.into()).await;
         let mut late = state.loss(lease);

@@ -6,7 +6,7 @@ use myna_core::word_diff::{self, Change, Op};
 
 /// A text with its changes against the text it came from.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Block {
+pub(super) struct Block {
     /// Pango markup: removed text struck through and dimmed, added text
     /// underlined, the rest as it was.
     pub markup: String,
@@ -16,7 +16,7 @@ pub struct Block {
 }
 
 /// `to`, marked up against `from`.
-pub fn block(from: &str, to: &str) -> Block {
+pub(super) fn block(from: &str, to: &str) -> Block {
     let pieces = word_diff::diff(from, to);
     let changes = word_diff::changes(&pieces);
     let mut markup = String::new();

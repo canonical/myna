@@ -179,7 +179,7 @@ mod tests {
 
     /// Hands out mocks whose acquire takes a second, keeping the last one's
     /// log.
-    struct Logged(Arc<std::sync::Mutex<Option<Arc<std::sync::Mutex<InjectorLog>>>>>);
+    struct Logged(Arc<Mutex<Option<Arc<Mutex<InjectorLog>>>>>);
 
     #[async_trait]
     impl Connect for Logged {
@@ -199,7 +199,7 @@ mod tests {
     /// and the one a reconnect replaces it with.
     #[tokio::test(start_paused = true)]
     async fn the_activation_handle_reaches_the_connected_backend() {
-        let logs = Arc::new(std::sync::Mutex::new(None));
+        let logs = Arc::new(Mutex::new(None));
         let mut injector = LazyInjector::new(Logged(Arc::clone(&logs)));
         let activation = injector.activation();
         let signal = async {

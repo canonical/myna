@@ -253,7 +253,7 @@ fn no_wait() -> SnapdWait<'static> {
 
 fn unheard(_: SetupStage) {}
 
-fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+fn block_on<T>(future: impl Future<Output = T>) -> T {
     gtk4::glib::MainContext::new().block_on(future)
 }
 

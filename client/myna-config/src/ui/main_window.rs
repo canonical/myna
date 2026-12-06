@@ -11,23 +11,23 @@ mod imp {
     #[template(resource = "/com/canonical/Myna/Config/ui/main-window.ui")]
     pub struct MainWindow {
         #[template_child]
-        pub overlay: gtk::TemplateChild<adw::ToastOverlay>,
+        pub overlay: TemplateChild<adw::ToastOverlay>,
         #[template_child]
-        pub view_stack: gtk::TemplateChild<adw::ViewStack>,
+        pub view_stack: TemplateChild<adw::ViewStack>,
         #[template_child]
-        pub general_nav: gtk::TemplateChild<adw::NavigationView>,
+        pub general_nav: TemplateChild<adw::NavigationView>,
         #[template_child]
-        pub captions_nav: gtk::TemplateChild<adw::NavigationView>,
+        pub captions_nav: TemplateChild<adw::NavigationView>,
         #[template_child]
-        pub transcribe_nav: gtk::TemplateChild<adw::NavigationView>,
+        pub transcribe_nav: TemplateChild<adw::NavigationView>,
         #[template_child]
-        pub diagnostics_nav: gtk::TemplateChild<adw::NavigationView>,
+        pub diagnostics_nav: TemplateChild<adw::NavigationView>,
         #[template_child]
-        pub view_switcher_bar: gtk::TemplateChild<adw::ViewSwitcherBar>,
+        pub view_switcher_bar: TemplateChild<adw::ViewSwitcherBar>,
         #[template_child]
-        pub version_banner: gtk::TemplateChild<adw::Banner>,
+        pub version_banner: TemplateChild<adw::Banner>,
         #[template_child]
-        pub relogin_banner: gtk::TemplateChild<adw::Banner>,
+        pub relogin_banner: TemplateChild<adw::Banner>,
     }
 
     #[glib::object_subclass]

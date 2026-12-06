@@ -288,7 +288,7 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
             let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
             move |switch, state| {
                 let Some(ui) = ui.upgrade() else {
-                    return gtk::glib::Propagation::Proceed;
+                    return glib::Propagation::Proceed;
                 };
                 let mut processing = ui.processing();
                 // Off hands dictation to another setup; the last one stays on.
@@ -299,13 +299,13 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
                 };
                 if changed {
                     ui.write(&processing);
-                    return gtk::glib::Propagation::Proceed;
+                    return glib::Propagation::Proceed;
                 }
                 if !state {
                     switch.set_active(true);
-                    return gtk::glib::Propagation::Stop;
+                    return glib::Propagation::Stop;
                 }
-                gtk::glib::Propagation::Proceed
+                glib::Propagation::Proceed
             }
         });
         head.append(&switch);
@@ -854,7 +854,7 @@ fn turn_on_button(
         move |button| {
             button.set_sensitive(false);
             let (ui, id, popover) = (ui.clone(), id.clone(), popover.clone());
-            gtk::glib::spawn_future_local(async move {
+            glib::spawn_future_local(async move {
                 let components = crate::platform::Platform::current().components();
                 let done = crate::platform::enable_clipboard_host(components.as_ref()).await;
                 let Some(ui) = ui.upgrade() else { return };
@@ -1069,12 +1069,12 @@ fn pick_file(
     }
     let (ui, id) = (ui.clone(), id.to_owned());
     let window = strong.root().and_downcast::<gtk::Window>();
-    let done = move |chosen: Result<gio::File, gtk::glib::Error>| {
+    let done = move |chosen: Result<gio::File, glib::Error>| {
         // A dismissed chooser is an error that says nothing.
         let Some(path) = chosen.ok().and_then(|f| f.path()) else {
             return;
         };
-        gtk::glib::spawn_future_local(async move {
+        glib::spawn_future_local(async move {
             let granted = crate::file_grant::grant(&path, mode == PickMode::New).await;
             file_granted(&ui, &id, index, &path, granted);
         });
@@ -1502,7 +1502,7 @@ fn model_menu(
                     .css_classes(["dim-label", "caption"])
                     .build(),
             );
-            crate::processing_ui::describe(radio.upcast_ref(), state);
+            describe(radio.upcast_ref(), state);
         }
         if let Some(best) = &choice.best {
             let pill = gtk::Label::builder()
@@ -1513,7 +1513,7 @@ fn model_menu(
                 .css_classes(["recommended-pill"])
                 .build();
             line.append(&pill);
-            crate::processing_ui::describe(radio.upcast_ref(), best);
+            describe(radio.upcast_ref(), best);
         }
         radio.connect_toggled({
             let (ui, id, snap, connected, popover) = (
@@ -1575,7 +1575,7 @@ fn model_menu(
         list.append(&change);
     }
     if let Some(hint) = hub.hint() {
-        crate::processing_ui::describe(manage.upcast_ref(), &hint);
+        describe(manage.upcast_ref(), &hint);
         list.append(
             &gtk::Label::builder()
                 .label(hint)
@@ -2337,7 +2337,7 @@ mod tests {
 
     /// Two models, Parakeet connected and Myna's; what is asked of them
     /// is recorded as "switch <snap>" or "connect <snap>".
-    struct Switches(Rc<std::cell::RefCell<Vec<String>>>);
+    struct Switches(Rc<RefCell<Vec<String>>>);
 
     impl crate::processing_ui::ModelHub for Switches {
         fn choices(&self) -> Vec<crate::processing_ui::ModelChoice> {
@@ -2371,11 +2371,7 @@ mod tests {
         }
     }
 
-    fn with_switches() -> (
-        Rc<ProcessingUi>,
-        Rc<Switches>,
-        Rc<std::cell::RefCell<Vec<String>>>,
-    ) {
+    fn with_switches() -> (Rc<ProcessingUi>, Rc<Switches>, Rc<RefCell<Vec<String>>>) {
         let mut graphs = Graphs::shipped();
         graphs.graphs.push(file_setup());
         let (ui, _page) = installed(&graphs);

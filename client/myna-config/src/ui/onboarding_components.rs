@@ -12,19 +12,19 @@ mod imp {
     #[template(resource = "/com/canonical/Myna/Config/ui/onboarding-components.ui")]
     pub struct OnboardingComponents {
         #[template_child]
-        pub description: gtk::TemplateChild<crate::ui::BalancedLabel>,
+        pub description: TemplateChild<crate::ui::BalancedLabel>,
         #[template_child]
-        pub install_button: gtk::TemplateChild<gtk::Button>,
+        pub install_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub install_labels: gtk::TemplateChild<gtk::Stack>,
+        pub install_labels: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub status: gtk::TemplateChild<gtk::Box>,
+        pub status: TemplateChild<gtk::Box>,
         #[template_child]
-        pub status_spinner: gtk::TemplateChild<gtk::Spinner>,
+        pub status_spinner: TemplateChild<gtk::Spinner>,
         #[template_child]
-        pub status_warning: gtk::TemplateChild<gtk::Image>,
+        pub status_warning: TemplateChild<gtk::Image>,
         #[template_child]
-        pub status_label: gtk::TemplateChild<gtk::Label>,
+        pub status_label: TemplateChild<gtk::Label>,
     }
 
     #[glib::object_subclass]
@@ -34,7 +34,7 @@ mod imp {
         type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
-            <crate::ui::BalancedLabel as glib::prelude::StaticTypeExt>::ensure_type();
+            <crate::ui::BalancedLabel as StaticTypeExt>::ensure_type();
             klass.bind_template();
         }
 

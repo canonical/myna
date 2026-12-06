@@ -18,7 +18,7 @@ use crate::graph_edit::{self, Edit};
 use crate::processing_ui::ProcessingUi;
 use crate::step_view::{self, Blocked, Offer, World};
 
-pub struct AddStep {
+pub(crate) struct AddStep {
     pub page: adw::NavigationPage,
     content: adw::PreferencesPage,
     search: gtk::SearchEntry,
@@ -27,7 +27,7 @@ pub struct AddStep {
 }
 
 impl AddStep {
-    pub fn new(ui: &Rc<ProcessingUi>, graph: &str) -> Rc<Self> {
+    pub(crate) fn new(ui: &Rc<ProcessingUi>, graph: &str) -> Rc<Self> {
         let search = gtk::SearchEntry::builder()
             .placeholder_text(gettextrs::gettext("Search steps"))
             .hexpand(true)
@@ -68,12 +68,12 @@ impl AddStep {
     }
 
     /// Start over: an empty search for the next visit.
-    pub fn reset(&self) {
+    pub(crate) fn reset(&self) {
         self.search.set_text("");
     }
 
     /// List what could be added to `graph` as it stands.
-    pub fn fill(&self, ui: &Rc<ProcessingUi>, graph: &Graph, world: &World) {
+    pub(crate) fn fill(&self, ui: &Rc<ProcessingUi>, graph: &Graph, world: &World) {
         for group in self.groups.borrow_mut().drain(..) {
             self.content.remove(&group);
         }
@@ -119,7 +119,7 @@ fn desktop_language() -> String {
 }
 
 /// "“before” → “after”", a line break shown as a sign.
-pub fn example_line(example: &Example) -> String {
+pub(crate) fn example_line(example: &Example) -> String {
     let shown = |text: &str| text.replace('\n', " \u{21b5} ");
     format!(
         "\u{201c}{}\u{201d} \u{2192} \u{201c}{}\u{201d}",

@@ -187,7 +187,7 @@ enum Join {
 }
 
 /// `text` with the commands of the `groups` that are on typed out.
-pub fn apply(table: &Table, groups: &[String], text: &str) -> String {
+pub(super) fn apply(table: &Table, groups: &[String], text: &str) -> String {
     let toks = tokens(text, table.spaces);
     let commands = commands(table, groups);
     let mut cuts: Vec<(usize, usize)> = Vec::new();

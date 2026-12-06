@@ -173,7 +173,7 @@ impl Drop for Killed {
 /// would report that same green without having looked.
 struct NoSmDaemon {
     child: Child,
-    runtime_dir: std::path::PathBuf,
+    runtime_dir: PathBuf,
 }
 
 impl NoSmDaemon {
@@ -406,7 +406,7 @@ async fn no_session_manager_faults_loudly() {
     let source = CaptureSource::builder(AudioFormat::default())
         .backend(Box::new(PipeWireBackend::with_remote(daemon.remote())))
         .build();
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let (chunks, fault) =
         drain_with_timeout(Box::new(source).capture(), Duration::from_secs(15)).await;
 
@@ -1307,7 +1307,7 @@ mod watermarks {
         .await
         .expect("capture established");
 
-        let t0 = std::time::Instant::now();
+        let t0 = Instant::now();
         stop.stop();
         let (_c, fault) = drain_with_timeout(stream, Duration::from_secs(2)).await;
         let latency = t0.elapsed();
@@ -1345,7 +1345,7 @@ mod watermarks {
             "capture established"
         );
         let start = stats.borrow().captured;
-        let t0 = std::time::Instant::now();
+        let t0 = Instant::now();
         tokio::time::sleep(WINDOW).await;
         let captured = stats.borrow().captured - start;
         let elapsed = t0.elapsed();
@@ -1437,7 +1437,7 @@ async fn stop_is_prompt() {
     .await
     .expect("no audio to establish a running capture");
 
-    let t0 = std::time::Instant::now();
+    let t0 = Instant::now();
     stop.stop();
     let (_chunks, fault) = drain_with_timeout(stream, Duration::from_secs(2)).await;
     let elapsed = t0.elapsed();

@@ -636,11 +636,8 @@ mod tests {
         controller.complete_discovery(
             request,
             Ok(crate::domain::ConnectionSnapshot::new(
-                vec![crate::domain::BackendIdentity::new(
-                    "myna-parakeet",
-                    "provider",
-                )],
-                crate::domain::ActiveBackendState::Connected(crate::domain::BackendIdentity::new(
+                vec![BackendIdentity::new("myna-parakeet", "provider")],
+                crate::domain::ActiveBackendState::Connected(BackendIdentity::new(
                     "myna-parakeet",
                     "provider",
                 )),
@@ -702,7 +699,7 @@ mod tests {
             &self,
             _snap: &str,
             _cancellation: CancellationToken,
-        ) -> Result<Option<String>, crate::ports::SystemConfiguratorError> {
+        ) -> Result<Option<String>, SystemConfiguratorError> {
             unreachable!("the settings window never installs a snap")
         }
 
@@ -717,7 +714,7 @@ mod tests {
         async fn restart_myna(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<(), crate::ports::SystemConfiguratorError> {
+        ) -> Result<(), SystemConfiguratorError> {
             unreachable!("an apply never restarts Myna")
         }
 
@@ -1032,11 +1029,8 @@ mod tests {
         controller.complete_discovery(
             request,
             Ok(crate::domain::ConnectionSnapshot::new(
-                vec![crate::domain::BackendIdentity::new(
-                    "myna-parakeet",
-                    "provider",
-                )],
-                crate::domain::ActiveBackendState::Connected(crate::domain::BackendIdentity::new(
+                vec![BackendIdentity::new("myna-parakeet", "provider")],
+                crate::domain::ActiveBackendState::Connected(BackendIdentity::new(
                     "myna-parakeet",
                     "provider",
                 )),
@@ -1098,11 +1092,8 @@ mod tests {
         controller.complete_discovery(
             request,
             Ok(crate::domain::ConnectionSnapshot::new(
-                vec![crate::domain::BackendIdentity::new(
-                    "myna-parakeet",
-                    "provider",
-                )],
-                crate::domain::ActiveBackendState::Connected(crate::domain::BackendIdentity::new(
+                vec![BackendIdentity::new("myna-parakeet", "provider")],
+                crate::domain::ActiveBackendState::Connected(BackendIdentity::new(
                     "myna-parakeet",
                     "provider",
                 )),

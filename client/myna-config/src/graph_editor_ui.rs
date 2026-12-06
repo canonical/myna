@@ -217,7 +217,7 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
     let focused = editor
         .page
         .root()
-        .and_then(|root| gtk::prelude::GtkWindowExt::focus(root.downcast_ref::<gtk::Window>()?))
+        .and_then(|root| GtkWindowExt::focus(root.downcast_ref::<gtk::Window>()?))
         .and_then(|widget| named_part(&widget));
 
     for (group, row) in editor.shown.borrow_mut().drain(..) {

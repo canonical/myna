@@ -372,7 +372,10 @@ struct NotificationServer(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
 impl NotificationServer {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "matches org.freedesktop.Notifications.Notify D-Bus signature"
+    )]
     fn notify(
         &self,
         app_name: &str,

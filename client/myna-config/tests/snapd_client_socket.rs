@@ -600,7 +600,7 @@ fn timeout_message_reports_a_positive_elapsed_duration() {
             poll_interval: Duration::from_millis(20),
             total: Duration::from_millis(300),
         });
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     let error = block_on(client.apply_interface_action(
         InterfaceAction::Connect {
             backend_snap: "backend".into(),

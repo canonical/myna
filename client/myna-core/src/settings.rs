@@ -415,7 +415,9 @@ impl Drop for SettingsWatch {
         let main_loop = self.main_loop.clone();
         self.context.invoke(move || main_loop.quit());
         if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+            if thread.join().is_err() {
+                crate::dbg_log!("settings", "watcher thread panicked");
+            }
         }
     }
 }
@@ -460,20 +462,29 @@ fn watch_with(
                 // the scope `with_thread_default` gives. Failing to acquire it
                 // drops `ready_tx` unsent, which `watch_with` reads as "no
                 // watch" - the same answer as a missing schema.
-                let _ = context.with_thread_default(move || {
-                    let Some(store) = open() else {
-                        let _ = ready_tx.send(false);
-                        return;
-                    };
-                    // Once per change event, so keys written together (a
-                    // graph edit) are read once, whole.
-                    crate::graphs::on_change_event(&store.settings, move |settings| {
-                        crate::dbg_log!("settings", "changed");
-                        on_change(Settings::from_store(&Store::from_settings(settings)));
-                    });
-                    let _ = ready_tx.send(true);
-                    main_loop.run();
-                });
+                if context
+                    .with_thread_default(move || {
+                        let Some(store) = open() else {
+                            if ready_tx.send(false).is_err() {
+                                crate::dbg_log!("settings", "watcher caller dropped before ready");
+                            }
+                            return;
+                        };
+                        // Once per change event, so keys written together (a
+                        // graph edit) are read once, whole.
+                        crate::graphs::on_change_event(&store.settings, move |settings| {
+                            crate::dbg_log!("settings", "changed");
+                            on_change(Settings::from_store(&Store::from_settings(settings)));
+                        });
+                        if ready_tx.send(true).is_err() {
+                            crate::dbg_log!("settings", "watcher caller dropped before loop");
+                        }
+                        main_loop.run();
+                    })
+                    .is_err()
+                {
+                    crate::dbg_log!("settings", "failed to acquire thread-default main context");
+                }
             }
         })
         .ok()?;
@@ -825,7 +836,7 @@ mod tests {
                 move || Some(store_on(&path))
             },
             move |settings| {
-                let _ = tx.send(settings);
+                drop(tx.send(settings));
             },
         )
         .expect("the test schema is always installed");

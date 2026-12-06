@@ -318,7 +318,7 @@ async fn list_devices() -> ExitCode {
     };
     let mut watch = devices.watch();
     // Give the registry a beat to deliver the initial set.
-    let _ = tokio::time::timeout(std::time::Duration::from_millis(500), watch.changed()).await;
+    let _ = tokio::time::timeout(Duration::from_millis(500), watch.changed()).await;
     println!("input devices (Ctrl-C to stop watching):");
     let render = |list: &[myna_audio::InputDevice]| {
         if list.is_empty() {

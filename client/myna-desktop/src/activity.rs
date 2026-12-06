@@ -548,7 +548,7 @@ impl Tracker {
 /// Publish what `tracker` reports on `bus`, and give it the time once a
 /// second.
 pub fn publish(
-    tracker: std::sync::Arc<Tracker>,
+    tracker: Arc<Tracker>,
     mut rx: mpsc::UnboundedReceiver<Out>,
     bus: crate::dbus::SharedBus,
 ) {

@@ -15,7 +15,7 @@ use crate::plugins;
 use crate::processing_ui::{Action, ProcessingUi};
 use crate::step_view::{self, World};
 
-pub struct Page {
+pub(crate) struct Page {
     page: adw::NavigationPage,
     content: adw::PreferencesPage,
     groups: RefCell<Vec<adw::PreferencesGroup>>,
@@ -26,7 +26,7 @@ pub struct Page {
 }
 
 /// The row that leads to the page, at the speech models.
-pub fn entry_row(ui: &Rc<ProcessingUi>, category: Option<&str>) -> adw::ActionRow {
+pub(crate) fn entry_row(ui: &Rc<ProcessingUi>, category: Option<&str>) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(gettextrs::gettext("Manage Plugins"))
         .subtitle(gettextrs::gettext(
@@ -47,7 +47,7 @@ pub fn entry_row(ui: &Rc<ProcessingUi>, category: Option<&str>) -> adw::ActionRo
 }
 
 /// Push the page with `category` listed first, or the speech models.
-pub fn open(ui: &Rc<ProcessingUi>, category: Option<&str>) {
+pub(crate) fn open(ui: &Rc<ProcessingUi>, category: Option<&str>) {
     let content = adw::PreferencesPage::new();
     let page = crate::processing_ui::subpage(&gettextrs::gettext("Plugins"), &content);
     let shown = Rc::new(Page {
@@ -87,7 +87,7 @@ fn speech_models(ui: &Rc<ProcessingUi>) -> Option<crate::ui::SpeechModels> {
 }
 
 /// Show what is installed now, if the page is open.
-pub fn refresh(ui: &Rc<ProcessingUi>) {
+pub(crate) fn refresh(ui: &Rc<ProcessingUi>) {
     let Some(manage) = ui.managing.borrow().clone() else {
         return;
     };

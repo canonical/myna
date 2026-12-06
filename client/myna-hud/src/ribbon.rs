@@ -305,7 +305,10 @@ fn crest_factors(points: &[Point], amplitude: f64) -> Vec<f64> {
         .collect()
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "pure strand builder taking all wave parameters explicitly"
+)]
 fn make_strand(
     role: StrandRole,
     amplitude: f64,

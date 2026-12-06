@@ -14,7 +14,7 @@ const FLAGS: u32 = 1 | 2;
 
 /// What went wrong, in words for the person who picked.
 #[derive(Debug, PartialEq, Eq)]
-pub enum GrantError {
+pub(crate) enum GrantError {
     NotAFile,
     Unreachable(String),
     Refused(String),
@@ -31,14 +31,14 @@ impl std::fmt::Display for GrantError {
 }
 
 /// Where the daemon opens document `id`'s file called `name`.
-pub fn doc_path(mountpoint: &Path, id: &str, name: &std::ffi::OsStr) -> PathBuf {
+pub(crate) fn doc_path(mountpoint: &Path, id: &str, name: &std::ffi::OsStr) -> PathBuf {
     mountpoint.join(id).join(name)
 }
 
 /// Make `file` exist and share it read-write with the daemon; the path the
 /// daemon opens. `empty` starts it empty (a name the person chose to
 /// replace, or a new one); otherwise what is in it stays.
-pub async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantError> {
+pub(crate) async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantError> {
     let name = file.file_name().ok_or(GrantError::NotAFile)?.to_owned();
     if !file.is_absolute() || file.is_dir() {
         return Err(GrantError::NotAFile);
@@ -53,14 +53,21 @@ pub async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantError> {
         use std::os::unix::ffi::OsStrExt;
         let c = std::ffi::CString::new(file.as_os_str().as_bytes())
             .map_err(|_| GrantError::NotAFile)?;
+        #[expect(
+            unsafe_code,
+            reason = "open O_PATH descriptor for xdg-desktop-portal document grant"
+        )]
         // SAFETY: a valid C string; the result is checked.
-        unsafe { libc::open(c.as_ptr(), libc::O_PATH | libc::O_CLOEXEC) }
+        unsafe {
+            libc::open(c.as_ptr(), libc::O_PATH | libc::O_CLOEXEC)
+        }
     };
     if raw < 0 {
         return Err(GrantError::Unreachable(
             std::io::Error::last_os_error().to_string(),
         ));
     }
+    #[expect(unsafe_code, reason = "wrap freshly opened O_PATH fd in OwnedFd")]
     // SAFETY: `raw` is a fresh descriptor nobody else owns.
     let fd = unsafe { OwnedFd::from_raw_fd(raw) };
     let list = gio::UnixFDList::new();
@@ -101,7 +108,15 @@ pub async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantError> {
             use std::os::unix::ffi::OsStringExt;
             PathBuf::from(std::ffi::OsString::from_vec(b))
         })
-        .unwrap_or_else(|| PathBuf::from(format!("/run/user/{}/doc", unsafe { libc::getuid() })));
+        .unwrap_or_else(|| {
+            #[expect(
+                unsafe_code,
+                reason = "query effective uid for fallback document portal path"
+            )]
+            // SAFETY: getuid(2) has no preconditions and cannot fail.
+            let uid = unsafe { libc::getuid() };
+            PathBuf::from(format!("/run/user/{uid}/doc"))
+        });
     Ok(doc_path(&mountpoint, id, &name))
 }
 

@@ -5,16 +5,16 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub struct Resolved {
-    pub version: String,
+pub(crate) struct Resolved {
+    pub(crate) version: String,
     // Every path exists: cargo reruns a build script on every build while a
     // watched path is missing.
-    pub watch: Vec<PathBuf>,
+    pub(crate) watch: Vec<PathBuf>,
 }
 
 // `workspace` is the Cargo workspace root, `checkout` the repository it came
 // from. The Cargo version is a placeholder, so there is no fallback.
-pub fn resolve(workspace: &Path, checkout: &Path) -> Result<Resolved, String> {
+pub(crate) fn resolve(workspace: &Path, checkout: &Path) -> Result<Resolved, String> {
     // A snap build instance has no .git, so the packaging stages the version.
     let staged = workspace.join(".version");
     if let Ok(version) = std::fs::read_to_string(&staged) {
@@ -57,8 +57,11 @@ fn stdout(command: &mut Command) -> Option<String> {
     Some(String::from_utf8(output.stdout).ok()?.trim().to_owned())
 }
 
-#[allow(dead_code)] // Tests include this file for `resolve` alone.
-pub fn emit() {
+#[cfg_attr(
+    test,
+    expect(dead_code, reason = "tests include this file for resolve alone")
+)]
+pub(crate) fn emit() {
     let manifest =
         PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let workspace = manifest.join("..");

@@ -1539,7 +1539,7 @@ async fn ibus_preedit_visual_probe() {
     skip_unless_ibus!();
     let _serial = exclusive().await;
     eprintln!("preedit probe: click into an editable text field — acquiring in 5 s…");
-    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
     let mut injector = IbusInjector::connect()
         .await
         .expect("connect to IBus daemon");
@@ -1549,13 +1549,13 @@ async fn ibus_preedit_visual_probe() {
     };
     eprintln!(">>> showing preedit 'unstable one' (3 s)");
     target.set_preedit("unstable one").await;
-    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
     eprintln!(">>> replacing with 'unstable two' (3 s)");
     target.set_preedit("unstable two").await;
-    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
     eprintln!(">>> committing 'probe: committed.' — preedit must clear");
     target.commit("probe: committed.").await.expect("commit");
-    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
     let _ = target.release().await;
     eprintln!("probe done — was the preedit visible and underlined?");
 }

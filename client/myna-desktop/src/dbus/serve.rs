@@ -112,7 +112,7 @@ struct ServedState {
 impl ServedState {
     fn new() -> Self {
         Self {
-            state: crate::indicator::dbus::wire_state::IDLE.to_string(),
+            state: wire_state::IDLE.to_string(),
             // Read here, not left empty for the forwarder to fill: a HUD that
             // connects between `serve()` and the first publish reads this
             // snapshot, and a blank would make it render the wrong meter for
@@ -299,11 +299,7 @@ impl DictationObject {
             .expect("served state poisoned")
             .state
             .clone();
-        let idle = [
-            crate::indicator::dbus::wire_state::IDLE,
-            crate::indicator::dbus::wire_state::NOTICE,
-            crate::indicator::dbus::wire_state::ERROR,
-        ];
+        let idle = [wire_state::IDLE, wire_state::NOTICE, wire_state::ERROR];
         if !idle.contains(&state.as_str()) {
             return Err(Error::Failed(format!("busy: dictation is {state}")));
         }

@@ -112,7 +112,7 @@ fn compile_blueprint(
         )
     });
     if !compiler_output.status.success() {
-        let _ = fs::remove_file(&candidate_path);
+        drop(fs::remove_file(&candidate_path));
         let stderr = String::from_utf8_lossy(&compiler_output.stderr);
         fail(
             &format!("failed to compile {source} into {}", output_path.display()),

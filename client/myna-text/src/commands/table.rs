@@ -7,14 +7,14 @@ use std::collections::BTreeSet;
 /// Whether a table may be offered to users: a draft has not been read by
 /// a speaker of its language.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Status {
+pub(crate) enum Status {
     Draft,
     Reviewed,
 }
 
 /// One command: the words said, and what replaces them.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Entry {
+pub(crate) struct Entry {
     /// The phrase as folded units: words, or characters when the language
     /// has no word spaces.
     pub said: Vec<String>,
@@ -31,7 +31,7 @@ impl Entry {
     /// The two sides as the data file writes them, so a row can be shown and
     /// edited as text: the folded phrase and the escaped output with its
     /// markers. `entry` reads them back as this entry.
-    pub fn raw(&self, spaces: bool) -> (String, String) {
+    pub(crate) fn raw(&self, spaces: bool) -> (String, String) {
         let said = self.said.join(if spaces { " " } else { "" });
         let mut typed = String::new();
         for c in self.text.chars() {
@@ -53,16 +53,16 @@ impl Entry {
 }
 
 /// The group a user's own rows go to; a step always has it on.
-pub const CUSTOM: &str = "custom";
+pub(crate) const CUSTOM: &str = "custom";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Group {
+pub(crate) struct Group {
     pub name: String,
     pub entries: Vec<Entry>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Table {
+pub(crate) struct Table {
     pub status: Status,
     /// The groups on unless a step says otherwise.
     pub default: Vec<String>,
@@ -77,7 +77,7 @@ pub struct Table {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Error {
+pub(crate) struct Error {
     pub line: usize,
     pub message: String,
 }
@@ -90,19 +90,19 @@ impl std::fmt::Display for Error {
 
 /// Fold `word` for comparing: lowercase, with the typographic apostrophe
 /// as the plain one.
-pub fn fold(word: &str) -> String {
+pub(crate) fn fold(word: &str) -> String {
     word.to_lowercase().replace('\u{2019}', "'")
 }
 
 /// A character that belongs to no word: punctuation and symbols, except
 /// the apostrophe and hyphen inside words.
-pub fn is_mark(c: char) -> bool {
+pub(crate) fn is_mark(c: char) -> bool {
     use unicode_categories::UnicodeCategories;
     !matches!(c, '\'' | '\u{2019}' | '-') && (c.is_punctuation() || c.is_symbol())
 }
 
 /// The units of `phrase`: its words, or its characters without spaces.
-pub fn units(phrase: &str, spaces: bool) -> Vec<String> {
+pub(crate) fn units(phrase: &str, spaces: bool) -> Vec<String> {
     if spaces {
         phrase.split_whitespace().map(fold).collect()
     } else {
@@ -189,7 +189,7 @@ fn uncomment(value: &str) -> &str {
     at.map_or(value, |at| &value[..at]).trim()
 }
 
-pub fn parse(source: &str) -> Result<Table, Error> {
+pub(crate) fn parse(source: &str) -> Result<Table, Error> {
     let mut table = Table {
         status: Status::Draft,
         default: Vec::new(),
@@ -313,7 +313,7 @@ impl Table {
     /// gone from every group, a changed one replaces the shipped row in its
     /// group, a new one joins [`CUSTOM`] unless it names a group of this
     /// table. Nothing is changed if a row does not read.
-    pub fn apply_diff(&mut self, diff: &myna_core::table_diff::Diff) -> Result<(), Error> {
+    pub(crate) fn apply_diff(&mut self, diff: &myna_core::table_diff::Diff) -> Result<(), Error> {
         let mut table = self.clone();
         let take_away = |table: &mut Table, said: &[String]| {
             for group in &mut table.groups {

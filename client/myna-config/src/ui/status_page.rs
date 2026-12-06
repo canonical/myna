@@ -12,7 +12,7 @@ mod imp {
     #[template(resource = "/com/canonical/Myna/Config/ui/status-page.ui")]
     pub struct StatusPage {
         #[template_child]
-        pub status: gtk::TemplateChild<adw::StatusPage>,
+        pub status: TemplateChild<adw::StatusPage>,
     }
 
     #[glib::object_subclass]

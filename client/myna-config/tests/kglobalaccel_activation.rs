@@ -111,7 +111,7 @@ impl Desktop {
         self.set_keys(id, "_launch", keys);
     }
 
-    fn launch(&self, component: &str) -> common::kglobalaccel::Action {
+    fn launch(&self, component: &str) -> kglobalaccel::Action {
         self.state
             .lock()
             .unwrap()
@@ -427,7 +427,7 @@ mod conformance {
         }
 
         fn settle(&mut self) {
-            super::settle();
+            settle();
         }
     }
 

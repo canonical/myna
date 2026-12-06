@@ -295,8 +295,13 @@ fn kill_process(subprocess: &gio::Subprocess) -> Stop {
     else {
         return Stop::Stopped;
     };
+    #[expect(
+        unsafe_code,
+        reason = "send SIGKILL to unreaped child process via kill(2)"
+    )]
     // SAFETY: kill(2) on our own unreaped child has no memory effects.
-    if unsafe { libc::kill(pid, libc::SIGKILL) } == 0 {
+    let rc = unsafe { libc::kill(pid, libc::SIGKILL) };
+    if rc == 0 {
         return Stop::Stopped;
     }
     if io::Error::last_os_error().raw_os_error() == Some(libc::EPERM) {
@@ -423,7 +428,15 @@ fn glib_error_kind(error: &glib::Error) -> io::ErrorKind {
         return kind.into();
     }
 
-    let spawn_error_domain = unsafe { from_glib(glib::ffi::g_spawn_error_quark()) };
+    #[expect(unsafe_code, reason = "look up GLib G_SPAWN_ERROR quark via FFI")]
+    // SAFETY: g_spawn_error_quark has no preconditions and returns a valid static GQuark.
+    let quark = unsafe { glib::ffi::g_spawn_error_quark() };
+    #[expect(
+        unsafe_code,
+        reason = "convert static GQuark returned by g_spawn_error_quark"
+    )]
+    // SAFETY: quark was just returned by g_spawn_error_quark.
+    let spawn_error_domain = unsafe { from_glib(quark) };
     if error.domain() != spawn_error_domain {
         return io::ErrorKind::Other;
     }

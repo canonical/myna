@@ -35,7 +35,7 @@ fn built_in(surface: Surface) -> (&'static str, u8, Rgb) {
 }
 
 /// Whether the store's schema has all three keys.
-pub fn available(settings: &gio::Settings) -> bool {
+pub(crate) fn available(settings: &gio::Settings) -> bool {
     settings.settings_schema().is_some_and(|schema| {
         [KEY_FONT, KEY_OPACITY, KEY_TINT]
             .iter()
@@ -56,7 +56,7 @@ struct Appearance {
 }
 
 /// The group, or `None` where the store cannot hold the look.
-pub fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::PreferencesGroup> {
+pub(crate) fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::PreferencesGroup> {
     let settings = ui.settings.clone();
     if !available(&settings) {
         return None;
@@ -202,7 +202,7 @@ fn rows(title: &str, control: &impl IsA<gtk::Widget>, large: bool) -> Vec<adw::A
 /// narrows the button instead of widening the window.
 fn shrink_labels(widget: &gtk::Widget) {
     if let Some(label) = widget.downcast_ref::<gtk::Label>() {
-        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        label.set_ellipsize(pango::EllipsizeMode::End);
     }
     let mut child = widget.first_child();
     while let Some(c) = child {
@@ -418,7 +418,7 @@ mod tests {
             for label in names {
                 assert_ne!(
                     label.ellipsize(),
-                    gtk::pango::EllipsizeMode::None,
+                    pango::EllipsizeMode::None,
                     "{:?} cannot shrink",
                     label.label()
                 );
@@ -529,7 +529,14 @@ mod tests {
             let (_, opacity, ..) = controls(&group);
             opacity.set_value(40.0);
             assert!(!stored(&ui.settings, KEY_OPACITY));
-            unsafe { group.run_dispose() };
+            #[expect(
+                unsafe_code,
+                reason = "trigger GTK widget dispose in test to verify flush-on-close"
+            )]
+            // SAFETY: test owns the widget exclusively and does not use it after dispose.
+            unsafe {
+                group.run_dispose()
+            };
             assert_eq!(ui.settings.int(KEY_OPACITY), 40);
         });
     }

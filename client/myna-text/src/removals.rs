@@ -18,7 +18,7 @@ enum Where {
     End,
 }
 
-pub struct Removal {
+pub(crate) struct Removal {
     re: Regex,
     at: Where,
 }
@@ -28,7 +28,7 @@ const TRAILING: &str = ".!?\u{2026},;:";
 const STOPS: &[char] = &['.', '!', '?', '\u{2026}'];
 
 /// The rows of `table`. Refused, with nothing applied, if one does not read.
-pub fn parse(table: &str) -> Result<Vec<Removal>, String> {
+pub(crate) fn parse(table: &str) -> Result<Vec<Removal>, String> {
     let diff = table_diff::parse(table).map_err(|e| e.to_string())?;
     let mut found = Vec::new();
     for row in &diff.rows {
@@ -72,7 +72,7 @@ fn plain(text: &str) -> String {
 /// `text` without what `removals` name. A dangling comma is dropped where a
 /// phrase left the end, its sentence mark kept; a sentence that a removal
 /// left at the start of the text starts with a capital.
-pub fn apply(removals: &[Removal], text: &str) -> String {
+pub(crate) fn apply(removals: &[Removal], text: &str) -> String {
     let mut text = text.to_owned();
     for removal in removals {
         text = remove_one(removal, &text);

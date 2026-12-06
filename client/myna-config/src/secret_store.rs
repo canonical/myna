@@ -6,7 +6,13 @@
 //! is not prompted for here: the write fails and the page says so.
 
 // The tests keep to the in-memory store, so the real one reads as unused.
-#![cfg_attr(test, allow(dead_code))]
+#![cfg_attr(
+    test,
+    expect(
+        dead_code,
+        reason = "unit tests use the in-memory SecretStore instead of libsecret"
+    )
+)]
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -18,14 +24,14 @@ use gtk4::glib;
 
 use crate::step_options::{SecretId, SecretStore};
 
-pub const SCHEMA: &str = "com.canonical.Myna.StepSecret";
+pub(crate) const SCHEMA: &str = "com.canonical.Myna.StepSecret";
 
 const SERVICE: &str = "org.freedesktop.secrets";
 const ROOT: &str = "/org/freedesktop/secrets";
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The attributes an item is found by.
-pub fn attributes(id: &SecretId) -> HashMap<String, String> {
+pub(crate) fn attributes(id: &SecretId) -> HashMap<String, String> {
     HashMap::from([
         ("xdg:schema".to_owned(), SCHEMA.to_owned()),
         ("setup".to_owned(), id.setup.clone()),
@@ -34,16 +40,16 @@ pub fn attributes(id: &SecretId) -> HashMap<String, String> {
     ])
 }
 
-pub struct Keyring;
+pub(crate) struct Keyring;
 
 #[cfg(not(test))]
-pub fn keyring() -> Rc<dyn SecretStore> {
+pub(crate) fn keyring() -> Rc<dyn SecretStore> {
     Rc::new(Keyring)
 }
 
 /// Tests never reach for the real keyring.
 #[cfg(test)]
-pub fn keyring() -> Rc<dyn SecretStore> {
+pub(crate) fn keyring() -> Rc<dyn SecretStore> {
     Rc::new(tests::Memory::default())
 }
 

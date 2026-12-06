@@ -36,7 +36,7 @@ pub const MAX_CLIP: Duration = Duration::from_secs(3);
 /// [`play`] gives up.
 const SLACK: Duration = Duration::from_secs(2);
 
-const SAMPLE_BYTES: usize = std::mem::size_of::<f32>();
+const SAMPLE_BYTES: usize = size_of::<f32>();
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlaybackError(String);

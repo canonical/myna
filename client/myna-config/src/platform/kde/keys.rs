@@ -141,7 +141,11 @@ fn keysym(character: char) -> gdk::Key {
     } else {
         0x0100_0000 | code
     };
-    unsafe { gdk::Key::from_glib(keysym) }
+    #[expect(unsafe_code, reason = "convert X11/Unicode keysym to gdk::Key")]
+    // SAFETY: gdk::Key wraps a raw u32 X11 keysym; any u32 is valid.
+    unsafe {
+        gdk::Key::from_glib(keysym)
+    }
 }
 
 #[cfg(test)]

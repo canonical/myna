@@ -416,7 +416,7 @@ mod conformance {
         }
 
         fn settle(&mut self) {
-            super::settle();
+            settle();
         }
     }
 

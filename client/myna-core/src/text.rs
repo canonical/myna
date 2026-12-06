@@ -109,7 +109,7 @@ pub fn implementations(cap: &Capability) -> Option<Vec<(Implementation, Params)>
     for language in covered("language") {
         let targets = match class {
             Class::Edit | Class::Format => vec![language.clone()],
-            _ => covered("to"),
+            Class::Translate | Class::Transcode => covered("to"),
         };
         for to in targets {
             let mut params = Params::from([("language".to_owned(), language.clone())]);

@@ -638,7 +638,7 @@ mod tests {
     #[test]
     fn discovery_populates_pages_and_emits_events() {
         let controller = BackendController::detached();
-        let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let events = Rc::new(RefCell::new(Vec::new()));
         {
             let events = events.clone();
             controller.observe(move |event| events.borrow_mut().push(event.clone()));
@@ -662,7 +662,7 @@ mod tests {
     #[test]
     fn successful_empty_discovery_emits_completion() {
         let controller = BackendController::detached();
-        let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let events = Rc::new(RefCell::new(Vec::new()));
         {
             let events = events.clone();
             controller.observe(move |event| events.borrow_mut().push(event.clone()));
@@ -761,7 +761,7 @@ mod tests {
         let controller = BackendController::detached();
         let request = controller.begin_discovery();
         controller.complete_discovery(request, Ok(discovery_connected_parakeet()));
-        let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let events = Rc::new(RefCell::new(Vec::new()));
         {
             let events = events.clone();
             controller.observe(move |event| events.borrow_mut().push(event.clone()));
@@ -781,7 +781,7 @@ mod tests {
         let controller = BackendController::detached();
         let request = controller.begin_discovery();
         controller.complete_discovery(request, Ok(discovery_only_parakeet()));
-        let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let events = Rc::new(RefCell::new(Vec::new()));
         {
             let events = events.clone();
             controller.observe(move |event| events.borrow_mut().push(event.clone()));
@@ -875,7 +875,7 @@ mod tests {
         let request = controller.begin_discovery();
         controller.complete_discovery(request, Ok(discovery_connected_parakeet()));
 
-        let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let events = Rc::new(RefCell::new(Vec::new()));
         {
             let events = events.clone();
             controller.observe(move |event| events.borrow_mut().push(event.clone()));
@@ -960,16 +960,14 @@ mod tests {
         controller
     }
 
-    fn later() -> std::time::Instant {
-        std::time::Instant::now() + FOCUS_REDISCOVERY_INTERVAL
+    fn later() -> Instant {
+        Instant::now() + FOCUS_REDISCOVERY_INTERVAL
     }
 
     #[test]
     fn focus_rediscovery_waits_out_the_interval_after_any_discovery() {
         let controller = discovered_parakeet();
-        assert!(controller
-            .begin_focus_discovery(std::time::Instant::now())
-            .is_none());
+        assert!(controller.begin_focus_discovery(Instant::now()).is_none());
         let request = controller
             .begin_focus_discovery(later())
             .expect("admitted once the interval passed");

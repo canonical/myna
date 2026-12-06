@@ -82,7 +82,7 @@ mod tests {
         let service = DictationService::new(fake.clone());
         let (tx, rx) = watch::channel(stats(0.0, 0.0));
 
-        let handle = tokio::spawn(super::run(service.bus(), rx));
+        let handle = tokio::spawn(run(service.bus(), rx));
 
         // Drive a couple of level updates; the pump conflates to the latest.
         tx.send(stats(0.4, 0.7)).unwrap();
@@ -107,7 +107,7 @@ mod tests {
         let fake = FakeBus::new();
         let service = DictationService::new(fake.clone());
         let (tx, rx) = watch::channel(stats(0.2, 0.3));
-        let handle = tokio::spawn(super::run(service.bus(), rx));
+        let handle = tokio::spawn(run(service.bus(), rx));
         tokio::time::sleep(PUMP_INTERVAL * 2).await;
         drop(tx);
         handle.await.unwrap();

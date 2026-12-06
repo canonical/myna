@@ -8,7 +8,7 @@ use rubato::{Fft, FixedSync, Resampler};
 
 /// `pcm` in `from`, re-encoded as `to`, which must be mono S16LE. Trailing
 /// bytes short of a whole frame are dropped.
-pub fn convert(from: AudioFormat, pcm: &[u8], to: AudioFormat) -> Result<Vec<u8>, String> {
+pub(crate) fn convert(from: AudioFormat, pcm: &[u8], to: AudioFormat) -> Result<Vec<u8>, String> {
     assert_eq!(
         (to.channels, to.sample_width_bytes),
         (1, 2),

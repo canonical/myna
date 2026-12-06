@@ -25,7 +25,13 @@ pub struct Xfconf {
 }
 
 /// Ends the watch when dropped.
-pub struct Subscription(#[allow(dead_code)] Vec<gio::SignalSubscription>);
+pub struct Subscription(
+    #[expect(
+        dead_code,
+        reason = "kept alive for its Drop impl, which unsubscribes from D-Bus signals"
+    )]
+    Vec<gio::SignalSubscription>,
+);
 
 impl Xfconf {
     /// `channel` on the session bus.

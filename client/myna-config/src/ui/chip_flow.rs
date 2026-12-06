@@ -12,7 +12,7 @@ const GAP: i32 = 5;
 
 /// Where each of `widths` starts, as (x, line), wrapping at `width`. A
 /// child wider than the line gets a line of its own.
-pub fn wrap(widths: &[i32], width: i32, gap: i32) -> Vec<(i32, usize)> {
+pub(super) fn wrap(widths: &[i32], width: i32, gap: i32) -> Vec<(i32, usize)> {
     let mut placed = Vec::with_capacity(widths.len());
     let (mut x, mut line) = (0, 0);
     for &w in widths {
@@ -100,7 +100,7 @@ mod imp {
                     natural.min(width).max(min)
                 })
                 .collect();
-            super::wrap(&widths, width, GAP)
+            wrap(&widths, width, GAP)
                 .into_iter()
                 .zip(children.iter().zip(&widths))
                 .map(|((x, line), (child, &w))| {

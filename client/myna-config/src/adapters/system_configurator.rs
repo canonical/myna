@@ -275,7 +275,10 @@ fn interface_request(request: &CommandRequest) -> String {
 /// adapter: ordered `snap disconnect` calls, exactly one `snap connect`, and a
 /// final exact restart of Myna's user service. Anything else is refused before
 /// we open a socket.
-#[allow(clippy::result_large_err)]
+#[expect(
+    clippy::result_large_err,
+    reason = "SystemConfiguratorFailure is a cold error-path type returned to the UI"
+)]
 fn validate_switch_plan(plan: &SwitchPlan) -> Result<Vec<SwitchStep>, SystemConfiguratorFailure> {
     if plan.operations().is_empty() {
         return Ok(Vec::new());
@@ -516,7 +519,10 @@ fn log_store_errors(stderr: &str) {
 /// Run the whole plan as root under a single `pkexec`. The executor prints
 /// one result per operation it ran, stopping at the first failure, so a
 /// partial apply still reports exactly which commands completed.
-#[allow(clippy::result_large_err)]
+#[expect(
+    clippy::result_large_err,
+    reason = "SystemConfiguratorFailure is a cold error-path type returned to the UI"
+)]
 async fn execute_plan(
     runner: &dyn CommandRunner,
     executor: &Path,

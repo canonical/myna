@@ -180,7 +180,7 @@ fn web(toks: &[Tok<'_>], at: usize) -> Option<Change> {
     })
 }
 
-pub fn apply(text: &str) -> String {
+pub(super) fn apply(text: &str) -> String {
     let toks = tokens(text);
     let mut changes = Vec::new();
     let mut at = 0;

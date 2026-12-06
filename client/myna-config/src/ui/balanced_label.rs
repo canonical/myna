@@ -10,7 +10,7 @@ use gtk4 as gtk;
 
 /// The narrowest width in `minimum..=full` at which the text is no taller
 /// than at `full`, given its height at each width.
-pub fn balanced_width(minimum: i32, full: i32, height_at: impl Fn(i32) -> i32) -> i32 {
+pub(super) fn balanced_width(minimum: i32, full: i32, height_at: impl Fn(i32) -> i32) -> i32 {
     let target = height_at(full);
     let (mut low, mut high) = (minimum.max(1).min(full), full);
     while low < high {

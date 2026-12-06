@@ -12,7 +12,7 @@ mod imp {
     #[template(resource = "/com/canonical/Myna/Config/ui/backend-page.ui")]
     pub struct BackendPage {
         #[template_child]
-        pub preferences_page: gtk::TemplateChild<adw::PreferencesPage>,
+        pub preferences_page: TemplateChild<adw::PreferencesPage>,
         pub groups: std::cell::RefCell<Vec<adw::PreferencesGroup>>,
     }
 

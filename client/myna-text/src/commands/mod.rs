@@ -15,7 +15,7 @@ use crate::models::Manifest;
 use crate::provider::{Model, Params, Refused};
 
 mod engine;
-pub mod table;
+pub(crate) mod table;
 
 use table::Table;
 
@@ -52,7 +52,7 @@ fn load(dir: &Path) -> BTreeMap<String, Table> {
 
 /// The model of a `commands` manifest, over the tables in its `commands`
 /// directory. It covers every language with a table.
-pub fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
+pub(crate) fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
     let tables = load(&dir.join("commands"));
     if tables.is_empty() {
         return Err("no table to offer".into());

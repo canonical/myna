@@ -8,7 +8,7 @@
 /// Whose pauses to strip. `Any` holds only those that are no word in any
 /// supported language, for text whose language is not known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Lang {
+pub(crate) enum Lang {
     Any,
     En,
 }
@@ -16,7 +16,7 @@ pub enum Lang {
 impl Lang {
     /// English for `en`; for any other language only the pauses that are
     /// no word in any of them.
-    pub fn of(language: Option<&str>) -> Self {
+    pub(crate) fn of(language: Option<&str>) -> Self {
         match language {
             Some("en") => Lang::En,
             _ => Lang::Any,
@@ -259,7 +259,7 @@ fn unpause(toks: Vec<Tok>, lang: Lang) -> (Vec<Tok>, bool) {
     (out, edited)
 }
 
-pub fn clean(text: &str, lang: Lang) -> String {
+pub(crate) fn clean(text: &str, lang: Lang) -> String {
     let mut toks: Vec<Tok> = text.split_whitespace().map(Tok::new).collect();
     let collapsed = collapse(&mut toks);
     let (toks, paused) = unpause(toks, lang);

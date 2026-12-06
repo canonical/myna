@@ -467,7 +467,7 @@ mod tests {
         async fn open_session(
             &self,
             _config: SessionConfig,
-        ) -> Result<crate::backend::BackendHandle, BackendError> {
+        ) -> Result<BackendHandle, BackendError> {
             let (sink, out, events, ev_tx) = channels(16, 64);
             let _ = self.0.send(End { out, events: ev_tx });
             Ok(BackendHandle::new(sink, events, None))
@@ -479,10 +479,7 @@ mod tests {
 
     #[async_trait::async_trait]
     impl BackendClient for KeywordsSeen {
-        async fn open_session(
-            &self,
-            config: SessionConfig,
-        ) -> Result<crate::backend::BackendHandle, BackendError> {
+        async fn open_session(&self, config: SessionConfig) -> Result<BackendHandle, BackendError> {
             *self.0.lock().unwrap() = Some(config.keywords);
             Err(BackendError::Connect("recorded".into()))
         }
@@ -515,7 +512,7 @@ mod tests {
         async fn open_session(
             &self,
             _config: SessionConfig,
-        ) -> Result<crate::backend::BackendHandle, BackendError> {
+        ) -> Result<BackendHandle, BackendError> {
             std::future::pending().await
         }
     }

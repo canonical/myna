@@ -330,7 +330,7 @@ mod tests {
     use super::*;
     use myna_core::graphs::Graph;
 
-    fn job(setup: &str, name: &str) -> (FileJob, std::os::fd::OwnedFd) {
+    fn job(setup: &str, name: &str) -> (FileJob, OwnedFd) {
         let (read, write) = rustix_pipe();
         (
             FileJob {

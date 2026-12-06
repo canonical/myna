@@ -150,7 +150,7 @@ fn installed_snap_inventory_reads_snapd_once_and_preserves_versions() {
     assert!(runner.calls().is_empty(), "ran {:?}", runner.calls());
 }
 
-fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+fn block_on<T>(future: impl Future<Output = T>) -> T {
     gio::glib::MainContext::new().block_on(future)
 }
 

@@ -1,25 +1,24 @@
 //! A private session bus and X server for the tests that run the real binary.
+#![allow(
+    dead_code,
+    reason = "shared integration-test helper compiled per test binary"
+)]
 
-// Not every suite publishes.
-#[allow(dead_code)]
-pub mod dictation;
+pub(crate) mod dictation;
 
 use std::io::BufRead;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 /// How long a suite waits for the HUD to do something.
-#[allow(dead_code)] // Not every suite polls.
-pub const WAIT: Duration = Duration::from_secs(20);
+pub(crate) const WAIT: Duration = Duration::from_secs(20);
 
-#[allow(dead_code)]
-pub fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+pub(crate) fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     wait_for(what, || done().then_some(()))
 }
 
 /// What `found` finds, polled for up to [`WAIT`].
-#[allow(dead_code)]
-pub fn wait_for<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
+pub(crate) fn wait_for<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
     let deadline = Instant::now() + WAIT;
     loop {
         if let Some(value) = found() {
@@ -36,16 +35,14 @@ pub fn wait_for<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
 /// something on a bus the test controls: on the developer's own bus a
 /// running HUD already owns the name and the spawned singleton would forward
 /// its activation and exit.
-#[allow(dead_code)] // Not every suite uses a bus.
-pub struct PrivateBus {
+pub(crate) struct PrivateBus {
     daemon: Child,
     pub address: String,
 }
 
-#[allow(dead_code)]
 impl PrivateBus {
     /// Spawn one, or `None` where there is no `dbus-daemon` to spawn.
-    pub fn spawn() -> Option<Self> {
+    pub(crate) fn spawn() -> Option<Self> {
         let mut daemon = Command::new("dbus-daemon")
             .args(["--session", "--nofork", "--print-address"])
             .stdout(Stdio::piped())
@@ -75,18 +72,16 @@ impl Drop for PrivateBus {
 }
 
 /// An X server started for one test, torn down on drop.
-#[allow(dead_code)] // Not every suite has an X server.
-pub struct Headless {
+pub(crate) struct Headless {
     server: Child,
     pub display: String,
 }
 
-#[allow(dead_code)]
 impl Headless {
     /// Spawn one with a `WxHxD` screen on a display number of its own
     /// choosing (`-displayfd`, the same trick as `xvfb-run -a`), or `None`
     /// where there is no `Xvfb`.
-    pub fn spawn(screen: &str) -> Option<Self> {
+    pub(crate) fn spawn(screen: &str) -> Option<Self> {
         let mut server = Command::new("Xvfb")
             .args(["-displayfd", "1", "-screen", "0", screen])
             .stdout(Stdio::piped())
@@ -117,14 +112,16 @@ impl Drop for Headless {
 }
 
 /// A HUD process, killed on drop so a failed assertion leaves nothing behind.
-pub struct Hud(pub Child);
+pub(crate) struct Hud(pub Child);
 
 impl Hud {
     /// SIGTERM, as its supervisor stops it, and how it exited.
-    #[allow(dead_code)] // Not every suite stops it.
-    pub fn terminate(&mut self) -> ExitStatus {
+    pub(crate) fn terminate(&mut self) -> ExitStatus {
         let pid = self.0.id() as libc::pid_t;
-        assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0, "kill failed");
+        #[expect(unsafe_code, reason = "send SIGTERM to spawned test HUD process")]
+        // SAFETY: kill(2) on our own unreaped child pid has no memory effects.
+        let rc = unsafe { libc::kill(pid, libc::SIGTERM) };
+        assert_eq!(rc, 0, "kill failed");
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             if let Some(status) = self.0.try_wait().expect("try_wait") {

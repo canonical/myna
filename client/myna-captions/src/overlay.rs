@@ -15,7 +15,7 @@ use gtk::{gdk, glib, graphene, gsk, pango};
 use myna_core::captions_look::{Look, Rgb, DEFAULT_FONT, WINDOW_OPACITY, WINDOW_TINT};
 
 /// A shadow behind the words: colour, offset and blur.
-pub type Shadow = (gdk::RGBA, f32, f32, f32);
+pub(crate) type Shadow = (gdk::RGBA, f32, f32, f32);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Style {
@@ -327,7 +327,7 @@ thread_local! {
     static LOOK_CSS: gtk::CssProvider = gtk::CssProvider::new();
 }
 
-pub fn install_css() {
+pub(crate) fn install_css() {
     let provider = gtk::CssProvider::new();
     provider.load_from_string(CSS);
     let display = gdk::Display::default().expect("a display");
@@ -361,7 +361,7 @@ fn chrome_css(look: &Look) -> String {
 }
 
 /// Draw `caption` and its chrome in `look`.
-pub fn follow(caption: &Caption, look: &Look) {
+pub(crate) fn follow(caption: &Caption, look: &Look) {
     LOOK_CSS.with(|css| css.load_from_string(&chrome_css(look)));
     caption.imp().fades.set(look.fades());
     caption.set_style(Style::of(look));
@@ -370,7 +370,7 @@ pub fn follow(caption: &Caption, look: &Look) {
 /// The overlay window around `caption`, and its handle: a pill naming the
 /// source, the one part that always takes the pointer, so the rest can let
 /// clicks through.
-pub fn window(
+pub(crate) fn window(
     app: &adw::Application,
     title: &str,
     caption: &Caption,
@@ -529,7 +529,7 @@ type Listener = Box<dyn Fn(bool)>;
 /// input. It follows the pointer, but lingers after it leaves and holds
 /// after a press on the handle: crossing events around a click are not to
 /// be trusted, and the controls must outlast the trip to them.
-pub struct Reveal {
+pub(crate) struct Reveal {
     window: glib::WeakRef<gtk::Window>,
     shown: Cell<bool>,
     inside: Cell<bool>,
@@ -588,7 +588,7 @@ impl Reveal {
     }
 
     /// Calls `f` with every change, and now with the current state.
-    pub fn connect(&self, f: impl Fn(bool) + 'static) {
+    pub(crate) fn connect(&self, f: impl Fn(bool) + 'static) {
         f(self.shown.get());
         self.listeners.borrow_mut().push(Box::new(f));
     }

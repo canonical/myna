@@ -18,14 +18,14 @@ use crate::processing_ui::{describe, ProcessingUi};
 use crate::step_view;
 
 /// A tab's list of its kind's setups, refilled whenever the store changes.
-pub struct Tab {
+pub(crate) struct Tab {
     kind: Kind,
     group: adw::PreferencesGroup,
     rows: RefCell<Vec<adw::ActionRow>>,
 }
 
 /// Fill `nav` with the tab of `kind`'s setups, which `ui` keeps current.
-pub fn install(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind) {
+pub(crate) fn install(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind) {
     let surface = crate::platform::Platform::current()
         .profile()
         .captions_surface();
@@ -33,7 +33,12 @@ pub fn install(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind) {
 }
 
 /// [`install`] for captions drawn on `surface`.
-pub fn install_on(ui: &Rc<ProcessingUi>, nav: &adw::NavigationView, kind: Kind, surface: Surface) {
+pub(crate) fn install_on(
+    ui: &Rc<ProcessingUi>,
+    nav: &adw::NavigationView,
+    kind: Kind,
+    surface: Surface,
+) {
     let page = adw::PreferencesPage::new();
     let intro = adw::PreferencesGroup::new();
     match kind {
@@ -310,7 +315,7 @@ impl Tab {
     fn focused_row(&self) -> Option<String> {
         let root = self.group.root()?;
         let window = root.downcast_ref::<gtk::Window>()?;
-        let focus = gtk::prelude::GtkWindowExt::focus(window)?;
+        let focus = GtkWindowExt::focus(window)?;
         self.rows
             .borrow()
             .iter()

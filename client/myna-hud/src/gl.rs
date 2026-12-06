@@ -31,7 +31,6 @@ use crate::shader::{
     RibbonPalette,
 };
 
-#[allow(non_snake_case)]
 mod epoxy {
     use gl::types::*;
     use std::os::raw::c_char;
@@ -40,7 +39,7 @@ mod epoxy {
         ($(fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)?;)*) => {
             #[link(name = "epoxy")]
             extern "C" {
-                $(pub static $name: unsafe extern "C" fn($($ty),*) $(-> $ret)?;)*
+                $(pub(super) static $name: unsafe extern "C" fn($($ty),*) $(-> $ret)?;)*
             }
         };
     }
@@ -93,17 +92,21 @@ mod epoxy {
 ///
 /// # Safety
 /// A GL context must be current.
+#[expect(unsafe_code, reason = "OpenGL framebuffer readback via libepoxy FFI")]
 pub unsafe fn read_pixels(width: i32, height: i32) -> Vec<u8> {
     let mut buffer = vec![0u8; (width * height * 4) as usize];
-    (epoxy::epoxy_glReadPixels)(
-        0,
-        0,
-        width,
-        height,
-        gl::RGBA,
-        gl::UNSIGNED_BYTE,
-        buffer.as_mut_ptr() as *mut std::ffi::c_void,
-    );
+    // SAFETY: caller guarantees a GL context is current; buffer holds width * height * 4 RGBA8 bytes.
+    unsafe {
+        (epoxy::epoxy_glReadPixels)(
+            0,
+            0,
+            width,
+            height,
+            gl::RGBA,
+            gl::UNSIGNED_BYTE,
+            buffer.as_mut_ptr() as *mut std::ffi::c_void,
+        );
+    }
     buffer
 }
 
@@ -145,16 +148,17 @@ impl RibbonRenderer {
     /// GTK gives GLES nearly everywhere now (T101 saw ES 3.2 even on
     /// xvfb/X11); a desktop context falls back to the 1.20 profile the
     /// generator has always targeted.
+    #[expect(unsafe_code, reason = "OpenGL version query via libepoxy FFI")]
     pub fn detect_profile() -> GlProfile {
-        let version = unsafe {
-            let ptr = (epoxy::epoxy_glGetString)(gl::VERSION);
-            if ptr.is_null() {
-                String::new()
-            } else {
-                CStr::from_ptr(ptr as *const c_char)
-                    .to_string_lossy()
-                    .into_owned()
-            }
+        // SAFETY: called with a current GL context; glGetString returns a static NUL-terminated string or NULL.
+        let ptr = unsafe { (epoxy::epoxy_glGetString)(gl::VERSION) };
+        let version = if ptr.is_null() {
+            String::new()
+        } else {
+            // SAFETY: ptr is non-null and points to a static NUL-terminated GL version string.
+            unsafe { CStr::from_ptr(ptr as *const c_char) }
+                .to_string_lossy()
+                .into_owned()
         };
         if version.contains("OpenGL ES") {
             // "OpenGL ES 3.2 Mesa …" — ES 2.0 would need the ES 1.00
@@ -171,12 +175,18 @@ impl RibbonRenderer {
 
     /// Compile, link and upload the ribbon program on the *current* context.
     /// Call from `GLArea::connect_realize` after `make_current`.
+    #[expect(unsafe_code, reason = "OpenGL shader and VAO setup via libepoxy FFI")]
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "batched OpenGL setup sequence on the active context"
+    )]
     pub fn realize() -> Result<Self, ShaderError> {
         let profile = Self::detect_profile();
         let shader = build_ribbon_shader();
         let vertex_source = vertex_shader(profile);
         let fragment_source = standalone_shader(&shader, profile);
 
+        // SAFETY: called from GLArea::realize after make_current; all pointers and lengths match QUAD/CString lifetimes.
         unsafe {
             let vertex = compile(gl::VERTEX_SHADER, &vertex_source)?;
             let fragment = match compile(gl::FRAGMENT_SHADER, &fragment_source) {
@@ -216,7 +226,7 @@ impl RibbonRenderer {
             (epoxy::epoxy_glBindBuffer)(gl::ARRAY_BUFFER, vbo);
             (epoxy::epoxy_glBufferData)(
                 gl::ARRAY_BUFFER,
-                std::mem::size_of_val(&QUAD) as gl::types::GLsizeiptr,
+                size_of_val(&QUAD) as gl::types::GLsizeiptr,
                 QUAD.as_ptr() as *const std::ffi::c_void,
                 gl::STATIC_DRAW,
             );
@@ -248,9 +258,15 @@ impl RibbonRenderer {
     /// Draw one frame. `width`/`height` are the framebuffer's pixel size
     /// (i.e. already scaled for HiDPI by the caller). The animation clock
     /// travels inside the model (`model.elapsed_ms`).
+    #[expect(unsafe_code, reason = "OpenGL frame rendering via libepoxy FFI")]
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "batched OpenGL draw sequence on the active context"
+    )]
     pub fn render(&self, model: &RibbonModel, palette: &RibbonPalette, width: i32, height: i32) {
         let uniforms = pack_ribbon_uniforms(width as f64, height as f64, model, palette);
 
+        // SAFETY: called from GLArea::render with a current GL context; program/vao are valid until unrealize.
         unsafe {
             (epoxy::epoxy_glViewport)(0, 0, width, height);
             // The HUD is an overlay: start fully transparent and let the
@@ -299,64 +315,82 @@ impl RibbonRenderer {
 
     /// Release the GL objects. Call from `GLArea::connect_unrealize` while
     /// the context is still current.
+    #[expect(unsafe_code, reason = "OpenGL resource cleanup via libepoxy FFI")]
     pub fn unrealize(&mut self) {
-        unsafe {
-            if self.vbo != 0 {
-                (epoxy::epoxy_glDeleteBuffers)(1, &self.vbo);
-                self.vbo = 0;
-            }
-            if self.vao != 0 {
-                (epoxy::epoxy_glDeleteVertexArrays)(1, &self.vao);
-                self.vao = 0;
-            }
-            if self.program != 0 {
-                (epoxy::epoxy_glDeleteProgram)(self.program);
-                self.program = 0;
-            }
+        if self.vbo != 0 {
+            // SAFETY: GL context is current and vbo was allocated by glGenBuffers.
+            unsafe { (epoxy::epoxy_glDeleteBuffers)(1, &self.vbo) };
+            self.vbo = 0;
+        }
+        if self.vao != 0 {
+            // SAFETY: GL context is current and vao was allocated by glGenVertexArrays.
+            unsafe { (epoxy::epoxy_glDeleteVertexArrays)(1, &self.vao) };
+            self.vao = 0;
+        }
+        if self.program != 0 {
+            // SAFETY: GL context is current and program was allocated by glCreateProgram.
+            unsafe { (epoxy::epoxy_glDeleteProgram)(self.program) };
+            self.program = 0;
         }
     }
 }
 
+#[expect(unsafe_code, reason = "OpenGL shader compilation via libepoxy FFI")]
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "batched OpenGL shader compile sequence on the active context"
+)]
 unsafe fn compile(kind: gl::types::GLenum, source: &str) -> Result<gl::types::GLuint, ShaderError> {
-    let shader = (epoxy::epoxy_glCreateShader)(kind);
     let src = CString::new(source).map_err(|e| ShaderError(e.to_string()))?;
     let ptr: *const c_char = src.as_ptr();
     let len: gl::types::GLint = source.len() as _;
-    (epoxy::epoxy_glShaderSource)(shader, 1, &ptr, &len);
-    (epoxy::epoxy_glCompileShader)(shader);
+    // SAFETY: caller guarantees a GL context is current; src/buffer pointers stay valid for each call.
+    unsafe {
+        let shader = (epoxy::epoxy_glCreateShader)(kind);
+        (epoxy::epoxy_glShaderSource)(shader, 1, &ptr, &len);
+        (epoxy::epoxy_glCompileShader)(shader);
 
-    let mut status: gl::types::GLint = 0;
-    (epoxy::epoxy_glGetShaderiv)(shader, gl::COMPILE_STATUS, &mut status);
-    if status == 0 {
+        let mut status: gl::types::GLint = 0;
+        (epoxy::epoxy_glGetShaderiv)(shader, gl::COMPILE_STATUS, &mut status);
+        if status == 0 {
+            let mut length: gl::types::GLint = 0;
+            (epoxy::epoxy_glGetShaderiv)(shader, gl::INFO_LOG_LENGTH, &mut length);
+            let mut buffer = vec![0u8; length.max(1) as usize];
+            (epoxy::epoxy_glGetShaderInfoLog)(
+                shader,
+                buffer.len() as _,
+                std::ptr::null_mut(),
+                buffer.as_mut_ptr() as *mut c_char,
+            );
+            (epoxy::epoxy_glDeleteShader)(shader);
+            let log = String::from_utf8_lossy(&buffer)
+                .trim_end_matches('\0')
+                .to_string();
+            return Err(ShaderError(log));
+        }
+        Ok(shader)
+    }
+}
+
+#[expect(unsafe_code, reason = "OpenGL program info log query via libepoxy FFI")]
+#[expect(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "paired OpenGL length+log query on the active context"
+)]
+unsafe fn program_log(program: gl::types::GLuint) -> String {
+    // SAFETY: caller guarantees a GL context is current and program is a valid GL program handle.
+    unsafe {
         let mut length: gl::types::GLint = 0;
-        (epoxy::epoxy_glGetShaderiv)(shader, gl::INFO_LOG_LENGTH, &mut length);
+        (epoxy::epoxy_glGetProgramiv)(program, gl::INFO_LOG_LENGTH, &mut length);
         let mut buffer = vec![0u8; length.max(1) as usize];
-        (epoxy::epoxy_glGetShaderInfoLog)(
-            shader,
+        (epoxy::epoxy_glGetProgramInfoLog)(
+            program,
             buffer.len() as _,
             std::ptr::null_mut(),
             buffer.as_mut_ptr() as *mut c_char,
         );
-        (epoxy::epoxy_glDeleteShader)(shader);
-        let log = String::from_utf8_lossy(&buffer)
+        String::from_utf8_lossy(&buffer)
             .trim_end_matches('\0')
-            .to_string();
-        return Err(ShaderError(log));
+            .to_string()
     }
-    Ok(shader)
-}
-
-unsafe fn program_log(program: gl::types::GLuint) -> String {
-    let mut length: gl::types::GLint = 0;
-    (epoxy::epoxy_glGetProgramiv)(program, gl::INFO_LOG_LENGTH, &mut length);
-    let mut buffer = vec![0u8; length.max(1) as usize];
-    (epoxy::epoxy_glGetProgramInfoLog)(
-        program,
-        buffer.len() as _,
-        std::ptr::null_mut(),
-        buffer.as_mut_ptr() as *mut c_char,
-    );
-    String::from_utf8_lossy(&buffer)
-        .trim_end_matches('\0')
-        .to_string()
 }

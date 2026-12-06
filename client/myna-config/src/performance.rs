@@ -368,17 +368,22 @@ pub fn spin_probe(cpu: u32) -> Option<u64> {
     best
 }
 
+#[expect(
+    unsafe_code,
+    reason = "pin benchmark thread to a specific CPU via sched_setaffinity(2)"
+)]
 fn pin_to(cpu: u32) {
-    // SAFETY: cpu_set_t is plain data; CPU_ZERO/CPU_SET write within it, and
-    // sched_setaffinity reads exactly size_of::<cpu_set_t>() bytes from it.
-    unsafe {
-        let mut set: libc::cpu_set_t = std::mem::zeroed();
-        libc::CPU_ZERO(&mut set);
-        libc::CPU_SET(cpu as usize, &mut set);
-        libc::sched_setaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &set);
-    }
+    // SAFETY: cpu_set_t is plain C data where all-zeros is valid.
+    let mut set: libc::cpu_set_t = unsafe { std::mem::zeroed() };
+    // SAFETY: `set` is a valid mutable cpu_set_t.
+    unsafe { libc::CPU_ZERO(&mut set) };
+    // SAFETY: `set` is a valid mutable cpu_set_t and `cpu` is a valid CPU index.
+    unsafe { libc::CPU_SET(cpu as usize, &mut set) };
+    // SAFETY: sched_setaffinity reads exactly size_of::<cpu_set_t>() bytes from `set`.
+    unsafe { libc::sched_setaffinity(0, size_of::<libc::cpu_set_t>(), &set) };
 }
 
+#[expect(unsafe_code, reason = "query current CPU via sched_getcpu(3)")]
 fn current_cpu() -> Option<usize> {
     // SAFETY: sched_getcpu takes no pointers and has no failure mode beyond
     // returning -1.

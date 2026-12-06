@@ -1140,7 +1140,10 @@ fn truncate(input: &str, max: usize) -> String {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal HTTP-over-UDS request helper with explicit timeout/cancellation params"
+)]
 fn do_request(
     socket_path: &Path,
     method: &str,
@@ -1610,24 +1613,35 @@ mod tests {
     /// has a timeout even under `SA_RESTART`. That must not fail the request.
     #[test]
     fn a_signal_during_a_read_does_not_fail_it() {
+        #[expect(
+            unsafe_code,
+            reason = "install SIGUSR1 no-op handler via sigaction(2) to test EINTR handling"
+        )]
+        let mut action: libc::sigaction = {
+            // SAFETY: libc::sigaction is plain C data where all-zeros is valid before populating fields.
+            unsafe { std::mem::zeroed() }
+        };
+        action.sa_sigaction = ignore_signal as extern "C" fn(libc::c_int) as usize;
+        action.sa_flags = libc::SA_RESTART;
+        #[expect(unsafe_code, reason = "install SIGUSR1 no-op handler via sigaction(2)")]
         // SAFETY: installs a no-op handler, so SIGUSR1 to this test binary
         // no longer terminates it; nothing else in the binary uses SIGUSR1.
-        unsafe {
-            let mut action: libc::sigaction = std::mem::zeroed();
-            action.sa_sigaction = ignore_signal as extern "C" fn(libc::c_int) as usize;
-            action.sa_flags = libc::SA_RESTART;
-            assert_eq!(
-                libc::sigaction(libc::SIGUSR1, &action, std::ptr::null_mut()),
-                0
-            );
-        }
+        let installed = unsafe { libc::sigaction(libc::SIGUSR1, &action, std::ptr::null_mut()) };
+        assert_eq!(installed, 0);
         let (mut reader, mut writer) = UnixStream::pair().unwrap();
+        #[expect(unsafe_code, reason = "identify test thread for pthread_kill(3)")]
         // SAFETY: pthread_self has no preconditions.
         let me = unsafe { libc::pthread_self() } as usize;
         let poker = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(100));
+            #[expect(
+                unsafe_code,
+                reason = "deliver SIGUSR1 to test thread via pthread_kill(3)"
+            )]
             // SAFETY: `me` is the test thread, alive until it joins us.
-            unsafe { libc::pthread_kill(me as libc::pthread_t, libc::SIGUSR1) };
+            unsafe {
+                libc::pthread_kill(me as libc::pthread_t, libc::SIGUSR1)
+            };
             std::thread::sleep(Duration::from_millis(100));
             writer.write_all(b"ok").unwrap();
         });

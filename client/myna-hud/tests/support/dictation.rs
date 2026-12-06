@@ -35,7 +35,7 @@ impl Dictation {
 }
 
 /// `com.canonical.Myna.Dictation` on the bus at `address`, in `state`.
-pub fn serve(address: &str, state: &str) -> zbus::blocking::Connection {
+pub(crate) fn serve(address: &str, state: &str) -> zbus::blocking::Connection {
     zbus::blocking::connection::Builder::address(address)
         .unwrap()
         .name(BUS_NAME)
@@ -53,7 +53,7 @@ pub fn serve(address: &str, state: &str) -> zbus::blocking::Connection {
 }
 
 /// Publish a new state and status message.
-pub fn publish(connection: &zbus::blocking::Connection, state: &str, message: &str) {
+pub(crate) fn publish(connection: &zbus::blocking::Connection, state: &str, message: &str) {
     let iface = connection
         .object_server()
         .interface::<_, Dictation>(OBJECT_PATH)

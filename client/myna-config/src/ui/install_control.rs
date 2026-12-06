@@ -12,15 +12,15 @@ mod imp {
     #[template(resource = "/com/canonical/Myna/Config/ui/install-control.ui")]
     pub struct InstallControl {
         #[template_child]
-        pub button: gtk::TemplateChild<gtk::Button>,
+        pub button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub installing: gtk::TemplateChild<gtk::Box>,
+        pub installing: TemplateChild<gtk::Box>,
         #[template_child]
-        pub spinner: gtk::TemplateChild<gtk::Spinner>,
+        pub spinner: TemplateChild<gtk::Spinner>,
         #[template_child]
-        pub progress: gtk::TemplateChild<gtk::Label>,
+        pub progress: TemplateChild<gtk::Label>,
         #[template_child]
-        pub installed: gtk::TemplateChild<gtk::Box>,
+        pub installed: TemplateChild<gtk::Box>,
     }
 
     #[glib::object_subclass]

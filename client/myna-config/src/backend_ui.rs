@@ -647,7 +647,10 @@ impl BackendUi {
         ui
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "dependency-injection entry point wiring all GTK widgets and ports"
+    )]
     pub(crate) fn install_with_ports(
         repository: Rc<dyn BackendRepository>,
         configurator: Rc<dyn SystemConfigurator>,
@@ -683,10 +686,7 @@ impl BackendUi {
             follows_model,
             client_settings,
             active_backend: ActiveBackendController::with_coordinator(
-                crate::domain::ConnectionSnapshot::new(
-                    Vec::new(),
-                    ActiveBackendState::Disconnected,
-                ),
+                ConnectionSnapshot::new(Vec::new(), ActiveBackendState::Disconnected),
                 operation_coordinator.clone(),
             ),
             operation_coordinator,
@@ -1928,7 +1928,7 @@ impl BackendUi {
             // Removed with the focus, a row makes GTK 4.14 focus the next
             // one it finds and scroll there.
             if let Some(window) = self.backend_slot.root().and_downcast::<gtk::Window>() {
-                gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
+                GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
             }
         }
         populate_backend_page(&widget, &page, self);
@@ -1948,7 +1948,7 @@ impl BackendUi {
         }
         let page = self.backend_page.clone();
         let window = self.backend_slot.root()?.downcast::<gtk::Window>().ok()?;
-        let mut current = gtk::prelude::GtkWindowExt::focus(&window);
+        let mut current = GtkWindowExt::focus(&window);
         while let Some(widget) = current {
             let widget_name = widget.widget_name();
             if widget_name.starts_with("myna-setting-") {
@@ -2031,7 +2031,7 @@ impl BackendUi {
             .downcast::<ui::DiagnosticsPage>()
             .ok()?;
         let window = self.overlay.root()?.downcast::<gtk::Window>().ok()?;
-        let focus = gtk::prelude::GtkWindowExt::focus(&window)?;
+        let focus = GtkWindowExt::focus(&window)?;
         if focus == page.copy_button().upcast::<gtk::Widget>() {
             Some(DiagnosticsFocus::Copy)
         } else if focus == page.refresh_button().upcast::<gtk::Widget>() {
@@ -3353,7 +3353,7 @@ fn switch_report(outcome: &SwitchOutcome) -> (String, String) {
 
 fn push_final_connections(
     out: &mut String,
-    final_snapshot: Option<&crate::domain::ConnectionSnapshot>,
+    final_snapshot: Option<&ConnectionSnapshot>,
     discovery_error: Option<&crate::domain::BackendSurfaceError>,
 ) {
     match (final_snapshot, discovery_error) {
@@ -3407,17 +3407,17 @@ fn push_completed_operations(out: &mut String, completed: &[crate::domain::Comma
     out.push('\n');
 }
 
-fn connection_state_summary(snapshot: &crate::domain::ConnectionSnapshot) -> String {
+fn connection_state_summary(snapshot: &ConnectionSnapshot) -> String {
     match snapshot.active_state() {
-        crate::domain::ActiveBackendState::Disconnected => gettextrs::gettext("no model connected"),
-        crate::domain::ActiveBackendState::Connected(backend) => {
+        ActiveBackendState::Disconnected => gettextrs::gettext("no model connected"),
+        ActiveBackendState::Connected(backend) => {
             format!(
                 "{}: {}",
                 gettextrs::gettext("connected"),
                 diagnostics::redact_text(backend.snap_name())
             )
         }
-        crate::domain::ActiveBackendState::MultiplyConnected(backends) => {
+        ActiveBackendState::MultiplyConnected(backends) => {
             let names = backends
                 .iter()
                 .map(|b| diagnostics::redact_text(b.snap_name()))
@@ -3749,10 +3749,7 @@ mod tests {
             follows_model,
             client_settings: None,
             active_backend: ActiveBackendController::with_coordinator(
-                crate::domain::ConnectionSnapshot::new(
-                    Vec::new(),
-                    ActiveBackendState::Disconnected,
-                ),
+                ConnectionSnapshot::new(Vec::new(), ActiveBackendState::Disconnected),
                 operation_coordinator.clone(),
             ),
             operation_coordinator,
@@ -3797,18 +3794,16 @@ mod tests {
     /// The model slots snapd lists, and the ones `myna:backend` is connected to.
     type Wiring = (&'static [&'static str], &'static [&'static str]);
 
-    fn wired((models, connected): Wiring) -> crate::domain::ConnectionSnapshot {
+    fn wired((models, connected): Wiring) -> ConnectionSnapshot {
         let backend = |snap: &&str| BackendIdentity::new(*snap, "provider");
         let mut backends: Vec<_> = models.iter().map(backend).collect();
         backends.sort();
         let active = match connected {
-            [] => crate::domain::ActiveBackendState::Disconnected,
-            [snap] => crate::domain::ActiveBackendState::Connected(backend(snap)),
-            many => crate::domain::ActiveBackendState::MultiplyConnected(
-                many.iter().map(backend).collect(),
-            ),
+            [] => ActiveBackendState::Disconnected,
+            [snap] => ActiveBackendState::Connected(backend(snap)),
+            many => ActiveBackendState::MultiplyConnected(many.iter().map(backend).collect()),
         };
-        crate::domain::ConnectionSnapshot::new(backends, active)
+        ConnectionSnapshot::new(backends, active)
     }
 
     const PARAKEET_CONNECTED: Wiring = (&["myna-parakeet"], &["myna-parakeet"]);
@@ -3886,7 +3881,7 @@ mod tests {
             while glib::MainContext::default().iteration(false) {}
 
             assert!(on_model_tab(&ui, &row));
-            let focus = gtk::prelude::GtkWindowExt::focus(&window).expect("a focus widget");
+            let focus = GtkWindowExt::focus(&window).expect("a focus widget");
             assert!(
                 focus.is_focus() && focus.is_ancestor(&row),
                 "focus left the row"
@@ -3904,7 +3899,7 @@ mod tests {
         async fn discover(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<crate::domain::ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
             std::future::pending().await
         }
 
@@ -3919,7 +3914,7 @@ mod tests {
         async fn refresh(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<crate::domain::ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
             std::future::pending().await
         }
     }
@@ -4097,8 +4092,7 @@ mod tests {
         let ui = general_ui(PARAKEET_CONNECTED_WHISPER_INSTALLED);
         let (processing, _page) =
             crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
-        let hub: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
-            Rc::downgrade(&ui) as std::rc::Weak<BackendUi>;
+        let hub: std::rc::Weak<dyn ModelHub> = Rc::downgrade(&ui) as std::rc::Weak<BackendUi>;
         processing.set_model_hub(hub);
         let mut graph = myna_core::graphs::Graph::new("mine", "Mine", Vec::new());
         graph.model.snap = own.map(str::to_owned);
@@ -4258,8 +4252,8 @@ mod tests {
                 vec!["cy_GB".to_owned()]
             });
             let context = glib::MainContext::default();
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            while !recommended_rows(&ui)[0].1 && std::time::Instant::now() < deadline {
+            let deadline = Instant::now() + std::time::Duration::from_secs(5);
+            while !recommended_rows(&ui)[0].1 && Instant::now() < deadline {
                 context.iteration(false);
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
@@ -4544,7 +4538,7 @@ mod tests {
     #[test]
     fn a_switch_report_says_what_ran_and_what_is_connected_now() {
         let parakeet = BackendIdentity::new("myna-parakeet", "provider");
-        let snapshot = crate::domain::ConnectionSnapshot::new(
+        let snapshot = ConnectionSnapshot::new(
             vec![parakeet.clone()],
             ActiveBackendState::Connected(parakeet),
         );
@@ -4621,7 +4615,7 @@ mod tests {
     #[test]
     fn a_switch_that_did_not_take_is_logged_in_snapds_words() {
         let parakeet = BackendIdentity::new("myna-parakeet", "provider");
-        let snapshot = crate::domain::ConnectionSnapshot::new(
+        let snapshot = ConnectionSnapshot::new(
             vec![parakeet.clone()],
             ActiveBackendState::Connected(parakeet),
         );
@@ -4709,7 +4703,7 @@ mod tests {
     #[test]
     fn a_switch_report_names_what_held_it() {
         let parakeet = BackendIdentity::new("myna-parakeet", "provider");
-        let connected = crate::domain::ConnectionSnapshot::new(
+        let connected = ConnectionSnapshot::new(
             vec![parakeet.clone()],
             ActiveBackendState::Connected(parakeet.clone()),
         );
@@ -4916,7 +4910,7 @@ mod tests {
         async fn discover(
             &self,
             cancellation: CancellationToken,
-        ) -> Result<crate::domain::ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
             self.refresh(cancellation).await
         }
 
@@ -4938,7 +4932,7 @@ mod tests {
         async fn refresh(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<crate::domain::ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
             self.reads.set(self.reads.get() + 1);
             Ok(wired(*self.machine.borrow()))
         }
@@ -5242,7 +5236,7 @@ mod tests {
 
     #[test]
     fn a_myna_snap_of_another_build_raises_the_banner() {
-        crate::ui::on_gtk_thread(|| {
+        on_gtk_thread(|| {
             let controller = BackendController::new(Rc::new(UnansweredRepository));
             let TestUi { ui, .. } = test_ui(controller);
             let banner = adw::Banner::new("");
@@ -5264,7 +5258,7 @@ mod tests {
 
     #[test]
     fn the_language_buttons_line_up_whatever_the_install_control_shows() {
-        crate::ui::on_gtk_thread(|| {
+        on_gtk_thread(|| {
             use myna_core::language::ModelFamily;
             let list = ui::SpeechModels::new();
             let offer = InstallOffer {
@@ -5300,7 +5294,7 @@ mod tests {
 
     #[test]
     fn a_model_rows_end_does_not_expand_and_stays_flat_until_the_row_has_a_width() {
-        crate::ui::on_gtk_thread(|| {
+        on_gtk_thread(|| {
             use myna_core::language::ModelFamily;
             let list = ui::SpeechModels::new();
             let offer = InstallOffer {
@@ -5345,7 +5339,7 @@ mod tests {
 
     #[test]
     fn remove_is_a_destructive_button() {
-        crate::ui::on_gtk_thread(|| {
+        on_gtk_thread(|| {
             use myna_core::language::ModelFamily;
             let list = ui::SpeechModels::new();
             let offer = InstallOffer {
@@ -5807,7 +5801,7 @@ mod tests {
         async fn discover(
             &self,
             cancellation: CancellationToken,
-        ) -> Result<crate::domain::ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
             self.refresh(cancellation).await
         }
 
@@ -5845,7 +5839,7 @@ mod tests {
         async fn refresh(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<crate::domain::ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
             Ok(wired(PARAKEET_CONNECTED))
         }
     }
@@ -6253,7 +6247,7 @@ mod tests {
             }
 
             let switch = setting::<adw::SwitchRow>(&ui, "streaming").expect("streaming row");
-            let focus = gtk::prelude::GtkWindowExt::focus(&window).expect("a focus widget");
+            let focus = GtkWindowExt::focus(&window).expect("a focus widget");
             assert!(
                 focus == switch.clone().upcast::<gtk::Widget>() || focus.is_ancestor(&switch),
                 "focus is on {focus:?}"
@@ -6381,7 +6375,7 @@ mod tests {
             entry.emit_by_name::<()>("apply", &[]);
             settle(|| !machine.plans().is_empty());
             assert_eq!(settled(), bottom, "starting the change scrolled the page");
-            let focus = gtk::prelude::GtkWindowExt::focus(&window);
+            let focus = GtkWindowExt::focus(&window);
             assert!(
                 focus.is_none(),
                 "the focus moved to {:?}",
@@ -6392,7 +6386,7 @@ mod tests {
             settle(|| applied(&ui));
             assert_eq!(settled(), bottom, "finishing the change scrolled the page");
             let entry = setting::<adw::EntryRow>(&ui, "sleep-idle-seconds").expect("idle row");
-            let focus = gtk::prelude::GtkWindowExt::focus(&window).expect("a focus widget");
+            let focus = GtkWindowExt::focus(&window).expect("a focus widget");
             assert!(focus.is_ancestor(&entry), "the focus left the row");
             assert_eq!(entry.selection_bounds(), None, "the value is selected");
             window.destroy();
@@ -6447,7 +6441,7 @@ mod tests {
     }
 
     impl SideBySide {
-        fn snapshot(&self) -> crate::domain::ConnectionSnapshot {
+        fn snapshot(&self) -> ConnectionSnapshot {
             let backend = |snap: &str| BackendIdentity::new(snap, "provider");
             let connected: Vec<_> = self.connected.borrow().iter().map(|s| backend(s)).collect();
             let active = match connected.as_slice() {
@@ -6456,7 +6450,7 @@ mod tests {
                 many => ActiveBackendState::MultiplyConnected(many.to_vec()),
             };
             let models = ["myna-nemotron", "myna-parakeet", "myna-whisper"];
-            crate::domain::ConnectionSnapshot::new(models.map(backend).to_vec(), active)
+            ConnectionSnapshot::new(models.map(backend).to_vec(), active)
                 .prefer(myna_core::graphs::speech_model_in(&self.store).as_deref())
         }
     }
@@ -6466,7 +6460,7 @@ mod tests {
         async fn discover(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<crate::domain::ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
             Ok(self.snapshot())
         }
 
@@ -6481,7 +6475,7 @@ mod tests {
         async fn refresh(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<crate::domain::ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
             Ok(self.snapshot())
         }
     }
