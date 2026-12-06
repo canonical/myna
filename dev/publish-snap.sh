@@ -7,6 +7,11 @@
 # files are that pack's. Components come from snapcraft.yaml, not a glob: a
 # .comp left by a component since removed is never uploaded. A -dirty build is
 # refused, as no commit reproduces it.
+#
+# A directory holding a `released-revision` file (what snaps.yml stages when
+# the store already has a build of the same inputs) is not uploaded: that
+# revision, with the components it carries, is released to the channel.
+# After an upload the revision is written to the same file.
 set -euo pipefail
 
 snap_dir="$(cd "$1" && pwd)"
@@ -14,6 +19,11 @@ channel=$2
 yaml="$snap_dir/snap/snapcraft.yaml"
 
 name=$(awk '/^name:/ {print $2; exit}' "$yaml")
+if [[ -f $snap_dir/released-revision ]]; then
+    revision=$(<"$snap_dir/released-revision")
+    [[ $revision =~ ^[0-9]+$ ]] || { echo "publish-snap: bad revision '$revision'" >&2; exit 1; }
+    exec snapcraft release "$name" "$revision" "$channel"
+fi
 version=$(sed -n 's/.*release version="\([^"]*\)".*/\1/p' "$snap_dir/version/version.metainfo.xml")
 if [[ $version == *-dirty ]]; then
     echo "publish-snap: refusing $name $version, built from uncommitted changes" >&2
@@ -41,3 +51,4 @@ if [[ $status != "Status: released" && $status != "Status: ready to release!" ]]
     echo "publish-snap: the store did not release $name: ${status:-no status}" >&2
     exit 1
 fi
+sed -n "s/^Revision \([0-9][0-9]*\) of '$name' created.*/\1/p" "$log" | tail -n 1 >"$snap_dir/released-revision"
