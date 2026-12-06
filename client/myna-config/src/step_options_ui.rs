@@ -368,7 +368,7 @@ impl StepSettings {
                     combo.set_subtitle(&help);
                 }
                 combo.set_model(Some(&gtk::StringList::new(&labels)));
-                combo.set_selected(u32::try_from(*selected).unwrap_or_default());
+                combo.set_selected(u32::try_from(*selected).unwrap_or(0));
                 combo.add_suffix(&self.marks(row));
                 if row.plugins {
                     combo.add_suffix(&self.plugins_button());

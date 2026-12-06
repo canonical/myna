@@ -74,7 +74,10 @@ impl Worker {
     fn translate(&mut self, text: &str, deadline: Instant) -> Result<String, Refused> {
         // One line in, one line out: a line break would be two requests.
         let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        writeln!(self.stdin, "{line}").map_err(|_| Refused("the translator failed".into()))?;
+        writeln!(self.stdin, "{line}").map_err(|err| {
+            myna_core::info_log!("text", "bergamot stdin write failed: {err}");
+            Refused("the translator failed".into())
+        })?;
         self.next(deadline)
     }
 }
@@ -82,7 +85,9 @@ impl Worker {
 impl Drop for Worker {
     fn drop(&mut self) {
         drop(self.child.kill());
-        drop(self.child.wait());
+        if let Err(err) = self.child.wait() {
+            myna_core::dbg_log!("text", "bergamot child wait failed: {err}");
+        }
     }
 }
 

@@ -313,7 +313,13 @@ impl ProcessingUi {
             let (snapd, token) = (UnixSocketSnapdClient::new(), CancellationToken::new());
             let installed = snapd.installed_snaps(token.clone()).await;
             let connections = snapd.content_connections(token.clone()).await;
-            let network = snapd.network_snaps(token).await.unwrap_or_default();
+            let network = match snapd.network_snaps(token).await {
+                Ok(snaps) => snaps,
+                Err(err) => {
+                    glib::g_warning!(crate::LOG_DOMAIN, "failed to read network snaps: {err}");
+                    std::collections::BTreeSet::new()
+                }
+            };
             let Some(ui) = ui.upgrade() else { return };
             match (installed, connections) {
                 (Ok(installed), Ok(connections)) => {
@@ -926,7 +932,7 @@ impl ProcessingUi {
         let names = targets.names();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let dropdown = gtk::DropDown::from_strings(&names);
-        dropdown.set_selected(u32::try_from(targets.selected).unwrap_or_default());
+        dropdown.set_selected(u32::try_from(targets.selected).unwrap_or(0));
         dropdown.set_valign(gtk::Align::Center);
         dropdown.set_enable_search(true);
         dropdown.set_expression(Some(gtk::PropertyExpression::new(

@@ -145,7 +145,8 @@ impl Speaker for Ssip {
         };
         tokio::time::timeout(WITHIN, exchange(socket, text, language))
             .await
-            .map_err(|_| unavailable("it did not answer in time"))?
+            .ok()
+            .ok_or_else(|| unavailable("it did not answer in time"))?
     }
 }
 

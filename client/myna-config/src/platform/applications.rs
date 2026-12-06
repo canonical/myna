@@ -133,7 +133,7 @@ mod tests {
             Some("File Manager")
         );
         assert_eq!(name_of("firefox", &dirs), None);
-        std::fs::remove_dir_all(dir).ok();
+        drop(std::fs::remove_dir_all(dir));
     }
 
     #[test]
@@ -156,7 +156,7 @@ mod tests {
             Some("Mail Reader")
         );
         assert_eq!(name_of("exo-open --launch WebBrowser", &dirs), None);
-        std::fs::remove_dir_all(dir).ok();
+        drop(std::fs::remove_dir_all(dir));
     }
 
     #[test]
@@ -174,7 +174,7 @@ mod tests {
         assert_eq!(entry("b.desktop", &dirs).unwrap().name, "B");
         assert_eq!(entry("c.desktop", &dirs), None);
         for dir in [user, system] {
-            std::fs::remove_dir_all(dir).ok();
+            drop(std::fs::remove_dir_all(dir));
         }
     }
 
@@ -196,7 +196,7 @@ mod tests {
             Some("Theirs")
         );
         for dir in [user, system] {
-            std::fs::remove_dir_all(dir).ok();
+            drop(std::fs::remove_dir_all(dir));
         }
     }
 }

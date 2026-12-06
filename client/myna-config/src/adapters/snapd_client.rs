@@ -1503,8 +1503,8 @@ fn parse_headers(text: &str) -> Result<Headers, SnapdError> {
         });
     }
     let code_str = parts.next().unwrap_or("");
-    let status_code: u16 = code_str.parse().map_err(|_| SnapdError::Protocol {
-        message: format!("invalid HTTP status code: {code_str:?}"),
+    let status_code: u16 = code_str.parse().map_err(|err| SnapdError::Protocol {
+        message: format!("invalid HTTP status code: {code_str:?}: {err}"),
         body: status_line.to_owned(),
     })?;
     let mut content_length: Option<usize> = None;
@@ -1526,8 +1526,8 @@ fn parse_headers(text: &str) -> Result<Headers, SnapdError> {
             let parts_iter = value.split(',').map(str::trim).filter(|s| !s.is_empty());
             let mut agreed: Option<usize> = None;
             for part in parts_iter {
-                let parsed: usize = part.parse().map_err(|_| SnapdError::Protocol {
-                    message: format!("invalid Content-Length: {value:?}"),
+                let parsed: usize = part.parse().map_err(|err| SnapdError::Protocol {
+                    message: format!("invalid Content-Length: {value:?}: {err}"),
                     body: line.to_owned(),
                 })?;
                 match agreed {

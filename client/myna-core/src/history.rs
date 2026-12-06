@@ -152,7 +152,7 @@ pub fn append(path: &Path, entry: &Entry, keep: u64) -> std::io::Result<()> {
 /// The record at `path`, newest first; a line this reader cannot parse is
 /// left out.
 pub fn read(path: &Path) -> Vec<Entry> {
-    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let text = std::fs::read_to_string(path).ok().unwrap_or_default();
     let entries = text
         .lines()
         .filter_map(|line| serde_json::from_str(line).ok());

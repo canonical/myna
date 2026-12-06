@@ -780,7 +780,7 @@ mod tests {
         }
         assert_eq!(memory_in_use(&root, "myna-whisper"), Some(120));
         assert_eq!(memory_in_use(&root, "myna-parakeet"), None);
-        std::fs::remove_dir_all(&root).ok();
+        drop(std::fs::remove_dir_all(&root));
         assert_eq!(bytes(2_140_000_000), "2.1 GB");
         assert_eq!(bytes(51_810_304), "52 MB");
     }

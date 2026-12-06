@@ -86,7 +86,12 @@ fn run(sender: async_channel::Sender<BusEvent>) -> zbus::Result<()> {
     // (X8) — otherwise the HUD stays blank until the next transition.
     if dbus.name_has_owner(name.clone())? {
         if let Ok(snapshot) = read_snapshot(&properties) {
-            drop(sender.send_blocking(BusEvent::NameAppeared(snapshot)));
+            if sender
+                .send_blocking(BusEvent::NameAppeared(snapshot))
+                .is_err()
+            {
+                myna_core::dbg_log!("hud", "bus event receiver dropped before initial snapshot");
+            }
         }
     }
 

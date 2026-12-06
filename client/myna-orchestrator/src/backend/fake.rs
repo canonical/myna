@@ -318,7 +318,7 @@ mod tests {
                 transcript: "ok".into()
             }
         );
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
     }
 
     /// A backend that delays `ready` (model still loading) and counts every

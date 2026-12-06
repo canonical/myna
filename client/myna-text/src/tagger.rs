@@ -293,7 +293,10 @@ fn remove_asked(text: String, params: &Params) -> Result<String, Refused> {
     let Some(table) = params.get("remove").filter(|t| !t.trim().is_empty()) else {
         return Ok(text);
     };
-    let removals = crate::removals::parse(table).map_err(|_| Refused("invalid setting".into()))?;
+    let removals = crate::removals::parse(table).map_err(|err| {
+        myna_core::info_log!("text", "invalid remove table: {err}");
+        Refused("invalid setting".into())
+    })?;
     Ok(crate::removals::apply(&removals, &text))
 }
 

@@ -327,7 +327,7 @@ impl OptionSpec {
                 }
             }
             Kind::Number => {
-                let n: f64 = value.trim().parse().map_err(|_| Invalid::NotNumber)?;
+                let n: f64 = value.trim().parse().ok().ok_or(Invalid::NotNumber)?;
                 let low = self.min.is_some_and(|m| n < m);
                 let high = self.max.is_some_and(|m| n > m);
                 if !n.is_finite() || low || high {

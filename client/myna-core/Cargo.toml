@@ -16,5 +16,9 @@ gio.workspace = true
 # Patterns an option's `validate` and `visible_if` declare.
 regex = "1"
 
+[dev-dependencies]
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = { version = "2", features = ["full", "visit"] }
+
 [lints]
 workspace = true

@@ -379,7 +379,7 @@ async fn a_clip_whose_health_never_ends_still_arms_the_progress_deadline() {
     .await;
     assert_eq!(failure(&run.outcome).0, "backend_unresponsive");
     assert_eq!(run.elapsed.as_secs(), 300);
-    std::fs::remove_file(&path).ok();
+    drop(std::fs::remove_file(&path));
 }
 
 #[tokio::test(start_paused = true)]

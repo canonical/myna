@@ -5,3 +5,9 @@ allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-print-in-tests = true
 allow-indexing-slicing-in-tests = true
+
+disallowed-methods = [
+    # A failed Result must not silently become an empty value; propagate with ?,
+    # wrap with its cause, or log in an explicit Err arm.
+    { path = "core::result::Result::unwrap_or_default", reason = "it turns an error into an empty value; propagate with ?, wrap its cause, or match Err and log it" },
+]

@@ -187,7 +187,9 @@ fn serve(conn: &RustConnection, atoms: &Atoms, held: &Mutex<Option<String>>) {
                     property: if sent { property } else { NONE },
                 };
                 drop(conn.send_event(false, request.requestor, EventMask::NO_EVENT, notify));
-                drop(conn.flush());
+                if let Err(err) = conn.flush() {
+                    myna_core::dbg_log!("hud", "X11 clipboard flush failed: {err}");
+                }
             }
             _ => {}
         }

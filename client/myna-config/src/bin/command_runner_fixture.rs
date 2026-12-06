@@ -25,7 +25,9 @@ fn main() {
         _ => {
             println!(
                 "{}",
-                std::env::var("COMMAND_RUNNER_TEST").unwrap_or_default()
+                std::env::var("COMMAND_RUNNER_TEST")
+                    .ok()
+                    .unwrap_or_default()
             );
             for argument in arguments {
                 println!("{argument}");

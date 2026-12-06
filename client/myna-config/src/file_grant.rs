@@ -52,7 +52,8 @@ pub(crate) async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantErro
     let raw = {
         use std::os::unix::ffi::OsStrExt;
         let c = std::ffi::CString::new(file.as_os_str().as_bytes())
-            .map_err(|_| GrantError::NotAFile)?;
+            .ok()
+            .ok_or(GrantError::NotAFile)?;
         #[expect(
             unsafe_code,
             reason = "open O_PATH descriptor for xdg-desktop-portal document grant"

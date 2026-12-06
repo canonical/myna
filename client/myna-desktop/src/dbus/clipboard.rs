@@ -107,11 +107,14 @@ impl Clipboard for Broker {
         let result = async {
             announce
                 .send(id.clone())
-                .map_err(|_| ClipboardError::Unavailable("the bus is gone".into()))?;
+                .ok()
+                .ok_or_else(|| ClipboardError::Unavailable("the bus is gone".into()))?;
             tokio::time::timeout(self.within, taken_rx)
                 .await
-                .map_err(|_| ClipboardError::Unavailable("nothing took the request".into()))?
-                .map_err(|_| ClipboardError::Unavailable("the request was dropped".into()))?;
+                .ok()
+                .ok_or_else(|| ClipboardError::Unavailable("nothing took the request".into()))?
+                .ok()
+                .ok_or_else(|| ClipboardError::Unavailable("the request was dropped".into()))?;
             match tokio::time::timeout(self.within, done_rx).await {
                 Ok(Ok(true)) => Ok(()),
                 Ok(Ok(false)) => Err(ClipboardError::Refused("the desktop refused it".into())),

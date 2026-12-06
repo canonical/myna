@@ -529,7 +529,9 @@ impl Tracker {
             .unwrap_or_default();
         if activity != inner.shown {
             inner.shown.clone_from(&activity);
-            drop(self.out.send(Out::Activity(activity)));
+            if self.out.send(Out::Activity(activity)).is_err() {
+                myna_core::dbg_log!("activity", "activity receiver dropped");
+            }
         }
     }
 
@@ -542,7 +544,9 @@ impl Tracker {
                 file: inner.file,
             };
             let json = serde_json::to_string(&announcement).expect("an announcement serialises");
-            drop(self.out.send(Out::Announcement(json)));
+            if self.out.send(Out::Announcement(json)).is_err() {
+                myna_core::dbg_log!("activity", "announcement receiver dropped");
+            }
         }
     }
 }

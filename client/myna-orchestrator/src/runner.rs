@@ -131,7 +131,9 @@ async fn pump_capture<S: AudioSource>(
                 }
                 Some(CaptureHealth::Ended) if !ended => {
                     ended = true;
-                    drop(control.send(OrchestratorControl::CaptureEnded).await);
+                    if control.send(OrchestratorControl::CaptureEnded).await.is_err() {
+                        myna_core::dbg_log!("orchestrator", "runner control receiver dropped on CaptureEnded");
+                    }
                 }
                 Some(_) => {}
                 None => health_open = false,
@@ -183,11 +185,16 @@ async fn pump_capture<S: AudioSource>(
                 // speech an overloaded buffer refused - so it says so instead
                 // of reading like a clean end.
                 let fault = Failure::audio_lost(err);
-                drop(
-                    control
-                        .send(OrchestratorControl::CaptureLost { fault })
-                        .await,
-                );
+                if control
+                    .send(OrchestratorControl::CaptureLost { fault })
+                    .await
+                    .is_err()
+                {
+                    myna_core::dbg_log!(
+                        "orchestrator",
+                        "runner control receiver dropped on CaptureLost"
+                    );
+                }
             }
         }
 
@@ -198,17 +205,31 @@ async fn pump_capture<S: AudioSource>(
             match fault.take() {
                 Some(err) if !accepted => {
                     let fault = Failure::capture(&err);
-                    drop(
-                        control
-                            .send(OrchestratorControl::CaptureFailed { fault })
-                            .await,
-                    );
+                    if control
+                        .send(OrchestratorControl::CaptureFailed { fault })
+                        .await
+                        .is_err()
+                    {
+                        myna_core::dbg_log!(
+                            "orchestrator",
+                            "runner control receiver dropped on CaptureFailed"
+                        );
+                    }
                     return;
                 }
                 _ => {
                     if !ended {
                         ended = true;
-                        drop(control.send(OrchestratorControl::CaptureEnded).await);
+                        if control
+                            .send(OrchestratorControl::CaptureEnded)
+                            .await
+                            .is_err()
+                        {
+                            myna_core::dbg_log!(
+                                "orchestrator",
+                                "runner control receiver dropped on final CaptureEnded"
+                            );
+                        }
                     }
                     pending = Some(OrchestratorInput::EndOfAudio);
                 }
@@ -285,7 +306,7 @@ mod tests {
             sink.done().as_deref(),
             Some("the quick brown fox jumps over the lazy dog.")
         );
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
     }
 
     /// T030 (feature 007): streaming round-trip — committed deltas arrive
@@ -359,7 +380,7 @@ mod tests {
             })
             .collect();
         assert_eq!(unstables, vec!["little wrinkl", "little wrinkles"]);
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
     }
 
     #[tokio::test]
@@ -402,6 +423,6 @@ mod tests {
             .unwrap();
         assert!(matches!(outcome, SessionOutcome::Completed { .. }));
         assert_eq!(fmt, AudioFormat::default());
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
     }
 }

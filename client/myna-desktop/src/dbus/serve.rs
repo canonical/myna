@@ -229,7 +229,8 @@ fn preview_sounds(
         preview.ok_or_else(|| PreviewError::NoPlayer("no sound player is running".into()))?;
     preview
         .preview(set)
-        .map_err(|_| PreviewError::AlreadyPlaying("a preview is already playing".into()))
+        .ok()
+        .ok_or_else(|| PreviewError::AlreadyPlaying("a preview is already playing".into()))
 }
 
 #[zbus::interface(name = "com.canonical.Myna.Dictation")]
@@ -839,7 +840,13 @@ impl ZbusBus {
         tokio::spawn(async move {
             while let Some(result) = rx.recv().await {
                 served.lock().expect("served state poisoned").file_result =
-                    serde_json::to_string(&result).unwrap_or_default();
+                    match serde_json::to_string(&result) {
+                        Ok(json) => json,
+                        Err(err) => {
+                            myna_core::dbg_log!("dbus", "failed to serialize FileResult: {err}");
+                            String::new()
+                        }
+                    };
                 let Ok(iface_ref) = conn
                     .object_server()
                     .interface::<_, DictationObject>(OBJECT_PATH)

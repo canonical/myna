@@ -54,8 +54,8 @@ async fn call(
 }
 
 fn answer(line: &str) -> Result<Option<String>, WireError> {
-    let reply: Reply =
-        serde_json::from_str(line).map_err(|_| WireError::Refused("unreadable reply".into()))?;
+    let reply: Reply = serde_json::from_str(line)
+        .map_err(|err| WireError::Refused(format!("unreadable reply: {err}")))?;
     match reply.error {
         Some(error) => Err(WireError::Refused(error)),
         None => Ok(reply.text),

@@ -251,7 +251,7 @@ fn a_command_holding_a_key_is_named_by_its_desktop_entry() {
         assert_eq!(held[0].holder, "/commands/custom/<Super>e");
         let held = desktop.activation.conflicts(&key("<Super>t")).unwrap();
         assert_eq!(held[0].action, "unknown-tool --flag");
-        std::fs::remove_dir_all(apps).ok();
+        drop(std::fs::remove_dir_all(apps));
     });
 }
 

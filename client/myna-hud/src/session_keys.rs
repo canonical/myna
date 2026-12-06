@@ -161,8 +161,12 @@ impl SessionKeys for X11SessionKeys {
             let message =
                 ClientMessageEvent::new(32, wake, conn.setup().roots[screen].root, [0; 5]);
             drop(conn.send_event(false, wake, EventMask::NO_EVENT, message));
-            drop(conn.flush());
-            drop(reader.join());
+            if let Err(err) = conn.flush() {
+                myna_core::dbg_log!("hud", "X11 session-keys flush failed: {err}");
+            }
+            if reader.join().is_err() {
+                myna_core::dbg_log!("hud", "X11 session-keys reader thread panicked");
+            }
         }))
     }
 }

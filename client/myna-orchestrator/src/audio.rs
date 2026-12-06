@@ -274,7 +274,7 @@ mod tests {
         }
         assert_eq!(total, 32_000, "every PCM byte is delivered");
         assert_eq!(count, 10, "1 s of audio at 0.1 s chunks");
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
     }
 
     #[tokio::test]
@@ -290,6 +290,6 @@ mod tests {
             stream.next().await.is_none(),
             "stopped source drains to nothing"
         );
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
     }
 }

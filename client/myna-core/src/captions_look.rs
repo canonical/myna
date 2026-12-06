@@ -183,7 +183,7 @@ impl Look {
 
     /// The look a property carries; nothing set for anything unreadable.
     pub fn from_wire(json: &str) -> Self {
-        let wire: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+        let wire: serde_json::Value = serde_json::from_str(json).ok().unwrap_or_default();
         Self {
             font: wire["font"]
                 .as_str()

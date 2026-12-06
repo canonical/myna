@@ -50,7 +50,7 @@ struct Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        std::fs::remove_file(&self.path).ok();
+        drop(std::fs::remove_file(&self.path));
     }
 }
 
@@ -62,7 +62,7 @@ impl Server {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
         let listener = UnixListener::bind(&path).unwrap();
         Self {
             listener,

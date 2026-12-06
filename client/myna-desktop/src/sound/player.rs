@@ -132,7 +132,9 @@ impl Player {
 
 impl Chime for Player {
     fn play(&self, cue: Cue) {
-        drop(self.jobs.try_send(Job::Cue(cue)));
+        if let Err(err) = self.jobs.try_send(Job::Cue(cue)) {
+            myna_core::dbg_log!("sound", "cue dropped: {err}");
+        }
     }
 }
 
@@ -154,10 +156,11 @@ impl Previewer {
         if self.previewing.swap(true, Ordering::AcqRel) {
             return Err(PreviewBusy);
         }
-        self.jobs.try_send(Job::Preview(set)).map_err(|_| {
+        if self.jobs.try_send(Job::Preview(set)).is_err() {
             self.previewing.store(false, Ordering::Release);
-            PreviewBusy
-        })
+            return Err(PreviewBusy);
+        }
+        Ok(())
     }
 }
 

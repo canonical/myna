@@ -337,23 +337,22 @@ impl PersistenceRequest {
         &self,
         settings: &dyn ClientSettings,
     ) -> Result<PersistenceCompletion, ClientSettingsError> {
-        let _writer = self
-            .writer
-            .lock()
-            .map_err(|_| ClientSettingsError::StoreUnavailable {
-                message: "the settings persistence queue is unavailable".into(),
-            })?;
+        let _writer =
+            self.writer
+                .lock()
+                .ok()
+                .ok_or_else(|| ClientSettingsError::StoreUnavailable {
+                    message: "the settings persistence queue is unavailable".into(),
+                })?;
         if self.gate.revision.load(Ordering::Acquire) != self.revision {
             return Ok(PersistenceCompletion::Superseded);
         }
         settings.set(&self.key, self.requested.clone())?;
-        *self
-            .gate
-            .persisted
-            .lock()
-            .map_err(|_| ClientSettingsError::StoreUnavailable {
+        *self.gate.persisted.lock().ok().ok_or_else(|| {
+            ClientSettingsError::StoreUnavailable {
                 message: "the settings persistence state is unavailable".into(),
-            })? = self.requested.clone();
+            }
+        })? = self.requested.clone();
         Ok(PersistenceCompletion::Written(self.requested.clone()))
     }
 
@@ -383,7 +382,12 @@ impl Drop for PersistenceWriterInner {
         self.sender.get_mut().ok().and_then(Option::take);
         if let Some(worker) = self.worker.get_mut().ok().and_then(Option::take) {
             std::thread::spawn(move || {
-                drop(worker.join());
+                if worker.join().is_err() {
+                    gtk4::glib::g_warning!(
+                        crate::LOG_DOMAIN,
+                        "settings persistence worker panicked"
+                    );
+                }
             });
         }
     }
@@ -412,7 +416,9 @@ impl PersistenceWriter {
                     Ok(settings) => work.request.persist(settings),
                     Err(error) => Err(error.clone()),
                 };
-                drop(work.completion.send(result));
+                if work.completion.send(result).is_err() {
+                    gtk4::glib::g_debug!(crate::LOG_DOMAIN, "settings persistence caller dropped");
+                }
             }
         });
         Self {
@@ -431,14 +437,16 @@ impl PersistenceWriter {
         self.inner
             .sender
             .lock()
-            .map_err(|_| persistence_queue_unavailable())?
+            .ok()
+            .ok_or_else(persistence_queue_unavailable)?
             .as_ref()
             .ok_or_else(persistence_queue_unavailable)?
             .send(PersistenceWork {
                 request,
                 completion,
             })
-            .map_err(|_| persistence_queue_unavailable())?;
+            .ok()
+            .ok_or_else(persistence_queue_unavailable)?;
         Ok(PersistenceJob {
             completion: receiver,
         })

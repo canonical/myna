@@ -54,7 +54,7 @@ fn step_row(
                     "string",
                 ))
                 .build();
-            combo.set_selected(u32::try_from(targets.selected).unwrap_or_default());
+            combo.set_selected(u32::try_from(targets.selected).unwrap_or(0));
             combo.set_widget_name(&format!("step-{index}-to"));
             let send = send();
             combo.connect_selected_notify(move |combo| {

@@ -46,7 +46,7 @@ struct Desktop {
 
 impl Drop for Desktop {
     fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.apps).ok();
+        drop(std::fs::remove_dir_all(&self.apps));
     }
 }
 

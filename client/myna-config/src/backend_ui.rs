@@ -1215,7 +1215,13 @@ impl BackendUi {
                         .await
                         // Not the user's action, so a failure only puts
                         // Install back.
-                        .map_err(|_| crate::ports::SystemConfiguratorError::Cancelled)
+                        .map_err(|err| {
+                            glib::g_warning!(
+                                crate::LOG_DOMAIN,
+                                "background model install failed: {err:?}"
+                            );
+                            crate::ports::SystemConfiguratorError::Cancelled
+                        })
                     })
                 });
             }
@@ -4248,7 +4254,7 @@ mod tests {
             let main = std::thread::current().id();
             let (read_on_tx, read_on) = std::sync::mpsc::channel();
             ui.read_preferred_languages(move || {
-                read_on_tx.send(std::thread::current().id()).ok();
+                let _sent = read_on_tx.send(std::thread::current().id());
                 vec!["cy_GB".to_owned()]
             });
             let context = glib::MainContext::default();

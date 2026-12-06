@@ -18,7 +18,7 @@ struct Socket(PathBuf);
 
 impl Drop for Socket {
     fn drop(&mut self) {
-        std::fs::remove_file(&self.0).ok();
+        drop(std::fs::remove_file(&self.0));
     }
 }
 
@@ -29,7 +29,7 @@ fn socket() -> (Socket, UnixListener) {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    std::fs::remove_file(&path).ok();
+    drop(std::fs::remove_file(&path));
     let listener = UnixListener::bind(&path).unwrap();
     (Socket(path), listener)
 }

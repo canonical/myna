@@ -412,7 +412,9 @@ impl Steps {
 
     /// A session is starting: warm the models.
     pub fn prepare(&self) {
-        drop(self.jobs.send(Job::Prepare));
+        if self.jobs.send(Job::Prepare).is_err() {
+            myna_core::dbg_log!("captions", "caption steps worker stopped before prepare");
+        }
     }
 
     /// Take `committed`, text the model will not change, and send each
@@ -435,7 +437,9 @@ impl Steps {
     fn send(&mut self, sentence: String) {
         self.next += 1;
         self.waiting.push_back((self.next, sentence.clone()));
-        drop(self.jobs.send(Job::Text(self.next, sentence)));
+        if self.jobs.send(Job::Text(self.next, sentence)).is_err() {
+            myna_core::dbg_log!("captions", "caption steps worker stopped before text");
+        }
     }
 
     /// Settle every answer that came; the text they make, as a file output

@@ -72,8 +72,8 @@ fn a_catalog_translates_the_desktop_entry_and_metainfo() {
         ),
         "{metainfo}"
     );
-    std::fs::remove_dir_all(&po).ok();
-    std::fs::remove_dir_all(&destination).ok();
+    drop(std::fs::remove_dir_all(&po));
+    drop(std::fs::remove_dir_all(&destination));
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn the_shipped_catalogs_install_valid_files() {
         &format!("usr/share/metainfo/{ID}.metainfo.xml"),
     );
     assert!(merged.contains(">Canonical</name>"), "{merged}");
-    std::fs::remove_dir_all(&destination).ok();
+    drop(std::fs::remove_dir_all(&destination));
 }
 
 /// Every msgid in the template, continuation lines joined.

@@ -215,7 +215,9 @@ pub fn play_on(clip: &Clip, remote: Option<&str>) -> Result<(), PlaybackError> {
                 }
                 if *cursor == clip.samples.len() {
                     flushed = true;
-                    drop(stream.flush(true));
+                    if let Err(err) = stream.flush(true) {
+                        myna_core::dbg_log!("audio", "cue stream flush failed: {err}");
+                    }
                 }
             }
         })

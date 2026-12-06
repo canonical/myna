@@ -94,6 +94,7 @@ impl TestSnap {
     fn store(&self) -> Vec<String> {
         let keyfile =
             std::fs::read_to_string(self.0.join("common/.config/glib-2.0/settings/keyfile"))
+                .ok()
                 .unwrap_or_default();
         let mut lines: Vec<_> = keyfile.lines().map(str::to_owned).collect();
         lines.sort();
@@ -103,7 +104,7 @@ impl TestSnap {
 
 impl Drop for TestSnap {
     fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
+        drop(std::fs::remove_dir_all(&self.0));
     }
 }
 

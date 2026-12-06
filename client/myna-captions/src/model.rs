@@ -35,6 +35,7 @@ struct Wire {
 pub(crate) fn parse(json: &str) -> Vec<Caption> {
     serde_json::from_str::<Wire>(json)
         .map(|wire| wire.captions)
+        .ok()
         .unwrap_or_default()
 }
 

@@ -1186,7 +1186,13 @@ async fn publish_processing(
 ) {
     loop {
         let id = graph.borrow_and_update().as_ref().map(|c| c.id.clone());
-        let models = serde_json::to_string(&catalog.borrow_and_update().served).unwrap_or_default();
+        let models = match serde_json::to_string(&catalog.borrow_and_update().served) {
+            Ok(json) => json,
+            Err(err) => {
+                myna_core::dbg_log!("dbus", "failed to serialize TextModels: {err}");
+                String::new()
+            }
+        };
         {
             let mut bus = bus.lock().await;
             bus.set_property("ActiveChain", PropertyValue::Str(id.unwrap_or_default()))
@@ -1217,7 +1223,13 @@ async fn publish_engines(bus: SharedBus, backend: BackendSocket) {
         let json = if found.is_empty() {
             String::new()
         } else {
-            serde_json::to_string(&found).unwrap_or_default()
+            match serde_json::to_string(&found) {
+                Ok(json) => json,
+                Err(err) => {
+                    myna_core::dbg_log!("dbus", "failed to serialize ModelEngines: {err}");
+                    String::new()
+                }
+            }
         };
         if json != last {
             bus.lock()

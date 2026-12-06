@@ -339,7 +339,9 @@ pub struct ChannelSink(pub mpsc::Sender<OrchestratorEvent>);
 #[async_trait]
 impl TextSink for ChannelSink {
     async fn emit(&mut self, event: OrchestratorEvent) {
-        drop(self.0.send(event).await);
+        if self.0.send(event).await.is_err() {
+            myna_core::dbg_log!("controller", "orchestrator event receiver dropped");
+        }
     }
 }
 

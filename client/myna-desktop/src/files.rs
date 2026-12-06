@@ -136,7 +136,9 @@ impl FileJobs {
         let Some(name) = name else { return };
         let announce = self.announce.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(tx) = announce.as_ref() {
-            drop(tx.send(FileResult { name, ..result }));
+            if tx.send(FileResult { name, ..result }).is_err() {
+                myna_core::dbg_log!("files", "file result listener dropped");
+            }
         }
     }
 }

@@ -155,7 +155,7 @@ async fn wav_dictation_round_trip_against_real_server() {
         vec!["The quick brown fox", "jumps over the lazy dog."]
     );
 
-    std::fs::remove_file(&wav).ok();
+    drop(std::fs::remove_file(&wav));
 }
 
 /// The same chain over the IE115 dialect (T43/T47): the server holds the
@@ -195,5 +195,5 @@ async fn wav_dictation_round_trip_over_ie115_dialect() {
         vec!["The quick brown fox", "jumps over the lazy dog."]
     );
 
-    std::fs::remove_file(&wav).ok();
+    drop(std::fs::remove_file(&wav));
 }

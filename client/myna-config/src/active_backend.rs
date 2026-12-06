@@ -415,7 +415,8 @@ pub async fn ensure_backend_active(
             "No model is connected.",
         )));
     };
-    let plan = SwitchPlan::new(&snapshot, selected.clone()).map_err(|_| {
+    let plan = SwitchPlan::new(&snapshot, selected.clone()).map_err(|err| {
+        gtk4::glib::g_warning!(crate::LOG_DOMAIN, "switch plan rejected: {err:?}");
         SetupError::Failed(gettextrs::gettext(
             "The model is not available to switch to.",
         ))
@@ -582,7 +583,8 @@ impl ActiveBackendController {
         let operation = self
             .coordinator
             .begin(OperationKind::BackendSwitch)
-            .map_err(|_| PrepareSwitchError::Busy)?;
+            .ok()
+            .ok_or(PrepareSwitchError::Busy)?;
         let operation_token = operation.token();
         let cancellation = operation.cancellation();
         inner.generation = operation_token;

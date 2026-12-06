@@ -144,7 +144,7 @@ impl BackendSink {
     /// Wait for room in the outbound queue without committing an item, so a
     /// caller can keep serving other work while the transport is congested.
     pub(crate) async fn reserve(&self) -> Result<mpsc::Permit<'_, Outbound>, BackendError> {
-        self.tx.reserve().await.map_err(|_| BackendError::Closed)
+        self.tx.reserve().await.ok().ok_or(BackendError::Closed)
     }
 
     /// Abort the session (close without finishing); nothing is committed.

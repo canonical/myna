@@ -205,6 +205,7 @@ impl Rig {
 
     fn log(&self) -> Vec<String> {
         std::fs::read_to_string(self.dir.join("log"))
+            .ok()
             .unwrap_or_default()
             .lines()
             .map(str::to_owned)

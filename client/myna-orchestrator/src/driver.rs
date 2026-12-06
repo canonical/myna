@@ -226,7 +226,9 @@ async fn apply(
                 }
             }
             Action::Emit(event) => {
-                drop(outputs.send(event).await);
+                if outputs.send(event).await.is_err() {
+                    myna_core::dbg_log!("orchestrator", "driver output receiver dropped");
+                }
             }
         }
     }

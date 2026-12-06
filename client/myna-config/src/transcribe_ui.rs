@@ -620,8 +620,14 @@ async fn hand_over(
     // Feed the daemon as it takes the audio.
     let argv = media_pipeline(uri);
     let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
-    let decoder = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE)
-        .map_err(|_| gettext("Myna cannot decode audio here: GStreamer is missing."))?;
+    let decoder =
+        gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE).map_err(|err| {
+            glib::g_warning!(
+                crate::LOG_DOMAIN,
+                "failed to launch GStreamer decoder: {err}"
+            );
+            gettext("Myna cannot decode audio here: GStreamer is missing.")
+        })?;
     let source = decoder.stdout_pipe().ok_or_else(unreadable)?;
     let sink = gio::UnixOutputStream::take_fd(OwnedFd::from(write));
     let fed = feed(

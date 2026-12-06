@@ -73,10 +73,15 @@ pub fn scan(roots: &[PathBuf], kinds: &[(&str, Build)]) -> Vec<Box<dyn Model>> {
 /// installing the component offers. Unreadable parts are logged, not fatal.
 pub fn catalog(dir: &Path) -> Catalog {
     let read = |path: &Path| std::fs::read_to_string(path).map_err(|e| e.to_string());
-    let tasks = read(&dir.join(TASKS))
+    let tasks = match read(&dir.join(TASKS))
         .and_then(|json| serde_json::from_str(&json).map_err(|e| e.to_string()))
-        .map_err(|e| myna_core::info_log!("text", "{TASKS}: {e}"))
-        .unwrap_or_default();
+    {
+        Ok(tasks) => tasks,
+        Err(e) => {
+            myna_core::info_log!("text", "{TASKS}: {e}");
+            Vec::new()
+        }
+    };
     let mut components: Vec<PathBuf> = std::fs::read_dir(dir)
         .into_iter()
         .flat_map(|entries| entries.flatten().map(|e| e.path()))

@@ -364,7 +364,9 @@ pub fn spin_probe(cpu: u32) -> Option<u64> {
         }
     }
     stop.store(true, Ordering::Relaxed);
-    drop(spinner.join());
+    if spinner.join().is_err() {
+        gtk4::glib::g_warning!(crate::LOG_DOMAIN, "CPU clock probe thread panicked");
+    }
     best
 }
 

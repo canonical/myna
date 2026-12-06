@@ -17,7 +17,9 @@ pub fn render(name: &str, instance: &str, socket: &str) -> String {
 /// Writes `provider.env` beside `socket` from the snap's identity, whole
 /// or not at all, so a reader never sees half of it.
 pub fn share(socket: &Path) -> io::Result<()> {
-    let var = |key| std::env::var(key).map_err(|_| io::Error::other(format!("{key} is not set")));
+    let var = |key| {
+        std::env::var(key).map_err(|err| io::Error::other(format!("{key} is not set: {err}")))
+    };
     let name = socket.file_name().unwrap_or_default().to_string_lossy();
     let content = render(&var("SNAP_NAME")?, &var("SNAP_INSTANCE_NAME")?, &name);
     let dir = socket.parent().unwrap_or(Path::new("."));

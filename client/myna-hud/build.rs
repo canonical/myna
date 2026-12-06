@@ -16,7 +16,7 @@ fn main() {
     if std::env::var("CARGO_CFG_COVERAGE").is_ok() {
         return;
     }
-    let profile = std::env::var("PROFILE").unwrap_or_default();
+    let profile = std::env::var("PROFILE").ok().unwrap_or_default();
     let has_feature = std::env::var("CARGO_FEATURE_DEV_LAB").is_ok();
     if profile == "debug" || has_feature {
         println!("cargo:rustc-cfg=dev_lab");

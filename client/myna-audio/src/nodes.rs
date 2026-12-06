@@ -140,9 +140,14 @@ fn run_registry(
     ready_tx: mpsc::Sender<Result<(), CaptureError>>,
 ) {
     let fail = |what: &str, e: &dyn std::fmt::Display| {
-        drop(ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
-            "cannot {what}: {e}"
-        )))));
+        if ready_tx
+            .send(Err(CaptureError::DeviceUnavailable(format!(
+                "cannot {what}: {e}"
+            ))))
+            .is_err()
+        {
+            myna_core::dbg_log!("audio", "node watcher caller dropped before {what} error");
+        }
     };
     let main_loop = match MainLoopRc::new(None) {
         Ok(l) => l,
@@ -175,7 +180,9 @@ fn run_registry(
         move || {
             let mut list: Vec<AudioNode> = known.borrow().values().cloned().collect();
             list.sort_by_key(|n| n.serial);
-            drop(tx.send(list));
+            if tx.send(list).is_err() {
+                myna_core::dbg_log!("audio", "node watcher receiver dropped");
+            }
         }
     };
 
@@ -261,7 +268,9 @@ fn run_registry(
             .into_result(),
     );
 
-    drop(ready_tx.send(Ok(())));
+    if ready_tx.send(Ok(())).is_err() {
+        myna_core::dbg_log!("audio", "node watcher caller dropped before ready");
+    }
     main_loop.run();
     registry_slot.borrow_mut().take();
     drop(timer);

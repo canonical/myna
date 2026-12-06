@@ -702,7 +702,7 @@ mod tests {
             Settings::from_store(&store_on(&path)).sound_set,
             SoundSet::default()
         );
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
     }
 
     /// An unset vocabulary reads empty, and a written list round-trips
@@ -757,7 +757,7 @@ mod tests {
                 "{retired}"
             );
         }
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
     }
 
     /// `auto` left the schema with the tier gate, but a keyfile written before
@@ -775,7 +775,7 @@ mod tests {
                 "{retired}"
             );
         }
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
     }
 
     /// `Store::open` must answer `None` rather than aborting when the schema is
@@ -789,7 +789,7 @@ mod tests {
         // source; either way the answer must be "no schema", never a crash.
         let source = gio::SettingsSchemaSource::from_directory(&empty, None, true);
         assert!(source.is_err() || source.unwrap().lookup(SCHEMA_ID, true).is_none());
-        std::fs::remove_dir_all(&empty).ok();
+        drop(std::fs::remove_dir_all(&empty));
     }
 
     /// A binary newer than the installed schema asks for keys it lacks, and
@@ -828,7 +828,7 @@ mod tests {
     #[test]
     fn a_write_by_another_holder_reaches_the_watcher() {
         let path = std::env::temp_dir().join(format!("myna-watch-{}.ini", std::process::id()));
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
         let (tx, rx) = std::sync::mpsc::channel();
         let watch = watch_with(
             {
@@ -855,7 +855,7 @@ mod tests {
             rx.recv_timeout(Duration::from_millis(250)).is_err(),
             "a dropped watch must stop delivering"
         );
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
     }
 
     /// No schema is not a failure, it is "nothing to watch" - and the caller

@@ -375,11 +375,15 @@ async fn render_meter(mut stats: watch::Receiver<AudioStats>) {
         };
         let clip = if s.clipped { '!' } else { ' ' };
         print!("\r   ▐{bar}▌ {:>5.1} dBFS{clip}", db);
-        drop(std::io::stdout().flush());
+        if let Err(err) = std::io::stdout().flush() {
+            myna_core::dbg_log!("cli", "stdout flush failed: {err}");
+        }
     }
     // Leave the line clean so subsequent output isn't garbled.
     print!("\r\x1b[2K");
-    drop(std::io::stdout().flush());
+    if let Err(err) = std::io::stdout().flush() {
+        myna_core::dbg_log!("cli", "stdout flush failed: {err}");
+    }
 }
 
 /// T036 (feature 007): drops `Unstable` hypothesis events unless the user
@@ -428,7 +432,9 @@ impl TextSink for MicMeterSink {
     async fn emit(&mut self, event: myna_orchestrator::fsm::OrchestratorEvent) {
         // Erase whatever the meter drew on this line.
         print!("\r\x1b[2K");
-        drop(std::io::stdout().flush());
+        if let Err(err) = std::io::stdout().flush() {
+            myna_core::dbg_log!("cli", "stdout flush failed: {err}");
+        }
         self.0.emit(event).await;
     }
 }
@@ -600,7 +606,9 @@ async fn dictate_mic<B: BackendClient>(backend: B, args: &Args) -> ExitCode {
         meter.abort();
         drop(meter.await);
         print!("\r\x1b[2K");
-        drop(std::io::stdout().flush());
+        if let Err(err) = std::io::stdout().flush() {
+            myna_core::dbg_log!("cli", "stdout flush failed: {err}");
+        }
 
         match outcome {
             Ok(SessionOutcome::Completed { .. }) => {} // StdoutSink already printed it
@@ -664,7 +672,7 @@ mod tests {
         std::fs::write(&path, wav).unwrap();
 
         let source = open_clip(&path);
-        std::fs::remove_file(&path).ok();
+        drop(std::fs::remove_file(&path));
         let source = source.unwrap();
         assert_eq!(source.format(), AudioFormat::default());
         assert_eq!(source.pcm().len(), 1_600 * 2, "0.1 s at 16 kHz mono S16");

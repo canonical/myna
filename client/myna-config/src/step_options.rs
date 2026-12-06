@@ -590,7 +590,7 @@ fn table_body(
     root: &[OptionSpec],
     values: &Values,
 ) -> TableBody {
-    let diff = table_diff::parse(value).unwrap_or_default();
+    let diff = table_diff::parse(value).ok().unwrap_or_default();
     let shown = table_diff::shown(spec.rows_for(language), &diff);
     let groups = group_views(spec, &shown, root, values);
     let mut shown = shown;

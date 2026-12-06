@@ -102,36 +102,65 @@ fn run_registry(
     let main_loop = match MainLoopRc::new(None) {
         Ok(l) => l,
         Err(e) => {
-            drop(ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
-                "cannot create PipeWire loop: {e}"
-            )))));
+            if ready_tx
+                .send(Err(CaptureError::DeviceUnavailable(format!(
+                    "cannot create PipeWire loop: {e}"
+                ))))
+                .is_err()
+            {
+                myna_core::dbg_log!("audio", "device watcher caller dropped before loop error");
+            }
             return;
         }
     };
     let context = match ContextRc::new(&main_loop, None) {
         Ok(c) => c,
         Err(e) => {
-            drop(ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
-                "cannot create PipeWire context: {e}"
-            )))));
+            if ready_tx
+                .send(Err(CaptureError::DeviceUnavailable(format!(
+                    "cannot create PipeWire context: {e}"
+                ))))
+                .is_err()
+            {
+                myna_core::dbg_log!(
+                    "audio",
+                    "device watcher caller dropped before context error"
+                );
+            }
             return;
         }
     };
     let core = match context.connect_rc(None) {
         Ok(c) => c,
         Err(e) => {
-            drop(ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
-                "cannot connect to PipeWire: {e}"
-            )))));
+            if ready_tx
+                .send(Err(CaptureError::DeviceUnavailable(format!(
+                    "cannot connect to PipeWire: {e}"
+                ))))
+                .is_err()
+            {
+                myna_core::dbg_log!(
+                    "audio",
+                    "device watcher caller dropped before connect error"
+                );
+            }
             return;
         }
     };
     let registry = match core.get_registry_rc() {
         Ok(r) => r,
         Err(e) => {
-            drop(ready_tx.send(Err(CaptureError::DeviceUnavailable(format!(
-                "cannot get PipeWire registry: {e}"
-            )))));
+            if ready_tx
+                .send(Err(CaptureError::DeviceUnavailable(format!(
+                    "cannot get PipeWire registry: {e}"
+                ))))
+                .is_err()
+            {
+                myna_core::dbg_log!(
+                    "audio",
+                    "device watcher caller dropped before registry error"
+                );
+            }
             return;
         }
     };
@@ -145,7 +174,9 @@ fn run_registry(
         move || {
             let mut list: Vec<InputDevice> = known.borrow().values().cloned().collect();
             list.sort_by(|a, b| a.node_name.cmp(&b.node_name));
-            drop(dev_tx.send(list));
+            if dev_tx.send(list).is_err() {
+                myna_core::dbg_log!("audio", "device watcher receiver dropped");
+            }
         }
     };
 
@@ -198,7 +229,9 @@ fn run_registry(
 
     // Registry callbacks fire during the initial roundtrip once the loop runs,
     // so signal readiness now; the first snapshot publishes as globals arrive.
-    drop(ready_tx.send(Ok(())));
+    if ready_tx.send(Ok(())).is_err() {
+        myna_core::dbg_log!("audio", "device watcher caller dropped before ready");
+    }
     main_loop.run();
     drop(timer);
 }

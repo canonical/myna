@@ -20,8 +20,12 @@ pub struct MachineFacts {
 }
 
 pub fn machine_facts() -> MachineFacts {
-    let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
-    let meminfo = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let cpuinfo = std::fs::read_to_string("/proc/cpuinfo")
+        .ok()
+        .unwrap_or_default();
+    let meminfo = std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .unwrap_or_default();
     MachineFacts {
         cpu: cpu_summary(&cpuinfo),
         memory: memory_summary(&meminfo),
@@ -49,6 +53,7 @@ pub struct SystemFacts {
 pub fn system_facts(shell: Option<String>, languages: Vec<String>) -> SystemFacts {
     let os_release = std::fs::read_to_string("/etc/os-release")
         .or_else(|_| std::fs::read_to_string("/usr/lib/os-release"))
+        .ok()
         .unwrap_or_default();
     let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
     SystemFacts {
