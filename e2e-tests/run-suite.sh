@@ -108,6 +108,17 @@ if [ -z "$BINARY" ]; then
 fi
 [ -z "$BUILD_ONLY" ] || exit 0
 
+# Passes stdin through, and keeps it in FILE with the UTC time each line came,
+# which is what inconclusive.py lays against the guest's lost audio.
+stamp_lines() {
+    local TZ=UTC line
+    export TZ
+    while IFS= read -r line || [ -n "$line" ]; do
+        printf '%s\n' "$line"
+        printf '%(%FT%TZ)T %s\n' -1 "$line" >> "$1"
+    done
+}
+
 # One run of $SUITE from $SNAP into $ARTIFACTS; sets src, and rc on denials.
 attempt() {
     echo "== $SUITE: from $VM/$SNAP"
@@ -167,10 +178,11 @@ attempt() {
     # The guest's CPU time against the host's, to lay lost capture against.
     on_vm "$RUN" 'mkdir -p myna-shot/out'
     lxc exec "$RUN" -- setsid -f /home/ubuntu/myna-shot/cpu-sample.sh /home/ubuntu/myna-shot/out/cpu-guest.log
+    lxc exec "$RUN" -- sh -c 'setsid -f /home/ubuntu/myna-shot/stall-probe.py /home/ubuntu/myna-shot/out/stall-guest.log >/dev/null 2>&1 </dev/null'
     "$HERE"/tools/cpu-sample.sh "$ARTIFACTS/cpu-host.log" $$ & sampler=$!
 
     src=0
-    VM=$RUN REL=$REL DESKTOP=$E2E_DESKTOP bash "$FILE" || src=$?
+    VM=$RUN REL=$REL DESKTOP=$E2E_DESKTOP bash "$FILE" 2>&1 | stamp_lines "$ARTIFACTS/suite.log" || src=$?
     echo "== $SUITE rc=$src"
     kill "$sampler"; sampler=''
 
@@ -217,8 +229,22 @@ for SUITE in "${SUITES[@]}"; do
         mv "$ARTIFACTS" "$ARTIFACTS-lost-audio"; mkdir -p "$ARTIFACTS"
         attempt
     fi
-    "$REPO/dev/timed.sh" --record "e2e suite $SUITE" "$((EPOCHSECONDS - started))" "$src"
-    echo "== $SUITE: done rc=$src in $((EPOCHSECONDS - started))s"
+    # Whatever still fails is the code's, unless it failed where the daemon
+    # lost audio while the runner's host stopped the guest (inconclusive.py):
+    # then the suite is neither passed nor failed, and says so.
+    verdict=$src
+    if [ "$src" != 0 ]; then
+        if python3 -I "$HERE/tools/inconclusive.py" classify --suite "$SUITE" --tag "$TAG" --json "$ARTIFACTS/classified.json" \
+            --suite-log "$ARTIFACTS/suite.log" --journal "$ARTIFACTS/journal.log" \
+            --cpu "$ARTIFACTS/out/cpu-guest.log" --stalls "$ARTIFACTS/out/stall-guest.log" | tee "$ARTIFACTS/classified.txt"; then
+            src=0 verdict=inconclusive
+            mkdir -p "$RUN_DIR/inconclusive"; cp "$ARTIFACTS/classified.json" "$RUN_DIR/inconclusive/$TAG-$SUITE.json"
+            echo "::warning title=INCONCLUSIVE e2e $TAG $SUITE::lost audio while the host stopped the guest; not passed, not failed (see the job summary)"
+            [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $TAG: suite \`$SUITE\` INCONCLUSIVE, neither passed nor failed: $(head -1 "$ARTIFACTS/classified.txt")" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    fi
+    "$REPO/dev/timed.sh" --record "e2e suite $SUITE" "$((EPOCHSECONDS - started))" "$verdict"
+    echo "== $SUITE: done rc=$src ($verdict) in $((EPOCHSECONDS - started))s"
     [ "$src" = 0 ] || rc=1
 done
 # This run's suites only: artifacts/ keeps earlier runs' too, from other

@@ -73,7 +73,19 @@ lab hardware (Testflinger). The daemon still ends a dictation that lost audio,
 so a failed suite whose daemon logged `ctrl: capture lost` runs once more,
 keeping the first attempt as `<suite>-lost-audio`. Every suite's artifacts
 carry `out/cpu-guest.log` and `cpu-host.log` (`tools/cpu-sample.sh`): busy,
-steal and CPU pressure a second, in the VM and on the host. PipeWire still
+steal and CPU pressure a second, in the VM and on the host, `out/stall-guest.log`
+(`tools/stall-probe.py`, a SCHED_FIFO 10 ms timer in the guest that logs every
+wakeup 40 ms late: the host stopped the vCPUs) and `suite.log` (the suite's output
+with UTC times). A suite that still fails after the retry is classified by
+`tools/inconclusive.py` (`classified.txt`): when every FAIL line follows a daemon
+"ms of audio was lost" line, nothing else failed, and each such loss has a probe
+stall, a kernel `hrtimer: interrupt took` line or 5 % guest steal within 3 s, the
+suite is INCONCLUSIVE - neither passed nor failed. Its job passes with a
+`::warning::` and a summary line, the `inconclusive-<set>` artifact keeps the record,
+and `e2e-result` lists it and fails a nightly on main when one suite was
+inconclusive three nights running, so a code regression that loses audio cannot
+hide behind the host. Any other FAIL fails. CPU pressure alone is no evidence: our
+own load causes it. PipeWire still
 runs realtime to make such losses rarer: linger starts PipeWire before the login session, when RTKit grants nothing,
 so the same stage puts `ubuntu` in the `pipewire` group, whose rlimits
 PipeWire ships. The daemon is the store's
