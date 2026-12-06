@@ -304,11 +304,11 @@ if [ "$DESKTOP" = gnome ]; then
         'test -f /usr/share/gnome/gnome-shell/extensions/myna-shell@canonical.com/metadata.json'
     assert_on "no caption window was opened" '! pgrep -x myna-captions'
 else
-step 4d "Captions: Show Captions opens the window, which owns its bus name"
+step 4d "Captions: Show Captions opens the window"
 shot waitfor:Diagnostics "tab:Captions" "waitfor:Caption Window" \
     "click:Caption Window@$BTN" \
-    "$(poll 'busctl --user list | grep -q com.canonical.Myna.Captions')" wait:3 \
-    "sh:busctl --user list | grep -q com.canonical.Myna.Captions" shot:$S/12-show-captions.png "sh:sleep 4" \
+    "$(poll 'pgrep -x myna-captions')" wait:3 \
+    "sh:pgrep -x myna-captions" shot:$S/12-show-captions.png "sh:sleep 4" \
     || { echo "the caption window did not stay up" >&2; FAILED=1; }
 assert_on "the caption window's process is still up" 'pgrep -x myna-captions'
 assert_caption_window

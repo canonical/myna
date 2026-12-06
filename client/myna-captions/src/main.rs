@@ -19,8 +19,24 @@ const APP_ID: &str = "com.canonical.Myna.Captions";
 const BUS_NAME: &str = "com.canonical.Myna.Dictation";
 const OBJECT_PATH: &str = "/com/canonical/Myna/Dictation";
 
+/// Hold the run-time lock that keeps one window up. A bus name would do it
+/// but the store holds a snap that owns one for review.
+#[allow(clippy::incompatible_msrv)]
+fn single_instance() -> Option<std::fs::File> {
+    let path = glib::user_runtime_dir().join("myna-captions.lock");
+    let file = std::fs::File::create(path).ok()?;
+    file.try_lock().ok()?;
+    Some(file)
+}
+
 fn main() -> glib::ExitCode {
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let Some(_lock) = single_instance() else {
+        return glib::ExitCode::SUCCESS;
+    };
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
     app.connect_activate(activate);
     app.run()
 }
