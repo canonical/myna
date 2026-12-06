@@ -661,7 +661,13 @@ fn render_body(
         ComponentStatus::Blocked(_) => gettextrs::gettext(
             "Another input method is in use, and Dictation types through IBus. Choose IBus in the system settings.",
         ),
-        _ => gettextrs::gettext("IBus is not set up, so Myna cannot type. Set up Dictation to turn it on."),
+        ComponentStatus::Active
+        | ComponentStatus::ActiveAfterRelogin
+        | ComponentStatus::Inactive
+        | ComponentStatus::NeedsRelogin
+        | ComponentStatus::Failed => {
+            gettextrs::gettext("IBus is not set up, so Myna cannot type. Set up Dictation to turn it on.")
+        }
     });
     let backend_warning = input
         .daemon_report

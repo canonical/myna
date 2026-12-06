@@ -46,9 +46,10 @@ struct ShellCopy {
 
 /// A version as `metadata.json` or gnome-shell writes it: a number or text.
 fn version_text(value: &serde_json::Value) -> String {
-    match value {
-        serde_json::Value::String(text) => text.clone(),
-        other => other.to_string(),
+    if let serde_json::Value::String(text) = value {
+        text.clone()
+    } else {
+        value.to_string()
     }
 }
 

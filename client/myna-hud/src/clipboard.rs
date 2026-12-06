@@ -158,6 +158,10 @@ impl Clipboard for X11Clipboard {
 /// Answer requests for the selection and forget the text when it is lost.
 fn serve(conn: &RustConnection, atoms: &Atoms, held: &Mutex<Option<String>>) {
     while let Ok(event) = conn.wait_for_event() {
+        #[expect(
+            clippy::wildcard_enum_match_arm,
+            reason = "only SelectionClear and SelectionRequest are handled"
+        )]
         match event {
             Event::SelectionClear(clear) if clear.selection == atoms.CLIPBOARD => {
                 *held.lock().expect("held poisoned") = None;

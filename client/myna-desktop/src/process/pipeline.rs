@@ -284,16 +284,20 @@ fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Planned
     let implementations = preferring(graph, catalog);
     let outcomes = text::solve(&steps(graph), &input, &implementations);
     on.zip(outcomes)
-        .filter_map(|(step, outcome)| match outcome {
-            Outcome::Runs {
+        .filter_map(|(step, outcome)| {
+            if let Outcome::Runs {
                 hops,
                 installed: true,
                 ..
-            } => Some(Planned {
-                models: hops.iter().map(|h| h.implementation).collect(),
-                options: step.params.clone(),
-            }),
-            _ => None,
+            } = outcome
+            {
+                Some(Planned {
+                    models: hops.iter().map(|h| h.implementation).collect(),
+                    options: step.params.clone(),
+                })
+            } else {
+                None
+            }
         })
         .collect()
 }

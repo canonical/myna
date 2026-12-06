@@ -65,7 +65,10 @@ fn numeric_value(value: &ConfigValue) -> Option<f64> {
     match value {
         ConfigValue::Integer(value) => Some(*value as f64),
         ConfigValue::Number(value) if value.is_finite() => Some(*value),
-        _ => None,
+        ConfigValue::Null
+        | ConfigValue::Boolean(_)
+        | ConfigValue::Number(_)
+        | ConfigValue::Text(_) => None,
     }
 }
 

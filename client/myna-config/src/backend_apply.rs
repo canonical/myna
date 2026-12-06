@@ -76,7 +76,10 @@ impl ApplyPreview {
                             engine = Some(value.clone());
                         }
                     }
-                    _ => issues.push(ValidationIssue::new(
+                    ConfigValue::Null
+                    | ConfigValue::Boolean(_)
+                    | ConfigValue::Integer(_)
+                    | ConfigValue::Number(_) => issues.push(ValidationIssue::new(
                         change.key(),
                         gettextrs::gettext("selector value must be text"),
                     )),

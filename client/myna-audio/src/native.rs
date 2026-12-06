@@ -151,7 +151,7 @@ impl Supervisor {
         match self.deadline {
             Some(deadline) if now >= deadline => Some(Ending::Fault(match self.phase {
                 Phase::Discovering => CaptureError::ServiceUnresponsive(no_answer_message()),
-                _ => CaptureError::NoFlow(no_flow_message(target)),
+                Phase::Linking | Phase::Capturing => CaptureError::NoFlow(no_flow_message(target)),
             })),
             _ => None,
         }
@@ -2389,18 +2389,15 @@ mod tests {
             shared.loss(),
             Some(Loss::Missed(Duration::from_micros(u64::MAX - 1)))
         );
-        match Loss::Missed(Duration::from_millis(250)).into_error() {
-            CaptureError::Backend(msg) => {
-                assert!(msg.starts_with("250 ms of audio was lost"), "{msg}")
-            }
-            other => panic!("{other:?}"),
-        }
-        match Loss::Overflow.into_error() {
-            CaptureError::Backend(msg) => {
-                assert!(msg.contains("overflowed") && msg.contains("2 s"), "{msg}")
-            }
-            other => panic!("{other:?}"),
-        }
+        let CaptureError::Backend(msg) = Loss::Missed(Duration::from_millis(250)).into_error()
+        else {
+            panic!("expected CaptureError::Backend for Missed");
+        };
+        assert!(msg.starts_with("250 ms of audio was lost"), "{msg}");
+        let CaptureError::Backend(msg) = Loss::Overflow.into_error() else {
+            panic!("expected CaptureError::Backend for Overflow");
+        };
+        assert!(msg.contains("overflowed") && msg.contains("2 s"), "{msg}");
     }
 
     /// T025 (pure unit): pick + downmix interleaved S16 frames by channel index.

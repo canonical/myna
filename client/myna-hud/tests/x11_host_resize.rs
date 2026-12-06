@@ -54,6 +54,10 @@ fn window_manager(display: &str) {
             let Ok(event) = conn.wait_for_event() else {
                 return;
             };
+            #[expect(
+                clippy::wildcard_enum_match_arm,
+                reason = "other X11 events are ignored by the mock WM"
+            )]
             match event {
                 Event::ConfigureRequest(e) => {
                     std::thread::sleep(LAG);

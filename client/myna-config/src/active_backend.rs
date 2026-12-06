@@ -396,9 +396,12 @@ pub async fn ensure_backend_active(
             .restart_myna(CancellationToken::new())
             .await
             .map(|()| Settled::Restarted)
-            .map_err(|error| match error {
-                SystemConfiguratorError::Cancelled => SetupError::Cancelled,
-                error => SetupError::Step(error),
+            .map_err(|error| {
+                if matches!(error, SystemConfiguratorError::Cancelled) {
+                    SetupError::Cancelled
+                } else {
+                    SetupError::Step(error)
+                }
             });
     }
     let backends = snapshot.backends();
@@ -473,18 +476,19 @@ async fn settle_after_refresh(
         Ok(snapshot) => (Some(snapshot), None),
         Err(error) => (None, Some(error)),
     };
-    match error {
-        SystemConfiguratorError::Cancelled => SwitchOutcome::Cancelled {
+    if matches!(error, SystemConfiguratorError::Cancelled) {
+        SwitchOutcome::Cancelled {
             completed,
             final_snapshot,
             discovery_error,
-        },
-        error => SwitchOutcome::Failed {
+        }
+    } else {
+        SwitchOutcome::Failed {
             completed,
             error,
             final_snapshot,
             discovery_error,
-        },
+        }
     }
 }
 
@@ -565,7 +569,7 @@ impl ActiveBackendController {
         }
         match inner.snapshot.active_state() {
             ActiveBackendState::Connected(active) => Some(active),
-            _ => None,
+            ActiveBackendState::Disconnected | ActiveBackendState::MultiplyConnected(_) => None,
         }
     }
 

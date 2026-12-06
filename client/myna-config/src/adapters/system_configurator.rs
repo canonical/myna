@@ -298,12 +298,18 @@ fn validate_switch_plan(plan: &SwitchPlan) -> Result<Vec<SwitchStep>, SystemConf
     let connect_indices = result
         .iter()
         .enumerate()
-        .filter_map(|(index, step)| match step {
-            SwitchStep::Interface {
-                action: InterfaceAction::Connect { .. },
-                ..
-            } => Some(index),
-            _ => None,
+        .filter_map(|(index, step)| {
+            if matches!(
+                step,
+                SwitchStep::Interface {
+                    action: InterfaceAction::Connect { .. },
+                    ..
+                }
+            ) {
+                Some(index)
+            } else {
+                None
+            }
         })
         .collect::<Vec<_>>();
     let restart_indices = result

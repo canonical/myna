@@ -119,9 +119,9 @@ pub enum DefaultKey {
 pub fn default_key(state: &ShortcutState, available: bool) -> DefaultKey {
     match state {
         ShortcutState::NotRunning => DefaultKey::Wait,
-        ShortcutState::Unsupported => DefaultKey::Leave,
+        ShortcutState::Unsupported | ShortcutState::Bound(_) => DefaultKey::Leave,
         ShortcutState::Unbound if available => DefaultKey::Install,
-        _ => DefaultKey::Leave,
+        ShortcutState::Unbound => DefaultKey::Leave,
     }
 }
 
@@ -137,10 +137,12 @@ pub enum ButtonAction {
 
 /// Decide [`ButtonAction`]; `capturing` is a surface doing so now.
 pub fn button_action(state: &ShortcutState, capturing: bool) -> ButtonAction {
+    if capturing {
+        return ButtonAction::CancelCapture;
+    }
     match state {
-        _ if capturing => ButtonAction::CancelCapture,
         ShortcutState::NotRunning | ShortcutState::Unsupported => ButtonAction::Nothing,
-        _ => ButtonAction::Capture,
+        ShortcutState::Unbound | ShortcutState::Bound(_) => ButtonAction::Capture,
     }
 }
 

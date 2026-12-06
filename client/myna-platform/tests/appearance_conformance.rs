@@ -78,10 +78,15 @@ impl Appearance for Reference {
         };
         let desk = Rc::clone(&self.desk);
         let flaw = self.flaw;
-        Subscription::new(move || match flaw {
-            Flaw::NotifiesAfterDrop => {}
-            Flaw::DropSilencesEveryWatch => desk.borrow_mut().listeners.clear(),
-            _ => desk.borrow_mut().listeners.retain(|(i, _)| *i != id),
+        Subscription::new(move || {
+            if flaw == Flaw::NotifiesAfterDrop {
+                return;
+            }
+            if flaw == Flaw::DropSilencesEveryWatch {
+                desk.borrow_mut().listeners.clear();
+            } else {
+                desk.borrow_mut().listeners.retain(|(i, _)| *i != id);
+            }
         })
     }
 }

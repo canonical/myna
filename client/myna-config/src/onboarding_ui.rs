@@ -1249,9 +1249,10 @@ async fn set_up_step(
     drop(installs);
     outcome.map_err(|error| {
         let failed = failed_set_up_step(error.step());
-        match &error {
-            SystemConfiguratorError::Cancelled => ui.log("set-up: the prompt was dismissed"),
-            error => ui.log(&format!("set-up: {failed:?} failed: {error}")),
+        if matches!(error, SystemConfiguratorError::Cancelled) {
+            ui.log("set-up: the prompt was dismissed");
+        } else {
+            ui.log(&format!("set-up: {failed:?} failed: {error}"));
         }
         (failed, error)
     })?;

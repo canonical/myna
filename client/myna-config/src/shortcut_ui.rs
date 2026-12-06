@@ -273,12 +273,11 @@ impl ShortcutControl {
             self.keys.remove(&child);
         }
         self.render_capture(matches!(state, ShortcutState::Bound(_)));
-        match &state {
-            ShortcutState::Bound(accelerator) => {
-                self.keys.set_visible(true);
-                fill_keys(&self.keys, accelerator, self.surface);
-            }
-            _ => self.keys.set_visible(false),
+        if let ShortcutState::Bound(accelerator) = &state {
+            self.keys.set_visible(true);
+            fill_keys(&self.keys, accelerator, self.surface);
+        } else {
+            self.keys.set_visible(false);
         }
 
         let bound = matches!(state, ShortcutState::Bound(_));

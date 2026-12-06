@@ -152,7 +152,14 @@ async fn fake_server_round_trip() {
             OrchestratorEvent::Error { code, failure } => {
                 panic!("unexpected error event: {code}: {}", failure.detail)
             }
-            _ => {}
+            OrchestratorEvent::Ready
+            | OrchestratorEvent::Snippet(_)
+            | OrchestratorEvent::Unstable(_)
+            | OrchestratorEvent::Done(_)
+            | OrchestratorEvent::Language(_)
+            | OrchestratorEvent::AudioDropped
+            | OrchestratorEvent::CaptureLost { .. }
+            | OrchestratorEvent::Warning { .. } => {}
         }
     }
 

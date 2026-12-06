@@ -188,9 +188,12 @@ pub fn output_spoken(raw: &str) -> String {
     };
     parts
         .iter()
-        .map(|part| match part {
-            Part::Text(text) => text.clone(),
-            other => part_chip(other).map(|(_, name)| name).unwrap_or_default(),
+        .map(|part| {
+            if let Part::Text(text) = part {
+                text.clone()
+            } else {
+                part_chip(part).map(|(_, name)| name).unwrap_or_default()
+            }
         })
         .collect::<Vec<_>>()
         .join(", ")
@@ -326,7 +329,14 @@ fn same(spec: &OptionSpec, a: &str, b: &str) -> bool {
             sorted(a) == sorted(b)
         }
         Kind::Table => a.trim() == b.trim(),
-        _ => a == b,
+        Kind::Boolean
+        | Kind::Choice
+        | Kind::String
+        | Kind::Text
+        | Kind::Url
+        | Kind::Secret
+        | Kind::Group
+        | Kind::Unknown => a == b,
     }
 }
 
@@ -440,7 +450,15 @@ fn row(
     let stored = values.get(&spec.key);
     let error = match spec.kind {
         Kind::Secret | Kind::Group => None,
-        _ => stored
+        Kind::Boolean
+        | Kind::Choice
+        | Kind::Set
+        | Kind::String
+        | Kind::Text
+        | Kind::Number
+        | Kind::Url
+        | Kind::Table
+        | Kind::Unknown => stored
             .and_then(|v| spec.check(v).err())
             .map(|e| invalid_text(&e)),
     };
@@ -505,7 +523,15 @@ fn row(
         Kind::Group => schema::leaves(&spec.options)
             .iter()
             .any(|o| is_changed(o, values)),
-        _ => is_changed(spec, values),
+        Kind::Boolean
+        | Kind::Choice
+        | Kind::Set
+        | Kind::String
+        | Kind::Text
+        | Kind::Number
+        | Kind::Url
+        | Kind::Table
+        | Kind::Unknown => is_changed(spec, values),
     };
     Row {
         key: spec.key.clone(),
@@ -622,7 +648,7 @@ pub fn matches(row: &Row, query: &str) -> bool {
         Body::Set(items) => items.iter().any(|i| says(&i.label) || says(&i.help)),
         Body::Choice { choices, .. } => choices.iter().any(|(_, label)| says(label)),
         Body::Table(table) => table.rows.iter().any(|r| r.matches(&query)),
-        _ => false,
+        Body::Switch(_) | Body::Text { .. } | Body::Number { .. } | Body::Secret { .. } => false,
     };
     says(&row.title) || says(&row.help) || inside
 }

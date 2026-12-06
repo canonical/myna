@@ -69,18 +69,24 @@ impl CollectingSink {
     pub fn finals(&self) -> Vec<String> {
         self.events
             .iter()
-            .filter_map(|e| match e {
-                OrchestratorEvent::Final(t) => Some(t.clone()),
-                _ => None,
+            .filter_map(|e| {
+                if let OrchestratorEvent::Final(t) = e {
+                    Some(t.clone())
+                } else {
+                    None
+                }
             })
             .collect()
     }
 
     /// The full transcript, if the session completed (`Done`).
     pub fn done(&self) -> Option<String> {
-        self.events.iter().rev().find_map(|e| match e {
-            OrchestratorEvent::Done(t) => Some(t.clone()),
-            _ => None,
+        self.events.iter().rev().find_map(|e| {
+            if let OrchestratorEvent::Done(t) = e {
+                Some(t.clone())
+            } else {
+                None
+            }
         })
     }
 }

@@ -146,6 +146,10 @@ fn window_manager(display: &str, atoms: Atoms) -> Receiver<Seen> {
         let Ok(event) = conn.wait_for_event() else {
             return;
         };
+        #[expect(
+            clippy::wildcard_enum_match_arm,
+            reason = "other X11 events are ignored by the test watcher"
+        )]
         let seen = match event {
             Event::ConfigureRequest(e) => {
                 let _ = conn

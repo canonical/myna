@@ -609,15 +609,13 @@ fn timeout_message_reports_a_positive_elapsed_duration() {
         CancellationToken::new(),
     ))
     .unwrap_err();
-    match error {
-        SnapdError::Timeout { elapsed, .. } => {
-            assert!(
-                elapsed >= Duration::from_millis(50),
-                "elapsed must reflect actual wait, got {elapsed:?}"
-            );
-        }
-        other => panic!("expected timeout, got {other:?}"),
-    }
+    let SnapdError::Timeout { elapsed, .. } = error else {
+        panic!("expected timeout, got {error:?}");
+    };
+    assert!(
+        elapsed >= Duration::from_millis(50),
+        "elapsed must reflect actual wait, got {elapsed:?}"
+    );
     // Sanity: real wall clock elapsed should be at least as long as the per-
     // call timeout, and the reported elapsed should be comparable.
     let real = start.elapsed();

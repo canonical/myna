@@ -167,7 +167,7 @@ impl Machine {
         match self.child {
             Child::None => actions.push(Action::Spawn),
             Child::Stopping { .. } => self.child = Child::Stopping { then_start: true },
-            _ => {}
+            Child::Running { .. } | Child::Backoff => {}
         }
         actions
     }

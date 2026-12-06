@@ -1093,7 +1093,11 @@ fn finalize_state(state: &mut DictationState, terminal: DictationState) {
         DictationState::Cancelled | DictationState::Error => {
             advance(state, terminal);
         }
-        _ => unreachable!("finalize_state expects a terminal state"),
+        DictationState::Idle
+        | DictationState::Starting
+        | DictationState::Recording
+        | DictationState::Transcribing
+        | DictationState::Finalizing => unreachable!("finalize_state expects a terminal state"),
     }
 }
 

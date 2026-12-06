@@ -101,7 +101,10 @@ impl Unavailable {
             ComponentStatus::Blocked(Blocker::Locked) => Some(Self::Locked),
             ComponentStatus::Failed => Some(Self::Failed),
             ComponentStatus::Unavailable => Some(Self::NotInstalled),
-            _ => None,
+            ComponentStatus::Active
+            | ComponentStatus::ActiveAfterRelogin
+            | ComponentStatus::Inactive
+            | ComponentStatus::NeedsRelogin => None,
         }
     }
 }
@@ -114,7 +117,9 @@ impl ComponentState {
             ComponentStatus::Active => Self::Satisfied,
             ComponentStatus::ActiveAfterRelogin => Self::AfterRelogin,
             ComponentStatus::Inactive | ComponentStatus::NeedsRelogin => Self::Missing,
-            blocked => {
+            blocked @ (ComponentStatus::Blocked(_)
+            | ComponentStatus::Failed
+            | ComponentStatus::Unavailable) => {
                 Self::Unavailable(Unavailable::of(blocked).unwrap_or(Unavailable::NotInstalled))
             }
         }
@@ -524,9 +529,12 @@ pub fn input_method_blocker(components: &[Component]) -> Option<Unavailable> {
     components
         .iter()
         .filter(|component| component.lacks_input_method())
-        .find_map(|component| match component.state {
-            ComponentState::Unavailable(why) => Some(why),
-            _ => None,
+        .find_map(|component| {
+            if let ComponentState::Unavailable(why) = component.state {
+                Some(why)
+            } else {
+                None
+            }
         })
 }
 
@@ -739,7 +747,7 @@ pub fn can_advance(step: Step, components: &[Component]) -> bool {
 pub fn forward_leads(step: Step, components: &[Component], needs_key: bool) -> bool {
     match step {
         Step::Shortcut => !needs_key,
-        _ => can_advance(step, components),
+        Step::Welcome | Step::Components => can_advance(step, components),
     }
 }
 

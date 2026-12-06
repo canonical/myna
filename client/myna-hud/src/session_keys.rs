@@ -134,6 +134,10 @@ impl SessionKeys for X11SessionKeys {
                 move || {
                     let mut down = false;
                     while let Ok(event) = conn.wait_for_event() {
+                        #[expect(
+                            clippy::wildcard_enum_match_arm,
+                            reason = "only KeyPress, KeyRelease, and ClientMessage are handled"
+                        )]
                         match event {
                             Event::KeyPress(e) if e.detail == keycode => {
                                 if !std::mem::replace(&mut down, true) {

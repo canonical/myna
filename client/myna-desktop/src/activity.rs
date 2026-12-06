@@ -178,7 +178,9 @@ fn busy_words(phase: &Phase) -> String {
             named(gettext("Still running {name}"), &phase.name),
             gettext("Press Escape to skip it.")
         ),
-        _ => named(gettext("Still delivering to {name}"), &phase.name),
+        Kind::Listening | Kind::Transcribing | Kind::Delivering => {
+            named(gettext("Still delivering to {name}"), &phase.name)
+        }
     }
 }
 
@@ -327,7 +329,7 @@ impl Tracker {
             kind,
             name: match kind {
                 Kind::Listening => gettext("Listening"),
-                _ => gettext("Transcribing"),
+                Kind::Transcribing | Kind::Step | Kind::Delivering => gettext("Transcribing"),
             },
             ..Default::default()
         });

@@ -434,9 +434,10 @@ fn command_error(
         executable,
         kind
     );
-    let stderr = match &error {
-        CommandError::NonZero { stderr, .. } => stderr.clone(),
-        _ => String::new(),
+    let stderr = if let CommandError::NonZero { stderr, .. } = &error {
+        stderr.clone()
+    } else {
+        String::new()
     };
     BackendSurfaceError::new(surface, error.to_string(), stderr)
 }

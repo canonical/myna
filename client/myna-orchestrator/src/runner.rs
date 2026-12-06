@@ -346,9 +346,12 @@ mod tests {
         let unstables: Vec<_> = sink
             .events
             .iter()
-            .filter_map(|e| match e {
-                OrchestratorEvent::Unstable(t) => Some(t.clone()),
-                _ => None,
+            .filter_map(|e| {
+                if let OrchestratorEvent::Unstable(t) = e {
+                    Some(t.clone())
+                } else {
+                    None
+                }
             })
             .collect();
         assert_eq!(unstables, vec!["little wrinkl", "little wrinkles"]);

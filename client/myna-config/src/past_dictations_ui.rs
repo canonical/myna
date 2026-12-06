@@ -218,9 +218,10 @@ fn copy_button(ui: &Rc<ProcessingUi>, text: &str, name: &str) -> gtk::Button {
 /// Where text starts in a label (`xalign`): the left for a left-to-right
 /// script, the right for Arabic or Persian, whatever the interface says.
 fn start_of(text: &str) -> f32 {
-    match gtk::pango::find_base_dir(text) {
-        gtk::pango::Direction::Rtl => 1.0,
-        _ => 0.0,
+    if gtk::pango::find_base_dir(text) == gtk::pango::Direction::Rtl {
+        1.0
+    } else {
+        0.0
     }
 }
 

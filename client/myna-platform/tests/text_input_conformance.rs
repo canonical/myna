@@ -86,11 +86,8 @@ impl RefTarget {
 
     fn may_write(&self) -> bool {
         self.owned()
-            || match self.flaw {
-                Flaw::CommitsAfterLoss => !self.desk.borrow().focused,
-                Flaw::SupersededStillWrites => self.desk.borrow().lease != self.id,
-                _ => false,
-            }
+            || (self.flaw == Flaw::CommitsAfterLoss && !self.desk.borrow().focused)
+            || (self.flaw == Flaw::SupersededStillWrites && self.desk.borrow().lease != self.id)
     }
 }
 
@@ -184,6 +181,10 @@ impl Target for RefTarget {
 
     fn focus_events(&self) -> BoxStream<'static, FocusEvent> {
         let id = self.id;
+        #[expect(
+            clippy::wildcard_enum_match_arm,
+            reason = "only specific flaws alter focus_events"
+        )]
         match self.flaw {
             Flaw::NeverReportsLoss => stream::pending().boxed(),
             Flaw::ReportsWhileFocused => stream::once(async { FocusEvent::FocusOut }).boxed(),
@@ -236,10 +237,12 @@ impl Field for RefField {
         let flaw = self.1;
         self.0.send_modify(|desk| {
             desk.preedit.clear();
-            let ridden = match flaw {
-                Flaw::BlipIsALoss => false,
-                Flaw::BlipIsNeverALoss => true,
-                _ => desk.activated,
+            let ridden = if flaw == Flaw::BlipIsALoss {
+                false
+            } else if flaw == Flaw::BlipIsNeverALoss {
+                true
+            } else {
+                desk.activated
             };
             desk.lost |= !ridden;
         });

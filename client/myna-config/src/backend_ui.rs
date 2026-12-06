@@ -898,7 +898,7 @@ impl BackendUi {
             ActiveBackendState::Connected(identity) => {
                 Some(myna_core::streams_by_default(identity.snap_name()))
             }
-            _ => None,
+            ActiveBackendState::Disconnected | ActiveBackendState::MultiplyConnected(_) => None,
         });
     }
 
@@ -3150,7 +3150,7 @@ fn service_state_label(state: &ServiceState) -> String {
 fn dictation_snap(snapshot: &ConnectionSnapshot) -> Option<String> {
     match snapshot.active_state() {
         ActiveBackendState::Connected(backend) => Some(backend.snap_name().to_owned()),
-        _ => None,
+        ActiveBackendState::Disconnected | ActiveBackendState::MultiplyConnected(_) => None,
     }
 }
 

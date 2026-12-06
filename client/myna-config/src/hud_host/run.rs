@@ -250,9 +250,11 @@ impl Display {
                 stream.set_nonblocking(true).ok()?;
                 Some(Self::Wayland(stream))
             }
-            _ => x11rb::rust_connection::RustConnection::connect(None)
-                .ok()
-                .map(|(conn, _)| Self::X11(Box::new(conn))),
+            SessionKind::X11 | SessionKind::Unknown => {
+                x11rb::rust_connection::RustConnection::connect(None)
+                    .ok()
+                    .map(|(conn, _)| Self::X11(Box::new(conn)))
+            }
         }
     }
 

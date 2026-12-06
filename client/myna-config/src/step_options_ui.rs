@@ -180,7 +180,9 @@ impl StepSettings {
     fn clear_secrets(&self, change: &Change) {
         let keys = match change {
             Change::Reset { key } => vec![key.clone()],
-            _ => model::secret_keys(&self.task),
+            Change::Set { .. } | Change::ResetAll | Change::Table { .. } => {
+                model::secret_keys(&self.task)
+            }
         };
         for key in keys {
             let id = self.secret_id(&key);
@@ -865,13 +867,33 @@ impl StepSettings {
                     });
                     Cell::Check(check)
                 }
-                _ if column.command_output => Cell::Output(OutputCell::new(
-                    &text,
-                    &column.label,
-                    &name,
-                    changed.clone(),
-                )),
-                _ => {
+                Kind::Set
+                | Kind::String
+                | Kind::Text
+                | Kind::Number
+                | Kind::Url
+                | Kind::Secret
+                | Kind::Table
+                | Kind::Group
+                | Kind::Unknown
+                    if column.command_output =>
+                {
+                    Cell::Output(OutputCell::new(
+                        &text,
+                        &column.label,
+                        &name,
+                        changed.clone(),
+                    ))
+                }
+                Kind::Set
+                | Kind::String
+                | Kind::Text
+                | Kind::Number
+                | Kind::Url
+                | Kind::Secret
+                | Kind::Table
+                | Kind::Group
+                | Kind::Unknown => {
                     let entry = gtk::Entry::builder()
                         .text(&text)
                         .width_chars(if at == 0 { phrase_width } else { 6 })

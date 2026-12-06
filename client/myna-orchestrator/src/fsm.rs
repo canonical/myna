@@ -553,9 +553,12 @@ mod tests {
     fn emitted(actions: &[Action]) -> Vec<OrchestratorEvent> {
         actions
             .iter()
-            .filter_map(|a| match a {
-                Action::Emit(e) => Some(e.clone()),
-                _ => None,
+            .filter_map(|a| {
+                if let Action::Emit(e) = a {
+                    Some(e.clone())
+                } else {
+                    None
+                }
             })
             .collect()
     }

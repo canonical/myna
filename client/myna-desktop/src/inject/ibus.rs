@@ -594,9 +594,10 @@ impl Lease {
     }
 
     fn client(&self) -> Option<&str> {
-        match &self.binding {
-            Binding::Context { client, .. } => Some(client),
-            _ => None,
+        if let Binding::Context { client, .. } = &self.binding {
+            Some(client)
+        } else {
+            None
         }
     }
 
@@ -615,7 +616,13 @@ impl Lease {
                 Some(last + FOCUS_BLIP_GRACE)
             }
             Binding::Pending(Fake::Released(at)) => Some(at + FOCUS_WAIT),
-            _ => None,
+            Binding::Unnamed { .. }
+            | Binding::Left { .. }
+            | Binding::Context { .. }
+            | Binding::Away { .. }
+            | Binding::Unfocused
+            | Binding::Lost
+            | Binding::NoField => None,
         }
     }
 
@@ -737,19 +744,31 @@ impl Lease {
     fn away(&self) -> Option<u64> {
         match self.binding {
             Binding::Away { blip, .. } | Binding::Left { blip } => Some(blip),
-            _ => None,
+            Binding::Pending(_)
+            | Binding::Unnamed { .. }
+            | Binding::Context { .. }
+            | Binding::Unfocused
+            | Binding::Lost
+            | Binding::NoField => None,
         }
     }
 
     fn standing(&self, id: u64) -> Option<Standing> {
+        if !self.held_by(id) {
+            return Some(Standing::Lost);
+        }
         Some(match self.binding {
-            _ if !self.held_by(id) => Standing::Lost,
             Binding::Away {
                 activated: false, ..
             }
             | Binding::Left { .. } => Standing::Unsure,
             Binding::Away { .. } => return None,
-            _ => Standing::Held,
+            Binding::Pending(_)
+            | Binding::Unnamed { .. }
+            | Binding::Context { .. }
+            | Binding::Unfocused
+            | Binding::Lost
+            | Binding::NoField => Standing::Held,
         })
     }
 }
@@ -1034,7 +1053,13 @@ impl EngineState {
                     lease.binding = Binding::Unfocused;
                     true
                 }
-                _ => {
+                Binding::Unnamed { .. }
+                | Binding::Left { .. }
+                | Binding::Context { .. }
+                | Binding::Away { .. }
+                | Binding::Unfocused
+                | Binding::Lost
+                | Binding::NoField => {
                     settled = true;
                     false
                 }
@@ -1267,11 +1292,10 @@ impl FactoryObject {
 /// and opens a fresh one. Anything the daemon answered - an unknown engine,
 /// a refused component - says nothing about the socket and stays `Backend`.
 fn classify(member: &str, e: zbus::Error) -> InjectError {
-    match e {
-        zbus::Error::InputOutput(_) => {
-            InjectError::Unavailable(format!("{member} failed: {e} (IBus connection lost)"))
-        }
-        e => InjectError::Backend(format!("{member} failed: {e}")),
+    if matches!(e, zbus::Error::InputOutput(_)) {
+        InjectError::Unavailable(format!("{member} failed: {e} (IBus connection lost)"))
+    } else {
+        InjectError::Backend(format!("{member} failed: {e}"))
     }
 }
 

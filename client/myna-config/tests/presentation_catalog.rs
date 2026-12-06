@@ -92,7 +92,9 @@ fn every_shipped_backend_key_has_explicit_typed_metadata() {
         let value = match control {
             ControlType::Toggle => ConfigValue::Boolean(false),
             ControlType::Number => ConfigValue::Integer(0),
-            _ => ConfigValue::Text(String::new()),
+            ControlType::Text | ControlType::Choice | ControlType::ReadOnly => {
+                ConfigValue::Text(String::new())
+            }
         };
         let metadata = metadata_for(key, &value);
         assert!(!metadata.title().is_empty(), "{key}");

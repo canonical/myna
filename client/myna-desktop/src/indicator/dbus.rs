@@ -218,7 +218,9 @@ impl Indicator for DbusIndicator {
                 IndicatorState::Transcribing | IndicatorState::Finalizing => {
                     Some(myna_core::activity::Kind::Transcribing)
                 }
-                _ => None,
+                IndicatorState::Hidden
+                | IndicatorState::Recording
+                | IndicatorState::Error { .. } => None,
             });
         }
         // Cancel any pending hide on any state change; a new transient state

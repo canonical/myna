@@ -326,9 +326,12 @@ mod tests {
         // ...and the transcript comes through as finals + a terminal done.
         let finals: Vec<String> = events
             .iter()
-            .filter_map(|e| match e {
-                OrchestratorEvent::Final(t) => Some(t.clone()),
-                _ => None,
+            .filter_map(|e| {
+                if let OrchestratorEvent::Final(t) = e {
+                    Some(t.clone())
+                } else {
+                    None
+                }
             })
             .collect();
         assert_eq!(
@@ -372,9 +375,12 @@ mod tests {
 
         let finals: Vec<String> = events
             .iter()
-            .filter_map(|e| match e {
-                OrchestratorEvent::Final(t) => Some(t.clone()),
-                _ => None,
+            .filter_map(|e| {
+                if let OrchestratorEvent::Final(t) = e {
+                    Some(t.clone())
+                } else {
+                    None
+                }
             })
             .collect();
         assert_eq!(
@@ -615,7 +621,9 @@ mod tests {
                 assert_eq!(failure.headline, "Model not responding");
                 assert!(failure.detail.contains("device vanished"), "{failure:?}");
             }
-            other => panic!("expected a failed session, got {other:?}"),
+            other @ (SessionOutcome::Completed { .. } | SessionOutcome::Aborted) => {
+                panic!("expected a failed session, got {other:?}")
+            }
         }
         assert_eq!(started.elapsed().as_secs(), 300);
     }

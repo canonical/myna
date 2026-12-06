@@ -441,10 +441,10 @@ mod tests {
             Ie115.encode(Outbound::Audio(chunk)),
             Message::binary(vec![1u8, 2, 3, 4])
         );
-        let commit: Value = match Ie115.encode(Outbound::Finish) {
-            Message::Text(text) => serde_json::from_str(&text).unwrap(),
-            other => panic!("commit is a text frame, got {other:?}"),
+        let Message::Text(text) = Ie115.encode(Outbound::Finish) else {
+            panic!("commit must be a text frame");
         };
+        let commit: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(commit["type"], INPUT_AUDIO_COMMIT);
     }
 

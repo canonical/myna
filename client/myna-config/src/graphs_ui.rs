@@ -1212,7 +1212,7 @@ pub(crate) fn source_chip_with(
             // tooltip and the spoken name, never by the label.
             let short = match &stored {
                 Source::DefaultMic => gettextrs::gettext("Microphone"),
-                _ => label.clone(),
+                Source::Mic { .. } | Source::App { .. } | Source::File => label.clone(),
             };
             button.set_child(Some(&chip_content_with(&short, None, wrap)));
             let said = crate::sources::spoken(&label, present);

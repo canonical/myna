@@ -706,7 +706,7 @@ impl ProcessingUi {
         let id = glib::uuid_string_random().to_string();
         let name = match kind {
             Kind::Captions => gettextrs::gettext("New caption setup"),
-            _ => gettextrs::gettext("New setup"),
+            Kind::Dictation | Kind::File => gettextrs::gettext("New setup"),
         };
         let nodes = self.source_nodes();
         let graph = crate::setup_start::scratch(

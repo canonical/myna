@@ -56,7 +56,7 @@ fn step(phase: Phase, state: &IndicatorState) -> (Phase, Option<Cue>) {
         IndicatorState::Transcribing => (phase, None),
         IndicatorState::Finalizing => match phase {
             Phase::Listening => (Phase::Ending, Some(Cue::Stop)),
-            other => (other, None),
+            other @ (Phase::Idle | Phase::Ending | Phase::Failed) => (other, None),
         },
         IndicatorState::Error {
             recoverable: false, ..

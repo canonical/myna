@@ -94,7 +94,7 @@ pub(crate) fn install_on(
 
     let title = match kind {
         Kind::Captions => gettextrs::gettext("Captions"),
-        _ => gettextrs::gettext("Transcribe"),
+        Kind::Dictation | Kind::File => gettextrs::gettext("Transcribe"),
     };
     nav.replace(&[adw::NavigationPage::builder()
         .title(title)
@@ -221,7 +221,9 @@ fn edit_row(ui: &Rc<ProcessingUi>, kind: Kind) -> adw::ActionRow {
             Kind::Captions => {
                 gettextrs::gettext("Choose what captions listen to and do to the words")
             }
-            _ => gettextrs::gettext("Choose what a file goes through and where the text is saved"),
+            Kind::Dictation | Kind::File => {
+                gettextrs::gettext("Choose what a file goes through and where the text is saved")
+            }
         })
         .activatable(true)
         .build();
@@ -261,7 +263,9 @@ impl Tab {
             // Captions say how they are doing, not what their steps would do.
             let what = match self.kind {
                 Kind::Captions => ui.captions_status(graph),
-                _ => crate::processing_ui::summary(graph, &lines, &world, &dictated),
+                Kind::Dictation | Kind::File => {
+                    crate::processing_ui::summary(graph, &lines, &world, &dictated)
+                }
             };
             let name = crate::graphs_view::name(graph);
             let row = adw::ActionRow::builder()

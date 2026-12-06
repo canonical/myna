@@ -296,6 +296,10 @@ impl X11Host {
         loop {
             let mut moved = false;
             while let Some(event) = self.conn.poll_for_event()? {
+                #[expect(
+                    clippy::wildcard_enum_match_arm,
+                    reason = "only PropertyNotify and MapNotify are handled"
+                )]
                 match event {
                     Event::PropertyNotify(e) => {
                         moved |= e.window == self.root && e.atom == self.atoms._NET_WORKAREA;

@@ -656,9 +656,12 @@ fn press_microphone(
     graph: Option<&myna_core::graphs::Graph>,
 ) -> Option<String> {
     use myna_core::graphs::Source;
-    over.map(str::to_owned).or_else(|| match &graph?.source {
-        Source::Mic { node } => Some(node.clone()),
-        _ => None,
+    over.map(str::to_owned).or_else(|| {
+        if let Source::Mic { node } = &graph?.source {
+            Some(node.clone())
+        } else {
+            None
+        }
     })
 }
 

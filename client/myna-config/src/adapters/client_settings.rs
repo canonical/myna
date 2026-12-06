@@ -251,7 +251,7 @@ fn value_from_variant(
         })?;
     Ok(match range {
         SettingRange::Choices(_) => ClientSettingValue::Choice(value),
-        _ => ClientSettingValue::Text(value),
+        SettingRange::Unrestricted | SettingRange::Range { .. } => ClientSettingValue::Text(value),
     })
 }
 

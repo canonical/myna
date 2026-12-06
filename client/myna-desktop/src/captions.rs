@@ -681,7 +681,11 @@ impl Follow {
                 return None;
             }
             OrchestratorEvent::Ready | OrchestratorEvent::Transcribing => Status::Listening,
-            _ => return None,
+            OrchestratorEvent::Snippet(_)
+            | OrchestratorEvent::Language(_)
+            | OrchestratorEvent::AudioDropped
+            | OrchestratorEvent::CaptureLost { .. }
+            | OrchestratorEvent::Warning { .. } => return None,
         };
         // Quiet, a session's start says nothing new: only words, or the
         // audio itself, end the wait.
@@ -749,11 +753,11 @@ const CAPTURE_FAILED: &str = "capture_failed";
 
 /// What a session that never ran says.
 fn failed(e: &BackendError) -> String {
-    match e {
-        BackendError::Resolve(myna_orchestrator::backend::share::ResolveError::Absent(model)) => {
-            gettext("This setup needs {model}, which is not connected.").replace("{model}", model)
-        }
-        e => e.headline(),
+    if let BackendError::Resolve(myna_orchestrator::backend::share::ResolveError::Absent(model)) = e
+    {
+        gettext("This setup needs {model}, which is not connected.").replace("{model}", model)
+    } else {
+        e.headline()
     }
 }
 

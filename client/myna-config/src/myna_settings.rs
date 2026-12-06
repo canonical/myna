@@ -129,14 +129,18 @@ pub fn remove_list_entry(current: &[String], entry: &str) -> Vec<String> {
 pub fn widget_plan(metadata: &ClientSettingMetadata) -> WidgetPlan {
     let bounds = match metadata.range() {
         SettingRange::Range { minimum, maximum } => minimum.as_integer().zip(maximum.as_integer()),
-        _ => None,
+        SettingRange::Unrestricted | SettingRange::Choices(_) => None,
     };
-    let kind = match metadata.range() {
-        _ if metadata.default_value().as_bool().is_some() => WidgetKind::Switch,
-        SettingRange::Choices(_) => WidgetKind::Choice,
-        _ if bounds.is_some() => WidgetKind::Number,
-        _ if metadata.default_value().as_list().is_some() => WidgetKind::List,
-        _ => WidgetKind::Text,
+    let kind = if metadata.default_value().as_bool().is_some() {
+        WidgetKind::Switch
+    } else if matches!(metadata.range(), SettingRange::Choices(_)) {
+        WidgetKind::Choice
+    } else if bounds.is_some() {
+        WidgetKind::Number
+    } else if metadata.default_value().as_list().is_some() {
+        WidgetKind::List
+    } else {
+        WidgetKind::Text
     };
     WidgetPlan {
         key: metadata.key().as_str().to_owned(),
@@ -148,12 +152,12 @@ pub fn widget_plan(metadata: &ClientSettingMetadata) -> WidgetPlan {
         kind,
         choices: match metadata.range() {
             SettingRange::Choices(choices) => default_first(choices, metadata.default_value()),
-            _ => Vec::new(),
+            SettingRange::Unrestricted | SettingRange::Range { .. } => Vec::new(),
         },
         bounds,
         limits: match kind {
             WidgetKind::List => list_limits(metadata.key().as_str()),
-            _ => None,
+            WidgetKind::Choice | WidgetKind::Text | WidgetKind::Number | WidgetKind::Switch => None,
         },
         writable: metadata.writable(),
         placement: match metadata.key().as_str() {
@@ -744,9 +748,10 @@ impl MynaSettingsController {
     }
 
     fn with_rows<T>(&self, operation: impl FnOnce(&[SettingRow]) -> T) -> Option<T> {
-        match &*self.state.borrow() {
-            PageState::Ready(rows) => Some(operation(rows)),
-            _ => None,
+        if let PageState::Ready(rows) = &*self.state.borrow() {
+            Some(operation(rows))
+        } else {
+            None
         }
     }
 

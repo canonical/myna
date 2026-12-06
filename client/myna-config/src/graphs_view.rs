@@ -188,7 +188,7 @@ pub fn sink_short(sink: &Sink) -> String {
             let frame = gettextrs::gettext("Save to {file}");
             frame.replace("{file}", &file)
         }
-        other => self::sink(other),
+        other @ (Sink::Type | Sink::Captions | Sink::Clipboard | Sink::Speak) => self::sink(other),
     }
 }
 
@@ -437,7 +437,7 @@ pub fn note(graph: &Graph) -> Option<String> {
     }
     match graph.kind {
         Kind::Dictation => Some(gettextrs::gettext("One dictation setup is always on")),
-        _ => None,
+        Kind::Captions | Kind::File => None,
     }
 }
 

@@ -1774,27 +1774,24 @@ mod tests {
 
         let async_env =
             parse_envelope(r#"{"type":"async","status-code":202,"change":"42"}"#).unwrap();
-        match async_env {
-            Envelope::Async { change_id } => {
-                assert_eq!(change_id, "42");
-            }
-            _ => panic!("expected async"),
-        }
+        let Envelope::Async { change_id } = async_env else {
+            panic!("expected async");
+        };
+        assert_eq!(change_id, "42");
 
         let error =
             parse_envelope(r#"{"type":"error","status-code":401,"result":{"message":"nope","kind":"login-required"}}"#).unwrap();
-        match error {
-            Envelope::Error {
-                status_code,
-                kind,
-                message,
-            } => {
-                assert_eq!(status_code, 401);
-                assert_eq!(kind.as_deref(), Some("login-required"));
-                assert_eq!(message, "nope");
-            }
-            _ => panic!("expected error"),
-        }
+        let Envelope::Error {
+            status_code,
+            kind,
+            message,
+        } = error
+        else {
+            panic!("expected error");
+        };
+        assert_eq!(status_code, 401);
+        assert_eq!(kind.as_deref(), Some("login-required"));
+        assert_eq!(message, "nope");
     }
 
     #[test]

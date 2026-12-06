@@ -99,7 +99,10 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
                 match &mut command {
                     Command::Open(files) => files.push(file.to_owned()),
                     Command::Launch => command = Command::Open(vec![file.to_owned()]),
-                    _ => {
+                    Command::PrintHelp
+                    | Command::PrintVersion
+                    | Command::ApplyPlan(_)
+                    | Command::SetUp(_) => {
                         return Err(format!(
                             "myna-config: only one option may be specified\n\n{USAGE}"
                         ))

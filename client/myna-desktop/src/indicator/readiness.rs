@@ -67,7 +67,16 @@ impl<S: TextSink> TextSink for ReadinessTee<S> {
         match event {
             OrchestratorEvent::Loading => self.readiness.note_loading(),
             OrchestratorEvent::Ready => self.readiness.note_ready(),
-            _ => {}
+            OrchestratorEvent::Transcribing
+            | OrchestratorEvent::Snippet(_)
+            | OrchestratorEvent::Final(_)
+            | OrchestratorEvent::Unstable(_)
+            | OrchestratorEvent::Done(_)
+            | OrchestratorEvent::Language(_)
+            | OrchestratorEvent::Error { .. }
+            | OrchestratorEvent::AudioDropped
+            | OrchestratorEvent::CaptureLost { .. }
+            | OrchestratorEvent::Warning { .. } => {}
         }
         self.inner.emit(event).await;
     }

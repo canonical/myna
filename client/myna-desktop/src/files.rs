@@ -235,11 +235,10 @@ pub async fn run_queued(
 
 /// What a session that never ran says to the person who gave the file.
 fn failed(e: &BackendError) -> String {
-    match e {
-        BackendError::Resolve(ResolveError::Absent(model)) => {
-            gettext("This setup needs {model}, which is not connected.").replace("{model}", model)
-        }
-        e => e.to_string(),
+    if let BackendError::Resolve(ResolveError::Absent(model)) = e {
+        gettext("This setup needs {model}, which is not connected.").replace("{model}", model)
+    } else {
+        e.to_string()
     }
 }
 

@@ -243,7 +243,9 @@ fn an_im_config_that_fails_is_reported_as_the_command() {
             assert_eq!(step, "im-config -w ibus");
             assert!(message.contains("second"), "{message}");
         }
-        other => panic!("{other:?}"),
+        other @ (ComponentError::Unknown(_)
+        | ComponentError::Cancelled
+        | ComponentError::Failed { .. }) => panic!("{other:?}"),
     }
     let runner = FakeCommandRunner::scripted([Err(CommandError::NotFound {
         executable: "im-config".into(),
@@ -493,7 +495,9 @@ fn an_ibus_start_that_fails_is_reported_as_the_command() {
             assert_eq!(step, "ibus start --type kde-wayland");
             assert!(message.contains("not KDE"), "{message}");
         }
-        other => panic!("{other:?}"),
+        other @ (ComponentError::Unknown(_)
+        | ComponentError::Cancelled
+        | ComponentError::Failed { .. }) => panic!("{other:?}"),
     }
     let runner = FakeCommandRunner::scripted([Err(CommandError::Cancelled)]);
     assert_eq!(

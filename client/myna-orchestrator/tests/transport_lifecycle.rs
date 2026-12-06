@@ -235,7 +235,7 @@ impl Conn {
                     received.close_frame = true;
                     break;
                 }
-                _ => {}
+                Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {}
             }
         }
         received

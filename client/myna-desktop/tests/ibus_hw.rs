@@ -593,12 +593,12 @@ impl suite::Fixture for IbusFixture {
 
 /// The string field of a serialized `IBusText`.
 fn ibus_text(value: OwnedValue) -> String {
-    match Value::from(value) {
-        Value::Structure(s) => match s.fields().get(2) {
-            Some(Value::Str(text)) => text.to_string(),
-            other => panic!("IBusText without a string: {other:?}"),
-        },
-        other => panic!("not an IBusText: {other:?}"),
+    let Value::Structure(s) = Value::from(value) else {
+        panic!("not an IBusText");
+    };
+    match s.fields().get(2) {
+        Some(Value::Str(text)) => text.to_string(),
+        other => panic!("IBusText without a string: {other:?}"),
     }
 }
 
@@ -784,7 +784,9 @@ async fn a_long_commit_reaches_an_xim_field_in_pieces() {
     while pieces.concat().len() < text.len() {
         match field.next().await {
             Seen::Commit(piece) => pieces.push(piece),
-            other => panic!("expected a commit piece, got {other:?}"),
+            other @ (Seen::Preedit(..) | Seen::HidePreedit) => {
+                panic!("expected a commit piece, got {other:?}")
+            }
         }
     }
     assert_eq!(pieces.concat(), text);

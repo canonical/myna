@@ -66,7 +66,7 @@ pub fn download_percent(changes: &[ChangeInProgress], snap: &str) -> Option<u8> 
         ApplyProgress::Download { done, total, .. } if total > 1 => {
             u8::try_from(u128::from(done) * 100 / u128::from(total)).ok()
         }
-        _ => None,
+        ApplyProgress::Download { .. } | ApplyProgress::Change { .. } => None,
     }
 }
 
