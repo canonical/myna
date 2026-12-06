@@ -71,6 +71,11 @@ jobs:
       matrix:
         arch: [amd64, arm64]
         snap: [myna, parakeet, whisper, funasr, nemotron, indicconformer, text, translation]
+        # Bergamot's arm64 build (Marian's onnxjs sgemm, old Eigen) does not
+        # compile yet: task translation-snap-arm64.
+        exclude:
+          - snap: translation
+            arch: arm64
         include:
           - snap: myna
             name: myna
@@ -305,6 +310,11 @@ jobs:
       matrix:
         arch: [amd64, arm64]
         snap: [myna, parakeet, whisper, funasr, nemotron, indicconformer, text, translation]
+        # Bergamot's arm64 build (Marian's onnxjs sgemm, old Eigen) does not
+        # compile yet: task translation-snap-arm64.
+        exclude:
+          - snap: translation
+            arch: arm64
         include:
           - snap: text
             reuse: true
