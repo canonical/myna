@@ -2,46 +2,57 @@
 # the PPA carries, so a series that fails to build shows here rather than on
 # Launchpad after an upload. The .debs are kept as artifacts for testers.
 #
-# On main (a push, or a manual run to retry), once every series builds, the `edge` job signs the source
-# package for each series and uploads it to ppa:canonical-desktop-team/myna-edge
-# (myna-config-deb/AGENTS.md, "The edge PPA"). It skips with a notice until the
+# On main, every push (deb-relevant or not) runs the `edge` job: it signs the
+# source package for each series and uploads it to
+# ppa:canonical-desktop-team/myna-edge (myna-config-deb/AGENTS.md, "The edge
+# PPA"), so the deb carries the same dev/version.sh as the edge snaps. When the
+# push changed what the deb packs the sbuild matrix gates it; otherwise the
+# source build inside the job is the gate. It skips with a notice until the
 # EDGE_PPA_GPG_KEY secret exists.
 #
-# Runs on a push to any branch, main and PR branches alike, that changes what
-# the deb packs: the paths below are myna-config-deb/build-source.sh's inputs
-# and must be kept in step with it.
+# The sbuild matrix runs on a push to any branch, main and PR branches alike,
+# that changes what the deb packs: the `changes` job's pattern is
+# myna-config-deb/build-source.sh's input list and must be kept in step with it.
 name: Deb
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - "myna-config-deb/**"
-      - "client/myna-config/**"
-      - "client/myna-core/**"
-      - "client/myna-platform/**"
-      - "client/myna-freedesktop/**"
-      - "client/myna-audio/**"
-      - "client/data/**"
-      - "client/build-support/**"
-      - "client/Cargo.toml"
-      - "client/Cargo.lock"
-      - "extensions/myna-shell/**"
-      - "dev/version.sh"
-      - "dev/stage-extension.sh"
-      - "dev/check-shell-version.sh"
-      - ".github/workflows/deb.yml"
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      deb: ${{ steps.diff.outputs.deb }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      # A manual run, a new branch or an unreachable base counts as changed.
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          pattern='^(myna-config-deb/|client/(myna-config|myna-core|myna-platform|myna-freedesktop|myna-audio|data|build-support)/|client/Cargo\.(toml|lock)$|extensions/myna-shell/|dev/(version|stage-extension|check-shell-version)\.sh$|\.github/workflows/deb\.yml$)'
+          if [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+            ! git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE "$pattern"; then
+            echo "deb=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deb=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: changes
+    if: needs.changes.outputs.deb == 'true'
     strategy:
       fail-fast: false
       matrix:
-        series: [noble, resolute, stonking]
+        series: [noble, resolute, stonking, tenacious]
         arch: [amd64, arm64]
     name: build (${{ matrix.series }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
@@ -108,13 +119,14 @@ jobs:
           path: target/deb/${{ matrix.series }}/*.deb
           if-no-files-found: error
 
-  # The series are the release PPA's: the three the matrix builds, and the
-  # devel series debian/changelog names. Uploads are source-only; Launchpad
-  # builds them on amd64 and arm64.
+  # The release PPA's series, as the build matrix. Uploads are source-only;
+  # Launchpad builds them on amd64 and arm64.
   edge:
     name: edge PPA upload
-    needs: build
-    if: github.ref == 'refs/heads/main'
+    needs: [changes, build]
+    if: >-
+      always() && github.ref == 'refs/heads/main' && needs.changes.result == 'success'
+      && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     env:
       EDGE_PPA_GPG_KEY: ${{ secrets.EDGE_PPA_GPG_KEY }}
@@ -150,5 +162,4 @@ jobs:
           printf '%s\n' "$EDGE_PPA_GPG_KEY" | gpg --batch --quiet --import
           EDGE_PPA_KEY_ID=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ {print $10; exit}')
           export EDGE_PPA_KEY_ID
-          series=$(dpkg-parsechangelog -l myna-config-deb/debian/changelog -S Distribution)
-          myna-config-deb/upload-edge.sh noble resolute stonking "$series"
+          myna-config-deb/upload-edge.sh noble resolute stonking tenacious
