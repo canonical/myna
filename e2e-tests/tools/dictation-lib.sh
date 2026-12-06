@@ -76,9 +76,15 @@ keys_type() {
     done
 }
 
-# In the desktop's file chooser for saving: open folder DIR through the
-# location bar, then give the file the name NAME. Enter then saves it.
+# In the desktop's file chooser for saving: put the file NAME in folder DIR.
+# Noble's chooser has the name field focused with a suggested name selected,
+# and takes the whole path there; a later one opens DIR through the location
+# bar and then takes the name. Enter then saves it.
 chooser_save() {
+    if [ "$(. /etc/os-release && echo "$VERSION_ID")" = 24.04 ]; then
+        key ctrl+a && keys_type "$1/$2"
+        return
+    fi
     key ctrl+l && keys_type "$1/" && key enter && sleep 2 || return 1
     key tab && key tab && sleep 0.5 && key enter && sleep 0.5 || return 1
     key ctrl+a && keys_type "$2"
