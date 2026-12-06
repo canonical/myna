@@ -89,8 +89,8 @@ step 1 "Add Step offers what would change English, and installs its add-on"
 # installed <snap> <task>: connected, and the daemon lists the task.
 installed() { printf "snap connections myna | grep -q 'myna:backend.*%s:provider' && %s | grep -q %s" "$1" "$MODELS" "$2"; }
 shot --polkit allow --monitor "processing-providers-$REL" \
-    waitfor:Diagnostics shot:$S/01-tab.png "click:Advanced" "click:Add Setup" "waitfor:Delete Setup" \
-    "click:Add Step" "waitfor:Install Numbers as digits" "waitfor:Install Translate" \
+    waitfor:Diagnostics shot:$S/01-tab.png "click:Advanced" "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
+    "click:Add" "waitfor:Install Numbers as digits" "waitfor:Install Translate" \
     "waitfor:Convert Chinese characters" shot:$S/02-add-step.png \
     "click:Back" "waitfor:Delete Setup" "click:Back" "waitfor:Add Setup" "scrollat:450,500#40" \
     "click:Manage Plugins" "waitfor:Install Writing Tools" shot:$S/02b-available.png \
@@ -123,8 +123,8 @@ step 2 "a setup of Tidy up speech, Numbers as digits and Translate into Françai
 shot --polkit allow --monitor "processing-setup-$REL" \
     waitfor:Diagnostics "click:Advanced" "click:Add a step to New setup" \
     "click:Tidy up speech" "waitfor:Delete Setup" \
-    "click:Add Step" "click:Numbers as digits" "waitfor:Delete Setup" \
-    "click:Add Step" "click:Translate" \
+    "click:Add" "click:Numbers as digits" "waitfor:Delete Setup" \
+    "click:Add" "click:Translate" \
     "$(poll "grep -qF '$TRANSLATE' $STORE")" \
     "click:Translate" wait:1 type:Fran wait:1 key:Down key:Return \
     "$(poll "grep -qF '$TRANSLATE_FR' $STORE")" \
@@ -146,7 +146,7 @@ evidence setup
 step 3 "the setup is picked and the record kept"
 shot waitfor:Diagnostics "click:Past Dictations" "click:Keep a Record" \
     "$(poll "grep -q '^processing-history=true' $STORE")" \
-    "click:Back" "waitfor:Past Dictations" "click:New setup" \
+    "click:Back" "waitfor:Past Dictations" "click:Use New setup" \
     "$(poll "grep -q \"^active-dictation-graph='[0-9a-f-]\\{36\\}'\" $STORE")" \
     || { echo "picking the setup failed" >&2; FAILED=1; }
 assert_on "a setup is in use" "grep -q \"^active-dictation-graph='[0-9a-f-]\\{36\\}'\" $STORE"
@@ -191,7 +191,7 @@ evidence dictated
 step 6 "Past Dictations lists it to copy, and Clear forgets it"
 assert_on "the record has the dictation" "grep -q 'renard' $HISTORY"
 assert_on "the dictation went through Numbers as digits" "grep -q 'myna-numbers-en' $HISTORY"
-shot waitfor:Diagnostics "click:Past Dictations" "waitfor:Copy" "activate:Copy" "waitfor:Copied" \
+shot waitfor:Diagnostics "click:Past Dictations" "click:renard" "waitfor:Copy Text" "activate:Copy Text" "waitfor:Copied" \
     shot:$S/06-past.png "activate:Clear" "waitfor:Nothing recorded yet" shot:$S/07-cleared.png \
     || { echo "past dictations failed" >&2; FAILED=1; }
 assert_on "the record is gone" "! test -s $HISTORY"
@@ -201,7 +201,7 @@ shot --polkit allow --monitor "processing-remove-$REL" \
     waitfor:Diagnostics "click:Advanced" "scrollat:450,500#40" "click:Manage Plugins" wait:1 shot:$S/08a-manage-open.png \
     "waitfor:Remove English → Français" shot:$S/08-manage.png \
     "activate:Remove English → Français" "waitfor:Used by New setup" shot:$S/09-confirm.png \
-    "click:Remove@$BTN" \
+    "click:Remove#last@$BTN" \
     "$(slowpoll "! $(component_in myna-translation model-translate-en-fr)")" \
     "gone:Remove English → Français" shot:$S/10-removed.png \
     || { echo "removing a model failed" >&2; FAILED=1; }
