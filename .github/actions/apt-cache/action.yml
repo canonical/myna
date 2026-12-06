@@ -30,6 +30,8 @@ runs:
       env:
         CACHE: ${{ runner.temp }}/apt-cache
       run: |
+        # The runner image's lists go stale; an update keeps the install off 404s.
+        sudo apt-get update
         sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends apt-cacher-ng
         sudo systemctl stop apt-cacher-ng
         mkdir -p "$CACHE" "$RUNNER_TEMP/apt-cacher-ng/log"
