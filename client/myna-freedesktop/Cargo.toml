@@ -19,3 +19,6 @@ testing = []
 [dev-dependencies]
 myna-freedesktop = { path = ".", features = ["testing"] }
 myna-platform = { path = "../myna-platform", features = ["conformance"] }
+
+[lints]
+workspace = true

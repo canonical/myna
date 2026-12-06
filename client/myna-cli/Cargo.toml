@@ -20,3 +20,6 @@ sha2 = { workspace = true }
 rubato.workspace = true
 audioadapter-buffers.workspace = true
 async-trait.workspace = true
+
+[lints]
+workspace = true

@@ -15,3 +15,6 @@ futures-util.workspace = true
 gio.workspace = true
 # Patterns an option's `validate` and `visible_if` declare.
 regex = "1"
+
+[lints]
+workspace = true

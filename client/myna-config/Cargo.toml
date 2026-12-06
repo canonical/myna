@@ -47,3 +47,6 @@ glib-build-tools = "0.21"
 myna-freedesktop = { path = "../myna-freedesktop", features = ["testing"] }
 myna-platform = { path = "../myna-platform", features = ["conformance"] }
 sha2.workspace = true
+
+[lints]
+workspace = true

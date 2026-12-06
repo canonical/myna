@@ -88,9 +88,12 @@ actions:
     /project/dev/gated-tests.sh cargo test --workspace \
       --test ibus_hw --test dbus_hw -- --test-threads=1
 
-  # Rust lints as errors.
+  # Rust lints as errors: every target with every feature, then the shipped
+  # targets alone (so test-only or feature-only dead code surfaces loudly).
   lint: |
-    cd /project/client && cargo clippy --workspace --all-targets -- -D warnings
+    cd /project/client
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
+    cargo clippy --workspace -- -D warnings
   # Python offline suite (fake-adapter contract + adapter logic).
   py-test: |
     cd /project/server && uv run pytest "$@"

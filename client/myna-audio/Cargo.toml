@@ -19,3 +19,6 @@ lewton = "0.10"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

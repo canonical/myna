@@ -18,3 +18,6 @@ gio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 myna-core = { path = "../myna-core" }
+
+[lints]
+workspace = true

@@ -37,3 +37,6 @@ myna-audio = { path = "../myna-audio" }
 tokio = { workspace = true, features = ["test-util"] }
 # Socket queue introspection (FIONREAD, SO_SNDBUF) in the transport tests.
 libc = "0.2"
+
+[lints]
+workspace = true

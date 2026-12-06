@@ -45,3 +45,27 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Lints every member crate inherits with `[lints] workspace = true`.
+# CI runs clippy with `-D warnings`, so "warn" fails the build too; "deny"
+# marks lints where only a local `#[expect(..., reason = "...")]` may
+# override them.
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unreachable_pub = "warn"
+let_underscore_drop = "warn"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+let_underscore_must_use = "deny"
+large_futures = "warn"
+wildcard_enum_match_arm = "warn"
+rc_buffer = "warn"

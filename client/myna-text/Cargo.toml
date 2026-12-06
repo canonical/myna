@@ -29,3 +29,6 @@ tokenizers = { version = "0.22", default-features = false, features = ["fancy-re
 # A step that sleeps and reports what it is doing, to drive the progress UI
 # in tests. Never enabled in a shipped build.
 test-steps = []
+
+[lints]
+workspace = true
