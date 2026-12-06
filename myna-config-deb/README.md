@@ -51,5 +51,8 @@ revision `~<release>`. Uploads to a PPA take a `~ppaN` suffix on top, and
     PPA=1 make build-deb-source                   # stonking, ...-0ubuntu1~ppa1
     PPA=1 SERIES=resolute make build-deb-source   # ...-0ubuntu1~26.04~ppa1
 
+`PPA_TAG=edge PPA=N` makes it `~edgeN` for `ppa:canonical-desktop-team/myna-edge`,
+which CI uploads to from main (`upload-edge.sh`; `.kb/releasing.md`).
+
 One PPA (`ppa:canonical-desktop-team/myna`) carries every series; the
 `~<release>` tag keeps an older series' build below a newer one's.
