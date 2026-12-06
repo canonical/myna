@@ -338,60 +338,54 @@ impl RibbonRenderer {
 
 #[expect(unsafe_code, reason = "OpenGL shader compilation via libepoxy FFI")]
 #[expect(
-    clippy::multiple_unsafe_ops_per_block,
-    reason = "batched OpenGL shader compile sequence on the active context"
+    unsafe_op_in_unsafe_fn,
+    reason = "pure OpenGL FFI helper called only from realize with an active context"
 )]
 unsafe fn compile(kind: gl::types::GLenum, source: &str) -> Result<gl::types::GLuint, ShaderError> {
+    let shader = (epoxy::epoxy_glCreateShader)(kind);
     let src = CString::new(source).map_err(|e| ShaderError(e.to_string()))?;
     let ptr: *const c_char = src.as_ptr();
     let len: gl::types::GLint = source.len() as _;
-    // SAFETY: caller guarantees a GL context is current; src/buffer pointers stay valid for each call.
-    unsafe {
-        let shader = (epoxy::epoxy_glCreateShader)(kind);
-        (epoxy::epoxy_glShaderSource)(shader, 1, &ptr, &len);
-        (epoxy::epoxy_glCompileShader)(shader);
+    (epoxy::epoxy_glShaderSource)(shader, 1, &ptr, &len);
+    (epoxy::epoxy_glCompileShader)(shader);
 
-        let mut status: gl::types::GLint = 0;
-        (epoxy::epoxy_glGetShaderiv)(shader, gl::COMPILE_STATUS, &mut status);
-        if status == 0 {
-            let mut length: gl::types::GLint = 0;
-            (epoxy::epoxy_glGetShaderiv)(shader, gl::INFO_LOG_LENGTH, &mut length);
-            let mut buffer = vec![0u8; length.max(1) as usize];
-            (epoxy::epoxy_glGetShaderInfoLog)(
-                shader,
-                buffer.len() as _,
-                std::ptr::null_mut(),
-                buffer.as_mut_ptr() as *mut c_char,
-            );
-            (epoxy::epoxy_glDeleteShader)(shader);
-            let log = String::from_utf8_lossy(&buffer)
-                .trim_end_matches('\0')
-                .to_string();
-            return Err(ShaderError(log));
-        }
-        Ok(shader)
-    }
-}
-
-#[expect(unsafe_code, reason = "OpenGL program info log query via libepoxy FFI")]
-#[expect(
-    clippy::multiple_unsafe_ops_per_block,
-    reason = "paired OpenGL length+log query on the active context"
-)]
-unsafe fn program_log(program: gl::types::GLuint) -> String {
-    // SAFETY: caller guarantees a GL context is current and program is a valid GL program handle.
-    unsafe {
+    let mut status: gl::types::GLint = 0;
+    (epoxy::epoxy_glGetShaderiv)(shader, gl::COMPILE_STATUS, &mut status);
+    if status == 0 {
         let mut length: gl::types::GLint = 0;
-        (epoxy::epoxy_glGetProgramiv)(program, gl::INFO_LOG_LENGTH, &mut length);
+        (epoxy::epoxy_glGetShaderiv)(shader, gl::INFO_LOG_LENGTH, &mut length);
         let mut buffer = vec![0u8; length.max(1) as usize];
-        (epoxy::epoxy_glGetProgramInfoLog)(
-            program,
+        (epoxy::epoxy_glGetShaderInfoLog)(
+            shader,
             buffer.len() as _,
             std::ptr::null_mut(),
             buffer.as_mut_ptr() as *mut c_char,
         );
-        String::from_utf8_lossy(&buffer)
+        (epoxy::epoxy_glDeleteShader)(shader);
+        let log = String::from_utf8_lossy(&buffer)
             .trim_end_matches('\0')
-            .to_string()
+            .to_string();
+        return Err(ShaderError(log));
     }
+    Ok(shader)
+}
+
+#[expect(unsafe_code, reason = "OpenGL program info log query via libepoxy FFI")]
+#[expect(
+    unsafe_op_in_unsafe_fn,
+    reason = "pure OpenGL FFI helper called only from realize with an active context"
+)]
+unsafe fn program_log(program: gl::types::GLuint) -> String {
+    let mut length: gl::types::GLint = 0;
+    (epoxy::epoxy_glGetProgramiv)(program, gl::INFO_LOG_LENGTH, &mut length);
+    let mut buffer = vec![0u8; length.max(1) as usize];
+    (epoxy::epoxy_glGetProgramInfoLog)(
+        program,
+        buffer.len() as _,
+        std::ptr::null_mut(),
+        buffer.as_mut_ptr() as *mut c_char,
+    );
+    String::from_utf8_lossy(&buffer)
+        .trim_end_matches('\0')
+        .to_string()
 }

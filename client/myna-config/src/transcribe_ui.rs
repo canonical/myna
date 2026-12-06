@@ -367,10 +367,8 @@ fn settle(
                 open_folder.set_visible(true);
                 let uri = gio::File::for_path(first).uri();
                 open_text.connect_clicked(move |_| {
-                    drop(gio::AppInfo::launch_default_for_uri(
-                        &uri,
-                        None::<&gio::AppLaunchContext>,
-                    ));
+                    let _ignored =
+                        gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
                 });
                 let folder = gio::File::for_path(
                     std::path::Path::new(first)
@@ -379,10 +377,10 @@ fn settle(
                 )
                 .uri();
                 open_folder.connect_clicked(move |_| {
-                    drop(gio::AppInfo::launch_default_for_uri(
+                    let _ignored = gio::AppInfo::launch_default_for_uri(
                         &folder,
                         None::<&gio::AppLaunchContext>,
-                    ));
+                    );
                 });
             }
         }
@@ -655,11 +653,9 @@ async fn hand_over(
         result_json,
         || skip.take(),
         || async {
-            drop(
-                proxy
-                    .call_future("SkipStep", None, gio::DBusCallFlags::NO_AUTO_START, 5_000)
-                    .await,
-            );
+            let _ignored = proxy
+                .call_future("SkipStep", None, gio::DBusCallFlags::NO_AUTO_START, 5_000)
+                .await;
         },
         || proxy.name_owner().is_none(),
     )
@@ -817,20 +813,18 @@ fn escape_controller() -> gtk::EventControllerKey {
                     let Ok(connection) = gio::bus_get_future(gio::BusType::Session).await else {
                         return;
                     };
-                    drop(
-                        connection
-                            .call_future(
-                                Some(DICTATION_BUS),
-                                DICTATION_PATH,
-                                DICTATION_BUS,
-                                "Escape",
-                                None,
-                                None,
-                                gio::DBusCallFlags::NO_AUTO_START,
-                                5_000,
-                            )
-                            .await,
-                    );
+                    let _ignored = connection
+                        .call_future(
+                            Some(DICTATION_BUS),
+                            DICTATION_PATH,
+                            DICTATION_BUS,
+                            "Escape",
+                            None,
+                            None,
+                            gio::DBusCallFlags::NO_AUTO_START,
+                            5_000,
+                        )
+                        .await;
                 });
             }
             glib::Propagation::Stop

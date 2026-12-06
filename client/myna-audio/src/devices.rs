@@ -99,70 +99,27 @@ fn run_registry(
     use std::rc::Rc;
     use std::time::Duration;
 
+    let fail = |what: &str, e: &dyn std::fmt::Display| {
+        let err = CaptureError::DeviceUnavailable(format!("cannot {what}: {e}"));
+        if ready_tx.send(Err(err)).is_err() {
+            myna_core::dbg_log!("audio", "device watcher caller dropped before {what} error");
+        }
+    };
     let main_loop = match MainLoopRc::new(None) {
         Ok(l) => l,
-        Err(e) => {
-            if ready_tx
-                .send(Err(CaptureError::DeviceUnavailable(format!(
-                    "cannot create PipeWire loop: {e}"
-                ))))
-                .is_err()
-            {
-                myna_core::dbg_log!("audio", "device watcher caller dropped before loop error");
-            }
-            return;
-        }
+        Err(e) => return fail("create PipeWire loop", &e),
     };
     let context = match ContextRc::new(&main_loop, None) {
         Ok(c) => c,
-        Err(e) => {
-            if ready_tx
-                .send(Err(CaptureError::DeviceUnavailable(format!(
-                    "cannot create PipeWire context: {e}"
-                ))))
-                .is_err()
-            {
-                myna_core::dbg_log!(
-                    "audio",
-                    "device watcher caller dropped before context error"
-                );
-            }
-            return;
-        }
+        Err(e) => return fail("create PipeWire context", &e),
     };
     let core = match context.connect_rc(None) {
         Ok(c) => c,
-        Err(e) => {
-            if ready_tx
-                .send(Err(CaptureError::DeviceUnavailable(format!(
-                    "cannot connect to PipeWire: {e}"
-                ))))
-                .is_err()
-            {
-                myna_core::dbg_log!(
-                    "audio",
-                    "device watcher caller dropped before connect error"
-                );
-            }
-            return;
-        }
+        Err(e) => return fail("connect to PipeWire", &e),
     };
     let registry = match core.get_registry_rc() {
         Ok(r) => r,
-        Err(e) => {
-            if ready_tx
-                .send(Err(CaptureError::DeviceUnavailable(format!(
-                    "cannot get PipeWire registry: {e}"
-                ))))
-                .is_err()
-            {
-                myna_core::dbg_log!(
-                    "audio",
-                    "device watcher caller dropped before registry error"
-                );
-            }
-            return;
-        }
+        Err(e) => return fail("get PipeWire registry", &e),
     };
 
     // id → InputDevice for the sources we've seen, so global_remove (which only
