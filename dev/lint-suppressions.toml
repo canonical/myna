@@ -1,0 +1,98 @@
+# Guarded Rust lints whose suppression in production code requires either
+# an issue reference ("#123") in `reason = "..."` or an explicit approved
+# entry below. Checked by `dev/lint_suppressions.py` (`make check`).
+
+[rust]
+lints = [
+    "unsafe_code",
+    "clippy::unwrap_used",
+    "clippy::panic",
+    "clippy::map_err_ignore",
+    "clippy::let_underscore_must_use",
+    "clippy::disallowed_methods",
+    "clippy::unused_result_ok",
+    "dead_code",
+]
+
+# Test harnesses, integration tests, dev examples, and build scripts.
+exempt = [
+    "client/*/tests/**",
+    "client/*/examples/**",
+    "client/myna-desktop/src/**/mock.rs",
+    "client/myna-freedesktop/src/testing.rs",
+    "client/myna-platform/src/conformance/**",
+    "client/myna-config/src/bin/command_runner_fixture.rs",
+    "client/build-support/version.rs",
+    "client/myna-config/build.rs",
+]
+
+# Approved production FFI / invariant / test-only-cfg suppressions.
+[[rust.approved]]
+path = "client/myna-hud/src/gl.rs"
+lint = "unsafe_code"
+why = "OpenGL ES / libepoxy FFI wrapper"
+
+[[rust.approved]]
+path = "client/myna-hud/src/window.rs"
+lint = "unsafe_code"
+why = "GObject qdata cycle break on HudWindow destroy"
+
+[[rust.approved]]
+path = "client/myna-hud/src/appearance/probe.rs"
+lint = "unsafe_code"
+why = "gtk-rs lacks a typed wrapper for GtkReducedMotion enum GValue"
+
+[[rust.approved]]
+path = "client/myna-hud/src/shader.rs"
+lint = "clippy::panic"
+why = "static GLSL shader generator invariants (tested with #[should_panic])"
+
+[[rust.approved]]
+path = "client/myna-config/src/command.rs"
+lint = "unsafe_code"
+why = "libc::kill(SIGKILL) on unreaped child and g_spawn_error_quark FFI"
+
+[[rust.approved]]
+path = "client/myna-config/src/file_grant.rs"
+lint = "unsafe_code"
+why = "O_PATH fd open + OwnedFd::from_raw_fd + getuid for document portal"
+
+[[rust.approved]]
+path = "client/myna-config/src/performance.rs"
+lint = "unsafe_code"
+why = "sched_setaffinity / sched_getcpu for CPU clock probe"
+
+[[rust.approved]]
+path = "client/myna-config/src/platform/host.rs"
+lint = "unsafe_code"
+why = "libc::getuid to filter /proc entries"
+
+[[rust.approved]]
+path = "client/myna-config/src/platform/kde/keys.rs"
+lint = "unsafe_code"
+why = "gdk::Key::from_glib keysym conversion"
+
+[[rust.approved]]
+path = "client/myna-config/src/adapters/snapd_client.rs"
+lint = "unsafe_code"
+why = "unit test installs SIGUSR1 handler via sigaction/pthread_kill for EINTR test"
+
+[[rust.approved]]
+path = "client/myna-config/src/captions_look_ui.rs"
+lint = "unsafe_code"
+why = "unit test calls run_dispose() to test flush-on-close"
+
+[[rust.approved]]
+path = "client/myna-config/src/platform/xfce/xfconf.rs"
+lint = "dead_code"
+why = "Subscription holds SignalSubscription handles for their Drop impl"
+
+[[rust.approved]]
+path = "client/myna-config/src/processing_ui.rs"
+lint = "dead_code"
+why = "cfg_attr(test, expect(dead_code)) because unit tests stub run_change"
+
+[[rust.approved]]
+path = "client/myna-config/src/secret_store.rs"
+lint = "dead_code"
+why = "cfg_attr(test, expect(dead_code)) because unit tests use in-memory SecretStore"

@@ -65,7 +65,7 @@ help: ## List targets, grouped as in this file
 preflight: check test coverage-gate ## Everything CI blocks a merge on: check + test + the patch gate
 
 .PHONY: check
-check: lint-client lint-server lint-snaps lint-shell lint-workflows lint-client-deps i18n-check ## Static gates (CI `check` job)
+check: lint-client lint-suppressions lint-server lint-snaps lint-shell lint-workflows lint-client-deps i18n-check ## Static gates (CI `check` job)
 
 .PHONY: test
 test: test-client test-server test-extension test-noble ## Every blocking suite (CI runs test-client/test-server instrumented, in `coverage`)
@@ -113,6 +113,10 @@ fmt-client: ## Format the Rust workspace in place (cargo fmt)
 .PHONY: fmt-server
 fmt-server: ## Format the Python tree in place (ruff format: server, dev/, tests/lib, tests/testflinger, e2e-tests/tools)
 	$(WS) py-fmt
+
+.PHONY: lint-suppressions
+lint-suppressions: ## Audit guarded Rust lint suppressions against dev/lint-suppressions.toml
+	python3 ./dev/lint_suppressions.py
 
 .PHONY: lint-client
 lint-client: ## Rust format check + clippy with warnings as errors
