@@ -235,7 +235,7 @@ pub fn follow(changed: impl Fn(Option<Vec<Live>>) + 'static) {
         proxy.connect_local("g-properties-changed", false, {
             let changed = changed.clone();
             move |values| {
-                changed(read(&values[0].get().ok()?));
+                changed(read(&values.first()?.get().ok()?));
                 None
             }
         });

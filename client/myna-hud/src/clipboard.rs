@@ -87,7 +87,12 @@ impl X11Clipboard {
         let (conn, screen) = RustConnection::connect(display).map_err(|e| unavailable(&e))?;
         let conn = Arc::new(conn);
         let window = conn.generate_id().map_err(|e| unavailable(&e))?;
-        let root = conn.setup().roots[screen].root;
+        let root = conn
+            .setup()
+            .roots
+            .get(screen)
+            .ok_or_else(|| unavailable(&"X11 screen index out of range"))?
+            .root;
         conn.create_window(
             0,
             window,

@@ -16,8 +16,10 @@ const WM_HINTS_LEN: usize = 9;
 /// false, the other fields kept.
 pub fn refuse_input(wm_hints: &[u32]) -> Vec<u32> {
     let mut hints = padded(wm_hints, WM_HINTS_LEN);
-    hints[0] |= INPUT_HINT;
-    hints[1] = 0;
+    if let [flags, input, ..] = hints.as_mut_slice() {
+        *flags |= INPUT_HINT;
+        *input = 0;
+    }
     hints
 }
 
@@ -27,9 +29,11 @@ pub fn refuse_input(wm_hints: &[u32]) -> Vec<u32> {
 /// the host makes GDK compute before the map.
 pub fn with_position(normal_hints: &[u32], at: Point) -> Vec<u32> {
     let mut hints = padded(normal_hints, SIZE_HINTS_LEN);
-    hints[0] |= US_POSITION | P_POSITION;
-    hints[1] = at.x as u32;
-    hints[2] = at.y as u32;
+    if let [flags, x, y, ..] = hints.as_mut_slice() {
+        *flags |= US_POSITION | P_POSITION;
+        *x = at.x as u32;
+        *y = at.y as u32;
+    }
     hints
 }
 

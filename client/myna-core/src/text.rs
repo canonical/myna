@@ -193,7 +193,7 @@ fn cost(imp: &Implementation) -> Cost {
 }
 
 fn add(a: Cost, b: Cost) -> Cost {
-    std::array::from_fn(|i| a[i] + b[i])
+    std::array::from_fn(|i| a.get(i).copied().unwrap_or(0) + b.get(i).copied().unwrap_or(0))
 }
 
 /// The cheapest run of `usable` implementations from `start` to a type
@@ -266,12 +266,14 @@ fn route(impls: &[Implementation], step: &Step, at: &Tongue) -> Outcome {
         return Outcome::Skipped(Skip::Unreachable);
     };
     Outcome::Runs {
-        installed: path.iter().all(|&i| impls[i].installed),
+        installed: path
+            .iter()
+            .all(|&i| impls.get(i).is_some_and(|imp| imp.installed)),
         hops: path
             .into_iter()
             .map(|i| Hop {
                 implementation: i,
-                inserted: !own(&impls[i]),
+                inserted: impls.get(i).is_some_and(|imp| !own(imp)),
             })
             .collect(),
         produces,

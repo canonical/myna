@@ -580,7 +580,8 @@ mod tests {
             .unwrap();
             for key in [KEY_FONT, KEY_OPACITY, KEY_TINT] {
                 let start = xml.find(&format!("<key name=\"{key}\"")).unwrap();
-                let end = start + xml[start..].find("</key>").unwrap() + "</key>".len();
+                let end =
+                    start + xml.get(start..).unwrap().find("</key>").unwrap() + "</key>".len();
                 xml.replace_range(start..end, "");
             }
             std::fs::write(dir.join("old.gschema.xml"), xml).unwrap();

@@ -815,11 +815,12 @@ fn emit_gradient(
     let mut lines = vec![format!(
         "vec4 {fn_name}(float t, vec3 shadowTone, vec3 mainTone, vec3 highlightTone) {{"
     )];
-    lines.push(format!("    vec3 rgb = {};", tone_of(stops[0].tone)));
-    lines.push(format!("    float a = {};", f(stops[0].alpha)));
+    if let Some(first) = stops.first() {
+        lines.push(format!("    vec3 rgb = {};", tone_of(first.tone)));
+        lines.push(format!("    float a = {};", f(first.alpha)));
+    }
     for pair in stops.windows(2) {
-        let from = &pair[0];
-        let to = &pair[1];
+        let [from, to] = pair else { continue };
         let span = to.pos - from.pos;
         #[expect(
             clippy::panic,

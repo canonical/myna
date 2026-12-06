@@ -167,9 +167,9 @@ impl Named {
         };
         let text = format!(
             "{}{}{}",
-            &frame[..offset],
+            frame.get(..offset).unwrap_or_default(),
             self.text,
-            &frame[offset + placeholder.len()..]
+            frame.get(offset + placeholder.len()..).unwrap_or_default()
         );
         let names = self
             .names
@@ -464,7 +464,12 @@ mod tests {
         named
             .names
             .iter()
-            .map(|(range, endonym)| (&named.text[range.clone()], endonym.code))
+            .map(|(range, endonym)| {
+                (
+                    named.text.get(range.clone()).unwrap_or_default(),
+                    endonym.code,
+                )
+            })
             .collect()
     }
 

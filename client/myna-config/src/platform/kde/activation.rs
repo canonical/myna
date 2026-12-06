@@ -261,8 +261,11 @@ impl Activation for KglobalaccelActivation {
         let Some(ours) = self.bound()? else {
             return Ok(None);
         };
-        keys::from_qt(ours.keys[0]).map(Some).ok_or_else(|| {
-            ActivationError::Unavailable(format!("Myna is bound to Qt key {:#x}", ours.keys[0]))
+        let Some(&key) = ours.keys.first() else {
+            return Ok(None);
+        };
+        keys::from_qt(key).map(Some).ok_or_else(|| {
+            ActivationError::Unavailable(format!("Myna is bound to Qt key {key:#x}"))
         })
     }
 

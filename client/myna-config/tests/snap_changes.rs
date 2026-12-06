@@ -1,4 +1,8 @@
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    reason = "integration test helpers"
+)]
 
 use myna_config::snap_changes::{
     apply_progress, parse_change, parse_changes, pending_install, ApplyProgress,

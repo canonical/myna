@@ -74,7 +74,7 @@ pub async fn follow_property_on(
     proxy.connect_local("g-properties-changed", false, {
         let changed = changed.clone();
         move |values| {
-            changed(property_text(&values[0].get().ok()?, property));
+            changed(property_text(&values.first()?.get().ok()?, property));
             None
         }
     });

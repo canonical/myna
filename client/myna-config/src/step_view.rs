@@ -267,7 +267,9 @@ fn lines_on(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
             let (state, snaps) = match outcomes.next() {
                 Some(Outcome::Runs { hops, produces, .. }) => {
                     reads = produces;
-                    let owners = hops.iter().map(|hop| &world.owners[hop.implementation]);
+                    let owners = hops
+                        .iter()
+                        .filter_map(|hop| world.owners.get(hop.implementation));
                     let snaps = owners.clone().map(|(snap, _)| snap.clone()).collect();
                     let needs: BTreeSet<Component> = owners
                         .filter_map(|(snap, install)| {
@@ -453,9 +455,14 @@ pub fn targets_at(
     let mut targets = world.targets(&step.task);
     targets.retain(|to| {
         let mut changed = graph.clone();
-        changed.steps[index].on = true;
-        changed.steps[index].params.insert("to".into(), to.clone());
-        useful(&lines(&changed, dictated, world)[index].state)
+        let Some(target_step) = changed.steps.get_mut(index) else {
+            return false;
+        };
+        target_step.on = true;
+        target_step.params.insert("to".into(), to.clone());
+        lines(&changed, dictated, world)
+            .get(index)
+            .is_some_and(|line| useful(&line.state))
     });
     targets
 }

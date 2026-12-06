@@ -526,7 +526,7 @@ impl StepSettings {
             switch.connect_active_notify({
                 let (this, key) = (Rc::downgrade(self), row.key.clone());
                 move |switch| {
-                    if now[at].1 == switch.is_active() {
+                    if now.get(at).is_some_and(|item| item.1 == switch.is_active()) {
                         return;
                     }
                     let members: Vec<&str> = now
@@ -994,10 +994,13 @@ impl StepSettings {
                 if now == was.cells {
                     return;
                 }
+                let Some((first_cell, rest)) = now.split_first() else {
+                    return;
+                };
                 let edit = TableEdit::Set {
                     was: was.key.clone(),
-                    key: now[0].clone(),
-                    value: table.value(&now[1..]),
+                    key: first_cell.clone(),
+                    value: table.value(rest),
                 };
                 if let Err(why) = this.change(Change::Table {
                     key: key.clone(),
@@ -1020,11 +1023,13 @@ impl StepSettings {
                 .xalign(0.0)
                 .css_classes(["dim-label", "caption"])
                 .build();
-            let first = gtk::Box::new(gtk::Orientation::Vertical, 2);
-            first.set_hexpand(true);
-            first.append(&widgets[0]);
-            first.append(&mark);
-            widgets[0] = first.upcast();
+            if let Some(first_widget) = widgets.first_mut() {
+                let first = gtk::Box::new(gtk::Orientation::Vertical, 2);
+                first.set_hexpand(true);
+                first.append(first_widget);
+                first.append(&mark);
+                *first_widget = first.upcast();
+            }
         }
         line.append(&grid.line(&widgets, menu.upcast_ref()));
         line.append(&error);
@@ -1101,9 +1106,12 @@ impl StepSettings {
             Rc::new(move || {
                 let Some(this) = this.upgrade() else { return };
                 let now: Vec<String> = shown.borrow().iter().map(Cell::value).collect();
+                let Some((first_cell, rest)) = now.split_first() else {
+                    return;
+                };
                 let edit = TableEdit::Add {
-                    key: now[0].clone(),
-                    value: table.value(&now[1..]),
+                    key: first_cell.clone(),
+                    value: table.value(rest),
                 };
                 if let Err(why) = this.change(Change::Table {
                     key: key.clone(),
@@ -1336,7 +1344,7 @@ impl OutputCell {
             if switches.is_empty() {
                 return (text, true);
             }
-            let on = |at: usize| switches[at].is_active();
+            let on = |at: usize| switches.get(at).is_some_and(|b| b.is_active());
             let marks = myna_core::command_output::Marks {
                 before: on(0),
                 after: on(1),

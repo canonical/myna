@@ -95,7 +95,7 @@ fn written(word: &str) -> bool {
     let labels: Vec<&str> = word.split('.').collect();
     labels.len() >= 2
         && labels.iter().all(|l| label(l))
-        && ENDINGS.contains(&labels[labels.len() - 1])
+        && labels.last().is_some_and(|last| ENDINGS.contains(last))
 }
 
 /// `label (dot label)*` from token `at`: the labels and the tokens taken.
@@ -106,13 +106,11 @@ fn dotted(toks: &[Tok<'_>], at: usize) -> Option<(Vec<String>, usize)> {
     }
     let mut labels = vec![word.clone()];
     let mut end = at + 1;
-    while end + 1 < toks.len()
-        && toks[end].key == "dot"
-        && joined(toks, end - 1)
-        && joined(toks, end)
-        && label(&toks[end + 1].key)
-    {
-        labels.push(toks[end + 1].key.clone());
+    while let Some([sep, next]) = toks.get(end..end + 2) {
+        if sep.key != "dot" || !joined(toks, end - 1) || !joined(toks, end) || !label(&next.key) {
+            break;
+        }
+        labels.push(next.key.clone());
         end += 2;
     }
     Some((labels, end - at))
@@ -163,13 +161,15 @@ fn web(toks: &[Tok<'_>], at: usize) -> Option<Change> {
     if NOT_A_SITE.contains(&host.split('.').next()?) {
         return None;
     }
-    while at + len + 1 < toks.len()
-        && toks[at + len].key == "slash"
-        && joined(toks, at + len - 1)
-        && joined(toks, at + len)
-        && label(&toks[at + len + 1].key)
-    {
-        host = format!("{host}/{}", toks[at + len + 1].key);
+    while let Some([sep, next]) = toks.get(at + len..at + len + 2) {
+        if sep.key != "slash"
+            || !joined(toks, at + len - 1)
+            || !joined(toks, at + len)
+            || !label(&next.key)
+        {
+            break;
+        }
+        host = format!("{host}/{}", next.key);
         len += 2;
         spoken = true;
     }

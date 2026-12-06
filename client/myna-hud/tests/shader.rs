@@ -182,13 +182,13 @@ fn uniforms_declared_and_packed_agree() {
             let (ty, name_with_size) = rest.split_once(' ')?;
             let (base_ty, ty_is_array) = if let Some(idx) = ty.find('[') {
                 let _end = ty.find(']').expect("[ without ]");
-                (&ty[..idx], true)
+                (ty.get(..idx).expect("array type"), true)
             } else {
                 (ty, false)
             };
             let (name, name_is_array) = if let Some(idx) = name_with_size.find('[') {
                 let _end = name_with_size.find(']').expect("[ without ]");
-                (&name_with_size[..idx], true)
+                (name_with_size.get(..idx).expect("array name"), true)
             } else {
                 (name_with_size, false)
             };
@@ -537,7 +537,9 @@ fn the_wrapper_feeds_the_texture_coordinate() {
         let body = source.find("void main()").expect("main");
         assert!(assignment > body, "{profile:?} feeds it inside main()");
         // ...and before the generated code reads it.
-        let first_read = source[assignment + 1..]
+        let first_read = source
+            .get(assignment + 1..)
+            .expect("after assignment")
             .find("cogl_tex_coord_in[0]")
             .map(|i| i + assignment + 1);
         if let Some(read) = first_read {

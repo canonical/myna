@@ -328,11 +328,13 @@ fn is_sensitive_key(key: &str) -> bool {
             "credential" | "credentials" | "password" | "secret" | "token"
         )
     }) || segments.windows(2).any(|pair| {
-        pair[1] == "key"
-            && matches!(
-                pair[0],
-                "access" | "api" | "encryption" | "private" | "signing" | "ssh"
-            )
+        matches!(
+            pair,
+            [
+                "access" | "api" | "encryption" | "private" | "signing" | "ssh",
+                "key"
+            ]
+        )
     })
 }
 

@@ -102,19 +102,23 @@ fn cut_at(buffer: &str, stops: &[char]) -> (Vec<String>, String) {
                 break;
             }
         }
-        let closes = match buffer[end..].chars().next() {
+        let closes = match buffer.get(end..).and_then(|s| s.chars().next()) {
             None => true,
             Some(next) => next.is_whitespace() || FULL_WIDTH.contains(&c),
         };
         if closes {
-            let sentence = buffer[start..end].trim();
+            let sentence = buffer.get(start..end).unwrap_or_default().trim();
             if !sentence.is_empty() {
                 out.push(sentence.to_owned());
             }
             start = end;
         }
     }
-    let mut rest = buffer[start..].trim_start().to_owned();
+    let mut rest = buffer
+        .get(start..)
+        .unwrap_or_default()
+        .trim_start()
+        .to_owned();
     while rest.chars().count() > LONGEST {
         let cut = rest
             .char_indices()
@@ -123,8 +127,11 @@ fn cut_at(buffer: &str, stops: &[char]) -> (Vec<String>, String) {
             .map(|(i, _)| i)
             .last();
         let Some(cut) = cut else { break };
-        out.push(rest[..cut].trim().to_owned());
-        rest = rest[cut..].trim_start().to_owned();
+        let Some((head, tail)) = rest.split_at_checked(cut) else {
+            break;
+        };
+        out.push(head.trim().to_owned());
+        rest = tail.trim_start().to_owned();
     }
     (out, rest)
 }
@@ -227,9 +234,11 @@ async fn draft_through(
         }
         let continues = i > 0
             && lower_joins
-            && !pieces[i - 1].ends_with([
-                '.', '!', '?', '\u{2026}', '\u{3002}', '\u{ff01}', '\u{ff1f}',
-            ])
+            && !pieces.get(i - 1).is_some_and(|prev| {
+                prev.ends_with([
+                    '.', '!', '?', '\u{2026}', '\u{3002}', '\u{ff01}', '\u{ff1f}',
+                ])
+            })
             && piece.chars().next().is_some_and(char::is_lowercase);
         out.push(if continues { lowered(&made) } else { made });
     }
@@ -468,7 +477,7 @@ impl Steps {
     fn ahead(&mut self, heard: &Transcript) -> String {
         let (all, _) = heard.display(Revisions::Draft);
         let (committed, _) = heard.display(Revisions::Final);
-        let guess = all[committed.len()..].trim();
+        let guess = all.get(committed.len()..).unwrap_or_default().trim();
         let pending = [self.buffer.trim(), guess]
             .iter()
             .filter(|p| !p.is_empty())

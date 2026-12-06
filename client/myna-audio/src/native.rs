@@ -546,7 +546,9 @@ fn realtime_process(mut path: DataPath) -> impl FnMut(&Stream, &mut ()) + Send +
                 continue;
             };
             let end_at = (offset + size).min(samples.len());
-            let slice = &samples[offset.min(samples.len())..end_at];
+            let Some(slice) = samples.get(offset.min(samples.len())..end_at) else {
+                continue;
+            };
             // Empty buffers are not delivery; silent PCM is.
             if !slice.is_empty() {
                 frames += path.deliver(slice);
@@ -1314,7 +1316,9 @@ pub(crate) fn channel_positions(
         _ => return None,
     };
     let mut position = [pipewire::spa::sys::SPA_AUDIO_CHANNEL_UNKNOWN; MAX_CHANNELS];
-    position[..named.len()].copy_from_slice(named);
+    if let Some(dst) = position.get_mut(..named.len()) {
+        dst.copy_from_slice(named);
+    }
     Some(position)
 }
 
@@ -1323,7 +1327,9 @@ pub(crate) fn channel_positions(
 fn channel_buckets(selected: &[u8], out_channels: usize) -> Vec<Vec<usize>> {
     let mut buckets = vec![Vec::new(); out_channels];
     for (n, &ch) in selected.iter().enumerate() {
-        buckets[n % out_channels].push(ch as usize);
+        if let Some(bucket) = buckets.get_mut(n % out_channels) {
+            bucket.push(ch as usize);
+        }
     }
     buckets
 }
@@ -1342,7 +1348,10 @@ fn downmix_s16<'a>(
             let (sum, count) = bucket.iter().filter(|&&ch| ch < in_channels).fold(
                 (0i32, 0i32),
                 |(sum, count), &ch| {
-                    let sample = i16::from_le_bytes([frame[2 * ch], frame[2 * ch + 1]]);
+                    let Some(&[lo, hi]) = frame.get(2 * ch..2 * ch + 2) else {
+                        return (sum, count);
+                    };
+                    let sample = i16::from_le_bytes([lo, hi]);
                     (sum + sample as i32, count + 1)
                 },
             );

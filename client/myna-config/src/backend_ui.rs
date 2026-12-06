@@ -130,15 +130,15 @@ fn named_markup(named: &Named) -> String {
     let mut markup = String::new();
     let mut at = 0;
     for (range, endonym) in &named.names {
-        markup.push_str(&escape(&named.text[at..range.start]));
-        let name = escape(&named.text[range.clone()]);
+        markup.push_str(&escape(named.text.get(at..range.start).unwrap_or_default()));
+        let name = escape(named.text.get(range.clone()).unwrap_or_default());
         match endonym.pango_language() {
             Some(code) => markup.push_str(&format!("<span lang=\"{code}\">{name}</span>")),
             None => markup.push_str(&name),
         }
         at = range.end;
     }
-    markup.push_str(&escape(&named.text[at..]));
+    markup.push_str(&escape(named.text.get(at..).unwrap_or_default()));
     markup
 }
 

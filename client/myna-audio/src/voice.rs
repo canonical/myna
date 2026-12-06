@@ -136,7 +136,9 @@ impl HighPass {
     /// Filter the next sample of `channel` (wrapped into range).
     pub(crate) fn filter(&mut self, channel: usize, x: f32) -> f32 {
         let channels = self.state.len();
-        let slot = &mut self.state[channel % channels];
+        let Some(slot) = self.state.get_mut(channel % channels) else {
+            return x;
+        };
         let (prev_in, prev_out) = slot.unwrap_or((x, 0.0));
         let y = self.pole * (prev_out + x - prev_in);
         *slot = Some((x, y));

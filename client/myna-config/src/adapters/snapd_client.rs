@@ -311,7 +311,10 @@ pub fn is_valid_snap_name(name: &str) -> bool {
         return false;
     }
     let bytes = name.as_bytes();
-    if !bytes[0].is_ascii_lowercase() && !bytes[0].is_ascii_digit() {
+    if bytes
+        .first()
+        .is_none_or(|b| !b.is_ascii_lowercase() && !b.is_ascii_digit())
+    {
         return false;
     }
     if bytes.last() == Some(&b'-') {
@@ -818,8 +821,9 @@ fn blocking_user_daemons_enabled(
 
 /// A snapd that does not list the flag cannot have it on.
 fn user_daemons_feature(system_info: &serde_json::Value) -> bool {
-    system_info["features"]["user-daemons"]["enabled"]
-        .as_bool()
+    system_info
+        .pointer("/features/user-daemons/enabled")
+        .and_then(serde_json::Value::as_bool)
         .unwrap_or(false)
 }
 
@@ -1136,7 +1140,7 @@ fn truncate(input: &str, max: usize) -> String {
         while !input.is_char_boundary(cut) {
             cut -= 1;
         }
-        format!("{}…", &input[..cut])
+        format!("{}…", input.get(..cut).unwrap_or(input))
     }
 }
 
@@ -1297,20 +1301,23 @@ fn read_response(
                 body: String::from_utf8_lossy(&buffer).into_owned(),
             });
         }
-        buffer.extend_from_slice(&scratch[..bytes]);
+        if let Some(chunk) = scratch.get(..bytes) {
+            buffer.extend_from_slice(chunk);
+        }
     }
-    let header_text =
-        std::str::from_utf8(&buffer[..header_end]).map_err(|error| SnapdError::Protocol {
-            message: format!("invalid header bytes: {error}"),
-            body: String::new(),
-        })?;
+    let header_bytes = buffer.get(..header_end).unwrap_or_default();
+    let header_text = std::str::from_utf8(header_bytes).map_err(|error| SnapdError::Protocol {
+        message: format!("invalid header bytes: {error}"),
+        body: String::new(),
+    })?;
     let headers = parse_headers(header_text)?;
+    let initial_body = buffer.get(header_end + 4..).unwrap_or_default();
 
     let body_bytes = if let Some(len) = headers.content_length {
         if len > MAX_RESPONSE_BYTES {
             return Err(SnapdError::ResponseTooLarge);
         }
-        let mut body: Vec<u8> = buffer[header_end + 4..].to_vec();
+        let mut body: Vec<u8> = initial_body.to_vec();
         while body.len() < len {
             if cancellation.is_cancelled() {
                 return Err(SnapdError::Cancelled);
@@ -1326,13 +1333,15 @@ fn read_response(
             if body.len() + bytes > MAX_RESPONSE_BYTES {
                 return Err(SnapdError::ResponseTooLarge);
             }
-            body.extend_from_slice(&scratch[..bytes]);
+            if let Some(chunk) = scratch.get(..bytes) {
+                body.extend_from_slice(chunk);
+            }
         }
         body.truncate(len);
         body
     } else if headers.chunked {
         let mut body = Vec::new();
-        let mut pending: Vec<u8> = buffer[header_end + 4..].to_vec();
+        let mut pending: Vec<u8> = initial_body.to_vec();
         loop {
             match decode_chunked(&mut pending)? {
                 ChunkStep::Complete => break,
@@ -1351,7 +1360,9 @@ fn read_response(
                             body: String::from_utf8_lossy(&pending).into_owned(),
                         });
                     }
-                    pending.extend_from_slice(&scratch[..bytes]);
+                    if let Some(chunk) = scratch.get(..bytes) {
+                        pending.extend_from_slice(chunk);
+                    }
                 }
                 ChunkStep::Chunk(chunk) => {
                     if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
@@ -1365,7 +1376,7 @@ fn read_response(
     } else {
         // Read until close. Explicit `Connection: close` guarantees this is
         // well defined for snapd's HTTP/1.1 responses.
-        let mut body: Vec<u8> = buffer[header_end + 4..].to_vec();
+        let mut body: Vec<u8> = initial_body.to_vec();
         loop {
             if cancellation.is_cancelled() {
                 return Err(SnapdError::Cancelled);
@@ -1377,7 +1388,9 @@ fn read_response(
             if body.len() + bytes > MAX_RESPONSE_BYTES {
                 return Err(SnapdError::ResponseTooLarge);
             }
-            body.extend_from_slice(&scratch[..bytes]);
+            if let Some(chunk) = scratch.get(..bytes) {
+                body.extend_from_slice(chunk);
+            }
         }
         body
     };
@@ -1424,11 +1437,11 @@ fn decode_chunked(buffer: &mut Vec<u8>) -> Result<ChunkStep, SnapdError> {
         }
         return Ok(ChunkStep::NeedMore);
     };
-    let header =
-        std::str::from_utf8(&buffer[..line_end]).map_err(|error| SnapdError::Protocol {
-            message: format!("invalid chunk header: {error}"),
-            body: String::new(),
-        })?;
+    let header_bytes = buffer.get(..line_end).unwrap_or_default();
+    let header = std::str::from_utf8(header_bytes).map_err(|error| SnapdError::Protocol {
+        message: format!("invalid chunk header: {error}"),
+        body: String::new(),
+    })?;
     let size_str = header.split(';').next().unwrap_or("").trim();
     // usize::from_str_radix accepts a leading '+' — reject non-hex prefixes so
     // a hostile peer cannot use the chunk length parser to smuggle values.
@@ -1453,7 +1466,7 @@ fn decode_chunked(buffer: &mut Vec<u8>) -> Result<ChunkStep, SnapdError> {
     // a CRLF. Reject anything else so no smuggled bytes can bleed into the
     // parsed body.
     let trailer_start = line_end + 2 + size;
-    if &buffer[trailer_start..trailer_start + 2] != b"\r\n" {
+    if buffer.get(trailer_start..trailer_start + 2) != Some(b"\r\n".as_slice()) {
         return Err(SnapdError::Protocol {
             message: "chunk not terminated by CRLF".to_owned(),
             body: String::new(),
@@ -1467,7 +1480,10 @@ fn decode_chunked(buffer: &mut Vec<u8>) -> Result<ChunkStep, SnapdError> {
         buffer.drain(..needed);
         Ok(ChunkStep::Complete)
     } else {
-        let chunk = buffer[line_end + 2..line_end + 2 + size].to_vec();
+        let chunk = buffer
+            .get(line_end + 2..trailer_start)
+            .unwrap_or_default()
+            .to_vec();
         buffer.drain(..needed);
         Ok(ChunkStep::Chunk(chunk))
     }

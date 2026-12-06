@@ -247,7 +247,11 @@ fn load_corpus(dir: &std::path::Path, clips: &mut Vec<Clip>) -> Result<(), Strin
         let path = dir.join(rel);
         let found = sha256_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         if found != recorded {
-            drifted.push(format!("  {id}: {} != {}", &found[..16], &recorded[..16]));
+            drifted.push(format!(
+                "  {id}: {} != {}",
+                found.get(..16).unwrap_or(&found),
+                recorded.get(..16).unwrap_or(recorded)
+            ));
         }
         clips.push(Clip {
             path,

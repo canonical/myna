@@ -105,11 +105,11 @@ fn cardinal(words: &[&str]) -> Option<(u64, usize)> {
     let (mut total, mut group, mut used) = (0u64, 0u64, 0usize);
     let (mut last_scale, mut after_scale) = (u64::MAX, true);
     loop {
-        let rest = &words[used..];
+        let rest = words.get(used..).unwrap_or_default();
         // "and" only links a hundred or a scale to what follows it.
         let and = usize::from(used > 0 && after_scale && rest.first() == Some(&"and"));
         if after_scale {
-            if let Some((n, len)) = below_hundred(&rest[and..]) {
+            if let Some((n, len)) = rest.get(and..).and_then(below_hundred) {
                 group += n;
                 used += and + len;
                 after_scale = false;
@@ -202,8 +202,9 @@ impl<'a> Run<'a> {
     /// The tokens the first `used` words fill, or none when they end inside
     /// one.
     fn tokens(&self, used: usize) -> Option<usize> {
-        let last = self.token[used - 1];
-        (self.token.get(used) != Some(&last)).then(|| last - self.token[0] + 1)
+        let first = *self.token.first()?;
+        let last = *self.token.get(used.checked_sub(1)?)?;
+        (self.token.get(used) != Some(&last)).then(|| last - first + 1)
     }
 }
 
@@ -231,12 +232,15 @@ fn ordinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change> 
     let end = at + len;
     let before_month = at > 0 && joined(toks, at - 1) && month(toks, at - 1);
     // "May first impressions" opens a sentence with a verb, not a date.
-    let opens = at == 1 && toks[0].key == "may";
+    let opens = at == 1 && toks.first().is_some_and(|t| t.key == "may");
     let of_month = toks.get(end).is_some_and(|t| t.key == "of")
         && joined(toks, end - 1)
         && joined(toks, end)
         && month(toks, end + 1);
-    let seconds = run.words[used - 1] == "second";
+    let seconds = used
+        .checked_sub(1)
+        .and_then(|i| run.words.get(i))
+        .is_some_and(|&w| w == "second");
     let compound = used == 2 && n >= 21 && !seconds;
     ((before_month && !opens && n <= 31) || of_month || compound).then(|| Change {
         from: at,
@@ -248,13 +252,18 @@ fn ordinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change> 
 fn cardinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change> {
     let (mut n, mut used) = cardinal(&run.words)?;
     // "a twenty second delay" may be 20 seconds or a 22nd: leave it.
-    if matches!(n, 20 | 30) && used == 1 && ordinal(&run.words[used..]).is_some() {
+    if matches!(n, 20 | 30) && used == 1 && run.words.get(used..).and_then(ordinal).is_some() {
         return None;
     }
     // A year said in pairs: "twenty twenty six", "nineteen eighty four".
     let mut year = false;
     if matches!(n, 19 | 20) && used == 1 {
-        if let Some((rest, len)) = below_hundred(&run.words[used..]).filter(|(r, _)| *r >= 10) {
+        if let Some((rest, len)) = run
+            .words
+            .get(used..)
+            .and_then(below_hundred)
+            .filter(|(r, _)| *r >= 10)
+        {
             n = n * 100 + rest;
             used += len;
             year = true;
@@ -289,7 +298,7 @@ fn cardinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change>
                 "€"
             };
             let cents = (word(used + 1) == "and")
-                .then(|| below_hundred(&run.words[(used + 2).min(run.words.len())..]))
+                .then(|| run.words.get(used + 2..).and_then(below_hundred))
                 .flatten()
                 .filter(|(_, len)| matches!(word(used + 2 + len), "cent" | "cents"));
             Some(match cents {
@@ -317,7 +326,7 @@ fn cardinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change>
     // "March three" is a date; any other number below ten stays a word.
     let dated = at > 0 && joined(toks, at - 1) && month(toks, at - 1) && n <= 31 && n > 0;
     let large = n >= 10 || decimal;
-    (large || (dated && toks[at - 1].key != "may")).then(|| {
+    (large || (dated && toks.get(at - 1).is_some_and(|t| t.key != "may"))).then(|| {
         let len = run.tokens(used)?;
         Some(Change {
             from: at,
@@ -340,7 +349,12 @@ fn time(run: &Run<'_>, n: u64, used: usize) -> Option<(String, usize)> {
             None => (None, used),
         }
     } else {
-        match below_hundred(&run.words[used..]).filter(|(m, _)| (10..60).contains(m)) {
+        match run
+            .words
+            .get(used..)
+            .and_then(below_hundred)
+            .filter(|(m, _)| (10..60).contains(m))
+        {
             Some((m, len)) => (Some(m), used + len),
             None => (None, used),
         }

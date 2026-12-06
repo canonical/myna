@@ -186,7 +186,7 @@ fn entry(said: &str, value: &str, spaces: bool, line: usize) -> Result<Entry, Er
 /// Cut a trailing ` # comment`.
 fn uncomment(value: &str) -> &str {
     let at = value.find(" #").or_else(|| value.find("\t#"));
-    at.map_or(value, |at| &value[..at]).trim()
+    at.and_then(|at| value.get(..at)).unwrap_or(value).trim()
 }
 
 pub(crate) fn parse(source: &str) -> Result<Table, Error> {
@@ -291,7 +291,9 @@ pub(crate) fn parse(source: &str) -> Result<Table, Error> {
         if !seen.insert(entry.said.clone()) {
             return fail(line, format!("{said:?} is said twice"));
         }
-        table.groups[at].entries.push(entry);
+        if let Some(group) = table.groups.get_mut(at) {
+            group.entries.push(entry);
+        }
     }
     for (line, phrase) in literal {
         let said = units(&phrase, table.spaces);
@@ -341,7 +343,9 @@ impl Table {
                     }
                 },
             };
-            table.groups[at].entries.push(made);
+            if let Some(group) = table.groups.get_mut(at) {
+                group.entries.push(made);
+            }
         }
         *self = table;
         Ok(())

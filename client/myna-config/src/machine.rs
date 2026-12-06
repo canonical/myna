@@ -242,10 +242,11 @@ pub fn bytes(value: u64) -> String {
         value /= 1024.0;
         unit += 1;
     }
+    let label = UNITS.get(unit).copied().unwrap_or("GB");
     if unit == 0 {
-        format!("{value:.0} {}", UNITS[unit])
+        format!("{value:.0} {label}")
     } else {
-        format!("{value:.1} {}", UNITS[unit])
+        format!("{value:.1} {label}")
     }
 }
 

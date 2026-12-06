@@ -88,27 +88,34 @@ fn conservative_edit(input: &str, answer: &str) -> Result<(), Rejected> {
     // fewest[i][j]: the fewest words dropped keeping kept[..j] with heard[i - 1]
     // the last used.
     let mut fewest = vec![vec![None::<usize>; kept.len() + 1]; n + 1];
-    fewest[0][0] = Some(0);
+    if let Some(cell) = fewest.first_mut().and_then(|row| row.first_mut()) {
+        *cell = Some(0);
+    }
     let mut why = Rejected::NewWord;
     let note = |w: Rejected, why: &mut Rejected| {
         if *why == Rejected::NewWord {
             *why = w;
         }
     };
-    for j in 0..kept.len() {
+    for (j, kept_word) in kept.iter().enumerate() {
         for i in 0..=n {
-            let Some(so_far) = fewest[i][j] else { continue };
+            let Some(so_far) = fewest.get(i).and_then(|row| row.get(j)).copied().flatten() else {
+                continue;
+            };
             // One past the longest drop, so a run just too long is named.
             for next in (i..n)
                 .take(LONGEST_DROP + 2)
-                .filter(|&k| heard[k] == kept[j])
+                .filter(|&k| heard.get(k) == Some(kept_word))
             {
-                match droppable(&heard[i..next]) {
+                match droppable(heard.get(i..next).unwrap_or_default()) {
                     Err(w) => note(w, &mut why),
                     Ok(()) => {
                         let total = so_far + next - i;
-                        let cell = &mut fewest[next + 1][j + 1];
-                        *cell = Some(cell.map_or(total, |best| best.min(total)));
+                        if let Some(cell) =
+                            fewest.get_mut(next + 1).and_then(|row| row.get_mut(j + 1))
+                        {
+                            *cell = Some(cell.map_or(total, |best| best.min(total)));
+                        }
                     }
                 }
             }
@@ -116,10 +123,10 @@ fn conservative_edit(input: &str, answer: &str) -> Result<(), Rejected> {
     }
     let mut best = None::<usize>;
     for (i, row) in fewest.iter().enumerate() {
-        let Some(so_far) = row[kept.len()] else {
+        let Some(so_far) = row.get(kept.len()).copied().flatten() else {
             continue;
         };
-        match droppable(&heard[i..]) {
+        match droppable(heard.get(i..).unwrap_or_default()) {
             Err(w) => note(w, &mut why),
             Ok(()) => best = Some(best.map_or(so_far + n - i, |b| b.min(so_far + n - i))),
         }

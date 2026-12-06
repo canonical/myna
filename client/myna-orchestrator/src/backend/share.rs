@@ -347,10 +347,10 @@ fn unescape_mountinfo(field: &str) -> PathBuf {
     let bytes = field.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
-    while i < bytes.len() {
+    while let Some(&current) = bytes.get(i) {
         let octal = bytes
             .get(i + 1..i + 4)
-            .filter(|digits| bytes[i] == b'\\' && digits.iter().all(|d| (b'0'..=b'7').contains(d)))
+            .filter(|digits| current == b'\\' && digits.iter().all(|d| (b'0'..=b'7').contains(d)))
             .and_then(|digits| u8::from_str_radix(std::str::from_utf8(digits).ok()?, 8).ok());
         match octal {
             Some(byte) => {
@@ -358,7 +358,7 @@ fn unescape_mountinfo(field: &str) -> PathBuf {
                 i += 4;
             }
             None => {
-                out.push(bytes[i]);
+                out.push(current);
                 i += 1;
             }
         }

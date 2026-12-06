@@ -135,7 +135,11 @@ impl Diff {
         if let Some(row) = self.rows.iter().find(|r| norm(&r.key) == norm(key)) {
             group.clone_from(&row.group);
         }
-        let same = was.is_some_and(|r| r.cells[1..].join("\t") == value);
+        let same = was.is_some_and(|r| {
+            r.cells
+                .get(1..)
+                .is_some_and(|rest| rest.join("\t") == value)
+        });
         let at = self.rows.iter().position(|r| norm(&r.key) == norm(key));
         self.removed.retain(|k| norm(k) != norm(key));
         match (same, at) {
@@ -144,8 +148,10 @@ impl Diff {
             }
             (true, None) => {}
             (false, Some(at)) => {
-                self.rows[at].key = key.to_owned();
-                self.rows[at].value = value.to_owned();
+                if let Some(row) = self.rows.get_mut(at) {
+                    row.key = key.to_owned();
+                    row.value = value.to_owned();
+                }
             }
             (false, None) => self.rows.push(DiffRow {
                 group,
@@ -158,8 +164,8 @@ impl Diff {
     /// Delete a row: a shipped one is taken away, one of the user's is gone.
     pub fn delete(&mut self, shipped: &[TableRow], key: &str) {
         self.forget(key);
-        if let Some(row) = Self::shipped_cells(shipped, key) {
-            self.removed.push(row.cells[0].clone());
+        if let Some(key_cell) = Self::shipped_cells(shipped, key).and_then(|r| r.cells.first()) {
+            self.removed.push(key_cell.clone());
         }
     }
 

@@ -69,7 +69,7 @@ impl Transcript {
     pub fn completed(&mut self, item_id: &str, transcript: &str) -> bool {
         self.enter(item_id);
         let closing = transcript.trim();
-        let lined_up = line_up(&self.item[..self.item_sent], closing);
+        let lined_up = line_up(self.item.get(..self.item_sent).unwrap_or_default(), closing);
         self.item_sent = lined_up.unwrap_or(0);
         self.item = closing.to_owned();
         self.tentative.clear();
@@ -91,7 +91,7 @@ impl Transcript {
 
     /// Move what the open item gained into `unsent`.
     fn send_item(&mut self) {
-        let new = &self.item[self.item_sent..];
+        let new = self.item.get(self.item_sent..).unwrap_or_default();
         if new.is_empty() {
             return;
         }
@@ -129,9 +129,7 @@ impl Transcript {
         if self.committed.len() > KEEP_CHARS {
             let cut = self.committed.len() - KEEP_CHARS;
             let cut = (cut..self.committed.len())
-                .find(|&i| {
-                    self.committed.is_char_boundary(i) && self.committed[i..].starts_with(' ')
-                })
+                .find(|&i| self.committed.get(i..).is_some_and(|s| s.starts_with(' ')))
                 .unwrap_or(cut);
             self.committed.drain(..cut);
             self.committed = self.committed.trim_start().to_owned();
@@ -193,11 +191,13 @@ fn line_up(sent: &str, closing: &str) -> Option<usize> {
                 .rsplit(|c: char| c.is_alphanumeric())
                 .next()
                 .unwrap_or_default();
-            return Some(if closing[end..].starts_with(marks) {
-                end + marks.len()
-            } else {
-                end
-            });
+            return Some(
+                if closing.get(end..).is_some_and(|s| s.starts_with(marks)) {
+                    end + marks.len()
+                } else {
+                    end
+                },
+            );
         }
     }
     None

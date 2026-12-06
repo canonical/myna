@@ -263,14 +263,25 @@ fn preferring(graph: &Graph, catalog: &Catalog) -> Vec<Implementation> {
         let Some(chosen) = step.params.get("model") else {
             continue;
         };
-        let of_task = |i: &usize| catalog.models[*i].task == step.task;
+        let of_task = |i: &usize| {
+            catalog
+                .models
+                .get(*i)
+                .is_some_and(|model| model.task == step.task)
+        };
         let own: Vec<usize> = (0..implementations.len()).filter(of_task).collect();
-        let available = own
-            .iter()
-            .any(|&i| catalog.models[i].id == *chosen && implementations[i].installed);
+        let available = own.iter().any(|&i| {
+            catalog.models.get(i).is_some_and(|m| m.id == *chosen)
+                && implementations.get(i).is_some_and(|imp| imp.installed)
+        });
         if available {
-            for i in own.into_iter().filter(|&i| catalog.models[i].id != *chosen) {
-                implementations[i].installed = false;
+            for i in own
+                .into_iter()
+                .filter(|&i| catalog.models.get(i).is_some_and(|m| m.id != *chosen))
+            {
+                if let Some(imp) = implementations.get_mut(i) {
+                    imp.installed = false;
+                }
             }
         }
     }
@@ -741,11 +752,16 @@ async fn run(
     silent: &mut bool,
 ) -> Option<String> {
     let models = &step.models;
-    let budget = models.iter().map(|&i| catalog.models[i].budget).max();
+    let budget = models
+        .iter()
+        .filter_map(|&i| catalog.models.get(i).map(|m| m.budget))
+        .max();
     let deadline = Instant::now() + budget.unwrap_or(STEP_BUDGET);
     let mut text = text.to_owned();
     for &i in models {
-        let (imp, model) = (&catalog.implementations[i], &catalog.models[i]);
+        let Some((imp, model)) = catalog.implementations.get(i).zip(catalog.models.get(i)) else {
+            continue;
+        };
         let left = deadline.saturating_duration_since(Instant::now());
         let call = Call::Run {
             model: model.id.clone(),

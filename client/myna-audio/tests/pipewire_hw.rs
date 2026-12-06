@@ -15,7 +15,11 @@
 //! An optional `MYNA_PIPEWIRE_TARGET=<node.name>` selects a specific capture
 //! node for the selection tests; without it the default source is used.
 
-#![expect(clippy::expect_used, reason = "integration test helpers")]
+#![expect(
+    clippy::indexing_slicing,
+    clippy::expect_used,
+    reason = "integration test helpers"
+)]
 #![expect(clippy::panic, reason = "integration test helpers")]
 
 use std::os::unix::net::UnixListener;

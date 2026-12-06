@@ -10,6 +10,7 @@
 // Needs sway and dbus-daemon, which the workshop has; it fails without them.
 
 #![expect(
+    clippy::indexing_slicing,
     clippy::unwrap_used,
     clippy::expect_used,
     reason = "integration test helpers"
@@ -139,7 +140,7 @@ fn event<'a>(line: &'a str, target: &str) -> Option<&'a str> {
 
 /// The `#id` after `prefix` in `text`.
 fn id_after(text: &str, prefix: &str) -> Option<u32> {
-    let rest = &text[text.find(prefix)? + prefix.len()..];
+    let rest = text.get(text.find(prefix)? + prefix.len()..)?;
     let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
     digits.parse().ok()
 }

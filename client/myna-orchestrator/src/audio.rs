@@ -138,38 +138,37 @@ impl AudioSource for WavFileSource {
 /// bytes. Accepts only uncompressed PCM (format tag 1) — the client owns any
 /// conversion, so a compressed file is an error, never silently decoded.
 fn parse_wav(bytes: &[u8]) -> Result<(AudioFormat, Bytes), String> {
-    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+    if bytes.get(0..4) != Some(b"RIFF".as_slice()) || bytes.get(8..12) != Some(b"WAVE".as_slice()) {
         return Err("not a RIFF/WAVE file".into());
     }
     let mut fmt: Option<AudioFormat> = None;
     let mut data: Option<Bytes> = None;
     let mut i = 12;
-    while i + 8 <= bytes.len() {
-        let id = &bytes[i..i + 4];
-        let size =
-            u32::from_le_bytes([bytes[i + 4], bytes[i + 5], bytes[i + 6], bytes[i + 7]]) as usize;
+    while let Some(&[id0, id1, id2, id3, s0, s1, s2, s3]) = bytes.get(i..i + 8) {
+        let id = [id0, id1, id2, id3];
+        let size = u32::from_le_bytes([s0, s1, s2, s3]) as usize;
         let body = i + 8;
         let body_end = body.saturating_add(size).min(bytes.len());
-        match id {
+        let chunk = bytes.get(body..body_end).unwrap_or_default();
+        match &id {
             b"fmt " => {
-                let b = &bytes[body..body_end];
-                if b.len() < 16 {
+                let &[t0, t1, c0, c1, r0, r1, r2, r3, _, _, _, _, _, _, b0, b1, ..] = chunk else {
                     return Err("truncated fmt chunk".into());
-                }
-                let tag = u16::from_le_bytes([b[0], b[1]]);
+                };
+                let tag = u16::from_le_bytes([t0, t1]);
                 if tag != 1 {
                     return Err(format!("unsupported WAV format tag {tag} (only PCM=1)"));
                 }
-                let channels = u16::from_le_bytes([b[2], b[3]]);
-                let sample_rate = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
-                let bits = u16::from_le_bytes([b[14], b[15]]);
+                let channels = u16::from_le_bytes([c0, c1]);
+                let sample_rate = u32::from_le_bytes([r0, r1, r2, r3]);
+                let bits = u16::from_le_bytes([b0, b1]);
                 fmt = Some(AudioFormat {
                     sample_rate_hz: sample_rate,
                     channels: channels.max(1) as u8,
                     sample_width_bytes: (bits / 8).max(1) as u8,
                 });
             }
-            b"data" => data = Some(Bytes::copy_from_slice(&bytes[body..body_end])),
+            b"data" => data = Some(Bytes::copy_from_slice(chunk)),
             _ => {}
         }
         // Chunks are word-aligned: an odd size is followed by a pad byte.

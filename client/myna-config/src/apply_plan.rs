@@ -661,8 +661,11 @@ mod tests {
             kind.flag()
         );
         let end = policy.find(&argv1).expect("an action for the flag");
-        let start = policy[..end].rfind("<action ").expect("its opening");
-        &policy[start..end]
+        let start = policy
+            .get(..end)
+            .and_then(|head| head.rfind("<action "))
+            .expect("its opening");
+        policy.get(start..end).expect("action slice")
     }
 
     #[test]

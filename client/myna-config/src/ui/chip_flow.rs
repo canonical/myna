@@ -81,7 +81,10 @@ mod imp {
                 y += h + GAP;
             }
             for (child, (x, w, line, h)) in obj.children().iter().zip(self.placed(width)) {
-                let top = tops[line] + (lines[line].1 - h) / 2;
+                let Some((&line_top, &(_, line_h))) = tops.get(line).zip(lines.get(line)) else {
+                    continue;
+                };
+                let top = line_top + (line_h - h) / 2;
                 let x = if rtl { width - x - w } else { x };
                 child.size_allocate(&gtk::Allocation::new(x, top, w, h), -1);
             }

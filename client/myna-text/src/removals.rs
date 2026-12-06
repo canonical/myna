@@ -87,28 +87,32 @@ fn remove_one(removal: &Removal, text: &str) -> String {
     let mut cut_start = false;
     for found in removal.re.find_iter(text) {
         let (mut from, mut to) = (found.start(), found.end());
-        let at_start = text[..from].trim().is_empty();
+        let before = text.get(..from).unwrap_or_default();
+        let at_start = before.trim().is_empty();
         cut_start |= at_start;
         if at_start {
             // Leading space and what follows it go too.
-            to += text[to..].len() - text[to..].trim_start().len();
+            let after = text.get(to..).unwrap_or_default();
+            to += after.len() - after.trim_start().len();
             from = 0;
         } else {
-            from -= text[..from].len() - text[..from].trim_end().len();
+            from -= before.len() - before.trim_end().len();
         }
         if from < last {
             continue;
         }
-        out.push_str(&text[last..from]);
+        out.push_str(text.get(last..from).unwrap_or_default());
         if removal.at == Where::End {
-            cut_end_mark = text[found.start()..to]
+            cut_end_mark = text
+                .get(found.start()..to)
+                .unwrap_or_default()
                 .chars()
                 .rev()
                 .find(|c| STOPS.contains(c));
         }
         last = to;
     }
-    out.push_str(&text[last..]);
+    out.push_str(text.get(last..).unwrap_or_default());
     if last == 0 {
         return out;
     }
@@ -134,10 +138,11 @@ fn remove_one(removal: &Removal, text: &str) -> String {
 /// left at the start.
 fn capitalise_first(text: &str) -> String {
     let start = text.len() - text.trim_start().len();
-    let mut chars = text[start..].chars();
+    let (prefix, body) = text.split_at_checked(start).unwrap_or(("", text));
+    let mut chars = body.chars();
     match chars.next() {
         Some(c) if c.is_lowercase() => {
-            format!("{}{}{}", &text[..start], c.to_uppercase(), chars.as_str())
+            format!("{prefix}{}{}", c.to_uppercase(), chars.as_str())
         }
         _ => text.to_owned(),
     }

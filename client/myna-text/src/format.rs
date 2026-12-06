@@ -75,18 +75,20 @@ fn tokens(text: &str) -> Vec<Tok<'_>> {
     text.split_whitespace()
         .map(|raw| {
             let body = raw.trim_start_matches(OPENERS);
-            let lead = &raw[..raw.len() - body.len()];
+            let lead = raw.get(..raw.len() - body.len()).unwrap_or_default();
             let end = body
                 .trim_end_matches(|c| MARKS.contains(&c) || CLOSERS.contains(&c))
                 .len();
             // "p.m." keeps its last full stop as part of the word.
-            let dotted = body[..end].contains('.') && body[end..].starts_with('.');
+            let dotted = body.get(..end).is_some_and(|s| s.contains('.'))
+                && body.get(end..).is_some_and(|s| s.starts_with('.'));
             let end = if dotted && end <= 3 { end + 1 } else { end };
+            let (word, trail) = body.split_at_checked(end).unwrap_or((body, ""));
             Tok {
                 lead,
-                word: &body[..end],
-                trail: &body[end..],
-                key: body[..end].to_lowercase(),
+                word,
+                trail,
+                key: word.to_lowercase(),
             }
         })
         .collect()
@@ -109,25 +111,39 @@ fn splice(text: &str, toks: &[Tok<'_>], changes: Vec<Change>) -> String {
     let mut at = 0;
     let render = |t: &Tok<'_>| format!("{}{}{}", t.lead, t.word, t.trail);
     for change in changes {
-        words.extend(toks[at..change.from].iter().map(render));
-        let (first, last) = (&toks[change.from], &toks[change.from + change.len - 1]);
-        words.push(format!("{}{}{}", first.lead, change.word, last.trail));
+        words.extend(
+            toks.get(at..change.from)
+                .unwrap_or_default()
+                .iter()
+                .map(render),
+        );
+        if let (Some(first), Some(last)) = (
+            toks.get(change.from),
+            (change.from + change.len)
+                .checked_sub(1)
+                .and_then(|i| toks.get(i)),
+        ) {
+            words.push(format!("{}{}{}", first.lead, change.word, last.trail));
+        }
         at = change.from + change.len;
     }
-    words.extend(toks[at..].iter().map(render));
+    words.extend(toks.get(at..).unwrap_or_default().iter().map(render));
     keep_ends(text, &words.join(" "))
 }
 
 /// `new` with the whitespace `text` began and ended with.
 fn keep_ends(text: &str, new: &str) -> String {
-    let lead = &text[..text.len() - text.trim_start().len()];
-    let tail = &text[text.trim_end().len()..];
+    let lead = text
+        .get(..text.len() - text.trim_start().len())
+        .unwrap_or_default();
+    let tail = text.get(text.trim_end().len()..).unwrap_or_default();
     format!("{lead}{new}{tail}")
 }
 
 /// Whether nothing but spaces separates `toks[at]` from the token after it.
 fn joined(toks: &[Tok<'_>], at: usize) -> bool {
-    toks[at].trail.is_empty() && toks.get(at + 1).is_some_and(|next| next.lead.is_empty())
+    toks.get(at).is_some_and(|cur| cur.trail.is_empty())
+        && toks.get(at + 1).is_some_and(|next| next.lead.is_empty())
 }
 
 #[cfg(test)]

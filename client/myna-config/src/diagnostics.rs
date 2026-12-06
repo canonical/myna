@@ -953,12 +953,12 @@ fn scrub_home(value: &str, home: &str) -> String {
     }
     let mut out = String::with_capacity(value.len());
     let mut cursor = 0;
-    while let Some(relative) = value[cursor..].find(home) {
+    while let Some(relative) = value.get(cursor..).and_then(|rest| rest.find(home)) {
         let start = cursor + relative;
         let end = start + home.len();
-        let before = value[..start].chars().next_back();
-        let after = value[end..].chars().next();
-        out.push_str(&value[cursor..start]);
+        let before = value.get(..start).and_then(|s| s.chars().next_back());
+        let after = value.get(end..).and_then(|s| s.chars().next());
+        out.push_str(value.get(cursor..start).unwrap_or_default());
         let inside_a_longer_path =
             before.is_some_and(|character| is_name_char(character) || character == '/');
         if inside_a_longer_path || after.is_some_and(is_name_char) {
@@ -968,7 +968,7 @@ fn scrub_home(value: &str, home: &str) -> String {
         }
         cursor = end;
     }
-    out.push_str(&value[cursor..]);
+    out.push_str(value.get(cursor..).unwrap_or_default());
     out
 }
 
@@ -1003,7 +1003,7 @@ fn scrub_secret_assignments(value: &str) -> String {
 
 fn split_trailing_whitespace(token: &str) -> (&str, &str) {
     let trimmed = token.trim_end_matches(|c: char| c.is_whitespace());
-    (trimmed, &token[trimmed.len()..])
+    (trimmed, token.get(trimmed.len()..).unwrap_or_default())
 }
 
 #[cfg(test)]

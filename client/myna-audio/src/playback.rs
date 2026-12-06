@@ -122,10 +122,11 @@ impl Clip {
     fn fill(&self, cursor: &mut usize, out: &mut [u8]) -> usize {
         let room = out.len() / self.frame_bytes() * self.channels as usize;
         let take = room.min(self.samples.len() - *cursor);
-        for (slot, sample) in out
-            .chunks_exact_mut(SAMPLE_BYTES)
-            .zip(&self.samples[*cursor..*cursor + take])
-        {
+        for (slot, sample) in out.chunks_exact_mut(SAMPLE_BYTES).zip(
+            self.samples
+                .get(*cursor..*cursor + take)
+                .unwrap_or_default(),
+        ) {
             slot.copy_from_slice(&sample.to_le_bytes());
         }
         *cursor += take;

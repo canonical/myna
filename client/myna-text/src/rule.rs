@@ -106,10 +106,14 @@ fn stutter_in_context(toks: &[Tok], at: usize) -> bool {
     match word(at).unwrap_or_default().as_str() {
         "so" => {
             let mut start = at;
-            while start > 0 && Lang::Any.is_pause(&toks[start - 1].word) {
+            while start > 0
+                && toks
+                    .get(start - 1)
+                    .is_some_and(|t| Lang::Any.is_pause(&t.word))
+            {
                 start -= 1;
             }
-            (start == 0 || toks[start - 1].closes_sentence())
+            (start == 0 || toks.get(start - 1).is_some_and(Tok::closes_sentence))
                 && CLAUSE_STARTS.contains(&next.as_str())
         }
         "one" | "two" | "three" | "four" | "five" | "six" | "seven" | "eight" | "nine" => {
@@ -117,10 +121,10 @@ fn stutter_in_context(toks: &[Tok], at: usize) -> bool {
                 && next.ends_with('s')
                 && !["ss", "us", "is"].iter().any(|e| next.ends_with(e));
             let or_so = next == "or" && word(at + 3).as_deref() == Some("so");
-            toks[at + 1].trail.is_empty()
+            toks.get(at + 1).is_some_and(|t| t.trail.is_empty())
                 && (plural || or_so)
                 && (at == 0
-                    || !(number(&toks[at - 1].word)
+                    || !(toks.get(at - 1).is_some_and(|t| number(&t.word))
                         || word(at - 1).is_some_and(|w| LABELS.contains(&w.as_str()))))
         }
         _ => false,
@@ -148,14 +152,15 @@ struct Tok {
 impl Tok {
     fn new(raw: &str) -> Self {
         let body = raw.trim_start_matches(OPENERS);
-        let lead = &raw[..raw.len() - body.len()];
-        let word = body
+        let lead = raw.get(..raw.len() - body.len()).unwrap_or_default();
+        let word_end = body
             .trim_end_matches(|c| MARKS.contains(&c) || CLOSERS.contains(&c))
             .len();
+        let (word, trail) = body.split_at_checked(word_end).unwrap_or((body, ""));
         Tok {
             lead: lead.to_owned(),
-            word: body[..word].to_owned(),
-            trail: body[word..].to_owned(),
+            word: word.to_owned(),
+            trail: trail.to_owned(),
         }
     }
 
@@ -174,7 +179,9 @@ fn name(word: &str) -> bool {
 
 /// Whether the `k` tokens at `at` and the `k` after spell one stutter.
 fn stutter(toks: &[Tok], at: usize, k: usize) -> bool {
-    let (a, b) = (&toks[at..at + k], &toks[at + k..at + 2 * k]);
+    let Some((a, b)) = toks.get(at..at + k).zip(toks.get(at + k..at + 2 * k)) else {
+        return false;
+    };
     let same = a
         .iter()
         .zip(b)
@@ -191,13 +198,27 @@ fn stutter(toks: &[Tok], at: usize, k: usize) -> bool {
     if k > 1 {
         return true;
     }
-    let w = a[0].word.to_lowercase();
+    let Some(first) = a.first() else {
+        return false;
+    };
+    let w = first.word.to_lowercase();
     if REDUPLICATION.contains(&w.as_str()) || w.ends_with("n't") || w.ends_with("n\u{2019}t") {
         return false;
     }
     let same = |t: &&Tok| t.word.to_lowercase() == w;
-    let run = toks[..at].iter().rev().take_while(same).count()
-        + toks[at..].iter().take_while(same).count();
+    let run = toks
+        .get(..at)
+        .unwrap_or_default()
+        .iter()
+        .rev()
+        .take_while(same)
+        .count()
+        + toks
+            .get(at..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(same)
+            .count();
     run < 3 || FUNCTION_WORDS.contains(&w.as_str())
 }
 
@@ -210,7 +231,13 @@ fn collapse(toks: &mut Vec<Tok>) -> bool {
         let mut at = 0;
         while at + 2 * k <= toks.len() {
             if stutter(toks, at, k) {
-                toks[at + k - 1].trail = toks[at + 2 * k - 1].trail.clone();
+                let trail = toks
+                    .get(at + 2 * k - 1)
+                    .map(|t| t.trail.clone())
+                    .unwrap_or_default();
+                if let Some(first) = toks.get_mut(at + k - 1) {
+                    first.trail = trail;
+                }
                 toks.drain(at + k..at + 2 * k);
                 edited = true;
             } else {
@@ -266,8 +293,10 @@ pub(crate) fn clean(text: &str, lang: Lang) -> String {
     if !(collapsed || paused) || toks.is_empty() {
         return text.to_owned();
     }
-    let lead = &text[..text.len() - text.trim_start().len()];
-    let tail = &text[text.trim_end().len()..];
+    let lead = text
+        .get(..text.len() - text.trim_start().len())
+        .unwrap_or_default();
+    let tail = text.get(text.trim_end().len()..).unwrap_or_default();
     let words: Vec<String> = toks.iter().map(Tok::render).collect();
     format!("{lead}{}{tail}", words.join(" "))
 }

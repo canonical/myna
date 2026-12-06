@@ -4,6 +4,7 @@
 //! responses, and asserts on the request byte stream + typed outcome.
 
 #![expect(
+    clippy::indexing_slicing,
     clippy::unwrap_used,
     clippy::expect_used,
     reason = "integration test helpers"

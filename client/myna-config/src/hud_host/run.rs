@@ -162,7 +162,8 @@ fn spawn(shared: &Shared) {
             });
         }
         Err(error) => {
-            log(&format!("cannot start {}: {error}", argv[0]));
+            let bin = argv.first().map_or("hud", String::as_str);
+            log(&format!("cannot start {bin}: {error}"));
             let now = now_ms(&shared.borrow());
             feed(shared, Event::SpawnFailed { now_ms: now });
         }

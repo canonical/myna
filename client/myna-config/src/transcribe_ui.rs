@@ -491,7 +491,7 @@ async fn transcribe_file(
     proxy.connect_local("g-properties-changed", false, {
         let watch = watch.clone();
         move |args| {
-            let proxy = args[0].get::<gio::DBusProxy>().ok()?;
+            let proxy = args.first()?.get::<gio::DBusProxy>().ok()?;
             let activity = Activity::parse(&read_property(&proxy, "Activity"));
             let said = Announcement::parse(&read_property(&proxy, "Announcement"))
                 .filter(|a| last_seen.get() != Some(a.seq));

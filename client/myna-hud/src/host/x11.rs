@@ -139,7 +139,12 @@ impl X11Host {
         let xid = x11.xid() as Window;
 
         let (conn, screen) = x11rb::connect(Some(display.name().as_str()))?;
-        let root = conn.setup().roots[screen].root;
+        let root = conn
+            .setup()
+            .roots
+            .get(screen)
+            .ok_or(HostError::NotX11)?
+            .root;
         let atoms = Atoms::new(&conn)?.reply()?;
         let host = Rc::new(Self {
             conn,
@@ -446,7 +451,9 @@ impl X11Host {
             height: root.height.into(),
         };
         let (struts, docks) = self.reserved(screen)?;
-        let monitor = monitors[index];
+        let Some(&monitor) = monitors.get(index) else {
+            return Ok(None);
+        };
         let area =
             ewmh::clear_of_bottom_docks(work_area(monitor, screen, &struts), monitor, &docks);
         let margin = BOTTOM_MARGIN * self.window.scale_factor();

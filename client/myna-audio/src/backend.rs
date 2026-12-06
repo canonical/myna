@@ -274,7 +274,8 @@ fn levels(chunk: &PcmChunk) -> (f32, f32, bool) {
     let mut peak = 0i32;
     let mut clipped = false;
     for sample in chunk.data.chunks_exact(2) {
-        let v = i16::from_le_bytes([sample[0], sample[1]]) as i32;
+        let &[lo, hi] = sample else { continue };
+        let v = i16::from_le_bytes([lo, hi]) as i32;
         let mag = v.abs();
         peak = peak.max(mag);
         clipped |= mag >= i16::MAX as i32;
@@ -319,9 +320,11 @@ impl OffsetMedian {
         let mean = sum / count as f64;
         // An S16 mean lies in [-1, 32767/32768]: bins 0 to 2000.
         let bin = ((mean + 1.0) * 1000.0).round() as usize;
-        self.weights[bin] += count;
-        self.sums[bin] += sum;
-        self.total += count;
+        if let (Some(weight), Some(bin_sum)) = (self.weights.get_mut(bin), self.sums.get_mut(bin)) {
+            *weight += count;
+            *bin_sum += sum;
+            self.total += count;
+        }
     }
 
     fn median(&self) -> f32 {
@@ -344,7 +347,10 @@ fn sample_sum(chunk: &PcmChunk) -> (f64, u64) {
     let samples = chunk.data.chunks_exact(2);
     let count = samples.len() as u64;
     let sum = samples
-        .map(|s| i16::from_le_bytes([s[0], s[1]]) as f64 / 32768.0)
+        .filter_map(|s| {
+            let &[lo, hi] = s else { return None };
+            Some(i16::from_le_bytes([lo, hi]) as f64 / 32768.0)
+        })
         .sum();
     (sum, count)
 }
@@ -369,10 +375,11 @@ fn frame_levels(chunk: &PcmChunk, filter: &mut HighPass) -> Vec<(f32, Duration)>
             let sum_sq: f64 = frame
                 .chunks_exact(2)
                 .enumerate()
-                .map(|(i, s)| {
-                    let v = i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0;
+                .filter_map(|(i, s)| {
+                    let &[lo, hi] = s else { return None };
+                    let v = i16::from_le_bytes([lo, hi]) as f32 / 32768.0;
                     let v = filter.filter(i % channels, v) as f64;
-                    v * v
+                    Some(v * v)
                 })
                 .sum();
             let n = (frame.len() / 2) as f64;

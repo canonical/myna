@@ -72,7 +72,8 @@ impl SnrEstimator {
             let mut silent = true;
             let mut this = Wada::default();
             for (i, s) in frame.chunks_exact(2).enumerate() {
-                let raw = i16::from_le_bytes([s[0], s[1]]);
+                let &[lo, hi] = s else { continue };
+                let raw = i16::from_le_bytes([lo, hi]);
                 silent &= raw == 0;
                 this.add(
                     self.filter
@@ -134,7 +135,9 @@ fn snr_for(g: f32) -> f32 {
     if i == WADA_G.len() {
         return TABLE_MIN_DB + (WADA_G.len() - 1) as f32;
     }
-    let (lo, hi) = (WADA_G[i - 1], WADA_G[i]);
+    let Some((&lo, &hi)) = WADA_G.get(i - 1).zip(WADA_G.get(i)) else {
+        return TABLE_MIN_DB + (WADA_G.len() - 1) as f32;
+    };
     TABLE_MIN_DB + (i - 1) as f32 + (g - lo) / (hi - lo)
 }
 

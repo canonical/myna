@@ -13,7 +13,10 @@ use crate::dbus::{PropertyValue, SharedBus};
 /// boundary.
 pub fn settled(pending: &str) -> usize {
     let ends = sentence_ends(pending);
-    ends.len().checked_sub(2).map_or(0, |i| ends[i])
+    ends.len()
+        .checked_sub(2)
+        .and_then(|i| ends.get(i).copied())
+        .unwrap_or(0)
 }
 
 /// The byte offset after each sentence that something follows: its closing

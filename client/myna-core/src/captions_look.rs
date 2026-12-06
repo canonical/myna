@@ -52,7 +52,10 @@ impl Rgb {
         if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
-        let part = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+        let part = |i: usize| {
+            hex.get(i..i + 2)
+                .and_then(|s| u8::from_str_radix(s, 16).ok())
+        };
         Some(Self(part(0)?, part(2)?, part(4)?))
     }
 
@@ -185,15 +188,20 @@ impl Look {
     pub fn from_wire(json: &str) -> Self {
         let wire: serde_json::Value = serde_json::from_str(json).ok().unwrap_or_default();
         Self {
-            font: wire["font"]
-                .as_str()
+            font: wire
+                .get("font")
+                .and_then(serde_json::Value::as_str)
                 .map(|f| f.trim().to_owned())
                 .filter(|f| !f.is_empty()),
-            opacity: wire["opacity"]
-                .as_f64()
+            opacity: wire
+                .get("opacity")
+                .and_then(serde_json::Value::as_f64)
                 .map(|o| (o * 100.0).round().clamp(0.0, 100.0) as u8),
-            tint: wire["tint"].as_str().and_then(Rgb::parse),
-            fade: wire["fade"].as_bool(),
+            tint: wire
+                .get("tint")
+                .and_then(serde_json::Value::as_str)
+                .and_then(Rgb::parse),
+            fade: wire.get("fade").and_then(serde_json::Value::as_bool),
         }
     }
 }

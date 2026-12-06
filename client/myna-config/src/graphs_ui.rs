@@ -905,12 +905,14 @@ fn sink_menu_with(
         let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
         move || {
             if let Some(ui) = ui.upgrade() {
-                change(&ui, &id, |graph| match index {
-                    Some(i) if i < graph.outputs.len() => graph.outputs[i].sink = sink.clone(),
-                    _ => graph.outputs.push(Output {
-                        sink: sink.clone(),
-                        steps: Vec::new(),
-                    }),
+                change(&ui, &id, |graph| {
+                    match index.and_then(|i| graph.outputs.get_mut(i)) {
+                        Some(output) => output.sink = sink.clone(),
+                        None => graph.outputs.push(Output {
+                            sink: sink.clone(),
+                            steps: Vec::new(),
+                        }),
+                    }
                 });
             }
         }
@@ -1099,12 +1101,14 @@ pub(crate) fn file_granted(
     match granted {
         Ok(grant) => {
             let sink = graphs::picked_file(picked, &grant);
-            change(&ui, id, |graph| match index {
-                Some(i) if i < graph.outputs.len() => graph.outputs[i].sink = sink,
-                _ => graph.outputs.push(Output {
-                    sink,
-                    steps: Vec::new(),
-                }),
+            change(&ui, id, |graph| {
+                match index.and_then(|i| graph.outputs.get_mut(i)) {
+                    Some(output) => output.sink = sink,
+                    None => graph.outputs.push(Output {
+                        sink,
+                        steps: Vec::new(),
+                    }),
+                }
             });
         }
         Err(e) => {

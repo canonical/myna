@@ -378,10 +378,10 @@ fn address_path(value: &str) -> PathBuf {
     let raw = value.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(raw.len());
     let mut i = 0;
-    while i < raw.len() {
+    while let Some(&current) = raw.get(i) {
         match value
             .get(i + 1..i + 3)
-            .filter(|_| raw[i] == b'%')
+            .filter(|_| current == b'%')
             .and_then(|hex| u8::from_str_radix(hex, 16).ok())
         {
             Some(byte) => {
@@ -389,7 +389,7 @@ fn address_path(value: &str) -> PathBuf {
                 i += 3;
             }
             None => {
-                out.push(raw[i]);
+                out.push(current);
                 i += 1;
             }
         }
@@ -1166,8 +1166,11 @@ fn commit_pieces(text: &str, limit: usize) -> Vec<&str> {
             }
         }
         let cut = after_space.unwrap_or(cut);
-        pieces.push(&rest[..cut]);
-        rest = &rest[cut..];
+        let Some((head, tail)) = rest.split_at_checked(cut) else {
+            break;
+        };
+        pieces.push(head);
+        rest = tail;
     }
     pieces.push(rest);
     pieces
@@ -3099,8 +3102,13 @@ mod tests {
             let start = xml
                 .find(&format!(r#"<method name="{name}">"#))
                 .unwrap_or_else(|| panic!("{name} missing: {xml}"));
-            let end = start + xml[start..].find("</method>").expect("method end");
-            xml[start..end].to_string()
+            let end = start
+                + xml
+                    .get(start..)
+                    .expect("start")
+                    .find("</method>")
+                    .expect("method end");
+            xml.get(start..end).expect("method").to_string()
         };
         let focus_in = method("FocusInId");
         assert!(

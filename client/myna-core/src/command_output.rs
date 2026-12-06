@@ -72,8 +72,7 @@ pub fn parse_raw(raw: &str) -> Option<Vec<Part>> {
         parts.push(Part::JoinPrevious);
     }
     let mut at = 0;
-    while at < chars.len() {
-        let c = chars[at].0;
+    while let Some(&(c, _)) = chars.get(at) {
         let next_is_line = chars.get(at + 1).map(|n| n.0) == Some('\n');
         match c {
             '\n' if next_is_line => {

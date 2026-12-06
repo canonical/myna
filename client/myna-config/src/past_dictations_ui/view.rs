@@ -23,7 +23,10 @@ pub(super) fn block(from: &str, to: &str) -> Block {
     let mut before = Op::Same;
     for piece in &pieces {
         let body = piece.text.trim_start();
-        let lead = &piece.text[..piece.text.len() - body.len()];
+        let lead = piece
+            .text
+            .get(..piece.text.len() - body.len())
+            .unwrap_or_default();
         // Removed text directly followed by its replacement would read as
         // one misspelt word.
         let joined = before == Op::Removed && piece.op == Op::Added && lead.is_empty();

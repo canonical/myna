@@ -32,8 +32,11 @@ impl Worker {
             myna_core::info_log!("text", "bergamot: {e}");
             Refused("the translator did not start".into())
         };
-        let mut child = Command::new(&argv[0])
-            .args(&argv[1..])
+        let Some((program, args)) = argv.split_first() else {
+            return Err(Refused("the translator command is empty".into()));
+        };
+        let mut child = Command::new(program)
+            .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

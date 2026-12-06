@@ -2,6 +2,7 @@
 //! `transcription.model`; one that wants none sends no model at all.
 
 #![expect(
+    clippy::indexing_slicing,
     clippy::unwrap_used,
     clippy::expect_used,
     reason = "integration test helpers"

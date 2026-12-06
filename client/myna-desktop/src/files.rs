@@ -305,8 +305,11 @@ impl AudioSource for PcmPipe {
             let mut buf = vec![0u8; CHUNK];
             let mut filled = 0;
             // A whole number of samples, unless the pipe ends.
-            while filled < CHUNK {
-                match pipe.read(&mut buf[filled..]).await {
+            while let Some(dst) = buf.get_mut(filled..) {
+                if dst.is_empty() {
+                    break;
+                }
+                match pipe.read(dst).await {
                     Ok(0) => break,
                     Ok(n) => filled += n,
                     Err(e) => {

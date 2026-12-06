@@ -174,7 +174,7 @@ fn non_zero_text(exit_status: Option<i32>, stdout: &str, stderr: &str) -> String
         text.push_str(": ");
         match line.char_indices().nth(QUOTED_OUTPUT_CHARS) {
             Some((cut, _)) => {
-                text.push_str(&line[..cut]);
+                text.push_str(line.get(..cut).unwrap_or(&line));
                 text.push('…');
             }
             None => text.push_str(&line),

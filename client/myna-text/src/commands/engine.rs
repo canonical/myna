@@ -83,8 +83,11 @@ fn commands<'a>(table: &'a Table, groups: &[String]) -> Vec<&'a Entry> {
 fn decompose<'a>(words: &[String], commands: &[&'a Entry]) -> Option<Vec<&'a Entry>> {
     let mut found = Vec::new();
     let mut at = 0;
-    while at < words.len() {
-        let command = commands.iter().find(|e| words[at..].starts_with(&e.said))?;
+    while let Some(rest) = words.get(at..) {
+        if rest.is_empty() {
+            break;
+        }
+        let command = commands.iter().find(|e| rest.starts_with(&e.said))?;
         at += command.said.len();
         found.push(*command);
     }
@@ -106,18 +109,23 @@ struct Typed {
 fn typed(run: &[&Entry], spaces: bool, span: (usize, usize)) -> Typed {
     let mut text = String::new();
     for (i, entry) in run.iter().enumerate() {
-        let glued = i == 0 || run[i - 1].glue_after || entry.glue_before || !spaces;
+        let prev_glue = i
+            .checked_sub(1)
+            .and_then(|p| run.get(p))
+            .is_some_and(|e| e.glue_after);
+        let glued = i == 0 || prev_glue || entry.glue_before || !spaces;
         if !glued {
             text.push(' ');
         }
         text.push_str(&entry.text);
     }
-    let (first, last) = (run[0], run[run.len() - 1]);
+    let first = run.first().copied();
+    let last = run.last().copied();
     Typed {
         text,
-        glue_before: first.glue_before,
-        glue_after: last.glue_after,
-        capital: last.capital,
+        glue_before: first.is_some_and(|e| e.glue_before),
+        glue_after: last.is_some_and(|e| e.glue_after),
+        capital: last.is_some_and(|e| e.capital),
         lower: false,
         span,
     }
@@ -145,7 +153,7 @@ fn prefix<'a>(words: &[String], commands: &[&'a Entry], open: usize) -> Option<V
         .collect();
     (1..words.len())
         .rev()
-        .find_map(|n| decompose(&words[..n], &usable))
+        .find_map(|n| words.get(..n).and_then(|head| decompose(head, &usable)))
 }
 
 /// Whether `word` takes its capital with it: "I", "I'll", "NASA", "iPhone".
@@ -153,17 +161,22 @@ fn keeps_capital(word: &str) -> bool {
     let mut letters = word.chars().filter(|c| c.is_alphabetic());
     let first = letters.next();
     let rest: Vec<char> = letters.collect();
-    first == Some('I') && (rest.is_empty() || word[1..].starts_with(['\'', '\u{2019}']))
+    first == Some('I')
+        && (rest.is_empty()
+            || word
+                .get(1..)
+                .is_some_and(|tail| tail.starts_with(['\'', '\u{2019}'])))
         || rest.iter().any(|c| c.is_uppercase())
 }
 
 fn lowercase(text: &str) -> String {
     let lead = text.len() - text.trim_start().len();
-    let word = text[lead..].split_whitespace().next().unwrap_or("");
-    let mut rest = text[lead..].chars();
+    let (prefix, body) = text.split_at_checked(lead).unwrap_or(("", text));
+    let word = body.split_whitespace().next().unwrap_or("");
+    let mut rest = body.chars();
     match rest.next() {
         Some(first) if first.is_uppercase() && !keeps_capital(word) => {
-            format!("{}{}{}", &text[..lead], first.to_lowercase(), rest.as_str())
+            format!("{prefix}{}{}", first.to_lowercase(), rest.as_str())
         }
         _ => text.to_owned(),
     }
@@ -171,9 +184,10 @@ fn lowercase(text: &str) -> String {
 
 fn capitalise(text: &str) -> String {
     let lead = text.len() - text.trim_start().len();
-    let mut rest = text[lead..].chars();
+    let (prefix, body) = text.split_at_checked(lead).unwrap_or(("", text));
+    let mut rest = body.chars();
     match rest.next() {
-        Some(first) => format!("{}{}{}", &text[..lead], first.to_uppercase(), rest.as_str()),
+        Some(first) => format!("{prefix}{}{}", first.to_uppercase(), rest.as_str()),
         None => text.to_owned(),
     }
 }
@@ -194,37 +208,52 @@ pub(super) fn apply(table: &Table, groups: &[String], text: &str) -> String {
     let mut fired: Vec<Typed> = Vec::new();
     let mut at = 0;
     let mut open = 0usize;
-    while at < toks.len() {
-        if toks[at].kind == Kind::Mark {
+    let tok_text = |t: &Tok| text.get(t.start..t.end).unwrap_or_default();
+    while let Some(cur) = toks.get(at) {
+        if cur.kind == Kind::Mark {
             at += 1;
             continue;
         }
         let end = (at..toks.len())
-            .find(|&i| toks[i].kind == Kind::Mark)
+            .find(|&i| toks.get(i).is_some_and(|t| t.kind == Kind::Mark))
             .unwrap_or(toks.len());
-        let clause: Vec<usize> = (at..end).filter(|&i| toks[i].kind == Kind::Word).collect();
+        let clause: Vec<usize> = (at..end)
+            .filter(|&i| toks.get(i).is_some_and(|t| t.kind == Kind::Word))
+            .collect();
         let words: Vec<String> = clause
             .iter()
-            .map(|&i| fold(&text[toks[i].start..toks[i].end]))
+            .map(|&i| fold(toks.get(i).map_or("", tok_text)))
             .collect();
         // "literal" before a command: the command's words are typed.
         for from in 0..words.len() {
             for said in &table.literal {
                 let after = from + said.len();
-                let named = words[from..].starts_with(said)
-                    && commands.iter().any(|e| words[after..].starts_with(&e.said));
+                let named = words.get(from..).is_some_and(|w| w.starts_with(said))
+                    && words
+                        .get(after..)
+                        .is_some_and(|w| commands.iter().any(|e| w.starts_with(&e.said)));
                 if named {
-                    let last = &toks[clause[after - 1]];
-                    let space = text[last.end..].chars().next().filter(|c| *c == ' ');
-                    let to = last.end + space.map_or(0, char::len_utf8);
-                    cuts.push((toks[clause[from]].start, to));
+                    if let (Some(first_tok), Some(last_tok)) = (
+                        clause.get(from).and_then(|&i| toks.get(i)),
+                        after
+                            .checked_sub(1)
+                            .and_then(|i| clause.get(i))
+                            .and_then(|&i| toks.get(i)),
+                    ) {
+                        let space = text
+                            .get(last_tok.end..)
+                            .and_then(|s| s.chars().next())
+                            .filter(|c| *c == ' ');
+                        let to = last_tok.end + space.map_or(0, char::len_utf8);
+                        cuts.push((first_tok.start, to));
+                    }
                 }
             }
         }
         let left_mark = (0..at)
             .rev()
-            .find(|&i| toks[i].kind != Kind::Space)
-            .is_some_and(|i| toks[i].kind == Kind::Mark);
+            .find(|&i| toks.get(i).is_some_and(|t| t.kind != Kind::Space))
+            .is_some_and(|i| toks.get(i).is_some_and(|t| t.kind == Kind::Mark));
         let found = decompose(&words, &commands)
             .map(|run| (run, words.len()))
             .or_else(|| {
@@ -233,64 +262,80 @@ pub(super) fn apply(table: &Table, groups: &[String], text: &str) -> String {
                 Some((run, used))
             });
         if let Some((run, used)) = found {
-            let (first, last) = (clause[0], clause[used - 1]);
+            let Some((&first, &last)) = clause
+                .first()
+                .zip(used.checked_sub(1).and_then(|i| clause.get(i)))
+            else {
+                at = end;
+                continue;
+            };
             // The mark before stays if it ends a sentence, unless the run is
             // punctuation that replaces it; the one after goes. The spaces
             // between are the commands' own.
             let mut before = first;
-            while before > 0 && toks[before - 1].kind == Kind::Space {
+            while before > 0 && toks.get(before - 1).is_some_and(|t| t.kind == Kind::Space) {
                 before -= 1;
             }
-            if before > 0 && toks[before - 1].kind == Kind::Mark {
-                let mark = &toks[before - 1];
-                if !text[mark.start..mark.end].contains(STOPS) || is_punctuation(&run) {
-                    before -= 1;
+            if before > 0 {
+                if let Some(mark) = toks.get(before - 1).filter(|t| t.kind == Kind::Mark) {
+                    if !tok_text(mark).contains(STOPS) || is_punctuation(&run) {
+                        before -= 1;
+                    }
                 }
             }
             let mut after = last + 1;
-            while after < toks.len() && toks[after].kind == Kind::Space {
+            while toks.get(after).is_some_and(|t| t.kind == Kind::Space) {
                 after += 1;
             }
             // A closer keeps the model's full stop after it, unless one
             // stands before it already.
-            let closer =
-                run[0].glue_before && !run[run.len() - 1].glue_after && !is_punctuation(&run);
+            let first_entry = run.first().copied();
+            let last_entry = run.last().copied();
+            let closer = first_entry.is_some_and(|e| e.glue_before)
+                && !last_entry.is_some_and(|e| e.glue_after)
+                && !is_punctuation(&run);
+            let first_start = toks.get(first).map_or(0, |t| t.start);
             let typed_stop = fired.last().is_some_and(|p| {
                 p.text.ends_with(STOPS)
-                    && text[p.span.1..toks[first].start]
-                        .chars()
-                        .all(|c| class(c) != Kind::Word)
+                    && text
+                        .get(p.span.1..first_start)
+                        .is_some_and(|s| s.chars().all(|c| class(c) != Kind::Word))
             });
             let stopped = typed_stop
                 || before > 0
-                    && toks[before].kind != Kind::Mark
-                    && toks[before - 1].kind == Kind::Mark
-                    && text[toks[before - 1].start..toks[before - 1].end].contains(STOPS);
+                    && toks.get(before).is_some_and(|t| t.kind != Kind::Mark)
+                    && toks
+                        .get(before - 1)
+                        .is_some_and(|t| t.kind == Kind::Mark && tok_text(t).contains(STOPS));
+            let last_end = toks.get(last).map_or(0, |t| t.end);
             let end = match toks.get(after) {
                 Some(mark)
                     if mark.kind == Kind::Mark
-                        && !(closer && !stopped && text[mark.start..mark.end].contains(STOPS)) =>
+                        && !(closer && !stopped && tok_text(mark).contains(STOPS)) =>
                 {
                     mark.end
                 }
-                _ => toks[last].end,
+                _ => last_end,
             };
-            let span = (toks[before].start, end);
+            let span = (toks.get(before).map_or(0, |t| t.start), end);
             let mut done = typed(&run, table.spaces, span);
-            let ends_sentence = |i: usize| text[toks[i].start..toks[i].end].contains(STOPS);
+            let ends_sentence = |i: usize| toks.get(i).is_some_and(|t| tok_text(t).contains(STOPS));
             let swallowed = toks
                 .get(after)
                 .is_some_and(|m| m.kind == Kind::Mark && m.end == end && ends_sentence(after));
             done.lower =
                 swallowed && !done.capital && is_punctuation(&run) && !done.text.ends_with(STOPS);
-            let opens = run[0].glue_after && !run[0].glue_before && !done.capital;
+            let opens =
+                first_entry.is_some_and(|e| e.glue_after && !e.glue_before) && !done.capital;
             let starts = (0..first)
                 .rev()
-                .find(|&i| toks[i].kind != Kind::Space)
-                .is_none_or(|i| toks[i].kind == Kind::Mark && ends_sentence(i));
-            let capped = text[toks[first].start..]
-                .chars()
-                .next()
+                .find(|&i| toks.get(i).is_some_and(|t| t.kind != Kind::Space))
+                .is_none_or(|i| {
+                    toks.get(i).is_some_and(|t| t.kind == Kind::Mark) && ends_sentence(i)
+                });
+            let capped = text
+                .get(first_start..)
+                .and_then(|s| s.chars().next())
                 .is_some_and(char::is_uppercase);
             done.capital = done.capital || (opens && starts && capped);
             for entry in &run {
@@ -315,10 +360,10 @@ pub(super) fn apply(table: &Table, groups: &[String], text: &str) -> String {
         let mut out = String::new();
         let mut at = from;
         for &(start, end) in cuts.iter().filter(|(s, e)| *s >= from && *e <= to) {
-            out.push_str(&text[at..start]);
+            out.push_str(text.get(at..start).unwrap_or_default());
             at = end;
         }
-        out.push_str(&text[at..to]);
+        out.push_str(text.get(at..to).unwrap_or_default());
         out
     };
     let mut out = String::new();

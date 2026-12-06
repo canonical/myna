@@ -321,42 +321,51 @@ fn validate_switch_plan(plan: &SwitchPlan) -> Result<Vec<SwitchStep>, SystemConf
         })
         .collect::<Vec<_>>();
 
-    if connect_indices.is_empty() {
-        return Err(invalid_switch_plan(
-            last_operation,
-            "switch plan is missing the final connect",
-        ));
-    }
-    if connect_indices.len() != 1 {
-        return Err(invalid_switch_plan(
-            request_for_step(&result[connect_indices[1]]),
-            "switch plan must contain exactly one connect",
-        ));
-    }
-    if restart_indices.is_empty() {
-        return Err(invalid_switch_plan(
-            last_operation,
-            "switch plan is missing the final restart",
-        ));
-    }
-    if restart_indices.len() != 1 {
-        return Err(invalid_switch_plan(
-            request_for_step(&result[restart_indices[1]]),
-            "duplicate restart in switch plan",
-        ));
-    }
-
-    let connect_index = connect_indices[0];
-    let restart_index = restart_indices[0];
+    let connect_index = match connect_indices.as_slice() {
+        [] => {
+            return Err(invalid_switch_plan(
+                last_operation,
+                "switch plan is missing the final connect",
+            ));
+        }
+        [only] => *only,
+        [_, duplicate, ..] => {
+            let op = result
+                .get(*duplicate)
+                .map_or(last_operation, request_for_step);
+            return Err(invalid_switch_plan(
+                op,
+                "switch plan must contain exactly one connect",
+            ));
+        }
+    };
+    let restart_index = match restart_indices.as_slice() {
+        [] => {
+            return Err(invalid_switch_plan(
+                last_operation,
+                "switch plan is missing the final restart",
+            ));
+        }
+        [only] => *only,
+        [_, duplicate, ..] => {
+            let op = result
+                .get(*duplicate)
+                .map_or(last_operation, request_for_step);
+            return Err(invalid_switch_plan(op, "duplicate restart in switch plan"));
+        }
+    };
+    let restart_op = result
+        .get(restart_index)
+        .map_or(last_operation, request_for_step);
     if restart_index <= connect_index {
         return Err(invalid_switch_plan(
-            request_for_step(&result[restart_index]),
+            restart_op,
             "restart must follow the final connect",
         ));
     }
     if restart_index != result.len() - 1 {
         return Err(invalid_switch_plan(
-            request_for_step(&result[restart_index]),
+            restart_op,
             "restart must be the final switch operation",
         ));
     }
@@ -401,25 +410,25 @@ fn validate_operation(request: &CommandRequest) -> Result<SwitchStep, String> {
     let args = request.arguments();
     match args.first().map(String::as_str) {
         Some("connect" | "disconnect") => {
-            if args.len() != 3 {
+            let [verb, plug, target] = args else {
                 return Err(format!(
                     "switch plan operation must have 3 arguments, got {}",
                     args.len()
                 ));
+            };
+            if plug != ALLOWED_PLUG {
+                return Err(format!("unexpected plug {plug}"));
             }
-            if args[1] != ALLOWED_PLUG {
-                return Err(format!("unexpected plug {}", args[1]));
-            }
-            let (backend, slot) = args[2]
+            let (backend, slot) = target
                 .split_once(':')
-                .ok_or_else(|| format!("malformed slot {}", args[2]))?;
+                .ok_or_else(|| format!("malformed slot {target}"))?;
             if !is_valid_snap_name(backend) {
                 return Err(format!("invalid backend snap name: {backend}"));
             }
             if !is_valid_slot_name(slot) {
                 return Err(format!("invalid backend slot name: {slot}"));
             }
-            let action = match args[0].as_str() {
+            let action = match verb.as_str() {
                 "connect" => InterfaceAction::Connect {
                     backend_snap: backend.to_owned(),
                     backend_slot: slot.to_owned(),

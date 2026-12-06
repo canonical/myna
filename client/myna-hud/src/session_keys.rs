@@ -71,7 +71,12 @@ impl SessionKeys for X11SessionKeys {
         let unavailable = |e: &dyn std::fmt::Display| GrabError::Unavailable(e.to_string());
         let (conn, screen) =
             RustConnection::connect(self.display.as_deref()).map_err(|e| unavailable(&e))?;
-        let root = conn.setup().roots[screen].root;
+        let root = conn
+            .setup()
+            .roots
+            .get(screen)
+            .ok_or_else(|| unavailable(&"X11 screen index out of range"))?
+            .root;
         let keycode = keycode_of(&conn, KEYSYM_ESCAPE)
             .ok_or_else(|| unavailable(&"the keyboard has no Escape"))?;
 
@@ -158,8 +163,7 @@ impl SessionKeys for X11SessionKeys {
             for modifiers in [0, lock, num, lock | num] {
                 drop(conn.ungrab_key(keycode, root, modifiers.into()));
             }
-            let message =
-                ClientMessageEvent::new(32, wake, conn.setup().roots[screen].root, [0; 5]);
+            let message = ClientMessageEvent::new(32, wake, root, [0; 5]);
             drop(conn.send_event(false, wake, EventMask::NO_EVENT, message));
             if let Err(err) = conn.flush() {
                 myna_core::dbg_log!("hud", "X11 session-keys flush failed: {err}");

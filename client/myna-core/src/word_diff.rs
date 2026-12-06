@@ -48,13 +48,17 @@ fn tokens(text: &str) -> (Vec<Token<'_>>, &str) {
     let mut rest = text;
     loop {
         let body = rest.trim_start();
-        let lead = &rest[..rest.len() - body.len()];
+        let lead = rest.get(..rest.len() - body.len()).unwrap_or_default();
         let Some(first) = body.chars().next() else {
             return (out, lead);
         };
         let mut end = first.len_utf8();
         if first.is_alphanumeric() && !spaceless(first) {
-            let mut chars = body[end..].char_indices().peekable();
+            let mut chars = body
+                .get(end..)
+                .unwrap_or_default()
+                .char_indices()
+                .peekable();
             while let Some((at, c)) = chars.next() {
                 let inner = matches!(c, '\'' | '\u{2019}' | '-')
                     && chars.peek().is_some_and(|(_, n)| n.is_alphanumeric());
@@ -67,9 +71,9 @@ fn tokens(text: &str) -> (Vec<Token<'_>>, &str) {
         }
         out.push(Token {
             lead,
-            word: &body[..end],
+            word: body.get(..end).unwrap_or_default(),
         });
-        rest = &body[end..];
+        rest = body.get(end..).unwrap_or_default();
     }
 }
 
@@ -77,7 +81,11 @@ fn tokens(text: &str) -> (Vec<Token<'_>>, &str) {
 pub fn diff(from: &str, to: &str) -> Vec<Piece> {
     let (a, _) = tokens(from);
     let (b, tail) = tokens(to);
-    let same = |i: usize, j: usize| a[i].word == b[j].word;
+    let same = |i: usize, j: usize| {
+        a.get(i)
+            .zip(b.get(j))
+            .is_some_and(|(ta, tb)| ta.word == tb.word)
+    };
     let (mut head, mut end_a, mut end_b) = (0, a.len(), b.len());
     while head < end_a && head < end_b && same(head, head) {
         head += 1;
@@ -90,13 +98,17 @@ pub fn diff(from: &str, to: &str) -> Vec<Piece> {
     // keep[i][j]: longest common run of a[head+i..] and b[head+j..].
     let table = (n * m <= BUDGET).then(|| {
         let mut t = vec![0u32; (n + 1) * (m + 1)];
+        let at = |tbl: &[u32], idx: usize| tbl.get(idx).copied().unwrap_or(0);
         for i in (0..n).rev() {
             for j in (0..m).rev() {
-                t[i * (m + 1) + j] = if same(head + i, head + j) {
-                    t[(i + 1) * (m + 1) + j + 1] + 1
+                let val = if same(head + i, head + j) {
+                    at(&t, (i + 1) * (m + 1) + j + 1) + 1
                 } else {
-                    t[(i + 1) * (m + 1) + j].max(t[i * (m + 1) + j + 1])
+                    at(&t, (i + 1) * (m + 1) + j).max(at(&t, i * (m + 1) + j + 1))
                 };
+                if let Some(cell) = t.get_mut(i * (m + 1) + j) {
+                    *cell = val;
+                }
             }
         }
         t
@@ -109,14 +121,19 @@ pub fn diff(from: &str, to: &str) -> Vec<Piece> {
             _ => pieces.push(Piece { op, text }),
         }
     };
-    for token in &b[..head] {
+    for token in b.get(..head).unwrap_or_default() {
         push(Op::Same, token);
     }
     let (mut i, mut j) = (0, 0);
     while i < n || j < m {
         let step = match &table {
             _ if i < n && j < m && same(head + i, head + j) => Op::Same,
-            Some(t) if i < n && (j == m || t[(i + 1) * (m + 1) + j] >= t[i * (m + 1) + j + 1]) => {
+            Some(t)
+                if i < n
+                    && (j == m
+                        || t.get((i + 1) * (m + 1) + j).copied().unwrap_or(0)
+                            >= t.get(i * (m + 1) + j + 1).copied().unwrap_or(0)) =>
+            {
                 Op::Removed
             }
             Some(_) if j < m => Op::Added,
@@ -125,21 +142,27 @@ pub fn diff(from: &str, to: &str) -> Vec<Piece> {
         };
         match step {
             Op::Same => {
-                push(Op::Same, &b[head + j]);
+                if let Some(tok) = b.get(head + j) {
+                    push(Op::Same, tok);
+                }
                 i += 1;
                 j += 1;
             }
             Op::Removed => {
-                push(Op::Removed, &a[head + i]);
+                if let Some(tok) = a.get(head + i) {
+                    push(Op::Removed, tok);
+                }
                 i += 1;
             }
             Op::Added => {
-                push(Op::Added, &b[head + j]);
+                if let Some(tok) = b.get(head + j) {
+                    push(Op::Added, tok);
+                }
                 j += 1;
             }
         }
     }
-    for token in &b[end_b..] {
+    for token in b.get(end_b..).unwrap_or_default() {
         push(Op::Same, token);
     }
     if !tail.is_empty() {

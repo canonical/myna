@@ -81,7 +81,12 @@ fn named(toks: &[Tok<'_>], at: usize, floor: usize) -> Option<Change> {
         if !(from..at).all(|i| joined(toks, i)) {
             return None;
         }
-        let words: Vec<&str> = toks[from..at].iter().map(|t| t.key.as_str()).collect();
+        let words: Vec<&str> = toks
+            .get(from..at)
+            .unwrap_or_default()
+            .iter()
+            .map(|t| t.key.as_str())
+            .collect();
         let name = words.join(" ").replace('-', " ");
         let (_, emoji) = EMOJI.iter().find(|(known, _)| *known == name)?;
         Some(Change {
@@ -95,8 +100,8 @@ fn named(toks: &[Tok<'_>], at: usize, floor: usize) -> Option<Change> {
 pub(super) fn apply(text: &str) -> String {
     let toks = tokens(text);
     let mut changes: Vec<Change> = Vec::new();
-    for at in 0..toks.len() {
-        if toks[at].key == "emoji" {
+    for (at, tok) in toks.iter().enumerate() {
+        if tok.key == "emoji" {
             let floor = changes.last().map_or(0, |c| c.from + c.len);
             changes.extend(named(&toks, at, floor));
         }

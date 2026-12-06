@@ -46,7 +46,11 @@ fn capitalised(word: &str) -> String {
     match word.char_indices().find(|(_, c)| !OPENERS.contains(c)) {
         Some((i, c)) => {
             let upper: String = c.to_uppercase().collect();
-            format!("{}{upper}{}", &word[..i], &word[i + c.len_utf8()..])
+            format!(
+                "{}{upper}{}",
+                word.get(..i).unwrap_or_default(),
+                word.get(i + c.len_utf8()..).unwrap_or_default()
+            )
         }
         None => word.to_owned(),
     }
@@ -108,10 +112,11 @@ fn decode(words: &[&str], tags: &[usize]) -> String {
 /// The best tag per word, except that a DELETE needs probability `tau`.
 fn pick(logits: &[[f32; 4]], tau: f32) -> Vec<usize> {
     let best = |row: &[f32; 4], skip: Option<usize>| {
-        (0..4)
-            .filter(|&t| Some(t) != skip)
-            .max_by(|&a, &b| row[a].total_cmp(&row[b]))
-            .unwrap_or(KEEP)
+        row.iter()
+            .enumerate()
+            .filter(|&(t, _)| Some(t) != skip)
+            .max_by(|(_, a), (_, b)| a.total_cmp(b))
+            .map_or(KEEP, |(t, _)| t)
     };
     logits
         .iter()
@@ -141,10 +146,13 @@ fn tag(
     loop {
         let end = words.len().min(start + WINDOW);
         let middle = (start + end - 1) as f32 / 2.0;
-        for (k, row) in logits(&words[start..end])?.into_iter().enumerate() {
+        let window = words.get(start..end).unwrap_or_default();
+        for (k, row) in logits(window)?.into_iter().enumerate() {
             let centrality = -((start + k) as f32 - middle).abs();
-            if centrality > best[start + k].1 {
-                best[start + k] = (row, centrality);
+            if let Some(slot) = best.get_mut(start + k) {
+                if centrality > slot.1 {
+                    *slot = (row, centrality);
+                }
             }
         }
         if end == words.len() {
@@ -235,7 +243,11 @@ impl Loaded {
             .session
             .run(ort::inputs!["input_ids" => ids, "attention_mask" => mask])
             .map_err(|e| refused("tagging", e))?;
-        let (_, out) = outputs[0]
+        let (_, first_output) = outputs
+            .iter()
+            .next()
+            .ok_or_else(|| Refused("tagger returned no outputs".into()))?;
+        let (_, out) = first_output
             .try_extract_tensor::<f32>()
             .map_err(|e| refused("reading the tags", e))?;
         let mut logits = vec![[0.0; 4]; words.len()];
@@ -245,9 +257,13 @@ impl Loaded {
                 continue;
             };
             let row = out.get(position * 4..position * 4 + 4);
-            if let (Some(row), Some(false)) = (row, seen.get(word).copied()) {
-                seen[word] = true;
-                logits[word].copy_from_slice(row);
+            if let (Some(row), Some(flag), Some(dst)) =
+                (row, seen.get_mut(word), logits.get_mut(word))
+            {
+                if !*flag {
+                    *flag = true;
+                    dst.copy_from_slice(row);
+                }
             }
         }
         Ok(logits)
@@ -423,7 +439,7 @@ mod tests {
         windows: &'a mut Vec<(usize, usize)>,
     ) -> impl FnMut(&[&str]) -> Result<Logits, Refused> + 'a {
         move |words| {
-            let number = |w: &str| w[1..].parse::<usize>().unwrap();
+            let number = |w: &str| w.get(1..).unwrap().parse::<usize>().unwrap();
             let first = number(words[0]);
             windows.push((first, words.len()));
             Ok(words

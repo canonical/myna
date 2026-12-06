@@ -1638,7 +1638,7 @@ mod tests {
         tokio::time::sleep(Timing::default().rotate + Duration::from_secs(10)).await;
 
         let caption = status(&rig, "talk").unwrap();
-        let heard = words(&caption.text[..caption.stable]);
+        let heard = words(caption.text.get(..caption.stable).unwrap());
         rig.wanted.send(Vec::new()).unwrap();
         settle().await;
         let file = std::fs::read_to_string(&saved).unwrap();
@@ -1922,7 +1922,10 @@ mod tests {
             caption.text,
             "[es] Hello everyone. [es] And welcome to the show"
         );
-        assert_eq!(&caption.text[..caption.stable], "[es] Hello everyone.");
+        assert_eq!(
+            caption.text.get(..caption.stable),
+            Some("[es] Hello everyone.")
+        );
     }
 
     /// What the file holds is what the overlay settled on, processed.
@@ -1947,7 +1950,7 @@ mod tests {
             c.text.matches("[es]").count() == 3 && c.stable == c.text.len()
         })
         .await;
-        let heard = words(&caption.text[..caption.stable]);
+        let heard = words(caption.text.get(..caption.stable).unwrap());
         assert_eq!(
             heard,
             "[es] One sentence. [es] Two sentences. [es] Three things."

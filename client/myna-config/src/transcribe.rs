@@ -144,9 +144,9 @@ impl FileResult {
         let place = match files.as_slice() {
             [] => String::new(),
             [one] => shown(one),
-            many => format!(
+            many @ [first, ..] => format!(
                 "{} ({})",
-                shown(many[0].rsplit_once('/').map_or("", |(dir, _)| dir)),
+                shown(first.rsplit_once('/').map_or("", |(dir, _)| dir)),
                 many.iter()
                     .map(|f| f.rsplit_once('/').map_or(f.as_str(), |(_, name)| name))
                     .collect::<Vec<_>>()

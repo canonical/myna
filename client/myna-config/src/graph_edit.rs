@@ -52,7 +52,9 @@ pub fn apply(processing: &mut Graphs, id: &str, edit: Edit) -> bool {
         processing.graphs.remove(index);
         return true;
     }
-    let graph = &mut processing.graphs[index];
+    let Some(graph) = processing.graphs.get_mut(index) else {
+        return false;
+    };
     let count = graph.steps.len();
     match edit {
         Edit::Rename(name) => {
@@ -68,11 +70,21 @@ pub fn apply(processing: &mut Graphs, id: &str, edit: Edit) -> bool {
         Edit::Remove(step) if step < count => {
             graph.steps.remove(step);
         }
-        Edit::Switch { step, on } if step < count => graph.steps[step].on = on,
-        Edit::Target { step, to } if step < count => {
-            graph.steps[step].params.insert("to".into(), to);
+        Edit::Switch { step, on } if step < count => {
+            if let Some(s) = graph.steps.get_mut(step) {
+                s.on = on;
+            }
         }
-        Edit::Params { step, params } if step < count => graph.steps[step].params = params,
+        Edit::Target { step, to } if step < count => {
+            if let Some(s) = graph.steps.get_mut(step) {
+                s.params.insert("to".into(), to);
+            }
+        }
+        Edit::Params { step, params } if step < count => {
+            if let Some(s) = graph.steps.get_mut(step) {
+                s.params = params;
+            }
+        }
         Edit::Move { .. }
         | Edit::Remove(_)
         | Edit::Params { .. }
