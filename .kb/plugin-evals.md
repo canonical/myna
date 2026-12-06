@@ -22,6 +22,9 @@ Per case: exact match and character edit distance. Per speech model: exact match
 - `dev/plugin_eval_record.py` records the set (`--list`, `--redo ID`); `dev/plugin_eval_synth.py` makes robot audio with espeak-ng `en-gb-x-rp`. Synthetic scores prove the runner, never a speaker. Label them so.
 - Cases tagged `false-friend` and `literal` are read straight through, with no beat.
 - A new plugin gets a file in the same format; nothing in the runner names punctuation beyond the `setup` block.
+- A model whose component is installed but not served (Whisper large-v3-turbo on chug, 2026-12-05) runs from the tree's server on a private socket, not by reconfiguring the snap. The snap's own `bin/python3` is a dangling symlink outside confinement, so borrow its libraries with a uv Python of the same minor version:
+  `PYTHONPATH=server/src:/snap/myna-whisper/current/lib/python3.12/site-packages ~/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/bin/python3 -m myna.server --socket run/turbo.sock --adapter whisper --model /snap/myna-whisper/components/<rev>/model-large-v3-turbo (no `current` link for components; `ls /snap/myna-whisper/components/`) --device cuda --compute-type float16 --preload`
+  (CUDA libraries come from the `gpu-nvidia` component's `site-packages` when the host has none: add it to `PYTHONPATH`), then point the runner at `run/turbo.sock`. Scores of every model on Charles' voice: `~/myna-processing-graphs/evals/results-charles-2026-12-05.md` (turbo best, 28/43).
 
 # Architecture
 
