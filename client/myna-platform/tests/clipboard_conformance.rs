@@ -1,6 +1,8 @@
 //! The clipboard suite against an in-memory reference, and against that
 //! backend with one flaw each, which the suite must reject.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
 

@@ -1,6 +1,8 @@
 //! `TextModels` followed on a private bus: nothing while no daemon runs,
 //! its value once one comes, and each change it signals.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};

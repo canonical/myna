@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::future::Future;

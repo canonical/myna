@@ -3,6 +3,8 @@
 //! its own: no Plasma session. The test acts as Plasma's Shortcuts settings
 //! through the same connection.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 mod common;
 
 use std::cell::RefCell;

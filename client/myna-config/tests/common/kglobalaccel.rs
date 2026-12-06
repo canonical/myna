@@ -10,6 +10,8 @@
 //!
 //! What the stand-in holds is shared with the test through [`State`].
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::sync::{Arc, Mutex};
 
 use gio::glib::Variant;

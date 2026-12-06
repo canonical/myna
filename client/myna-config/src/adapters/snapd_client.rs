@@ -314,7 +314,7 @@ pub fn is_valid_snap_name(name: &str) -> bool {
     if !bytes[0].is_ascii_lowercase() && !bytes[0].is_ascii_digit() {
         return false;
     }
-    if *bytes.last().unwrap() == b'-' {
+    if bytes.last() == Some(&b'-') {
         return false;
     }
     let mut prev_hyphen = false;

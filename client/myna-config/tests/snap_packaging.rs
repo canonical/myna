@@ -4,6 +4,9 @@
 //! not on the argv the wrapper builds - argv can be right against a schema
 //! that no longer exists.
 
+#![expect(clippy::panic, reason = "integration test helpers")]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

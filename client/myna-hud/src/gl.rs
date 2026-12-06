@@ -201,7 +201,8 @@ impl RibbonRenderer {
             (epoxy::epoxy_glAttachShader)(program, vertex);
             (epoxy::epoxy_glAttachShader)(program, fragment);
             // Bind before linking so the renderer never has to query it.
-            let name = CString::new(crate::shader::POSITION_ATTRIBUTE).unwrap();
+            let name = CString::new(crate::shader::POSITION_ATTRIBUTE)
+                .map_err(|e| ShaderError(e.to_string()))?;
             (epoxy::epoxy_glBindAttribLocation)(program, POSITION_LOCATION, name.as_ptr());
             (epoxy::epoxy_glLinkProgram)(program);
 

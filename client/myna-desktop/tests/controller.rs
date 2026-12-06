@@ -8,6 +8,8 @@
 //! `run_dictation` path over `FakeBackend` + a mock capture source, so the
 //! capture-at-press / ready-gate reuse is exercised, not re-implemented.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 

@@ -1,3 +1,8 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "test-only command-runner fixture binary"
+)]
+
 use std::io::{self, Write};
 use std::time::Duration;
 

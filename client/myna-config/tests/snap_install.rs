@@ -1,6 +1,8 @@
 //! Installing a snap from the onboarding rows: one request as the user, then
 //! its change followed to the end, its download reported as it grows.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::future::Future;

@@ -1,6 +1,8 @@
 //! The clipboard suite: the backend-neutral invariants of
 //! [`crate::clipboard`].
 
+#![expect(clippy::unwrap_used, reason = "conformance test suite")]
+
 use super::Report;
 use crate::clipboard::Clipboard;
 

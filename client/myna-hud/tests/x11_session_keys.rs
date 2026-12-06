@@ -3,6 +3,8 @@
 //
 // Needs Xvfb, which the workshop has; it fails without it.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 mod support;
 
 use std::time::Duration;

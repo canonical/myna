@@ -3,6 +3,8 @@
 //! synchronously; the test acts as another client through the same
 //! connection.
 
+#![expect(clippy::unwrap_used, reason = "testing-feature private bus harness")]
+
 use std::io::BufRead;
 
 use gio::glib::{MainContext, MainLoop};

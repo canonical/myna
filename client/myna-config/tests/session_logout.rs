@@ -1,6 +1,8 @@
 //! Each desktop's logout request against a stand-in session manager on a
 //! private peer-to-peer connection.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::cell::RefCell;
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;

@@ -1,6 +1,8 @@
 //! A session that wants an engine names the server's pair for it in
 //! `transcription.model`; one that wants none sends no model at all.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use futures_util::{SinkExt, StreamExt};
 use myna_core::SessionConfig;
 use myna_orchestrator::{BackendClient, WsUnixIe115Backend};

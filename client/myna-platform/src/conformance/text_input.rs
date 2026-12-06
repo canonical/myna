@@ -1,6 +1,8 @@
 //! The text input suite: the backend-neutral invariants of
 //! [`crate::text_input`].
 
+#![expect(clippy::panic, reason = "conformance test suite assertions")]
+
 use std::time::Duration;
 
 use async_trait::async_trait;

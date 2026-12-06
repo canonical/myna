@@ -10,6 +10,8 @@
 // xfwm4 is under load, and the HUD is driven through every size change a
 // dictation makes. Gated like the other GTK suites (`ui-check`).
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 mod support;
 
 use std::io::{BufRead, BufReader};

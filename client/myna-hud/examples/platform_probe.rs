@@ -6,6 +6,8 @@
 // Run with:  xvfb-run -a cargo run -p myna-hud --example platform_probe
 // `--watch` keeps it running and prints the readings at every change.
 
+#![expect(clippy::unwrap_used, reason = "dev example binary")]
+
 use gtk::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;

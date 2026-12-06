@@ -12,6 +12,9 @@
 //! hung server fails the test instead of hanging the suite. Mirrors
 //! `tests/ws_unix_backend.rs` (T39).
 
+#![expect(clippy::panic, reason = "integration test helpers")]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};

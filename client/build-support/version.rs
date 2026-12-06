@@ -71,6 +71,10 @@ pub(crate) fn emit() {
     let checkout = std::env::var_os("MYNA_REPO_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| workspace.join(".."));
+    #[expect(
+        clippy::panic,
+        reason = "build script aborts compilation when version cannot be resolved"
+    )]
     let resolved = resolve(&workspace, &checkout).unwrap_or_else(|error| panic!("{error}"));
     for path in &resolved.watch {
         println!("cargo:rerun-if-changed={}", path.display());

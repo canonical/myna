@@ -165,6 +165,10 @@ fn typelib_paths() -> Vec<PathBuf> {
     paths
 }
 
+#[expect(
+    clippy::panic,
+    reason = "build script aborts compilation on missing blueprint-compiler or compilation error"
+)]
 fn fail(summary: &str, detail: &str) -> ! {
     panic!("{summary}. {detail}");
 }

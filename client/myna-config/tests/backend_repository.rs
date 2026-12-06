@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::future::{poll_fn, Future};
 use std::sync::{
     atomic::{AtomicBool, Ordering},

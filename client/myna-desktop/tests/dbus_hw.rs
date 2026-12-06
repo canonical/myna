@@ -15,6 +15,9 @@
 //! It skips cleanly when the gate is unset, so the suite compiles and runs as a
 //! no-op offline; the same code runs on the desktop VM and hardware.
 
+#![expect(clippy::panic, reason = "integration test helpers")]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use myna_desktop::dbus::serve::{ServeError, ZbusBus};
 use myna_desktop::dbus::BUS_NAME;
 

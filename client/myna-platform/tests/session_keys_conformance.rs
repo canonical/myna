@@ -1,6 +1,8 @@
 //! The session keys suite against an in-memory desktop, and against that
 //! backend with one flaw each, which the suite must reject.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex};
 

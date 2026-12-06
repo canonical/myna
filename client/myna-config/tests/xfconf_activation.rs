@@ -5,6 +5,8 @@
 //! synchronously; the test acts as another xfconf client through the same
 //! connection, the way xfce4-keyboard-settings would.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 mod common;
 
 use std::cell::RefCell;

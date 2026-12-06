@@ -1,6 +1,8 @@
 //! The Xfce and KDE components against a scratch home, `/proc`, `PATH` and
 //! config directories, and a scripted `im-config` and `ibus`.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;

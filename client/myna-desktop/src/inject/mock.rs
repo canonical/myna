@@ -13,6 +13,8 @@
 //! field detection by default; preedit tests opt in via
 //! [`MockInjector::with_preedit_support`].
 
+#![expect(clippy::unwrap_used, reason = "test-support mock injector")]
+
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;

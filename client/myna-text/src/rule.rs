@@ -121,7 +121,7 @@ fn stutter_in_context(toks: &[Tok], at: usize) -> bool {
                 && (plural || or_so)
                 && (at == 0
                     || !(number(&toks[at - 1].word)
-                        || LABELS.contains(&word(at - 1).unwrap().as_str())))
+                        || word(at - 1).is_some_and(|w| LABELS.contains(&w.as_str()))))
         }
         _ => false,
     }

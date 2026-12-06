@@ -728,6 +728,10 @@ pub fn pack_ribbon_uniforms(
 /// conversion in expressions like `1 / 2`, so integers need a decimal).
 /// Panics on non-finite input — a generator refusing to emit garbage, the
 /// same contract the GJS `f()` exception enforced.
+#[expect(
+    clippy::panic,
+    reason = "shader generator invariant: refuses non-finite GLSL float literals"
+)]
 fn f(value: f64) -> String {
     if !value.is_finite() {
         panic!("ribbon shader: refusing to emit non-finite {value}");
@@ -817,6 +821,10 @@ fn emit_gradient(
         let from = &pair[0];
         let to = &pair[1];
         let span = to.pos - from.pos;
+        #[expect(
+            clippy::panic,
+            reason = "shader generator invariant: color stops must strictly increase"
+        )]
         if span <= 0.0 {
             panic!("ribbon shader: {fn_name} stops must strictly increase");
         }

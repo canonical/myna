@@ -5,6 +5,8 @@
 //! states) with no GTK and no display.
 //! (contract indicator.md N-mapping tests).
 
+#![expect(clippy::unwrap_used, reason = "test-support mock indicator")]
+
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;

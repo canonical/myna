@@ -9,6 +9,8 @@
 //
 //   xvfb-run -a cargo run -p myna-hud --example accent_change
 
+#![expect(clippy::unwrap_used, reason = "dev example binary")]
+
 use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;

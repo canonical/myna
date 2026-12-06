@@ -1,5 +1,7 @@
 //! The speech suite: the backend-neutral invariants of [`crate::speech`].
 
+#![expect(clippy::unwrap_used, reason = "conformance test suite")]
+
 use super::Report;
 use crate::speech::Speaker;
 

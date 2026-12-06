@@ -9,6 +9,8 @@
 //
 // Needs sway and dbus-daemon, which the workshop has; it fails without them.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 mod support;
 
 use std::io::{BufRead, BufReader};

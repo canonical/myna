@@ -12,6 +12,8 @@
 //! skipping. The server interaction is wrapped in a bounded timeout so a
 //! hung server fails the test instead of hanging the suite.
 
+#![expect(clippy::panic, reason = "integration test helpers")]
+
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};

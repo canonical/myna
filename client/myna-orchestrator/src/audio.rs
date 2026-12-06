@@ -146,7 +146,8 @@ fn parse_wav(bytes: &[u8]) -> Result<(AudioFormat, Bytes), String> {
     let mut i = 12;
     while i + 8 <= bytes.len() {
         let id = &bytes[i..i + 4];
-        let size = u32::from_le_bytes(bytes[i + 4..i + 8].try_into().unwrap()) as usize;
+        let size =
+            u32::from_le_bytes([bytes[i + 4], bytes[i + 5], bytes[i + 6], bytes[i + 7]]) as usize;
         let body = i + 8;
         let body_end = body.saturating_add(size).min(bytes.len());
         match id {

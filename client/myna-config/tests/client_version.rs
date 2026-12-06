@@ -1,5 +1,7 @@
 // Not `#[path]`: a path through tests/ falls under cargo-llvm-cov's default
 // ignore and the module vanishes from coverage.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 mod version {
     include!(concat!(
         env!("CARGO_MANIFEST_DIR"),

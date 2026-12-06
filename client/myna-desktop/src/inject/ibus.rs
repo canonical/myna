@@ -1281,9 +1281,7 @@ struct FactoryObject;
 #[zbus::interface(name = "org.freedesktop.IBus.Factory")]
 impl FactoryObject {
     async fn create_engine(&self, _name: String) -> zbus::zvariant::OwnedObjectPath {
-        zbus::zvariant::ObjectPath::try_from(ENGINE_PATH)
-            .unwrap()
-            .into()
+        zbus::zvariant::ObjectPath::from_static_str_unchecked(ENGINE_PATH).into()
     }
 }
 

@@ -1,6 +1,9 @@
 //! The HUD host supervisor against a private session bus and a fake HUD
 //! script that records what happens to it.
 
+#![expect(clippy::panic, reason = "integration test helpers")]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::io::BufRead;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};

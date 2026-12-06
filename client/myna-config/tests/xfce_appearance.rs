@@ -2,6 +2,8 @@
 //! its own as it starts, and then no longer notices a change of the
 //! desktop's. The stand-in xfconfd stands for xfsettingsd's channel.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 mod common;
 
 use std::cell::Cell;

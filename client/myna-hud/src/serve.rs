@@ -90,14 +90,20 @@ impl Shared {
 
     /// The `HudStyle` nick currently advertised.
     pub fn hud_style(&self) -> String {
-        self.hud_style.lock().unwrap().clone()
+        self.hud_style
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// Advertise a different indicator style (the lab's style selector), so a
     /// real `myna-hud` consuming this simulator exercises the same push path
     /// the daemon uses.
     pub fn set_hud_style(&self, nick: &str) {
-        *self.hud_style.lock().unwrap() = nick.to_string();
+        *self
+            .hud_style
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = nick.to_string();
     }
 
     /// Replace the live controls (called by the lab UI).
@@ -111,16 +117,30 @@ impl Shared {
     /// flag, so a `gdbus … Toggle` still works too.
     pub fn set_controls(&self, controls: Controls) {
         let active = controls.state != wire::IDLE;
-        *self.controls.lock().unwrap() = controls;
-        self.session.lock().unwrap().set_active(active);
+        *self
+            .controls
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = controls;
+        self.session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .set_active(active);
     }
 
     /// The `(State, StatusMessage, rms, peak)` to publish right now, from the
     /// current controls and session flag. Public so the lab's slider→bus
     /// wiring can be pinned without a bus (tests/serve_levels.rs).
     pub fn snapshot(&self) -> (String, String, f64, f64) {
-        let controls = self.controls.lock().unwrap().clone();
-        let active = self.session.lock().unwrap().is_active();
+        let controls = self
+            .controls
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let active = self
+            .session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_active();
         // When not publishing (the lab toggle is off), force idle so
         // consumers see the HUD go quiet — the observable effect of
         // "unpublish" without the name-release race.
@@ -169,20 +189,33 @@ impl Dictation {
     /// `Start`: begin a session (equivalent to a hotkey Press). The
     /// simulator never fails, so `ok` is always true (C7 shape preserved).
     async fn start(&mut self) -> (bool, String) {
-        let outcome = self.shared.session.lock().unwrap().start();
+        let outcome = self
+            .shared
+            .session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .start();
         let (ok, error) = outcome.to_wire();
         (ok, error.to_string())
     }
 
     /// `Stop`: end the active session. No-op if idle.
     async fn stop(&mut self) {
-        self.shared.session.lock().unwrap().stop();
+        self.shared
+            .session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .stop();
     }
 
     /// `Toggle`: Start if idle, else Stop (dedup via
     /// [`Session`](crate::session_control::Session) — C6).
     async fn toggle(&mut self) {
-        self.shared.session.lock().unwrap().toggle();
+        self.shared
+            .session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .toggle();
     }
 
     #[zbus(property)]
