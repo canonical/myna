@@ -88,6 +88,8 @@ sed -i "s/^members = .*/$members/" "$stage/Cargo.toml"
 # Filtered to the Ubuntu build targets: the winapi/windows-sys crates alone
 # are 130 MB unpacked. gettext-sys carries a gettext tarball it builds only
 # without the gettext-system feature, which this workspace always sets.
+# libloading (via bindgen) ships Windows DLLs for its own tests, which
+# lintian flags as prebuilt binaries.
 (cd "$stage" && cargo vendor-filterer \
     --platform=x86_64-unknown-linux-gnu \
     --platform=aarch64-unknown-linux-gnu \
@@ -96,6 +98,7 @@ sed -i "s/^members = .*/$members/" "$stage/Cargo.toml"
     --platform=riscv64gc-unknown-linux-gnu \
     --platform=s390x-unknown-linux-gnu \
     --exclude-crate-path='gettext-sys#gettext-*.tar.xz' \
+    --exclude-crate-path='libloading#tests/*.dll' \
     vendor >/dev/null)
 (cd "$stage" && cargo metadata --offline --locked --format-version 1 >/dev/null)
 

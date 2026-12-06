@@ -15,7 +15,6 @@ COMMON = {
     "Apache-2.0": "Apache-2.0",
     "GPL-3.0-only": "GPL-3",
     "MPL-2.0": "MPL-2.0",
-    "BSD-3-Clause": "BSD-3-Clause",
     "CC0-1.0": "CC0-1.0",
 }
 # License file names to look for, per licence atom, when the text has to be
@@ -26,6 +25,7 @@ FILES = {
     "Unlicense": ["UNLICENSE", "LICENSE-UNLICENSE", "LICENSE"],
     "Unicode-3.0": ["LICENSE-UNICODE", "LICENSE"],
     "Zlib": ["LICENSE-ZLIB", "LICENSE-ZLIB.md", "LICENSE"],
+    "BSD-3-Clause": ["LICENSE-BSD", "LICENSE"],
     "ISC": ["LICENSE-ISC", "LICENSE"],
     "0BSD": ["LICENSE-0BSD", "LICENSE"],
     "BSL-1.0": ["LICENSE-BOOST", "LICENSE"],
