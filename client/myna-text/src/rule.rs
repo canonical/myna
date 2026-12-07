@@ -1,7 +1,8 @@
-//! Stutters and filled pauses, removed without a model.
+//! Stutters, filled pauses and retractions, removed without a model.
 //!
 //! Only what no speaker means is touched: an immediate repeat of one to
-//! four words and a vocalised pause (`um`, `euh`, `ähm`). Words that are
+//! four words, a vocalised pause (`um`, `euh`, `ähm`) and, in English, the
+//! sentence a "scratch that" takes back. Words that are
 //! sometimes a pause and sometimes speech (`like`, `so`, `well`) and
 //! self-repairs are left for the tagger, which runs on what this leaves.
 
@@ -286,12 +287,51 @@ fn unpause(toks: Vec<Tok>, lang: Lang) -> (Vec<Tok>, bool) {
     (out, edited)
 }
 
+/// Drops what the speaker took back (`myna_core::retraction`), and gives a
+/// capital to the word that now opens the text or a sentence.
+fn retract(toks: Vec<Tok>, text: &str) -> (Vec<Tok>, bool) {
+    let raw: Vec<&str> = text.split_whitespace().collect();
+    let keep = myna_core::retraction::keep(&raw);
+    if keep.iter().all(|&k| k) {
+        return (toks, false);
+    }
+    let mut out: Vec<Tok> = Vec::with_capacity(toks.len());
+    let mut after_gap = false;
+    for (tok, keep) in toks.into_iter().zip(keep) {
+        if !keep {
+            after_gap = true;
+            continue;
+        }
+        let opens = out.last().is_none_or(Tok::closes_sentence);
+        let word = match tok.word.chars().next() {
+            Some(first) if after_gap && opens && first.is_lowercase() => {
+                let upper: String = first.to_uppercase().collect();
+                format!(
+                    "{upper}{}",
+                    tok.word.get(first.len_utf8()..).unwrap_or_default()
+                )
+            }
+            _ => tok.word.clone(),
+        };
+        out.push(Tok { word, ..tok });
+        after_gap = false;
+    }
+    (out, true)
+}
+
 pub(crate) fn clean(text: &str, lang: Lang) -> String {
     let mut toks: Vec<Tok> = text.split_whitespace().map(Tok::new).collect();
+    let mut retracted = false;
+    if lang == Lang::En {
+        (toks, retracted) = retract(toks, text);
+    }
     let collapsed = collapse(&mut toks);
     let (toks, paused) = unpause(toks, lang);
-    if !(collapsed || paused) || toks.is_empty() {
+    if !(collapsed || paused || retracted) {
         return text.to_owned();
+    }
+    if toks.is_empty() {
+        return String::new();
     }
     let lead = text
         .get(..text.len() - text.trim_start().len())
@@ -307,6 +347,27 @@ mod tests {
 
     fn en(text: &str) -> String {
         clean(text, Lang::En)
+    }
+
+    #[test]
+    fn a_retraction_takes_back_the_sentence_before_it() {
+        assert_eq!(
+            en("It ships in plugins bad. Sorry, scratch that. It's in plugins good."),
+            "It's in plugins good."
+        );
+        assert_eq!(
+            en("Hello there. It is red. Scratch that, it is blue."),
+            "Hello there. It is blue."
+        );
+        assert_eq!(en("Hello there. Scratch that."), "");
+        assert_eq!(
+            en("Scratch that itch is hard."),
+            "Scratch that itch is hard."
+        );
+        assert_eq!(
+            clean("Hi. Scratch that. hello", Lang::Any),
+            "Hi. Scratch that. hello"
+        );
     }
 
     #[test]
