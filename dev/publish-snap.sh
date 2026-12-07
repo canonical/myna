@@ -52,5 +52,11 @@ if [[ $status != "Status: released" && $status != "Status: ready to release!" ]]
     exit 1
 fi
 # "Revision N of 'x' created" (older snapcraft), "Revision N created for 'x'".
+# Without the number no later push can reuse this revision: fail loudly
+# rather than leave an empty released-revision.
 sed -n "s/^Revision \([0-9][0-9]*\)\( of\| created for\) '$name'.*/\1/p" "$log" | tail -n 1 >"$snap_dir/released-revision"
-[[ -s $snap_dir/released-revision ]] || echo "publish-snap: no revision number in snapcraft's output; a later push cannot reuse this one" >&2
+if [[ ! -s $snap_dir/released-revision ]]; then
+    echo "::error::publish-snap: no revision number for $name in snapcraft's output; snaps.yml could never reuse it" >&2
+    rm -f "$snap_dir/released-revision"
+    exit 1
+fi

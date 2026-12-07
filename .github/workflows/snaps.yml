@@ -187,6 +187,21 @@ jobs:
               echo "::notice::${{ matrix.name }} ${{ matrix.arch }}: revision $revision is gone from the store, building"
           fi
 
+      # One line per snap in the run's summary, so reuse breaking shows.
+      - name: Reuse verdict
+        if: matrix.reuse
+        run: |
+          if [ -n "${{ steps.store.outputs.revision }}" ]; then
+              msg="reused rev ${{ steps.store.outputs.revision }}"
+          elif [ "$GITHUB_EVENT_NAME" != push ] || [ "$GITHUB_REF_TYPE" != branch ]; then
+              msg="built: tags and manual runs always build"
+          elif [ "${{ steps.released.outputs.cache-hit }}" = true ]; then
+              msg="built: revision $(cat released/revision) left the store"
+          else
+              msg="built: inputs changed (no published revision for ${{ steps.inputs.outputs.hash }})"
+          fi
+          echo "${{ matrix.name }} ${{ matrix.arch }}: $msg" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Free disk
         if: steps.store.outputs.revision == ''
         run: |
