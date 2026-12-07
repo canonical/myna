@@ -50,6 +50,6 @@ on "(python3 -I myna-shot/caption-changes.py 60 myna-shot/out/changes-draft.json
     systemd-run --user --unit=corker python3 myna-shot/cork-player.py Firefox myna_test_sink myna-shot/zh.wav" >/dev/null 2>&1
 sleep 64
 on 'cat myna-shot/out/changes-draft.txt; systemctl --user stop corker; true' 2>&1
-assert_on "English shows from the drafts within ${FIRST_ENGLISH_WITHIN} s and is never ${LONGEST_WITHOUT_ENGLISH} s stale" \
+assert_on "English shows from the drafts within ${FIRST_ENGLISH_WITHIN} s, is never ${LONGEST_WITHOUT_ENGLISH} s stale and no notice shows" \
     "python3 -I myna-shot/caption-first-english.py myna-shot/out/changes-draft.json $FIRST_ENGLISH_WITHIN $LONGEST_WITHOUT_ENGLISH > myna-shot/out/first-english.txt; rc=\$?; cat myna-shot/out/first-english.txt; exit \$rc"
 suite_status
