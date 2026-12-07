@@ -1730,10 +1730,10 @@ async fn nodes_list_an_app_and_drop_it() {
     .await;
 }
 
-/// Audit risk 1, the app half: a stored application name resolves to its
-/// stream's serial and capture by that serial hears the tone it plays.
+/// Audit risk 1, the app half: a stored application name resolves to the
+/// application and capture hears the tone it plays.
 #[tokio::test]
-async fn capture_hears_an_application_stream_by_serial() {
+async fn capture_hears_an_application_by_name() {
     skip_unless_enabled!();
     let nodes = AudioNodes::new().expect("registry connect");
     let sink = NullSink::spawn("myna-test-app-sink");
@@ -1747,9 +1747,85 @@ async fn capture_hears_an_application_stream_by_serial() {
     };
     let (peak, fault) = peak_of(target).await;
     assert!(fault.is_none(), "{fault:?}");
-    eprintln!("app stream by serial: peak {peak}");
+    eprintln!("app by name: peak {peak}");
     assert!(
         peak > 1_000,
         "the application's tone was heard, peak {peak}"
+    );
+}
+
+/// A browser has a stream per tab. The tab opened first is silent and stays
+/// open; the video plays in the second, which comes later; the first then
+/// closes. Capture of the application hears the video through all of it, once
+/// (not doubled by the silent stream beside it), and a stream going is no
+/// fault.
+#[tokio::test]
+async fn capture_hears_the_stream_that_plays_whichever_of_an_apps_streams() {
+    skip_unless_enabled!();
+    let sink = NullSink::spawn("myna-test-tabs-sink");
+    let app = "myna-test-tabs";
+    let silent_pcm = scratch_dir("tabs-silent").join("silence.raw");
+    std::fs::write(&silent_pcm, vec![0u8; PROBE_RATE as usize * 4 * 20]).expect("write silence");
+    let silent = Killed(
+        Command::new("pw-cat")
+            .args(["--playback", "--raw", "--format", "s16", "--channels", "2"])
+            .args(["--rate", &PROBE_RATE.to_string(), "--target", &sink.name])
+            .args(["-P", &format!("{{ application.name = \"{app}\" }}")])
+            .arg(&silent_pcm)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn pw-cat ({e}). {HOW_TO_RUN}")),
+    );
+    let nodes = AudioNodes::new().expect("registry connect");
+    nodes_until(&nodes, |n| n.iter().any(|x| x.title == app)).await;
+
+    let source = CaptureSource::builder(AudioFormat::default())
+        .ring_depth(Duration::from_secs(30))
+        .capture_target(myna_audio::Target::app(app))
+        .role(CaptureRole::Captions)
+        .backend(Box::new(PipeWireBackend::new()))
+        .build();
+    let stop = source.stop_handle();
+    let mut stream = Box::new(source).capture();
+    let started = tokio::time::Instant::now();
+    let (mut tone, mut silent) = (None, Some(silent));
+    let (mut peak_all, mut peak_after, mut fault) = (0i16, 0i16, None);
+    let end = started + Duration::from_secs(7);
+    while let Ok(Some(item)) = tokio::time::timeout_at(end, stream.next()).await {
+        let at = started.elapsed();
+        if tone.is_none() && at > Duration::from_secs(2) {
+            tone = Some(play_tone("tabs-video", app, &sink.name));
+        }
+        if at > Duration::from_secs(5) {
+            silent = None;
+        }
+        match item {
+            Ok(c) => {
+                for s in c.data.chunks_exact(2) {
+                    let v = i16::from_le_bytes([s[0], s[1]]).saturating_abs();
+                    peak_all = peak_all.max(v);
+                    if silent.is_none() {
+                        peak_after = peak_after.max(v);
+                    }
+                }
+            }
+            Err(e) => fault = Some(e),
+        }
+    }
+    drop((tone, silent));
+    stop.stop();
+    let _ = drain_with_timeout(stream, Duration::from_secs(3)).await;
+    eprintln!("two streams: peak {peak_all}, after the silent one closed {peak_after}");
+    assert!(fault.is_none(), "{fault:?}");
+    assert!(peak_all > 5_000, "the video was heard, peak {peak_all}");
+    assert!(
+        peak_all < 20_000,
+        "one stream's tone, not two mixed, peak {peak_all}"
+    );
+    assert!(
+        peak_after > 5_000,
+        "the video goes on when the silent stream closes, peak {peak_after}"
     );
 }

@@ -24,6 +24,9 @@ pub enum TargetKind {
     Name,
     /// An `object.serial`: an application's stream, which has no stable name.
     Serial,
+    /// An application's `application.name`: every output stream it has,
+    /// now and as they come and go, mixed into one capture.
+    App,
 }
 
 /// A node to capture from, and how `value` names it.
@@ -38,6 +41,13 @@ impl Target {
         Self {
             kind: TargetKind::Name,
             value: node_name.into(),
+        }
+    }
+
+    pub fn app(name: impl Into<String>) -> Self {
+        Self {
+            kind: TargetKind::App,
+            value: name.into(),
         }
     }
 

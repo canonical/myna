@@ -306,8 +306,8 @@ pub(crate) fn map_node<'a>(lookup: impl Fn(&str) -> Option<&'a str>) -> Option<A
     })
 }
 
-/// The stream to tap for an application now: a running one if there is one,
-/// else the newest.
+/// The stream that stands for an application's choice: a running one if there
+/// is one, else the newest.
 fn newest_of<'a>(nodes: impl Iterator<Item = &'a AudioNode>) -> Option<&'a AudioNode> {
     nodes.max_by_key(|n| (n.running, n.serial))
 }
@@ -385,12 +385,16 @@ pub fn resolve(nodes: &[AudioNode], source: &Source) -> Resolved {
     match source {
         Source::DefaultMic => Resolved::Default,
         Source::File => Resolved::Gone,
-        Source::App { name } => newest_of(
-            nodes
+        Source::App { name } => {
+            if nodes
                 .iter()
-                .filter(|n| n.kind == NodeKind::App && n.title == *name),
-        )
-        .map_or(Resolved::Gone, |n| Resolved::Node(Target::serial(n.serial))),
+                .any(|n| n.kind == NodeKind::App && n.title == *name)
+            {
+                Resolved::Node(Target::app(name))
+            } else {
+                Resolved::Gone
+            }
+        }
         Source::Mic { node } => nodes
             .iter()
             .find(|n| n.kind == NodeKind::Mic && n.name == *node)
@@ -542,15 +546,10 @@ mod tests {
     }
 
     #[test]
-    fn resolve_prefers_the_running_stream_then_the_newest() {
-        let n = running(nodes(), &[15]);
-        assert_eq!(
-            resolve(&n, &app("Firefox")),
-            Resolved::Node(Target::serial(15))
-        );
+    fn an_application_resolves_by_name_across_all_its_streams() {
         assert_eq!(
             resolve(&nodes(), &app("Firefox")),
-            Resolved::Node(Target::serial(17))
+            Resolved::Node(Target::app("Firefox"))
         );
     }
 
@@ -587,7 +586,6 @@ mod tests {
     #[test]
     fn resolve_never_yields_a_node_the_source_does_not_name() {
         let n = running(nodes(), &[10, 12, 15, 18]);
-        let by_serial = |s: u64| n.iter().find(|x| x.serial == s).unwrap();
         let by_name =
             |kind, name: &str| n.iter().find(|x| x.kind == kind && x.name == name).unwrap();
         for name in [
@@ -601,10 +599,8 @@ mod tests {
             let Resolved::Node(t) = resolve(&n, &app(name)) else {
                 continue;
             };
-            assert_eq!(t.kind, TargetKind::Serial, "{name}");
-            let serial: u64 = t.value.parse().unwrap();
-            assert_eq!(by_serial(serial).kind, NodeKind::App);
-            assert_eq!(by_serial(serial).title, name);
+            assert_eq!((t.kind, t.value.as_str()), (TargetKind::App, name));
+            assert!(n.iter().any(|x| x.kind == NodeKind::App && x.title == name));
         }
         for name in ["mic", "spk", "Firefox", "Headset"] {
             let Resolved::Node(t) = resolve(&n, &Source::Mic { node: name.into() }) else {

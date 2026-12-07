@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bytes::BytesMut;
+use bytes::Bytes;
 use myna_core::CaptureError;
 use pipewire::{
     context::ContextRc,
@@ -39,7 +39,8 @@ use pipewire::{
         pod::{serialize::PodSerializer, Object, Pod, Value},
         utils::{Direction, SpaTypes},
     },
-    stream::{Stream, StreamFlags, StreamRc, StreamState},
+    stream::{Stream, StreamFlags, StreamListener, StreamRc, StreamState},
+    types::ObjectType,
 };
 
 use crate::backend::{CaptureBackend, CaptureSpec, Producer, TargetKind};
@@ -578,32 +579,97 @@ struct Drained {
 }
 
 impl Drain {
-    fn run(&mut self, producer: &mut Producer) -> Drained {
-        // Read first: whatever was written before the latch is already visible.
+    /// Move what the data thread buffered into `into`; the loss it latched,
+    /// read first so everything written before the latch is already in.
+    fn read(&mut self, into: &mut Vec<u8>) -> Option<Loss> {
         let loss = self.shared.loss();
         let available = self.ring.slots();
-        let mut abandoned = false;
         if available > 0 {
             if let Ok(chunk) = self.ring.read_chunk(available) {
                 let (head, tail) = chunk.as_slices();
-                let mut bytes = BytesMut::with_capacity(available);
-                bytes.extend_from_slice(head);
-                bytes.extend_from_slice(tail);
+                into.extend_from_slice(head);
+                into.extend_from_slice(tail);
                 chunk.commit_all();
-                abandoned = !producer.push(bytes.freeze());
             }
         }
-        Drained {
-            delivered: available > 0,
-            abandoned,
-            loss,
-        }
+        loss
     }
 
     /// The deficit the data thread ended on, once it is quiesced and no later
     /// audio can repay it. Only a capture that is over may read this.
     fn unconfirmed(&self) -> Option<Loss> {
         self.shared.unconfirmed()
+    }
+}
+
+/// The streams of one capture, mixed. A source with one stream passes it
+/// through; an application's streams (a browser has one per tab that plays)
+/// add up sample by sample, so the tab that makes sound is heard whatever the
+/// silent ones do and a stream that comes or goes only adds or stops adding
+/// its own audio. What a stream buffered before it went still counts.
+#[derive(Default)]
+struct Mixer {
+    drains: Vec<(u32, Drain)>,
+    retired: Vec<Vec<u8>>,
+}
+
+impl Mixer {
+    fn add(&mut self, id: u32, drain: Drain) {
+        self.drains.push((id, drain));
+    }
+
+    fn holds(&self, id: u32) -> bool {
+        self.drains.iter().any(|(held, _)| *held == id)
+    }
+
+    /// Stream `id` is over: its last audio is mixed on the next run.
+    fn retire(&mut self, id: u32) {
+        if let Some(at) = self.drains.iter().position(|(held, _)| *held == id) {
+            let (_, mut drain) = self.drains.remove(at);
+            let mut last = Vec::new();
+            drain.read(&mut last);
+            self.retired.push(last);
+        }
+    }
+
+    fn run(&mut self, producer: &mut Producer) -> Drained {
+        let mut mixed = Vec::new();
+        let mut loss = None;
+        for (_, drain) in &mut self.drains {
+            let mut bytes = Vec::new();
+            loss = loss.or(drain.read(&mut bytes));
+            mix_into(&mut mixed, &bytes);
+        }
+        for bytes in self.retired.drain(..) {
+            mix_into(&mut mixed, &bytes);
+        }
+        let delivered = !mixed.is_empty();
+        let abandoned = delivered && !producer.push(Bytes::from(mixed));
+        Drained {
+            delivered,
+            abandoned,
+            loss,
+        }
+    }
+
+    fn unconfirmed(&self) -> Option<Loss> {
+        self.drains.iter().find_map(|(_, d)| d.unconfirmed())
+    }
+}
+
+/// Add S16LE samples `more` to `mixed`, which grows to the longer of the two;
+/// the sum saturates instead of wrapping.
+fn mix_into(mixed: &mut Vec<u8>, more: &[u8]) {
+    if mixed.is_empty() {
+        mixed.extend_from_slice(more);
+        return;
+    }
+    if more.len() > mixed.len() {
+        mixed.resize(more.len(), 0);
+    }
+    for (a, b) in mixed.chunks_exact_mut(2).zip(more.chunks_exact(2)) {
+        let sum = i16::from_le_bytes([a[0], a[1]]).saturating_add(i16::from_le_bytes([b[0], b[1]]));
+        a.copy_from_slice(&sum.to_le_bytes());
     }
 }
 
@@ -665,6 +731,8 @@ fn target_matches<'a>(
     match kind {
         TargetKind::Name => lookup("node.name") == Some(target),
         TargetKind::Serial => lookup("object.serial") == Some(target),
+        TargetKind::App => crate::nodes::map_node(lookup)
+            .is_some_and(|n| n.kind == crate::nodes::NodeKind::App && n.title == target),
     }
 }
 
@@ -828,12 +896,8 @@ fn capture_session(
         }
     };
 
-    let (ring, consumer) = realtime_ring(spec.format);
-    let shared = Arc::new(Shared::default());
-    let drain = Rc::new(RefCell::new(Drain {
-        ring: consumer,
-        shared: shared.clone(),
-    }));
+    let mixer = Rc::new(RefCell::new(Mixer::default()));
+    let legs: Rc<RefCell<Vec<(u32, Leg)>>> = Rc::default();
 
     // Poll timer: drains the realtime ring, and observes stop, abort and the
     // phase deadlines in every phase, from discovery on (FR-012, SC-009).
@@ -842,11 +906,21 @@ fn capture_session(
         let stop = spec.stop.clone();
         let end = end.clone();
         let producer = producer.clone();
-        let drain = drain.clone();
+        let mixer = mixer.clone();
+        let legs = legs.clone();
         move |_| {
             let now = Instant::now();
+            let dead: Vec<u32> = legs
+                .borrow()
+                .iter()
+                .filter(|(_, leg)| leg.dead.get())
+                .map(|(id, _)| *id)
+                .collect();
+            for id in dead {
+                close_leg(&legs, &mixer, id);
+            }
             if let Some(producer) = producer.borrow_mut().as_mut() {
-                let drained = drain.borrow_mut().run(producer);
+                let drained = mixer.borrow_mut().run(producer);
                 if drained.delivered {
                     supervisor.borrow_mut().delivered(now);
                 }
@@ -906,43 +980,182 @@ fn capture_session(
         Err(e) => return Some(e),
     }
 
-    // Stream properties: an audio capture stream, optionally targeting a
-    // specific node by stable node.name (T021, PW_KEY_TARGET_OBJECT).
-    let mut props = properties! {
-        *keys::MEDIA_TYPE => "Audio",
-        *keys::MEDIA_CATEGORY => "Capture",
-        *keys::MEDIA_ROLE => spec.role.media_role(),
-        *keys::NODE_NAME => spec.role.node_name(),
-    };
-    if let Some(target) = &spec.target {
-        props.insert(*keys::TARGET_OBJECT, target.as_str());
-    }
-
-    let stream = match StreamRc::new(core, "myna-capture", props) {
-        Ok(s) => s,
-        Err(e) => {
-            return Some(CaptureError::Backend(format!(
-                "cannot create capture stream: {e}"
-            )));
+    let ctx = Rc::new(LegCtx {
+        format: spec.format,
+        role: spec.role,
+        channels: spec.channels.clone(),
+    });
+    let open = {
+        let (core, ctx, supervisor, mixer, legs, end) = (
+            core.clone(),
+            ctx.clone(),
+            supervisor.clone(),
+            mixer.clone(),
+            legs.clone(),
+            end.clone(),
+        );
+        let app = spec.kind == TargetKind::App;
+        move |id: u32, target: Option<&str>| -> Result<(), CaptureError> {
+            let leg = open_leg(&core, &ctx, target, app, id, &supervisor, &mixer, &end)?;
+            legs.borrow_mut().push((id, leg));
+            Ok(())
         }
     };
 
-    let selection = spec.channels.clone();
-    let stream_channels = stream_channels(selection.as_deref(), spec.format.channels);
+    // An application is every output stream it has, as they come and go;
+    // anything else is the one node it names (or the default).
+    let _registry_listener;
+    let _registry;
+    if spec.kind == TargetKind::App {
+        let registry = match core.get_registry_rc() {
+            Ok(r) => r,
+            Err(e) => {
+                return Some(CaptureError::DeviceUnavailable(format!(
+                    "cannot get PipeWire registry: {e}"
+                )));
+            }
+        };
+        let name = spec.target.clone().unwrap_or_default();
+        _registry_listener = registry
+            .add_listener_local()
+            .global({
+                let open = open.clone();
+                let mixer = mixer.clone();
+                move |global| {
+                    if global.type_ != ObjectType::Node || mixer.borrow().holds(global.id) {
+                        return;
+                    }
+                    let Some(props) = &global.props else { return };
+                    if !target_matches(TargetKind::App, &name, |k| props.get(k)) {
+                        return;
+                    }
+                    if let Some(serial) = props.get("object.serial") {
+                        let _ = open(global.id, Some(serial));
+                    }
+                }
+            })
+            .global_remove({
+                let legs = legs.clone();
+                let mixer = mixer.clone();
+                move |id| close_leg(&legs, &mixer, id)
+            })
+            .register();
+        _registry = registry;
+    } else if let Err(e) = open(0, spec.target.as_deref()) {
+        return Some(e);
+    }
+
+    main_loop.run();
+
+    // Disconnecting removes the node from the data loop under its lock, so
+    // `process` has returned for good before the ring's last audio drains,
+    // exactly once, ahead of the terminal outcome. The PipeWire objects drop
+    // on return.
+    for (_, leg) in legs.borrow_mut().drain(..) {
+        leg.close();
+    }
+    drop(timer);
+    let loss = producer.borrow_mut().as_mut().and_then(|producer| {
+        let mut mixer = mixer.borrow_mut();
+        // No audio can repay a deficit now, so the confirmation window that
+        // defers one mid-capture would never run out: read it here or never.
+        mixer.run(producer).loss.or_else(|| mixer.unconfirmed())
+    });
+    let why = ending.borrow_mut().take();
+    final_ending(why, loss).and_then(Ending::into_fault)
+}
+
+/// What a stream needs from the capture that opens it.
+struct LegCtx {
+    format: myna_core::AudioFormat,
+    role: crate::backend::CaptureRole,
+    channels: Option<Vec<u8>>,
+}
+
+/// One PipeWire capture stream of a capture.
+struct Leg {
+    stream: StreamRc,
+    listeners: (StreamListener<()>, StreamListener<()>),
+    /// The stream failed on its own and is to be dropped, not faulted: an
+    /// application's tab closing is no fault of the capture.
+    dead: Rc<Cell<bool>>,
+}
+
+impl Leg {
+    fn close(self) {
+        let _ = self.stream.disconnect();
+        drop(self.listeners.1);
+        drop(self.listeners.0);
+    }
+}
+
+/// Stream `id` is over: disconnect it and keep what it still buffered.
+fn close_leg(legs: &RefCell<Vec<(u32, Leg)>>, mixer: &RefCell<Mixer>, id: u32) {
+    let leg = {
+        let mut legs = legs.borrow_mut();
+        legs.iter()
+            .position(|(held, _)| *held == id)
+            .map(|at| legs.remove(at).1)
+    };
+    if let Some(leg) = leg {
+        leg.close();
+        mixer.borrow_mut().retire(id);
+    }
+}
+
+/// Connect one capture stream, to `target` as the capture's kind names it
+/// (`None` follows the default), and feed it to `mixer` as `id`.
+#[allow(clippy::too_many_arguments)]
+fn open_leg(
+    core: &pipewire::core::CoreRc,
+    ctx: &LegCtx,
+    target: Option<&str>,
+    app: bool,
+    id: u32,
+    supervisor: &Rc<RefCell<Supervisor>>,
+    mixer: &Rc<RefCell<Mixer>>,
+    end: &(impl Fn(Ending) + Clone + 'static),
+) -> Result<Leg, CaptureError> {
+    // Stream properties: an audio capture stream, optionally targeting a
+    // specific node by stable node.name (T021, PW_KEY_TARGET_OBJECT), or an
+    // application's stream by serial.
+    let mut props = properties! {
+        *keys::MEDIA_TYPE => "Audio",
+        *keys::MEDIA_CATEGORY => "Capture",
+        *keys::MEDIA_ROLE => ctx.role.media_role(),
+        *keys::NODE_NAME => ctx.role.node_name(),
+    };
+    if let Some(target) = target {
+        props.insert(*keys::TARGET_OBJECT, target);
+    }
+
+    let stream = StreamRc::new(core.clone(), "myna-capture", props)
+        .map_err(|e| CaptureError::Backend(format!("cannot create capture stream: {e}")))?;
+
+    let (ring, consumer) = realtime_ring(ctx.format);
+    let shared = Arc::new(Shared::default());
+    let selection = ctx.channels.clone();
+    let stream_channels = stream_channels(selection.as_deref(), ctx.format.channels);
+    let dead = Rc::new(Cell::new(false));
 
     let listener = stream
         .add_local_listener_with_user_data(())
         .state_changed({
             let end = end.clone();
-            let target = spec.target.clone();
+            let target = target.map(str::to_owned);
             let supervisor = supervisor.clone();
             let shared = shared.clone();
+            let dead = dead.clone();
             move |_stream, _ud, _old, new| {
                 shared.epoch.fetch_add(1, Ordering::AcqRel);
                 if matches!(new, StreamState::Paused | StreamState::Streaming) {
                     supervisor.borrow_mut().wired();
                 }
                 if let StreamState::Error(msg) = &new {
+                    if app {
+                        dead.set(true);
+                        return;
+                    }
                     // A stream error mid-capture (e.g. the device/daemon went
                     // away) → one terminal fault, then quit (FR-010, C10).
                     let detail = match &target {
@@ -958,13 +1171,13 @@ fn capture_session(
     // listener mutably, and this one runs on the data thread.
     let path = DataPath::new(
         ring,
-        shared,
+        shared.clone(),
         Mix::new(
             selection.as_deref(),
             stream_channels as usize,
-            spec.format.channels as usize,
+            ctx.format.channels as usize,
         ),
-        spec.format.sample_rate_hz,
+        ctx.format.sample_rate_hz,
     );
     let rt_listener = stream
         .add_local_listener_with_user_data(())
@@ -973,7 +1186,7 @@ fn capture_session(
     let (listener, rt_listener) = match (listener, rt_listener) {
         (Ok(l), Ok(rt)) => (l, rt),
         (Err(e), _) | (_, Err(e)) => {
-            return Some(CaptureError::Backend(format!(
+            return Err(CaptureError::Backend(format!(
                 "cannot register stream listener: {e}"
             )));
         }
@@ -985,7 +1198,7 @@ fn capture_session(
     // C2), honoring "the backend owns conversion" (§7).
     let mut audio_info = AudioInfoRaw::new();
     audio_info.set_format(AudioFormat::S16LE);
-    audio_info.set_rate(spec.format.sample_rate_hz);
+    audio_info.set_rate(ctx.format.sample_rate_hz);
     audio_info.set_channels(stream_channels);
     if let Some(position) = channel_positions(selection.as_deref(), stream_channels) {
         audio_info.set_position(position);
@@ -1007,36 +1220,34 @@ fn capture_session(
     // silently capture the default device. DONT_RECONNECT drives the stream to
     // the error state, which `state_changed` turns into a terminal fault.
     let mut flags = StreamFlags::AUTOCONNECT | StreamFlags::MAP_BUFFERS | StreamFlags::RT_PROCESS;
-    if spec.target.is_some() {
+    if target.is_some() {
         flags |= StreamFlags::DONT_RECONNECT;
     }
 
-    supervisor.borrow_mut().linking(Instant::now());
-    if let Err(e) = stream.connect(Direction::Input, None, flags, &mut params) {
-        return Some(match &spec.target {
+    {
+        let mut supervisor = supervisor.borrow_mut();
+        if supervisor.phase == Phase::Discovering {
+            supervisor.linking(Instant::now());
+        }
+    }
+    stream
+        .connect(Direction::Input, None, flags, &mut params)
+        .map_err(|e| match target {
             Some(t) => CaptureError::DeviceUnavailable(format!("cannot connect to '{t}': {e}")),
             None => CaptureError::Backend(format!("cannot connect capture stream: {e}")),
-        });
-    }
-
-    main_loop.run();
-
-    // Disconnecting removes the node from the data loop under its lock, so
-    // `process` has returned for good before the ring's last audio drains,
-    // exactly once, ahead of the terminal outcome. The PipeWire objects drop
-    // on return.
-    let _ = stream.disconnect();
-    drop(rt_listener);
-    drop(listener);
-    drop(timer);
-    let loss = producer.borrow_mut().as_mut().and_then(|producer| {
-        let mut drain = drain.borrow_mut();
-        // No audio can repay a deficit now, so the confirmation window that
-        // defers one mid-capture would never run out: read it here or never.
-        drain.run(producer).loss.or_else(|| drain.unconfirmed())
-    });
-    let why = ending.borrow_mut().take();
-    final_ending(why, loss).and_then(Ending::into_fault)
+        })?;
+    mixer.borrow_mut().add(
+        id,
+        Drain {
+            ring: consumer,
+            shared,
+        },
+    );
+    Ok(Leg {
+        stream,
+        listeners: (listener, rt_listener),
+        dead,
+    })
 }
 
 /// How capture ended, given the audio the data thread lost before it was
@@ -1998,10 +2209,123 @@ mod tests {
         );
     }
 
+    fn one(drain: Drain) -> Mixer {
+        let mut mixer = Mixer::default();
+        mixer.add(0, drain);
+        mixer
+    }
+
+    fn pcm(samples: &[i16]) -> Vec<u8> {
+        samples.iter().flat_map(|s| s.to_le_bytes()).collect()
+    }
+
+    async fn heard(ring: &crate::ring::Ring) -> Vec<u8> {
+        let mut got = Vec::new();
+        while let Some(Ok(chunk)) = ring.next().await {
+            got.extend_from_slice(&chunk.data);
+        }
+        got
+    }
+
+    /// A browser has a stream per tab: the silent one beside the one that
+    /// plays adds nothing, and nothing is heard twice.
+    #[tokio::test]
+    async fn an_applications_streams_are_mixed_not_doubled() {
+        let (mut quiet, quiet_rx, quiet_shared) = data_path(64, mono());
+        let (mut loud, loud_rx, loud_shared) = data_path(64, mono());
+        let mut mixer = Mixer::default();
+        mixer.add(
+            1,
+            Drain {
+                ring: quiet_rx,
+                shared: quiet_shared,
+            },
+        );
+        mixer.add(
+            2,
+            Drain {
+                ring: loud_rx,
+                shared: loud_shared,
+            },
+        );
+        let (mut producer, ring) = producer();
+        quiet.deliver(&pcm(&[0, 0, 0]));
+        loud.deliver(&pcm(&[100, -200, 300]));
+        assert!(mixer.run(&mut producer).delivered);
+        producer.finish(None);
+        assert_eq!(heard(&ring).await, pcm(&[100, -200, 300]));
+    }
+
+    /// A stream that goes still has its last audio heard, and one that comes
+    /// adds from where it starts, with no gap or repeat between.
+    #[tokio::test]
+    async fn a_stream_that_goes_or_comes_loses_and_repeats_nothing() {
+        let (mut first, first_rx, first_shared) = data_path(64, mono());
+        let (mut second, second_rx, second_shared) = data_path(64, mono());
+        let mut mixer = Mixer::default();
+        mixer.add(
+            1,
+            Drain {
+                ring: first_rx,
+                shared: first_shared,
+            },
+        );
+        let (mut producer, ring) = producer();
+        first.deliver(&pcm(&[1, 2]));
+        assert!(mixer.run(&mut producer).delivered);
+        first.deliver(&pcm(&[3]));
+        mixer.retire(1);
+        assert!(!mixer.holds(1));
+        mixer.add(
+            2,
+            Drain {
+                ring: second_rx,
+                shared: second_shared,
+            },
+        );
+        second.deliver(&pcm(&[10, 20]));
+        assert!(mixer.run(&mut producer).delivered);
+        assert!(!mixer.run(&mut producer).delivered);
+        producer.finish(None);
+        assert_eq!(heard(&ring).await, pcm(&[1, 2, 13, 20]));
+    }
+
+    #[test]
+    fn mixing_saturates_and_pads_the_shorter() {
+        let mut mixed = pcm(&[i16::MAX, 5]);
+        mix_into(&mut mixed, &pcm(&[10, 5, 7]));
+        assert_eq!(mixed, pcm(&[i16::MAX, 10, 7]));
+        let mut empty = Vec::new();
+        mix_into(&mut empty, &pcm(&[4]));
+        assert_eq!(empty, pcm(&[4]));
+    }
+
+    #[test]
+    fn an_application_target_matches_each_of_its_output_streams() {
+        let stream = |app: &'static str| {
+            std::collections::HashMap::from([
+                ("media.class", "Stream/Output/Audio"),
+                ("object.serial", "7"),
+                ("application.name", app),
+            ])
+        };
+        let hit = |p: &std::collections::HashMap<&str, &str>| {
+            target_matches(TargetKind::App, "Firefox", |k| p.get(k).copied())
+        };
+        assert!(hit(&stream("Firefox")));
+        assert!(!hit(&stream("Spotify")));
+        let mic = std::collections::HashMap::from([
+            ("media.class", "Audio/Source"),
+            ("node.name", "Firefox"),
+            ("object.serial", "8"),
+        ]);
+        assert!(!hit(&mic));
+    }
+
     #[tokio::test]
     async fn a_drain_moves_the_audio_buffered_before_a_loss_then_reports_it() {
         let (mut path, rx, shared) = data_path(8, mono());
-        let mut drain = Drain { ring: rx, shared };
+        let mut drain = one(Drain { ring: rx, shared });
         let (mut producer, ring) = producer();
         path.deliver(&[1; 6]);
         assert_eq!(
@@ -2035,7 +2359,7 @@ mod tests {
     #[test]
     fn a_drain_reports_a_consumer_that_has_gone() {
         let (mut path, rx, shared) = data_path(8, mono());
-        let mut drain = Drain { ring: rx, shared };
+        let mut drain = one(Drain { ring: rx, shared });
         let (mut producer, ring) = producer();
         ring.close();
         assert!(!drain.run(&mut producer).abandoned);

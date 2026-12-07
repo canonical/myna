@@ -186,27 +186,28 @@ fn describe(source: &Source) -> String {
     }
 }
 
-/// Whether the node `target` names is still in the graph.
-fn present(nodes: &[AudioNode], target: &Target) -> bool {
-    nodes.iter().any(|n| match target.kind {
+/// Whether `n` is a node `target` names: an application's every stream, one
+/// stream by serial, or a microphone.
+fn names(n: &AudioNode, target: &Target) -> bool {
+    match target.kind {
+        TargetKind::App => n.kind == NodeKind::App && n.title == target.value,
         TargetKind::Serial => n.serial.to_string() == target.value,
         TargetKind::Name => n.kind == NodeKind::Mic && n.name == target.value,
-    })
+    }
+}
+
+/// Whether a node `target` names is still in the graph.
+fn present(nodes: &[AudioNode], target: &Target) -> bool {
+    nodes.iter().any(|n| names(n, target))
 }
 
 /// The loudest chunk of a stream that counts as sound: about -60 dBFS, above
 /// the noise of a stream that carries nothing.
 const SOUND: f32 = 0.001;
 
-/// Whether the node `target` names is processing audio now.
+/// Whether any node `target` names is processing audio now.
 fn running(nodes: &[AudioNode], target: &Target) -> bool {
-    nodes.iter().any(|n| {
-        n.running
-            && match target.kind {
-                TargetKind::Serial => n.serial.to_string() == target.value,
-                TargetKind::Name => n.kind == NodeKind::Mic && n.name == target.value,
-            }
-    })
+    nodes.iter().any(|n| n.running && names(n, target))
 }
 
 /// A running task that stops with its owner.
@@ -709,12 +710,13 @@ impl Drop for Follow {
 /// The name of the stream `target` is, empty for a device or none.
 fn stream_of(nodes: &[AudioNode], target: &Target) -> String {
     match target.kind {
-        TargetKind::Serial => nodes
+        TargetKind::Name => String::new(),
+        _ => nodes
             .iter()
-            .find(|n| n.serial.to_string() == target.value)
+            .filter(|n| names(n, target))
+            .max_by_key(|n| (n.running, n.serial))
             .map(|n| n.media.clone())
             .unwrap_or_default(),
-        _ => String::new(),
     }
 }
 
@@ -1033,7 +1035,7 @@ mod tests {
         settle().await;
         assert_eq!(
             *rig.fake.started.lock().unwrap(),
-            [("talk".to_owned(), Target::serial(8))]
+            [("talk".to_owned(), Target::app("Spotify"))]
         );
         let caption = status(&rig, "talk").unwrap();
         assert_eq!(caption.status, Status::Listening);
@@ -1088,7 +1090,7 @@ mod tests {
         rig.nodes.send(vec![app(9, "Firefox")]).unwrap();
         settle().await;
         let started = rig.fake.started.lock().unwrap().clone();
-        assert_eq!(started.last().unwrap().1, Target::serial(9));
+        assert_eq!(started.last().unwrap().1, Target::app("Firefox"));
         assert_eq!(rig.fake.live.load(Ordering::SeqCst), 1);
     }
 
@@ -1340,6 +1342,59 @@ mod tests {
         rig.fake.hear(0.2);
         settle().await;
         assert!(playing(&rig));
+    }
+
+    fn tab(serial: u64, media: &str, running: bool) -> AudioNode {
+        AudioNode {
+            running,
+            media: media.into(),
+            ..app(serial, "Firefox")
+        }
+    }
+
+    /// Firefox opens a stream per tab: the silent tab opened first must not
+    /// hide the video in the second, whichever runs.
+    #[tokio::test(start_paused = true)]
+    async fn every_stream_of_an_app_is_followed_and_any_that_runs_plays() {
+        let rig = rig(
+            vec![tab(7, "Search", false), tab(9, "Video", true)],
+            firefox(),
+        );
+        settle().await;
+        assert_eq!(
+            *rig.fake.started.lock().unwrap(),
+            [("talk".to_owned(), Target::app("Firefox"))]
+        );
+        assert_eq!(status(&rig, "talk").unwrap().stream, "Video");
+        rig.fake.hear(0.2);
+        settle().await;
+        assert!(playing(&rig), "the second stream carries the sound");
+    }
+
+    /// Streams coming and going while the session runs restart nothing; only
+    /// the last one going ends it.
+    #[tokio::test(start_paused = true)]
+    async fn a_stream_closing_keeps_the_session_for_the_others() {
+        let rig = rig(
+            vec![tab(7, "Search", true), tab(9, "Video", true)],
+            firefox(),
+        );
+        settle().await;
+        rig.fake.hear(0.2);
+        settle().await;
+        rig.nodes.send(vec![tab(9, "Video", true)]).unwrap();
+        settle().await;
+        assert!(playing(&rig));
+        assert_eq!(rig.fake.live.load(Ordering::SeqCst), 1);
+        rig.nodes
+            .send(vec![tab(9, "Video", true), tab(11, "Other", false)])
+            .unwrap();
+        settle().await;
+        assert_eq!(rig.fake.started.lock().unwrap().len(), 1);
+        assert!(playing(&rig));
+        rig.nodes.send(vec![tab(11, "Other", false)]).unwrap();
+        settle().await;
+        assert!(!playing(&rig), "nothing of the app runs any more");
     }
 
     /// A closed tab is a source gone: it is not playing and costs nothing.
@@ -1671,7 +1726,7 @@ mod tests {
             .unwrap();
         settle().await;
         let started = rig.fake.started.lock().unwrap().clone();
-        assert_eq!(started.last().unwrap().1, Target::serial(8));
+        assert_eq!(started.last().unwrap().1, Target::app("Spotify"));
         assert_eq!(rig.fake.live.load(Ordering::SeqCst), 1);
     }
 
