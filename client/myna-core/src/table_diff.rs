@@ -131,10 +131,7 @@ impl Diff {
     pub fn set(&mut self, shipped: &[TableRow], key: &str, value: &str) {
         let (key, value) = (key.trim(), value.trim());
         let was = Self::shipped_cells(shipped, key);
-        let mut group = was.map(|r| r.group.clone()).unwrap_or_default();
-        if let Some(row) = self.rows.iter().find(|r| norm(&r.key) == norm(key)) {
-            group.clone_from(&row.group);
-        }
+        let group = was.map(|r| r.group.clone()).unwrap_or_default();
         let same = was.is_some_and(|r| {
             r.cells
                 .get(1..)
