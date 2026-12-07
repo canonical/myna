@@ -1,11 +1,11 @@
 # Myna Settings and dictation end-to-end: the real binary, built on the GTK
 # 4.14 floor in the myna-noble workshop, driven through AT-SPI on fresh GNOME,
 # Xubuntu (Xfce on X11) and Kubuntu (Plasma 6 on Wayland) desktop LXD VMs
-# (e2e-tests/), against the myna snap built from this tree and the store's
-# latest/edge backends. Each VM is the one the E2E images workflow
-# provisioned that day from the store's edge snaps (or, with no image for
-# this tree's provisioning, provisioned here), so a regression in the edge
-# snaps shows here too.
+# (e2e-tests/), against the myna snap built from this tree and the backends
+# snaps.yml published for the commit (latest/edge/<branch>, see the `backends`
+# job). Each VM is the one the E2E images workflow provisioned that day from
+# the store's edge snaps (or, with no image for this tree's provisioning,
+# provisioned here); the suites refresh its backends to the commit's.
 # Blocking, on pull requests and nightly: GNOME on every supported release
 # (noble, resolute and the devel series stonking), Xubuntu on noble and
 # Kubuntu on resolute. Nobody daily-drives Xfce or Plasma here, so this is
@@ -160,8 +160,50 @@ jobs:
             snap-cache/*.comp
           retention-days: 7
 
+  # The channel snaps.yml released this commit's backends to (edge/<branch>
+  # on every push), once that run has finished, so the suites test the
+  # backends of the commit and not the image's older edge revisions. Empty
+  # (the VM's store edge snaps stay) for a fork, a commit snaps.yml never
+  # ran for, or a run that did not succeed; the summary says which. The wait
+  # overlaps the builds above.
+  backends:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      actions: read
+    outputs:
+      channel: ${{ steps.wait.outputs.channel }}
+    steps:
+      - id: wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          UPGRADE: ${{ inputs.upgrade_channel }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          say() { echo "backends: $1" | tee -a "$GITHUB_STEP_SUMMARY"; echo "channel=$2" >> "$GITHUB_OUTPUT"; }
+          if [ -n "$UPGRADE" ]; then say "upgrade run, the suite refreshes itself" ""; exit 0; fi
+          if [ "$FORK" = true ]; then say "fork, store latest/edge" ""; exit 0; fi
+          for i in $(seq 90); do
+            run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow snaps.yml --commit "$SHA" --event push \
+              --json databaseId,status,conclusion --jq '.[0] // empty | [.databaseId, .status, .conclusion] | @tsv')
+            case "$run" in
+              *completed*) break ;;
+              '') [ "$i" -lt 3 ] || { say "no snaps run for $SHA, store latest/edge" ""; exit 0; } ;;
+            esac
+            sleep 60
+          done
+          case "$run" in
+            *completed*success) ;;
+            *) say "snaps run ${run%%$'\t'*} did not succeed ($run), store latest/edge" ""; exit 0 ;;
+          esac
+          say "snaps run ${run%%$'\t'*} published $SHA" "latest/edge/$(printf %s "$BRANCH" | tr -cs 'A-Za-z0-9' - | sed 's/^-*//; s/-*$//')"
+
   e2e:
-    needs: [fake-backend, myna-snap, text-snap]
+    needs: [fake-backend, myna-snap, text-snap, backends]
     strategy:
       fail-fast: false
       matrix:
@@ -246,6 +288,7 @@ jobs:
         env:
           E2E_POOL: e2e
           E2E_UPGRADE_CHANNEL: ${{ inputs.upgrade_channel }}
+          E2E_BACKEND_CHANNEL: ${{ needs.backends.outputs.channel }}
           E2E_REQUIRE: ${{ !inputs.upgrade_channel && 'step-settings' || '' }}
       - if: always()
         uses: actions/upload-artifact@v7
@@ -253,6 +296,16 @@ jobs:
           name: ${{ matrix.desktop == 'gnome' && format('e2e-{0}', matrix.release) || format('e2e-{0}-{1}', matrix.desktop, matrix.release) }}
           retention-days: 14
           path: e2e-tests/.run/artifacts/
+      # The suites that failed only where the runner's host stopped the guest
+      # (e2e-tests/tools/inconclusive.py): e2e-result lists them and counts
+      # the nights in a row.
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.desktop == 'gnome' && format('inconclusive-{0}', matrix.release) || format('inconclusive-{0}-{1}', matrix.desktop, matrix.release) }}
+          retention-days: 14
+          if-no-files-found: ignore
+          path: e2e-tests/.run/inconclusive/
       # The checkpoints alone, kept longer than the whole artifact: the
       # contact sheet compares with the last green nightly's.
       - if: always()
@@ -266,11 +319,18 @@ jobs:
   # The one check to require: every e2e job passed, or none had to run. A
   # skipped matrix job reports under its unexpanded name, so requiring the
   # per-release checks would leave a pull request outside the paths waiting.
+  # A suite that failed only where the host stopped the guest passes its job
+  # as INCONCLUSIVE; this job lists those, and fails a nightly on main when
+  # one suite was inconclusive three nights running, so a real regression
+  # that loses audio cannot hide behind the host.
   e2e-result:
     if: always()
     needs: [changes, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}
@@ -280,6 +340,39 @@ jobs:
           echo "changes=$CHANGES run=$RUN e2e=$E2E"
           [ "$CHANGES" = success ] || exit 1
           [ "$RUN" = false ] || [ "$E2E" = success ]
+      - if: always()
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: e2e-tests/tools
+      - if: always()
+        run: python3 -I e2e-tests/tools/test_inconclusive.py
+      - if: always() && needs.changes.outputs.run == 'true'
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: inconclusive-*
+          path: inconclusive/current
+          merge-multiple: true
+      - if: always() && needs.changes.outputs.run == 'true'
+        name: List the inconclusive suites
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
+        run: |
+          mkdir -p inconclusive/current
+          previous=()
+          if [ "$NIGHTLY" = true ]; then
+            ids=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow e2e.yml --branch main --event schedule --status completed --limit 3 \
+              --json databaseId --jq '.[].databaseId')
+            for id in $ids; do
+              [ "$id" != "$GITHUB_RUN_ID" ] || continue
+              [ "${#previous[@]}" -lt 4 ] || break
+              mkdir -p "inconclusive/$id"
+              gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern 'inconclusive-*' --dir "inconclusive/$id" || true
+              previous+=(--previous "inconclusive/$id")
+            done
+          fi
+          python3 -I e2e-tests/tools/inconclusive.py result inconclusive/current "${previous[@]}" --summary "$GITHUB_STEP_SUMMARY"
 
   # Nightly (and on dispatch): the Xubuntu and Kubuntu screenshots of this run
   # beside the last approved run's. "Approved" is the newest green scheduled or

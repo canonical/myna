@@ -40,7 +40,12 @@ jobs:
       - run: sudo snap install testflinger-cli
       - env:
           QUEUE: ${{ matrix.queue || vars.TESTFLINGER_CONTINUITY_QUEUE || vars.TESTFLINGER_QUEUE }}
-        run: make testflinger TESTFLINGER_QUEUE="$QUEUE" TESTFLINGER_SUITE=${{ matrix.suite }}
+        run: exec tests/testflinger/submit.sh "$QUEUE" ${{ matrix.suite }}
+      - name: Cancel the job if the run was cut short
+        if: always()
+        run: |
+          f=tests/testflinger/out/${{ matrix.suite }}/job-id
+          [ ! -f "$f" ] || testflinger-cli cancel "$(cat "$f")" || true
       - name: Gate verdict
         if: always()
         run: >-

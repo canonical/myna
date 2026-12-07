@@ -36,14 +36,15 @@ case $upstream in
     ;;
 esac
 commit_time=$(git -C "$root" log -1 --format=%ct)
-# PPA=N appends ~ppaN, which dput requires for a PPA target and which sorts
+# PPA=N appends ~ppaN (~edgeN with PPA_TAG=edge, the edge PPA), which sorts
 # below the archive version. SERIES=<name> retargets a series other than the
 # changelog's, tagged ~<release> before ~ppaN so an older series sorts below
 # a newer one: ~24.04~ppa1 < ~26.04~ppa1 < ~ppa1.
+. "$here/revision.sh"
 series=$(dpkg-parsechangelog -l "$here/debian/changelog" -S Distribution)
+release=
 if [ -n "${SERIES:-}" ] && [ "$SERIES" != "$series" ]; then
     release=$(ubuntu-distro-info --series="$SERIES" -r | sed 's/ LTS$//')
-    revision="$revision~$release"
     series=$SERIES
 fi
 if [ -n "${PPA:-}" ]; then
@@ -52,8 +53,8 @@ if [ -n "${PPA:-}" ]; then
         echo "error: PPA uploads come from origin/main, and HEAD is not on it" >&2
         exit 1
     fi
-    revision="$revision~ppa$PPA"
 fi
+revision=$(deb_revision "$revision" "$release" "${PPA_TAG:-}" "${PPA:-}")
 version="$upstream-$revision"
 out=${1:-$root/target/deb/$series}
 stage="$out/myna-config-$upstream"

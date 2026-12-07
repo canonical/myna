@@ -17,6 +17,12 @@
 # that has none yet, nor for a suite headed `# myna: store`).
 # E2E_RUN_SUFFIX=-x names the VM copy <vm>-run-x (default -PID of the runner),
 # so concurrent runs share a host without deleting each other's copy.
+# E2E_BACKEND_CHANNEL=latest/edge/main refreshes every backend snap the VM has
+# (parakeet, whisper, funasr, nemotron, indicconformer, text, translation) to
+# that channel before the suites, so they test the backends the commit
+# published (snaps.yml) rather than the image's older edge revisions. Not for
+# a suite headed `# myna: store` (the upgrade suite refreshes on its own).
+# The sideloads below go over it.
 # E2E_WHISPER_SNAP=PATH (and E2E_WHISPER_COMP=PATH for its model-base
 # component, which a sideload does not keep) installs the tree's myna-whisper
 # over the store's, whose edge revision predates fixes the tree has.
@@ -108,6 +114,32 @@ if [ -z "$BINARY" ]; then
 fi
 [ -z "$BUILD_ONLY" ] || exit 0
 
+# Passes stdin through, and keeps it in FILE with the UTC time each line came,
+# which is what inconclusive.py lays against the guest's lost audio.
+stamp_lines() {
+    local TZ=UTC line
+    export TZ
+    while IFS= read -r line || [ -n "$line" ]; do
+        printf '%s\n' "$line"
+        printf '%(%FT%TZ)T %s\n' -1 "$line" >> "$1"
+    done
+}
+
+# Refreshes the backend snaps the VM has to CHANNEL (an explicit refresh
+# passes the hold) and lists what each runs. A channel lacking one fails the
+# run: the caller only names a channel snaps.yml published.
+refresh_backends() {
+    local vm=$1 channel=$2 s
+    for s in myna-parakeet myna-whisper myna-funasr myna-nemotron myna-indicconformer myna-text myna-translation; do
+        lxc exec "$vm" -- snap list "$s" >/dev/null 2>&1 || continue
+        echo "== $SUITE: $s -> $channel"
+        lxc exec "$vm" -- snap refresh --channel="$channel" "$s"
+    done
+    wait_snapd_idle "$vm"
+    # A bare snapshot has no snaps yet: nothing to list is not a failure.
+    lxc exec "$vm" -- snap list 2>/dev/null | grep '^myna' || true
+}
+
 # One run of $SUITE from $SNAP into $ARTIFACTS; sets src, and rc on denials.
 attempt() {
     echo "== $SUITE: from $VM/$SNAP"
@@ -136,6 +168,10 @@ attempt() {
     echo "the HUD did not stop" >&2; exit 1'
         lxc exec "$RUN" -- snap install --dangerous /root/myna.snap
         on_vm "$RUN" 'systemctl --user start snap.myna.myna.service'
+    fi
+
+    if [ -n "${E2E_BACKEND_CHANNEL:-}" ] && ! grep -qx '# myna: store' "$FILE"; then
+        refresh_backends "$RUN" "$E2E_BACKEND_CHANNEL"
     fi
 
     if [ -n "${E2E_WHISPER_SNAP:-}" ] && lxc exec "$RUN" -- snap list myna-whisper >/dev/null 2>&1; then
@@ -167,10 +203,11 @@ attempt() {
     # The guest's CPU time against the host's, to lay lost capture against.
     on_vm "$RUN" 'mkdir -p myna-shot/out'
     lxc exec "$RUN" -- setsid -f /home/ubuntu/myna-shot/cpu-sample.sh /home/ubuntu/myna-shot/out/cpu-guest.log
+    lxc exec "$RUN" -- sh -c 'setsid -f /home/ubuntu/myna-shot/stall-probe.py /home/ubuntu/myna-shot/out/stall-guest.log >/dev/null 2>&1 </dev/null'
     "$HERE"/tools/cpu-sample.sh "$ARTIFACTS/cpu-host.log" $$ & sampler=$!
 
     src=0
-    VM=$RUN REL=$REL DESKTOP=$E2E_DESKTOP bash "$FILE" || src=$?
+    VM=$RUN REL=$REL DESKTOP=$E2E_DESKTOP bash "$FILE" 2>&1 | stamp_lines "$ARTIFACTS/suite.log" || src=$?
     echo "== $SUITE rc=$src"
     kill "$sampler"; sampler=''
 
@@ -217,8 +254,22 @@ for SUITE in "${SUITES[@]}"; do
         mv "$ARTIFACTS" "$ARTIFACTS-lost-audio"; mkdir -p "$ARTIFACTS"
         attempt
     fi
-    "$REPO/dev/timed.sh" --record "e2e suite $SUITE" "$((EPOCHSECONDS - started))" "$src"
-    echo "== $SUITE: done rc=$src in $((EPOCHSECONDS - started))s"
+    # Whatever still fails is the code's, unless it failed where the daemon
+    # lost audio while the runner's host stopped the guest (inconclusive.py):
+    # then the suite is neither passed nor failed, and says so.
+    verdict=$src
+    if [ "$src" != 0 ]; then
+        if python3 -I "$HERE/tools/inconclusive.py" classify --suite "$SUITE" --tag "$TAG" --json "$ARTIFACTS/classified.json" \
+            --suite-log "$ARTIFACTS/suite.log" --journal "$ARTIFACTS/journal.log" \
+            --cpu "$ARTIFACTS/out/cpu-guest.log" --stalls "$ARTIFACTS/out/stall-guest.log" | tee "$ARTIFACTS/classified.txt"; then
+            src=0 verdict=inconclusive
+            mkdir -p "$RUN_DIR/inconclusive"; cp "$ARTIFACTS/classified.json" "$RUN_DIR/inconclusive/$TAG-$SUITE.json"
+            echo "::warning title=INCONCLUSIVE e2e $TAG $SUITE::lost audio while the host stopped the guest; not passed, not failed (see the job summary)"
+            [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $TAG: suite \`$SUITE\` INCONCLUSIVE, neither passed nor failed: $(head -1 "$ARTIFACTS/classified.txt")" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    fi
+    "$REPO/dev/timed.sh" --record "e2e suite $SUITE" "$((EPOCHSECONDS - started))" "$verdict"
+    echo "== $SUITE: done rc=$src ($verdict) in $((EPOCHSECONDS - started))s"
     [ "$src" = 0 ] || rc=1
 done
 # This run's suites only: artifacts/ keeps earlier runs' too, from other

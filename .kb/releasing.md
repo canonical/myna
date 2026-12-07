@@ -33,3 +33,32 @@ The steps, in order:
 5. From the tagged checkout, the PPA uploads per series (`myna-config-deb/AGENTS.md`). The PPA builds arm64 from the same uploads.
 6. Nothing to do: `.github/workflows/release-publish.yml` polls twice an hour and publishes the draft once `dev/release-ready.sh X.Y.Z` passes, that is, the store's edge serves every snap at `X.Y.Z` on amd64 and arm64 and the PPA publishes no `myna-config` binary of another version. Run the script to see what a release is still waiting for. A draft is public the moment those match, so finish its notes in the tag, not in the draft.
 7. Close each issue the notes say this release fixes, with a comment linking the release.
+
+## The edge PPA
+
+`ppa:charles05/myna-edge` follows main, as `edge` does for the snaps. `deb.yml`'s `edge` job runs on every main push, so the deb carries the same `dev/version.sh` as the edge snaps (Settings' version-skew banner compares them). It runs `myna-config-deb/upload-edge.sh`, which stages, signs and dputs the source package for noble, resolute, stonking and tenacious, and Launchpad builds amd64, amd64v3 and arm64. When the push changed what the deb packs the sbuild matrix (all four series) gates the upload; otherwise the source build in the job is the gate. It is skipped with a notice while the `EDGE_PPA_GPG_KEY` secret is unset. When the changelog's devel series changes, edit the series lists in the matrix and in the job together.
+
+Versions are `X.Y.Z+git<n>.<sha>-0ubuntu1~[<release>~]edge<attempt>`: above the previous release, below the next one, and `~edge` sorts below the release PPA's `~ppa` for the same tag. `<n>` rises along main; `<attempt>` is the run attempt, so a re-run uploads a higher version of the same commit. An old run re-run after a newer upload publishes a lower version that apt ignores. Moving a machine from edge back to the release PPA needs a downgrade.
+
+One-time setup, by hand (the job cannot run before it):
+
+1. Create the PPA at https://launchpad.net/~charles05/+activate-ppa : name `myna-edge`, display name `Myna edge`, description "Myna Settings built from every main commit; unreviewed. Release builds: ppa:canonical-desktop-team/myna".
+2. On https://launchpad.net/~charles05/+archive/ubuntu/myna-edge/+edit enable the processors amd64, arm64 and amd64v3 (the release PPA's three), leave debug symbols off.
+3. Create the bot account at https://login.launchpad.net/ (name `myna-ci`, a mailbox that exists), or reuse a bot. Do not add it to canonical-desktop-team: that grants upload to the release PPA and every other team PPA. Grant it upload to this PPA only, as a team admin, with launchpadlib (`~/.lp_creds` works):
+   ```python
+   from launchpadlib.launchpad import Launchpad
+   lp = Launchpad.login_with('myna-edge-setup', 'production', version='devel')
+   ppa = lp.people['charles05'].getPPAByName(distribution=lp.distributions['ubuntu'], name='myna-edge')
+   bot = lp.people['myna-ci']
+   ppa.newPackageUploader(person=bot, source_package_name='myna-config')
+   ppa.checkUpload(person=bot, distroseries=lp.distributions['ubuntu'].getSeries(name_or_version='noble'), sourcepackagename='myna-config', component='main', pocket='Release')  # None means allowed
+   ```
+   If `checkUpload` refuses, use `ppa.newComponentUploader(person=bot, component_name='main')` instead (a PPA has only `main`): still this archive only.
+4. Generate the key, without a passphrase, expiring in two years:
+   `gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'Myna CI <bot mailbox>' rsa4096 sign 2y`
+5. Publish it: `gpg --keyserver keyserver.ubuntu.com --send-keys <FPR>`.
+6. Register it at https://launchpad.net/~myna-ci/+editpgpkeys : paste `<FPR>`, then decrypt the confirmation mail Launchpad sends the bot mailbox.
+7. Store the secret: `gpg --armor --export-secret-keys <FPR> | gh secret set EDGE_PPA_GPG_KEY --repo canonical/myna`, then shred the exported key.
+8. Run https://github.com/canonical/myna/actions/workflows/deb.yml on main and watch https://launchpad.net/~charles05/+archive/ubuntu/myna-edge/+packages .
+
+Renew the key before it expires; Launchpad rejects uploads from an expired key silently (the notice goes to the bot mailbox).

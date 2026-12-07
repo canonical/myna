@@ -685,7 +685,7 @@ impl OnboardingUi {
         let configurator = self.configurator.clone();
         let preferred = self.offer().map(|offer| offer.snap());
         let interval = self.poll_interval.get();
-        let previous_owner = self.shortcut.owner().flatten();
+        let previous_owner = self.shortcut.owner();
         glib::spawn_future_local(async move {
             let sleep = |interval| -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> {
                 Box::pin(glib::timeout_future(interval))
@@ -1038,10 +1038,10 @@ async fn wait_for_daemon(ui: &std::rc::Weak<OnboardingUi>, previous: Option<Stri
         if strong.setup_cancellation.borrow().is_none() {
             return;
         }
-        match strong.shortcut.owner() {
-            None => return,
-            Some(Some(owner)) if Some(&owner) != previous.as_ref() => return,
-            Some(_) => {}
+        if let Some(owner) = strong.shortcut.owner() {
+            if Some(&owner) != previous.as_ref() {
+                return;
+            }
         }
         if waited >= strong.daemon_start_timeout.get() {
             strong.log("setup: the daemon did not claim its name in time");

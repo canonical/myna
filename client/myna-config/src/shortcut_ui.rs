@@ -23,7 +23,7 @@ use crate::shortcut::{
     DEFAULT_ACCELERATOR,
 };
 
-const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";
+use crate::daemon_owner::{DaemonOwner, DICTATION_BUS};
 const DICTATION_PATH: &str = "/com/canonical/Myna/Dictation";
 /// Sets a surface's own text for a state and the refusal of the key last
 /// pressed in a capture.
@@ -69,6 +69,7 @@ pub struct ShortcutControl {
     surface: Surface,
     describe: Describe,
     proxy: RefCell<Option<gio::DBusProxy>>,
+    daemon: RefCell<Option<DaemonOwner>>,
     desktop: Option<Rc<dyn Activation>>,
     /// Ends the watch on the desktop's shortcut when the control goes.
     _watch: RefCell<Option<Subscription>>,
@@ -115,6 +116,7 @@ impl ShortcutControl {
             surface,
             describe,
             proxy: RefCell::new(None),
+            daemon: RefCell::new(None),
             desktop: Platform::current().activation(),
             _watch: RefCell::default(),
             state: RefCell::new(ShortcutState::NotRunning),
@@ -156,6 +158,17 @@ impl ShortcutControl {
             move |_| control.activate()
         });
 
+        control.daemon.replace(Some(DaemonOwner::watch(
+            None,
+            Box::new({
+                let weak = Rc::downgrade(&control);
+                move || {
+                    if let Some(control) = weak.upgrade() {
+                        control.refresh();
+                    }
+                }
+            }),
+        )));
         let weak = Rc::downgrade(&control);
         glib::spawn_future_local(async move {
             let proxy = gio::DBusProxy::for_bus_future(
@@ -179,11 +192,6 @@ impl ShortcutControl {
                     None
                 }
             });
-            proxy.connect_notify_local(Some("g-name-owner"), move |_, _| {
-                if let Some(control) = weak.upgrade() {
-                    control.refresh();
-                }
-            });
             control.proxy.replace(Some(proxy));
             control.refresh();
         });
@@ -205,13 +213,9 @@ impl ShortcutControl {
         *self.state.borrow() == ShortcutState::Unbound
     }
 
-    /// The unique name owning the daemon's name, if any. `None` while there
-    /// is no session bus to watch it on.
-    pub fn owner(&self) -> Option<Option<String>> {
-        self.proxy
-            .borrow()
-            .as_ref()
-            .map(|proxy| proxy.name_owner().map(|owner| owner.to_string()))
+    /// The unique name owning the daemon's name, if any.
+    pub fn owner(&self) -> Option<String> {
+        self.daemon.borrow().as_ref().and_then(DaemonOwner::owner)
     }
 
     /// Install the default key once the daemon runs, unless a key is already
@@ -223,9 +227,7 @@ impl ShortcutControl {
 
     fn refresh(&self) {
         let proxy = self.proxy.borrow().clone();
-        let owned = proxy
-            .as_ref()
-            .is_some_and(|proxy| proxy.name_owner().is_some());
+        let owned = self.owner().is_some();
         self.legacy.set(
             proxy
                 .as_ref()
