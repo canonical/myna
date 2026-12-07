@@ -348,11 +348,78 @@ mod tests {
         );
     }
 
+    fn longest_common(a: &[&str], b: &[&str]) -> usize {
+        let mut t = vec![vec![0; b.len() + 1]; a.len() + 1];
+        for i in (0..a.len()).rev() {
+            for j in (0..b.len()).rev() {
+                t[i][j] = if a[i] == b[j] {
+                    t[i + 1][j + 1] + 1
+                } else {
+                    t[i + 1][j].max(t[i][j + 1])
+                };
+            }
+        }
+        t[0][0]
+    }
+
+    #[test]
+    fn a_diff_keeps_the_most_words_both_texts_share_and_loses_nothing() {
+        let vocabulary = ["a", "b", "c", "d"];
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = |bound: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % bound
+        };
+        for _ in 0..400 {
+            let mut draw =
+                || -> Vec<&str> { (0..next(9)).map(|_| vocabulary[next(4) as usize]).collect() };
+            let (from, to) = (draw(), draw());
+            let (from_text, to_text) = (from.join(" "), to.join(" "));
+            let pieces = diff(&from_text, &to_text);
+            let context = format!("{from_text:?} -> {to_text:?}: {pieces:?}");
+            assert_eq!(kept(&pieces), to_text, "{context}");
+            let was_words: Vec<&str> = pieces
+                .iter()
+                .filter(|p| p.op != Op::Added)
+                .flat_map(|p| p.text.split_whitespace())
+                .collect();
+            assert_eq!(was_words, from, "{context}");
+            let same: usize = pieces
+                .iter()
+                .filter(|p| p.op == Op::Same)
+                .map(|p| p.text.split_whitespace().count())
+                .sum();
+            assert_eq!(same, longest_common(&from, &to), "{context}");
+            assert!(
+                pieces.windows(2).all(|w| w[0].op != w[1].op),
+                "runs are merged: {context}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_text_against_nothing_is_wholly_removed_or_added() {
+        assert_eq!(ops("a b", ""), [(Op::Removed, "a b".into())]);
+        assert_eq!(ops("", "a b"), [(Op::Added, "a b".into())]);
+        assert_eq!(
+            ops("x a", "a y"),
+            [
+                (Op::Removed, "x".into()),
+                (Op::Same, "a".into()),
+                (Op::Added, " y".into())
+            ]
+        );
+    }
+
     #[test]
     fn a_huge_difference_still_returns_in_bounded_time() {
-        let a: String = (0..6000).map(|i| format!("a{i} ")).collect();
-        let b: String = (0..6000).map(|i| format!("b{i} ")).collect();
+        let a: String = (0..20_000).map(|i| format!("a{i} ")).collect();
+        let b: String = (0..20_000).map(|i| format!("b{i} ")).collect();
+        let started = std::time::Instant::now();
         let pieces = diff(&a, &b);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
         assert_eq!(kept(&pieces), b);
         assert_eq!(was(&pieces), a.trim_end().to_owned() + " ");
     }
