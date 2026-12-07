@@ -4,7 +4,8 @@ A model that tells its language says it per utterance: Whisper's detection,
 SenseVoice's leading tag, Nemotron 3.5's trailing one. Parakeet v3 detects
 internally but emits nothing, so its adapter names the language from its own
 text (``detect_text``). Adapters set ``LanguageReport.language`` as they hear
-and every committed ``final`` and the ``done`` they emit afterwards carries it.
+and every ``final``, drafts included, and the ``done`` they emit afterwards
+carries it, so a client can route a draft before the first commit.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 import dataclasses
 import re
 
-from myna.core.events import Disposition, TranscriptionDone, TranscriptionEvent, TranscriptionFinal
+from myna.core.events import TranscriptionDone, TranscriptionEvent, TranscriptionFinal
 from myna.core.transport import EventSink
 
 _NOT_A_LANGUAGE = {"", "auto", "nospeech", "unk", "und"}
@@ -46,11 +47,7 @@ class LanguageReport:
         if language is not None:
             if isinstance(event, TranscriptionDone) and event.language is None:
                 event = dataclasses.replace(event, language=language)
-            elif (
-                isinstance(event, TranscriptionFinal)
-                and event.disposition == Disposition.COMMITTED
-                and event.language is None
-            ):
+            elif isinstance(event, TranscriptionFinal) and event.language is None:
                 event = dataclasses.replace(event, language=language)
         await self._emit(event)
 

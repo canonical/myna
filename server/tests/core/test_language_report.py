@@ -39,7 +39,7 @@ async def _stamped(*heard_then_events):
     return seen
 
 
-async def test_committed_text_and_done_carry_what_was_heard_before_them():
+async def test_text_drafts_and_done_carry_what_was_heard_before_them():
     seen = await _stamped(
         TranscriptionFinal(text="a"),
         "es-ES",
@@ -49,7 +49,7 @@ async def test_committed_text_and_done_carry_what_was_heard_before_them():
         None,
         TranscriptionDone(text="b"),
     )
-    assert [getattr(e, "language", "-") for e in seen] == [None, "es", None, "-", "es"]
+    assert [getattr(e, "language", "-") for e in seen] == [None, "es", "es", "-", "es"]
 
 
 def test_a_text_is_named_by_its_function_words():

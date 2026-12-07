@@ -32,7 +32,7 @@ What the mapping does:
   mapping is **lossy** (our richer codes collapse onto IE115's four) — that
   lossiness is the T31 evidence, kept on purpose.
 
-``delta`` (committed) and ``completed`` may carry ``language``, the language
+``delta`` and ``completed`` may carry ``language``, the language
 the speech model heard: an additive key, absent when the backend reports none.
 
 Audio: ``input_audio_buffer.append`` carries base64 PCM16 in JSON; the transport
