@@ -203,14 +203,6 @@ jobs:
         with:
           path: ${{ matrix.snap }}-snap
 
-      # snapcraft's pack stamps the build time into every image, so each build
-      # of unchanged models would be a new store resource and a new download.
-      - name: Make the packs reproducible
-        if: steps.store.outputs.revision == ''
-        run: |
-          sudo apt-get install -y squashfs-tools
-          dev/repack-reproducible.sh ${{ matrix.snap }}-snap
-
       # The store's tagger replaces the empty component the snap packed with.
       - name: Ship the store's tagger
         if: matrix.snap == 'text' && steps.store.outputs.revision == ''
