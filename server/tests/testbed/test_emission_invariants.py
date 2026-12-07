@@ -873,3 +873,48 @@ async def test_a_cut_restores_the_configured_cadence(monkeypatch):
     assert first.window_seconds <= 1.5, (
         f"the first tick after a cut waited for {first.window_seconds:.1f} s of audio"
     )
+
+
+def _region_decode(*regions: str):
+    """Each decode of the committed region answers the next text, word by
+    word over the audio it was given, as a decoder run on that region alone."""
+    queue = list(regions)
+
+    def decode(samples, offset):
+        if not queue or len(samples) < 16_000 * 3:
+            return Hypothesis(words=[])
+        words = queue.pop(0).split()
+        step = len(samples) / 16_000 / len(words)
+        return Hypothesis(
+            words=[
+                Word(" " + w, offset + i * step, offset + (i + 1) * step)
+                for i, w in enumerate(words)
+            ]
+        )
+
+    return decode
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("head", "tail", "joined"),
+    [
+        ("my fingers,", "As you can see", "my fingers, as you can see"),
+        ("my fingers;", "But I agree", "my fingers; but I agree"),
+        ("my fingers,", "I can see", "my fingers, I can see"),
+        ("my fingers,", "Paris is nice", "my fingers, Paris is nice"),
+        ("my fingers.", "As you can see", "my fingers. As you can see"),
+    ],
+)
+async def test_a_region_after_a_comma_continues_the_sentence(head, tail, joined):
+    _, transcript = await _chunked_session(None, decode=_region_decode(head, tail))
+    assert transcript.strip() == joined
+
+
+@pytest.mark.asyncio
+async def test_the_first_text_of_a_dictation_never_opens_on_a_comma():
+    events, transcript = await _chunked_session(
+        None, decode=_region_decode(",And in a fashion", "x")
+    )
+    assert transcript.startswith("And in a fashion")
+    assert all(not e.text.startswith(",") for e in _finals(events))

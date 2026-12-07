@@ -313,12 +313,39 @@ def _join_natural(words: list[Word]) -> str:
     return "".join(w.text for w in words).rstrip()
 
 
+# Words that open a sentence and are common nouns of nothing: after a comma
+# they are mid-sentence, so a region decoded on its own must not capitalise
+# them. Names are left alone, as is any language but English.
+_SENTENCE_OPENERS = frozenset(
+    "a an and as at because but by for from he her his how i if in is it its my no not of on "
+    "or our she so than that the their then there these they this those to we what when where "
+    "which while who why with you your".split()
+)
+
+
+def _continue_sentence(words: list[Word], committed: list[str]) -> list[Word]:
+    """A region decoded by itself starts a sentence; after committed text that
+    ends on a comma, semicolon or colon it does not, so its first word loses
+    the capital ("my fingers, As you can see"). "I" and its contractions stay."""
+    if not words or not "".join(committed).rstrip().endswith((",", ";", ":")):
+        return words
+    first = words[0]
+    bare = first.text.strip()
+    letters = bare.rstrip(".,;:!?")
+    if letters.lower() not in _SENTENCE_OPENERS or letters == letters.lower() or letters == "I":
+        return words
+    lowered = first.text.replace(bare, bare[0].lower() + bare[1:], 1)
+    return [Word(lowered, first.start, first.end), *words[1:]]
+
+
 def _utterance_edge(text: str, first: bool) -> str:
     """Strip the leading space of an utterance's *first* emission only —
     later chunks keep theirs so verbatim concatenation reconstructs the
     transcript (I2). Applies to committed and unstable emissions alike, so
-    in-field preedit renders correctly after committed text."""
-    return text.lstrip() if first else text
+    in-field preedit renders correctly after committed text. Nothing precedes
+    the first emission, so a leading comma, semicolon or colon (a region cut
+    in the middle of a clause) is dropped with it."""
+    return text.lstrip(" \t\n,;:") if first else text
 
 
 async def _chunked_partial(
@@ -497,7 +524,7 @@ async def _run(
         return _drop_committed(words, committed_word_texts, committed_through)
 
     async def commit(words: tuple[Word, ...] | list[Word]) -> bool:
-        fresh = fresh_words(list(words))
+        fresh = _continue_sentence(fresh_words(list(words)), committed)
         text = _join_natural(fresh)
         if text:
             await emit_committed(_utterance_edge(text, not committed), fresh)
@@ -595,7 +622,8 @@ async def _run(
                         partial_tail_seconds,
                     )
                     last_partial_wall = time.perf_counter() - tick_t0
-                    text = _utterance_edge(_join_natural(words), not committed) if words else ""
+                    shown = _continue_sentence(words, committed) if words else []
+                    text = _utterance_edge(_join_natural(shown), not committed) if shown else ""
                     if text:
                         await emit_unstable(text)
                     else:
