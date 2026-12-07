@@ -310,4 +310,31 @@ mod tests {
         drop(bound);
         drop(fs::remove_dir_all(&dir));
     }
+
+    #[test]
+    fn dropping_the_guard_leaves_a_file_that_replaced_the_socket() {
+        let dir = temp_dir("replaced");
+        let path = dir.join("svc.sock");
+        let bound = bind(&path).expect("bind");
+        fs::remove_file(&path).expect("rm");
+        fs::write(&path, b"someone else's").expect("write");
+        drop(bound);
+        assert_eq!(fs::read(&path).expect("file kept"), b"someone else's");
+        drop(fs::remove_dir_all(&dir));
+    }
+
+    #[test]
+    fn a_socket_that_cannot_be_probed_is_not_taken_over() {
+        let dir = temp_dir("unprobeable");
+        let path = dir.join("svc.sock");
+        let (listener, guard) = bind_with_mode(&path, Some(0o000))
+            .expect("bind")
+            .into_parts();
+        std::mem::forget(guard);
+        drop(listener);
+        let err = bind(&path).expect_err("a refused probe is not a stale socket");
+        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
+        assert!(path.exists(), "the socket is left alone");
+        drop(fs::remove_dir_all(&dir));
+    }
 }
