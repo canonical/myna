@@ -539,6 +539,19 @@ impl ProcessingUi {
         myna_core::language::dictated(Some(language.as_str()).filter(|l| !l.is_empty()))
     }
 
+    /// What `graph`'s steps read: what its speech model hears, for captions.
+    pub fn hearing(&self, graph: &Graph, world: &World) -> step_view::Hearing {
+        let setting = self.settings.string(myna_core::settings::KEY_LANGUAGE);
+        let snap = crate::graphs_ui::model_snap(self, graph, &[]);
+        step_view::hearing(
+            graph.kind,
+            snap.as_deref(),
+            Some(graph.language.as_str()).filter(|l| !l.is_empty()),
+            Some(setting.as_str()).filter(|l| !l.is_empty()),
+            world,
+        )
+    }
+
     /// What can be offered: what is served, then the catalog's rest.
     pub fn world(&self) -> World {
         World::new(&crate::addons::merged(&self.served.borrow()))

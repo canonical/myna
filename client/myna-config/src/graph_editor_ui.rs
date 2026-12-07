@@ -227,10 +227,11 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         editor.steps.remove(&row);
     }
     let world = ui.world();
-    let shown = graph_edit::steps(&graph, &ui.dictated(), &world, |snaps| {
+    let hearing = ui.hearing(&graph, &world);
+    let shown = graph_edit::steps(&graph, &hearing, &world, |snaps| {
         ui.reaches_network(snaps.iter())
     });
-    let idle = graph_edit::idle(&shown, &ui.dictated());
+    let idle = graph_edit::idle(&shown, &hearing);
     editor.idle.set_visible(idle.is_some());
     if let Some(idle) = &idle {
         editor.banner.set_title(&idle.note);

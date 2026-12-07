@@ -106,12 +106,139 @@ pub struct Line {
     pub reads: Tongue,
     /// The snaps the step's route runs through.
     pub snaps: BTreeSet<String>,
+    /// `reads` is one of several the speech model may report, so what the
+    /// step reads is what is heard.
+    pub heard: bool,
+}
+
+/// What the text a graph's steps read is in: one language, or any the
+/// speech model may report (captions route each utterance on the language
+/// heard).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hearing {
+    tongues: Vec<Tongue>,
+    heard: bool,
+}
+
+impl Hearing {
+    /// Whichever of `tongues` the speech model reports; the ones no
+    /// provider's model reads are left out, since no step can run on them.
+    pub fn heard(tongues: Vec<Tongue>, world: &World) -> Self {
+        let read = |t: &Tongue| {
+            t.language == "en"
+                || world
+                    .implementations
+                    .iter()
+                    .any(|i| i.accepts.language == t.language)
+        };
+        let mut kept: Vec<Tongue> = tongues.iter().filter(|t| read(t)).cloned().collect();
+        if kept.is_empty() {
+            kept = tongues.into_iter().take(1).collect();
+        }
+        Self {
+            heard: kept.len() > 1,
+            tongues: kept,
+        }
+    }
+
+    /// The tag of the first language, to name where one is needed.
+    pub fn first(&self) -> &Tongue {
+        &self.tongues[0]
+    }
+
+    pub fn is_heard(&self) -> bool {
+        self.heard
+    }
+}
+
+impl From<&Tongue> for Hearing {
+    fn from(tongue: &Tongue) -> Self {
+        Self {
+            tongues: vec![tongue.clone()],
+            heard: false,
+        }
+    }
+}
+
+impl From<&Hearing> for Hearing {
+    fn from(hearing: &Hearing) -> Self {
+        hearing.clone()
+    }
+}
+
+/// What a setup's steps read: for a captions setup whose model reports the
+/// language it hears and that has no language of its own, whatever that
+/// model may report; else the one language dictated. `own` is the setup's
+/// language, `setting` the spoken-language setting, `snap` the speech model.
+pub fn hearing(
+    kind: myna_core::graphs::Kind,
+    snap: Option<&str>,
+    own: Option<&str>,
+    setting: Option<&str>,
+    world: &World,
+) -> Hearing {
+    let fixed = |language: Option<&str>| Hearing::from(&myna_core::language::dictated(language));
+    if kind != myna_core::graphs::Kind::Captions {
+        return fixed(setting);
+    }
+    if own.is_some() {
+        return fixed(own);
+    }
+    let Some(family) = snap.and_then(myna_core::language::ModelFamily::from_snap_name) else {
+        return fixed(setting);
+    };
+    let languages = family.languages();
+    if family.takes_spoken_language() && setting.is_some() {
+        return fixed(setting);
+    }
+    if languages.len() < 2 {
+        return fixed(languages.first().copied().or(setting));
+    }
+    let tongues = languages
+        .iter()
+        .map(|l| myna_core::language::dictated(Some(l)))
+        .collect();
+    Hearing::heard(tongues, world)
+}
+
+/// How well a step stands: lower is better.
+fn standing(state: &State) -> u8 {
+    match state {
+        State::Ready => 0,
+        State::Needs(_) => 1,
+        State::Already => 2,
+        State::OtherLanguage(_) => 3,
+        State::Unknown => 4,
+        State::Unavailable => 5,
+        State::Off => 6,
+    }
 }
 
 /// Each step of `graph`, in order, on text dictated as `dictated`. A step
 /// that needs a download is read as if installed, so the steps after it
 /// show what the graph does once it is.
-pub fn lines(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
+pub fn lines(graph: &Graph, dictated: impl Into<Hearing>, world: &World) -> Vec<Line> {
+    let hearing: Hearing = dictated.into();
+    let mut on_each = hearing
+        .tongues
+        .iter()
+        .map(|tongue| lines_on(graph, tongue, world));
+    let mut best = on_each.next().unwrap_or_default();
+    for other in on_each {
+        for (kept, line) in best.iter_mut().zip(other) {
+            if standing(&line.state) < standing(&kept.state) {
+                *kept = line;
+            }
+        }
+    }
+    for line in &mut best {
+        line.heard = hearing.heard;
+    }
+    best
+}
+
+/// `lines` for text dictated as `dictated`.
+fn lines_on(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
     let on: Vec<Step> = graph
         .steps
         .iter()
@@ -134,6 +261,7 @@ pub fn lines(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
                     state: State::Off,
                     reads: here,
                     snaps,
+                    heard: false,
                 };
             }
             let (state, snaps) = match outcomes.next() {
@@ -170,6 +298,7 @@ pub fn lines(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
                 state,
                 reads: here,
                 snaps,
+                heard: false,
             }
         })
         .collect()
@@ -232,7 +361,7 @@ fn placed(
     before: &[Line],
     step: &GraphStep,
     at: usize,
-    dictated: &Tongue,
+    dictated: &Hearing,
     world: &World,
 ) -> Option<Line> {
     let mut longer = graph.clone();
@@ -250,7 +379,14 @@ fn placed(
 /// text somewhere in it comes placed as late as it can go and with the
 /// target to start from: one already installed, else the desktop's
 /// `language`, else a common one.
-pub fn offers(graph: &Graph, dictated: &Tongue, world: &World, language: &str) -> Vec<Offer> {
+pub fn offers(
+    graph: &Graph,
+    dictated: impl Into<Hearing>,
+    world: &World,
+    language: &str,
+) -> Vec<Offer> {
+    let dictated: Hearing = dictated.into();
+    let dictated = &dictated;
     let rank = |target: &str| {
         let tongue = Tongue::parse(target).language;
         if tongue == language {
@@ -303,7 +439,14 @@ pub fn offers(graph: &Graph, dictated: &Tongue, world: &World, language: &str) -
 
 /// The targets that would make step `index` of `graph` change its text
 /// where it stands.
-pub fn targets_at(graph: &Graph, index: usize, dictated: &Tongue, world: &World) -> Vec<String> {
+pub fn targets_at(
+    graph: &Graph,
+    index: usize,
+    dictated: impl Into<Hearing>,
+    world: &World,
+) -> Vec<String> {
+    let dictated: Hearing = dictated.into();
+    let dictated = &dictated;
     let Some(step) = graph.steps.get(index) else {
         return Vec::new();
     };
@@ -679,6 +822,7 @@ mod tests {
                     state,
                     reads: Tongue::parse("en"),
                     snaps: BTreeSet::new(),
+                    heard: false,
                 },
             }),
         };
@@ -718,5 +862,105 @@ mod tests {
         assert!(idle([&State::Unavailable, &State::Unavailable]));
         assert!(!idle([&State::Unavailable, &State::Already]));
         assert!(!idle([&State::Ready]));
+    }
+
+    /// myna-translation as the laptop has it: English to Spanish installed,
+    /// Chinese to English not.
+    fn laptop() -> World {
+        World::new(&[
+            Served {
+                snap: "myna-translation".into(),
+                models: vec![
+                    model("text.translate", "translate", "en", &["es"], None),
+                    model(
+                        "text.translate",
+                        "translate",
+                        "zh-Hans",
+                        &["en"],
+                        Some("model-translate-zh-hans-en"),
+                    ),
+                ],
+                tasks: vec![task("text.translate", "Translate")],
+            },
+            Served {
+                snap: "myna-text".into(),
+                models: vec![model(
+                    "text.script",
+                    "transcode",
+                    "zh",
+                    &["zh-Hans", "zh-Hant"],
+                    None,
+                )],
+                tasks: vec![task("text.script", "Chinese script")],
+            },
+        ])
+    }
+
+    fn captions(snap: &str) -> (Graph, Hearing) {
+        let mut graph = graph(vec![GraphStep::new("text.translate").with("to", "es")]);
+        graph.kind = myna_core::graphs::Kind::Captions;
+        let hearing = hearing(graph.kind, Some(snap), None, None, &laptop());
+        (graph, hearing)
+    }
+
+    /// Charles' third and first complaints: the step said it read English
+    /// and English was not a target, though the model was hearing Chinese.
+    #[test]
+    fn a_captions_step_reads_what_the_model_hears_and_offers_english() {
+        let (graph, hearing) = captions("myna-funasr");
+        assert!(hearing.is_heard());
+        let line = &lines(&graph, &hearing, &laptop())[0];
+        assert!(line.heard, "the step reads what is heard");
+        assert_eq!(line.state, State::Ready, "Chinese to Spanish via English");
+        let mut targets = targets_at(&graph, 0, &hearing, &laptop());
+        targets.sort();
+        assert_eq!(targets, ["en", "es"]);
+        let english = Tongue::parse("en");
+        assert_eq!(targets_at(&graph, 0, &english, &laptop()), ["es"]);
+    }
+
+    #[test]
+    fn a_chinese_pair_that_is_not_installed_says_its_component() {
+        let (mut graph, hearing) = captions("myna-funasr");
+        graph.steps[0] = GraphStep::new("text.translate").with("to", "en");
+        let line = &lines(&graph, &hearing, &laptop())[0];
+        assert_eq!(
+            line.state,
+            State::Needs(vec![Component {
+                snap: "myna-translation".into(),
+                component: "model-translate-zh-hans-en".into(),
+            }])
+        );
+    }
+
+    #[test]
+    fn dictation_and_a_model_that_hears_one_language_read_one() {
+        let (graph, _) = captions("myna-funasr");
+        let one = hearing(
+            graph.kind,
+            Some("myna-indicconformer"),
+            None,
+            None,
+            &laptop(),
+        );
+        assert!(!one.is_heard());
+        let own = hearing(graph.kind, Some("myna-funasr"), Some("es"), None, &laptop());
+        assert_eq!(own.first().language, "es");
+        let dictation = hearing(
+            myna_core::graphs::Kind::Dictation,
+            Some("myna-funasr"),
+            None,
+            None,
+            &laptop(),
+        );
+        assert!(!dictation.is_heard());
+        let set = hearing(
+            graph.kind,
+            Some("myna-whisper"),
+            None,
+            Some("de"),
+            &laptop(),
+        );
+        assert_eq!(set.first().language, "de");
     }
 }

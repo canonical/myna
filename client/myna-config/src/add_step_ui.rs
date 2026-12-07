@@ -78,7 +78,8 @@ impl AddStep {
             self.content.remove(&group);
         }
         let query = self.search.text();
-        let mut offers = step_view::offers(graph, &ui.dictated(), world, &desktop_language());
+        let mut offers =
+            step_view::offers(graph, ui.hearing(graph, world), world, &desktop_language());
         offers.retain(|offer| step_view::matches(offer, &query));
         let mut groups = Vec::new();
         for (category, under) in step_view::grouped(&offers) {

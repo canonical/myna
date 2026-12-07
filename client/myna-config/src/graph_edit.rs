@@ -187,12 +187,18 @@ pub struct Idle {
 
 /// Said at the top of a setup when every step it has switched on cannot run
 /// on `dictated`: the words are typed as they are.
-pub fn idle(shown: &[ShownStep], dictated: &Tongue) -> Option<Idle> {
+pub fn idle(shown: &[ShownStep], dictated: impl Into<step_view::Hearing>) -> Option<Idle> {
     if !step_view::idle(shown.iter().filter(|s| s.on).map(|s| &s.state)) {
         return None;
     }
+    let dictated: step_view::Hearing = dictated.into();
+    let language = if dictated.is_heard() {
+        gettextrs::gettext("the language heard")
+    } else {
+        step_view::tongue_name(&dictated.first().to_string())
+    };
     Some(Idle {
-        note: crate::graphs_view::idle_note(&step_view::tongue_name(&dictated.to_string())),
+        note: crate::graphs_view::idle_note(&language),
     })
 }
 
@@ -233,10 +239,12 @@ pub struct ShownStep {
 /// route's snaps can reach the internet.
 pub fn steps(
     graph: &Graph,
-    dictated: &Tongue,
+    dictated: impl Into<step_view::Hearing>,
     world: &World,
     networked: impl Fn(&BTreeSet<String>) -> bool,
 ) -> Vec<ShownStep> {
+    let dictated: step_view::Hearing = dictated.into();
+    let dictated = &dictated;
     let lines = step_view::lines(graph, dictated, world);
     let count = graph.steps.len();
     let shown = |(index, (step, line)): (usize, (&GraphStep, Line))| {
@@ -298,7 +306,11 @@ pub fn steps(
 
 /// What a step does in its place.
 fn state_text(line: &Line) -> String {
-    let reads = step_view::tongue_name(&line.reads.to_string());
+    let reads = if line.heard {
+        gettextrs::gettext("the language heard")
+    } else {
+        step_view::tongue_name(&line.reads.to_string())
+    };
     let frame = match &line.state {
         State::Off => return gettextrs::gettext("Off"),
         State::Needs(_) => return gettextrs::gettext("Needs a download"),
@@ -441,6 +453,34 @@ mod tests {
             &world()
         )
         .is_empty());
+    }
+
+    #[test]
+    fn a_step_on_what_is_heard_says_so_and_lists_english() {
+        let mut german = model("text.translate", "translate", &["en"], None);
+        german.covers.insert("language".into(), vec!["de".into()]);
+        let world = World::new(&[Served {
+            snap: "myna-translation".into(),
+            models: vec![model("text.translate", "translate", &["de"], None), german],
+            tasks: vec![Task {
+                task: "text.translate".into(),
+                label: "Translate".into(),
+                ..Default::default()
+            }],
+        }]);
+        let graph = Graph::new(
+            "c",
+            "C",
+            vec![GraphStep::new("text.translate").with("to", "de")],
+        );
+        let heard =
+            step_view::Hearing::heard(vec![Tongue::parse("en"), Tongue::parse("de")], &world);
+        let shown = steps(&graph, &heard, &world, |_| false);
+        assert_eq!(shown[0].status, "Reads the language heard");
+        assert_eq!(shown[0].targets.as_ref().unwrap().tags, ["de", "en"]);
+        let fixed = steps(&graph, &Tongue::parse("en"), &world, |_| false);
+        assert_eq!(fixed[0].status, "Reads English");
+        assert_eq!(fixed[0].targets.as_ref().unwrap().tags, ["de"]);
     }
 
     #[test]
