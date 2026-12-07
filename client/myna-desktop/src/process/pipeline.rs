@@ -437,6 +437,13 @@ impl Pipeline {
         if let Some(warming) = self.warming.take_if(|_| record) {
             let _ = tokio::time::timeout(WARM_WITHIN, warming).await;
         }
+        // A draft does not wait for a model that is still loading and is not
+        // failing for it: it shows as heard until the load is done.
+        if !record && self.warming.as_ref().is_some_and(|w| !w.is_finished()) {
+            (self.skipped, self.silent) = (false, false);
+            self.missing.clear();
+            return text;
+        }
         let catalog = self.catalog.borrow().clone();
         if record {
             crate::hold::append(&mut self.record.heard, &text);
@@ -1275,6 +1282,23 @@ mod tests {
                 .await,
             "hello there"
         );
+    }
+
+    /// While the route heard loads, a draft shows as heard and says nothing
+    /// of it: the notice flashed on every video until the model was warm.
+    #[tokio::test]
+    async fn a_draft_during_the_load_shows_as_heard_without_a_notice() {
+        let translate = vec![GraphStep::new("text.translate").with("to", "en")];
+        let mut p = pipeline(Some(slow_to_warm("draft")), translate).await;
+        p.heard_language("ja");
+        let began = Instant::now();
+        let draft = "\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}";
+        assert_eq!(p.process_draft(draft.into()).await, draft);
+        assert!(began.elapsed() < Duration::from_secs(1), "did not wait");
+        assert_eq!(p.problem(), None);
+        tokio::time::sleep(Duration::from_millis(1800)).await;
+        assert_eq!(p.process_draft(draft.into()).await, "hello there");
+        assert_eq!(p.problem(), None);
     }
 
     /// The first sentence of a Japanese video timed out, for the route
