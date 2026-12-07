@@ -330,7 +330,9 @@ fn wanted(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> usize {
 async fn warm(graph: &Graph, language: Option<&str>, found: &Catalog) {
     for step in plan(graph, language, found) {
         for &i in &step.models {
-            let model = &found.models[i];
+            let Some(model) = found.models.get(i) else {
+                continue;
+            };
             let call = Call::Warm {
                 model: model.id.clone(),
                 task: model.task.clone(),
@@ -365,7 +367,11 @@ fn missing(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<(Str
             let Some(component) = catalog
                 .models
                 .get(hop.implementation)
-                .filter(|_| !implementations[hop.implementation].installed)
+                .filter(|_| {
+                    implementations
+                        .get(hop.implementation)
+                        .is_some_and(|imp| !imp.installed)
+                })
                 .and_then(|m| m.install.clone())
             else {
                 continue;
@@ -450,7 +456,7 @@ impl Pipeline {
         // Text that is kept waits for the models of the language just heard,
         // which a step would otherwise give up on while they load.
         if let Some(warming) = self.warming.take_if(|_| record) {
-            let _ = tokio::time::timeout(WARM_WITHIN, warming).await;
+            drop(tokio::time::timeout(WARM_WITHIN, warming).await);
         }
         // A draft does not wait for a model that is still loading and is not
         // failing for it: it shows as heard until the load is done.
@@ -1228,7 +1234,7 @@ mod tests {
     /// A translator from Japanese that counts the warm-up calls it gets.
     fn warm_counting(name: &str, warms: std::sync::Arc<std::sync::atomic::AtomicUsize>) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("myna-warm-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("s.sock");
         let listener = UnixListener::bind(&path).unwrap();
@@ -1258,7 +1264,7 @@ mod tests {
     /// which takes a moment: a step given the text sooner gives up on it.
     fn slow_to_warm(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("myna-slow-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("s.sock");
         let listener = UnixListener::bind(&path).unwrap();

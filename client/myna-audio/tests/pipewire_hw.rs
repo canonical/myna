@@ -1823,7 +1823,7 @@ async fn capture_hears_the_stream_that_plays_whichever_of_an_apps_streams() {
     }
     drop((tone, silent));
     stop.stop();
-    let _ = drain_with_timeout(stream, Duration::from_secs(3)).await;
+    drop(drain_with_timeout(stream, Duration::from_secs(3)).await);
     eprintln!("two streams: peak {peak_all}, after the silent one closed {peak_after}");
     assert!(fault.is_none(), "{fault:?}");
     assert!(peak_all > 5_000, "the video was heard, peak {peak_all}");

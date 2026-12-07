@@ -670,8 +670,14 @@ fn mix_into(mixed: &mut Vec<u8>, more: &[u8]) {
         mixed.resize(more.len(), 0);
     }
     for (a, b) in mixed.chunks_exact_mut(2).zip(more.chunks_exact(2)) {
-        let sum = i16::from_le_bytes([a[0], a[1]]).saturating_add(i16::from_le_bytes([b[0], b[1]]));
-        a.copy_from_slice(&sum.to_le_bytes());
+        let ([a0, a1], &[b0, b1]) = (a, b) else {
+            continue;
+        };
+        let [s0, s1] = i16::from_le_bytes([*a0, *a1])
+            .saturating_add(i16::from_le_bytes([b0, b1]))
+            .to_le_bytes();
+        *a0 = s0;
+        *a1 = s1;
     }
 }
 
@@ -1034,7 +1040,13 @@ fn capture_session(
                         return;
                     }
                     if let Some(serial) = props.get("object.serial") {
-                        let _ = open(global.id, Some(serial));
+                        if let Err(err) = open(global.id, Some(serial)) {
+                            myna_core::dbg_log!(
+                                "audio",
+                                "app stream {} failed to open: {err}",
+                                global.id
+                            );
+                        }
                     }
                 }
             })
@@ -1087,7 +1099,7 @@ struct Leg {
 
 impl Leg {
     fn close(self) {
-        let _ = self.stream.disconnect();
+        drop(self.stream.disconnect());
         drop(self.listeners.1);
         drop(self.listeners.0);
     }
@@ -1109,7 +1121,10 @@ fn close_leg(legs: &RefCell<Vec<(u32, Leg)>>, mixer: &RefCell<Mixer>, id: u32) {
 
 /// Connect one capture stream, to `target` as the capture's kind names it
 /// (`None` follows the default), and feed it to `mixer` as `id`.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "PipeWire stream setup wires core, context, mixer, and shared handles"
+)]
 fn open_leg(
     core: &pipewire::core::CoreRc,
     ctx: &LegCtx,

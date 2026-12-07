@@ -8,11 +8,11 @@ use gtk::gio;
 use gtk::glib::prelude::ToVariant;
 use gtk4 as gtk;
 
-pub const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";
+pub(crate) const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";
 #[cfg(test)]
 const DICTATION_PATH: &str = "/com/canonical/Myna/Dictation";
 
-pub struct DaemonOwner {
+pub(crate) struct DaemonOwner {
     owner: Rc<RefCell<Option<String>>>,
     unwatch: RefCell<Option<Box<dyn FnOnce()>>>,
 }
@@ -21,7 +21,7 @@ impl DaemonOwner {
     /// Follow the name on `connection`, or on the session bus; `changed`
     /// runs after every change of owner. The bus' word, not a proxy's: a
     /// proxy reports no owner until the owner has answered its first read.
-    pub fn watch(connection: Option<gio::DBusConnection>, changed: Box<dyn Fn()>) -> Self {
+    pub(crate) fn watch(connection: Option<gio::DBusConnection>, changed: Box<dyn Fn()>) -> Self {
         let owner = Rc::new(RefCell::new(None));
         let changed: Rc<dyn Fn()> = Rc::from(changed);
         let appeared = {
@@ -69,7 +69,7 @@ impl DaemonOwner {
     }
 
     /// The unique name owning the daemon's name, if any.
-    pub fn owner(&self) -> Option<String> {
+    pub(crate) fn owner(&self) -> Option<String> {
         self.owner.borrow().clone()
     }
 }
@@ -137,6 +137,6 @@ mod tests {
             started.elapsed()
         );
         drop(bus);
-        let _ = thread.join();
+        drop(thread.join());
     }
 }

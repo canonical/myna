@@ -142,8 +142,14 @@ impl Hearing {
     }
 
     /// The tag of the first language, to name where one is needed.
+    #[expect(
+        clippy::expect_used,
+        reason = "Hearing is always constructed with at least one Tongue"
+    )]
     pub fn first(&self) -> &Tongue {
-        &self.tongues[0]
+        self.tongues
+            .first()
+            .expect("Hearing has at least one Tongue")
     }
 
     pub fn is_heard(&self) -> bool {

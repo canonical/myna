@@ -682,7 +682,6 @@ impl Follow {
             }
             OrchestratorEvent::Ready | OrchestratorEvent::Transcribing => Status::Listening,
             OrchestratorEvent::Snippet(_)
-            | OrchestratorEvent::Language(_)
             | OrchestratorEvent::AudioDropped
             | OrchestratorEvent::CaptureLost { .. }
             | OrchestratorEvent::Warning { .. } => return None,
@@ -738,7 +737,7 @@ impl Drop for Follow {
 fn stream_of(nodes: &[AudioNode], target: &Target) -> String {
     match target.kind {
         TargetKind::Name => String::new(),
-        _ => nodes
+        TargetKind::Serial | TargetKind::App => nodes
             .iter()
             .filter(|n| names(n, target))
             .max_by_key(|n| (n.running, n.serial))

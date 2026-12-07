@@ -416,7 +416,9 @@ impl Steps {
     /// The speech model reports `language` for the text that follows: the
     /// steps run on it, in order with the sentences already sent.
     pub fn language(&self, language: &str) {
-        let _ = self.jobs.send(Job::Language(language.to_owned()));
+        if self.jobs.send(Job::Language(language.to_owned())).is_err() {
+            myna_core::dbg_log!("captions", "caption steps worker stopped before language");
+        }
     }
 
     /// A session is starting: warm the models.

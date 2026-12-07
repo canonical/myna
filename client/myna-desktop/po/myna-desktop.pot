@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 17:57+0000\n"
+"POT-Creation-Date: 2026-12-07 19:07+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22,11 +22,11 @@ msgstr ""
 msgid "Loading model…"
 msgstr ""
 
-#: src/indicator/mod.rs:82 src/activity.rs:329
+#: src/indicator/mod.rs:82 src/activity.rs:331
 msgid "Listening"
 msgstr ""
 
-#: src/indicator/mod.rs:83 src/activity.rs:154 src/activity.rs:330
+#: src/indicator/mod.rs:83 src/activity.rs:154 src/activity.rs:332
 msgid "Transcribing"
 msgstr ""
 
@@ -39,35 +39,35 @@ msgstr ""
 msgid "Error: %s"
 msgstr ""
 
-#: src/indicator/notify.rs:127
+#: src/indicator/notify.rs:130
 msgid "🎤 Dictation: listening"
 msgstr ""
 
-#: src/indicator/notify.rs:128
+#: src/indicator/notify.rs:131
 msgid "Speak now. Press your shortcut again to stop."
 msgstr ""
 
-#: src/indicator/notify.rs:131
+#: src/indicator/notify.rs:134
 msgid "💬 Dictation: transcribing"
 msgstr ""
 
-#: src/indicator/notify.rs:132
+#: src/indicator/notify.rs:135
 msgid "Converting speech to text…"
 msgstr ""
 
-#: src/indicator/notify.rs:135
+#: src/indicator/notify.rs:138
 msgid "⏳ Dictation: finishing"
 msgstr ""
 
-#: src/indicator/notify.rs:136
+#: src/indicator/notify.rs:139
 msgid "Inserting the final text…"
 msgstr ""
 
-#: src/indicator/notify.rs:139
+#: src/indicator/notify.rs:142
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: src/controller.rs:187 src/controller.rs:1036
+#: src/controller.rs:187 src/controller.rs:1042
 msgid "Focus lost"
 msgstr ""
 
@@ -79,27 +79,27 @@ msgstr ""
 msgid "Background noise is high"
 msgstr ""
 
-#: src/controller.rs:904
+#: src/controller.rs:910
 msgid "Text field closed"
 msgstr ""
 
-#: src/controller.rs:912
+#: src/controller.rs:918
 msgid "Dictation cancelled"
 msgstr ""
 
-#: src/controller.rs:1034
+#: src/controller.rs:1040
 msgid "Password field skipped"
 msgstr ""
 
-#: src/controller.rs:1035
+#: src/controller.rs:1041
 msgid "No text field focused"
 msgstr ""
 
-#: src/controller.rs:1037
+#: src/controller.rs:1043
 msgid "Typing unavailable"
 msgstr ""
 
-#: src/controller.rs:1038
+#: src/controller.rs:1044
 msgid "Typing failed"
 msgstr ""
 
@@ -129,32 +129,32 @@ msgstr ""
 msgid "Not saved: Myna was never given {file}. Choose the file again"
 msgstr ""
 
-#: src/process/pipeline.rs:576
+#: src/process/pipeline.rs:597
 msgid ""
 "{step} needs {component} installed, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:584
+#: src/process/pipeline.rs:605
 msgid "A step cannot run here, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:588
+#: src/process/pipeline.rs:609
 msgid "A step is not answering, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:626
+#: src/process/pipeline.rs:647
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline.rs:637
+#: src/process/pipeline.rs:658
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline.rs:679
+#: src/process/pipeline.rs:700
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline.rs:681
+#: src/process/pipeline.rs:702
 msgid "No speech found"
 msgstr ""
 
@@ -192,51 +192,51 @@ msgstr ""
 msgid "Press Escape twice to cancel."
 msgstr ""
 
-#: src/activity.rs:178 src/activity.rs:191
+#: src/activity.rs:178 src/activity.rs:193
 msgid "Still running {name}"
 msgstr ""
 
-#: src/activity.rs:181 src/activity.rs:192
+#: src/activity.rs:182 src/activity.rs:194
 msgid "Still delivering to {name}"
 msgstr ""
 
-#: src/activity.rs:193
+#: src/activity.rs:195
 msgid "Still transcribing"
 msgstr ""
 
-#: src/activity.rs:201
+#: src/activity.rs:203
 msgid "{n} percent"
 msgstr ""
 
-#: src/activity.rs:209
+#: src/activity.rs:211
 msgid "{name} finished"
 msgstr ""
 
-#: src/activity.rs:210
+#: src/activity.rs:212
 msgid "{name} did not finish"
 msgstr ""
 
-#: src/activity.rs:211
+#: src/activity.rs:213
 msgid "{name} skipped"
 msgstr ""
 
-#: src/activity.rs:212
+#: src/activity.rs:214
 msgid "Delivered to {name}"
 msgstr ""
 
-#: src/activity.rs:213
+#: src/activity.rs:215
 msgid "Could not deliver to {name}"
 msgstr ""
 
-#: src/activity.rs:215
+#: src/activity.rs:217
 msgid "Transcribing finished"
 msgstr ""
 
-#: src/activity.rs:521
+#: src/activity.rs:553
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:240 src/captions.rs:737
+#: src/files.rs:241 src/captions.rs:757
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
@@ -248,6 +248,6 @@ msgstr ""
 msgid "A file is not something captions can follow."
 msgstr ""
 
-#: src/captions.rs:444
+#: src/captions.rs:449
 msgid "Waiting for {source} to play."
 msgstr ""
