@@ -122,7 +122,8 @@ pub fn listen_with_mode(path: &Path, explicit_mode: Option<u32>) -> io::Result<B
 
 /// Atomically stage and bind a Unix-domain stream listener at `path`.
 ///
-/// Creates any missing parent directories with mode `0700`, clears a stale
+/// Creates any missing parent directories (`0700`, or `0755` when the socket
+/// is open to others, so they can reach it), clears a stale
 /// socket left by a crashed process (refusing live sockets and non-socket
 /// files), binds `<path>.tmp`, sets mode `0600` (or `0666` when running as
 /// root), and atomically renames it onto `path`.
@@ -132,8 +133,20 @@ pub fn bind(path: &Path) -> io::Result<BoundSocket> {
 
 /// Like [`bind`], with an explicit permission mode (e.g. `0o600` or `0o666`).
 pub fn bind_with_mode(path: &Path, explicit_mode: Option<u32>) -> io::Result<BoundSocket> {
+    let mode = match explicit_mode {
+        Some(mode) => mode,
+        // /proc/self belongs to the effective user.
+        None if fs::metadata("/proc/self")?.uid() == 0 => 0o666,
+        None => 0o600,
+    };
     if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-        DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+        // A root provider's 0666 socket in a 0700 directory is out of the
+        // user daemon's reach.
+        let dir_mode = if mode & 0o007 == 0 { 0o700 } else { 0o755 };
+        DirBuilder::new()
+            .recursive(true)
+            .mode(dir_mode)
+            .create(dir)?;
     }
     clear_stale_socket(path)?;
 
@@ -143,17 +156,6 @@ pub fn bind_with_mode(path: &Path, explicit_mode: Option<u32>) -> io::Result<Bou
     clear_stale_socket(&staging)?;
 
     let listener = UnixListener::bind(&staging)?;
-    let mode = match explicit_mode {
-        Some(mode) => mode,
-        None => {
-            let owner = fs::metadata(&staging)?.uid();
-            if owner == 0 {
-                0o666
-            } else {
-                0o600
-            }
-        }
-    };
     if let Err(error) = fs::set_permissions(&staging, Permissions::from_mode(mode))
         .and_then(|()| fs::rename(&staging, path))
     {
@@ -238,6 +240,22 @@ mod tests {
             let _client = UnixStream::connect(&path).expect("client connects");
         }
         assert!(!path.exists(), "socket file removed on drop");
+        drop(fs::remove_dir_all(&dir));
+    }
+
+    #[test]
+    fn a_socket_open_to_others_gets_parents_they_can_reach() {
+        let dir = temp_dir("shared");
+        let path = dir.join("share").join("provider").join("text.sock");
+        let _bound = bind_with_mode(&path, Some(0o666)).expect("bind succeeds");
+        for parent in [dir.join("share"), dir.join("share").join("provider")] {
+            let mode = fs::metadata(&parent)
+                .expect("dir meta")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o755, "{}", parent.display());
+        }
         drop(fs::remove_dir_all(&dir));
     }
 

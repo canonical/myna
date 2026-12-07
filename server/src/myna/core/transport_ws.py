@@ -276,11 +276,13 @@ def systemd_socket() -> socket.socket | None:
 
 
 def _bind_atomic_unix(path: Path) -> socket.socket:
-    """Stage a Unix stream socket in a 0700 parent dir, chmod before visibility
-    (0666 when root so user clients can connect, else 0600), and atomically
-    rename into ``path``."""
+    """Stage a Unix stream socket, chmod before visibility (0666 when root so
+    user clients can connect, else 0600), and atomically rename into
+    ``path``. Missing parents are 0700, or 0755 for a root socket: user
+    clients could not reach it through a 0700 root directory."""
+    mode = 0o666 if os.geteuid() == 0 else 0o600
     if path.parent and str(path.parent) not in ("", "."):
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o755 if mode & 0o007 else 0o700, parents=True, exist_ok=True)
     staging = Path(f"{path}.tmp")
     for candidate in (staging, path):
         if candidate.exists() or candidate.is_symlink():
@@ -288,7 +290,7 @@ def _bind_atomic_unix(path: Path) -> socket.socket:
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
         sock.bind(str(staging))
-        os.chmod(staging, 0o666 if os.geteuid() == 0 else 0o600)
+        os.chmod(staging, mode)
         sock.listen()
         os.replace(staging, path)
     except BaseException:

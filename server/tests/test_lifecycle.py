@@ -152,6 +152,19 @@ def test_systemd_socket_none_for_other_pid(monkeypatch):
     assert systemd_socket() is None
 
 
+def test_a_root_socket_gets_a_parent_user_clients_can_reach(tmp_path, monkeypatch):
+    from myna.core import transport_ws
+
+    monkeypatch.setattr(transport_ws.os, "geteuid", lambda: 0)
+    path = tmp_path / "provider" / "svc.sock"
+    sock = transport_ws._bind_atomic_unix(path)
+    try:
+        assert (path.parent.stat().st_mode & 0o777) == 0o755
+        assert (path.stat().st_mode & 0o777) == 0o666
+    finally:
+        sock.close()
+
+
 async def test_serve_unix_stages_0700_dir_0600_socket_and_cleans_up(tmp_path):
     path = tmp_path / "nested" / "svc.sock"
     async with serve_unix(FakeAdapter(), path):
