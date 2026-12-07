@@ -298,6 +298,18 @@ fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Planned
         .collect()
 }
 
+/// How many of the steps have something to do on text in `language`: those
+/// whose text is already what they make have nothing to do and are not
+/// failures.
+fn wanted(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> usize {
+    let input = myna_core::language::dictated(language);
+    let implementations = preferring(graph, catalog);
+    text::solve(&steps(graph), &input, &implementations)
+        .iter()
+        .filter(|outcome| !matches!(outcome, Outcome::Skipped(text::Skip::Already)))
+        .count()
+}
+
 /// Load the models `graph`'s steps run on text in `language`, so the first
 /// sentence is not given up on while one loads.
 async fn warm(graph: &Graph, language: Option<&str>, found: &Catalog) {
@@ -432,7 +444,7 @@ impl Pipeline {
         }
         let mut text = text;
         let planned = plan(graph, language.as_deref(), &catalog);
-        self.skipped = planned.len() < graph.steps.iter().filter(|s| s.on).count();
+        self.skipped = planned.len() < wanted(graph, language.as_deref(), &catalog);
         self.missing = if self.skipped {
             missing(graph, language.as_deref(), &catalog)
         } else {

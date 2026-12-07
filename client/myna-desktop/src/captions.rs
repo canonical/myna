@@ -2035,6 +2035,25 @@ mod tests {
         assert_eq!(caption.notice, "");
     }
 
+    /// A draft already in the language the step translates to has nothing
+    /// to translate and says nothing about it.
+    #[tokio::test]
+    async fn a_draft_already_in_the_target_language_raises_no_notice() {
+        let rig = rig(vec![app(7, "Firefox")], vec![to_english()]);
+        *rig.fake.provider.lock().unwrap() =
+            Some(translator_from("same", "ja", "en", Duration::ZERO));
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Language("en".into()),
+            OrchestratorEvent::Unstable("Okay".into()),
+            OrchestratorEvent::Unstable("Okay then".into()),
+        ];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let caption = until(&rig, "draft", |c| c.text == "Okay then").await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let caption = status(&rig, "talk").unwrap_or(caption);
+        assert_eq!(caption.notice, "");
+    }
+
     /// Charles' second complaint: a pair that is not installed passed the
     /// words through with nothing said. The notice names what to install.
     #[tokio::test]
