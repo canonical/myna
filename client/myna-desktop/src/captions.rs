@@ -304,6 +304,9 @@ struct Follow {
     steps: Option<Steps>,
     /// The source is gone and its session is saying its last words.
     draining: bool,
+    /// The source went since the words shown were heard: the next session
+    /// starts with an empty box.
+    stale: bool,
 }
 
 async fn follow(
@@ -330,6 +333,7 @@ async fn follow(
         notice: String::new(),
         steps: None,
         draining: false,
+        stale: false,
     };
     if let Some(why) = refusal(&run.graph.source) {
         run.show(Status::Unavailable, why);
@@ -353,6 +357,7 @@ async fn follow(
             Resolved::Node(target) => target,
             Resolved::Default | Resolved::Gone => {
                 run.stream.clear();
+                run.stale = true;
                 run.wait_for_play();
                 if !run.moved(&mut answers).await {
                     return;
@@ -487,9 +492,20 @@ impl Follow {
         });
     }
 
+    /// Drop the words of an earlier playback, heard and processed.
+    fn forget(&mut self) {
+        self.transcript = Transcript::default();
+        if let Some(steps) = &mut self.steps {
+            steps.clear();
+        }
+    }
+
     /// One backend session on `target`, until it ends or its source goes.
     async fn session(&mut self, target: Target, answers: &mut watch::Receiver<u64>) -> End {
         self.items += 1;
+        if std::mem::take(&mut self.stale) {
+            self.forget();
+        }
         let item = self.items.to_string();
         let (events, mut heard) = mpsc::channel::<OrchestratorEvent>(64);
         self.stream = stream_of(&self.nodes.borrow(), &target);
@@ -570,6 +586,7 @@ impl Follow {
                         myna_core::info_log!("captions", "{}: source gone", self.graph.id);
                         gone = true;
                         self.draining = true;
+                        self.stale = true;
                         self.stream.clear();
                         self.wait_for_play();
                         // End the session properly: what it heard last is
@@ -1104,6 +1121,59 @@ mod tests {
         assert_eq!(rig.fake.live.load(Ordering::SeqCst), 1);
     }
 
+    /// The words of a playback that ended never show beside the next one.
+    #[tokio::test(start_paused = true)]
+    async fn a_new_stream_after_the_source_went_starts_with_an_empty_box() {
+        let rig = rig(vec![app(7, "Firefox")], firefox());
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("Carrie waits.".into())];
+        settle().await;
+        assert_eq!(status(&rig, "talk").unwrap().text, "Carrie waits.");
+        rig.nodes.send(vec![]).unwrap();
+        settle().await;
+        let gone = status(&rig, "talk").unwrap();
+        assert_eq!(gone.text, "Carrie waits.", "the old words fade, not vanish");
+        assert!(!gone.playing);
+        *rig.fake.script.lock().unwrap() = vec![];
+        rig.nodes.send(vec![app(9, "Firefox")]).unwrap();
+        settle().await;
+        assert_eq!(status(&rig, "talk").unwrap().text, "");
+    }
+
+    /// The same, when the steps hold the processed text.
+    #[tokio::test]
+    async fn a_new_stream_after_the_source_went_starts_empty_with_steps_too() {
+        let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
+        *rig.fake.provider.lock().unwrap() = Some(translator("fresh", "es", Duration::ZERO));
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("Carrie waits.".into())];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        until(&rig, "translated", |c| c.text == "[es] Carrie waits.").await;
+        rig.nodes.send(vec![]).unwrap();
+        until(&rig, "kept while gone", |c| {
+            c.text == "[es] Carrie waits." && !c.playing
+        })
+        .await;
+        *rig.fake.script.lock().unwrap() = vec![];
+        rig.nodes.send(vec![app(9, "Firefox")]).unwrap();
+        until(&rig, "empty", |c| c.text.is_empty()).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(status(&rig, "talk").unwrap().text, "");
+    }
+
+    /// A pause is the same playback: its words stay for the sound's return.
+    #[tokio::test(start_paused = true)]
+    async fn a_pause_keeps_the_words_of_the_playback() {
+        let rig = rig(vec![app(7, "Firefox")], firefox());
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("Carrie waits.".into())];
+        settle().await;
+        rig.nodes.send(vec![idle(7, "Firefox", "")]).unwrap();
+        settle().await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        rig.fake.hear(0.2);
+        settle().await;
+        assert_eq!(status(&rig, "talk").unwrap().text, "Carrie waits.");
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_newer_stream_of_the_same_app_does_not_restart_a_running_session() {
         let rig = rig(
@@ -1569,7 +1639,9 @@ mod tests {
         settle().await;
         let file = std::fs::read_to_string(&saved).unwrap();
         let _ = std::fs::remove_dir_all(&home);
-        assert_eq!(words(&file), heard, "file:\n{file}");
+        // The box began again with the second playback; the file keeps both.
+        let first = "Calisthenics and foundation. Progress disappeared , then it was gone.";
+        assert_eq!(words(&file), format!("{first} {heard}"), "file:\n{file}");
         for line in file.lines() {
             let sentences = line
                 .split(['.', '?', '!'])

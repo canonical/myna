@@ -139,6 +139,8 @@ pub struct Steps {
     /// Sentences sent to the steps and not answered, as heard.
     waiting: VecDeque<(u64, String)>,
     next: u64,
+    /// Answers to sentences up to this one are from before a [`clear`](Self::clear).
+    floor: u64,
     /// The processed text, settled.
     shown: Transcript,
     /// The text last handed to the steps as a draft, and when.
@@ -354,6 +356,7 @@ impl Steps {
             buffer: String::new(),
             waiting: VecDeque::new(),
             next: 0,
+            floor: 0,
             shown: Transcript::default(),
             asked: (String::new(), None),
             clause_words: 0,
@@ -362,6 +365,29 @@ impl Steps {
             answers_seen: 0,
             probed: None,
         }
+    }
+
+    /// Forget every word, sent or shown; answers still to come for what was
+    /// sent are dropped.
+    pub fn clear(&mut self) {
+        self.buffer.clear();
+        self.waiting.clear();
+        self.floor = self.next;
+        self.shown = Transcript::default();
+        self.asked = (String::new(), None);
+        self.clause_words = 0;
+        self.clause_since = None;
+        self.unanswered = None;
+        self.shared
+            .done
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clear();
+        *self
+            .shared
+            .drafted
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = None;
     }
 
     /// Woken whenever an answer is waiting to be [`apply`](Self::apply)'d.
@@ -423,6 +449,9 @@ impl Steps {
             .drain(..)
             .collect();
         for answer in answers {
+            if answer.seq <= self.floor {
+                continue;
+            }
             self.waiting.retain(|(seq, _)| *seq != answer.seq);
             self.shown
                 .delta(&answer.seq.to_string(), &answer.text, false);
