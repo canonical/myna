@@ -26,6 +26,13 @@ for series in "$@"; do
     orig=-sd
     changes=$(ls "$stage"/../myna-config_*_source.changes)
     debsign -k"$EDGE_PPA_KEY_ID" "$changes"
-    # shellcheck disable=SC2086
-    dput ${DPUT_FLAGS:-} "$target" "$changes"
+    # Launchpad's ftp answers a second upload right after the first with
+    # "550 internal server error": wait between series, retry with backoff.
+    for wait in 30 60 120 240; do
+        sleep "$wait"
+        # shellcheck disable=SC2086
+        dput ${DPUT_FLAGS:-} "$target" "$changes" && break
+        rm -f "${changes%.changes}.ppa.upload"
+        [ "$wait" = 240 ] && exit 1
+    done
 done
