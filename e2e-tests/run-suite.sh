@@ -17,6 +17,12 @@
 # that has none yet, nor for a suite headed `# myna: store`).
 # E2E_RUN_SUFFIX=-x names the VM copy <vm>-run-x (default -PID of the runner),
 # so concurrent runs share a host without deleting each other's copy.
+# E2E_BACKEND_CHANNEL=latest/edge/main refreshes every backend snap the VM has
+# (parakeet, whisper, funasr, nemotron, indicconformer, text, translation) to
+# that channel before the suites, so they test the backends the commit
+# published (snaps.yml) rather than the image's older edge revisions. Not for
+# a suite headed `# myna: store` (the upgrade suite refreshes on its own).
+# The sideloads below go over it.
 # E2E_WHISPER_SNAP=PATH (and E2E_WHISPER_COMP=PATH for its model-base
 # component, which a sideload does not keep) installs the tree's myna-whisper
 # over the store's, whose edge revision predates fixes the tree has.
@@ -119,6 +125,20 @@ stamp_lines() {
     done
 }
 
+# Refreshes the backend snaps the VM has to CHANNEL (an explicit refresh
+# passes the hold) and lists what each runs. A channel lacking one fails the
+# run: the caller only names a channel snaps.yml published.
+refresh_backends() {
+    local vm=$1 channel=$2 s
+    for s in myna-parakeet myna-whisper myna-funasr myna-nemotron myna-indicconformer myna-text myna-translation; do
+        lxc exec "$vm" -- snap list "$s" >/dev/null 2>&1 || continue
+        echo "== $SUITE: $s -> $channel"
+        lxc exec "$vm" -- snap refresh --channel="$channel" "$s"
+    done
+    wait_snapd_idle "$vm"
+    lxc exec "$vm" -- snap list | grep '^myna'
+}
+
 # One run of $SUITE from $SNAP into $ARTIFACTS; sets src, and rc on denials.
 attempt() {
     echo "== $SUITE: from $VM/$SNAP"
@@ -147,6 +167,10 @@ attempt() {
     echo "the HUD did not stop" >&2; exit 1'
         lxc exec "$RUN" -- snap install --dangerous /root/myna.snap
         on_vm "$RUN" 'systemctl --user start snap.myna.myna.service'
+    fi
+
+    if [ -n "${E2E_BACKEND_CHANNEL:-}" ] && ! grep -qx '# myna: store' "$FILE"; then
+        refresh_backends "$RUN" "$E2E_BACKEND_CHANNEL"
     fi
 
     if [ -n "${E2E_WHISPER_SNAP:-}" ] && lxc exec "$RUN" -- snap list myna-whisper >/dev/null 2>&1; then

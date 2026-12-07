@@ -1,11 +1,11 @@
 # Myna Settings and dictation end-to-end: the real binary, built on the GTK
 # 4.14 floor in the myna-noble workshop, driven through AT-SPI on fresh GNOME,
 # Xubuntu (Xfce on X11) and Kubuntu (Plasma 6 on Wayland) desktop LXD VMs
-# (e2e-tests/), against the myna snap built from this tree and the store's
-# latest/edge backends. Each VM is the one the E2E images workflow
-# provisioned that day from the store's edge snaps (or, with no image for
-# this tree's provisioning, provisioned here), so a regression in the edge
-# snaps shows here too.
+# (e2e-tests/), against the myna snap built from this tree and the backends
+# snaps.yml published for the commit (latest/edge/<branch>, see the `backends`
+# job). Each VM is the one the E2E images workflow provisioned that day from
+# the store's edge snaps (or, with no image for this tree's provisioning,
+# provisioned here); the suites refresh its backends to the commit's.
 # Blocking, on pull requests and nightly: GNOME on every supported release
 # (noble, resolute and the devel series stonking), Xubuntu on noble and
 # Kubuntu on resolute. Nobody daily-drives Xfce or Plasma here, so this is
@@ -160,8 +160,50 @@ jobs:
             snap-cache/*.comp
           retention-days: 7
 
+  # The channel snaps.yml released this commit's backends to (edge/<branch>
+  # on every push), once that run has finished, so the suites test the
+  # backends of the commit and not the image's older edge revisions. Empty
+  # (the VM's store edge snaps stay) for a fork, a commit snaps.yml never
+  # ran for, or a run that did not succeed; the summary says which. The wait
+  # overlaps the builds above.
+  backends:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      actions: read
+    outputs:
+      channel: ${{ steps.wait.outputs.channel }}
+    steps:
+      - id: wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          UPGRADE: ${{ inputs.upgrade_channel }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          say() { echo "backends: $1" | tee -a "$GITHUB_STEP_SUMMARY"; echo "channel=$2" >> "$GITHUB_OUTPUT"; }
+          if [ -n "$UPGRADE" ]; then say "upgrade run, the suite refreshes itself" ""; exit 0; fi
+          if [ "$FORK" = true ]; then say "fork, store latest/edge" ""; exit 0; fi
+          for i in $(seq 90); do
+            run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow snaps.yml --commit "$SHA" --event push \
+              --json databaseId,status,conclusion --jq '.[0] // empty | [.databaseId, .status, .conclusion] | @tsv')
+            case "$run" in
+              *completed*) break ;;
+              '') [ "$i" -lt 3 ] || { say "no snaps run for $SHA, store latest/edge" ""; exit 0; } ;;
+            esac
+            sleep 60
+          done
+          case "$run" in
+            *completed*success) ;;
+            *) say "snaps run ${run%%$'\t'*} did not succeed ($run), store latest/edge" ""; exit 0 ;;
+          esac
+          say "snaps run ${run%%$'\t'*} published $SHA" "latest/edge/$(printf %s "$BRANCH" | tr -cs 'A-Za-z0-9' - | sed 's/^-*//; s/-*$//')"
+
   e2e:
-    needs: [fake-backend, myna-snap, text-snap]
+    needs: [fake-backend, myna-snap, text-snap, backends]
     strategy:
       fail-fast: false
       matrix:
@@ -246,6 +288,7 @@ jobs:
         env:
           E2E_POOL: e2e
           E2E_UPGRADE_CHANNEL: ${{ inputs.upgrade_channel }}
+          E2E_BACKEND_CHANNEL: ${{ needs.backends.outputs.channel }}
           E2E_REQUIRE: ${{ !inputs.upgrade_channel && 'step-settings' || '' }}
       - if: always()
         uses: actions/upload-artifact@v7

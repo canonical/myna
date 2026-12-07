@@ -100,8 +100,16 @@ Overview, where a new window is not focused). Helpers are in
 runs) so the HUD pill exists; the VM has no deb. CI builds the tree's myna snap and passes it
 as `E2E_MYNA_SNAP`, so the daemon and HUD under test are the tree's, not
 edge's. Inference snaps are the
-store's edge ones too, so a fix in `whisper-snap` is invisible until it is
-published; `E2E_WHISPER_SNAP` (with `E2E_WHISPER_COMP` for the
+image's store edge ones, so a fix in `whisper-snap` is invisible until it is
+published. CI's `backends` job waits for the `snaps.yml` run of the commit
+(every branch push publishes to `latest/edge/<branch>`, `edge/main` for main)
+and passes that channel as `E2E_BACKEND_CHANNEL`: `run-suite.sh` then runs
+`snap refresh --channel=` on each backend the VM has before the suites, so
+they test the commit's backends, not the daily image's. No channel (a fork,
+no snaps run, a run that did not succeed, an upgrade run) leaves the image's
+edge snaps, and a suite headed `# myna: store` never gets the refresh.
+Locally, `E2E_BACKEND_CHANNEL=latest/edge/main make e2e` does the same.
+`E2E_WHISPER_SNAP` (with `E2E_WHISPER_COMP` for the
 `model-base` component, which a sideload does not keep) installs the tree's
 over it; `E2E_PARAKEET_SNAP` (with `E2E_PARAKEET_COMP` for
 `model-parakeet-int8`) does the same for Parakeet. `E2E_RUN_SUFFIX=-x`
