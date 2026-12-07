@@ -204,9 +204,22 @@ jobs:
           path: ${{ matrix.snap }}-snap
 
       # The store's tagger replaces the empty component the snap packed with.
+      # Repacked so its bytes differ per build: an identical blob makes the
+      # store reuse one component revision across snap revisions, and snapd
+      # deletes that shared file when it discards an old revision
+      # (myna-plan task snapd-component-blob-lost).
       - name: Ship the store's tagger
         if: matrix.snap == 'text' && steps.store.outputs.revision == ''
-        run: cp tagger/myna-text+model-disfluency-en.comp text-snap/
+        run: |
+          sudo apt-get install -y squashfs-tools
+          tmp=$(mktemp -d)
+          unsquashfs -q -d "$tmp/c" tagger/myna-text+model-disfluency-en.comp
+          chmod -R a+rX "$tmp/c"
+          mkdir "$tmp/out"
+          snap pack "$tmp/c" "$tmp/out"
+          # publish-snap.sh takes <name>+<component>.comp, unversioned.
+          mv "$tmp"/out/*.comp text-snap/myna-text+model-disfluency-en.comp
+          ls -l text-snap/myna-text+model-disfluency-en.comp
 
       # The client needs a desktop session to do anything, so it is only
       # installed; the backends transcribe real speech.
