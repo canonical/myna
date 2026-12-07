@@ -4,7 +4,7 @@
 #
 # On main, every push (deb-relevant or not) runs the `edge` job: it signs the
 # source package for each series and uploads it to
-# ppa:canonical-desktop-team/myna-edge (myna-config-deb/AGENTS.md, "The edge
+# ppa:charles05/myna-edge (myna-config-deb/AGENTS.md, "The edge
 # PPA"), so the deb carries the same dev/version.sh as the edge snaps. When the
 # push changed what the deb packs the sbuild matrix gates it; otherwise the
 # source build inside the job is the gate. It skips with a notice until the
@@ -156,6 +156,9 @@ jobs:
         name: Sign and upload
         env:
           EDGE_PPA_ATTEMPT: ${{ github.run_attempt }}
+          # Charles' personal PPA until a team one exists; a repository
+          # variable moves it without a code change.
+          EDGE_PPA_TARGET: ${{ vars.EDGE_PPA_TARGET || 'ppa:charles05/myna-edge' }}
         run: |
           export GNUPGHOME
           GNUPGHOME=$(mktemp -d)

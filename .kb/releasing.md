@@ -36,19 +36,19 @@ The steps, in order:
 
 ## The edge PPA
 
-`ppa:canonical-desktop-team/myna-edge` follows main, as `edge` does for the snaps. `deb.yml`'s `edge` job runs on every main push, so the deb carries the same `dev/version.sh` as the edge snaps (Settings' version-skew banner compares them). It runs `myna-config-deb/upload-edge.sh`, which stages, signs and dputs the source package for noble, resolute, stonking and tenacious, and Launchpad builds amd64, amd64v3 and arm64. When the push changed what the deb packs the sbuild matrix (all four series) gates the upload; otherwise the source build in the job is the gate. It is skipped with a notice while the `EDGE_PPA_GPG_KEY` secret is unset. When the changelog's devel series changes, edit the series lists in the matrix and in the job together.
+`ppa:charles05/myna-edge` follows main, as `edge` does for the snaps. `deb.yml`'s `edge` job runs on every main push, so the deb carries the same `dev/version.sh` as the edge snaps (Settings' version-skew banner compares them). It runs `myna-config-deb/upload-edge.sh`, which stages, signs and dputs the source package for noble, resolute, stonking and tenacious, and Launchpad builds amd64, amd64v3 and arm64. When the push changed what the deb packs the sbuild matrix (all four series) gates the upload; otherwise the source build in the job is the gate. It is skipped with a notice while the `EDGE_PPA_GPG_KEY` secret is unset. When the changelog's devel series changes, edit the series lists in the matrix and in the job together.
 
 Versions are `X.Y.Z+git<n>.<sha>-0ubuntu1~[<release>~]edge<attempt>`: above the previous release, below the next one, and `~edge` sorts below the release PPA's `~ppa` for the same tag. `<n>` rises along main; `<attempt>` is the run attempt, so a re-run uploads a higher version of the same commit. An old run re-run after a newer upload publishes a lower version that apt ignores. Moving a machine from edge back to the release PPA needs a downgrade.
 
 One-time setup, by hand (the job cannot run before it):
 
-1. Create the PPA at https://launchpad.net/~canonical-desktop-team/+activate-ppa : name `myna-edge`, display name `Myna edge`, description "Myna Settings built from every main commit; unreviewed. Release builds: ppa:canonical-desktop-team/myna".
-2. On https://launchpad.net/~canonical-desktop-team/+archive/ubuntu/myna-edge/+edit enable the processors amd64, arm64 and amd64v3 (the release PPA's three), leave debug symbols off.
+1. Create the PPA at https://launchpad.net/~charles05/+activate-ppa : name `myna-edge`, display name `Myna edge`, description "Myna Settings built from every main commit; unreviewed. Release builds: ppa:canonical-desktop-team/myna".
+2. On https://launchpad.net/~charles05/+archive/ubuntu/myna-edge/+edit enable the processors amd64, arm64 and amd64v3 (the release PPA's three), leave debug symbols off.
 3. Create the bot account at https://login.launchpad.net/ (name `myna-ci`, a mailbox that exists), or reuse a bot. Do not add it to canonical-desktop-team: that grants upload to the release PPA and every other team PPA. Grant it upload to this PPA only, as a team admin, with launchpadlib (`~/.lp_creds` works):
    ```python
    from launchpadlib.launchpad import Launchpad
    lp = Launchpad.login_with('myna-edge-setup', 'production', version='devel')
-   ppa = lp.people['canonical-desktop-team'].getPPAByName(distribution=lp.distributions['ubuntu'], name='myna-edge')
+   ppa = lp.people['charles05'].getPPAByName(distribution=lp.distributions['ubuntu'], name='myna-edge')
    bot = lp.people['myna-ci']
    ppa.newPackageUploader(person=bot, source_package_name='myna-config')
    ppa.checkUpload(person=bot, distroseries=lp.distributions['ubuntu'].getSeries(name_or_version='noble'), sourcepackagename='myna-config', component='main', pocket='Release')  # None means allowed
@@ -59,6 +59,6 @@ One-time setup, by hand (the job cannot run before it):
 5. Publish it: `gpg --keyserver keyserver.ubuntu.com --send-keys <FPR>`.
 6. Register it at https://launchpad.net/~myna-ci/+editpgpkeys : paste `<FPR>`, then decrypt the confirmation mail Launchpad sends the bot mailbox.
 7. Store the secret: `gpg --armor --export-secret-keys <FPR> | gh secret set EDGE_PPA_GPG_KEY --repo canonical/myna`, then shred the exported key.
-8. Run https://github.com/canonical/myna/actions/workflows/deb.yml on main and watch https://launchpad.net/~canonical-desktop-team/+archive/ubuntu/myna-edge/+packages .
+8. Run https://github.com/canonical/myna/actions/workflows/deb.yml on main and watch https://launchpad.net/~charles05/+archive/ubuntu/myna-edge/+packages .
 
 Renew the key before it expires; Launchpad rejects uploads from an expired key silently (the notice goes to the bot mailbox).

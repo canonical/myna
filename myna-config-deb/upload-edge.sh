@@ -7,13 +7,13 @@
 # EDGE_PPA_KEY_ID  fingerprint of the secret key in the keyring, required
 # EDGE_PPA_ATTEMPT the ~edgeN counter, default 1; bump it to re-upload a
 #                  commit Launchpad already has (CI passes the run attempt)
-# EDGE_PPA_TARGET  dput target, default ppa:canonical-desktop-team/myna-edge
+# EDGE_PPA_TARGET  dput target, default ppa:charles05/myna-edge
 # DPUT_FLAGS       extra dput flags, e.g. --simulate
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 : "${EDGE_PPA_KEY_ID:?the fingerprint of the signing key}"
-target=${EDGE_PPA_TARGET:-ppa:canonical-desktop-team/myna-edge}
+target=${EDGE_PPA_TARGET:-ppa:charles05/myna-edge}
 [ $# -gt 0 ] || { echo "usage: $0 <series>..." >&2; exit 2; }
 
 for series in "$@"; do
