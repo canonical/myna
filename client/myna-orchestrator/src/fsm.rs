@@ -339,6 +339,7 @@ impl Fsm {
                         out.push(Action::Emit(OrchestratorEvent::Final(f.text)))
                     }
                     myna_core::Disposition::Unstable => {
+                        self.on_language(f.language, out);
                         out.push(Action::Emit(OrchestratorEvent::Unstable(f.text)))
                     }
                 }
@@ -852,6 +853,35 @@ mod tests {
         assert_eq!(
             emitted(&fsm.on_input(Input::Backend(done("hello")))),
             vec![OrchestratorEvent::Done("hello".into())]
+        );
+    }
+
+    #[test]
+    fn a_language_named_on_a_draft_is_announced_before_the_draft() {
+        let mut fsm = Fsm::new();
+        fsm.on_input(Input::Backend(progress(PHASE_READY)));
+        let draft = |text: &str, language: Option<&str>| {
+            Input::Backend(TranscriptionEvent::Final(TranscriptionFinal {
+                text: text.into(),
+                disposition: myna_core::Disposition::Unstable,
+                language: language.map(Into::into),
+                ..Default::default()
+            }))
+        };
+        assert_eq!(
+            emitted(&fsm.on_input(draft("ni hao", Some("zh")))),
+            vec![
+                OrchestratorEvent::Language("zh".into()),
+                OrchestratorEvent::Unstable("ni hao".into())
+            ]
+        );
+        assert_eq!(
+            emitted(&fsm.on_input(draft("ni hao ma", Some("zh")))),
+            vec![OrchestratorEvent::Unstable("ni hao ma".into())]
+        );
+        assert_eq!(
+            emitted(&fsm.on_input(draft("hm", None))),
+            vec![OrchestratorEvent::Unstable("hm".into())]
         );
     }
 
