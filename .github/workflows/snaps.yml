@@ -160,30 +160,26 @@ jobs:
           path: released
           key: released-${{ matrix.name }}-${{ matrix.arch }}-${{ steps.inputs.outputs.hash }}
 
-      # The revision may have left every channel since (a branch's channel
-      # lapses): then build.
+      # The revision may have been deleted since. The public store API lists
+      # only the track/risk channels, never edge/<branch>, so it cannot see
+      # what a branch push released: ask with the publishing credential.
       - name: Is the revision still in the store
         id: store
         if: steps.released.outputs.cache-hit == 'true'
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
         run: |
           revision=$(cat released/revision)
-          curl --fail --silent --show-error --retry 3 -H "Snap-Device-Series: 16" \
-              "https://api.snapcraft.io/v2/snaps/info/${{ matrix.name }}?fields=revision" >info.json || true
-          if python3 -I - "$revision" "${{ matrix.arch }}" info.json <<'PY'
-          import json, sys
-          revision, arch, path = int(sys.argv[1]), sys.argv[2], sys.argv[3]
-          try:
-              entries = json.load(open(path))["channel-map"]
-          except (OSError, ValueError, KeyError):
-              sys.exit(1)
-          sys.exit(0 if any(e["revision"] == revision and e["channel"]["architecture"] == arch for e in entries) else 1)
-          PY
+          sudo snap install snapcraft --classic >/dev/null
+          snapcraft revisions ${{ matrix.name }} >revisions.txt || true
+          if grep -Eq "^${revision}[[:space:]].*${{ matrix.arch }}" revisions.txt
           then
               echo "revision=$revision" >> "$GITHUB_OUTPUT"
               mkdir -p ${{ matrix.snap }}-snap
               cp released/revision ${{ matrix.snap }}-snap/released-revision
               echo "::notice::${{ matrix.name }} ${{ matrix.arch }}: reusing store revision $revision"
           else
+              cat revisions.txt
               echo "::notice::${{ matrix.name }} ${{ matrix.arch }}: revision $revision is gone from the store, building"
           fi
 
