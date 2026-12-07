@@ -164,8 +164,9 @@ jobs:
   # on every push), once that run has finished, so the suites test the
   # backends of the commit and not the image's older edge revisions. Empty
   # (the VM's store edge snaps stay) for a fork, a commit snaps.yml never
-  # ran for, or a run that did not succeed; the summary says which. The wait
-  # overlaps the builds above.
+  # ran for, or backends that did not publish; the summary says which. It waits
+  # for the backends' publish jobs, not the myna snap's, and overlaps the
+  # builds above.
   backends:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -187,20 +188,31 @@ jobs:
           say() { echo "backends: $1" | tee -a "$GITHUB_STEP_SUMMARY"; echo "channel=$2" >> "$GITHUB_OUTPUT"; }
           if [ -n "$UPGRADE" ]; then say "upgrade run, the suite refreshes itself" ""; exit 0; fi
           if [ "$FORK" = true ]; then say "fork, store latest/edge" ""; exit 0; fi
-          for i in $(seq 90); do
-            run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow snaps.yml --commit "$SHA" --event push \
-              --json databaseId,status,conclusion --jq '.[0] // empty | [.databaseId, .status, .conclusion] | @tsv')
-            case "$run" in
-              *completed*) break ;;
-              '') [ "$i" -lt 3 ] || { say "no snaps run for $SHA, store latest/edge" ""; exit 0; } ;;
-            esac
-            sleep 60
+          # The suites need the backends only, not the myna snap (the tree's is
+          # built here): wait for their publish jobs, not the whole run.
+          verdict='
+            [.jobs[] | select(.name | test("^(build|publish) \\(myna,") | not)] as $j
+            | [$j[] | select(.name | startswith("build"))] as $b
+            | [$j[] | select(.name | startswith("publish"))] as $p
+            | if ($b | length) > 0 and ($p | length) == ($b | length) and all($p[]; .status == "completed")
+              then (if all($p[]; .conclusion == "success") then "success" else "failure" end)
+              elif .status == "completed" then "failure"
+              else "wait" end'
+          for i in $(seq 270); do
+            id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow snaps.yml --commit "$SHA" --event push \
+              --json databaseId --jq '.[0].databaseId // empty')
+            if [ -z "$id" ]; then
+              [ "$i" -lt 3 ] || { say "no snaps run for $SHA, store latest/edge" ""; exit 0; }
+            else
+              state=$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json status,jobs --jq "$verdict")
+              [ "$state" != wait ] && break
+            fi
+            sleep 20
           done
-          case "$run" in
-            *completed*success) ;;
-            *) say "snaps run ${run%%$'\t'*} did not succeed ($run), store latest/edge" ""; exit 0 ;;
-          esac
-          say "snaps run ${run%%$'\t'*} published $SHA" "latest/edge/$(printf %s "$BRANCH" | tr -cs 'A-Za-z0-9' - | sed 's/^-*//; s/-*$//')"
+          if [ "${state:-wait}" != success ]; then
+            say "snaps run $id backends did not publish (${state:-timeout}), store latest/edge" ""; exit 0
+          fi
+          say "snaps run $id published the backends of $SHA" "latest/edge/$(printf %s "$BRANCH" | tr -cs 'A-Za-z0-9' - | sed 's/^-*//; s/-*$//')"
 
   # The myna-config and myna-hud-host the suites push into the VMs, built once
   # on the GTK 4.14 floor in the myna-noble workshop (they run on every series
