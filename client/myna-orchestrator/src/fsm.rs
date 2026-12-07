@@ -28,6 +28,10 @@
 //! gate is closed, so audio waits in capture rather than being dropped.
 
 use crate::failure::{self, Failure};
+
+/// Fewest characters a draft needs for its language to be announced.
+const DRAFT_LANGUAGE_MIN_CHARS: usize = 8;
+
 use myna_core::{
     ErrorData, PcmChunk, Progress, TranscriptionEvent, PHASE_PREPARING, PHASE_READY,
     PHASE_TRANSCRIBING,
@@ -339,7 +343,10 @@ impl Fsm {
                         out.push(Action::Emit(OrchestratorEvent::Final(f.text)))
                     }
                     myna_core::Disposition::Unstable => {
-                        self.on_language(f.language, out);
+                        // A word or two is too little to tell a language by.
+                        if f.text.trim().chars().count() >= DRAFT_LANGUAGE_MIN_CHARS {
+                            self.on_language(f.language, out);
+                        }
                         out.push(Action::Emit(OrchestratorEvent::Unstable(f.text)))
                     }
                 }
@@ -869,19 +876,48 @@ mod tests {
             }))
         };
         assert_eq!(
-            emitted(&fsm.on_input(draft("ni hao", Some("zh")))),
+            emitted(&fsm.on_input(draft("ni hao ma", Some("zh")))),
             vec![
                 OrchestratorEvent::Language("zh".into()),
-                OrchestratorEvent::Unstable("ni hao".into())
+                OrchestratorEvent::Unstable("ni hao ma".into())
             ]
         );
         assert_eq!(
-            emitted(&fsm.on_input(draft("ni hao ma", Some("zh")))),
-            vec![OrchestratorEvent::Unstable("ni hao ma".into())]
+            emitted(&fsm.on_input(draft("ni hao ma ni hao", Some("zh")))),
+            vec![OrchestratorEvent::Unstable("ni hao ma ni hao".into())]
         );
         assert_eq!(
             emitted(&fsm.on_input(draft("hm", None))),
             vec![OrchestratorEvent::Unstable("hm".into())]
+        );
+    }
+
+    #[test]
+    fn a_word_or_two_does_not_change_the_language() {
+        let mut fsm = Fsm::new();
+        fsm.on_input(Input::Backend(progress(PHASE_READY)));
+        let draft = |text: &str, language: &str| {
+            Input::Backend(TranscriptionEvent::Final(TranscriptionFinal {
+                text: text.into(),
+                disposition: myna_core::Disposition::Unstable,
+                language: Some(language.into()),
+                ..Default::default()
+            }))
+        };
+        assert_eq!(
+            emitted(&fsm.on_input(draft("Okay.", "yue"))),
+            vec![OrchestratorEvent::Unstable("Okay.".into())]
+        );
+        assert_eq!(
+            emitted(&fsm.on_input(draft("ni hao ma ni hao", "zh"))),
+            vec![
+                OrchestratorEvent::Language("zh".into()),
+                OrchestratorEvent::Unstable("ni hao ma ni hao".into())
+            ]
+        );
+        assert_eq!(
+            emitted(&fsm.on_input(draft("Okay.", "yue"))),
+            vec![OrchestratorEvent::Unstable("Okay.".into())]
         );
     }
 
