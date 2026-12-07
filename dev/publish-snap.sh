@@ -51,4 +51,6 @@ if [[ $status != "Status: released" && $status != "Status: ready to release!" ]]
     echo "publish-snap: the store did not release $name: ${status:-no status}" >&2
     exit 1
 fi
-sed -n "s/^Revision \([0-9][0-9]*\) of '$name' created.*/\1/p" "$log" | tail -n 1 >"$snap_dir/released-revision"
+# "Revision N of 'x' created" (older snapcraft), "Revision N created for 'x'".
+sed -n "s/^Revision \([0-9][0-9]*\)\( of\| created for\) '$name'.*/\1/p" "$log" | tail -n 1 >"$snap_dir/released-revision"
+[[ -s $snap_dir/released-revision ]] || echo "publish-snap: no revision number in snapcraft's output; a later push cannot reuse this one" >&2
