@@ -80,6 +80,15 @@ _TRIM_FRAME = 320
 _SPEECH_FLOOR_RMS = 0.004
 _SPEECH_SHARE = 0.1
 _TRIM_MARGIN_FRAMES = 10
+# A decode SenseVoice itself calls something else than speech: ``nospeech``
+# as its language, or one of these as its audio event. The ``Speech`` event is
+# the model's catch-all and is also given to clicks, so it proves nothing.
+_NON_SPEECH_TAGS = frozenset({"nospeech", "BGM", "Applause", "Event_UNK", "Speech_Noise"})
+# What is left for a click or a transient is one or two words the model has
+# little faith in ("Yeah." at a mean peak of 0.4-0.67, measured on synthetic
+# clicks and music); speech of that length peaks above 0.9 or runs longer.
+_STRAY_WORDS = 2
+_STRAY_CONFIDENCE = 0.7
 PARTIAL_CADENCE_S = 0.5
 _PROGRESS_INTERVAL_S = 1.0
 
@@ -362,9 +371,13 @@ class FunasrAdapter:
             end = offset + len(samples) / FUNASR_RATE
             if trim:
                 samples = _speech_span(samples)
-            raw = self._decode(samples, keywords, language) if len(samples) else ""
+            raw, confidence = (
+                self._decode(samples, keywords, language) if len(samples) else ("", None)
+            )
             text = _strip_tags(raw)
             if not any(c.isalnum() for c in text):  # punctuation alone is silence
+                return Hypothesis()
+            if not _is_speech(raw, text, confidence):
                 return Hypothesis()
             if (tag := _LANGUAGE_TAG.match(raw)) is not None:
                 heard.hear(tag.group(1))
@@ -445,12 +458,14 @@ class FunasrAdapter:
 
     def _decode(
         self, samples: NDArray[np.float32], keywords: tuple[str, ...], language: str
-    ) -> str:
+    ) -> tuple[str, float | None]:
         """Run SenseVoiceSmall(waveform) with language + textnorm. Returns
-        raw model output (control tags intact — stripped by caller)."""
+        the raw model output (control tags intact, stripped by the caller) and
+        the mean peak probability of its text tokens, None when the model
+        does not expose its logits."""
         model = self._model
         assert model is not None
-        if keywords:
+        if keywords or hasattr(model, "infer"):
             return self._decode_toward(model, samples, keywords, language)
         result = model(
             samples,
@@ -459,17 +474,17 @@ class FunasrAdapter:
         )
         # SenseVoiceSmall returns list[str]; take first element.
         if isinstance(result, list):
-            return result[0] if result else ""
-        return str(result)
+            return (result[0] if result else ""), None
+        return str(result), None
 
     def _decode_toward(
         self, model: Any, samples: NDArray[np.float32], keywords: tuple[str, ...], language: str
-    ) -> str:
+    ) -> tuple[str, float | None]:
         """``SenseVoiceSmall.__call__``'s steps, keeping the CTC output to
-        correct toward ``keywords``: Han, kana and Hangul ones scored against
-        the audio (keyword_acoustic), the rest by Parakeet's text correction
-        on the tokens' peak probabilities. Uncorrected output is the library's
-        own text."""
+        read its confidence and to correct toward ``keywords``: Han, kana and
+        Hangul ones scored against the audio (keyword_acoustic), the rest by
+        Parakeet's text correction on the tokens' peak probabilities.
+        Uncorrected output is the library's own text."""
         tag, textnorm = model.read_tags(language, self._textnorm)
         feats, feats_len = model.extract_feat(model.load_data(samples))
         logits, lengths = model.infer(
@@ -485,6 +500,12 @@ class FunasrAdapter:
         ]
         pieces = [t.piece for t in tokens]
         confidences = [peak for *_, peak in decoded]
+        body = [
+            peak
+            for t, peak in zip(tokens, confidences, strict=True)
+            if not t.piece.startswith("<|")
+        ]
+        mean_peak = float(np.mean(body)) if body else None
         changed = False
         scored = self._ctc_keywords(keywords, sp, model.blank_id)
         spans = scored.corrections(tokens, log_probs) if scored else []
@@ -502,8 +523,8 @@ class FunasrAdapter:
             changed = changed or corrected != pieces
             pieces = corrected
         if not changed:
-            return str(model.tokenizer.decode([i for i, *_ in decoded]))
-        return "".join(pieces).strip()
+            return str(model.tokenizer.decode([i for i, *_ in decoded])), mean_peak
+        return "".join(pieces).strip(), mean_peak
 
     def _ctc_keywords(self, keywords: tuple[str, ...], sp: Any, blank: int) -> CtcKeywords:
         """The session's keywords in this model's tokens, rebuilt only when
@@ -549,6 +570,16 @@ def _speech_span(samples: NDArray[np.float32]) -> NDArray[np.float32]:
     first = max(0, int(loud[0]) - _TRIM_MARGIN_FRAMES) * _TRIM_FRAME
     last = (int(loud[-1]) + 1 + _TRIM_MARGIN_FRAMES) * _TRIM_FRAME
     return samples[first : min(last, len(samples))]
+
+
+def _is_speech(raw: str, text: str, confidence: float | None) -> bool:
+    """Whether a decode is speech: not tagged as something else by SenseVoice,
+    and not a stray word or two it has little faith in."""
+    if _NON_SPEECH_TAGS.intersection(t[2:-2] for t in _TAG_RE.findall(raw)):
+        return False
+    if confidence is None or confidence >= _STRAY_CONFIDENCE:
+        return True
+    return sum(any(c.isalnum() for c in t) for t in _TOKEN_RE.findall(text)) > _STRAY_WORDS
 
 
 def _strip_tags(text: str) -> str:

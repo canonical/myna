@@ -44,6 +44,7 @@ from myna.testbed.funasr import (
     FUNASR_RATE,
     FunasrAdapter,
     _default_model_dir,
+    _is_speech,
     _strip_tags,
 )
 
@@ -185,6 +186,44 @@ def test_strip_tags_of_tag_only_output_is_empty():
     # Silence decodes to tags alone; nothing must survive to the wire.
     assert _strip_tags("<|nospeech|><|woitn|>  ") == ""
     assert _strip_tags("") == ""
+
+
+# --- non-speech sounds ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "confidence"),
+    [
+        ("<|nospeech|><|EMO_UNKNOWN|><|Speech|><|withitn|>Yeah.", 0.95),
+        ("<|en|><|EMO_UNKNOWN|><|BGM|><|withitn|>I.", 0.55),
+        ("<|zh|><|NEUTRAL|><|Applause|><|withitn|>我。", 0.95),
+        ("<|en|><|EMO_UNKNOWN|><|Speech|><|withitn|>Yeah.", 0.41),
+        ("<|zh|><|NEUTRAL|><|Speech|><|withitn|>我。", 0.52),
+    ],
+)
+def test_a_decode_of_a_click_or_music_is_not_speech(raw, confidence):
+    assert not _is_speech(raw, _strip_tags(raw), confidence)
+
+
+@pytest.mark.parametrize(
+    ("raw", "confidence"),
+    [
+        ("<|en|><|NEUTRAL|><|Speech|><|withitn|>Here.", 0.72),
+        ("<|zh|><|NEUTRAL|><|Speech|><|withitn|>该大学。", 0.94),
+        ("<|en|><|NEUTRAL|><|Speech|><|withitn|>go to the devil", 0.55),
+        ("<|en|><|NEUTRAL|><|Speech|><|withitn|>Yeah.", None),
+    ],
+)
+def test_speech_is_kept(raw, confidence):
+    assert _is_speech(raw, _strip_tags(raw), confidence)
+
+
+@pytest.mark.parametrize("raw", ["<|en|><|EMO_UNKNOWN|><|BGM|><|withitn|>I.", "<|nospeech|>Yeah."])
+def test_the_streaming_decoder_returns_no_words_for_a_non_speech_decode(raw):
+    adapter = FunasrAdapter()
+    adapter._decode = lambda *_: (raw, 0.95)
+    decode, _ = adapter._hypothesis_decoder((), "en", SimpleNamespace(hear=lambda _: None))
+    assert decode(np.ones(1600, dtype=np.float32), 0.0).words == []
 
 
 # --- model-dir discovery ----------------------------------------------------
