@@ -327,6 +327,37 @@ mod tests {
     }
 
     #[test]
+    fn old_text_goes_only_when_over_the_limit_and_the_newest_stays() {
+        let mut t = Transcript::default();
+        for i in 0..2000 {
+            t.completed(&i.to_string(), &format!("w{i}"));
+        }
+        let (text, _) = t.display(Revisions::Final);
+        assert!(text.ends_with("w1999"));
+        assert!(
+            (KEEP_CHARS - 8..=KEEP_CHARS).contains(&text.len()),
+            "{}",
+            text.len()
+        );
+
+        let exact = format!("{}abcde", "abcd ".repeat(KEEP_CHARS / 5 - 1));
+        assert_eq!(exact.len(), KEEP_CHARS);
+        let mut t = Transcript::default();
+        t.completed("a", &exact);
+        assert_eq!(t.display(Revisions::Final).0, exact);
+    }
+
+    #[test]
+    fn a_space_is_not_added_beside_one_unspaced_script_word() {
+        let mut t = Transcript::default();
+        t.delta("a", "Hello.", false);
+        t.delta("b", "世界。", false);
+        t.delta("c", "Bye.", false);
+        assert_eq!(t.display(Revisions::Final).0, "Hello.世界。Bye.");
+        assert_eq!(t.take_committed(), "Hello.世界。Bye.");
+    }
+
+    #[test]
     fn a_committed_piece_of_a_new_item_does_not_glue_to_the_last_word() {
         let mut t = Transcript::default();
         t.delta("a", "First.", false);
