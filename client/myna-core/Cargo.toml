@@ -20,5 +20,11 @@ regex = "1"
 proc-macro2 = { version = "1", features = ["span-locations"] }
 syn = { version = "2", features = ["full", "visit"] }
 
+# Each case runs in a child process of its own: socket activation and the
+# session locale are process-wide, read once.
+[[test]]
+name = "process_env"
+harness = false
+
 [lints]
 workspace = true
