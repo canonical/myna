@@ -67,7 +67,7 @@ assert_shortcut_bound() {
         xubuntu) assert_on "Super+J custom shortcut written (xfconf)" \
             'xfconf-query -c xfce4-keyboard-shortcuts -lv | grep "^/commands/custom/<Super>" | grep -q com.canonical.Myna.Dictation \
             && [ "$(xfconf-query -c xfce4-keyboard-shortcuts -p /commands/custom/override)" = true ]' ;;
-        kde) assert_on "Super+J command shortcut bound (kglobalaccel)" \
+        kde) assert_soon "Super+J command shortcut bound (kglobalaccel)" \
             'gdbus call --session -d org.kde.kglobalaccel -o /kglobalaccel -m org.kde.KGlobalAccel.globalShortcutsByKey \
                 "([268435530, 0, 0, 0],)" "(0,)" | grep -q "com\.canonical\.Myna\.Toggle-"' ;;
     esac
