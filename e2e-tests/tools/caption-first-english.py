@@ -15,10 +15,11 @@ import sys
 data = json.load(open(sys.argv[1]))
 limit = float(sys.argv[2])
 max_gap = float(sys.argv[3])
-english = [(t, x) for t, x in data["texts"] if re.search(r"[A-Za-z]{3,} [A-Za-z]{2,} [A-Za-z]{2,}", x)]
+words = re.compile(r"[A-Za-z]{3,} [A-Za-z]{2,} [A-Za-z]{2,}")
+english = [(t, x) for t, x in data["texts"] if words.search(x)]
 first = english[0][0] if english else None
 stamps = [t for t, _ in english] + [data["seconds"]]
-gap = max((b - a for a, b in zip(stamps, stamps[1:])), default=0)
+gap = max((b - a for a, b in zip(stamps, stamps[1:], strict=False)), default=0)
 print(f"first English {first} s, longest stretch without a new English draft {gap:.1f} s")
 print(f"notices: {data['notices']}")
 ok = first is not None and first <= limit and gap <= max_gap and not data["notices"]
