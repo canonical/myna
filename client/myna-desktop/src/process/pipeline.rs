@@ -140,6 +140,8 @@ pub struct Pipeline {
     missing: Vec<(String, String)>,
     /// A step's provider did not answer the last text.
     silent: bool,
+    /// The models for the language just heard are loading.
+    warming: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl Pipeline {
@@ -170,6 +172,7 @@ impl Pipeline {
             skipped: false,
             missing: Vec::new(),
             silent: false,
+            warming: None,
         };
         pipeline.prepare();
         pipeline
@@ -417,6 +420,11 @@ impl Pipeline {
             let mut found = self.catalog.subscribe();
             let _ = tokio::time::timeout(CATALOG_WAIT, found.changed()).await;
         }
+        // Text that is kept waits for the models of the language just heard,
+        // which a step would otherwise give up on while they load.
+        if let Some(warming) = self.warming.take_if(|_| record) {
+            let _ = tokio::time::timeout(WARM_WITHIN, warming).await;
+        }
         let catalog = self.catalog.borrow().clone();
         if record {
             crate::hold::append(&mut self.record.heard, &text);
@@ -524,7 +532,9 @@ impl Processor for Pipeline {
             return;
         };
         let (language, catalog) = (language.to_owned(), self.catalog.borrow().clone());
-        tokio::spawn(async move { warm(&graph, Some(&language), &catalog).await });
+        self.warming = Some(tokio::spawn(async move {
+            warm(&graph, Some(&language), &catalog).await;
+        }));
     }
 
     async fn process(&mut self, text: String) -> String {
@@ -1203,6 +1213,56 @@ mod tests {
             }
         });
         path
+    }
+
+    /// A translator from Japanese that answers only once it was warmed,
+    /// which takes a moment: a step given the text sooner gives up on it.
+    fn slow_to_warm(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("myna-slow-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        let warmed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let warmed = warmed.clone();
+                tokio::spawn(async move {
+                    let (read, mut write) = stream.into_split();
+                    let mut line = String::new();
+                    BufReader::new(read).read_line(&mut line).await.unwrap();
+                    let reply = if line.contains("capabilities") {
+                        r#"{"protocol":"myna-text-v1","models":[{"id":"t","task":"text.translate","class":"translate","covers":{"language":["ja"],"to":["en"]}}]}"#.to_owned()
+                    } else if line.contains("warm") {
+                        tokio::time::sleep(Duration::from_millis(1500)).await;
+                        warmed.store(true, std::sync::atomic::Ordering::SeqCst);
+                        r#"{"text":""}"#.to_owned()
+                    } else {
+                        if !warmed.load(std::sync::atomic::Ordering::SeqCst) {
+                            tokio::time::sleep(Duration::from_secs(3)).await;
+                        }
+                        r#"{"text":"hello there"}"#.to_owned()
+                    };
+                    write
+                        .write_all(format!("{reply}\n").as_bytes())
+                        .await
+                        .unwrap();
+                });
+            }
+        });
+        path
+    }
+
+    #[tokio::test]
+    async fn the_first_sentence_waits_for_the_route_it_was_heard_in_to_load() {
+        let translate = vec![GraphStep::new("text.translate").with("to", "en")];
+        let mut p = pipeline(Some(slow_to_warm("ja")), translate).await;
+        p.heard_language("ja");
+        assert_eq!(
+            p.process("\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}".into())
+                .await,
+            "hello there"
+        );
     }
 
     /// The first sentence of a Japanese video timed out, for the route
