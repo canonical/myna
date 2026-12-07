@@ -2157,6 +2157,7 @@ mod tests {
         let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
         *rig.fake.provider.lock().unwrap() =
             Some(translator("slowdraft", "es", Duration::from_millis(600)));
+        *rig.fake.pace.lock().unwrap() = Duration::from_millis(650);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Unstable("One".into()),
             OrchestratorEvent::Unstable("One two".into()),
