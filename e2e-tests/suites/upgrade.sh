@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
+# shard: 1
 # myna: store
 # requires: E2E_UPGRADE_CHANNEL
 # A user's upgrade to the next release: the store's myna and backends, as the

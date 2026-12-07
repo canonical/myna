@@ -202,24 +202,65 @@ jobs:
           esac
           say "snaps run ${run%%$'\t'*} published $SHA" "latest/edge/$(printf %s "$BRANCH" | tr -cs 'A-Za-z0-9' - | sed 's/^-*//; s/-*$//')"
 
+  # The myna-config and myna-hud-host the suites push into the VMs, built once
+  # on the GTK 4.14 floor in the myna-noble workshop (they run on every series
+  # and desktop). Shards take them as an artifact and launch no workshop.
+  config-binary:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: canonical/setup-lxd@v1
+        with:
+          channel: 6/stable
+      - uses: ./.github/actions/apt-cache
+        with:
+          workshop: myna-noble
+      # TODO(security): pin to a commit SHA - @v1 tracks the latest v1.*.
+      - uses: canonical/launch-workshop@v1
+        with:
+          workshop: myna-noble
+          cache: rust:cargo-registry
+      - if: always()
+        run: workshop tasks || true
+      - run: dev/timed.sh e2e-tests/run-suite.sh --release noble --build-only
+      - uses: actions/upload-artifact@v7
+        with:
+          name: config-binary
+          path: |
+            e2e-tests/.run/myna-config
+            e2e-tests/.run/myna-hud-host
+          retention-days: 7
+
+  # Each desktop's suites run in three shards (`# shard: N` in each suite,
+  # E2E_SHARDS in run-suite.sh), balanced by the measured suite times to about
+  # 15 minutes each; a shard pulls the provisioned VM image by itself.
   e2e:
-    needs: [fake-backend, myna-snap, text-snap, backends]
+    needs: [fake-backend, myna-snap, text-snap, config-binary, backends]
     strategy:
       fail-fast: false
       matrix:
         release: ["noble", "resolute", "stonking"]
         desktop: ["gnome", "xubuntu", "kde"]
+        shard: ["1", "2", "3"]
         exclude:
+          # An upgrade run is the one suite, which shard 1 holds.
+          - { shard: "${{ inputs.upgrade_channel && '2' || 'none' }}" }
+          - { shard: "${{ inputs.upgrade_channel && '3' || 'none' }}" }
           - { desktop: xubuntu, release: resolute }
           - { desktop: xubuntu, release: stonking }
           # Noble's Plasma 5 is not supported.
           - { desktop: kde, release: noble }
           - { desktop: kde, release: "${{ github.event_name == 'pull_request' && 'stonking' || 'none' }}" }
     # GNOME keeps its release-only names (artifacts, the contact sheet); the
-    # others are "e2e (xubuntu, noble)" and so on.
-    name: ${{ matrix.desktop == 'gnome' && format('e2e ({0})', matrix.release) || format('e2e ({0}, {1})', matrix.desktop, matrix.release) }}
+    # others are "e2e (xubuntu, noble, 1)" and so on.
+    name: ${{ matrix.desktop == 'gnome' && format('e2e ({0}, {1})', matrix.release, matrix.shard) || format('e2e ({0}, {1}, {2})', matrix.desktop, matrix.release, matrix.shard) }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    env:
+      SET: ${{ matrix.desktop == 'gnome' && matrix.release || format('{0}-{1}', matrix.desktop, matrix.release) }}
     permissions:
       contents: read
       packages: read
@@ -233,45 +274,27 @@ jobs:
         with:
           name: myna-snap
           path: myna-snap
-      # Before the workshop, which runs on the same LXD. launch-workshop
-      # refreshes any other channel to 6/stable, and a downgrade from
-      # setup-lxd's latest/candidate leaves `lxd waitready` hanging.
+      - uses: actions/download-artifact@v8
+        with:
+          name: config-binary
+          path: config-binary
+      - uses: actions/download-artifact@v8
+        with:
+          name: text-snap
+          path: text-snap
       - uses: canonical/setup-lxd@v1
         with:
           channel: 6/stable
       # setup-lxd's pool is `dir`, where each suite's snapshot copy is a full
       # 20 GB disk copy; btrfs makes it copy-on-write.
       - run: lxc storage create e2e btrfs size=60GiB
-      # The VM up to the dictation rig, provisioned by the E2E images workflow,
-      # imported in the background while the workshop launches.
-      - name: Start importing the provisioned VM
-        run: |
-          (dev/timed.sh e2e-tests/vm/image.sh pull --release ${{ matrix.release }} --desktop ${{ matrix.desktop }}; echo $? > "$RUNNER_TEMP/pull.rc") \
-            > "$RUNNER_TEMP/pull.log" 2>&1 < /dev/null &
+      # The VM up to the dictation rig, provisioned by the E2E images workflow;
+      # a miss is not an error, `make e2e` then provisions.
+      - name: Pull the provisioned VM
+        run: dev/timed.sh e2e-tests/vm/image.sh pull --release ${{ matrix.release }} --desktop ${{ matrix.desktop }} || true
         env:
           E2E_POOL: e2e
           GITHUB_TOKEN: ${{ github.token }}
-      - uses: ./.github/actions/apt-cache
-        with:
-          workshop: myna-noble
-      # TODO(security): pin to a commit SHA - @v1 tracks the latest v1.*.
-      - uses: canonical/launch-workshop@v1
-        with:
-          workshop: myna-noble
-          cache: rust:cargo-registry
-      # Where the launch's time went, task by task (the action prints none).
-      - if: always()
-        run: workshop tasks || true
-      # Waits for the import started above, which runs beside the workshop's
-      # launch; a miss is not an error, `make e2e` then provisions.
-      - name: Wait for the provisioned VM
-        run: |
-          until [ -e "$RUNNER_TEMP/pull.rc" ]; do sleep 2; done
-          cat "$RUNNER_TEMP/pull.log"
-      - uses: actions/download-artifact@v8
-        with:
-          name: text-snap
-          path: text-snap
       # The step-settings suite sideloads the tree's myna-text, the store's
       # tagger and the fake backend. It runs on every desktop: a run that
       # skips it fails (E2E_REQUIRE), and a skip is listed in the job summary.
@@ -284,6 +307,7 @@ jobs:
       - run: |
           E2E_MYNA_SNAP=$(ls "$PWD"/myna-snap/myna_*_amd64.snap) \
             make e2e E2E_RELEASE=${{ matrix.release }} E2E_DESKTOP=${{ matrix.desktop }} \
+              E2E_ARGS="--binary $PWD/config-binary/myna-config ${{ inputs.upgrade_channel && '' || format('--shard {0}', matrix.shard) }}" \
               ${{ inputs.upgrade_channel && 'SUITES=upgrade' || '' }}
         env:
           E2E_POOL: e2e
@@ -293,7 +317,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.desktop == 'gnome' && format('e2e-{0}', matrix.release) || format('e2e-{0}-{1}', matrix.desktop, matrix.release) }}
+          name: e2e-${{ env.SET }}-${{ matrix.shard }}
           retention-days: 14
           path: e2e-tests/.run/artifacts/
       # The suites that failed only where the runner's host stopped the guest
@@ -302,7 +326,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.desktop == 'gnome' && format('inconclusive-{0}', matrix.release) || format('inconclusive-{0}-{1}', matrix.desktop, matrix.release) }}
+          name: inconclusive-${{ env.SET }}-${{ matrix.shard }}
           retention-days: 14
           if-no-files-found: ignore
           path: e2e-tests/.run/inconclusive/
@@ -311,7 +335,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ format('screenshots-{0}-{1}', matrix.desktop, matrix.release) }}
+          name: screenshots-${{ env.SET }}-${{ matrix.shard }}
           retention-days: 30
           if-no-files-found: ignore
           path: e2e-tests/.run/artifacts/screenshots/
@@ -400,7 +424,8 @@ jobs:
       - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
-          name: ${{ env.NAME }}
+          pattern: ${{ env.NAME }}-*
+          merge-multiple: true
           path: current
       - name: Download the last approved run's screenshots
         run: |
@@ -409,7 +434,13 @@ jobs:
             --json databaseId,event --jq '.[] | select(.event == "schedule" or .event == "workflow_dispatch") | .databaseId')
           for id in $ids; do
             [ "$id" != "$GITHUB_RUN_ID" ] || continue
-            if gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "$NAME" --dir baseline; then
+            # A run keeps one artifact per shard (an older one, a single
+            # screenshots-<set>); with several, gh puts each in its own folder.
+            if gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern "$NAME*" --dir baseline; then
+              for d in baseline/"$NAME"-*; do
+                [ -d "$d" ] || continue
+                cp -r "$d"/. baseline/ && rm -rf "$d"
+              done
               echo "baseline: run $id" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi

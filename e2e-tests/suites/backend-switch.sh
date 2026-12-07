@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: installed
+# shard: 3
 # Backend switching from a setup's model chip (Dictation > Advanced > Change
 # the Shared Model): with
 # parakeet connected and whisper also installed, picking Whisper raises snapd's polkit prompt; a

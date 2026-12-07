@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
+# shard: 3
 # requires: E2E_FUNASR_SNAP
 # Captions of a Chinese video that never pauses long enough for FunASR to
 # commit: with Translate to English set and no language, English shows from

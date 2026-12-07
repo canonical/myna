@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
+# shard: 1
 # Setups (Dictation tab, Advanced page) end to end, from the store's text snaps to the text
 # field.
 #

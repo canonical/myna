@@ -494,11 +494,12 @@ bench-keywords: ## Keyword recall and false hits, sent vs not, against an in-tre
 E2E_RELEASE ?= noble
 E2E_DESKTOP ?= gnome
 SUITES ?=
+E2E_ARGS ?=
 
 .PHONY: e2e
 e2e: ## Settings and dictation suites in an LXD desktop VM (E2E_RELEASE=noble, E2E_DESKTOP=gnome|xubuntu, SUITES=all, E2E_VM_MEMORY=6GiB)
 	$(TIMED) e2e-tests/vm/provision.sh --release $(E2E_RELEASE) --desktop $(E2E_DESKTOP)
-	e2e-tests/run-suite.sh --release $(E2E_RELEASE) --desktop $(E2E_DESKTOP) $(SUITES)
+	e2e-tests/run-suite.sh --release $(E2E_RELEASE) --desktop $(E2E_DESKTOP) $(E2E_ARGS) $(SUITES)
 
 .PHONY: e2e-refresh e2e-matrix
 e2e-refresh: ## Update every provisioned e2e VM (apt, snaps, stages replayed beside, swapped last), leave them stopped (E2E_JOBS=5)

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
+# shard: 2
 # Read aloud on the installed snap, on the real models, with a positive
 # control before every dictation: the ready-made Interpreter types English
 # and speaks Spanish; deleted and added again it still does, and when the

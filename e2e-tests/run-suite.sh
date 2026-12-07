@@ -4,7 +4,10 @@
 # of the snapshot it declares (a `# snapshot: NAME` header), push the binary
 # and tools, run it, pull artifacts. Local runs and CI share this entry point.
 #
-# Usage: run-suite.sh --release noble|resolute|stonking [--desktop gnome|xubuntu|kde] [--binary PATH | --build-only] [SUITE ...]
+# Usage: run-suite.sh --release noble|resolute|stonking [--desktop gnome|xubuntu|kde] [--binary PATH | --build-only] [--shard N] [SUITE ...]
+#   --shard N      run the suites headed `# shard: N` (1 to E2E_SHARDS, 3), the
+#                  slice of the set one CI job takes; every suite must name its
+#                  shard, so none can fall between jobs. With no SUITE.
 #   --build-only   build the binaries into .run/ and stop (run-matrix.sh builds
 #                  once and passes the result to every target as --binary)
 #   --desktop D    the desktop VM to use (default $E2E_DESKTOP, else gnome)
@@ -52,13 +55,15 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=e2e-tests/vm/lib.sh
 source "$HERE/vm/lib.sh"
 
-REL='' BINARY='' BUILD_ONLY='' SUITES=()
+REL='' BINARY='' BUILD_ONLY='' SHARD='' SUITES=()
+E2E_SHARDS=3
 while [ $# -gt 0 ]; do
     case $1 in
         --release) REL=$2; shift 2 ;;
         --desktop) E2E_DESKTOP=$2; shift 2 ;;
         --binary) BINARY=$2; shift 2 ;;
         --build-only) BUILD_ONLY=1; shift ;;
+        --shard) SHARD=$2; shift 2 ;;
         -h|--help) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) SUITES+=("$1"); shift ;;
     esac
@@ -66,10 +71,23 @@ done
 check_release "$REL"
 check_desktop
 VM=$(vm_name "$REL")
+if [ -n "$SHARD" ] && [ ${#SUITES[@]} != 0 ]; then
+    echo "--shard selects the suites; name none" >&2; exit 2
+fi
 if [ ${#SUITES[@]} = 0 ]; then
     for f in "$HERE"/suites/*.sh; do
         [ "${f##*/}" = lib.sh ] || SUITES+=("$(basename "$f" .sh)")
     done
+    if [ -n "$SHARD" ]; then
+        # Every suite names a shard in range, or one would run in no job.
+        ALL=("${SUITES[@]}") SUITES=()
+        for s in "${ALL[@]}"; do
+            n=$(sed -n 's/^# shard: //p' "$HERE/suites/$s.sh")
+            case $n in [1-9]) [ "$n" -le "$E2E_SHARDS" ] ;; *) false ;; esac \
+                || { echo "suite $s needs a '# shard: N' header, N in 1..$E2E_SHARDS (has '$n')" >&2; exit 2; }
+            [ "$n" != "$SHARD" ] || SUITES+=("$s")
+        done
+    fi
 fi
 # Artifacts of the GNOME runs keep their release-only names.
 TAG=$REL; [ "$E2E_DESKTOP" = gnome ] || TAG=$E2E_DESKTOP-$REL

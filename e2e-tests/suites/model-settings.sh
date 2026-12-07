@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: installed
+# shard: 3
 # A Model Settings backend setting applies through one pkexec prompt: a dismissed
 # prompt (pkexec 126) reverts the row silently and writes nothing; an
 # allowed one lands in snapd's config for the connected backend.

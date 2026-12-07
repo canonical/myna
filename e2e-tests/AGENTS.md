@@ -9,7 +9,7 @@ Read the top-level `.kb/agents.md` file before continuing below.
 A suite runs on the host: `run-suite.sh` restores the LXD snapshot it
 declares, pushes the binaries and `tools/` into the VM, and the suite calls
 `shot` (the app driven by `shot-driver.py` steps) and asserts with `assert_on`
-inside the VM. CI runs the same `make e2e` per series and desktop
+inside the VM. CI runs the same `make e2e` per series, desktop and shard
 (`.github/workflows/e2e.yml`); the suites are desktop-aware, and the places
 the desktops legitimately differ (`assert_shortcut_bound`,
 `assert_input_method_up`, the `shot` display) are helpers in `suites/lib.sh`.
@@ -35,6 +35,19 @@ login left the report stale with KWin's window active. Kate
 needs a document named on its command line: session restore reopens it on
 its Welcome page, which has no text field.
 
+## Shards
+
+CI splits each desktop's suites over three jobs, each pulling the provisioned
+image by itself, so a run takes about the longest shard (~15 min of suites)
+rather than the sum. A suite names its shard in a `# shard: N` header (1 to
+`E2E_SHARDS` in `run-suite.sh`) and `run-suite.sh --shard N` runs those; a
+suite without one fails every shard, so none falls between jobs. A new suite
+goes in the lightest shard (balance by the `[timing] e2e suite X` lines of a
+green run, `tools/ci-times.py`). The myna-config binary is built once by the
+`config-binary` job and handed to the shards, which launch no workshop.
+Artifacts, inconclusive records and screenshots carry the shard in their
+names (`e2e-<set>-<shard>`).
+
 ## Screenshots
 
 `shot` runs the app on the real display of an X11 desktop (Xubuntu: `shot.sh
@@ -47,7 +60,7 @@ keeps the session's `WAYLAND_DISPLAY`, which picks Plasma's profile and which
 pill checkpoints (listening, finishing, notice, error, with the backend held
 still by SIGSTOP so `finalizing` lasts) with `checkpoint NAME` on Xubuntu
 and Plasma. `run-suite.sh` moves them to `.run/artifacts/screenshots/<suite>/`; the
-workflow uploads them as `screenshots-<desktop>-<release>` (30 days), beside
+workflow uploads them as `screenshots-<desktop>-<release>-<shard>` (30 days), beside
 the whole `.run/artifacts/` upload.
 
 The nightly `contact-sheet` job runs `tools/contact-sheet.py` on the Xubuntu
@@ -55,7 +68,7 @@ noble and the Kubuntu resolute sets, each against the last approved one: one sel
 checkpoint current beside baseline, with NEW, MISSING, changed and same
 badges (same = identical bytes; the panel clock makes most differ, so it is a
 page to look at). "Approved" is the newest green scheduled or dispatched E2E
-run on `main` that kept `screenshots-xubuntu-noble`. To re-baseline after an
+run on `main` that kept `screenshots-xubuntu-noble-*`. To re-baseline after an
 intended UI change, merge it and dispatch E2E on `main` (`make ci-e2e` from
 main, or the Actions tab); once that run is green it is the baseline. Tests
 never assert pixels.

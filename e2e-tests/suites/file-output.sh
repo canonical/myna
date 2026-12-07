@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
+# shard: 3
 # requires: E2E_MYNA_DEB
 # A captions File output is granted by picking it, anywhere in the home
 # folder, on the installed snap and deb in a real GNOME session:
