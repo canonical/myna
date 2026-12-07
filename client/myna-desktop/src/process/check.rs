@@ -22,7 +22,8 @@ pub(super) enum Rejected {
 /// Whether `answer` may replace `input` for a step of `class`.
 pub(super) fn verdict(class: Class, input: &str, answer: &str) -> Result<(), Rejected> {
     let breaks = class == Class::Format && answer.contains('\n');
-    if answer.trim().is_empty() && !breaks {
+    let all_retracted = class == Class::Edit && retracted(input).iter().all(|&r| r);
+    if answer.trim().is_empty() && !breaks && !all_retracted {
         return Err(Rejected::Empty);
     }
     match class {
@@ -66,6 +67,18 @@ fn words(text: &str) -> Vec<String> {
     out
 }
 
+/// Per word of `text`, whether the speaker took it back with a "scratch
+/// that": dropping those is what the speaker asked, not the model's call,
+/// so it counts toward no limit.
+fn retracted(text: &str) -> Vec<bool> {
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    tokens
+        .iter()
+        .zip(myna_core::retraction::keep(&tokens))
+        .flat_map(|(token, keep)| vec![!keep; words(token).len()])
+        .collect()
+}
+
 fn droppable(run: &[String]) -> Result<(), Rejected> {
     match run {
         [w] if matches!(w.as_str(), "not" | "never" | "cannot") || w.ends_with("n't") => {
@@ -81,8 +94,20 @@ fn droppable(run: &[String]) -> Result<(), Rejected> {
 /// six in a row, and never a lone negation.
 fn conservative_edit(input: &str, answer: &str) -> Result<(), Rejected> {
     let (heard, kept) = (words(input), words(answer));
+    let taken_back = retracted(input);
+    let said = |i: usize, k: usize| -> Vec<String> {
+        let free = |w: usize| taken_back.get(w).copied().unwrap_or(false);
+        (i..k)
+            .filter(|&w| !free(w))
+            .filter_map(|w| heard.get(w).cloned())
+            .collect()
+    };
     if kept.is_empty() {
-        return Err(Rejected::Empty);
+        return if taken_back.iter().all(|&r| r) {
+            Ok(())
+        } else {
+            Err(Rejected::Empty)
+        };
     }
     let n = heard.len();
     // fewest[i][j]: the fewest words dropped keeping kept[..j] with heard[i - 1]
@@ -104,13 +129,13 @@ fn conservative_edit(input: &str, answer: &str) -> Result<(), Rejected> {
             };
             // One past the longest drop, so a run just too long is named.
             for next in (i..n)
-                .take(LONGEST_DROP + 2)
+                .take_while(|&k| said(i, k).len() <= LONGEST_DROP + 1)
                 .filter(|&k| heard.get(k) == Some(kept_word))
             {
-                match droppable(heard.get(i..next).unwrap_or_default()) {
+                match droppable(&said(i, next)) {
                     Err(w) => note(w, &mut why),
                     Ok(()) => {
-                        let total = so_far + next - i;
+                        let total = so_far + said(i, next).len();
                         if let Some(cell) =
                             fewest.get_mut(next + 1).and_then(|row| row.get_mut(j + 1))
                         {
@@ -126,13 +151,17 @@ fn conservative_edit(input: &str, answer: &str) -> Result<(), Rejected> {
         let Some(so_far) = row.get(kept.len()).copied().flatten() else {
             continue;
         };
-        match droppable(heard.get(i..).unwrap_or_default()) {
+        let rest = said(i, n);
+        match droppable(&rest) {
             Err(w) => note(w, &mut why),
-            Ok(()) => best = Some(best.map_or(so_far + n - i, |b| b.min(so_far + n - i))),
+            Ok(()) => {
+                let total = so_far + rest.len();
+                best = Some(best.map_or(total, |b| b.min(total)));
+            }
         }
     }
     match best {
-        Some(dropped) if dropped <= 2.max(n.div_ceil(2)) => Ok(()),
+        Some(dropped) if dropped <= 2.max(said(0, n).len().div_ceil(2)) => Ok(()),
         Some(_) => Err(Rejected::TooManyDropped),
         None => Err(why),
     }
@@ -222,6 +251,34 @@ mod tests {
             Ok(())
         );
         assert_eq!(edit("呃 我 我们 走吧", "我们走吧"), Ok(()));
+    }
+
+    #[test]
+    fn what_a_scratch_that_took_back_may_go_however_long() {
+        let said = "It ships in the GStreamer plugins bad package. Sorry, scratch that. \
+                    It is in the plugins good package.";
+        assert_eq!(edit(said, "It is in the plugins good package."), Ok(()));
+        assert_eq!(edit("Hello there. Scratch that.", ""), Ok(()));
+        assert_eq!(edit("Hello there. Scratch that.", "  "), Ok(()));
+        assert_eq!(
+            edit(
+                "One two three four five six seven eight. Scratch that. Nine.",
+                "Nine."
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn a_retraction_does_not_excuse_other_drops() {
+        assert_eq!(
+            edit("One. Scratch that. a b c d e f g h i j.", "a j."),
+            Err(Rejected::NewWord)
+        );
+        assert_eq!(
+            edit("Please don't delete that now ok.", ""),
+            Err(Rejected::Empty)
+        );
     }
 
     #[test]
