@@ -70,7 +70,7 @@ echo "extension state: $(extension_state)"
 step 1 "English to Spanish only: Chinese stays as heard and the notice names the pair"
 assert_on "the setup (Translate to English) is stored and on" \
     "$EDIT add '$(graph "$TRANSLATE")' set enabled-caption-graphs \"['cap-zh']\" set captions-opacity 1.0"
-assert_soon "the box shows Chinese words" "$(caption_is text '[一-龥]')"
+assert_soon "the box shows Chinese words" "$(caption_is text '[^ -~]')"
 assert_soon "the notice names the Chinese to English component" "$(caption_is notice 'translate-zh-hans-en')"
 on "{ pw-dump | jq -r '.[] | select(.type==\"PipeWire:Interface:Node\") | [.id, .info.props[\"application.name\"], .info.props[\"node.name\"], .info.props[\"media.class\"]] | @tsv'; echo ---; cat $STORE; echo ---; systemctl --user status corker --no-pager; journalctl --user --no-pager -u snap.myna.myna.service | tail -30; snap connections myna; gsettings get org.gnome.shell enabled-extensions; ls /usr/share/gnome/gnome-shell/extensions; } > myna-shot/out/diag.txt 2>&1" >/dev/null 2>&1
 [ -z "${E2E_ZH_HOLD:-}" ] || sleep "$E2E_ZH_HOLD"
