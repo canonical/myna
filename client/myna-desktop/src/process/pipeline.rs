@@ -295,6 +295,25 @@ fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Planned
         .collect()
 }
 
+/// Load the models `graph`'s steps run on text in `language`, so the first
+/// sentence is not given up on while one loads.
+async fn warm(graph: &Graph, language: Option<&str>, found: &Catalog) {
+    for step in plan(graph, language, found) {
+        for &i in &step.models {
+            let model = &found.models[i];
+            let call = Call::Warm {
+                model: model.id.clone(),
+                task: model.task.clone(),
+                params: model.params.clone(),
+                options: step.options.clone(),
+            };
+            if let Err(e) = wire::ask(&model.socket, call, WARM_WITHIN).await {
+                myna_core::info_log!("process", "{} not warmed: {e}", model.id);
+            }
+        }
+    }
+}
+
 /// The steps that would run on `language` but for a model not installed:
 /// each step's task and the component that is to be installed.
 fn missing(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<(String, String)> {
@@ -483,20 +502,7 @@ impl Processor for Pipeline {
             let found = providers::scan(&sources).await;
             publish(&catalog, found.clone());
             let Some(graph) = graph else { return };
-            for step in plan(&graph, language.as_deref(), &found) {
-                for &i in &step.models {
-                    let model = &found.models[i];
-                    let call = Call::Warm {
-                        model: model.id.clone(),
-                        task: model.task.clone(),
-                        params: model.params.clone(),
-                        options: step.options.clone(),
-                    };
-                    if let Err(e) = wire::ask(&model.socket, call, WARM_WITHIN).await {
-                        myna_core::info_log!("process", "{} not warmed: {e}", model.id);
-                    }
-                }
-            }
+            warm(&graph, language.as_deref(), &found).await;
         });
     }
 
@@ -508,7 +514,17 @@ impl Processor for Pipeline {
     }
 
     fn heard_language(&mut self, language: &str) {
+        if self.heard.as_deref() == Some(language) {
+            return;
+        }
         self.heard = Some(language.to_owned());
+        // The route for what is heard was not known when the dictation
+        // began, so its models were not loaded.
+        let Some(graph) = self.started.0.clone() else {
+            return;
+        };
+        let (language, catalog) = (language.to_owned(), self.catalog.borrow().clone());
+        tokio::spawn(async move { warm(&graph, Some(&language), &catalog).await });
     }
 
     async fn process(&mut self, text: String) -> String {
@@ -1158,6 +1174,58 @@ mod tests {
         assert_eq!(heard.record.language, "es");
         heard.prepare();
         assert_eq!(heard.heard, None, "the next dictation starts afresh");
+    }
+
+    /// A translator from Japanese that counts the warm-up calls it gets.
+    fn warm_counting(name: &str, warms: std::sync::Arc<std::sync::atomic::AtomicUsize>) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("myna-warm-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let (read, mut write) = stream.into_split();
+                let mut line = String::new();
+                BufReader::new(read).read_line(&mut line).await.unwrap();
+                let reply = if line.contains("capabilities") {
+                    r#"{"protocol":"myna-text-v1","models":[{"id":"t","task":"text.translate","class":"translate","covers":{"language":["ja"],"to":["en"]}}]}"#.to_owned()
+                } else {
+                    if line.contains("warm") {
+                        warms.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    r#"{"text":"hi"}"#.to_owned()
+                };
+                write
+                    .write_all(format!("{reply}\n").as_bytes())
+                    .await
+                    .unwrap();
+            }
+        });
+        path
+    }
+
+    /// The first sentence of a Japanese video timed out, for the route
+    /// from Japanese was only warmed once the language was heard.
+    #[tokio::test]
+    async fn the_route_for_the_language_heard_is_warmed_when_it_is_heard() {
+        let warms = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let translate = vec![GraphStep::new("text.translate").with("to", "en")];
+        let mut p = pipeline(Some(warm_counting("ja", warms.clone())), translate).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            warms.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "English: nothing to do"
+        );
+        p.heard_language("ja");
+        for _ in 0..100 {
+            if warms.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(warms.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[tokio::test]

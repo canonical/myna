@@ -69,7 +69,10 @@ const DRAFT_WORDS: usize = 4;
 const DRAFT_EVERY: Duration = Duration::from_millis(1000);
 
 /// The least time between two drafts asked for, whatever changed.
-const DRAFT_GAP: Duration = Duration::from_millis(500);
+const DRAFT_GAP: Duration = Duration::from_millis(400);
+
+/// How often a step that was too slow for drafts is asked for one again.
+const PROBE_EVERY: Duration = Duration::from_secs(5);
 
 /// How long a step may take on a draft and still keep up with it.
 const DRAFT_BUDGET: Duration = Duration::from_millis(300);
@@ -147,6 +150,8 @@ pub struct Steps {
     /// answers had come by then.
     unanswered: Option<Instant>,
     answers_seen: u64,
+    /// When a draft was last asked of a step that was too slow.
+    probed: Option<Instant>,
 }
 
 /// Whether `c` is of a script whose words are not set apart by spaces.
@@ -252,6 +257,7 @@ async fn run_worker(
 ) {
     let mut frozen: Vec<(String, String)> = Vec::new();
     let mut epoch = 0;
+    let mut over = 0;
     loop {
         // Sentences first, then the newest draft: a draft never holds up a
         // commit.
@@ -287,11 +293,17 @@ async fn run_worker(
                 epoch = at;
                 frozen.clear();
             }
-            if !shared.slow.load(Ordering::Relaxed) {
+            {
                 let started = Instant::now();
                 let out = draft_through(processor.as_mut(), &mut frozen, &input, lower_joins).await;
+                // One late answer is a model still loading; the second in a
+                // row, a step that cannot keep up. A fast one clears it.
                 if started.elapsed() > DRAFT_BUDGET {
-                    shared.slow.store(true, Ordering::Relaxed);
+                    over += 1;
+                    shared.slow.store(over >= 2, Ordering::Relaxed);
+                } else {
+                    over = 0;
+                    shared.slow.store(false, Ordering::Relaxed);
                 }
                 *shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = processor.problem();
                 *shared.drafted.lock().unwrap_or_else(|p| p.into_inner()) = Some((input, out));
@@ -348,6 +360,7 @@ impl Steps {
             clause_since: None,
             unanswered: None,
             answers_seen: 0,
+            probed: None,
         }
     }
 
@@ -473,7 +486,11 @@ impl Steps {
     /// Ask the steps to run on what is still to come, as it is now: only the
     /// newest asked-for draft is ever run. Not for a step too slow to keep up.
     pub fn draft(&mut self, heard: &Transcript) {
-        if self.shared.slow.load(Ordering::Relaxed) {
+        // A step too slow for drafts is tried again now and then, in case it
+        // was only loading.
+        if self.shared.slow.load(Ordering::Relaxed)
+            && self.probed.is_some_and(|t| t.elapsed() < PROBE_EVERY)
+        {
             return;
         }
         let ahead = self.ahead(heard);
@@ -508,6 +525,9 @@ impl Steps {
             if !(clause || grown >= DRAFT_WORDS || late) {
                 return;
             }
+        }
+        if self.shared.slow.load(Ordering::Relaxed) {
+            self.probed = Some(Instant::now());
         }
         self.asked = (ahead.clone(), Some(Instant::now()));
         self.unanswered.get_or_insert_with(Instant::now);
