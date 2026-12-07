@@ -16,6 +16,7 @@ pub mod backend_ui;
 pub mod captions_live;
 mod captions_look_ui;
 pub mod command;
+mod daemon_owner;
 pub mod diagnostics;
 pub mod domain;
 pub mod engine_row;
