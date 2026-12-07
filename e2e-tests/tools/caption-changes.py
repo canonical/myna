@@ -3,7 +3,8 @@
 first caption box over SECONDS, as the shell extension would redraw it.
 
 Usage: caption-changes.py SECONDS OUT.json
-Writes {"seconds", "changes", "per_second", "texts": [[t, text], ...]}.
+Writes {"seconds", "changes", "per_second", "texts": [[t, text], ...],
+"notices": [[t, notice], ...]}.
 """
 
 import json
@@ -34,6 +35,7 @@ def main():
     )
     start = time.monotonic()
     texts = []
+    notices = []
     import select
 
     while time.monotonic() - start < seconds:
@@ -53,6 +55,9 @@ def main():
             except (ValueError, KeyError, TypeError):
                 continue
             shown = captions[0]["text"] if captions else ""
+            notice = captions[0].get("notice", "") if captions else ""
+            if notice and (not notices or notices[-1][1] != notice):
+                notices.append([round(time.monotonic() - start, 2), notice])
             if not texts or texts[-1][1] != shown:
                 texts.append([round(time.monotonic() - start, 2), shown])
     proc.terminate()
@@ -63,6 +68,7 @@ def main():
             "changes": changes,
             "per_second": round(changes / seconds, 2),
             "texts": texts,
+            "notices": notices,
         },
         open(out, "w"),
         ensure_ascii=False,
