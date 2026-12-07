@@ -657,6 +657,12 @@ impl Follow {
                 Status::Listening
             }
             OrchestratorEvent::Error { code, failure } => return Some((code, failure.headline)),
+            OrchestratorEvent::Language(language) => {
+                if let Some(steps) = &self.steps {
+                    steps.language(&language);
+                }
+                return None;
+            }
             OrchestratorEvent::Ready | OrchestratorEvent::Transcribing => Status::Listening,
             _ => return None,
         };
@@ -792,6 +798,8 @@ mod tests {
         on_stop: Mutex<Vec<OrchestratorEvent>>,
         /// A text provider the steps run through, when there is one.
         provider: Mutex<Option<std::path::PathBuf>>,
+        /// How long a session waits between the events of its script.
+        pace: Mutex<Duration>,
     }
 
     impl Fake {
@@ -901,12 +909,14 @@ mod tests {
             let watch = stop.clone();
             let fault = self.fault.clone();
             let on_stop = self.on_stop.lock().unwrap().clone();
+            let pace = *self.pace.lock().unwrap();
             let (level, stats) = watch::channel(myna_audio::AudioStats::default());
             *self.level.lock().unwrap() = Some(level);
             let run: crate::controller::SessionRun = Box::pin(async move {
                 let _alive = alive;
                 for event in script {
                     events.send(event).await.unwrap();
+                    tokio::time::sleep(pace).await;
                 }
                 while !watch.is_stopped() {
                     if fault.load(Ordering::SeqCst) {
@@ -1733,6 +1743,28 @@ mod tests {
     /// A text provider that translates English to `to` by writing "[to] "
     /// before each sentence, taking `delay` over it.
     fn translator(name: &str, to: &'static str, delay: Duration) -> std::path::PathBuf {
+        translator_from(name, "en", to, delay)
+    }
+
+    /// `translator`, for text in `from`.
+    fn translator_from(
+        name: &str,
+        from: &'static str,
+        to: &'static str,
+        delay: Duration,
+    ) -> std::path::PathBuf {
+        translator_installing(name, from, to, delay, None)
+    }
+
+    /// `translator_from`, a model that is not installed when `install`
+    /// names the component it needs.
+    fn translator_installing(
+        name: &str,
+        from: &'static str,
+        to: &'static str,
+        delay: Duration,
+        install: Option<&'static str>,
+    ) -> std::path::PathBuf {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
         let dir =
             std::env::temp_dir().join(format!("myna-captions-tr-{}-{name}", std::process::id()));
@@ -1751,7 +1783,8 @@ mod tests {
                         Some("capabilities") => serde_json::json!({
                             "protocol": "myna-text-v1",
                             "models": [{"id": "tr", "task": "text.translate", "class": "translate",
-                                "covers": {"language": ["en"], "to": [to]}}]
+                                "covers": {"language": [from], "to": [to]},
+                                "install": install}]
                         }),
                         Some("run") => {
                             tokio::time::sleep(delay).await;
@@ -1974,6 +2007,114 @@ mod tests {
             started.elapsed()
         );
         assert_eq!(all.stable, 0, "all still a draft");
+    }
+
+    fn to_english() -> Graph {
+        let mut graph = spanish();
+        graph.steps = vec![myna_core::graphs::GraphStep::new("text.translate").with("to", "en")];
+        graph
+    }
+
+    /// Charles' third complaint: the speech model hears Japanese (as it did
+    /// Chinese) and the steps went on reading the setting's English, so
+    /// nothing was translated. They run on what it reports.
+    #[tokio::test]
+    async fn the_steps_run_on_the_language_the_model_reports() {
+        let rig = rig(vec![app(7, "Firefox")], vec![to_english()]);
+        *rig.fake.provider.lock().unwrap() =
+            Some(translator_from("heard", "ja", "en", Duration::ZERO));
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Language("ja".into()),
+            OrchestratorEvent::Final("\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}\u{3002}".into()),
+        ];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let caption = until(&rig, "english", |c| {
+            c.text == "[en] \u{3053}\u{3093}\u{306b}\u{3061}\u{306f}\u{3002}"
+        })
+        .await;
+        assert_eq!(caption.notice, "");
+    }
+
+    /// Charles' second complaint: a pair that is not installed passed the
+    /// words through with nothing said. The notice names what to install.
+    #[tokio::test]
+    async fn a_pair_that_is_not_installed_says_the_component_to_install() {
+        let rig = rig(vec![app(7, "Firefox")], vec![to_english()]);
+        *rig.fake.provider.lock().unwrap() = Some(translator_installing(
+            "missing",
+            "ja",
+            "en",
+            Duration::ZERO,
+            Some("model-translate-ja-en"),
+        ));
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Language("ja".into()),
+            OrchestratorEvent::Final("\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}\u{3002}".into()),
+        ];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let caption = until(&rig, "notice", |c| {
+            c.notice.contains("model-translate-ja-en")
+        })
+        .await;
+        assert!(
+            caption.text.contains("\u{3053}\u{3093}"),
+            "{}",
+            caption.text
+        );
+    }
+
+    /// How often the box text changes while the model rewords its draft
+    /// ten times a second, in Japanese, with or without the step.
+    async fn box_changes(steps: bool) -> usize {
+        let mut graph = to_english();
+        if !steps {
+            graph.steps.clear();
+        }
+        let rig = rig(vec![app(7, "Firefox")], vec![graph]);
+        *rig.fake.provider.lock().unwrap() = Some(translator_from(
+            if steps { "flicker" } else { "plain" },
+            "ja",
+            "en",
+            Duration::ZERO,
+        ));
+        *rig.fake.pace.lock().unwrap() = Duration::from_millis(100);
+        let mut script = vec![OrchestratorEvent::Language("ja".into())];
+        for i in 0..30 {
+            let head = ["\u{79c1}", "\u{50d5}", "\u{4ffa}"][i % 3];
+            script.push(OrchestratorEvent::Unstable(format!(
+                "{head}\u{4eca}\u{65e5}\u{306f}\u{5929}\u{6c17}\u{304c}\u{3044}\u{3044}{}",
+                "\u{3067}\u{3059}".repeat(i / 4)
+            )));
+        }
+        *rig.fake.script.lock().unwrap() = script;
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        let mut last = String::new();
+        let mut changes = 0;
+        for _ in 0..360 {
+            if let Some(caption) = status(&rig, "talk") {
+                if caption.text != last && !caption.text.is_empty() {
+                    changes += usize::from(!last.is_empty());
+                    last = caption.text;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        changes
+    }
+
+    /// Charles' fourth complaint: with a Translate step the overlay
+    /// flickered like crazy, without it not. The step must not change the
+    /// box more often than the words do.
+    #[tokio::test]
+    async fn a_translate_step_does_not_make_the_box_change_faster_than_the_words() {
+        let without = box_changes(false).await;
+        let with = box_changes(true).await;
+        eprintln!("box changes in 3.6 s: without {without}, with {with}");
+        assert!(
+            with <= 8,
+            "with the step: {with} changes (without: {without})"
+        );
+        assert!(with <= without, "with {with}, without {without}");
     }
 
     /// A step that cannot run leaves the draft as heard, with the notice.

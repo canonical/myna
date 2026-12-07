@@ -21,10 +21,13 @@ use crate::process::pipeline::Processor;
 const LONGEST: usize = 240;
 
 const TERMINAL: [char; 6] = ['.', '!', '?', '\u{2026}', '\u{3002}', '\u{ff01}'];
-const FULL_WIDTH: [char; 3] = ['\u{3002}', '\u{ff01}', '\u{ff1f}'];
+const FULL_WIDTH: [char; 7] = [
+    '\u{3002}', '\u{ff01}', '\u{ff1f}', '\u{ff0c}', '\u{3001}', '\u{ff1b}', '\u{ff1a}',
+];
 
 enum Job {
     Prepare,
+    Language(String),
     Text(u64, String),
 }
 
@@ -49,8 +52,9 @@ struct Shared {
 }
 
 /// What ends a clause, where a draft is cut.
-const CLAUSE: [char; 9] = [
-    '.', '!', '?', ',', ';', ':', '\u{2026}', '\u{3002}', '\u{ff0c}',
+const CLAUSE: [char; 12] = [
+    '.', '!', '?', ',', ';', ':', '\u{2026}', '\u{3002}', '\u{ff0c}', '\u{3001}', '\u{ff1b}',
+    '\u{ff1a}',
 ];
 
 /// How long the words after the last clause end wait to be translated.
@@ -63,6 +67,9 @@ const HOLD: Duration = Duration::from_millis(400);
 /// this long after the last one.
 const DRAFT_WORDS: usize = 4;
 const DRAFT_EVERY: Duration = Duration::from_millis(1000);
+
+/// The least time between two drafts asked for, whatever changed.
+const DRAFT_GAP: Duration = Duration::from_millis(500);
 
 /// How long a step may take on a draft and still keep up with it.
 const DRAFT_BUDGET: Duration = Duration::from_millis(300);
@@ -142,15 +149,27 @@ pub struct Steps {
     answers_seen: u64,
 }
 
+/// Whether `c` is of a script whose words are not set apart by spaces.
+fn is_unspaced(c: char) -> bool {
+    matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{f900}'..='\u{faff}')
+}
+
 /// How much of `a` is in `b` and the other way round, by words.
 fn alike(a: &str, b: &str) -> f64 {
+    // A word of a script written without spaces is one token a character.
     let words = |t: &str| -> std::collections::HashSet<String> {
         t.split_whitespace()
-            .map(|w| {
-                w.chars()
+            .flat_map(|w| {
+                let w: String = w
+                    .chars()
                     .filter(|c| c.is_alphanumeric())
                     .flat_map(char::to_lowercase)
-                    .collect::<String>()
+                    .collect();
+                if w.chars().any(is_unspaced) {
+                    w.chars().map(String::from).collect()
+                } else {
+                    vec![w]
+                }
             })
             .filter(|w| !w.is_empty())
             .collect()
@@ -244,6 +263,7 @@ async fn run_worker(
         if let Some(job) = job {
             match job {
                 Job::Prepare => processor.prepare(),
+                Job::Language(language) => processor.heard_language(&language),
                 Job::Text(seq, text) => {
                     let text = processor.process(text).await;
                     *shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = processor.problem();
@@ -283,6 +303,7 @@ async fn run_worker(
         tokio::select! {
             job = queue.recv() => match job {
                 Some(Job::Prepare) => processor.prepare(),
+                Some(Job::Language(language)) => processor.heard_language(&language),
                 Some(Job::Text(seq, text)) => {
                     let text = processor.process(text).await;
                     *shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = processor.problem();
@@ -342,6 +363,12 @@ impl Steps {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .clone()
+    }
+
+    /// The speech model reports `language` for the text that follows: the
+    /// steps run on it, in order with the sentences already sent.
+    pub fn language(&self, language: &str) {
+        let _ = self.jobs.send(Job::Language(language.to_owned()));
     }
 
     /// A session is starting: warm the models.
@@ -463,15 +490,19 @@ impl Steps {
         if same {
             return;
         }
-        // Words that only add to the last draft wait for a clause end, a few
-        // more words or a moment, so the translation is not redone, and its
-        // start not rewritten, with every word.
+        // However the model words its next hypothesis, the draft is asked
+        // for no more often than `DRAFT_GAP`, so the box changes at most
+        // that often between commits. Words that only add to the last
+        // draft wait longer, for a clause end or a few more words.
         let (last, since) = &self.asked;
+        if since.is_some_and(|t| t.elapsed() < DRAFT_GAP) {
+            return;
+        }
         if let Some(rest) = ahead
             .strip_prefix(last.as_str())
             .filter(|_| !last.is_empty())
         {
-            let clause = ahead.ends_with(['.', '!', '?', ',', ';', ':', '\u{2026}']);
+            let clause = ahead.ends_with(CLAUSE);
             let grown = rest.split_whitespace().count();
             let late = since.is_none_or(|t| t.elapsed() >= DRAFT_EVERY);
             if !(clause || grown >= DRAFT_WORDS || late) {
@@ -524,10 +555,14 @@ impl Steps {
                 // steps are late with it.
                 let late = self.unanswered.is_some_and(|t| t.elapsed() > HOLD);
                 match made {
-                    Some((input, out)) if late => behind(&input, &out, &ahead),
+                    Some((input, out)) if late && ahead.starts_with(&input) => {
+                        behind(&input, &out, &ahead)
+                    }
                     None if late => ahead,
-                    Some((input, out)) if ahead.starts_with(&input) => out,
-                    _ => String::new(),
+                    // The last draft stays until the next answers: a
+                    // hypothesis that reworded it must not empty the box.
+                    Some((_, out)) => out,
+                    None => String::new(),
                 }
             }
         };

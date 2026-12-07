@@ -135,6 +135,9 @@ pub struct Pipeline {
     activity: Option<std::sync::Arc<Tracker>>,
     /// A step the last text went through without, for want of a model.
     skipped: bool,
+    /// What the last text's steps needed installed and was not: the step's
+    /// task and the component, for the notice.
+    missing: Vec<(String, String)>,
     /// A step's provider did not answer the last text.
     silent: bool,
 }
@@ -165,6 +168,7 @@ impl Pipeline {
             file: None,
             activity: None,
             skipped: false,
+            missing: Vec::new(),
             silent: false,
         };
         pipeline.prepare();
@@ -291,6 +295,52 @@ fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Planned
         .collect()
 }
 
+/// The steps that would run on `language` but for a model not installed:
+/// each step's task and the component that is to be installed.
+fn missing(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<(String, String)> {
+    let input = myna_core::language::dictated(language);
+    let on = graph.steps.iter().filter(|step| step.on);
+    let implementations = preferring(graph, catalog);
+    let outcomes = text::solve(&steps(graph), &input, &implementations);
+    let mut found = Vec::new();
+    for (step, outcome) in on.zip(outcomes) {
+        let Outcome::Runs {
+            hops,
+            installed: false,
+            ..
+        } = outcome
+        else {
+            continue;
+        };
+        for hop in hops {
+            let Some(component) = catalog
+                .models
+                .get(hop.implementation)
+                .filter(|_| !implementations[hop.implementation].installed)
+                .and_then(|m| m.install.clone())
+            else {
+                continue;
+            };
+            if !found.iter().any(|(_, c)| *c == component) {
+                found.push((step.task.clone(), component));
+            }
+        }
+    }
+    found
+}
+
+/// What a step is called: its provider's label, else its task.
+fn step_label(catalog: &Catalog, task: &str) -> String {
+    catalog
+        .served
+        .iter()
+        .flat_map(|s| &s.tasks)
+        .find(|t| t.task == task)
+        .map(|t| t.label.clone())
+        .filter(|l| !l.is_empty())
+        .unwrap_or_else(|| task.to_owned())
+}
+
 /// The language the text is in after the steps: the setup's, else the
 /// dictation's, carried through any translation.
 fn spoken_language(graph: &Graph, dictated: Option<&str>, impls: &[Implementation]) -> String {
@@ -356,6 +406,11 @@ impl Pipeline {
         let mut text = text;
         let planned = plan(graph, language.as_deref(), &catalog);
         self.skipped = planned.len() < graph.steps.iter().filter(|s| s.on).count();
+        self.missing = if self.skipped {
+            missing(graph, language.as_deref(), &catalog)
+        } else {
+            Vec::new()
+        };
         let mut scratch = Vec::new();
         self.silent = false;
         for step in planned {
@@ -469,7 +524,17 @@ impl Processor for Pipeline {
     }
 
     fn problem(&self) -> Option<String> {
-        if self.skipped {
+        if let Some((task, component)) = self.missing.first() {
+            // TRANSLATORS: {step} is a step such as "Translate", {component}
+            // the add-on to install, such as "translate-zh-hans-en".
+            let frame =
+                gettext("{step} needs {component} installed, so the words show as they were heard");
+            Some(
+                frame
+                    .replace("{step}", &step_label(&self.catalog.borrow(), task))
+                    .replace("{component}", component),
+            )
+        } else if self.skipped {
             Some(gettext(
                 "A step cannot run here, so the words show as they were heard",
             ))

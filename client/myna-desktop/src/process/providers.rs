@@ -21,6 +21,8 @@ pub struct Model {
     pub params: Params,
     /// How long a run of it may take.
     pub budget: Duration,
+    /// The component to install before it runs, none once it is installed.
+    pub install: Option<String>,
 }
 
 /// Every model connected providers serve, installed or not;
@@ -101,6 +103,7 @@ impl Catalog {
                 task: cap.task.clone(),
                 params,
                 budget: budget(cap),
+                install: cap.install.clone(),
             });
         }
     }
