@@ -8,12 +8,14 @@
 # installs. Bots' branches (dependabot, bump-pins) do not run this at all.
 #
 # myna-text and myna-translation are text models, not speech: they are
-# smoke-tested by asking the installed daemon for one answer (dev/smoke-text.py)
-# and a revision carries every component (snapcraft refuses an upload missing
-# one; myna-translation has 114, about 3.3 GB). So a branch push whose inputs
-# (dev/snap-inputs.py) are those of a revision this workflow already published
-# builds and uploads nothing: it releases that revision to the new channel.
-# The Actions cache maps inputs to revisions. Tags and manual runs always build.
+# smoke-tested by asking the installed daemon for one answer (dev/smoke-text.py).
+# A revision carries every component (snapcraft refuses an upload missing
+# one; myna-translation has 114, about 3.3 GB; whisper and parakeet several GB
+# per arch). So a branch push whose inputs (dev/snap-inputs.py) are those of a
+# revision this workflow already published builds, smokes and uploads nothing:
+# it releases that revision to the new channel. Every backend snap works so;
+# only myna, built from the client, always builds. The Actions cache maps
+# inputs to revisions. Tags and manual runs always build.
 #
 # Publishing needs the store-edge environment's SNAPCRAFT_STORE_CREDENTIALS
 # (snapcraft export-login scoped to these snaps), so it only happens in a
@@ -84,16 +86,19 @@ jobs:
             fetch: cd parakeet-snap && ./dev/download-models.sh
             model: parakeet-tdt-0.6b-v3
             component: model-parakeet-int8
+            reuse: true
           - snap: whisper
             name: myna-whisper
             fetch: cd whisper-snap && ./dev/download-models.sh
             model: tiny
             component: model-tiny
+            reuse: true
           - snap: funasr
             name: myna-funasr
             fetch: uv run --no-project --with 'modelscope>=1.34' python dev/fetch_funasr_model.py --target ./funasr-snap/components/model-sensevoice-onnx
             model: sensevoice
             component: model-sensevoice
+            reuse: true
           # Exported from NVIDIA's checkpoints, NeMo and torch in the
           # exporter's own uv environment, as parakeet's fp32 component is.
           - snap: nemotron
@@ -101,6 +106,7 @@ jobs:
             fetch: cd nemotron-snap && ./dev/download-models.sh
             model: nemotron-en
             component: model-nemotron-en
+            reuse: true
           # Cut out of AI4Bharat's checkpoint and exported the same way. Hindi
           # only, so it smokes on Hindi FLEURS clips, not English ones.
           - snap: indicconformer
@@ -108,6 +114,7 @@ jobs:
             fetch: cd indicconformer-snap && ./dev/download-models.sh
             model: indicconformer-hi
             component: model-indicconformer-hi
+            reuse: true
             smoke: fleurs-smoke:hi_in
           # The tagger has no public home: the snap packs beside an empty
           # component and ships the store's revision of its weights (by hash),
@@ -250,19 +257,19 @@ jobs:
           dev/build-bench.sh
 
       - uses: actions/cache@v6
-        if: matrix.model && !matrix.smoke
+        if: matrix.model && !matrix.smoke && steps.store.outputs.revision == ''
         with:
           path: .cache/librispeech
           key: librispeech-dev-clean
 
       - uses: actions/cache@v6
-        if: matrix.smoke
+        if: matrix.smoke && steps.store.outputs.revision == ''
         with:
           path: ~/.cache/myna/corpus-src
           key: corpus-src-${{ matrix.smoke }}
 
       - name: Smoke (transcribe)
-        if: matrix.model
+        if: matrix.model && steps.store.outputs.revision == ''
         run: |
           if [ -n "${{ matrix.smoke }}" ]; then
             python3 myna-bench.pyz download-corpus --preset "${{ matrix.smoke }}" --out corpus/smoke
@@ -329,6 +336,16 @@ jobs:
           - snap: translation
             arch: arm64
         include:
+          - snap: parakeet
+            reuse: true
+          - snap: whisper
+            reuse: true
+          - snap: funasr
+            reuse: true
+          - snap: nemotron
+            reuse: true
+          - snap: indicconformer
+            reuse: true
           - snap: text
             reuse: true
           - snap: translation

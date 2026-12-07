@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Print a digest of everything a text snap is built from.
+"""Print a digest of everything a backend snap is built from.
 
-    dev/snap-inputs.py <text|translation>
+    dev/snap-inputs.py <text|translation|whisper|parakeet|funasr|nemotron|indicconformer>
 
 Two checkouts with the same digest build the same snap, so snaps.yml
 releases the revision the store already has instead of building and
-uploading again (a revision carries every component, 115 for translation).
-It covers the snap's directory, the workspace crates the daemon is built
-from (myna-text and the path dependencies it pulls in), the lockfiles and
-toolchain, the staging scripts and the workflow itself. It reads git's blob
-ids, so it needs a checkout and never opens a file.
+uploading again (a revision carries every component: 115 for translation,
+gigabytes of models for the speech backends). It covers the snap's
+directory, what its staging and model scripts read (the text snaps: the
+workspace crates the daemon is built from, myna-text and the path
+dependencies it pulls in; the speech backends: server/src, which the wheel
+packs), the lockfiles, the staging scripts and the workflow itself. It
+reads git's blob ids, so it needs a checkout and never opens a file.
 """
 
 from __future__ import annotations
@@ -23,6 +25,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DAEMON = "client/myna-text"
+TEXT = ("text", "translation")
+# What a speech backend's model scripts read beyond its own directory.
+MODEL_SCRIPTS = {
+    "whisper": ["dev/model-pin.sh"],
+    "parakeet": ["dev/model-pin.sh", "dev/parakeet"],
+    "funasr": ["dev/fetch_funasr_model.py"],
+    "nemotron": ["dev/model-pin.sh", "dev/nemotron"],
+    "indicconformer": ["dev/model-pin.sh", "dev/indicconformer"],
+}
 
 
 def crate_closure(crate: str) -> list[str]:
@@ -47,26 +58,31 @@ def crate_closure(crate: str) -> list[str]:
 
 
 def main() -> int:
-    if len(sys.argv) != 2 or sys.argv[1] not in ("text", "translation"):
+    if len(sys.argv) != 2 or sys.argv[1] not in (*TEXT, *MODEL_SCRIPTS):
         print(__doc__, file=sys.stderr)
         return 2
     snap = sys.argv[1]
     paths = [
         f"{snap}-snap",
-        *crate_closure(DAEMON),
-        "client/Cargo.toml",
-        "client/Cargo.lock",
-        "client/rust-toolchain.toml",
         "LICENSE",
         "NOTICE",
         "dev/stage-licenses.sh",
         "dev/stage-version.sh",
-        "dev/stage-models.py",
-        "dev/sync-components.py",
         ".github/workflows/snaps.yml",
     ]
-    if snap == "text":
-        paths.append("server/uv.lock")
+    if snap in TEXT:
+        paths += [
+            *crate_closure(DAEMON),
+            "client/Cargo.toml",
+            "client/Cargo.lock",
+            "client/rust-toolchain.toml",
+            "dev/stage-models.py",
+            "dev/sync-components.py",
+        ]
+        if snap == "text":
+            paths.append("server/uv.lock")
+    else:
+        paths += ["server/src", "server/pyproject.toml", "server/uv.lock", *MODEL_SCRIPTS[snap]]
     listing = subprocess.run(
         ["git", "-C", str(ROOT), "ls-files", "-s", "--", *paths],
         check=True,
@@ -77,7 +93,6 @@ def main() -> int:
         sys.exit("snap-inputs: git lists none of the inputs")
     print(hashlib.sha256(listing.encode()).hexdigest())
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
