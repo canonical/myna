@@ -136,7 +136,8 @@ refresh_backends() {
         lxc exec "$vm" -- snap refresh --channel="$channel" "$s"
     done
     wait_snapd_idle "$vm"
-    lxc exec "$vm" -- snap list | grep '^myna'
+    # A bare snapshot has no snaps yet: nothing to list is not a failure.
+    lxc exec "$vm" -- snap list 2>/dev/null | grep '^myna' || true
 }
 
 # One run of $SUITE from $SNAP into $ARTIFACTS; sets src, and rc on denials.
