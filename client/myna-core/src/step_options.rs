@@ -318,7 +318,7 @@ impl OptionSpec {
         match self.kind {
             Kind::Boolean if !matches!(value, "true" | "false") => return Err(Invalid::NotBoolean),
             Kind::Choice if !self.choices.iter().any(|c| c.value == value) => {
-                return Err(Invalid::NotChoice)
+                return Err(Invalid::NotChoice);
             }
             Kind::Set => {
                 let known = |v: &str| self.choices.iter().any(|c| c.value == v);
@@ -394,7 +394,7 @@ impl Column {
         match self.kind {
             Kind::Boolean if !matches!(cell, "true" | "false") => return Err(Invalid::NotBoolean),
             Kind::Choice if !self.choices.iter().any(|c| c.value == cell) => {
-                return Err(Invalid::NotChoice)
+                return Err(Invalid::NotChoice);
             }
             Kind::Boolean
             | Kind::Choice
@@ -619,6 +619,7 @@ mod tests {
             Err(Invalid::Pattern("Starts with http".into()))
         );
         assert_eq!(check(&pattern, ""), Ok(()));
+        assert_eq!(check(&pattern, "https://x"), Ok(()));
     }
 
     #[test]
@@ -685,6 +686,11 @@ mod tests {
         assert_eq!(options[0].param_key("EN"), "table.en");
         assert_eq!(options[0].param_key(""), "table");
         assert_eq!(options[1].param_key("fr"), "n");
+        assert_eq!(spec("table", "").param_key("fr"), "k");
+        assert_eq!(
+            spec("string", r#","rows_from":"data""#).param_key("fr"),
+            "k"
+        );
         let stored = BTreeMap::from([
             ("table".to_owned(), "old = x".to_owned()),
             ("table.en".to_owned(), "a = b".to_owned()),
