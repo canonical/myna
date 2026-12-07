@@ -16,10 +16,14 @@ here=$(cd "$(dirname "$0")" && pwd)
 target=${EDGE_PPA_TARGET:-ppa:charles05/myna-edge}
 [ $# -gt 0 ] || { echo "usage: $0 <series>..." >&2; exit 2; }
 
+# The series share one orig tarball: only the first upload carries it, a
+# second copy of the same file is refused by the PPA (ftp 550).
+orig=-sa
 for series in "$@"; do
     stage=$(PPA=${EDGE_PPA_ATTEMPT:-1} PPA_TAG=edge SERIES=$series "$here/build-source.sh")
     # -d: the host lacks the series' build dependencies, Launchpad checks them.
-    (cd "$stage" && dpkg-buildpackage -S -sa -d -us -uc)
+    (cd "$stage" && dpkg-buildpackage -S "$orig" -d -us -uc)
+    orig=-sd
     changes=$(ls "$stage"/../myna-config_*_source.changes)
     debsign -k"$EDGE_PPA_KEY_ID" "$changes"
     # shellcheck disable=SC2086
