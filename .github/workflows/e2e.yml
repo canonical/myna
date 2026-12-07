@@ -165,7 +165,7 @@ jobs:
   # backends of the commit and not the image's older edge revisions. Empty
   # (the VM's store edge snaps stay) for a fork, a commit snaps.yml never
   # ran for, or backends that did not publish; the summary says which. It waits
-  # for the backends' publish jobs, not the myna snap's, and overlaps the
+  # for the backends' build jobs (they release too), not the myna snap's, and overlaps the
   # builds above.
   backends:
     needs: changes
@@ -189,13 +189,11 @@ jobs:
           if [ -n "$UPGRADE" ]; then say "upgrade run, the suite refreshes itself" ""; exit 0; fi
           if [ "$FORK" = true ]; then say "fork, store latest/edge" ""; exit 0; fi
           # The suites need the backends only, not the myna snap (the tree's is
-          # built here): wait for their publish jobs, not the whole run.
+          # built here): wait for their build jobs, which release them.
           verdict='
-            [.jobs[] | select(.name | test("^(build|publish) \\(myna,") | not)] as $j
-            | [$j[] | select(.name | startswith("build"))] as $b
-            | [$j[] | select(.name | startswith("publish"))] as $p
-            | if ($b | length) > 0 and ($p | length) == ($b | length) and all($p[]; .status == "completed")
-              then (if all($p[]; .conclusion == "success") then "success" else "failure" end)
+            [.jobs[] | select(.name | startswith("build (") and (startswith("build (myna,") | not))] as $b
+            | if ($b | length) > 0 and all($b[]; .status == "completed")
+              then (if all($b[]; .conclusion == "success") then "success" else "failure" end)
               elif .status == "completed" then "failure"
               else "wait" end'
           for i in $(seq 270); do

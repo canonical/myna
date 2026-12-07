@@ -20,8 +20,9 @@
 # Publishing needs the store-edge environment's SNAPCRAFT_STORE_CREDENTIALS
 # (snapcraft export-login scoped to these snaps), so it only happens in a
 # repository whose SNAP_PUBLISH variable is true. Elsewhere the tag still
-# builds and smoke-tests. A snap whose build or smoke fails uploads no
-# artifact, so its publish leg fails and the others go ahead.
+# builds and smoke-tests. Each build job releases its own snap after its
+# smoke, so a snap whose build or smoke fails releases nothing and the
+# others go ahead.
 name: snaps
 
 # A newer push to a branch supersedes the one still building or awaiting
@@ -135,6 +136,7 @@ jobs:
             reuse: true
     name: build (${{ matrix.snap }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    environment: store-edge
     timeout-minutes: 150
     steps:
       # Full history: dev/version.sh counts commits since the last tag.
@@ -290,6 +292,39 @@ jobs:
           sudo python3 myna-bench.pyz run --config smoke.yaml --skip-env-check
           python3 dev/check-smoke.py smoke.jsonl
 
+      # Released from the job that built it: no artifact round trip (a
+      # download of the GB-sized models took 10 min). A build or smoke that
+      # failed never gets here.
+      - name: Upload and release
+        id: publish
+        if: ${{ vars.SNAP_PUBLISH == 'true' && (github.event_name == 'push' || inputs.publish) }}
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          # The store takes letters, digits and dashes in a branch name.
+          if [ -z "$CHANNEL" ] && [ "$GITHUB_REF_TYPE" = tag ]; then CHANNEL=edge; fi
+          if [ -z "$CHANNEL" ]; then
+              CHANNEL=edge/$(printf %s "$GITHUB_REF_NAME" | tr -cs 'A-Za-z0-9' - | sed 's/^-*//; s/-*$//')
+          fi
+          sudo apt-get install -y squashfs-tools
+          command -v snapcraft >/dev/null || sudo snap install snapcraft --classic
+          if [ -f ${{ matrix.snap }}-snap/released-revision ]; then echo reused=true >> "$GITHUB_OUTPUT"; fi
+          dev/publish-snap.sh ${{ matrix.snap }}-snap "$CHANNEL"
+
+      # What the next push of the same inputs releases instead of building.
+      - name: Remember the revision
+        id: remember
+        if: matrix.reuse && steps.publish.outcome == 'success' && steps.publish.outputs.reused != 'true' && github.event_name == 'push' && github.ref_type == 'branch'
+        run: |
+          mkdir released
+          if [ -s ${{ matrix.snap }}-snap/released-revision ]; then cp ${{ matrix.snap }}-snap/released-revision released/revision; fi
+      - uses: actions/cache/save@v6
+        if: steps.remember.outcome == 'success' && hashFiles('released/revision') != ''
+        with:
+          path: released
+          key: released-${{ matrix.name }}-${{ matrix.arch }}-${{ steps.inputs.outputs.hash }}
+
       - if: always() && matrix.model
         uses: actions/upload-artifact@v7
         with:
@@ -322,80 +357,12 @@ jobs:
           retention-days: 14
           path: bundle/
 
-  publish:
-    needs: [candidate, build]
-    if: ${{ !cancelled() && needs.candidate.result != 'failure' && vars.SNAP_PUBLISH == 'true' && (github.event_name == 'push' || inputs.publish) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [amd64, arm64]
-        snap: [myna, parakeet, whisper, funasr, nemotron, indicconformer, text, translation]
-        # Bergamot's arm64 build (Marian's onnxjs sgemm, old Eigen) does not
-        # compile yet: task translation-snap-arm64.
-        exclude:
-          - snap: translation
-            arch: arm64
-        include:
-          - snap: parakeet
-            reuse: true
-          - snap: whisper
-            reuse: true
-          - snap: funasr
-            reuse: true
-          - snap: nemotron
-            reuse: true
-          - snap: indicconformer
-            reuse: true
-          - snap: text
-            reuse: true
-          - snap: translation
-            reuse: true
-    name: publish (${{ matrix.snap }}, ${{ matrix.arch }})
-    # publish-snap.sh names the .snap after this runner's architecture.
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    environment: store-edge
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v8
-        with:
-          name: snap-${{ matrix.snap }}-${{ matrix.arch }}
-          path: ${{ matrix.snap }}-snap
-      - name: Upload and release
-        id: publish
-        env:
-          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
-          CHANNEL: ${{ inputs.channel }}
-        run: |
-          # The store takes letters, digits and dashes in a branch name.
-          if [ -z "$CHANNEL" ] && [ "$GITHUB_REF_TYPE" = tag ]; then CHANNEL=edge; fi
-          if [ -z "$CHANNEL" ]; then
-              CHANNEL=edge/$(printf %s "$GITHUB_REF_NAME" | tr -cs 'A-Za-z0-9' - | sed 's/^-*//; s/-*$//')
-          fi
-          sudo apt-get update && sudo apt-get install -y squashfs-tools
-          sudo snap install snapcraft --classic
-          if [ -f ${{ matrix.snap }}-snap/released-revision ]; then echo reused=true >> "$GITHUB_OUTPUT"; fi
-          dev/publish-snap.sh ${{ matrix.snap }}-snap "$CHANNEL"
-
-      # What the next push of the same inputs releases instead of building.
-      - name: Inputs
-        id: inputs
-        if: matrix.reuse && steps.publish.outputs.reused != 'true' && github.event_name == 'push' && github.ref_type == 'branch'
-        run: |
-          echo "hash=$(python3 -I dev/snap-inputs.py ${{ matrix.snap }})" >> "$GITHUB_OUTPUT"
-          mkdir released
-          if [ -s ${{ matrix.snap }}-snap/released-revision ]; then cp ${{ matrix.snap }}-snap/released-revision released/revision; fi
-      - uses: actions/cache/save@v6
-        if: steps.inputs.outcome == 'success' && hashFiles('released/revision') != ''
-        with:
-          path: released
-          key: released-myna-${{ matrix.snap }}-${{ matrix.arch }}-${{ steps.inputs.outputs.hash }}
-
   # A candidate on a branch is tried as the upgrade users will get: the
   # store's edge snaps refreshed to it, in the e2e VMs (e2e-tests/suites/upgrade.sh).
   # edge/main is the nightly's, never a candidate.
   upgrade-e2e:
-    needs: publish
-    if: ${{ !cancelled() && needs.publish.result == 'success' && inputs.publish && !contains(fromJSON('["edge", "latest/edge", "edge/main", "latest/edge/main"]'), inputs.channel) }}
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' && inputs.publish && !contains(fromJSON('["edge", "latest/edge", "edge/main", "latest/edge/main"]'), inputs.channel) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
