@@ -1,0 +1,18 @@
+[package]
+name = "myna-diarization"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "Confined Nemotron 3 speaker diarization audio annotator for Myna"
+
+[features]
+default = ["sortformer"]
+sortformer = ["dep:parakeet-rs"]
+
+[dependencies]
+futures-util = { version = "0.3", features = ["sink"] }
+parakeet-rs = { version = "0.4.4", default-features = false, features = ["sortformer", "ort", "load-dynamic"], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "net", "sync", "io-util", "signal", "time"] }
+tokio-tungstenite = "0.29"

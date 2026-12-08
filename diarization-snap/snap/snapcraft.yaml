@@ -1,0 +1,94 @@
+# Speaker diarization snap (Myna): Nemotron 3 Diarization (int8 ONNX).
+#
+# Strictly confined audio annotator daemon serving `myna-diarization-v1`
+# (WebSocket over Unix socket) to the Myna daemon through the same
+# `inference-provider` content share as the speech and text snaps.
+# Declares `MYNA_ROLE=diarization` in provider.env. No `network` plug, no
+# microphone plug, and speaker state lives strictly in RAM for one session.
+name: myna-diarization
+base: core24
+adopt-info: version
+assumes:
+  - snapd2.68 # components support
+license: AGPL-3.0-or-later
+summary: Offline speaker diarization audio annotator for Myna
+description: |
+  Local, offline speaker diarization for Myna transcripts and live captions,
+  powered by NVIDIA Nemotron 3 Diarization (int8 ONNX). Receives 16 kHz mono
+  PCM from the Myna daemon over a Unix socket and answers timestamped speaker
+  turns. No network access, no microphone access, and no voiceprints are ever
+  written to disk.
+grade: devel
+confinement: strict
+compression: lzo
+
+platforms:
+  amd64:
+  arm64:
+
+lint:
+  ignore:
+    - library:
+        - lib/libonnxruntime.so
+
+environment:
+  SNAP_COMPONENTS: /snap/$SNAP_INSTANCE_NAME/components/$SNAP_REVISION
+
+apps:
+  server:
+    command: bin/myna-diarization --socket $SNAP_COMMON/share/provider/diarization.sock --model $SNAP_COMPONENTS/model-nemotron-3-diarization-int8/nemotron3_diar_v3_int8.onnx --threads 2 --share-provider
+    daemon: simple
+    environment:
+      ORT_DYLIB_PATH: $SNAP/lib/libonnxruntime.so
+    plugs:
+      - network-bind
+      - hardware-observe
+
+slots:
+  provider:
+    interface: content
+    content: inference-provider
+    source:
+      write: [$SNAP_COMMON/share/provider]
+
+components:
+  model-nemotron-3-diarization-int8:
+    type: standard
+    summary: NVIDIA Nemotron 3 Diarization (int8 ONNX)
+    description: |
+      Quantized int8 ONNX weights for NVIDIA Nemotron 3 Diarization
+      (OpenMDW-1.1), up to 8 speakers. Attribution is shipped beside the
+      weights in NOTICE.
+
+parts:
+  version:
+    plugin: nil
+    source: version
+    parse-info: [version.metainfo.xml]
+
+  licenses:
+    plugin: dump
+    source: licenses
+    organize:
+      "*": usr/share/doc/myna-diarization/
+
+  myna-diarization:
+    plugin: nil
+    source: .
+    build-packages:
+      - rustup
+      - gcc
+      - pkg-config
+    override-build: |
+      rustup set profile minimal
+      rustup default stable
+      cargo install -f --path . --root "$CRAFT_PART_INSTALL"
+      rm -f "$CRAFT_PART_INSTALL"/.crates.toml "$CRAFT_PART_INSTALL"/.crates2.json
+      strip --strip-debug "$CRAFT_PART_INSTALL"/bin/*
+
+  onnxruntime:
+    plugin: dump
+    source: onnxruntime
+    organize:
+      lib/*: lib/
+      doc/*: usr/share/doc/myna-diarization/onnxruntime/

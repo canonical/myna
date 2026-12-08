@@ -24,6 +24,7 @@ pub mod capture;
 pub mod command_output;
 pub mod control;
 pub mod debug;
+pub mod diarization;
 pub mod engines;
 pub mod events;
 pub mod graph_store;

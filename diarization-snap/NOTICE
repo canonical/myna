@@ -1,0 +1,23 @@
+Third-party notices for the myna-diarization snap
+=================================================
+
+Model weights
+-------------
+
+NVIDIA Nemotron 3 Diarization (nemotron3_diar_v3_int8.onnx):
+- Upstream model: https://huggingface.co/nvidia/nemotron-3-diarization
+- Quantized int8 ONNX export: https://huggingface.co/jparedesDS/nemotron-3-diarization-onnx
+- License: NVIDIA Open Model License Agreement / OpenMDW-1.1
+  (Open Model Data and Weights License v1.1).
+- Copyright (c) NVIDIA Corporation.
+
+Runtimes
+--------
+
+ONNX Runtime (lib/libonnxruntime.so), Copyright (c) Microsoft Corporation,
+MIT License: the library Microsoft ships in the onnxruntime wheel, unmodified.
+Its LICENSE and ThirdPartyNotices.txt are in
+usr/share/doc/myna-diarization/onnxruntime/.
+
+parakeet-rs (0.4.4), Copyright (c) altunenes and contributors, dual-licensed
+under MIT or Apache-2.0: https://github.com/altunenes/parakeet-rs
