@@ -284,6 +284,34 @@ fn preview(text: &str) -> String {
 mod tests {
     use super::*;
 
+    fn wire(event: &str, data: Value) -> TranscriptionEvent {
+        let frame = serde_json::json!({ "event": event, "data": data });
+        TranscriptionEvent::from_wire(&frame).unwrap().unwrap()
+    }
+
+    /// The MYNA_DEBUG line names each event with what it carried.
+    #[test]
+    fn a_debug_summary_names_the_event_and_what_it_carried() {
+        let long = "x".repeat(70);
+        let progress = wire(
+            "transcription.progress",
+            serde_json::json!({ "phase": "loading" }),
+        );
+        let done = wire("transcription.done", serde_json::json!({ "text": "héllo" }));
+        let error = wire(
+            "transcription.error",
+            serde_json::json!({ "code": "busy", "message": "try later" }),
+        );
+        let fin = wire("transcription.final", serde_json::json!({ "text": long }));
+        assert_eq!(event_summary(&progress), "progress(phase=loading)");
+        assert_eq!(event_summary(&done), "done(len=5, \"héllo\")");
+        assert_eq!(event_summary(&error), "error(code=busy, try later)");
+        assert_eq!(
+            event_summary(&fin),
+            format!("final(len=70, \"{}…\")", "x".repeat(60))
+        );
+    }
+
     /// Accepts and upgrades, then never sends the greeting.
     async fn wedged_backend(tag: &str) -> (std::path::PathBuf, tokio::task::JoinHandle<()>) {
         let path =
