@@ -5,16 +5,19 @@
 //! steps; its outputs are the setup's clipboard and File outputs, else the
 //! file's own text.
 
+use std::collections::HashMap;
 use std::os::fd::OwnedFd;
-use std::sync::Mutex;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
 use futures_util::StreamExt;
 use gettextrs::gettext;
 use myna_core::activity::Kind;
+use myna_core::diarization::{attribute_words, build_speaker_transcript, SpeakerTranscript};
 use myna_core::graphs::{Graph, Output, Sink};
 use myna_core::history::Outcome as Ending;
-use myna_core::{AudioFormat, CaptureHealth, CaptureHealthStream, PcmChunk};
+use myna_core::{AudioFormat, CaptureHealth, CaptureHealthStream, PcmChunk, Segment};
 use myna_orchestrator::backend::share::ResolveError;
 use myna_orchestrator::{AudioSource, CaptureError, CaptureStream};
 use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome};
@@ -48,6 +51,10 @@ pub struct FileResult {
     pub message: String,
     pub saved: Vec<String>,
     pub copied: bool,
+    /// Present when speaker labels were enabled and at least two distinct
+    /// speakers were found; Settings uses this to render the instant rename UI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speakers: Option<SpeakerTranscript>,
 }
 
 #[derive(Default)]
@@ -58,6 +65,13 @@ struct Jobs {
     running: Option<(String, String)>,
     /// The pipe of the running job, until its session takes it.
     pcm: Option<OwnedFd>,
+    /// Optional PCM tee buffer when speaker labels are enabled for the job.
+    pcm_tee: Option<Arc<Mutex<Vec<u8>>>>,
+    /// Structured speaker transcript produced by offline diarization, attached
+    /// to `FileResult` when `finish` publishes it.
+    speakers: Option<SpeakerTranscript>,
+    /// Provider search dir for discovering `MYNA_ROLE=diarization`.
+    backend_dir: Option<PathBuf>,
 }
 
 /// The one file job, from `TranscribeFile` to its result.
@@ -125,15 +139,53 @@ impl FileJobs {
             .take()
     }
 
+    /// Remember the backend search directory for diarization provider discovery.
+    pub fn set_backend_dir(&self, dir: Option<PathBuf>) {
+        self.jobs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .backend_dir = dir;
+    }
+
+    /// Attach a PCM tee buffer for the running job when speaker labels are on.
+    pub fn set_pcm_tee(&self, tee: Arc<Mutex<Vec<u8>>>) {
+        self.jobs.lock().unwrap_or_else(|e| e.into_inner()).pcm_tee = Some(tee);
+    }
+
+    fn take_pcm_tee(&self) -> Option<Arc<Mutex<Vec<u8>>>> {
+        self.jobs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pcm_tee
+            .take()
+    }
+
+    fn backend_dir(&self) -> Option<PathBuf> {
+        self.jobs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .backend_dir
+            .clone()
+    }
+
+    fn set_speakers(&self, speakers: Option<SpeakerTranscript>) {
+        self.jobs.lock().unwrap_or_else(|e| e.into_inner()).speakers = speakers;
+    }
+
     /// The running job is over: publish how it went. `result.name` is
     /// the job's own.
-    pub fn finish(&self, result: FileResult) {
-        let name = {
+    pub fn finish(&self, mut result: FileResult) {
+        let (name, speakers) = {
             let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
             jobs.pcm = None;
-            jobs.running.take().map(|(_, name)| name)
+            jobs.pcm_tee = None;
+            let speakers = jobs.speakers.take();
+            (jobs.running.take().map(|(_, name)| name), speakers)
         };
         let Some(name) = name else { return };
+        if result.speakers.is_none() {
+            result.speakers = speakers;
+        }
         let announce = self.announce.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(tx) = announce.as_ref() {
             if tx.send(FileResult { name, ..result }).is_err() {
@@ -147,10 +199,10 @@ impl FileJobs {
 /// daemon lives. A file is no dictation: nothing here touches the indicator,
 /// the cues or a text field; Settings' own window shows the job.
 pub async fn serve(
-    files: std::sync::Arc<FileJobs>,
+    files: Arc<FileJobs>,
     mut session: impl SessionFactory,
     mut processor: impl Processor,
-    activity: Option<std::sync::Arc<Tracker>>,
+    activity: Option<Arc<Tracker>>,
 ) {
     loop {
         run_queued(&files, &mut session, &mut processor, activity.as_deref()).await;
@@ -181,6 +233,7 @@ pub async fn run_queued(
     tokio::pin!(run);
     let cancel = processor.cancel();
     let mut text = String::new();
+    let mut words: Vec<Segment> = Vec::new();
     let mut failure: Option<String> = None;
     let mut cancelled = false;
     let mut done = None;
@@ -189,6 +242,7 @@ pub async fn run_queued(
         tokio::select! {
             event = heard.recv(), if open => match event {
                 Some(OrchestratorEvent::Final(piece)) => crate::hold::append(&mut text, &piece),
+                Some(OrchestratorEvent::Segments(segs)) => words.extend(segs),
                 Some(OrchestratorEvent::Language(language)) => processor.heard_language(&language),
                 Some(OrchestratorEvent::Error { failure: f, .. }) => {
                     failure.get_or_insert(f.headline);
@@ -226,6 +280,29 @@ pub async fn run_queued(
             ..FileResult::default()
         });
         return;
+    }
+    if let Some(tee) = files.take_pcm_tee() {
+        let pcm = std::mem::take(&mut *tee.lock().unwrap_or_else(|e| e.into_inner()));
+        if !pcm.is_empty() && !words.is_empty() {
+            let dir = files.backend_dir();
+            if let Some(sock) = crate::diarization::discover_socket(dir.as_deref()) {
+                match crate::diarization::run_offline(&sock, &pcm).await {
+                    Ok(turns) if !turns.is_empty() => {
+                        let attributed = attribute_words(&words, &turns);
+                        let transcript = build_speaker_transcript(&attributed);
+                        text = transcript.render(&HashMap::new());
+                        if transcript.speakers.len() >= 2 {
+                            files.set_speakers(Some(transcript));
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        myna_core::info_log!("files", "offline diarization failed: {e}");
+                    }
+                }
+            }
+        }
+        drop(pcm);
     }
     if processor.holds() {
         processor.process(text.trim().to_owned()).await;
@@ -273,15 +350,23 @@ pub fn own(grant: &str) -> Output {
 /// The end of the pipe is the end of the audio.
 pub struct PcmPipe {
     pipe: UnixStream,
+    tee: Option<Arc<Mutex<Vec<u8>>>>,
 }
 
 impl PcmPipe {
     /// `fd` must be a socket or pipe end that Settings writes to.
     pub fn new(fd: OwnedFd) -> std::io::Result<Self> {
+        Self::with_tee(fd, None)
+    }
+
+    /// Like [`PcmPipe::new`], also copying PCM bytes into `tee` so offline
+    /// diarization receives the exact same audio as the speech model.
+    pub fn with_tee(fd: OwnedFd, tee: Option<Arc<Mutex<Vec<u8>>>>) -> std::io::Result<Self> {
         let stream = std::os::unix::net::UnixStream::from(fd);
         stream.set_nonblocking(true)?;
         Ok(Self {
             pipe: UnixStream::from_std(stream)?,
+            tee,
         })
     }
 }
@@ -300,30 +385,39 @@ impl AudioSource for PcmPipe {
 
     fn capture(self: Box<Self>) -> CaptureStream {
         let format = self.format();
-        futures_util::stream::unfold(Some(self.pipe), move |pipe| async move {
-            let mut pipe = pipe?;
-            let mut buf = vec![0u8; CHUNK];
-            let mut filled = 0;
-            // A whole number of samples, unless the pipe ends.
-            while let Some(dst) = buf.get_mut(filled..) {
-                if dst.is_empty() {
-                    break;
-                }
-                match pipe.read(dst).await {
-                    Ok(0) => break,
-                    Ok(n) => filled += n,
-                    Err(e) => {
-                        return Some((Err(CaptureError::Backend(e.to_string())), None));
+        let tee = self.tee;
+        futures_util::stream::unfold(Some(self.pipe), move |pipe| {
+            let tee = tee.clone();
+            async move {
+                let mut pipe = pipe?;
+                let mut buf = vec![0u8; CHUNK];
+                let mut filled = 0;
+                // A whole number of samples, unless the pipe ends.
+                while let Some(dst) = buf.get_mut(filled..) {
+                    if dst.is_empty() {
+                        break;
+                    }
+                    match pipe.read(dst).await {
+                        Ok(0) => break,
+                        Ok(n) => filled += n,
+                        Err(e) => {
+                            return Some((Err(CaptureError::Backend(e.to_string())), None));
+                        }
                     }
                 }
+                let filled = filled - filled % usize::from(format.sample_width_bytes);
+                if filled == 0 {
+                    return None;
+                }
+                buf.truncate(filled);
+                if let Some(tee) = tee {
+                    tee.lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .extend_from_slice(&buf);
+                }
+                let next = (filled == CHUNK).then_some(pipe);
+                Some((Ok(PcmChunk::new(Bytes::from(buf), format)), next))
             }
-            let filled = filled - filled % usize::from(format.sample_width_bytes);
-            if filled == 0 {
-                return None;
-            }
-            buf.truncate(filled);
-            let next = (filled == CHUNK).then_some(pipe);
-            Some((Ok(PcmChunk::new(Bytes::from(buf), format)), next))
         })
         .boxed()
     }
@@ -568,5 +662,191 @@ mod tests {
             got += chunk.data.len();
         }
         assert_eq!(got, CHUNK + 100, "an odd trailing byte is not a sample");
+    }
+
+    async fn spawn_mock_diarizer(
+        sock: PathBuf,
+        turns: Vec<myna_core::diarization::SpeakerTurn>,
+    ) -> tokio::task::JoinHandle<()> {
+        use futures_util::SinkExt;
+        use myna_core::diarization::{
+            ClientMessage, DiarizationMode, ServerMessage, DIARIZATION_PROTOCOL,
+        };
+        use tokio_tungstenite::tungstenite::Message;
+
+        let listener = tokio::net::UnixListener::bind(&sock).unwrap();
+        tokio::spawn(async move {
+            let Ok((stream, _)) = listener.accept().await else {
+                return;
+            };
+            let Ok(mut ws) = tokio_tungstenite::accept_async(stream).await else {
+                return;
+            };
+            while let Some(Ok(msg)) = ws.next().await {
+                if let Message::Text(txt) = msg {
+                    if let Ok(parsed) = serde_json::from_str::<ClientMessage>(&txt) {
+                        match parsed {
+                            ClientMessage::SessionStart { mode, .. } => {
+                                let ready = ServerMessage::SessionReady {
+                                    protocol: DIARIZATION_PROTOCOL.to_owned(),
+                                    mode,
+                                };
+                                let _ = ws
+                                    .send(Message::text(serde_json::to_string(&ready).unwrap()))
+                                    .await;
+                            }
+                            ClientMessage::AudioCommit => {
+                                let done = ServerMessage::Done {
+                                    turns: turns.clone(),
+                                };
+                                let _ = ws
+                                    .send(Message::text(serde_json::to_string(&done).unwrap()))
+                                    .await;
+                                break;
+                            }
+                            ClientMessage::Capabilities => {
+                                let cap = ServerMessage::Capabilities {
+                                    protocol: DIARIZATION_PROTOCOL.to_owned(),
+                                    model: "mock".to_owned(),
+                                    modes: vec![DiarizationMode::Offline],
+                                    sample_rate_hz: 16_000,
+                                    max_speakers: 8,
+                                };
+                                let _ = ws
+                                    .send(Message::text(serde_json::to_string(&cap).unwrap()))
+                                    .await;
+                            }
+                        }
+                    }
+                }
+            }
+        })
+    }
+
+    #[tokio::test]
+    async fn two_voice_file_transcribes_with_speaker_labels_and_one_voice_omits_them() {
+        use myna_core::diarization::SpeakerTurn;
+
+        let dir = std::env::temp_dir().join(format!("myna-files-diar-{}", std::process::id()));
+        let provider_dir = dir.join("myna-diarization");
+        std::fs::create_dir_all(&provider_dir).unwrap();
+        let sock = provider_dir.join("diarization.sock");
+        let _ = std::fs::remove_file(&sock);
+        std::fs::write(
+            provider_dir.join("provider.env"),
+            format!("MYNA_ROLE=diarization\nMYNA_SOCKET={}\n", sock.display()),
+        )
+        .unwrap();
+
+        // Case 1: two speakers.
+        let srv = spawn_mock_diarizer(
+            sock.clone(),
+            vec![
+                SpeakerTurn {
+                    start: 0.0,
+                    end: 1.0,
+                    speaker: 3,
+                },
+                SpeakerTurn {
+                    start: 1.0,
+                    end: 2.0,
+                    speaker: 1,
+                },
+            ],
+        )
+        .await;
+
+        let files = Arc::new(FileJobs::default());
+        files.set_backend_dir(Some(dir.clone()));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        files.announce_on(tx);
+        let (queued, _write) = job("files", "interview.txt");
+        assert!(files.submit(queued));
+        let tee = Arc::new(Mutex::new(vec![0u8; 3200]));
+        files.set_pcm_tee(tee);
+
+        let mut taker = Taker {
+            files: files.clone(),
+            passed: String::new(),
+        };
+        let mut session = |events: mpsc::Sender<OrchestratorEvent>| -> Session {
+            let run: crate::controller::SessionRun = Box::pin(async move {
+                events
+                    .send(OrchestratorEvent::Segments(vec![
+                        Segment {
+                            start: 0.1,
+                            end: 0.4,
+                            text: "Hello".into(),
+                            score: None,
+                        },
+                        Segment {
+                            start: 0.45,
+                            end: 0.8,
+                            text: "there.".into(),
+                            score: None,
+                        },
+                        Segment {
+                            start: 1.1,
+                            end: 1.4,
+                            text: "Hi".into(),
+                            score: None,
+                        },
+                        Segment {
+                            start: 1.45,
+                            end: 1.8,
+                            text: "back.".into(),
+                            score: None,
+                        },
+                    ]))
+                    .await
+                    .unwrap();
+                events
+                    .send(OrchestratorEvent::Final("Hello there. Hi back.".into()))
+                    .await
+                    .unwrap();
+                Ok(SessionOutcome::Completed {
+                    transcript: "Hello there. Hi back.".into(),
+                })
+            });
+            (run, myna_core::StopHandle::default()).into()
+        };
+
+        run_queued(&files, &mut session, &mut taker, None).await;
+        let _ = srv.await;
+        let result = rx.try_recv().expect("file result");
+        assert_eq!(
+            taker.passed,
+            "Speaker 1: Hello there.\n\nSpeaker 2: Hi back."
+        );
+        let speakers = result.speakers.expect("two speakers attached");
+        assert_eq!(speakers.speakers.len(), 2);
+        assert_eq!(speakers.speakers[0].default_label, "Speaker 1");
+        assert_eq!(speakers.speakers[1].default_label, "Speaker 2");
+
+        // Case 2: one speaker -> no labels at all.
+        let _ = std::fs::remove_file(&sock);
+        let srv2 = spawn_mock_diarizer(
+            sock.clone(),
+            vec![SpeakerTurn {
+                start: 0.0,
+                end: 2.0,
+                speaker: 0,
+            }],
+        )
+        .await;
+        let (queued2, _write2) = job("files", "solo.txt");
+        assert!(files.submit(queued2));
+        files.set_pcm_tee(Arc::new(Mutex::new(vec![0u8; 3200])));
+        taker.passed.clear();
+        run_queued(&files, &mut session, &mut taker, None).await;
+        let _ = srv2.await;
+        let result2 = rx.try_recv().expect("solo result");
+        assert_eq!(taker.passed, "Hello there. Hi back.");
+        assert!(
+            result2.speakers.is_none(),
+            "single speaker omits rename list"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

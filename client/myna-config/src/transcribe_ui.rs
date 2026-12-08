@@ -215,6 +215,11 @@ impl Job {
             .wrap(true)
             .xalign(0.0)
             .build();
+        let speakers_box = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(8)
+            .visible(false)
+            .build();
         let bar = gtk::ProgressBar::new();
         let cancel = gtk::Button::builder()
             .label(gettext("Stop"))
@@ -250,6 +255,7 @@ impl Job {
             heading.upcast_ref::<gtk::Widget>(),
             status.upcast_ref(),
             bar.upcast_ref(),
+            speakers_box.upcast_ref(),
             buttons.upcast_ref(),
         ] {
             content.append(w);
@@ -328,7 +334,14 @@ impl Job {
         close.set_visible(true);
         dialog.set_can_close(true);
         let done = Rc::new(Cell::new(false));
-        settle(outcome, &bar, &status, &open_text, &open_folder);
+        settle(
+            outcome,
+            &bar,
+            &status,
+            &speakers_box,
+            &open_text,
+            &open_folder,
+        );
         dialog.set_default_widget(Some(&close));
         let closed = Rc::new(Cell::new(false));
         close.connect_clicked({
@@ -354,6 +367,7 @@ fn settle(
     outcome: Result<FileResult, String>,
     bar: &gtk::ProgressBar,
     status: &gtk::Label,
+    speakers_box: &gtk::Box,
     open_text: &gtk::Button,
     open_folder: &gtk::Button,
 ) {
@@ -361,6 +375,14 @@ fn settle(
         Ok(result) if result.ok => {
             bar.set_fraction(1.0);
             status.set_label(&result.said());
+            if let Some(transcript) = result.speakers.as_ref().filter(|t| t.speakers.len() >= 2) {
+                populate_speaker_renames(
+                    speakers_box,
+                    transcript.clone(),
+                    result.files(),
+                    result.copied,
+                );
+            }
             // The text is open only where a file was written.
             if let Some(first) = result.files().first() {
                 open_text.set_visible(true);
@@ -393,6 +415,107 @@ fn settle(
             status.set_label(&message);
         }
     }
+}
+
+/// Populate the instant speaker-rename rows in the Transcribe result dialog:
+/// one row per speaker (`Speaker 1..N`) with a short sample of their first
+/// words and an entry field that immediately rewrites the saved `.txt` and
+/// updates the clipboard. Never overwrites a file edited externally.
+fn populate_speaker_renames(
+    container: &gtk::Box,
+    transcript: myna_core::diarization::SpeakerTranscript,
+    files: Vec<String>,
+    copied: bool,
+) {
+    while let Some(child) = container.first_child() {
+        container.remove(&child);
+    }
+    let state = Rc::new(RefCell::new(transcribe::SpeakerRenameState::new(
+        transcript.clone(),
+        files,
+    )));
+    let group = adw::PreferencesGroup::builder()
+        .title(gettext("Speakers"))
+        .description(gettext("Rename speakers to update the saved transcript"))
+        .build();
+    let notice = gtk::Label::builder()
+        .wrap(true)
+        .xalign(0.0)
+        .css_classes(["warning", "caption"])
+        .visible(false)
+        .build();
+
+    for speaker in &transcript.speakers {
+        let entry = adw::EntryRow::builder()
+            .title(&speaker.default_label)
+            .use_markup(false)
+            .build();
+        entry.set_widget_name(&format!("speaker-rename-{}", speaker.id));
+        if !speaker.sample.is_empty() {
+            let sample = gtk::Label::builder()
+                .label(format!("“{}”", speaker.sample))
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .xalign(0.0)
+                .css_classes(["dim-label", "caption"])
+                .margin_start(12)
+                .margin_end(12)
+                .margin_bottom(6)
+                .build();
+            let row_box = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(2)
+                .build();
+            row_box.append(&entry);
+            row_box.append(&sample);
+            group.add(&row_box);
+        } else {
+            group.add(&entry);
+        }
+
+        let speaker_id = speaker.id;
+        let state_ref = state.clone();
+        let notice_ref = notice.clone();
+        entry.connect_changed(move |row| {
+            let new_name = row.text().to_string();
+            let outcome = state_ref.borrow_mut().apply_rename(speaker_id, new_name);
+            let rendered = match outcome {
+                transcribe::RenameOutcome::Applied { rendered } => {
+                    notice_ref.set_visible(false);
+                    rendered
+                }
+                transcribe::RenameOutcome::EditedExternally {
+                    rendered,
+                    skipped_paths,
+                } => {
+                    let names = skipped_paths
+                        .iter()
+                        .filter_map(|p| p.file_name().and_then(|n| n.to_str()))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    notice_ref.set_label(
+                        &gettext("Not overwritten because {files} was edited since saving.")
+                            .replace("{files}", &names),
+                    );
+                    notice_ref.set_visible(true);
+                    rendered
+                }
+                transcribe::RenameOutcome::WriteError { rendered, message } => {
+                    notice_ref.set_label(&message);
+                    notice_ref.set_visible(true);
+                    rendered
+                }
+            };
+            if copied {
+                if let Some(display) = gdk::Display::default() {
+                    display.clipboard().set_text(&rendered);
+                }
+            }
+        });
+    }
+
+    container.append(&group);
+    container.append(&notice);
+    container.set_visible(true);
 }
 
 fn media_pipeline(uri: &str) -> Vec<String> {
@@ -907,8 +1030,17 @@ mod tests {
                 message: "This setup needs myna-whisper, which is not connected.".into(),
                 saved: Some(Vec::new()),
                 copied: false,
+                speakers: None,
             };
-            settle(Ok(result), &bar, &status, &open_text, &open_folder);
+            let speakers_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            settle(
+                Ok(result),
+                &bar,
+                &status,
+                &speakers_box,
+                &open_text,
+                &open_folder,
+            );
             assert_eq!(
                 status.label(),
                 "This setup needs myna-whisper, which is not connected."
@@ -927,8 +1059,17 @@ mod tests {
                 message: String::new(),
                 saved: Some(Vec::new()),
                 copied: true,
+                speakers: None,
             };
-            settle(Ok(result), &bar, &status, &open_text, &open_folder);
+            let speakers_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            settle(
+                Ok(result),
+                &bar,
+                &status,
+                &speakers_box,
+                &open_text,
+                &open_folder,
+            );
             assert_eq!(status.label(), "Copied to the clipboard");
             assert!(!open_text.is_visible() && !open_folder.is_visible());
         });
@@ -943,6 +1084,7 @@ mod tests {
                 message: message.into(),
                 saved: None,
                 copied: false,
+                speakers: None,
             };
             let late = "a model was connected after Dictation started";
             let run = |answers: Vec<FileResult>| {
@@ -1023,7 +1165,15 @@ mod tests {
     fn a_failure_with_no_message_still_leaves_stopping() {
         crate::ui::on_gtk_thread(|| {
             let (bar, status, open_text, open_folder) = panel();
-            settle(Err("boom".into()), &bar, &status, &open_text, &open_folder);
+            let speakers_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            settle(
+                Err("boom".into()),
+                &bar,
+                &status,
+                &speakers_box,
+                &open_text,
+                &open_folder,
+            );
             assert_eq!(status.label(), "boom");
         });
     }
@@ -1166,5 +1316,93 @@ mod tests {
         assert!(argv.contains("uri=file:///a%20b.mp3 caps=audio/x-raw !"));
         assert!(argv.contains("format=S16LE,rate=16000,channels=1"));
         assert!(argv.ends_with("fdsink fd=1"));
+    }
+
+    #[test]
+    fn renaming_speaker_2_in_the_result_dialog_rewrites_the_txt_file() {
+        crate::ui::on_gtk_thread(|| {
+            use myna_core::diarization::{SpeakerSummary, SpeakerTranscript, TranscriptParagraph};
+
+            let dir = std::env::temp_dir().join(format!("myna-gtk-rename-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let file = dir.join("meeting.txt");
+            let transcript = SpeakerTranscript {
+                speakers: vec![
+                    SpeakerSummary {
+                        id: 1,
+                        default_label: "Speaker 1".into(),
+                        sample: "Welcome everyone.".into(),
+                    },
+                    SpeakerSummary {
+                        id: 2,
+                        default_label: "Speaker 2".into(),
+                        sample: "Thanks for having me.".into(),
+                    },
+                ],
+                paragraphs: vec![
+                    TranscriptParagraph {
+                        speaker: 1,
+                        text: "Welcome everyone.".into(),
+                    },
+                    TranscriptParagraph {
+                        speaker: 2,
+                        text: "Thanks for having me.".into(),
+                    },
+                ],
+            };
+            std::fs::write(
+                &file,
+                format!("{}\n", transcript.render(&std::collections::HashMap::new())),
+            )
+            .unwrap();
+
+            let (bar, status, open_text, open_folder) = panel();
+            let speakers_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            let result = FileResult {
+                name: file.to_string_lossy().into(),
+                ok: true,
+                message: String::new(),
+                saved: Some(vec![file.to_string_lossy().into()]),
+                copied: false,
+                speakers: Some(transcript),
+            };
+            settle(
+                Ok(result),
+                &bar,
+                &status,
+                &speakers_box,
+                &open_text,
+                &open_folder,
+            );
+            assert!(speakers_box.is_visible());
+
+            fn find_by_name(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+                if root.widget_name() == name {
+                    return Some(root.clone());
+                }
+                let mut child = root.first_child();
+                while let Some(c) = child {
+                    if let Some(found) = find_by_name(&c, name) {
+                        return Some(found);
+                    }
+                    child = c.next_sibling();
+                }
+                None
+            }
+
+            let row_widget = find_by_name(speakers_box.upcast_ref(), "speaker-rename-2")
+                .expect("speaker-rename-2 entry row");
+            let entry = row_widget
+                .downcast::<adw::EntryRow>()
+                .expect("adw::EntryRow");
+            entry.set_text("Bob");
+
+            let updated = std::fs::read_to_string(&file).unwrap();
+            assert_eq!(
+                updated,
+                "Speaker 1: Welcome everyone.\n\nBob: Thanks for having me.\n"
+            );
+            drop(std::fs::remove_dir_all(&dir));
+        });
     }
 }

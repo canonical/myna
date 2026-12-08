@@ -727,11 +727,18 @@ fn make_session(
         };
         let backend = WsUnixIe115Backend::new(&socket);
         // A file is a pipe of PCM: no microphone, no level meter, ended by
-        // its own end.
-        let pipe = files
-            .as_ref()
-            .and_then(|files| files.take_pcm())
-            .map(myna_desktop::files::PcmPipe::new);
+        // its own end. When speaker labels are enabled on this setup, tee the
+        // PCM for offline diarization and ask the speech backend for word times.
+        let want_speakers = files.is_some() && graph.as_ref().is_some_and(|g| g.speaker_labels);
+        let pipe = files.as_ref().and_then(|files| {
+            let fd = files.take_pcm()?;
+            let tee = want_speakers.then(|| {
+                let buf = Arc::new(std::sync::Mutex::new(Vec::new()));
+                files.set_pcm_tee(buf.clone());
+                buf
+            });
+            Some(myna_desktop::files::PcmPipe::with_tee(fd, tee))
+        });
         let capture = match pipe {
             Some(Ok(pipe)) => Err(pipe),
             Some(Err(e)) => return failed_file(e),
@@ -753,6 +760,7 @@ fn make_session(
             // next press, without a restart.
             language: language.get(),
             keywords: vocabulary.get(),
+            timestamp_granularity: want_speakers.then(|| "word".to_owned()),
             engine: graph.as_ref().and_then(|g| g.model.engine.clone()),
             ..Default::default()
         };
@@ -1030,6 +1038,7 @@ async fn run_controller(
         Some(BackendSocket::Search(dir)) => Some(dir.clone()),
         _ => None,
     };
+    files.set_backend_dir(backend_dir.clone());
     let backend_watched = backend_dir.clone();
     let pipeline = Pipeline::new(
         live.graph.subscribe(),

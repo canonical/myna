@@ -162,6 +162,7 @@ pub fn event_to_indicator(
         | OrchestratorEvent::Language(_)
         | OrchestratorEvent::Snippet(_)
         | OrchestratorEvent::Final(_)
+        | OrchestratorEvent::Segments(_)
         | OrchestratorEvent::Unstable(_)
         | OrchestratorEvent::CaptureLost { .. }
         | OrchestratorEvent::Warning { .. }

@@ -27,6 +27,7 @@ myna-audio = { path = "../myna-audio" }
 myna-orchestrator = { path = "../myna-orchestrator" }
 bytes = "1"
 tokio = { workspace = true }
+tokio-tungstenite = { workspace = true }
 async-trait = { workspace = true }
 thiserror = { workspace = true }
 futures-util = { workspace = true }

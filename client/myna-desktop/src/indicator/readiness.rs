@@ -70,6 +70,7 @@ impl<S: TextSink> TextSink for ReadinessTee<S> {
             OrchestratorEvent::Transcribing
             | OrchestratorEvent::Snippet(_)
             | OrchestratorEvent::Final(_)
+            | OrchestratorEvent::Segments(_)
             | OrchestratorEvent::Unstable(_)
             | OrchestratorEvent::Done(_)
             | OrchestratorEvent::Language(_)

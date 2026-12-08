@@ -441,6 +441,27 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
     for row in runs_on_rows(ui, graph, snap.as_deref(), &name) {
         put(&editor.model, row);
     }
+    if matches!(graph.kind, Kind::File | Kind::Captions) {
+        let subtitle = if graph.kind == Kind::File {
+            gettextrs::gettext("Start a new paragraph for each speaker (Speaker 1, Speaker 2, …)")
+        } else {
+            gettextrs::gettext("Show a Speaker N chip at the start of each speaker's line")
+        };
+        let speakers = adw::SwitchRow::builder()
+            .title(gettextrs::gettext("Label speakers"))
+            .subtitle(&subtitle)
+            .active(graph.speaker_labels)
+            .use_markup(false)
+            .build();
+        speakers.set_widget_name("speaker-labels");
+        let ui_ref = ui.clone();
+        let id = graph.id.clone();
+        speakers.connect_active_notify(move |row| {
+            let active = row.is_active();
+            graphs_ui::change(&ui_ref, &id, |g| g.speaker_labels = active);
+        });
+        put(&editor.model, speakers.upcast());
+    }
 
     for (index, output) in graph.outputs.iter().enumerate() {
         if !graphs_view::shows_output(graph, &output.sink) {

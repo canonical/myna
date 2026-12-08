@@ -31,6 +31,7 @@ impl TextSink for StdoutSink {
             OrchestratorEvent::Language(language) => println!("   [{language}]"),
             OrchestratorEvent::Snippet(text) => println!("   … {text}"),
             OrchestratorEvent::Final(text) => println!("   » {text}"),
+            OrchestratorEvent::Segments(_) => {}
             // T034: unstable hypothesis — `~` prefix, display-only.
             OrchestratorEvent::Unstable(text) => println!("   ~ {text}"),
             OrchestratorEvent::Done(text) if text.trim().is_empty() => {

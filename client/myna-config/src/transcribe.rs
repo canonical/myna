@@ -3,7 +3,11 @@
 //! not confined, so it reads and decodes the file; the daemon only ever
 //! sees 16 kHz mono S16LE PCM on a pipe.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+
 use gettextrs::gettext;
+use myna_core::diarization::SpeakerTranscript;
 use myna_core::graphs::{self, Graphs, Kind};
 use serde::Deserialize;
 
@@ -116,6 +120,101 @@ pub struct FileResult {
     /// Whether the text is on the clipboard.
     #[serde(default)]
     pub copied: bool,
+    /// Structured speaker turns when diarization found >= 2 speakers.
+    #[serde(default)]
+    pub speakers: Option<SpeakerTranscript>,
+}
+
+/// Outcome of renaming a speaker in a finished file transcript.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RenameOutcome {
+    /// All saved files (if any) were rewritten with the new rendered text.
+    Applied { rendered: String },
+    /// At least one saved file was modified externally since Myna wrote it, so
+    /// it was not overwritten. `rendered` is still returned for the clipboard.
+    EditedExternally {
+        rendered: String,
+        skipped_paths: Vec<PathBuf>,
+    },
+    /// Writing a saved file failed with an I/O error.
+    WriteError { rendered: String, message: String },
+}
+
+/// Session-only state for instant speaker renaming in Settings' Transcribe
+/// result dialog. Nothing is persisted across sessions.
+#[derive(Clone, Debug)]
+pub struct SpeakerRenameState {
+    transcript: SpeakerTranscript,
+    files: Vec<PathBuf>,
+    names: HashMap<u32, String>,
+    /// Exact text Myna last wrote to disk, used to detect external edits so we
+    /// never clobber a user's manual changes.
+    last_written: String,
+}
+
+impl SpeakerRenameState {
+    pub fn new(transcript: SpeakerTranscript, files: Vec<String>) -> Self {
+        let initial = transcript.render(&HashMap::new());
+        Self {
+            transcript,
+            files: files.into_iter().map(PathBuf::from).collect(),
+            names: HashMap::new(),
+            last_written: initial,
+        }
+    }
+
+    pub fn transcript(&self) -> &SpeakerTranscript {
+        &self.transcript
+    }
+
+    /// Rename 1-based `speaker_id` to `new_name` (empty/whitespace reverts to
+    /// `"Speaker N"`), rewrite unmodified saved `.txt` files immediately, and
+    /// return the rendered transcript for clipboard update.
+    pub fn apply_rename(&mut self, speaker_id: u32, new_name: String) -> RenameOutcome {
+        if new_name.trim().is_empty() {
+            self.names.remove(&speaker_id);
+        } else {
+            self.names.insert(speaker_id, new_name);
+        }
+        let rendered = self.transcript.render(&self.names);
+        let mut skipped = Vec::new();
+        let mut wrote_any = false;
+
+        for path in &self.files {
+            match std::fs::read_to_string(path) {
+                Ok(current) => {
+                    if current.trim_end_matches('\n') != self.last_written.trim_end_matches('\n') {
+                        skipped.push(path.clone());
+                        continue;
+                    }
+                }
+                Err(e) => {
+                    return RenameOutcome::WriteError {
+                        rendered,
+                        message: format!("{}: {e}", path.display()),
+                    };
+                }
+            }
+            let to_write = format!("{rendered}\n");
+            if let Err(e) = std::fs::write(path, to_write) {
+                return RenameOutcome::WriteError {
+                    rendered,
+                    message: format!("{}: {e}", path.display()),
+                };
+            }
+            wrote_any = true;
+        }
+        if wrote_any {
+            self.last_written = rendered.clone();
+        }
+        if !skipped.is_empty() {
+            return RenameOutcome::EditedExternally {
+                rendered,
+                skipped_paths: skipped,
+            };
+        }
+        RenameOutcome::Applied { rendered }
+    }
 }
 
 /// `path` from the home folder when it is in it.
@@ -199,11 +298,8 @@ pub fn result_for(json: &str, name: &str) -> Option<FileResult> {
 /// what the daemon publishes after a job was handed over is a result of
 /// that job: the property still holds the last job's until then.
 pub fn published_result(params: &gtk4::glib::Variant) -> Option<String> {
-    let (_, changed, _): (
-        String,
-        std::collections::HashMap<String, gtk4::glib::Variant>,
-        Vec<String>,
-    ) = params.get()?;
+    let (_, changed, _): (String, HashMap<String, gtk4::glib::Variant>, Vec<String>) =
+        params.get()?;
     changed.get("FileResult")?.str().map(str::to_owned)
 }
 
@@ -319,6 +415,7 @@ mod tests {
             message: message.into(),
             saved: saved.map(|s| s.iter().map(|f| (*f).to_owned()).collect()),
             copied,
+            speakers: None,
         }
     }
 
@@ -395,6 +492,7 @@ mod tests {
             message: message.into(),
             saved: None,
             copied: false,
+            speakers: None,
         };
         assert!(is_late_connect(&late(
             "a model was connected after Dictation started",
@@ -405,5 +503,85 @@ mod tests {
             "a model was connected after Dictation started",
             true
         )));
+    }
+
+    #[test]
+    fn speaker_rename_rewrites_file_reverts_empty_allows_shared_and_protects_external_edits() {
+        use myna_core::diarization::{SpeakerSummary, TranscriptParagraph};
+
+        let dir = std::env::temp_dir().join(format!("myna-rename-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("interview.txt");
+
+        let transcript = SpeakerTranscript {
+            speakers: vec![
+                SpeakerSummary {
+                    id: 1,
+                    default_label: "Speaker 1".into(),
+                    sample: "Hello there.".into(),
+                },
+                SpeakerSummary {
+                    id: 2,
+                    default_label: "Speaker 2".into(),
+                    sample: "Hi back.".into(),
+                },
+            ],
+            paragraphs: vec![
+                TranscriptParagraph {
+                    speaker: 1,
+                    text: "Hello there.".into(),
+                },
+                TranscriptParagraph {
+                    speaker: 2,
+                    text: "Hi back.".into(),
+                },
+            ],
+        };
+        let initial = transcript.render(&HashMap::new());
+        std::fs::write(&file, format!("{initial}\n")).unwrap();
+
+        let mut state = SpeakerRenameState::new(transcript, vec![file.to_string_lossy().into()]);
+
+        // Instant apply rewrites .txt.
+        let out = state.apply_rename(2, "Alice".into());
+        assert_eq!(
+            out,
+            RenameOutcome::Applied {
+                rendered: "Speaker 1: Hello there.\n\nAlice: Hi back.".into(),
+            }
+        );
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "Speaker 1: Hello there.\n\nAlice: Hi back.\n"
+        );
+
+        // Two speakers may share a name.
+        let out = state.apply_rename(1, "Alice".into());
+        assert_eq!(
+            out,
+            RenameOutcome::Applied {
+                rendered: "Alice: Hello there.\n\nAlice: Hi back.".into(),
+            }
+        );
+
+        // Empty name reverts to "Speaker N".
+        let out = state.apply_rename(1, "   ".into());
+        assert_eq!(
+            out,
+            RenameOutcome::Applied {
+                rendered: "Speaker 1: Hello there.\n\nAlice: Hi back.".into(),
+            }
+        );
+
+        // External edit is never overwritten.
+        std::fs::write(&file, "User manually edited this file.\n").unwrap();
+        let out = state.apply_rename(2, "Bob".into());
+        assert!(matches!(out, RenameOutcome::EditedExternally { .. }));
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "User manually edited this file.\n"
+        );
+
+        drop(std::fs::remove_dir_all(&dir));
     }
 }

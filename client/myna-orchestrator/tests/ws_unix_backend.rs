@@ -159,6 +159,7 @@ async fn fake_server_round_trip() {
             | OrchestratorEvent::Snippet(_)
             | OrchestratorEvent::Unstable(_)
             | OrchestratorEvent::Done(_)
+            | OrchestratorEvent::Segments(_)
             | OrchestratorEvent::Language(_)
             | OrchestratorEvent::AudioDropped
             | OrchestratorEvent::CaptureLost { .. }

@@ -682,6 +682,7 @@ impl Follow {
             }
             OrchestratorEvent::Ready | OrchestratorEvent::Transcribing => Status::Listening,
             OrchestratorEvent::Snippet(_)
+            | OrchestratorEvent::Segments(_)
             | OrchestratorEvent::AudioDropped
             | OrchestratorEvent::CaptureLost { .. }
             | OrchestratorEvent::Warning { .. } => return None,

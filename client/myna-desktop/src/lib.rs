@@ -30,6 +30,7 @@ pub mod captions_file;
 pub mod captions_steps;
 pub mod controller;
 pub mod dbus;
+pub mod diarization;
 pub mod engines;
 pub mod files;
 pub mod hold;

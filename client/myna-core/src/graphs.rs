@@ -203,6 +203,9 @@ pub struct Graph {
     pub steps: Vec<GraphStep>,
     #[serde(default = "typing")]
     pub outputs: Vec<Output>,
+    /// Label speakers as "Speaker N" (files and live captions). Off by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub speaker_labels: bool,
 }
 
 impl Graph {
@@ -219,6 +222,7 @@ impl Graph {
             language: String::new(),
             steps,
             outputs: typing(),
+            speaker_labels: false,
         }
     }
 

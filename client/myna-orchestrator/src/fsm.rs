@@ -102,6 +102,9 @@ pub enum OrchestratorEvent {
     Snippet(String),
     /// Committed segment text; never retracted.
     Final(String),
+    /// Timed word or segment spans accompanying a committed `Final` or `Done`
+    /// when the session requested `timestamp_granularity`.
+    Segments(Vec<myna_core::Segment>),
     /// Unstable hypothesis text — provisional, may be superseded. NEVER
     /// injected (FR-007); display-only, and only when the user opts in
     /// (e.g. myna-testbed --show-unstable). Injectors ignore this variant.
@@ -340,6 +343,9 @@ impl Fsm {
                 match f.disposition {
                     myna_core::Disposition::Committed => {
                         self.on_language(f.language, out);
+                        if !f.segments.is_empty() {
+                            out.push(Action::Emit(OrchestratorEvent::Segments(f.segments)));
+                        }
                         out.push(Action::Emit(OrchestratorEvent::Final(f.text)))
                     }
                     myna_core::Disposition::Unstable => {
@@ -354,6 +360,9 @@ impl Fsm {
             TranscriptionEvent::Done(d) => {
                 self.on_language(d.language, out);
                 self.transcript = d.text.clone();
+                if !d.segments.is_empty() {
+                    out.push(Action::Emit(OrchestratorEvent::Segments(d.segments)));
+                }
                 out.push(Action::Emit(OrchestratorEvent::Done(d.text)));
                 // The transcript the salvage was for is out; now the device
                 // failure it was salvaged from, which the user has not been
