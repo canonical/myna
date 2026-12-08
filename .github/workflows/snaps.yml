@@ -262,9 +262,10 @@ jobs:
               exit 1
           }
 
-      # psutil is compiled, so the pyz is built per architecture.
+      # psutil is compiled, so the pyz is built per architecture. Whisper
+      # builds it even when its snap is reused: the tester bundle needs it.
       - name: Build myna-bench
-        if: matrix.model && steps.store.outputs.revision == ''
+        if: matrix.model && (steps.store.outputs.revision == '' || matrix.snap == 'whisper')
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg python3-venv
           dev/build-bench.sh
