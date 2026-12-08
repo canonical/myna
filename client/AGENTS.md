@@ -23,6 +23,7 @@ The client is a Rust workspace that turns activation events into bounded microph
 - `myna-cli/` - `myna-testbed` development binary.
 - `myna-desktop/` - Desktop activation, IBus injection, and state publication.
 - `myna-hud/` - Focus-safe dictation status renderer.
+- `myna-captions/` - Live-captions GTK window.
 - `myna-text/` - The `myna-text-v1` provider the text-model snaps run: the models installed beside it, behind a Unix socket.
 - `myna-config/` - Myna Settings, the unconfined GTK onboarding and configuration application.
 - `data/` - Shared schemas and packaged client data.

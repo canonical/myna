@@ -1,43 +1,37 @@
 # Preface
 
-Read this document when changing persisted client preferences, the streaming mode, or live settings reload.
+Read when changing persisted client preferences, streaming mode, or live settings reload.
 
 Read the top-level `.kb/agents.md` file before continuing below.
 
+
 # Overview
 
-Client settings use GSettings schema `com.canonical.Myna.Dictation` with the keyfile backend. Packaged and unpackaged clients use the same schema and storage shape.
+Client settings use GSettings schema `com.canonical.Myna.Dictation` with the keyfile backend. Packaged and unpackaged clients share the same schema and storage shape.
+
 
 # Architecture
 
-The snap stores settings below `$SNAP_USER_COMMON/.config`; unpackaged development uses the host configuration directory and requires `make install-schema`. `myna_core::Settings` is the shared access layer.
+The snap stores settings under `$SNAP_USER_COMMON/.config`; unpackaged dev uses the host config directory and needs `make install-schema`. `myna_core::Settings` is the shared access layer. Missing schema keys (when a binary is newer than the installed schema) return `None` from `Store` and fall back to `Settings::default()` rather than aborting GLib.
 
-`streaming-mode` has two values and no `auto`:
+## Streaming mode
 
-- `streaming` displays committed deltas as they arrive and enables preedit when supported.
-- `batch` delays display and injection until the utterance completes.
+`streaming-mode` has two values (`streaming`, `batch`) and no `auto`. It is a client presentation preference, not wire negotiation (a batch client can accumulate deltas from a streaming backend).
 
-The mode in force comes from `myna_core::effective_mode`, the one resolver: the daemon, `myna-testbed` and Myna Settings' "When to transcribe" row all use it. A user value in the store always wins, including one equal to the schema default. Only with no user value does the backend's `Capabilities.streaming` decide: streaming when it streams, batch when it does not. When the backend's answer is unknown (an older server, a failed query, no press yet) the schema default `streaming` applies, and a test pins the resolver's fallback to the schema default. `Settings::streaming_mode` is therefore `Option`: it reads GSettings' user value, and a value outside the schema enum, such as the retired `auto`, reads as no choice. `myna.config reset streaming-mode` hands the choice back to the backend.
+`myna_core::effective_mode` is the single resolver (used by daemon, `myna-testbed`, and Settings): user value wins (even if equal to schema default); otherwise backend `Capabilities.streaming` decides; if unknown, schema default `streaming` applies. `Settings::streaming_mode` returns `Option` (retired values like `auto` read as unset); `myna.config reset streaming-mode` hands control back to the backend.
 
-Myna Settings has no backend socket, so it feeds the resolver `myna_core::streams_by_default(snap)` for the connected backend: the `streaming` value the snap's install hook sets (Parakeet true, every other family and any unknown snap false), `None` while no single backend is connected. That matches `Capabilities.streaming` until someone sets the engine's `streaming` by hand through modelctl; the divergence is accepted, and the row must not read modelctl to close it, since the snapshot behind Model Settings is not loaded until that page opens. The row re-resolves on every backend switch, never writes while displaying, and stores a user value only when the user picks an option; picking the option already shown changes nothing and stores nothing, which is GTK's drop-down behaviour.
+- **Daemon** - Queries `capabilities.query` at every press (bounded by `CAPABILITIES_TIMEOUT`) because backend swaps or engine config can change it; logs and reports source (`flag`, `settings`, `backend`, `built-in`).
+- **Settings** - Has no backend socket, so it passes `myna_core::streams_by_default(snap)` (the install-hook default: `true` for Parakeet, FunASR, IndicConformer, Nemotron; `false` for Whisper and unknown snaps). Re-resolves on backend switch and writes only when the user changes the drop-down.
 
-The daemon asks the backend with `capabilities.query` at every press, beside the session rather than ahead of it: preedit is read per transcript event, and a backend swap or an engine setting can change the answer behind the same socket. Its journal line names the source of the preedit (flag, the user's choice, the backend's default, or the schema default), and `myna.status` prints it as `flag`, `settings`, `backend` or `built-in`. The query is bounded by `myna_orchestrator::CAPABILITIES_TIMEOUT`, so a wedged backend reads as unknown rather than hanging a press or `myna.status`.
+## Other live keys
 
-The mode is a client presentation preference, not wire negotiation. A streaming backend can feed a batch client, which accumulates committed deltas until completion.
+- `silence-timeout` (`u`, default 30, 0 = off) - Toggle-mode idle limit; read live at every stats tick.
+- `sounds` (`b`, default `true`) and `sound-set` (enum `myna` | `tine` [default] | `hum` | `marimba` | `drop` | `radio` | `koto`) - Read live at each cue; invalid enum values fall back to default.
+- `vocabulary` (`as`, default `[]`) - User word list (#1). Stored raw; callers normalize via `myna_core::normalize_keywords` (trim, drop empty, dedupe, cap at server limits) so drifted settings never break dictation. Edited in Settings via `list_editor_ui.rs` (which rejects invalid entries up front). Sent on IE115 only when the backend greeting advertises `keywords`.
+- Myna Settings generic rows support `i`, `u`, `b`, `s` (and enums), and `as` (`client/myna-config/src/adapters/client_settings.rs`); other types are omitted until supported.
 
-A binary can be newer than the schema installed beside it (a dev build against an older system schema), and GLib aborts on a read of a key the schema lacks, so every `Store` read answers `None` for one and `Settings` takes that key's `Settings::default()` value.
-
-`silence-timeout` (unsigned seconds, 0 = off, schema default 30) is the toggle session's idle limit. `Settings::default()` carries the schema default too, so a machine without the schema still ends a forgotten session. The daemon reads it live at every stats tick, so a change applies to the session in progress. Myna Settings renders any bounded integer key as a spin row.
-
-`sounds` (boolean, schema default true) turns the session cues on and off (`.kb/desktop-integration.md`). The daemon reads it live, at the next cue. Myna Settings renders any boolean key as a switch row.
-
-`sound-set` (enum `myna` | `tine` | `hum` | `marimba` | `drop` | `radio` | `koto`, schema default `tine`) picks which cues play; `myna_core::SoundSet` mirrors the enum, and a value outside it reads as the default, never as silence. The daemon reads it live, at the next cue. Myna Settings shows it as "Sound style" (Chime, Bird, Voice, Marimba, Water, Radio, Strings) with a Preview button that asks the daemon to play the selected set over D-Bus and is insensitive while `sounds` is off.
-
-`vocabulary` (`as`, default `[]`) is the user's word list (GitHub issue #1): names and terms the model biases recognition toward. Raw and unvalidated in `Settings`/`Store::strings`; a caller builds `SessionConfig.keywords` by running it through `myna_core::normalize_keywords` (in `session.rs`, mirroring the server's `KEYWORDS_MAX_ENTRIES`/`KEYWORDS_MAX_ENTRY_CHARS`), which trims, drops empties, dedupes and caps rather than rejecting - a setting that has drifted past the server's limits must not fail every dictation. `myna-desktop` reads it live per press like `language`, with no argv override; `myna-testbed` takes it via repeatable `--vocabulary`. The IE115 client sends it only to a backend whose greeting lists `keywords` (the top-level `.kb/session-contract.md`); every shipped backend does, each correcting toward it in its own way (`server/.kb/model-evaluation.md`), so a backend that does not costs nothing. Myna Settings edits it from the last row of General's Dictation group, whatever the model, which opens the list on a page of its own so 100 entries push nothing down (`list_editor_ui.rs`), refusing with a message an entry past those same limits, a duplicate or a blank, so the clamp never drops a word the user saw accepted.
-
-Myna Settings holds `i`, `u`, `b`, `s` (and enums) and `as` keys (`client/myna-config/src/adapters/client_settings.rs`). A key of any other type is left off the page rather than failing it, so a new type needs its conversion and widget before the schema key lands.
 
 # Important
 
-- Apply live-reloadable settings without restart. Activation and hotkey changes require rebinding and must report that limitation.
-- Use command-line overrides for debugging without mutating persisted preferences.
+- Apply live-reloadable settings without restart; activation and hotkey changes require rebinding and must report that limitation.
+- Use CLI overrides for debugging without mutating persisted preferences.

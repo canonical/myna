@@ -1,8 +1,9 @@
 # Preface
 
-Read this document when changing Rust workspace dependencies or deciding which crate should own new client behavior.
+Read when changing Rust workspace dependencies or deciding which crate owns new client behavior.
 
 Read the top-level `.kb/agents.md` file before continuing below.
+
 
 # Architecture
 
@@ -19,33 +20,39 @@ flowchart TB
         cli["myna-cli<br/>myna-testbed"]
         desktop["myna-desktop<br/>activation, controller, injection"]
         hud["myna-hud<br/>focus-safe GTK renderer"]
+        captions["myna-captions<br/>live-captions GTK window"]
+        config["myna-config<br/>Myna Settings + myna-hud-host"]
         text["myna-text<br/>text model provider"]
 
-        audio -->|"depends on"| core
-        orchestrator -->|"depends on"| core
-        cli -->|"depends on"| core
-        cli -->|"depends on"| audio
-        cli -->|"depends on"| orchestrator
-        desktop -->|"depends on"| core
-        desktop -->|"depends on"| audio
-        desktop -->|"depends on"| orchestrator
-        desktop -->|"depends on"| platform
-        freedesktop -->|"depends on"| platform
-        hud -->|"depends on"| freedesktop
-        text -->|"depends on"| core
+        audio --> core
+        orchestrator --> core
+        cli --> core
+        cli --> audio
+        cli --> orchestrator
+        desktop --> core
+        desktop --> audio
+        desktop --> orchestrator
+        desktop --> platform
+        freedesktop --> platform
+        hud --> freedesktop
+        captions --> core
+        config --> core
+        config --> platform
+        config --> freedesktop
+        text --> core
     end
 
     pipewire["PipeWire"] -.->|"capture and device discovery"| audio
     backend["Inference backend<br/>Unix socket"] <-.->|"session events and PCM"| orchestrator
     gsettings[("GSettings")] -.->|"preferences"| core
-    shortcut["Custom shortcut<br/>control socket"] -.->|"activation"| desktop
+    shortcut["Custom shortcut<br/>D-Bus / control socket"] -.->|"activation"| desktop
     ibus["IBus"] <-.->|"focus and committed text"| desktop
-    desktop -.->|"D-Bus status"| hud
+    desktop -.->|"D-Bus state"| hud
+    desktop -.->|"D-Bus Captions"| captions
     shell["GNOME Shell extension"] -.->|"hosts and positions (GNOME)"| hud
-    hudhost["myna-hud-host<br/>(myna-config crate, Xfce, Plasma)"] -.->|"supervises --host x11 / layer-shell"| hud
-    desktop -.->|"bus name owned"| hudhost
+    config -.->|"myna-hud-host supervises --host x11 / layer-shell"| hud
     portal["Settings portal"] -.->|"appearance"| freedesktop
     desktop <-.->|"myna-text-v1"| text
 ```
 
-`myna-core` is the lowest internal layer and must not depend on higher-level crates. `myna-platform` sits beside it with no internal dependency at all: it holds the contracts every desktop backend implements and must stay free of GTK, D-Bus and gio (myna-core links gio, so the platform crate does not depend on it). Backends live in the crate of the process that runs them (`.kb/platform-layer.md`), except those the HUD and Myna Settings share, which live in `myna-freedesktop` (gio only, no toolkit, so its tests need no display). `myna-audio` and `myna-orchestrator` are peers over the core contract. Product binaries compose those boundaries; `myna-text` is the daemon of the text-model snaps, not of the client, and shares only `myna-core`'s wire types with it; `myna-hud` remains a separate process and consumes status over D-Bus rather than linking to `myna-desktop`. On Xfce and Plasma `myna-hud-host`, a binary of `myna-config` shipped in the deb, takes the shell extension's place: it runs `myna-hud --host x11` (`layer-shell` on Wayland) while the daemon owns its bus name (`.kb/platform-layer.md`).
+`myna-core` is the lowest internal layer and must not depend on higher crates. `myna-platform` sits beside it with no internal dependencies and no GTK/D-Bus/gio (`myna-core` links gio, so `myna-platform` does not depend on it). Desktop backends live in the crate of the process that runs them (`.kb/platform-layer.md`), except backends shared by the HUD and Settings, which live in `myna-freedesktop` (gio only, no toolkit, headless-testable). `myna-audio` and `myna-orchestrator` are peers over `myna-core`. `myna-text` is the text-model snaps' daemon and shares only `myna-core` wire types. `myna-hud` and `myna-captions` are separate processes consuming daemon state over D-Bus. `myna-config` ships outside the snap (in `myna-config-deb/`) and also provides `myna-hud-host` for Xfce and Plasma.
