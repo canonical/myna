@@ -128,3 +128,12 @@ fn the_publish_gate_reenables_after_being_turned_off() {
     );
     assert!(rms > 0.0, "levels flow again");
 }
+
+#[test]
+fn the_advertised_style_is_the_one_last_set() {
+    let shared = Shared::default();
+    assert_eq!(shared.hud_style(), "bar");
+    shared.set_hud_style("vumeter");
+    assert_eq!(shared.hud_style(), "vumeter");
+    assert_eq!(shared.clone().hud_style(), "vumeter", "clones share it");
+}

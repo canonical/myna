@@ -72,6 +72,8 @@ trait Dictation {
     fn status_message(&self) -> zbus::Result<String>;
     #[zbus(property)]
     fn audio_rms(&self) -> zbus::Result<f64>;
+    #[zbus(property)]
+    fn hud_style(&self) -> zbus::Result<String>;
     fn start(&self) -> zbus::Result<(bool, String)>;
     fn stop(&self) -> zbus::Result<()>;
     fn toggle(&self) -> zbus::Result<()>;
@@ -163,6 +165,26 @@ async fn serve_publishes_and_answers_over_the_bus() {
     proxy.toggle().await.expect("Toggle off");
     tokio::time::sleep(Duration::from_millis(150)).await;
     assert_eq!(proxy.state().await.expect("State"), wire::IDLE);
+
+    // --- Start from idle begins the session -----------------------------
+    let (ok, _) = proxy.start().await.expect("Start from idle");
+    assert!(ok);
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(
+        proxy.state().await.expect("State"),
+        wire::RECORDING,
+        "Start from idle begins recording"
+    );
+
+    // --- The lab's style selector reaches the bus -----------------------
+    assert_eq!(proxy.hud_style().await.expect("HudStyle"), "bar");
+    shared.set_hud_style("vumeter");
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(
+        proxy.hud_style().await.expect("HudStyle"),
+        "vumeter",
+        "a changed style is published"
+    );
 
     // --- A second server stands down rather than fighting -------------
     // The well-known name is a singleton; while `_server` owns it, a
