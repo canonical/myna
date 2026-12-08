@@ -173,6 +173,7 @@ def test_non_speech_is_openais_list():
 def _window(**fields):
     base = dict(
         tokens=(),
+        probabilities=(),
         language=EN,
         no_speech_prob=0.0,
         avg_logprob=-0.5,
@@ -226,3 +227,33 @@ def test_sampling_is_random_but_seeded():
 def test_compression_ratio_of_nothing_is_zero():
     assert d.compression_ratio("") == 0.0
     assert d.compression_ratio("ab" * 100) > d.COMPRESSION_RATIO_THRESHOLD
+
+
+# --- Per-token confidence and teacher-forced scoring (keyword correction) ---
+
+
+def test_each_token_carries_the_decoders_probability():
+    tok = tokenizer()
+    engine = FakeEngine(_ids(tok, " Hello there."), confidence=0.9)
+
+    window = _decoder(tok).decode(engine, MEL, language=EN)
+
+    assert len(window.probabilities) == len(window.tokens)
+    # Suppressed tokens give their share back, so a little above 0.9.
+    assert window.probabilities == pytest.approx([0.9] * len(window.tokens), rel=1e-2)
+
+
+def test_a_text_is_scored_over_the_encoded_window_without_the_prompt():
+    tok = tokenizer()
+    heard = _ids(tok, " Hello there.")
+    engine = FakeEngine(heard, confidence=0.9)
+    decoder = _decoder(tok)
+    decoder.decode(engine, MEL, language=EN, prompt=[1500])
+    other = _ids(tok, " Hello where.")
+
+    scores = decoder.score(engine, EN, [heard, other])
+
+    assert len(engine.encoded) == 1, "scoring reuses the window, never re-encodes"
+    assert engine.fed[-1] == [d.SOT, EN, d.TRANSCRIBE, d.NO_TIMESTAMPS, *other[:-1]]
+    assert scores[0] == pytest.approx(len(heard) * math.log(0.9), rel=1e-3)
+    assert scores[1] < scores[0]

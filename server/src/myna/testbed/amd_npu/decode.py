@@ -105,9 +105,11 @@ class Tokenizer:
 @dataclass(frozen=True)
 class Window:
     """What one 30 s window decoded to. ``tokens`` exclude the end of text;
+    ``probabilities`` are the decoder's for each, before temperature;
     ``silent`` is faster-whisper's no-speech skip, which drops them."""
 
     tokens: tuple[int, ...]
+    probabilities: tuple[float, ...]
     language: int
     no_speech_prob: float
     avg_logprob: float
@@ -180,6 +182,26 @@ class Decoder:
         unlooped = [w for w in attempts if w.compression_ratio <= COMPRESSION_RATIO_THRESHOLD]
         return max(unlooped or attempts, key=lambda w: w.avg_logprob)
 
+    def score(self, engine: Engine, language: int, texts: Sequence[Sequence[int]]) -> list[float]:
+        """The decoder's log-likelihood of each of ``texts`` over the window
+        ``engine`` encoded last, teacher-forced after the decode's own
+        prefix without previous text. One NPU step per token, every text
+        whole: borrowing the first text's ending for a later one let doubled
+        words through ("a stewpan pan") on the keyword tier."""
+        out = []
+        for text in texts:
+            engine.reset()
+            for token in (SOT, language, TRANSCRIBE):
+                engine.step(token)
+            logits = engine.step(NO_TIMESTAMPS)
+            total = 0.0
+            for i, token in enumerate(text):
+                total += float(_log_softmax(logits[:VOCAB])[token])
+                if i + 1 < len(text):
+                    logits = engine.step(token)
+            out.append(total)
+        return out
+
     def _acceptable(self, window: Window) -> bool:
         return (
             window.compression_ratio <= COMPRESSION_RATIO_THRESHOLD
@@ -195,6 +217,7 @@ class Decoder:
         for token in prefix[sot + 1 :]:
             logits = engine.step(token)
         tokens: list[int] = []
+        probabilities: list[float] = []
         total_logprob = 0.0
         for _ in range(MAX_CONTEXT - len(prefix)):
             scores = logits[:VOCAB].astype(np.float32)
@@ -211,10 +234,12 @@ class Decoder:
             if token == EOT:
                 break
             tokens.append(token)
+            probabilities.append(math.exp(float(logprobs[token])))
             logits = engine.step(token)
         avg_logprob = total_logprob / (len(tokens) + 1)
         return Window(
             tokens=tuple(tokens),
+            probabilities=tuple(probabilities),
             language=language,
             no_speech_prob=no_speech_prob,
             avg_logprob=avg_logprob,
