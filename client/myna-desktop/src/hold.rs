@@ -11,12 +11,29 @@ use crate::dbus::{PropertyValue, SharedBus};
 
 /// How many bytes at the front of `pending` are settled. Always a character
 /// boundary.
+///
+/// A sentence that the next finished one takes back ("scratch that") is
+/// not released: both go to the steps as one piece, so the cue can reach it.
 pub fn settled(pending: &str) -> usize {
     let ends = sentence_ends(pending);
-    ends.len()
-        .checked_sub(2)
-        .and_then(|i| ends.get(i).copied())
-        .unwrap_or(0)
+    let Some(last) = ends.len().checked_sub(1) else {
+        return 0;
+    };
+    let start = |i: usize| {
+        i.checked_sub(1)
+            .and_then(|j| ends.get(j).copied())
+            .unwrap_or(0)
+    };
+    let sentence = |i: usize| {
+        let range = start(i)..ends.get(i).copied().unwrap_or(0);
+        pending.get(range).unwrap_or("")
+    };
+    let mut keep = last;
+    if myna_core::retraction::takes_back_previous(sentence(last)) {
+        keep = last.saturating_sub(1);
+    }
+    keep.checked_sub(1)
+        .map_or(0, |i| ends.get(i).copied().unwrap_or(0))
 }
 
 /// The byte offset after each sentence that something follows: its closing
@@ -111,5 +128,41 @@ mod tests {
         assert_eq!(settled("One. Two. Three."), "One.".len());
         assert_eq!(settled("一。二。三"), "一。".len());
         assert_eq!(settled("It is 3. 5 metres. Then"), "It is 3.".len());
+    }
+
+    fn released(pending: &str) -> &str {
+        pending.get(..settled(pending)).unwrap_or_default()
+    }
+
+    const BAD: &str = "It shapes in plugins bad.";
+    const CUE: &str = "Sorry scratch that.";
+
+    #[test]
+    fn a_sentence_the_next_one_takes_back_is_not_released() {
+        let held = |tail: &str| format!("{BAD} {CUE}{tail}");
+        assert_eq!(settled(&held(" It is good")), 0);
+        assert_eq!(settled(&held("")), 0);
+        let pending = held(" It is good. More");
+        assert_eq!(released(&pending), format!("{BAD} {CUE}"));
+    }
+
+    #[test]
+    fn a_cue_takes_back_only_the_sentence_before_it() {
+        let pending = format!("One. {BAD} {CUE} It is good");
+        assert_eq!(released(&pending), "One.");
+        let pending = format!("One. Two. {BAD} {CUE} It is good");
+        assert_eq!(released(&pending), "One. Two.");
+        let pending = format!("One. {BAD} {CUE} Three. More");
+        assert_eq!(released(&pending), format!("One. {BAD} {CUE}"));
+    }
+
+    #[test]
+    fn a_cue_inside_its_sentence_and_other_scripts_hold_as_before() {
+        assert_eq!(settled("One. Red, scratch that. Three"), "One.".len());
+        assert_eq!(
+            settled("One. Two. Red, scratch that. Four"),
+            "One. Two.".len()
+        );
+        assert_eq!(settled("一。二。三"), "一。".len());
     }
 }
