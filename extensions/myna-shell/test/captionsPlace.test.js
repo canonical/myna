@@ -6,9 +6,11 @@
 import System from 'system';
 
 import {
-    DEFAULT_LINES, GAP, MAX_LINES, PAUSE_KEEP_MS, bodyOf, NOTICE_MS, boxHeight, clampWidth, finishedSentences,
-    layoutFromRect, linesForHeight, linesForMessage, titleOf, markupOf, nearRect, parseCaptions, parseLayouts,
-    placeBox, resizedBox, serializeLayouts, splitStable, stackDefault, trackPresence, fadeDue,
+    DEFAULT_LINES, GAP, MAX_LINES, PAUSE_KEEP_MS, applyLiveSpeakerRename, bodyOf, NOTICE_MS,
+    boxHeight, clampWidth, finishedSentences, layoutFromRect, linesForHeight, linesForMessage,
+    titleOf, markupOf, markupOfWithSpeakers, nearRect, parseCaptions, parseLayouts, placeBox,
+    plainWithSpeakers, resizedBox, serializeLayouts, speakerLabel, speakersInTurns, splitStable,
+    stackDefault, trackPresence, fadeDue,
 } from '../captionsPlace.js';
 
 let failures = 0;
@@ -254,5 +256,32 @@ eq('a transcript that shrank starts over from what it holds',
 eq('full stops of other scripts end a sentence',
     finishedSentences('こんにちは。 Next', 0),
     {sentences: ['こんにちは。'], upTo: 7});
+
+// --- Live speaker chips and session-only rename ------------------------------
+
+const turnsJson = JSON.stringify({
+    captions: [{
+        id: 'a', name: 'Meeting', status: 'listening', text: 'Hello there. Hi back. Unsettled',
+        stable: 21, playing: true,
+        turns: [{speaker: 1, start: 0, end: 12}, {speaker: 2, start: 13, end: 21}],
+    }],
+});
+const parsedWithTurns = parseCaptions(turnsJson);
+eq('speaker turns are parsed when present',
+    parsedWithTurns[0].turns, [{speaker: 1, start: 0, end: 12}, {speaker: 2, start: 13, end: 21}]);
+eq('distinct speakers preserve order of first speech',
+    speakersInTurns(parsedWithTurns[0].turns), [1, 2]);
+
+const liveNames = new Map();
+eq('settled words carry speaker chips and unsettled tail carries none',
+    markupOfWithSpeakers('Hello there. Hi back.', 'Unsettled', parsedWithTurns[0].turns, liveNames, '#aaa'),
+    '<b>Speaker 1:</b> Hello there.\n<b>Speaker 2:</b> Hi back. <span foreground="#aaa">Unsettled</span>');
+eq('renaming speaker 2 updates earlier lines immediately',
+    [applyLiveSpeakerRename(liveNames, 2, 'Alice'),
+        plainWithSpeakers('Hello there. Hi back.', 'Unsettled', parsedWithTurns[0].turns, liveNames)],
+    ['Alice', 'Speaker 1: Hello there.\nAlice: Hi back. Unsettled']);
+eq('empty rename reverts to Speaker N',
+    [applyLiveSpeakerRename(liveNames, 2, '   '), speakerLabel(2, liveNames)],
+    ['Speaker 2', 'Speaker 2']);
 
 System.exit(failures ? 1 : 0);

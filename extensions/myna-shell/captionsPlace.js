@@ -32,19 +32,28 @@ export function parseCaptions(json) {
     if (!Array.isArray(wire?.captions))
         return [];
     const text = value => typeof value === 'string' ? value : '';
-    return wire.captions.filter(c => typeof c?.id === 'string').map(c => ({
-        id: c.id,
-        name: text(c.name),
-        source: text(c.source),
-        stream: text(c.stream),
-        status: text(c.status) || 'starting',
-        message: text(c.message),
-        text: text(c.text),
-        stable: Number.isInteger(c.stable) && c.stable > 0 ? c.stable : 0,
-        notice: text(c.notice),
-        // Absent from a daemon that does not say whether sound flows.
-        playing: typeof c.playing === 'boolean' ? c.playing : null,
-    }));
+    const parseTurns = raw => Array.isArray(raw)
+        ? raw.filter(t => Number.isInteger(t?.speaker) && t.speaker > 0 &&
+            Number.isInteger(t?.start) && Number.isInteger(t?.end) && t.end > t.start)
+            .map(t => ({speaker: t.speaker, start: t.start, end: t.end}))
+        : [];
+    return wire.captions.filter(c => typeof c?.id === 'string').map(c => {
+        const turns = parseTurns(c.turns);
+        return {
+            id: c.id,
+            name: text(c.name),
+            source: text(c.source),
+            stream: text(c.stream),
+            status: text(c.status) || 'starting',
+            message: text(c.message),
+            text: text(c.text),
+            stable: Number.isInteger(c.stable) && c.stable > 0 ? c.stable : 0,
+            notice: text(c.notice),
+            // Absent from a daemon that does not say whether sound flows.
+            playing: typeof c.playing === 'boolean' ? c.playing : null,
+            ...(turns.length ? {turns} : {}),
+        };
+    });
 }
 
 /** What a box is called: the app and the stream, else the setup's name. */
@@ -81,6 +90,110 @@ function escape(text) {
 export function markupOf(stable, tail, guess = GUESS) {
     return escape(stable) +
         (tail ? `<span foreground="${guess}">${escape(tail)}</span>` : '');
+}
+
+/** Display label for 1-based `speakerId`: session custom name or "Speaker N". */
+export function speakerLabel(speakerId, names) {
+    const custom = names?.get?.(speakerId)?.trim();
+    return custom ? custom : `Speaker ${speakerId}`;
+}
+
+/** Update session-only in-memory speaker name map; empty reverts to "Speaker N". */
+export function applyLiveSpeakerRename(names, speakerId, rawName) {
+    const trimmed = typeof rawName === 'string' ? rawName.trim() : '';
+    if (!trimmed)
+        names.delete(speakerId);
+    else
+        names.set(speakerId, trimmed);
+    return speakerLabel(speakerId, names);
+}
+
+/**
+ * Distinct 1-based speaker ids present in `turns`, in order of first speech.
+ */
+export function speakersInTurns(turns) {
+    if (!Array.isArray(turns) || turns.length === 0)
+        return [];
+    const seen = new Set();
+    const out = [];
+    for (const t of turns) {
+        if (!seen.has(t.speaker)) {
+            seen.add(t.speaker);
+            out.push(t.speaker);
+        }
+    }
+    return out;
+}
+
+/**
+ * Render settled `stable` text with speaker chips (`Speaker N:` or custom name)
+ * at each speaker change, plus unsettled `tail` in `guess` with NO speaker chip.
+ * Falls back to `markupOf` when `turns` is empty.
+ */
+export function markupOfWithSpeakers(stable, tail, turns, names, guess = GUESS) {
+    if (!Array.isArray(turns) || turns.length === 0)
+        return markupOf(stable, tail, guess);
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+    const bytes = enc.encode(stable);
+    const lines = [];
+    let cursor = 0;
+    for (const t of turns) {
+        const start = clamp(t.start, 0, bytes.length);
+        const end = clamp(t.end, start, bytes.length);
+        if (end <= start)
+            continue;
+        const segment = dec.decode(bytes.subarray(start, end)).trim();
+        cursor = Math.max(cursor, end);
+        if (!segment)
+            continue;
+        const label = escape(speakerLabel(t.speaker, names));
+        lines.push(`<b>${label}:</b> ${escape(segment)}`);
+    }
+    if (cursor < bytes.length) {
+        const rest = dec.decode(bytes.subarray(cursor)).trim();
+        if (rest)
+            lines.push(escape(rest));
+    }
+    let out = lines.join('\n');
+    if (tail) {
+        const sep = out && !/^\s/.test(tail) ? ' ' : '';
+        out += `${sep}<span foreground="${guess}">${escape(tail)}</span>`;
+    }
+    return out;
+}
+
+/**
+ * Plain-text speaker-labelled body for screen readers / halo text.
+ */
+export function plainWithSpeakers(stable, tail, turns, names) {
+    if (!Array.isArray(turns) || turns.length === 0)
+        return stable + tail;
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+    const bytes = enc.encode(stable);
+    const lines = [];
+    let cursor = 0;
+    for (const t of turns) {
+        const start = clamp(t.start, 0, bytes.length);
+        const end = clamp(t.end, start, bytes.length);
+        if (end <= start)
+            continue;
+        const segment = dec.decode(bytes.subarray(start, end)).trim();
+        cursor = Math.max(cursor, end);
+        if (!segment)
+            continue;
+        lines.push(`${speakerLabel(t.speaker, names)}: ${segment}`);
+    }
+    if (cursor < bytes.length) {
+        const rest = dec.decode(bytes.subarray(cursor)).trim();
+        if (rest)
+            lines.push(rest);
+    }
+    let out = lines.join('\n');
+    if (tail)
+        out += (out && !/^\s/.test(tail) ? ' ' : '') + tail;
+    return out;
 }
 
 /**

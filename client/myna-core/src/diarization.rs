@@ -332,6 +332,62 @@ pub fn build_speaker_transcript(words: &[AttributedWord]) -> SpeakerTranscript {
     }
 }
 
+/// One speaker turn mapped to UTF-8 byte offsets within a caption's settled
+/// text (`text[..stable]`). Unsettled words after `stable` carry no turn.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptionSpeakerTurn {
+    /// 1-based speaker index in order of first speech (`1..=N`).
+    pub speaker: u32,
+    /// Start UTF-8 byte offset in `Caption.text`.
+    pub start: usize,
+    /// End UTF-8 byte offset in `Caption.text` (`<= stable`).
+    pub end: usize,
+}
+
+/// Align attributed timed words against the settled portion (`text[..stable]`)
+/// of a live caption, merging consecutive words from the same speaker into
+/// contiguous UTF-8 byte ranges. Overlap picks the turn holding most of each
+/// word; unsettled words outside `settled` never appear in the result.
+pub fn align_caption_turns(
+    settled: &str,
+    words: &[Segment],
+    turns: &[SpeakerTurn],
+) -> Vec<CaptionSpeakerTurn> {
+    let attributed = attribute_words(words, turns);
+    if settled.is_empty() || attributed.is_empty() {
+        return Vec::new();
+    }
+    let mut out: Vec<CaptionSpeakerTurn> = Vec::new();
+    let mut cursor: usize = 0;
+
+    for w in attributed {
+        let needle = w.text.trim();
+        if needle.is_empty() {
+            continue;
+        }
+        let Some(rest) = settled.get(cursor..) else {
+            break;
+        };
+        let Some(rel) = rest.find(needle) else {
+            continue;
+        };
+        let start = cursor + rel;
+        let end = start + needle.len();
+        cursor = end;
+
+        if let Some(last) = out.last_mut().filter(|t| t.speaker == w.speaker) {
+            last.end = end;
+        } else {
+            out.push(CaptionSpeakerTurn {
+                speaker: w.speaker,
+                start,
+                end,
+            });
+        }
+    }
+    out
+}
+
 /// Append `word` to `dest` with natural spacing (no space before closing
 /// punctuation).
 fn append_word(dest: &mut String, word: &str) {
@@ -466,6 +522,31 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<ServerMessage>(&encoded).ok(),
             Some(done)
+        );
+    }
+
+    #[test]
+    fn align_caption_turns_maps_settled_words_and_ignores_unsettled_tail() {
+        let words = vec![
+            seg(0.1, 0.4, "Hello"),
+            seg(0.45, 0.8, "there."),
+            seg(1.1, 1.4, "Hi"),
+            seg(1.45, 1.8, "back."),
+            seg(2.1, 2.5, "Unsettled"),
+        ];
+        let turns = vec![turn(0.0, 1.0, 2), turn(1.0, 2.0, 0), turn(2.0, 3.0, 2)];
+        let settled = "Hello there. Hi back.";
+        let mapped = align_caption_turns(settled, &words, &turns);
+        assert_eq!(mapped.len(), 2);
+        assert_eq!(mapped[0].speaker, 1);
+        assert_eq!(
+            settled.get(mapped[0].start..mapped[0].end),
+            Some("Hello there.")
+        );
+        assert_eq!(mapped[1].speaker, 2);
+        assert_eq!(
+            settled.get(mapped[1].start..mapped[1].end),
+            Some("Hi back.")
         );
     }
 }

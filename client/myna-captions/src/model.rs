@@ -1,7 +1,9 @@
 //! What the daemon's `Captions` property says, and which caption to show.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use myna_core::diarization::{resolved_speaker_name, CaptionSpeakerTurn};
 use serde::Deserialize;
 
 /// One captions graph, as `myna_desktop::captions::Caption` publishes it.
@@ -22,6 +24,9 @@ pub(crate) struct Caption {
     /// Sound flows from the source; absent from a daemon that does not say.
     #[serde(default)]
     pub playing: Option<bool>,
+    /// Speaker turns mapped onto settled words (`text[..stable]`).
+    #[serde(default)]
+    pub turns: Vec<CaptionSpeakerTurn>,
 }
 
 #[derive(Deserialize)]
@@ -46,13 +51,25 @@ pub(crate) struct View {
     pub text: String,
     /// Bytes of `text` that are settled; the rest is a guess.
     pub stable: usize,
+    /// Distinct 1-based speaker ids present in settled turns, in order of first speech.
+    pub speakers: Vec<u32>,
 }
 
 /// The caption to show: `preferred` when it is among them, else the graph
 /// that has something to say, else the first. None when no graph is on.
 /// A graph that has nothing yet shows why, when it has a reason.
+#[cfg(test)]
 pub(crate) fn view(captions: &[Caption], preferred: Option<&str>) -> Option<View> {
-    Some(describe(choose(captions, preferred)?))
+    view_with_names(captions, preferred, &HashMap::new())
+}
+
+/// Like [`view`], rendering settled speaker turns with session-only `names`.
+pub(crate) fn view_with_names(
+    captions: &[Caption],
+    preferred: Option<&str>,
+    names: &HashMap<u32, String>,
+) -> Option<View> {
+    Some(describe(choose(captions, preferred)?, names))
 }
 
 /// The caption `view` shows.
@@ -128,16 +145,69 @@ impl Presence {
     }
 }
 
-fn describe(chosen: &Caption) -> View {
-    let (text, stable) = if chosen.text.is_empty() {
-        (chosen.message.clone(), 0)
-    } else {
-        (chosen.text.clone(), chosen.stable)
-    };
+fn describe(chosen: &Caption, names: &HashMap<u32, String>) -> View {
+    if chosen.text.is_empty() {
+        return View {
+            title: chosen.name.clone(),
+            text: chosen.message.clone(),
+            stable: 0,
+            speakers: Vec::new(),
+        };
+    }
+    if chosen.turns.is_empty() {
+        return View {
+            title: chosen.name.clone(),
+            text: chosen.text.clone(),
+            stable: chosen.stable,
+            speakers: Vec::new(),
+        };
+    }
+    let stable_end = chosen.stable.min(chosen.text.len());
+    let settled = chosen.text.get(..stable_end).unwrap_or("");
+    let tail = chosen.text.get(stable_end..).unwrap_or("");
+    let mut lines = Vec::new();
+    let mut speakers = Vec::new();
+    let mut cursor = 0;
+
+    for t in &chosen.turns {
+        let start = t.start.min(settled.len());
+        let end = t.end.min(settled.len());
+        if end <= start {
+            continue;
+        }
+        let Some(seg) = settled.get(start..end).map(str::trim) else {
+            continue;
+        };
+        cursor = cursor.max(end);
+        if seg.is_empty() {
+            continue;
+        }
+        if !speakers.contains(&t.speaker) {
+            speakers.push(t.speaker);
+        }
+        let label = resolved_speaker_name(t.speaker, names);
+        lines.push(format!("{label}: {seg}"));
+    }
+    if let Some(rest) = settled
+        .get(cursor..)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        lines.push(rest.to_owned());
+    }
+    let mut rendered = lines.join("\n");
+    let stable = rendered.len();
+    if !tail.is_empty() {
+        if !rendered.is_empty() && !tail.starts_with(char::is_whitespace) {
+            rendered.push(' ');
+        }
+        rendered.push_str(tail);
+    }
     View {
         title: chosen.name.clone(),
-        text,
+        text: rendered,
         stable,
+        speakers,
     }
 }
 
@@ -155,6 +225,7 @@ mod tests {
             stable: text.len(),
             notice: String::new(),
             playing: None,
+            turns: Vec::new(),
         }
     }
 
@@ -276,5 +347,31 @@ mod tests {
         assert_eq!(presence.notice(at(17)), None, "said once");
         assert!(presence.visible(Some(&said), at(60), true));
         assert_eq!(presence.notice(at(60)), None, "and not again");
+    }
+
+    #[test]
+    fn speaker_turns_label_settled_words_and_apply_session_renames() {
+        let json = r#"{"captions":[{"id":"m","name":"Call","status":"listening",
+            "text":"Hello there. Hi back. Unsettled","stable":21,"playing":true,
+            "turns":[{"speaker":1,"start":0,"end":12},{"speaker":2,"start":13,"end":21}]}]}"#;
+        let caps = parse(json);
+        let default_view = view(&caps, None).unwrap();
+        assert_eq!(default_view.speakers, vec![1, 2]);
+        assert_eq!(
+            default_view.text,
+            "Speaker 1: Hello there.\nSpeaker 2: Hi back. Unsettled"
+        );
+        assert_eq!(
+            &default_view.text[..default_view.stable],
+            "Speaker 1: Hello there.\nSpeaker 2: Hi back."
+        );
+
+        let mut names = HashMap::new();
+        names.insert(2, "Alice".to_owned());
+        let renamed = view_with_names(&caps, None, &names).unwrap();
+        assert_eq!(
+            renamed.text,
+            "Speaker 1: Hello there.\nAlice: Hi back. Unsettled"
+        );
     }
 }

@@ -8,9 +8,46 @@ use std::path::{Path, PathBuf};
 
 use futures_util::{SinkExt, StreamExt};
 use myna_core::diarization::{ClientMessage, DiarizationMode, ServerMessage, SpeakerTurn};
+use myna_core::{AudioFormat, AudioSource, CaptureHealthStream, CaptureStream};
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
+
+/// Wraps an [`AudioSource`] and non-blockingly tees each PCM chunk's bytes to
+/// a live diarization session without ever stalling speech capture.
+pub struct TeeAudioSource<S> {
+    inner: S,
+    tee: mpsc::Sender<Vec<u8>>,
+}
+
+impl<S> TeeAudioSource<S> {
+    pub fn new(inner: S, tee: mpsc::Sender<Vec<u8>>) -> Self {
+        Self { inner, tee }
+    }
+}
+
+impl<S: AudioSource> AudioSource for TeeAudioSource<S> {
+    fn format(&self) -> AudioFormat {
+        self.inner.format()
+    }
+
+    fn health(&self) -> CaptureHealthStream {
+        self.inner.health()
+    }
+
+    fn capture(self: Box<Self>) -> CaptureStream {
+        let TeeAudioSource { inner, tee } = *self;
+        Box::new(inner)
+            .capture()
+            .map(move |item| {
+                if let Ok(chunk) = &item {
+                    drop(tee.try_send(chunk.data.to_vec()));
+                }
+                item
+            })
+            .boxed()
+    }
+}
 
 /// Environment override for the diarization provider Unix socket (dev/E2E).
 pub const ENV_SOCKET: &str = "MYNA_DIARIZATION_SOCKET";

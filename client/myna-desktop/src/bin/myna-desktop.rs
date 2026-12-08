@@ -853,12 +853,77 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
             .or_else(|| self.language.get());
         let config = SessionConfig {
             language,
+            timestamp_granularity: graph.speaker_labels.then(|| "word".to_owned()),
             engine: graph.model.engine.clone(),
             ..Default::default()
         };
         let run: SessionRun = Box::pin(async move {
             let mut sink = ChannelSink(events);
             run_dictation(&backend, config, source, &mut sink).await
+        });
+        Session { run, stop, stats }
+    }
+
+    fn start_diarized(
+        &self,
+        graph: &myna_core::graphs::Graph,
+        target: myna_audio::Target,
+        events: mpsc::Sender<OrchestratorEvent>,
+        turns_tx: mpsc::Sender<Vec<myna_core::diarization::SpeakerTurn>>,
+    ) -> Session {
+        let diar_sock = graph
+            .speaker_labels
+            .then(|| myna_desktop::diarization::discover_socket(self.text_dir.as_deref()))
+            .flatten();
+        let Some(diar_sock) = diar_sock else {
+            return self.start(graph, target, events);
+        };
+        let wanted =
+            myna_core::graphs::model_snap(graph.model.snap.clone(), self.speech_model.get());
+        let socket = match self.socket.resolve_for(wanted.as_deref()) {
+            Ok(provider) => provider.socket,
+            Err(e) => return no_backend(e),
+        };
+        let backend = WsUnixIe115Backend::new(&socket);
+        let source = CaptureSource::builder(AudioFormat::default())
+            .capture_target(target)
+            .role(myna_audio::CaptureRole::Captions)
+            .backend(Box::new(PipeWireBackend::new()))
+            .build();
+        let stop = source.stop_handle();
+        let stats = Some(source.stats());
+        let language = Some(graph.language.clone())
+            .filter(|l| !l.is_empty())
+            .or_else(|| self.language.get());
+        let config = SessionConfig {
+            language,
+            timestamp_granularity: Some("word".to_owned()),
+            engine: graph.model.engine.clone(),
+            ..Default::default()
+        };
+        let run: SessionRun = Box::pin(async move {
+            let mut sink = ChannelSink(events);
+            match myna_desktop::diarization::open_live(&diar_sock).await {
+                Ok(live) => {
+                    let mut rx = live.turns_rx;
+                    let pump = tokio::spawn(async move {
+                        while let Some(turns) = rx.recv().await {
+                            if turns_tx.send(turns).await.is_err() {
+                                break;
+                            }
+                        }
+                    });
+                    let teed =
+                        myna_desktop::diarization::TeeAudioSource::new(source, live.audio_tx);
+                    let res = run_dictation(&backend, config, teed, &mut sink).await;
+                    pump.abort();
+                    res
+                }
+                Err(e) => {
+                    myna_core::info_log!("captions", "live diarization unavailable: {e}");
+                    run_dictation(&backend, config, source, &mut sink).await
+                }
+            }
         });
         Session { run, stop, stats }
     }

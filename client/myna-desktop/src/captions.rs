@@ -14,8 +14,10 @@ use std::time::Duration;
 
 use gettextrs::gettext;
 use myna_audio::{resolve, AudioNode, NodeKind, Resolved, Target, TargetKind};
+use myna_core::diarization::{align_caption_turns, CaptionSpeakerTurn, SpeakerTurn};
 use myna_core::graphs::{Graph, Graphs, Kind, Source};
 use myna_core::transcript::{Revisions, Transcript};
+use myna_core::Segment;
 use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome};
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
@@ -95,6 +97,11 @@ pub struct Caption {
     /// Sound is flowing from the source, so a window may be showing this.
     /// Not while the source is paused or closed, or only silent.
     pub playing: bool,
+    /// Speaker turns mapped onto settled words (`text[..stable]`). Omitted when
+    /// speaker labels are off or no turns are known yet, so older shells ignore
+    /// this field cleanly.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub turns: Vec<CaptionSpeakerTurn>,
 }
 
 /// What the captions are, published as the `Captions` property.
@@ -148,6 +155,19 @@ pub trait CaptionSessions: Send + Sync + 'static {
         target: Target,
         events: mpsc::Sender<OrchestratorEvent>,
     ) -> Session;
+
+    /// Like [`CaptionSessions::start`], also forwarding live speaker turns on
+    /// `turns` when `graph.speaker_labels` is enabled and a diarization
+    /// provider is connected.
+    fn start_diarized(
+        &self,
+        graph: &Graph,
+        target: Target,
+        events: mpsc::Sender<OrchestratorEvent>,
+        _turns: mpsc::Sender<Vec<SpeakerTurn>>,
+    ) -> Session {
+        self.start(graph, target, events)
+    }
 
     /// What runs `graph`'s steps on what it hears. Text goes through as
     /// heard when the graph has none, or none that can run.
@@ -307,6 +327,10 @@ struct Follow {
     /// The source went since the words shown were heard: the next session
     /// starts with an empty box.
     stale: bool,
+    /// Timed words received from the speech backend when speaker labels are on.
+    timed_words: Vec<Segment>,
+    /// Latest speaker turns from the live diarization provider (RAM-only).
+    speaker_turns: Vec<SpeakerTurn>,
 }
 
 async fn follow(
@@ -334,6 +358,8 @@ async fn follow(
         steps: None,
         draining: false,
         stale: false,
+        timed_words: Vec::new(),
+        speaker_turns: Vec::new(),
     };
     if let Some(why) = refusal(&run.graph.source) {
         run.show(Status::Unavailable, why);
@@ -470,6 +496,12 @@ impl Follow {
             }
             None => self.transcript.display(Revisions::Draft),
         };
+        let turns = if self.graph.speaker_labels && !self.speaker_turns.is_empty() && stable > 0 {
+            let settled = text.get(..stable).unwrap_or("");
+            align_caption_turns(settled, &self.timed_words, &self.speaker_turns)
+        } else {
+            Vec::new()
+        };
         self.board.put(Caption {
             id: self.graph.id.clone(),
             name: self.graph.name.clone(),
@@ -489,12 +521,15 @@ impl Follow {
                 .join("\n"),
             save: self.notice.clone(),
             playing: self.playing,
+            turns,
         });
     }
 
     /// Drop the words of an earlier playback, heard and processed.
     fn forget(&mut self) {
         self.transcript = Transcript::default();
+        self.timed_words.clear();
+        self.speaker_turns.clear();
         if let Some(steps) = &mut self.steps {
             steps.clear();
         }
@@ -508,8 +543,11 @@ impl Follow {
         }
         let item = self.items.to_string();
         let (events, mut heard) = mpsc::channel::<OrchestratorEvent>(64);
+        let (turns_tx, mut turns_rx) = mpsc::channel::<Vec<SpeakerTurn>>(16);
         self.stream = stream_of(&self.nodes.borrow(), &target);
-        let Session { run, stop, stats } = self.sessions.start(&self.graph, target.clone(), events);
+        let Session { run, stop, stats } =
+            self.sessions
+                .start_diarized(&self.graph, target.clone(), events, turns_tx);
         tokio::pin!(run);
         let mut stats = stats.unwrap_or_else(|| watch::channel(Default::default()).1);
         // A failure stays said while its retry opens.
@@ -526,11 +564,21 @@ impl Follow {
         let drain = tokio::time::sleep(Duration::MAX);
         tokio::pin!(drain);
         let (mut rotating, mut open, mut failure) = (false, true, None::<(String, String)>);
+        let mut turns_open = self.graph.speaker_labels;
         let mut done = None;
         let mut gone = false;
         let mut refresh = tokio::time::interval(Duration::from_millis(500));
         loop {
             tokio::select! {
+                turns = turns_rx.recv(), if turns_open => match turns {
+                    Some(turns) => {
+                        self.speaker_turns = turns;
+                        if let Some((status, message)) = self.said.clone() {
+                            self.show(status, message);
+                        }
+                    }
+                    None => turns_open = false,
+                },
                 event = heard.recv(), if open => match event {
                     Some(event) => {
                         if matches!(event, OrchestratorEvent::Ready) && !ready {
@@ -681,8 +729,13 @@ impl Follow {
                 return None;
             }
             OrchestratorEvent::Ready | OrchestratorEvent::Transcribing => Status::Listening,
+            OrchestratorEvent::Segments(segs) => {
+                if self.graph.speaker_labels {
+                    self.timed_words.extend(segs);
+                }
+                return None;
+            }
             OrchestratorEvent::Snippet(_)
-            | OrchestratorEvent::Segments(_)
             | OrchestratorEvent::AudioDropped
             | OrchestratorEvent::CaptureLost { .. }
             | OrchestratorEvent::Warning { .. } => return None,
@@ -2354,6 +2407,7 @@ mod tests {
             notice: String::new(),
             save: String::new(),
             playing: false,
+            turns: Vec::new(),
         };
         board.put(caption("a"));
         assert!(seen.has_changed().unwrap(), "a new caption");
@@ -2385,11 +2439,34 @@ mod tests {
             notice: String::new(),
             save: String::new(),
             playing: false,
+            turns: Vec::new(),
         }]);
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&json).unwrap(),
             serde_json::json!({"captions":[{"id":"talk","name":"Talk","status":"waiting",
                 "message":"Gone","source":"Firefox","stream":"Old tab","text":"Hi","stable":2,"playing":false}]})
         );
+
+        let with_turns = to_json(&[Caption {
+            id: "talk".into(),
+            name: "Talk".into(),
+            status: Status::Listening,
+            message: String::new(),
+            source: "Firefox".into(),
+            stream: String::new(),
+            text: "Hello there. Hi".into(),
+            stable: 12,
+            notice: String::new(),
+            save: String::new(),
+            playing: true,
+            turns: vec![CaptionSpeakerTurn {
+                speaker: 1,
+                start: 0,
+                end: 12,
+            }],
+        }]);
+        let parsed: serde_json::Value = serde_json::from_str(&with_turns).unwrap();
+        assert_eq!(parsed["captions"][0]["turns"][0]["speaker"], 1);
+        assert_eq!(parsed["captions"][0]["turns"][0]["end"], 12);
     }
 }
