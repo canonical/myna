@@ -58,6 +58,21 @@ pub fn keep(tokens: &[&str]) -> Vec<bool> {
             at += 1;
             continue;
         };
+        let sentence_start = |end: usize| {
+            (0..end)
+                .rev()
+                .find(|&k| {
+                    kept.get(k)
+                        .and_then(|&i| tokens.get(i))
+                        .is_some_and(|t| ends_sentence(t))
+                })
+                .map_or(0, |k| k + 1)
+        };
+        let is_lead_in = |&i: &usize| {
+            tokens
+                .get(i)
+                .is_some_and(|t| LEAD_INS.contains(&bare(t).as_str()))
+        };
         let mut start = kept.len();
         while start > 0
             && kept
@@ -66,6 +81,23 @@ pub fn keep(tokens: &[&str]) -> Vec<bool> {
                 .is_some_and(|t| LEAD_INS.contains(&bare(t).as_str()) && !ends_sentence(t))
         {
             start -= 1;
+        }
+        // A sentence of lead-ins alone ("Sorry.") belongs to the cue after it.
+        while start > 0
+            && kept
+                .get(start - 1)
+                .and_then(|&i| tokens.get(i))
+                .is_some_and(|t| ends_sentence(t))
+        {
+            let from = sentence_start(start - 1);
+            if kept
+                .get(from..start)
+                .is_some_and(|run| run.iter().all(is_lead_in))
+            {
+                start = from;
+            } else {
+                break;
+            }
         }
         let clause_start = start == 0
             || kept
@@ -77,16 +109,6 @@ pub fn keep(tokens: &[&str]) -> Vec<bool> {
             at += 1;
             continue;
         }
-        let sentence_start = |end: usize| {
-            (0..end)
-                .rev()
-                .find(|&k| {
-                    kept.get(k)
-                        .and_then(|&i| tokens.get(i))
-                        .is_some_and(|t| ends_sentence(t))
-                })
-                .map_or(0, |k| k + 1)
-        };
         let mut from = sentence_start(start);
         if from == start {
             from = sentence_start(from.saturating_sub(1));
@@ -119,6 +141,13 @@ pub fn takes_back_previous(sentence: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether `sentence` is nothing but lead-ins ("Sorry.", "Oh, sorry."),
+/// which a cue after it may still claim.
+pub fn lead_in_only(sentence: &str) -> bool {
+    let mut tokens = sentence.split_whitespace().peekable();
+    tokens.peek().is_some() && tokens.all(|t| LEAD_INS.contains(&bare(t).as_str()))
 }
 
 #[cfg(test)]
@@ -188,6 +217,35 @@ mod tests {
     #[test]
     fn two_cues_in_a_row_take_two_sentences() {
         assert_eq!(run("A. B. C. Scratch that. Scratch that. D."), "A. D.");
+    }
+
+    const HEARD: &str = "It ships in plugins bad. Sorry. Scratch that. It's in plugins good.";
+
+    #[test]
+    fn a_lead_in_sentence_before_the_cue_belongs_to_it() {
+        assert_eq!(run(HEARD), "It's in plugins good.");
+        assert_eq!(
+            run("One. Two. Oh, sorry. No wait. Strike that. Three."),
+            "One. Three."
+        );
+        assert_eq!(run("I said no. Scratch that. Fine."), "Fine.");
+    }
+
+    #[test]
+    fn lead_ins_with_no_cue_retract_nothing() {
+        assert_eq!(run("It is red. Sorry."), "It is red. Sorry.");
+        assert_eq!(run("Sorry. I meant Tuesday."), "Sorry. I meant Tuesday.");
+        assert_eq!(run("It is red. Um. Fine."), "It is red. Um. Fine.");
+    }
+
+    #[test]
+    fn lead_in_sentences_are_told_apart() {
+        assert!(lead_in_only("Sorry."));
+        assert!(lead_in_only(" Oh, sorry. "));
+        assert!(lead_in_only("No wait."));
+        assert!(!lead_in_only("Sorry I'm late."));
+        assert!(!lead_in_only("Scratch that."));
+        assert!(!lead_in_only(""));
     }
 
     #[test]
