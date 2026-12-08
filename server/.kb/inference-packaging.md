@@ -1,43 +1,38 @@
 # Preface
 
-Read this document when adding or changing an inference snap, model/runtime component, engine manifest, hook, or confinement interface.
+Read when adding or changing an inference snap, model/runtime component, engine manifest, hook, or confinement interface.
 
 Read the top-level `.kb/agents.md` file before continuing below.
 
+
 # Architecture
 
-Each model family ships as a separate strictly confined snap. It packages `myna-server`, exposes a WebSocket service on a Unix socket through the `provider` content slot (content id `inference-provider`), and carries model weights and optional runtimes as snap components. The server has no microphone access. Canonical's other inference snaps, LLMs such as gemma4, share that content id, so Myna Settings counts a provider as a model by its known family's snap name (`myna_core::language::ModelFamily`) or a `task: speech-to-text` slot attribute. Only the unpublished fake snap carries `task`: the store's snap schema rejects unknown slot attributes (`Additional properties are not allowed ('task' was unexpected)`).
+Each model family is a strictly confined snap packaging `myna-server`, a Unix-socket WebSocket service on the `provider` content slot (content id `inference-provider`), and model/runtime snap components. Servers have no microphone access. Because other Canonical inference snaps (e.g. `gemma4`) share `inference-provider`, Myna Settings identifies speech models by known `ModelFamily` snap name or a `task: speech-to-text` slot attribute (only the unpublished fake snap carries `task`; the store rejects unknown slot attributes).
 
-All inference snaps share the `modelctl` control vocabulary and engine/runtime/model manifest structure. Differences are allowed when required by a runtime or model, but common mechanics must remain consistent.
+All inference snaps share the `modelctl` control vocabulary and engine/runtime/model manifest layout. Upstream source of truth: https://github.com/canonical/inference-snaps-cli
 
-The upstream source of truth for `modelctl` behaviour is https://github.com/canonical/inference-snaps-cli
 
 # Important
 
 - Keep the `modelctl` release aligned across inference snaps.
-- Every model manifest declares `capabilities: [realtime-transcription]`, the value modelctl reserves for the realtime session API. Set `format` only when the weights are in a modelctl-supported format (`CTranslate2` for faster-whisper); ONNX, `.nemo` and raw safetensors have no value, so leave it unset.
-- Expose `$SNAP_COMMON/share/provider` as the `provider` slot with `write`, not `read`: a named-socket `connect()` through the bind mount needs the rw AppArmor rule.
-- `myna-server --share-provider` is the only writer of `provider.env` (`SNAP_NAME`, `SNAP_INSTANCE_NAME`, `UNIX_SOCKET`). Every launcher passes it; none passes `modelctl run --share-provider`, whose file lacks `UNIX_SOCKET` and would replace ours.
-- Grant `network-bind` for Unix-socket `listen()`, but do not add the `network` plug for runtime downloads.
-- Grant `hardware-observe` only to apps and hooks that perform hardware discovery.
-- Grant `system-observe` only to a server that reads PSI (`/proc/pressure/memory`), today parakeet's memory-pressure monitor. ONNX Runtime and CTranslate2 size their pools from `sched_getaffinity` and `/sys/devices/system/cpu/{online,possible}`, which the base template allows; neither opens a cgroup file, and `system-observe` would not grant the service's quota files anyway.
-- Ensure installation selects a usable engine where a deterministic choice exists.
-- An install hook's cpu fallback must not depend on the store: whisper's cpu default (tiny) cannot be fetched on a sideload or offline, so the hook seeds modelctl's `cache.active-model` with the first installed model, default first. It reads `engines/` and `models/` itself because `modelctl engine`/`engines` score hardware and `models` needs an active engine, none of which works before the first selection without hardware-observe.
-- Snaps with more than one engine re-select in a `connect-plug-hardware-observe` hook: the install hook cannot score without the plug, so a sideload or a store grant arriving by refresh would otherwise stay on cpu. The hook skips while no engine is active (auto-connect precedes the install hook) and never exits non-zero, which would undo the connection.
-- Set `ws.unix-socket` to `$SNAP_COMMON/share/provider/myna.sock` in the install hook and unconditionally in post-refresh, since older revisions carry another path in package scope; do not revive the retired `socket.path` key.
-- Keep `snap/hooks/` limited to actual snap hooks.
-- Every engine directory needs its server entry point and `engine.yaml`.
-- Keep streaming as configuration; never hardcode `--streaming` in engine launchers.
-- Validate static packaging with `server/tests/test_snap_packaging.py` and `make lint-snaps`.
-- Use the spread adapter smoke test for behavior that manifests cannot prove, including sideload connections and streaming propagation.
+- Declare `capabilities: [realtime-transcription]` in every model manifest. Set `format` only for modelctl-supported formats (`CTranslate2` for faster-whisper); leave unset for ONNX, `.nemo`, and safetensors.
+- Expose `$SNAP_COMMON/share/provider` with `write` (not `read`): named-socket `connect()` over a bind mount requires rw AppArmor rules.
+- `myna-server --share-provider` is the sole writer of `provider.env` (`SNAP_NAME`, `SNAP_INSTANCE_NAME`, `UNIX_SOCKET`). Never pass `modelctl run --share-provider` (omits `UNIX_SOCKET`).
+- Plug `network-bind` for Unix-socket `listen()`; never add `network` for runtime downloads.
+- Plug `hardware-observe` only on apps/hooks that run hardware discovery; plug `system-observe` only on servers reading PSI (`/proc/pressure/memory`, currently Parakeet).
+- **Offline/sideload install hook** - The CPU fallback must not require the store: Whisper's CPU default (`base`) cannot be fetched offline/sideloaded, so the install hook reads `engines/` and `models/` directly to seed `cache.active-model` with the first installed model (default first).
+- **Multi-engine re-selection** - Add a `connect-plug-hardware-observe` hook so sideloads or delayed store grants re-score engines once connected. Skip when no engine is active (auto-connect precedes install) and never exit non-zero (which undoes the connection).
+- Set `ws.unix-socket` to `$SNAP_COMMON/share/provider/myna.sock` in `install` and unconditionally in `post-refresh` (never revive retired `socket.path`).
+- Keep `snap/hooks/` to actual snap hooks. Every engine directory needs its server entry point and `engine.yaml`. Keep `streaming` configurable; never hardcode `--streaming` in launchers.
+- Validate packaging with `server/tests/test_snap_packaging.py`, `make lint-snaps`, and the spread adapter smoke test (sideload connections, streaming propagation).
 
 ## GPU engines
 
-- Ship the GPU stack as a runtime component with its own `site-packages`, run by the base `python3` so the base venv's CPU packages stay off the path, and plug `opengl` on the daemon for the device nodes and the host driver's `libcuda.so.1`.
-- An ONNX Runtime CUDA session that cannot load its provider runs on the CPU with only a log line. Check the created session's `get_providers()`; `onnxruntime.get_available_providers()` lists what the wheel was built with and always names CUDA.
-- `onnxruntime-gpu` needs the CUDA libraries it links against beside it. Pin the `nvidia-*` wheels explicitly: 1.27's `[cuda,cudnn]` extras name `-cu13` packages that are empty placeholders on PyPI.
-- Leave ONNX Runtime's CUDA arena at its default power-of-two growth. `kSameAsRequested` fragments on variable input lengths: streaming exhausted a 12 GB card within 30 s.
-- Match GPU engines on `compute-capability`, the oldest SASS in the libraries the engine loads (`.nv_fatbin` in each `.so`): CUDA 13's start at 7.5, and a Pascal card matched on `vendor-id` alone failed at `cublasCreate` (#56). modelctl reads it, and `vram`, through `nvidia-smi`, so stage that binary (a `nvidia-smi` part); without it, or without a working driver, the key is unreported and the engine never matches.
-- modelctl cannot check the driver's CUDA version. The install and hardware-observe hooks run `python3 -m myna.server.cuda_probe <cuda>` before `use-engine --auto`; cuInit `listen()`s, so the hooks plug `network-bind`.
-- snap-confine admits `/dev/nvidia-uvm` to a service only if the node exists when it starts (LP: #2178218), and udev creates it about a second into boot, often after the server. The process stays denied however long it waits, and snapd counts device presence as the app's problem, so the `nvidia-gpu` launchers pass `--restart-if-late-device /dev/nvidia-uvm`: a node that appears within 30 s makes the server exit 1, and `restart-condition: on-failure` restarts it with the node admitted.
-- Do not drive a CUDA session through IOBinding onto host buffers that are rewritten in place between runs: the device copy is taken at bind time and the outputs come back stale.
+- Ship the GPU stack as a runtime component with its own `site-packages`, invoked with base `python3` so CPU packages stay off `sys.path`; plug `opengl` on the daemon for device nodes and host `libcuda.so.1`.
+- An ONNX Runtime CUDA session that fails to load falls back to CPU silently: always verify `session.get_providers()` (`get_available_providers()` only reflects build options).
+- Pin `nvidia-*` wheels explicitly beside `onnxruntime-gpu` (1.27's `[cuda,cudnn]` extras point to empty `-cu13` placeholders on PyPI).
+- Keep ONNX Runtime's CUDA arena at default power-of-two growth (`kSameAsRequested` fragments on variable streaming lengths and exhausts 12 GB in <30 s).
+- Match GPU engines on `compute-capability` (lowest SASS in loaded `.so` `.nv_fatbin`: CUDA 13 starts at 7.5; matching `vendor-id` alone breaks Pascal at `cublasCreate`, #56). Stage `nvidia-smi` so `modelctl` can read `compute-capability` and `vram`.
+- `modelctl` cannot check driver CUDA version: `install` and `connect-plug-hardware-observe` run `python3 -m myna.server.cuda_probe <cuda>` before `use-engine --auto` (plug `network-bind` on hooks because `cuInit` calls `listen()`).
+- `snap-confine` admits `/dev/nvidia-uvm` only if it exists at service start (LP: #2178218), which udev may create after boot. Pass `--restart-if-late-device /dev/nvidia-uvm` on `nvidia-gpu` launchers so the server exits 1 when the node appears within 30 s and systemd restarts it admitted.
+- Never drive a CUDA session via IOBinding onto host buffers rewritten in place between runs (device copies happen at bind time, yielding stale outputs).

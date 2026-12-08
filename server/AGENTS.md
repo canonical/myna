@@ -28,4 +28,4 @@ The server project exposes model adapters through one session contract and also 
 - `.kb/inference-snap-architecture.md` - Common inference snap control and serving paths.
 - `.kb/benchmarking.md` - Safe benchmark workflow and result interpretation.
 - `.kb/backend-facts.md` - One table per backend: model, streaming, language reporting, idle unload, known losses.
-- `.kb/model-evaluation.md` - How to evaluate a model or a numerics change, Parakeet GPU and keyword-biasing findings, why Whisper takes no prompt keywords, keyword correction after the decode and how it keeps streaming and latency whole (Whisper, SenseVoice, Parakeet), the Nemotron streaming ONNX adapter (export, parity, caption results), and the IndicConformer Hindi adapter (language cut, mel, results).
+- `.kb/model-evaluation.md` - Change-evaluation rules and durable model findings (Parakeet, Whisper, FunASR, Nemotron, IndicConformer, keyword biasing/correction).
