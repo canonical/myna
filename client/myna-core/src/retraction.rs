@@ -103,6 +103,24 @@ pub fn keep(tokens: &[&str]) -> Vec<bool> {
     mask
 }
 
+/// Whether `sentence` opens with a cue, past its lead-ins, so the cue
+/// takes back the sentence before it rather than words of its own.
+pub fn takes_back_previous(sentence: &str) -> bool {
+    let tokens: Vec<&str> = sentence.split_whitespace().collect();
+    let lead = tokens
+        .iter()
+        .take_while(|t| LEAD_INS.contains(&bare(t).as_str()) && !ends_sentence(t))
+        .count();
+    match tokens.get(lead..) {
+        Some([cue, that, rest @ ..]) => {
+            CUES.contains(&bare(cue).as_str())
+                && bare(that) == "that"
+                && (marked(that) || rest.is_empty())
+        }
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,5 +188,16 @@ mod tests {
     #[test]
     fn two_cues_in_a_row_take_two_sentences() {
         assert_eq!(run("A. B. C. Scratch that. Scratch that. D."), "A. D.");
+    }
+
+    #[test]
+    fn only_a_sentence_that_opens_with_a_cue_reaches_back() {
+        assert!(takes_back_previous("Sorry, scratch that."));
+        assert!(takes_back_previous(" No wait, delete that"));
+        assert!(takes_back_previous("Strike that. "));
+        assert!(!takes_back_previous("It is red, scratch that."));
+        assert!(!takes_back_previous("Scratch that itch."));
+        assert!(!takes_back_previous("Scratch"));
+        assert!(!takes_back_previous(""));
     }
 }
