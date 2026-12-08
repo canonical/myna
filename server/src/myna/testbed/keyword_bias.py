@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from itertools import pairwise
 
 import numpy as np
@@ -401,3 +401,56 @@ def near_misses(words: Sequence[str], keywords: Sequence[str]) -> list[tuple[int
                 if _edits_within(core, fold, reach):
                     out.append((w0, w0 + count, keyword))
     return out
+
+
+# A near miss becomes the keyword when the decoder scores the text with it
+# within this many nats per keyword letter of the text as decoded. Tuned on
+# Whisper's frozen English tune half: past 1.0 ordinary false hits climb on
+# every model (base 5 -> 10, small 2 -> 6, turbo 0 -> 1 of 8294 at 1.5).
+MARGIN_PER_LETTER = 1.0
+_EDGES = re.compile(r"(\s*\W*?)(\w.*\w|\w)?(\W*)", re.DOTALL)
+
+
+def scored_near_misses(
+    words: Sequence[str],
+    keywords: Sequence[str],
+    score: Callable[[list[str]], list[float]],
+    editable: range | None = None,
+) -> list[tuple[int, int, str]]:
+    """(first, end, text) for each run of ``words`` (inside ``editable``, if
+    given) to fold into a keyword: a near miss whose whole text, with the
+    keyword in, ``score`` (a decoder's log-likelihood of each text, the text
+    as decoded first) puts within `MARGIN_PER_LETTER` nats per letter of the
+    text as decoded. Best margin first, no overlaps."""
+    candidates = []
+    for first, end, keyword in near_misses(words, keywords):
+        if editable is not None and not (editable.start <= first and end <= editable.stop):
+            continue
+        match = _EDGES.fullmatch("".join(words[first:end]))
+        assert match is not None
+        written = keyword
+        if keyword.islower() and match.group(2) and match.group(2)[0].isupper():
+            written = keyword[0].upper() + keyword[1:]
+        candidates.append((first, end, match.group(1) + written + match.group(3), keyword))
+    if not candidates:
+        return []
+    texts = ["".join(words).strip()] + [
+        ("".join(words[:first]) + text + "".join(words[end:])).strip()
+        for first, end, text, _ in candidates
+    ]
+    scores = score(texts)
+    found = sorted(
+        (
+            ((s - scores[0]) / max(1, sum(ch.isalpha() for ch in keyword)), first, end, text)
+            for (first, end, text, keyword), s in zip(candidates, scores[1:], strict=True)
+        ),
+        reverse=True,
+    )
+    taken = [False] * len(words)
+    chosen = []
+    for margin, first, end, text in found:
+        if margin <= -MARGIN_PER_LETTER or any(taken[first:end]):
+            continue
+        chosen.append((first, end, text))
+        taken[first:end] = [True] * (end - first)
+    return chosen

@@ -17,6 +17,7 @@ from myna.testbed.keyword_bias import (
     keyword_bias,
     keyword_corrector,
     near_misses,
+    scored_near_misses,
 )
 
 # As _load_vocab returns it: "▁" already a space, blank spelt as in vocab.txt.
@@ -370,3 +371,55 @@ def test_a_short_keyword_is_a_candidate_one_edit_away_only():
     words = [" in", " that", " was", " mian", " Taitt"]
     found = near_misses(words, ["mien", "Tait"])
     assert found == [(3, 4, "mien"), (4, 5, "Tait")]
+
+
+# --- Near misses decided by a decoder's score of the whole text -------------
+
+
+def _scorer(scores: dict[str, float]):
+    seen: list[list[str]] = []
+
+    def score(texts: list[str]) -> list[float]:
+        seen.append(texts)
+        return [scores.get(t, -100.0) for t in texts]
+
+    return score, seen
+
+
+def test_a_near_miss_the_decoder_nearly_supports_becomes_the_keyword():
+    words = [" I", " use", " pype", " wire."]
+    score, seen = _scorer({"I use pype wire.": -10.0, "I use PipeWire.": -14.0})
+
+    assert scored_near_misses(words, ("PipeWire",), score) == [(2, 4, " PipeWire.")]
+    assert seen[0][0] == "I use pype wire.", "the text as decoded is scored first"
+
+
+def test_a_near_miss_the_decoder_rejects_stays_as_heard():
+    # 8 letters: a margin of -1.0 nats per letter or worse refuses it.
+    score, _ = _scorer({"I use pype wire.": -10.0, "I use PipeWire.": -18.0})
+
+    assert scored_near_misses([" I", " use", " pype", " wire."], ("PipeWire",), score) == []
+
+
+def test_overlapping_near_misses_keep_the_better_margin():
+    words = [" pype", " wire", " plumer"]
+    score, _ = _scorer(
+        {"pype wire plumer": -9.0, "PipeWire plumer": -8.0, "pype WirePlumber": -8.5}
+    )
+
+    assert scored_near_misses(words, ("PipeWire", "WirePlumber"), score) == [(0, 2, " PipeWire")]
+
+
+def test_a_near_miss_outside_the_editable_words_is_not_scored():
+    score, seen = _scorer({})
+
+    assert scored_near_misses([" pype", " wire"], ("PipeWire",), score, editable=range(1, 2)) == []
+    assert seen == [], "no candidate, no decoder call"
+
+
+def test_a_lowercase_keyword_replacing_a_capitalised_run_is_capitalised():
+    score, _ = _scorer({"Pype wire works.": -10.0, "Pipewire works.": -10.0})
+
+    assert scored_near_misses([" Pype", " wire", " works."], ("pipewire",), score) == [
+        (0, 2, " Pipewire")
+    ]

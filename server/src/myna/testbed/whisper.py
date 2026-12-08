@@ -53,7 +53,7 @@ from myna.core import (
 from myna.core.language import LanguageReport
 from myna.server.lifecycle import GPU_UNAVAILABLE_MESSAGE
 from myna.testbed.adapter import Candidate, runtime_versions
-from myna.testbed.keyword_bias import KeywordCorrector, keyword_corrector, near_misses
+from myna.testbed.keyword_bias import KeywordCorrector, keyword_corrector, scored_near_misses
 from myna.testbed.streaming.strategies import Hypothesis, Word
 
 if TYPE_CHECKING:
@@ -285,14 +285,6 @@ def _corrected_pairs(
     return out + pairs[done:]
 
 
-# A near miss becomes the keyword when the decoder scores the text with it
-# within this many nats per keyword letter of the text as decoded. Tuned on
-# the frozen English set's tune half: past 1.0 ordinary false hits climb on
-# every model (base 5 -> 10, small 2 -> 6, turbo 0 -> 1 of 8294 at 1.5).
-WHISPER_MARGIN_PER_LETTER = 1.0
-_EDGES = re.compile(r"(\s*\W*?)(\w.*\w|\w)?(\W*)", re.DOTALL)
-
-
 _RECORDING = threading.local()
 
 
@@ -391,50 +383,19 @@ def _audio_spans(
     window: tuple[Any, Any] | None = None,
 ) -> list[tuple[int, int, str]]:
     """(first, end, text) for each run of ``pairs`` (inside ``editable``,
-    if given) to fold into a keyword: a near miss whose segment text, with
-    the keyword in, the decoder scores within `WHISPER_MARGIN_PER_LETTER`
-    nats per letter of the text as decoded. The whole segment is scored, so
-    the keyword is judged in its context. Measured on base, small and turbo
-    (.kb/model-evaluation.md): holdout recall 36.6 -> 65.9%, 45.7 -> 71.3%,
-    50.0 -> 69.5% over the text correction alone."""
+    if given) to fold into a keyword, scored over the whole segment so the
+    keyword is judged in its context (`scored_near_misses`). Measured on
+    base, small and turbo (.kb/model-evaluation.md): holdout recall 36.6 ->
+    65.9%, 45.7 -> 71.3%, 50.0 -> 69.5% over the text correction alone."""
     if not keywords or not pairs or any(a is None for _, a in pairs):
         return []
-    words = [w.text for w, _ in pairs]
-    candidates = []
-    for first, end, keyword in near_misses(words, keywords):
-        if editable is not None and not (editable.start <= first and end <= editable.stop):
-            continue
-        run = "".join(words[first:end])
-        match = _EDGES.fullmatch(run)
-        assert match is not None
-        written = keyword
-        if keyword.islower() and match.group(2) and match.group(2)[0].isupper():
-            written = keyword[0].upper() + keyword[1:]
-        candidates.append((first, end, match.group(1) + written + match.group(3), keyword))
-    if not candidates:
-        return []
-    texts = ["".join(words).strip()] + [
-        ("".join(words[:first]) + text + "".join(words[end:])).strip()
-        for first, end, text, _ in candidates
-    ]
-    scores = _text_log_likelihoods(
-        model, samples, segment.start, segment.end, texts, language or "en", window
-    )
-    found = sorted(
-        (
-            ((score - scores[0]) / max(1, sum(ch.isalpha() for ch in keyword)), first, end, text)
-            for (first, end, text, keyword), score in zip(candidates, scores[1:], strict=True)
-        ),
-        reverse=True,
-    )
-    taken = [False] * len(pairs)
-    chosen = []
-    for margin, first, end, text in found:
-        if margin <= -WHISPER_MARGIN_PER_LETTER or any(taken[first:end]):
-            continue
-        chosen.append((first, end, text))
-        taken[first:end] = [True] * (end - first)
-    return chosen
+
+    def score(texts: list[str]) -> list[float]:
+        return _text_log_likelihoods(
+            model, samples, segment.start, segment.end, texts, language or "en", window
+        )
+
+    return scored_near_misses([w.text for w, _ in pairs], keywords, score, editable)
 
 
 # faster-whisper conditions each window on at most this many previous tokens
