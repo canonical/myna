@@ -46,7 +46,7 @@ impl PortType {
     pub fn text(&self) -> Option<&Tongue> {
         match self {
             PortType::Text(tongue) => Some(tongue),
-            _ => None,
+            PortType::Audio { .. } | PortType::Events(_) => None,
         }
     }
 }
