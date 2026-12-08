@@ -136,7 +136,6 @@ pub fn diff(from: &str, to: &str) -> Vec<Piece> {
             {
                 Op::Removed
             }
-            Some(_) if j < m => Op::Added,
             None if i < n => Op::Removed,
             _ => Op::Added,
         };
@@ -400,6 +399,33 @@ mod tests {
     }
 
     #[test]
+    fn punctuation_splits_the_word_that_follows_it() {
+        assert_eq!(
+            ops("a,b", "a,c"),
+            [
+                (Op::Same, "a,".into()),
+                (Op::Removed, "b".into()),
+                (Op::Added, "c".into())
+            ]
+        );
+    }
+
+    #[test]
+    fn trailing_whitespace_joins_the_unchanged_run_before_it() {
+        assert_eq!(ops("a b ", "a b "), [(Op::Same, "a b ".into())]);
+        assert_eq!(
+            ops("a x ", "a y\n"),
+            [
+                (Op::Same, "a".into()),
+                (Op::Removed, " x".into()),
+                (Op::Added, " y".into()),
+                (Op::Same, "\n".into())
+            ]
+        );
+        assert_eq!(ops("a x", "a x\n"), [(Op::Same, "a x\n".into())]);
+    }
+
+    #[test]
     fn a_text_against_nothing_is_wholly_removed_or_added() {
         assert_eq!(ops("a b", ""), [(Op::Removed, "a b".into())]);
         assert_eq!(ops("", "a b"), [(Op::Added, "a b".into())]);
@@ -422,5 +448,17 @@ mod tests {
         assert!(started.elapsed() < std::time::Duration::from_secs(5));
         assert_eq!(kept(&pieces), b);
         assert_eq!(was(&pieces), a.trim_end().to_owned() + " ");
+
+        let (a, b) = (format!("start {a}end"), format!("start {b}end"));
+        let pieces = diff(&a, &b);
+        assert_eq!(kept(&pieces), b);
+        assert_eq!(
+            pieces.first().map(|p| (p.op, p.text.as_str())),
+            Some((Op::Same, "start"))
+        );
+        assert_eq!(
+            pieces.last().map(|p| (p.op, p.text.as_str())),
+            Some((Op::Same, " end"))
+        );
     }
 }
