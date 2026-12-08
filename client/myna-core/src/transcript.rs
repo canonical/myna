@@ -345,6 +345,11 @@ mod tests {
         let mut t = Transcript::default();
         t.completed("a", &exact);
         assert_eq!(t.display(Revisions::Final).0, exact);
+
+        let mut t = Transcript::default();
+        t.completed("a", &"abcd ".repeat(2 * KEEP_CHARS / 5));
+        let (text, _) = t.display(Revisions::Final);
+        assert!((KEEP_CHARS - 5..=KEEP_CHARS).contains(&text.len()));
     }
 
     #[test]
