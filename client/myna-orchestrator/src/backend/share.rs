@@ -535,6 +535,37 @@ mod tests {
         assert_eq!(texts[0].snap_name.as_deref(), Some("myna-text"));
     }
 
+    /// The fixed socket is the one provider, and no snap is known for it.
+    #[test]
+    fn a_fixed_socket_is_the_only_provider_and_names_no_snap() {
+        let socket = PathBuf::from("/run/chosen/myna.sock");
+        let providers = BackendSocket::Fixed(socket.clone()).providers();
+        assert_eq!(providers.len(), 1);
+        assert_eq!(providers[0].socket, socket);
+        assert_eq!(providers[0].snap_name, None);
+    }
+
+    /// Only a backslash opens an escape: digits after an ordinary character
+    /// stay text, and a backslash not followed by three octal digits stays.
+    #[test]
+    fn mountinfo_escapes_decode_only_after_a_backslash() {
+        let table = [
+            "36 35 98:0 / /mnt/a123 rw - ext3 /dev/x rw",
+            "37 35 98:0 / /mnt/sp\\040ace rw - ext3 /dev/x rw",
+            "38 35 98:0 / /mnt/b\\08x rw - ext3 /dev/x rw",
+        ]
+        .join("\n");
+        let points: Vec<PathBuf> = mount_points(&table).collect();
+        assert_eq!(
+            points,
+            [
+                PathBuf::from("/mnt/a123"),
+                PathBuf::from("/mnt/sp ace"),
+                PathBuf::from("/mnt/b\\08x"),
+            ]
+        );
+    }
+
     /// A target that was never mounted is "not connected", not an IO error the
     /// daemon should die on.
     #[test]
