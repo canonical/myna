@@ -23,12 +23,38 @@ on:
   workflow_dispatch:
 
 jobs:
+  # A push to main of a commit CI already passed on its branch (`make ci`)
+  # or its pull request skips the gates: fast-forwarding main to a tested
+  # commit changes no file, and a full run is half an hour of runners.
+  tested:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      already: ${{ steps.lookup.outputs.already }}
+    steps:
+      - id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          already=false
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" \
+              --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)] | length")
+            [ "$n" -gt 0 ] && already=true
+          fi
+          echo "already=$already" >> "$GITHUB_OUTPUT"
+          echo "already passed on this commit: $already"
+
   # One Makefile gate per workshop. The `myna` workshop's suites run under
   # instrumentation in `coverage` below, so they are not run bare here.
   # myna-noble is Myna Settings on Noble's GTK 4.14 and libadwaita 1.5, the
   # oldest it ships against; myna-shell is the GNOME Shell extension on a base
   # new enough to run the Shell it targets.
   gate:
+    needs: tested
+    if: needs.tested.outputs.already != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -64,6 +90,8 @@ jobs:
   # structure, not live Mutter behaviour. The standalone GJS contract tests
   # under test/ are not part of the shipped bundle and are excluded.
   extension-review:
+    needs: tested
+    if: needs.tested.outputs.already != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -85,6 +113,8 @@ jobs:
   # the host's mutter API usage stops loading, not to gate a merge on
   # someone else's upload.
   extension-next:
+    needs: tested
+    if: needs.tested.outputs.already != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     continue-on-error: true
@@ -101,6 +131,8 @@ jobs:
   # changed lines. Project-level coverage is informational (FR-009), read
   # locally through `make coverage`.
   coverage:
+    needs: tested
+    if: needs.tested.outputs.already != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
