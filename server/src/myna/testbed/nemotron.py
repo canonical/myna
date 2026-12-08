@@ -50,6 +50,7 @@ from myna.core import (
     Disposition,
     EventSink,
     PcmChunk,
+    Segment,
     SessionConfig,
     TranscriptionDone,
     TranscriptionError,
@@ -214,7 +215,11 @@ class Decoder:
         """Tokens for encoder ``frames`` (features, time): at each frame,
         emit until blank or ``MAX_SYMBOLS``; only an emitted token advances
         the prediction net."""
-        tokens: list[int] = []
+        return [tok for tok, _ in self.decode_timed(frames, joint)]
+
+    def decode_timed(self, frames: Floats, joint: JointFn) -> list[tuple[int, int]]:
+        """Like ``decode``, pairing each emitted token with its encoder frame index."""
+        tokens: list[tuple[int, int]] = []
         for t in range(frames.shape[1]):
             frame = frames[None, :, t : t + 1]
             for _ in range(MAX_SYMBOLS):
@@ -222,7 +227,7 @@ class Decoder:
                 token = int(np.argmax(logits))
                 if token == self.blank:
                     break
-                tokens.append(token)
+                tokens.append((token, t))
                 self.prev, self.state = token, state
         return tokens
 
@@ -248,6 +253,51 @@ def tagged_language(pieces: list[str], tokens: list[int]) -> str | None:
     text = "".join(pieces[t] for t in tokens).replace("▁", " ")
     found = _LANGUAGE_TAG.findall(text)
     return found[-1].strip(" <>") if found else None
+
+
+def timed_tokens_to_words(
+    pieces: list[str],
+    timed_tokens: list[tuple[int, float, float]],
+    max_time: float,
+) -> list[Segment]:
+    """Group timed SentencePiece tokens into monotonic word ``Segment``s
+    clamped to ``[0.0, max_time]``."""
+    words: list[Segment] = []
+    cur_text: list[str] = []
+    cur_start: float | None = None
+    cur_end: float = 0.0
+    prev_start: float = 0.0
+
+    def flush() -> None:
+        nonlocal cur_text, cur_start, cur_end, prev_start
+        if cur_start is None:
+            return
+        cleaned = _LANGUAGE_TAG.sub("", "".join(cur_text)).strip()
+        if cleaned:
+            start = max(prev_start, min(cur_start, max_time))
+            end = max(start, min(cur_end, max_time))
+            words.append(Segment(start=start, end=end, text=cleaned))
+            prev_start = start
+        cur_text = []
+        cur_start = None
+        cur_end = 0.0
+
+    for tok, start, end in timed_tokens:
+        piece = pieces[tok]
+        if piece.startswith("▁"):
+            flush()
+            body = piece[1:]
+            if body:
+                cur_text.append(body)
+                cur_start = start
+                cur_end = end
+        else:
+            if cur_start is None:
+                cur_start = start
+            cur_text.append(piece)
+            cur_end = max(cur_end, end)
+    flush()
+    return words
 
 
 class _Model:
@@ -335,6 +385,7 @@ class Stream:
     caches: dict[str, NDArray[Any]] = field(init=False)
     next_frame: int = 0
     heard: str | None = None
+    audio_samples: int = 0
 
     def __post_init__(self) -> None:
         shape = self.model.shape
@@ -351,20 +402,37 @@ class Stream:
 
     def feed(self, samples: Floats) -> str:
         """Append audio; step every chunk it completes; return the new text."""
+        text, _ = self.feed_timed(samples)
+        return text
+
+    def feed_timed(self, samples: Floats, *, count_audio: bool = True) -> tuple[str, list[Segment]]:
+        """Append audio; return ``(text, word_segments)`` for completed chunks."""
+        if count_audio:
+            self.audio_samples += len(samples)
         self.mel.push(samples)
         shape = self.model.shape
-        tokens: list[int] = []
+        timed: list[tuple[int, float, float]] = []
         while self.next_frame + shape.chunk <= self.mel.count:
-            tokens += self._step()
+            timed += self._step_timed()
             self.next_frame += shape.chunk
             self.mel.release(self.next_frame - shape.pre_cache)
+        tokens = [tok for tok, _, _ in timed]
         self.heard = tagged_language(self.model.pieces, tokens) or self.heard
-        return detokenize(self.model.pieces, tokens)
+        max_t = self.audio_samples / RATE
+        words = timed_tokens_to_words(self.model.pieces, timed, max_t)
+        return detokenize(self.model.pieces, tokens), words
 
     def finish(self) -> str:
-        return self.feed(np.zeros(int(FLUSH_S * RATE), np.float32))
+        text, _ = self.finish_timed()
+        return text
+
+    def finish_timed(self) -> tuple[str, list[Segment]]:
+        return self.feed_timed(np.zeros(int(FLUSH_S * RATE), np.float32), count_audio=False)
 
     def _step(self) -> list[int]:
+        return [tok for tok, _, _ in self._step_timed()]
+
+    def _step_timed(self) -> list[tuple[int, float, float]]:
         shape = self.model.shape
         x = self.mel.frames(
             self.next_frame - shape.pre_cache, self.next_frame + shape.chunk, shape.features
@@ -381,13 +449,20 @@ class Stream:
         # The next caches come out in the order the caches go in.
         for name, value in zip(self.model.cache_shapes, outputs[2:], strict=True):
             self.caches[name] = value
-        frames = encoded[:, :, : int(lengths[0])]
+        n_frames = int(lengths[0])
+        frames = encoded[:, :, :n_frames]
         if self.prompt is not None:
             assert self.model.prompt is not None
             (frames,) = self.model.prompt.run(
                 ["outputs"], {"encoder_outputs": frames, "prompt": self.prompt}
             )
-        return self.decoder.decode(frames[0], self.model.joint_step)
+        step_start = self.next_frame * shape.hop / RATE
+        step_dur = shape.chunk * shape.hop / RATE
+        dt = step_dur / max(n_frames, 1)
+        return [
+            (tok, step_start + t * dt, step_start + (t + 1) * dt)
+            for tok, t in self.decoder.decode_timed(frames[0], self.model.joint_step)
+        ]
 
 
 def _append_to(texts: list[str]) -> Callable[[str], Awaitable[None]]:
@@ -501,33 +576,54 @@ class NemotronAdapter:
             model = await self._load_with_heartbeat(emit)
             stream = Stream(model, prompt=model.prompt_vector(config.language))
             committed: list[str] = []
+            all_segments: list[Segment] = []
             held: list[str] = []
+            held_words: list[Segment] = []
+            granularity = config.timestamp_granularity
 
-            async def commit(text: str) -> None:
+            def _make_segments(text: str, words: list[Segment]) -> tuple[Segment, ...]:
+                if granularity is None or not words:
+                    return ()
+                if granularity == "word":
+                    return tuple(words)
+                stripped = text.strip()
+                if not stripped:
+                    return ()
+                return (Segment(start=words[0].start, end=words[-1].end, text=stripped),)
+
+            async def commit(text: str, words: list[Segment]) -> None:
                 if not committed:
                     text = text.lstrip()
                 if text:
+                    segs = _make_segments(text, words)
+                    if segs:
+                        all_segments.extend(segs)
                     await emit(
                         TranscriptionFinal(
                             text=text,
+                            segments=segs,
                             disposition=Disposition.COMMITTED,
                             segment_index=len(committed),
                         )
                     )
                     committed.append(text)
 
+            async def hold(text: str, words: list[Segment]) -> None:
+                held.append(text)
+                held_words.extend(words)
+
             # Batch decodes the same way and holds the text back.
-            step = commit if self._streaming else _append_to(held)
+            step = commit if self._streaming else hold
             async for chunk in audio:
                 samples = np.frombuffer(chunk.data, "<i2").astype(np.float32) / 32768.0
-                text = await asyncio.to_thread(stream.feed, samples)
+                text, words = await asyncio.to_thread(stream.feed_timed, samples)
                 emit.hear(stream.heard)
-                await step(text)
-            text = await asyncio.to_thread(stream.finish)
+                await step(text, words)
+            text, words = await asyncio.to_thread(stream.finish_timed)
             emit.hear(stream.heard)
-            await step(text)
-            await commit("".join(held))
-            await emit(TranscriptionDone(text="".join(committed)))
+            await step(text, words)
+            await commit("".join(held), held_words)
+            await emit(TranscriptionDone(text="".join(committed), segments=tuple(all_segments)))
         except Exception as exc:
             await emit(
                 TranscriptionError(code="inference_failed", message=f"{type(exc).__name__}: {exc}")

@@ -89,6 +89,7 @@ from myna.core import (
     Disposition,
     EventSink,
     PcmChunk,
+    Segment,
     SessionConfig,
     TranscriptionDone,
     TranscriptionError,
@@ -1343,11 +1344,26 @@ class ParakeetAdapter:
                 await emit(TranscriptionProgress(phase=PHASE_READY))
 
             if self._streaming:
-                await self._run_streaming_session(model, audio, emit, bias=bias)
+                await self._run_streaming_session(
+                    model,
+                    audio,
+                    emit,
+                    bias=bias,
+                    timestamp_granularity=config.timestamp_granularity,
+                )
                 return
 
             lost: list[float] = []
-            text = await self._run_batch_session(model, audio, emit, bias=bias, lost=lost)
+            segments: list[Segment] = []
+            text = await self._run_batch_session(
+                model,
+                audio,
+                emit,
+                bias=bias,
+                lost=lost,
+                timestamp_granularity=config.timestamp_granularity,
+                collected_segments=segments,
+            )
             if text is None:
                 await emit(TranscriptionDone(text=""))
                 return
@@ -1359,8 +1375,11 @@ class ParakeetAdapter:
             # Batch mode is degenerate streaming (I7): one committed final.
             heard = LanguageReport(emit)
             heard.hear(detect_text(text, _LANGUAGE_SET))
-            await heard(TranscriptionFinal(text=text, disposition=Disposition.COMMITTED))
-            await heard(TranscriptionDone(text=text))
+            segs = tuple(segments)
+            await heard(
+                TranscriptionFinal(text=text, segments=segs, disposition=Disposition.COMMITTED)
+            )
+            await heard(TranscriptionDone(text=text, segments=segs))
         except Exception as exc:
             await emit(
                 TranscriptionError(code="inference_failed", message=f"{type(exc).__name__}: {exc}")
@@ -1374,6 +1393,8 @@ class ParakeetAdapter:
         *,
         bias: KeywordBias | None = None,
         lost: list[float],
+        timestamp_granularity: str | None = None,
+        collected_segments: list[Segment] | None = None,
     ) -> str | None:
         """The chunked loop with nothing shown between cuts: its commits are
         collected rather than emitted, so the session still ends in one final.
@@ -1417,6 +1438,8 @@ class ParakeetAdapter:
             cadence_seconds=_PROGRESS_INTERVAL_SECONDS,
             window_cap_seconds=BATCH_WINDOW_CAP_S,
             overlap_seconds=STREAM_OVERLAP_S,
+            timestamp_granularity=timestamp_granularity,
+            collected_segments=collected_segments,
         )
         for warning in warnings:
             await emit(warning)
@@ -1430,6 +1453,7 @@ class ParakeetAdapter:
         sink: EventSink,
         *,
         bias: KeywordBias | None = None,
+        timestamp_granularity: str | None = None,
     ) -> None:
         """Chunked commit (008 US3): SilenceCut watches for pause/force cuts;
         each finalized chunk is decoded once and committed wholesale. Between
@@ -1469,6 +1493,7 @@ class ParakeetAdapter:
                 emit.hear(detect_text("".join(w.text for w in words), _LANGUAGE_SET))
             return Hypothesis(words=[Word(w.text, w.start + offset, w.end + offset) for w in words])
 
+        segments: list[Segment] = []
         transcript = await run_streaming_loop(
             audio,
             emit,
@@ -1485,10 +1510,12 @@ class ParakeetAdapter:
             partial_cadence_seconds=self._stream_partial_cadence_s or None,
             partial_tail_seconds=self._stream_partial_tail_s or None,
             display_decode=functools.partial(decode, display=True),
+            timestamp_granularity=timestamp_granularity,
+            collected_segments=segments,
         )
         if lost and not transcript.strip():
             await emit(speech_lost_error())
             return
         if lost:
             await emit(speech_partly_lost(lost))
-        await emit(TranscriptionDone(text=transcript))
+        await emit(TranscriptionDone(text=transcript, segments=tuple(segments)))

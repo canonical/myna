@@ -61,6 +61,7 @@ from myna.core import (
     Disposition,
     EventSink,
     PcmChunk,
+    Segment,
     TranscriptionFinal,
     TranscriptionProgress,
 )
@@ -338,6 +339,26 @@ def _continue_sentence(words: list[Word], committed: list[str]) -> list[Word]:
     return [Word(lowered, first.start, first.end), *words[1:]]
 
 
+def words_to_segments(words: list[Word], text: str, granularity: str | None) -> tuple[Segment, ...]:
+    """Convert committed ``Word`` spans to wire ``Segment`` tuples according to
+    ``granularity`` (``"word"`` | ``"segment"`` | ``None``). Returns ``()`` when
+    timestamps were not requested so dictation frames stay byte-identical."""
+    if granularity is None or not words:
+        return ()
+    if granularity == "word":
+        return tuple(
+            Segment(start=w.start, end=max(w.end, w.start), text=w.text.strip())
+            for w in words
+            if w.text.strip()
+        )
+    stripped = text.strip()
+    if not stripped:
+        return ()
+    start = words[0].start
+    end = max(words[-1].end, start)
+    return (Segment(start=start, end=end, text=stripped),)
+
+
 def _utterance_edge(text: str, first: bool) -> str:
     """Strip the leading space of an utterance's *first* emission only —
     later chunks keep theirs so verbatim concatenation reconstructs the
@@ -398,6 +419,8 @@ async def run_streaming_loop(
     min_utterance_seconds: float = MIN_DECODE_S,
     partial_budget: float | None = None,
     display_decode: Callable[[NDArray[np.float32], float], Hypothesis] | None = None,
+    timestamp_granularity: str | None = None,
+    collected_segments: list[Segment] | None = None,
 ) -> str:
     """``display_decode``, if given, decodes the passes that only feed the
     unstable display (a chunked strategy's partials), so a decode can skip
@@ -445,6 +468,8 @@ async def run_streaming_loop(
             min_utterance_seconds=min_utterance_seconds,
             partial_budget=partial_budget,
             run_display=run_display,
+            timestamp_granularity=timestamp_granularity,
+            collected_segments=collected_segments,
         )
     finally:
         executor.shutdown(wait=False)
@@ -466,6 +491,8 @@ async def _run(
     min_utterance_seconds: float = MIN_DECODE_S,
     partial_budget: float | None = None,
     run_display: Callable[[NDArray[np.float32], float], Awaitable[Hypothesis]] | None = None,
+    timestamp_granularity: str | None = None,
+    collected_segments: list[Segment] | None = None,
 ) -> str:
     # perf T03: additive, outside the commit/alignment logic below -- with
     # telemetry=None (every production call today) this is one branch per
@@ -495,12 +522,16 @@ async def _run(
 
     async def emit_committed(text: str, words: list[Word]) -> None:
         nonlocal segment_index
+        segs = words_to_segments(words, text, timestamp_granularity)
+        if collected_segments is not None and segs:
+            collected_segments.extend(segs)
         if on_commit is not None:
             await on_commit(text, words)
         else:
             await emit(
                 TranscriptionFinal(
                     text=text,
+                    segments=segs,
                     disposition=Disposition.COMMITTED,
                     segment_index=segment_index,
                 )

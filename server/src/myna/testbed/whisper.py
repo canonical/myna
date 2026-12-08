@@ -703,7 +703,10 @@ class FasterWhisperAdapter:
                 await emit(speech_partly_lost(lost))
             for final in finals:
                 await emit(final)
-            await emit(TranscriptionDone(text="".join(f.text for f in finals)))
+            all_segments = tuple(seg for f in finals for seg in f.segments)
+            await emit(
+                TranscriptionDone(text="".join(f.text for f in finals), segments=all_segments)
+            )
         except Exception as exc:
             await emit(
                 TranscriptionError(code="inference_failed", message=f"{type(exc).__name__}: {exc}")
@@ -720,7 +723,7 @@ class FasterWhisperAdapter:
         committed/unstable finals while audio is still arriving (FR-001/002);
         end-of-audio resolves the tail (I5) and the loop returns exactly the
         concatenation of committed text (I2) for the terminal done."""
-        from myna.testbed.streaming.loop import run_streaming_loop
+        from myna.testbed.streaming.loop import run_streaming_loop, words_to_segments
         from myna.testbed.streaming.strategies import Hypothesis, LocalAgreement, Word
 
         options = stream_decode_options(config.language, config.prompt, self._stream_beam_size)
@@ -782,12 +785,17 @@ class FasterWhisperAdapter:
             return joined if text.startswith(" ") else joined.lstrip()
 
         committed: list[str] = []
+        all_segments: list[Segment] = []
 
         async def on_commit(text: str, words: list[Word]) -> None:
             text = await asyncio.to_thread(corrected, text, words)
+            segs = words_to_segments(words, text, config.timestamp_granularity)
             await emit(
                 TranscriptionFinal(
-                    text=text, disposition=Disposition.COMMITTED, segment_index=len(committed)
+                    text=text,
+                    segments=segs,
+                    disposition=Disposition.COMMITTED,
+                    segment_index=len(committed),
                 )
             )
             committed.append(text)
@@ -800,8 +808,15 @@ class FasterWhisperAdapter:
             cadence_seconds=self._stream_cadence_s,
             window_cap_seconds=self._stream_window_cap_s,
             on_commit=on_commit if corrector is not None else None,
+            timestamp_granularity=config.timestamp_granularity,
+            collected_segments=all_segments,
         )
-        await emit(TranscriptionDone(text="".join(committed) if corrector else transcript))
+        await emit(
+            TranscriptionDone(
+                text="".join(committed) if corrector else transcript,
+                segments=tuple(all_segments),
+            )
+        )
 
     async def _run_batch_session(
         self,

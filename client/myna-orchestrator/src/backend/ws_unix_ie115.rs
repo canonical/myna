@@ -57,6 +57,29 @@ fn heard_language(frame: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Timed word or segment spans carried on an IE115 `delta` or `completed`
+/// frame when the session asked for `timestamp_granularity`.
+fn parse_segments(frame: &Value) -> Vec<myna_core::Segment> {
+    let Some(items) = frame.get("segments").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|item| {
+            let start = item.get("start")?.as_f64()?;
+            let end = item.get("end")?.as_f64()?;
+            let text = item.get("text")?.as_str()?.to_owned();
+            let score = item.get("score").and_then(Value::as_f64);
+            Some(myna_core::Segment {
+                start,
+                end,
+                text,
+                score,
+            })
+        })
+        .collect()
+}
+
 const TRANSCRIPTION_COMPLETED: &str = "conversation.item.input_audio_transcription.completed";
 const ERROR: &str = "error";
 
@@ -88,6 +111,9 @@ fn session_update_frame(config: &SessionConfig, model: Option<&str>) -> Value {
     }
     if !config.keywords.is_empty() {
         transcription.insert("keywords".into(), json!(config.keywords));
+    }
+    if let Some(granularity) = &config.timestamp_granularity {
+        transcription.insert("timestamp_granularity".into(), json!(granularity));
     }
 
     let mut input = serde_json::Map::new();
@@ -246,7 +272,7 @@ fn decode_frame(value: &Value) -> Vec<TranscriptionEvent> {
                 .map(|n| n as u32);
             vec![TranscriptionEvent::Final(TranscriptionFinal {
                 text,
-                segments: vec![],
+                segments: parse_segments(value),
                 disposition,
                 segment_index,
                 language: heard_language(value),
@@ -262,7 +288,7 @@ fn decode_frame(value: &Value) -> Vec<TranscriptionEvent> {
                 .to_string();
             vec![TranscriptionEvent::Done(TranscriptionFinal {
                 text,
-                segments: vec![],
+                segments: parse_segments(value),
                 language: heard_language(value),
                 ..Default::default()
             })]
@@ -460,6 +486,56 @@ mod tests {
         assert!(!takes_keywords(
             &json!({"type": "session.updated", "session": {"audio": {"input": {"transcription": {"keywords": []}}}}})
         ));
+    }
+
+    #[test]
+    fn session_update_carries_timestamp_granularity_only_when_set() {
+        let empty = session_update_frame(&SessionConfig::default(), None);
+        assert!(empty["session"]["audio"]["input"]
+            .get("transcription")
+            .is_none());
+
+        let cfg = SessionConfig {
+            timestamp_granularity: Some("word".into()),
+            ..Default::default()
+        };
+        let frame = session_update_frame(&cfg, None);
+        assert_eq!(
+            frame["session"]["audio"]["input"]["transcription"]["timestamp_granularity"],
+            json!("word")
+        );
+    }
+
+    #[test]
+    fn decoder_keeps_segments_on_delta_and_completed() {
+        let segs = json!([
+            {"start": 0.1, "end": 0.4, "text": "hello", "score": 0.95},
+            {"start": 0.45, "end": 0.8, "text": "world"}
+        ]);
+        let delta = decode_frame(&json!({
+            "type": TRANSCRIPTION_DELTA, "item_id": "i1", "content_index": 0,
+            "delta": "hello world", "segments": segs
+        }));
+        let [TranscriptionEvent::Final(f)] = &delta[..] else {
+            panic!("expected Final");
+        };
+        assert_eq!(f.segments.len(), 2);
+        assert_eq!(f.segments[0].text, "hello");
+        assert_eq!(f.segments[0].start, 0.1);
+        assert_eq!(f.segments[0].end, 0.4);
+        assert_eq!(f.segments[0].score, Some(0.95));
+        assert_eq!(f.segments[1].text, "world");
+        assert_eq!(f.segments[1].score, None);
+
+        let done = decode_frame(&json!({
+            "type": TRANSCRIPTION_COMPLETED, "item_id": "i1", "content_index": 0,
+            "transcript": "hello world", "segments": segs
+        }));
+        let [TranscriptionEvent::Done(d)] = &done[..] else {
+            panic!("expected Done");
+        };
+        assert_eq!(d.segments.len(), 2);
+        assert_eq!(d.segments[1].end, 0.8);
     }
 
     #[test]
