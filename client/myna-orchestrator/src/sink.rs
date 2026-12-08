@@ -97,3 +97,72 @@ impl TextSink for CollectingSink {
         self.events.push(event);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CHILD: &str = "MYNA_SINK_TEST_CHILD";
+
+    fn run_events() {
+        let mut sink = StdoutSink;
+        let events = [
+            OrchestratorEvent::Loading,
+            OrchestratorEvent::Ready,
+            OrchestratorEvent::Transcribing,
+            OrchestratorEvent::Language("fr".into()),
+            OrchestratorEvent::Snippet("so".into()),
+            OrchestratorEvent::Final("soon".into()),
+            OrchestratorEvent::Unstable("soonish".into()),
+            OrchestratorEvent::Done("soon enough".into()),
+            OrchestratorEvent::Done("  ".into()),
+        ];
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        for event in events {
+            rt.block_on(sink.emit(event));
+        }
+    }
+
+    /// stdout is process-global, so the events are printed by a child run of
+    /// this very test and read back from its pipe.
+    #[test]
+    fn the_stdout_sink_prints_each_event_as_a_line() {
+        if std::env::var_os(CHILD).is_some() {
+            println!("\nBEGIN");
+            run_events();
+            println!("END");
+            return;
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "sink::tests::the_stdout_sink_prints_each_event_as_a_line",
+            ])
+            .args(["--nocapture", "--test-threads=1"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        let printed: Vec<&str> = text
+            .lines()
+            .skip_while(|l| *l != "BEGIN")
+            .skip(1)
+            .take_while(|l| *l != "END")
+            .collect();
+        assert_eq!(
+            printed,
+            [
+                "⏳ loading model…",
+                "🎤 ready — listening",
+                "   [fr]",
+                "   … so",
+                "   » soon",
+                "   ~ soonish",
+                "✓ soon enough",
+                "✓ (no speech detected)",
+            ]
+        );
+    }
+}
