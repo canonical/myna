@@ -40,6 +40,7 @@ pub mod step_options;
 pub mod table_diff;
 pub mod text;
 pub mod text_wire;
+pub mod topology;
 pub mod transcript;
 pub mod word_diff;
 
