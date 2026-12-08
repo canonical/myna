@@ -211,6 +211,7 @@ fn the_pill_is_never_laid_out_under_its_content() {
         .env("GIO_USE_VFS", "local")
         .env("GSETTINGS_BACKEND", "memory")
         .env_remove("WAYLAND_DISPLAY")
+        .env("GDK_BACKEND", "x11")
         .env_remove("GDK_SCALE")
         .stdout(Stdio::null())
         .stderr(Stdio::piped())

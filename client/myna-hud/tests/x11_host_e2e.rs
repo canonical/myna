@@ -362,6 +362,7 @@ fn the_hud_hosts_itself_on_x11() {
         .env("DISPLAY", &headless.display)
         .env("GIO_USE_VFS", "local")
         .env_remove("WAYLAND_DISPLAY")
+        .env("GDK_BACKEND", "x11")
         .env_remove("GDK_SCALE")
         .stdout(Stdio::null())
         .spawn()
