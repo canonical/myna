@@ -26,6 +26,7 @@ pub mod control;
 pub mod debug;
 pub mod engines;
 pub mod events;
+pub mod graph_store;
 pub mod graphs;
 pub mod history;
 pub mod language;
