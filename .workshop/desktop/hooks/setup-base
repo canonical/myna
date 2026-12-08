@@ -14,6 +14,8 @@
 #   HUD layer-shell host (myna-hud --host layer-shell), not on noble's archive:
 #   - libgtk4-layer-shell-dev : what the host links.
 #   - sway          : a headless wlroots compositor for its e2e test.
+#   GTK suites on Wayland (ui-check, cov, through dev/headless-gtk.sh):
+#   - mutter        : a headless instance of the compositor our users run.
 # The extension's *test* dependencies are no longer here. This SDK sits on the
 # main workshop's ubuntu@24.04 base, which is the snap's core24 and cannot have
 # the Shell 50/51 the extension targets, so its suites moved to the `myna-shell`
@@ -42,5 +44,5 @@ apt-retry install --yes --no-install-recommends \
   locales
 . /etc/os-release
 if [ "$VERSION_CODENAME" != noble ]; then
-  apt-retry install --yes --no-install-recommends libgtk4-layer-shell-dev sway
+  apt-retry install --yes --no-install-recommends libgtk4-layer-shell-dev sway mutter
 fi

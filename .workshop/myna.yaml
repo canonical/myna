@@ -122,18 +122,23 @@ actions:
       ./target/debug/examples/render_check
     # A GTK test without its gate returns early and passes, so the output is
     # read for the skip notice: a gate that ran nothing must not pass.
+    # Both GTK backends: GTK's Wayland and X11 paths differ, and Wayland is
+    # the one our users run.
     log=$(mktemp)
-    MYNA_CONFIG_GTK_TESTS=1 MYNA_HUD_GTK_TESTS=1 \
-      dbus-run-session -- xvfb-run -a -s "-screen 0 1024x768x24" \
-      cargo test --workspace --lib \
-        --test appearance_conformance --test xfce_appearance --test window_size \
-        --test pill_icons \
-        --test x11_host_resize -- --test-threads=1 --nocapture 2>&1 | tee "$log"
-    rc=${PIPESTATUS[0]}
-    if grep -qE 'skipped: set MYNA_(CONFIG|HUD)_GTK_TESTS' "$log"; then
-      echo "ui-check: a GTK test skipped under the gate that sets its variable" >&2
-      rc=1
-    fi
+    rc=0
+    for backend in --x11 --wayland; do
+      MYNA_CONFIG_GTK_TESTS=1 MYNA_HUD_GTK_TESTS=1 \
+        /project/dev/headless-gtk.sh "$backend" \
+        cargo test --workspace --lib \
+          --test appearance_conformance --test xfce_appearance --test window_size \
+          --test pill_icons \
+          --test x11_host_resize -- --test-threads=1 --nocapture 2>&1 | tee "$log"
+      [ "${PIPESTATUS[0]}" = 0 ] || rc=1
+      if grep -qE 'skipped: set MYNA_(CONFIG|HUD)_GTK_TESTS' "$log"; then
+        echo "ui-check: a GTK test skipped under the gate that sets its variable" >&2
+        rc=1
+      fi
+    done
     rm -f "$log"
     [ "$rc" = 0 ] || exit "$rc"
 
@@ -166,12 +171,14 @@ actions:
     # drive is measured; `ui-check` runs the same suite uninstrumented, and
     # explains the private bus.
     export GIO_USE_VFS=local
-    MYNA_CONFIG_GTK_TESTS=1 MYNA_HUD_GTK_TESTS=1 \
-      dbus-run-session -- xvfb-run -a -s "-screen 0 1024x768x24" \
-      cargo llvm-cov --no-report --workspace --lib \
-        --test appearance_conformance --test xfce_appearance --test window_size \
-        --test pill_icons \
-        --test x11_host_resize -- --test-threads=1
+    for backend in --x11 --wayland; do
+      MYNA_CONFIG_GTK_TESTS=1 MYNA_HUD_GTK_TESTS=1 \
+        /project/dev/headless-gtk.sh "$backend" \
+        cargo llvm-cov --no-report --workspace --lib \
+          --test appearance_conformance --test xfce_appearance --test window_size \
+          --test pill_icons \
+          --test x11_host_resize -- --test-threads=1
+    done
     # The indicators only paint on a display, which no test has: `ui-check`'s
     # render_check is their test, so measure it here too.
     dbus-run-session -- xvfb-run -a -s "-screen 0 800x600x24" \
