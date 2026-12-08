@@ -94,5 +94,6 @@ def main() -> int:
     print(hashlib.sha256(listing.encode()).hexdigest())
     return 0
 
+
 if __name__ == "__main__":
     sys.exit(main())
