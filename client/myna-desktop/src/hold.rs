@@ -57,6 +57,9 @@ fn sentence_ends(text: &str) -> Vec<usize> {
 /// Add committed text to `pending`. Segments that carry their own leading
 /// space join verbatim (contract I2); others get one, never a double space.
 pub fn append(pending: &mut String, text: &str) {
+    if text.is_empty() {
+        return;
+    }
     if !pending.is_empty()
         && !pending.ends_with(char::is_whitespace)
         && !text.starts_with(char::is_whitespace)
@@ -128,6 +131,15 @@ mod tests {
         assert_eq!(settled("One. Two. Three."), "One.".len());
         assert_eq!(settled("一。二。三"), "一。".len());
         assert_eq!(settled("It is 3. 5 metres. Then"), "It is 3.".len());
+    }
+
+    #[test]
+    fn nothing_appended_leaves_no_space_behind() {
+        let mut text = "One.".to_owned();
+        append(&mut text, "");
+        assert_eq!(text, "One.");
+        append(&mut text, "Two.");
+        assert_eq!(text, "One. Two.");
     }
 
     fn released(pending: &str) -> &str {

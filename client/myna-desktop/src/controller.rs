@@ -1358,7 +1358,7 @@ impl CommitBuffer {
             held.processor.passed(&text);
             text
         };
-        if !held.processor.types() {
+        if !held.processor.types() || (held.on && text.trim().is_empty()) {
             return Ending::None;
         }
         let separate = if self.committed_any {

@@ -1169,6 +1169,29 @@ impl myna_desktop::process::pipeline::Processor for Shout {
     }
 }
 
+/// A processor whose steps take back a spoken "scratch that", and which
+/// keeps each piece it was handed.
+struct Retracts(Arc<Mutex<Vec<(String, String)>>>);
+
+#[async_trait::async_trait]
+impl myna_desktop::process::pipeline::Processor for Retracts {
+    fn holds(&self) -> bool {
+        true
+    }
+    async fn process(&mut self, text: String) -> String {
+        let tokens: Vec<&str> = text.split_whitespace().collect();
+        let kept = myna_core::retraction::keep(&tokens);
+        let answer = tokens
+            .iter()
+            .zip(kept)
+            .filter_map(|(t, k)| k.then_some(*t))
+            .collect::<Vec<_>>()
+            .join(" ");
+        self.0.lock().unwrap().push((text, answer.clone()));
+        answer
+    }
+}
+
 /// Records every draft it is asked to show.
 #[derive(Clone, Default)]
 struct Drafts(Arc<Mutex<Vec<(String, String)>>>);
@@ -1217,6 +1240,60 @@ fn held_dictation_ending(
     let commits = inject_log.lock().unwrap().commits.clone();
     let shown = drafts.0.lock().unwrap().clone();
     (commits, shown)
+}
+
+#[test]
+fn a_retraction_reaches_the_sentence_it_takes_back_across_the_hold() {
+    let injector = MockInjector::new();
+    let inject_log = injector.log();
+    let pieces = Arc::new(Mutex::new(Vec::new()));
+    let events = vec![
+        OrchestratorEvent::Final("It shapes in plugins bad.".into()),
+        OrchestratorEvent::Unstable("Sor".into()),
+        OrchestratorEvent::Final(" Sorry scratch that. It's".into()),
+        OrchestratorEvent::Unstable("in".into()),
+        OrchestratorEvent::Final(" in plugins good.".into()),
+        OrchestratorEvent::Unstable("The".into()),
+        OrchestratorEvent::Final(" Then more.".into()),
+        OrchestratorEvent::Transcribing,
+    ];
+    let mut controller = DesktopController::builder()
+        .trigger(ScriptedTrigger::new([
+            TriggerEdge::Press,
+            TriggerEdge::Release,
+        ]))
+        .injector(injector)
+        .indicator(MockIndicator::new())
+        .session(events_session(
+            events,
+            SessionOutcome::Completed {
+                transcript: String::new(),
+            },
+        ))
+        .processor(Retracts(pieces.clone()))
+        .build();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(controller.run());
+    assert_eq!(
+        *pieces.lock().unwrap(),
+        [
+            (
+                "It shapes in plugins bad. Sorry scratch that.".to_owned(),
+                String::new()
+            ),
+            (
+                "It's in plugins good. Then more.".to_owned(),
+                "It's in plugins good. Then more.".to_owned()
+            ),
+        ]
+    );
+    assert_eq!(
+        inject_log.lock().unwrap().commits,
+        ["It's in plugins good. Then more."]
+    );
 }
 
 #[test]
