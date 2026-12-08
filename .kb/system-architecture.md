@@ -1,13 +1,15 @@
 # Preface
 
-Read this document for a visual overview of Myna's runtime components and trust boundaries. Use the subsystem diagrams for implementation-level structure.
+Visual overview of Myna's runtime components and trust boundaries. Use subsystem diagrams for implementation-level structure.
 
 Read the top-level `.kb/agents.md` file before continuing below.
 
+
 # Important
 
-- Myna is offline: no component needs the network for its core function, and nothing falls back to a remote service or downloads at session time. `client/deny.toml` bans network client crates from the client.
-- Captured audio lives only in bounded in-memory buffers and is never persisted by default. Transcript text goes only to the field, to the connected text providers of an active processing graph, and to the bus's `DraftText` and `DraftTail` while a graph holds it back (`client/.kb/processing-graphs.md`); the rest of the D-Bus status, the HUD and logs carry state and energy only.
+- Myna is strictly offline: no component needs the network for core function or falls back to remote services. `client/deny.toml` bans network client crates from the client.
+- Captured audio lives only in bounded in-memory buffers and is never persisted by default. Transcript text goes only to the target field, connected text providers of an active graph, and D-Bus `DraftText`/`DraftTail` while held (`client/.kb/processing-graphs.md`); other D-Bus status, HUD, and logs carry state and energy only.
+
 
 # Architecture
 
@@ -59,6 +61,6 @@ flowchart LR
     modelctl -->|"selects model and engine"| engine
 ```
 
-The HUD has two hosts: on GNOME the Shell extension starts and positions it, and on Xfce and Plasma `myna-hud-host` (shipped in the myna-config deb, started by an XDG autostart entry) runs `myna-hud --host x11`, or `--host layer-shell` on Wayland, only while the daemon owns its D-Bus name, and the HUD places its own window.
+The HUD has two hosts: on GNOME the Shell extension starts and positions it; on Xfce and Plasma `myna-hud-host` (in `myna-config` deb, XDG autostart) supervises `myna-hud --host x11` (or `--host layer-shell` on Wayland) only while the daemon owns its D-Bus name, and the HUD places itself.
 
-The client is the only component with microphone and desktop access. Inference backends receive PCM through a connected local Unix socket and do not access the network or microphone. A backend shares its socket through an `inference-provider` content slot whose directory holds a `provider.env` naming the snap and the socket; the client reads every connected share at each activation and uses the one that offers a live Unix socket, refusing to choose when more than one does. Text-model providers (`myna-text`, `myna-translation`) share the same plug with `MYNA_ROLE=text` in `provider.env`: the speech lookup passes over them, and the processing graph asks each what it serves. Unstable text remains presentation state; only committed text reaches IBus.
+Only the client has microphone and desktop access. Inference backends receive PCM over a local Unix socket with no network or microphone access. Backends share their socket through an `inference-provider` content slot containing `provider.env` (snap name + socket); the client scans connected shares at each activation and uses the live speech socket, refusing ambiguity when multiple exist. Text-model providers (`myna-text`, `myna-translation`) share the same plug with `MYNA_ROLE=text` in `provider.env`, skipped by speech lookup and queried by the processing graph. Unstable text stays presentation state; only committed text reaches IBus.

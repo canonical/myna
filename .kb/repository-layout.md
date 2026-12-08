@@ -1,12 +1,14 @@
 # Preface
 
-Read this document when deciding where code or project knowledge belongs, or when changing boundaries between the Rust client, Python server, and snap packages.
+Read when deciding where code or project knowledge belongs, or when changing boundaries between the Rust client, Python server, and snap packages.
 
 Read the top-level `.kb/agents.md` file before continuing below.
 
+
 # Overview
 
-Myna is intentionally polyglot. The production client uses Rust for native desktop and audio integration; inference and model evaluation use Python because the supported ML runtimes are Python-oriented. Snap packaging is the deployment boundary between them.
+Myna is intentionally polyglot: Rust for native desktop and audio integration, Python for ML inference and evaluation, and strict snaps as the deployment boundary between them.
+
 
 # Architecture
 
@@ -14,35 +16,41 @@ Myna is intentionally polyglot. The production client uses Rust for native deskt
 
 `client/` is one Cargo workspace:
 
-- `myna-core` defines audio, session, event, settings, and wire types shared by Rust client components.
-- `myna-audio` owns native PipeWire capture.
-- `myna-orchestrator` owns the wire-agnostic session and model-residency state machines.
-- `myna-cli` provides the `myna-testbed` development client.
-- `myna-desktop` owns desktop activation and text injection.
-- `myna-hud` renders dictation state without taking keyboard focus.
+- `myna-core` - Shared audio, session, event, settings, language, graph, and wire types.
+- `myna-platform` - Desktop-neutral contracts and conformance suites.
+- `myna-freedesktop` - Shared freedesktop.org backends (Settings portal, bounded bus helpers, private-bus test kit).
+- `myna-audio` - Native PipeWire capture, device discovery, and cue playback.
+- `myna-orchestrator` - Wire-agnostic session and model-residency state machines.
+- `myna-cli` - `myna-testbed` development client.
+- `myna-desktop` - Desktop activation, controller, IBus injection, captions, processing pipeline, and D-Bus service.
+- `myna-hud` - Focus-safe GTK dictation status renderer.
+- `myna-captions` - Live-captions GTK window.
+- `myna-config` - Unconfined Myna Settings GTK app and `myna-hud-host` supervisor (packaged in `myna-config-deb/`).
+- `myna-text` - `myna-text-v1` text-model provider daemon (packaged in `text-snap/` and `translation-snap/`).
 
-External boundaries are traits with test doubles. Keep transport, capture, activation, injection, and indication replaceable without changing the orchestrator.
+External boundaries are traits with test doubles so transport, capture, activation, injection, and indication remain replaceable without changing the orchestrator.
 
 ## Python server
 
 `server/` is one `uv`-managed project:
 
-- `myna.core` defines the server-side session contract and transports.
-- `myna.server` exposes inference adapters through `myna-server`.
-- `myna.testbed` contains adapters, corpus handling, metrics, and benchmark support.
-- `myna.benchmarker` runs reproducible local and remote benchmark sweeps.
+- `myna.core` - Server-side session contract and transports.
+- `myna.server` - Server process, adapter loading, and model pool lifecycle.
+- `myna.testbed` - Inference adapters, corpus handling, metrics, and harnesses.
+- `myna.benchmarker` - Reproducible local and remote benchmark sweeps.
 
 Model-specific dependencies stay behind optional extras and must not leak into `myna.core`.
 
 ## Packaging
 
-Each inference family has its own `*-snap/` directory. The snap packages `myna-server`, one or more engines, and model/runtime components. The `myna-snap/` package contains the client-side product. `text-snap/` and `translation-snap/` package the text-model provider, `client/myna-text`, each model a `models/<component>/` directory whose manifest is its single source.
+Each inference family has its own `*-snap/` directory packaging `myna-server`, engines, and model/runtime components. `myna-snap/` packages the client product. `text-snap/` and `translation-snap/` package `myna-text`, each model declared once by its manifest under `models/<component>/` or `builtin/`.
+
 
 # Important
 
 - Keep Python `myna.core` and Rust `myna-core` as peer implementations; do not join their build graphs.
-- Myna is AGPL-3.0-or-later, not GPL. `server/src/myna/testbed/parakeet.py` and `streaming/strategies.py` port AGPL code from Murmure and carry Kieirra's notice; keep those notices, and do not relicense the project or those files.
-- Treat code, schema, and parity tests as authoritative for protocol details.
-- Put durable subsystem knowledge beside that subsystem instead of adding root-level design notes.
-- Treat merged `specs/NNN-*` content as a design-time snapshot. Do not update it as live documentation.
-- Do not add task trackers, meeting notes, implementation diaries, or superseding documents to the knowledge base.
+- Myna is AGPL-3.0-or-later, not GPL. `server/src/myna/testbed/parakeet.py` and `streaming/strategies.py` port AGPL code from Murmure and carry Kieirra's notice; preserve those notices and never relicense.
+- Code, schema, and parity tests are authoritative for protocol details.
+- Place durable subsystem knowledge beside that subsystem, not at the repo root.
+- Merged `specs/NNN-*` directories are frozen design snapshots; do not maintain them as live docs.
+- Never put task trackers, meeting notes, or implementation diaries in `.kb/`.

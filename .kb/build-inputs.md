@@ -1,35 +1,32 @@
 # Preface
 
-What the workshops build from and how each input is pinned, so the dev and CI environment only changes in a commit. Read before adding a tool, an SDK or a download to `.workshop/`, or when a workshop rebuilds unexpectedly.
+What the workshops build from and how each input is pinned, so dev and CI environments only change in a commit. Read before editing `.workshop/` or diagnosing unexpected workshop rebuilds.
 
 Read the top-level `.kb/agents.md` file before continuing below.
 
 
 # Overview
 
-Every input to a workshop is named by version and checked by sha256, or frozen by date: the Ubuntu archive at one snapshot.ubuntu.com timestamp, the Rust toolchain and the gate tools by release, crates and wheels by `Cargo.lock` and `uv.lock`. The archive moves weekly through `.github/workflows/bump-pins.yml`, which commits the new timestamp and fast-forwards main only when CI passes on it. Everything else moves when someone edits it.
+Every workshop input is version- and sha256-pinned or frozen by date: the Ubuntu archive at one `snapshot.ubuntu.com` timestamp, the Rust toolchain and gate tools by release, crates and wheels by `Cargo.lock` and `uv.lock`. `.github/workflows/bump-pins.yml` advances the archive timestamp weekly and fast-forwards `main` only on green CI; everything else moves only when edited.
 
 
 # Important
 
-- No store SDKs. Workshop cannot pin a store SDK's revision, so a store release silently rebuilds every layer above it. Write an in-project SDK instead.
-- Every download in a hook names a version and verifies a sha256. Never install from a branch, `latest`, or a piped installer script.
-- `project-pins` stays first in every workshop. Workshop hashes each layer together with every layer below it, so moving the snapshot rebuilds everything and nothing above it can install from a different archive.
-- A hook sees only its own SDK directory, so a pin cannot be read from the tree. Where a pin must match a file in the tree, `make check` compares them (the Rust toolchain, against `client/rust-toolchain.toml`).
-- Workshop itself floats, locally and in CI alike, so both always run the same release. Pinning only CI would let the two disagree; pinning both means hand bumps of a pre-1.0 tool. The accepted cost: a Workshop format change rebuilds every layer once.
-- Moving to a new Ubuntu release is a human decision: change `base:` in the workshop definitions. The weekly bump only follows updates within the current release.
+- No store SDKs: Workshop cannot pin a store SDK revision, so store releases silently rebuild layers above it. Write an in-project SDK instead.
+- Every download in a hook pins a version and verifies a sha256. Never install from a branch, `latest`, or a piped installer script.
+- Keep `project-pins` first in every workshop. Workshop hashes each layer with every layer below it, so moving the snapshot rebuilds everything and nothing above it can pull from a different archive.
+- Hooks see only their own SDK directory. Where a pin must match a tree file (e.g. Rust toolchain vs `client/rust-toolchain.toml`), `make check` verifies parity.
+- Workshop itself floats locally and in CI so both run the same release; a Workshop format change rebuilds layers once.
+- Changing Ubuntu release is a manual edit to `base:` in `.workshop/*.yaml`; the weekly bump only tracks updates within the current release.
 
 
 # Architecture
 
 ## What cannot be pinned
 
-The base image. Workshop takes `ubuntu@26.04` and LXD refreshes the image under it. The snapshot pin brings the image's packages to the snapshot (including downgrades), so the result does not depend on the image. But a new image fingerprint still changes every layer hash, so the stack rebuilds anyway, with identical contents.
+The base image (`ubuntu@26.04` for `myna`/`myna-shell`, `ubuntu@24.04` for `myna-noble`) is refreshed under LXD. The snapshot pin forces packages (including downgrades) to the pinned archive, so contents match, but a new image fingerprint still changes layer hashes and triggers a rebuild.
 
-## The CI apt cache
+## CI caches
 
-A CI runner shares no layers, so every workshop launch fetches the whole apt set from snapshot.ubuntu.com, which is slow and uneven (4 to 28 minutes for the same launch) and answers the odd 500. `.github/actions/apt-cache` runs apt-cacher-ng on the runner with its cache in the Actions cache, and writes `.workshop/pins/apt-proxy`; finding that file, the pins hook switches the sources to plain http, which the proxy can cache, and routes apt through it while it answers. Without the file the sources stay https and nothing changes locally. The proxy needs the `Remap-snapshot` line in its config: an apt-cacher-ng without it fetches the http URL, follows the redirect itself and serves by-hash indexes that fail their hash check.
-
-## The CI snap cache
-
-launch-workshop installs LXD and Workshop from api.snapcraft.io, which goes down for hours. `.github/actions/snaps` installs them first: from a fresh download when the store answers, else from the newest set in the Actions cache, saved whenever a download brings new revisions. launch-workshop then skips its own installs, so the action must also do what those skip: track `6/stable` on LXD (a file install tracks no channel, and launch-workshop refreshes any other) and open the runner firewall to `workshopbr0`. Nothing else in a launch asks the store: the system SDK ships in Workshop, and the base image comes from cloud-images.ubuntu.com.
+- **Apt (`.github/actions/apt-cache`)** - Runs `apt-cacher-ng` backed by the Actions cache and writes `.workshop/pins/apt-proxy`. When present, the pins hook switches sources to plain HTTP and routes apt through the proxy (avoiding slow/flaky direct `snapshot.ubuntu.com` fetches). Locally the file is absent and sources stay HTTPS. The proxy config requires `Remap-snapshot` so `apt-cacher-ng` does not follow redirects itself and serve mismatched by-hash indexes.
+- **Snaps (`.github/actions/snaps`)** - Installs LXD and Workshop before `launch-workshop` runs (fresh download when the store answers, else cached from Actions) so store outages do not fail CI. Because `launch-workshop` then skips its own install steps, the action also tracks `6/stable` on LXD and opens the runner firewall to `workshopbr0`.
