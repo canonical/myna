@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BinaryHeap, HashSet};
 use std::fmt;
 
 use crate::text_wire::Capability;
+use crate::topology::{self, Node, NodeSpec, PortType, Topology};
 
 /// The snaps whose text models are used, until the store can be searched
 /// for providers: any snap can declare a text role on the shared plug.
@@ -98,6 +99,21 @@ pub struct Implementation {
     pub quality: u32,
 }
 
+impl From<&Implementation> for NodeSpec {
+    /// An implementation is a node with one text input and one text output.
+    fn from(imp: &Implementation) -> Self {
+        NodeSpec {
+            task: imp.task.clone(),
+            class: imp.class,
+            inputs: vec![PortType::Text(imp.accepts.clone())],
+            outputs: vec![vec![PortType::Text(imp.produces.clone())]],
+            installed: imp.installed,
+            latency_ms: imp.latency_ms,
+            quality: imp.quality,
+        }
+    }
+}
+
 /// What a declared model does: one implementation per language it reads
 /// and, for one that changes it, per language or script it writes, each
 /// with the parameters that make the model do it. None for a class this
@@ -180,14 +196,14 @@ pub enum Skip {
 /// script itself beats a model plus a converter.
 type Cost = [u32; 6];
 
-fn cost(imp: &Implementation) -> Cost {
-    let converter = imp.class == Class::Transcode;
+fn cost(spec: &NodeSpec) -> Cost {
+    let converter = spec.class == Class::Transcode;
     [
-        u32::from(!imp.installed),
+        u32::from(!spec.installed),
         u32::from(!converter),
         u32::from(converter),
-        imp.latency_ms,
-        1000u32.saturating_sub(imp.quality),
+        spec.latency_ms,
+        1000u32.saturating_sub(spec.quality),
         1,
     ]
 }
@@ -196,14 +212,14 @@ fn add(a: Cost, b: Cost) -> Cost {
     std::array::from_fn(|i| a.get(i).copied().unwrap_or(0) + b.get(i).copied().unwrap_or(0))
 }
 
-/// The cheapest run of `usable` implementations from `start` to a type
-/// `goal` takes, and the type it ends on.
+/// The cheapest run of `usable` nodes from a link of type `start` to a
+/// type `goal` takes, and the type it ends on.
 fn reach(
-    impls: &[Implementation],
-    start: &Tongue,
-    usable: impl Fn(&Implementation) -> bool,
-    goal: impl Fn(&Tongue) -> bool,
-) -> Option<(Cost, Vec<usize>, Tongue)> {
+    specs: &[NodeSpec],
+    start: &PortType,
+    usable: impl Fn(&NodeSpec) -> bool,
+    goal: impl Fn(&PortType) -> bool,
+) -> Option<(Cost, Vec<usize>, PortType)> {
     let mut heap = BinaryHeap::from([Reverse(([0; 6], start.clone(), Vec::new()))]);
     let mut seen = HashSet::new();
     while let Some(Reverse((c, at, path))) = heap.pop() {
@@ -213,26 +229,31 @@ fn reach(
         if !seen.insert(at.clone()) {
             continue;
         }
-        for (i, imp) in impls.iter().enumerate() {
-            if usable(imp) && imp.accepts.accepts(&at) && imp.produces != at {
+        for (i, spec) in specs.iter().enumerate() {
+            let Some(made) = spec.output() else { continue };
+            if usable(spec) && spec.input().is_some_and(|input| input.accepts(&at)) && *made != at {
                 let next = [path.as_slice(), &[i]].concat();
-                heap.push(Reverse((add(c, cost(imp)), imp.produces.clone(), next)));
+                heap.push(Reverse((add(c, cost(spec)), made.clone(), next)));
             }
         }
     }
     None
 }
 
-fn route(impls: &[Implementation], step: &Step, at: &Tongue) -> Outcome {
-    let own = |imp: &Implementation| imp.task == step.task;
-    let Some(class) = impls.iter().find(|imp| own(imp)).map(|imp| imp.class) else {
+fn language_of(spec: &NodeSpec) -> Option<&String> {
+    spec.input().and_then(PortType::text).map(|t| &t.language)
+}
+
+fn route(specs: &[NodeSpec], step: &Step, at: &Tongue) -> Outcome {
+    let own = |spec: &NodeSpec| spec.task == step.task;
+    let Some(class) = specs.iter().find(|spec| own(spec)).map(|spec| spec.class) else {
         return Outcome::Skipped(Skip::Unknown);
     };
     if class == Class::Transcode {
-        let mut own_languages = impls
+        let mut own_languages = specs
             .iter()
-            .filter(|imp| own(imp))
-            .map(|imp| &imp.accepts.language);
+            .filter(|spec| own(spec))
+            .filter_map(language_of);
         if !own_languages
             .clone()
             .any(|language| *language == at.language)
@@ -242,57 +263,128 @@ fn route(impls: &[Implementation], step: &Step, at: &Tongue) -> Outcome {
             }
         }
     }
-    let converter = |imp: &Implementation| imp.class == Class::Transcode;
+    let converter = |spec: &NodeSpec| spec.class == Class::Transcode;
+    let here = PortType::Text(at.clone());
     let found = match (class, &step.to) {
-        (Class::Edit | Class::Format, _) => impls
+        (Class::Edit | Class::Format, _) => specs
             .iter()
             .enumerate()
-            .filter(|(_, imp)| own(imp))
+            .filter(|(_, spec)| own(spec))
             .filter_map(|(i, edit)| {
-                let (c, path, end) = reach(impls, at, converter, |t| edit.accepts.accepts(t))?;
+                let wants = edit.input()?;
+                let (c, path, end) = reach(specs, &here, converter, |t| wants.accepts(t))?;
                 Some((add(c, cost(edit)), [path, vec![i]].concat(), end))
             })
             .min_by_key(|(c, ..)| *c),
         (_, Some(to)) if to.accepts(at) => return Outcome::Skipped(Skip::Already),
-        (_, Some(to)) => reach(
-            impls,
-            at,
-            |imp| own(imp) || converter(imp),
-            |t| to.accepts(t),
-        ),
+        (_, Some(to)) => {
+            let to = PortType::Text(to.clone());
+            reach(
+                specs,
+                &here,
+                |spec| own(spec) || converter(spec),
+                |t| to.accepts(t),
+            )
+        }
         (_, None) => None,
     };
     let Some((_, path, produces)) = found else {
         return Outcome::Skipped(Skip::Unreachable);
     };
+    let Some(produces) = produces.text().cloned() else {
+        return Outcome::Skipped(Skip::Unreachable);
+    };
     Outcome::Runs {
         installed: path
             .iter()
-            .all(|&i| impls.get(i).is_some_and(|imp| imp.installed)),
+            .all(|&i| specs.get(i).is_some_and(|spec| spec.installed)),
         hops: path
             .into_iter()
             .map(|i| Hop {
                 implementation: i,
-                inserted: impls.get(i).is_some_and(|imp| !own(imp)),
+                inserted: specs.get(i).is_some_and(|spec| !own(spec)),
             })
             .collect(),
         produces,
     }
 }
 
+/// How each step node of `topology` runs on text of type `input`, by node
+/// id. A node feeds the type its feeder leaves to its own steps and to
+/// every node it feeds, so a branch never sees another's changes. `step_of`
+/// says which nodes are steps; a node that is not, or that is off, leaves
+/// the text as it is and has no outcome.
+pub fn solve_topology(
+    topology: &Topology,
+    input: &Tongue,
+    impls: &[Implementation],
+    step_of: impl Fn(&Node) -> Option<Step>,
+) -> BTreeMap<String, Outcome> {
+    let specs: Vec<NodeSpec> = impls.iter().map(NodeSpec::from).collect();
+    let mut leaves: BTreeMap<&str, Tongue> = BTreeMap::new();
+    let mut outcomes = BTreeMap::new();
+    for node in topology.in_order() {
+        let at = topology
+            .feeder(&node.id)
+            .and_then(|feeder| leaves.get(feeder.id.as_str()))
+            .unwrap_or(input)
+            .clone();
+        let step = node.on.then(|| step_of(node)).flatten();
+        let leaving = match step.map(|step| route(&specs, &step, &at)) {
+            Some(Outcome::Runs {
+                hops,
+                produces,
+                installed,
+            }) => {
+                outcomes.insert(
+                    node.id.clone(),
+                    Outcome::Runs {
+                        hops,
+                        produces: produces.clone(),
+                        installed,
+                    },
+                );
+                produces
+            }
+            Some(skipped) => {
+                outcomes.insert(node.id.clone(), skipped);
+                at
+            }
+            None => at,
+        };
+        leaves.insert(node.id.as_str(), leaving);
+    }
+    outcomes
+}
+
+/// The text steps of a stored topology: every node that is not a builtin
+/// kind, its `to` parameter the target of a translate or transcode.
+pub fn step_of_node(node: &Node) -> Option<Step> {
+    (!topology::is_builtin(&node.spec)).then(|| Step {
+        task: node.spec.clone(),
+        to: node.params.get("to").map(|to| Tongue::parse(to)),
+    })
+}
+
 /// How each step of `graph` runs on text of type `input`, in order. A
 /// skipped step leaves the type as it was.
 pub fn solve(graph: &[Step], input: &Tongue, impls: &[Implementation]) -> Vec<Outcome> {
-    let mut at = input.clone();
-    graph
-        .iter()
-        .map(|step| {
-            let outcome = route(impls, step, &at);
-            if let Outcome::Runs { produces, .. } = &outcome {
-                at = produces.clone();
-            }
-            outcome
-        })
+    let nodes = (0..graph.len())
+        .map(|i| Node::new(&i.to_string(), "step"))
+        .collect();
+    let Ok(line) = Topology::chain(nodes) else {
+        return Vec::new();
+    };
+    let step_of = |node: &Node| {
+        node.id
+            .parse::<usize>()
+            .ok()
+            .and_then(|i| graph.get(i))
+            .cloned()
+    };
+    let mut outcomes = solve_topology(&line, input, impls, step_of);
+    (0..graph.len())
+        .filter_map(|i| outcomes.remove(&i.to_string()))
         .collect()
 }
 
@@ -516,5 +608,54 @@ mod tests {
             &impls,
         );
         assert_eq!(tasks(&plan[0], &impls), ["en>zh-Hans"]);
+    }
+
+    fn node(id: &str, task: &str, to: Option<&str>) -> Node {
+        let mut node = Node::new(id, task);
+        if let Some(to) = to {
+            node.params.insert("to".into(), to.into());
+        }
+        node
+    }
+
+    #[test]
+    fn each_branch_of_a_fan_out_starts_from_the_text_its_feeder_left() {
+        let impls = [tidy("en"), tidy("fr"), pair("en", "fr")];
+        let link = |from: &str, to: &str| crate::topology::Link {
+            from: from.into(),
+            to: to.into(),
+        };
+        let topology = Topology::new(
+            vec![
+                node("speech", topology::SPEECH, None),
+                node("tidy", "text.cleanup", None),
+                node("type", "sink.type", None),
+                node("say", "text.translate", Some("fr")),
+                node("clean-fr", "text.cleanup", None),
+            ],
+            vec![
+                link("speech", "tidy"),
+                link("tidy", "type"),
+                link("tidy", "say"),
+                link("say", "clean-fr"),
+            ],
+        )
+        .unwrap();
+        let plan = solve_topology(&topology, &Tongue::parse("en"), &impls, step_of_node);
+        assert_eq!(plan.keys().collect::<Vec<_>>(), ["clean-fr", "say", "tidy"]);
+        assert_eq!(tasks(&plan["tidy"], &impls), ["en>en"]);
+        assert_eq!(tasks(&plan["say"], &impls), ["en>fr"]);
+        assert_eq!(tasks(&plan["clean-fr"], &impls), ["fr>fr"]);
+    }
+
+    #[test]
+    fn a_node_that_is_off_leaves_the_text_and_has_no_outcome() {
+        let impls = [tidy("en"), pair("en", "fr"), tidy("fr")];
+        let mut off = node("a", "text.translate", Some("fr"));
+        off.on = false;
+        let topology = Topology::chain(vec![off, node("b", "text.cleanup", None)]).unwrap();
+        let plan = solve_topology(&topology, &Tongue::parse("en"), &impls, step_of_node);
+        assert_eq!(plan.keys().collect::<Vec<_>>(), ["b"]);
+        assert_eq!(tasks(&plan["b"], &impls), ["en>en"]);
     }
 }
