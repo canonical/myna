@@ -621,7 +621,7 @@ mod tests {
     #[test]
     fn each_branch_of_a_fan_out_starts_from_the_text_its_feeder_left() {
         let impls = [tidy("en"), tidy("fr"), pair("en", "fr")];
-        let link = |from: &str, to: &str| crate::topology::Link {
+        let link = |from: &str, to: &str| topology::Link {
             from: from.into(),
             to: to.into(),
         };
