@@ -59,6 +59,7 @@ from myna.testbed.adapter import Candidate, runtime_versions
 from myna.testbed.amd_npu.decode import Decoder, Tokenizer, Window
 from myna.testbed.amd_npu.engine import NpuEngine, NpuError
 from myna.testbed.amd_npu.frontend import log_mel
+from myna.testbed.keyword_bias import KeywordCorrector, keyword_corrector, scored_near_misses
 from myna.testbed.streaming.strategies import Hypothesis, Word
 from myna.testbed.whisper import (
     _LOG_PROB_THRESHOLD,
@@ -170,6 +171,7 @@ class AmdNpuWhisperAdapter:
         return Capabilities(
             models=(f"whisper-{self._label}",),
             punctuation=True,
+            keywords=True,
             streaming=False,
             runtime=runtime,
         )
@@ -322,7 +324,8 @@ class AmdNpuWhisperAdapter:
         prompt = (config.prompt or "").strip()
         context = tokenizer.encode(" " + prompt) if prompt else []
         granularity = config.timestamp_granularity
-        region: list[tuple[Window, list[Word]]] = []
+        corrector = keyword_corrector(config.keywords)
+        region: list[tuple[Window, list[Word], str]] = []
         finals: list[TranscriptionFinal] = []
 
         def decode(samples: NDArray[np.float32], offset: float) -> Hypothesis:
@@ -338,24 +341,26 @@ class AmdNpuWhisperAdapter:
                     language=language,
                     prompt=context[-PROMPT_TOKENS:],
                 )
+                text = tokenizer.decode(window.tokens)
+                if config.keywords and not window.silent:
+                    text = _with_keywords(model, window, config.keywords, corrector)
             if language is None:
                 language = window.language
             if window.silent:
                 return Hypothesis(words=[])
-            text = tokenizer.decode(window.tokens)
             end = offset + len(samples) / WHISPER_RATE
             words = [Word(piece, offset, end) for piece in _UNALIGNED_WORD.findall(text)]
-            region.append((window, words))
+            region.append((window, words, text))
             return Hypothesis(words=words)
 
         async def on_commit(_text: str, committed: list[Word]) -> None:
             """``committed`` is the last region's words less those its overlap
             repeated."""
-            ((window, words),) = region
+            ((window, words, heard),) = region
             region.clear()
-            if len(committed) == len(words):
+            if len(committed) == len(words) and heard == tokenizer.decode(window.tokens):
                 tokens = list(window.tokens)
-                text = tokenizer.decode(tokens).rstrip()
+                text = heard.rstrip()
             else:
                 text = "".join(w.text for w in committed).rstrip()
                 tokens = tokenizer.encode(text)
@@ -378,6 +383,53 @@ class AmdNpuWhisperAdapter:
         if token is None:
             raise ValueError(f"Whisper does not know the language {language!r}")
         return token
+
+
+def _with_keywords(
+    model: _Model,
+    window: Window,
+    keywords: tuple[str, ...],
+    corrector: KeywordCorrector | None,
+) -> str:
+    """``window``'s text with keyword near misses the decoder nearly supports
+    folded in (`scored_near_misses`, scored over the window the engine still
+    holds, so call it under the model's lock right after the decode), then
+    the corrector's rewrites. The Whisper rules: the decode itself never sees
+    the keywords (server/.kb/model-evaluation.md)."""
+    tokenizer = model.tokenizer
+    words, confidences = _words(tokenizer, window)
+
+    def score(texts: list[str]) -> list[float]:
+        encoded = [tokenizer.encode(" " + t) for t in texts]
+        return model.decoder.score(model.engine, window.language, encoded)
+
+    for first, end, text in sorted(scored_near_misses(words, keywords, score), reverse=True):
+        words[first:end] = [text]
+        confidences[first:end] = [1.0]
+    if corrector is not None:
+        for first, end, text in reversed(corrector.corrections(words, confidences)):
+            words[first:end] = [text]
+            confidences[first:end] = [1.0]
+    return "".join(words)
+
+
+def _words(tokenizer: Tokenizer, window: Window) -> tuple[list[str], list[float]]:
+    """The window's words, each with its leading space, and each word's least
+    likely token's probability. A token belongs to every word its decoded
+    characters touch: byte-level pieces of one character decode together."""
+    ends = [len(tokenizer.decode(window.tokens[: i + 1])) for i in range(len(window.tokens))]
+    words: list[str] = []
+    confidences: list[float] = []
+    for match in _UNALIGNED_WORD.finditer(tokenizer.decode(window.tokens)):
+        start = match.start() + len(match.group()) - len(match.group().lstrip())
+        touching = [
+            p
+            for p, b, e in zip(window.probabilities, [0, *ends], ends, strict=False)
+            if b < match.end() and e > start
+        ]
+        words.append(match.group())
+        confidences.append(min(touching, default=1.0))
+    return words, confidences
 
 
 def _failed(exc: Exception) -> TranscriptionError:

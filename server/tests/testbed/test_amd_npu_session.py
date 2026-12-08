@@ -527,6 +527,7 @@ async def test_capabilities_are_honest(monkeypatch):
     caps = h.adapter.capabilities()
     assert caps.input_formats == (WHISPER_FORMAT,) and caps.runtime["tokenizers"] == "9.9"
     assert (caps.translation, caps.streaming, caps.punctuation) == (False, False, True)
+    assert caps.keywords is True
     assert caps.languages == ("*",) and caps.models == ("whisper-model-large-v3-turbo-npu",)
     assert caps.runtime["device"] == "npu" and "fastflowlm" not in caps.runtime
     await h.run(language="en")
@@ -585,3 +586,57 @@ def test_silero_strips_what_faster_whispers_vad_calls_silence(monkeypatch):
     silence = amd_npu._silero_speech(np.zeros(8, np.float32))
     assert silence.size == 0 and silence.dtype == np.float32
     assert calls == ["defaults", "defaults"]
+
+
+# --- Keywords: the decode never sees them; near misses are scored after -----
+
+
+def _favouring(h: Harness, text: str, bonus: float) -> None:
+    """Make the engine find ``text``'s one token this plausible anywhere."""
+    (token,) = h.tok.encode(text)
+    h.engine_kwargs["favour"] = {token: bonus}
+
+
+async def test_a_near_miss_the_npu_nearly_supports_becomes_the_keyword():
+    h = Harness([" I use pype wire."])
+    _favouring(h, " PipeWire.", 10.0)
+
+    events = await h.run(language="en", keywords=("PipeWire",))
+
+    assert _text(events) == "I use PipeWire."
+    assert len(h.engine.encoded) == 1, "scored over the decoded window, never re-encoded"
+    assert all(d.SOT_PREV not in seq for seq in h.engine.fed), "keywords never prompt"
+
+
+async def test_a_near_miss_the_npu_does_not_support_stays_as_heard():
+    h = Harness([" I use pype wire."])
+
+    events = await h.run(language="en", keywords=("PipeWire",))
+
+    assert _text(events) == "I use pype wire."
+
+
+async def test_a_keyword_heard_but_for_case_is_written_as_listed():
+    h = Harness([" I use pipewire daily."])
+
+    events = await h.run(language="en", keywords=("PipeWire",))
+
+    assert _text(events) == "I use PipeWire daily."
+
+
+async def test_the_corrected_text_is_what_the_next_region_is_prompted_with():
+    h = Harness([" I use pipewire.", " It works."])
+    pcm = _pcm(_speech(21), np.zeros(RATE, np.float32), _speech(3))
+
+    await h.run(pcm, language="en", keywords=("PipeWire",))
+
+    assert len(h.engine.encoded) == 2
+    assert h.prompts()[-1][:-4] == [d.SOT_PREV, *h.tok.encode(" I use PipeWire.")]
+
+
+async def test_without_keywords_a_window_costs_no_extra_npu_steps():
+    h = Harness([" I use pype wire."])
+
+    await h.run(language="en")
+
+    assert len(h.engine.fed) == 2, "the encode, then one decode"
