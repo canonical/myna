@@ -254,6 +254,17 @@ mod tests {
         assert!(parse_wav(&bytes).unwrap_err().contains("format tag"));
     }
 
+    /// Either half of the RIFF/WAVE signature missing is not a WAV file.
+    #[test]
+    fn a_file_missing_either_signature_is_not_a_wav() {
+        let good = wav(AudioFormat::default(), &[0u8; 10]);
+        for (at, tag) in [(0, b"RIFX"), (8, b"WAVX")] {
+            let mut bytes = good.clone();
+            bytes[at..at + 4].copy_from_slice(tag);
+            assert_eq!(parse_wav(&bytes).unwrap_err(), "not a RIFF/WAVE file");
+        }
+    }
+
     #[tokio::test]
     async fn chunks_cover_all_data_in_declared_format() {
         let fmt = AudioFormat::default(); // 16 kHz mono s16 → 32 000 B/s
