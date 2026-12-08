@@ -1244,19 +1244,44 @@ fn held_dictation_ending(
 
 #[test]
 fn a_retraction_reaches_the_sentence_it_takes_back_across_the_hold() {
+    retraction_across_the_hold(
+        vec![
+            OrchestratorEvent::Final("It shapes in plugins bad.".into()),
+            OrchestratorEvent::Unstable("Sor".into()),
+            OrchestratorEvent::Final(" Sorry scratch that. It's".into()),
+            OrchestratorEvent::Unstable("in".into()),
+            OrchestratorEvent::Final(" in plugins good.".into()),
+            OrchestratorEvent::Unstable("The".into()),
+            OrchestratorEvent::Final(" Then more.".into()),
+            OrchestratorEvent::Transcribing,
+        ],
+        "It shapes in plugins bad. Sorry scratch that.",
+    );
+}
+
+#[test]
+fn a_lead_in_sentence_before_the_cue_is_held_and_retracted_with_it() {
+    retraction_across_the_hold(
+        vec![
+            OrchestratorEvent::Final("It ships in plugins bad.".into()),
+            OrchestratorEvent::Unstable("Sor".into()),
+            OrchestratorEvent::Final(" Sorry.".into()),
+            OrchestratorEvent::Unstable("Scr".into()),
+            OrchestratorEvent::Final(" Scratch that. It's".into()),
+            OrchestratorEvent::Unstable("in".into()),
+            OrchestratorEvent::Final(" in plugins good.".into()),
+            OrchestratorEvent::Unstable("The".into()),
+            OrchestratorEvent::Final(" Then more.".into()),
+            OrchestratorEvent::Transcribing,
+        ],
+        "It ships in plugins bad. Sorry. Scratch that.",
+    );
+}
+
+fn retraction_across_the_hold(events: Vec<OrchestratorEvent>, first_piece: &str) {
     let injector = MockInjector::new();
     let inject_log = injector.log();
     let pieces = Arc::new(Mutex::new(Vec::new()));
-    let events = vec![
-        OrchestratorEvent::Final("It shapes in plugins bad.".into()),
-        OrchestratorEvent::Unstable("Sor".into()),
-        OrchestratorEvent::Final(" Sorry scratch that. It's".into()),
-        OrchestratorEvent::Unstable("in".into()),
-        OrchestratorEvent::Final(" in plugins good.".into()),
-        OrchestratorEvent::Unstable("The".into()),
-        OrchestratorEvent::Final(" Then more.".into()),
-        OrchestratorEvent::Transcribing,
-    ];
     let mut controller = DesktopController::builder()
         .trigger(ScriptedTrigger::new([
             TriggerEdge::Press,
@@ -1280,10 +1305,7 @@ fn a_retraction_reaches_the_sentence_it_takes_back_across_the_hold() {
     assert_eq!(
         *pieces.lock().unwrap(),
         [
-            (
-                "It shapes in plugins bad. Sorry scratch that.".to_owned(),
-                String::new()
-            ),
+            (first_piece.to_owned(), String::new()),
             (
                 "It's in plugins good. Then more.".to_owned(),
                 "It's in plugins good. Then more.".to_owned()

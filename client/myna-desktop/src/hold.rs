@@ -14,6 +14,8 @@ use crate::dbus::{PropertyValue, SharedBus};
 ///
 /// A sentence that the next finished one takes back ("scratch that") is
 /// not released: both go to the steps as one piece, so the cue can reach it.
+/// Sentences of lead-ins alone ("Sorry.") go with the cue, and while they are
+/// the last finished ones a cue may still follow, so they are held too.
 pub fn settled(pending: &str) -> usize {
     let ends = sentence_ends(pending);
     let Some(last) = ends.len().checked_sub(1) else {
@@ -28,9 +30,16 @@ pub fn settled(pending: &str) -> usize {
         let range = start(i)..ends.get(i).copied().unwrap_or(0);
         pending.get(range).unwrap_or("")
     };
+    use myna_core::retraction::{lead_in_only, takes_back_previous};
     let mut keep = last;
-    if myna_core::retraction::takes_back_previous(sentence(last)) {
-        keep = last.saturating_sub(1);
+    while keep > 0 && lead_in_only(sentence(keep)) {
+        keep -= 1;
+    }
+    if takes_back_previous(sentence(keep)) {
+        while keep > 0 && lead_in_only(sentence(keep - 1)) {
+            keep -= 1;
+        }
+        keep = keep.saturating_sub(1);
     }
     keep.checked_sub(1)
         .map_or(0, |i| ends.get(i).copied().unwrap_or(0))
@@ -156,6 +165,32 @@ mod tests {
         assert_eq!(settled(&held("")), 0);
         let pending = held(" It is good. More");
         assert_eq!(released(&pending), format!("{BAD} {CUE}"));
+    }
+
+    const HEARD: &str = "It ships in plugins bad. Sorry. Scratch that. It's in plugins good.";
+
+    #[test]
+    fn a_lead_in_sentence_is_held_with_the_sentence_before_it() {
+        assert_eq!(settled("It ships in plugins bad. Sorry."), 0);
+        assert_eq!(settled("It ships in plugins bad. Sorry. Scratch"), 0);
+        assert_eq!(settled("One. Two. Sorry. Oh, sorry. Thr"), "One.".len());
+        let pending = format!("{HEARD} More");
+        assert_eq!(
+            released(&pending),
+            "It ships in plugins bad. Sorry. Scratch that."
+        );
+        assert_eq!(
+            settled("It ships in plugins bad. Sorry. Scratch that. It"),
+            0
+        );
+    }
+
+    #[test]
+    fn a_sentence_after_lead_ins_that_is_no_cue_releases_normally() {
+        let pending = "One. Two. Sorry. I meant Tuesday. More";
+        assert_eq!(released(pending), "One. Two. Sorry.");
+        let pending = "One. Scratch that. Sorry. Four. More";
+        assert_eq!(released(pending), "One. Scratch that. Sorry.");
     }
 
     #[test]
