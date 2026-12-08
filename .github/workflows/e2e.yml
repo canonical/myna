@@ -190,6 +190,7 @@ jobs:
           if [ "$FORK" = true ]; then say "fork, store latest/edge" ""; exit 0; fi
           # The suites need the backends only, not the myna snap (the tree's is
           # built here): wait for their build jobs, which release them.
+          # shellcheck disable=SC2016 # a jq program: its $b is jq's
           verdict='
             [.jobs[] | select(.name | startswith("build (") and (startswith("build (myna,") | not))] as $b
             | if ($b | length) > 0 and all($b[]; .status == "completed")
