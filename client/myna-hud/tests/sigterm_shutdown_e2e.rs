@@ -56,7 +56,8 @@ async fn sigterm_quits_the_application_instead_of_killing_it() {
     if let Some(headless) = &headless {
         command
             .env("DISPLAY", &headless.display)
-            .env_remove("WAYLAND_DISPLAY");
+            .env_remove("WAYLAND_DISPLAY")
+            .env("GDK_BACKEND", "x11");
     }
     let mut hud = Hud(command.spawn().expect("spawn myna-hud"));
 
