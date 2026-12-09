@@ -1,5 +1,6 @@
 //! Unix WebSocket server implementing `myna-diarization-v1`.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -13,16 +14,27 @@ use crate::protocol::{
 };
 
 /// Write `provider.env` beside `socket_path` so Myna's daemon discovers this
-/// provider on the `inference-provider` content share.
+/// provider on the `inference-provider` content share. Uses a relative
+/// `UNIX_SOCKET` filename so it resolves inside the consumer snap's mount
+/// namespace (`/var/snap/myna/current/backend/provider-N/`).
 pub fn write_provider_env(socket_path: &Path) -> std::io::Result<()> {
     if let Some(dir) = socket_path.parent() {
         std::fs::create_dir_all(dir)?;
-        let env_path = dir.join("provider.env");
+        let snap_name =
+            std::env::var("SNAP_NAME").unwrap_or_else(|_| "myna-diarization".to_owned());
+        let snap_instance =
+            std::env::var("SNAP_INSTANCE_NAME").unwrap_or_else(|_| snap_name.clone());
+        let sock_name = socket_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("diarization.sock");
+        let tmp = dir.join("provider.env.tmp");
         let body = format!(
-            "MYNA_ROLE=diarization\nMYNA_SOCKET={}\nMYNA_PROTOCOL={PROTOCOL}\n",
-            socket_path.display()
+            "SNAP_NAME={snap_name}\nSNAP_INSTANCE_NAME={snap_instance}\nUNIX_SOCKET={sock_name}\nMYNA_ROLE=diarization\nMYNA_PROTOCOL={PROTOCOL}\n"
         );
-        std::fs::write(env_path, body)?;
+        std::fs::write(&tmp, body)?;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))?;
+        std::fs::rename(tmp, dir.join("provider.env"))?;
     }
     Ok(())
 }
@@ -44,6 +56,8 @@ where
         let _ = std::fs::remove_file(socket_path);
     }
     let listener = UnixListener::bind(socket_path)?;
+    // System daemon socket must be connectable by the per-user myna daemon.
+    let _ = std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o666));
     tokio::pin!(shutdown);
 
     loop {

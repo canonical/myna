@@ -12,8 +12,10 @@ content interface (`myna:backend` <-> `myna-diarization:provider`) and
 writes `provider.env` beside the socket:
 
 ```sh
+SNAP_NAME=myna-diarization
+SNAP_INSTANCE_NAME=myna-diarization
+UNIX_SOCKET=diarization.sock
 MYNA_ROLE=diarization
-MYNA_SOCKET=/var/snap/myna-diarization/common/share/provider/diarization.sock
 MYNA_PROTOCOL=myna-diarization-v1
 ```
 

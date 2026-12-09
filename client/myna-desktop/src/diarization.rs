@@ -72,20 +72,23 @@ pub fn discover_socket(backend_dir: Option<&Path>) -> Option<PathBuf> {
             continue;
         };
         let mut role = None;
-        let mut socket = None;
+        let mut unix_socket = None;
+        let mut abs_socket = None;
         for line in body.lines() {
             if let Some((k, v)) = line.split_once('=') {
                 let k = k.trim();
                 let v = v.trim().trim_matches('"').trim_matches('\'');
                 match k {
                     "MYNA_ROLE" => role = Some(v.to_owned()),
-                    "MYNA_SOCKET" => socket = Some(PathBuf::from(v)),
+                    "UNIX_SOCKET" => unix_socket = Some(entry.path().join(v)),
+                    "MYNA_SOCKET" => abs_socket = Some(PathBuf::from(v)),
                     _ => {}
                 }
             }
         }
         if role.as_deref() == Some("diarization") {
-            if let Some(sock) = socket.filter(|s| s.exists()) {
+            let candidate = unix_socket.or(abs_socket);
+            if let Some(sock) = candidate.filter(|s| s.exists()) {
                 return Some(sock);
             }
         }
