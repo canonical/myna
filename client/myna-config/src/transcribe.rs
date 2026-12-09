@@ -471,7 +471,7 @@ mod tests {
     fn only_a_published_change_carries_a_result() {
         use gtk4::glib::prelude::ToVariant;
         let json = r#"{"name":"a.txt","ok":false,"message":"nope"}"#;
-        let changed: std::collections::HashMap<String, gtk4::glib::Variant> =
+        let changed: HashMap<String, gtk4::glib::Variant> =
             [("FileResult".to_owned(), json.to_variant())].into();
         let params = (
             "com.canonical.Myna.Dictation",
@@ -480,7 +480,7 @@ mod tests {
         )
             .to_variant();
         assert_eq!(published_result(&params).as_deref(), Some(json));
-        let other: std::collections::HashMap<String, gtk4::glib::Variant> =
+        let other: HashMap<String, gtk4::glib::Variant> =
             [("Activity".to_owned(), "x".to_variant())].into();
         let params = ("com.canonical.Myna.Dictation", other, Vec::<String>::new()).to_variant();
         assert_eq!(published_result(&params), None);

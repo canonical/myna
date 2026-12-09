@@ -41,7 +41,9 @@ impl<S: AudioSource> AudioSource for TeeAudioSource<S> {
             .capture()
             .map(move |item| {
                 if let Ok(chunk) = &item {
-                    drop(tee.try_send(chunk.data.to_vec()));
+                    if let Err(e) = tee.try_send(chunk.data.to_vec()) {
+                        myna_core::dbg_log!("diarization", "live tee dropped a chunk: {e}");
+                    }
                 }
                 item
             })
@@ -218,7 +220,9 @@ pub async fn open_live(socket_path: &Path) -> Result<LiveDiarizer, String> {
                 }
             }
             if let Ok(commit) = serde_json::to_string(&ClientMessage::AudioCommit) {
-                drop(sink.send(Message::text(commit)).await);
+                if let Err(e) = sink.send(Message::text(commit)).await {
+                    myna_core::dbg_log!("diarization", "audio commit not sent: {e}");
+                }
             }
         };
         let recv_task = async {
@@ -231,7 +235,9 @@ pub async fn open_live(socket_path: &Path) -> Result<LiveDiarizer, String> {
                             }
                         }
                         Ok(ServerMessage::Done { turns }) => {
-                            drop(turns_tx.send(turns).await);
+                            if turns_tx.send(turns).await.is_err() {
+                                myna_core::dbg_log!("diarization", "final turns had no reader");
+                            }
                             break;
                         }
                         Ok(ServerMessage::Error { .. }) => break,

@@ -454,7 +454,7 @@ mod tests {
     /// A processor that saves nothing, but begins and ends the job as the
     /// pipeline does.
     struct Taker {
-        files: std::sync::Arc<FileJobs>,
+        files: Arc<FileJobs>,
         passed: String,
     }
 
@@ -480,7 +480,7 @@ mod tests {
     fn run_with(
         session: impl FnMut(mpsc::Sender<OrchestratorEvent>) -> Session + Send,
     ) -> (FileResult, String) {
-        let files = std::sync::Arc::new(FileJobs::default());
+        let files = Arc::new(FileJobs::default());
         let (tx, mut rx) = mpsc::unbounded_channel();
         files.announce_on(tx);
         let (queued, _write) = job("files", "talk.txt");
@@ -697,17 +697,19 @@ mod tests {
                                     protocol: DIARIZATION_PROTOCOL.to_owned(),
                                     mode,
                                 };
-                                let _ = ws
-                                    .send(Message::text(serde_json::to_string(&ready).unwrap()))
-                                    .await;
+                                drop(
+                                    ws.send(Message::text(serde_json::to_string(&ready).unwrap()))
+                                        .await,
+                                );
                             }
                             ClientMessage::AudioCommit => {
                                 let done = ServerMessage::Done {
                                     turns: turns.clone(),
                                 };
-                                let _ = ws
-                                    .send(Message::text(serde_json::to_string(&done).unwrap()))
-                                    .await;
+                                drop(
+                                    ws.send(Message::text(serde_json::to_string(&done).unwrap()))
+                                        .await,
+                                );
                                 break;
                             }
                             ClientMessage::Capabilities => {
@@ -718,9 +720,10 @@ mod tests {
                                     sample_rate_hz: 16_000,
                                     max_speakers: 8,
                                 };
-                                let _ = ws
-                                    .send(Message::text(serde_json::to_string(&cap).unwrap()))
-                                    .await;
+                                drop(
+                                    ws.send(Message::text(serde_json::to_string(&cap).unwrap()))
+                                        .await,
+                                );
                             }
                         }
                     }
@@ -737,7 +740,7 @@ mod tests {
         let provider_dir = dir.join("myna-diarization");
         std::fs::create_dir_all(&provider_dir).unwrap();
         let sock = provider_dir.join("diarization.sock");
-        let _ = std::fs::remove_file(&sock);
+        drop(std::fs::remove_file(&sock));
         std::fs::write(
             provider_dir.join("provider.env"),
             format!("MYNA_ROLE=diarization\nMYNA_SOCKET={}\n", sock.display()),
@@ -818,7 +821,7 @@ mod tests {
         };
 
         run_queued(&files, &mut session, &mut taker, None).await;
-        let _ = srv.await;
+        drop(srv.await);
         let result = rx.try_recv().expect("file result");
         assert_eq!(
             taker.passed,
@@ -830,7 +833,7 @@ mod tests {
         assert_eq!(speakers.speakers[1].default_label, "Speaker 2");
 
         // Case 2: one speaker -> no labels at all.
-        let _ = std::fs::remove_file(&sock);
+        drop(std::fs::remove_file(&sock));
         let srv2 = spawn_mock_diarizer(
             sock.clone(),
             vec![SpeakerTurn {
@@ -845,7 +848,7 @@ mod tests {
         files.set_pcm_tee(Arc::new(Mutex::new(vec![0u8; 3200])));
         taker.passed.clear();
         run_queued(&files, &mut session, &mut taker, None).await;
-        let _ = srv2.await;
+        drop(srv2.await);
         let result2 = rx.try_recv().expect("solo result");
         assert_eq!(taker.passed, "Hello there. Hi back.");
         assert!(
@@ -853,6 +856,6 @@ mod tests {
             "single speaker omits rename list"
         );
 
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
     }
 }

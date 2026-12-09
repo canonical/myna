@@ -232,9 +232,7 @@ pub fn speech_providers(dir: &Path) -> Vec<Provider> {
         |(serving, _)| {
             serving
                 .into_iter()
-                .filter_map(|(provider, role)| {
-                    is_speech_role(role.as_deref()).then_some(provider)
-                })
+                .filter_map(|(provider, role)| is_speech_role(role.as_deref()).then_some(provider))
                 .collect()
         },
     )

@@ -507,7 +507,7 @@ mod tests {
             mode: DiarizationMode::Live,
             sample_rate_hz: 16_000,
         };
-        let encoded = serde_json::to_string(&start).unwrap_or_default();
+        let encoded = serde_json::to_string(&start).unwrap();
         assert!(encoded.contains("\"type\":\"session.start\""));
         assert_eq!(
             serde_json::from_str::<ClientMessage>(&encoded).ok(),
@@ -517,7 +517,7 @@ mod tests {
         let done = ServerMessage::Done {
             turns: vec![turn(0.0, 1.5, 0)],
         };
-        let encoded = serde_json::to_string(&done).unwrap_or_default();
+        let encoded = serde_json::to_string(&done).unwrap();
         assert!(encoded.contains("\"type\":\"done\""));
         assert_eq!(
             serde_json::from_str::<ServerMessage>(&encoded).ok(),

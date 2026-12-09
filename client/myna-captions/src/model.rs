@@ -362,8 +362,8 @@ mod tests {
             "Speaker 1: Hello there.\nSpeaker 2: Hi back. Unsettled"
         );
         assert_eq!(
-            &default_view.text[..default_view.stable],
-            "Speaker 1: Hello there.\nSpeaker 2: Hi back."
+            default_view.text.get(..default_view.stable),
+            Some("Speaker 1: Hello there.\nSpeaker 2: Hi back.")
         );
 
         let mut names = HashMap::new();
