@@ -229,17 +229,19 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         return;
     };
     editor.page.set_title(&graph.name);
-    // A rename only changes the page title; tearing down and rebuilding rows
-    // while typing in Name steals keyboard focus after 1 char. Never skip
-    // initial population (`shown` empty).
-    if editor.renaming.get() && !editor.shown.borrow().is_empty() {
-        return;
-    }
     let focused = editor
         .page
         .root()
         .and_then(|root| GtkWindowExt::focus(root.downcast_ref::<gtk::Window>()?))
         .and_then(|widget| named_part(&widget));
+    // Never tear down rows or re-grab focus while typing in Name (covers both
+    // synchronous edits and asynchronous GKeyfileSettingsBackend reloads).
+    // Never skip initial population (`shown` empty).
+    if !editor.shown.borrow().is_empty()
+        && (editor.renaming.get() || focused.as_deref() == Some("graph-name"))
+    {
+        return;
+    }
 
     for (group, row) in editor.shown.borrow_mut().drain(..) {
         group.remove(&row);
@@ -876,11 +878,21 @@ mod tests {
             settle();
             entry.set_text("Meeting");
             settle();
+            // Simulate the asynchronous GFileMonitor keyfile reload that fires
+            // after `connect_changed` has already cleared `editor.renaming`.
+            entry.set_position(7);
+            refresh(&ui);
+            settle();
             let focused = GtkWindowExt::focus(&win).and_then(|w| named_part(&w));
             assert_eq!(
                 focused.as_deref(),
                 Some("graph-name"),
-                "focus jumped out of Name after edit"
+                "focus jumped out of Name after async keyfile refresh"
+            );
+            assert_eq!(
+                entry.selection_bounds(),
+                None,
+                "async refresh selected all text in Name"
             );
             let id = ui.editor.borrow().as_ref().unwrap().id.clone();
             assert_eq!(ui.processing().graph(&id).unwrap().name, "Meeting");
