@@ -214,7 +214,6 @@ impl Job {
             .label(gettext("Reading the file…"))
             .wrap(true)
             .xalign(0.0)
-            .selectable(true)
             .build();
         let speakers_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -417,10 +416,14 @@ fn settle(
         }
         Ok(result) => {
             bar.set_visible(false);
+            status.set_selectable(true);
+            status.set_focusable(false);
             status.set_label(&result.said());
         }
         Err(message) => {
             bar.set_visible(false);
+            status.set_selectable(true);
+            status.set_focusable(false);
             status.set_label(&message);
         }
     }

@@ -402,7 +402,21 @@ class FunasrAdapter:
             tokens = _TOKEN_RE.findall(text)
             if last_char and not _UNSPACED_RE.match(last_char) and not _UNSPACED_RE.match(text[0]):
                 tokens[0] = " " + tokens[0]
-            return Hypothesis(words=[Word(token, offset, end) for token in tokens])
+            # SenseVoice has no native word timestamps; spread tokens linearly
+            # across [offset, end] by character length so speaker diarization
+            # can attribute turns within a chunk rather than collapsing all
+            # words onto one speaker.
+            total_chars = sum(max(1, len(t)) for t in tokens)
+            span = max(0.0, end - offset)
+            pos = 0
+            words: list[Word] = []
+            for token in tokens:
+                w = max(1, len(token))
+                t0 = offset + span * (pos / total_chars)
+                pos += w
+                t1 = offset + span * (pos / total_chars)
+                words.append(Word(token, t0, t1))
+            return Hypothesis(words=words)
 
         def committed(text: str) -> None:
             nonlocal last_char

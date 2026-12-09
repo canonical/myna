@@ -37,6 +37,9 @@ pub struct Editor {
     /// Said when no step switched on can run.
     idle: adw::PreferencesGroup,
     banner: adw::Banner,
+    /// True while `name.connect_changed` is writing a rename so `refresh()`
+    /// updates only the page title without tearing down rows or stealing focus.
+    renaming: std::cell::Cell<bool>,
 }
 
 /// Push the editor of graph `id`.
@@ -54,7 +57,17 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         move |entry| {
             let name = entry.text().to_string();
             if !name.trim().is_empty() {
+                if let Some(strong) = ui.upgrade() {
+                    if let Some(ed) = strong.editor.borrow().as_ref() {
+                        ed.renaming.set(true);
+                    }
+                }
                 edit(&ui, &id, Edit::Rename(name));
+                if let Some(strong) = ui.upgrade() {
+                    if let Some(ed) = strong.editor.borrow().as_ref() {
+                        ed.renaming.set(false);
+                    }
+                }
             }
         }
     });
@@ -155,6 +168,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         adding,
         idle,
         banner,
+        renaming: std::cell::Cell::new(false),
     });
     ui.nav().push(&page);
     refresh(ui);
@@ -215,16 +229,17 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         return;
     };
     editor.page.set_title(&graph.name);
+    // A rename only changes the page title; tearing down and rebuilding rows
+    // while typing in Name steals keyboard focus after 1 char. Never skip
+    // initial population (`shown` empty).
+    if editor.renaming.get() && !editor.shown.borrow().is_empty() {
+        return;
+    }
     let focused = editor
         .page
         .root()
         .and_then(|root| GtkWindowExt::focus(root.downcast_ref::<gtk::Window>()?))
         .and_then(|widget| named_part(&widget));
-    // A rename only changes the page title; tearing down and rebuilding rows
-    // while the Name EntryRow is focused steals keyboard focus after 1 char.
-    if focused.as_deref() == Some("graph-name") {
-        return;
-    }
 
     for (group, row) in editor.shown.borrow_mut().drain(..) {
         group.remove(&row);
@@ -833,6 +848,43 @@ mod tests {
                 1,
                 "{titles:?}"
             );
+        });
+    }
+
+    #[test]
+    fn opening_and_renaming_keeps_parts_populated_and_focus_in_name() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::File);
+            let win = gtk::Window::builder().child(&ui.nav()).build();
+            win.present();
+            settle();
+
+            // Page parts must be populated on open (not blank).
+            let shown = texts(&page);
+            assert!(
+                shown.contains(&"The file you transcribe".to_owned()),
+                "page was blank on open: {shown:?}"
+            );
+            assert!(find_named(&page, "speaker-labels").is_some());
+
+            // Focus Name EntryRow, type characters, and verify focus stays inside Name.
+            let name_widget = find_named(&page, "graph-name").expect("graph-name");
+            let entry = name_widget
+                .downcast::<adw::EntryRow>()
+                .expect("adw::EntryRow");
+            assert!(entry.grab_focus());
+            settle();
+            entry.set_text("Meeting");
+            settle();
+            let focused = GtkWindowExt::focus(&win).and_then(|w| named_part(&w));
+            assert_eq!(
+                focused.as_deref(),
+                Some("graph-name"),
+                "focus jumped out of Name after edit"
+            );
+            let id = ui.editor.borrow().as_ref().unwrap().id.clone();
+            assert_eq!(ui.processing().graph(&id).unwrap().name, "Meeting");
+            win.close();
         });
     }
 }

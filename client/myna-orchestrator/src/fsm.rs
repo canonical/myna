@@ -208,6 +208,9 @@ pub struct Fsm {
     /// the session on its own or is folded into whatever failed first, so the
     /// device is never the failure nobody hears about.
     capture_fault: Option<Failure>,
+    /// True once a committed `Final` has emitted timed segments, so `Done`
+    /// does not emit the same segments a second time.
+    emitted_segments: bool,
 }
 
 impl Default for Fsm {
@@ -229,6 +232,7 @@ impl Fsm {
             language: None,
             failure: None,
             capture_fault: None,
+            emitted_segments: false,
         }
     }
 
@@ -344,6 +348,7 @@ impl Fsm {
                     myna_core::Disposition::Committed => {
                         self.on_language(f.language, out);
                         if !f.segments.is_empty() {
+                            self.emitted_segments = true;
                             out.push(Action::Emit(OrchestratorEvent::Segments(f.segments)));
                         }
                         out.push(Action::Emit(OrchestratorEvent::Final(f.text)))
@@ -360,7 +365,7 @@ impl Fsm {
             TranscriptionEvent::Done(d) => {
                 self.on_language(d.language, out);
                 self.transcript = d.text.clone();
-                if !d.segments.is_empty() {
+                if !d.segments.is_empty() && !self.emitted_segments {
                     out.push(Action::Emit(OrchestratorEvent::Segments(d.segments)));
                 }
                 out.push(Action::Emit(OrchestratorEvent::Done(d.text)));
