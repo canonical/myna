@@ -28,6 +28,10 @@ const PROVIDER_ENV: &str = "provider.env";
 const ROLE_KEY: &str = "MYNA_ROLE";
 const ROLE_TEXT: &str = "text";
 
+fn is_speech_role(role: Option<&str>) -> bool {
+    matches!(role, None | Some("speech"))
+}
+
 /// A backend socket, and the snap providing it when a share named one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Provider {
@@ -175,7 +179,7 @@ fn resolve_with(
     let (serving, unusable) = serving(dir, mounted)?;
     let found: Vec<Provider> = serving
         .into_iter()
-        .filter_map(|(provider, role)| (role.as_deref() != Some(ROLE_TEXT)).then_some(provider))
+        .filter_map(|(provider, role)| is_speech_role(role.as_deref()).then_some(provider))
         .collect();
     if let Some(wanted) = wanted {
         return found
@@ -229,7 +233,7 @@ pub fn speech_providers(dir: &Path) -> Vec<Provider> {
             serving
                 .into_iter()
                 .filter_map(|(provider, role)| {
-                    (role.as_deref() != Some(ROLE_TEXT)).then_some(provider)
+                    is_speech_role(role.as_deref()).then_some(provider)
                 })
                 .collect()
         },
