@@ -44,6 +44,7 @@ from myna.core import (
     Disposition,
     EventSink,
     PcmChunk,
+    Segment,
     SessionConfig,
     TranscriptionDone,
     TranscriptionError,
@@ -374,13 +375,25 @@ class IndicConformerAdapter:
                 return Hypothesis(words=model.transcribe_words(samples, offset))
 
             if self._streaming:
-                await self._run_streaming(audio, emit, decode)
+                await self._run_streaming(
+                    audio, emit, decode, timestamp_granularity=config.timestamp_granularity
+                )
                 return
-            text = await self._run_batch(audio, emit, decode)
+            segments: list[Segment] = []
+            text = await self._run_batch(
+                audio,
+                emit,
+                decode,
+                timestamp_granularity=config.timestamp_granularity,
+                collected_segments=segments,
+            )
+            segs = tuple(segments)
             # An empty final would count as a committed segment.
             if text:
-                await emit(TranscriptionFinal(text=text, disposition=Disposition.COMMITTED))
-            await emit(TranscriptionDone(text=text))
+                await emit(
+                    TranscriptionFinal(text=text, segments=segs, disposition=Disposition.COMMITTED)
+                )
+            await emit(TranscriptionDone(text=text, segments=segs))
         except Exception as exc:
             await emit(
                 TranscriptionError(code="inference_failed", message=f"{type(exc).__name__}: {exc}")
@@ -391,13 +404,19 @@ class IndicConformerAdapter:
         audio: AsyncIterator[PcmChunk],
         emit: EventSink,
         decode: DecodeFn,
+        *,
+        timestamp_granularity: str | None = None,
+        collected_segments: list[Segment] | None = None,
     ) -> str:
         from myna.testbed.streaming.batch import run_deferred_batch
+        from myna.testbed.streaming.loop import words_to_segments
 
         parts: list[str] = []
 
-        async def on_commit(text: str, _words: list[Word]) -> None:
+        async def on_commit(text: str, words: list[Word]) -> None:
             parts.append(text)
+            if collected_segments is not None:
+                collected_segments.extend(words_to_segments(words, text, timestamp_granularity))
 
         await run_deferred_batch(audio, emit, decode, on_commit)
         return "".join(parts).strip()
@@ -407,10 +426,13 @@ class IndicConformerAdapter:
         audio: AsyncIterator[PcmChunk],
         emit: EventSink,
         decode: DecodeFn,
+        *,
+        timestamp_granularity: str | None = None,
     ) -> None:
         from myna.testbed.streaming.loop import run_streaming_loop
         from myna.testbed.streaming.strategies import SilenceCut
 
+        segments: list[Segment] = []
         transcript = await run_streaming_loop(
             audio,
             emit,
@@ -425,5 +447,7 @@ class IndicConformerAdapter:
             window_cap_seconds=self._stream_force_cut_s + 5.0,
             overlap_seconds=STREAM_OVERLAP_S,
             partial_cadence_seconds=self._stream_partial_cadence_s or None,
+            timestamp_granularity=timestamp_granularity,
+            collected_segments=segments,
         )
-        await emit(TranscriptionDone(text=transcript))
+        await emit(TranscriptionDone(text=transcript, segments=tuple(segments)))

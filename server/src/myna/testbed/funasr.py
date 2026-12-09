@@ -35,6 +35,7 @@ from myna.core import (
     Disposition,
     EventSink,
     PcmChunk,
+    Segment,
     SessionConfig,
     TranscriptionDone,
     TranscriptionError,
@@ -315,18 +316,35 @@ class FunasrAdapter:
 
             language = self._session_language(config.language)
             if self._streaming:
-                await self._run_streaming_session(audio, emit, config.keywords, language)
+                await self._run_streaming_session(
+                    audio,
+                    emit,
+                    config.keywords,
+                    language,
+                    timestamp_granularity=config.timestamp_granularity,
+                )
                 return
             # Batch: nothing is shown until the audio ends, but the decode
             # runs over bounded regions (streaming.batch).
-            text = await self._run_batch_session(audio, emit, config.keywords, language)
+            segments: list[Segment] = []
+            text = await self._run_batch_session(
+                audio,
+                emit,
+                config.keywords,
+                language,
+                timestamp_granularity=config.timestamp_granularity,
+                collected_segments=segments,
+            )
+            segs = tuple(segments)
             # Silence decodes to control tags alone, leaving nothing to commit.
             # An empty final is not harmless: the harness counts it as a
             # committed segment and dates time_to_first_final from it. Same
             # guard as the whisper adapter.
             if text:
-                await emit(TranscriptionFinal(text=text, disposition=Disposition.COMMITTED))
-            await emit(TranscriptionDone(text=text))
+                await emit(
+                    TranscriptionFinal(text=text, segments=segs, disposition=Disposition.COMMITTED)
+                )
+            await emit(TranscriptionDone(text=text, segments=segs))
         except Exception as exc:
             await emit(
                 TranscriptionError(
@@ -398,16 +416,22 @@ class FunasrAdapter:
         emit: LanguageReport,
         keywords: tuple[str, ...] = (),
         language: str = "auto",
+        *,
+        timestamp_granularity: str | None = None,
+        collected_segments: list[Segment] | None = None,
     ) -> str:
         """Decode bounded regions and return their joined, tag-free text."""
         from myna.testbed.streaming.batch import run_deferred_batch
+        from myna.testbed.streaming.loop import words_to_segments
 
         decode, committed = self._hypothesis_decoder(keywords, language, emit)
         parts: list[str] = []
 
-        async def on_commit(text: str, _words: list[Word]) -> None:
+        async def on_commit(text: str, words: list[Word]) -> None:
             parts.append(text)
             committed(text)
+            if collected_segments is not None:
+                collected_segments.extend(words_to_segments(words, text, timestamp_granularity))
 
         await run_deferred_batch(audio, emit, decode, on_commit)
         return "".join(parts)
@@ -418,6 +442,8 @@ class FunasrAdapter:
         emit: LanguageReport,
         keywords: tuple[str, ...] = (),
         language: str = "auto",
+        *,
+        timestamp_granularity: str | None = None,
     ) -> None:
         """Chunked commit, as Parakeet and IndicConformer do it: a pause past
         the arm point cuts the audio, each region is decoded once and committed
@@ -435,6 +461,7 @@ class FunasrAdapter:
                 committed(event.text)
             await emit(event)
 
+        segments: list[Segment] = []
         transcript = await run_streaming_loop(
             audio,
             observe,
@@ -449,8 +476,10 @@ class FunasrAdapter:
             overlap_seconds=STREAM_OVERLAP_S,
             partial_cadence_seconds=self._stream_partial_cadence_s or None,
             silence_cut_overlap=False,
+            timestamp_granularity=timestamp_granularity,
+            collected_segments=segments,
         )
-        await emit(TranscriptionDone(text=transcript))
+        await emit(TranscriptionDone(text=transcript, segments=tuple(segments)))
 
     # ------------------------------------------------------------------
     # Decode

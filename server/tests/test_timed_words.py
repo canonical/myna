@@ -15,6 +15,8 @@ from websockets.asyncio.client import unix_connect
 from myna.core import AudioFormat, SessionConfig
 from myna.core import wire_ie115 as w
 from myna.core.transport_ws import serve_unix
+from myna.testbed.funasr import FunasrAdapter
+from myna.testbed.indicconformer import IndicConformerAdapter
 from myna.testbed.nemotron import NemotronAdapter, Shape, timed_tokens_to_words
 from myna.testbed.parakeet import ParakeetAdapter
 from myna.testbed.streaming.strategies import Word
@@ -255,3 +257,63 @@ def test_nemotron_timed_tokens_group_subwords_and_clamp() -> None:
         ("hello", 0.1, 0.35),
         ("world", 0.5, 0.7),
     ]
+
+
+class _FakeIndicModel:
+    def transcribe_words(self, samples: np.ndarray, offset: float) -> list[Word]:
+        dur = len(samples) / RATE
+        if dur < 0.2:
+            return []
+        return [
+            Word("namaste", offset + 0.1, offset + min(0.5, dur)),
+            Word("duniya", offset + min(0.6, dur), offset + min(1.0, dur)),
+        ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_indicconformer_timed_words_over_ie115(tmp_path: Path, streaming: bool) -> None:
+    adapter = IndicConformerAdapter(streaming=streaming)
+    adapter._model = _FakeIndicModel()  # type: ignore[assignment]
+
+    frames_off = await _run_ie115_over_socket(adapter, tmp_path / "off", granularity=None)
+    for f in frames_off:
+        assert "segments" not in f
+
+    frames_on = await _run_ie115_over_socket(adapter, tmp_path / "on", granularity="word")
+    deltas = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_DELTA]
+    done = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_COMPLETED]
+    assert deltas and done
+    assert any(d.get("segments") for d in deltas)
+    _assert_monotonic_inside(done[0]["segments"], DURATION_S)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_funasr_timed_words_over_ie115(
+    tmp_path: Path, streaming: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = FunasrAdapter(streaming=streaming)
+    adapter._model = object()
+
+    async def _noop() -> None:
+        pass
+
+    monkeypatch.setattr(adapter, "_warm_up", _noop)
+    monkeypatch.setattr(
+        adapter,
+        "_decode",
+        lambda samples, _kw, _lang: ("<|en|><|NEUTRAL|><|Speech|><|woitn|>hello world", 0.9),
+    )
+    monkeypatch.setattr("myna.testbed.funasr._speech_span", lambda s: s)
+
+    frames_off = await _run_ie115_over_socket(adapter, tmp_path / "off", granularity=None)
+    for f in frames_off:
+        assert "segments" not in f
+
+    frames_on = await _run_ie115_over_socket(adapter, tmp_path / "on", granularity="word")
+    deltas = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_DELTA]
+    done = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_COMPLETED]
+    assert deltas and done
+    assert any(d.get("segments") for d in deltas)
+    _assert_monotonic_inside(done[0]["segments"], DURATION_S)
