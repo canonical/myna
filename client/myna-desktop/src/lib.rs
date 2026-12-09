@@ -42,6 +42,7 @@ pub mod process;
 pub mod shortcut;
 pub mod sound;
 pub mod speech;
+pub mod tape;
 
 pub use controller::{
     auto_stop_due, event_to_indicator, input_quality, AutoStop, ChannelSink, Delivery,

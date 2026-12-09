@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 19:07+0000\n"
+"POT-Creation-Date: 2026-12-09 23:37+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -67,39 +67,39 @@ msgstr ""
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: src/controller.rs:187 src/controller.rs:1042
+#: src/controller.rs:188 src/controller.rs:1043
 msgid "Focus lost"
 msgstr ""
 
-#: src/controller.rs:189
+#: src/controller.rs:190
 msgid "No speech detected"
 msgstr ""
 
-#: src/controller.rs:193
+#: src/controller.rs:194
 msgid "Background noise is high"
 msgstr ""
 
-#: src/controller.rs:910
+#: src/controller.rs:911
 msgid "Text field closed"
 msgstr ""
 
-#: src/controller.rs:918
+#: src/controller.rs:919
 msgid "Dictation cancelled"
 msgstr ""
 
-#: src/controller.rs:1040
+#: src/controller.rs:1041
 msgid "Password field skipped"
 msgstr ""
 
-#: src/controller.rs:1041
+#: src/controller.rs:1042
 msgid "No text field focused"
 msgstr ""
 
-#: src/controller.rs:1043
+#: src/controller.rs:1044
 msgid "Typing unavailable"
 msgstr ""
 
-#: src/controller.rs:1044
+#: src/controller.rs:1045
 msgid "Typing failed"
 msgstr ""
 
@@ -129,32 +129,32 @@ msgstr ""
 msgid "Not saved: Myna was never given {file}. Choose the file again"
 msgstr ""
 
-#: src/process/pipeline.rs:597
+#: src/process/pipeline.rs:606
 msgid ""
 "{step} needs {component} installed, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:605
+#: src/process/pipeline.rs:614
 msgid "A step cannot run here, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:609
+#: src/process/pipeline.rs:618
 msgid "A step is not answering, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:647
+#: src/process/pipeline.rs:658
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline.rs:658
+#: src/process/pipeline.rs:669
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline.rs:700
+#: src/process/pipeline.rs:717
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline.rs:702
+#: src/process/pipeline.rs:719
 msgid "No speech found"
 msgstr ""
 
@@ -236,18 +236,22 @@ msgstr ""
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:241 src/captions.rs:757
+#: src/files.rs:290
+msgid "Identifying speakers"
+msgstr ""
+
+#: src/files.rs:324 src/captions.rs:811
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
-#: src/captions.rs:174
+#: src/captions.rs:194
 msgid "Captions do not listen to a microphone yet."
 msgstr ""
 
-#: src/captions.rs:176
+#: src/captions.rs:196
 msgid "A file is not something captions can follow."
 msgstr ""
 
-#: src/captions.rs:449
+#: src/captions.rs:475
 msgid "Waiting for {source} to play."
 msgstr ""

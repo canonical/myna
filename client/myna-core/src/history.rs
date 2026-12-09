@@ -2,6 +2,8 @@
 //! heard and as typed, beside the settings store and readable by its owner
 //! alone. The daemon appends while `processing-history` is on, and each
 //! append forgets what is older than the user keeps it for ([`keep`]).
+//! What the microphone heard is kept beside it, one WAV file per dictation
+//! in [`audio_dir`], and goes with its line.
 
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
@@ -57,6 +59,9 @@ pub struct Entry {
     /// the setup has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub delivered: Vec<Delivered>,
+    /// The recording's file name in [`audio_dir`]; empty when there is none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub audio: String,
 }
 
 /// One output's handling of a dictation.
@@ -100,22 +105,113 @@ pub fn path() -> Option<PathBuf> {
     Some(crate::settings::store_path()?.with_file_name("history.jsonl"))
 }
 
+/// Where the recordings of the record at `path` are kept.
+pub fn audio_dir(path: &Path) -> PathBuf {
+    path.with_file_name("history-audio")
+}
+
+/// The recording of `entry` in the record at `path`, if it names one. A name
+/// that is not a plain file name names nothing.
+pub fn audio_path(path: &Path, entry: &Entry) -> Option<PathBuf> {
+    let name = Path::new(&entry.audio);
+    let plain = name.components().count() == 1
+        && matches!(
+            name.components().next(),
+            Some(std::path::Component::Normal(_))
+        );
+    plain.then(|| audio_dir(path).join(name))
+}
+
+/// Save `pcm`, in `format`, as a WAV file for the record at `path`, readable
+/// by its owner alone. Returns the name to put in [`Entry::audio`].
+pub fn save_audio(
+    path: &Path,
+    time: u64,
+    format: &crate::audio::AudioFormat,
+    pcm: &[u8],
+) -> std::io::Result<String> {
+    use std::os::unix::fs::DirBuilderExt;
+    let dir = audio_dir(path);
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)?;
+    let mut n = 0u32;
+    loop {
+        let name = if n == 0 {
+            format!("{time}.wav")
+        } else {
+            format!("{time}-{n}.wav")
+        };
+        match std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(dir.join(&name))
+        {
+            Ok(mut file) => {
+                file.write_all(&wav_header(format, pcm.len()))?;
+                file.write_all(pcm)?;
+                return Ok(name);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// The 44-byte RIFF header of `len` bytes of integer PCM in `format`.
+fn wav_header(format: &crate::audio::AudioFormat, len: usize) -> Vec<u8> {
+    let len = u32::try_from(len).unwrap_or(u32::MAX - 36);
+    let block = u16::from(format.channels) * u16::from(format.sample_width_bytes);
+    let mut h = Vec::with_capacity(44);
+    h.extend_from_slice(b"RIFF");
+    h.extend_from_slice(&(36 + len).to_le_bytes());
+    h.extend_from_slice(b"WAVEfmt ");
+    h.extend_from_slice(&16u32.to_le_bytes());
+    h.extend_from_slice(&1u16.to_le_bytes());
+    h.extend_from_slice(&u16::from(format.channels).to_le_bytes());
+    h.extend_from_slice(&format.sample_rate_hz.to_le_bytes());
+    h.extend_from_slice(&format.bytes_per_second().to_le_bytes());
+    h.extend_from_slice(&block.to_le_bytes());
+    h.extend_from_slice(&(u16::from(format.sample_width_bytes) * 8).to_le_bytes());
+    h.extend_from_slice(b"data");
+    h.extend_from_slice(&len.to_le_bytes());
+    h
+}
+
 /// Drop the lines of the record at `path` older than `keep` seconds before
-/// `now`. A line this reader cannot parse is kept: its age is unknown.
+/// `now`, and their recordings. A line this reader cannot parse is kept: its
+/// age is unknown.
 fn expire(path: &Path, now: u64, keep: u64) -> std::io::Result<()> {
     #[derive(Deserialize)]
     struct Time {
         time: u64,
+        #[serde(default)]
+        audio: String,
     }
     let Ok(text) = std::fs::read_to_string(path) else {
         return Ok(());
     };
     let cutoff = now.saturating_sub(keep);
-    let current =
-        |line: &&str| serde_json::from_str::<Time>(line).map_or(true, |entry| entry.time >= cutoff);
+    let parsed = |line: &str| serde_json::from_str::<Time>(line).ok();
+    let current = |line: &&str| parsed(line).is_none_or(|entry| entry.time >= cutoff);
     let kept: Vec<&str> = text.lines().filter(current).collect();
     if kept.len() == text.lines().count() {
         return Ok(());
+    }
+    for gone in text
+        .lines()
+        .filter(|line| !current(line))
+        .filter_map(parsed)
+    {
+        let entry = Entry {
+            audio: gone.audio,
+            ..Entry::default()
+        };
+        if let Some(audio) = audio_path(path, &entry) {
+            drop(std::fs::remove_file(audio));
+        }
     }
     let mut rest = kept.join("\n");
     if !rest.is_empty() {
@@ -161,8 +257,12 @@ pub fn read(path: &Path) -> Vec<Entry> {
     entries
 }
 
-/// Forget every entry of the record at `path`.
+/// Forget every entry of the record at `path`, and every recording.
 pub fn clear(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_dir_all(audio_dir(path)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
     match std::fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
@@ -245,6 +345,61 @@ mod tests {
         assert!(std::fs::read_to_string(&path).unwrap().contains("newer"));
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0);
+        drop(std::fs::remove_dir_all(&dir));
+    }
+
+    /// A recording is a WAV file its owner alone reads, named in its line,
+    /// and goes when its line expires or the record is cleared.
+    #[test]
+    fn a_recording_is_a_private_wav_that_goes_with_its_line() {
+        use crate::audio::AudioFormat;
+        let dir = std::env::temp_dir().join(format!("myna-audio-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        let path = dir.join("history.jsonl");
+        let format = AudioFormat::default();
+        let pcm: Vec<u8> = (0..3200u16).flat_map(|n| n.to_le_bytes()).collect();
+        let day = 24 * 3600;
+        let old = save_audio(&path, day, &format, &pcm).unwrap();
+        let again = save_audio(&path, day, &format, &pcm).unwrap();
+        assert_ne!(
+            old, again,
+            "a second recording in the same second keeps the first"
+        );
+        let wav = std::fs::read(audio_dir(&path).join(&old)).unwrap();
+        assert_eq!(&wav[..4], b"RIFF");
+        assert_eq!(&wav[8..16], b"WAVEfmt ");
+        assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), 16_000);
+        assert_eq!(u16::from_le_bytes(wav[34..36].try_into().unwrap()), 16);
+        assert_eq!(u32::from_le_bytes(wav[40..44].try_into().unwrap()), 6400);
+        assert_eq!(&wav[44..], &pcm[..]);
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o077;
+        assert_eq!(mode(&audio_dir(&path).join(&old)), 0);
+        assert_eq!(mode(&audio_dir(&path)), 0);
+
+        let at = |time: u64, audio: &str| Entry {
+            time,
+            heard: "hi".into(),
+            audio: audio.into(),
+            ..Entry::default()
+        };
+        append(&path, &at(day, &old), keep(1, "days")).unwrap();
+        let newer = at(3 * day, &again);
+        append(&path, &newer, keep(1, "days")).unwrap();
+        assert!(
+            !audio_dir(&path).join(&old).exists(),
+            "expired with its line"
+        );
+        assert_eq!(read(&path), std::slice::from_ref(&newer));
+        assert_eq!(
+            audio_path(&path, &newer),
+            Some(audio_dir(&path).join(&again))
+        );
+        assert!(audio_path(&path, &at(0, "../history.jsonl")).is_none());
+        assert!(audio_path(&path, &at(0, "")).is_none());
+
+        clear(&path).unwrap();
+        assert!(!audio_dir(&path).exists());
+        clear(&path).unwrap();
         drop(std::fs::remove_dir_all(&dir));
     }
 

@@ -91,7 +91,7 @@ fn fill(ui: &Rc<ProcessingUi>, page: &adw::PreferencesPage) {
     let keep = adw::SwitchRow::builder()
         .title(gettextrs::gettext("Keep a Record"))
         .subtitle(gettextrs::gettext(
-            "Saves what you dictate on this computer only",
+            "Saves what you dictate and its recording on this computer only",
         ))
         .build();
     ui.settings
@@ -211,6 +211,39 @@ fn copy_button(ui: &Rc<ProcessingUi>, text: &str, name: &str) -> gtk::Button {
                     .add_toast(adw::Toast::new(&gettextrs::gettext("Copied")));
             }
         }
+    });
+    button
+}
+
+/// A button that opens the recording at `path` in the audio player.
+fn play_button(path: &std::path::Path) -> gtk::Button {
+    let name = gettextrs::gettext("Play Recording");
+    let content = adw::ButtonContent::builder()
+        .icon_name("media-playback-start-symbolic")
+        .label(&name)
+        .build();
+    let button = gtk::Button::builder()
+        .child(&content)
+        .valign(gtk::Align::Center)
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(&name)]);
+    let file = gio::File::for_path(path);
+    button.connect_clicked(move |button| {
+        let window = button.root().and_downcast::<gtk::Window>();
+        let toast = button.ancestor(adw::ToastOverlay::static_type());
+        gtk::FileLauncher::new(Some(&file)).launch(
+            window.as_ref(),
+            gio::Cancellable::NONE,
+            move |result| {
+                if result.is_err() {
+                    if let Some(overlay) = toast.and_downcast::<adw::ToastOverlay>() {
+                        overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                            "Could not play the recording",
+                        )));
+                    }
+                }
+            },
+        );
     });
     button
 }
@@ -350,6 +383,10 @@ pub(crate) fn entry_row(
     copies.append(&copy_button(ui, text, &gettextrs::gettext("Copy Text")));
     if let Some(heard) = apart {
         copies.append(&copy_button(ui, heard, &gettextrs::gettext("Copy Heard")));
+    }
+    let recording = history::path().and_then(|path| history::audio_path(&path, entry));
+    if let Some(recording) = recording.filter(|path| path.exists()) {
+        copies.append(&play_button(&recording));
     }
     row.add_row(
         &gtk::ListBoxRow::builder()

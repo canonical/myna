@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 19:07+0000\n"
+"POT-Creation-Date: 2026-12-09 23:37+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -200,7 +200,7 @@ msgstr ""
 msgid "Full details are shown below. You can copy them to share with support."
 msgstr ""
 
-#: data/operation-error-dialog.blp:12 src/transcribe_ui.rs:233
+#: data/operation-error-dialog.blp:12 src/transcribe_ui.rs:238
 msgid "Close"
 msgstr ""
 
@@ -230,7 +230,7 @@ msgstr ""
 
 #. TRANSLATORS: the name of a setting of a processing step.
 #: src/app.rs:157 src/backend_apply.rs:387 src/diagnostics.rs:634
-#: src/presentation.rs:160 src/graph_editor_ui.rs:439 po/task-labels.rs:13
+#: src/presentation.rs:160 src/graph_editor_ui.rs:469 po/task-labels.rs:13
 msgid "Model"
 msgstr ""
 
@@ -994,7 +994,7 @@ msgstr ""
 msgid "Change shortcut"
 msgstr ""
 
-#: src/shortcut_ui.rs:287 src/graph_editor_ui.rs:458
+#: src/shortcut_ui.rs:287 src/graph_editor_ui.rs:509
 msgid "Change"
 msgstr ""
 
@@ -1062,7 +1062,7 @@ msgstr ""
 msgid "Add a word or phrase"
 msgstr ""
 
-#: src/list_editor_ui.rs:84 src/graph_editor_ui.rs:72
+#: src/list_editor_ui.rs:84 src/graph_editor_ui.rs:86
 #: src/step_options_ui.rs:1100
 msgid "Add"
 msgstr ""
@@ -1235,7 +1235,7 @@ msgid "CPU"
 msgstr ""
 
 #: src/diagnostics.rs:473 src/diagnostics.rs:550 src/diagnostics.rs:646
-#: src/graph_editor_ui.rs:387
+#: src/graph_editor_ui.rs:417
 msgid "Memory"
 msgstr ""
 
@@ -1993,7 +1993,7 @@ msgstr ""
 msgid "{output}, output, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1160 src/graph_editor_ui.rs:515 src/graph_editor_ui.rs:516
+#: src/graphs_ui.rs:1160 src/graph_editor_ui.rs:566 src/graph_editor_ui.rs:567
 msgid "Add Output"
 msgstr ""
 
@@ -2558,74 +2558,86 @@ msgstr ""
 msgid "Not enough memory: {free} free."
 msgstr ""
 
-#: src/graph_editor_ui.rs:48
+#: src/graph_editor_ui.rs:51
 msgid "Name"
 msgstr ""
 
-#: src/graph_editor_ui.rs:64
+#: src/graph_editor_ui.rs:78
 msgid "1. Input"
 msgstr ""
 
-#: src/graph_editor_ui.rs:65
+#: src/graph_editor_ui.rs:79
 msgid "2. Speech model"
 msgstr ""
 
-#: src/graph_editor_ui.rs:66
+#: src/graph_editor_ui.rs:80
 msgid "4. Outputs"
 msgstr ""
 
-#: src/graph_editor_ui.rs:79 src/add_step_ui.rs:42
+#: src/graph_editor_ui.rs:93 src/add_step_ui.rs:42
 msgid "Add Step"
 msgstr ""
 
-#: src/graph_editor_ui.rs:92
+#: src/graph_editor_ui.rs:106
 msgid "3. Steps (optional)"
 msgstr ""
 
-#: src/graph_editor_ui.rs:94
+#: src/graph_editor_ui.rs:108
 msgid "Each step works on what the one above it wrote."
 msgstr ""
 
-#: src/graph_editor_ui.rs:100
+#: src/graph_editor_ui.rs:114
 msgid "Delete Setup"
 msgstr ""
 
-#: src/graph_editor_ui.rs:244
+#: src/graph_editor_ui.rs:267
 msgid "None"
 msgstr ""
 
-#: src/graph_editor_ui.rs:320 src/graph_editor_ui.rs:330
+#: src/graph_editor_ui.rs:350 src/graph_editor_ui.rs:360
 msgid "Same as everyone"
 msgstr ""
 
 #. TRANSLATORS: the Runs on button read aloud; {choice} is Same as everyone, CPU or GPU.
-#: src/graph_editor_ui.rs:374
+#: src/graph_editor_ui.rs:404
 msgid "Runs on {choice}, choose where this setup runs the model"
 msgstr ""
 
-#: src/graph_editor_ui.rs:376
+#: src/graph_editor_ui.rs:406
 msgid "Runs on"
 msgstr ""
 
-#: src/graph_editor_ui.rs:417
+#: src/graph_editor_ui.rs:447
 msgid "The file you transcribe"
 msgstr ""
 
-#: src/graph_editor_ui.rs:419
+#: src/graph_editor_ui.rs:449
 msgid "Choose it on the Transcribe tab, or drop it on this window"
 msgstr ""
 
-#: src/graph_editor_ui.rs:429
+#: src/graph_editor_ui.rs:459
 msgid "Listen to"
 msgstr ""
 
+#: src/graph_editor_ui.rs:476
+msgid "Start a new paragraph for each speaker (Speaker 1, Speaker 2, …)"
+msgstr ""
+
+#: src/graph_editor_ui.rs:478
+msgid "Show a Speaker N chip at the start of each speaker's line"
+msgstr ""
+
+#: src/graph_editor_ui.rs:481
+msgid "Label speakers"
+msgstr ""
+
 #. TRANSLATORS: the Change button of an output, read aloud; {output} is where text goes.
-#: src/graph_editor_ui.rs:465
+#: src/graph_editor_ui.rs:516
 msgid "Change {output}"
 msgstr ""
 
 #. TRANSLATORS: removes an output; {output} is where text goes.
-#: src/graph_editor_ui.rs:475
+#: src/graph_editor_ui.rs:526
 msgid "Remove {output}"
 msgstr ""
 
@@ -2764,7 +2776,7 @@ msgid "Keep a Record"
 msgstr ""
 
 #: src/past_dictations_ui.rs:94
-msgid "Saves what you dictate on this computer only"
+msgid "Saves what you dictate and its recording on this computer only"
 msgstr ""
 
 #: src/past_dictations_ui.rs:162
@@ -2779,68 +2791,76 @@ msgstr ""
 msgid "Copied"
 msgstr ""
 
-#: src/past_dictations_ui.rs:270
+#: src/past_dictations_ui.rs:220
+msgid "Play Recording"
+msgstr ""
+
+#: src/past_dictations_ui.rs:241
+msgid "Could not play the recording"
+msgstr ""
+
+#: src/past_dictations_ui.rs:303
 msgid "No changes"
 msgstr ""
 
-#: src/past_dictations_ui.rs:322
+#: src/past_dictations_ui.rs:355
 msgid "Not all typed: the field lost focus"
 msgstr ""
 
-#: src/past_dictations_ui.rs:323
+#: src/past_dictations_ui.rs:356
 msgid "Cancelled"
 msgstr ""
 
-#: src/past_dictations_ui.rs:340
+#: src/past_dictations_ui.rs:373
 msgid "Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:350
+#: src/past_dictations_ui.rs:383
 msgid "Copy Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:352
+#: src/past_dictations_ui.rs:385
 msgid "Copy Heard"
 msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
-#: src/past_dictations_ui.rs:363
+#: src/past_dictations_ui.rs:400
 msgid "{model}, {ms} ms"
 msgstr ""
 
-#: src/past_dictations_ui.rs:368
+#: src/past_dictations_ui.rs:405
 msgid "not used"
 msgstr ""
 
-#: src/past_dictations_ui.rs:391
+#: src/past_dictations_ui.rs:428
 msgid "Keep For"
 msgstr ""
 
-#: src/past_dictations_ui.rs:396
+#: src/past_dictations_ui.rs:433
 msgid "How many"
 msgstr ""
 
-#: src/past_dictations_ui.rs:400
+#: src/past_dictations_ui.rs:437
 msgid "Minutes"
 msgstr ""
 
-#: src/past_dictations_ui.rs:401
+#: src/past_dictations_ui.rs:438
 msgid "Days"
 msgstr ""
 
-#: src/past_dictations_ui.rs:402
+#: src/past_dictations_ui.rs:439
 msgid "Weeks"
 msgstr ""
 
-#: src/past_dictations_ui.rs:403
+#: src/past_dictations_ui.rs:440
 msgid "Months"
 msgstr ""
 
-#: src/past_dictations_ui.rs:404
+#: src/past_dictations_ui.rs:441
 msgid "Years"
 msgstr ""
 
-#: src/past_dictations_ui.rs:410
+#: src/past_dictations_ui.rs:447
 msgid "Unit"
 msgstr ""
 
@@ -3290,19 +3310,19 @@ msgstr ""
 msgid "Turn an audio or video file into text"
 msgstr ""
 
-#: src/transcribe.rs:157
+#: src/transcribe.rs:258
 msgid "Copied to the clipboard"
 msgstr ""
 
-#: src/transcribe.rs:158
+#: src/transcribe.rs:259
 msgid "Copied to the clipboard and saved to {path}"
 msgstr ""
 
-#: src/transcribe.rs:159
+#: src/transcribe.rs:260
 msgid "Saved to {path}"
 msgstr ""
 
-#: src/transcribe.rs:162
+#: src/transcribe.rs:263
 msgid "Nothing was saved."
 msgstr ""
 
@@ -3326,47 +3346,59 @@ msgstr ""
 msgid "Reading the file…"
 msgstr ""
 
-#: src/transcribe_ui.rs:220
+#: src/transcribe_ui.rs:225
 msgid "Stop"
 msgstr ""
 
-#: src/transcribe_ui.rs:224
+#: src/transcribe_ui.rs:229
 msgid "Open"
 msgstr ""
 
-#: src/transcribe_ui.rs:229
+#: src/transcribe_ui.rs:234
 msgid "Show in Files"
 msgstr ""
 
-#: src/transcribe_ui.rs:277
+#: src/transcribe_ui.rs:283
 msgid "Stopping…"
 msgstr ""
 
-#: src/transcribe_ui.rs:324
+#: src/transcribe_ui.rs:338
 msgid "There is no setup to run the file through."
 msgstr ""
 
-#: src/transcribe_ui.rs:452 src/transcribe_ui.rs:586
+#: src/transcribe_ui.rs:450
+msgid "Speakers"
+msgstr ""
+
+#: src/transcribe_ui.rs:451
+msgid "Rename speakers to update the saved transcript"
+msgstr ""
+
+#: src/transcribe_ui.rs:508
+msgid "Not overwritten because {files} was edited since saving."
+msgstr ""
+
+#: src/transcribe_ui.rs:587 src/transcribe_ui.rs:721
 msgid "Myna cannot read this file."
 msgstr ""
 
-#: src/transcribe_ui.rs:627
+#: src/transcribe_ui.rs:762
 msgid "Myna cannot decode audio here: GStreamer is missing."
 msgstr ""
 
-#: src/transcribe_ui.rs:679
-msgid "Transcribed {done} of {total}"
+#: src/transcribe_ui.rs:818
+msgid "Sending audio {done} of {total}"
 msgstr ""
 
-#: src/transcribe_ui.rs:682
+#: src/transcribe_ui.rs:821
 msgid "Transcribing\\u{2026}"
 msgstr ""
 
-#: src/transcribe_ui.rs:793
+#: src/transcribe_ui.rs:932
 msgid "Myna stopped before the text was saved."
 msgstr ""
 
-#: src/transcribe_ui.rs:1004
+#: src/transcribe_ui.rs:1162
 msgid "Allow Access to {folder}"
 msgstr ""
 

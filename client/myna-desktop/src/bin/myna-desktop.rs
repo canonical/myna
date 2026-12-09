@@ -678,6 +678,7 @@ fn make_session(
     pump_bus: Option<SharedBus>,
     restart: Arc<tokio::sync::Notify>,
     files: Option<Arc<myna_desktop::files::FileJobs>>,
+    tape: Option<myna_desktop::tape::Tape>,
 ) -> impl FnMut(mpsc::Sender<OrchestratorEvent>) -> Session + Send + 'static {
     #[expect(
         clippy::expect_used,
@@ -754,6 +755,12 @@ fn make_session(
             Ok(source) => (source.stop_handle(), Some(source.stats())),
             Err(_) => (StopHandle::default(), None),
         };
+        // The microphone is taped only while the record is kept: what it
+        // heard goes into the record with the dictation, nowhere else.
+        let tape = tape.clone().filter(|tape| {
+            tape.clear();
+            live.history.get().is_some()
+        });
         let config = SessionConfig {
             // Read here rather than captured above, for the same reason the
             // backend socket is: a value changed after login applies at the
@@ -785,9 +792,12 @@ fn make_session(
             // Tee the event stream so the indicators can tell loading from
             // listening (R4).
             let mut sink = ReadinessTee::new(ChannelSink(events), readiness);
-            match capture {
-                Ok(source) => run_dictation(&backend, config, source, &mut sink).await,
-                Err(pipe) => run_dictation(&backend, config, pipe, &mut sink).await,
+            match (capture, tape) {
+                (Ok(source), Some(tape)) => {
+                    run_dictation(&backend, config, tape.record(source), &mut sink).await
+                }
+                (Ok(source), None) => run_dictation(&backend, config, source, &mut sink).await,
+                (Err(pipe), _) => run_dictation(&backend, config, pipe, &mut sink).await,
             }
         });
         Session { run, stop, stats }
@@ -1116,9 +1126,11 @@ async fn run_controller(
                 .unwrap_or_default()
         },
     );
+    let tape = myna_desktop::tape::Tape::default();
     let pipeline = pipeline
         .clipboard(clipboard.clone())
-        .activity(activity.clone());
+        .activity(activity.clone())
+        .tape(tape.clone());
     let pipeline = pipeline.per_press({
         let live = live.clone();
         move || live.press_graph()
@@ -1151,6 +1163,7 @@ async fn run_controller(
             None,
             restart.clone(),
             Some(files.clone()),
+            None,
         ),
         file_pipeline,
         Some(activity.clone()),
@@ -1184,6 +1197,7 @@ async fn run_controller(
             pump_bus.clone(),
             restart.clone(),
             None,
+            Some(tape),
         ))
         .preedit(live.preedit.clone())
         .auto_stop(live.auto_stop.clone())
@@ -2519,7 +2533,15 @@ mod tests {
         };
         let live = LiveSettings::new(&resolved(&args, &unset()), Live::default());
         assert!(live.preedit.get());
-        let mut factory = make_session(&args, &live, Readiness::new(), None, Arc::default(), None);
+        let mut factory = make_session(
+            &args,
+            &live,
+            Readiness::new(),
+            None,
+            Arc::default(),
+            None,
+            None,
+        );
         let (events_tx, _events_rx) = mpsc::channel(16);
         let session = factory(events_tx);
         session.stop.stop();
@@ -2608,6 +2630,7 @@ mod tests {
             readiness.clone(),
             None,
             Arc::default(),
+            None,
             None,
         );
         let (events_tx, _events_rx) = mpsc::channel(1);

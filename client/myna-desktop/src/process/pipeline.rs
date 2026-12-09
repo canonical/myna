@@ -142,6 +142,8 @@ pub struct Pipeline {
     silent: bool,
     /// The models for the language just heard are loading.
     warming: Option<tokio::task::JoinHandle<()>>,
+    /// What the microphone heard this press, kept with its record.
+    tape: Option<crate::tape::Tape>,
 }
 
 impl Pipeline {
@@ -173,6 +175,7 @@ impl Pipeline {
             missing: Vec::new(),
             silent: false,
             warming: None,
+            tape: None,
         };
         pipeline.prepare();
         pipeline
@@ -188,6 +191,12 @@ impl Pipeline {
     /// Clipboard output reports that it cannot.
     pub fn clipboard(mut self, clipboard: std::sync::Arc<dyn Clipboard>) -> Self {
         self.clipboard = Some(clipboard);
+        self
+    }
+
+    /// Keep what `tape` recorded with each dictation's record.
+    pub fn tape(mut self, tape: crate::tape::Tape) -> Self {
+        self.tape = Some(tape);
         self
     }
 
@@ -635,6 +644,8 @@ impl Processor for Pipeline {
             ending
         };
         let mut entry = std::mem::take(&mut self.record);
+        // Taken whatever happens next, so a press never keeps another's.
+        let audio = self.tape.as_ref().and_then(crate::tape::Tape::take);
         if !unprocessed.trim().is_empty() {
             crate::hold::append(&mut entry.heard, unprocessed.trim());
         }
@@ -734,8 +745,17 @@ impl Processor for Pipeline {
             entry.graph = (graph.id.clone(), graph.name.clone());
         }
         entry.outcome = ending;
+        if let Some((format, pcm)) = audio {
+            match history::save_audio(path, entry.time, &format, &pcm) {
+                Ok(name) => entry.audio = name,
+                Err(e) => myna_core::info_log!("process", "recording not kept: {e}"),
+            }
+        }
         if let Err(e) = history::append(path, &entry, keep) {
             myna_core::info_log!("process", "dictation not recorded: {e}");
+            if let Some(audio) = history::audio_path(path, &entry) {
+                drop(std::fs::remove_file(audio));
+            }
         }
     }
 }
@@ -1409,6 +1429,44 @@ mod tests {
         );
         assert_eq!(entries[0].graph, Default::default());
         std::fs::remove_file(&path).unwrap();
+    }
+
+    /// The press's recording goes into the record with its dictation, and
+    /// only there: a dictation that is not recorded leaves no file, and the
+    /// next press never inherits it.
+    #[tokio::test]
+    async fn a_recorded_dictation_keeps_its_recording() {
+        let dir = std::env::temp_dir().join(format!("myna-taped-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        let path = dir.join("history.jsonl");
+        let pcm = [1u8, 0, 2, 0];
+        let tape = crate::tape::Tape::filled(Default::default(), &pcm);
+        let mut p = pipeline(None, Vec::new()).await.tape(tape.clone());
+        p.record_to = Some(path.clone());
+        p.history.set(Some(history::DEFAULT_KEEP_SECS));
+        p.graph = tokio::sync::watch::channel(None).1;
+        p.prepare();
+        p.passed("Hello.");
+        p.finished(Ending::Typed, "").await;
+        let entries = history::read(&path);
+        let saved = history::audio_path(&path, &entries[0]).unwrap();
+        assert!(std::fs::read(saved).unwrap().ends_with(&pcm));
+        assert_eq!(tape.take(), None, "taken");
+
+        // Heard nothing: no line, so no recording either.
+        let tape = crate::tape::Tape::filled(Default::default(), &pcm);
+        let mut p = p.tape(tape.clone());
+        p.prepare();
+        p.finished(Ending::Typed, "").await;
+        assert_eq!(history::read(&path).len(), 1);
+        assert_eq!(
+            std::fs::read_dir(history::audio_dir(&path))
+                .unwrap()
+                .count(),
+            1
+        );
+        assert_eq!(tape.take(), None, "not left for the next press");
+        drop(std::fs::remove_dir_all(&dir));
     }
 
     #[tokio::test]
