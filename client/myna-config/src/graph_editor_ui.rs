@@ -48,6 +48,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         .title(gettextrs::gettext("Name"))
         .text(&graph.name)
         .build();
+    name.set_widget_name("graph-name");
     name.connect_changed({
         let (ui, id) = (Rc::downgrade(ui), id.to_owned());
         move |entry| {
@@ -219,6 +220,11 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
         .root()
         .and_then(|root| GtkWindowExt::focus(root.downcast_ref::<gtk::Window>()?))
         .and_then(|widget| named_part(&widget));
+    // A rename only changes the page title; tearing down and rebuilding rows
+    // while the Name EntryRow is focused steals keyboard focus after 1 char.
+    if focused.as_deref() == Some("graph-name") {
+        return;
+    }
 
     for (group, row) in editor.shown.borrow_mut().drain(..) {
         group.remove(&row);
@@ -263,9 +269,16 @@ fn named_part(widget: &gtk::Widget) -> Option<String> {
     let mut at = Some(widget.clone());
     while let Some(w) = at {
         let name = w.widget_name();
-        if ["step-", "input", "model", "output-", "add-output"]
-            .iter()
-            .any(|p| name.starts_with(p))
+        if [
+            "graph-name",
+            "step-",
+            "input",
+            "model",
+            "output-",
+            "add-output",
+        ]
+        .iter()
+        .any(|p| name.starts_with(p))
         {
             return Some(name.to_string());
         }

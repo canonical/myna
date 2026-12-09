@@ -214,6 +214,7 @@ impl Job {
             .label(gettext("Reading the file…"))
             .wrap(true)
             .xalign(0.0)
+            .selectable(true)
             .build();
         let speakers_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -283,10 +284,16 @@ impl Job {
                 status.set_label(&gettext("Stopping…"));
             }
         });
+        let pulsing = Rc::new(Cell::new(true));
         let pulse = glib::timeout_add_local(Duration::from_millis(250), {
-            let (bar, status, waiting) = (bar.clone(), status.clone(), waiting.clone());
+            let (bar, status, waiting, pulsing) = (
+                bar.clone(),
+                status.clone(),
+                waiting.clone(),
+                pulsing.clone(),
+            );
             move || {
-                if bar.fraction() == 0.0 {
+                if pulsing.get() || bar.fraction() == 0.0 {
                     bar.pulse();
                 }
                 if let Some(line) = waiting.borrow().as_ref().and_then(step_line) {
@@ -318,8 +325,10 @@ impl Job {
                 .and_then(|g| transcribe::setup_for(&g).map(|g| g.id.clone()))
         });
         let progress = {
-            let (bar, status, stop) = (bar.clone(), status.clone(), stop.clone());
+            let (bar, status, stop, pulsing) =
+                (bar.clone(), status.clone(), stop.clone(), pulsing.clone());
             move |fraction: f64, seconds: Option<f64>| {
+                pulsing.set(seconds.is_none());
                 show_progress(&bar, &status, stop.get(), fraction, seconds);
             }
         };
@@ -794,12 +803,16 @@ fn show_progress(
     fraction: f64,
     seconds: Option<f64>,
 ) {
-    bar.set_fraction(fraction);
+    if seconds.is_some() {
+        bar.set_fraction(fraction);
+    } else {
+        bar.pulse();
+    }
     if stopping {
         return;
     }
     status.set_label(&match seconds {
-        Some(total) => gettext("Transcribed {done} of {total}")
+        Some(total) => gettext("Sending audio {done} of {total}")
             .replace("{done}", &transcribe::clock(fraction * total))
             .replace("{total}", &transcribe::clock(total)),
         None => gettext("Transcribing\u{2026}"),
@@ -1287,7 +1300,7 @@ mod tests {
             show_progress(&bar, &status, true, 0.3, Some(100.0));
             assert_eq!(status.label(), "Stopping\u{2026}");
             show_progress(&bar, &status, false, 0.5, Some(100.0));
-            assert_eq!(status.label(), "Transcribed 0:50 of 1:40");
+            assert_eq!(status.label(), "Sending audio 0:50 of 1:40");
         });
     }
 

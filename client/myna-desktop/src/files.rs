@@ -286,6 +286,9 @@ pub async fn run_queued(
         if !pcm.is_empty() && !words.is_empty() {
             let dir = files.backend_dir();
             if let Some(sock) = crate::diarization::discover_socket(dir.as_deref()) {
+                if let Some(activity) = activity {
+                    activity.begin(Kind::Step, &gettext("Identifying speakers"));
+                }
                 match crate::diarization::run_offline(&sock, &pcm).await {
                     Ok(turns) if !turns.is_empty() => {
                         let attributed = attribute_words(&words, &turns);
@@ -299,6 +302,9 @@ pub async fn run_queued(
                     Err(e) => {
                         myna_core::info_log!("files", "offline diarization failed: {e}");
                     }
+                }
+                if let Some(activity) = activity {
+                    activity.end(crate::activity::Ending::Done);
                 }
             }
         }

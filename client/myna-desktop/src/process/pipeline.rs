@@ -663,14 +663,20 @@ impl Processor for Pipeline {
                 report.notice = report.notice.or(spoken.notice);
                 if let Some(name) = &self.file {
                     // A transcript is never lost: when no output took it,
-                    // it goes to the text file named after the recording.
+                    // it goes to the text file named after the recording —
+                    // unless that exact file was already tried and failed.
                     let lost = !report.delivered.iter().any(|d| d.ok);
-                    if lost && !entry.typed.trim().is_empty() {
+                    let already_tried = report
+                        .delivered
+                        .iter()
+                        .any(|d| d.output == format!("file:{name}"));
+                    if lost && !already_tried && !entry.typed.trim().is_empty() {
                         let mut own = graph.clone();
                         own.outputs = vec![crate::files::own(name)];
                         let saved = deliver::save(&own, &entry.typed);
                         report.delivered.extend(saved.delivered);
                         report.notice = match (report.notice, saved.notice) {
+                            (Some(first), Some(then)) if first == then => Some(first),
                             (Some(first), Some(then)) => Some(format!("{first}. {then}")),
                             (first, then) => first.or(then),
                         };

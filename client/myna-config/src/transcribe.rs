@@ -24,13 +24,15 @@ pub fn accepts(content_type: &str) -> bool {
         )
 }
 
-/// The setup a file runs through: the first Files setup, else the dictation
-/// setup in use. None when there is neither.
+/// The setup a file runs through: the first Files setup, else the plain
+/// `just-my-words` preset (never an active dictation setup like Translate),
+/// else the active setup. None when there is neither.
 pub fn setup_for(graphs: &Graphs) -> Option<&graphs::Graph> {
     graphs
         .graphs
         .iter()
         .find(|graph| graph.kind == Kind::File)
+        .or_else(|| graphs.graph(graphs::DEFAULT_PRESET))
         .or_else(|| graphs.active())
 }
 
