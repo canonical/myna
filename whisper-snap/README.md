@@ -186,11 +186,13 @@ a failing install back to the cpu or GPU engine themselves.
 
 ### Memory
 
-- While the model is loaded the driver holds about 700 MiB of NPU buffers,
+- While the model is loaded the driver holds about 720 MiB of NPU buffers,
   which do not show in the server's RSS. An idle unload returns all but
-  about 64 MiB of them. The start-up check loads the model and unloads it
-  once the NPU passes, so until the first dictation the server holds only
-  those 64 MiB; that dictation pays one extra load (about 0.4 s).
+  about 64 MiB of them. The encoder's cache of dequantised
+  weights is off (`WHISPER_CACHE_DEQUANT=0`): it would add 1.3 GiB for
+  0.17 s off the median finalize. The start-up check loads the model and
+  unloads it once the NPU passes, so until the first dictation the server
+  holds only the runtime's 64 MiB; that dictation pays one extra load.
 - No `process-control` or raised memlock limit is needed: the NPU runtime
   locks its mappings only when the limit allows, and runs at the default
   8 MiB (measured outside the snap; not yet inside it).

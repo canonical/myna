@@ -55,7 +55,10 @@ class FakeShim:
         return 0
 
     def mnw_load(self, handle, model_dir, xclbin_set, max_ctx, err, err_len):
+        import os
+
         self.calls.append(("load", model_dir, xclbin_set, max_ctx))
+        self.dequant_cache = os.environ.get("WHISPER_CACHE_DEQUANT")
         if self.load_error:
             return self._fail(err, self.load_error)
         return 0
@@ -92,6 +95,14 @@ class FakeShim:
 
     def mnw_destroy(self, handle):
         self.destroyed += 1
+
+
+@pytest.fixture(autouse=True)
+def _environment(monkeypatch):
+    """The engine sets WHISPER_CACHE_DEQUANT; each test starts without it and
+    leaves the process as it found it."""
+    monkeypatch.setenv("WHISPER_CACHE_DEQUANT", "")
+    monkeypatch.delenv("WHISPER_CACHE_DEQUANT")
 
 
 @pytest.fixture
@@ -186,3 +197,14 @@ def test_missing_kernels_and_a_missing_shim_are_npu_errors(tmp_path, runtime):
 
     with pytest.raises(e.NpuError, match="cannot load the NPU runtime"):
         e.NpuEngine(runtime, Path("/m"), load_library=unloadable)
+
+
+def test_the_encoder_weight_cache_is_off_unless_asked_for(runtime, monkeypatch):
+    shim = FakeShim()
+    _engine(runtime, shim)
+    assert shim.dequant_cache == "0", "1.3 GiB of RAM for 0.17 s is not worth it"
+
+    monkeypatch.setenv("WHISPER_CACHE_DEQUANT", "1")
+    shim = FakeShim()
+    _engine(runtime, shim)
+    assert shim.dequant_cache == "1"

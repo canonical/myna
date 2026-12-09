@@ -9,6 +9,7 @@ does not stall the event loop while the NPU works.
 from __future__ import annotations
 
 import ctypes
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,11 @@ ABI_VERSION = 1
 XCLBIN_SET = "Whisper-V3-Turbo-NPU2"
 MAX_CONTEXT = 448
 _ERR_LEN = 512
+# libwhisper_npu keeps every encoder layer's dequantised weights by default:
+# 1.3 GiB more memory (NPU buffers are system RAM on these laptops) for 0.17 s
+# off the median finalize, same WER (82 goldens, 2026-12-09). Read when the
+# model is built; an explicit setting wins.
+_DEQUANT_CACHE = "WHISPER_CACHE_DEQUANT"
 
 
 class NpuError(RuntimeError):
@@ -68,6 +74,7 @@ class NpuEngine:
         self._err = ctypes.create_string_buffer(_ERR_LEN)
         self._handle = ctypes.c_void_p()
         self.flm_version = lib.mnw_flm_version().decode()
+        os.environ.setdefault(_DEQUANT_CACHE, "0")
         self._check(
             lib.mnw_create(
                 str(runtime_dir).encode(), ctypes.byref(self._handle), self._err, _ERR_LEN
