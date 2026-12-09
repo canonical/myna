@@ -1,7 +1,7 @@
 """Whisper large-v3-turbo on an AMD XDNA2 NPU, in this process.
 
-FastFlowLM's prebuilt ``libwhisper_npu`` runs the encoder and the decoder
-step; our shim (server/native/amd_npu_whisper) gives it a C API; the log-mel
+FastFlowLM's ``libwhisper_npu`` (built from its flm-dev-kit) runs the
+encoder and the decoder step; our shim (server/native/amd_npu_whisper) gives it a C API; the log-mel
 front end, tokenizer and greedy decode loop are here (``frontend``,
 ``decode``). Batch only: each region of ``run_deferred_batch`` fits one 30 s
 window (``ONE_WINDOW``), so FastFlowLM's long-form chunker never runs.
@@ -26,8 +26,7 @@ rather than restart into the same refusal. An NPU error during the check is
 no verdict, and the next load checks again.
 
 ``unload`` destroys the engine: its model and NPU buffers go, though about
-64 MiB of driver memory stays with libhrx until the process exits, and
-libwhisper_npu leaks 1.3 MB per encoded window (an AMD defect, reported).
+64 MiB of driver memory stays with libhrx until the process exits.
 """
 
 from __future__ import annotations

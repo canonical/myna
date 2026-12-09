@@ -1309,37 +1309,95 @@ def _npu_manifest() -> dict[str, str]:
     return manifest
 
 
+NPU_ENGINE_SOURCES = {
+    "flm-dev-kit/FLM_DLL/detail/whisper_npu/whisper_npu.cpp",
+    "flm-dev-kit/FLM_DLL/detail/whisper_npu/Makefile",
+    "flm-dev-kit/FLM_DLL/detail/q4nx/q4_npu_eXpress.cpp",
+    "flm-dev-kit/FLM_DLL/detail/q4nx/Makefile",
+    "flm-dev-kit/FLM_DLL/include/models/whisper/whisper_npu.hpp",
+}
+
+
 def test_the_npu_runtime_inputs_are_pinned_by_sha256() -> None:
-    """The shim is built against these headers and links these libraries, and
-    a v1.0.7 header set links cleanly against v1.0.8 libraries and corrupts
-    memory (S3): every input is one pinned commit, each file by sha256."""
+    """The engine libraries and the shim are built from these sources and run
+    these xclbins, and headers that do not match the libraries link cleanly
+    and corrupt memory (S3): every input is one pinned commit, each file by
+    sha256, and the SDK release by sha256."""
     pins = _npu_pins()
     assert re.fullmatch(r"[0-9a-f]{40}", pins["FLM_COMMIT"]), "FastFlowLM is pinned by commit"
-    assert re.fullmatch(r"[0-9a-f]{64}", pins["HRX_SHA256"])
-    assert pins["HRX_ASSET"].endswith("-linux-x86_64.tar.zst")
+    assert re.fullmatch(r"[0-9a-f]{64}", pins["SDK_SHA256"])
+    assert pins["SDK_ASSET"].endswith("-linux-x86_64.tar.zst")
     manifest = _npu_manifest()
     assert all(re.fullmatch(r"[0-9a-f]{64}", sha) for sha in manifest.values())
-    assert {"src/lib/hrx/libwhisper_npu.so", "src/lib/hrx/libq4_npu_eXpress.so"} <= set(manifest)
+    assert NPU_ENGINE_SOURCES <= set(manifest), "the engine libraries are built from source"
+    assert not [p for p in manifest if p.endswith((".so", ".dll", ".a"))], (
+        "AMD's prebuilt engine libraries are not shipped (D10)"
+    )
     assert sorted(p for p in manifest if p.endswith(".xclbin")) == NPU_XCLBINS, (
-        "the xclbins come from the FastFlowLM commit, versioned with libwhisper_npu (S7)"
+        "the xclbins come from the FastFlowLM commit, versioned with the engine sources (S7)"
     )
     # Only the Whisper closure: not flm, nor its 256 MB release tarball.
     assert all(
-        p.startswith(("src/lib/hrx/", "src/xclbins/", "src/include/")) or "/" not in p
-        for p in manifest
+        p.startswith(("flm-dev-kit/FLM_DLL/", "src/xclbins/")) or "/" not in p for p in manifest
     )
     assert "HRX_fastflowlm" not in (WHISPER / "snap" / "snapcraft.yaml").read_text()
 
 
+def test_pin_sh_reproduces_the_pins(tmp_path: Path) -> None:
+    """pin.sh rehashes every pinned path from a checkout and takes the SDK
+    release that checkout pins: run on a copy of the pinned files, it changes
+    nothing."""
+    import subprocess
+
+    checkout = tmp_path / "flm"
+    for path in _npu_manifest():
+        (checkout / path).parent.mkdir(parents=True, exist_ok=True)
+        (checkout / path).write_text(f"{path}\n", encoding="utf-8")
+    pins = _npu_pins()
+    (checkout / "hrx-integration").mkdir()
+    (checkout / "hrx-integration" / "hrx-release.env").write_text(
+        f'HRX_RELEASE_REPO="{pins["SDK_REPO"]}"\nHRX_RELEASE_TAG="{pins["SDK_TAG"]}"\n'
+        f'HRX_RELEASE_ASSET="{pins["SDK_ASSET"]}"\nHRX_RELEASE_SHA256="{pins["SDK_SHA256"]}"\n',
+        encoding="utf-8",
+    )
+    git = ["git", "-C", str(checkout), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", "pins", "--no-gpg-sign"], check=True)
+    commit = subprocess.run(
+        [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    component = tmp_path / "component"
+    shutil.copytree(NPU_RUNTIME, component, ignore=shutil.ignore_patterns("shim"))
+
+    subprocess.run([str(component / "pin.sh"), str(checkout)], check=True, capture_output=True)
+
+    import hashlib
+
+    repinned = {
+        path: sha
+        for sha, path in (ln.split() for ln in (component / "flm.sha256").read_text().splitlines())
+    }
+    assert set(repinned) == set(_npu_manifest()), "pin.sh keeps exactly the pinned paths"
+    assert all(
+        sha == hashlib.sha256(f"{path}\n".encode()).hexdigest() for path, sha in repinned.items()
+    )
+    env = (component / "pins.env").read_text(encoding="utf-8")
+    assert f"FLM_COMMIT={commit}\n" in env
+    assert env.replace(f"FLM_COMMIT={commit}", f"FLM_COMMIT={pins['FLM_COMMIT']}") == (
+        NPU_RUNTIME / "pins.env"
+    ).read_text(encoding="utf-8")
+
+
 def test_the_notice_names_the_pinned_runtime() -> None:
     """NOTICE states where the shipped AMD binaries come from, so a repin
-    that leaves it citing the old commit or HRX release is caught."""
+    that leaves it citing the old commit or SDK release is caught."""
     pins = _npu_pins()
     notice = (WHISPER / "NOTICE").read_text(encoding="utf-8")
     commits = set(re.findall(r"\bcommit\s+([0-9a-f]{40})\b", notice))
     assert commits == {pins["FLM_COMMIT"]}, f"NOTICE cites commits that are not the pin: {commits}"
-    tags = set(re.findall(r"flm-hrx-amdxdna-v[0-9.]+\d", notice))
-    assert tags == {pins["HRX_TAG"]}, f"NOTICE cites HRX releases that are not the pin: {tags}"
+    tags = set(re.findall(r"fastflow-sdk-v[0-9a-z.]+[0-9]", notice))
+    assert tags == {pins["SDK_TAG"]}, f"NOTICE cites SDK releases that are not the pin: {tags}"
 
 
 def test_a_runtime_input_off_its_sha256_stops_the_build(tmp_path: Path) -> None:
@@ -1354,7 +1412,7 @@ def test_a_runtime_input_off_its_sha256_stops_the_build(tmp_path: Path) -> None:
         env={
             "PATH": "/usr/bin:/bin",
             "AMD_NPU_FLM_URL": f"file://{mirror}",
-            "AMD_NPU_HRX_URL": f"file://{tmp_path}/hrx",
+            "AMD_NPU_SDK_URL": f"file://{tmp_path}/sdk",
         },
         capture_output=True,
         text=True,
@@ -1409,26 +1467,41 @@ def _shared_object(path: Path, symbol: str) -> None:
     )
 
 
+# A stand-in for an engine unit's Makefile: what assemble.sh hands make must
+# reach the link, and the library lands where FastFlowLM's makefiles put it.
+_STAND_IN_MAKEFILE = """\
+all:
+\tmkdir -p ../../build/lib
+\techo 'int {symbol}(void) {{ return 0; }}' > ../../build/{symbol}.c
+\t$(CXX) -shared -fPIC -x c ../../build/{symbol}.c -o ../../build/lib/{lib} $(HRX_RPATH)
+"""
+
+
 @pytest.mark.skipif(
-    not all(shutil.which(tool) for tool in ("g++", "zstd", "objdump", "nm")),
+    not all(shutil.which(tool) for tool in ("g++", "make", "zstd", "objdump", "nm")),
     reason="the assembly runs the toolchain",
 )
-def test_assembly_ships_the_pinned_bytes_and_the_licence(tmp_path: Path) -> None:
-    """Assemble from a mirror of stand-in files whose sha256 are the pins, then
-    compare what was shipped with the pins: no step may alter an AMD file."""
+def test_assembly_builds_the_engines_and_ships_the_pinned_bytes(tmp_path: Path) -> None:
+    """Assemble from a mirror of stand-in files whose sha256 are the pins:
+    the engine units are built with an $ORIGIN runpath against the SDK, the
+    xclbins, licences and libhrx are shipped byte for byte (no step may alter
+    an AMD file)."""
     import hashlib
     import subprocess
 
     def sha(path: Path) -> str:
         return hashlib.sha256(path.read_bytes()).hexdigest()
 
-    src = tmp_path / "src"
     mirror = tmp_path / "flm"
+    units = {"q4nx": "libq4_npu_eXpress.so", "whisper_npu": "libwhisper_npu.so"}
     for path in _npu_manifest():
         target = mirror / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        if path.endswith(".so"):
-            _shared_object(target, path.rsplit("/", 1)[1].split(".")[0])
+        unit = target.parent.name
+        if target.name == "Makefile" and unit in units:
+            target.write_text(
+                _STAND_IN_MAKEFILE.format(symbol=unit, lib=units[unit]), encoding="utf-8"
+            )
         else:
             target.write_text(f"stand-in for {path}\n", encoding="utf-8")
     component = tmp_path / "component"
@@ -1438,17 +1511,21 @@ def test_assembly_ships_the_pinned_bytes_and_the_licence(tmp_path: Path) -> None
         "".join(f"{digest}  {path}\n" for path, digest in pins.items()), encoding="utf-8"
     )
 
-    hrx = src / "hrx-1" / "lib"
-    hrx.mkdir(parents=True)
-    _shared_object(hrx / "libhrx.so.0.1.0", "hrx")
-    (src / "hrx-1" / "LICENSES").mkdir()
-    (src / "hrx-1" / "LICENSES" / "Apache-2.0.txt").write_text("licence", encoding="utf-8")
-    asset = tmp_path / "hrx" / "asset.tar.zst"
+    sdk = tmp_path / "src" / "fastflow-sdk"
+    (sdk / "lib").mkdir(parents=True)
+    (sdk / "include" / "hrx").mkdir(parents=True)
+    _shared_object(sdk / "lib" / "libhrx.so.0.1.0", "hrx")
+    (sdk / "licenses").mkdir()
+    for name in ("hrx-LICENSE", "fastflow-sdk-LICENSE"):
+        (sdk / "licenses" / name).write_text(name, encoding="utf-8")
+    asset = tmp_path / "sdk" / "asset.tar.zst"
     asset.parent.mkdir()
-    subprocess.run(["tar", "-C", str(src), "-I", "zstd -q", "-cf", str(asset), "hrx-1"], check=True)
+    subprocess.run(
+        ["tar", "-C", str(sdk.parent), "-I", "zstd -q", "-cf", str(asset), sdk.name], check=True
+    )
     pins_env = (component / "pins.env").read_text(encoding="utf-8")
-    pins_env = re.sub(r"^HRX_ASSET=.*$", "HRX_ASSET=asset.tar.zst", pins_env, flags=re.M)
-    pins_env = re.sub(r"^HRX_SHA256=.*$", f"HRX_SHA256={sha(asset)}", pins_env, flags=re.M)
+    pins_env = re.sub(r"^SDK_ASSET=.*$", "SDK_ASSET=asset.tar.zst", pins_env, flags=re.M)
+    pins_env = re.sub(r"^SDK_SHA256=.*$", f"SDK_SHA256={sha(asset)}", pins_env, flags=re.M)
     (component / "pins.env").write_text(pins_env, encoding="utf-8")
 
     shim = component / "shim"
@@ -1469,8 +1546,9 @@ def test_assembly_ships_the_pinned_bytes_and_the_licence(tmp_path: Path) -> None
         [str(component / "assemble.sh"), str(out), str(gomp)],
         env={
             **os.environ,
+            "CXX": "g++",
             "AMD_NPU_FLM_URL": f"file://{mirror}",
-            "AMD_NPU_HRX_URL": f"file://{asset.parent}",
+            "AMD_NPU_SDK_URL": f"file://{asset.parent}",
         },
         capture_output=True,
         text=True,
@@ -1478,9 +1556,12 @@ def test_assembly_ships_the_pinned_bytes_and_the_licence(tmp_path: Path) -> None
     )
     assert result.returncode == 0, result.stderr
 
+    for lib in units.values():
+        runpath = subprocess.run(
+            ["objdump", "-p", str(out / "lib" / lib)], check=True, capture_output=True, text=True
+        ).stdout
+        assert re.search(r"RUNPATH\s+\$ORIGIN\n", runpath), f"{lib}: {runpath}"
     shipped = {
-        "src/lib/hrx/libwhisper_npu.so": out / "lib" / "libwhisper_npu.so",
-        "src/lib/hrx/libq4_npu_eXpress.so": out / "lib" / "libq4_npu_eXpress.so",
         "LICENSE_BINARY.txt": out / NPU_LICENSE_DIR / "LICENSE_BINARY.txt",
         "LICENSE_RUNTIME.txt": out / NPU_LICENSE_DIR / "LICENSE_RUNTIME.txt",
         "README.md": out / NPU_LICENSE_DIR / "README.md",
@@ -1489,7 +1570,9 @@ def test_assembly_ships_the_pinned_bytes_and_the_licence(tmp_path: Path) -> None
         shipped[xclbin] = out / "xclbins" / "Whisper-V3-Turbo-NPU2" / Path(xclbin).name
     for path, installed in shipped.items():
         assert sha(installed) == pins[path], f"{path} was modified by the assembly"
-    assert sha(out / "lib" / "libhrx.so.0") == sha(hrx / "libhrx.so.0.1.0")
+    assert sha(out / "lib" / "libhrx.so.0") == sha(sdk / "lib" / "libhrx.so.0.1.0")
+    for name in ("hrx-LICENSE", "fastflow-sdk-LICENSE"):
+        assert (out / "share" / "doc" / "fastflow-sdk" / name).is_file()
 
 
 def test_the_npu_runtime_component_is_built_from_the_pins() -> None:

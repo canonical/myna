@@ -1,21 +1,22 @@
 #!/bin/bash
 # Build libmyna_npu_whisper.so, the C API myna.testbed.amd_npu loads, against
-# FastFlowLM's prebuilt HRX libraries.
+# FastFlowLM's Whisper engine libraries.
 #
-#   FLM_SRC=<FastFlowLM src/> HRX_INC=<hrx release include/hrx> \
-#   FLM_LIB=<dir with the three libs> OUT=<dir> [FLM_VERSION=v1.0.8] build.sh
+#   FLM_INC=<flm-dev-kit/FLM_DLL/include> HRX_INC=<HRX package include/hrx> \
+#   FLM_LIB=<dir with the three libs> OUT=<dir> [FLM_VERSION=bbc81315] build.sh
 #
-# Writes $OUT/libmyna_npu_whisper.so with an $ORIGIN runpath. FLM headers come
-# from $FLM_SRC/include.
+# Writes $OUT/libmyna_npu_whisper.so with an $ORIGIN runpath.
 #
 # The shim, libwhisper_npu.so, libq4_npu_eXpress.so, libhrx.so.0, the headers
-# and the xclbins are one unit, pinned to one FastFlowLM tag: the C++ types
-# that cross into the libraries have changed layout between tags without any
-# mangled name changing, so a shim built on another tag's headers links
-# cleanly and corrupts memory. Bump them together.
+# and the xclbins are one unit, pinned to one FastFlowLM commit: the C++ types
+# that cross into the libraries have changed layout between commits without
+# any mangled name changing, so a shim built on other headers links cleanly
+# and corrupts memory. The headers are the ones the engine libraries were
+# built from (flm-dev-kit's, not the flm application's src/include, which has
+# diverged). Bump them together.
 set -euo pipefail
 
-: "${FLM_SRC:?FastFlowLM src/ directory}"
+: "${FLM_INC:?flm-dev-kit/FLM_DLL/include directory}"
 : "${HRX_INC:?hrx release include/hrx directory}"
 : "${FLM_LIB:?directory holding libwhisper_npu.so, libq4_npu_eXpress.so, libhrx.so.0}"
 : "${OUT:?output directory}"
@@ -35,7 +36,7 @@ cxxflags=(
     -DFLM_USE_HRX=1 -DUSEAVX2=1
     "-DMNW_FLM_VERSION=\"${FLM_VERSION:-unknown}\""
     # -isystem: their headers' warnings are not ours to fix.
-    -I"$here" -isystem "$FLM_SRC/include" -isystem "$HRX_INC"
+    -I"$here" -isystem "$FLM_INC" -isystem "$HRX_INC"
     -Wall -Wextra -Wno-psabi
 )
 

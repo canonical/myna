@@ -34,23 +34,28 @@ under the NVIDIA Software License Agreement carried inside each wheel. Every
 wheel's own license file is installed alongside it.
 
 amd-npu-runtime: Powered by FastFlowLM (https://github.com/ROCm/FastFlowLM).
-- libwhisper_npu.so, libq4_npu_eXpress.so and the Whisper-V3-Turbo-NPU2
-  xclbins are FastFlowLM's NPU kernels and engine libraries, Copyright
+- The Whisper-V3-Turbo-NPU2 xclbins are FastFlowLM's NPU kernels, Copyright
   Advanced Micro Devices, Inc., taken unmodified from ROCm/FastFlowLM at
-  commit de065c96ad37c0ef05855db5051c493b77ba2fba. They are not open source;
-  they are licensed under the FastFlowLM NPU Binary License
-  (LICENSE_BINARY.txt), which permits using, copying and redistributing them
-  for any purpose, including commercial use, provided they are redistributed
-  unmodified with that licence. The component ships them unmodified, with
-  the licence as share/doc/fastflowlm/LICENSE_BINARY.txt next to the
-  README.md that asks for the "Powered by FastFlowLM" acknowledgement above.
-- libmyna_npu_whisper.so is Myna's shim, compiled against FastFlowLM's
-  headers from the same commit, which are MIT licensed (LICENSE_RUNTIME.txt,
-  installed as share/doc/fastflowlm/LICENSE_RUNTIME.txt).
-- libhrx.so.0 is the HRX runtime (https://github.com/ROCm/hrx-system), from
-  the jtuyls/hrx release flm-hrx-amdxdna-v2026.10.13, Apache License 2.0;
-  it includes flatcc (Apache License 2.0). Their license texts are installed
-  under share/doc/hrx/.
+  commit bbc81315824d46a3eb100d4eea5b739379956bbb. They are licensed under
+  the FastFlowLM NPU Binary License (LICENSE_BINARY.txt), which permits
+  using, copying and redistributing them for any purpose, including
+  commercial use, provided they are redistributed unmodified with that
+  licence. The component ships them unmodified, with the licence as
+  share/doc/fastflowlm/LICENSE_BINARY.txt next to the README.md that asks
+  for the "Powered by FastFlowLM" acknowledgement above.
+- libwhisper_npu.so and libq4_npu_eXpress.so are built from FastFlowLM's
+  flm-dev-kit at the same commit, Copyright Advanced Micro Devices, Inc.,
+  MIT licensed (LICENSE_RUNTIME.txt). They compile in JSON for Modern C++
+  (MIT) and biovault_bfloat16 (Apache License 2.0), listed with their
+  licences in FastFlowLM's THIRD_PARTY_NOTICES.txt. All three files are
+  installed under share/doc/fastflowlm/.
+- libmyna_npu_whisper.so is Myna's shim, compiled against the same
+  flm-dev-kit headers.
+- libhrx.so.0 is the HRX runtime from the FastFlow SDK release
+  fastflow-sdk-v0.1.0.dev202611100004 (https://github.com/ROCm/FastFlow-SDK),
+  Apache License 2.0 WITH LLVM-exception; it includes flatcc, Copyright
+  Mikkel F. Jorgensen, dvide.com, Apache License 2.0. The SDK's licence texts
+  are installed under share/doc/fastflow-sdk/.
 - libgomp.so.1 is from Ubuntu's libgomp1 package (GPL-3.0-or-later with the
   GCC Runtime Library Exception); see share/doc/libgomp1/copyright.
 

@@ -25,11 +25,14 @@ Confined clients reach the socket via the `inference-provider` content share
 snapcraft pack
 ```
 
-The `amd-npu-runtime` part fetches about 5 MB of FastFlowLM and HRX files at
-build time, each by pinned commit or release and checked against its sha256
-(`amd-npu-runtime/pins.env`, `amd-npu-runtime/flm.sha256`). The AMD libraries
-and xclbins are shipped unmodified, with FastFlowLM's `LICENSE_BINARY.txt`
-(share/doc/fastflowlm in the component), as that licence requires.
+The `amd-npu-runtime` part fetches FastFlowLM's Whisper engine sources and
+xclbins and the FastFlow SDK (about 30 MB) at build time, each by pinned
+commit or release and checked against its sha256 (`amd-npu-runtime/pins.env`,
+`amd-npu-runtime/flm.sha256`), and builds the engine libraries from source
+with g++-13. The xclbins and libhrx are shipped unmodified, with FastFlowLM's
+`LICENSE_BINARY.txt` (share/doc/fastflowlm in the component), as that licence
+requires. To move the pin, check FastFlowLM out at the new commit and run
+`amd-npu-runtime/pin.sh <checkout>`.
 
 ## Install and verify
 
@@ -188,9 +191,6 @@ a failing install back to the cpu or GPU engine themselves.
   about 64 MiB of them. The start-up check loads the model and unloads it
   once the NPU passes, so until the first dictation the server holds only
   those 64 MiB; that dictation pays one extra load (about 0.4 s).
-- FastFlowLM's engine library currently leaks about 1.3 MB per 30 s window
-  it encodes, and keeps it until the server exits. The engine is not
-  published until AMD fixes that.
 - No `process-control` or raised memlock limit is needed: the NPU runtime
   locks its mappings only when the limit allows, and runs at the default
   8 MiB (measured outside the snap; not yet inside it).

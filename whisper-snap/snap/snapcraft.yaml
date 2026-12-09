@@ -248,19 +248,21 @@ parts:
     prime:
       - -*
 
-  # The amd-npu engine's runtime: FastFlowLM's Whisper engine libraries and
-  # xclbins, libhrx, and our shim built from server/native/amd_npu_whisper
-  # (staged by dev/prepare.sh) against the same commit's headers. Pinned in
-  # amd-npu-runtime/pins.env and flm.sha256; FastFlowLM's flm server is not
-  # shipped. libwhisper_npu needs libgomp, which core24 lacks.
+  # The amd-npu engine's runtime: FastFlowLM's Whisper engine libraries built
+  # from flm-dev-kit, its xclbins, the FastFlow SDK's libhrx, and our shim
+  # built from server/native/amd_npu_whisper (staged by dev/prepare.sh)
+  # against the same headers. Pinned in amd-npu-runtime/pins.env and
+  # flm.sha256; FastFlowLM's flm server is not shipped. libwhisper_npu needs
+  # libgomp, which core24 lacks.
   amd-npu-runtime:
     plugin: nil
     source: amd-npu-runtime
     build-packages:
       - ca-certificates
       - curl
-      - g++
+      - g++-13 # FastFlowLM's engine makefiles name it
       - libdrm-dev # FastFlowLM's amdxdna_accel.h includes libdrm/drm.h
+      - make
       - zstd
     stage-packages:
       - libgomp1

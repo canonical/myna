@@ -1,24 +1,24 @@
 // The body of Whisper::load_model and the NPU calls of Whisper::generate in
 // FastFlowLM's src/common/whisper/modeling_whisper.cpp, without the front end,
-// tokenizer and sampler.
+// tokenizer and sampler. Built against flm-dev-kit/FLM_DLL/include, the
+// headers the engine libraries are built from.
 #include "myna_npu_whisper.h"
 
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <string>
 
-#include "device_runtime.hpp"
-#include "whisper/whisper_npu.hpp"
+#include "models/whisper/whisper_npu.hpp"
+#include "npu_utils/flm_runtime.hpp"
 
 #ifndef MNW_FLM_VERSION
 #define MNW_FLM_VERSION "unknown"
 #endif
 
 namespace {
-
-std::string g_xclbin_root;
 
 void set_err(char *err, size_t len, const char *msg) {
     if (err && len) {
@@ -42,15 +42,32 @@ int guarded(char *err, size_t len, F &&f) {
 
 }  // namespace
 
-// Declared in FLM's utils/utils.hpp and defined in flm-real, where it probes
-// FLM_XCLBIN_PATH, the executable's directory and the CWD.
-// Whisper_Config::from_pretrained calls it for exec_path; answer with the
-// root mnw_create was given instead.
-namespace utils {
-std::string find_xclbin_path() { return g_xclbin_root; }
-}  // namespace utils
+// What FastFlowLM's Whisper_Config::from_pretrained does (src/include/lm_config.hpp),
+// which lives in the flm application, not in the engine: Whisper's dimensions
+// under the canonical keys, the vocabulary rounded up to the model file's
+// multiple of 32.
+static std::unique_ptr<Whisper_Config> whisper_config(const std::string &model_dir,
+                                                      const std::string &xclbin_root,
+                                                      const std::string &xclbin_set) {
+    auto config = std::make_unique<Whisper_Config>();
+    config->model_path = model_dir;
+    // libwhisper_npu reads <exec_path>/xclbins/<model_name>/.
+    config->model_name = xclbin_set;
+    config->exec_path = xclbin_root;
+    std::ifstream file(std::filesystem::path(model_dir) / "config.json");
+    config->_json_config = nlohmann::json::parse(file);
+    nlohmann::json &json = config->_json_config;
+    json["hidden_size"] = json.value("d_model", 0);
+    json["intermediate_size"] = json.value("decoder_ffn_dim", 0);
+    json["vocab_size"] = (json.value("vocab_size", 0) + 31) / 32 * 32;
+    json["is_vlm"] = false;
+    json["is_audio"] = false;
+    config->flm_version = json.value("flm_version", std::string("0.0.0"));
+    return config;
+}
 
 struct mnw_engine {
+    std::string xclbin_root;
     std::unique_ptr<flm_rt::device> device;
     std::unique_ptr<npu_xclbin_manager> npu;
     std::unique_ptr<Whisper_Config> config;
@@ -74,7 +91,7 @@ int mnw_create(const char *xclbin_root, mnw_engine **out, char *err, size_t err_
     *out = nullptr;
     return guarded(err, err_len, [&] {
         auto e = std::make_unique<mnw_engine>();
-        g_xclbin_root = xclbin_root;
+        e->xclbin_root = xclbin_root;
         // hrx::rt() logs a failed device init instead of throwing.
         e->device = std::make_unique<flm_rt::device>(0);
         if (!hrx::Runtime::get().ok) throw std::runtime_error("HRX device init failed");
@@ -88,16 +105,12 @@ int mnw_load(mnw_engine *e, const char *model_dir, const char *xclbin_set, int m
              char *err, size_t err_len) {
     return guarded(err, err_len, [&] {
         if (e->model) throw std::logic_error("model already loaded");
-        // FLM calls exit(1) on a missing config.json.
         for (const char *name : {"config.json", "model.q4nx"}) {
             auto path = std::filesystem::path(model_dir) / name;
             if (!std::filesystem::is_regular_file(path))
                 throw std::runtime_error("missing " + path.string());
         }
-        auto config = std::make_unique<Whisper_Config>();
-        config->from_pretrained(model_dir);
-        // libwhisper_npu names the xclbin directory after the model's.
-        config->model_name = xclbin_set;
+        auto config = whisper_config(model_dir, e->xclbin_root, xclbin_set);
         int vocab = config->get("vocab_size");
         auto model = std::make_unique<whisper_npu>(*config, e->npu.get(), max_ctx);
         {
