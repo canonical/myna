@@ -51,7 +51,7 @@ All three primary families advertise `keywords=True` and improve recall without 
 
 - **Parakeet** - Decode-time token boost (`myna/testbed/keyword_bias.py`, `BOOST_PER_CHAR = 3.0` on non-blank argmax) with mandatory rewind on broken/incomplete matches (including model-started matches via `rerank(rival=True)`), followed by TDT acoustic scoring (`_toward_keywords`, 2.0 nats/letter) and `KeywordCorrector` (accent/case fix, split-word joining of 2-3 words, and edit-distance replacement gated below `CORRECT_BELOW_CONFIDENCE = 0.8`, >=5 letters). Rewind is what keeps 100-word lists safe on ordinary speech.
 - **Whisper** - **Never pass keywords via `initial_prompt` or `hotwords`**: conditioning Whisper on word lists causes severe skips (54+ words lost via elevated `no_speech_prob`) and infinite loops (tiny 3.87 -> 177% WER, turbo 1.43 -> 20.5%). Instead, Whisper leaves decode untouched and runs post-decode teacher-forced scoring (`_audio_spans`, 1.0 nat/letter via CTranslate2 `align`, reusing each window's cached encoder output from `_drain` so it never re-encodes) + `KeywordCorrector`.
-- **Whisper on the AMD NPU (experimental `amd-npu`)** - Same rules through `scored_near_misses`: the NPU decoder teacher-forces each candidate's whole text over the window it still holds (`Decoder.score`, one 17 ms step per token), then `KeywordCorrector` on per-token decode probabilities. Keyword tier (284 dev-clean clips, Krackan, 2026-12-08), off -> on: WER 5.83 -> 4.03%, recall 35.5 -> 73.7%, false hits 1 -> 2 of 852, finalize median 2.41 -> 3.42 s, p95 3.06 -> 6.62 s. Scoring only up to where a candidate rejoins the decoded ending cut p95 to 5.47 s but let doubled words through ("a stewpan pan"): the right context is needed.
+- **Whisper on the AMD NPU** - Same rules through `scored_near_misses`: the NPU decoder teacher-forces each candidate's whole text over the window it still holds (`Decoder.score`), then `KeywordCorrector`. Scoring only up to where a candidate rejoins the decoded ending was faster but let doubled words through ("a stewpan pan"). Results in "Whisper on the AMD NPU" below.
 - **FunASR (SenseVoice)** - Post-decode CTC acoustic scoring (`keyword_acoustic`, 3 nats/letter for CJK/Hangul with exact cumulative-sum pruning rejecting >99.9% of windows and 1-jamo fallback for OOV Hangul; 4 nats/letter for Latin) + `KeywordCorrector`. Replaced pinyin matching (too many heteronym false hits and per-language dictionaries).
 
 Shipped server results (`myna-bench`, off -> on; Parakeet compares bias+correct -> +acoustic):
@@ -71,6 +71,20 @@ Streaming/latency rules and rejected ideas:
 - Keep the candidate filter tight (<=1 edit under 6 letters, >=5-letter floor for `correct`, banded `_edits_within`); loosening to 4 letters or 2 edits on short words spikes false hits.
 - Word alignment for keyword confidences must not alter Whisper's coverage check.
 - Rejected on Parakeet: top-K boost gate, list-size boost scaling (both hurt recall because rewind already prevents runaways), logit-deficit cap, phonetic keys.
+
+## Whisper on the AMD NPU
+
+Experimental `amd-npu` engine (myna-whisper): large-v3-turbo through FastFlowLM's engine built from flm-dev-kit at bbc81315, confined snap, Krackan Ryzen AI 7 350, NPU fw 1.1.2.64, 2026-12-09. English goldens are 82 `manifest-balanced` clips; the keyword tier is 284 dev-clean clips with 327 keyword occurrences and 852 distractors.
+
+| Set | WER | Keyword recall | False hits | Finalize median / p95 |
+|---|---|---|---|---|
+| 82 goldens | 2.57% | - | - | 1.36 / 2.15 s |
+| Keyword tier, keywords off | 5.63% | 37.6% | 1/852 | 1.38 / 2.02 s |
+| Keyword tier, keywords on | 4.04% | 71.6% | 2/852 | 2.36 / 5.42 s |
+
+- For scale: CPU large-v3-turbo is 2.41% on the same goldens; the October FastFlowLM build (de065c96) was 3.14% at 2.35 s median.
+- NPU memory while loaded 722 MiB (system RAM on these APUs), RSS 341 MiB; idle unload leaves 66 MiB and 120 MiB RSS. The encoder's dequantised-weight cache is off: on, it is 2.0 GiB for 0.17 s off the median, same WER.
+- Keywords cost latency, not accuracy: each scored candidate is one 17 ms NPU step per token of its whole text.
 
 ## Nemotron streaming ONNX adapter
 
