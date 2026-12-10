@@ -92,6 +92,8 @@ server/mutants/
 text-snap/client/
 text-snap/components/
 text-snap/onnxruntime/
+diarization-snap/components/
+diarization-snap/onnxruntime/
 text-snap/*.snap
 text-snap/*.comp
 translation-snap/client/

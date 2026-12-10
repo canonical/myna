@@ -92,3 +92,12 @@ parts:
     organize:
       lib/*: lib/
       doc/*: usr/share/doc/myna-diarization/onnxruntime/
+
+  # Staged by dev/download-models.sh; ships only in the component.
+  model-components:
+    plugin: dump
+    source: components
+    organize:
+      "model-nemotron-3-diarization-int8/*": (component/model-nemotron-3-diarization-int8)/
+    prime:
+      - -*
