@@ -5,7 +5,9 @@
 //! or the ends of the text: the clause it sits in holds nothing else. The
 //! model marks the pause the speaker made around a command ("Hello,
 //! brackets. Just testing."), so "a new line of products" and "add a comma
-//! after that" stay words, with no lists of the words around.
+//! after that" stay words, with no lists of the words around. A quote or
+//! bracket pair is the exception: its opener and closer a few words apart
+//! in one sentence are commands without the pauses ([`mark_pairs`]).
 
 use super::table::{fold, is_mark, Entry, Table};
 
@@ -200,8 +202,100 @@ enum Join {
     Spaced,
 }
 
+/// The most words a quote or bracket pair may hold and still be read as one
+/// without the model's pauses around its commands.
+const PAIR_WORDS: usize = 12;
+
+/// `text` with the pauses the model left out around a pair of commands
+/// marked in: an opener and a closer of one group, a few words apart in one
+/// sentence ("a quote personalised end quote class"). A pair is a command
+/// even unmarked; a lone "quote" or "open bracket" in a clause is a word.
+fn mark_pairs(table: &Table, groups: &[String], text: &str) -> String {
+    if !table.spaces {
+        return text.to_owned();
+    }
+    let toks = tokens(text, true);
+    let words: Vec<(usize, String)> = toks
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.kind == Kind::Word)
+        .map(|(i, t)| (i, fold(text.get(t.start..t.end).unwrap_or_default())))
+        .collect();
+    let said: Vec<String> = words.iter().map(|(_, w)| w.clone()).collect();
+    let stop_between = |a: usize, b: usize| {
+        let (from, to) = (
+            words.get(a).map_or(0, |w| w.0),
+            words.get(b).map_or(0, |w| w.0),
+        );
+        toks.get(from..to).is_some_and(|run| {
+            run.iter().any(|t| {
+                t.kind == Kind::Mark && text.get(t.start..t.end).is_some_and(|m| m.contains(STOPS))
+            })
+        })
+    };
+    let found = |at: usize, entries: &[&Entry]| {
+        entries
+            .iter()
+            .filter(|e| said.get(at..).is_some_and(|rest| rest.starts_with(&e.said)))
+            .map(|e| e.said.len())
+            .max()
+    };
+    // Where a pause goes: before a word (true) or after it (false), by byte.
+    let mut pauses: Vec<(usize, bool)> = Vec::new();
+    let tok = |w: usize| words.get(w).and_then(|(i, _)| toks.get(*i));
+    for group in table.groups.iter().filter(|g| groups.contains(&g.name)) {
+        let openers: Vec<&Entry> = group.entries.iter().filter(|e| is_opener(e)).collect();
+        let closers: Vec<&Entry> = group.entries.iter().filter(|e| is_closer(e)).collect();
+        let mut at = 0;
+        while at < said.len() {
+            let Some(open) = found(at, &openers) else {
+                at += 1;
+                continue;
+            };
+            let inside = at + open;
+            let close = (inside + 1..=(inside + PAIR_WORDS).min(said.len()))
+                .find_map(|c| found(c, &closers).map(|n| (c, n)));
+            let Some((c, n)) = close.filter(|&(c, _)| !stop_between(at, c)) else {
+                at += 1;
+                continue;
+            };
+            pauses.extend(tok(at).map(|t| (t.start, true)));
+            pauses.extend(tok(c).map(|t| (t.start, true)));
+            pauses.extend(tok(c + n - 1).map(|t| (t.end, false)));
+            at = c + n;
+        }
+    }
+    pauses.sort_unstable();
+    pauses.dedup();
+    let mut out = String::with_capacity(text.len() + pauses.len() * 2);
+    let mut last = 0;
+    for (at, before) in pauses {
+        out.push_str(text.get(last..at).unwrap_or_default());
+        last = at;
+        if before {
+            let kept = out.trim_end().len();
+            if kept > 0 && !out.trim_end().ends_with(is_mark) {
+                out.truncate(kept);
+                out.push_str(", ");
+            }
+        } else if !text
+            .get(at..)
+            .is_some_and(|t| t.trim_start().starts_with(is_mark) || t.trim().is_empty())
+        {
+            out.push(',');
+        }
+    }
+    out.push_str(text.get(last..).unwrap_or_default());
+    out
+}
+
 /// `text` with the commands of the `groups` that are on typed out.
 pub(super) fn apply(table: &Table, groups: &[String], text: &str) -> String {
+    let marked = mark_pairs(table, groups, text);
+    apply_marked(table, groups, &marked)
+}
+
+fn apply_marked(table: &Table, groups: &[String], text: &str) -> String {
     let toks = tokens(text, table.spaces);
     let commands = commands(table, groups);
     let mut cuts: Vec<(usize, usize)> = Vec::new();

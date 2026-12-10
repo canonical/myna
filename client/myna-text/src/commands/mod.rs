@@ -183,6 +183,32 @@ mod tests {
         }
     }
 
+    /// A quote or bracket pair is a command without the model's pauses
+    /// around it, a few words apart in one sentence; half a pair, a pair
+    /// split by a full stop or one holding a long stretch is words.
+    #[test]
+    fn a_pair_works_without_the_models_pauses() {
+        for (said, typed) in [
+            (
+                "We could deliver a quote personalized end quote class pitched to each learner.",
+                "We could deliver a \u{201c}personalized\u{201d} class pitched to each learner.",
+            ),
+            ("She said open quote I am late close quote and left.", "She said \u{201c}I am late\u{201d} and left."),
+            ("Read it, quote, slowly, unquote, twice.", "Read it \u{201c}slowly\u{201d} twice."),
+            ("See open bracket page two close bracket first.", "See (page two) first."),
+            ("The quote was good.", "The quote was good."),
+            ("Open bracket. Then nothing.", "(Then nothing."),
+            ("A quote here. And end quote there.", "A quote here. And end quote there."),
+            (
+                "Quote one two three four five six seven eight nine ten eleven twelve thirteen end quote.",
+                "Quote one two three four five six seven eight nine ten eleven twelve thirteen end quote.",
+            ),
+            ("Add a new line of products.", "Add a new line of products."),
+        ] {
+            assert_eq!(say(said), typed, "{said:?}");
+        }
+    }
+
     /// A spoken mark replaces the model's mark before it, even one that ends
     /// a sentence; a bracket after a full stop keeps it. From a real
     /// dictation, with the sentence group on.
@@ -325,7 +351,6 @@ mod tests {
     fn a_command_among_other_words_is_typed_as_said() {
         for said in [
             "Add a new line of products.",
-            "He said open quote hi close quote.",
             "The colon is part of the gut.",
             "Nothing to do here.",
             "Dear Sam new line thanks",
