@@ -225,6 +225,14 @@ pub async fn run_queued(
     if files.running().is_none() {
         return;
     }
+    // A file that cannot be saved is told now, not after the transcription.
+    if let Some(message) = processor.unreachable() {
+        files.finish(FileResult {
+            message,
+            ..FileResult::default()
+        });
+        return;
+    }
     if let Some(activity) = activity {
         activity.base(Some(Kind::Transcribing));
     }
@@ -463,6 +471,11 @@ mod tests {
         fn prepare(&mut self) {
             self.files.begin();
         }
+        fn unreachable(&self) -> Option<String> {
+            self.passed
+                .starts_with("unreachable")
+                .then(|| "Not saved: Myna cannot reach talk.txt. Choose the file again".into())
+        }
         async fn process(&mut self, text: String) -> String {
             text
         }
@@ -480,6 +493,13 @@ mod tests {
     fn run_with(
         session: impl FnMut(mpsc::Sender<OrchestratorEvent>) -> Session + Send,
     ) -> (FileResult, String) {
+        run_taking(session, String::new())
+    }
+
+    fn run_taking(
+        session: impl FnMut(mpsc::Sender<OrchestratorEvent>) -> Session + Send,
+        passed: String,
+    ) -> (FileResult, String) {
         let files = Arc::new(FileJobs::default());
         let (tx, mut rx) = mpsc::unbounded_channel();
         files.announce_on(tx);
@@ -487,7 +507,7 @@ mod tests {
         assert!(files.submit(queued));
         let mut taker = Taker {
             files: files.clone(),
-            passed: String::new(),
+            passed,
         };
         let mut session = session;
         tokio::runtime::Builder::new_current_thread()
@@ -503,6 +523,21 @@ mod tests {
                 .expect("the job ends");
             });
         (rx.try_recv().expect("a result"), taker.passed)
+    }
+
+    /// A file whose text has nowhere to go fails before a session starts, not
+    /// minutes later after transcribing the whole recording.
+    #[test]
+    fn a_job_that_cannot_save_fails_before_it_transcribes() {
+        let (result, _) = run_taking(
+            |_| panic!("no session for a job that cannot save"),
+            "unreachable".into(),
+        );
+        assert!(!result.ok);
+        assert_eq!(
+            result.message,
+            "Not saved: Myna cannot reach talk.txt. Choose the file again"
+        );
     }
 
     #[test]

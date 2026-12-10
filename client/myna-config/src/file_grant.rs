@@ -18,6 +18,9 @@ pub(crate) enum GrantError {
     NotAFile,
     Unreachable(String),
     Refused(String),
+    /// The portal answered, but the shared file is not there: its file
+    /// system is not mounted, so the daemon could not reach it either.
+    NotShared,
 }
 
 impl std::fmt::Display for GrantError {
@@ -26,6 +29,10 @@ impl std::fmt::Display for GrantError {
             Self::NotAFile => f.write_str("That is not a file Myna can save to"),
             Self::Unreachable(e) => write!(f, "Could not open the file: {e}"),
             Self::Refused(e) => write!(f, "The desktop would not share the file with Myna: {e}"),
+            Self::NotShared => f.write_str(
+                "The desktop's file sharing is not working, so Myna could not save the text. \
+                 Log out and back in, then try again",
+            ),
         }
     }
 }
@@ -118,7 +125,18 @@ pub(crate) async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantErro
             let uid = unsafe { libc::getuid() };
             PathBuf::from(format!("/run/user/{uid}/doc"))
         });
-    Ok(doc_path(&mountpoint, id, &name))
+    shared(doc_path(&mountpoint, id, &name))
+}
+
+/// `doc`, if the portal's file system shows it: a portal whose mount is gone
+/// still hands out documents, and the daemon would find out only after
+/// transcribing the whole recording.
+fn shared(doc: PathBuf) -> Result<PathBuf, GrantError> {
+    if doc.exists() {
+        Ok(doc)
+    } else {
+        Err(GrantError::NotShared)
+    }
 }
 
 #[cfg(test)]
@@ -135,6 +153,15 @@ mod tests {
             ),
             PathBuf::from("/run/user/1000/doc/de7d0897/caps.txt")
         );
+    }
+
+    #[test]
+    fn a_document_the_portal_does_not_show_is_refused_at_once() {
+        let file = std::env::temp_dir().join(format!("myna-grant-{}", std::process::id()));
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(shared(file.clone()), Ok(file.clone()));
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(shared(file), Err(GrantError::NotShared));
     }
 
     #[test]

@@ -73,6 +73,18 @@ fn append((_, grant): Target, text: &str) -> io::Result<()> {
     file.write_all(text.as_bytes())
 }
 
+/// Why `graph` could not save its text, said before anything is transcribed:
+/// the first file output that does not open, as [`save`] would report it.
+pub fn unreachable(graph: &Graph) -> Option<String> {
+    files(graph).into_iter().find_map(|target| {
+        let opens = target
+            .1
+            .filter(|g| Path::new(g).is_absolute())
+            .is_some_and(|g| std::fs::OpenOptions::new().append(true).open(g).is_ok());
+        (!opens).then(|| failure(target))
+    })
+}
+
 /// Save `text` to every file output of `graph`; the others are still
 /// written when one fails.
 pub fn save(graph: &Graph, text: &str) -> Report {
@@ -214,6 +226,24 @@ mod tests {
         let path = dir.join(name);
         std::fs::write(&path, "").unwrap();
         (path.clone(), graphs::picked_file(&path, &path))
+    }
+
+    /// A granted file that opens is reachable; one the grant lost, or a file
+    /// never granted, is told before any text exists.
+    #[test]
+    fn an_output_that_does_not_open_is_told_before_the_text() {
+        let (path, sink) = granted("reach", "talk.txt");
+        let graph = setup(vec![Sink::Clipboard, sink]);
+        assert_eq!(unreachable(&graph), None);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(
+            unreachable(&graph).as_deref(),
+            Some("Not saved: Myna cannot reach talk.txt. Choose the file again")
+        );
+        assert_eq!(
+            unreachable(&setup(vec![file("notes.txt")])).as_deref(),
+            Some("Not saved: Myna was never given notes.txt. Choose the file again")
+        );
     }
 
     #[test]

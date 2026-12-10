@@ -47,6 +47,12 @@ pub trait Processor: Send {
     /// passes its input on, so a dictation is never lost to processing.
     async fn process(&mut self, text: String) -> String;
 
+    /// Why the outputs of the dictation that just started cannot take its
+    /// text, before any of it is heard; none when they can.
+    fn unreachable(&self) -> Option<String> {
+        None
+    }
+
     /// The speech model reports `language` for the text that follows.
     fn heard_language(&mut self, _language: &str) {}
 
@@ -642,6 +648,10 @@ impl Processor for Pipeline {
     fn passed(&mut self, text: &str) {
         crate::hold::append(&mut self.record.heard, text);
         crate::hold::append(&mut self.record.typed, text);
+    }
+
+    fn unreachable(&self) -> Option<String> {
+        self.started.0.as_ref().and_then(deliver::unreachable)
     }
 
     /// One entry for the whole dictation, however many pieces it was typed

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 20:58+0000\n"
+"POT-Creation-Date: 2026-12-10 22:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2799,68 +2799,68 @@ msgstr ""
 msgid "Could not play the recording"
 msgstr ""
 
-#: src/past_dictations_ui.rs:303
+#: src/past_dictations_ui.rs:318
 msgid "No changes"
 msgstr ""
 
-#: src/past_dictations_ui.rs:366
+#: src/past_dictations_ui.rs:381
 msgid "Not all typed: the field lost focus"
 msgstr ""
 
-#: src/past_dictations_ui.rs:367
+#: src/past_dictations_ui.rs:382
 msgid "Cancelled"
 msgstr ""
 
-#: src/past_dictations_ui.rs:384
+#: src/past_dictations_ui.rs:399
 msgid "Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:394
+#: src/past_dictations_ui.rs:409
 msgid "Copy Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:396
+#: src/past_dictations_ui.rs:411
 msgid "Copy Heard"
 msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
-#: src/past_dictations_ui.rs:411
+#: src/past_dictations_ui.rs:426
 msgid "{model}, {ms} ms"
 msgstr ""
 
-#: src/past_dictations_ui.rs:416
+#: src/past_dictations_ui.rs:431
 msgid "not used"
 msgstr ""
 
-#: src/past_dictations_ui.rs:439
+#: src/past_dictations_ui.rs:449
 msgid "Keep For"
 msgstr ""
 
-#: src/past_dictations_ui.rs:444
+#: src/past_dictations_ui.rs:454
 msgid "How many"
 msgstr ""
 
-#: src/past_dictations_ui.rs:448
+#: src/past_dictations_ui.rs:458
 msgid "Minutes"
 msgstr ""
 
-#: src/past_dictations_ui.rs:449
+#: src/past_dictations_ui.rs:459
 msgid "Days"
 msgstr ""
 
-#: src/past_dictations_ui.rs:450
+#: src/past_dictations_ui.rs:460
 msgid "Weeks"
 msgstr ""
 
-#: src/past_dictations_ui.rs:451
+#: src/past_dictations_ui.rs:461
 msgid "Months"
 msgstr ""
 
-#: src/past_dictations_ui.rs:452
+#: src/past_dictations_ui.rs:462
 msgid "Years"
 msgstr ""
 
-#: src/past_dictations_ui.rs:458
+#: src/past_dictations_ui.rs:468
 msgid "Unit"
 msgstr ""
 
