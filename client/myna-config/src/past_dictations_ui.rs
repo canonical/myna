@@ -263,7 +263,22 @@ fn start_of(text: &str) -> f32 {
 /// dimmed line below. The row's accessible description gives the text and
 /// its changes in words, which strike and underline cannot.
 fn marked_row(title: &str, from: Option<&str>, text: &str, meta: &str) -> gtk::ListBoxRow {
+    marked(title, from, text, meta, false)
+}
+
+/// A step's row: like [`marked_row`], but a step that changed nothing says
+/// so without repeating the text the rows above already show.
+fn step_row(title: &str, from: &str, text: &str, meta: &str) -> gtk::ListBoxRow {
+    marked(title, Some(from), text, meta, true)
+}
+
+fn marked(title: &str, from: Option<&str>, text: &str, meta: &str, brief: bool) -> gtk::ListBoxRow {
     let block = from.map(|from| view::block(from, text));
+    let text = if brief && block.as_ref().is_some_and(|b| !b.changed) {
+        ""
+    } else {
+        text
+    };
     let markup = match &block {
         Some(b) if b.changed => b.markup.clone(),
         _ => crate::markup::escape_markup(text),
@@ -418,12 +433,7 @@ pub(crate) fn entry_row(
         // A record from before steps kept their text cannot say.
         let known = step.skipped.is_none() && !(step.input.is_empty() && step.output.is_empty());
         let line = if known {
-            marked_row(
-                &world.label(&step.task),
-                Some(&step.input),
-                &step.output,
-                &what,
-            )
+            step_row(&world.label(&step.task), &step.input, &step.output, &what)
         } else {
             marked_row(&world.label(&step.task), None, "", &what)
         };
@@ -602,13 +612,16 @@ mod tests {
                 ..Entry::default()
             });
             let blocks = bodies(&row);
-            assert_eq!(blocks.len(), 3, "the text and two steps");
-            let (changed, kept) = (blocks[1].label(), blocks[2].label());
+            assert_eq!(
+                blocks.len(),
+                2,
+                "the text and the step that changed it; the other says so without a copy"
+            );
+            let changed = blocks[1].label();
             assert!(
                 changed.contains("<s>") && changed.contains("<u>"),
                 "{changed}"
             );
-            assert!(!kept.contains("<s>") && !kept.contains("<u>"));
             assert_eq!(tags(&row), 1, "only the step that changed nothing");
         });
     }
