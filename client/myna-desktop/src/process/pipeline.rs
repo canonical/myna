@@ -144,6 +144,8 @@ pub struct Pipeline {
     warming: Option<tokio::task::JoinHandle<()>>,
     /// What the microphone heard this press, kept with its record.
     tape: Option<crate::tape::Tape>,
+    /// The speech model's snap and engine that served this press.
+    served: Option<Live<Option<(String, String)>>>,
 }
 
 impl Pipeline {
@@ -176,6 +178,7 @@ impl Pipeline {
             silent: false,
             warming: None,
             tape: None,
+            served: None,
         };
         pipeline.prepare();
         pipeline
@@ -197,6 +200,12 @@ impl Pipeline {
     /// Keep what `tape` recorded with each dictation's record.
     pub fn tape(mut self, tape: crate::tape::Tape) -> Self {
         self.tape = Some(tape);
+        self
+    }
+
+    /// Record which speech model `served` says heard each dictation.
+    pub fn served(mut self, served: Live<Option<(String, String)>>) -> Self {
+        self.served = Some(served);
         self
     }
 
@@ -745,6 +754,9 @@ impl Processor for Pipeline {
             entry.graph = (graph.id.clone(), graph.name.clone());
         }
         entry.outcome = ending;
+        if let Some((model, engine)) = self.served.as_ref().and_then(Live::get) {
+            (entry.model, entry.engine) = (model, engine);
+        }
         if let Some((format, pcm)) = audio {
             match history::save_audio(path, entry.time, &format, &pcm) {
                 Ok(name) => entry.audio = name,
@@ -1441,7 +1453,11 @@ mod tests {
         let path = dir.join("history.jsonl");
         let pcm = [1u8, 0, 2, 0];
         let tape = crate::tape::Tape::filled(Default::default(), &pcm);
-        let mut p = pipeline(None, Vec::new()).await.tape(tape.clone());
+        let served = Live::new(Some(("myna-parakeet".to_owned(), "cpu".to_owned())));
+        let mut p = pipeline(None, Vec::new())
+            .await
+            .tape(tape.clone())
+            .served(served);
         p.record_to = Some(path.clone());
         p.history.set(Some(history::DEFAULT_KEEP_SECS));
         p.graph = tokio::sync::watch::channel(None).1;
@@ -1449,6 +1465,10 @@ mod tests {
         p.passed("Hello.");
         p.finished(Ending::Typed, "").await;
         let entries = history::read(&path);
+        assert_eq!(
+            (entries[0].model.as_str(), entries[0].engine.as_str()),
+            ("myna-parakeet", "cpu")
+        );
         let saved = history::audio_path(&path, &entries[0]).unwrap();
         assert!(std::fs::read(saved).unwrap().ends_with(&pcm));
         assert_eq!(tape.take(), None, "taken");

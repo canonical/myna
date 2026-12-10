@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-09 23:37+0000\n"
+"POT-Creation-Date: 2026-12-10 20:58+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2803,64 +2803,64 @@ msgstr ""
 msgid "No changes"
 msgstr ""
 
-#: src/past_dictations_ui.rs:355
+#: src/past_dictations_ui.rs:366
 msgid "Not all typed: the field lost focus"
 msgstr ""
 
-#: src/past_dictations_ui.rs:356
+#: src/past_dictations_ui.rs:367
 msgid "Cancelled"
 msgstr ""
 
-#: src/past_dictations_ui.rs:373
+#: src/past_dictations_ui.rs:384
 msgid "Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:383
+#: src/past_dictations_ui.rs:394
 msgid "Copy Text"
 msgstr ""
 
-#: src/past_dictations_ui.rs:385
+#: src/past_dictations_ui.rs:396
 msgid "Copy Heard"
 msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
-#: src/past_dictations_ui.rs:400
+#: src/past_dictations_ui.rs:411
 msgid "{model}, {ms} ms"
 msgstr ""
 
-#: src/past_dictations_ui.rs:405
+#: src/past_dictations_ui.rs:416
 msgid "not used"
 msgstr ""
 
-#: src/past_dictations_ui.rs:428
+#: src/past_dictations_ui.rs:439
 msgid "Keep For"
 msgstr ""
 
-#: src/past_dictations_ui.rs:433
+#: src/past_dictations_ui.rs:444
 msgid "How many"
 msgstr ""
 
-#: src/past_dictations_ui.rs:437
+#: src/past_dictations_ui.rs:448
 msgid "Minutes"
 msgstr ""
 
-#: src/past_dictations_ui.rs:438
+#: src/past_dictations_ui.rs:449
 msgid "Days"
 msgstr ""
 
-#: src/past_dictations_ui.rs:439
+#: src/past_dictations_ui.rs:450
 msgid "Weeks"
 msgstr ""
 
-#: src/past_dictations_ui.rs:440
+#: src/past_dictations_ui.rs:451
 msgid "Months"
 msgstr ""
 
-#: src/past_dictations_ui.rs:441
+#: src/past_dictations_ui.rs:452
 msgid "Years"
 msgstr ""
 
-#: src/past_dictations_ui.rs:447
+#: src/past_dictations_ui.rs:458
 msgid "Unit"
 msgstr ""
 

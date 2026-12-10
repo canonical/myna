@@ -665,6 +665,14 @@ fn press_microphone(
     })
 }
 
+/// What a press leaves for the record of past dictations: the microphone's
+/// audio and the speech model that heard it.
+#[derive(Clone)]
+struct PressRecord {
+    tape: myna_desktop::tape::Tape,
+    served: Live<Option<(String, String)>>,
+}
+
 /// Build the per-Press session factory: a fresh backend connection + live
 /// capture source, run through the orchestrator (capture-at-press, ready-gated).
 ///
@@ -678,7 +686,7 @@ fn make_session(
     pump_bus: Option<SharedBus>,
     restart: Arc<tokio::sync::Notify>,
     files: Option<Arc<myna_desktop::files::FileJobs>>,
-    tape: Option<myna_desktop::tape::Tape>,
+    record: Option<PressRecord>,
 ) -> impl FnMut(mpsc::Sender<OrchestratorEvent>) -> Session + Send + 'static {
     #[expect(
         clippy::expect_used,
@@ -717,8 +725,18 @@ fn make_session(
             live.press_graph()
         };
         let wanted = live.model_for(graph.as_ref());
+        let served = record.as_ref().map(|r| &r.served);
+        if let Some(served) = served {
+            served.set(None);
+        }
         let socket = match backend_socket.resolve_for(wanted.as_deref()) {
-            Ok(provider) => provider.socket,
+            Ok(provider) => {
+                if let (Some(served), Some(snap)) = (served, provider.snap_name) {
+                    let engine = graph.as_ref().and_then(|g| g.model.engine.clone());
+                    served.set(Some((snap, engine.unwrap_or_default())));
+                }
+                provider.socket
+            }
             Err(e) => {
                 if e.needs_restart() {
                     restart.notify_one();
@@ -757,7 +775,7 @@ fn make_session(
         };
         // The microphone is taped only while the record is kept: what it
         // heard goes into the record with the dictation, nowhere else.
-        let tape = tape.clone().filter(|tape| {
+        let tape = record.as_ref().map(|r| r.tape.clone()).filter(|tape| {
             tape.clear();
             live.history.get().is_some()
         });
@@ -1127,10 +1145,12 @@ async fn run_controller(
         },
     );
     let tape = myna_desktop::tape::Tape::default();
+    let served = Live::new(None);
     let pipeline = pipeline
         .clipboard(clipboard.clone())
         .activity(activity.clone())
-        .tape(tape.clone());
+        .tape(tape.clone())
+        .served(served.clone());
     let pipeline = pipeline.per_press({
         let live = live.clone();
         move || live.press_graph()
@@ -1197,7 +1217,7 @@ async fn run_controller(
             pump_bus.clone(),
             restart.clone(),
             None,
-            Some(tape),
+            Some(PressRecord { tape, served }),
         ))
         .preedit(live.preedit.clone())
         .auto_stop(live.auto_stop.clone())

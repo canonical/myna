@@ -59,6 +59,12 @@ pub struct Entry {
     /// the setup has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub delivered: Vec<Delivered>,
+    /// The speech model's snap that heard it; empty in older records.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub model: String,
+    /// The engine the setup asked that model for; empty for its default.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub engine: String,
     /// The recording's file name in [`audio_dir`]; empty when there is none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub audio: String,

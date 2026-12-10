@@ -350,6 +350,17 @@ pub(crate) fn entry_row(
     if !entry.graph.1.is_empty() {
         about.push(entry.graph.1.clone());
     }
+    if !entry.model.is_empty() {
+        let model = crate::model_family::model_family(&entry.model).name;
+        about.push(if entry.engine.is_empty() {
+            model
+        } else {
+            format!(
+                "{model} ({})",
+                crate::engine_row::engine_label(&entry.engine)
+            )
+        });
+    }
     match entry.outcome {
         Outcome::Typed => {}
         Outcome::FocusLost => about.push(gettextrs::gettext("Not all typed: the field lost focus")),
@@ -518,6 +529,26 @@ mod tests {
             typed: "so bad. so good".into(),
             ..Entry::default()
         }
+    }
+
+    /// The model that heard a dictation is named in its subtitle, with the
+    /// engine the setup asked for; an older record names none.
+    #[test]
+    fn a_dictation_names_the_model_that_heard_it() {
+        crate::ui::on_gtk_thread(|| {
+            let named = |model: &str, engine: &str| {
+                built(&Entry {
+                    model: model.into(),
+                    engine: engine.into(),
+                    ..dictation()
+                })
+                .subtitle()
+                .to_string()
+            };
+            assert!(named("myna-parakeet", "").ends_with("Parakeet"));
+            assert!(named("myna-whisper", "cpu").ends_with("Whisper (CPU)"));
+            assert!(!named("", "").contains("Parakeet"));
+        });
     }
 
     #[test]
