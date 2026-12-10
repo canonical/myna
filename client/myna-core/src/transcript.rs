@@ -215,12 +215,20 @@ fn push_words(into: &mut String, text: &str) {
 }
 
 /// Whether a space goes between `left` and `right`: not beside a script
-/// written without spaces, nor its fullwidth marks.
+/// written without spaces, nor its fullwidth marks, nor before a mark that
+/// closes what `left` said.
 fn spaced(left: &str, right: &str) -> bool {
     let bare = |c: char| {
         crate::word_diff::spaceless(c) || matches!(u32::from(c), 0x3000..=0x303F | 0xFF00..=0xFFEF)
     };
-    !(left.chars().next_back().is_some_and(bare) || right.chars().next().is_some_and(bare))
+    let closing = |c: char| {
+        matches!(
+            c,
+            '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}' | '\u{2026}'
+        )
+    };
+    !(left.chars().next_back().is_some_and(bare)
+        || right.chars().next().is_some_and(|c| bare(c) || closing(c)))
 }
 
 #[cfg(test)]
@@ -296,6 +304,14 @@ mod tests {
         t.delta("b", "World.", false);
         assert_eq!(t.display(Revisions::Draft).0, "Hello. World.");
         assert_eq!(t.take_committed(), "Hello. World.");
+    }
+
+    #[test]
+    fn an_item_that_only_closes_the_sentence_joins_without_a_space() {
+        let mut t = Transcript::default();
+        t.delta("a", "out of class", false);
+        t.delta("b", ".", false);
+        assert_eq!(t.display(Revisions::Draft).0, "out of class.");
     }
 
     #[test]

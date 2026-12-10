@@ -1292,6 +1292,8 @@ struct CommitBuffer {
     /// flush *separately* (spaced by liveness/unstable events), so a later
     /// flush needs a separator from the text already in the field.
     committed_any: bool,
+    /// The last character inserted, for the separator before the next flush.
+    last_inserted: Option<char>,
     /// Whether buffered text was discarded or refused (see [`Self::dropped`]).
     dropped: bool,
 }
@@ -1363,17 +1365,19 @@ impl CommitBuffer {
             return Ending::None;
         }
         let separate = if self.committed_any {
-            !text.starts_with(char::is_whitespace)
+            self.last_inserted
+                .is_some_and(|before| crate::hold::continues_after(before, &text))
         } else {
             target
                 .char_before_cursor()
-                .is_some_and(|before| continues_after(before, &text))
+                .is_some_and(|before| crate::hold::continues_after(before, &text))
         };
         if separate {
             text.insert(0, ' ');
         }
         let result = target.commit(&text).await;
         if result.is_ok() {
+            self.last_inserted = text.chars().next_back().or(self.last_inserted);
             myna_core::dbg_log!(
                 "inject",
                 "committed {} chars: {:?}",
@@ -1401,42 +1405,6 @@ impl CommitBuffer {
             }
         }
     }
-}
-
-/// Whether `text` dictated after `before` needs a space between them. Not
-/// at the start of a line or after an opening bracket, not before closing
-/// punctuation, and not next to scripts written without spaces.
-fn continues_after(before: char, text: &str) -> bool {
-    let Some(first) = text.chars().next() else {
-        return false;
-    };
-    !before.is_whitespace()
-        && !first.is_whitespace()
-        && !matches!(
-            before,
-            '(' | '[' | '{' | '\u{201C}' | '\u{2018}' | '\u{AB}' | '\u{BF}' | '\u{A1}'
-        )
-        && !matches!(
-            first,
-            '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}' | '\u{2026}'
-        )
-        && !written_without_spaces(before)
-        && !written_without_spaces(first)
-}
-
-/// Chinese, Japanese and Thai characters, and the CJK punctuation and
-/// full-width forms that go with them.
-fn written_without_spaces(c: char) -> bool {
-    matches!(
-        u32::from(c),
-        0x0E00..=0x0E7F
-            | 0x3000..=0x30FF
-            | 0x3400..=0x4DBF
-            | 0x4E00..=0x9FFF
-            | 0xF900..=0xFAFF
-            | 0xFF00..=0xFFEF
-            | 0x20000..=0x2FA1F
-    )
 }
 
 /// Every buffered byte, typed as heard: the streaming flush tests drive.
