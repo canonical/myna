@@ -96,6 +96,11 @@ def _frame(name: str) -> AbstractContextManager[None]:
 
 MIN_DECODE_S = 0.3  # don't bother decoding sub-300ms tails
 _OVERLAP_LOOKBACK = 12  # words of committed history text-alignment dedupe uses
+# Audio a cut keeps for the next region to hear what came before it, so the
+# punctuation at the seam is decided by a decode that hears both sides.
+SEAM_CONTEXT_S = 3.0
+SEAM_WORDS = 3  # words of the next region the seam decode hears
+_MARKS = ".?!,;:"
 
 # The share of audio time partial ticks may spend decoding.
 #
@@ -324,19 +329,71 @@ _SENTENCE_OPENERS = frozenset(
 )
 
 
+def _lower_opener(word: Word) -> Word:
+    """``word`` without its capital when it is a common English sentence
+    opener; "I", names and other languages are left alone."""
+    bare = word.text.strip()
+    letters = bare.rstrip(_MARKS)
+    if letters.lower() not in _SENTENCE_OPENERS or letters == letters.lower() or letters == "I":
+        return word
+    return Word(word.text.replace(bare, bare[0].lower() + bare[1:], 1), word.start, word.end)
+
+
+def _capitalise(word: Word) -> Word:
+    bare = word.text.strip()
+    if not bare or not bare[0].islower():
+        return word
+    return Word(word.text.replace(bare, bare[0].upper() + bare[1:], 1), word.start, word.end)
+
+
 def _continue_sentence(words: list[Word], committed: list[str]) -> list[Word]:
     """A region decoded by itself starts a sentence; after committed text that
     ends on a comma, semicolon or colon it does not, so its first word loses
     the capital ("my fingers, As you can see"). "I" and its contractions stay."""
     if not words or not "".join(committed).rstrip().endswith((",", ";", ":")):
         return words
-    first = words[0]
-    bare = first.text.strip()
-    letters = bare.rstrip(".,;:!?")
-    if letters.lower() not in _SENTENCE_OPENERS or letters == letters.lower() or letters == "I":
-        return words
-    lowered = first.text.replace(bare, bare[0].lower() + bare[1:], 1)
-    return [Word(lowered, first.start, first.end), *words[1:]]
+    return [_lower_opener(words[0]), *words[1:]]
+
+
+def _split_mark(text: str) -> tuple[str, str]:
+    """``text`` without its trailing punctuation marks, and the marks."""
+    body = text.rstrip()
+    bare = body.rstrip(_MARKS)
+    return bare, body[len(bare) :]
+
+
+def _withhold(words: list[Word]) -> tuple[list[Word], tuple[str, str]]:
+    """The words without the last one's punctuation, and the seam: that
+    word, normalised, and the mark this region alone gave it."""
+    last = words[-1]
+    bare, mark = _split_mark(last.text)
+    return [*words[:-1], Word(bare, last.start, last.end)], (_norm(last.text), mark)
+
+
+def _join_seam(
+    seam: tuple[str, str], fresh: list[Word], heard: list[Word], cut: float
+) -> tuple[str, list[Word]]:
+    """The mark that closes the previous region and the casing of this
+    region's first word, decided by ``heard``: a decode of the audio either
+    side of the ``cut`` (in seconds). Its punctuation of the previous region's
+    last word wins over the guess that region made alone, which ends every
+    pause on a full stop. Where ``heard`` lacks that word, the region's own
+    mark stands and the first word follows it."""
+    word, mark = seam
+    before = [i for i, w in enumerate(heard) if w.start < cut and _norm(w.text) == word]
+    if before:
+        mark = _split_mark(heard[before[-1]].text)[1]
+        after = [w for w in heard[before[-1] + 1 :] if _norm(w.text) == _norm(fresh[0].text)]
+        if after:
+            first, said = fresh[0], after[0].text.strip()
+            bare = first.text.strip()
+            if bare[:1].lower() == said[:1].lower():
+                text = first.text.replace(bare, said[:1] + bare[1:], 1)
+                cased = Word(text, first.start, first.end)
+                return mark, [cased, *fresh[1:]]
+    ends = bool(mark) and mark[-1] in ".?!"
+    first = _capitalise(fresh[0]) if ends else _lower_opener(fresh[0])
+    return mark, [first, *fresh[1:]]
 
 
 def words_to_segments(words: list[Word], text: str, granularity: str | None) -> tuple[Segment, ...]:
@@ -421,8 +478,14 @@ async def run_streaming_loop(
     display_decode: Callable[[NDArray[np.float32], float], Hypothesis] | None = None,
     timestamp_granularity: str | None = None,
     collected_segments: list[Segment] | None = None,
+    decide_seams: bool = False,
 ) -> str:
-    """``display_decode``, if given, decodes the passes that only feed the
+    """``decide_seams`` withholds the mark a pause cut's region ends on and
+    decides it, with the next region's first word's capital, by one more
+    decode across the cut (see [`_join_seam`]): for a decoder that guesses
+    a full stop at the end of every region it hears alone (Parakeet).
+
+    ``display_decode``, if given, decodes the passes that only feed the
     unstable display (a chunked strategy's partials), so a decode can skip
     work that matters only for what is committed.
 
@@ -470,6 +533,7 @@ async def run_streaming_loop(
             run_display=run_display,
             timestamp_granularity=timestamp_granularity,
             collected_segments=collected_segments,
+            decide_seams=decide_seams,
         )
     finally:
         executor.shutdown(wait=False)
@@ -493,6 +557,7 @@ async def _run(
     run_display: Callable[[NDArray[np.float32], float], Awaitable[Hypothesis]] | None = None,
     timestamp_granularity: str | None = None,
     collected_segments: list[Segment] | None = None,
+    decide_seams: bool = False,
 ) -> str:
     # perf T03: additive, outside the commit/alignment logic below -- with
     # telemetry=None (every production call today) this is one branch per
@@ -519,6 +584,12 @@ async def _run(
     last_unstable = ""
     last_decode_end = 0.0
     last_partial_wall = 0.0  # what the next tick is expected to cost
+    # The last committed word and the mark withheld from it at a cut, until
+    # a decode that heard past the cut decides it.
+    seam: tuple[str, str] | None = None
+    # The audio before the last cut and where it starts and ends (samples),
+    # for the decode that decides the seam.
+    seam_audio: tuple[NDArray[np.float32], int, int] | None = None
 
     async def emit_committed(text: str, words: list[Word]) -> None:
         nonlocal segment_index
@@ -554,12 +625,43 @@ async def _run(
             return words
         return _drop_committed(words, committed_word_texts, committed_through)
 
-    async def commit(words: tuple[Word, ...] | list[Word]) -> bool:
-        fresh = _continue_sentence(fresh_words(list(words)), committed)
-        text = _join_natural(fresh)
+    async def seam_decode(fresh: list[Word]) -> list[Word]:
+        """Decode the audio either side of the last cut: what came before it,
+        kept at the cut, and this region up to a little past its first words."""
+        if seam_audio is None:
+            return []
+        before, start, cut = seam_audio
+        through = to_samples(fresh[min(len(fresh), SEAM_WORDS) - 1].end + 0.3)
+        after = window.samples(first=cut, end=through)
+        hyp = await timed_decode(np.concatenate([before, after]), start / RATE, "seam")
+        return list(hyp.words)
+
+    async def commit(words: tuple[Word, ...] | list[Word], *, at_cut: bool = False) -> bool:
+        """Commit what ``words`` adds. At a cut the last word's mark waits for
+        the next commit, which decides it from a decode across the cut."""
+        nonlocal seam
+        fresh = fresh_words(list(words))
+        mark = ""
+        if fresh and seam is not None:
+            assert seam_audio is not None
+            heard = await seam_decode(fresh)
+            mark, fresh = _join_seam(seam, fresh, heard, seam_audio[2] / RATE)
+            seam = None
+        else:
+            fresh = _continue_sentence(fresh, committed)
+        if fresh and at_cut and decide_seams:
+            fresh, seam = _withhold(fresh)
+        text = mark + _join_natural(fresh)
         if text:
             await emit_committed(_utterance_edge(text, not committed), fresh)
         return bool(text)
+
+    async def close_seam() -> None:
+        """No decode heard past the last cut: its own mark stands."""
+        nonlocal seam
+        if seam is not None and seam[1]:
+            await emit_committed(seam[1], [])
+        seam = None
 
     async def cut_region(cut: int, *, forced: bool, keep_overlap: bool) -> None:
         """Decode [start, cut) once, commit it and retire it (chunked).
@@ -570,17 +672,20 @@ async def _run(
         watermark at the last word it committed, so the next region can still
         commit a word this decode missed: the VAD can cut at a gap too short
         to be silence to the decoder. A cut without overlap commits all."""
-        nonlocal committed_through, last_unstable, last_partial_wall
+        nonlocal committed_through, last_unstable, last_partial_wall, seam_audio
         hyp = await timed_decode(window.samples(end=cut), window.start, "commit")
+        if decide_seams:
+            context = max(window.retained_start, cut - to_samples(SEAM_CONTEXT_S))
+            seam_audio = (window.samples(first=context, end=cut), context, cut)
         if not keep_overlap:
-            await commit(hyp.words)
+            await commit(hyp.words, at_cut=True)
             committed_through = max(committed_through, cut / RATE)
         else:
             held = window.overlap if forced else to_samples(TAIL_GUARD_S)
             retain_from = max(window.retained_start, cut - held)
             decision = boundary_commit(hyp, cut / RATE, retain_from / RATE)
             if decision is not None:
-                await commit(decision.commit_words)
+                await commit(decision.commit_words, at_cut=True)
                 committed_through = max(committed_through, decision.commit_end)
         window.retire(cut, keep_overlap=keep_overlap)
         last_unstable = ""  # I4: the commit resolves the epoch
@@ -653,8 +758,13 @@ async def _run(
                         partial_tail_seconds,
                     )
                     last_partial_wall = time.perf_counter() - tick_t0
-                    shown = _continue_sentence(words, committed) if words else []
-                    text = _utterance_edge(_join_natural(shown), not committed) if shown else ""
+                    mark = ""
+                    if words and seam is not None:
+                        mark, shown = _join_seam(seam, words, [], 0.0)
+                    else:
+                        shown = _continue_sentence(words, committed) if words else []
+                    joined = mark + _join_natural(shown)
+                    text = _utterance_edge(joined, not committed) if shown else ""
                     if text:
                         await emit_unstable(text)
                     else:
@@ -706,6 +816,7 @@ async def _run(
     ):
         hyp = await timed_decode(window.samples(), window.start, "commit")
         await commit(hyp.words)
+    await close_seam()
     if telemetry is not None:
         telemetry.audio_seconds_ingested = window.end
         telemetry.session_seconds = time.perf_counter() - session_t0

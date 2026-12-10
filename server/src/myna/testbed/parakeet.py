@@ -1440,6 +1440,7 @@ class ParakeetAdapter:
             overlap_seconds=STREAM_OVERLAP_S,
             timestamp_granularity=timestamp_granularity,
             collected_segments=collected_segments,
+            decide_seams=True,
         )
         for warning in warnings:
             await emit(warning)
@@ -1512,6 +1513,7 @@ class ParakeetAdapter:
             display_decode=functools.partial(decode, display=True),
             timestamp_granularity=timestamp_granularity,
             collected_segments=segments,
+            decide_seams=True,
         )
         if lost and not transcript.strip():
             await emit(speech_lost_error())

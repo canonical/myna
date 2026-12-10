@@ -635,7 +635,7 @@ def _speech_pcm(rng):
     return pcm
 
 
-async def _chunked_session(partial_cadence, partial_tail=None, decode=None):
+async def _chunked_session(partial_cadence, partial_tail=None, decode=None, decide_seams=False):
     """16 s speech, 1 s pause (cuts past the 15 s arm), 4 s speech (I5 tail)."""
     rng = np.random.default_rng(7)
     pcm = _speech_pcm(rng)
@@ -660,6 +660,7 @@ async def _chunked_session(partial_cadence, partial_tail=None, decode=None):
         window_cap_seconds=65.0,
         partial_cadence_seconds=partial_cadence,
         partial_tail_seconds=partial_tail,
+        decide_seams=decide_seams,
     )
     events.append(TranscriptionDone(text=transcript))
     return events, transcript
@@ -876,14 +877,14 @@ async def test_a_cut_restores_the_configured_cadence(monkeypatch):
 
 
 def _region_decode(*regions: str):
-    """Each decode of the committed region answers the next text, word by
-    word over the audio it was given, as a decoder run on that region alone."""
-    queue = list(regions)
+    """The decode of the region before the pause (it starts at 0) answers the
+    first text and any later decode the second, word by word over the audio
+    it was given, as a decoder run on that region alone."""
 
     def decode(samples, offset):
-        if not queue or len(samples) < 16_000 * 3:
+        if len(samples) < 16_000 * 3:
             return Hypothesis(words=[])
-        words = queue.pop(0).split()
+        words = regions[0 if offset == 0 else 1].split()
         step = len(samples) / 16_000 / len(words)
         return Hypothesis(
             words=[
@@ -895,20 +896,74 @@ def _region_decode(*regions: str):
     return decode
 
 
+def _sentence_decode(head: str, tail: str):
+    """A decoder that knows what was said, as Parakeet does inside its window,
+    but guesses at the window's edges as Parakeet does on a region decoded
+    alone: it capitalises the first word it hears and ends the last one with
+    a full stop. `_chunked_session` speaks ``head`` as its last words before
+    the pause, ``tail`` after it."""
+    lead = [f"w{i}" for i in range(16 - len(head.split()))]
+    said = [*lead, *head.split()]
+    truth = [Word(" " + w, i, i + 0.9) for i, w in enumerate(said)]
+    truth += [Word(" " + w, 17 + i, 17.9 + i) for i, w in enumerate(tail.split())]
+
+    def decode(samples, offset):
+        end = offset + len(samples) / 16_000
+        heard = [w for w in truth if w.start >= offset - 1e-3 and w.end <= end + 1e-3]
+        if not heard:
+            return Hypothesis(words=[])
+        first, last = heard[0], heard[-1]
+        bare = first.text.strip()
+        heard[0] = Word(" " + bare[0].upper() + bare[1:], first.start, first.end)
+        if len(heard) > 1 and not last.text.rstrip().endswith((".", "?", "!", ",")):
+            heard[-1] = Word(last.text + ".", last.start, last.end)
+        return Hypothesis(words=heard)
+
+    return decode
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("head", "tail", "joined"),
     [
-        ("my fingers,", "As you can see", "my fingers, as you can see"),
-        ("my fingers;", "But I agree", "my fingers; but I agree"),
-        ("my fingers,", "I can see", "my fingers, I can see"),
-        ("my fingers,", "Paris is nice", "my fingers, Paris is nice"),
-        ("my fingers.", "As you can see", "my fingers. As you can see"),
+        # A pause inside a sentence: the region alone guessed a full stop.
+        ("their due", "the machine's prowess was", "their due the machine's prowess was."),
+        (
+            "personalized class",
+            "pitched to each learner",
+            "personalized class pitched to each learner.",
+        ),
+        # A pause that ends a sentence keeps its full stop and capital.
+        ("their due.", "The machine's prowess was", "their due. The machine's prowess was."),
+        ("each other?", "To empathize with", "each other? To empathize with."),
+        # d57f29b1's cases: a clause carries on after a comma or semicolon.
+        ("my fingers,", "as you can see", "my fingers, as you can see."),
+        ("my fingers;", "but I agree", "my fingers; but I agree."),
+        ("my fingers,", "I can see", "my fingers, I can see."),
+        ("my fingers,", "Paris is nice", "my fingers, Paris is nice."),
     ],
 )
-async def test_a_region_after_a_comma_continues_the_sentence(head, tail, joined):
-    _, transcript = await _chunked_session(None, decode=_region_decode(head, tail))
-    assert transcript.strip() == joined
+@pytest.mark.parametrize("partials", [None, 1.0])
+async def test_the_seam_of_a_pause_cut_is_punctuated_by_a_decode_that_hears_both_sides(
+    head, tail, joined, partials
+):
+    events, transcript = await _chunked_session(
+        partials, decode=_sentence_decode(head, tail), decide_seams=True
+    )
+    assert transcript.endswith(joined), transcript
+    assert_append_only_and_complete(events)
+    assert_unstable_wellformed(events)
+
+
+@pytest.mark.asyncio
+async def test_a_region_alone_keeps_its_own_mark_when_the_next_decode_misses_its_last_word():
+    """Without that word in the next decode, the region's own guess stands."""
+    _, transcript = await _chunked_session(
+        None,
+        decode=_region_decode("w0 w1 w2 w3 my fingers.", "As you can see"),
+        decide_seams=True,
+    )
+    assert transcript.strip().endswith("my fingers. As you can see")
 
 
 @pytest.mark.asyncio
