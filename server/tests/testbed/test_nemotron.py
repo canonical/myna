@@ -248,7 +248,7 @@ def test_a_stream_holds_back_a_partial_chunk():
 
 
 class ScriptedStream:
-    """Replays texts: one per ``feed``, the last for ``finish``."""
+    """Replays texts: one per ``feed_timed``, the last for ``finish_timed``."""
 
     texts: list[str] = []
     fail = False
@@ -257,14 +257,14 @@ class ScriptedStream:
     def __init__(self, model, prompt=None):
         self.model, self.prompt = model, prompt
 
-    def feed(self, samples):
+    def feed_timed(self, samples):
         if ScriptedStream.fail:
             raise RuntimeError("encoder exploded")
         assert samples.dtype == np.float32
-        return ScriptedStream.texts.pop(0)
+        return ScriptedStream.texts.pop(0), []
 
-    def finish(self):
-        return ScriptedStream.texts.pop(0)
+    def finish_timed(self):
+        return ScriptedStream.texts.pop(0), []
 
 
 class LoadedModel:
