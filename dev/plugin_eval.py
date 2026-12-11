@@ -22,10 +22,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import ctypes
 import hashlib
 import json
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -223,17 +225,25 @@ def drop_group(models: Path, group: str, into: Path) -> Path:
     return into / "models"
 
 
+def die_with_parent() -> None:
+    """The kernel kills the child even when we are killed before `finally`."""
+    pr_set_pdeathsig = 1
+    ctypes.CDLL(None).prctl(pr_set_pdeathsig, signal.SIGKILL)
+
+
 def start_provider(binary: str, models: Path, sock: Path) -> subprocess.Popen:
     proc = subprocess.Popen(
         [binary, "--socket", str(sock), "--models", str(models)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        preexec_fn=die_with_parent,
     )
     for _ in range(100):
         if sock.exists():
             return proc
         time.sleep(0.05)
     proc.kill()
+    proc.wait()
     raise SystemExit("the text provider did not come up")
 
 

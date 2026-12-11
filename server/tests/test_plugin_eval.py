@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import signal
 import stat
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -120,3 +123,54 @@ def test_a_take_with_no_audio_is_not_kept(tmp_path, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda _prompt="": "")
     assert plugin_eval_record.take(tmp_path / "01.wav") is False
     assert not (tmp_path / "01.wav").exists()
+
+
+def _alive(pid: int) -> bool:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except (FileNotFoundError, ProcessLookupError):  # the latter: reaped mid-read
+        return False
+
+
+def _wait_for(done, seconds: float = 10.0) -> bool:
+    deadline = time.monotonic() + seconds
+    while not done():
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.02)
+    return True
+
+
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGKILL])
+def test_a_killed_eval_takes_its_text_provider_with_it(tmp_path: Path, sig: int) -> None:
+    """A killed run never reaches its `finally`; the provider outlived it."""
+    pidfile = tmp_path / "provider.pid"
+    provider = tmp_path / "provider"
+    provider.write_text(f'#!/bin/sh\necho $$ > {pidfile}\ntouch "$2"\nexec sleep 60\n')
+    provider.chmod(provider.stat().st_mode | stat.S_IXUSR)
+    harness = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import sys, time, plugin_eval; from pathlib import Path;"
+            "plugin_eval.start_provider(sys.argv[1], Path('m'), Path(sys.argv[2]));"
+            "print('up', flush=True); time.sleep(60)",
+            str(provider),
+            str(tmp_path / "text.sock"),
+        ],
+        env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "dev")},
+        stdout=subprocess.PIPE,
+    )
+    try:
+        assert harness.stdout is not None
+        assert harness.stdout.readline() == b"up\n"
+        pid = int(pidfile.read_text())
+        harness.send_signal(sig)
+        harness.wait()
+        gone = _wait_for(lambda: not _alive(pid))
+        if not gone:
+            os.kill(pid, signal.SIGKILL)
+        assert gone, "the text provider outlived the eval"
+    finally:
+        harness.kill()
+        harness.wait()
