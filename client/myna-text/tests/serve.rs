@@ -64,7 +64,8 @@ fn the_daemon_shares_itself_as_a_text_provider_and_answers() {
             .env("SNAP_NAME", "myna-text")
             .env("SNAP_INSTANCE_NAME", "myna-text_x")
             .stderr(Stdio::null()),
-    );
+    )
+    .unwrap();
     let started = Instant::now();
     let stream = loop {
         match UnixStream::connect(&socket) {
