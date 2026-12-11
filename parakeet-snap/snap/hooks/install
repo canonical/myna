@@ -38,24 +38,15 @@ modelctl set --package stream-partial-cadence-seconds="0.5"
 modelctl set --package stream-partial-tail-seconds="0"
 
 #
-# Select an engine.
+# Select the CPU engine without letting modelctl install anything.
 #
-# nvidia-gpu where modelctl can see an NVIDIA GPU, otherwise cpu. A sideload
-# does not auto-connect hardware-observe, and `--auto` cannot score without it,
-# so fall back to cpu by name: it runs everywhere this snap installs, and a
-# snap with no active engine has a daemon that exits on every start.
-#
-# modelctl matches nvidia-gpu on the GPU's compute capability, not on the
-# driver's CUDA version, so ask the driver first: one older than CUDA 13
-# would get the GPU engine and its components for nothing (#49).
-#
-if ! snapctl is-connected hardware-observe && ! lscpu -V &>/dev/null; then
-    echo "hardware-observe is not connected: selecting the cpu engine"
-    modelctl use-engine cpu --assume-yes --no-restart
-elif ! python3 -m myna.server.cuda_probe 13.0; then
-    echo "selecting the cpu engine"
-    modelctl use-engine cpu --assume-yes --no-restart
-else
-    modelctl use-engine --auto --assume-yes --no-restart --verbose ||
-        modelctl use-engine cpu --assume-yes --no-restart
-fi
+# `modelctl use-engine` (named or --auto) ends in InstallMissingComponents, and
+# from a hook that queues the engine's runtime/model components into the
+# install/seed change. `--auto` on a GPU machine would download the 2.5 GB
+# fp32 model and the 1.5 GB CUDA runtime while the image seeds; even the cpu
+# path would download the 812 MB int8 model. The image seeds this snap without
+# a model component, and the server installs +model-parakeet-int8 on first run,
+# so write the cache key `use-engine` would write instead. cpu runs everywhere
+# this snap installs; a GPU user selects nvidia-gpu once its components are
+# installed (modelctl is gaining --no-install-components for the hooks).
+snapctl set cache.active-engine=cpu

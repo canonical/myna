@@ -11,21 +11,18 @@ if [ -z "${MYNA_HOOK_LOGGED:-}" ]; then
     exit
 fi
 
-# The install hook cannot score hardware without this plug, so a snap installed
-# before it was connected (a sideload, or a store grant that arrived by refresh)
-# settled on cpu. Re-select now that `--auto` can see the machine.
+# Do NOT run `modelctl use-engine` here yet.
 #
-# At install, snapd auto-connects before the install hook, which selects.
-engine="$(modelctl status --format=json | jq -r '.engine // empty')"
-if [ -z "$engine" ]; then
-    echo "no active engine yet: leaving selection to the install hook"
-    exit 0
-fi
-
-# A failing connect hook makes snapd undo the connection. The driver check
-# is the install hook's: modelctl cannot read the driver's CUDA version.
-if python3 -m myna.server.cuda_probe 13.0; then
-    modelctl use-engine --auto --assume-yes --verbose
-else
-    modelctl use-engine cpu --assume-yes --verbose
-fi || echo "re-selecting the engine failed: keeping $engine" >&2
+# This hook runs while the image seeds, when the gadget connects
+# hardware-observe. Every use-engine form ends in InstallMissingComponents:
+# `--auto` would select nvidia-gpu on a GPU machine and download the fp32
+# model and CUDA runtime, and even `use-engine cpu` would download the int8
+# model. The image seeds this snap without a model component and the server
+# installs +model-parakeet-int8 on first run, so selecting an engine here would
+# undo that design.
+#
+# The install hook has already written cache.active-engine=cpu (select-only).
+# Once modelctl grows --no-install-components this hook can re-select --auto
+# with it; until then, engine selection is left to the user and the first-run
+# flow.
+echo "engine selection left to the first-run flow (modelctl cannot select without installing components yet)"
