@@ -1,5 +1,6 @@
-//! Installing what a processing step needs, GTK-free: a text model
-//! component of a curated provider snap, or the snap itself. A snap that is
+//! Installing what a processing step or a reading aloud needs, GTK-free: a
+//! text model or voice component of a curated provider snap, or the snap
+//! itself. A snap that is
 //! installed and connected takes one request as the user; anything else one
 //! root set-up that installs and connects it. Either way costs one prompt,
 //! and the daemon then restarts, unless it is dictating: only a daemon
@@ -29,7 +30,7 @@ pub struct Standing {
     pub network: bool,
 }
 
-/// Each curated provider snap's standing.
+/// Each curated provider snap's standing, text model and voice snaps alike.
 pub fn standings(
     installed: &[InstalledSnap],
     connections: &ContentConnections,
@@ -37,6 +38,7 @@ pub fn standings(
 ) -> BTreeMap<String, Standing> {
     myna_core::text::CURATED
         .iter()
+        .chain(&myna_core::voice_wire::CURATED)
         .map(|&snap| {
             let standing = Standing {
                 installed: installed.iter().any(|s| s.name == snap),
@@ -177,6 +179,23 @@ mod tests {
             download_percent(&changes("Doing", 1, 2), "myna-translation"),
             None
         );
+    }
+
+    #[test]
+    fn the_voice_snap_stands_beside_the_text_providers() {
+        let connections: ContentConnections = serde_json::from_value(serde_json::json!({
+            "slots": [{"snap": "myna-piper", "slot": "provider",
+                "connections": [{"snap": "myna", "plug": "backend"}]}]
+        }))
+        .unwrap();
+        let installed = [InstalledSnap {
+            name: "myna-piper".into(),
+            version: "1".into(),
+        }];
+        let standings = standings(&installed, &connections, &BTreeSet::new());
+        let piper = standings["myna-piper"];
+        assert!(piper.installed && piper.connected && !piper.network);
+        assert!(!standings["myna-text"].installed);
     }
 
     #[test]
