@@ -97,6 +97,7 @@ _PROGRESS_INTERVAL_S = 1.0
 # (research.md Decision 6): removes <|zh|>, <|HAPPY|>, <|nospeech|>, etc.
 _TAG_RE = re.compile(r"<\|.*?\|>")
 _LANGUAGE_TAG = re.compile(r"\s*<\|([a-z]{2,3})\|>")
+_REPEATED_COMMA = re.compile(",{2,}")
 
 _BPE_FILE = "chn_jpn_yue_eng_ko_spectok.bpe.model"
 
@@ -626,7 +627,8 @@ def _is_speech(raw: str, text: str, confidence: float | None) -> bool:
 
 
 def _strip_tags(text: str) -> str:
-    """Remove SenseVoice rich-transcription control tags."""
+    """SenseVoice's text without its control tags. A spoken "comma" is written
+    as the mark beside the one its pause gets: one comma is kept."""
     if not text:
         return ""
-    return _TAG_RE.sub("", text).strip()
+    return _REPEATED_COMMA.sub(",", _TAG_RE.sub("", text)).strip()

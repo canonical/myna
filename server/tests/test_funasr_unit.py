@@ -182,6 +182,19 @@ def test_strip_tags_removes_control_tags_and_trims():
     assert _strip_tags(raw) == "hello world"
 
 
+@pytest.mark.parametrize(
+    ("heard", "text"),
+    [
+        # a spoken "comma" is written as the mark beside the pause's own
+        ("Dear Sam,, thanks", "Dear Sam, thanks"),
+        ("She said,,, no", "She said, no"),
+        ("Wait... 1,000", "Wait... 1,000"),
+    ],
+)
+def test_a_repeated_comma_is_one_comma(heard, text):
+    assert _strip_tags(f"<|en|><|withitn|>{heard}") == text
+
+
 def test_strip_tags_of_tag_only_output_is_empty():
     # Silence decodes to tags alone; nothing must survive to the wire.
     assert _strip_tags("<|nospeech|><|woitn|>  ") == ""
