@@ -50,6 +50,8 @@ pub struct AudioNode {
     /// What the user recognises: the application name or the description.
     pub title: String,
     /// `media.name` of an application's stream, such as a tab or a track.
+    /// Not in the registry properties either: the watcher fills it in from
+    /// node info.
     pub media: String,
     /// The node is processing audio now. Not in the registry properties, so
     /// [`map_node`] says false and the watcher fills it in from node info.
@@ -207,8 +209,8 @@ fn run_registry(
                 };
                 known.borrow_mut().insert(global.id, node);
                 publish();
-                // Whether a node is running is not in its registry
-                // properties, only in its info.
+                // Whether a node is running, and its media.name, are not
+                // in its registry properties, only in its info.
                 let Some(Ok(proxy)) = registry_slot
                     .borrow()
                     .as_ref()
@@ -224,9 +226,15 @@ fn run_registry(
                         let publish = publish.clone();
                         move |info| {
                             let running = matches!(info.state(), NodeState::Running);
+                            // An update without properties keeps the name.
+                            let media = info.props().and_then(|p| p.get("media.name"));
                             let changed = known.borrow_mut().get_mut(&id).is_some_and(|n| {
-                                let changed = n.running != running;
+                                let mut changed = n.running != running;
                                 n.running = running;
+                                if let Some(media) = media.filter(|m| *m != n.media) {
+                                    media.clone_into(&mut n.media);
+                                    changed = true;
+                                }
                                 changed
                             });
                             if changed {

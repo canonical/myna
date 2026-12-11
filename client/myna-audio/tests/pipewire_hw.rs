@@ -1051,6 +1051,40 @@ async fn enumerate_observes_add_and_remove() {
     assert!(disappeared, "watcher observed the device disappear");
 }
 
+/// A stream's own name (a tab, a track) is not among its registry
+/// properties: the watcher has to read it from the node's info.
+#[tokio::test]
+async fn the_node_watcher_reads_a_streams_media_name() {
+    if !enabled() {
+        return;
+    }
+    require_graph();
+    let mut player = Command::new("pw-loopback")
+        .args([
+            "--playback-props",
+            "media.class=Stream/Output/Audio node.name=myna-test-tab \
+             application.name=MynaTabTest media.name=ATabTitle",
+        ])
+        .spawn()
+        .expect("pw-loopback ships with PipeWire");
+    let watcher = AudioNodes::new().expect("watch the graph");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let seen = loop {
+        let media = watcher
+            .list()
+            .into_iter()
+            .find(|n| n.title == "MynaTabTest")
+            .map(|n| n.media);
+        if media.as_deref() == Some("ATabTitle") || Instant::now() > deadline {
+            break media;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    player.kill().expect("stop pw-loopback");
+    player.wait().expect("reap pw-loopback");
+    assert_eq!(seen.as_deref(), Some("ATabTitle"));
+}
+
 /// T029 (part): a `node_name` from `list()` used as a capture target selects a
 /// real device (E7 — enumeration ties to selection). The unreachable-PipeWire
 /// `new()` error (E5) can't be exercised while a daemon is running; it is
