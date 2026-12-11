@@ -164,6 +164,15 @@ def test_pins_the_shared_modelctl_release(snap) -> None:
         )
 
 
+def _packages(entries) -> list[str]:
+    """A part's package list with `on <arch>:` groups flattened: snapcraft
+    lets a list carry packages for one architecture only."""
+    flat: list[str] = []
+    for entry in entries or []:
+        flat += _packages(next(iter(entry.values()))) if isinstance(entry, dict) else [entry]
+    return flat
+
+
 def test_no_lspci_leftover(snap) -> None:
     """modelctl >= v2.0.0-beta.6 uses lscompute (/sys), not the lspci binary.
 
@@ -172,7 +181,7 @@ def test_no_lspci_leftover(snap) -> None:
     """
     snap_dir, name, recipe = snap
     parts = recipe.get("parts") or {}
-    staged = {pkg for part in parts.values() for pkg in (part.get("stage-packages") or [])}
+    staged = {pkg for part in parts.values() for pkg in _packages(part.get("stage-packages"))}
     assert "pciutils" not in staged, (
         f"{name}: a part still stages pciutils, but modelctl no longer shells "
         "out to lspci - drop it"
@@ -1670,7 +1679,9 @@ def test_the_npu_runtime_component_is_built_from_the_pins() -> None:
     recipe = _recipe("whisper-snap")
     [(name, part)] = _component_parts(recipe, "amd-npu-runtime").items()
     assert part["source"] == "amd-npu-runtime"
-    assert part["stage-packages"] == ["libgomp1"]
+    assert part["stage-packages"] == [{"on amd64": ["libgomp1"]}], (
+        "the AVX-512 engine is amd64 only: arm64 builds nothing here"
+    )
     assert "./assemble.sh" in part["override-build"]
     assert part["prime"] == ["-*"], f"{name} leaks the runtime into the base snap"
     assert "amd-npu-runtime" in recipe["components"]
