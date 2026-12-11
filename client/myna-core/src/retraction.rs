@@ -6,9 +6,10 @@
 //! `data/retraction/<tag>.conf` per language, built in because the daemon
 //! and the text provider are confined apart. A cue is matched whatever the
 //! language setting, with the lead-ins of its own file: a cue phrase of one
-//! language is no words in another's. `status = draft` files have not been
-//! read by a speaker and are offered while Myna is in beta. Languages
-//! written without spaces have none yet: the rule reads words.
+//! language is no words in another's. Only `status = reviewed` files, read
+//! by a speaker, are applied: a wrong cue deletes speech, so a draft stays
+//! out until then. Languages written without spaces have none yet: the rule
+//! reads words.
 
 use std::sync::LazyLock;
 
@@ -78,8 +79,13 @@ impl Table {
     }
 }
 
-static TABLES: LazyLock<Vec<Table>> =
-    LazyLock::new(|| FILES.iter().map(|(_, file)| Table::parse(file)).collect());
+static TABLES: LazyLock<Vec<Table>> = LazyLock::new(|| {
+    FILES
+        .iter()
+        .filter(|(_, file)| file.lines().any(|line| line == "status = reviewed"))
+        .map(|(_, file)| Table::parse(file))
+        .collect()
+});
 
 fn bare(token: &str) -> String {
     token
@@ -93,12 +99,12 @@ fn marked(token: &str) -> bool {
     token.trim_end_matches(CLOSERS).ends_with(MARKS)
 }
 
-fn ends_sentence(token: &str) -> bool {
+fn ends_sentence(tables: &[Table], token: &str) -> bool {
     let token = token.trim_end_matches(CLOSERS);
     token.ends_with(ENDS)
         || (token.ends_with('.') && {
             let word = bare(token);
-            !TABLES.iter().any(|t| t.abbreviations.contains(&word))
+            !tables.iter().any(|t| t.abbreviations.contains(&word))
         })
 }
 
@@ -111,13 +117,17 @@ fn ends_sentence(token: &str) -> bool {
 /// takes back the words said since the last sentence end, or, when there are
 /// none, the sentence before it, or everything said when none ended.
 pub fn keep(tokens: &[&str]) -> Vec<bool> {
+    keep_in(&TABLES, tokens)
+}
+
+fn keep_in(tables: &[Table], tokens: &[&str]) -> Vec<bool> {
     let mut kept: Vec<usize> = Vec::with_capacity(tokens.len());
     let mut at = 0;
     while at < tokens.len() {
         let rest = tokens.get(at..).unwrap_or_default();
-        let retraction = TABLES.iter().find_map(|table| {
+        let retraction = tables.iter().find_map(|table| {
             let length = table.cue(rest)?;
-            Some((length, retracted_from(table, tokens, &kept)?))
+            Some((length, retracted_from(tables, table, tokens, &kept)?))
         });
         match retraction {
             Some((length, from)) => {
@@ -141,20 +151,27 @@ pub fn keep(tokens: &[&str]) -> Vec<bool> {
 
 /// How many of the `kept` words survive a cue of `table` said after them,
 /// none when the words before it do not leave it opening a clause.
-fn retracted_from(table: &Table, tokens: &[&str], kept: &[usize]) -> Option<usize> {
+fn retracted_from(
+    tables: &[Table],
+    table: &Table,
+    tokens: &[&str],
+    kept: &[usize],
+) -> Option<usize> {
     let word = |k: usize| kept.get(k).and_then(|&i| tokens.get(i).copied());
     let sentence_start = |end: usize| {
         (0..end)
             .rev()
-            .find(|&k| word(k).is_some_and(ends_sentence))
+            .find(|&k| word(k).is_some_and(|t| ends_sentence(tables, t)))
             .map_or(0, |k| k + 1)
     };
     let mut start = kept.len();
-    while start > 0 && word(start - 1).is_some_and(|t| table.is_lead_in(t) && !ends_sentence(t)) {
+    while start > 0
+        && word(start - 1).is_some_and(|t| table.is_lead_in(t) && !ends_sentence(tables, t))
+    {
         start -= 1;
     }
     // A sentence of lead-ins alone ("Sorry.") belongs to the cue after it.
-    while start > 0 && word(start - 1).is_some_and(ends_sentence) {
+    while start > 0 && word(start - 1).is_some_and(|t| ends_sentence(tables, t)) {
         let from = sentence_start(start - 1);
         if !(from..start).all(|k| word(k).is_some_and(|t| table.is_lead_in(t))) {
             break;
@@ -179,7 +196,7 @@ pub fn takes_back_previous(sentence: &str) -> bool {
     TABLES.iter().any(|table| {
         let lead = tokens
             .iter()
-            .take_while(|t| table.is_lead_in(t) && !ends_sentence(t))
+            .take_while(|t| table.is_lead_in(t) && !ends_sentence(&TABLES, t))
             .count();
         tokens
             .get(lead..)
@@ -202,8 +219,18 @@ mod tests {
     use super::*;
 
     fn run(text: &str) -> String {
+        run_in(&TABLES, text)
+    }
+
+    /// Every file, drafts included: what a draft will do once reviewed.
+    fn run_all(text: &str) -> String {
+        let all: Vec<Table> = FILES.iter().map(|(_, f)| Table::parse(f)).collect();
+        run_in(&all, text)
+    }
+
+    fn run_in(tables: &[Table], text: &str) -> String {
         let tokens: Vec<&str> = text.split_whitespace().collect();
-        let mask = keep(&tokens);
+        let mask = keep_in(tables, &tokens);
         tokens
             .iter()
             .zip(mask)
@@ -306,7 +333,7 @@ mod tests {
                 .map(|(_, e)| e.lines().filter_map(|l| l.split_once(" = ")).collect())
                 .unwrap_or_default();
             for (heard, kept) in &examples {
-                assert_eq!(&run(heard), kept, "{tag}: {heard}");
+                assert_eq!(&run_all(heard), kept, "{tag}: {heard}");
             }
             assert!(!table.cues.is_empty(), "{tag}");
             for cue in &table.cues {
@@ -327,18 +354,14 @@ mod tests {
     }
 
     #[test]
-    fn each_language_takes_back_what_its_speaker_asked() {
-        assert_eq!(run("Es rojo. Perdón, borra eso. Es azul."), "Es azul.");
-        assert_eq!(
-            run("Il est rouge. Pardon, efface ça. Il est bleu."),
-            "Il est bleu."
-        );
-        assert_eq!(
-            run("यह लाल है। माफ़ कीजिए, इसे काट दो। यह नीला है।"),
-            "यह नीला है।"
-        );
-        assert!(takes_back_previous("Non, attendez, rayez ça."));
-        assert!(lead_in_only("Désolé."));
+    fn a_draft_language_is_typed_as_said_until_a_speaker_reviews_it() {
+        let spanish = "Es rojo. Perdón, borra eso. Es azul.";
+        let french = "Il est rouge. Pardon, efface ça. Il est bleu.";
+        assert_eq!(run(spanish), spanish);
+        assert_eq!(run(french), french);
+        assert!(!takes_back_previous("Non, attendez, rayez ça."));
+        assert_eq!(run_all(spanish), "Es azul.");
+        assert_eq!(run_all(french), "Il est bleu.");
     }
 
     #[test]
