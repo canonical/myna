@@ -325,10 +325,7 @@ started from the old session must be started again. `extension_state` reads
 autologin fires once per boot. `session_shot NAME` photographs the real
 session (shell overlay, panel, dock) through the screenshot portal
 (`tools/portal-shot.sh` pre-grants the permission store); `shot` still sees
-only its Xvfb, and QEMU's monitor socket is held by LXD. A mid-session
-`apt install speech-dispatcher` leaves its user socket unstarted: `systemctl
---user start speech-dispatcher.socket`, or Read aloud fails with "speech
-service is unavailable".
+only its Xvfb, and QEMU's monitor socket is held by LXD.
 
 CI does not provision on every job: `.github/workflows/e2e-images.yml`
 provisions each desktop and release daily (the store's edge snaps go in

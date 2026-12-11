@@ -11,9 +11,8 @@
 #      setup, not the one the dictation shortcut runs
 #   3. its output set to Save to a File: the text lands in
 #      the file picked in the chooser and nothing is typed
-#   4. its output set to Read aloud: the text reaches speech-dispatcher's
-#      socket (a stand-in that logs what it is sent), after the microphone
-#      closed, and the dictation says it was spoken
+#   4. its output set to Read aloud: the myna-piper snap reads the text,
+#      after the microphone closed, on Myna's own PipeWire stream
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -74,8 +73,8 @@ assert_on "the dictation language is English" "snap run myna.config set language
 # The setup's chips repeat per setup; the new one is the last.
 TRIGGER='Shortcut, trigger, choose another#last'
 OUTPUT='output, choose another#last'
-SPEECHD=/run/user/1000/speech-dispatcher/speechd.sock
-SPEECHLOG=myna-shot/out/speechd.log
+# Myna's read-aloud stream, playing.
+STREAM='pw-dump | jq -e ".[] | select(.info.props[\"node.name\"] == \"myna-speech\" and .info.state == \"running\")"'
 # setup_id: the new setup's id in the store.
 setup_id() { on 'python3 myna-shot/graph-id.py "New setup"'; }
 # chain_ran NAME: the newest history line ran the setup of that name.
@@ -144,11 +143,14 @@ assert_on "the history says it was delivered to the file" \
     "tail -n1 $HISTORY | jq -e '.delivered | any(.output == \"file:$PICKED\" and .ok)'"
 evidence file
 
-step 4 "a Read aloud output reaches speech-dispatcher, once the microphone is closed"
-dict "systemctl --user stop speech-dispatcher.socket speech-dispatcher.service 2>/dev/null; rm -f $SPEECHLOG
-    setsid python3 myna-shot/fake-speechd.py $SPEECHD $SPEECHLOG </dev/null >myna-shot/out/fake-speechd.out 2>&1 &
-    wait_until 10 grep -q READY $SPEECHLOG"
-assert_on "the speech service stand-in is up" "grep -q READY $SPEECHLOG"
+step 4 "a Read aloud output is read by the voice snap, once the microphone is closed"
+if install_voices voice-en-us-ljspeech; then
+    echo "PASS: myna-piper and an English voice are installed"
+else
+    echo "FAIL: myna-piper and an English voice are installed"; FAILED=1
+fi
+assert_soon "the daemon is idle again" '. myna-shot/dictation-lib.sh; dictation_state_is idle'
+SINCE=$(on 'date "+%F %T"')
 shot --polkit allow --monitor "triggers-speak-$REL" \
     waitfor:Diagnostics "click:Advanced" "waitfor:Delete New setup" \
     "click:$PICKED, $OUTPUT" "waitfor:Read aloud, Spoken out loud" \
@@ -156,13 +158,12 @@ shot --polkit allow --monitor "triggers-speak-$REL" \
     || { echo "choosing read aloud failed" >&2; FAILED=1; }
 assert_dict "the field is cleared" 'field_clear'
 by_keys speak
-assert_on "nothing was spoken while the microphone was open" "! grep -q SPEAK $SPEECHLOG"
+assert_on "nothing was spoken while the microphone was open" "! $(voice_read en_US-ljspeech-medium)"
 stop_by_keys speak
-assert_soon "the text reached speech-dispatcher" "grep -q 'DATA The quick brown fox' $SPEECHLOG"
-assert_on "it named itself and asked to speak" "grep -q 'CMD SET self CLIENT_NAME' $SPEECHLOG && grep -q 'CMD SPEAK' $SPEECHLOG && grep -q END $SPEECHLOG"
+assert_soon "the voice read the text" "$(voice_read en_US-ljspeech-medium)"
+assert_soon "it plays on Myna's own stream" "$STREAM"
 assert_dict "nothing was typed" 'field_is plain ""'
 assert_on "the history says it was spoken" \
     "tail -n1 $HISTORY | jq -e '.delivered | any(.output == \"speak\" and .ok)'"
 evidence speak
-dict 'pkill -f "[f]ake-speechd.py"; true'
 suite_status

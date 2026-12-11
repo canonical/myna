@@ -40,6 +40,8 @@
 # model-nemotron-3-diarization-int8 component) installs myna-diarization,
 # for a suite headed `# diarization: sideload` (the images carry none). The
 # suite connects it.
+# E2E_PIPER_DIR=DIR holds a local pack of myna-piper (the .snap and its
+# .comp files) for the suites that read aloud, in place of the store's edge.
 # E2E_MYNA_DEB=PATH names the myna-config deb for the suites that `# requires:`
 # it (`setups` installs it with its dependencies).
 # E2E_COVERAGE=1 builds the binaries with coverage instrumentation, and

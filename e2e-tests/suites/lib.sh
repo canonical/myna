@@ -45,6 +45,30 @@ assert_soon() {
     fi
 }
 
+# install_voices COMPONENT...: myna-piper with those voice components,
+# connected to the daemon, which is restarted to see the mount. From the
+# directory of a local pack (E2E_PIPER_DIR) when set, else the store's edge.
+install_voices() {
+    local comp spec=myna-piper files=()
+    if [ -n "${E2E_PIPER_DIR:-}" ]; then
+        files=("$E2E_PIPER_DIR"/myna-piper_*.snap)
+        for comp in "$@"; do files+=("$E2E_PIPER_DIR/myna-piper+$comp"*.comp); done
+        lxc exec "$VM" -- mkdir -p /root/piper
+        lxc file push "${files[@]}" "$VM/root/piper/" || return 1
+        lxc exec "$VM" -- sh -c 'snap install --dangerous /root/piper/*.snap /root/piper/*.comp' || return 1
+    else
+        for comp in "$@"; do spec+="+$comp"; done
+        lxc exec "$VM" -- snap install "$spec" --edge || return 1
+    fi
+    on "sudo snap connect myna-piper:hardware-observe && sudo snap connect myna:backend myna-piper:provider && systemctl --user restart snap.myna.myna.service"
+}
+
+# voice_read VOICE: a command that succeeds once myna-piper read a text with
+# VOICE since the VM time held in \$SINCE.
+voice_read() {
+    echo "sudo journalctl -u snap.myna-piper.server.service --since \"$SINCE\" | grep -q '$1: [0-9]* sentences'"
+}
+
 # poll "command": a shot.sh step that waits, up to 30 s, for a command run in
 # the VM to succeed, so a flow waits on machine state rather than a sleep.
 # shellcheck disable=SC2016 # the loop runs in the VM
