@@ -14,8 +14,11 @@ The checks, and why their limits are where they are:
   model loads and the allocators settle) a least-squares line is fitted to
   the RSS of the last 15 minutes (the whole rest of a 20-minute run). It
   fails when the line climbs by more than max(GROW_MIB, GROW_FRAC of the
-  window's mean) AND explains the data (r2 >= STEADY_R2), which is what
-  separates a leak from one step or noise. 8 MiB over 15 minutes is half a
+  window's mean) AND explains the data (r2 >= STEADY_R2) AND is as steep in
+  the window's second half as in its first (LEAK_HALVES: a leak does not
+  slow down, an allocator settling does; measured 2026-12-11, the Parakeet
+  server crept 4.2, then 2.4, then 1.6 MiB/min after the trim fix), which
+  separates a leak from one step, noise or settling. 8 MiB over 15 minutes is half a
   MiB a minute: 30 MiB an hour, a leak a person who dictates all day would
   meet; the fraction keeps a 1.5 GB inference server from failing on page
   cache noise. File descriptors and threads use the same rule with counts
@@ -43,6 +46,8 @@ from collections import defaultdict
 GROW_MIB = 8.0
 GROW_FRAC = 0.03
 STEADY_R2 = 0.5
+# A leak climbs as fast late as early; an allocator settling (glibc arenas, ORT scratch) slows.
+LEAK_HALVES = 0.75
 FD_GROW = 8
 THREAD_GROW = 4
 JUMP_MIB = 48.0
@@ -124,10 +129,14 @@ def analyse(series, missing, duration, report):
         mean = statistics.fmean(r for _, r in win) if win else 0.0
         limit = max(GROW_MIB, GROW_FRAC * mean)
         rows.append((name, rss, pts, slope * 60, r2, growth, limit, fds, threads))
+        mid = (win[0][0] + win[-1][0]) / 2 if win else 0
+        first, _ = ols([w for w in win if w[0] <= mid])
+        second, _ = ols([w for w in win if w[0] >= mid])
+        steady = r2 >= STEADY_R2 and second >= LEAK_HALVES * first
         if gated:
             report(
-                not (growth > limit and r2 >= STEADY_R2),
-                f"{name}: RSS slope {slope * 60:+.2f} MiB/min (r2 {r2:.2f}), {growth:+.1f} MiB over the last "
+                not (growth > limit and steady),
+                f"{name}: halves {first * 60:+.2f}, {second * 60:+.2f} MiB/min; RSS slope {slope * 60:+.2f} MiB/min (r2 {r2:.2f}), {growth:+.1f} MiB over the last "
                 f"{span / 60:.0f} min, limit {limit:.1f} MiB",
             )
             for label, vals, grow_min in (("fds", fds, FD_GROW), ("threads", threads, THREAD_GROW)):

@@ -61,6 +61,10 @@ class Soak(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("RSS slope", out)
 
+    def test_settling_growth_is_not_a_leak(self):
+        rc, out = run(rss=lambda t: 100000 + int(700 * max(t - 300, 0) ** 0.5))
+        self.assertEqual(rc, 0, out)
+
     def test_one_step_is_a_jump_not_a_slope(self):
         rc, out = run(rss=lambda t: 100000 if t < 700 else 220000)
         self.assertEqual(rc, 1, out)
