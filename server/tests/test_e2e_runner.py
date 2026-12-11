@@ -1,0 +1,183 @@
+"""``e2e-tests/run-suite.sh``: a suite that did not run never reads as a pass.
+
+The runner is copied beside stand-in suites and driven with a fake ``lxc``, so
+these cover what it decides before and after a suite, not the suites.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.repo_tree
+
+REPO = Path(__file__).resolve().parents[2]
+SUITES = REPO / "e2e-tests" / "suites"
+
+if shutil.which("jq") is None:
+    pytest.skip("jq is needed by the e2e runner", allow_module_level=True)
+
+FAKE_LXC = """#!/bin/sh
+case "$*" in
+    query*) echo '[{"name": "rig"}]' ;;
+    *cloud-init*) echo done ;;
+    # snap list truncates a branch channel; snap info does not.
+    *"snap list"*) echo "myna-parakeet 0.3.3 90 latest/edge/…" ;;
+    *"snap info"*) echo "tracking:     latest/edge/main" ;;
+esac
+"""
+
+
+def _executable(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    path.chmod(0o755)
+
+
+@pytest.fixture
+def rig(tmp_path: Path) -> Path:
+    for name in ("run-suite.sh", "run-matrix.sh", "vm/lib.sh"):
+        target = tmp_path / "e2e-tests" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO / "e2e-tests" / name, target)
+    _executable(tmp_path / "e2e-tests/tools/cpu-sample.sh", "#!/bin/sh\nexec /bin/sleep 30\n")
+    _executable(tmp_path / "dev/timed.sh", "#!/bin/sh\n")
+    _executable(tmp_path / "tests/lib/apparmor_denials.py", "")
+    _executable(tmp_path / "bin/lxc", FAKE_LXC)
+    _executable(tmp_path / "bin/sleep", "#!/bin/sh\n")
+    (tmp_path / "client/data/glib-2.0/schemas").mkdir(parents=True)
+    (tmp_path / "client/data/glib-2.0/schemas/a.gschema.xml").write_text("")
+    (tmp_path / "myna-config").write_text("")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    _suite(tmp_path, "plain")
+    return tmp_path
+
+
+def _suite(rig: Path, name: str, *headers: str, body: str = "exit 0") -> None:
+    lines = ["#!/usr/bin/env bash", "# snapshot: rig", "# shard: 1", *headers, body]
+    _executable(rig / "e2e-tests/suites" / f"{name}.sh", "\n".join(lines) + "\n")
+
+
+def _run(rig: Path, *args: str, script: str = "run-suite.sh", **env: str) -> tuple[int, str, str]:
+    summary = rig / "summary"
+    summary.write_text("")
+    keep = {k: v for k, v in os.environ.items() if not k.startswith("E2E_")}
+    done = subprocess.run(
+        [str(rig / "e2e-tests" / script), *args],
+        capture_output=True,
+        text=True,
+        env={
+            **keep,
+            "PATH": f"{rig / 'bin'}:{os.environ['PATH']}",
+            "E2E_POOL": "",
+            "GITHUB_STEP_SUMMARY": str(summary),
+            **env,
+        },
+    )
+    return done.returncode, done.stdout + done.stderr, summary.read_text()
+
+
+def _suites(rig: Path, *names: str, **env: str) -> tuple[int, str, str]:
+    return _run(rig, "--release", "noble", "--binary", str(rig / "myna-config"), *names, **env)
+
+
+def test_a_suite_skipped_for_a_missing_input_fails_the_run(rig: Path) -> None:
+    _suite(rig, "needy", "# requires: E2E_NEEDED")
+    rc, out, summary = _suites(rig)
+    assert rc != 0, out
+    assert "needy` SKIPPED, E2E_NEEDED is not set" in summary
+
+
+def test_a_suite_with_its_input_runs(rig: Path) -> None:
+    _suite(rig, "needy", "# requires: E2E_NEEDED")
+    rc, out, summary = _suites(rig, E2E_NEEDED="1")
+    assert rc == 0, out
+    assert "SKIPPED" not in summary
+
+
+def test_an_opt_in_suite_is_left_out_unless_named(rig: Path) -> None:
+    _suite(rig, "soak", "# opt-in", "# requires: E2E_SOAK")
+    rc, out, summary = _suites(rig)
+    assert rc == 0, out
+    assert "soak` not run, opt-in" in summary
+    rc, out, _ = _suites(rig, "soak")
+    assert rc != 0, out
+
+
+def test_a_suite_for_another_desktop_is_listed_not_passed(rig: Path) -> None:
+    _suite(rig, "shell", "# desktops: gnome", body="exit 1")
+    rc, out, summary = _suites(rig, E2E_DESKTOP="kde")
+    assert rc == 0, out
+    assert "shell` not run, gnome only" in summary
+
+
+def test_a_run_in_which_nothing_ran_fails(rig: Path) -> None:
+    _suite(rig, "shell", "# desktops: gnome")
+    rc, out, _ = _suites(rig, "shell", E2E_DESKTOP="kde")
+    assert rc != 0, out
+
+
+def test_each_backend_revision_tested_is_in_the_summary(rig: Path) -> None:
+    rc, out, summary = _suites(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    assert "myna-parakeet 90 (latest/edge/main)" in summary
+
+
+def test_a_failed_suite_prints_the_backend_revisions(rig: Path) -> None:
+    _suite(rig, "plain", body="exit 1")
+    rc, out, _ = _suites(rig)
+    assert rc != 0
+    assert "myna-parakeet 0.3.3 90" in out
+
+
+def test_the_matrix_table_names_what_ran_and_what_was_skipped(rig: Path) -> None:
+    _suite(rig, "needy", "# requires: E2E_NEEDED")
+    # The matrix builds once; the stand-in build is the binary already there.
+    (rig / "e2e-tests/.run").mkdir()
+    (rig / "e2e-tests/.run/myna-config").write_text("")
+    _executable(rig / "bin/workshop", "#!/bin/sh\n")
+    _executable(rig / "dev/version.sh", "#!/bin/sh\necho 0\n")
+    rc, out, _ = _run(rig, "--targets", "gnome:noble", script="run-matrix.sh")
+    assert rc != 0, out
+    assert re.search(r"gnome:noble\s+plain\s+pass", out), out
+    assert re.search(r"gnome:noble\s+needy\s+SKIPPED", out), out
+
+
+def _header(suite: Path, key: str) -> list[str]:
+    found = re.search(rf"^# {key}: (.*)$", suite.read_text(), re.M)
+    return found.group(1).split() if found else []
+
+
+def _real_suites() -> list[Path]:
+    return sorted(p for p in SUITES.glob("*.sh") if p.name != "lib.sh")
+
+
+@pytest.mark.parametrize("suite", _real_suites(), ids=lambda p: p.stem)
+def test_a_suite_declares_every_input_it_cannot_run_without(suite: Path) -> None:
+    code = "\n".join(line for line in suite.read_text().splitlines() if not line.startswith("#"))
+    used = set(re.findall(r"\$\{?(E2E_[A-Z]+_(?:SNAP|DEB|DIR))\b(?!:-)", code))
+    # Optional sideloads, guarded by a test for the variable.
+    used -= {v for v in used if re.search(rf'-[nz] "\$\{{{v}:-\}}"', code)}
+    # backends names the FunASR and Nemotron snaps through ${!snapvar}.
+    if "snapvar=E2E_${M}_SNAP" in code:
+        used |= {"E2E_FUNASR_SNAP", "E2E_NEMOTRON_SNAP"}
+    if "# diarization: sideload" in suite.read_text():
+        used.add("E2E_DIARIZATION_SNAP")
+    assert used <= set(_header(suite, "requires"))
+
+
+@pytest.mark.parametrize("suite", _real_suites(), ids=lambda p: p.stem)
+def test_a_suite_that_logs_gnome_in_again_is_gnome_only(suite: Path) -> None:
+    unguarded = re.search(r"^gnome_relogin\b", suite.read_text(), re.M)
+    if unguarded:
+        assert _header(suite, "desktops") == ["gnome"]
+
+
+@pytest.mark.parametrize("suite", _real_suites(), ids=lambda p: p.stem)
+def test_a_suite_does_not_skip_a_case_for_a_missing_input(suite: Path) -> None:
+    assert not re.search(r"SKIP.*\(no E2E_", suite.read_text())

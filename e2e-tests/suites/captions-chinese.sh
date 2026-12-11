@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
+# desktops: gnome
 # shard: 2
 # requires: E2E_FUNASR_SNAP E2E_ZH_DIR
 # Captions of a Chinese video translated to English on a real GNOME session:

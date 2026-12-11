@@ -48,9 +48,11 @@
 # after the run writes what the suites executed to
 # client/target/coverage/e2e-<tag>.cobertura.xml for dev/patch_cov.py.
 # Not with --binary: the export needs the build's own objects.
-# A suite headed `# requires: VAR...` is skipped unless every VAR is set, and said so
-# in the job summary. E2E_REQUIRE="SUITE ..." names suites that must run: one
-# of them skipped fails the run (CI sets it where it supplies the inputs).
+# A suite headed `# requires: VAR...` needs every VAR set: without one it is
+# SKIPPED, listed in the job summary, and the run fails. Two headers declare a
+# suite that is rightly left out, listed there as not run: `# opt-in` (unless
+# the suite is named) and `# desktops: D...` (on any other desktop). A run in
+# which no suite ran fails too.
 # Suites live in suites/; none given runs them all. The build also yields
 # myna-hud-host (the Xfce HUD supervisor, which the dictation suite starts the
 # way the deb's autostart entry does); it is pushed from beside --binary.
@@ -63,7 +65,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=e2e-tests/vm/lib.sh
 source "$HERE/vm/lib.sh"
 
-REL='' BINARY='' BUILD_ONLY='' SHARD='' SUITES=()
+REL='' BINARY='' BUILD_ONLY='' SHARD='' SUITES=() NAMED=''
 E2E_SHARDS=3
 while [ $# -gt 0 ]; do
     case $1 in
@@ -82,6 +84,7 @@ VM=$(vm_name "$REL")
 if [ -n "$SHARD" ] && [ ${#SUITES[@]} != 0 ]; then
     echo "--shard selects the suites; name none" >&2; exit 2
 fi
+[ ${#SUITES[@]} = 0 ] || NAMED=1
 if [ ${#SUITES[@]} = 0 ]; then
     for f in "$HERE"/suites/*.sh; do
         [ "${f##*/}" = lib.sh ] || SUITES+=("$(basename "$f" .sh)")
@@ -162,8 +165,22 @@ refresh_backends() {
         lxc exec "$vm" -- snap refresh --channel="$channel" "$s"
     done
     wait_snapd_idle "$vm"
-    # A bare snapshot has no snaps yet: nothing to list is not a failure.
-    lxc exec "$vm" -- snap list 2>/dev/null | grep '^myna' || true
+}
+
+# What the suite in $vm tests: each backend's revision and channel, once each
+# in the job summary. A bare snapshot has no snaps yet: nothing to list.
+declare -A NOTED=()
+note_backends() {
+    local vm=$1 name rev tracking
+    lxc exec "$vm" -- snap list 2>/dev/null | grep '^myna' > "$ARTIFACTS/snaps.txt" || true
+    cat "$ARTIFACTS/snaps.txt"
+    while read -r name _ rev _; do
+        if [ "$name" = myna ] || [ -n "${NOTED[$name $rev]:-}" ]; then continue; fi
+        NOTED[$name $rev]=1
+        # snap list truncates a branch channel.
+        tracking=$(lxc exec "$vm" -- snap info "$name" </dev/null 2>/dev/null | sed -n 's/^tracking: *//p')
+        summary "backend $name $rev (${tracking:-sideloaded})"
+    done < "$ARTIFACTS/snaps.txt"
 }
 
 # One run of $SUITE from $SNAP into $ARTIFACTS; sets src, and rc on denials.
@@ -199,6 +216,7 @@ attempt() {
     if [ -n "${E2E_BACKEND_CHANNEL:-}" ] && ! grep -qx '# myna: store' "$FILE"; then
         refresh_backends "$RUN" "$E2E_BACKEND_CHANNEL"
     fi
+    note_backends "$RUN"
 
     if [ -n "${E2E_WHISPER_SNAP:-}" ] && lxc exec "$RUN" -- snap list myna-whisper >/dev/null 2>&1; then
         lxc file push "$E2E_WHISPER_SNAP" "$RUN/root/myna-whisper.snap"
@@ -271,22 +289,37 @@ attempt() {
     fi
 }
 
-rc=0
+summary() { [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $TAG: $1" >> "$GITHUB_STEP_SUMMARY"; }
+
+rc=0 ran=0
 for SUITE in "${SUITES[@]}"; do
     FILE=$HERE/suites/$SUITE.sh
     SNAP=$(sed -n 's/^# snapshot: //p' "$FILE")
-    # Every variable a suite requires must be set, else it is skipped.
+    read -ra desktops <<< "$(sed -n 's/^# desktops: //p' "$FILE")"
+    if [ ${#desktops[@]} != 0 ] && [[ " ${desktops[*]} " != *" $E2E_DESKTOP "* ]]; then
+        echo "== $SUITE: not run, ${desktops[*]} only"
+        summary "suite \`$SUITE\` not run, ${desktops[*]} only"
+        continue
+    fi
+    # Every variable a suite requires must be set.
     NEEDS=''
     read -ra required <<< "$(sed -n 's/^# requires: //p' "$FILE")"
     for need in "${required[@]}"; do
         [ -n "${!need:-}" ] || NEEDS="$NEEDS${NEEDS:+ }$need"
     done
     if [ -n "$NEEDS" ]; then
-        echo "== $SUITE: skipped, $NEEDS is not set"
-        [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $TAG: suite \`$SUITE\` SKIPPED, $NEEDS is not set" >> "$GITHUB_STEP_SUMMARY"
-        case " ${E2E_REQUIRE:-} " in *" $SUITE "*) echo "== $SUITE: required, so the run fails"; rc=1 ;; esac
+        if [ -z "$NAMED" ] && grep -qx '# opt-in' "$FILE"; then
+            echo "== $SUITE: not run, opt-in ($NEEDS)"
+            summary "suite \`$SUITE\` not run, opt-in ($NEEDS)"
+            continue
+        fi
+        echo "== $SUITE: SKIPPED, $NEEDS is not set; the run fails"
+        summary "suite \`$SUITE\` SKIPPED, $NEEDS is not set"
+        [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error title=e2e $TAG $SUITE skipped::$NEEDS is not set"
+        rc=1
         continue
     fi
+    ran=$((ran + 1))
     snapshots "$VM" | grep -qx "$SNAP" \
         || { echo "$VM lacks snapshot $SNAP; run vm/provision.sh --release $REL --desktop $E2E_DESKTOP" >&2; exit 1; }
     ARTIFACTS=$RUN_DIR/artifacts/$TAG-$SUITE
@@ -319,10 +352,19 @@ for SUITE in "${SUITES[@]}"; do
             [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $TAG: suite \`$SUITE\` INCONCLUSIVE, neither passed nor failed: $(head -1 "$ARTIFACTS/classified.txt")" >> "$GITHUB_STEP_SUMMARY"
         fi
     fi
+    if [ "$src" != 0 ]; then
+        echo "== $SUITE: the snaps it tested"
+        cat "$ARTIFACTS/snaps.txt"
+    fi
     "$REPO/dev/timed.sh" --record "e2e suite $SUITE" "$((EPOCHSECONDS - started))" "$verdict"
     echo "== $SUITE: done rc=$src ($verdict) in $((EPOCHSECONDS - started))s"
     [ "$src" = 0 ] || rc=1
 done
+if [ "$ran" = 0 ]; then
+    echo "== no suite ran on $TAG"
+    summary "NO SUITE RAN"
+    rc=1
+fi
 # This run's suites only: artifacts/ keeps earlier runs' too, from other
 # builds. A lost-audio first attempt ran the same build and counts.
 if [ -n "${E2E_COVERAGE:-}" ]; then

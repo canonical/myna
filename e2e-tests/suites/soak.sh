@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: rig
 # shard: 3
+# opt-in
 # requires: E2E_SOAK
 # One long dictation through the real daemon, on the tree's Parakeet with the
 # Clean and tidy setup (the tree's myna-text beside it), and every ten seconds

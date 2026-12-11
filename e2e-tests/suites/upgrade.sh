@@ -2,6 +2,7 @@
 # snapshot: dictation
 # shard: 1
 # myna: store
+# opt-in
 # requires: E2E_UPGRADE_CHANNEL
 # A user's upgrade to the next release: the store's myna and backends, as the
 # last release left them on edge, refreshed to E2E_UPGRADE_CHANNEL (a branch

@@ -61,10 +61,18 @@ printf '\n%-18s %-18s %-8s %s\n' TARGET SUITE RESULT TIME
 for t in $TARGETS; do
     log=$JOBS_DIR/${t/:/-}.log
     found=''
-    while read -r _ suite _ rcs _ secs; do
+    while read -r _ suite state rcs verdict _ secs; do
         found=1
-        printf '%-18s %-18s %-8s %dm%02ds\n' "$t" "${suite%:}" "$([ "${rcs#rc=}" = 0 ] && echo pass || echo FAIL)" $((${secs%s} / 60)) $((${secs%s} % 60))
-    done < <(grep -E '^== [a-z0-9-]+: done rc=[0-9]+ in [0-9]+s$' "$log" 2>/dev/null || true)
+        case $state in
+            done)
+                result=FAIL
+                [ "${rcs#rc=}" != 0 ] || result=pass
+                [ "$verdict" != '(inconclusive)' ] || result=INCONCLUSIVE
+                printf '%-18s %-18s %-8s %dm%02ds\n' "$t" "${suite%:}" "$result" $((${secs%s} / 60)) $((${secs%s} % 60)) ;;
+            SKIPPED,) printf '%-18s %-18s %-8s\n' "$t" "${suite%:}" SKIPPED ;;
+            *) printf '%-18s %-18s %-8s\n' "$t" "${suite%:}" 'not run' ;;
+        esac
+    done < <(grep -E '^== [a-z0-9-]+: (done rc=[0-9]+ \([a-z0-9]+\) in [0-9]+s$|SKIPPED, |not run, )' "$log" 2>/dev/null || true)
     [ -n "$found" ] || printf '%-18s %-18s %-8s %s\n' "$t" '(none ran)' FAIL "see $log"
     s=$(cat "$JOBS_DIR/${t/:/-}.sec" 2>/dev/null || echo 0)
     printf '%-18s %-18s %-8s %dm%02ds\n' "$t" total "$([ "$(cat "$JOBS_DIR/${t/:/-}.rc" 2>/dev/null || echo 1)" = 0 ] && echo ok || echo FAIL)" $((s / 60)) $((s % 60))

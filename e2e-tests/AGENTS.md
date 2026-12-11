@@ -35,6 +35,16 @@ login left the report stale with KWin's window active. Kate
 needs a document named on its command line: session restore reopens it on
 its Welcome page, which has no text field.
 
+## A suite that did not run
+
+It never reads as a pass. A suite whose `# requires:` variable is unset is
+SKIPPED and fails the run; a run in which no suite ran fails too. The two
+declared exceptions are listed in the job summary as not run: `# opt-in`
+(`soak`, `upgrade`; unless named) and `# desktops: gnome` (the suites that
+log GNOME in again). Name every input a suite cannot run without in its
+`# requires:` header, and never skip a case inside a suite because an input
+is missing (`server/tests/test_e2e_runner.py` holds both).
+
 ## Shards
 
 CI splits each desktop's suites over three jobs, each pulling the provisioned
@@ -279,11 +289,7 @@ itself; the history's `steps` show what each step received and returned.
 CI runs it on every desktop job: the `text-snap` job packs the tree's snap
 (with an empty component, which snapcraft needs) and fetches the tagger the
 store publishes (`model-disfluency-en` revision 6, pinned by hash); the e2e
-job passes both with the fake-backend artifact. Without `E2E_TEXT_COMP` the
-cases that need Tidy up speech print `SKIP`. A suite that skips because its
-`# requires:` variable is unset is written to the job summary, and
-`E2E_REQUIRE="step-settings"` (set by the workflow) makes that skip
-fail the run, so it can never pass green by not running.
+job passes both with the fake-backend artifact.
 
 The `past-dictations` suite (`# requires: E2E_TEXT_SNAP`, snapshot `rig`,
 so Parakeet is the connected model) is the one that dictates real speech:

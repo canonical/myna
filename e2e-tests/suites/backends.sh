@@ -2,7 +2,7 @@
 # snapshot: rig
 # shard: 3
 # shellcheck disable=SC2016  # the commands expand in the VM
-# requires: E2E_FUNASR_SNAP
+# requires: E2E_FUNASR_SNAP E2E_NEMOTRON_SNAP E2E_MYNA_DEB
 # Dictation on every speech model a person can pick, switched the way a
 # person switches (Dictation > Advanced > the model chip > Change the Shared
 # Model), with real speech (espeak-ng, tools/speech-clip.py) played through
@@ -202,7 +202,7 @@ if on 'espeak-ng --voices | grep -q " cmn "'; then
     dictate "FunASR Chinese" myna-funasr zh.wav "$WORDS_ZH" "$ZH_MIN"
     assert_on "the dictation language is English again" "snap run myna.config set language en"
 else
-    echo "SKIP: no Chinese voice in espeak-ng"
+    echo "FAIL: no Chinese voice in espeak-ng"; FAILED=1
 fi
 
 step 3 "Nemotron"

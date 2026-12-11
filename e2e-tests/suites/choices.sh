@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
+# desktops: gnome
 # shard: 1
 # requires: E2E_MYNA_DEB
 # Two Settings choices that used to do something other than what they say,

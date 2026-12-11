@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: dictation
 # shard: 2
-# requires: E2E_TEXT_SNAP
+# requires: E2E_TEXT_SNAP E2E_TEXT_COMP
 # A step's settings, stored with a setup, reach the confined myna-text
 # provider through the daemon and change what is typed.
 #
@@ -63,14 +63,6 @@ dictate() { # description
     dict dictation_toggle
     assert_dict "$1: idle after the stop" 'wait_until 60 dictation_state_is idle'
 }
-# The tagger component has no public home, so CI runs without it and Tidy up
-# speech serves nothing: its cases are skipped, said so in the job summary.
-needs_tagger() { # description command...
-    local what=$1; shift
-    if [ -n "${E2E_TEXT_COMP:-}" ]; then "$@"; return; fi
-    echo "SKIP: $what (no E2E_TEXT_COMP)"
-    [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $REL: step-settings case SKIPPED: $what (no E2E_TEXT_COMP)" >> "$GITHUB_STEP_SUMMARY"
-}
 typed() { printf "tail -n1 %s | jq -r .typed" "$HISTORY"; }
 # typed_is DESCRIPTION REGEX: the dictation ended with typed text matching.
 typed_is() { assert_on "$1" "$(typed) | grep -qE '$2'"; }
@@ -81,18 +73,14 @@ on 'mkdir -p myna-shot/out'
 lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" \
     "$VM/home/ubuntu/myna-shot/speech.wav"
 lxc file push "$E2E_TEXT_SNAP" "$VM/root/myna-text.snap"
-comp=''
-if [ -n "${E2E_TEXT_COMP:-}" ]; then
-    lxc file push "$E2E_TEXT_COMP" "$VM/root/myna-text+model-disfluency-en.comp"
-    comp=/root/myna-text+model-disfluency-en.comp
-fi
+lxc file push "$E2E_TEXT_COMP" "$VM/root/myna-text+model-disfluency-en.comp"
 if [ -n "${E2E_FAKE_SNAP:-}" ]; then
     lxc file push "$E2E_FAKE_SNAP" "$VM/root/myna-fake-backend.snap"
     assert_on "the tree's fake backend is installed" "sudo snap install --dangerous /root/myna-fake-backend.snap"
 fi
 assert_on "precondition: no text provider is installed" '! snap list myna-text'
 assert_on "the tree's myna-text and its tagger are installed" \
-    "sudo snap install --dangerous /root/myna-text.snap $comp"
+    "sudo snap install --dangerous /root/myna-text.snap /root/myna-text+model-disfluency-en.comp"
 assert_on "myna-text is connected" "sudo snap connect myna:backend myna-text:provider"
 assert_on "the fake backend says the words under test" \
     "sudo snap set myna-fake-backend transcript='$SAID'"
@@ -146,7 +134,7 @@ evidence plaintable
 step 4 "remove: Yeah. at the end of the text is scratched"
 apply "remove" '{}' '{"remove":"Yeah. = end"}'
 dictate remove
-needs_tagger "remove: Yeah. is gone" typed_not "remove: Yeah. is gone" 'yeah'
+typed_not "remove: Yeah. is gone" 'yeah'
 typed_is "remove: the rest is typed" 'smiley, thanks'
 evidence remove
 
@@ -176,7 +164,7 @@ assert_on "Settings stored the phrase to remove" "grep -qF '\"remove\":\"Yeah. =
 dictate settings
 typed_not "settings: the word comma is gone" 'comma'
 typed_is "settings: a comma stands in its place" 'Hello, world'
-needs_tagger "settings: Yeah. is gone" typed_not "settings: Yeah. is gone" 'yeah'
+typed_not "settings: Yeah. is gone" 'yeah'
 typed_is "settings: the rest is typed" 'smiley, thanks'
 evidence settings
 suite_status

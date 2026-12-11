@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: rig
 # shard: 2
-# requires: E2E_MYNA_DEB
+# requires: E2E_MYNA_DEB E2E_DIARIZATION_SNAP
 # diarization: sideload
 # Speaker labels, on the real models: the tree's Parakeet for the words and
 # the diarization snap (sideloaded, E2E_DIARIZATION_SNAP and _COMP) for who
