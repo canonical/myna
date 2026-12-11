@@ -440,7 +440,9 @@ def main(steps):
             wait_until(f"{arg!r} checked", lambda arg=arg: is_checked(arg))
         elif verb == "states":
             node = find_spec(arg)
-            held = [str(x) for x in Atspi.StateSet.get_states(node.get_state_set())] if node else None
+            held = (
+                [str(x) for x in Atspi.StateSet.get_states(node.get_state_set())] if node else None
+            )
             print(f"shot-driver: states of {arg!r}: {held}", flush=True)
         elif verb == "whofocus":
             root = app()
