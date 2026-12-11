@@ -215,7 +215,7 @@ step 3c "Transcribe: Stop ends a running job with the dialog open, and keeps wha
 TIMED_RESULT="sh:s=\$(date +%s); until $FILE_RESULT | grep -q long; do [ \$((\$(date +%s) - s)) -lt 90 ] || exit 1; sleep 1; done; echo \$((\$(date +%s) - s)) > out/stop-seconds.txt"
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/long.wav" wait:3 shot:$S/07a-launched.png \
-    "waitfor:Stop@$BTN" "waitfor:Transcribed" shot:$S/07-stop-offered.png \
+    "waitfor:Stop@$BTN" "waitfor:Transcribing" shot:$S/07-stop-offered.png \
     "click:Stop@$BTN" shot:$S/07b-stopping.png "$TIMED_RESULT" \
     "waitfor:Saved to Documents/Myna/long.txt" shot:$S/08-stopped.png \
     || { echo "Stop did not end the job within 90 s, or the dialog did not settle" >&2; FAILED=1; }
