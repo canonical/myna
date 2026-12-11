@@ -1001,7 +1001,47 @@ async fn a_model_connected_after_login_is_a_notice_not_an_error() {
     assert_eq!(controller.state(), DictationState::Idle);
 }
 
-// ── Backend warnings ─────────────────────────────────────────────────────────
+// ── A first-run model download is a notice, not an error ────────────────────
+
+#[tokio::test]
+async fn a_downloading_model_is_a_notice_not_an_error() {
+    use myna_orchestrator::backend::share::{Downloading, ResolveError, Unusable};
+    use myna_orchestrator::BackendError;
+
+    let indicator = MockIndicator::new();
+    let indicate_log = indicator.log();
+    let last_errors = indicator.last_errors();
+    let session = |_events: mpsc::Sender<OrchestratorEvent>| -> (SessionRun, StopHandle) {
+        let run: SessionRun = Box::pin(async {
+            Err(BackendError::Resolve(ResolveError::NotConnected(
+                Unusable {
+                    downloading: vec![Downloading {
+                        snap_name: "myna-parakeet".into(),
+                        size: Some("~700 MB".into()),
+                    }],
+                    ..Unusable::default()
+                },
+            )))
+        });
+        (run, StopHandle::default())
+    };
+    let mut controller = build(
+        [TriggerEdge::Press, TriggerEdge::Release],
+        MockInjector::new(),
+        indicator,
+        session,
+    );
+    controller.run().await;
+
+    assert_eq!(
+        indicate_log.lock().unwrap().last(),
+        Some(&IndicatorState::recoverable(
+            "Downloading speech model, ~700 MB…"
+        ))
+    );
+    assert!(last_errors.lock().unwrap().is_empty(), "nothing failed");
+    assert_eq!(controller.state(), DictationState::Idle);
+}
 
 /// One scripted session per utterance, in order.
 fn scripted_sessions(
