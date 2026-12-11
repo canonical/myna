@@ -19,7 +19,7 @@
 #   4. Clear removes history.jsonl and history-audio/
 #   5. Keep a Record switched off: nothing new is written (what was kept stays
 #      until Clear)
-#   6. "a quote personalized end quote" is typed as a curly-quoted word
+#   6. "a quote personalized close quote" is typed as a curly-quoted word
 #   7. a long reading with breath pauses (Parakeet cuts at them), typed with
 #      the setup and with none: no space before a closing mark, and no seam
 #      of a cut shows as a stop before a lowercase word or a capital after a
@@ -41,7 +41,7 @@ MODELS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /
 S=shots/past-dictations
 CURLY=$'\u201cpersonali[sz]ed\u201d'
 SHORT='the quick brown fox jumps over twenty three lazy dogs'
-QUOTE='deliver a quote personalized end quote class'
+QUOTE='deliver a quote personalized close quote class'
 READING=(
     'the morning train was late again, so we waited on the cold platform for nearly an hour.'
     'nobody seemed to mind very much, because the coffee at the little station was surprisingly good.'
@@ -205,7 +205,7 @@ else
 fi
 
 step 4 "Clear removes the record and the recordings"
-shot waitfor:Diagnostics "click:Past Dictations" "click:Clear Past Dictations" \
+shot waitfor:Diagnostics "click:Past Dictations" "click:Clear@$BTN" \
     "waitfor:Nothing recorded yet" shot:$S/04-cleared.png \
     || { echo "clearing failed" >&2; FAILED=1; }
 assert_on "history.jsonl is gone" "! test -e $HISTORY"
@@ -216,7 +216,7 @@ dictate again short.wav
 assert_soon "the new dictation is kept, with its recording" "test -s $HISTORY && ls $AUDIO | grep -q wav"
 BEFORE=$(on "wc -l < $HISTORY; ls $AUDIO | wc -l" | tr '\n' ' ')
 shot waitfor:Diagnostics "click:Past Dictations" "click:Keep a Record" \
-    "$(poll "! grep -q '^processing-history=true' $STORE")" "waitfor:Not kept" shot:$S/05-off.png \
+    "$(poll "! grep -q '^processing-history=true' $STORE")" "click:Back" "waitfor:Not kept" shot:$S/05-off.png \
     || { echo "switching the record off failed" >&2; FAILED=1; }
 dictate stopped short.wav
 AFTER=$(on "wc -l < $HISTORY; ls $AUDIO | wc -l" | tr '\n' ' ')
@@ -229,7 +229,7 @@ clip quote.wav 0.5 1.5 "$QUOTE"
 dictate quote quote.wav
 evidence quote
 assert_on "the field holds a curly-quoted personalized" "grep -qE '$CURLY' myna-shot/out/typed.txt"
-assert_on "the spoken words quote and end quote are gone" "! grep -qiE 'quote' myna-shot/out/typed.txt"
+assert_on "the spoken words quote and close quote are gone" "! grep -qiE 'quote' myna-shot/out/typed.txt"
 assert_on "no straight quote either" "! grep -q '\"' myna-shot/out/typed.txt"
 assert_on "no space before the final stop" "! grep -qE '\\s[.?!]' myna-shot/out/typed.txt"
 assert_on "the record says the same" "$(last_typed) | grep -qE '$CURLY'"
