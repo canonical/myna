@@ -1289,4 +1289,20 @@ mod tests {
             vec![OrchestratorEvent::Final("little wrinkles ".into())]
         );
     }
+
+    #[test]
+    fn done_brings_its_timings_when_no_piece_did() {
+        let segment = myna_core::Segment {
+            start: 0.0,
+            end: 1.0,
+            text: "hello".into(),
+            score: None,
+        };
+        let done = TranscriptionEvent::Done(TranscriptionFinal {
+            segments: vec![segment.clone()],
+            ..TranscriptionFinal::default()
+        });
+        let events = emitted(&Fsm::new().on_input(Input::Backend(done)));
+        assert!(events.contains(&OrchestratorEvent::Segments(vec![segment])));
+    }
 }
