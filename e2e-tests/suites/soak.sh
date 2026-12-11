@@ -83,6 +83,7 @@ for gap in (3.0, 5.5, 2.5, 4.0, 3.5):
     out.writeframes(clip + pause(gap))
 out.close()
 PY'
+# shellcheck disable=SC2016 # expands in the VM
 assert_on "the speech track is longer than the clip" \
     '[ "$(stat -c %s myna-shot/speech.wav)" -gt $((5 * $(stat -c %s myna-shot/clip.wav))) ]'
 
