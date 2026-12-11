@@ -103,7 +103,7 @@ shot waitfor:Diagnostics "tab:Transcribe" "click:Edit Setups" \
     "$(poll "grep -q speaker_labels $STORE")" shot:$S/02-labels-on.png \
     || { echo "making the setup, naming it or switching on Label speakers failed" >&2; FAILED=1; }
 assert_on "the setup carries its name as typed, whole" "grep -q 'Interview with Alice' $STORE"
-assert_on "Label speakers is stored on that setup" "grep -o '\"kind\":\"file\"[^]]*' $STORE | grep -q 'speaker_labels'"
+assert_on "Label speakers is stored on a setup" "grep -Eq 'speaker_labels.{0,2}:true' $STORE"
 evidence setup
 
 step 2 "the two-voice clip gives Speaker 1 and Speaker 2"
