@@ -193,6 +193,27 @@ everyone" in the setup's own list names a model on that setup, which then
 reads "Modified". The daemon must be the tree's (`E2E_MYNA_SNAP`): the store's
 edge one refuses several connected models.
 
+The `transcribe` suite (`# requires: E2E_MYNA_DEB`, Parakeet) is what a person
+does on the Transcribe tab: a file given through `myna-config FILE` (Open With)
+or the tab's Choose File row and the desktop's chooser (GNOME) shows progress,
+says where the text went, and saves `<recording>.txt` in Documents/Myna with
+its words, numbered when taken and never over the first; a non-media file, an
+unreadable one and a setup whose model is not connected fail at once with no
+text left; text that cannot be saved (the document portal's file system
+unmounted while the portal answers, the portal masked, a file output the
+daemon was never given) is told within the 30 s a `waitfor` allows, on a
+recording of 19 minutes whose transcription would take longer, each with a
+working control after it; Stop keeps only what was heard. The
+`transcribe-speakers` suite (`# diarization: sideload`, so `run-suite.sh`
+installs `E2E_DIARIZATION_SNAP` with `E2E_DIARIZATION_COMP` for its
+model-nemotron-3-diarization-int8 component, and the suite connects it) makes
+a two-voice clip with two espeak-ng voices and proves Label speakers: the
+setup editor's Name keeps focus and caret while typed in (`focused:` and
+`caretend:` steps of `shot-driver.py`), the saved text has `Speaker 1:` and
+`Speaker 2:` paragraphs, renaming a speaker in the result dialog rewrites the
+file and keeps the caret, and live captions carry two speakers in the
+daemon's `Captions` property.
+
 The `step-settings` suite (`# requires: E2E_TEXT_SNAP`) proves a step's
 settings reach the confined `myna-text` provider through the daemon. It
 sideloads the tree's myna-text (`E2E_TEXT_SNAP`, with its tagger in the

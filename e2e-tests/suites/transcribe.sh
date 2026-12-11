@@ -1,0 +1,224 @@
+#!/usr/bin/env bash
+# snapshot: rig
+# shard: 2
+# requires: E2E_MYNA_DEB
+# What a person does on the Transcribe tab, on the real model (the tree's
+# Parakeet), the installed myna snap and the desktop's own session:
+#
+#   1. Open With (`myna-config FILE`): the dialog shows its progress, the
+#      result says where the text went, the .txt is in Documents/Myna named
+#      after the recording and holds the words; the same recording again is
+#      saved beside it, numbered, and the first is untouched
+#   2. the tab's own Choose File row and the desktop's chooser reach the
+#      same result (GNOME)
+#   3. a file that is no media, and one that cannot be read, fail at once
+#      with their words, and leave no .txt behind
+#   4. a setup whose model is not connected says so at once, with no .txt
+#   5. text that cannot be saved is told before the transcription starts,
+#      on a recording far longer than the 30 s the message may take: the
+#      document portal's file system gone, the portal itself gone, and a
+#      file output the daemon was never given; each ends with a working
+#      control, so the failure is the cause
+#   6. Stop ends a running job, keeps only what was heard, and the daemon
+#      goes idle
+set -uo pipefail
+# shellcheck source=e2e-tests/suites/lib.sh
+source "$(dirname "$0")/lib.sh"
+
+REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+LIB='. myna-shot/dictation-lib.sh'
+# shellcheck disable=SC2016 # expands in the VM, whose steps run in myna-shot
+INLIB='. $HOME/myna-shot/dictation-lib.sh'
+# shellcheck disable=SC2016 # expands in the VM
+STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
+# shellcheck disable=SC2016 # expands in the VM
+DOCS='$HOME/Documents/Myna'
+EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
+S=shots/transcribe
+SUITE_NAME=transcribe
+export SUITE_NAME
+PARAKEET='myna-parakeet:provider'
+DICTATIONS="snap connections myna | grep -q 'personal-files.*myna:dictations.*:personal-files'"
+WORDS='carrie|letters|devil|wrinkles|get away|brow'
+FILE_RESULT='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation FileResult'
+
+dict() { on "$LIB; $1"; }
+assert_dict() { # description command
+    if dict "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
+}
+step() { echo "-- $1. $2"; }
+# shellcheck disable=SC2016 # expands in the VM
+slowpoll() { printf 'sh:end=$(($(date +%%s) + 300)); while [ $(date +%%s) -lt $end ]; do { %s; } >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1' "$1"; }
+evidence() {
+    dict "cd myna-shot/out
+        snap connections myna > connections-$1.txt 2>&1
+        grep -E '^(graphs|active-dictation-graph|speech-model)=' $STORE > keyfile-$1.txt 2>&1
+        ls -l $DOCS > docs-$1.txt 2>&1
+        $FILE_RESULT > fileresult-$1.txt 2>&1
+        journalctl --user -u snap.myna.myna.service --no-pager -o short-precise > daemon.log 2>&1
+        true" >/dev/null 2>&1
+    return 0
+}
+# open_with FILE: Settings asked to transcribe FILE, as the file manager does.
+open_with() { echo "sh:./myna-config /home/ubuntu/Music/$1"; }
+# A job started from the tab's own row is done once the dialog says so.
+words() { echo "grep -qiE '$WORDS' $1"; }
+daemon_idle() { assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"; }
+
+step 0 "the rig: the deb, the recordings"
+lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
+PROXY=$(apt_proxy)
+assert_on "the myna-config deb installs with its dependencies" \
+    "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${PROXY:+-o Acquire::http::Proxy=$PROXY} /root/myna-config.deb && dpkg -s myna-config | grep -q '^Status: install ok installed' && which gst-launch-1.0 gst-discoverer-1.0"
+on 'mkdir -p myna-shot/out Documents Music Desktop'
+for name in meeting talk; do
+    lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" \
+        "$VM/home/ubuntu/Music/$name.wav"
+done
+# A recording far longer than any message may take: the clip 40 times over
+# (some 19 minutes), whose transcription cannot end before a failure shows.
+on 'python3 - <<PY
+import wave
+src = wave.open("Music/meeting.wav")
+params, frames = src.getparams(), src.readframes(src.getnframes())
+out = wave.open("Music/long.wav", "wb")
+out.setparams(params)
+for _ in range(40):
+    out.writeframes(frames)
+out.close()
+PY
+head -c 20000 /dev/urandom > Music/broken.wav
+echo "not a recording" > Music/notes.txt'
+assert_on "precondition: Parakeet is connected" "snap connections myna | grep -q 'myna:backend.*$PARAKEET'"
+assert_on "precondition: the dictations plug is not connected" "! $DICTATIONS"
+assert_on "precondition: Documents/Myna holds nothing" "! ls $DOCS/*.txt"
+assert_on "the dictation language is English" "snap run myna.config set language en"
+assert_dict "the virtual keyboard is up" 'keys_start'
+assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"
+
+step 1 "Open With: progress, the result, the file, and a second run beside the first"
+shot waitfor:Diagnostics "tab:Transcribe" "waitfor:Choose File" shot:$S/01-tab.png \
+    || { echo "the Transcribe tab did not open" >&2; FAILED=1; }
+shot waitfor:Diagnostics "tab:Transcribe" "$(open_with meeting.wav)" \
+    "waitfor:Transcribing" shot:$S/02-running.png \
+    "waitfor:Stop@$BTN" \
+    "$(slowpoll "test -s $DOCS/meeting.txt")" \
+    "waitfor:Saved to Documents/Myna/meeting.txt" "waitfor:Show in Files" "waitfor:Open@$BTN" shot:$S/03-saved.png \
+    "gone:Stop@$BTN" \
+    || { echo "the first transcription did not finish" >&2; FAILED=1; }
+assert_on "the text is saved after the recording, with its words" "$(words "$DOCS/meeting.txt")"
+assert_on "Documents/Myna holds only that file" "[ \$(ls $DOCS | wc -l) = 1 ]"
+assert_on "the dictations plug was never connected" "! $DICTATIONS"
+assert_on "the text was written once, not twice (no doubled sentence)" \
+    "[ \$(grep -ci 'sister carrie' $DOCS/meeting.txt) -le 1 ]"
+on "cksum $DOCS/meeting.txt > myna-shot/out/first.cksum; cp $DOCS/meeting.txt myna-shot/out/meeting-first.txt" >/dev/null 2>&1
+daemon_idle
+evidence first
+shot waitfor:Diagnostics "tab:Transcribe" "$(open_with meeting.wav)" \
+    "$(slowpoll "test -s '$DOCS/meeting 2.txt'")" \
+    "waitfor:Saved to Documents/Myna/meeting 2.txt" shot:$S/04-second.png \
+    || { echo "the second transcription did not finish" >&2; FAILED=1; }
+assert_on "the second run is numbered, with the words" "$(words "'$DOCS/meeting 2.txt'")"
+assert_on "the first text is untouched" "[ \"\$(cksum < $DOCS/meeting.txt)\" = \"\$(cut -d' ' -f1,2 myna-shot/out/first.cksum)\" ]"
+daemon_idle
+evidence second
+
+step 2 "Choose File: the tab's own row and the desktop's chooser"
+if [ "$DESKTOP" = gnome ]; then
+    shot waitfor:Diagnostics "tab:Transcribe" "click:Choose File" wait:4 \
+        "sh:mkdir -p out/shots/$SUITE_NAME && \$HOME/myna-shot/portal-shot.sh out/shots/$SUITE_NAME/05-chooser.png" \
+        "sh:bash -c '$INLIB; key ctrl+l; keys_type /home/ubuntu/Music/talk.wav'" wait:1 \
+        "sh:bash -c '$INLIB; key enter; sleep 1; key enter'" \
+        "$(slowpoll "test -s $DOCS/talk.txt")" \
+        "waitfor:Saved to Documents/Myna/talk.txt" shot:$S/06-chosen.png \
+        || { echo "Choose File did not transcribe the chosen file" >&2; FAILED=1; }
+    assert_on "the chosen file's text is saved, with its words" "$(words "$DOCS/talk.txt")"
+    daemon_idle
+else
+    echo "SKIP: the chooser's keys are driven on GNOME only"
+fi
+
+step 3 "a file that is not media, and one that cannot be read, fail at once"
+shot waitfor:Diagnostics "tab:Transcribe" "$(open_with notes.txt)" \
+    "waitfor:Myna can only transcribe audio and video files" shot:$S/07-not-media.png \
+    || { echo "a text file was not refused in words" >&2; FAILED=1; }
+shot waitfor:Diagnostics "tab:Transcribe" "$(open_with broken.wav)" \
+    "waitfor:Myna cannot read this file" "waitfor:Close@$BTN" shot:$S/08-unreadable.png \
+    || { echo "an unreadable recording did not say so" >&2; FAILED=1; }
+assert_on "neither left a text behind" "! test -e $DOCS/notes.txt && ! test -e $DOCS/broken.txt"
+daemon_idle
+
+step 4 "a setup whose model is not connected says so at once"
+assert_on "a Files setup naming Whisper (installed, not connected) is stored" \
+    "snap list myna-whisper && ! snap connections myna | grep -q 'myna:backend.*myna-whisper' &&
+     $EDIT add '{\"id\":\"whisper-files\",\"name\":\"Whisper files\",\"kind\":\"file\",\"model\":{\"snap\":\"myna-whisper\"},\"outputs\":[{\"sink\":{\"kind\":\"clipboard\"}}]}'"
+shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
+    "waitfor:which is not connected" shot:$S/09-not-connected.png \
+    || { echo "the unconnected model was not told within 30 s" >&2; FAILED=1; }
+assert_on "no text was left for it" "! test -e $DOCS/long.txt"
+assert_on "the setup is taken away again" "$EDIT remove whisper-files"
+daemon_idle
+evidence notconnected
+
+step 5a "text that cannot be saved: the document portal's file system is gone"
+assert_on "the portal's file system is unmounted, the portal still answering" \
+    'fusermount3 -uz /run/user/$(id -u)/doc || fusermount -uz /run/user/$(id -u)/doc; ! test -e /run/user/$(id -u)/doc/by-app'
+started=$(on 'date +%s')
+shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
+    "waitfor:file sharing is not working" "waitfor:Close@$BTN" shot:$S/10-portal-mount-gone.png \
+    || { echo "the missing file sharing was not told within 30 s" >&2; FAILED=1; }
+echo "-- told $(($(on 'date +%s') - started)) s after the launch, on a recording of 19 minutes"
+assert_on "no text was left, and no transcription ran" "! test -e $DOCS/long.txt"
+daemon_idle
+assert_on "the portal comes back, its file system with it" \
+    'systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && exit 0; sleep 0.5; done; exit 1'
+shot waitfor:Diagnostics "tab:Transcribe" "$(open_with meeting.wav)" \
+    "$(slowpoll "test -s '$DOCS/meeting 3.txt'")" \
+    "waitfor:Saved to Documents/Myna/meeting 3.txt" shot:$S/11-portal-back.png \
+    || { echo "with the portal back the recording did not save (the control)" >&2; FAILED=1; }
+daemon_idle
+evidence portalmount
+
+step 5b "text that cannot be saved: the document portal is gone"
+assert_on "the portal is stopped and cannot start" \
+    'systemctl --user mask --runtime xdg-document-portal.service && systemctl --user stop xdg-document-portal.service; fusermount3 -uz /run/user/$(id -u)/doc 2>/dev/null; true'
+OUT=$(shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
+    "waitfor:Close@$BTN" shot:$S/12-no-portal.png dump 2>&1 | tee /dev/stderr) \
+    || { echo "no answer within 30 s with the portal gone" >&2; FAILED=1; }
+if echo "$OUT" | grep -qE "Could not open the file|would not share the file|file sharing is not working"; then
+    echo "PASS: the dialog says the file could not be shared"
+else
+    echo "FAIL: the dialog says the file could not be shared"; FAILED=1
+fi
+assert_on "no text was left, and nothing transcribed" "! test -e $DOCS/long.txt"
+assert_on "the portal is allowed to start again" \
+    'systemctl --user unmask --runtime xdg-document-portal.service && systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && exit 0; sleep 0.5; done; exit 1'
+daemon_idle
+
+step 5c "text that cannot be saved: a file output the daemon was never given"
+assert_on "a Files setup saving to a file nobody granted is stored" \
+    "$EDIT add '{\"id\":\"ungranted\",\"name\":\"Ungranted\",\"kind\":\"file\",\"outputs\":[{\"sink\":{\"kind\":\"file\",\"path\":\"/home/ubuntu/Desktop/never.txt\"}}]}'"
+shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
+    "waitfor:never.txt" "waitfor:Close@$BTN" shot:$S/13-ungranted.png \
+    || { echo "the ungranted output was not told within 30 s" >&2; FAILED=1; }
+assert_on "nothing was written to it" "! test -s /home/ubuntu/Desktop/never.txt"
+assert_on "the setup is taken away again" "$EDIT remove ungranted"
+daemon_idle
+evidence ungranted
+
+step 6 "Stop ends a running job and keeps only what was heard"
+shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
+    "waitfor:Sending audio" shot:$S/14-progress.png \
+    "waitfor:Stop@$BTN" wait:25 \
+    "click:Stop@$BTN" "waitfor:Stopping" shot:$S/15-stopping.png \
+    "$(poll "$FILE_RESULT | grep -q long")" \
+    "waitfor:Close@$BTN" shot:$S/16-stopped.png \
+    || { echo "Stop did not end the job, or the dialog did not settle" >&2; FAILED=1; }
+assert_on "the daemon says the job is over" "$FILE_RESULT | grep -q long"
+daemon_idle
+# shellcheck disable=SC2016 # expands in the VM
+assert_on "only a part of the 19 minutes was kept (a fortieth of the words is the clip)" \
+    'one=$(wc -w < myna-shot/out/meeting-first.txt); got=$(wc -w < $HOME/Documents/Myna/long.txt 2>/dev/null || echo 0); [ "$got" -lt $((one * 20)) ]'
+assert_on "no empty text is left behind" "! find $DOCS -name '*.txt' -empty | grep -q ."
+evidence stopped
+suite_status

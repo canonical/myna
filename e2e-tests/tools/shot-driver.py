@@ -21,6 +21,8 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        containing s (a value or report that settles later)
   notext:<name>=<s>    fail now if the widget ("name@text") has text containing s
                        (after a waittext has shown the text settled)
+  focused:<name>       wait (<=60 s) until the widget ("name@role") has the focus
+  caretend:<name>      wait (<=60 s) until the text widget's caret is at the end
   wait:<seconds>       sleep
   key:<keysym>         xdotool key (e.g. Escape, ctrl+w)
   type:<text>          xdotool type
@@ -177,6 +179,23 @@ def is_sensitive(spec):
     node = find_spec(spec)
     try:
         return node is not None and node.get_state_set().contains(Atspi.StateType.SENSITIVE)
+    except Exception:
+        return False
+
+
+def is_focused(spec):
+    node = find_spec(spec)
+    try:
+        return node is not None and node.get_state_set().contains(Atspi.StateType.FOCUSED)
+    except Exception:
+        return False
+
+
+def caret_at_end(spec):
+    node = find_spec(spec)
+    try:
+        count = Atspi.Text.get_character_count(node)
+        return count > 0 and Atspi.Text.get_caret_offset(node) == count
     except Exception:
         return False
 
@@ -410,6 +429,10 @@ def main(steps):
             wait_until(f"{arg!r} enabled", lambda arg=arg: is_sensitive(arg))
         elif verb == "checked":
             wait_until(f"{arg!r} checked", lambda arg=arg: is_checked(arg))
+        elif verb == "focused":
+            wait_until(f"{arg!r} focused", lambda arg=arg: is_focused(arg))
+        elif verb == "caretend":
+            wait_until(f"{arg!r} caret at the end", lambda arg=arg: caret_at_end(arg))
         elif verb == "waittext":
             name, _, want = arg.partition("=")
             wait_until(

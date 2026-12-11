@@ -34,6 +34,10 @@
 # E2E_FUNASR_SNAP=PATH (and E2E_FUNASR_COMP=PATH for its model-sensevoice
 # component) is what `backend-switch-connected` sideloads beside the models
 # the snapshot has; the suite is skipped without it.
+# E2E_DIARIZATION_SNAP=PATH (and E2E_DIARIZATION_COMP=PATH for its
+# model-nemotron-3-diarization-int8 component) installs myna-diarization,
+# for a suite headed `# diarization: sideload` (the images carry none). The
+# suite connects it.
 # E2E_MYNA_DEB=PATH names the myna-config deb for the suites that `# requires:`
 # it (`setups` installs it with its dependencies).
 # E2E_COVERAGE=1 builds the binaries with coverage instrumentation, and
@@ -210,6 +214,16 @@ attempt() {
             comp=/root/myna-parakeet+model-parakeet-int8.comp
         fi
         lxc exec "$RUN" -- snap install --dangerous /root/myna-parakeet.snap $comp
+    fi
+
+    if [ -n "${E2E_DIARIZATION_SNAP:-}" ] && grep -qx '# diarization: sideload' "$FILE"; then
+        lxc file push "$E2E_DIARIZATION_SNAP" "$RUN/root/myna-diarization.snap"
+        comp=''
+        if [ -n "${E2E_DIARIZATION_COMP:-}" ]; then
+            lxc file push "$E2E_DIARIZATION_COMP" "$RUN/root/myna-diarization+model-nemotron-3-diarization-int8.comp"
+            comp=/root/myna-diarization+model-nemotron-3-diarization-int8.comp
+        fi
+        lxc exec "$RUN" -- snap install --dangerous /root/myna-diarization.snap $comp
     fi
 
     on_vm "$RUN" 'mkdir -p myna-shot/schemas'
