@@ -83,10 +83,16 @@ case $CMD in
         lxc export "$VM" "$tmp/vm.tar.zst" --optimized-storage --compression zstd
         tar -C "$SNAPD_CACHE" -cf "$tmp/snapd-cache.tar" .
         ls -lh "$tmp"
-        (cd "$tmp" && "$ORAS" push "$REF" \
-            --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY:-canonical/myna}" \
-            --annotation "org.opencontainers.image.description=Provisioned $E2E_DESKTOP $RELEASE VM for the Myna e2e suites" \
-            "vm.tar.zst:$MEDIA_VM" "snapd-cache.tar:$MEDIA_CACHE")
+        # GHCR can answer a blob's final PUT with 400; a retry skips the blobs it has.
+        for attempt in 1 2 3; do
+            (cd "$tmp" && "$ORAS" push "$REF" \
+                --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY:-canonical/myna}" \
+                --annotation "org.opencontainers.image.description=Provisioned $E2E_DESKTOP $RELEASE VM for the Myna e2e suites" \
+                "vm.tar.zst:$MEDIA_VM" "snapd-cache.tar:$MEDIA_CACHE") && break
+            [ "$attempt" -lt 3 ] || exit 1
+            echo "== push attempt $attempt failed, retrying" >&2
+            sleep 30
+        done
         echo "== pushed $REF"
         ;;
     pull)
