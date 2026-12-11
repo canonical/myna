@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 03:25+0000\n"
+"POT-Creation-Date: 2026-12-11 05:09+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -200,7 +200,7 @@ msgstr ""
 msgid "Full details are shown below. You can copy them to share with support."
 msgstr ""
 
-#: data/operation-error-dialog.blp:12 src/transcribe_ui.rs:238
+#: data/operation-error-dialog.blp:12 src/transcribe_ui.rs:239
 msgid "Close"
 msgstr ""
 
@@ -3132,8 +3132,8 @@ msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:83
 msgid ""
-"The id of the dictation graph dictated text goes through. Empty means Clean "
-"and tidy while no graph has been saved, and none once one has."
+"The id of the dictation graph dictated text goes through. Empty means Just "
+"my words while no graph has been saved, and none once one has."
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:91
@@ -3330,79 +3330,79 @@ msgstr ""
 msgid "Nothing was saved."
 msgstr ""
 
-#: src/transcribe_ui.rs:56
+#: src/transcribe_ui.rs:57
 msgid "Audio and video"
 msgstr ""
 
-#: src/transcribe_ui.rs:62
+#: src/transcribe_ui.rs:63
 msgid "Choose Audio or Video"
 msgstr ""
 
-#: src/transcribe_ui.rs:150
+#: src/transcribe_ui.rs:151
 msgid "Myna can only transcribe audio and video files."
 msgstr ""
 
-#: src/transcribe_ui.rs:202
+#: src/transcribe_ui.rs:203
 msgid "Transcribing"
 msgstr ""
 
-#: src/transcribe_ui.rs:214
+#: src/transcribe_ui.rs:215
 msgid "Reading the file…"
 msgstr ""
 
-#: src/transcribe_ui.rs:225
+#: src/transcribe_ui.rs:226
 msgid "Stop"
 msgstr ""
 
-#: src/transcribe_ui.rs:229
+#: src/transcribe_ui.rs:230
 msgid "Open"
 msgstr ""
 
-#: src/transcribe_ui.rs:234
+#: src/transcribe_ui.rs:235
 msgid "Show in Files"
 msgstr ""
 
-#: src/transcribe_ui.rs:283
+#: src/transcribe_ui.rs:284
 msgid "Stopping…"
 msgstr ""
 
-#: src/transcribe_ui.rs:338
+#: src/transcribe_ui.rs:339
 msgid "There is no setup to run the file through."
 msgstr ""
 
-#: src/transcribe_ui.rs:450
+#: src/transcribe_ui.rs:449
 msgid "Speakers"
 msgstr ""
 
-#: src/transcribe_ui.rs:451
+#: src/transcribe_ui.rs:450
 msgid "Rename speakers to update the saved transcript"
 msgstr ""
 
-#: src/transcribe_ui.rs:508
+#: src/transcribe_ui.rs:507
 msgid "Not overwritten because {files} was edited since saving."
 msgstr ""
 
-#: src/transcribe_ui.rs:587 src/transcribe_ui.rs:721
+#: src/transcribe_ui.rs:586 src/transcribe_ui.rs:734
 msgid "Myna cannot read this file."
 msgstr ""
 
-#: src/transcribe_ui.rs:762
+#: src/transcribe_ui.rs:775
 msgid "Myna cannot decode audio here: GStreamer is missing."
 msgstr ""
 
-#: src/transcribe_ui.rs:818
+#: src/transcribe_ui.rs:831
 msgid "Sending audio {done} of {total}"
 msgstr ""
 
-#: src/transcribe_ui.rs:821
+#: src/transcribe_ui.rs:834
 msgid "Transcribing\\u{2026}"
 msgstr ""
 
-#: src/transcribe_ui.rs:932
+#: src/transcribe_ui.rs:945
 msgid "Myna stopped before the text was saved."
 msgstr ""
 
-#: src/transcribe_ui.rs:1162
+#: src/transcribe_ui.rs:1175
 msgid "Allow Access to {folder}"
 msgstr ""
 
