@@ -18,6 +18,7 @@ from myna.testbed.keyword_bias import (
     keyword_corrector,
     near_misses,
     scored_near_misses,
+    sounds_like,
 )
 
 # As _load_vocab returns it: "▁" already a space, blank spelt as in vocab.txt.
@@ -423,3 +424,29 @@ def test_a_lowercase_keyword_replacing_a_capitalised_run_is_capitalised():
     assert scored_near_misses([" Pype", " wire", " works."], ("pipewire",), score) == [
         (0, 2, " Pipewire")
     ]
+
+
+@pytest.mark.parametrize("heard", [" miner", " Minor,", " mina", " mynah", " Minar."])
+def test_a_word_that_sounds_like_a_keyword_is_a_near_miss(heard):
+    assert near_misses([heard], ["Myna"]) == [(0, 1, "Myna")]
+
+
+@pytest.mark.parametrize("heard", [" mine", " miners", " minus", " manner"])
+def test_a_word_that_only_looks_close_is_not_a_sound_alike(heard):
+    assert not sounds_like([heard], "Myna")
+
+
+def test_a_split_run_never_sounds_like_a_keyword():
+    assert not sounds_like([" mine", " a"], "Myna")
+
+
+def test_a_keyword_without_the_closing_a_sound_has_no_sound_alikes():
+    assert not sounds_like([" Lynn"], "Linn")
+
+
+def test_a_sound_alike_the_decoder_nearly_supports_becomes_the_keyword():
+    score, _ = _scorer({"Open minor settings.": -10.0, "Open Myna settings.": -13.0})
+
+    found = scored_near_misses([" Open", " minor", " settings."], ["Myna"], score)
+
+    assert found == [(1, 2, " Myna")]

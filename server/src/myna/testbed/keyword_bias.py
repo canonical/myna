@@ -52,6 +52,9 @@ _NEAR_TWO_EDITS_LETTERS = 6
 # The most words a keyword may be heard split into.
 _JOIN_WORDS = 3
 
+# Shorter sounds are shared by too many words to be taken for a keyword.
+_SOUND_MIN_LETTERS = 4
+
 _WORD = re.compile(r"(\s*)(\W*?)([^\W\d_]+(?:'[^\W\d_]+)*)(\W*)", re.DOTALL)
 
 _SPECIAL = re.compile(r"<.+>")
@@ -367,6 +370,24 @@ def _letters(text: str) -> str:
     return "".join(ch for ch in text if ch.isalpha())
 
 
+def _sound(word: str) -> str:
+    """A rough spelling of how non-rhotic English says ``word``: y as i, a
+    doubled letter once, and a closing -er, -or, -ar or -ah as -a."""
+    sound = re.sub(r"(.)\1+", r"\1", _fold(_letters(word)).replace("y", "i"))
+    return re.sub(r"(?:er|or|ar|ah)$", "a", sound)
+
+
+def sounds_like(words: Sequence[str], keyword: str) -> bool:
+    """Whether ``words`` is one word another way of writing ``keyword``'s
+    sound: "miner", "minor" and "mina" for "Myna", all too many edits or too
+    short for the spelling to admit. Only for a keyword closing on that "a"
+    sound, and never for a split run: "mine a" stays as heard."""
+    if len(words) != 1:
+        return False
+    sound = _sound(keyword)
+    return len(sound) >= _SOUND_MIN_LETTERS and sound.endswith("a") and _sound(words[0]) == sound
+
+
 def near_misses(words: Sequence[str], keywords: Sequence[str]) -> list[tuple[int, int, str]]:
     """(first word, end word, keyword) for each run of one to three ``words``
     a one-word keyword could have been heard as: one word within ~40% edits
@@ -391,7 +412,12 @@ def near_misses(words: Sequence[str], keywords: Sequence[str]) -> list[tuple[int
             if not core or any(part in folds for part in parts):
                 continue
             for fold, keyword in folds.items():
-                if fold == core or abs(len(fold) - len(core)) > max(2, len(fold) // 2):
+                if fold == core:
+                    continue
+                if sounds_like(words[w0 : w0 + count], keyword):
+                    out.append((w0, w0 + count, keyword))
+                    continue
+                if abs(len(fold) - len(core)) > max(2, len(fold) // 2):
                     continue
                 reach = (
                     1
