@@ -82,7 +82,7 @@
       <summary>The dictation graph in use</summary>
       <description>
         The id of the dictation graph dictated text goes through. Empty
-        means Clean and tidy while no graph has been saved, and none once
+        means Just my words while no graph has been saved, and none once
         one has.
       </description>
     </key>

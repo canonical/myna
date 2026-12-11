@@ -866,7 +866,7 @@ mod tests {
     }
 
     /// Graphs round-trip through the store with steps of any task, and an
-    /// unset store reads as the ready-made setups, Clean and tidy active.
+    /// unset store reads as the ready-made setups, Just my words active.
     #[test]
     fn graphs_round_trip_through_the_store() {
         use crate::graphs::{Graph, GraphStep};
