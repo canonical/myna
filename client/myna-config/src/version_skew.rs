@@ -91,10 +91,12 @@ mod tests {
             InstalledSnap {
                 name: "myna-whisper".into(),
                 version: "9.9.9".into(),
+                ..InstalledSnap::default()
             },
             InstalledSnap {
                 name: "myna".into(),
                 version: version.into(),
+                ..InstalledSnap::default()
             },
         ]
     }

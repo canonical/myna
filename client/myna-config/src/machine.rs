@@ -327,6 +327,9 @@ pub struct DaemonReport {
     /// `None` when it served as configured, no session has reached it yet, or
     /// the daemon predates the property.
     pub backend_warning: Option<String>,
+    /// What each connected speech model says it does. `None` before the
+    /// daemon's first scan, or from a daemon that predates the property.
+    pub features: Option<myna_core::features::Features>,
 }
 
 const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";
@@ -405,6 +408,7 @@ fn parse_daemon_report(all: &gio::glib::Variant) -> DaemonReport {
         input,
         last_error,
         backend_warning: text("BackendWarning").filter(|headline| !headline.is_empty()),
+        features: text("Features").and_then(|json| serde_json::from_str(&json).ok()),
     }
 }
 
@@ -427,6 +431,22 @@ mod tests {
             dict.insert_value(name, value);
         }
         dict.end()
+    }
+
+    #[test]
+    fn the_daemon_says_what_each_model_does() {
+        let report = parse_daemon_report(&reply(&[(
+            "Features",
+            r#"{"speech": [{"snap": "myna-parakeet", "answered": true, "keywords": true}], "diarization": true}"#
+                .to_variant(),
+        )]));
+        let features = report.features.expect("features");
+        assert!(features.diarization);
+        assert_eq!(features.speech[0].snap, "myna-parakeet");
+        assert_eq!(features.speech[0].timestamps, None);
+        // Before the first scan the property is empty: nothing is known.
+        let report = parse_daemon_report(&reply(&[("Features", "".to_variant())]));
+        assert_eq!(report.features, None);
     }
 
     /// A daemon that predates the properties reads as "nothing to report",

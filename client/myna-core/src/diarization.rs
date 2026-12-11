@@ -15,6 +15,9 @@ use crate::events::Segment;
 /// Wire protocol identifier advertised by diarization providers.
 pub const DIARIZATION_PROTOCOL: &str = "myna-diarization-v1";
 
+/// The speaker identification providers Myna knows by name.
+pub const CURATED: [&str; 1] = ["myna-diarization"];
+
 /// Maximum gap (seconds) between two turns of the same speaker that are merged
 /// when a streaming window edge splits a single continuous turn.
 pub const WINDOW_EDGE_MERGE_GAP_S: f64 = 0.08;

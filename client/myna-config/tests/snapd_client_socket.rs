@@ -874,6 +874,8 @@ fn the_installed_snaps_are_read_as_json() {
     let names: Vec<_> = snaps.iter().map(|snap| snap.name.as_str()).collect();
     assert_eq!(names, ["myna-parakeet", "myna-whisper", "myna", "snapd"]);
     assert_eq!(snaps[2].version, "0.2.1");
+    // Diagnostics names the build: the revision and the channel it follows.
+    assert_eq!(snaps[2].build(), "0.2.1 (rev 16, latest/edge)");
     let calls = fake.calls.lock().unwrap().clone();
     assert_eq!(calls.len(), 1);
     assert!(calls[0].starts_with("GET /v2/snaps HTTP/1.1\r\n"));

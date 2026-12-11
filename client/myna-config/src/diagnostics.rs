@@ -18,6 +18,7 @@ use crate::onboarding::{input_method_holds, ExtensionCopy, ExtensionReport};
 use crate::performance::{
     assess_clock, assess_pressure, ClockClass, ClockVerdict, PerformanceFacts, PressureWarning,
 };
+use myna_core::features::{Features, SpeechFeatures};
 use myna_platform::components::{Blocker, ComponentStatus, Purpose};
 
 /// Upper bound on subprocess spawns required to refresh a single backend
@@ -43,10 +44,89 @@ const SENSITIVE_KEY_SUBSTRINGS: &[&str] = &[
 ];
 
 /// One installed snap as `GET /v2/snaps` lists it.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 pub struct InstalledSnap {
     pub name: String,
     pub version: String,
+    /// `x1` and up for one installed from a file.
+    #[serde(default)]
+    pub revision: String,
+    /// The channel it follows; empty for one installed from a file.
+    #[serde(default, rename = "tracking-channel")]
+    pub channel: String,
+}
+
+impl InstalledSnap {
+    /// What a bug report needs to name the build: `0.3.2 (rev 30,
+    /// latest/stable)`.
+    pub fn build(&self) -> String {
+        build(&self.version, &self.revision, &self.channel)
+    }
+}
+
+/// `version (rev N, channel)`, leaving out what is unknown.
+fn build(version: &str, revision: &str, channel: &str) -> String {
+    let mut detail = Vec::new();
+    if !revision.is_empty() {
+        detail.push(format!("rev {revision}"));
+    }
+    if !channel.is_empty() {
+        detail.push(channel.to_owned());
+    }
+    match (version.is_empty(), detail.is_empty()) {
+        (_, true) => version.to_owned(),
+        (true, false) => format!("({})", detail.join(", ")),
+        (false, false) => format!("{version} ({})", detail.join(", ")),
+    }
+}
+
+/// What the user's setups need of the models: whether, never what. No
+/// setup name, model choice the user typed or vocabulary word is kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Uses {
+    /// The vocabulary has words.
+    pub vocabulary: bool,
+    pub setups: Vec<SetupUse>,
+}
+
+/// One setup, as far as drift is concerned.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SetupUse {
+    /// The model snap it runs on; `None` for Myna's own, the one used for
+    /// dictation.
+    pub model: Option<String>,
+    /// A dictation setup: the only kind that sends the vocabulary.
+    pub dictation: bool,
+    pub speaker_labels: bool,
+}
+
+impl Uses {
+    pub fn from_settings(settings: &myna_core::Settings) -> Self {
+        Self {
+            vocabulary: !settings.vocabulary.is_empty(),
+            setups: settings
+                .processing
+                .graphs
+                .iter()
+                .map(|graph| SetupUse {
+                    model: myna_core::graphs::model_snap(
+                        graph.model.snap.clone(),
+                        settings.speech_model.clone(),
+                    ),
+                    dictation: graph.kind == myna_core::graphs::Kind::Dictation,
+                    speaker_labels: graph.speaker_labels,
+                })
+                .collect(),
+        }
+    }
+
+    /// The setups that run on `backend`.
+    fn on<'a>(&'a self, backend: &'a BackendDiagnostic) -> impl Iterator<Item = &'a SetupUse> {
+        self.setups.iter().filter(move |setup| match &setup.model {
+            Some(model) => *model == backend.snap_name,
+            None => backend.used_for_dictation,
+        })
+    }
 }
 
 /// Per-backend diagnostic summary.
@@ -54,6 +134,8 @@ pub struct InstalledSnap {
 pub struct BackendDiagnostic {
     pub snap_name: String,
     pub version: String,
+    pub revision: String,
+    pub channel: String,
     pub connection: DiagnosticConnection,
     /// Connected, and the model dictation uses.
     pub used_for_dictation: bool,
@@ -92,6 +174,8 @@ pub struct DiagnosticInput {
     pub performance: Option<PerformanceFacts>,
     pub backends: Vec<BackendDiagnostic>,
     pub problems: Vec<String>,
+    /// What the setups need of the models, for naming one that lacks it.
+    pub uses: Uses,
 }
 
 /// Which onboarding state the About/Diagnostics page should surface.
@@ -113,9 +197,9 @@ pub enum OnboardingState {
     Unavailable,
 }
 
-/// One thing that will make dictation slow, already worded for the page.
-/// Unlike a problem, a warning does not block the ready state: the machine is
-/// set up, it is just not currently delivering.
+/// One thing that will make dictation slow or a setup fall short, already
+/// worded for the page. Unlike a problem, a warning does not block the ready
+/// state: the machine is set up, it is just not currently delivering.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Warning {
     /// What is wrong, one sentence.
@@ -207,6 +291,7 @@ pub fn present_diagnostics(input: DiagnosticInput) -> DiagnosticReport {
     if let Some(InputReport::Levels(levels)) = input.daemon_report.as_ref().and_then(|r| r.input) {
         warnings.extend(input_warnings(levels));
     }
+    warnings.extend(drift_warnings(&input));
     let (body, hanging) = align_fields(&render_body(&input, onboarding, &warnings));
     DiagnosticReport {
         onboarding,
@@ -246,6 +331,91 @@ fn input_warnings(levels: InputLevels) -> Vec<Warning> {
             ),
             remedy: gettextrs::gettext(
                 "Noise this close to the voice costs words. Move away from it or use a headset microphone.",
+            ),
+        });
+    }
+    warnings
+}
+
+/// What each connected model says it does, from the daemon; `None` when the
+/// daemon is not running or predates `Features`.
+fn features(input: &DiagnosticInput) -> Option<&Features> {
+    input.daemon_report.as_ref()?.features.as_ref()
+}
+
+fn speech_features<'a>(
+    features: &'a Features,
+    backend: &BackendDiagnostic,
+) -> Option<&'a SpeechFeatures> {
+    features
+        .speech
+        .iter()
+        .find(|speech| speech.snap == backend.snap_name)
+}
+
+/// A component that lacks what a setup needs of it, named with what stops
+/// working. Judged on what each says it does, never on version strings: a
+/// store model runs another version than the daemon by design. A model that
+/// did not answer, or a daemon that does not say, claims nothing.
+fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
+    let Some(features) = features(input) else {
+        return Vec::new();
+    };
+    let mut warnings = Vec::new();
+    let mut labelled = false;
+    for backend in &input.backends {
+        if backend.connection != DiagnosticConnection::Connected {
+            continue;
+        }
+        let labels = input.uses.on(backend).any(|setup| setup.speaker_labels);
+        labelled |= labels;
+        let Some(speech) = speech_features(features, backend).filter(|s| s.answered) else {
+            continue;
+        };
+        let model = format!(
+            "{} {}",
+            backend.snap_name,
+            build(&backend.version, &backend.revision, "")
+        );
+        if labels {
+            match speech.timestamps {
+                Some(true) => {}
+                Some(false) => warnings.push(Warning {
+                    // TRANSLATORS: {model} is a speech model's snap and build, such as "myna-parakeet 0.3.2 (rev 30)".
+                    cause: gettextrs::gettext("{model} gives no word timings")
+                        .replace("{model}", &model),
+                    remedy: gettextrs::gettext(
+                        "Setups on it that label speakers leave them unlabelled. Choose another speech model for them.",
+                    ),
+                }),
+                None => warnings.push(Warning {
+                    // TRANSLATORS: {model} is a speech model's snap and build, such as "myna-parakeet 0.3.2 (rev 30)".
+                    cause: gettextrs::gettext("{model} does not say whether it gives word timings")
+                        .replace("{model}", &model),
+                    remedy: gettextrs::gettext(
+                        "It is older than this Myna, and speaker labels may not work on it. Update it.",
+                    ),
+                }),
+            }
+        }
+        let vocabulary =
+            input.uses.vocabulary && input.uses.on(backend).any(|setup| setup.dictation);
+        if vocabulary && !speech.keywords {
+            warnings.push(Warning {
+                // TRANSLATORS: {model} is a speech model's snap and build, such as "myna-parakeet 0.3.2 (rev 30)".
+                cause: gettextrs::gettext("{model} does not take the vocabulary")
+                    .replace("{model}", &model),
+                remedy: gettextrs::gettext(
+                    "Words in your vocabulary are not used when dictating with it.",
+                ),
+            });
+        }
+    }
+    if labelled && !features.diarization {
+        warnings.push(Warning {
+            cause: gettextrs::gettext("Speaker identification is not installed"),
+            remedy: gettextrs::gettext(
+                "Setups that label speakers leave them unlabelled. Install the myna-diarization snap.",
             ),
         });
     }
@@ -544,7 +714,7 @@ fn render_body(
         .find(|snap| snap.name == "myna");
     match (myna, input.daemon) {
         (Some(snap), Some(memory)) => {
-            field(&mut out, &gettextrs::gettext("Version"), &snap.version);
+            field(&mut out, &gettextrs::gettext("Version"), &snap.build());
             field(
                 &mut out,
                 &gettextrs::gettext("Memory"),
@@ -572,7 +742,7 @@ fn render_body(
             );
         }
         (Some(snap), None) => {
-            field(&mut out, &gettextrs::gettext("Version"), &snap.version);
+            field(&mut out, &gettextrs::gettext("Version"), &snap.build());
             field(
                 &mut out,
                 &gettextrs::gettext("Process"),
@@ -611,9 +781,10 @@ fn render_body(
     for backend in &input.backends {
         out.push_str("  ");
         out.push_str(&backend.snap_name);
-        if !backend.version.is_empty() {
+        let installed = build(&backend.version, &backend.revision, &backend.channel);
+        if !installed.is_empty() {
             out.push(' ');
-            out.push_str(&backend.version);
+            out.push_str(&installed);
         }
         out.push_str(" - ");
         out.push_str(&if backend.used_for_dictation {
@@ -633,6 +804,20 @@ fn render_body(
         if let Some(model) = &backend.model {
             field(&mut out, &gettextrs::gettext("Model"), model);
         }
+        let speech = features(input).and_then(|features| speech_features(features, backend));
+        if let Some(running) = speech
+            .and_then(|speech| speech.version.as_deref())
+            .filter(|running| *running != backend.version)
+        {
+            field(&mut out, &gettextrs::gettext("Running"), running);
+        }
+        if let Some(speech) = speech {
+            field(
+                &mut out,
+                &gettextrs::gettext("Features"),
+                &features_summary(speech),
+            );
+        }
         if !backend.services.is_empty() {
             field(
                 &mut out,
@@ -647,6 +832,34 @@ fn render_body(
                 &memory_summary(memory),
             );
         }
+    }
+
+    out.push('\n');
+    out.push_str(&gettextrs::gettext("Providers"));
+    out.push_str(":\n");
+    let providers: Vec<&InstalledSnap> = input
+        .installed_snaps
+        .iter()
+        .filter(|snap| is_provider(&snap.name))
+        .collect();
+    if providers.is_empty() {
+        out.push_str("  ");
+        out.push_str(&gettextrs::gettext("(none installed)"));
+        out.push('\n');
+    }
+    for snap in providers {
+        out.push_str(&format!("  {} {}\n", snap.name, snap.build()));
+    }
+    if let Some(features) = features(input) {
+        field(
+            &mut out,
+            &gettextrs::gettext("Speaker identification"),
+            &if features.diarization {
+                gettextrs::gettext("connected")
+            } else {
+                gettextrs::gettext("not connected")
+            },
+        );
     }
 
     out.push('\n');
@@ -673,20 +886,23 @@ fn render_body(
         .daemon_report
         .as_ref()
         .and_then(|report| report.backend_warning.as_ref());
-    let problems: Vec<&String> = input
+    // Problems from outside are worded by their callers; redacted again here
+    // so nothing reaches a public report unredacted.
+    let problems: Vec<String> = input
         .problems
         .iter()
         .chain(not_connected.as_ref())
         .chain(no_input_method.as_ref())
         .chain(backend_warning)
         .chain(input.backends.iter().flat_map(|backend| &backend.problems))
+        .map(|problem| redact_text(problem))
         .collect();
     if problems.is_empty() {
         out.push_str("  ");
         out.push_str(&gettextrs::gettext("(none)"));
         out.push('\n');
     }
-    for problem in problems {
+    for problem in &problems {
         out.push_str("  ");
         out.push_str(problem);
         out.push('\n');
@@ -709,6 +925,41 @@ fn render_body(
     }
 
     out
+}
+
+/// Text model, translation, voice and speaker identification providers Myna
+/// knows by name; any other snap is not reported.
+fn is_provider(name: &str) -> bool {
+    myna_core::text::CURATED
+        .iter()
+        .chain(&myna_core::voice_wire::CURATED)
+        .chain(&myna_core::diarization::CURATED)
+        .any(|known| *known == name)
+}
+
+/// What a model says it does, for the report: `word timings yes, vocabulary
+/// no`. "not reported" is a model older than the field, never a no.
+fn features_summary(speech: &SpeechFeatures) -> String {
+    if !speech.answered {
+        return gettextrs::gettext("did not answer");
+    }
+    let yes_no = |yes: bool| {
+        if yes {
+            gettextrs::gettext("yes")
+        } else {
+            gettextrs::gettext("no")
+        }
+    };
+    let timings = match speech.timestamps {
+        Some(timed) => yes_no(timed),
+        None => gettextrs::gettext("not reported"),
+    };
+    format!(
+        "{} {timings}, {} {}",
+        gettextrs::gettext("word timings"),
+        gettextrs::gettext("vocabulary"),
+        yes_no(speech.keywords)
+    )
 }
 
 /// One frequency class: what one loaded core reached against what the
@@ -926,9 +1177,9 @@ fn memory_summary(memory: ProcessMemory) -> String {
     )
 }
 
-/// Redact a value from outside this crate: write the user's home as `~`
-/// and scrub `key=value` pairs whose key looks
-/// sensitive. Everything else
+/// Redact a value from outside this crate: write the user's home as `~`,
+/// their login name in a path as `[user]`, and scrub `key=value` pairs whose
+/// key looks sensitive. Everything else
 /// stays, since an error is useless without its words; no source that
 /// reaches here carries dictated text.
 pub fn redact_text(value: &str) -> String {
@@ -936,13 +1187,44 @@ pub fn redact_text(value: &str) -> String {
     scrub_paths(&scrubbed)
 }
 
+/// The user's login name where it is a path component (`/media/alice/usb`)
+/// becomes `[user]`. Run after [`scrub_home`], which keeps the home's own
+/// `~`.
+fn scrub_user(value: &str, user: &str) -> String {
+    if user.is_empty() {
+        return value.to_owned();
+    }
+    let component = format!("/{user}");
+    let mut out = String::with_capacity(value.len());
+    let mut cursor = 0;
+    while let Some(relative) = value.get(cursor..).and_then(|rest| rest.find(&component)) {
+        let start = cursor + relative;
+        let end = start + component.len();
+        out.push_str(value.get(cursor..start).unwrap_or_default());
+        let after = value.get(end..).and_then(|s| s.chars().next());
+        if after.is_some_and(is_name_char) {
+            out.push_str(&component);
+        } else {
+            out.push_str("/[user]");
+        }
+        cursor = end;
+    }
+    out.push_str(value.get(cursor..).unwrap_or_default());
+    out
+}
+
 /// Keep every path, since `/sys/bus/usb/devices` is the diagnosis, but write
-/// the user's home directory as `~`.
+/// the user's home directory as `~` and their login name as `[user]`.
 fn scrub_paths(value: &str) -> String {
     static HOME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    scrub_home(
+    static USER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let homeless = scrub_home(
         value,
         HOME.get_or_init(|| gio::glib::home_dir().to_string_lossy().into_owned()),
+    );
+    scrub_user(
+        &homeless,
+        USER.get_or_init(|| gio::glib::user_name().to_string_lossy().into_owned()),
     )
 }
 
@@ -1226,6 +1508,7 @@ mod tests {
             installed_snaps: vec![InstalledSnap {
                 name: "myna".into(),
                 version: "0.1.0".into(),
+                ..InstalledSnap::default()
             }],
             backends: vec![BackendDiagnostic {
                 snap_name: "myna-parakeet".into(),
@@ -1267,6 +1550,7 @@ mod tests {
             installed_snaps: vec![InstalledSnap {
                 name: "myna".into(),
                 version: "0.1.0".into(),
+                ..InstalledSnap::default()
             }],
             backends: vec![BackendDiagnostic {
                 snap_name: "myna-parakeet".into(),
@@ -1340,6 +1624,7 @@ mod tests {
             installed_snaps: vec![InstalledSnap {
                 name: "myna".into(),
                 version: "0.1.0".into(),
+                ..InstalledSnap::default()
             }],
             machine: Some(MachineFacts {
                 cpu: "amd64 AuthenticAMD, avx2".into(),
@@ -1361,6 +1646,7 @@ mod tests {
                 })),
                 last_error: None,
                 backend_warning: None,
+                features: None,
             }),
             extension: Some(ExtensionReport::Known {
                 state: "active".into(),
@@ -1385,8 +1671,10 @@ mod tests {
                     peak: 1500 * 1024 * 1024,
                 }),
                 problems: Vec::new(),
+                ..BackendDiagnostic::default()
             }],
             problems: Vec::new(),
+            uses: Uses::default(),
         });
         let text = report.copy_text();
 
@@ -1422,6 +1710,7 @@ mod tests {
             installed_snaps: vec![InstalledSnap {
                 name: "myna".into(),
                 version: "0.1.0".into(),
+                ..InstalledSnap::default()
             }],
             daemon: Some(ProcessMemory {
                 pid: 42,
@@ -1433,6 +1722,7 @@ mod tests {
                 input: None,
                 last_error,
                 backend_warning: None,
+                features: None,
             }),
             ..DiagnosticInput::default()
         }
@@ -1621,5 +1911,287 @@ mod tests {
         });
         assert_eq!(field_value(&report.copy_text(), "Last error"), Some("none"));
         assert!(report.copy_text().contains("Problems:\n  (none)"));
+    }
+
+    fn snap(name: &str, version: &str, revision: &str, channel: &str) -> InstalledSnap {
+        InstalledSnap {
+            name: name.into(),
+            version: version.into(),
+            revision: revision.into(),
+            channel: channel.into(),
+        }
+    }
+
+    fn parakeet(features: Option<SpeechFeatures>) -> DiagnosticInput {
+        let mut input = running_daemon(None);
+        input.installed_snaps = vec![
+            snap("myna", "0.3.4", "120", "latest/edge"),
+            snap("myna-parakeet", "0.3.2", "30", "latest/stable"),
+        ];
+        input.backends = vec![BackendDiagnostic {
+            snap_name: "myna-parakeet".into(),
+            version: "0.3.2".into(),
+            revision: "30".into(),
+            channel: "latest/stable".into(),
+            connection: DiagnosticConnection::Connected,
+            used_for_dictation: true,
+            engine: Some("cpu".into()),
+            ..BackendDiagnostic::default()
+        }];
+        input.daemon_report.as_mut().unwrap().features = Some(Features {
+            speech: features.into_iter().collect(),
+            diarization: true,
+        });
+        input
+    }
+
+    fn says(timestamps: Option<bool>, keywords: bool) -> SpeechFeatures {
+        SpeechFeatures {
+            snap: "myna-parakeet".into(),
+            answered: true,
+            version: Some("0.3.2".into()),
+            timestamps,
+            keywords,
+        }
+    }
+
+    fn labelling(input: DiagnosticInput) -> DiagnosticInput {
+        DiagnosticInput {
+            uses: Uses {
+                vocabulary: false,
+                setups: vec![SetupUse {
+                    model: None,
+                    dictation: false,
+                    speaker_labels: true,
+                }],
+            },
+            ..input
+        }
+    }
+
+    /// Every component names its build: version, revision and channel.
+    #[test]
+    fn components_name_version_revision_and_channel() {
+        let mut input = parakeet(Some(says(Some(true), true)));
+        input
+            .installed_snaps
+            .push(snap("myna-text", "0.3.3", "7", "latest/edge"));
+        input
+            .installed_snaps
+            .push(snap("myna-diarization", "0.1", "x2", ""));
+        let text = present_diagnostics(input).copy_text();
+        assert_eq!(
+            field_value(&text, "Version"),
+            Some("0.3.4 (rev 120, latest/edge)"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "  myna-parakeet 0.3.2 (rev 30, latest/stable) - Connected, used for dictation\n"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("  myna-text 0.3.3 (rev 7, latest/edge)\n"),
+            "{text}"
+        );
+        assert!(text.contains("  myna-diarization 0.1 (rev x2)\n"), "{text}");
+        assert_eq!(
+            field_value(&text, "Features"),
+            Some("word timings yes, vocabulary yes"),
+            "{text}"
+        );
+        assert_eq!(
+            field_value(&text, "Speaker identification"),
+            Some("connected"),
+            "{text}"
+        );
+    }
+
+    /// A model refreshed but not restarted serves another build than the
+    /// one snapd lists: the report says which serves.
+    #[test]
+    fn a_model_serving_another_build_says_which() {
+        let mut features = says(Some(true), true);
+        features.version = Some("0.3.1".into());
+        let text = present_diagnostics(parakeet(Some(features))).copy_text();
+        assert_eq!(field_value(&text, "Running"), Some("0.3.1"), "{text}");
+        let text = present_diagnostics(parakeet(Some(says(Some(true), true)))).copy_text();
+        assert_eq!(field_value(&text, "Running"), None, "{text}");
+    }
+
+    /// The trigger: a store Parakeet older than word timings left a file's
+    /// speakers silently unlabelled.
+    #[test]
+    fn a_model_that_does_not_say_it_times_words_is_named_for_speaker_labels() {
+        let report = present_diagnostics(labelling(parakeet(Some(says(None, true)))));
+        let text = report.copy_text();
+        assert_eq!(
+            field_value(&text, "Features"),
+            Some("word timings not reported, vocabulary yes"),
+            "{text}"
+        );
+        assert_eq!(report.warnings().len(), 1, "{:?}", report.warnings());
+        let warning = &report.warnings()[0];
+        assert!(
+            warning.cause.contains("myna-parakeet 0.3.2 (rev 30)"),
+            "{warning:?}"
+        );
+        assert!(warning.remedy.contains("speaker labels"), "{warning:?}");
+        assert!(text.contains(&warning.cause), "{text}");
+
+        let report = present_diagnostics(labelling(parakeet(Some(says(Some(false), true)))));
+        assert_eq!(report.warnings().len(), 1, "{:?}", report.warnings());
+        assert!(report.warnings()[0].cause.contains("gives no word timings"));
+    }
+
+    /// Nothing labels speakers, so a model without word timings is no
+    /// problem; the fact is still in the report.
+    #[test]
+    fn word_timings_matter_only_where_a_setup_labels_speakers() {
+        let report = present_diagnostics(parakeet(Some(says(Some(false), true))));
+        assert!(report.warnings().is_empty(), "{:?}", report.warnings());
+        assert_eq!(
+            field_value(&report.copy_text(), "Features"),
+            Some("word timings no, vocabulary yes")
+        );
+        // A setup on another model labels speakers: not this one's concern.
+        let mut input = labelling(parakeet(Some(says(Some(false), true))));
+        input.uses.setups[0].model = Some("myna-whisper".into());
+        assert!(present_diagnostics(input).warnings().is_empty());
+    }
+
+    #[test]
+    fn labelling_without_speaker_identification_is_named() {
+        let mut input = labelling(parakeet(Some(says(Some(true), true))));
+        input
+            .daemon_report
+            .as_mut()
+            .unwrap()
+            .features
+            .as_mut()
+            .unwrap()
+            .diarization = false;
+        let report = present_diagnostics(input);
+        assert_eq!(report.warnings().len(), 1, "{:?}", report.warnings());
+        assert!(
+            report.warnings()[0]
+                .cause
+                .contains("Speaker identification is not installed"),
+            "{:?}",
+            report.warnings()
+        );
+        assert_eq!(
+            field_value(&report.copy_text(), "Speaker identification"),
+            Some("not connected")
+        );
+    }
+
+    #[test]
+    fn a_vocabulary_on_a_model_that_ignores_it_is_named() {
+        let input = |vocabulary, dictation| DiagnosticInput {
+            uses: Uses {
+                vocabulary,
+                setups: vec![SetupUse {
+                    model: Some("myna-parakeet".into()),
+                    dictation,
+                    speaker_labels: false,
+                }],
+            },
+            ..parakeet(Some(says(Some(true), false)))
+        };
+        let report = present_diagnostics(input(true, true));
+        assert_eq!(report.warnings().len(), 1, "{:?}", report.warnings());
+        assert!(report.warnings()[0]
+            .cause
+            .contains("does not take the vocabulary"));
+        assert!(present_diagnostics(input(false, true))
+            .warnings()
+            .is_empty());
+        // Only dictation sends the vocabulary.
+        assert!(present_diagnostics(input(true, false))
+            .warnings()
+            .is_empty());
+    }
+
+    /// A model that did not answer, or a daemon that does not publish what
+    /// models say, claims nothing either way.
+    #[test]
+    fn an_unknown_model_or_older_daemon_claims_nothing() {
+        let mut silent = says(None, false);
+        silent.answered = false;
+        let report = present_diagnostics(labelling(parakeet(Some(silent))));
+        assert!(report.warnings().is_empty(), "{:?}", report.warnings());
+        assert_eq!(
+            field_value(&report.copy_text(), "Features"),
+            Some("did not answer")
+        );
+        let mut older = labelling(parakeet(None));
+        older.daemon_report.as_mut().unwrap().features = None;
+        let report = present_diagnostics(older);
+        assert!(report.warnings().is_empty(), "{:?}", report.warnings());
+        assert_eq!(field_value(&report.copy_text(), "Features"), None);
+    }
+
+    /// The report goes into public bug reports: what the user dictated,
+    /// their vocabulary and their setups' names never reach it.
+    #[test]
+    fn the_report_carries_no_vocabulary_or_setup_names() {
+        let mut graph = myna_core::graphs::Graphs::shipped().graphs.remove(0);
+        graph.name = "Therapy notes for Siobhan".into();
+        graph.speaker_labels = true;
+        graph.model.snap = Some("myna-parakeet".into());
+        let settings = myna_core::Settings {
+            vocabulary: vec!["Oyelaran".into()],
+            processing: myna_core::graphs::Graphs {
+                graphs: vec![graph],
+                active: None,
+            },
+            ..myna_core::Settings::default()
+        };
+        let uses = Uses::from_settings(&settings);
+        assert!(uses.vocabulary);
+        assert_eq!(uses.setups[0].model.as_deref(), Some("myna-parakeet"));
+        let text = present_diagnostics(DiagnosticInput {
+            uses,
+            ..parakeet(Some(says(None, false)))
+        })
+        .copy_text();
+        for secret in ["Therapy", "Siobhan", "Oyelaran"] {
+            assert!(!text.contains(secret), "{secret} in {text}");
+        }
+    }
+
+    #[test]
+    fn the_user_name_in_a_path_is_scrubbed() {
+        let scrub = |value| scrub_user(value, "alice");
+        assert_eq!(
+            scrub("cannot open /media/alice/usb and /run/user/alice"),
+            "cannot open /media/[user]/usb and /run/user/[user]"
+        );
+        assert_eq!(scrub("/media/alicex, malice"), "/media/alicex, malice");
+        assert_eq!(scrub_user("/media/x", ""), "/media/x");
+    }
+
+    /// Every value from outside goes through the redaction, wherever it
+    /// lands in the report.
+    #[test]
+    fn outside_text_is_redacted_everywhere() {
+        let home = gio::glib::home_dir().display().to_string();
+        let mut input = running_daemon(Some(LastError {
+            headline: "Model not running".into(),
+            detail: format!("{home}/x token=abc"),
+            at: String::new(),
+        }));
+        input.problems = vec![format!("Installed snaps: {home}/y token=abc")];
+        input.daemon_report.as_mut().unwrap().backend_warning = Some(format!("{home}/z token=abc"));
+        input.backends = vec![BackendDiagnostic {
+            snap_name: "myna-parakeet".into(),
+            problems: vec![format!("Model status: {home}/w token=abc")],
+            ..BackendDiagnostic::default()
+        }];
+        let text = present_diagnostics(input).copy_text();
+        assert!(!text.contains(&format!("{home}/")), "{text}");
+        assert!(!text.contains("abc"), "{text}");
     }
 }

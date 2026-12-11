@@ -185,7 +185,7 @@ impl BackendUi {
         let discovery_error = self.controller.last_discovery_error();
         let snaps = self.installed_snaps.borrow().clone();
         let host = self.host.borrow().clone();
-        let (system, machine, daemon, daemon_report, desktop) = match host {
+        let (system, machine, daemon, daemon_report, desktop, uses) = match host {
             Some(host) => (
                 Some(crate::machine::SystemFacts {
                     languages: self
@@ -199,8 +199,16 @@ impl BackendUi {
                 host.daemon,
                 host.daemon_report,
                 host.desktop,
+                host.uses,
             ),
-            None => (None, None, None, None, Default::default()),
+            None => (
+                None,
+                None,
+                None,
+                None,
+                Default::default(),
+                Default::default(),
+            ),
         };
         DiagnosticInput {
             inventory_complete: self.inventory_complete.get(),
@@ -223,6 +231,7 @@ impl BackendUi {
                 .chain(discovery_error.as_ref().map(problem_from_surface_error))
                 .collect(),
             installed_snaps: snaps,
+            uses,
         }
     }
 
@@ -340,12 +349,15 @@ fn backend_diagnostic_from(
     let snap_name = page.identity().snap_name().to_owned();
     let short = page.short_status();
     let snapshot = page.snapshot();
+    let installed = snaps
+        .iter()
+        .find(|snap| snap.name == snap_name)
+        .cloned()
+        .unwrap_or_default();
     BackendDiagnostic {
-        version: snaps
-            .iter()
-            .find(|snap| snap.name == snap_name)
-            .map(|snap| snap.version.clone())
-            .unwrap_or_default(),
+        version: installed.version,
+        revision: installed.revision,
+        channel: installed.channel,
         memory: crate::machine::snap_process(&snap_name),
         snap_name,
         connection: match page.connection() {

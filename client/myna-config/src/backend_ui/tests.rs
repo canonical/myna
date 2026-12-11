@@ -257,6 +257,7 @@ fn a_myna_snap_of_another_build_raises_the_banner() {
             vec![InstalledSnap {
                 name: "myna".into(),
                 version: version.into(),
+                ..InstalledSnap::default()
             }]
         };
         *ui.installed_snaps.borrow_mut() = myna(env!("MYNA_VERSION"));

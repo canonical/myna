@@ -191,6 +191,7 @@ mod tests {
         let installed = [InstalledSnap {
             name: "myna-piper".into(),
             version: "1".into(),
+            ..InstalledSnap::default()
         }];
         let standings = standings(&installed, &connections, &BTreeSet::new());
         let piper = standings["myna-piper"];
