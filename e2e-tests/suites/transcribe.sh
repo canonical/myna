@@ -21,6 +21,7 @@
 #      control, so the failure is the cause
 #   6. Stop ends a running job, keeps only what was heard, and the daemon
 #      goes idle
+# shellcheck disable=SC2016 # the commands expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
