@@ -12,9 +12,9 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
   popclick:<name>      keyboard Tab/Down to the widget, for the items of a
                        popover (no position to click); a radio must be the
                        one after the focused radio
-  pick:<name>          focus the item (AT-SPI grab_focus) and press space, for
-                       a popover's radio anywhere in its group (popclick
-                       can only take the one after the focused radio)
+  pick:<name>          Tab to the item and press space, for a popover's radio
+                       anywhere in its group (popclick can only take the one
+                       after the focused radio)
   waitfor:<name>       wait (<=30 s) until a showing widget has that name
   gone:<name>          wait (<=60 s) until no showing widget has that name
   enabled:<name>       wait (<=60 s) until the widget with that name takes input
@@ -408,9 +408,13 @@ def main(steps):
                 Atspi.StateType.FOCUSABLE
             ):
                 node = node.get_parent()
-            if not node.get_component_iface().grab_focus():
-                sys.exit(f"shot-driver: could not focus {arg!r}")
-            time.sleep(0.3)
+            for _ in range(15):
+                if node.get_state_set().contains(Atspi.StateType.FOCUSED):
+                    break
+                subprocess.run(["xdotool", "key", "Tab"], check=True)
+                time.sleep(0.3)
+            else:
+                sys.exit(f"shot-driver: Tab never reached {arg!r}")
             subprocess.run(["xdotool", "key", "space"], check=True)
         elif verb == "scrollat":
             # scrollat:<x>,<y>[#clicks]: wheel down at root coordinates
