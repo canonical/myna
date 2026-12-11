@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 14:24+0000\n"
+"POT-Creation-Date: 2026-12-11 15:50+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2840,39 +2840,43 @@ msgstr ""
 msgid "{model}, {ms} ms"
 msgstr ""
 
-#: src/past_dictations_ui.rs:431
+#: src/past_dictations_ui.rs:433
+msgid "not used for some of it"
+msgstr ""
+
+#: src/past_dictations_ui.rs:435
 msgid "not used"
 msgstr ""
 
-#: src/past_dictations_ui.rs:449
+#: src/past_dictations_ui.rs:455
 msgid "Keep For"
 msgstr ""
 
-#: src/past_dictations_ui.rs:454
+#: src/past_dictations_ui.rs:460
 msgid "How many"
 msgstr ""
 
-#: src/past_dictations_ui.rs:458
+#: src/past_dictations_ui.rs:464
 msgid "Minutes"
 msgstr ""
 
-#: src/past_dictations_ui.rs:459
+#: src/past_dictations_ui.rs:465
 msgid "Days"
 msgstr ""
 
-#: src/past_dictations_ui.rs:460
+#: src/past_dictations_ui.rs:466
 msgid "Weeks"
 msgstr ""
 
-#: src/past_dictations_ui.rs:461
+#: src/past_dictations_ui.rs:467
 msgid "Months"
 msgstr ""
 
-#: src/past_dictations_ui.rs:462
+#: src/past_dictations_ui.rs:468
 msgid "Years"
 msgstr ""
 
-#: src/past_dictations_ui.rs:468
+#: src/past_dictations_ui.rs:474
 msgid "Unit"
 msgstr ""
 

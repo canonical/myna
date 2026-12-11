@@ -30,6 +30,7 @@ pub mod events;
 pub mod graph_store;
 pub mod graphs;
 pub mod history;
+pub mod join;
 pub mod language;
 pub mod locale;
 pub mod mode;

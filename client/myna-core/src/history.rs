@@ -48,7 +48,7 @@ pub struct Entry {
     // Stored under its old name; existing history lines keep reading.
     #[serde(rename = "chain")]
     pub graph: (String, String),
-    /// What each step did, in order, every piece of the dictation.
+    /// What each step did to the whole dictation, in the order of the chain.
     pub steps: Vec<Step>,
     /// The language the steps ran on: what the speech model heard, else the
     /// spoken-language setting, else the system's. Empty in older records.
@@ -84,15 +84,98 @@ pub struct Step {
     /// The model that answered, by id.
     pub model: String,
     pub ms: u64,
-    /// Why its answer was not used; none when it was.
+    /// Why its answer was not used, on at least one piece; none when it was
+    /// used on every piece.
     pub skipped: Option<String>,
-    /// The text the step was given and the text it answered with, so the
-    /// record can show what the step changed. Empty in older records; a
-    /// rejected answer is kept beside `skipped`, showing why it was not used.
+    /// The text the step was given and the text it passed on, so the record
+    /// can show what the step changed. Empty in older records.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub input: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub output: String,
+    /// The answers that were not used, showing why.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rejected: String,
+    /// How many pieces of the dictation it ran on, and on how many its
+    /// answer was used. No pieces: a record kept one step per piece.
+    #[serde(default)]
+    pub pieces: u32,
+    #[serde(default)]
+    pub used: u32,
+}
+
+impl Step {
+    /// Take in what this step did to one more piece of the dictation.
+    fn join(&mut self, piece: Self) {
+        let (passed, rejected) = match piece.skipped {
+            Some(_) => (piece.input.as_str(), piece.output.as_str()),
+            None => (piece.output.as_str(), ""),
+        };
+        crate::join::append(&mut self.input, &piece.input);
+        crate::join::append(&mut self.output, passed);
+        crate::join::append(&mut self.rejected, rejected);
+        self.ms += piece.ms;
+        self.pieces += 1;
+        self.used += u32::from(piece.skipped.is_none());
+        if self.skipped.is_none() {
+            self.skipped = piece.skipped;
+        }
+    }
+}
+
+impl Entry {
+    /// Add the steps one piece of the dictation ran: each joins the same
+    /// step of the pieces before, a step new to the dictation goes where
+    /// the chain runs it.
+    pub fn add_piece(&mut self, piece: Vec<Step>) {
+        let mut at = 0;
+        let mut ran: Vec<(String, String)> = Vec::new();
+        for step in piece {
+            let key = (step.task.clone(), step.model.clone());
+            let nth = ran.iter().filter(|k| **k == key).count();
+            ran.push(key);
+            let same = self
+                .steps
+                .iter_mut()
+                .enumerate()
+                .filter(|(_, s)| s.task == step.task && s.model == step.model)
+                .nth(nth);
+            match same {
+                Some((i, same)) => {
+                    same.join(step);
+                    at = i + 1;
+                }
+                None => {
+                    let mut first = Step {
+                        task: step.task.clone(),
+                        model: step.model.clone(),
+                        ..Step::default()
+                    };
+                    first.join(step);
+                    self.steps.insert(at, first);
+                    at += 1;
+                }
+            }
+        }
+    }
+
+    /// A record kept one step per piece, cut where a step runs again.
+    fn merge_pieces(&mut self) {
+        if self.steps.iter().any(|s| s.pieces > 0) {
+            return;
+        }
+        let mut piece: Vec<Step> = Vec::new();
+        for step in std::mem::take(&mut self.steps) {
+            if piece
+                .iter()
+                .any(|s| s.task == step.task && s.model == step.model)
+            {
+                self.add_piece(std::mem::take(&mut piece));
+            }
+            piece.push(step);
+        }
+        self.add_piece(piece);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -257,7 +340,11 @@ pub fn read(path: &Path) -> Vec<Entry> {
     let text = std::fs::read_to_string(path).ok().unwrap_or_default();
     let entries = text
         .lines()
-        .filter_map(|line| serde_json::from_str(line).ok());
+        .filter_map(|line| serde_json::from_str::<Entry>(line).ok())
+        .map(|mut entry| {
+            entry.merge_pieces();
+            entry
+        });
     let mut entries: Vec<Entry> = entries.collect();
     entries.reverse();
     entries
@@ -420,5 +507,118 @@ mod tests {
         assert_eq!(keep(1, "years"), 365 * DAY);
         assert_eq!(keep(3, "fortnights"), 3 * DAY);
         assert_eq!(keep(0, "days"), DAY);
+    }
+
+    fn ran(task: &str, input: &str, output: &str, skipped: Option<&str>) -> Step {
+        Step {
+            task: task.into(),
+            model: format!("m-{task}"),
+            ms: 2,
+            skipped: skipped.map(Into::into),
+            input: input.into(),
+            output: output.into(),
+            ..Step::default()
+        }
+    }
+
+    /// A dictation processed in pieces keeps one step per step of its
+    /// chain: the text of every piece, the time of every piece, and the
+    /// reason a piece's answer was not used.
+    #[test]
+    fn the_pieces_of_a_dictation_make_one_step_each() {
+        let mut entry = Entry::default();
+        entry.add_piece(vec![
+            ran("text.cleanup", "um one", "One.", None),
+            ran("text.numbers", "One.", "1.", None),
+        ]);
+        entry.add_piece(vec![
+            ran("text.cleanup", "two", "Two.", None),
+            ran("text.numbers", "Two.", "Too long", Some("TooLong")),
+        ]);
+        let [cleanup, numbers] = entry.steps.as_slice() else {
+            panic!("{:?}", entry.steps);
+        };
+        assert_eq!(cleanup.task, "text.cleanup");
+        assert_eq!(
+            (cleanup.input.as_str(), cleanup.output.as_str()),
+            ("um one two", "One. Two.")
+        );
+        assert_eq!((cleanup.ms, cleanup.pieces, cleanup.used), (4, 2, 2));
+        assert_eq!(numbers.task, "text.numbers");
+        assert_eq!(
+            (numbers.input.as_str(), numbers.output.as_str()),
+            ("One. Two.", "1. Two."),
+            "a piece whose answer was not used passes its text on unchanged"
+        );
+        assert_eq!(numbers.rejected, "Too long");
+        assert_eq!(numbers.skipped.as_deref(), Some("TooLong"));
+        assert_eq!((numbers.ms, numbers.pieces, numbers.used), (4, 2, 1));
+    }
+
+    /// A step a later piece ran first takes its place in the chain, and a
+    /// chain that runs one model twice keeps both.
+    #[test]
+    fn a_piece_keeps_the_order_of_the_chain() {
+        let mut entry = Entry::default();
+        entry.add_piece(vec![
+            ran("text.cleanup", "a", "A", None),
+            ran("text.translate", "A", "B", None),
+            ran("text.translate", "B", "C", None),
+        ]);
+        entry.add_piece(vec![
+            ran("text.cleanup", "d", "D", None),
+            ran("text.numbers", "D", "D", None),
+            ran("text.translate", "D", "E", None),
+            ran("text.translate", "E", "F", None),
+        ]);
+        let tasks: Vec<_> = entry.steps.iter().map(|s| s.task.as_str()).collect();
+        assert_eq!(
+            tasks,
+            [
+                "text.cleanup",
+                "text.numbers",
+                "text.translate",
+                "text.translate"
+            ]
+        );
+        assert_eq!(entry.steps[2].output, "B E");
+        assert_eq!(entry.steps[3].output, "C F");
+    }
+
+    /// A record kept one step per piece before steps were merged reads as
+    /// one step per step of its chain.
+    #[test]
+    fn a_record_of_steps_per_piece_reads_merged() {
+        let dir = std::env::temp_dir().join(format!("myna-history-old-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("history.jsonl");
+        let old = Entry {
+            steps: vec![
+                ran("text.cleanup", "um one", "One.", None),
+                ran("text.numbers", "One.", "Too long", Some("TooLong")),
+                ran("text.cleanup", "two", "Two.", None),
+                ran("text.numbers", "Two.", "2.", None),
+            ],
+            ..Entry::default()
+        };
+        std::fs::write(&path, serde_json::to_string(&old).unwrap() + "\n").unwrap();
+        let steps = &read(&path)[0].steps;
+        assert_eq!(steps.len(), 2, "{steps:?}");
+        assert_eq!(steps[1].input, "One. Two.");
+        assert_eq!(steps[1].output, "One. 2.");
+        assert_eq!(steps[1].skipped.as_deref(), Some("TooLong"));
+        assert_eq!((steps[1].pieces, steps[1].used), (2, 1));
+        let merged = Entry {
+            steps: steps.clone(),
+            ..Entry::default()
+        };
+        std::fs::write(&path, serde_json::to_string(&merged).unwrap() + "\n").unwrap();
+        assert_eq!(
+            read(&path)[0].steps,
+            *steps,
+            "a merged record reads as kept"
+        );
+        drop(std::fs::remove_dir_all(&dir));
     }
 }

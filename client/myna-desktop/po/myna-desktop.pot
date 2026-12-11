@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 14:24+0000\n"
+"POT-Creation-Date: 2026-12-11 15:50+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -133,32 +133,32 @@ msgstr ""
 msgid "Not saved: Myna was never given {file}. Choose the file again"
 msgstr ""
 
-#: src/process/pipeline.rs:626
+#: src/process/pipeline.rs:623
 msgid ""
 "{step} needs {component} installed, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:634
+#: src/process/pipeline.rs:631
 msgid "A step cannot run here, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:638
+#: src/process/pipeline.rs:635
 msgid "A step is not answering, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:682
+#: src/process/pipeline.rs:679
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline.rs:693
+#: src/process/pipeline.rs:690
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline.rs:741
+#: src/process/pipeline.rs:738
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline.rs:743
+#: src/process/pipeline.rs:740
 msgid "No speech found"
 msgstr ""
 
@@ -240,11 +240,23 @@ msgstr ""
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:298
+#: src/files.rs:325
+msgid "Speakers were not labelled: the speech model gives no word timings"
+msgstr ""
+
+#: src/files.rs:329
 msgid "Identifying speakers"
 msgstr ""
 
-#: src/files.rs:332 src/captions.rs:811
+#: src/files.rs:344
+msgid "Speakers were not labelled: speaker identification failed"
+msgstr ""
+
+#: src/files.rs:354
+msgid "Speakers were not labelled: speaker identification is not installed"
+msgstr ""
+
+#: src/files.rs:370 src/captions.rs:811
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 

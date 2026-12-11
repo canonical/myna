@@ -427,11 +427,17 @@ pub(crate) fn entry_row(
         let mut what = done
             .replace("{model}", &crate::addons::model_label(&step.model))
             .replace("{ms}", &step.ms.to_string());
+        let used = step.skipped.is_none() || step.used > 0;
         if step.skipped.is_some() {
-            what = format!("{what} · {}", gettextrs::gettext("not used"));
+            let not = if used {
+                gettextrs::gettext("not used for some of it")
+            } else {
+                gettextrs::gettext("not used")
+            };
+            what = format!("{what} · {not}");
         }
         // A record from before steps kept their text cannot say.
-        let known = step.skipped.is_none() && !(step.input.is_empty() && step.output.is_empty());
+        let known = used && !(step.input.is_empty() && step.output.is_empty());
         let line = if known {
             step_row(&world.label(&step.task), &step.input, &step.output, &what)
         } else {
@@ -623,6 +629,56 @@ mod tests {
                 "{changed}"
             );
             assert_eq!(tags(&row), 1, "only the step that changed nothing");
+        });
+    }
+
+    /// A step whose answer was used for only some pieces shows what it
+    /// changed and says the rest was not used; one never used shows no text.
+    #[test]
+    fn a_step_used_for_some_pieces_shows_its_change_and_says_so() {
+        crate::ui::on_gtk_thread(|| {
+            let step = |used| Step {
+                task: "text.cleanup".into(),
+                model: "m".into(),
+                ms: 3,
+                skipped: Some("TooLong".into()),
+                input: "um hi there".into(),
+                output: if used == 0 {
+                    "um hi there"
+                } else {
+                    "Hi. there"
+                }
+                .into(),
+                pieces: 2,
+                used,
+                ..Step::default()
+            };
+            let footers = |used| {
+                let row = built(&Entry {
+                    heard: "um hi there".into(),
+                    typed: "Hi. there".into(),
+                    steps: vec![step(used)],
+                    ..Entry::default()
+                });
+                let labels: Vec<String> = widgets(&row)
+                    .into_iter()
+                    .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                    .map(|l| l.label().to_string())
+                    .collect();
+                (bodies(&row).len(), labels)
+            };
+            let (shown, labels) = footers(1);
+            assert_eq!(shown, 2, "the text and the step's change");
+            assert!(
+                labels.contains(&"m, 3 ms \u{b7} not used for some of it".to_owned()),
+                "{labels:?}"
+            );
+            let (shown, labels) = footers(0);
+            assert_eq!(shown, 1, "no text for a step never used");
+            assert!(
+                labels.contains(&"m, 3 ms \u{b7} not used".to_owned()),
+                "{labels:?}"
+            );
         });
     }
 

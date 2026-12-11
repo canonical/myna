@@ -502,7 +502,7 @@ impl Pipeline {
         } else {
             Vec::new()
         };
-        let mut scratch = Vec::new();
+        let mut trace = Vec::new();
         self.silent = false;
         for step in planned {
             if self.cancel().is_some_and(|c| c.is_set()) {
@@ -512,11 +512,7 @@ impl Pipeline {
                 &catalog,
                 &step,
                 &text,
-                if record {
-                    &mut self.record.steps
-                } else {
-                    &mut scratch
-                },
+                &mut trace,
                 self.activity.as_deref(),
                 &mut self.silent,
             )
@@ -526,6 +522,7 @@ impl Pipeline {
             }
         }
         if record {
+            self.record.add_piece(trace);
             crate::hold::append(&mut self.record.typed, &text);
         }
         text
@@ -1523,7 +1520,8 @@ mod tests {
         let entries = history::read(&path);
         let step = &entries[0].steps[0];
         assert_eq!(step.skipped.as_deref(), Some("NewWord"));
-        assert_eq!(step.output, "we should leave");
+        assert_eq!(step.rejected, "we should leave");
+        assert_eq!(step.output, "we should go", "what the step passed on");
         assert_eq!(entries[0].typed, "we should go");
         std::fs::remove_file(&path).unwrap();
     }
@@ -1551,13 +1549,14 @@ mod tests {
         assert_eq!(entries.len(), 1, "{text}");
         assert_eq!(entries[0].heard, "um so uh so and then");
         assert_eq!(entries[0].typed, "So. So.");
-        assert_eq!(entries[0].steps.len(), 2);
-        let said: Vec<_> = entries[0]
-            .steps
-            .iter()
-            .map(|s| (s.input.as_str(), s.output.as_str()))
-            .collect();
-        assert_eq!(said, [("um so", "So."), ("uh so", "So.")]);
+        let [step] = entries[0].steps.as_slice() else {
+            panic!("one step for both pieces: {text}");
+        };
+        assert_eq!(
+            (step.input.as_str(), step.output.as_str()),
+            ("um so uh so", "So. So.")
+        );
+        assert_eq!((step.pieces, step.used), (2, 2));
         assert_eq!(entries[0].outcome, Ending::FocusLost);
         p.history.set(None);
         p.prepare();

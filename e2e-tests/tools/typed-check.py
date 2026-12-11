@@ -62,7 +62,8 @@ def main(argv):
             sys.exit("\n".join(bad))
     elif cmd == "history":
         last = [json.loads(line) for line in open(argv[2], encoding="utf-8") if line.strip()][-1]
-        same = sum(1 for s in last["steps"] if s["skipped"] is None and s["input"] == s["output"])
+        used = [s for s in last["steps"] if s["skipped"] is None or s.get("used", 0) > 0]
+        same = sum(1 for s in used if s["input"] == s["output"])
         print(f"unchanged={same} heard_is_typed={int(last['heard'] == last['typed'])}")
     else:
         sys.exit(f"unknown command {cmd}")
