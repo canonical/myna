@@ -66,6 +66,13 @@ def _malloc_trim() -> bool:
     return True
 
 
+# How often a running session hands freed heap back. A press can last as long
+# as the speaker talks: measured 2026-12-11, a 14 minute streaming dictation
+# held 410 MB of freed ORT scratch in glibc's per-thread arenas (1566 MB RSS,
+# 1142 MB after one malloc_trim) that nothing returned until the model unloaded.
+TRIM_INTERVAL_S = 60.0
+
+
 # --- Runtime memory-pressure detection (T10) --------------------------------
 #
 # A measurement pass once ran under an 800 MB cgroup cap against a 794 MB
@@ -395,11 +402,19 @@ class LifecycleService:
         self._active += 1
         self._released = False  # re-arm: a fresh session means a loaded model
         self._loaded = True
+        trimming = asyncio.create_task(self._trim_while_active())
         try:
             await self._service.run_session(config, audio, emit)
         finally:
+            trimming.cancel()
             self._active -= 1
             self._last = time.monotonic()
+
+    async def _trim_while_active(self) -> None:
+        # Off-loop: trim walks every arena holding the malloc lock.
+        while True:
+            await asyncio.sleep(TRIM_INTERVAL_S)
+            await asyncio.to_thread(_malloc_trim)
 
     @property
     def busy(self) -> bool:

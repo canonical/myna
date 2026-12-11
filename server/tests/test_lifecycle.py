@@ -94,6 +94,28 @@ async def test_unload_trims_the_heap_after_the_adapter_releases():
     assert seen == [1]
 
 
+async def test_a_long_session_trims_the_heap_while_it_runs():
+    """A press can outlast every unload: the freed scratch of a 14 minute
+    streaming dictation was 410 MB that only a trim returned."""
+
+    class LongService(StubService):
+        async def run_session(self, config, audio, emit):
+            await asyncio.sleep(0.2)
+
+    life = LifecycleService(LongService())
+    seen = []
+    with (
+        mock.patch.object(lifecycle, "TRIM_INTERVAL_S", 0.05),
+        mock.patch.object(lifecycle, "_malloc_trim", lambda: seen.append(life.busy)),
+    ):
+        await _run_one(life)
+        count = len(seen)
+        await asyncio.sleep(0.15)
+    assert count >= 2
+    assert all(seen)
+    assert len(seen) == count, "the trimming stops with the session"
+
+
 @pytest.mark.skipif(platform.libc_ver()[0] != "glibc", reason="malloc_trim is glibc-only")
 async def test_malloc_trim_runs_on_glibc():
     """Guards the ctypes lookup: a rename or a bad symbol would fall into the
