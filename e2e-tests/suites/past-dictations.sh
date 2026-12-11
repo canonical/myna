@@ -81,6 +81,8 @@ clip() {
     CLIP_SECS=$(on "python3 -I myna-shot/speech-clip.py myna-shot/$file $(printf '%q ' "$@")" | tail -n1)
     [ -n "$CLIP_SECS" ] || { echo "FAIL: synthesizing $file"; FAILED=1; CLIP_SECS=5; }
 }
+# no_lead DESCRIPTION: the field's text does not start with a space.
+no_lead() { assert_on "$1: nothing before the first word" "! grep -qE '^[[:space:]]' myna-shot/out/typed.txt"; }
 # dictate DESCRIPTION CLIPFILE: press, say it once, press; the pieces the
 # daemon committed are in out/pieces.json, the field's text in out/typed.txt.
 dictate() {
@@ -99,6 +101,7 @@ dictate() {
     dict "field_get plain > myna-shot/out/typed.txt
         journalctl --user -u snap.myna.myna.service --since @$since --no-pager -o cat | $CHECK pieces > myna-shot/out/pieces.json
         cat myna-shot/out/typed.txt"
+    no_lead "$1"
 }
 last_typed() { printf "tail -n1 %s | jq -r .typed" "$HISTORY"; }
 
@@ -255,4 +258,32 @@ assert_on "no steps: no seam, no space before a mark" "$CHECK seams myna-shot/ou
 assert_on "no steps: more than one piece was committed" "[ \$(jq length myna-shot/out/pieces.json) -ge 2 ]"
 assert_on "no steps: the committed pieces join into exactly the text in the field" \
     "$CHECK joined myna-shot/out/pieces.json myna-shot/out/typed.txt"
+
+step 8 "a known clip played once from silence is typed whole, with the steps and without"
+REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" "$VM/home/ubuntu/myna-shot/fixture.wav"
+# What each of the clip's seven sentences holds that a speech model and the
+# tidy-up reliably keep (names and small words vary), in the order said.
+PARTS=(wrinkles arrange tomorrow 'meet as usual' 'get away' letters devil)
+whole() { # description
+    local i=0 part
+    for part in "${PARTS[@]}"; do
+        i=$((i + 1))
+        assert_on "$1: sentence $i is typed ($part)" "grep -qi '$part' myna-shot/out/typed.txt"
+    done
+    assert_on "$1: the text keeps what was heard (at most one word in ten dropped)" \
+        "python3 -I -c '
+import json, sys
+last = json.loads(open(sys.argv[1]).read().splitlines()[-1])
+heard, typed = len(last[\"heard\"].split()), len(last[\"typed\"].split())
+sys.exit(0 if typed >= heard * 0.9 and heard > 40 else 1)' $HISTORY"
+}
+use "the setup with no steps is in use" ''
+dictate whole-bare fixture.wav
+evidence whole-bare
+whole "no steps"
+use "the Clean and tidy setup is in use" "$TIDY"
+dictate whole-tidy fixture.wav
+evidence whole-tidy
+whole "Clean and tidy"
 suite_status
