@@ -173,7 +173,7 @@ impl Pipeline {
             history,
             record: Entry::default(),
             record_to: history::path(),
-            speaker: std::sync::Arc::new(crate::speech::Ssip::user()),
+            speaker: std::sync::Arc::new(crate::speech::VoiceSpeech::new(None)),
             clipboard: None,
             notice: None,
             files: None,
@@ -1213,6 +1213,7 @@ mod tests {
         found.lock().unwrap().push(Source {
             snap: "myna-text".into(),
             socket,
+            voice: false,
         });
         requests.notify_one();
         tokio::time::timeout(Duration::from_secs(5), catalog.changed())
@@ -1236,6 +1237,7 @@ mod tests {
                     .map(|socket| Source {
                         snap: snap(),
                         socket,
+                        voice: false,
                     })
                     .collect()
             },
@@ -1820,6 +1822,7 @@ mod tests {
             &self,
             text: &str,
             _language: Option<&str>,
+            _voice: Option<&str>,
         ) -> Result<(), myna_platform::speech::SpeakError> {
             if self.1 {
                 return Err(myna_platform::speech::SpeakError::Unavailable("x".into()));

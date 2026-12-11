@@ -89,6 +89,8 @@ struct ServedState {
     active_chain: String,
     /// The connected providers' models, as JSON capabilities.
     text_models: String,
+    /// The installed voices, as JSON.
+    voices: String,
     /// The engines each connected speech model offers, as JSON; empty when
     /// none offers a choice.
     model_engines: String,
@@ -579,6 +581,17 @@ impl DictationObject {
             .clone()
     }
 
+    /// `Voices`: the installed voices of the connected voice providers as
+    /// of the last press: the JSON list of `myna_core::voice_wire::Voice`.
+    #[zbus(property)]
+    async fn voices(&self) -> String {
+        self.served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .voices
+            .clone()
+    }
+
     /// `ModelEngines`: the connected speech models that offer a choice of
     /// engine, as a JSON list of `myna_core::engines::ModelEngines` with what
     /// each costs in memory and what is free. A model with one engine, or no
@@ -1041,6 +1054,7 @@ impl Bus for ZbusBus {
                     ("DraftTail", PropertyValue::Str(s)) => served.draft_tail = s.clone(),
                     ("ActiveChain", PropertyValue::Str(s)) => served.active_chain = s.clone(),
                     ("TextModels", PropertyValue::Str(s)) => served.text_models = s.clone(),
+                    ("Voices", PropertyValue::Str(s)) => served.voices = s.clone(),
                     ("ModelEngines", PropertyValue::Str(s)) => served.model_engines = s.clone(),
                     ("Activity", PropertyValue::Str(s)) => served.activity = s.clone(),
                     ("Announcement", PropertyValue::Str(s)) => served.announcement = s.clone(),
@@ -1080,6 +1094,7 @@ impl Bus for ZbusBus {
                 "DraftTail" => iface.draft_tail_changed(emitter).await,
                 "ActiveChain" => iface.active_chain_changed(emitter).await,
                 "TextModels" => iface.text_models_changed(emitter).await,
+                "Voices" => iface.voices_changed(emitter).await,
                 "ModelEngines" => iface.model_engines_changed(emitter).await,
                 "Activity" => iface.activity_changed(emitter).await,
                 "Announcement" => iface.announcement_changed(emitter).await,

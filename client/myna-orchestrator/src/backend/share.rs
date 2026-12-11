@@ -27,6 +27,7 @@ const PROVIDER_ENV: &str = "provider.env";
 /// by other consumers of the `inference-provider` interface.
 const ROLE_KEY: &str = "MYNA_ROLE";
 const ROLE_TEXT: &str = "text";
+const ROLE_VOICE: &str = "voice";
 
 fn is_speech_role(role: Option<&str>) -> bool {
     matches!(role, None | Some("speech"))
@@ -211,13 +212,22 @@ fn resolve_with(
 /// declares `MYNA_ROLE=text`. They share the speech snaps' plug, so the
 /// speech lookup passes over them.
 pub fn text_providers(dir: &Path) -> Vec<Provider> {
+    providers_of(dir, ROLE_TEXT)
+}
+
+/// The voice providers under `dir` (`MYNA_ROLE=voice`), on the same plug.
+pub fn voice_providers(dir: &Path) -> Vec<Provider> {
+    providers_of(dir, ROLE_VOICE)
+}
+
+fn providers_of(dir: &Path, wanted: &str) -> Vec<Provider> {
     serving(dir, is_mount_point).map_or_else(
         |_| Vec::new(),
         |(serving, _)| {
             serving
                 .into_iter()
                 .filter_map(|(provider, role)| {
-                    (role.as_deref() == Some(ROLE_TEXT)).then_some(provider)
+                    (role.as_deref() == Some(wanted)).then_some(provider)
                 })
                 .collect()
         },
@@ -225,7 +235,7 @@ pub fn text_providers(dir: &Path) -> Vec<Provider> {
 }
 
 /// Every speech backend connected under `dir`, whichever the daemon runs a
-/// setup on: the shares that are not text providers.
+/// setup on: the shares that declare no other role.
 pub fn speech_providers(dir: &Path) -> Vec<Provider> {
     serving(dir, is_mount_point).map_or_else(
         |_| Vec::new(),
@@ -527,8 +537,17 @@ mod tests {
             &format!("{}MYNA_ROLE=text\n", env("myna-text")),
         );
         let _text = UnixListener::bind(text.join("myna.sock")).expect("bind");
+        let voice = share(
+            &dir,
+            "provider-3",
+            &format!("{}MYNA_ROLE=voice\n", env("myna-piper")),
+        );
+        let _voice = UnixListener::bind(voice.join("myna.sock")).expect("bind");
         let speech = resolve_with(&dir, None, |_| true).expect("one speech backend");
         assert_eq!(speech.snap_name.as_deref(), Some("myna-parakeet"));
+        let voices = voice_providers(&dir);
+        assert_eq!(voices.len(), 1);
+        assert_eq!(voices[0].snap_name.as_deref(), Some("myna-piper"));
         let speeches = speech_providers(&dir);
         assert_eq!(speeches.len(), 1);
         assert_eq!(speeches[0].snap_name.as_deref(), Some("myna-parakeet"));

@@ -906,6 +906,7 @@ mod tests {
                     vec![crate::process::providers::Source {
                         snap: "myna-translation".into(),
                         socket: socket.clone(),
+                        voice: false,
                     }]
                 },
             )

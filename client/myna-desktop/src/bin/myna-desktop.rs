@@ -1132,6 +1132,8 @@ async fn run_controller(
         _ => None,
     };
     files.set_backend_dir(backend_dir.clone());
+    // One for both pipelines, so a file's reading waits for a dictation's.
+    let speaker = Arc::new(myna_desktop::speech::VoiceSpeech::new(backend_dir.clone()));
     let backend_watched = backend_dir.clone();
     let pipeline = Pipeline::new(
         live.graph.subscribe(),
@@ -1150,7 +1152,8 @@ async fn run_controller(
         .clipboard(clipboard.clone())
         .activity(activity.clone())
         .tape(tape.clone())
-        .served(served.clone());
+        .served(served.clone())
+        .speaker(speaker.clone());
     let pipeline = pipeline.per_press({
         let live = live.clone();
         move || live.press_graph()
@@ -1168,6 +1171,7 @@ async fn run_controller(
         },
     )
     .clipboard(clipboard)
+    .speaker(speaker)
     .files(files.clone())
     .activity(activity.clone())
     .per_press({
@@ -1290,7 +1294,19 @@ async fn run_controller(
     }
 }
 
-/// Publish `ActiveChain` and `TextModels` as each changes.
+/// `value` as the JSON a property holds; empty, and logged, if it will not
+/// serialise.
+fn property_json<T: serde::Serialize>(name: &str, value: &T) -> String {
+    match serde_json::to_string(value) {
+        Ok(json) => json,
+        Err(err) => {
+            myna_core::dbg_log!("dbus", "failed to serialize {name}: {err}");
+            String::new()
+        }
+    }
+}
+
+/// Publish `ActiveChain`, `TextModels` and `Voices` as each changes.
 async fn publish_processing(
     bus: SharedBus,
     mut graph: tokio::sync::watch::Receiver<Option<myna_core::graphs::Graph>>,
@@ -1298,15 +1314,16 @@ async fn publish_processing(
 ) {
     loop {
         let id = graph.borrow_and_update().as_ref().map(|c| c.id.clone());
-        let models = match serde_json::to_string(&catalog.borrow_and_update().served) {
-            Ok(json) => json,
-            Err(err) => {
-                myna_core::dbg_log!("dbus", "failed to serialize TextModels: {err}");
-                String::new()
-            }
+        let (models, voices) = {
+            let catalog = catalog.borrow_and_update();
+            (
+                property_json("TextModels", &catalog.served),
+                property_json("Voices", &catalog.voices),
+            )
         };
         {
             let mut bus = bus.lock().await;
+            bus.set_property("Voices", PropertyValue::Str(voices)).await;
             bus.set_property("ActiveChain", PropertyValue::Str(id.unwrap_or_default()))
                 .await;
             bus.set_property("TextModels", PropertyValue::Str(models))

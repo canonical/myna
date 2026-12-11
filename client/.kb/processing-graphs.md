@@ -28,7 +28,13 @@ Dictation, captions (`enabled-caption-graphs`), and file-transcription graphs al
 - **Type** - Standard IBus injection. A setup with File, Clipboard, or Speak and no Type types nothing (`Processor::types == false`) and acquires a detached target so focus loss/secure fields/no focused field never cancel it. With Type beside other outputs, focus loss stops typing and finalizes capture while still delivering to the other outputs.
 - **File** - Settings picks a file (save chooser for new, open chooser for existing/append) and shares it with `snap.myna` via the document portal (`file_grant.rs`, `Documents.AddFull`, persistent rw under `/run/user/<uid>/doc/<id>/<name>`; no `personal-files` plug). The daemon appends one line per dictation to `grant` (`process/deliver.rs`); missing/revoked grants show a recoverable notice and never lose the dictation.
 - **Clipboard** - Trimmed final text copied after session end (`deliver::copy`, before Speak) via `myna_platform::clipboard::Clipboard`.
-- **Speak** - Final text read aloud after capture closes (`deliver::speak`) via `myna_platform::speech::Speaker` (SSIP). Only the first Speak output's own steps run (`pipeline::for_speaking`, used by the Interpreter preset).
+- **Speak** - Final text read aloud after capture closes (`deliver::speak`) via `myna_platform::speech::Speaker`, in `Graph::voice` or one picked for the text's language. Only the first Speak output's own steps run (`pipeline::for_speaking`, used by the Interpreter preset).
+
+## Voices
+
+Voice snaps (`voice_wire::CURATED`, `MYNA_ROLE=voice` on the same content plug) answer `myna-voice-v1` (`myna_core::voice_wire`). `myna-desktop/src/speech.rs` asks for the voices at each read-aloud, `voice_wire::pick` takes the setup's voice only when it reads the text's language, and the audio plays on Myna's own PipeWire stream, one text after another.
+
+Speech Dispatcher is deliberately not used, not even as a fallback: its one queue is shared with the screen reader, and a read-aloud there delays Orca's feedback until it ends.
 
 ## Myna Settings UI
 
@@ -44,7 +50,7 @@ Settings has four tabs: Dictation, Captions, Transcribe, Diagnostics. Each kind 
 
 `hold.rs`: when a graph has an active step, text is held out of the field until settled (everything before the last finished sentence + in-progress sentence), processed, and typed; remaining text flushes at end (including after failure, dropped only on cancel). `DraftText`/`DraftTail` show held text instead of preedit, in a bubble above the HUD pill: drawn by the GNOME extension (`draft.js`), and by `myna-hud` itself where it is its own host (`--host x11|layer-shell`, `myna-hud/src/bubble.rs`, the same text rules in `draft.rs`), as part of the pill's window so the host's bottom anchor keeps it above the pill. The HUD renders that text and never logs it.
 
-Bus properties: `ActiveChain` (wire name, writable), `TextModels` (JSON `text_wire::Served`), `DraftText`/`DraftTail`. History (`history::path`, mode 600, pruned on append per `processing-history-keep` / `processing-history-keep-unit`, wire key `chain`) stores one entry per dictation with per-step `input`/`output` and `delivered` outcomes, and `audio`, the name of its microphone recording: a mode-600 WAV in `history::audio_dir` (`history::save_audio`, from `myna_desktop::tape`), gone with its line on expiry or Clear; Past Dictations opens it with Play Recording. Past Dictations (`past_dictations_ui.rs`) diffs via `myna_core::word_diff` with accessible text descriptions.
+Bus properties: `ActiveChain` (wire name, writable), `TextModels` (JSON `text_wire::Served`), `Voices` (JSON `voice_wire::Voice` list), `DraftText`/`DraftTail`. History (`history::path`, mode 600, pruned on append per `processing-history-keep` / `processing-history-keep-unit`, wire key `chain`) stores one entry per dictation with per-step `input`/`output` and `delivered` outcomes, and `audio`, the name of its microphone recording: a mode-600 WAV in `history::audio_dir` (`history::save_audio`, from `myna_desktop::tape`), gone with its line on expiry or Clear; Past Dictations opens it with Play Recording. Past Dictations (`past_dictations_ui.rs`) diffs via `myna_core::word_diff` with accessible text descriptions.
 
 Captions steps (`captions_steps.rs`) route on `OrchestratorEvent::Language` (falling back to setup/system language). Drafts throttle to `DRAFT_GAP` (backing off to `PROBE_EVERY` after two late replies). When a source stream closes, its words stay in `Captions` (`playing: false`) for fade-on-pause, and the next session starts clean (`Follow::forget`); pauses/rotations/retries keep words.
 

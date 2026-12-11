@@ -504,6 +504,7 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
     for (name, value) in [
         ("ActiveChain", "mine"),
         ("TextModels", "[]"),
+        ("Voices", "[]"),
         ("ModelEngines", "[]"),
         ("DraftText", "Held."),
     ] {

@@ -23,8 +23,11 @@ pub async fn run(fixture: &mut dyn Fixture) -> Report {
     let mut report = Report::default();
 
     let speaker = fixture.setup();
-    speaker.speak("Hello there.", Some("en")).await.unwrap();
-    speaker.speak("Hola.", None).await.unwrap();
+    speaker
+        .speak("Hello there.", Some("en"), None)
+        .await
+        .unwrap();
+    speaker.speak("Hola.", None, None).await.unwrap();
     assert_eq!(
         fixture.said(),
         [
@@ -36,13 +39,13 @@ pub async fn run(fixture: &mut dyn Fixture) -> Report {
     report.passed.push("text_and_language_arrive");
 
     let speaker = fixture.setup();
-    speaker.speak(" \n\t ", Some("en")).await.unwrap();
+    speaker.speak(" \n\t ", Some("en"), None).await.unwrap();
     assert!(fixture.said().is_empty(), "blank_text_queues_nothing");
     report.passed.push("blank_text_queues_nothing");
 
     let speaker = fixture.setup();
     let awkward = "One.\n.\n.dot first\n..two\n\nLast.";
-    speaker.speak(awkward, None).await.unwrap();
+    speaker.speak(awkward, None, None).await.unwrap();
     assert_eq!(
         fixture.said(),
         [(awkward.to_owned(), None)],

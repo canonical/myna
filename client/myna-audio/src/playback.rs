@@ -95,6 +95,19 @@ impl Clip {
         })
     }
 
+    /// Mono signed 16-bit samples at `rate`; none when there is nothing to
+    /// play.
+    pub fn from_pcm(rate: u32, samples: &[i16]) -> Option<Self> {
+        (rate > 0 && !samples.is_empty()).then(|| Self {
+            rate,
+            channels: 1,
+            samples: samples
+                .iter()
+                .map(|&s| f32::from(s) / f32::from(i16::MAX))
+                .collect(),
+        })
+    }
+
     pub fn rate(&self) -> u32 {
         self.rate
     }
@@ -134,6 +147,11 @@ impl Clip {
     }
 }
 
+/// Play `clip` of read-aloud speech and block until PipeWire has played it.
+pub fn speak(clip: &Clip) -> Result<(), PlaybackError> {
+    play_as(clip, None, "myna-speech", "Accessibility")
+}
+
 /// Play `clip` on the default output and block until PipeWire has played it.
 pub fn play(clip: &Clip) -> Result<(), PlaybackError> {
     play_on(clip, None)
@@ -141,6 +159,11 @@ pub fn play(clip: &Clip) -> Result<(), PlaybackError> {
 
 /// [`play`] against the daemon named `remote` rather than the default one.
 pub fn play_on(clip: &Clip, remote: Option<&str>) -> Result<(), PlaybackError> {
+    play_as(clip, remote, "myna-cue", "Notification")
+}
+
+/// [`play_on`] as the stream `name`, in media role `role`.
+fn play_as(clip: &Clip, remote: Option<&str>, name: &str, role: &str) -> Result<(), PlaybackError> {
     let main_loop =
         MainLoopRc::new(None).map_err(|e| PlaybackError(format!("no PipeWire loop: {e}")))?;
     let context = ContextRc::new(&main_loop, None)
@@ -180,10 +203,10 @@ pub fn play_on(clip: &Clip, remote: Option<&str>) -> Result<(), PlaybackError> {
     let props = properties! {
         *keys::MEDIA_TYPE => "Audio",
         *keys::MEDIA_CATEGORY => "Playback",
-        *keys::MEDIA_ROLE => "Notification",
-        *keys::NODE_NAME => "myna-cue",
+        *keys::MEDIA_ROLE => role,
+        *keys::NODE_NAME => name,
     };
-    let stream = StreamRc::new(core, "myna-cue", props)
+    let stream = StreamRc::new(core, name, props)
         .map_err(|e| PlaybackError(format!("cannot create the output stream: {e}")))?;
 
     let listener = stream
@@ -297,6 +320,16 @@ mod tests {
         // ffmpeg's sine source peaks at 1/8 of full scale.
         let peak = clip.samples.iter().fold(0f32, |peak, s| peak.max(s.abs()));
         assert!((0.08..0.2).contains(&peak), "peak {peak}");
+    }
+
+    #[test]
+    fn synthesized_samples_are_a_mono_clip() {
+        let clip = Clip::from_pcm(100, &[0, i16::MAX]).expect("samples");
+        assert_eq!((clip.rate(), clip.channels()), (100, 1));
+        assert_eq!(clip.samples(), [0.0, 1.0]);
+        assert_eq!(clip.duration(), Duration::from_millis(20));
+        assert_eq!(Clip::from_pcm(100, &[]), None);
+        assert_eq!(Clip::from_pcm(0, &[1]), None);
     }
 
     #[test]

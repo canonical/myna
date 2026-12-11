@@ -26,7 +26,12 @@ struct Memory {
 
 #[async_trait]
 impl Speaker for Memory {
-    async fn speak(&self, text: &str, language: Option<&str>) -> Result<(), SpeakError> {
+    async fn speak(
+        &self,
+        text: &str,
+        language: Option<&str>,
+        _voice: Option<&str>,
+    ) -> Result<(), SpeakError> {
         if text.trim().is_empty() && self.flaw != Flaw::SpeaksBlank {
             return Ok(());
         }

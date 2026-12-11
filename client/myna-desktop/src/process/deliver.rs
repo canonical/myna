@@ -159,11 +159,15 @@ pub async fn speak(
         return report;
     }
     let language = language.map(|l| myna_core::text::Tongue::parse(l).language);
-    let failure = match speaker.speak(text, language.as_deref()).await {
+    let voice = graph.voice.as_deref();
+    let failure = match speaker.speak(text, language.as_deref(), voice).await {
         Ok(()) => None,
         Err(e) => {
             myna_core::info_log!("process", "read aloud failed: {e}");
             Some(match e {
+                SpeakError::NoVoice => {
+                    gettext("Not spoken: no voice is installed for this language")
+                }
                 SpeakError::Unavailable(_) => {
                     gettext("Not spoken: Myna cannot reach the speech service")
                 }
@@ -315,18 +319,26 @@ mod tests {
         assert_eq!(save(&graph, "  "), Report::default());
     }
 
-    struct Said(std::sync::Mutex<Vec<(String, Option<String>)>>, bool);
+    type Spoken = (String, Option<String>, Option<String>);
+
+    struct Said(std::sync::Mutex<Vec<Spoken>>, bool);
 
     #[async_trait::async_trait]
     impl Speaker for Said {
-        async fn speak(&self, text: &str, language: Option<&str>) -> Result<(), SpeakError> {
+        async fn speak(
+            &self,
+            text: &str,
+            language: Option<&str>,
+            voice: Option<&str>,
+        ) -> Result<(), SpeakError> {
             if self.1 {
                 return Err(SpeakError::Unavailable("none".into()));
             }
-            self.0
-                .lock()
-                .unwrap()
-                .push((text.into(), language.map(str::to_owned)));
+            self.0.lock().unwrap().push((
+                text.into(),
+                language.map(str::to_owned),
+                voice.map(str::to_owned),
+            ));
             Ok(())
         }
     }
@@ -339,14 +351,20 @@ mod tests {
             .await
             .delivered
             .is_empty());
-        speak(&said, &graph, Some("fr"), "Un.").await;
+        let mut voiced = graph.clone();
+        voiced.voice = Some("fr-one".into());
+        speak(&said, &voiced, Some("fr"), "Un.").await;
         let report = speak(&said, &graph, Some("pt-BR"), "Dois.").await;
         speak(&said, &graph, None, "  ").await;
         assert_eq!(
             *said.0.lock().unwrap(),
             [
-                ("Un.".to_owned(), Some("fr".to_owned())),
-                ("Dois.".to_owned(), Some("pt".to_owned())),
+                (
+                    "Un.".to_owned(),
+                    Some("fr".to_owned()),
+                    Some("fr-one".to_owned())
+                ),
+                ("Dois.".to_owned(), Some("pt".to_owned()), None),
             ]
         );
         assert_eq!(
@@ -365,6 +383,24 @@ mod tests {
         let report = speak(&said, &setup(vec![Sink::Speak]), None, "Hi.").await;
         assert!(report.notice.unwrap().starts_with("Not spoken"));
         assert!(!report.delivered[0].ok);
+    }
+
+    struct Voiceless;
+
+    #[async_trait::async_trait]
+    impl Speaker for Voiceless {
+        async fn speak(&self, _: &str, _: Option<&str>, _: Option<&str>) -> Result<(), SpeakError> {
+            Err(SpeakError::NoVoice)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_language_without_a_voice_says_so() {
+        let report = speak(&Voiceless, &setup(vec![Sink::Speak]), Some("fr"), "Un.").await;
+        assert_eq!(
+            report.notice.as_deref(),
+            Some("Not spoken: no voice is installed for this language")
+        );
     }
 
     struct Held(std::sync::Mutex<Vec<String>>, bool);
