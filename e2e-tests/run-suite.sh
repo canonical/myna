@@ -283,7 +283,11 @@ attempt() {
     lxc exec "$RUN" -- journalctl -b --no-pager -o short-precise > "$ARTIFACTS/journal.log" || true
     lxc delete --force "$RUN"
     # The copy booted for this suite, so its whole boot is the suite's window.
-    if ! python3 -I "$REPO/tests/lib/apparmor_denials.py" "$ARTIFACTS/journal.log"; then
+    # A journal that could not be read proves no absence of denials.
+    if [ ! -s "$ARTIFACTS/journal.log" ]; then
+        echo "== $SUITE: no journal, so no AppArmor verdict"
+        denied=1
+    elif ! python3 -I "$REPO/tests/lib/apparmor_denials.py" "$ARTIFACTS/journal.log"; then
         echo "== $SUITE: AppArmor denials"
         denied=1
     fi
@@ -357,7 +361,10 @@ for SUITE in "${SUITES[@]}"; do
         cat "$ARTIFACTS/snaps.txt"
     fi
     # Denials fail the suite, whatever it asserted.
-    [ "$denied" = 0 ] || src=1 verdict=1
+    if [ "$denied" != 0 ]; then
+        src=1 verdict=1
+        summary "suite \`$SUITE\` FAILED on AppArmor denials, or a journal it could not read"
+    fi
     "$REPO/dev/timed.sh" --record "e2e suite $SUITE" "$((EPOCHSECONDS - started))" "$verdict"
     echo "== $SUITE: done rc=$src ($verdict) in $((EPOCHSECONDS - started))s"
     [ "$src" = 0 ] || rc=1

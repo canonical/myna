@@ -29,6 +29,7 @@ case "$*" in
     # snap list truncates a branch channel; snap info does not.
     *"snap list"*) echo "myna-parakeet 0.3.3 90 latest/edge/…" ;;
     *"snap info"*) echo "tracking:     latest/edge/main" ;;
+    *journalctl*) [ -n "${FAKE_NO_JOURNAL:-}" ] || echo "Dec 11 12:00:00 vm kernel: Linux" ;;
 esac
 """
 
@@ -140,6 +141,13 @@ def test_a_suite_with_apparmor_denials_is_not_reported_done_ok(rig: Path) -> Non
     rc, out, _ = _suites(rig)
     assert rc != 0
     assert "== plain: done rc=1 " in out
+
+
+def test_a_suite_whose_journal_could_not_be_read_is_not_reported_done_ok(rig: Path) -> None:
+    rc, out, summary = _suites(rig, FAKE_NO_JOURNAL="1")
+    assert rc != 0
+    assert "== plain: done rc=1 " in out
+    assert "plain` FAILED on AppArmor denials" in summary
 
 
 def test_the_matrix_table_names_what_ran_and_what_was_skipped(rig: Path) -> None:
