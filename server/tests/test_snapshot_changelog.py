@@ -89,6 +89,12 @@ def test_a_snapshot_heads_the_changelog_and_keeps_the_release(repo: Path) -> Non
     assert trailer == " -- Charles <charles@example.com>  Thu, 08 Oct 2026 11:00:00 +0000"
 
 
+def test_a_tag_that_is_not_a_release_is_not_the_last_release(repo: Path) -> None:
+    _commit(repo, "client/myna-config/src/b.rs", "fix(config): turn the extension on")
+    _git(repo, "tag", "-a", "keep/before-rebase", "-m", "not a release")
+    assert _entry(_changelog(repo)).splitlines()[2:] == ["  * Turn the extension on."]
+
+
 def test_only_user_facing_changes_to_what_the_deb_packs_are_listed(repo: Path) -> None:
     _commit(repo, "client/myna-config/src/b.rs", "fix(config): turn the extension on")
     _commit(repo, "extensions/myna-shell/x.js", "feat(shell): show the level")

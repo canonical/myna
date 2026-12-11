@@ -59,7 +59,7 @@ def bullet(subject: str) -> str:
 
 def main(repo: str, version: str, series: str) -> None:
     changelog = sys.stdin.read()
-    tag = git(repo, "describe", "--abbrev=0")
+    tag = git(repo, "describe", "--abbrev=0", "--match=v[0-9]*")
     subjects = git(
         repo, "log", "--reverse", "--no-merges", "--format=%s", f"{tag}..HEAD", "--", *PACKED
     ).splitlines()

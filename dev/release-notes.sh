@@ -12,7 +12,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
-since=${1:-$(git -C "$repo_root" describe --abbrev=0)}
+since=${1:-$(git -C "$repo_root" describe --abbrev=0 --match 'v[0-9]*')}
 internal='^(benchmarker|bench|e2e|dev|spread|ci|workshop)$'
 
 section() {
