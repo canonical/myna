@@ -115,7 +115,7 @@ switch() {
         | lxc exec "$VM" --user 1000 -- sh -c "cat > /home/ubuntu/myna-shot/out/advanced-$snap.txt"
     shot --polkit cancel \
         waitfor:Diagnostics click:Advanced "waitfor:$from, $CHIP" shot:$S/$snap-0-before.png \
-        "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
+        "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 \
         "popclick:$label@$RADIO" wait:3 shot:$S/$snap-1-picked.png \
         "waitfor:$label, $CHIP" "gone:Changing to $label failed" "waitfor:$label, $CHIP" shot:$S/$snap-2-chosen.png \
         || { echo "FAIL: switching to $label" >&2; FAILED=1; }
