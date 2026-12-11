@@ -319,6 +319,7 @@ class IndicConformerAdapter:
             punctuation=False,
             translation=False,
             streaming=self._streaming,
+            timestamps=True,
             runtime={
                 **runtime_versions(("onnxruntime", "onnxruntime")),
                 "execution_provider": "CPUExecutionProvider",

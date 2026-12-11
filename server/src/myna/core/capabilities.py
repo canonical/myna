@@ -60,6 +60,12 @@ class Capabilities:
       free, by the same keys. Informational, for Settings to say what a
       choice costs; absent from a server with one pair, and a figure nobody
       measured or the host cannot report is left out.
+    - ``timestamps``: the backend sends timed segments when a session asks
+      for ``timestamp_granularity``, which speaker labels need. ``None``
+      means the server does not say: it predates the field.
+    - ``version``: the build of the running server (its snap's version), so
+      a bug report names what served rather than only what is installed.
+      ``None`` outside a snap, or from a server that predates the field.
     """
 
     models: tuple[str, ...] = ()
@@ -72,6 +78,8 @@ class Capabilities:
     keywords: bool = False
     memory: dict[str, dict[str, Any]] | None = None
     memory_free: dict[str, int] | None = None
+    timestamps: bool | None = None
+    version: str | None = None
 
 
 def capabilities_to_wire(caps: Capabilities) -> dict[str, Any]:

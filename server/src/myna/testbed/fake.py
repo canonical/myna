@@ -113,8 +113,13 @@ class FakeAdapter:
     def capabilities(self) -> Capabilities:
         # The fixture pins the discovery surface (T24) without a model: a single
         # default format, batch unless built streaming, no language/punctuation/
-        # translation claims.
-        return Capabilities(models=("fake",), streaming=self._streaming, keywords=self._keywords)
+        # translation claims, and no timed segments.
+        return Capabilities(
+            models=("fake",),
+            streaming=self._streaming,
+            keywords=self._keywords,
+            timestamps=False,
+        )
 
     async def run_session(
         self,

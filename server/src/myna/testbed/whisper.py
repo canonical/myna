@@ -481,6 +481,7 @@ class FasterWhisperAdapter:
             # (.kb/model-evaluation.md). Words are corrected after it.
             keywords=True,
             streaming=self._streaming,
+            timestamps=True,
             runtime={
                 **runtime_versions(
                     ("ctranslate2", "ctranslate2"), ("faster_whisper", "faster-whisper")

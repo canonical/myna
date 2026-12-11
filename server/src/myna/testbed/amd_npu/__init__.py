@@ -172,6 +172,7 @@ class AmdNpuWhisperAdapter:
             punctuation=True,
             keywords=True,
             streaming=False,
+            timestamps=True,
             runtime=runtime,
         )
 

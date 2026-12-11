@@ -50,6 +50,15 @@ pub struct Capabilities {
     /// when the host cannot say.
     #[serde(default)]
     pub memory_free: Option<BTreeMap<String, u64>>,
+    /// The backend sends timed segments when a session asks for
+    /// `timestamp_granularity`, which speaker labels need. `None` means it
+    /// does not say: a server that predates the field.
+    #[serde(default)]
+    pub timestamps: Option<bool>,
+    /// The build of the running server, its snap's version. `None` outside
+    /// a snap, or from a server that predates the field.
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
 /// What one loaded copy of a (model, engine) pair holds, in bytes.
@@ -85,6 +94,8 @@ impl Default for Capabilities {
             keywords: false,
             memory: None,
             memory_free: None,
+            timestamps: None,
+            version: None,
         }
     }
 }
@@ -160,6 +171,8 @@ mod tests {
         assert!(!caps.translation);
         assert_eq!(caps.streaming, None);
         assert!(!caps.keywords);
+        assert_eq!(caps.timestamps, None);
+        assert_eq!(caps.version, None);
     }
 
     #[test]
@@ -192,6 +205,8 @@ mod tests {
             keywords: true,
             memory: None,
             memory_free: None,
+            timestamps: Some(true),
+            version: Some("0.3.4".into()),
         };
         assert_eq!(
             wire(&caps),
@@ -200,7 +215,8 @@ mod tests {
                     "input_formats": [{"sample_rate_hz": 16000, "channels": 1, "sample_width_bytes": 2}],
                     "punctuation": true, "translation": false, "streaming": true,
                     "runtime": null, "keywords": true,
-                    "memory": null, "memory_free": null}"#
+                    "memory": null, "memory_free": null,
+                    "timestamps": true, "version": "0.3.4"}"#
             )
         );
     }
@@ -239,6 +255,21 @@ mod tests {
         assert_eq!(caps.memory_free.unwrap()["ram"], 100);
         let old: Capabilities = serde_json::from_value(golden(r#"{"models": []}"#)).unwrap();
         assert_eq!((old.memory, old.memory_free), (None, None));
+    }
+
+    /// A store backend older than the fields says neither, which is not
+    /// the same as saying no.
+    #[test]
+    fn a_server_predating_timestamps_and_version_says_neither() {
+        let old: Capabilities =
+            serde_json::from_value(golden(r#"{"models": ["parakeet-tdt"]}"#)).unwrap();
+        assert_eq!((old.timestamps, old.version), (None, None));
+        let new: Capabilities = serde_json::from_value(golden(
+            r#"{"models": ["parakeet-tdt"], "timestamps": false, "version": "0.3.4"}"#,
+        ))
+        .unwrap();
+        assert_eq!(new.timestamps, Some(false));
+        assert_eq!(new.version.as_deref(), Some("0.3.4"));
     }
 
     #[test]

@@ -399,6 +399,7 @@ def test_capabilities_name_the_model_dirs_language():
     assert caps.languages == ("hi",)
     assert caps.models == ("indicconformer-large-hi",)
     assert not caps.punctuation and not caps.streaming
+    assert caps.timestamps is True
     assert a.candidate.engine == "onnxruntime-cpu-ctc"
     assert a.candidate.streaming_strategy == "commit-on-finalize"
     streaming = IndicConformerAdapter("/m/indicconformer-large-hi", streaming=True, decoder="rnnt")

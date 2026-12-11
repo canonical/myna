@@ -382,6 +382,7 @@ async def test_capabilities_and_candidate(adapter):
     assert caps.streaming and caps.punctuation and not caps.translation
     assert caps.languages == ("en",)
     assert caps.models == ("nemotron-en-rc6",)
+    assert caps.timestamps is True
     assert adapter.candidate.streaming_strategy == "native-transducer"
     assert adapter.streaming
 

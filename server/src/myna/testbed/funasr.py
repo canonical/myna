@@ -207,6 +207,7 @@ class FunasrAdapter:
             translation=False,
             keywords=True,
             streaming=self.streaming,
+            timestamps=True,
             runtime={
                 **runtime_versions(("funasr_onnx", "funasr-onnx"), ("onnxruntime", "onnxruntime")),
                 "execution_provider": "CPUExecutionProvider",

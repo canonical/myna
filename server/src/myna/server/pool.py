@@ -119,7 +119,9 @@ class ModelPool:
         default: str,
         memory: MemoryProbe | None = None,
         log: logging.Logger | None = None,
+        version: str | None = None,
     ) -> None:
+        self._version = version
         self._memory = memory or HostMemory()
         self._log = log or logging.getLogger(__name__)
         self._lock = asyncio.Lock()
@@ -148,6 +150,8 @@ class ModelPool:
 
     def capabilities(self) -> Capabilities:
         caps = self.default.capabilities()
+        if self._version is not None:
+            caps = dataclasses.replace(caps, version=self._version)
         if len(self._entries) == 1:
             return caps
         pairs = [self._default, *(p for p in self._entries if p != self._default)]

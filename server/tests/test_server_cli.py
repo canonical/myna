@@ -357,6 +357,13 @@ def whisper_args(*extra):
     return parse("--adapter", "whisper", "--model", "tiny", *extra)
 
 
+def test_a_snapped_server_reports_its_snaps_version(monkeypatch):
+    monkeypatch.setenv("SNAP_VERSION", "0.3.2+git5.abc")
+    assert build_pool(parse("--adapter", "fake")).capabilities().version == "0.3.2+git5.abc"
+    monkeypatch.delenv("SNAP_VERSION")
+    assert build_pool(parse("--adapter", "fake")).capabilities().version is None
+
+
 def test_without_also_cpu_the_server_has_one_pair():
     pool = build_pool(parse("--adapter", "fake"))
 

@@ -64,6 +64,21 @@ def test_one_pair_advertises_the_adapters_own_models():
     assert pool.candidate == adapter.candidate
 
 
+def test_the_pool_says_which_build_serves():
+    # The version of the running server, which a refreshed snap that has
+    # not restarted yet does not share with what snapd lists.
+    one = ModelPool([(StubAdapter(), CPU, None)], default=CPU, version="0.3.4")
+    two = ModelPool(
+        [(StubAdapter(device="cpu"), CPU, None), (StubAdapter(device="gpu"), GPU, None)],
+        default=GPU,
+        version="0.3.4",
+    )
+
+    assert one.capabilities().version == "0.3.4"
+    assert two.capabilities().version == "0.3.4"
+    assert ModelPool([(StubAdapter(), CPU, None)], default=CPU).capabilities().version is None
+
+
 def test_several_pairs_list_the_default_first():
     pool, _, _ = both()
 

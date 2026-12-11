@@ -522,6 +522,7 @@ class NemotronAdapter:
             punctuation=True,
             translation=False,
             streaming=self._streaming,
+            timestamps=True,
             runtime={
                 **runtime_versions(("onnxruntime", "onnxruntime")),
                 "execution_provider": "CPUExecutionProvider",

@@ -528,6 +528,7 @@ async def test_capabilities_are_honest(monkeypatch):
     assert caps.input_formats == (WHISPER_FORMAT,) and caps.runtime["tokenizers"] == "9.9"
     assert (caps.translation, caps.streaming, caps.punctuation) == (False, False, True)
     assert caps.keywords is True
+    assert caps.timestamps is True
     assert caps.languages == ("*",) and caps.models == ("whisper-model-large-v3-turbo-npu",)
     assert caps.runtime["device"] == "npu" and "fastflowlm" not in caps.runtime
     await h.run(language="en")

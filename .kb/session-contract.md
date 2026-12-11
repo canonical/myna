@@ -15,7 +15,9 @@ Before a session, `capabilities.query` returns served models, accepted formats, 
 
 - `streaming` - Whether the adapter commits text while audio still arrives; absent from older servers (decoded as `None` / unknown, not batch).
 - `runtime` - Informational map of inference libraries and device/execution provider for benchmark provenance; library versions populate only after a model load imports them (never import on the event loop).
-- Both languages ignore unknown keys.
+- `timestamps` - Whether the backend sends timed segments when a session asks for `timestamp_granularity` (speaker labels need them); absent from older servers (`None`: does not say, not "no"). The fake backend says `false`.
+- `version` - The running server's build, from snapd's `SNAP_VERSION`; `None` outside a snap or from older servers. It can differ from what snapd lists after a refresh the server has not restarted for.
+- Both languages ignore unknown keys. Drift between components is judged on these fields, never on version strings: store backends legitimately run other versions than the daemon.
 
 ## Keywords and model/engine pairs
 

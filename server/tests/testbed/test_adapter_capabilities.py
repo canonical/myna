@@ -38,6 +38,22 @@ def test_capabilities_advertise_the_streaming_mode(adapter, streams):
     assert adapter.capabilities().streaming is streams
 
 
+@pytest.mark.parametrize(
+    ("adapter", "timed"),
+    [
+        (ParakeetAdapter(), True),
+        (FasterWhisperAdapter("tiny"), True),
+        (FunasrAdapter(), True),
+        (FakeAdapter(), False),
+    ],
+    ids=["parakeet", "whisper", "funasr", "fake"],
+)
+def test_capabilities_say_whether_words_come_timed(adapter, timed):
+    # Speaker labels need timed words; the daemon and Diagnostics read this
+    # to name a model that cannot give them.
+    assert adapter.capabilities().timestamps is timed
+
+
 # ─── runtime ─────────────────────────────────────────────────────────────────
 #
 # A benchmark row has to say which inference stack produced it, and only the

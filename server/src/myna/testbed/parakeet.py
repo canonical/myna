@@ -1275,6 +1275,7 @@ class ParakeetAdapter:
                 ),
             },
             keywords=True,
+            timestamps=True,
         )
 
     def _serving_device(self) -> Device:

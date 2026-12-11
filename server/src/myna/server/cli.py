@@ -361,7 +361,8 @@ def build_pool(args: argparse.Namespace) -> ModelPool:
     for adapter, pair_engine in adapters:
         model = adapter.capabilities().models[0]
         entries.append((adapter, pair_engine, pair_cost(args.adapter, model, pair_engine)))
-    return ModelPool(entries, default=engine, log=log)
+    # snapd sets SNAP_VERSION for every app it runs: the build that serves.
+    return ModelPool(entries, default=engine, log=log, version=os.environ.get("SNAP_VERSION"))
 
 
 async def serve(args: argparse.Namespace) -> None:
