@@ -858,20 +858,24 @@ fn render_body(
         field(
             &mut out,
             &gettextrs::gettext("Engine"),
-            backend
+            &backend
                 .engine
                 .as_deref()
-                .unwrap_or(&gettextrs::gettext("none selected")),
+                .map_or_else(|| gettextrs::gettext("none selected"), redact_text),
         );
         if let Some(model) = &backend.model {
-            field(&mut out, &gettextrs::gettext("Model"), model);
+            field(&mut out, &gettextrs::gettext("Model"), &redact_text(model));
         }
         let speech = features(input).and_then(|features| speech_features(features, backend));
         if let Some(running) = speech
             .and_then(|speech| speech.version.as_deref())
             .filter(|running| *running != backend.version)
         {
-            field(&mut out, &gettextrs::gettext("Running"), running);
+            field(
+                &mut out,
+                &gettextrs::gettext("Running"),
+                &redact_text(running),
+            );
         }
         if let Some(speech) = speech {
             field(
@@ -884,7 +888,7 @@ fn render_body(
             field(
                 &mut out,
                 &gettextrs::gettext("Services"),
-                &backend.services.join(", "),
+                &redact_text(&backend.services.join(", ")),
             );
         }
         if let Some(memory) = backend.memory {
@@ -1225,13 +1229,13 @@ fn extension_summary(report: &ExtensionReport) -> String {
     }
 }
 
-/// `<headline> (<detail>), <local time>`, or "none". The detail is the one
-/// value here that came from outside, so it is redacted like any other.
+/// `<headline> (<detail>), <local time>`, or "none". Both come from the
+/// daemon, so both are redacted like any other outside value.
 fn last_error_summary(last: Option<&LastError>) -> String {
     let Some(last) = last else {
         return gettextrs::gettext("none");
     };
-    let mut summary = last.headline.clone();
+    let mut summary = redact_text(&last.headline);
     if !last.detail.is_empty() {
         summary.push_str(&format!(" ({})", redact_text(&last.detail)));
     }
@@ -2266,6 +2270,45 @@ mod tests {
         }];
         let text = present_diagnostics(input).copy_text();
         assert!(!text.contains(&format!("{home}/")), "{text}");
+        assert!(!text.contains("abc"), "{text}");
+    }
+
+    /// What a model, the daemon or a backend's services say about
+    /// themselves is outside text too, however it is worded.
+    #[test]
+    fn what_components_say_of_themselves_is_redacted() {
+        let home = gio::glib::home_dir().display().to_string();
+        let user = gio::glib::user_name().to_string_lossy().into_owned();
+        let hostile = |what: &str| format!("{what} {home}/m /media/{user}/usb token=abc");
+        let mut input = running_daemon(Some(LastError {
+            headline: hostile("headline"),
+            detail: String::new(),
+            at: String::new(),
+        }));
+        input.backends = vec![BackendDiagnostic {
+            snap_name: "myna-parakeet".into(),
+            version: "0.3.2".into(),
+            connection: DiagnosticConnection::Connected,
+            engine: Some(hostile("engine")),
+            model: Some(hostile("model")),
+            services: vec![hostile("service")],
+            ..BackendDiagnostic::default()
+        }];
+        input.daemon_report.as_mut().unwrap().features = Some(Features {
+            speech: vec![SpeechFeatures {
+                snap: "myna-parakeet".into(),
+                answered: true,
+                version: Some(hostile("running")),
+                ..SpeechFeatures::default()
+            }],
+            diarization: false,
+        });
+        let text = present_diagnostics(input).copy_text();
+        for what in ["headline", "engine", "model", "service", "running"] {
+            assert!(text.contains(what), "{what} missing from {text}");
+        }
+        assert!(!text.contains(&format!("{home}/")), "{text}");
+        assert!(!text.contains(&format!("/{user}/")), "{text}");
         assert!(!text.contains("abc"), "{text}");
     }
 
