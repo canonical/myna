@@ -75,8 +75,7 @@ ALLOWED: tuple[Allowed, ...] = (
         },
         "ONNX Runtime lists the PCI devices when it creates its environment, with"
         " no switch to turn that off, and runs on the CPU without them; the"
-        " store does not auto-connect hardware-observe for
-        myna-text or myna-diarization",
+        " store does not auto-connect hardware-observe for myna-text or myna-diarization",
     ),
     Allowed(
         {"operation": "open", "name": r"/proc/sys/kernel/arch"},
