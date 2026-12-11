@@ -23,6 +23,18 @@ Cases tagged `itn` (where `golden` depends on speech-model number/time/date form
 - `dev/plugin_eval_record.py` records a voice (`--list`, `--redo ID`); `dev/plugin_eval_synth.py` generates espeak-ng `en-gb-x-rp` audio. Synthetic scores validate the runner, never a real speaker; label them accordingly.
 - A new plugin needs only a file in the same format; nothing in the runner hardcodes punctuation outside the `setup` block.
 - To eval a speech model whose component is installed but not currently served, run `myna.server` from the tree on a private socket using a matching minor-version Python with the snap's `site-packages` (and `gpu-nvidia` component's `site-packages` for CUDA) on `PYTHONPATH`, rather than reconfiguring the installed snap.
+  The snap's own `python3` is a dangling symlink outside confinement; large-v3-turbo on a private socket, from the tree's root (verified 2026-12-11):
+
+  ```sh
+  S=/snap/myna-whisper/current; C=/snap/myna-whisper/components/<revision>
+  LD_LIBRARY_PATH=$(echo $C/gpu-nvidia/site-packages/nvidia/*/lib | tr ' ' :) \
+  PYTHONPATH=server/src:$S/lib/python3.12/site-packages:$C/gpu-nvidia/site-packages \
+  nice $(uv python find 3.12) -m myna.server --socket /tmp/turbo.sock \
+    --model $C/model-large-v3-turbo --device cuda --compute-type float16 \
+    --no-batch-condition-on-previous-text --batch-vad-filter
+  ```
+- Transcripts are cached in `.transcripts-<system>.json` beside the audio: delete it after changing a speech adapter.
+- FunASR's low spoken-punctuation score (9/43 streaming on a real voice, 2026-12-11) is recognition, not the decoder prompt: SenseVoice garbles or drops the command word in 18 of the 34 misses ("semi call", "Quemark"), and most of the rest were said without the pause the command rule needs. `textnorm=woitn` writes no marks at all, so no command stands alone and it scores 0/43; batch and streaming differ by one case. Keep `withitn`.
 
 
 # Architecture
