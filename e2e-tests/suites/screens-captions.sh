@@ -71,6 +71,7 @@ else
         "disabled:Caption Window@$BTN" "waitfor:Turn on a setup below to show its words" \
         shot:$S/06-window-waits.png \
         "click:Add Setup" "popclick:Caption a video or call@$BTN" \
+        "waitfor:Delete Setup" "click:Back" "waitfor:Edit Setups" \
         "waitfor:Use Caption a video or call@$SW" "disabled:Caption Window@$BTN" \
         "click:Use Caption a video or call@$SW" \
         "enabled:Caption Window@$BTN" "waitfor:Shows the words of the setups that are on" \
