@@ -97,9 +97,9 @@ pub trait SystemConfigurator {
         cancellation: CancellationToken,
     ) -> Result<(), SystemConfiguratorError>;
 
-    /// Start installing `snap` from edge, as the user: snapd raises polkit's
-    /// prompt itself. The change it started, none when it is installed
-    /// already.
+    /// Start installing `snap` from the deb's channel, as the user: snapd
+    /// raises polkit's prompt itself. The change it started, none when it is
+    /// installed already, whatever channel it follows.
     async fn install_snap(
         &self,
         snap: &str,
@@ -157,10 +157,11 @@ pub trait SystemConfigurator {
 }
 
 /// What one privileged set-up does, in order: turn snapd's
-/// `experimental.user-daemons` flag on, install each snap from edge (a text
-/// provider's as `snap+component`), then connect `myna:backend` to a model's
-/// or a text provider's slot. The connect does not wait on snapd's
-/// auto-connect, which a bare machine was seen to skip.
+/// `experimental.user-daemons` flag on, install each snap from the deb's
+/// channel (a text provider's as `snap+component`), then connect
+/// `myna:backend` to a model's or a text provider's slot. The connect does
+/// not wait on snapd's auto-connect, which a bare machine was seen to skip.
+/// A snap installed already is left on whatever channel it follows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SetUpPlan {
     pub flag: bool,
@@ -220,7 +221,7 @@ pub enum FailedStep {
         stderr: String,
     },
     /// A request to snapd's REST API made as the user, such as
-    /// `POST /v2/snaps/myna (install, latest/edge)`; no
+    /// `POST /v2/snaps/myna (install, latest/edge/main)`; no
     /// status when snapd never answered.
     Snapd {
         request: String,

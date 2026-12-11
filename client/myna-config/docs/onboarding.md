@@ -206,7 +206,8 @@ whose prompt shows Myna's action ("Authentication is required to set up
 Myna", `data/com.canonical.Myna.Config.policy`). The executor is root, so
 snapd asks nothing more. It runs, in order and each waiting for its
 change: `snap set system experimental.user-daemons=true` when the flag is
-off, `snap install --edge` of each missing snap, and, when it installs the
+off, `snap install --channel=<the deb's channel>` of each missing snap
+(`data/snap-channels`), and, when it installs the
 model, `snap connect myna:backend <model>:provider`. It accepts no other
 command, snap or slot (`apply_plan.rs`). The connect does not rely on
 snapd's auto-connect: on noble (snapd 2.77.1, 2026-10-06) the model's

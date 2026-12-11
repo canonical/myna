@@ -17,6 +17,10 @@ use crate::ports::{SystemConfigurator, SystemConfiguratorError};
 /// snaps it installs come from one build.
 pub const INSTALL_CHANNEL: &str = env!("MYNA_SNAP_CHANNEL");
 
+/// `snap install`'s word for [`INSTALL_CHANNEL`], the only one the set-up
+/// executor accepts.
+pub const INSTALL_FLAG: &str = concat!("--channel=", env!("MYNA_SNAP_CHANNEL"));
+
 /// How a failure report names the request that installs `snap`.
 pub fn install_request(snap: &str) -> String {
     format!("POST /v2/snaps/{snap} (install, {INSTALL_CHANNEL})")

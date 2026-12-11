@@ -25,7 +25,7 @@ use myna_config::ports::{
     FailedStep, SystemConfigurator, SystemConfiguratorError, SystemConfiguratorFailure,
 };
 use myna_config::snap_changes::{parse_change, ChangeInProgress};
-use myna_config::snap_install::{follow_change, install, ChangeFailure, Follow};
+use myna_config::snap_install::{follow_change, install, install_request, ChangeFailure, Follow};
 use myna_config::text_install::{self, Standing};
 
 type Started = Result<Option<String>, SystemConfiguratorError>;
@@ -241,7 +241,7 @@ fn an_installed_snap_has_nothing_to_follow() {
 #[test]
 fn a_refused_request_is_the_install_failing() {
     let refused = SystemConfiguratorError::snapd_authorization_denied(
-        "POST /v2/snaps/myna (install, latest/edge)",
+        install_request("myna"),
         401,
         "access denied",
     );
@@ -260,7 +260,7 @@ fn a_failed_change_names_the_request_that_started_it() {
     assert_eq!(
         run(&snapd).0,
         Err(SystemConfiguratorError::snapd_execution(
-            "POST /v2/snaps/myna (install, latest/edge)",
+            install_request("myna"),
             Some(202),
             "cannot perform the following tasks",
         ))

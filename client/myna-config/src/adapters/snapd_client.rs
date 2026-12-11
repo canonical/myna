@@ -13,8 +13,8 @@
 //! * `GET  /v2/changes?select=in-progress` to show what an apply waits on.
 //! * `GET  /v2/system-info` to read whether `experimental.user-daemons` is on.
 //! * `POST /v2/snaps/{name}` with exactly
-//!   `{"action":"install","channel":"latest/edge"}`, `{name}` a validated
-//!   snap name, to install it as `snap install --edge` does.
+//!   `{"action":"install","channel":<INSTALL_CHANNEL>}`, `{name}` a validated
+//!   snap name, to install it as `snap install --channel=` does.
 //! * `GET  /v2/snaps` and `GET /v2/connections?select=all&interface=content`
 //!   to read what is installed and wired, where the `snap` CLI would print
 //!   tables whose headers follow the user's language.
@@ -58,7 +58,11 @@ const SNAPS: &str = "/v2/snaps";
 /// Unconnected slots too, as `snap connections --all` lists them.
 const CONTENT_CONNECTIONS: &str = "/v2/connections?select=all&interface=content";
 
-const INSTALL_ON_EDGE: &str = r#"{"action":"install","channel":"latest/edge"}"#;
+/// An install from the channel the deb was built to install from.
+fn install_body() -> String {
+    serde_json::json!({ "action": "install", "channel": crate::snap_install::INSTALL_CHANNEL })
+        .to_string()
+}
 
 /// A removal of the snap, or of one component and not the snap.
 fn removal_body(component: Option<&str>) -> String {
@@ -401,7 +405,7 @@ pub trait SnapdClient {
         cancellation: CancellationToken,
     ) -> Result<bool, SnapdError>;
 
-    /// Start installing `snap` from edge; snapd asks polkit
+    /// Start installing `snap` from the deb's channel; snapd asks polkit
     /// for `manage`. The change it started, none when the snap is already
     /// installed.
     async fn install_snap(
@@ -568,15 +572,9 @@ impl SnapdClient for UnixSocketSnapdClient {
         let socket_path = self.socket_path.clone();
         let timeouts = self.timeouts;
         let path = format!("/v2/snaps/{snap}");
+        let body = install_body();
         let handle = gio::spawn_blocking(move || {
-            blocking_start(
-                &socket_path,
-                timeouts,
-                "POST",
-                &path,
-                INSTALL_ON_EDGE,
-                &cancellation,
-            )
+            blocking_start(&socket_path, timeouts, "POST", &path, &body, &cancellation)
         });
         let started = handle.await.map_err(worker_panicked)?;
         match started {

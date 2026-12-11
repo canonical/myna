@@ -19,7 +19,7 @@ use crate::ports::{
     SetUpPlan, SystemConfigurator, SystemConfiguratorError, SystemConfiguratorFailure,
 };
 use crate::snap_changes::ChangeInProgress;
-use crate::snap_install::{install_request, STORE_ERROR_PREFIX};
+use crate::snap_install::{install_request, INSTALL_FLAG, STORE_ERROR_PREFIX};
 
 /// Fixed plug reference the direct snapd adapter is willing to send. Any
 /// switch step whose typed target does not match these exact allowlists is
@@ -254,7 +254,7 @@ fn set_up_arguments(plan: &SetUpPlan) -> Vec<Vec<String>> {
     let installs = plan
         .installs
         .iter()
-        .map(|snap| words(&["install", "--edge", snap]));
+        .map(|snap| words(&["install", INSTALL_FLAG, snap]));
     let connect = plan
         .connect
         .as_ref()
@@ -940,8 +940,8 @@ mod tests {
     fn bare_machine_operations() -> Vec<CommandRequest> {
         vec![
             snap(&["set", "system", "experimental.user-daemons=true"]),
-            snap(&["install", "--edge", "myna"]),
-            snap(&["install", "--edge", "myna-parakeet"]),
+            snap(&["install", INSTALL_FLAG, "myna"]),
+            snap(&["install", INSTALL_FLAG, "myna-parakeet"]),
             snap(&["connect", "myna:backend", "myna-parakeet:provider"]),
         ]
     }
@@ -963,6 +963,37 @@ mod tests {
                 "{snap}"
             );
         }
+    }
+
+    /// The wizard and Install more models: Myna, a speech backend, a text
+    /// model, translation and a voice, each from the deb's channel.
+    #[test]
+    fn a_set_up_installs_every_myna_snap_from_the_deb_s_channel() {
+        let plan = SetUpPlan {
+            flag: true,
+            installs: [
+                "myna",
+                "myna-parakeet",
+                "myna-text+model-disfluency-en",
+                "myna-translation",
+                "myna-piper+voice-en-us-norman",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            connect: Some("myna-parakeet".to_owned()),
+        };
+        let arguments = set_up_arguments(&plan);
+        let installs: Vec<&Vec<String>> = arguments.iter().filter(|a| a[0] == "install").collect();
+        assert_eq!(installs.len(), 5, "{arguments:?}");
+        let flag = format!("--channel={}", crate::snap_install::INSTALL_CHANNEL);
+        for install in installs {
+            assert_eq!(install[1], flag, "{install:?}");
+        }
+        let operations: Vec<CommandRequest> = arguments
+            .into_iter()
+            .map(|arguments| CommandRequest::new("snap".to_owned(), arguments))
+            .collect();
+        assert!(apply_plan::encode_plan(PlanKind::SetUp, &operations).is_ok());
     }
 
     /// The flag, installs and connect are three snapd actions, three
@@ -997,7 +1028,7 @@ mod tests {
     #[test]
     fn a_set_up_with_the_flag_on_leaves_it_alone() {
         let operations = vec![
-            snap(&["install", "--edge", "myna-parakeet"]),
+            snap(&["install", INSTALL_FLAG, "myna-parakeet"]),
             snap(&["connect", "myna:backend", "myna-parakeet:provider"]),
         ];
         let runner = FakeCommandRunner::scripted([Ok(CommandOutput::new(
@@ -1037,7 +1068,7 @@ mod tests {
             error.step(),
             Some(&FailedStep::Command {
                 executable: "snap".to_owned(),
-                arguments: ["install", "--edge", "myna-parakeet"]
+                arguments: ["install", INSTALL_FLAG, "myna-parakeet"]
                     .map(str::to_owned)
                     .to_vec(),
                 exit_status: Some(1),
@@ -1177,9 +1208,12 @@ mod tests {
 
         assert_eq!(
             crate::backend_ui::system_error_details(&error),
-            "Request: POST /v2/snaps/myna (install, latest/edge)\n\
+            format!(
+                "Request: {}\n\
              HTTP status: 401\n\
-             Message: access denied"
+             Message: access denied",
+                install_request("myna")
+            )
         );
     }
 
@@ -1194,8 +1228,11 @@ mod tests {
 
         assert_eq!(
             crate::backend_ui::system_error_details(&error),
-            "Request: POST /v2/snaps/myna (install, latest/edge)\n\
-             Message:\nsnapd transport error: first\nsecond"
+            format!(
+                "Request: {}\n\
+             Message:\nsnapd transport error: first\nsecond",
+                install_request("myna")
+            )
         );
     }
 
@@ -1210,8 +1247,11 @@ mod tests {
 
         assert_eq!(
             crate::backend_ui::system_error_details(&error),
-            "Request: POST /v2/snaps/myna (install, latest/edge)\n\
-             Message: snapd transport error: connection refused"
+            format!(
+                "Request: {}\n\
+             Message: snapd transport error: connection refused",
+                install_request("myna")
+            )
         );
     }
 

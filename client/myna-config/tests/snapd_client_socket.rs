@@ -29,6 +29,7 @@ use myna_config::command::{CancellationToken, CommandOutput, FakeCommandRunner};
 use myna_config::domain::{connection_snapshot, ActiveBackendState, BackendIdentity};
 use myna_config::ports::{SystemConfigurator, SystemConfiguratorError};
 use myna_config::snap_changes::{ApplyProgress, ChangeInProgress};
+use myna_config::snap_install::{install_request, INSTALL_CHANNEL};
 
 fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
     MainContext::new().block_on(future)
@@ -1059,10 +1060,11 @@ fn a_failed_change_is_reported() {
 
 const CHANGE_12_ACCEPTED: &str = r#"{"type":"async","status-code":202,"change":"12"}"#;
 
-/// The same install `snap install --edge myna` makes, asked as the user:
-/// snapd raises polkit's prompt for `io.snapcraft.snapd.manage` itself.
+/// The same install `snap install --channel=<the deb's channel> myna`
+/// makes, asked as the user: snapd raises polkit's prompt for
+/// `io.snapcraft.snapd.manage` itself.
 #[test]
-fn installing_a_snap_asks_for_edge_and_hands_back_its_change() {
+fn installing_a_snap_asks_for_the_deb_s_channel_and_hands_back_its_change() {
     let fake = FakeSnapd::start(vec![step(
         "POST /v2/snaps/myna ",
         http_body(202, "Accepted", CHANGE_12_ACCEPTED),
@@ -1076,7 +1078,31 @@ fn installing_a_snap_asks_for_edge_and_hands_back_its_change() {
     assert_eq!(calls.len(), 1, "{calls:?}");
     assert!(calls[0].starts_with("POST /v2/snaps/myna HTTP/1.1\r\n"));
     assert!(calls[0].contains("X-Allow-Interaction: true\r\n"));
-    assert!(calls[0].ends_with("\r\n\r\n{\"action\":\"install\",\"channel\":\"latest/edge\"}"));
+    let body = format!("\r\n\r\n{{\"action\":\"install\",\"channel\":\"{INSTALL_CHANNEL}\"}}");
+    assert!(calls[0].ends_with(&body), "{calls:?}");
+}
+
+/// Myna, a speech backend and each add-on Install more models offers: one
+/// channel, the deb's, for all of them.
+#[test]
+fn every_myna_snap_installs_from_the_deb_s_channel() {
+    for snap in [
+        "myna",
+        "myna-parakeet",
+        "myna-text",
+        "myna-translation",
+        "myna-piper",
+    ] {
+        let fake = FakeSnapd::start(vec![step(
+            &format!("POST /v2/snaps/{snap} "),
+            http_body(202, "Accepted", CHANGE_12_ACCEPTED),
+            None,
+        )]);
+        block_on(fake.client().install_snap(snap, CancellationToken::new())).unwrap();
+        let calls = fake.calls.lock().unwrap().clone();
+        let body = format!("\r\n\r\n{{\"action\":\"install\",\"channel\":\"{INSTALL_CHANNEL}\"}}");
+        assert!(calls[0].ends_with(&body), "{snap}: {calls:?}");
+    }
 }
 
 #[test]
@@ -1201,7 +1227,7 @@ fn a_refused_install_names_its_request() {
     assert_eq!(
         refused,
         Err(SystemConfiguratorError::snapd_authorization_denied(
-            "POST /v2/snaps/myna (install, latest/edge)",
+            install_request("myna"),
             401,
             "access denied",
         ))
@@ -1219,7 +1245,7 @@ fn an_install_snapd_rejects_reports_its_reason() {
     assert_eq!(
         rejected,
         Err(SystemConfiguratorError::snapd_execution(
-            "POST /v2/snaps/myna (install, latest/edge)",
+            install_request("myna"),
             Some(400),
             "cannot install \"myna\": feature flag validation failed",
         ))

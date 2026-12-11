@@ -776,6 +776,7 @@ pub fn completes(before: &[Component], after: &[Component]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snap_install::INSTALL_FLAG;
 
     fn snap(name: &str) -> InstalledSnap {
         InstalledSnap {
@@ -1502,11 +1503,11 @@ mod tests {
             stderr: String::new(),
         };
         assert_eq!(
-            failed_set_up_step(Some(&command(&["install", "--edge", "myna"]))),
+            failed_set_up_step(Some(&command(&["install", INSTALL_FLAG, "myna"]))),
             ComponentId::Myna
         );
         assert_eq!(
-            failed_set_up_step(Some(&command(&["install", "--edge", "myna-parakeet"]))),
+            failed_set_up_step(Some(&command(&["install", INSTALL_FLAG, "myna-parakeet"]))),
             ComponentId::Model
         );
         assert_eq!(

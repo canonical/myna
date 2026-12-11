@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::CommandRequest;
 use crate::domain::CommandResult;
-use crate::snap_install::StoreError;
+use crate::snap_install::{StoreError, INSTALL_FLAG};
 
 /// Command-line flag that runs a backend apply's plan.
 pub const APPLY_PLAN_FLAG: &str = "--apply-plan";
@@ -34,7 +34,7 @@ pub enum PlanKind {
     /// A backend's settings: `modelctl` calls and a restart.
     Apply,
     /// snapd's `experimental.user-daemons` flag and installs of Myna's own
-    /// snaps from edge.
+    /// snaps from the deb's channel.
     SetUp,
 }
 
@@ -162,7 +162,7 @@ fn run_operation(
     execute: impl Fn(&PlanOperation) -> PlanResult,
 ) -> PlanResult {
     let result = execute(operation);
-    let ["install", "--edge", snap] = operation
+    let ["install", INSTALL_FLAG, snap] = operation
         .arguments
         .iter()
         .map(String::as_str)
@@ -239,8 +239,8 @@ fn validate_set_up(args: &[&str]) -> Result<(), String> {
     let is_mynas = |snap: &str| snap == crate::onboarding::MYNA_SNAP || is_provider(snap);
     match args {
         ["set", "system", "experimental.user-daemons=true"] => Ok(()),
-        ["install", "--edge", snap] if is_mynas(snap) => Ok(()),
-        ["install", "--edge", spec] if spec.contains('+') => match spec.split_once('+') {
+        ["install", INSTALL_FLAG, snap] if is_mynas(snap) => Ok(()),
+        ["install", INSTALL_FLAG, spec] if spec.contains('+') => match spec.split_once('+') {
             Some((snap, component)) if is_addon_component(snap, component) => Ok(()),
             _ => Err(format!("{spec} is not a download of Myna's")),
         },
@@ -248,7 +248,7 @@ fn validate_set_up(args: &[&str]) -> Result<(), String> {
             Some(snap) if is_provider(snap) => Ok(()),
             _ => Err(format!("{slot} is not a model's provider slot")),
         },
-        ["install", "--edge", snap] => Err(format!("{snap} is not one of Myna's snaps")),
+        ["install", INSTALL_FLAG, snap] => Err(format!("{snap} is not one of Myna's snaps")),
         _ => Err(unexpected(args)),
     }
 }
@@ -392,7 +392,7 @@ mod tests {
 
     /// Each run of `operation`, the results given in turn.
     fn runs(results: &[(i32, &str)]) -> (usize, PlanResult) {
-        let operation = op(&["install", "--edge", "myna"]);
+        let operation = op(&["install", INSTALL_FLAG, "myna"]);
         let count = std::cell::Cell::new(0);
         let result = run_operation(&operation, |operation| {
             let (exit_status, stderr) = results[count.get()];
@@ -544,27 +544,27 @@ mod tests {
     fn set_up_touches_only_the_flag_and_mynas_snaps() {
         let plan = vec![
             op(&["set", "system", "experimental.user-daemons=true"]),
-            op(&["install", "--edge", "myna"]),
-            op(&["install", "--edge", "myna-parakeet"]),
-            op(&["install", "--edge", "myna-whisper"]),
-            op(&["install", "--edge", "myna-funasr"]),
+            op(&["install", INSTALL_FLAG, "myna"]),
+            op(&["install", INSTALL_FLAG, "myna-parakeet"]),
+            op(&["install", INSTALL_FLAG, "myna-whisper"]),
+            op(&["install", INSTALL_FLAG, "myna-funasr"]),
             op(&["connect", "myna:backend", "myna-parakeet:provider"]),
             op(&["connect", "myna:backend", "myna-whisper:provider"]),
             op(&["connect", "myna:backend", "myna-funasr:provider"]),
-            op(&["install", "--edge", "myna-translation"]),
-            op(&["install", "--edge", "myna-text+model-disfluency-en"]),
+            op(&["install", INSTALL_FLAG, "myna-translation"]),
+            op(&["install", INSTALL_FLAG, "myna-text+model-disfluency-en"]),
             op(&["connect", "myna:backend", "myna-translation:provider"]),
-            op(&["install", "--edge", "myna-piper"]),
-            op(&["install", "--edge", "myna-piper+voice-en-us-norman"]),
+            op(&["install", INSTALL_FLAG, "myna-piper"]),
+            op(&["install", INSTALL_FLAG, "myna-piper+voice-en-us-norman"]),
             op(&["connect", "myna:backend", "myna-piper:provider"]),
         ];
         assert_eq!(validate_plan(PlanKind::SetUp, &plan), Ok(()));
 
         let rejected = [
-            op(&["install", "--edge", "firefox"]),
+            op(&["install", INSTALL_FLAG, "firefox"]),
             op(&["install", "myna"]),
-            op(&["install", "--edge", "--dangerous", "myna"]),
-            op(&["install", "--edge", "myna", "myna-parakeet"]),
+            op(&["install", INSTALL_FLAG, "--dangerous", "myna"]),
+            op(&["install", INSTALL_FLAG, "myna", "myna-parakeet"]),
             op(&["set", "system", "experimental.user-daemons=false"]),
             op(&["set", "system", "proxy.http=http://evil"]),
             op(&["restart", "myna-whisper"]),
@@ -573,13 +573,13 @@ mod tests {
             op(&["connect", "myna:backend", "myna-parakeet:other"]),
             op(&["connect", "myna:pipewire", "myna-parakeet:provider"]),
             op(&["disconnect", "myna:backend", "myna-parakeet:provider"]),
-            op(&["install", "--edge", "myna-parakeet+model-x"]),
-            op(&["install", "--edge", "myna-text+../x"]),
-            op(&["install", "--edge", "myna-text+gpu"]),
-            op(&["install", "--edge", "gemma4+model-x"]),
-            op(&["install", "--edge", "myna-piper+model-x"]),
-            op(&["install", "--edge", "myna-piper+voice-../x"]),
-            op(&["install", "--edge", "myna-text+voice-en-us-norman"]),
+            op(&["install", INSTALL_FLAG, "myna-parakeet+model-x"]),
+            op(&["install", INSTALL_FLAG, "myna-text+../x"]),
+            op(&["install", INSTALL_FLAG, "myna-text+gpu"]),
+            op(&["install", INSTALL_FLAG, "gemma4+model-x"]),
+            op(&["install", INSTALL_FLAG, "myna-piper+model-x"]),
+            op(&["install", INSTALL_FLAG, "myna-piper+voice-../x"]),
+            op(&["install", INSTALL_FLAG, "myna-text+voice-en-us-norman"]),
         ];
         for operation in rejected {
             assert!(
@@ -590,6 +590,78 @@ mod tests {
         // Neither kind accepts the other's operations.
         assert!(validate_plan(PlanKind::Apply, &plan[..1]).is_err());
         assert!(validate_plan(PlanKind::Apply, &plan[1..2]).is_err());
+    }
+
+    /// The deb decides the channel. A set-up that could name another would
+    /// let anyone who reaches the executor point root's snapd at it.
+    #[test]
+    fn set_up_installs_from_the_deb_s_channel_and_no_other() {
+        let channel = crate::snap_install::INSTALL_CHANNEL;
+        assert_eq!(INSTALL_FLAG, format!("--channel={channel}"));
+        let snaps = ["myna", "myna-parakeet", "myna-text+model-disfluency-en"];
+        for snap in snaps {
+            let operation = op(&["install", INSTALL_FLAG, snap]);
+            assert_eq!(
+                validate_plan(PlanKind::SetUp, std::slice::from_ref(&operation)),
+                Ok(()),
+                "{operation:?}"
+            );
+        }
+
+        let other_channels = [
+            "latest/stable",
+            "latest/candidate",
+            "latest/beta",
+            "latest/edge",
+            "latest/edge/main",
+            "latest/edge/evil",
+            "edge",
+            "edge/main",
+            "stable",
+            "",
+        ]
+        .into_iter()
+        .filter(|other| *other != channel)
+        .map(|other| format!("--channel={other}"));
+        let flags = other_channels.chain(
+            [
+                "--edge",
+                "--beta",
+                "--candidate",
+                "--stable",
+                "--channel",
+                "--dangerous",
+                "--classic",
+                "--devmode",
+            ]
+            .map(str::to_owned),
+        );
+        let mut rejected: Vec<Vec<String>> = Vec::new();
+        for flag in flags.chain([format!("{INSTALL_FLAG}x"), format!("{INSTALL_FLAG}/x")]) {
+            for snap in snaps {
+                rejected.push(vec!["install".into(), flag.clone(), snap.into()]);
+            }
+        }
+        for snap in snaps {
+            let split = ["install", "--channel", channel, snap];
+            let extra = ["install", INSTALL_FLAG, "--edge", snap];
+            let twice = ["install", INSTALL_FLAG, INSTALL_FLAG, snap];
+            let after = ["install", snap, INSTALL_FLAG];
+            let refresh = ["refresh", INSTALL_FLAG, snap];
+            for words in [&split[..], &extra, &twice, &after, &refresh] {
+                rejected.push(words.iter().map(|word| (*word).to_owned()).collect());
+            }
+        }
+        for arguments in rejected {
+            let operation = PlanOperation {
+                executable: "snap".to_owned(),
+                arguments,
+            };
+            assert!(
+                validate_plan(PlanKind::SetUp, std::slice::from_ref(&operation)).is_err(),
+                "{operation:?}"
+            );
+        }
     }
 
     #[test]
