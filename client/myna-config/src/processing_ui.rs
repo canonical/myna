@@ -1329,6 +1329,29 @@ pub(crate) mod tests {
         gio::Settings::new_full(&schema, Some(backend), None)
     }
 
+    /// Run the main loop for `ms`, long enough for idle work and the
+    /// keyfile store's file monitor.
+    pub(crate) fn pump(ms: u64) {
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+        while std::time::Instant::now() < end {
+            glib::MainContext::default().iteration(false);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    /// Type `text` a key at a time into whatever holds `window`'s focus,
+    /// as a person would: a key goes nowhere once focus has left its field.
+    pub(crate) fn type_keys(window: &gtk::Window, text: &str) {
+        for key in text.chars() {
+            if let Some(field) = GtkWindowExt::focus(window).and_downcast::<gtk::Text>() {
+                // As a key does: it replaces what is selected.
+                field.delete_selection();
+                field.emit_by_name::<()>("insert-at-cursor", &[&key.to_string()]);
+            }
+            pump(100);
+        }
+    }
+
     /// The setups list over `graphs`.
     pub(crate) fn installed(graphs: &Graphs) -> (Rc<ProcessingUi>, adw::PreferencesPage) {
         let page = adw::PreferencesPage::new();

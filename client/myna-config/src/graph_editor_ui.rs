@@ -593,7 +593,9 @@ fn find(root: &gtk::Widget, wanted: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::processing_ui::tests::{all, installed, settle, NarrowWindow, NARROW};
+    use crate::processing_ui::tests::{
+        all, installed, pump, settle, type_keys, NarrowWindow, NARROW,
+    };
     use myna_core::graphs::Graphs;
 
     fn open_new(kind: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
@@ -925,6 +927,52 @@ mod tests {
             let id = ui.editor.borrow().as_ref().unwrap().id.clone();
             assert_eq!(ui.processing().graph(&id).unwrap().name, "Meeting");
             win.close();
+        });
+    }
+
+    /// The real store is a keyfile, which reports each write a second time
+    /// when its file monitor fires.
+    #[test]
+    fn a_name_typed_over_the_keyfile_store_is_kept_and_so_is_focus() {
+        crate::ui::on_gtk_thread(|| {
+            let file = std::env::temp_dir().join(format!("myna-name-{}", std::process::id()));
+            drop(std::fs::remove_file(&file));
+            let backend =
+                gio::functions::keyfile_settings_backend_new(file.to_str().unwrap(), "/", None);
+            let settings = crate::processing_ui::tests::store_over(&backend);
+            Graphs::shipped().write(&settings).unwrap();
+            let page = adw::PreferencesPage::new();
+            let nav = adw::NavigationView::new();
+            nav.add(&adw::NavigationPage::new(&page, "home"));
+            let overlay = adw::ToastOverlay::new();
+            overlay.set_child(Some(&nav));
+            let ui = ProcessingUi::install(&nav, &page, &overlay, settings);
+            let win = gtk::Window::builder()
+                .child(&overlay)
+                .default_width(800)
+                .default_height(900)
+                .build();
+            win.present();
+            ui.add_graph(Kind::Dictation);
+            pump(500);
+            let id = ui.editor.borrow().as_ref().unwrap().id.clone();
+            let editor = ui.editor.borrow().as_ref().unwrap().page.clone();
+            let entry = find_named(editor.upcast_ref(), "graph-name")
+                .and_downcast::<adw::EntryRow>()
+                .unwrap();
+            assert!(entry.grab_focus());
+            pump(100);
+            // Select the old name, which the first key then replaces.
+            GtkWindowExt::focus(&win)
+                .and_downcast::<gtk::Text>()
+                .expect("the caret in Name")
+                .select_region(0, -1);
+            type_keys(&win, "My mail");
+            pump(500);
+            assert_eq!(entry.text(), "My mail");
+            assert_eq!(ui.processing().graph(&id).unwrap().name, "My mail");
+            win.destroy();
+            drop(std::fs::remove_file(&file));
         });
     }
 }
