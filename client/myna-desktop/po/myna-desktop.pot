@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 15:50+0000\n"
+"POT-Creation-Date: 2026-12-11 16:33+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -112,53 +112,58 @@ msgid "Not copied: the desktop did not take the text"
 msgstr ""
 
 #: src/process/deliver.rs:169
-msgid "Not spoken: no voice is installed for this language"
+msgid ""
+"Not spoken: no voices are set up. Install or connect them in Myna Settings"
 msgstr ""
 
 #: src/process/deliver.rs:172
-msgid "Not spoken: Myna cannot reach the speech service"
+msgid "Not spoken: no voice reads this language. Add one in Myna Settings"
 msgstr ""
 
 #: src/process/deliver.rs:175
+msgid "Not spoken: Myna cannot reach the speech service"
+msgstr ""
+
+#: src/process/deliver.rs:178
 msgid "Not spoken: the speech service did not take the text"
 msgstr ""
 
 #. TRANSLATORS: {file} is a file's name; Settings chooses it again.
-#: src/process/deliver.rs:191
+#: src/process/deliver.rs:194
 msgid "Not saved: Myna cannot reach {file}. Choose the file again"
 msgstr ""
 
 #. TRANSLATORS: {file} is a file's name.
-#: src/process/deliver.rs:195
+#: src/process/deliver.rs:198
 msgid "Not saved: Myna was never given {file}. Choose the file again"
 msgstr ""
 
-#: src/process/pipeline.rs:623
+#: src/process/pipeline.rs:650
 msgid ""
 "{step} needs {component} installed, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:631
+#: src/process/pipeline.rs:658
 msgid "A step cannot run here, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:635
+#: src/process/pipeline.rs:662
 msgid "A step is not answering, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:679
+#: src/process/pipeline.rs:706
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline.rs:690
+#: src/process/pipeline.rs:717
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline.rs:738
+#: src/process/pipeline.rs:765
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline.rs:740
+#: src/process/pipeline.rs:767
 msgid "No speech found"
 msgstr ""
 
@@ -256,7 +261,7 @@ msgstr ""
 msgid "Speakers were not labelled: speaker identification is not installed"
 msgstr ""
 
-#: src/files.rs:370 src/captions.rs:811
+#: src/files.rs:370 src/captions.rs:823
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
