@@ -164,7 +164,12 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     ui.nav().push(&page);
     refresh(ui);
     // On the first choice, not the name: a stray keystroke renames nothing.
+    // This can run late on a busy machine: a caret put in Name by then stays.
     gtk::glib::idle_add_local_once(move || {
+        let focus = page.root().and_then(|root| RootExt::focus(&root));
+        if focus.is_some_and(|f| f.is_ancestor(&name)) && name.selection_bounds().is_none() {
+            return;
+        }
         name.select_region(0, 0);
         let first = ["input", "model"]
             .iter()
@@ -715,6 +720,32 @@ mod tests {
                 .find_map(|w| w.downcast_ref::<adw::EntryRow>())
                 .expect("the name");
             assert_eq!(name.selection_bounds().map(|(a, b)| b - a), None);
+            window.destroy();
+        });
+    }
+
+    /// A click in Name before the page has picked its first focus.
+    #[test]
+    fn a_caret_put_in_the_name_at_once_stays_there() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _) = installed(&Graphs::shipped());
+            let window = gtk::Window::builder().child(&ui.nav()).build();
+            window.present();
+            settle();
+            ui.add_graph(Kind::Dictation);
+            let page = ui.editor().unwrap().page.clone();
+            let name = find_named(page.upcast_ref(), "graph-name").expect("Name");
+            let mut inside = Vec::new();
+            all(&name, &mut inside);
+            let text = inside
+                .into_iter()
+                .find_map(|w| w.downcast::<gtk::Text>().ok())
+                .expect("its text");
+            assert!(text.grab_focus_without_selecting());
+            text.set_position(-1);
+            settle();
+            let focus = GtkWindowExt::focus(&window).expect("focus");
+            assert!(focus.is_ancestor(&name), "focus went to {focus:?}");
             window.destroy();
         });
     }
