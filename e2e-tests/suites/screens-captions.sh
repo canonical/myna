@@ -8,7 +8,7 @@
 #   1. Background Opacity moves with the keyboard and lands in the store;
 #      Fade When Paused lands; the Font and Background Tint buttons open
 #      their dialogs and Escape closes them; Reset Appearance takes the
-#      stored look away again
+#      stored look away again (the fade choice stays, it is not the look)
 #   2. where the shell draws the captions (GNOME) there is no Caption Window
 #      button and the Announce switch is there; elsewhere Show Captions opens
 #      the caption window and the desktop shows it
@@ -44,11 +44,12 @@ shot --polkit allow \
     "click:Background Tint@$BTN" "waitfor:Captions Tint" shot:$S/04-tint.png key:Escape "gone:Captions Tint" \
     "$(poll "$(stored captions-opacity 3)")" \
     "click:Reset Appearance@$BTN" \
-    "$(poll "$(unset_key captions-opacity)")" "$(poll "$(unset_key captions-fade-on-pause)")" \
+    "$(poll "$(unset_key captions-opacity)")" \
     shot:$S/05-reset.png \
     || { echo "the look rows failed" >&2; FAILED=1; }
 assert_on "Reset took the opacity out of the store" "$(unset_key captions-opacity)"
-assert_on "Reset took the fade choice out of the store" "$(unset_key captions-fade-on-pause)"
+# Fade is a behaviour, not the look: Reset Appearance leaves it as chosen.
+assert_on "Reset leaves the fade choice as it was" "$(stored captions-fade-on-pause false)"
 assert_on "Escape on the font and tint dialogs stored no font or tint" \
     "$(unset_key captions-font) && $(unset_key captions-tint)"
 
