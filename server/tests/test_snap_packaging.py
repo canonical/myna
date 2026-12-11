@@ -383,6 +383,7 @@ def _run_reselect_hook(
     hook: str = RESELECT_HOOK,
     components: tuple[str, ...] = ("model-base",),
     auto_rc: int | None = None,
+    active_model: str = "",
 ):
     """Run a hook that re-selects an installed snap's engine against fake
     modelctl/snapctl (hardware-observe connected); return the calls."""
@@ -394,7 +395,10 @@ def _run_reselect_hook(
     _fake_python(bin_dir, gpu=gpu, npu=npu, npu_present=npu_present, calls=str(calls))
     fakes = {
         "snapctl": f"""#!/bin/sh
-case "$1" in set) echo "snapctl $*" >> {calls} ;; esac
+case "$1" in
+    set) echo "snapctl $*" >> {calls} ;;
+    get) echo "{active_model}" ;;
+esac
 exit 0
 """,
         "modelctl": f"""#!/bin/sh
@@ -515,6 +519,20 @@ case " $* " in *" --stderr "*) cat >&2 ;; *) cat >/dev/null ;; esac
     return calls.read_text(encoding="utf-8").splitlines()
 
 
+@pytest.mark.parametrize("gpu", [True, False], ids=["gpu", "no-gpu"])
+def test_reselection_keeps_the_chosen_model(tmp_path: Path, gpu: bool) -> None:
+    result, ran = _run_reselect_hook(
+        "whisper-snap",
+        tmp_path,
+        status='{"engine": "cpu"}',
+        gpu=gpu,
+        components=("model-base", "model-small"),
+        active_model="small",
+    )
+    assert result.returncode == 0, result.stderr
+    assert "snapctl set cache.active-model=base" not in ran, ran
+
+
 def test_a_sideload_without_the_default_model_keeps_an_installed_one(tmp_path: Path) -> None:
     """A sideload cannot fetch the cpu engine's default (base) from the store,
     and the hook failing would fail the whole install."""
@@ -547,6 +565,31 @@ def test_install_scores_hardware_when_the_gpu_is_usable(snap_dir: str, tmp_path:
         snap_dir, tmp_path, components=["model-base"], hardware_observe=True, gpu=True
     )
     assert any(c.startswith("modelctl use-engine --auto") for c in ran), ran
+
+
+@pytest.mark.parametrize("hardware", ["xdna2", "plain"])
+def test_a_gpu_install_selects_an_installed_model(tmp_path: Path, hardware: str) -> None:
+    """The GPU engine defaults to small. A fresh install with only gpu-nvidia and
+    base selected it anyway: modelctl then asks the store for model-small, and the
+    server waits for it (sideloaded, the request fails and the GPU goes unused)."""
+    ran = _run_install_hook(
+        "whisper-snap",
+        tmp_path,
+        components=["gpu-nvidia", "model-base"],
+        hardware_observe=True,
+        gpu=True,
+        npu_present=hardware == "xdna2",
+    )
+    engine = next(i for i, c in enumerate(ran) if c.startswith("modelctl use-engine"))
+    assert "snapctl set cache.active-model=base" in ran[:engine], ran
+
+
+def test_a_gpu_install_without_any_model_leaves_the_default_to_modelctl(tmp_path: Path) -> None:
+    """A store install has no weights yet: modelctl fetches the engine's default."""
+    ran = _run_install_hook(
+        "whisper-snap", tmp_path, components=[], hardware_observe=True, gpu=True
+    )
+    assert not any("cache.active-model" in c and " set " in c for c in ran), ran
 
 
 @pytest.mark.parametrize("snap_dir", MULTI_ENGINE_SNAPS)
