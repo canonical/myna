@@ -669,6 +669,18 @@ impl Follow {
             _ => None,
         });
         match failure {
+            // The capture gave up on a source that had sound and still runs
+            // (a loaded machine loses audio): listen again. Playing has to be
+            // heard anew, so a stream that went silent is tried only once.
+            Some((code, _))
+                if code == CAPTURE_FAILED
+                    && self.playing
+                    && running(&self.nodes.borrow(), &target) =>
+            {
+                self.break_line();
+                self.playing = false;
+                End::Finished
+            }
             // The capture stopped getting audio: the app paused or went
             // quiet, which is no failure of the captions.
             Some((code, _)) if code == CAPTURE_FAILED => {
@@ -1480,6 +1492,23 @@ mod tests {
         rig.fake.hear(0.2);
         settle().await;
         assert!(playing(&rig));
+    }
+
+    /// A capture that lost audio under load ends its session; the source goes
+    /// on playing, so the captions have to as well.
+    #[tokio::test(start_paused = true)]
+    async fn lost_audio_from_a_playing_source_opens_the_next_session() {
+        let rig = rig(vec![app(7, "Firefox")], firefox());
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final("First.".into())];
+        settle().await;
+        rig.fake.hear(0.2);
+        settle().await;
+        rig.fake.fault.store(true, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        rig.fake.fault.store(false, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        assert_eq!(rig.fake.started.lock().unwrap().len(), 2);
+        assert_eq!(status(&rig, "talk").unwrap().status, Status::Listening);
     }
 
     fn tab(serial: u64, media: &str, running: bool) -> AudioNode {
