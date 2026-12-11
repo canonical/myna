@@ -137,7 +137,7 @@ else
     install_hud_host_entry
 fi
 for m in funasr nemotron; do
-    M=$(echo "$m" | tr a-z A-Z)
+    M=$(echo "$m" | tr '[:lower:]' '[:upper:]')
     snapvar=E2E_${M}_SNAP compvar=E2E_${M}_COMP
     case $m in funasr) cname=sensevoice ;; nemotron) cname=nemotron-en ;; esac
     lxc file push "${!snapvar}" "$VM/root/myna-$m.snap"

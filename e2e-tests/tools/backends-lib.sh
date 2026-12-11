@@ -42,5 +42,5 @@ hud_up() { pgrep -u "$USER" -x myna-hud >/dev/null; }
 # How many of the words (a regex alternation) the field's text holds, as a
 # number of distinct words.
 words_heard() {
-    field_get plain | tr 'A-Z' 'a-z' | grep -oE "$1" | sort -u | wc -l
+    field_get plain | tr '[:upper:]' '[:lower:]' | grep -oE "$1" | sort -u | wc -l
 }
