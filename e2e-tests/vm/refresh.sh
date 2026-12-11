@@ -50,6 +50,9 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
+# Every step checks its own result: parallel_jobs calls this behind `||`,
+# where bash ignores `set -e` inside the function, so a killed or failed
+# provision once went on to swap a half-built copy in and delete the VM.
 # shellcheck disable=SC2329 # runs through parallel_jobs
 refresh_one() {
     local d=${1%%:*} r=${1##*:} vm new
@@ -57,11 +60,16 @@ refresh_one() {
     new=$(E2E_DESKTOP=$d E2E_VM_SUFFIX=-new vm_name "$r")
     snapshots "$vm" | grep -qx bare || { echo "$vm has no bare snapshot: provision it first" >&2; return 1; }
     lxc delete --force "$new" 2>/dev/null || true
-    lxc copy "$vm/bare" "$new" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY"
-    E2E_VM_SUFFIX=-new E2E_UPGRADE=1 "$HERE/provision.sh" --desktop "$d" --release "$r"
-    stop_vm "$new"
-    lxc rename "$vm" "$vm-old"
-    lxc rename "$new" "$vm"
+    lxc copy "$vm/bare" "$new" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY" || return 1
+    E2E_VM_SUFFIX=-new E2E_UPGRADE=1 "$HERE/provision.sh" --desktop "$d" --release "$r" || return 1
+    # Only a copy with every stage the VM has replaces it.
+    local stage
+    for stage in $(snapshots "$vm"); do
+        snapshots "$new" | grep -qx "$stage" || { echo "$new lacks stage $stage: $vm kept" >&2; return 1; }
+    done
+    stop_vm "$new" || return 1
+    lxc rename "$vm" "$vm-old" || return 1
+    lxc rename "$new" "$vm" || { lxc rename "$vm-old" "$vm"; return 1; }
     lxc delete --force "$vm-old"
 }
 
