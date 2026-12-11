@@ -112,12 +112,10 @@ dictate() {
 # switch LABEL SNAP FROM: the model chip's Change the Shared Model, through Settings.
 switch() {
     local label=$1 snap=$2 from=$3
-    shot waitfor:Diagnostics click:Advanced wait:3 dump 2>&1 \
-        | lxc exec "$VM" --user 1000 -- sh -c "cat > /home/ubuntu/myna-shot/out/advanced-$snap.txt"
     shot --polkit cancel \
         waitfor:Diagnostics click:Advanced "waitfor:$from, $CHIP" shot:$S/$snap-0-before.png \
-        "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 \
-        "pick:$label@$RADIO" wait:3 shot:$S/$snap-1-picked.png \
+        "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
+        "popclick:$label@$RADIO" wait:3 shot:$S/$snap-1-picked.png \
         "waitfor:$label, $CHIP" "gone:Changing to $label failed" "waitfor:$label, $CHIP" shot:$S/$snap-2-chosen.png \
         || { echo "FAIL: switching to $label" >&2; FAILED=1; }
     assert_on "$label: the shared model is stored" "grep -q \"speech-model='$snap'\" $STORE"
