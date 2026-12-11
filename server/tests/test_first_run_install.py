@@ -165,9 +165,7 @@ def test_provider_env_is_written_beside_the_status(tmp_path: Path) -> None:
     box = Sandbox(tmp_path)
     assert box.run().returncode == 0
     assert (box.share / "provider.env").read_text(encoding="utf-8") == (
-        "SNAP_NAME=myna-parakeet\n"
-        "SNAP_INSTANCE_NAME=myna-parakeet\n"
-        "UNIX_SOCKET=myna.sock\n"
+        "SNAP_NAME=myna-parakeet\nSNAP_INSTANCE_NAME=myna-parakeet\nUNIX_SOCKET=myna.sock\n"
     )
 
 
