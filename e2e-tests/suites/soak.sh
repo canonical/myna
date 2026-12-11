@@ -15,6 +15,9 @@
 #      tidy (the shipped setup) active, a virtual microphone looping
 #      public-domain read speech (the clip with natural pauses of 2.5 to
 #      5.5 s, and a little room noise in them), the field app, the HUD
+#   0b. a 15 s dictation, whose history proves Clean and tidy ran on Parakeet;
+#      then the record is switched off (it is, as shipped; E2E_SOAK_HISTORY=1
+#      keeps it on, which makes the daemon hold the press's audio)
 #   1. the dictation: Toggle, then the sampler (tools/soak-sample.py, root in
 #      the VM) writes out/soak.csv and out/soak-state.csv until the time is
 #      up; a second Toggle ends it
@@ -22,8 +25,7 @@
 #      process that restarted, steady RSS, fd or thread growth over the last
 #      15 minutes, a jump to a new level, a dictation that ended early or
 #      whose tail (the last minute of audio) never reached the field
-#   3. the typed text and the history agree the setup ran: Clean and tidy,
-#      on Parakeet, and the daemon logged no lost audio
+#   3. the daemon logged no lost audio
 #
 # The clip's words are matched, not a sentence: the transcript is the model's.
 set -uo pipefail
@@ -124,6 +126,25 @@ if dict 'hud_host_start && sleep 3 && pgrep -u "$USER" -x myna-hud' >/dev/null 2
 REQUIRE="myna-desktop,server,myna-text,pipewire,wireplumber,ibus-daemon$HUD"
 dict 'ps -eo pid,user,comm,args > myna-shot/out/ps-start.txt'
 
+step 0b "a short dictation proves the setup, then the record is switched off"
+dict dictation_toggle
+assert_dict "recording" 'wait_until 30 dictation_state_is recording'
+assert_dict "the daemon hears the speech" 'wait_until 20 dictation_hears_audio'
+sleep 15
+dict dictation_toggle
+assert_dict "idle after the stop" 'wait_until 90 dictation_state_is idle'
+LAST="tail -n1 $HISTORY"
+assert_on "the history records the dictation" "$LAST | jq -e '.typed | length > 0'"
+assert_on "Clean and tidy was the setup that ran" "$LAST | jq -e '.chain[0] == \"clean-and-tidy\"'"
+assert_on "Parakeet heard it" "$LAST | jq -e '.model | test(\"parakeet\")'"
+assert_on "all three steps ran" "$LAST | jq -e '[.steps[].task] | (index(\"text.cleanup\") != null and index(\"text.numbers\") != null and index(\"text.punctuation\") != null)'"
+evidence short
+# The record keeps the whole press's audio in the daemon (16-bit, 1.8 MiB a
+# minute, by design): a person who dictates for long has it off, as shipped.
+# E2E_SOAK_HISTORY=1 keeps it on, to measure that tape.
+[ -n "${E2E_SOAK_HISTORY:-}" ] || assert_on "the record is off for the soak, as shipped" "$EDIT set processing-history false"
+assert_dict "the field is cleared and focused afresh" 'field_clear && field_focus other && field_focus plain'
+
 step 1 "the dictation: ${MINUTES} minutes, sampled every 10 s"
 dict 'rm -f myna-shot/out/soak.done myna-shot/out/soak.stop'
 on "sudo setsid python3 -I myna-shot/soak-sample.py $OUT $(on 'id -u' | tr -d '\r') $SECONDS_TOTAL --require $REQUIRE >$OUT/soak-sample.log 2>&1 </dev/null &"
@@ -160,12 +181,7 @@ if on "$REPORT > $OUT/soak-report.txt 2>&1; rc=\$?; cat $OUT/soak-report.txt; ex
 assert_on "the chart was written" "test -s $OUT/soak.svg"
 assert_on "the CSV has a row per process and sample" "[ \$(wc -l < $OUT/soak.csv) -gt $((SECONDS_TOTAL / 10)) ]"
 
-step 4 "the setup that ran"
-LAST="tail -n1 $HISTORY"
-assert_on "the history records the dictation" "$LAST | jq -e '.typed | length > 0'"
-assert_on "Clean and tidy was the setup that ran" "$LAST | jq -e '.chain[0] == \"clean-and-tidy\"'"
-assert_on "Parakeet heard it" "$LAST | jq -e '.model | test(\"parakeet\")'"
-assert_on "all three steps ran" "$LAST | jq -e '[.steps[].task] | (index(\"text.cleanup\") != null and index(\"text.numbers\") != null and index(\"text.punctuation\") != null)'"
+step 4 "the daemon"
 assert_on "the daemon lost no audio" \
     "! journalctl --user -u snap.myna.myna.service --no-pager | grep -q 'ctrl: capture lost'"
 [ -z "$HUD" ] || assert_dict "the HUD's log has no GTK critical" 'hud_log_clean'
