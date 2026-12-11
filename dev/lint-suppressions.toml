@@ -24,6 +24,7 @@ exempt = [
     "client/myna-config/src/bin/command_runner_fixture.rs",
     "client/build-support/version.rs",
     "client/myna-config/build.rs",
+    "client/myna-config/build/**",
 ]
 
 # Approved production FFI / invariant / test-only-cfg suppressions.
