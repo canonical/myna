@@ -37,3 +37,9 @@ Dear Sam, new line, thanks. = Dear Sam\nThanks.
 - `[examples]` are checked by `cargo test -p myna-text`: every file needs some, and each must produce its right side.
 - `status` is `draft` until a speaker of the language has read the file, then `reviewed`. Both are offered while Myna is in beta, so users can report mistakes; the manifest's `covers.language` must list every file (a test checks it).
 - The step's settings page offers the groups (`groups`, a set; `default` is the start) and a table of every phrase (`table`): what the user changed is stored as a difference from these files (`[group]` sections, `-phrase` for one taken away, `phrase = typed text` for a changed or new one), so an update of a file still reaches rows they never touched. The group names are the choices in `text-snap/models/tasks.json`; a test checks both agree. The difference is kept per language, as `table.<language>` (`table.fr`), and a call reads only the one for the language it is run in.
+
+## Getting a draft read
+
+A speaker of the language gets `commands/<tag>.conf`, this file and `en.conf` to compare with, and, for the same language, `client/myna-core/data/retraction/<tag>.conf` ("scratch that", same format). Ask for: the phrases they would really say (variants are cheap), the marks their language types (French spaces its `?`), phrases to remove, and `[examples]` lines that must hold, including plain sentences that use the same words and must stay. It comes back as a pull request: `cargo test -p myna-text -p myna-core` runs the examples, and whoever merges sets `status = reviewed`.
+
+The files do not go through Weblate as they are: it translates fixed keys of a base file, and here the keys are the phrases themselves, with a different number of them in each language.
