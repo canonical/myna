@@ -83,7 +83,7 @@ EOF
 lxc file push --uid 1000 --gid 1000 --mode 0755 "$CAPTURE/uri-capture.sh" "$VM/home/ubuntu/myna-shot/uri-capture.sh"
 lxc file push --uid 1000 --gid 1000 "$CAPTURE/uri-capture.desktop" "$VM/home/ubuntu/.local/share/applications/uri-capture.desktop"
 rm -r -- "$CAPTURE"
-on 'update-desktop-database ~/.local/share/applications; for t in https http; do xdg-mime default uri-capture.desktop x-scheme-handler/$t; done; gio mime x-scheme-handler/https; cat ~/.config/mimeapps.list' 2>&1
+on 'update-desktop-database ~/.local/share/applications; mkdir -p ~/.config; printf "[Default Applications]\nx-scheme-handler/https=uri-capture.desktop\nx-scheme-handler/http=uri-capture.desktop\n" > ~/.config/mimeapps.list; gio mime x-scheme-handler/https' 2>&1
 assert_on "https links open the stand-in browser" \
     'gio mime x-scheme-handler/https | grep -q "Default application.*uri-capture.desktop"'
 

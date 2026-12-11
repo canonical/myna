@@ -65,10 +65,11 @@ if [ "$DESKTOP" = gnome ]; then
 else
     shot --polkit allow \
         waitfor:Diagnostics "tab:Captions" "waitfor:Caption Window" \
-        "click:Show Captions@$BTN" "$(poll 'pgrep -x myna-captions')" wait:3 shot:$S/06-window.png \
+        "click:Caption Window@$BTN" "$(poll 'pgrep -x myna-captions')" wait:3 shot:$S/06-window.png \
         || { echo "Show Captions failed" >&2; FAILED=1; }
     assert_on "the caption window process is up" 'pgrep -x myna-captions'
-    assert_caption_window
+    # With no captions setup on the window stays empty and unmapped; the
+    # `setups` suite asserts it mapped once words play.
     on 'pkill -x myna-captions; true' >/dev/null 2>&1
 fi
 
