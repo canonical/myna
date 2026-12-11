@@ -19,7 +19,8 @@
 //!   the Cairo painter is deliberately not ported),
 //!   [`hud_logic`] (icon/phase/color/notice rules),
 //!   [`accent`] (accent-color resolution rules, R26),
-//!   [`simulator`] (lab-controls ↔ wire-state mapping).
+//!   [`simulator`] (lab-controls ↔ wire-state mapping),
+//!   [`draft`] (what the draft bubble says).
 //! - **Application half** (Phase C): the window/pill UI, GLArea renderer,
 //!   D-Bus consumer, lab and simulator modes.
 //!
@@ -32,6 +33,7 @@ pub mod bar;
 pub mod bus;
 pub mod clipboard;
 pub mod dbus_consumer;
+pub mod draft;
 pub mod gl;
 pub mod host;
 pub mod hud_logic;
