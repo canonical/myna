@@ -10,6 +10,8 @@ use std::cell::RefCell;
 use std::fmt;
 use std::io::{Read, Seek};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use pipewire::{
@@ -147,9 +149,13 @@ impl Clip {
     }
 }
 
-/// Play `clip` of read-aloud speech and block until PipeWire has played it.
-pub fn speak(clip: &Clip) -> Result<(), PlaybackError> {
-    play_as(clip, None, "myna-speech", "Accessibility")
+/// How often playing speech looks whether it is to stop.
+const STOP_EVERY: Duration = Duration::from_millis(20);
+
+/// Play `clip` of read-aloud speech and block until PipeWire has played it,
+/// or until `stop` is set, which cuts it there.
+pub fn speak(clip: &Clip, stop: Arc<AtomicBool>) -> Result<(), PlaybackError> {
+    play_as(clip, None, "myna-speech", "Accessibility", stop)
 }
 
 /// Play `clip` on the default output and block until PipeWire has played it.
@@ -159,11 +165,17 @@ pub fn play(clip: &Clip) -> Result<(), PlaybackError> {
 
 /// [`play`] against the daemon named `remote` rather than the default one.
 pub fn play_on(clip: &Clip, remote: Option<&str>) -> Result<(), PlaybackError> {
-    play_as(clip, remote, "myna-cue", "Notification")
+    play_as(clip, remote, "myna-cue", "Notification", Arc::default())
 }
 
 /// [`play_on`] as the stream `name`, in media role `role`.
-fn play_as(clip: &Clip, remote: Option<&str>, name: &str, role: &str) -> Result<(), PlaybackError> {
+fn play_as(
+    clip: &Clip,
+    remote: Option<&str>,
+    name: &str,
+    role: &str,
+    stop: Arc<AtomicBool>,
+) -> Result<(), PlaybackError> {
     let main_loop =
         MainLoopRc::new(None).map_err(|e| PlaybackError(format!("no PipeWire loop: {e}")))?;
     let context = ContextRc::new(&main_loop, None)
@@ -197,6 +209,20 @@ fn play_as(clip: &Clip, remote: Option<&str>, name: &str, role: &str) -> Result<
     drop(
         deadline
             .update_timer(Some(clip.duration() + SLACK), None)
+            .into_result(),
+    );
+
+    let stopping = main_loop.loop_().add_timer({
+        let finish = finish.clone();
+        move |_| {
+            if stop.load(Ordering::SeqCst) {
+                finish(Ok(()));
+            }
+        }
+    });
+    drop(
+        stopping
+            .update_timer(Some(STOP_EVERY), Some(STOP_EVERY))
             .into_result(),
     );
 
@@ -294,6 +320,7 @@ fn play_as(clip: &Clip, remote: Option<&str>, name: &str, role: &str) -> Result<
     drop(stream.disconnect());
     drop(listener);
     drop(deadline);
+    drop(stopping);
     let result = outcome.borrow_mut().take();
     result.unwrap_or_else(|| Err(PlaybackError("playback ended without an outcome".into())))
 }

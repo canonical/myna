@@ -34,4 +34,8 @@ pub trait Speaker: Send + Sync {
         language: Option<&str>,
         voice: Option<&str>,
     ) -> Result<(), SpeakError>;
+
+    /// Stop reading, what plays and what waits: the user is about to talk,
+    /// and the microphone would hear it.
+    fn hush(&self) {}
 }

@@ -8,7 +8,8 @@
 //! Speech Dispatcher is not used.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -29,15 +30,16 @@ const VOICES_WITHIN: Duration = Duration::from_secs(2);
 const MAX_SAMPLES: usize = 48_000 * 600;
 const MAX_LINE: u64 = 1 << 16;
 
-/// Plays mono samples at a rate and returns once they were heard.
-pub type Play = Arc<dyn Fn(u32, Vec<i16>) -> Result<(), String> + Send + Sync>;
+/// Plays mono samples at a rate and returns once they were heard, or once
+/// the flag is set.
+pub type Play = Arc<dyn Fn(u32, Vec<i16>, Arc<AtomicBool>) -> Result<(), String> + Send + Sync>;
 
 fn pipewire() -> Play {
-    Arc::new(|rate, samples| {
+    Arc::new(|rate, samples, stop| {
         let Some(clip) = myna_audio::playback::Clip::from_pcm(rate, &samples) else {
             return Ok(());
         };
-        myna_audio::playback::speak(&clip).map_err(|e| e.to_string())
+        myna_audio::playback::speak(&clip, stop).map_err(|e| e.to_string())
     })
 }
 
@@ -47,6 +49,8 @@ pub struct VoiceSpeech {
     play: Play,
     /// Held while one text is playing, so the next waits its turn.
     turn: Arc<tokio::sync::Mutex<()>>,
+    /// Set to silence the texts taken so far; a fresh one after each hush.
+    hushed: Mutex<Arc<AtomicBool>>,
 }
 
 fn unavailable(e: impl std::fmt::Display) -> SpeakError {
@@ -108,6 +112,7 @@ impl VoiceSpeech {
             dir,
             play,
             turn: Arc::default(),
+            hushed: Mutex::default(),
         }
     }
 
@@ -182,6 +187,11 @@ async fn sentences(
 
 #[async_trait]
 impl Speaker for VoiceSpeech {
+    fn hush(&self) {
+        let mut hushed = self.hushed.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut *hushed).store(true, Ordering::SeqCst);
+    }
+
     async fn speak(
         &self,
         text: &str,
@@ -191,6 +201,11 @@ impl Speaker for VoiceSpeech {
         if text.trim().is_empty() {
             return Ok(());
         }
+        let stop = self
+            .hushed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         let (socket, voice) = self.choose(language, voice).await?;
         let request = Request::Speak {
             voice,
@@ -215,8 +230,11 @@ impl Speaker for VoiceSpeech {
         tokio::spawn(async move {
             let _turn = turn.lock().await;
             while let Some(samples) = waiting.recv().await {
-                let play = play.clone();
-                let played = tokio::task::spawn_blocking(move || play(rate, samples)).await;
+                if stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                let (play, stop) = (play.clone(), stop.clone());
+                let played = tokio::task::spawn_blocking(move || play(rate, samples, stop)).await;
                 if let Ok(Err(e)) = played {
                     myna_core::info_log!("process", "read aloud not played: {e}");
                     return;
@@ -240,7 +258,7 @@ mod tests {
     fn recorder() -> (Play, Played) {
         let played = Played::default();
         let log = played.clone();
-        let play: Play = Arc::new(move |rate, samples| {
+        let play: Play = Arc::new(move |rate, samples, _| {
             log.lock().unwrap().push((rate, samples));
             Ok(())
         });
@@ -393,6 +411,33 @@ mod tests {
             assert_eq!(speech.speak("  ", None, None).await, Ok(()), "blank");
         }
         assert!(stranger.asked.lock().unwrap().is_empty());
+    }
+
+    /// A new dictation hushes the reading: the sentence playing is told to
+    /// stop, and nothing after it is played.
+    #[tokio::test]
+    async fn hushing_stops_the_sentence_and_drops_the_rest() {
+        let provider = provider("hush", "myna-piper", SPOKEN);
+        let (started, mut playing) = mpsc::unbounded_channel();
+        let play: Play = Arc::new(move |_, samples, stop| {
+            started.send(samples).unwrap();
+            for _ in 0..400 {
+                if stop.load(Ordering::SeqCst) {
+                    return Ok(());
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err("never told to stop".into())
+        });
+        let speech = VoiceSpeech::playing(Some(provider.dir.clone()), play);
+        speech.speak("Hi.", Some("en"), None).await.unwrap();
+        assert_eq!(playing.recv().await, Some(vec![1, 2]));
+        speech.hush();
+        let rest = tokio::time::timeout(Duration::from_millis(500), playing.recv()).await;
+        assert!(rest.is_err(), "played after the hush: {rest:?}");
+        speech.speak("Again.", Some("en"), None).await.unwrap();
+        let next = tokio::time::timeout(Duration::from_secs(1), playing.recv()).await;
+        assert_eq!(next.unwrap(), Some(vec![1, 2]), "the next one is read");
     }
 
     #[tokio::test]

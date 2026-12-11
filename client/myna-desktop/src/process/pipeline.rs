@@ -553,6 +553,11 @@ impl Processor for Pipeline {
             .as_ref()
             .filter(|files| files.begin())
             .and_then(|files| files.running());
+        // The microphone is about to open: it must not hear Myna reading. A
+        // file job uses no microphone.
+        if self.file.is_none() {
+            self.speaker.hush();
+        }
         let graph = match &self.per_press {
             Some(graph) => graph(),
             None => self.graph.borrow().clone(),
@@ -1814,10 +1819,18 @@ mod tests {
         );
     }
 
-    struct Voice(std::sync::Mutex<Vec<String>>, bool);
+    struct Voice(
+        std::sync::Mutex<Vec<String>>,
+        bool,
+        std::sync::atomic::AtomicUsize,
+    );
 
     #[async_trait]
     impl Speaker for Voice {
+        fn hush(&self) {
+            self.2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+
         async fn speak(
             &self,
             text: &str,
@@ -1833,9 +1846,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_new_dictation_hushes_the_reading() {
+        let voice = std::sync::Arc::new(Voice(Default::default(), false, Default::default()));
+        let mut p = pipeline(None, Vec::new()).await.speaker(voice.clone());
+        let hushes = || voice.2.load(std::sync::atomic::Ordering::SeqCst);
+        let before = hushes();
+        p.prepare();
+        assert_eq!(hushes(), before + 1);
+    }
+
+    #[tokio::test]
     async fn a_read_aloud_output_speaks_after_the_end_and_is_recorded() {
         use myna_core::graphs::{Output, Sink};
-        let voice = std::sync::Arc::new(Voice(Default::default(), false));
+        let voice = std::sync::Arc::new(Voice(Default::default(), false, Default::default()));
         let mut p = pipeline(None, Vec::new()).await.speaker(voice.clone());
         let mut graph = Graph::new("s", "S", Vec::new());
         graph.outputs = vec![Output {
@@ -1859,7 +1882,7 @@ mod tests {
         p.finished(Ending::Cancelled, "").await;
         assert_eq!(voice.0.lock().unwrap().len(), 1, "a cancel speaks nothing");
 
-        let mute = std::sync::Arc::new(Voice(Default::default(), true));
+        let mute = std::sync::Arc::new(Voice(Default::default(), true, Default::default()));
         p = p.speaker(mute);
         p.prepare();
         p.passed("Two.");

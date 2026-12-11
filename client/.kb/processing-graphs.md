@@ -32,7 +32,7 @@ Dictation, captions (`enabled-caption-graphs`), and file-transcription graphs al
 
 ## Voices
 
-Voice snaps (`voice_wire::CURATED`, `MYNA_ROLE=voice` on the same content plug) answer `myna-voice-v1` (`myna_core::voice_wire`). `myna-desktop/src/speech.rs` asks for the voices at each read-aloud, `voice_wire::pick` takes the setup's voice only when it reads the text's language, and the audio plays on Myna's own PipeWire stream, one text after another.
+Voice snaps (`voice_wire::CURATED`, `MYNA_ROLE=voice` on the same content plug) answer `myna-voice-v1` (`myna_core::voice_wire`). `myna-desktop/src/speech.rs` asks for the voices at each read-aloud, `voice_wire::pick` takes the setup's voice only when it reads the text's language, and the audio plays on Myna's own PipeWire stream, one text after another. A dictation press hushes it (`Speaker::hush`), or the microphone would hear Myna and type it.
 
 Speech Dispatcher is deliberately not used, not even as a fallback: its one queue is shared with the screen reader, and a read-aloud there delays Orca's feedback until it ends.
 
