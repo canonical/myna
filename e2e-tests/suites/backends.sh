@@ -116,7 +116,7 @@ switch() {
     shot --polkit cancel \
         waitfor:Diagnostics click:Advanced "waitfor:$from, $CHIP" shot:$S/$snap-0-before.png \
         "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 \
-        "activate:$label@$RADIO" wait:3 shot:$S/$snap-1-picked.png \
+        "pick:$label@$RADIO" wait:3 shot:$S/$snap-1-picked.png \
         "waitfor:$label, $CHIP" "gone:Changing to $label failed" "waitfor:$label, $CHIP" shot:$S/$snap-2-chosen.png \
         || { echo "FAIL: switching to $label" >&2; FAILED=1; }
     assert_on "$label: the shared model is stored" "grep -q \"speech-model='$snap'\" $STORE"
