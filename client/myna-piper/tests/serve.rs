@@ -1,0 +1,187 @@
+//! The server on its socket, with a stand-in voice graph, and then the
+//! real one (`MYNA_PIPER_VOICES`, with `espeak-ng` and `ORT_DYLIB_PATH`).
+
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use myna_core::voice_wire::{Line, Request, Voices};
+use myna_piper::phonemes::{Espeak, Phonemize};
+use myna_piper::server::Server;
+use myna_piper::synth::{Failure, Load, Onnx, Synth};
+use myna_piper::voices::Installed;
+
+/// One sample per id.
+struct Counting;
+
+impl Synth for Counting {
+    fn run(&mut self, ids: &[i64]) -> Result<Vec<i16>, Failure> {
+        Ok(ids.iter().map(|&id| id as i16).collect())
+    }
+}
+
+struct Loader;
+
+impl Load for Loader {
+    fn load(&mut self, voice: &Installed) -> Result<Box<dyn Synth>, Failure> {
+        if voice.voice.id.starts_with("broken") {
+            return Err("loading it failed".into());
+        }
+        Ok(Box::new(Counting))
+    }
+}
+
+struct Echo;
+
+impl Phonemize for Echo {
+    fn ipa(&self, _voice: &str, clause: &str) -> io::Result<String> {
+        Ok(clause.to_owned())
+    }
+}
+
+fn scratch(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("myna-piper-serve-{tag}-{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&dir));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn voice(root: &Path, id: &str) {
+    let dir = root.join(id);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{id}.onnx")), "").unwrap();
+    let config = r#"{"audio":{"sample_rate":16000},"espeak":{"voice":"en"},
+        "language":{"code":"en_US"},"dataset":"test",
+        "phoneme_id_map":{"_":[0],"^":[1],"$":[2],"a":[14],".":[10]}}"#;
+    std::fs::write(dir.join(format!("{id}.onnx.json")), config).unwrap();
+}
+
+fn start(tag: &str, server: Server) -> PathBuf {
+    let socket = scratch(tag).join("v.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || Arc::new(server).serve(&listener));
+    socket
+}
+
+fn ask(socket: &Path, request: &str) -> BufReader<UnixStream> {
+    let mut stream = UnixStream::connect(socket).unwrap();
+    stream.write_all(format!("{request}\n").as_bytes()).unwrap();
+    BufReader::new(stream)
+}
+
+fn line(from: &mut impl BufRead) -> Line {
+    let mut line = String::new();
+    from.read_line(&mut line).unwrap();
+    serde_json::from_str(&line).unwrap()
+}
+
+/// The rate and each sentence's samples.
+fn speak(socket: &Path, voice: &str, text: &str) -> Result<(u32, Vec<Vec<i16>>), String> {
+    let request = Request::Speak {
+        voice: voice.into(),
+        text: text.into(),
+    };
+    let mut from = ask(socket, &serde_json::to_string(&request).unwrap());
+    let first = line(&mut from);
+    if let Some(error) = first.error {
+        return Err(error);
+    }
+    let mut sentences = Vec::new();
+    loop {
+        let next = line(&mut from);
+        if let Some(error) = next.error {
+            return Err(error);
+        }
+        if next.done {
+            return Ok((first.rate.unwrap(), sentences));
+        }
+        let mut bytes = vec![0; next.samples.unwrap() * 2];
+        from.read_exact(&mut bytes).unwrap();
+        sentences.push(
+            bytes
+                .chunks_exact(2)
+                .map(|b| i16::from_le_bytes(b.try_into().unwrap()))
+                .collect(),
+        );
+    }
+}
+
+fn voices(socket: &Path) -> Voices {
+    let mut from = ask(socket, r#"{"op":"voices"}"#);
+    let mut line = String::new();
+    from.read_line(&mut line).unwrap();
+    serde_json::from_str(&line).unwrap()
+}
+
+#[test]
+fn it_lists_what_is_installed_now_and_speaks_sentence_by_sentence() {
+    let root = scratch("voices");
+    let server = Server::new(vec![root.clone()], Box::new(Echo), Box::new(Loader));
+    let socket = start("speak", server);
+    assert!(voices(&socket).voices.is_empty());
+
+    voice(&root, "en_US-a");
+    let listed = voices(&socket);
+    assert_eq!(listed.protocol, "myna-voice-v1");
+    assert_eq!(listed.voices[0].id, "en_US-a");
+
+    let (rate, sentences) = speak(&socket, "en_US-a", "a. a.").unwrap();
+    assert_eq!(rate, 16000);
+    let sentence = vec![1, 0, 14, 0, 10, 0, 2];
+    assert_eq!(sentences, [sentence.clone(), sentence]);
+}
+
+#[test]
+fn what_it_cannot_do_is_an_error_line() {
+    let root = scratch("errors");
+    voice(&root, "broken");
+    let server = Server::new(vec![root], Box::new(Echo), Box::new(Loader));
+    let socket = start("refuse", server);
+    assert_eq!(speak(&socket, "gone", "a"), Err("no such voice".into()));
+    assert_eq!(
+        speak(&socket, "broken", "a"),
+        Err("loading it failed".into())
+    );
+    let mut from = ask(&socket, "not json");
+    assert_eq!(line(&mut from).error.as_deref(), Some("unreadable request"));
+}
+
+/// Every installed voice reads a sentence of its language.
+#[test]
+fn the_real_voices_speak() {
+    let Some(root) = std::env::var_os("MYNA_PIPER_VOICES") else {
+        return;
+    };
+    let server = Server::new(
+        vec![root.into()],
+        Box::new(Espeak("espeak-ng".into())),
+        Box::new(Onnx { threads: 2 }),
+    );
+    let socket = start("real", server);
+    let installed = voices(&socket).voices;
+    assert!(!installed.is_empty(), "no voice under MYNA_PIPER_VOICES");
+    for voice in installed {
+        let text = if voice.reads("es") {
+            "Buenos días. ¿Cómo está usted hoy?"
+        } else {
+            "Good morning. How are you today?"
+        };
+        let (rate, sentences) = speak(&socket, &voice.id, text).unwrap();
+        assert_eq!(sentences.len(), 2, "{}", voice.id);
+        let seconds = sentences.concat().len() as f32 / rate as f32;
+        assert!((1.0..8.0).contains(&seconds), "{}: {seconds} s", voice.id);
+        // Heard back by a speech model: MYNA_PIPER_OUT keeps what was said.
+        if let Some(out) = std::env::var_os("MYNA_PIPER_OUT") {
+            let bytes: Vec<u8> = sentences
+                .concat()
+                .iter()
+                .flat_map(|s| s.to_le_bytes())
+                .collect();
+            let out = PathBuf::from(out).join(format!("{}-{rate}.s16le", voice.id));
+            std::fs::write(out, bytes).unwrap();
+        }
+    }
+}
