@@ -252,7 +252,7 @@ daemon's `State`, `AudioPeak`, the field's length and the clip words typed).
 are in its docstring) draws `out/soak.svg` and fails on a pid change, steady
 RSS, fd or thread growth over the last 15 minutes after a quarter-run
 warm-up, a persistent step up to a new level, a daemon that left `recording`,
-or a last minute of audio that typed no clip words. A run under 10 minutes
+or a last minute of audio that typed no clip words. A growth that slows in the window's second half (an allocator settling) is reported, not failed. The record is switched off for the soak, as shipped (`E2E_SOAK_HISTORY=1` keeps it, and the daemon then holds the press's audio, 1.8 MiB a minute, by design), after a 15 s proving dictation whose history shows Clean and tidy ran on Parakeet. GNOME in the VM has no HUD (the shell extension is in the deb), so it is not watched there. A run under 10 minutes
 (`E2E_SOAK_MINUTES=2`, the smoke variant) checks the suite's machinery and
 gates no slope. `run-e2e.sh` of the night rig does not pass the variables:
 `ssh chug 'E2E_SOAK=1 ~/nightrig/run-e2e.sh NAME gnome resolute soak'`.
