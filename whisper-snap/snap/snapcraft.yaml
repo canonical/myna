@@ -253,20 +253,23 @@ parts:
   # built from server/native/amd_npu_whisper (staged by dev/prepare.sh)
   # against the same headers. Pinned in amd-npu-runtime/pins.env and
   # flm.sha256; FastFlowLM's flm server is not shipped. libwhisper_npu needs
-  # libgomp, which core24 lacks.
+  # libgomp, which core24 lacks. amd64-only: the engines are AVX-512 code.
   amd-npu-runtime:
     plugin: nil
     source: amd-npu-runtime
     build-packages:
-      - ca-certificates
-      - curl
-      - g++-13 # FastFlowLM's engine makefiles name it
-      - libdrm-dev # FastFlowLM's amdxdna_accel.h includes libdrm/drm.h
-      - make
-      - zstd
+      - on amd64:
+          - ca-certificates
+          - curl
+          - g++-13 # FastFlowLM's engine makefiles name it
+          - libdrm-dev # FastFlowLM's amdxdna_accel.h includes libdrm/drm.h
+          - make
+          - zstd
     stage-packages:
-      - libgomp1
+      - on amd64:
+          - libgomp1
     override-build: |
+      [ "$CRAFT_ARCH_BUILD_FOR" = amd64 ] || exit 0
       usr="$CRAFT_PART_INSTALL/usr"
       ./assemble.sh "$CRAFT_PART_INSTALL" "$usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/libgomp.so.1"
       # The deb's doc dir is a symlink into gcc-14-base, which core24 has.
