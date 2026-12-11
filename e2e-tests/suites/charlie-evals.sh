@@ -43,9 +43,10 @@ PY
 [ -s "$OUT/cases" ] || { echo "FAIL: $E2E_CHARLIE_DIR holds no case"; exit 1; }
 
 on 'mkdir -p myna-shot/out myna-shot/charlie'
-while IFS=$'\t' read -r id _ _ wav; do
+# The cases come on fd 3: lxc and on() read stdin.
+while IFS=$'\t' read -r -u 3 id _ _ wav; do
     lxc file push --uid 1000 --gid 1000 --mode 0600 "$wav" "$VM/home/ubuntu/myna-shot/charlie/$id.wav"
-done < "$OUT/cases"
+done 3< "$OUT/cases"
 
 assert_on "the settings schemas are compiled" 'glib-compile-schemas myna-shot/schemas'
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
@@ -66,7 +67,7 @@ typed='{}'
 for model in "${MODELS[@]}"; do
     assert_on "$model is connected" \
         "snap connections myna | grep -q 'myna:backend.*$model:provider' || sudo snap connect myna:backend $model:provider"
-    while IFS=$'\t' read -r id language vocabulary _; do
+    while IFS=$'\t' read -r -u 3 id language vocabulary _; do
         want="$model $language $vocabulary"
         if [ "$want" != "$CURRENT" ]; then
             assert_on "$id on $model: $language, vocabulary $vocabulary" \
@@ -89,7 +90,7 @@ for model in "${MODELS[@]}"; do
         text=$(dict 'field_get plain')
         echo "$id on $model typed: $text"
         typed=$(jq --arg id "$id" --arg m "$model" --arg t "$text" '.[$id][$m] = $t' <<< "$typed")
-    done < "$OUT/cases"
+    done 3< "$OUT/cases"
 done
 
 echo "$typed" > "$OUT/typed.json"
