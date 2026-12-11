@@ -263,7 +263,8 @@ for SUITE in "${SUITES[@]}"; do
     SNAP=$(sed -n 's/^# snapshot: //p' "$FILE")
     # Every variable a suite requires must be set, else it is skipped.
     NEEDS=''
-    for need in $(sed -n 's/^# requires: //p' "$FILE"); do
+    read -ra required <<< "$(sed -n 's/^# requires: //p' "$FILE")"
+    for need in "${required[@]}"; do
         [ -n "${!need:-}" ] || NEEDS="$NEEDS${NEEDS:+ }$need"
     done
     if [ -n "$NEEDS" ]; then
