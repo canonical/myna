@@ -52,3 +52,20 @@ lists the models a component would add before it is installed.
 each file's sha256 and url), its NOTICE and any config. `dev/stage-models.py`
 stages the files, and `dev/sync-components.py` writes the component stanzas
 of `snap/snapcraft.yaml` (`make lint-snaps` fails when they drift).
+
+## Training the tagger
+
+`dev/tagger/` rebuilds `myna-disfluency-en` from nothing, on the test box
+(a GPU, tens of GB of memory; never a laptop):
+
+```bash
+dev/tagger/run.sh ~/auto/tagger/work <eval dir> <name>
+```
+
+It fetches its text and base model at pinned revisions (`sources.py`,
+licences recorded in `data/SOURCES.json`), makes synthetic examples
+(`gen.py`), fine-tunes (`train.py`) and exports int8 ONNX (`export.py`)
+under a memory cap. The eval sets in `<eval dir>` are kept out of the
+examples word for word, then `evaluate.py` scores the model through a
+built `myna-text`, against the shipped one and the stutter rule alone.
+Nothing is uploaded.

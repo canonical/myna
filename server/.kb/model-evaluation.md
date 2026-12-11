@@ -135,3 +135,20 @@ Streaming/latency rules and rejected ideas:
 - Implicit repairs need a span model. The bar to ship one: word precision at least 0.95 and at most 1 literal case in 72 damaged, per language; recall comes second.
 - The shipped step is below that bar. Some damage is the stutter rule on deliberate repeats ("a long, long way", "thank you, thank you"), the rest the tagger ("No wait times", "Please wait,", "a coffee, actually, and"). It misses nearly every repair that spans two sentences.
 - The hand-written set is small and English only; es and fr drafts await speakers. No dictated or corpus text is in it.
+
+## Disfluency tagger retrain (2026-12-11)
+
+`dev/tagger/` rebuilds `myna-disfluency-en` (sources, generator, training, export, scoring through a built `myna-text`). Two retrains on chug, scored at tau 0.9 on `self-repair-en.md` (on branch `auto/text-quality`) and the vendored tidy and FLEURS sets, all held out of training word for word:
+
+| system | repair P | P excl. rule | repair R | repairs exact | literal damaged | excl. rule | tidy exact | tidy negatives damaged | clean changed |
+|---|---|---|---|---|---|---|---|---|---|
+| shipped tagger | 0.86 | 0.89 | 0.66 | 35/61 | 9/72 | 6/72 | 238/253 | 3/75 | 1/200 |
+| stutter rule alone | 0.87 | 1.00 | 0.15 | 4/61 | 3/72 | 0/72 | 200/253 | 1/75 | 1/200 |
+| retrain v1 | 0.93 | 0.95 | 0.81 | 42/61 | 7/72 | 4/72 | 246/253 | 3/75 | 1/200 |
+| retrain v2 | 0.88 | 0.90 | 0.80 | 43/61 | 10/72 | 7/72 | 244/253 | 4/75 | 1/200 |
+
+- Neither clears the bar (precision 0.95, at most 1 of 72 literal cases damaged), so neither ships. The step cannot clear it while the stutter rule alone damages 3 literal cases ("a long, long way", "come on, come on", "thank you, thank you").
+- New repair shapes (no marks, across sentences, restarts, explicit commands) lift recall from 0.66 to 0.80; precision does not follow. What the model still deletes is the ambiguous middle: "or rather", "X or, I mean, Y", "Please wait,", "No wait times", "a coffee, actually, and".
+- v2 differs from v1 by two generator changes ("I mean" no longer a hedge; stricter names) and one seed of training; its drop is within what one 133-case set can tell apart, so neither change is shown to help or hurt.
+- Raising tau does not buy precision: the wrong deletions are confident (v1 at 0.99: 0.91, same 7 literal cases).
+- Synthetic dev precision is 0.997 at tau 0.9 for both: the generator's examples are far easier than the eval's, so dev numbers do not predict the bar.
