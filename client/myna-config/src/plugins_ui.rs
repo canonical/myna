@@ -1,6 +1,6 @@
 //! The Plugins page: every plugin of the catalog by category, speech
-//! models and the plugins that give steps alike, each to install or
-//! remove. A removal that would stop a setup running asks first, naming
+//! models, the plugins that give steps and the voices alike, each to
+//! install or remove. A removal that would stop a setup running asks first, naming
 //! the setup.
 
 use std::cell::RefCell;
@@ -14,6 +14,7 @@ use crate::addons::{self, Addon, Download};
 use crate::plugins;
 use crate::processing_ui::{Action, ProcessingUi};
 use crate::step_view::{self, World};
+use crate::voices;
 
 pub(crate) struct Page {
     page: adw::NavigationPage,
@@ -105,6 +106,7 @@ pub(crate) fn refresh(ui: &Rc<ProcessingUi>) {
     if manage.speech.borrow().is_some() {
         entries.push((plugins::SPEECH_MODELS.to_owned(), None));
     }
+    entries.push((plugins::VOICES.to_owned(), None));
     let mut groups = Vec::new();
     for (category, members) in plugins::grouped(entries, manage.first.as_deref()) {
         let speech = manage.speech.borrow().clone();
@@ -116,6 +118,9 @@ pub(crate) fn refresh(ui: &Rc<ProcessingUi>) {
         };
         for addon in members.into_iter().flatten() {
             add_plugin(ui, &group, addon, &world);
+        }
+        if category == plugins::VOICES {
+            add_voices(ui, &group);
         }
         groups.push(group);
     }
@@ -232,6 +237,110 @@ fn add_plugin(
     }
 }
 
+/// The voice snap's row, then a row per voice it offers. Each voice
+/// installs with the snap, which alone reads nothing; once Myna is connected
+/// to it, the voices it serves are removable one by one.
+fn add_voices(ui: &Rc<ProcessingUi>, group: &adw::PreferencesGroup) {
+    let standing = ui
+        .standings
+        .borrow()
+        .get(voices::SNAP)
+        .copied()
+        .unwrap_or_default();
+    let busy = ui.busy_with(voices::SNAP);
+    let unconnected = standing.installed && !standing.connected;
+    let name = gettextrs::gettext("Piper Voices");
+    let mut about = gettextrs::gettext("Reads text aloud for the setups that speak, offline.");
+    if unconnected {
+        about = format!(
+            "{about} {}",
+            gettextrs::gettext("Myna is not connected to it.")
+        );
+    }
+    let row = adw::ActionRow::builder()
+        .title(&name)
+        .subtitle(&about)
+        .subtitle_lines(0)
+        .use_markup(false)
+        .build();
+    group.add(&row);
+    if busy {
+        row.add_suffix(&ui.meter());
+    } else if unconnected {
+        let connect = button(
+            ui,
+            &gettextrs::gettext("Connect"),
+            Action::Install(Vec::new()),
+        );
+        // TRANSLATORS: {name} is a plugin, such as "Piper Voices".
+        let what = gettextrs::gettext("Connect {name}").replace("{name}", &name);
+        crate::processing_ui::name_button(&connect, &what);
+        row.add_suffix(&connect);
+    } else if standing.installed {
+        let remove = button(ui, &gettextrs::gettext("Remove"), Action::Remove(None));
+        remove.add_css_class("destructive-action");
+        let what = gettextrs::gettext("Remove {name}").replace("{name}", &name);
+        crate::processing_ui::name_button(&remove, &what);
+        row.add_suffix(&remove);
+    }
+    let served = ui.voices.borrow().clone();
+    for offer in &voices::OFFERS {
+        let language = offer.language.split('-').next().unwrap_or_default();
+        let title = format!("{} ({})", offer.name, step_view::tongue_name(language));
+        let have = standing.connected && served.iter().any(|v| v.id == offer.id);
+        let row = adw::ActionRow::builder()
+            .title(&title)
+            .use_markup(false)
+            .build();
+        if have {
+            row.set_subtitle(&gettextrs::gettext("Installed voice"));
+        }
+        group.add(&row);
+        if busy || unconnected {
+            continue;
+        }
+        let component = offer.component.to_owned();
+        let (control, what) = if have {
+            let remove = button(
+                ui,
+                &gettextrs::gettext("Remove"),
+                Action::Remove(Some(component)),
+            );
+            remove.add_css_class("flat");
+            // TRANSLATORS: {name} is what is removed, such as "Translation".
+            (remove, gettextrs::gettext("Remove {name}"))
+        } else {
+            let install = button(
+                ui,
+                &gettextrs::gettext("Install"),
+                Action::Install(vec![component]),
+            );
+            // TRANSLATORS: {name} is a plugin, such as "Translation".
+            (install, gettextrs::gettext("Install {name}"))
+        };
+        crate::processing_ui::name_button(&control, &what.replace("{name}", &title));
+        row.add_suffix(&control);
+    }
+}
+
+/// A button labelled `label` that asks for `action` on the voice snap.
+fn button(ui: &Rc<ProcessingUi>, label: &str, action: Action) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .label(label)
+        .valign(gtk::Align::Center)
+        .sensitive(!ui.busy())
+        .build();
+    button.connect_clicked({
+        let ui = Rc::downgrade(ui);
+        move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.change_addon(voices::SNAP, action.clone());
+            }
+        }
+    });
+    button
+}
+
 /// The labels of the steps `addon` gives, in a line.
 fn steps(addon: &Addon) -> String {
     let labels: Vec<String> = addon
@@ -339,6 +448,7 @@ pub(crate) mod tests {
     use crate::processing_ui::tests::{all, installed};
     use crate::processing_ui::{ModelChoice, ModelHub};
     use crate::text_install::Standing;
+    use crate::voices;
     use myna_core::graphs::Graphs;
 
     /// A hub whose Speech Models list is one row with a Remove button that
@@ -437,7 +547,7 @@ pub(crate) mod tests {
         crate::ui::on_gtk_thread(|| {
             let (ui, _hub) = with_hub();
             open(&ui, None);
-            assert_eq!(headings(&ui), ["Speech Models", "Text plugins"]);
+            assert_eq!(headings(&ui), ["Speech Models", "Text plugins", "Voices"]);
         });
     }
 
@@ -446,7 +556,68 @@ pub(crate) mod tests {
         crate::ui::on_gtk_thread(|| {
             let (ui, _hub) = with_hub();
             open(&ui, Some("Text plugins"));
-            assert_eq!(headings(&ui), ["Text plugins", "Speech Models"]);
+            assert_eq!(headings(&ui), ["Text plugins", "Speech Models", "Voices"]);
+        });
+    }
+
+    fn voice_snap(ui: &ProcessingUi, installed: bool, connected: bool) {
+        let standing = Standing {
+            installed,
+            connected,
+            network: false,
+        };
+        ui.standings
+            .borrow_mut()
+            .insert(voices::SNAP.into(), standing);
+    }
+
+    fn asked(ui: &ProcessingUi) -> Option<(String, Action)> {
+        ui.requested.borrow_mut().pop()
+    }
+
+    #[test]
+    fn each_voice_installs_with_the_voice_snap() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            open(&ui, None);
+            button_in_row(&ui, "Davefx (Español)", "Install").emit_clicked();
+            let wanted = Action::Install(vec!["voice-es-es-davefx".into()]);
+            assert_eq!(asked(&ui), Some((voices::SNAP.into(), wanted)));
+        });
+    }
+
+    #[test]
+    fn a_voice_snap_myna_is_not_connected_to_offers_to_connect_it() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            voice_snap(&ui, true, false);
+            open(&ui, None);
+            button_in_row(&ui, "Piper Voices", "Connect").emit_clicked();
+            let wanted = Action::Install(Vec::new());
+            assert_eq!(asked(&ui), Some((voices::SNAP.into(), wanted)));
+        });
+    }
+
+    #[test]
+    fn an_installed_voice_is_removed_on_its_own_and_the_snap_whole() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            voice_snap(&ui, true, true);
+            *ui.voices.borrow_mut() = crate::voice_row::parse(Some(
+                r#"[{"id":"en_US-norman-medium","language":"en-US","name":"Norman"}]"#,
+            ));
+            open(&ui, None);
+            button_in_row(&ui, "Norman (English)", "Remove").emit_clicked();
+            let wanted = Action::Remove(Some("voice-en-us-norman".into()));
+            assert_eq!(asked(&ui), Some((voices::SNAP.into(), wanted)));
+            button_in_row(&ui, "Piper Voices", "Remove").emit_clicked();
+            assert_eq!(
+                asked(&ui),
+                Some((voices::SNAP.into(), Action::Remove(None)))
+            );
+            button_in_row(&ui, "LJ Speech (English)", "Install").emit_clicked();
+            let wanted = Action::Install(vec!["voice-en-us-ljspeech".into()]);
+            assert_eq!(asked(&ui), Some((voices::SNAP.into(), wanted)));
         });
     }
 

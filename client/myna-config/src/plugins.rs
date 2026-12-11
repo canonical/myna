@@ -1,6 +1,6 @@
 //! What the Plugins page lists and in which order, GTK-free: every plugin
-//! sits in a category, the speech models in one of Settings' own and the
-//! rest in the one their catalog entry declares.
+//! sits in a category, the speech models and the voices in ones of
+//! Settings' own and the rest in the one their catalog entry declares.
 
 use crate::addons;
 
@@ -8,12 +8,15 @@ use crate::addons;
 /// template.
 pub const SPEECH_MODELS: &str = "Speech Models";
 
+/// The heading over the voices that read aloud, Settings' own as well.
+pub const VOICES: &str = "Voices";
+
 /// The category's heading as shown.
 pub fn title(category: &str) -> String {
-    if category == SPEECH_MODELS {
-        gettextrs::gettext("Speech Models")
-    } else {
-        gettextrs::gettext(category)
+    match category {
+        SPEECH_MODELS => gettextrs::gettext("Speech Models"),
+        VOICES => gettextrs::gettext("Voices"),
+        _ => gettextrs::gettext(category),
     }
 }
 
