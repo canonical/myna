@@ -17,8 +17,8 @@ summary: Whisper speech-to-text inference snap for Myna
 description: |
   Local, offline speech-to-text service exposing the Myna session API on a
   Unix domain socket. Wraps Whisper models served via faster-whisper
-  (CTranslate2) on the CPU or an NVIDIA GPU, or on an AMD XDNA2 NPU
-  (experimental), with hardware-based engine selection and switchable model
+  (CTranslate2) on the CPU or an NVIDIA GPU, or on an AMD XDNA2 NPU,
+  with hardware-based engine selection and switchable model
   sizes via the modelctl CLI.
 
   The service receives PCM audio pushed by clients; it has no access to the
@@ -305,12 +305,12 @@ components:
     summary: Whisper large-v3-turbo weights for AMD XDNA2 NPUs
     description: |
       FastFlowLM's 4-bit (Q4NX) conversion of Whisper large-v3-turbo (MIT), for
-      the experimental amd-npu engine. amd64 only.
+      the amd-npu engine. amd64 only.
   amd-npu-runtime:
     type: standard
     summary: AMD XDNA2 NPU runtime for Whisper (FastFlowLM engine libraries + HRX)
     description: |
-      Runtime for the experimental amd-npu engine: FastFlowLM's Whisper NPU
+      Runtime for the amd-npu engine: FastFlowLM's Whisper NPU
       engine libraries and xclbins (binary-only), the HRX runtime (Apache-2.0),
       libgomp and Myna's shim over them. amd64 only.
   gpu-nvidia:

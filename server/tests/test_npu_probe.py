@@ -457,3 +457,15 @@ def test_a_driver_without_the_version_ioctl_is_reported_unknown(tmp_path, monkey
     node.write_text("")
     monkeypatch.setattr(npu_probe.fcntl, "ioctl", ioctl)
     assert npu_probe.query_npu(node).driver is None
+
+
+@pytest.mark.parametrize(
+    ("devices", "expected"),
+    [((("1022", "17f0", "accel0"),), 0), ((("1022", "1502", "accel0"),), 1), ((), 1)],
+    ids=["xdna2", "xdna1", "none"],
+)
+def test_present_asks_only_for_an_xdna2(tmp_path, monkeypatch, capsys, devices, expected) -> None:
+    """The hooks keep `--auto` off a machine whose NPU failed, whatever the reason."""
+    monkeypatch.setattr(npu_probe, "MACHINE", _machine(tmp_path, devices=devices, flags=""))
+    assert npu_probe.main(["--present"]) == expected
+    assert capsys.readouterr().err == ""

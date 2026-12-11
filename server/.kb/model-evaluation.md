@@ -74,7 +74,7 @@ Streaming/latency rules and rejected ideas:
 
 ## Whisper on the AMD NPU
 
-Experimental `amd-npu` engine (myna-whisper): large-v3-turbo through FastFlowLM's engine built from flm-dev-kit at bbc81315, confined snap, Krackan Ryzen AI 7 350, NPU fw 1.1.2.64, 2026-12-09. English goldens are 82 `manifest-balanced` clips; the keyword tier is 284 dev-clean clips with 327 keyword occurrences and 852 distractors.
+`amd-npu` engine (myna-whisper): large-v3-turbo through FastFlowLM's engine built from flm-dev-kit at bbc81315, confined snap, Krackan Ryzen AI 7 350, NPU fw 1.1.2.64, 2026-12-09. English goldens are 82 `manifest-balanced` clips; the keyword tier is 284 dev-clean clips with 327 keyword occurrences and 852 distractors.
 
 | Set | WER | Keyword recall | False hits | Finalize median / p95 |
 |---|---|---|---|---|

@@ -17,8 +17,8 @@ modelctl set --package ws.unix-socket="$SNAP_COMMON/share/provider/myna.sock"
 
 # Refresh the active engine: apply configuration changes and, if the active
 # engine has been removed, auto-select another (needs hardware info). The
-# amd-npu engine stays only while the NPU passes its check: `--fix` keeps any
-# engine it can still match, and modelctl cannot see the driver or firmware.
+# amd-npu engine stays only while the NPU passes its full check: `--fix` keeps
+# any engine it can still match, and modelctl cannot see the driver or firmware.
 # shellcheck source=whisper-snap/scripts/engine-select.sh
 . "$SNAP/bin/engine-select.sh"
 
@@ -27,7 +27,7 @@ fix_engine() {
     engine="$(modelctl status --format=json | jq -r '.engine // empty')" || engine=""
     if [ "$engine" = amd-npu ] && ! python3 -m myna.server.npu_probe; then
         echo "the amd-npu engine cannot run here: re-selecting" >&2
-        select_engine --verbose
+        NPU_FAILED=1 select_engine --verbose
     else
         modelctl use-engine --fix --assume-yes --verbose
     fi

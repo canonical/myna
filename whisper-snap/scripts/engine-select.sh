@@ -37,13 +37,21 @@ use_cpu() {
     modelctl use-engine cpu --assume-yes "$@"
 }
 
-# nvidia-gpu where modelctl can see an NVIDIA GPU, otherwise cpu. modelctl
-# matches nvidia-gpu on the GPU's compute capability, not on the driver's CUDA
-# version, so ask the driver first: one older than CUDA 12 would get the GPU
-# engine and its components for nothing (#49).
+# amd-npu on an NPU that passes its device check, else nvidia-gpu where
+# modelctl can see a usable NVIDIA GPU, else cpu. modelctl matches both
+# accelerators on less than they need (amd-npu on the PCI id, nvidia-gpu on
+# compute capability, not the driver's CUDA version, #49), so probe first.
+# A caller sets NPU_FAILED once the NPU has failed its check here.
 select_engine() {
+    if [ -z "${NPU_FAILED:-}" ] && python3 -m myna.server.npu_probe --device-only; then
+        modelctl use-engine amd-npu --assume-yes "$@" && return 0
+        NPU_FAILED=1
+    fi
     if python3 -m myna.server.cuda_probe 12.0; then
-        modelctl use-engine --auto --assume-yes "$@" && return 0
+        # --auto would pick amd-npu on an XDNA2 machine that cannot run it.
+        local gpu=--auto
+        if python3 -m myna.server.npu_probe --present; then gpu=nvidia-gpu; fi
+        modelctl use-engine "$gpu" --assume-yes "$@" && return 0
     else
         echo "selecting the cpu engine"
     fi

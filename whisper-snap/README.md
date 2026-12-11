@@ -11,9 +11,8 @@ PCM frames.
 **Status:** model weights ship as per-model snap components (T15) — the
 service needs no network and downloads nothing at runtime. A `cpu` engine
 (baked-in venv) and the `nvidia-gpu` engine with its `gpu-nvidia` runtime
-component are both verified, the GPU one on an RTX 4080 Laptop GPU. An
-experimental `amd-npu` engine for AMD XDNA2 NPUs is packaged but not yet
-verified in the snap (below).
+component are both verified, the GPU one on an RTX 4080 Laptop GPU. The
+`amd-npu` engine runs on AMD XDNA2 NPUs (below).
 Confined clients reach the socket via the `inference-provider` content share
 (T14c, below); identity-based access control remains T17.
 
@@ -123,7 +122,7 @@ sudo snap logs myna-whisper.server | grep 'effective CTranslate2 compute type'
 `int8_float32` may also be selected explicitly, though it is equivalent to
 `int8` on supported CPUs.
 
-## AMD NPU engine (experimental)
+## AMD NPU engine
 
 Powered by [FastFlowLM](https://github.com/ROCm/FastFlowLM).
 
@@ -134,7 +133,8 @@ supported. `myna-server` drives the NPU itself through FastFlowLM's Whisper
 engine libraries (the `amd-npu-runtime` component); FastFlowLM's own server
 is not shipped. The engine offers one model, `large-v3-turbo-npu` (4-bit,
 653 MB), transcribes commit-on-finalize only (the `streaming` key does not
-apply), and is never selected automatically.
+apply). The hooks select it where the NPU passes the driver, firmware and
+column checks below, ahead of a GPU.
 
 ### Requirements
 
@@ -168,11 +168,11 @@ sudo snap install --dangerous \
 sudo snap connect myna-whisper:hardware-observe
 ```
 
-Then select it, and go back with `--auto`:
+To select it by hand, or leave it for the cpu engine:
 
 ```shell
 sudo myna-whisper.whisper use-engine amd-npu --assume-yes
-sudo myna-whisper.whisper use-engine --auto --assume-yes
+sudo myna-whisper.whisper use-engine cpu --assume-yes
 ```
 
 The server checks the NPU when it starts: the requirements above, then a
@@ -180,7 +180,7 @@ known clip transcribed on the NPU, after which it unloads the model again
 until the first dictation. On a machine
 that fails, every dictation fails with the reason, which Myna Settings shows
 under Diagnostics and `snap logs myna-whisper` records; the server keeps
-running and does not switch engines, so go back with `--auto`. The hooks
+running and does not switch engines, so select `cpu`. The hooks
 apply the same check on a refresh or a hardware-observe connection, and move
 a failing install back to the cpu or GPU engine themselves.
 

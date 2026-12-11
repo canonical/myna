@@ -22,15 +22,15 @@ if [ -z "$engine" ]; then
     exit 0
 fi
 
-# amd-npu is experimental, so only `use-engine amd-npu` selects it and
-# `--auto` would drop it. Keep it while the NPU passes its check, which reads
-# the driver and firmware and transcribes a known clip.
+# Keep amd-npu while the NPU passes its full check, which reads the driver and
+# firmware and transcribes a known clip.
 if [ "$engine" = amd-npu ]; then
     if python3 -m myna.server.npu_probe; then
         echo "keeping the amd-npu engine"
         exit 0
     fi
     echo "the amd-npu engine cannot run here: re-selecting" >&2
+    NPU_FAILED=1
 fi
 
 # A failing connect hook makes snapd undo the connection.

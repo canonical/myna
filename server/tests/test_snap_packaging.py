@@ -318,16 +318,30 @@ def test_nvidia_engines_match_on_the_gpus_compute_capability(snap_dir: str) -> N
     )
 
 
-def _fake_python(bin_dir: Path, *, gpu: bool, npu: bool = False, calls: str = "/dev/null") -> None:
+def _fake_python(
+    bin_dir: Path,
+    *,
+    gpu: bool,
+    npu: bool = False,
+    npu_present: bool | None = None,
+    calls: str = "/dev/null",
+) -> None:
     """The snap's python3, with the CUDA and NPU probes scripted: real probes
-    would answer for whatever machine runs the suite. An NPU probe is logged
-    to `calls`, as it runs a transcription on the NPU."""
+    would answer for whatever machine runs the suite. A full NPU probe is logged
+    to `calls`, as it runs a transcription on the NPU. `npu` is its verdict,
+    `npu_present` whether the machine has an XDNA2 at all."""
+    present = npu if npu_present is None else npu_present
     python = bin_dir / "python3"
     python.write_text(
         f"""#!/bin/sh
 case "$1 $2" in
     "-m myna.server.cuda_probe") exit {0 if gpu else 1} ;;
-    "-m myna.server.npu_probe") echo npu_probe >> {calls}; exit {0 if npu else 1} ;;
+    "-m myna.server.npu_probe")
+        case "$3" in
+            --present) exit {0 if present else 1} ;;
+            --device-only) exit {0 if npu else 1} ;;
+        esac
+        echo npu_probe >> {calls}; exit {0 if npu else 1} ;;
 esac
 exec {sys.executable} "$@"
 """,
@@ -365,6 +379,7 @@ def _run_reselect_hook(
     use_engine_rc: int = 0,
     gpu: bool = True,
     npu: bool = False,
+    npu_present: bool | None = None,
     hook: str = RESELECT_HOOK,
     components: tuple[str, ...] = ("model-base",),
     auto_rc: int | None = None,
@@ -376,7 +391,7 @@ def _run_reselect_hook(
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     calls = tmp_path / "calls"
-    _fake_python(bin_dir, gpu=gpu, npu=npu, calls=str(calls))
+    _fake_python(bin_dir, gpu=gpu, npu=npu, npu_present=npu_present, calls=str(calls))
     fakes = {
         "snapctl": f"""#!/bin/sh
 case "$1" in set) echo "snapctl $*" >> {calls} ;; esac
@@ -450,6 +465,8 @@ def _run_install_hook(
     components: list[str],
     hardware_observe: bool = False,
     gpu: bool = False,
+    npu: bool = False,
+    npu_present: bool | None = None,
 ) -> list[str]:
     """Run an install hook without hardware-observe against fake snapctl and
     modelctl; return the calls.
@@ -479,7 +496,8 @@ case " $* " in *" --stderr "*) cat >&2 ;; *) cat >/dev/null ;; esac
     for tool, body in fakes.items():
         (bin_dir / tool).write_text(body, encoding="utf-8")
         (bin_dir / tool).chmod(0o755)
-    _fake_python(bin_dir, gpu=gpu)  # the snap's python has PyYAML
+    # the snap's python has PyYAML
+    _fake_python(bin_dir, gpu=gpu, npu=npu, npu_present=npu_present)
     result = subprocess.run(
         [str(root / "snap" / "hooks" / "install")],
         env={
@@ -555,6 +573,33 @@ def test_reselection_keeps_the_gpu_engine_off_a_driver_it_cannot_use(
     assert not any("--auto" in c for c in ran), ran
 
 
+@pytest.mark.parametrize("gpu", [True, False])
+def test_install_selects_a_usable_npu(tmp_path: Path, gpu: bool) -> None:
+    ran = _run_install_hook(
+        "whisper-snap", tmp_path, components=[], hardware_observe=True, gpu=gpu, npu=True
+    )
+    engines = [c for c in ran if c.startswith("modelctl use-engine")]
+    assert engines == ["modelctl use-engine amd-npu --assume-yes --no-restart --verbose"], ran
+
+
+@pytest.mark.parametrize(
+    ("gpu", "expected"), [(True, "nvidia-gpu"), (False, "cpu")], ids=["gpu", "no-gpu"]
+)
+def test_install_keeps_off_an_npu_it_cannot_use(tmp_path: Path, gpu: bool, expected: str) -> None:
+    """modelctl matches amd-npu on the PCI id, so `--auto` would pick it on old
+    firmware or without the driver."""
+    ran = _run_install_hook(
+        "whisper-snap",
+        tmp_path,
+        components=["model-base"],
+        hardware_observe=True,
+        gpu=gpu,
+        npu_present=True,
+    )
+    engines = [c for c in ran if c.startswith("modelctl use-engine")]
+    assert engines == [f"modelctl use-engine {expected} --assume-yes --no-restart --verbose"], ran
+
+
 @pytest.mark.parametrize("snap_dir", MULTI_ENGINE_SNAPS)
 @pytest.mark.parametrize("hook", ["install", RESELECT_HOOK])
 def test_the_hooks_that_probe_the_driver_may_listen(snap_dir: str, hook: str) -> None:
@@ -566,16 +611,17 @@ def test_the_hooks_that_probe_the_driver_may_listen(snap_dir: str, hook: str) ->
 
 
 @pytest.mark.parametrize("snap_dir", MULTI_ENGINE_SNAPS)
-def test_the_probe_guards_the_only_auto_selected_gpu_engine(snap_dir: str) -> None:
-    """The CUDA probe answers for NVIDIA alone: an engine `--auto` could pick
-    must not be skipped because NVIDIA is unusable. Experimental engines are
-    never auto-selected (modelctl select_stack.go), so only those may join."""
+def test_the_probes_guard_every_auto_selected_accelerator(snap_dir: str) -> None:
+    """The hooks probe NVIDIA and the AMD NPU: an engine `--auto` could pick
+    needs a probe of its own. Experimental engines are never auto-selected
+    (modelctl select_stack.go)."""
     auto = [
         name
         for name, engine in _engine_manifests(snap_dir).items()
         if not engine.get("experimental")
     ]
-    assert sorted(auto) == ["cpu", "nvidia-gpu"]
+    npu = ["amd-npu"] if snap_dir == "whisper-snap" else []
+    assert sorted(auto) == [*npu, "cpu", "nvidia-gpu"]
 
 
 def test_declares_every_engine_it_ships(snap) -> None:
@@ -1608,12 +1654,11 @@ AMD = 0x1022
 XDNA2 = 0x17F0
 
 
-def test_the_npu_engine_is_experimental_and_matched_by_pci_id() -> None:
+def test_the_npu_engine_is_auto_selectable_and_matched_by_pci_id() -> None:
     """modelctl's `type: npu` wants PCI class 0x12xx and XDNA is 0x1180, so the
-    engine matches the device id with no type. Experimental keeps it out of
-    `--auto`: only `use-engine amd-npu` selects it."""
+    engine matches the device id with no type."""
     engine = _engine_manifests("whisper-snap")["amd-npu"]
-    assert engine["experimental"] is True
+    assert not engine.get("experimental")
     npu = [d for d in engine["devices"]["allof"] if d.get("bus") == "pci"]
     assert npu == [
         {"bus": "pci", "vendor-id": AMD, "device-id": XDNA2, "snap-connections": ["accel"]}
@@ -1681,7 +1726,7 @@ ON_NPU = '{"engine": "amd-npu"}'
 
 @pytest.mark.parametrize("hook", NPU_HOOKS)
 def test_a_usable_npu_keeps_the_npu_engine(tmp_path: Path, hook: str) -> None:
-    """--auto never picks an experimental engine, so re-scoring would drop it."""
+    """The working engine is left alone."""
     result, ran = _run_reselect_hook("whisper-snap", tmp_path, status=ON_NPU, npu=True, hook=hook)
     assert result.returncode == 0, result.stderr
     assert "npu_probe" in ran, ran
@@ -1696,10 +1741,10 @@ def test_an_unusable_npu_falls_back_like_a_fresh_install(
     """An NPU-only model has no CPU fallback inside the engine: every dictation
     would fail, or transcribe garbage on old firmware."""
     result, ran = _run_reselect_hook(
-        "whisper-snap", tmp_path, status=ON_NPU, npu=False, gpu=gpu, hook=hook
+        "whisper-snap", tmp_path, status=ON_NPU, npu_present=True, gpu=gpu, hook=hook
     )
     assert result.returncode == 0, result.stderr
-    expected = "use-engine --auto --assume-yes" if gpu else "use-engine cpu --assume-yes"
+    expected = "use-engine nvidia-gpu --assume-yes" if gpu else "use-engine cpu --assume-yes"
     assert any(c.startswith(expected) for c in ran), ran
     assert not any("--fix" in c for c in ran), ran
 

@@ -1,8 +1,10 @@
 """Whether this machine can run the amd-npu engine:
 
-    python3 -m myna.server.npu_probe [--model DIR --npu-runtime DIR | --device-only]
+    python3 -m myna.server.npu_probe [--model DIR --npu-runtime DIR | --device-only | --present]
 
 exits 0 when it can, and 1 with the reason on stderr when it cannot.
+
+``--present`` only asks whether there is an XDNA2 at all, silently.
 
 modelctl matches the engine on the NPU's PCI id alone, which says nothing of
 the driver, the firmware or the runtime. The device checks are AMD's support
@@ -111,15 +113,27 @@ def _read(path: Path) -> str:
     return path.read_text().strip()
 
 
+def _npus(machine: Machine) -> list[Path]:
+    """The XDNA2 NPUs' PCI directories; OSError without a readable sysfs."""
+    pci = sorted((machine.sys / "bus/pci/devices").iterdir())
+    return [d for d in pci if (_read(d / "vendor"), _read(d / "device")) == _PCI_ID]
+
+
+def npu_present(machine: Machine) -> bool:
+    try:
+        return bool(_npus(machine))
+    except OSError:
+        return False
+
+
 def _accel_nodes(machine: Machine) -> list[Path] | str:
     """The XDNA2 NPUs' /dev/accel nodes, or why there are none. Without a
     readable sysfs, every accel node is a candidate."""
     try:
-        pci = sorted((machine.sys / "bus/pci/devices").iterdir())
+        npus = _npus(machine)
     except OSError:
         nodes = sorted((machine.dev / "accel").glob("accel*"))
         return nodes or "no /dev/accel device"
-    npus = [d for d in pci if (_read(d / "vendor"), _read(d / "device")) == _PCI_ID]
     if not npus:
         return "no AMD XDNA2 NPU (PCI 1022:17f0)"
     bound = [machine.dev / "accel" / a.name for d in npus for a in sorted(d.glob("accel/accel*"))]
@@ -250,7 +264,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--model", default=_default("MODEL_DIR", "model-large-v3-turbo-npu"))
     parser.add_argument("--npu-runtime", default=_default("AMD_NPU_RUNTIME", "amd-npu-runtime"))
     parser.add_argument("--device-only", action="store_true")
+    parser.add_argument("--present", action="store_true")
     args = parser.parse_args(argv)
+    if args.present:
+        return 0 if npu_present(MACHINE) else 1
     if not args.device_only and (args.model is None or args.npu_runtime is None):
         parser.error("the known-answer check needs --model and --npu-runtime (or --device-only)")
 
