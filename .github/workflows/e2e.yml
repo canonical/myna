@@ -307,8 +307,9 @@ jobs:
           E2E_POOL: e2e
           GITHUB_TOKEN: ${{ github.token }}
       # The step-settings suite sideloads the tree's myna-text, the store's
-      # tagger and the fake backend. It runs on every desktop: a run that
-      # skips it fails (E2E_REQUIRE), and a skip is listed in the job summary.
+      # tagger and the fake backend, and hud-draft the tree's myna-text. They
+      # run on every desktop: a run that skips one fails (E2E_REQUIRE), and a
+      # skip is listed in the job summary.
       - run: |
           {
             echo "E2E_TEXT_COMP=$(ls "$PWD"/text-snap/myna-text+model-disfluency-en.comp)"
@@ -324,7 +325,7 @@ jobs:
           E2E_POOL: e2e
           E2E_UPGRADE_CHANNEL: ${{ inputs.upgrade_channel }}
           E2E_BACKEND_CHANNEL: ${{ needs.backends.outputs.channel }}
-          E2E_REQUIRE: ${{ !inputs.upgrade_channel && 'step-settings' || '' }}
+          E2E_REQUIRE: ${{ !inputs.upgrade_channel && 'step-settings hud-draft' || '' }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:

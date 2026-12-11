@@ -137,6 +137,16 @@ area, that the field app stays active, that no Myna toast was sent (a
 `dbus-monitor` watch, with a positive control) and that the HUD's log has no
 GTK critical. The suite ends by logging out: the host and HUD must go.
 
+The `hud-draft` suite (`# requires: E2E_TEXT_SNAP`, Xubuntu and Plasma; on
+GNOME it only says SKIP, the extension draws the draft there) sideloads the
+tree's myna-text and makes a Numbers as digits setup active (no model
+component), so the daemon holds a dictation back and publishes it as
+`DraftText`/`DraftTail`. With the HUD host up as above, it asserts the field
+stays empty while recording, the HUD's window grows past any pill's height
+(`draft_bubble_shows`: the bubble is drawn in the pill's window) while still
+bottom centre and unfocused, then that the whole transcript lands and the HUD
+goes. Its checkpoints are `shots/hud-draft/` (`CHECKPOINT_SUITE`).
+
 On Plasma the Qt field app keeps `other` in a window of its own, so the
 focus-loss cases move focus between windows. Inside one window, Qt's
 text-input-v2 tells KWin a new field was entered, KWin passes on only a

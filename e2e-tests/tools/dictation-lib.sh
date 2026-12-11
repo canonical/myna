@@ -210,6 +210,7 @@ session_logout() {
         xfce4-session-logout --logout --fast
     fi
 }
+pill_gone() { ! pill_shows; }
 hud_host_ended() { ! pgrep -u "$USER" -x myna-hud-host && ! pgrep -u "$USER" -x myna-hud; }
 # The pill is a mapped window only while the HUD has something to say.
 pill_shows() {
@@ -346,13 +347,33 @@ pill_placed() {
         && [ $(( wy + wh - (y + h) )) -le 120 ]
 }
 
+# The HUD's window height as the window manager has it: the pill alone, or
+# the pill with the held-text draft bubble above it.
+hud_height() {
+    if plasma; then
+        kwin_windows | awk '$2 == "myna-hud" { print $9; exit }'
+    else
+        DISPLAY=${DISPLAY:-:0} xwininfo -id "$(pill_id)" | sed -n 's/^ *Height: *//p'
+    fi
+}
+# The daemon holds dictated text back from the field (a setup step is on).
+draft_held() { [ -n "$(dictation_prop DraftText)$(dictation_prop DraftTail)" ]; }
+# Taller than any pill: the bubble (a 15pt line, its padding and the 14 px
+# gap) is up above it.
+draft_bubble_shows() {
+    local height
+    height=$(hud_height)
+    [ -n "$height" ] && [ "$height" -gt 100 ]
+}
+
 # The HUD host's log carries no GTK critical (a layout bug the HUD survives).
 hud_log_clean() { ! grep -q 'CRITICAL' "$HOME/myna-shot/out/hud-host.log"; }
 
 # A checkpoint screenshot of the whole desktop, collected by run-suite.sh as
-# artifacts/screenshots/dictation/NAME.png. KWin lets only Spectacle take one.
+# artifacts/screenshots/SUITE/NAME.png (SUITE: $CHECKPOINT_SUITE, else
+# dictation). KWin lets only Spectacle take one.
 checkpoint() {
-    local png=$HOME/myna-shot/out/shots/dictation/$1.png
+    local png=$HOME/myna-shot/out/shots/${CHECKPOINT_SUITE:-dictation}/$1.png
     mkdir -p "${png%/*}"
     if plasma; then
         spectacle -b -n -f -o "$png" >>"$HOME/myna-shot/out/spectacle.log" 2>&1
