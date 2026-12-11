@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 22:59+0000\n"
+"POT-Creation-Date: 2026-12-11 03:25+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1885,7 +1885,7 @@ msgstr ""
 msgid "{item}, in use"
 msgstr ""
 
-#: src/graphs_ui.rs:622 src/kind_tabs.rs:205
+#: src/graphs_ui.rs:622 src/kind_tabs.rs:248
 msgid "Choose File…"
 msgstr ""
 
@@ -2179,45 +2179,49 @@ msgstr ""
 msgid "There is no setup to run a file through."
 msgstr ""
 
-#: src/kind_tabs.rs:128
+#: src/kind_tabs.rs:137
 msgid "Caption Window"
 msgstr ""
 
-#: src/kind_tabs.rs:130
-msgid "Shows the words of the setups that are on"
-msgstr ""
-
-#: src/kind_tabs.rs:135
+#: src/kind_tabs.rs:141
 msgid "Show Captions"
 msgstr ""
 
-#: src/kind_tabs.rs:190
+#: src/kind_tabs.rs:170
+msgid "Shows the words of the setups that are on"
+msgstr ""
+
+#: src/kind_tabs.rs:172
+msgid "Turn on a setup below to show its words"
+msgstr ""
+
+#: src/kind_tabs.rs:233
 msgid "Announce finished sentences"
 msgstr ""
 
-#: src/kind_tabs.rs:192
+#: src/kind_tabs.rs:235
 msgid ""
 "A screen reader says each sentence once it ends. Off by default, as it talks "
 "over what is playing"
 msgstr ""
 
-#: src/kind_tabs.rs:206
+#: src/kind_tabs.rs:249
 msgid "Audio or video"
 msgstr ""
 
-#: src/kind_tabs.rs:219
+#: src/kind_tabs.rs:262
 msgid "Edit Setups"
 msgstr ""
 
-#: src/kind_tabs.rs:222
+#: src/kind_tabs.rs:265
 msgid "Choose what captions listen to and do to the words"
 msgstr ""
 
-#: src/kind_tabs.rs:225
+#: src/kind_tabs.rs:268
 msgid "Choose what a file goes through and where the text is saved"
 msgstr ""
 
-#: src/kind_tabs.rs:306
+#: src/kind_tabs.rs:349
 msgid "No setups yet"
 msgstr ""
 

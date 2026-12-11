@@ -10,8 +10,9 @@
 #      their dialogs and Escape closes them; Reset Appearance takes the
 #      stored look away again (the fade choice stays, it is not the look)
 #   2. where the shell draws the captions (GNOME) there is no Caption Window
-#      button and the Announce switch is there; elsewhere Show Captions opens
-#      the caption window and the desktop shows it
+#      button and the Announce switch is there; elsewhere the button is
+#      greyed, saying to turn on a setup, until a captions setup is on, and
+#      then opens the caption window
 #   3. Diagnostics names the installed versions of Myna and its models,
 #      Refresh and Copy are named and work, and nothing is unnamed
 #   4. Settings printed no critical or warning
@@ -67,11 +68,17 @@ if [ "$DESKTOP" = gnome ]; then
 else
     shot --polkit allow \
         waitfor:Diagnostics "tab:Captions" "waitfor:Caption Window" \
-        "click:Caption Window@$BTN" "$(poll 'pgrep -x myna-captions')" wait:3 shot:$S/06-window.png \
+        "disabled:Caption Window@$BTN" "waitfor:Turn on a setup below to show its words" \
+        shot:$S/06-window-waits.png \
+        "click:Add Setup" "popclick:Caption a video or call@$BTN" \
+        "waitfor:Use Caption a video or call@$SW" "disabled:Caption Window@$BTN" \
+        "click:Use Caption a video or call@$SW" \
+        "enabled:Caption Window@$BTN" "waitfor:Shows the words of the setups that are on" \
+        "click:Caption Window@$BTN" "$(poll 'pgrep -x myna-captions')" wait:3 shot:$S/07-window.png \
+        "click:Use Caption a video or call@$SW" "disabled:Caption Window@$BTN" \
         || { echo "Show Captions failed" >&2; FAILED=1; }
     assert_on "the caption window process is up" 'pgrep -x myna-captions'
-    # With no captions setup on the window stays empty and unmapped; the
-    # `setups` suite asserts it mapped once words play.
+    # Mapped on screen only once words play: the `setups` suite asserts it.
     on 'pkill -x myna-captions; true' >/dev/null 2>&1
 fi
 
@@ -79,9 +86,9 @@ step 3 "Diagnostics"
 shot --polkit allow \
     waitfor:Diagnostics "tab:Diagnostics" \
     "waittext:$REPORT=$MYNA" "waittext:$REPORT=$PARAKEET" "waittext:$REPORT=Connected" \
-    "waitfor:Refresh diagnostics" "waitfor:Copy diagnostics" unnamed shot:$S/07-diagnostics.png \
+    "waitfor:Refresh diagnostics" "waitfor:Copy diagnostics" unnamed shot:$S/08-diagnostics.png \
     "click:Refresh diagnostics" "enabled:Refresh diagnostics" "waittext:$REPORT=$MYNA" \
-    "click:Copy diagnostics" shot:$S/08-copied.png \
+    "click:Copy diagnostics" shot:$S/09-copied.png \
     "key:Escape" "waitfor:Refresh diagnostics" \
     || { echo "Diagnostics failed" >&2; FAILED=1; }
 

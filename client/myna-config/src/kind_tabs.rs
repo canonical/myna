@@ -11,7 +11,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::graphs::Kind;
+use myna_core::graphs::{Kind, KEY_ENABLED_CAPTIONS, KEY_GRAPHS};
 use myna_platform::captions::Surface;
 
 use crate::processing_ui::{describe, ProcessingUi};
@@ -115,6 +115,15 @@ fn files_note(graphs: &myna_core::graphs::Graphs) -> String {
     }
 }
 
+/// Whether a captions setup that is stored is switched on.
+fn any_captions_on(ui: &ProcessingUi) -> bool {
+    let on = crate::captions_live::enabled(&ui.settings);
+    ui.processing()
+        .graphs
+        .iter()
+        .any(|g| g.kind == Kind::Captions && on.contains(&g.id))
+}
+
 /// The row whose button opens the caption window, where the shell draws no
 /// overlay. On the shell the overlay shows itself while a setup's source
 /// plays, so there is nothing to press.
@@ -126,9 +135,6 @@ fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> Vec<adw::ActionRow> {
         gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
     let row = adw::ActionRow::builder()
         .title(gettextrs::gettext("Caption Window"))
-        .subtitle(gettextrs::gettext(
-            "Shows the words of the setups that are on",
-        ))
         .subtitle_lines(0)
         .build();
     let button = gtk::Button::builder()
@@ -145,6 +151,43 @@ fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> Vec<adw::ActionRow> {
             let launcher = crate::captions_live::GioLauncher;
             if let Err(why) = crate::captions_live::show(&launcher) {
                 ui.toast(adw::Toast::new(&why));
+            }
+        }
+    });
+    // The window shows the words of the setups that are on: with none on it
+    // would open empty, so the row says what to do instead.
+    let update = {
+        let (ui, row, button) = (Rc::downgrade(ui), row.downgrade(), button.downgrade());
+        move || {
+            let (Some(ui), Some(row), Some(button)) =
+                (ui.upgrade(), row.upgrade(), button.upgrade())
+            else {
+                return;
+            };
+            let any_on = any_captions_on(&ui);
+            button.set_sensitive(any_on);
+            row.set_subtitle(&if any_on {
+                gettextrs::gettext("Shows the words of the setups that are on")
+            } else {
+                gettextrs::gettext("Turn on a setup below to show its words")
+            });
+        }
+    };
+    update();
+    let changed = ui.settings.connect_changed(None, {
+        let update = update.clone();
+        move |_, key| {
+            if [KEY_ENABLED_CAPTIONS, KEY_GRAPHS].contains(&key) {
+                update();
+            }
+        }
+    });
+    let changed = RefCell::new(Some(changed));
+    row.connect_destroy({
+        let settings = ui.settings.clone();
+        move |_| {
+            if let Some(id) = changed.take() {
+                settings.disconnect(id);
             }
         }
     });
@@ -478,10 +521,7 @@ mod tests {
             };
             let (ui, nav) = tab_of(&graphs, Kind::Captions);
             ui.settings
-                .set_strv(
-                    myna_core::graphs::KEY_ENABLED_CAPTIONS,
-                    ["other"].as_slice(),
-                )
+                .set_strv(KEY_ENABLED_CAPTIONS, ["other"].as_slice())
                 .unwrap();
             let switch = switches(&nav).remove(0);
             assert!(switch.is_sensitive() && !switch.is_active());
@@ -530,6 +570,37 @@ mod tests {
             assert!(buttons(&nav)
                 .iter()
                 .any(|b| b.label().as_deref() == Some("Show Captions")));
+        });
+    }
+
+    #[test]
+    fn the_caption_window_button_waits_for_a_setup_that_is_on_and_says_so() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, nav) = tab_on(Surface::Window);
+            let show = || {
+                buttons(&nav)
+                    .into_iter()
+                    .find(|b| b.label().as_deref() == Some("Show Captions"))
+                    .expect("a Show Captions button")
+            };
+            ui.settings
+                .set_strv(KEY_ENABLED_CAPTIONS, Vec::<&str>::new().as_slice())
+                .unwrap();
+            assert!(!show().is_sensitive());
+            assert!(texts(&nav).contains(&"Turn on a setup below to show its words".to_owned()));
+            let id = ui
+                .processing()
+                .graphs
+                .iter()
+                .find(|g| g.kind == Kind::Captions)
+                .expect("a captions setup")
+                .id
+                .clone();
+            ui.settings
+                .set_strv(KEY_ENABLED_CAPTIONS, [id.as_str()].as_slice())
+                .unwrap();
+            assert!(show().is_sensitive());
+            assert!(texts(&nav).contains(&"Shows the words of the setups that are on".to_owned()));
         });
     }
 
@@ -602,7 +673,7 @@ mod tests {
             };
             let (ui, nav) = tab_of(&graphs, Kind::Captions);
             ui.settings
-                .set_strv(myna_core::graphs::KEY_ENABLED_CAPTIONS, ["Subs"].as_slice())
+                .set_strv(KEY_ENABLED_CAPTIONS, ["Subs"].as_slice())
                 .unwrap();
             ui.set_live(Some(vec![Live {
                 id: "Subs".into(),
