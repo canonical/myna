@@ -2260,8 +2260,8 @@ mod tests {
             drop(page);
             crate::graph_editor_ui::open(&ui, "g");
             let (button, none) = {
-                let editor = ui.editor.borrow();
-                let page = &editor.as_ref().unwrap().page;
+                let editor = ui.editor().unwrap();
+                let page = &editor.page;
                 let mut widgets = Vec::new();
                 all(page.upcast_ref(), &mut widgets);
                 let find = |name: &str| widgets.iter().find(|w| w.widget_name() == name).cloned();

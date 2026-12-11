@@ -55,7 +55,8 @@ pub struct ProcessingUi {
     pub(crate) engines: RefCell<Vec<myna_core::engines::ModelEngines>>,
     /// The installed voices, as the daemon publishes them.
     pub(crate) voices: RefCell<Vec<myna_core::voice_wire::Voice>>,
-    pub(crate) editor: RefCell<Option<crate::graph_editor_ui::Editor>>,
+    /// The setup editors open, at most one a tab, the last opened last.
+    pub(crate) editors: RefCell<Vec<Rc<crate::graph_editor_ui::Editor>>>,
     /// Each curated provider snap's standing, as snapd last said.
     pub(crate) standings: RefCell<BTreeMap<String, Standing>>,
     /// The add-on being installed or removed; one at a time.
@@ -163,7 +164,7 @@ impl ProcessingUi {
             served: RefCell::default(),
             engines: RefCell::default(),
             voices: RefCell::default(),
-            editor: RefCell::default(),
+            editors: RefCell::default(),
             standings: RefCell::default(),
             busy: RefCell::default(),
             progress: Cell::default(),
@@ -288,6 +289,11 @@ impl ProcessingUi {
             let stack = nav.navigation_stack();
             (0..stack.n_items()).any(|i| stack.item(i).as_ref() == Some(page.upcast_ref()))
         })
+    }
+
+    /// The setup editor opened last.
+    pub(crate) fn editor(&self) -> Option<Rc<crate::graph_editor_ui::Editor>> {
+        self.editors.borrow().last().cloned()
     }
 
     /// Pop `page`, and what was pushed over it, off the tab that holds it.
@@ -1614,10 +1620,10 @@ pub(crate) mod tests {
             assert_ne!(before.as_deref(), Some("another-language"));
             let row = row_of(&page, "another-language");
             ActionRowExt::activate(&row);
-            let opened = ui.editor.borrow().as_ref().map(|e| e.id.clone());
+            let opened = ui.editor().map(|e| e.id.clone());
             assert_eq!(opened.as_deref(), Some("another-language"));
             assert_eq!(ui.processing().active, before);
-            let page = ui.editor.borrow().as_ref().unwrap().page.clone();
+            let page = ui.editor().unwrap().page.clone();
             let mut inside = Vec::new();
             all(page.upcast_ref(), &mut inside);
             assert!(

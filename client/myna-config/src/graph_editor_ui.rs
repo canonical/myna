@@ -21,7 +21,8 @@ use crate::graphs_view;
 use crate::processing_ui::{name_button, ProcessingUi};
 use crate::step_list_view;
 
-/// The open editor: the graph it edits and the groups its parts fill.
+/// An open editor: the graph it edits and the groups its parts fill. One
+/// can be left open on each tab.
 pub struct Editor {
     pub id: String,
     pub(crate) page: adw::NavigationPage,
@@ -39,7 +40,7 @@ pub struct Editor {
     banner: adw::Banner,
     /// True while `name.connect_changed` is writing a rename so `refresh()`
     /// updates only the page title without tearing down rows or stealing focus.
-    renaming: std::cell::Cell<bool>,
+    renaming: Rc<std::cell::Cell<bool>>,
 }
 
 /// Push the editor of graph `id`.
@@ -47,33 +48,20 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     let Some(graph) = ui.processing().graph(id).cloned() else {
         return;
     };
-    // Only one editor is kept current, so one left open on another tab
-    // goes: it would show what is no longer so.
-    let left = ui.editor.borrow().as_ref().map(|e| e.page.clone());
-    if let Some(left) = left {
-        ui.close(&left);
-    }
     let name = adw::EntryRow::builder()
         .title(gettextrs::gettext("Name"))
         .text(&graph.name)
         .build();
     name.set_widget_name("graph-name");
+    let renaming = Rc::new(std::cell::Cell::new(false));
     name.connect_changed({
-        let (ui, id) = (Rc::downgrade(ui), id.to_owned());
+        let (ui, id, renaming) = (Rc::downgrade(ui), id.to_owned(), renaming.clone());
         move |entry| {
             let name = entry.text().to_string();
             if !name.trim().is_empty() {
-                if let Some(strong) = ui.upgrade() {
-                    if let Some(ed) = strong.editor.borrow().as_ref() {
-                        ed.renaming.set(true);
-                    }
-                }
+                renaming.set(true);
                 edit(&ui, &id, Edit::Rename(name));
-                if let Some(strong) = ui.upgrade() {
-                    if let Some(ed) = strong.editor.borrow().as_ref() {
-                        ed.renaming.set(false);
-                    }
-                }
+                renaming.set(false);
             }
         }
     });
@@ -156,13 +144,10 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
             if ui.pushed(page) {
                 return;
             }
-            let mut editor = ui.editor.borrow_mut();
-            if editor.as_ref().is_some_and(|e| &e.page == page) {
-                *editor = None;
-            }
+            ui.editors.borrow_mut().retain(|e| &e.page != page);
         }
     });
-    *ui.editor.borrow_mut() = Some(Editor {
+    ui.editors.borrow_mut().push(Rc::new(Editor {
         id: id.to_owned(),
         page: page.clone(),
         input,
@@ -174,25 +159,18 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         adding,
         idle,
         banner,
-        renaming: std::cell::Cell::new(false),
-    });
+        renaming,
+    }));
     ui.nav().push(&page);
     refresh(ui);
     // On the first choice, not the name: a stray keystroke renames nothing.
-    gtk::glib::idle_add_local_once({
-        let ui = Rc::downgrade(ui);
-        move || {
-            name.select_region(0, 0);
-            let first = ui.upgrade().and_then(|ui| {
-                let editor = ui.editor.borrow();
-                let page = editor.as_ref()?.page.clone();
-                ["input", "model"]
-                    .iter()
-                    .find_map(|name| find_named(page.upcast_ref(), name))
-            });
-            if let Some(first) = first {
-                first.grab_focus();
-            }
+    gtk::glib::idle_add_local_once(move || {
+        name.select_region(0, 0);
+        let first = ["input", "model"]
+            .iter()
+            .find_map(|name| find_named(page.upcast_ref(), name));
+        if let Some(first) = first {
+            first.grab_focus();
         }
     });
 }
@@ -202,10 +180,9 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
 /// lands on the steps with the one just added.
 pub fn open_adding(ui: &Rc<ProcessingUi>, id: &str) {
     open(ui, id);
-    let adding = ui.editor.borrow().as_ref().map(|e| e.adding.clone());
-    if let Some(adding) = adding {
-        adding.reset();
-        ui.nav().push(&adding.page);
+    if let Some(editor) = ui.editor() {
+        editor.adding.reset();
+        ui.nav().push(&editor.adding.page);
     }
 }
 
@@ -217,28 +194,27 @@ pub fn edit(ui: &Weak<ProcessingUi>, id: &str, change: Edit) {
     }
 }
 
-/// Show the open editor's graph as stored; close it once the graph is gone.
+/// Show each open editor's graph as stored, on whichever tab it was left.
 pub fn refresh(ui: &Rc<ProcessingUi>) {
-    let graph = {
-        let editor = ui.editor.borrow();
-        let Some(editor) = editor.as_ref() else {
-            return;
-        };
-        ui.processing().graph(&editor.id).cloned()
-    };
-    let Some(graph) = graph else {
-        ui.nav().pop();
-        return;
-    };
-    let editor = ui.editor.borrow();
-    let Some(editor) = editor.as_ref() else {
+    let editors = ui.editors.borrow().clone();
+    for editor in editors {
+        refresh_one(ui, &editor);
+    }
+}
+
+/// Show `editor`'s graph as stored; close it once the graph is gone.
+fn refresh_one(ui: &Rc<ProcessingUi>, editor: &Editor) {
+    let Some(graph) = ui.processing().graph(&editor.id).cloned() else {
+        ui.close(&editor.page);
         return;
     };
     editor.page.set_title(&graph.name);
+    // Only focus on this page: another editor's parts have the same names.
     let focused = editor
         .page
         .root()
         .and_then(|root| GtkWindowExt::focus(root.downcast_ref::<gtk::Window>()?))
+        .filter(|widget| widget.is_ancestor(&editor.page))
         .and_then(|widget| named_part(&widget));
     // Never tear down rows or re-grab focus while typing in Name (covers both
     // synchronous edits and asynchronous GKeyfileSettingsBackend reloads).
@@ -607,7 +583,7 @@ mod tests {
     fn open_new(kind: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
         let (ui, _page) = installed(&Graphs::shipped());
         ui.add_graph(kind);
-        let page = ui.editor.borrow().as_ref().unwrap().page.clone();
+        let page = ui.editor().unwrap().page.clone();
         (ui, page.upcast())
     }
 
@@ -799,7 +775,7 @@ mod tests {
                 shown.contains(&"Save to a text file".to_owned()),
                 "{shown:?}"
             );
-            let id = ui.editor.borrow().as_ref().unwrap().id.clone();
+            let id = ui.editor().unwrap().id.clone();
             let mut processing = ui.processing();
             processing.graph_mut(&id).unwrap().outputs = vec![
                 myna_core::graphs::Output::default(),
@@ -829,7 +805,7 @@ mod tests {
     fn the_page_follows_the_store_for_outputs_and_the_name() {
         crate::ui::on_gtk_thread(|| {
             let (ui, page) = open_new(Kind::Captions);
-            let id = ui.editor.borrow().as_ref().unwrap().id.clone();
+            let id = ui.editor().unwrap().id.clone();
             let mut processing = ui.processing();
             processing
                 .graph_mut(&id)
@@ -868,7 +844,7 @@ mod tests {
     fn a_setup_that_reads_aloud_offers_the_installed_voices() {
         crate::ui::on_gtk_thread(|| {
             let (ui, page) = open_new(Kind::Dictation);
-            let id = ui.editor.borrow().as_ref().unwrap().id.clone();
+            let id = ui.editor().unwrap().id.clone();
             assert!(find_named(&page, "voice").is_none(), "nothing is read");
             *ui.voices.borrow_mut() = crate::voice_row::parse(Some(
                 r#"[{"id":"en_US-norman-medium","language":"en-US","name":"Norman"}]"#,
@@ -930,26 +906,76 @@ mod tests {
                 None,
                 "async refresh selected all text in Name"
             );
-            let id = ui.editor.borrow().as_ref().unwrap().id.clone();
+            let id = ui.editor().unwrap().id.clone();
             assert_eq!(ui.processing().graph(&id).unwrap().name, "Meeting");
             win.close();
         });
     }
 
     #[test]
-    fn a_setup_left_open_on_another_tab_closes_rather_than_going_stale() {
+    fn a_setup_left_open_on_another_tab_stays_and_follows_its_changes() {
         crate::ui::on_gtk_thread(|| {
             let (ui, page) = installed(&Graphs::shipped());
             let home = ui.nav();
             home.add(&adw::NavigationPage::new(&page, "home"));
             let captions = adw::NavigationView::new();
             crate::kind_tabs::install(&ui, &captions, Kind::Captions);
+            let tabs = adw::ViewStack::new();
+            tabs.add(&home);
+            tabs.add(&captions);
+            let win = gtk::Window::builder().child(&tabs).build();
+            win.present();
+            settle();
             ui.add_graph(Kind::Dictation);
-            let first = ui.editor.borrow().as_ref().unwrap().page.clone();
-            assert!(ui.pushed(&first));
+            let first = ui.editor().unwrap();
+            tabs.set_visible_child(&captions);
+            settle();
             ui.add_graph(Kind::Captions);
             settle();
-            assert!(!ui.pushed(&first));
+            assert!(ui.pushed(&first.page));
+            let step = myna_core::graphs::GraphStep::new("text.plain");
+            edit(&Rc::downgrade(&ui), &first.id, Edit::Rename("Mail".into()));
+            edit(&Rc::downgrade(&ui), &first.id, Edit::Add { at: 0, step });
+            settle();
+            assert_eq!(first.page.title(), "Mail");
+            assert!(find_named(first.page.upcast_ref(), "step-0-on").is_some());
+            win.destroy();
+        });
+    }
+
+    /// Both editors have parts of the same names: what has the focus in
+    /// one says nothing about the other, which redraws and keeps its hands
+    /// off the focus.
+    #[test]
+    fn typing_in_one_setup_s_name_still_redraws_the_other() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = installed(&Graphs::shipped());
+            let home = ui.nav();
+            home.add(&adw::NavigationPage::new(&page, "home"));
+            let captions = adw::NavigationView::new();
+            crate::kind_tabs::install(&ui, &captions, Kind::Captions);
+            let tabs = adw::ViewStack::new();
+            tabs.add(&home);
+            tabs.add(&captions);
+            let win = gtk::Window::builder().child(&tabs).build();
+            win.present();
+            settle();
+            ui.add_graph(Kind::Dictation);
+            let first = ui.editor().unwrap();
+            tabs.set_visible_child(&captions);
+            settle();
+            ui.add_graph(Kind::Captions);
+            let second = ui.editor().unwrap();
+            settle();
+            let name = find_named(second.page.upcast_ref(), "graph-name").expect("Name");
+            assert!(name.grab_focus());
+            let step = myna_core::graphs::GraphStep::new("text.plain");
+            edit(&Rc::downgrade(&ui), &first.id, Edit::Add { at: 0, step });
+            settle();
+            assert!(find_named(first.page.upcast_ref(), "step-0-on").is_some());
+            let focus = GtkWindowExt::focus(&win).expect("focus");
+            assert!(focus.is_ancestor(&name), "focus went to {focus:?}");
+            win.destroy();
         });
     }
 
@@ -978,8 +1004,8 @@ mod tests {
             win.present();
             ui.add_graph(Kind::Dictation);
             pump(500);
-            let id = ui.editor.borrow().as_ref().unwrap().id.clone();
-            let editor = ui.editor.borrow().as_ref().unwrap().page.clone();
+            let id = ui.editor().unwrap().id.clone();
+            let editor = ui.editor().unwrap().page.clone();
             let entry = find_named(editor.upcast_ref(), "graph-name")
                 .and_downcast::<adw::EntryRow>()
                 .unwrap();
