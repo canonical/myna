@@ -23,6 +23,7 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        (after a waittext has shown the text settled)
   focused:<name>       wait (<=60 s) until the widget ("name@role") has the focus
   caretend:<name>      wait (<=60 s) until the text widget's caret is at the end
+  states:<name>        print the AT-SPI states of the widget ("name@role")
   whofocus             print the showing widget that has the focus (name/role)
   wait:<seconds>       sleep
   key:<keysym>         xdotool key (e.g. Escape, ctrl+w)
@@ -437,6 +438,10 @@ def main(steps):
             wait_until(f"{arg!r} enabled", lambda arg=arg: is_sensitive(arg))
         elif verb == "checked":
             wait_until(f"{arg!r} checked", lambda arg=arg: is_checked(arg))
+        elif verb == "states":
+            node = find_spec(arg)
+            held = [str(x) for x in Atspi.StateSet.get_states(node.get_state_set())] if node else None
+            print(f"shot-driver: states of {arg!r}: {held}", flush=True)
         elif verb == "whofocus":
             root = app()
             held = [

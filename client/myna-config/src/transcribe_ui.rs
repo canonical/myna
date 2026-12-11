@@ -402,9 +402,7 @@ fn settle(
                         gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
                 });
                 let folder = gio::File::for_path(
-                    Path::new(first)
-                        .parent()
-                        .unwrap_or_else(|| Path::new("/")),
+                    Path::new(first).parent().unwrap_or_else(|| Path::new("/")),
                 )
                 .uri();
                 open_folder.connect_clicked(move |_| {
@@ -613,7 +611,12 @@ async fn transcribe_file(
         DICTATION_BUS,
     )
     .await
-    .map_err(|e| discarded(Path::new(&path), gettext(transcribe::refusal(&e.to_string()))))?;
+    .map_err(|e| {
+        discarded(
+            Path::new(&path),
+            gettext(transcribe::refusal(&e.to_string())),
+        )
+    })?;
 
     let read_property = |proxy: &gio::DBusProxy, name: &str| {
         proxy

@@ -176,8 +176,12 @@ assert_on "the portal's file system is unmounted, the portal still answering" \
 says 10-portal-mount-gone "file sharing is not working" long.wav "the missing file sharing is told within 8 s of a 19 minute recording"
 assert_on "no text was left, and no transcription ran" "! test -e $DOCS/long.txt"
 daemon_idle
-assert_on "the portal comes back, its file system with it" \
-    'systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && exit 0; sleep 0.5; done; exit 1'
+# The daemon's own mount of the portal's file system is of the old one, so it
+# is restarted with the portal (a restarted portal in a live session leaves
+# the daemon unable to reach what it shares: ~/myna-nightrig/bugs/transcribe-portal-restart.md).
+assert_on "the portal comes back, its file system with it, and the daemon is restarted" \
+    'systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && break; sleep 0.5; done; test -d /run/user/$(id -u)/doc && systemctl --user restart snap.myna.myna.service'
+daemon_idle
 says 11-portal-back "Saved to Documents/Myna/meeting 3.txt" meeting.wav "with the portal back the recording saves (the control)" 45
 daemon_idle
 evidence portalmount
@@ -188,7 +192,7 @@ assert_on "the portal is stopped and cannot start" \
 says 12-no-portal "Could not open the file|would not share the file|file sharing is not working" long.wav "the dialog says the file could not be shared"
 assert_on "no text was left, and nothing transcribed" "! test -e $DOCS/long.txt"
 assert_on "the portal is allowed to start again" \
-    'systemctl --user unmask --runtime xdg-document-portal.service && systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && exit 0; sleep 0.5; done; exit 1'
+    'systemctl --user unmask --runtime xdg-document-portal.service && systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && break; sleep 0.5; done; test -d /run/user/$(id -u)/doc && systemctl --user restart snap.myna.myna.service'
 daemon_idle
 
 step 5c "text that cannot be saved: a file output the daemon was never given"
