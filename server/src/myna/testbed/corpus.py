@@ -43,6 +43,8 @@ class Clip:
     sha256: str  # audio digest, as recorded in the manifest
     voice: str | None = None  # synthesis voice, when synthetic
     keywords: tuple[str, ...] = ()  # scored for recall/false hits; see keyword_score
+    note: str | None = None  # what the clip is there for, in a few words
+    recorded: str | None = None  # ISO date the audio was recorded
 
     def open_source(self, *, chunk_seconds: float = 0.1, realtime: bool = False) -> WavFileSource:
         return WavFileSource(self.path, chunk_seconds=chunk_seconds, realtime=realtime)
