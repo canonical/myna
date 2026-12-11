@@ -122,6 +122,7 @@ assert_dict "the field is focused and the window active" 'field_clear && field_f
 # it. On GNOME without the extension layer-shell is refused and the HUD exits:
 # no HUD is no failure of the soak, it watches what is there.
 HUD=''
+# shellcheck disable=SC2016 # expands in the VM
 if dict 'hud_host_start && sleep 3 && pgrep -u "$USER" -x myna-hud' >/dev/null 2>&1; then HUD=,myna-hud,myna-hud-host; echo "PASS: the HUD and its host are up"; else echo "NOTE: no HUD in this session; not watched"; fi
 REQUIRE="myna-desktop,server,myna-text,pipewire,wireplumber,ibus-daemon$HUD"
 dict 'ps -eo pid,user,comm,args > myna-shot/out/ps-start.txt'
