@@ -737,6 +737,7 @@ struct HostFacts {
     daemon_report: Option<crate::machine::DaemonReport>,
     desktop: crate::platform::DesktopDiagnostics,
     uses: crate::diagnostics::Uses,
+    feeding: Option<std::collections::BTreeSet<String>>,
 }
 
 /// Blocks on /proc and on the session bus: only for the blocking pool.
@@ -749,5 +750,9 @@ fn host_facts() -> HostFacts {
         daemon_report: crate::machine::daemon_report(),
         desktop,
         uses: crate::diagnostics::Uses::from_settings(&myna_core::Settings::load()),
+        feeding: UnixSocketSnapdClient::new()
+            .content_connections_blocking()
+            .ok()
+            .map(|connections| connections.feeding_myna()),
     }
 }

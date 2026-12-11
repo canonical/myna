@@ -176,6 +176,9 @@ pub struct DiagnosticInput {
     pub problems: Vec<String>,
     /// What the setups need of the models, for naming one that lacks it.
     pub uses: Uses,
+    /// The snaps `myna:backend` is connected to, as snapd says; `None` when
+    /// it was not read.
+    pub feeding: Option<std::collections::BTreeSet<String>>,
 }
 
 /// Which onboarding state the About/Diagnostics page should surface.
@@ -358,10 +361,10 @@ fn speech_features<'a>(
 /// store model runs another version than the daemon by design. A model that
 /// did not answer, or a daemon that does not say, claims nothing.
 fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
+    let mut warnings = unconnected_warnings(input);
     let Some(features) = features(input) else {
-        return Vec::new();
+        return warnings;
     };
-    let mut warnings = Vec::new();
     let mut labelled = false;
     for backend in &input.backends {
         if backend.connection != DiagnosticConnection::Connected {
@@ -411,12 +414,71 @@ fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
             });
         }
     }
-    if labelled && !features.diarization {
+    let diarizer_installed = input
+        .installed_snaps
+        .iter()
+        .any(|snap| myna_core::diarization::CURATED.contains(&snap.name.as_str()));
+    if labelled && !features.diarization && !diarizer_installed {
         warnings.push(Warning {
             cause: gettextrs::gettext("Speaker identification is not installed"),
             remedy: gettextrs::gettext(
                 "Setups that label speakers leave them unlabelled. Install the myna-diarization snap.",
             ),
+        });
+    }
+    warnings
+}
+
+/// An installed component `myna:backend` is not connected to, which Myna
+/// therefore cannot reach: every provider, since it exists only to serve
+/// Myna, and a speech model a setup names. snapd's word, not the daemon's,
+/// so a component it never saw is named too. Nothing when snapd was not read.
+fn unconnected_warnings(input: &DiagnosticInput) -> Vec<Warning> {
+    let Some(feeding) = &input.feeding else {
+        return Vec::new();
+    };
+    let cause = |name: &str, snap: Option<&InstalledSnap>| {
+        let build = snap.map_or(String::new(), |snap| {
+            build(&snap.version, &snap.revision, "")
+        });
+        // TRANSLATORS: {component} is a snap and its build, such as "myna-diarization 0.1 (rev 3)".
+        gettextrs::gettext("{component} is installed but not connected")
+            .replace("{component}", format!("{name} {build}").trim_end())
+    };
+    let mut warnings = Vec::new();
+    for backend in &input.backends {
+        let named = input
+            .uses
+            .setups
+            .iter()
+            .any(|setup| setup.model.as_deref() == Some(&backend.snap_name));
+        if named && !feeding.contains(&backend.snap_name) {
+            let snap = input
+                .installed_snaps
+                .iter()
+                .find(|snap| snap.name == backend.snap_name);
+            warnings.push(Warning {
+                cause: cause(&backend.snap_name, snap),
+                remedy: gettextrs::gettext(
+                    "Setups that use it cannot run. Choose it again in a setup's speech model to connect it.",
+                ),
+            });
+        }
+    }
+    for snap in &input.installed_snaps {
+        if !is_provider(&snap.name) || feeding.contains(&snap.name) {
+            continue;
+        }
+        let remedy = if myna_core::diarization::CURATED.contains(&snap.name.as_str()) {
+            gettextrs::gettext(
+                "Setups that label speakers leave them unlabelled until it is connected to Myna.",
+            )
+        } else {
+            gettextrs::gettext("What it provides is not offered until it is connected to Myna.")
+        };
+        warnings.push(Warning {
+            cause: cause(&snap.name, Some(snap)),
+            remedy,
         });
     }
     warnings
@@ -848,7 +910,18 @@ fn render_body(
         out.push('\n');
     }
     for snap in providers {
-        out.push_str(&format!("  {} {}\n", snap.name, snap.build()));
+        out.push_str(&format!("  {} {}", snap.name, snap.build()));
+        if input
+            .feeding
+            .as_ref()
+            .is_some_and(|feeding| !feeding.contains(&snap.name))
+        {
+            out.push_str(" - ");
+            out.push_str(&diagnostic_connection_label(
+                DiagnosticConnection::NotConnected,
+            ));
+        }
+        out.push('\n');
     }
     if let Some(features) = features(input) {
         field(
@@ -1675,6 +1748,7 @@ mod tests {
             }],
             problems: Vec::new(),
             uses: Uses::default(),
+            feeding: None,
         });
         let text = report.copy_text();
 
@@ -2193,5 +2267,86 @@ mod tests {
         let text = present_diagnostics(input).copy_text();
         assert!(!text.contains(&format!("{home}/")), "{text}");
         assert!(!text.contains("abc"), "{text}");
+    }
+
+    /// Charles' laptop, 2026-12-11: myna-diarization and myna-whisper were
+    /// installed but not connected to myna:backend, and speaker labels went
+    /// silently. An installed provider or model that is not connected is
+    /// named, with what it leaves undone.
+    #[test]
+    fn an_installed_but_unconnected_component_is_named() {
+        let mut input = labelling(parakeet(Some(says(Some(true), true))));
+        input
+            .daemon_report
+            .as_mut()
+            .unwrap()
+            .features
+            .as_mut()
+            .unwrap()
+            .diarization = false;
+        input
+            .installed_snaps
+            .push(snap("myna-diarization", "0.1", "3", "latest/edge"));
+        input
+            .installed_snaps
+            .push(snap("myna-whisper", "0.3.2", "40", "latest/edge"));
+        input.backends.push(BackendDiagnostic {
+            snap_name: "myna-whisper".into(),
+            version: "0.3.2".into(),
+            revision: "40".into(),
+            connection: DiagnosticConnection::NotConnected,
+            ..BackendDiagnostic::default()
+        });
+        input.uses.setups.push(SetupUse {
+            model: Some("myna-whisper".into()),
+            dictation: true,
+            speaker_labels: false,
+        });
+        input.feeding = Some(["myna-parakeet".to_owned()].into());
+        let report = present_diagnostics(input);
+        let causes: Vec<&str> = report.warnings().iter().map(|w| w.cause.as_str()).collect();
+        assert_eq!(
+            causes,
+            [
+                "myna-whisper 0.3.2 (rev 40) is installed but not connected",
+                "myna-diarization 0.1 (rev 3) is installed but not connected",
+            ],
+            "{:?}",
+            report.warnings()
+        );
+        assert!(report.warnings()[1].remedy.contains("label speakers"));
+        let text = report.copy_text();
+        assert!(
+            text.contains("  myna-diarization 0.1 (rev 3, latest/edge) - Not connected\n"),
+            "{text}"
+        );
+    }
+
+    /// A provider exists only to serve Myna, so one not connected is named
+    /// whatever the setups; one snapd lists as connected is not. A model
+    /// not connected is named only where a setup names it (above).
+    #[test]
+    fn an_unconnected_provider_is_named_and_a_connected_one_is_not() {
+        let mut input = parakeet(Some(says(Some(true), true)));
+        input
+            .installed_snaps
+            .push(snap("myna-text", "0.3.3", "7", "latest/edge"));
+        input
+            .installed_snaps
+            .push(snap("myna-diarization", "0.1", "3", "latest/edge"));
+        input.feeding = Some(["myna-parakeet".to_owned(), "myna-diarization".to_owned()].into());
+        let report = present_diagnostics(input);
+        let causes: Vec<&str> = report.warnings().iter().map(|w| w.cause.as_str()).collect();
+        assert_eq!(
+            causes,
+            ["myna-text 0.3.3 (rev 7) is installed but not connected"],
+            "{:?}",
+            report.warnings()
+        );
+        let text = report.copy_text();
+        assert!(
+            text.contains("  myna-diarization 0.1 (rev 3, latest/edge)\n"),
+            "{text}"
+        );
     }
 }

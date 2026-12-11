@@ -330,6 +330,15 @@ impl ContentConnections {
         self.slots.iter().any(|s| s.snap == snap && s.feeds_myna())
     }
 
+    /// Every snap `myna:backend` is connected to: models and providers.
+    pub fn feeding_myna(&self) -> BTreeSet<String> {
+        self.slots
+            .iter()
+            .filter(|s| s.feeds_myna())
+            .map(|s| s.snap.clone())
+            .collect()
+    }
+
     /// The speech model snaps `myna:backend` is connected to.
     pub fn speech_models(&self) -> Vec<String> {
         let mut snaps: Vec<String> = self

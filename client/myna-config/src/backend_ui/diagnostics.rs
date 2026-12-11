@@ -185,7 +185,7 @@ impl BackendUi {
         let discovery_error = self.controller.last_discovery_error();
         let snaps = self.installed_snaps.borrow().clone();
         let host = self.host.borrow().clone();
-        let (system, machine, daemon, daemon_report, desktop, uses) = match host {
+        let (system, machine, daemon, daemon_report, desktop, uses, feeding) = match host {
             Some(host) => (
                 Some(crate::machine::SystemFacts {
                     languages: self
@@ -200,6 +200,7 @@ impl BackendUi {
                 host.daemon_report,
                 host.desktop,
                 host.uses,
+                host.feeding,
             ),
             None => (
                 None,
@@ -208,6 +209,7 @@ impl BackendUi {
                 None,
                 Default::default(),
                 Default::default(),
+                None,
             ),
         };
         DiagnosticInput {
@@ -232,6 +234,7 @@ impl BackendUi {
                 .collect(),
             installed_snaps: snaps,
             uses,
+            feeding,
         }
     }
 

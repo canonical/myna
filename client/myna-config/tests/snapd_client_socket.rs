@@ -897,6 +897,11 @@ fn every_content_slot_is_read_with_its_connections() {
         ActiveBackendState::Connected(BackendIdentity::new("myna-parakeet", "provider"))
     );
     assert_eq!(snapshot.backends().len(), 2);
+    // Diagnostics names an installed component that is not among these.
+    assert_eq!(
+        connections.feeding_myna().into_iter().collect::<Vec<_>>(),
+        ["myna-parakeet"]
+    );
     let calls = fake.calls.lock().unwrap().clone();
     assert_eq!(calls.len(), 1);
     assert!(calls[0].starts_with("GET /v2/connections?select=all&interface=content HTTP/1.1\r\n"));

@@ -484,6 +484,18 @@ impl UnixSocketSnapdClient {
         Self::with_socket(DEFAULT_SNAPD_SOCKET)
     }
 
+    /// The content connections, read on this thread: for the blocking
+    /// pool only.
+    pub fn content_connections_blocking(&self) -> Result<ContentConnections, SnapdError> {
+        blocking_read(
+            &self.socket_path,
+            self.timeouts,
+            CONTENT_CONNECTIONS,
+            "the content connections",
+            &CancellationToken::new(),
+        )
+    }
+
     pub fn with_socket(path: impl Into<PathBuf>) -> Self {
         Self {
             socket_path: path.into(),
