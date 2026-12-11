@@ -94,6 +94,10 @@ actions:
     cd /project/client
     cargo clippy --workspace --all-targets --all-features -- -D warnings
     cargo clippy --workspace -- -D warnings
+    # The diarization daemon is its own workspace; its tests run here too.
+    cd /project/diarization-snap
+    cargo clippy --locked --all-targets -- -D warnings
+    cargo test --locked
   # Python offline suite (fake-adapter contract + adapter logic).
   py-test: |
     cd /project/server && uv run pytest "$@"
@@ -266,6 +270,7 @@ actions:
   # --- formatters (write) ---
   fmt: |
     cd /project/client && cargo fmt
+    cd /project/diarization-snap && cargo fmt
   py-fmt: |
     cd /project/server && uv sync -q
     uv run ruff format src tests ../dev ../tests/lib ../tests/testflinger ../e2e-tests/tools
@@ -273,6 +278,7 @@ actions:
   # --- static gates (FR-010/FR-011) ---
   fmt-check: |
     cd /project/client && cargo fmt --check
+    cd /project/diarization-snap && cargo fmt --check
   machete: |
     cd /project/client && cargo machete
   deny: |

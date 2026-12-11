@@ -94,6 +94,10 @@ text-snap/components/
 text-snap/onnxruntime/
 diarization-snap/components/
 diarization-snap/onnxruntime/
+diarization-snap/rust-toolchain.toml
+diarization-snap/target/
+diarization-snap/*.snap
+diarization-snap/*.comp
 text-snap/*.snap
 text-snap/*.comp
 translation-snap/client/

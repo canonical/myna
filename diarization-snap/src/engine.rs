@@ -152,7 +152,10 @@ pub mod sortformer_impl {
                     let mut new_raw = Vec::new();
                     let full_chunks = self.live_pending.len() / LIVE_STEP_SAMPLES;
                     let consume = full_chunks * LIVE_STEP_SAMPLES;
-                    for chunk in self.live_pending[..consume].chunks_exact(LIVE_STEP_SAMPLES) {
+                    for chunk in self.live_pending[..consume]
+                        .as_chunks::<LIVE_STEP_SAMPLES>()
+                        .0
+                    {
                         let segs = guard
                             .feed(chunk)
                             .map_err(|e| format!("sortformer feed failed: {e}"))?;

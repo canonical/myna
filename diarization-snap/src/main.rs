@@ -57,11 +57,9 @@ async fn main() {
 
     #[cfg(feature = "sortformer")]
     {
-        if share_provider {
-            if let Err(e) = server::write_provider_env(&socket) {
-                eprintln!("myna-diarization: failed to write provider.env: {e}");
-                std::process::exit(1);
-            }
+        if share_provider && let Err(e) = server::write_provider_env(&socket) {
+            eprintln!("myna-diarization: failed to write provider.env: {e}");
+            std::process::exit(1);
         }
         eprintln!("myna-diarization listening on {}", socket.display());
         let shutdown = async {
