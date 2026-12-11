@@ -38,8 +38,9 @@ impl Lang {
 
 /// Words said twice on purpose, and negations, whose doubling is not ours
 /// to undo. Anything else said twice in a row is a stutter, except a name
-/// (capitalised both times, which a speech model never does for a stutter)
-/// and a run of three or more content words (a chant).
+/// (capitalised both times, which a speech model never does for a stutter),
+/// a run of three or more content words (a chant) and content words set off
+/// by a comma ("a long, long way").
 const REDUPLICATION: &[&str] = &[
     "very", "so", "really", "had", "that", "bye", "no", "way", "night", "knock", "la", "ha", "now",
     "there", "well", "yes", "not", "never", "nor",
@@ -192,6 +193,14 @@ fn stutter(toks: &[Tok], at: usize, k: usize) -> bool {
     }
     if k == 1 && stutter_in_context(toks, at) {
         return true;
+    }
+    let paused = a.last().is_some_and(|t| t.trail.contains(','));
+    if paused
+        && !a
+            .iter()
+            .all(|t| FUNCTION_WORDS.contains(&t.word.to_lowercase().as_str()))
+    {
+        return false;
     }
     if a.iter().all(|t| number(&t.word)) {
         return false;
@@ -400,6 +409,21 @@ mod tests {
         ] {
             assert_eq!(en(kept), kept);
         }
+    }
+
+    #[test]
+    fn a_repeat_after_a_comma_is_said_on_purpose_unless_it_is_function_words() {
+        for kept in [
+            "It is a long, long way to go.",
+            "Come on, come on, we're late.",
+            "Thank you, thank you so much.",
+        ] {
+            assert_eq!(en(kept), kept);
+        }
+        assert_eq!(
+            en("We meet in the, in the morning."),
+            "We meet in the morning."
+        );
     }
 
     #[test]
