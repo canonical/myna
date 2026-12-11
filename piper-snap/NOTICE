@@ -1,0 +1,37 @@
+Third-party notices for the myna-piper snap
+===========================================
+
+Voices
+------
+
+From https://huggingface.co/rhasspy/piper-voices (repository licence: MIT),
+revision b955d4c0b44d917ff51af8cd5710545f874ccc54, unmodified. Each
+component carries the voice's MODEL_CARD.
+
+en_US-ljspeech-medium
+    Trained by Bryce Beattie from scratch on the LJ Speech Dataset by Keith
+    Ito and Linda Johnson (https://keithito.com/LJ-Speech-Dataset/), public
+    domain.
+
+en_US-norman-medium
+    Trained by Bryce Beattie from scratch on LibriVox recordings
+    (https://librivox.org), public domain.
+
+es_ES-davefx-medium
+    Trained on the davefx recordings of OHF-Voice/voice-datasets
+    (https://github.com/OHF-Voice/voice-datasets), CC0, starting from the
+    rdh voice, CC0.
+
+Programs and libraries
+----------------------
+
+eSpeak NG (usr/bin/espeak-ng and its data), GPL-3.0-or-later, run as a
+separate program to turn text into phonemes; the Ubuntu archive's packages,
+unmodified, with their copyright files under usr/share/doc/.
+
+ONNX Runtime (lib/libonnxruntime.so), Copyright (c) Microsoft Corporation,
+MIT License: the library Microsoft ships in the onnxruntime wheel, unmodified.
+Its LICENSE and ThirdPartyNotices.txt are in
+usr/share/doc/myna-piper/onnxruntime/.
+
+No code from piper1-gpl is shipped.

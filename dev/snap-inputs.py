@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print a digest of everything a backend snap is built from.
 
-    dev/snap-inputs.py <text|translation|diarization|SPEECH>
+    dev/snap-inputs.py <text|translation|diarization|piper|SPEECH>
 
 SPEECH is whisper, parakeet, funasr, nemotron or indicconformer.
 
@@ -9,11 +9,12 @@ Two checkouts with the same digest build the same snap, so snaps.yml
 releases the revision the store already has instead of building and
 uploading again (a revision carries every component: 115 for translation,
 gigabytes of models for the speech backends). It covers the snap's
-directory, what its staging and model scripts read (the text snaps: the
-workspace crates the daemon is built from, myna-text and the path
-dependencies it pulls in; the speech backends: server/src, which the wheel
-packs), the lockfiles, the staging scripts and the workflow itself. It
-reads git's blob ids, so it needs a checkout and never opens a file.
+directory, what its staging and model scripts read, the lockfiles, the
+staging scripts and the workflow itself. What those scripts read: for the
+text snaps and piper, the workspace crates the daemon is built from
+(myna-text or myna-piper and the path dependencies it pulls in); for the
+speech backends, server/src, which the wheel packs. It reads git's blob
+ids, so it needs a checkout and never opens a file.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DAEMON = "client/myna-text"
 TEXT = ("text", "translation")
 DIARIZATION = "diarization"
+PIPER = "piper"
 # What a speech backend's model scripts read beyond its own directory.
 MODEL_SCRIPTS = {
     "whisper": ["dev/model-pin.sh"],
@@ -61,7 +63,7 @@ def crate_closure(crate: str) -> list[str]:
 
 
 def main() -> int:
-    if len(sys.argv) != 2 or sys.argv[1] not in (*TEXT, DIARIZATION, *MODEL_SCRIPTS):
+    if len(sys.argv) != 2 or sys.argv[1] not in (*TEXT, DIARIZATION, PIPER, *MODEL_SCRIPTS):
         print(__doc__, file=sys.stderr)
         return 2
     snap = sys.argv[1]
@@ -84,6 +86,15 @@ def main() -> int:
         ]
         if snap == "text":
             paths.append("server/uv.lock")
+    elif snap == PIPER:
+        paths += [
+            *crate_closure("client/myna-piper"),
+            "client/Cargo.toml",
+            "client/Cargo.lock",
+            "client/rust-toolchain.toml",
+            "dev/stage-onnxruntime.sh",
+            "server/uv.lock",
+        ]
     elif snap == DIARIZATION:
         paths += ["client/rust-toolchain.toml", "dev/stage-onnxruntime.sh", "server/uv.lock"]
     else:

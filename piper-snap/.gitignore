@@ -1,0 +1,6 @@
+# Staged by dev/prepare.sh and dev/download-models.sh.
+client/
+components/
+licenses/
+onnxruntime/
+version/

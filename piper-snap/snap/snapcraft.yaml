@@ -1,0 +1,157 @@
+# Voice snap (Myna): what Read aloud speaks with.
+#
+# One strictly confined daemon, myna-piper (client/myna-piper), serving
+# myna-voice-v1 (a Unix socket) to the Myna daemon through the same
+# inference-provider content share the speech snaps use. It declares
+# MYNA_ROLE=voice in provider.env, so it sits beside a speech snap on
+# `myna:backend`.
+#
+# Each voice is a component, found at run time. No `network` plug and no
+# audio plug: the daemon plays the samples it gets back.
+name: myna-piper
+base: core24
+adopt-info: version
+assumes:
+  - snapd2.68 # components support
+license: AGPL-3.0-or-later
+summary: Offline voices for Myna's Read aloud
+description: |
+  Local, offline voices for Myna to read dictations aloud with: Piper voices
+  run on ONNX Runtime, with eSpeak NG for pronunciation. It answers the Myna
+  dictation service on a Unix domain socket; it has no network access and no
+  access to the microphone or any audio hardware.
+
+  Install a voice component to offer its voice:
+
+    sudo snap install --dangerous myna-piper_*.snap
+    sudo snap install --dangerous myna-piper+voice-en-us-ljspeech_*.comp
+    sudo snap connect myna:backend myna-piper:provider
+grade: devel
+confinement: strict
+compression: lzo
+
+platforms:
+  amd64:
+  arm64:
+
+lint:
+  ignore:
+    # Loaded with dlopen (ORT_DYLIB_PATH), so no binary names it.
+    - library:
+        - lib/libonnxruntime.so
+
+environment:
+  # Where the installed voice components are mounted.
+  SNAP_COMPONENTS: /snap/$SNAP_INSTANCE_NAME/components/$SNAP_REVISION
+
+apps:
+  server:
+    command: bin/myna-piper --socket $SNAP_COMMON/share/provider/voice.sock --share-provider --voices $SNAP_COMPONENTS --espeak $SNAP/usr/bin/espeak-ng
+    daemon: simple
+    environment:
+      ORT_DYLIB_PATH: $SNAP/lib/libonnxruntime.so
+      # The directory holding espeak-ng-data.
+      ESPEAK_DATA_PATH: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR
+      # espeak-ng opens a PulseAudio client even when asked only for
+      # phonemes. Keep it from the host's configuration and from making a
+      # runtime directory for root, both AppArmor denials; nothing is played.
+      PULSE_CLIENTCONFIG: /dev/null
+      XDG_RUNTIME_DIR: /tmp
+      LD_LIBRARY_PATH: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/pulseaudio
+    plugs:
+      # snapd's seccomp gates listen() behind this, even for Unix sockets.
+      # Voices are components (no runtime download), so no `network`.
+      - network-bind
+      # onnxruntime enumerates /sys/bus/pci/devices when it creates its
+      # environment (device discovery, no switch to turn it off); without this
+      # the open is an AppArmor denial. Not auto-connected on a sideload:
+      # `snap connect myna-piper:hardware-observe`.
+      - hardware-observe
+
+# The inference-provider content share: myna-piper writes provider.env beside
+# the socket. Writable so the daemon can bind; see whisper-snap's snapcraft.yaml.
+slots:
+  provider:
+    interface: content
+    content: inference-provider
+    source:
+      write: [$SNAP_COMMON/share/provider]
+
+components:
+  voice-en-us-ljspeech:
+    type: standard
+    summary: LJ Speech voice (US English)
+    description: |
+      Piper voice en_US-ljspeech-medium, trained on the public domain LJ
+      Speech Dataset. About 64 MB.
+  voice-en-us-norman:
+    type: standard
+    summary: Norman voice (US English)
+    description: |
+      Piper voice en_US-norman-medium, trained on public domain LibriVox
+      recordings. About 64 MB.
+  voice-es-es-davefx:
+    type: standard
+    summary: Davefx voice (Spanish, Spain)
+    description: |
+      Piper voice es_ES-davefx-medium, trained on CC0 recordings. About
+      63 MB.
+
+parts:
+  # The version dev/stage-version.sh resolved from git, from dev/prepare.sh.
+  version:
+    plugin: nil
+    source: version
+    parse-info: [version.metainfo.xml]
+
+  # LICENSE (AGPL-3.0-or-later) and NOTICE (third-party notices), staged into
+  # licenses/ by dev/stage-licenses.sh from dev/prepare.sh.
+  licenses:
+    plugin: dump
+    source: licenses
+    organize:
+      "*": usr/share/doc/myna-piper/
+
+  # The Rust workspace, staged by dev/prepare.sh; only myna-piper is built.
+  myna-piper:
+    plugin: nil
+    source: client
+    build-packages:
+      - rustup
+      - gcc
+      - pkg-config
+      - libglib2.0-dev # gio-sys, for myna-core; not linked by myna-piper
+    override-build: |
+      # client/rust-toolchain.toml's pin, as in myna-snap's client part.
+      channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+      rustup set profile minimal
+      rustup default "$channel"
+      export PATH="$HOME/.rustup/toolchains/$channel-$(uname -m)-unknown-linux-gnu/bin:$PATH"
+      cargo install -f --locked --path myna-piper --root "$CRAFT_PART_INSTALL"
+      rm -f "$CRAFT_PART_INSTALL"/.crates.toml "$CRAFT_PART_INSTALL"/.crates2.json
+      strip --strip-debug "$CRAFT_PART_INSTALL"/bin/*
+
+  espeak-ng:
+    plugin: nil
+    stage-packages:
+      - espeak-ng
+
+  # ONNX Runtime, unzipped from the wheel server/uv.lock pins by
+  # dev/prepare.sh as lib/libonnxruntime.so, the name ORT_DYLIB_PATH gives.
+  onnxruntime:
+    plugin: dump
+    source: onnxruntime
+    organize:
+      lib/*: lib/
+      doc/*: usr/share/doc/myna-piper/onnxruntime/
+
+  # Staged by dev/download-models.sh; ships only in the components.
+  voice-components:
+    plugin: dump
+    source: components
+    organize:
+      "voice-en-us-ljspeech/*": (component/voice-en-us-ljspeech)/
+      "voice-en-us-norman/*": (component/voice-en-us-norman)/
+      "voice-es-es-davefx/*": (component/voice-es-es-davefx)/
+    prime:
+      - -*

@@ -18,9 +18,9 @@ SHELL := /bin/bash
 # backends they cover; a new one has to be added there by hand, and nothing
 # fails when it is forgotten. Derive them from here, or check them against it.
 BACKENDS := whisper parakeet funasr nemotron indicconformer fake
-# myna-text and myna-translation serve text models, not speech: no bench or
-# sweep targets.
-SNAPS := $(BACKENDS) text translation myna
+# myna-text and myna-translation serve text models, and myna-piper voices, not
+# speech recognition: no bench or sweep targets.
+SNAPS := $(BACKENDS) text translation piper myna
 
 # Conventions, with the exceptions stated once each:
 #
