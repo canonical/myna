@@ -31,6 +31,8 @@
 # over the store's, whose edge revision predates fixes the tree has.
 # E2E_PARAKEET_SNAP=PATH (and E2E_PARAKEET_COMP=PATH for its
 # model-parakeet-int8 component) does the same for myna-parakeet.
+# E2E_NEMOTRON_SNAP=PATH (and E2E_NEMOTRON_COMP=PATH for its model-nemotron-en
+# component) does the same for myna-nemotron, when the VM has it.
 # E2E_FUNASR_SNAP=PATH (and E2E_FUNASR_COMP=PATH for its model-sensevoice
 # component) is what `backend-switch-connected` sideloads beside the models
 # the snapshot has; the suite is skipped without it.
@@ -224,6 +226,16 @@ attempt() {
             comp=/root/myna-diarization+model-nemotron-3-diarization-int8.comp
         fi
         lxc exec "$RUN" -- snap install --dangerous /root/myna-diarization.snap $comp
+    fi
+
+    if [ -n "${E2E_NEMOTRON_SNAP:-}" ] && lxc exec "$RUN" -- snap list myna-nemotron >/dev/null 2>&1; then
+        lxc file push "$E2E_NEMOTRON_SNAP" "$RUN/root/myna-nemotron.snap"
+        comp=''
+        if [ -n "${E2E_NEMOTRON_COMP:-}" ]; then
+            lxc file push "$E2E_NEMOTRON_COMP" "$RUN/root/myna-nemotron+model-nemotron-en.comp"
+            comp=/root/myna-nemotron+model-nemotron-en.comp
+        fi
+        lxc exec "$RUN" -- snap install --dangerous /root/myna-nemotron.snap $comp
     fi
 
     on_vm "$RUN" 'mkdir -p myna-shot/schemas'
