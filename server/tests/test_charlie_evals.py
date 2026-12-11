@@ -246,3 +246,13 @@ def test_typed_text_from_the_desktop_is_scored_the_same_way(tmp_path, settings, 
     typed.write_text(json.dumps({"minya": {"myna-parakeet": GOLDEN}}))
     assert charlie_evals.main(["score", str(typed)], blob=blob) == 0
     assert "PASS   minya  myna-parakeet" in capsys.readouterr().out
+
+
+def test_a_case_missing_from_the_typed_text_is_an_error_not_a_pass(tmp_path, settings, capsys):
+    blob = tmp_path / "blob"
+    charlie_evals.add(blob, "1797003850", GOLDEN, settings=settings, case_id="minya")
+    charlie_evals.add(blob, "1797003850", GOLDEN, settings=settings, case_id="minor")
+    typed = tmp_path / "typed.json"
+    typed.write_text(json.dumps({"minya": {"myna-parakeet": GOLDEN}}))
+    assert charlie_evals.main(["score", str(typed)], blob=blob) == 1
+    assert "ERROR  minor  myna-parakeet" in capsys.readouterr().out

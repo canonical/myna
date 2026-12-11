@@ -52,7 +52,9 @@ VERDICTS = ("pass", "fail", "xfail", "xpass", "error")
 
 
 def blob_dir() -> Path:
-    return Path(os.environ.get("MYNA_CHARLIE_EVALS") or Path.home() / "myna-charlie-evals")
+    return Path(
+        os.environ.get("MYNA_CHARLIE_EVALS") or Path.home() / "myna-charlie-evals"
+    )
 
 
 def parse_vocabulary(keyfile: str) -> list[str]:
@@ -79,7 +81,12 @@ def _manifest(blob: Path) -> dict:
     path = blob / "manifest.json"
     if path.is_file():
         return json.loads(path.read_text(encoding="utf-8"))
-    return {"schema_version": 1, "name": "charlie-evals", "expected_failures": {}, "clips": []}
+    return {
+        "schema_version": 1,
+        "name": "charlie-evals",
+        "expected_failures": {},
+        "clips": [],
+    }
 
 
 def _write(blob: Path, manifest: dict) -> None:
@@ -110,7 +117,9 @@ def add(
         time = source.removesuffix(".wav")
         entry = _history_entry(settings, time)
         if entry is None or not entry.get("audio"):
-            raise SystemExit(f"no past dictation {time} with audio in {settings}/history.jsonl")
+            raise SystemExit(
+                f"no past dictation {time} with audio in {settings}/history.jsonl"
+            )
         wav = settings / "history-audio" / entry["audio"]
         when = datetime.datetime.fromtimestamp(int(time)).date()
         origin = f"history:{time} {entry.get('model', '?')}"
@@ -124,7 +133,9 @@ def add(
         raise SystemExit(f"case {case_id} exists; pick another --id")
     with wave.open(str(wav)) as w:
         if w.getsampwidth() != 2:
-            raise SystemExit(f"{wav}: {8 * w.getsampwidth()}-bit audio; 16-bit PCM only")
+            raise SystemExit(
+                f"{wav}: {8 * w.getsampwidth()}-bit audio; 16-bit PCM only"
+            )
         rate, channels, frames = w.getframerate(), w.getnchannels(), w.getnframes()
     audio = blob / "audio" / f"{case_id}.wav"
     # Recordings of a person: readable by them alone.
@@ -167,7 +178,9 @@ def mark(blob: Path, case_id: str, backend: str, reason: str) -> None:
     manifest = _manifest(blob)
     if not any(c["id"] == case_id for c in manifest["clips"]):
         raise SystemExit(f"no case {case_id} in {blob}")
-    manifest.setdefault("expected_failures", {}).setdefault(case_id, {})[backend] = reason
+    manifest.setdefault("expected_failures", {}).setdefault(case_id, {})[backend] = (
+        reason
+    )
     _write(blob, manifest)
 
 
@@ -192,14 +205,17 @@ def judge(expected: str, heard: str, keywords) -> str | None:
             if op != "equal":
                 misses.append(
                     " ".join(
-                        [f"-{w}" for w in shown_want[a1:a2]] + [f"+{w}" for w in shown_got[b1:b2]]
+                        [f"-{w}" for w in shown_want[a1:a2]]
+                        + [f"+{w}" for w in shown_got[b1:b2]]
                     )
                 )
     score = keyword_score(expected, heard, keywords)
     if not misses and score.recalled_cased < score.in_reference:
         cased = _clean(heard, fold_case=False).split()
         wrong = [
-            k for k in keywords if normalize(k) in normalize(expected).split() and k not in cased
+            k
+            for k in keywords
+            if normalize(k) in normalize(expected).split() and k not in cased
         ]
         misses.append("vocabulary not as written: " + ", ".join(wrong or keywords))
     return "; ".join(misses) or None
@@ -219,13 +235,15 @@ def report(cases: list[dict], failing: dict, results: dict) -> int:
     totals = {b: dict.fromkeys(VERDICTS, 0) for b in backends}
     for case in cases:
         for backend in backends:
-            if (outcome := results.get((case["id"], backend))) is None:
-                continue
+            # A case the backend never got is a hole in the run, not a pass.
+            outcome = results.get((case["id"], backend), Outcome(error="not run"))
             reason = failing.get(case["id"], {}).get(backend)
             if outcome.error:
                 verdict, detail = ("xfail" if reason else "error"), outcome.error
             else:
-                detail = judge(case["text"], outcome.text or "", case.get("keywords", ()))
+                detail = judge(
+                    case["text"], outcome.text or "", case.get("keywords", ())
+                )
                 if detail is None:
                     verdict = "xpass" if reason else "pass"
                 else:
@@ -252,7 +270,9 @@ def backends(root: Path = PROVIDERS) -> dict[str, Path]:
     provider.env naming a socket and no other role."""
     found = {}
     for env in sorted(root.glob("*/common/share/provider/provider.env")):
-        fields = dict(line.split("=", 1) for line in env.read_text().splitlines() if "=" in line)
+        fields = dict(
+            line.split("=", 1) for line in env.read_text().splitlines() if "=" in line
+        )
         if fields.get("UNIX_SOCKET") and fields.get("MYNA_ROLE", "speech") == "speech":
             found[env.parents[3].name] = env.parent / fields["UNIX_SOCKET"]
     return found
@@ -281,7 +301,9 @@ async def _transcribe(socket: Path, case) -> Outcome:
     for timed in record.events:
         if timed.event.type == "transcription.error":
             ev = timed.event
-            return Outcome(error=f"{getattr(ev, 'code', '?')}: {getattr(ev, 'message', '')}")
+            return Outcome(
+                error=f"{getattr(ev, 'code', '?')}: {getattr(ev, 'message', '')}"
+            )
     return Outcome(text=record.transcript)
 
 
@@ -294,7 +316,9 @@ async def _served(socket: Path) -> str:
         caps = await WsUnixClient(socket).capabilities()
     except Exception as exc:  # noqa: BLE001 - reported, and the cases will say more
         return f"no answer ({type(exc).__name__}: {exc})"
-    models = ", ".join(getattr(m, "id", str(m)) for m in caps.models) or "no model listed"
+    models = (
+        ", ".join(getattr(m, "id", str(m)) for m in caps.models) or "no model listed"
+    )
     return f"{models}; vocabulary {'taken' if caps.keywords else 'not taken'}"
 
 
@@ -312,7 +336,9 @@ def _run(blob: Path, only_backends: list[str], only_cases: list[str]) -> int:
     cases, failing = corpus
     verify_corpus(blob / "manifest.json")
     clips = [
-        c for c in load_manifest(blob / "manifest.json") if c.id in only_cases or not only_cases
+        c
+        for c in load_manifest(blob / "manifest.json")
+        if c.id in only_cases or not only_cases
     ]
     found = backends()
     chosen = {b: s for b, s in found.items() if not only_backends or b in only_backends}
@@ -327,7 +353,9 @@ def _run(blob: Path, only_backends: list[str], only_cases: list[str]) -> int:
         print(f"  {backend}: {asyncio.run(_served(socket))}")
         for clip in clips:
             results[clip.id, backend] = asyncio.run(_transcribe(socket, clip))
-    return report([c for c in cases if c["id"] in {k.id for k in clips}], failing, results)
+    return report(
+        [c for c in cases if c["id"] in {k.id for k in clips}], failing, results
+    )
 
 
 def _score(blob: Path, typed_path: Path) -> int:
@@ -354,10 +382,14 @@ def main(argv: list[str] | None = None, *, blob: Path | None = None) -> int:
     p.add_argument("source", help="history time (or its .wav name), or a WAV path")
     p.add_argument("expected", help="the text it should give")
     p.add_argument("--language", help="default: the dictation's, else en")
-    p.add_argument("--vocabulary", help="comma-separated; default: the keyfile's ('' for none)")
+    p.add_argument(
+        "--vocabulary", help="comma-separated; default: the keyfile's ('' for none)"
+    )
     p.add_argument("--note", help="what was weird")
     p.add_argument("--id", dest="case_id")
-    p.add_argument("--expect-fail", action="append", default=[], metavar="BACKEND=REASON")
+    p.add_argument(
+        "--expect-fail", action="append", default=[], metavar="BACKEND=REASON"
+    )
     p.add_argument("--settings", type=Path, default=SETTINGS)
     p = sub.add_parser("run", help="every case on every installed speech backend")
     p.add_argument("--backend", action="append", default=[])
@@ -390,7 +422,9 @@ def main(argv: list[str] | None = None, *, blob: Path | None = None) -> int:
             case_id=args.case_id,
             expect_fail=expect_fail,
         )
-        print(f"added {case['id']} ({case['language']}, vocabulary {case['keywords']}) to {blob}")
+        print(
+            f"added {case['id']} ({case['language']}, vocabulary {case['keywords']}) to {blob}"
+        )
         return 0
     if args.command == "run":
         return _run(blob, args.backend, args.case)
