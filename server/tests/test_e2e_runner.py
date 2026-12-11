@@ -110,6 +110,27 @@ def test_an_opt_in_suite_is_left_out_unless_named(rig: Path) -> None:
     assert rc != 0, out
 
 
+def test_the_charlie_evals_suite_runs_where_the_corpus_is_and_never_on_ci(rig: Path) -> None:
+    _suite(
+        rig, "charlie", "# opt-in", "# requires: E2E_CHARLIE_DIR", body="echo dir=$E2E_CHARLIE_DIR"
+    )
+    home = rig / "home"
+    (home / "myna-charlie-evals").mkdir(parents=True)
+    rc, out, summary = _suites(rig, HOME=str(home), GITHUB_ACTIONS="")
+    assert "charlie` not run, opt-in (E2E_CHARLIE_DIR)" in summary
+    (home / "myna-charlie-evals/manifest.json").write_text("{}")
+    rc, out, summary = _suites(rig, HOME=str(home), GITHUB_ACTIONS="")
+    assert rc == 0, out
+    assert f"dir={home}/myna-charlie-evals" in out
+    elsewhere = rig / "elsewhere"
+    (elsewhere / "manifest.json").parent.mkdir()
+    (elsewhere / "manifest.json").write_text("{}")
+    rc, out, _ = _suites(rig, HOME=str(home), GITHUB_ACTIONS="", MYNA_CHARLIE_EVALS=str(elsewhere))
+    assert f"dir={elsewhere}" in out
+    rc, out, summary = _suites(rig, HOME=str(home), GITHUB_ACTIONS="true")
+    assert "charlie` not run, opt-in (E2E_CHARLIE_DIR)" in summary
+
+
 def test_a_suite_for_another_desktop_is_listed_not_passed(rig: Path) -> None:
     _suite(rig, "shell", "# desktops: gnome", body="exit 1")
     rc, out, summary = _suites(rig, E2E_DESKTOP="kde")

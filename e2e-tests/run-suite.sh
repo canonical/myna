@@ -44,6 +44,10 @@
 # .comp files) for the suites that read aloud, in place of the store's edge.
 # E2E_MYNA_DEB=PATH names the myna-config deb for the suites that `# requires:`
 # it (`setups` installs it with its dependencies).
+# E2E_CHARLIE_DIR=DIR holds the charlie-evals corpus (dev/charlie_evals.py)
+# for the suite of that name. Off CI it defaults to $MYNA_CHARLIE_EVALS, else
+# ~/myna-charlie-evals, when that holds a corpus: recordings of a person,
+# which never go to a CI runner.
 # E2E_COVERAGE=1 builds the binaries with coverage instrumentation, and
 # after the run writes what the suites executed to
 # client/target/coverage/e2e-<tag>.cobertura.xml for dev/patch_cov.py.
@@ -66,6 +70,10 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 source "$HERE/vm/lib.sh"
 
 REL='' BINARY='' BUILD_ONLY='' SHARD='' SUITES=() NAMED=''
+if [ -z "${E2E_CHARLIE_DIR:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
+    charlie=${MYNA_CHARLIE_EVALS:-$HOME/myna-charlie-evals}
+    [ ! -f "$charlie/manifest.json" ] || export E2E_CHARLIE_DIR=$charlie
+fi
 E2E_SHARDS=3
 while [ $# -gt 0 ]; do
     case $1 in

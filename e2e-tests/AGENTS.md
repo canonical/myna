@@ -53,6 +53,13 @@ per series (`myna-deb`, built with sbuild), the tree's myna-diarization snap
 fails, so no suite runs, rather than test older backends where the commit's
 should have published (`e2e-tests/ci-backends.sh`).
 
+The `charlie-evals` suite (`# opt-in`, `# requires: E2E_CHARLIE_DIR`) plays
+Charles' own recordings through the virtual microphone and judges the typed
+text against their golden text (`server/.kb/charlie-evals.md`). The corpus is
+private: `run-suite.sh` finds it at `$MYNA_CHARLIE_EVALS` or
+`~/myna-charlie-evals` off GitHub Actions, and a run without it lists the
+suite as not run.
+
 ## Shards
 
 CI splits each desktop's suites over three jobs, each pulling the provisioned
