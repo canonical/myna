@@ -273,6 +273,15 @@ setup editor's Name keeps focus and caret while typed in (`focused:` and
 file and keeps the caret, and live captions carry two speakers in the
 daemon's `Captions` property.
 
+The `diagnostics-drift` suite (`# requires: E2E_MYNA_SNAP`, since only the
+tree's daemon publishes `Features`) stores a Files setup that labels speakers
+on the image's Parakeet and a vocabulary word, then reads the Diagnostics
+report (`savetext:` of `shot-driver.py`): myna and Parakeet named with
+revision and channel, what Parakeet says it does, the missing speaker
+identification as a warning (the images carry none), a timing warning
+exactly when Parakeet does not say it times words, and no setup name,
+vocabulary word or home path in the text.
+
 The `soak` suite (`# requires: E2E_SOAK`, so no CI shard runs it) dictates
 for `E2E_SOAK_MINUTES` (default 20) through the real daemon on the tree's
 Parakeet with the shipped Clean and tidy setup (the tree's myna-text,

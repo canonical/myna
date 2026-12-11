@@ -25,6 +25,7 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        containing s (a value or report that settles later)
   notext:<name>=<s>    fail now if the widget ("name@text") has text containing s
                        (after a waittext has shown the text settled)
+  savetext:<name>=<f>  write the widget's ("name@text") text to OUT_DIR/f
   focused:<name>       wait (<=60 s) until the widget ("name@role") has the focus
   caretend:<name>      wait (<=60 s) until the text widget's caret is at the end
   states:<name>        print the AT-SPI states of the widget ("name@role")
@@ -516,6 +517,10 @@ def main(steps):
             name, _, unwanted = arg.partition("=")
             if unwanted in text_of(find_spec(name)):
                 sys.exit(f"shot-driver: {name!r} contains {unwanted!r}")
+        elif verb == "savetext":
+            name, _, file = arg.partition("=")
+            with open(os.path.join(OUT_DIR, file), "w", encoding="utf-8") as out:
+                out.write(text_of(find_spec(name)))
         elif verb == "wait":
             time.sleep(float(arg))
         elif verb == "key":
