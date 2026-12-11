@@ -10,7 +10,9 @@ import unittest
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-SPEC = importlib.util.spec_from_file_location("soak_report", Path(__file__).with_name("soak-report.py"))
+SPEC = importlib.util.spec_from_file_location(
+    "soak_report", Path(__file__).with_name("soak-report.py")
+)
 rep = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(rep)
 
@@ -19,12 +21,26 @@ STATE = "t,state,audio_peak,plain_chars,matches\n"
 DURATION = 1200
 
 
-def run(rss=lambda t: 100000, fds=lambda t: 20, pids=lambda t: "7", state=lambda t: "recording", matches=lambda t: t // 15):
+def run(
+    rss=lambda t: 100000,
+    fds=lambda t: 20,
+    pids=lambda t: "7",
+    state=lambda t: "recording",
+    matches=lambda t: t // 15,
+):
     with tempfile.TemporaryDirectory() as d:
         csv, st = Path(d, "soak.csv"), Path(d, "state.csv")
-        csv.write_text(HEAD + "".join(
-            f"{t},proc,{pids(t)},{rss(t)},{rss(t) // 2},{t / 10},{fds(t)},9\n" for t in range(0, DURATION + 1, 10)))
-        st.write_text(STATE + "".join(f"{t},{state(t)},0.1,{t},{matches(t)}\n" for t in range(0, DURATION + 1, 10)))
+        csv.write_text(
+            HEAD
+            + "".join(
+                f"{t},proc,{pids(t)},{rss(t)},{rss(t) // 2},{t / 10},{fds(t)},9\n"
+                for t in range(0, DURATION + 1, 10)
+            )
+        )
+        st.write_text(
+            STATE
+            + "".join(f"{t},{state(t)},0.1,{t},{matches(t)}\n" for t in range(0, DURATION + 1, 10))
+        )
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = rep.main([str(csv), str(st), "--svg", str(Path(d, "s.svg"))])

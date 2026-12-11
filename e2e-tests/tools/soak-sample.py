@@ -16,6 +16,8 @@ Python server, its argv). The pids column lists every pid the rule matched
 restart, which soak-report.py fails. Only the standard library is used.
 """
 
+# ruff: noqa: UP031
+
 import argparse
 import json
 import os
@@ -68,7 +70,9 @@ def find():
                 continue
             if argv_re:
                 if argv is None:
-                    argv = read(f"/proc/{entry}/cmdline").replace(b"\0", b" ").decode(errors="replace")
+                    argv = (
+                        read(f"/proc/{entry}/cmdline").replace(b"\0", b" ").decode(errors="replace")
+                    )
                 if not re.search(argv_re, argv):
                     continue
             found.setdefault(name, []).append(int(entry))
@@ -96,10 +100,28 @@ def measure(pid):
 def dbus(uid, prop):
     env = f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus"
     out = subprocess.run(
-        ["runuser", "-u", "ubuntu", "--", "env", env, "gdbus", "call", "--session",
-         "--dest", "com.canonical.Myna.Dictation", "--object-path", "/com/canonical/Myna/Dictation",
-         "--method", "org.freedesktop.DBus.Properties.Get", "com.canonical.Myna.Dictation", prop],
-        capture_output=True, text=True, timeout=5,
+        [
+            "runuser",
+            "-u",
+            "ubuntu",
+            "--",
+            "env",
+            env,
+            "gdbus",
+            "call",
+            "--session",
+            "--dest",
+            "com.canonical.Myna.Dictation",
+            "--object-path",
+            "/com/canonical/Myna/Dictation",
+            "--method",
+            "org.freedesktop.DBus.Properties.Get",
+            "com.canonical.Myna.Dictation",
+            prop,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=5,
     ).stdout.strip()
     m = re.match(r"^\(<'?([^'>]*)'?>,\)$", out)
     return m.group(1) if m else ""
@@ -141,15 +163,20 @@ def main():
             rows = [m for m in map(measure, pids) if m]
             if not rows:
                 continue
-            total = [sum(col) for col in zip(*rows)]
-            procs.write("%.1f,%s,%s,%d,%d,%.2f,%d,%d\n" % (t, name, "+".join(map(str, sorted(pids))), *total))
+            total = [sum(col) for col in zip(*rows, strict=True)]
+            procs.write(
+                "%.1f,%s,%s,%d,%d,%.2f,%d,%d\n"
+                % (t, name, "+".join(map(str, sorted(pids))), *total)
+            )
         for name in required:
             if name not in found:
                 procs.write("%.1f,%s,,,,,,\n" % (t, name))
         st = dbus(args.uid, "State")
         peak = dbus(args.uid, "AudioPeak")
         text = field_text()
-        state.write("%.1f,%s,%s,%d,%d\n" % (t, st or "?", peak or "0", len(text), len(WORDS.findall(text))))
+        state.write(
+            "%.1f,%s,%s,%d,%d\n" % (t, st or "?", peak or "0", len(text), len(WORDS.findall(text)))
+        )
         if st == "recording":
             recording_seen = True
             not_recording = 0

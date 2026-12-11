@@ -32,6 +32,8 @@ The checks, and why their limits are where they are:
   tail).
 """
 
+# ruff: noqa: E501, UP031
+
 import argparse
 import csv
 import statistics
@@ -103,7 +105,10 @@ def analyse(series, missing, duration, report):
     for name in sorted(set(series) | set(missing)):
         pts = series.get(name, [])
         if name in missing:
-            report(False, f"{name}: missing from {len(missing[name])} sample(s), first at {missing[name][0]:.0f} s")
+            report(
+                False,
+                f"{name}: missing from {len(missing[name])} sample(s), first at {missing[name][0]:.0f} s",
+            )
         if not pts:
             continue
         pids = {p[1] for p in pts}
@@ -112,7 +117,7 @@ def analyse(series, missing, duration, report):
         rss = [p[2] / KIB for p in pts]
         fds = [p[5] for p in pts]
         threads = [p[6] for p in pts]
-        win = [(t, r) for t, r in zip(times, rss) if t >= window_start]
+        win = [(t, r) for t, r in zip(times, rss, strict=True) if t >= window_start]
         slope, r2 = ols(win)
         span = (win[-1][0] - win[0][0]) if len(win) > 1 else 0
         growth = slope * span
@@ -120,21 +125,31 @@ def analyse(series, missing, duration, report):
         limit = max(GROW_MIB, GROW_FRAC * mean)
         rows.append((name, rss, pts, slope * 60, r2, growth, limit, fds, threads))
         if gated:
-            report(not (growth > limit and r2 >= STEADY_R2),
-                   f"{name}: RSS slope {slope * 60:+.2f} MiB/min (r2 {r2:.2f}), {growth:+.1f} MiB over the last "
-                   f"{span / 60:.0f} min, limit {limit:.1f} MiB")
+            report(
+                not (growth > limit and r2 >= STEADY_R2),
+                f"{name}: RSS slope {slope * 60:+.2f} MiB/min (r2 {r2:.2f}), {growth:+.1f} MiB over the last "
+                f"{span / 60:.0f} min, limit {limit:.1f} MiB",
+            )
             for label, vals, grow_min in (("fds", fds, FD_GROW), ("threads", threads, THREAD_GROW)):
-                w = [(t, v) for t, v in zip(times, vals) if t >= window_start]
+                w = [(t, v) for t, v in zip(times, vals, strict=True) if t >= window_start]
                 s, r = ols(w)
                 g = s * span
                 lim = max(grow_min, 0.1 * (statistics.fmean(v for _, v in w) if w else 0))
-                report(not (g > lim and r >= STEADY_R2), f"{name}: {label} slope {s * 60:+.2f}/min, {g:+.1f} over the window, limit {lim:.0f}")
+                report(
+                    not (g > lim and r >= STEADY_R2),
+                    f"{name}: {label} slope {s * 60:+.2f}/min, {g:+.1f} over the window, limit {lim:.0f}",
+                )
         else:
-            print(f"NOTE: {name}: RSS slope {slope * 60:+.2f} MiB/min over a window too short to gate")
+            print(
+                f"NOTE: {name}: RSS slope {slope * 60:+.2f} MiB/min over a window too short to gate"
+            )
         for t, before, level in steps(rss, times, warm):
             lim = max(JUMP_MIB, JUMP_FRAC * before)
             if level - before > lim:
-                report(False, f"{name}: RSS jumped {before:.0f} -> {level:.0f} MiB at {t:.0f} s (limit {lim:.0f} MiB)")
+                report(
+                    False,
+                    f"{name}: RSS jumped {before:.0f} -> {level:.0f} MiB at {t:.0f} s (limit {lim:.0f} MiB)",
+                )
                 break
         else:
             report(True, f"{name}: no RSS jump past max({JUMP_MIB:.0f} MiB, {JUMP_FRAC:.0%})")
@@ -142,7 +157,10 @@ def analyse(series, missing, duration, report):
             for t, before, level in steps(vals, times, warm):
                 lim = max(JUMP_COUNT, JUMP_FRAC * before)
                 if abs(level - before) > lim:
-                    report(False, f"{name}: {label} jumped {before:.0f} -> {level:.0f} at {t:.0f} s (limit {lim:.0f})")
+                    report(
+                        False,
+                        f"{name}: {label} jumped {before:.0f} -> {level:.0f} at {t:.0f} s (limit {lim:.0f})",
+                    )
                     break
             else:
                 report(True, f"{name}: no {label} jump")
@@ -150,59 +168,91 @@ def analyse(series, missing, duration, report):
 
 
 def table(rows):
-    print("%-15s %8s %8s %8s %10s %5s %8s %6s %7s" % (
-        "process", "rss0", "rss-med", "rss-max", "MiB/min", "r2", "cpu-s", "fds", "threads"))
+    print(
+        "%-15s %8s %8s %8s %10s %5s %8s %6s %7s"
+        % ("process", "rss0", "rss-med", "rss-max", "MiB/min", "r2", "cpu-s", "fds", "threads")
+    )
     for name, rss, pts, slope, r2, _growth, _limit, fds, threads in rows:
-        print("%-15s %8.1f %8.1f %8.1f %+10.3f %5.2f %8.1f %3d-%-3d %3d-%-3d" % (
-            name, rss[0], statistics.median(rss), max(rss), slope, r2, pts[-1][4] - pts[0][4],
-            min(fds), max(fds), min(threads), max(threads)))
+        print(
+            "%-15s %8.1f %8.1f %8.1f %+10.3f %5.2f %8.1f %3d-%-3d %3d-%-3d"
+            % (
+                name,
+                rss[0],
+                statistics.median(rss),
+                max(rss),
+                slope,
+                r2,
+                pts[-1][4] - pts[0][4],
+                min(fds),
+                max(fds),
+                min(threads),
+                max(threads),
+            )
+        )
 
 
 def dictation(state_path, done, final_matches, duration, report):
     with open(state_path) as f:
-        rows = [(float(r["t"]), r["state"], int(r["matches"]), int(r["plain_chars"])) for r in csv.DictReader(f)]
+        rows = [
+            (float(r["t"]), r["state"], int(r["matches"]), int(r["plain_chars"]))
+            for r in csv.DictReader(f)
+        ]
     first = next((i for i, r in enumerate(rows) if r[1] == "recording"), None)
     report(first is not None, "the daemon reached recording")
     if first is None:
         return
     odd = [r for r in rows[first:] if r[1] != "recording"]
-    report(not odd, "the daemon stayed recording to the end of the soak"
-           + (f" (it said {odd[0][1]} at {odd[0][0]:.0f} s)" if odd else ""))
+    report(
+        not odd,
+        "the daemon stayed recording to the end of the soak"
+        + (f" (it said {odd[0][1]} at {odd[0][0]:.0f} s)" if odd else ""),
+    )
     report(done in ("done", "stop"), f"the sampler ran to its time (ended: {done})")
     last_t = rows[-1][0]
     before = [r for r in rows if r[0] <= last_t - TAIL_SECONDS]
     base = before[-1][2] if before else 0
     final = final_matches if final_matches is not None else rows[-1][2]
-    report(final - base >= MIN_TAIL_WORDS,
-           f"the last {TAIL_SECONDS} s of audio typed {final - base} clip word(s) (want {MIN_TAIL_WORDS}); "
-           f"{final} typed in all")
+    report(
+        final - base >= MIN_TAIL_WORDS,
+        f"the last {TAIL_SECONDS} s of audio typed {final - base} clip word(s) (want {MIN_TAIL_WORDS}); "
+        f"{final} typed in all",
+    )
     stalls = [i for i in range(first + 1, len(rows)) if rows[i][3] == rows[i - 1][3]]
     longest = run = 0
     for i in range(first + 1, len(rows)):
         run = run + 1 if rows[i][3] == rows[i - 1][3] else 0
         longest = max(longest, run)
-    print(f"NOTE: typed text stood still for at most {longest} consecutive samples ({len(stalls)} in all)")
+    print(
+        f"NOTE: typed text stood still for at most {longest} consecutive samples ({len(stalls)} in all)"
+    )
 
 
 def svg(rows, duration, path):
     w, ph, pad = 900, 96, 24
     colors = {"rss": "#1f77b4", "pss": "#2ca02c", "fds": "#d62728", "threads": "#9467bd"}
     height = pad + len(rows) * (ph + pad)
-    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{height}" font-family="monospace" font-size="11">',
-           f'<rect width="{w}" height="{height}" fill="white"/>']
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{height}" font-family="monospace" font-size="11">',
+        f'<rect width="{w}" height="{height}" fill="white"/>',
+    ]
     left, plot = 70, 640
 
     def line(xs, ys, lo, hi, y0, color):
         span = (hi - lo) or 1
-        pts = " ".join("%.1f,%.1f" % (left + x / (duration or 1) * plot, y0 + ph - (y - lo) / span * ph) for x, y in zip(xs, ys))
+        pts = " ".join(
+            "%.1f,%.1f" % (left + x / (duration or 1) * plot, y0 + ph - (y - lo) / span * ph)
+            for x, y in zip(xs, ys, strict=True)
+        )
         return f'<polyline fill="none" stroke="{color}" stroke-width="1.2" points="{pts}"/>'
 
-    for i, (name, rss, pts, slope, r2, *_rest, fds, threads) in enumerate(rows):
+    for i, (name, rss, pts, slope, _r2, *_rest, fds, threads) in enumerate(rows):
         y0 = pad + i * (ph + pad)
         xs = [p[0] for p in pts]
         pss = [p[3] / KIB for p in pts]
         lo, hi = min(rss + pss), max(rss + pss)
-        out.append(f'<rect x="{left}" y="{y0}" width="{plot}" height="{ph}" fill="none" stroke="#bbb"/>')
+        out.append(
+            f'<rect x="{left}" y="{y0}" width="{plot}" height="{ph}" fill="none" stroke="#bbb"/>'
+        )
         out.append(f'<text x="4" y="{y0 + 12}" font-weight="bold">{name}</text>')
         out.append(f'<text x="4" y="{y0 + 26}">{slope:+.2f} MiB/min</text>')
         out.append(f'<text x="{left - 4}" y="{y0 + 10}" text-anchor="end">{hi:.0f}</text>')
@@ -212,12 +262,22 @@ def svg(rows, duration, path):
         flo, fhi = min(fds + threads), max(fds + threads)
         out.append(line(xs, fds, flo, fhi, y0, colors["fds"]))
         out.append(line(xs, threads, flo, fhi, y0, colors["threads"]))
-        out.append(f'<text x="{left + plot + 8}" y="{y0 + 12}" fill="{colors["rss"]}">RSS {rss[0]:.0f} to {rss[-1]:.0f} MiB</text>')
-        out.append(f'<text x="{left + plot + 8}" y="{y0 + 26}" fill="{colors["pss"]}">PSS {pss[0]:.0f} to {pss[-1]:.0f} MiB</text>')
-        out.append(f'<text x="{left + plot + 8}" y="{y0 + 40}" fill="{colors["fds"]}">fds {fds[0]:.0f} to {fds[-1]:.0f}</text>')
-        out.append(f'<text x="{left + plot + 8}" y="{y0 + 54}" fill="{colors["threads"]}">threads {threads[0]:.0f} to {threads[-1]:.0f}</text>')
+        out.append(
+            f'<text x="{left + plot + 8}" y="{y0 + 12}" fill="{colors["rss"]}">RSS {rss[0]:.0f} to {rss[-1]:.0f} MiB</text>'
+        )
+        out.append(
+            f'<text x="{left + plot + 8}" y="{y0 + 26}" fill="{colors["pss"]}">PSS {pss[0]:.0f} to {pss[-1]:.0f} MiB</text>'
+        )
+        out.append(
+            f'<text x="{left + plot + 8}" y="{y0 + 40}" fill="{colors["fds"]}">fds {fds[0]:.0f} to {fds[-1]:.0f}</text>'
+        )
+        out.append(
+            f'<text x="{left + plot + 8}" y="{y0 + 54}" fill="{colors["threads"]}">threads {threads[0]:.0f} to {threads[-1]:.0f}</text>'
+        )
         out.append(f'<text x="{left}" y="{y0 + ph + 12}">0</text>')
-        out.append(f'<text x="{left + plot}" y="{y0 + ph + 12}" text-anchor="end">{duration / 60:.0f} min</text>')
+        out.append(
+            f'<text x="{left + plot}" y="{y0 + ph + 12}" text-anchor="end">{duration / 60:.0f} min</text>'
+        )
     out.append("</svg>")
     with open(path, "w") as f:
         f.write("\n".join(out) + "\n")
