@@ -6,7 +6,7 @@
 import System from 'system';
 
 import {
-    BUBBLE_RADIUS, FALLBACK_BOTTOM, PILL_GAP, TAIL_SIZE, draftEnd, draftMarkup,
+    BUBBLE_RADIUS, FALLBACK_BOTTOM, PILL_GAP, TAIL_SIZE, WORD_MAX, draftEnd, draftMarkup,
     placeAbovePill, placeWithoutPill, tailAbovePill,
 } from '../draftPlace.js';
 
@@ -101,6 +101,11 @@ eq('a long text is cut at a word, not inside one',
     draftEnd('one two three four', 8), '…four');
 eq('a long text with no space is cut where it must be',
     draftEnd('abcdefghij', 4), '…ghij');
+eq('text without spaces is not cut back to a far space',
+    draftEnd(`${'字'.repeat(100)} ok`, 50), `…${'字'.repeat(47)} ok`);
+eq('a word longer than the furthest a cut looks is cut inside',
+    draftEnd(`one ${'x'.repeat(WORD_MAX + 10)} two`, WORD_MAX + 6),
+    `…${'x'.repeat(WORD_MAX + 2)} two`);
 eq('long drafts keep the guess dimmed',
     draftMarkup('one two three', 'four', 10), '…three <span alpha="55%">four</span>');
 

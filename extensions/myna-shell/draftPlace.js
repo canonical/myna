@@ -73,15 +73,19 @@ export function tailAbovePill({pill, bubble}) {
     };
 }
 
+/** The furthest a cut looks for the next word: text with no space that
+ * near (Chinese, Japanese, Thai) is cut where it must be. */
+export const WORD_MAX = 30;
+
 /** The end of `text`, cut at a word and marked, when it is over `limit`. */
 export function draftEnd(text, limit = DRAFT_LIMIT) {
     const chars = Array.from(text);
     if (chars.length <= limit)
         return text;
     const start = chars.length - limit;
-    const end = chars.slice(start).join('');
-    const space = chars[start - 1] === ' ' ? -1 : end.indexOf(' ');
-    return `…${end.slice(space + 1)}`;
+    const end = chars.slice(start);
+    const space = chars[start - 1] === ' ' ? -1 : end.slice(0, WORD_MAX).indexOf(' ');
+    return `…${end.slice(space + 1).join('')}`;
 }
 
 function escape(text) {

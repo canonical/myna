@@ -4,6 +4,10 @@
 /// The most characters shown; a long dictation shows its end.
 pub const DRAFT_LIMIT: usize = 600;
 
+/// The furthest a cut looks for the next word: text with no space that
+/// near (Chinese, Japanese, Thai) is cut where it must be.
+pub const WORD_MAX: usize = 30;
+
 /// The end of `text`, cut at a word and marked, when it is over `limit`.
 pub fn draft_end(text: &str, limit: usize) -> String {
     let count = text.chars().count();
@@ -13,8 +17,9 @@ pub fn draft_end(text: &str, limit: usize) -> String {
     let start = count - limit;
     let after_space = text.chars().nth(start - 1) == Some(' ');
     let mut end = text.chars().skip(start);
-    if !after_space && end.clone().any(|c| c == ' ') {
-        end.by_ref().take_while(|&c| c != ' ').for_each(drop);
+    let space = end.clone().take(WORD_MAX).position(|c| c == ' ');
+    if let (false, Some(space)) = (after_space, space) {
+        end.by_ref().take(space + 1).for_each(drop);
     }
     std::iter::once('\u{2026}').chain(end).collect()
 }

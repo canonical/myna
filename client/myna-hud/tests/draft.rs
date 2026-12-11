@@ -1,7 +1,7 @@
 //! What the draft bubble says: the same rules as the GNOME extension's
 //! `draftPlace.js`, and the same cases as its `draftPlace.test.js`.
 
-use myna_hud::draft::{draft_end, draft_markup, DRAFT_LIMIT};
+use myna_hud::draft::{draft_end, draft_markup, DRAFT_LIMIT, WORD_MAX};
 
 #[test]
 fn nothing_to_show_is_empty() {
@@ -56,5 +56,17 @@ fn characters_count_not_bytes() {
     assert_eq!(
         draft_markup("你好", "世界", DRAFT_LIMIT),
         "你好 <span alpha=\"55%\">世界</span>"
+    );
+}
+
+#[test]
+fn text_without_spaces_is_not_cut_back_to_a_far_space() {
+    let text = format!("{} ok", "\u{5B57}".repeat(100));
+    let shown = format!("\u{2026}{} ok", "\u{5B57}".repeat(47));
+    assert_eq!(draft_end(&text, 50), shown);
+    let word = "x".repeat(WORD_MAX + 10);
+    assert_eq!(
+        draft_end(&format!("one {word} two"), WORD_MAX + 6),
+        format!("\u{2026}{} two", &word[8..])
     );
 }
