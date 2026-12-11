@@ -34,7 +34,7 @@ REACH = 6  # how far back a repair looks for the word it starts again from
 
 
 def words(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9']+", text.lower().replace("’", "'"))
+    return re.findall(r"[^\W_]+(?:'[^\W_]+)*", text.lower().replace("’", "'"))
 
 
 def common(a: list[str], b: list[str]) -> int:

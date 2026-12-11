@@ -38,6 +38,10 @@ def test_a_repair_only_takes_words_away_and_a_literal_case_none(path):
             assert len(kept) < len(said) and all(w in rest for w in kept), case.id
 
 
+def test_words_keep_their_accented_letters():
+    assert repair_eval.words("Envoie-le à Marie, mañana.") == ["envoie", "le", "à", "marie", "mañana"]
+
+
 @pytest.mark.parametrize(
     ("got", "right", "wrong", "missed"),
     [
