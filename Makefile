@@ -482,6 +482,13 @@ KEYWORD_SERVER_ARGS ?=
 bench-keywords: ## Keyword recall and false hits, sent vs not, against an in-tree parakeet server
 	./dev/keyword-eval.sh $(KEYWORD_LABEL) -- $(KEYWORD_SERVER_ARGS)
 
+# Charles' own voice: each case of the private charlie-evals corpus
+# ($MYNA_CHARLIE_EVALS, default ~/myna-charlie-evals) on every speech backend
+# installed here. SKIPPED, not passed, without the corpus.
+.PHONY: charlie-evals
+charlie-evals: ## Golden cases of Charles' voice on the installed backends (server/.kb/charlie-evals.md)
+	python3 dev/charlie_evals.py run
+
 ##@ Desktop e2e and lab hardware (CI `e2e` and `testflinger` workflows)
 
 # Myna Settings driven through AT-SPI on a fresh GNOME or Xubuntu desktop LXD VM. The

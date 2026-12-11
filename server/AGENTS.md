@@ -27,5 +27,6 @@ The server project exposes model adapters through one session contract and also 
 - `.kb/inference-packaging.md` - Shared inference snap structure and packaging invariants.
 - `.kb/inference-snap-architecture.md` - Common inference snap control and serving paths.
 - `.kb/benchmarking.md` - Safe benchmark workflow and result interpretation.
+- `.kb/charlie-evals.md` - Charles' private voice regression cases: adding, running, known failures, privacy.
 - `.kb/backend-facts.md` - One table per backend: model, streaming, language reporting, idle unload, known losses.
 - `.kb/model-evaluation.md` - Change-evaluation rules and durable model findings (Parakeet, Whisper, FunASR, Nemotron, IndicConformer, keyword biasing/correction).
