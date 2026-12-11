@@ -36,6 +36,8 @@ pub struct StoredGraph {
     pub trigger: Option<Trigger>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub speaker_labels: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<String>,
     pub nodes: Vec<Node>,
     #[serde(default)]
     pub links: Vec<Link>,
@@ -162,6 +164,7 @@ impl StoredGraph {
             preset: graph.preset.clone(),
             trigger: graph.trigger.clone(),
             speaker_labels: graph.speaker_labels,
+            voice: graph.voice.clone(),
             nodes,
             links,
         }
@@ -245,6 +248,7 @@ impl StoredGraph {
             steps: self.steps_named("step-"),
             outputs,
             speaker_labels: self.speaker_labels,
+            voice: self.voice.clone(),
         };
         (Self::from_graph(&graph) == *self).then_some(graph)
     }
@@ -345,6 +349,10 @@ mod tests {
                 ..Graph::new("none", "No outputs", vec![shared])
             },
         ];
+        shapes.push(Graph {
+            voice: Some("en_US-norman-medium".into()),
+            ..Graph::new("voiced", "Voiced", vec![])
+        });
         shapes.extend(presets());
         shapes.extend(caption_presets());
         shapes

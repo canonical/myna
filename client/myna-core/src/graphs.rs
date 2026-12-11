@@ -206,6 +206,10 @@ pub struct Graph {
     /// Label speakers as "Speaker N" (files and live captions). Off by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub speaker_labels: bool,
+    /// The voice a Read aloud output speaks with, by its id among the
+    /// installed ones; none picks one for the text's language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<String>,
 }
 
 impl Graph {
@@ -223,6 +227,7 @@ impl Graph {
             steps,
             outputs: typing(),
             speaker_labels: false,
+            voice: None,
         }
     }
 
@@ -616,6 +621,21 @@ mod tests {
 
     /// A stored document round-trips, and fields left out read as a
     /// dictation graph on the default mic typing into the focused field.
+    /// A setup keeps the voice it reads aloud in, and choosing one is using
+    /// a ready-made setup, not changing it.
+    #[test]
+    fn a_setup_keeps_its_voice() {
+        let mut graphs = Graphs::shipped();
+        let interpreter = graphs.graph_mut("interpreter").unwrap();
+        assert_eq!(interpreter.voice, None);
+        interpreter.voice = Some("es_ES-davefx-medium".into());
+        assert!(!interpreter.modified());
+        let read = Graphs::parse(&graphs.to_json()).unwrap();
+        let read = read.iter().find(|g| g.id == "interpreter").unwrap();
+        assert_eq!(read.voice.as_deref(), Some("es_ES-davefx-medium"));
+        assert!(!Graphs::shipped().to_json().contains("voice"));
+    }
+
     #[test]
     fn the_interpreter_types_the_words_and_translates_only_what_it_says() {
         let interpreter = presets().remove(3);
