@@ -76,12 +76,23 @@ keys_type() {
     done
 }
 
+# KWin's active window is the portal's file dialog.
+chooser_active() { kwin_windows | awk '$2 ~ /portal/ && $3 == 1 { found = 1 } END { exit !found }'; }
+
 # In the desktop's file chooser for saving: put the file NAME in folder DIR.
 # Noble's chooser has the name field focused with a suggested name selected,
 # and takes the whole path there; a later one opens DIR through the location
 # bar and then takes the name. Enter then saves it.
 chooser_save() {
-    if [ "$(. /etc/os-release && echo "$VERSION_ID")" = 24.04 ]; then
+    # Plasma's dialog takes a whole path in its name field, and can take
+    # seconds to show: keys typed before it open KRunner.
+    session_env
+    if [ "${XDG_CURRENT_DESKTOP:-}" = KDE ]; then
+        wait_until 30 chooser_active || return 1
+        sleep 1
+    fi
+    # shellcheck disable=SC1091 # the VM's
+    if [ "${XDG_CURRENT_DESKTOP:-}" = KDE ] || [ "$(. /etc/os-release && echo "$VERSION_ID")" = 24.04 ]; then
         key ctrl+a && keys_type "$1/$2"
         return
     fi

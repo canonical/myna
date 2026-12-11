@@ -6,6 +6,13 @@
 # told "yes" for the caller (app id "") so nothing blocks.
 set -euo pipefail
 out=${1:?usage: portal-shot.sh OUT.png}
+# The portal's Screenshot is GNOME's here. Elsewhere take what the desktop
+# has: these photographs are for a person, and no suite fails for want of one.
+desktop=$(systemctl --user show-environment | sed -n 's/^XDG_CURRENT_DESKTOP=//p')
+case $desktop in
+    *KDE*) spectacle -b -n -f -o "$out" || echo "portal-shot.sh: spectacle failed" >&2; exit 0 ;;
+    *XFCE*) xfce4-screenshooter -f -s "$out" || echo "portal-shot.sh: screenshooter failed" >&2; exit 0 ;;
+esac
 dir=$HOME/Pictures
 mkdir -p "$dir"
 rm -f "$dir"/Screenshot*.png

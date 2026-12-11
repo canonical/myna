@@ -4,7 +4,7 @@
 # shard: 3
 # requires: E2E_MYNA_DEB
 # A captions File output is granted by picking it, anywhere in the home
-# folder, on the installed snap and deb in a real GNOME session:
+# folder, on the installed snap and deb in a real desktop session:
 #
 #   1. Add Output, Save to a File..., the chooser, ~/Desktop/caps.txt: the
 #      setup lists it with no dictations plug connected and no "Not saved"
@@ -49,7 +49,7 @@ evidence() {
         true" >/dev/null 2>&1
 }
 
-step 0 "the rig: the deb, a fresh GNOME login, a corked Firefox playing the clip"
+step 0 "the rig: the deb, a fresh login on GNOME, a corked Firefox playing the clip"
 lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
 PROXY=$(apt_proxy)
 assert_on "the myna-config deb installs with its dependencies" \
@@ -60,7 +60,8 @@ lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wa
 assert_on "precondition: Parakeet is connected" "snap connections myna | grep -q 'myna:backend.*$PARAKEET'"
 assert_on "precondition: the dictations plug is not connected" "! $DICTATIONS"
 assert_on "precondition: the file is not there" "! test -e $FILE"
-gnome_relogin
+# The deb's shell extension is only scanned at a GNOME login.
+[ "$DESKTOP" != gnome ] || gnome_relogin
 assert_on "the dictation language is English" "snap run myna.config set language en"
 assert_soon "the daemon is up" "$LIB && dictation_state_is idle"
 assert_dict() {
