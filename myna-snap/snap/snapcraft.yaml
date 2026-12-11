@@ -97,11 +97,11 @@ apps:
     #
     # NOT `activates-on: [dictation]`: that omits the [Install] section
     # entirely (wrappers/internal/service_unit_gen.go:214), making the unit
-    # on-demand only. Nothing would listen for the hotkey until something
-    # addressed com.canonical.Myna.Dictation, and the only natural poker is the
-    # myna-shell extension, which is optional: the myna-config deb ships it,
-    # but not every desktop runs GNOME Shell. The hotkey IS the entry point, so
-    # it has to be held from login.
+    # on-demand only. Nothing would register the GlobalShortcuts portal
+    # shortcut until something addressed com.canonical.Myna.Dictation; the
+    # portal session (and the fallback control socket) only exist while the
+    # daemon runs. The hotkey IS the entry point, so it has to be held from
+    # login.
     #
     # Starting against `default.target` means PAM login - before the
     # compositor, PipeWire and IBus (the `graphical-session.target`
@@ -132,20 +132,22 @@ apps:
     refresh-mode: restart
     plugs:
       - pipewire # mic capture and the session cues - snapd gates it: `snap connect myna:pipewire`
-      - desktop # desktop notifications
+      - desktop # notifications and the GlobalShortcuts portal (connect it for the shortcut)
       - desktop-legacy # the IBus daemon's private socket (text injection)
       - network-bind # seccomp bind(2) for the control socket - no other interface grants it
       - backend # content share → the backend snap's session socket
     slots:
       - dictation # com.canonical.Myna.Dictation for the GNOME Shell indicator
 
-  # Poke the running daemon over its control socket: bind
-  # `/snap/bin/myna.toggle` to a shortcut, or run `myna.install-shortcut`.
+  # FALLBACK: poke the running daemon over its control socket. The daemon's
+  # primary shortcut path is the desktop's GlobalShortcuts portal; bind
+  # `/snap/bin/myna.toggle` only where that portal is unavailable, or run
+  # `myna.install-shortcut`.
   toggle:
     command: bin/myna-desktop --toggle
     environment: *settings-env
 
-  # Bind <accel> → `myna.toggle` via dconf, which needs no schema: the GNOME
+  # FALLBACK: bind <accel> → `myna.toggle` via dconf, which needs no schema: the GNOME
   # schemas are not visible inside the snap's core24 /usr. The ONE app with
   # the `gsettings` plug: it is the only host-dconf writer left.
   #
