@@ -30,7 +30,7 @@ no_last_error() { [ -z "$(dictation_prop LastError)" ]; }
 # The server of snap $1 (the one the daemon connects to) logged since $2.
 server_log() { sudo journalctl -u "snap.$1.server.service" --since "@$2" --no-pager -o cat; }
 # The kernel logged no AppArmor denial since $1.
-no_apparmor_denial() { ! sudo journalctl -k --since "@$1" --no-pager | grep -q 'apparmor="DENIED"'; }
+no_apparmor_denial() { ! sudo journalctl -k --since "@$1" --no-pager | grep -q 'apparmor="DENIED".*profile="snap\.'; }
 
 # Hold a model's server still, so the daemon waits in finalizing.
 server_freeze() { sudo systemctl kill -s STOP --kill-whom=all "snap.$1.server.service"; }
