@@ -155,8 +155,8 @@ area, that the field app stays active, that no Myna toast was sent (a
 `dbus-monitor` watch, with a positive control) and that the HUD's log has no
 GTK critical. The suite ends by logging out: the host and HUD must go.
 
-The `hud-draft` suite (`# requires: E2E_TEXT_SNAP`, Xubuntu and Plasma; on
-GNOME it only says SKIP, the extension draws the draft there) sideloads the
+The `hud-draft` suite (`# requires: E2E_TEXT_SNAP`, Xubuntu and Plasma only,
+since on GNOME the extension draws the draft) sideloads the
 tree's myna-text and makes a Numbers as digits setup active (no model
 component), so the daemon holds a dictation back and publishes it as
 `DraftText`/`DraftTail`. With the HUD host up as above, it asserts the field
