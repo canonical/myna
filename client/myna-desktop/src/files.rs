@@ -72,6 +72,8 @@ struct Jobs {
     speakers: Option<SpeakerTranscript>,
     /// Provider search dir for discovering `MYNA_ROLE=diarization`.
     backend_dir: Option<PathBuf>,
+    /// Why a job with speaker labels on came out without them.
+    unlabelled: Option<String>,
 }
 
 /// The one file job, from `TranscribeFile` to its result.
@@ -172,19 +174,35 @@ impl FileJobs {
         self.jobs.lock().unwrap_or_else(|e| e.into_inner()).speakers = speakers;
     }
 
+    fn set_unlabelled(&self, why: String) {
+        self.jobs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .unlabelled = Some(why);
+    }
+
     /// The running job is over: publish how it went. `result.name` is
-    /// the job's own.
+    /// the job's own. A result with nothing to say carries why speakers
+    /// were not labelled, if they were not.
     pub fn finish(&self, mut result: FileResult) {
-        let (name, speakers) = {
+        let (name, speakers, unlabelled) = {
             let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
             jobs.pcm = None;
             jobs.pcm_tee = None;
             let speakers = jobs.speakers.take();
-            (jobs.running.take().map(|(_, name)| name), speakers)
+            let unlabelled = jobs.unlabelled.take();
+            (
+                jobs.running.take().map(|(_, name)| name),
+                speakers,
+                unlabelled,
+            )
         };
         let Some(name) = name else { return };
         if result.speakers.is_none() {
             result.speakers = speakers;
+        }
+        if let Some(why) = unlabelled.filter(|_| result.message.is_empty()) {
+            result.message = why;
         }
         let announce = self.announce.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(tx) = announce.as_ref() {
@@ -291,30 +309,50 @@ pub async fn run_queued(
     }
     if let Some(tee) = files.take_pcm_tee() {
         let pcm = std::mem::take(&mut *tee.lock().unwrap_or_else(|e| e.into_inner()));
-        if !pcm.is_empty() && !words.is_empty() {
-            let dir = files.backend_dir();
-            if let Some(sock) = crate::diarization::discover_socket(dir.as_deref()) {
-                if let Some(activity) = activity {
-                    activity.begin(Kind::Step, &gettext("Identifying speakers"));
-                }
-                match crate::diarization::run_offline(&sock, &pcm).await {
-                    Ok(turns) if !turns.is_empty() => {
-                        let attributed = attribute_words(&words, &turns);
-                        let transcript = build_speaker_transcript(&attributed);
-                        text = transcript.render(&HashMap::new());
-                        if transcript.speakers.len() >= 2 {
-                            files.set_speakers(Some(transcript));
-                        }
+        let dir = files.backend_dir();
+        let said = !text.trim().is_empty() && !pcm.is_empty();
+        let sock = said
+            .then(|| crate::diarization::discover_socket(dir.as_deref()))
+            .flatten();
+        if !said {
+            // No speech: nobody to label, and "No speech found" says so.
+        } else if words.is_empty() {
+            myna_core::info_log!(
+                "files",
+                "speakers not labelled: no word times from the model"
+            );
+            files.set_unlabelled(gettext(
+                "Speakers were not labelled: the speech model gives no word timings",
+            ));
+        } else if let Some(sock) = sock {
+            if let Some(activity) = activity {
+                activity.begin(Kind::Step, &gettext("Identifying speakers"));
+            }
+            match crate::diarization::run_offline(&sock, &pcm).await {
+                Ok(turns) if !turns.is_empty() => {
+                    let attributed = attribute_words(&words, &turns);
+                    let transcript = build_speaker_transcript(&attributed);
+                    text = transcript.render(&HashMap::new());
+                    if transcript.speakers.len() >= 2 {
+                        files.set_speakers(Some(transcript));
                     }
-                    Ok(_) => {}
-                    Err(e) => {
-                        myna_core::info_log!("files", "offline diarization failed: {e}");
-                    }
                 }
-                if let Some(activity) = activity {
-                    activity.end(crate::activity::Ending::Done);
+                Ok(_) => {}
+                Err(e) => {
+                    myna_core::info_log!("files", "offline diarization failed: {e}");
+                    files.set_unlabelled(gettext(
+                        "Speakers were not labelled: speaker identification failed",
+                    ));
                 }
             }
+            if let Some(activity) = activity {
+                activity.end(crate::activity::Ending::Done);
+            }
+        } else {
+            myna_core::info_log!("files", "speakers not labelled: no diarization provider");
+            files.set_unlabelled(gettext(
+                "Speakers were not labelled: speaker identification is not installed",
+            ));
         }
         drop(pcm);
     }
@@ -892,5 +930,119 @@ mod tests {
         );
 
         drop(std::fs::remove_dir_all(&dir));
+    }
+
+    /// A speaker-labelled job, with a diarizer in `dir` when given, on a
+    /// speech backend that sends `segments` (none from a model without word
+    /// times) before its text.
+    fn run_labelled(dir: Option<PathBuf>, segments: Vec<Segment>) -> (FileResult, String) {
+        let files = Arc::new(FileJobs::default());
+        files.set_backend_dir(dir);
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        files.announce_on(tx);
+        let (queued, _write) = job("files", "interview.txt");
+        assert!(files.submit(queued));
+        files.set_pcm_tee(Arc::new(Mutex::new(vec![0u8; 3200])));
+        let mut taker = Taker {
+            files: files.clone(),
+            passed: String::new(),
+        };
+        let mut session = move |events: mpsc::Sender<OrchestratorEvent>| -> Session {
+            let segments = segments.clone();
+            let run: crate::controller::SessionRun = Box::pin(async move {
+                if !segments.is_empty() {
+                    events
+                        .send(OrchestratorEvent::Segments(segments))
+                        .await
+                        .unwrap();
+                }
+                events
+                    .send(OrchestratorEvent::Final("Hello there.".into()))
+                    .await
+                    .unwrap();
+                Ok(SessionOutcome::Completed {
+                    transcript: "Hello there.".into(),
+                })
+            });
+            (run, myna_core::StopHandle::default()).into()
+        };
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(5),
+                    run_queued(&files, &mut session, &mut taker, None),
+                )
+                .await
+                .expect("the job ends");
+            });
+        (rx.try_recv().expect("a result"), taker.passed)
+    }
+
+    fn hello() -> Vec<Segment> {
+        vec![Segment {
+            start: 0.1,
+            end: 0.8,
+            text: "Hello there.".into(),
+            score: None,
+        }]
+    }
+
+    /// A diarizer's socket path that exists, in a provider directory of its own.
+    fn diarizer_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("myna-files-{tag}-{}", std::process::id()));
+        let provider = dir.join("myna-diarization");
+        std::fs::create_dir_all(&provider).unwrap();
+        std::fs::write(
+            provider.join("provider.env"),
+            "MYNA_ROLE=diarization\nUNIX_SOCKET=diarization.sock\n",
+        )
+        .unwrap();
+        drop(std::os::unix::net::UnixListener::bind(
+            provider.join("diarization.sock"),
+        ));
+        dir
+    }
+
+    /// A speech model older than word times (Parakeet before 2026-12-08)
+    /// sends none: the text is saved unlabelled, and the result says why
+    /// rather than leaving the person to guess.
+    #[test]
+    fn labels_on_a_model_without_word_times_say_so() {
+        let dir = diarizer_dir("no-words");
+        let (result, text) = run_labelled(Some(dir.clone()), Vec::new());
+        drop(std::fs::remove_dir_all(&dir));
+        assert_eq!(text, "Hello there.");
+        assert!(result.ok);
+        assert!(result.speakers.is_none());
+        assert_eq!(
+            result.message,
+            "Speakers were not labelled: the speech model gives no word timings"
+        );
+    }
+
+    #[test]
+    fn labels_without_a_speaker_provider_say_so() {
+        let (result, text) = run_labelled(None, hello());
+        assert_eq!(text, "Hello there.");
+        assert_eq!(
+            result.message,
+            "Speakers were not labelled: speaker identification is not installed"
+        );
+    }
+
+    #[test]
+    fn labels_whose_provider_fails_say_so() {
+        // The socket exists but nothing listens on it.
+        let dir = diarizer_dir("refused");
+        let (result, text) = run_labelled(Some(dir.clone()), hello());
+        drop(std::fs::remove_dir_all(&dir));
+        assert_eq!(text, "Hello there.");
+        assert_eq!(
+            result.message,
+            "Speakers were not labelled: speaker identification failed"
+        );
     }
 }
