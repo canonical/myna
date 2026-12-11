@@ -20,6 +20,11 @@ endif
 
 CARGO = cargo --offline --locked
 
+# The PPA the deb is built for, which picks the channel Settings installs
+# Myna's snaps from (client/myna-config/data/snap-channels); build-source.sh
+# sets it from PPA_TAG.
+export MYNA_SNAP_FLAVOUR = ppa
+
 %:
 	dh $@
 

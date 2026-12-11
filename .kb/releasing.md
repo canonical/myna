@@ -39,6 +39,8 @@ A release is a signed annotated `vX.Y.Z` tag whose message is the release notes.
 
 Versions are `X.Y.Z+git<n>.<sha>-0ubuntu1~[<release>~]edge<attempt>`: `~edge` sorts below the release PPA's `~ppa`, and `<attempt>` lets re-runs supersede prior attempts of the same commit (re-running an older commit publishes a lower version apt ignores). Moving back to the release PPA requires a downgrade.
 
+The edge deb installs Myna's snaps from `latest/edge/main`, the channel `snaps.yml` releases main's snaps to, so the edge PPA alone drives a fresh install of one commit; the release PPA's deb and every build that names no flavour (the tree, e2e, CI's sbuild matrix) install from `latest/edge`. `upload-edge.sh` passes `PPA_TAG=edge`, `build-source.sh` writes it into `debian/rules` as `MYNA_SNAP_FLAVOUR`, and `client/myna-config/data/snap-channels` maps the flavour to the channel. Snaps installed before keep their channel; Diagnostics names any that differ. Moving the release PPA to `latest/stable` is one line in that file.
+
 One-time bootstrap (if setting up or rotating the bot key):
 
 1. Create PPA `myna-edge` under `~charles05` with processors `amd64`, `arm64`, `amd64v3` (debug symbols off).

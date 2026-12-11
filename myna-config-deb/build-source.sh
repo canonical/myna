@@ -109,6 +109,15 @@ tar -C "$out" -cJf "$out/myna-config_$upstream.orig.tar.xz" \
     "myna-config-$upstream"
 
 cp -a "$here/debian" "$stage/debian"
+# Settings installs the snaps from the channel client/myna-config/data/
+# snap-channels names for the PPA's flavour. In debian/, not the orig
+# tarball: the edge and release PPAs share an upstream version on a tag.
+flavour=${PPA_TAG:-ppa}
+sed -i "s/^export MYNA_SNAP_FLAVOUR = .*/export MYNA_SNAP_FLAVOUR = $flavour/" "$stage/debian/rules"
+if ! grep -qx "export MYNA_SNAP_FLAVOUR = $flavour" "$stage/debian/rules"; then
+    echo "error: could not name the $flavour flavour in debian/rules" >&2
+    exit 1
+fi
 # Noble's default rustc is 1.75, below the vendored closure's 1.85; its
 # versioned toolchain from noble-updates is what debian/rules puts on PATH.
 if [ "$series" = noble ]; then
