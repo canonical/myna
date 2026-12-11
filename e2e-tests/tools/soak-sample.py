@@ -29,7 +29,7 @@ WATCHED = {
     "myna-desktop": (r"myna-desktop", None),
     "myna-hud": (r"myna-hud", None),
     "myna-hud-host": (r"myna-hud-host", None),
-    "server": (r"python.*", r"myna[._-]?server|parakeet"),
+    "server": (r"python.*", r"myna-parakeet/.*myna-server"),
     "myna-text": (r"myna-text", None),
     "pipewire": (r"pipewire", None),
     "pipewire-pulse": (r"pipewire-pulse", None),

@@ -36,7 +36,6 @@ LIB='. myna-shot/dictation-lib.sh'
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 # shellcheck disable=SC2016 # expands in the VM
 HISTORY='$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl'
-EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 MODELS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation TextModels'
 WORDS='carrie|letters|devil|wrinkles|get away|brow'
 MINUTES=${E2E_SOAK_MINUTES:-20}
@@ -99,7 +98,7 @@ assert_on "the tree's myna-text is installed" "sudo snap install --dangerous /ro
 assert_on "myna-text is connected" "sudo snap connect myna:backend myna-text:provider"
 assert_on "Parakeet stays connected" "snap connections myna | grep -q 'myna:backend.*myna-parakeet:provider'"
 assert_on "the dictation language is English" "snap run myna.config set language en"
-assert_on "the history is kept" "$EDIT set processing-history true"
+assert_on "the history is kept" "snap run myna.config set processing-history true"
 assert_on "precondition: no setup was saved, so Clean and tidy is the active one" \
     "! grep -q '^graphs=' $STORE && ! grep -q '^active-dictation-graph=' $STORE"
 assert_on "the daemon is restarted on the new connection" \
