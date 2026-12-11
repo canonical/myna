@@ -75,6 +75,11 @@ apps:
       # nothing. Verified 2026-09-03: the real adapter loading the shipped
       # weights issues zero sched_setaffinity calls.
 
+# The hooks keep the app's observe plugs: modelctl needs hardware-observe to
+# score, and the CUDA probe needs opengl + network-bind. The install hook
+# currently only writes the engine cache key, and the connect hook is a no-op
+# until modelctl grows --no-install-components; both need these plugs again as
+# soon as the select-only path exists.
 hooks:
   install:
     plugs: *hook-plugs
