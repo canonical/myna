@@ -40,7 +40,7 @@
 # after the run writes what the suites executed to
 # client/target/coverage/e2e-<tag>.cobertura.xml for dev/patch_cov.py.
 # Not with --binary: the export needs the build's own objects.
-# A suite headed `# requires: VAR` is skipped unless VAR is set, and said so
+# A suite headed `# requires: VAR...` is skipped unless every VAR is set, and said so
 # in the job summary. E2E_REQUIRE="SUITE ..." names suites that must run: one
 # of them skipped fails the run (CI sets it where it supplies the inputs).
 # Suites live in suites/; none given runs them all. The build also yields
@@ -247,8 +247,12 @@ rc=0
 for SUITE in "${SUITES[@]}"; do
     FILE=$HERE/suites/$SUITE.sh
     SNAP=$(sed -n 's/^# snapshot: //p' "$FILE")
-    NEEDS=$(sed -n 's/^# requires: //p' "$FILE")
-    if [ -n "$NEEDS" ] && [ -z "${!NEEDS:-}" ]; then
+    # Every variable a suite requires must be set, else it is skipped.
+    NEEDS=''
+    for need in $(sed -n 's/^# requires: //p' "$FILE"); do
+        [ -n "${!need:-}" ] || NEEDS="$NEEDS${NEEDS:+ }$need"
+    done
+    if [ -n "$NEEDS" ]; then
         echo "== $SUITE: skipped, $NEEDS is not set"
         [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $TAG: suite \`$SUITE\` SKIPPED, $NEEDS is not set" >> "$GITHUB_STEP_SUMMARY"
         case " ${E2E_REQUIRE:-} " in *" $SUITE "*) echo "== $SUITE: required, so the run fails"; rc=1 ;; esac

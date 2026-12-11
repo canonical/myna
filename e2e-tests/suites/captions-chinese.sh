@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: rig
 # shard: 2
-# requires: E2E_FUNASR_SNAP
+# requires: E2E_FUNASR_SNAP E2E_ZH_DIR
 # Captions of a Chinese video translated to English on a real GNOME session:
 # FunASR hears Chinese from an app named Firefox, a Translate to English step
 # routes on the language it reports.
