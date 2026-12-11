@@ -2,20 +2,84 @@
 //!
 //! One definition for the step that applies it (`myna-text`) and for the
 //! check that lets an edit drop what it retracts, however long: both read
-//! the same tokens the same way. The cues are English; text in another
-//! language has none of these words in a cue's place.
+//! the same tokens the same way. The words are data, one
+//! `data/retraction/<tag>.conf` per language, built in because the daemon
+//! and the text provider are confined apart. A cue is matched whatever the
+//! language setting, with the lead-ins of its own file: a cue phrase of one
+//! language is no words in another's. `status = draft` files have not been
+//! read by a speaker and are offered while Myna is in beta. Languages
+//! written without spaces have none yet: the rule reads words.
 
-const CUES: &[&str] = &["scratch", "strike", "delete"];
-/// Words said before a cue that belong to it, not to the retracted text.
-const LEAD_INS: &[&str] = &[
-    "sorry", "no", "wait", "actually", "oh", "okay", "ok", "um", "uh", "hmm",
+use std::sync::LazyLock;
+
+const FILES: &[(&str, &str)] = &[
+    ("ar", include_str!("../data/retraction/ar.conf")),
+    ("bn", include_str!("../data/retraction/bn.conf")),
+    ("en", include_str!("../data/retraction/en.conf")),
+    ("es", include_str!("../data/retraction/es.conf")),
+    ("fr", include_str!("../data/retraction/fr.conf")),
+    ("hi", include_str!("../data/retraction/hi.conf")),
+    ("pt", include_str!("../data/retraction/pt.conf")),
+    ("ru", include_str!("../data/retraction/ru.conf")),
+    ("ur", include_str!("../data/retraction/ur.conf")),
 ];
-/// Words whose full stop does not end a sentence.
-const ABBREVIATIONS: &[&str] = &[
-    "mr", "mrs", "ms", "dr", "prof", "st", "vs", "etc", "e.g", "i.e", "approx",
+
+const MARKS: &[char] = &[
+    '.', ',', ';', ':', '!', '?', '\u{2026}', // and the other scripts' own:
+    '\u{0964}', '\u{0965}', '\u{06d4}', '\u{061f}', '\u{060c}', '\u{061b}',
 ];
-const MARKS: &[char] = &['.', ',', ';', ':', '!', '?', '\u{2026}'];
-const CLOSERS: &[char] = &['"', '\'', ')', ']', '\u{201d}', '\u{2019}'];
+/// The marks that end a sentence, besides the full stop.
+const ENDS: &[char] = &[
+    '!', '?', '\u{2026}', '\u{0964}', '\u{0965}', '\u{06d4}', '\u{061f}',
+];
+const CLOSERS: &[char] = &['"', '\'', ')', ']', '\u{201d}', '\u{2019}', '\u{bb}'];
+
+/// One language's words, folded as `bare` reads them.
+#[derive(Default)]
+struct Table {
+    cues: Vec<Vec<String>>,
+    lead_ins: Vec<String>,
+    abbreviations: Vec<String>,
+}
+
+impl Table {
+    fn parse(file: &str) -> Self {
+        let mut table = Table::default();
+        let mut section = "";
+        for line in file.lines().map(str::trim) {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            match line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                Some(name) => section = name,
+                None if section == "cues" => {
+                    table.cues.push(line.split_whitespace().map(bare).collect())
+                }
+                None if section == "lead-ins" => table.lead_ins.push(bare(line)),
+                None if section == "abbreviations" => table.abbreviations.push(line.to_owned()),
+                None => {}
+            }
+        }
+        table
+    }
+
+    fn is_lead_in(&self, token: &str) -> bool {
+        self.lead_ins.contains(&bare(token))
+    }
+
+    /// How many of `tokens`, from the first, are one of the cues: the last
+    /// word ends a clause, by its mark or by ending the text.
+    fn cue(&self, tokens: &[&str]) -> Option<usize> {
+        self.cues.iter().find_map(|cue| {
+            let said = tokens.get(..cue.len())?;
+            let ends = said.last().is_some_and(|t| marked(t)) || cue.len() == tokens.len();
+            (ends && said.iter().zip(cue).all(|(t, w)| bare(t) == *w)).then_some(cue.len())
+        })
+    }
+}
+
+static TABLES: LazyLock<Vec<Table>> =
+    LazyLock::new(|| FILES.iter().map(|(_, file)| Table::parse(file)).collect());
 
 fn bare(token: &str) -> String {
     token
@@ -31,90 +95,40 @@ fn marked(token: &str) -> bool {
 
 fn ends_sentence(token: &str) -> bool {
     let token = token.trim_end_matches(CLOSERS);
-    token.ends_with(['!', '?', '\u{2026}'])
-        || (token.ends_with('.') && !ABBREVIATIONS.contains(&bare(token).as_str()))
+    token.ends_with(ENDS)
+        || (token.ends_with('.') && {
+            let word = bare(token);
+            !TABLES.iter().any(|t| t.abbreviations.contains(&word))
+        })
 }
 
 /// Which of `tokens` (whitespace-separated words) survive their retractions.
 ///
-/// A cue is "scratch that", "strike that" or "delete that" that starts a
+/// A cue is "scratch that" or another of the tables' phrases that starts a
 /// clause (the text begins, or the word before ends in a mark, once the
 /// lead-ins "sorry" or "no wait" are set aside) and ends one (a mark on
-/// "that", or the end of the text); "scratch that itch" is no cue. It takes
-/// back the words said since the last sentence end, or, when there are
+/// its last word, or the end of the text); "scratch that itch" is no cue. It
+/// takes back the words said since the last sentence end, or, when there are
 /// none, the sentence before it, or everything said when none ended.
 pub fn keep(tokens: &[&str]) -> Vec<bool> {
     let mut kept: Vec<usize> = Vec::with_capacity(tokens.len());
     let mut at = 0;
-    while let Some(&token) = tokens.get(at) {
-        let ends_clause = |that: &str| marked(that);
-        let cue = tokens.get(at + 1).copied().filter(|that| {
-            CUES.contains(&bare(token).as_str())
-                && bare(that) == "that"
-                && (ends_clause(that) || at + 2 == tokens.len())
+    while at < tokens.len() {
+        let rest = tokens.get(at..).unwrap_or_default();
+        let retraction = TABLES.iter().find_map(|table| {
+            let length = table.cue(rest)?;
+            Some((length, retracted_from(table, tokens, &kept)?))
         });
-        let Some(_) = cue else {
-            kept.push(at);
-            at += 1;
-            continue;
-        };
-        let sentence_start = |end: usize| {
-            (0..end)
-                .rev()
-                .find(|&k| {
-                    kept.get(k)
-                        .and_then(|&i| tokens.get(i))
-                        .is_some_and(|t| ends_sentence(t))
-                })
-                .map_or(0, |k| k + 1)
-        };
-        let is_lead_in = |&i: &usize| {
-            tokens
-                .get(i)
-                .is_some_and(|t| LEAD_INS.contains(&bare(t).as_str()))
-        };
-        let mut start = kept.len();
-        while start > 0
-            && kept
-                .get(start - 1)
-                .and_then(|&i| tokens.get(i))
-                .is_some_and(|t| LEAD_INS.contains(&bare(t).as_str()) && !ends_sentence(t))
-        {
-            start -= 1;
-        }
-        // A sentence of lead-ins alone ("Sorry.") belongs to the cue after it.
-        while start > 0
-            && kept
-                .get(start - 1)
-                .and_then(|&i| tokens.get(i))
-                .is_some_and(|t| ends_sentence(t))
-        {
-            let from = sentence_start(start - 1);
-            if kept
-                .get(from..start)
-                .is_some_and(|run| run.iter().all(is_lead_in))
-            {
-                start = from;
-            } else {
-                break;
+        match retraction {
+            Some((length, from)) => {
+                kept.truncate(from);
+                at += length;
+            }
+            None => {
+                kept.push(at);
+                at += 1;
             }
         }
-        let clause_start = start == 0
-            || kept
-                .get(start - 1)
-                .and_then(|&i| tokens.get(i))
-                .is_some_and(|t| marked(t));
-        if !clause_start {
-            kept.push(at);
-            at += 1;
-            continue;
-        }
-        let mut from = sentence_start(start);
-        if from == start {
-            from = sentence_start(from.saturating_sub(1));
-        }
-        kept.truncate(from);
-        at += 2;
     }
     let mut mask = vec![false; tokens.len()];
     for i in kept {
@@ -125,29 +139,62 @@ pub fn keep(tokens: &[&str]) -> Vec<bool> {
     mask
 }
 
+/// How many of the `kept` words survive a cue of `table` said after them,
+/// none when the words before it do not leave it opening a clause.
+fn retracted_from(table: &Table, tokens: &[&str], kept: &[usize]) -> Option<usize> {
+    let word = |k: usize| kept.get(k).and_then(|&i| tokens.get(i).copied());
+    let sentence_start = |end: usize| {
+        (0..end)
+            .rev()
+            .find(|&k| word(k).is_some_and(ends_sentence))
+            .map_or(0, |k| k + 1)
+    };
+    let mut start = kept.len();
+    while start > 0 && word(start - 1).is_some_and(|t| table.is_lead_in(t) && !ends_sentence(t)) {
+        start -= 1;
+    }
+    // A sentence of lead-ins alone ("Sorry.") belongs to the cue after it.
+    while start > 0 && word(start - 1).is_some_and(ends_sentence) {
+        let from = sentence_start(start - 1);
+        if !(from..start).all(|k| word(k).is_some_and(|t| table.is_lead_in(t))) {
+            break;
+        }
+        start = from;
+    }
+    if start > 0 && !word(start - 1).is_some_and(marked) {
+        return None;
+    }
+    let from = sentence_start(start);
+    Some(if from == start {
+        sentence_start(from.saturating_sub(1))
+    } else {
+        from
+    })
+}
+
 /// Whether `sentence` opens with a cue, past its lead-ins, so the cue
 /// takes back the sentence before it rather than words of its own.
 pub fn takes_back_previous(sentence: &str) -> bool {
     let tokens: Vec<&str> = sentence.split_whitespace().collect();
-    let lead = tokens
-        .iter()
-        .take_while(|t| LEAD_INS.contains(&bare(t).as_str()) && !ends_sentence(t))
-        .count();
-    match tokens.get(lead..) {
-        Some([cue, that, rest @ ..]) => {
-            CUES.contains(&bare(cue).as_str())
-                && bare(that) == "that"
-                && (marked(that) || rest.is_empty())
-        }
-        _ => false,
-    }
+    TABLES.iter().any(|table| {
+        let lead = tokens
+            .iter()
+            .take_while(|t| table.is_lead_in(t) && !ends_sentence(t))
+            .count();
+        tokens
+            .get(lead..)
+            .is_some_and(|rest| table.cue(rest).is_some())
+    })
 }
 
 /// Whether `sentence` is nothing but lead-ins ("Sorry.", "Oh, sorry."),
 /// which a cue after it may still claim.
 pub fn lead_in_only(sentence: &str) -> bool {
-    let mut tokens = sentence.split_whitespace().peekable();
-    tokens.peek().is_some() && tokens.all(|t| LEAD_INS.contains(&bare(t).as_str()))
+    let tokens: Vec<&str> = sentence.split_whitespace().collect();
+    !tokens.is_empty()
+        && TABLES
+            .iter()
+            .any(|table| tokens.iter().all(|t| table.is_lead_in(t)))
 }
 
 #[cfg(test)]
@@ -246,6 +293,65 @@ mod tests {
         assert!(!lead_in_only("Sorry I'm late."));
         assert!(!lead_in_only("Scratch that."));
         assert!(!lead_in_only(""));
+    }
+
+    #[test]
+    fn every_table_says_what_its_examples_do() {
+        for (tag, file) in FILES {
+            let table = Table::parse(file);
+            let status = file.lines().find_map(|l| l.strip_prefix("status = "));
+            assert!(matches!(status, Some("draft" | "reviewed")), "{tag}");
+            let examples: Vec<(&str, &str)> = file
+                .split_once("\n[examples]\n")
+                .map(|(_, e)| e.lines().filter_map(|l| l.split_once(" = ")).collect())
+                .unwrap_or_default();
+            for (heard, kept) in &examples {
+                assert_eq!(&run(heard), kept, "{tag}: {heard}");
+            }
+            assert!(!table.cues.is_empty(), "{tag}");
+            for cue in &table.cues {
+                let says = |heard: &str| {
+                    let words: Vec<String> = heard.split_whitespace().map(bare).collect();
+                    words.windows(cue.len()).any(|w| w == cue.as_slice())
+                };
+                assert!(
+                    examples.iter().any(|(h, k)| says(h) && h != k),
+                    "{tag}: no example retracts with {cue:?}"
+                );
+                assert!(
+                    examples.iter().any(|(h, k)| says(h) && h == k),
+                    "{tag}: no literal use of {cue:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn each_language_takes_back_what_its_speaker_asked() {
+        assert_eq!(run("Es rojo. Perdón, borra eso. Es azul."), "Es azul.");
+        assert_eq!(
+            run("Il est rouge. Pardon, efface ça. Il est bleu."),
+            "Il est bleu."
+        );
+        assert_eq!(
+            run("यह लाल है। माफ़ कीजिए, इसे काट दो। यह नीला है।"),
+            "यह नीला है।"
+        );
+        assert!(takes_back_previous("Non, attendez, rayez ça."));
+        assert!(lead_in_only("Désolé."));
+    }
+
+    #[test]
+    fn with_no_mark_before_it_a_cue_is_typed_as_said() {
+        // A speech model that punctuates nothing mid-dictation: "I had to
+        // scratch that" and a command read the same, and a wrong deletion
+        // loses what was said.
+        for text in [
+            "I like red scratch that I like blue",
+            "it is red scratch that",
+        ] {
+            assert_eq!(run(text), text);
+        }
     }
 
     #[test]
