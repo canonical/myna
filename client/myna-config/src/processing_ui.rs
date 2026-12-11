@@ -1162,7 +1162,7 @@ pub(crate) fn caveat_pill(text: &str) -> gtk::Label {
     gtk::Label::builder()
         .label(text)
         .wrap(false)
-        .valign(gtk::Align::Center)
+        .valign(gtk::Align::BaselineCenter)
         .css_classes(["caveat-pill"])
         .build()
 }
@@ -1528,6 +1528,27 @@ pub(crate) mod tests {
                 .iter()
                 .any(|l| l == "Experimental · English only"));
             settings.set_gtk_xft_dpi(96 * 1024);
+        });
+    }
+
+    /// GTK 4.14 sized a box of a wrapping name and this pill 22 high at no
+    /// width and 23 at a huge one, and warned "Expect overlapping widgets"
+    /// each time the Advanced page opened; aligned on the name's baseline
+    /// the two agree.
+    #[test]
+    fn the_name_and_its_caveat_pill_measure_the_same_at_any_width() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, page) = installed(&Graphs::shipped());
+            let mut widgets = Vec::new();
+            all(page.upcast_ref(), &mut widgets);
+            let pill = widgets
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                .find(|l| l.label() == "Experimental · English only")
+                .expect("the pill beside the name");
+            let named = pill.parent().expect("the box of the name and the pill");
+            let at = |width| named.measure(gtk::Orientation::Vertical, width).0;
+            assert_eq!(at(-1), at(1 << 20));
         });
     }
 
