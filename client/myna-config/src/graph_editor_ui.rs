@@ -47,6 +47,12 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     let Some(graph) = ui.processing().graph(id).cloned() else {
         return;
     };
+    // Only one editor is kept current, so one left open on another tab
+    // goes: it would show what is no longer so.
+    let left = ui.editor.borrow().as_ref().map(|e| e.page.clone());
+    if let Some(left) = left {
+        ui.close(&left);
+    }
     let name = adw::EntryRow::builder()
         .title(gettextrs::gettext("Name"))
         .text(&graph.name)
@@ -927,6 +933,23 @@ mod tests {
             let id = ui.editor.borrow().as_ref().unwrap().id.clone();
             assert_eq!(ui.processing().graph(&id).unwrap().name, "Meeting");
             win.close();
+        });
+    }
+
+    #[test]
+    fn a_setup_left_open_on_another_tab_closes_rather_than_going_stale() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = installed(&Graphs::shipped());
+            let home = ui.nav();
+            home.add(&adw::NavigationPage::new(&page, "home"));
+            let captions = adw::NavigationView::new();
+            crate::kind_tabs::install(&ui, &captions, Kind::Captions);
+            ui.add_graph(Kind::Dictation);
+            let first = ui.editor.borrow().as_ref().unwrap().page.clone();
+            assert!(ui.pushed(&first));
+            ui.add_graph(Kind::Captions);
+            settle();
+            assert!(!ui.pushed(&first));
         });
     }
 

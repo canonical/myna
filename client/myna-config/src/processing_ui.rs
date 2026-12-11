@@ -290,6 +290,22 @@ impl ProcessingUi {
         })
     }
 
+    /// Pop `page`, and what was pushed over it, off the tab that holds it.
+    pub(crate) fn close(&self, page: &adw::NavigationPage) {
+        let navs = self.navs.borrow().clone();
+        for nav in navs {
+            let stack = nav.navigation_stack();
+            let held =
+                (1..stack.n_items()).find(|&i| stack.item(i).as_ref() == Some(page.upcast_ref()));
+            let under = held
+                .and_then(|i| stack.item(i - 1))
+                .and_downcast::<adw::NavigationPage>();
+            if let Some(under) = under {
+                nav.pop_to_page(&under);
+            }
+        }
+    }
+
     /// Hold a tab of setups whose pages push on `nav`.
     pub(crate) fn add_tab(&self, nav: &adw::NavigationView, tab: Rc<crate::kind_tabs::Tab>) {
         self.navs.borrow_mut().push(nav.clone());
