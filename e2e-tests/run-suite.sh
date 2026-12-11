@@ -183,7 +183,7 @@ note_backends() {
     done < "$ARTIFACTS/snaps.txt"
 }
 
-# One run of $SUITE from $SNAP into $ARTIFACTS; sets src, and rc on denials.
+# One run of $SUITE from $SNAP into $ARTIFACTS; sets src and denied.
 attempt() {
     echo "== $SUITE: from $VM/$SNAP"
     RUN=$VM-run$RUN_SUFFIX
@@ -285,7 +285,7 @@ attempt() {
     # The copy booted for this suite, so its whole boot is the suite's window.
     if ! python3 -I "$REPO/tests/lib/apparmor_denials.py" "$ARTIFACTS/journal.log"; then
         echo "== $SUITE: AppArmor denials"
-        rc=1
+        denied=1
     fi
 }
 
@@ -325,7 +325,7 @@ for SUITE in "${SUITES[@]}"; do
     ARTIFACTS=$RUN_DIR/artifacts/$TAG-$SUITE
     rm -rf "$ARTIFACTS" "$RUN_DIR/artifacts/screenshots/$SUITE"; mkdir -p "$ARTIFACTS"
 
-    started=$EPOCHSECONDS
+    started=$EPOCHSECONDS denied=0
     attempt
     # A virtual runner's host stops the vCPUs for tens of milliseconds now
     # and then, longer than a graph cycle, and capture loses audio and ends
@@ -356,6 +356,8 @@ for SUITE in "${SUITES[@]}"; do
         echo "== $SUITE: the snaps it tested"
         cat "$ARTIFACTS/snaps.txt"
     fi
+    # Denials fail the suite, whatever it asserted.
+    [ "$denied" = 0 ] || src=1 verdict=1
     "$REPO/dev/timed.sh" --record "e2e suite $SUITE" "$((EPOCHSECONDS - started))" "$verdict"
     echo "== $SUITE: done rc=$src ($verdict) in $((EPOCHSECONDS - started))s"
     [ "$src" = 0 ] || rc=1

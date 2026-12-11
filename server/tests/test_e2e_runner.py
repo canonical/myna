@@ -135,6 +135,13 @@ def test_a_failed_suite_prints_the_backend_revisions(rig: Path) -> None:
     assert "myna-parakeet 0.3.3 90" in out
 
 
+def test_a_suite_with_apparmor_denials_is_not_reported_done_ok(rig: Path) -> None:
+    _executable(rig / "tests/lib/apparmor_denials.py", "raise SystemExit(1)\n")
+    rc, out, _ = _suites(rig)
+    assert rc != 0
+    assert "== plain: done rc=1 " in out
+
+
 def test_the_matrix_table_names_what_ran_and_what_was_skipped(rig: Path) -> None:
     _suite(rig, "needy", "# requires: E2E_NEEDED")
     # The matrix builds once; the stand-in build is the binary already there.
