@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -43,8 +44,8 @@ def test_a_repair_does_not_leave_a_word_said_once_twice(path):
     _, cases = parse(path.read_text())
     for case in cases:
         said, kept = repair_eval.words(case.prompt), repair_eval.words(case.golden)
-        twice = {a for a, b in zip(said, said[1:]) if a == b}
-        assert not {a for a, b in zip(kept, kept[1:]) if a == b} - twice, case.id
+        twice = {a for a, b in pairwise(said) if a == b}
+        assert not {a for a, b in pairwise(kept) if a == b} - twice, case.id
 
 
 def test_words_keep_their_accented_letters():
