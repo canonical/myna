@@ -67,7 +67,7 @@ refresh_one() {
     for stage in $(snapshots "$vm"); do
         snapshots "$new" | grep -qx "$stage" || { echo "$new lacks stage $stage: $vm kept" >&2; return 1; }
     done
-    stop_vm "$new" || return 1
+    [ "$(lxc list -f csv -c s "^$new\$")" = STOPPED ] || stop_vm "$new" || return 1
     lxc rename "$vm" "$vm-old" || return 1
     lxc rename "$new" "$vm" || { lxc rename "$vm-old" "$vm"; return 1; }
     lxc delete --force "$vm-old"
