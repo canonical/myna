@@ -44,6 +44,7 @@ pub mod text;
 pub mod text_wire;
 pub mod topology;
 pub mod transcript;
+pub mod voice_wire;
 pub mod word_diff;
 
 pub use audio::{AudioFormat, PcmChunk};
