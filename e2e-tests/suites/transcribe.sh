@@ -166,7 +166,7 @@ shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
     "waitfor:which is not connected" shot:$S/09-not-connected.png \
     || { echo "the unconnected model was not told within 30 s" >&2; FAILED=1; }
 assert_on "no text was left for it" "! test -e $DOCS/long.txt"
-assert_on "the setup is taken away again" "$EDIT remove whisper-files"
+assert_on "the setup is taken away again" "sed -i '/^graphs=/d' $STORE"
 daemon_idle
 evidence notconnected
 
@@ -196,7 +196,7 @@ assert_on "a Files setup saving to a file nobody granted is stored" \
     "$EDIT add '{\"id\":\"ungranted\",\"name\":\"Ungranted\",\"kind\":\"file\",\"outputs\":[{\"sink\":{\"kind\":\"file\",\"path\":\"/home/ubuntu/Desktop/never.txt\"}}]}'"
 says 13-ungranted "never.txt" long.wav "the ungranted file is told within 8 s of a 19 minute recording"
 assert_on "nothing was written to it" "! test -s /home/ubuntu/Desktop/never.txt"
-assert_on "the setup is taken away again" "$EDIT remove ungranted"
+assert_on "the setup is taken away again" "sed -i '/^graphs=/d' $STORE"
 daemon_idle
 evidence ungranted
 

@@ -128,6 +128,8 @@ RTKIT = (
     [
         kernel("snap.myna.testbed", "/sys/fs/cgroup/user.slice/user-1000.slice/cpu.max"),
         kernel("snap.myna.myna", "/sys/fs/cgroup/cpu.max"),
+        kernel("snap.myna-diarization.server", "/sys/bus/pci/devices/"),
+        kernel("snap.myna-diarization.server", "/sys/devices/pci0000:00/0000:00:01.3/0000:04:00.0/vendor"),
         kernel("snap.myna-whisper.whisper", "/proc/sys/kernel/arch", "whisper"),
         kernel("snap.myna.hud", "/etc/vulkan/icd.d/", "myna-hud"),
         kernel("snap.myna.hud", "/etc/vulkan/implicit_layer.d/", "myna-hud"),

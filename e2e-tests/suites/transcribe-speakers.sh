@@ -87,7 +87,7 @@ assert_on "the clip is longer than 30 s" \
 assert_on "the diarization snap is installed, its model with it" \
     "snap list myna-diarization && snap components myna-diarization | grep -q installed"
 assert_on "the diarization snap is connected to Myna beside Parakeet" \
-    "sudo snap connect myna:backend $DIARIZATION; sudo snap connect myna-diarization:hardware-observe; snap connections myna | grep -q 'myna:backend.*$DIARIZATION' && snap connections myna | grep -q 'myna:backend.*$PARAKEET' && systemctl --user restart snap.myna.myna.service"
+    "sudo snap connect myna:backend $DIARIZATION; snap connections myna | grep -q 'myna:backend.*$DIARIZATION' && snap connections myna | grep -q 'myna:backend.*$PARAKEET' && systemctl --user restart snap.myna.myna.service"
 assert_on "the dictation language is English" "snap run myna.config set language en"
 assert_dict "the virtual keyboard is up" 'keys_start'
 assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"
@@ -96,7 +96,7 @@ assert_on "the diarization server is running" "systemctl is-active snap.myna-dia
 step 1 "a Files setup of the person's own: typing its Name keeps focus and caret"
 shot waitfor:Diagnostics "tab:Transcribe" "click:Edit Setups" \
     "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" dump \
-    "click:Name@text" "key:ctrl+a" "type:Interview with Alice" \
+    "click:Name@text" "key:ctrl+a" "type:Interview with Alice" wait:1 shot:$S/00-typed.png dump \
     "focused:Name@text" "caretend:Name@text" "waittext:Name@text=Interview with Alice" wait:2 \
     "focused:Name@text" "caretend:Name@text" "waittext:Name@text=Interview with Alice" shot:$S/01-named.png \
     "click:Label speakers" \
