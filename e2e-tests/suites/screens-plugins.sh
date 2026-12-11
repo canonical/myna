@@ -103,6 +103,7 @@ shot --polkit allow \
     "click:Edit Setups" "click:Add Setup" "waitfor:Start from scratch" key:Escape "gone:Start from scratch" \
     key:Escape "waitfor:Edit Setups" \
     || { echo "the Transcribe tab failed" >&2; FAILED=1; }
+# shellcheck disable=SC2016 # expands in the VM
 on 'cp $HOME/snap/myna/common/.config/glib-2.0/settings/keyfile myna-shot/out/keyfile-final.txt' >/dev/null 2>&1
 
 step 5 "Settings printed no critical or warning"

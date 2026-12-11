@@ -165,6 +165,7 @@ shot --polkit allow \
     waitfor:Diagnostics "opens:Set up@$BTN=Press a shortcut…" shot:$S/07-recording.png \
     key:super+alt+m "waitfor:Change@$BTN" shot:$S/08-recorded.png \
     || { echo "recording the shortcut failed" >&2; FAILED=1; }
+# shellcheck disable=SC2016 # expands in the VM
 case $DESKTOP in
     gnome) assert_soon "the desktop binds Super+Alt+M" \
         'dconf dump /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/ | grep -Eqi "<(Super|Alt)><(Super|Alt)>m"' ;;
@@ -183,6 +184,7 @@ shot --polkit allow \
     waitfor:Diagnostics "${MENU[@]}" key:Down key:Return \
     "$(poll "grep -q 'issues/new?template=report.yml&diagnostics=' $URIS")" \
     || { echo "Report an Issue handed nothing to the browser" >&2; FAILED=1; }
+# shellcheck disable=SC2016 # expands in the VM
 assert_on "exactly one link was opened" '[ "$(wc -l < '"$URIS"')" = 1 ]'
 assert_on "it is the report form on GitHub" \
     "grep -q '^https://github.com/canonical/myna/issues/new?template=report.yml&diagnostics=' $URIS"
