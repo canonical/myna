@@ -40,15 +40,22 @@ verdict="$names as \$names"'
           else "failure: " + ([$b[] | select(.conclusion != "success") | .name] | join(", ")) end)
     elif .status == "completed" then "failure: no backend was built"
     else "wait" end'
+# Polled for 88 minutes, inside the job's timeout whatever the API takes, so
+# a timeout still says why. An API error over that hour is waited out, not
+# taken for a verdict.
 state=wait id=''
 for i in $(seq 270); do
-    id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow snaps.yml --commit "$SHA" --event push \
-        --json databaseId --jq '.[0].databaseId // empty')
-    if [ -z "$id" ]; then
-        [ "$i" -lt 3 ] || fail "no snaps run for $SHA"
-    else
-        state=$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json status,jobs --jq "$verdict")
+    [ "$SECONDS" -lt 5280 ] || break
+    if ! id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow snaps.yml --commit "$SHA" --event push \
+        --json databaseId --jq '.[0].databaseId // empty'); then
+        id=''
+    elif [ -z "$id" ]; then
+        # The push event can reach Actions after the pull request's.
+        [ "$i" -lt 15 ] || fail "no snaps run for $SHA"
+    elif state=$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json status,jobs --jq "$verdict"); then
         [ "$state" = wait ] || break
+    else
+        state='wait'
     fi
     sleep 20
 done

@@ -31,6 +31,8 @@ if shutil.which("jq") is None:
     pytest.skip("jq is needed to read the run", allow_module_level=True)
 
 FAKE_GH = """#!/bin/bash
+# A fail-list or fail-view file fails that call once, as an API error does.
+if [ -e "$FAKE/fail-$2" ]; then rm "$FAKE/fail-$2"; echo "HTTP 502" >&2; exit 1; fi
 filter=${@: -1}
 case "$2" in
     list) jq -r "$filter" "$FAKE/runs.json" ;;
@@ -51,9 +53,12 @@ def _channel(
     tmp_path: Path,
     jobs: list[dict[str, str]] | None,
     store: dict[str, str] | None = None,
+    fail: tuple[str, ...] = (),
     **env: str,
 ) -> tuple[int, str, str, str]:
     """Returns the exit status, the channel output, the summary and the log."""
+    for call in fail:
+        (tmp_path / f"fail-{call}").touch()
     channel = env.get("WANT", "latest/edge/main")
     results = [
         {
@@ -128,6 +133,12 @@ def test_only_the_architecture_under_test_counts(tmp_path: Path) -> None:
 def test_a_snap_the_suites_build_themselves_does_not_count(tmp_path: Path) -> None:
     jobs = [_job("parakeet", "success"), _job("diarization", "failure")]
     rc, channel, _, log = _channel(tmp_path, jobs)
+    assert (rc, channel) == (0, "latest/edge/main"), log
+
+
+@pytest.mark.parametrize("call", ["list", "view"])
+def test_an_api_error_is_waited_out(tmp_path: Path, call: str) -> None:
+    rc, channel, _, log = _channel(tmp_path, [_job("parakeet", "success")], fail=(call,))
     assert (rc, channel) == (0, "latest/edge/main"), log
 
 
