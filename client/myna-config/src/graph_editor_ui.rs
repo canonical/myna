@@ -1034,7 +1034,16 @@ mod tests {
                 .build();
             win.present();
             ui.add_graph(Kind::Dictation);
-            pump(500);
+            // Until the page has its first focus, however long that takes,
+            // as a person sees it before clicking in Name.
+            let start = std::time::Instant::now();
+            while GtkWindowExt::focus(&win)
+                .and_then(|w| named_part(&w))
+                .is_none_or(|part| !["input", "model"].contains(&part.as_str()))
+            {
+                assert!(start.elapsed().as_secs() < 30, "the page took no focus");
+                pump(20);
+            }
             let id = ui.editor().unwrap().id.clone();
             let editor = ui.editor().unwrap().page.clone();
             let entry = find_named(editor.upcast_ref(), "graph-name")
