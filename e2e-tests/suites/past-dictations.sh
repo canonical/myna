@@ -17,7 +17,8 @@
 #      Copy Text and Play Recording, and a step that changed nothing says
 #      "No changes" and does not repeat the text
 #   4. Clear removes history.jsonl and history-audio/
-#   5. Keep a Record switched off forgets what was kept
+#   5. Keep a Record switched off: nothing new is written (what was kept stays
+#      until Clear)
 #   6. "a quote personalized end quote" is typed as a curly-quoted word
 #   7. a long reading with breath pauses (Parakeet cuts at them), typed with
 #      the setup and with none: no space before a closing mark, and no seam
@@ -210,14 +211,16 @@ shot waitfor:Diagnostics "click:Past Dictations" "click:Clear Past Dictations" \
 assert_on "history.jsonl is gone" "! test -e $HISTORY"
 assert_on "history-audio/ is gone" "! test -e $AUDIO"
 
-step 5 "Keep a Record switched off forgets what was kept"
+step 5 "Keep a Record switched off: kept entries stay until Clear, and nothing new is written"
 dictate again short.wav
 assert_soon "the new dictation is kept, with its recording" "test -s $HISTORY && ls $AUDIO | grep -q wav"
+BEFORE=$(on "wc -l < $HISTORY; ls $AUDIO | wc -l" | tr '\n' ' ')
 shot waitfor:Diagnostics "click:Past Dictations" "click:Keep a Record" \
-    "$(poll "! grep -q '^processing-history=true' $STORE")" shot:$S/05-off.png \
+    "$(poll "! grep -q '^processing-history=true' $STORE")" "waitfor:Not kept" shot:$S/05-off.png \
     || { echo "switching the record off failed" >&2; FAILED=1; }
-assert_soon "history.jsonl is gone" "! test -e $HISTORY"
-assert_soon "history-audio/ is gone" "! test -e $AUDIO"
+dictate stopped short.wav
+AFTER=$(on "wc -l < $HISTORY; ls $AUDIO | wc -l" | tr '\n' ' ')
+if [ "$BEFORE" = "$AFTER" ]; then echo "PASS: nothing new is written while the record is off ($AFTER)"; else echo "FAIL: the record grew while off: $BEFORE -> $AFTER"; FAILED=1; fi
 evidence forgotten
 assert_on "the record is on again for the cases below" "$EDIT set processing-history true"
 
