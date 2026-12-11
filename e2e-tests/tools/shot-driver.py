@@ -239,18 +239,26 @@ def window_content():
     draws its shadow inside the X window and says how wide it is in
     _GTK_FRAME_EXTENTS (left, right, top, bottom); with none the property is
     absent and the content fills the window."""
-    wid = subprocess.run(
+    wids = subprocess.run(
         ["xdotool", "search", "--sync", "--onlyvisible", "--pid", str(PID)],
         capture_output=True,
         text=True,
         check=True,
-    ).stdout.split()[0]
-    geo = subprocess.run(
-        ["xdotool", "getwindowgeometry", "--shell", wid],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+    ).stdout.split()
+
+    def geometry(wid):
+        out = subprocess.run(
+            ["xdotool", "getwindowgeometry", "--shell", wid],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        return dict(line.split("=", 1) for line in out.split())
+
+    # A real display also maps the app's popovers and menus as windows of
+    # their own: the content is the largest.
+    wid = max(wids, key=lambda w: int(geometry(w)["WIDTH"]) * int(geometry(w)["HEIGHT"]))
+    geo = " ".join(f"{k}={v}" for k, v in geometry(wid).items())
     vals = dict(line.split("=", 1) for line in geo.split())
     shadow = subprocess.run(
         ["xprop", "-id", wid, "_GTK_FRAME_EXTENTS"], capture_output=True, text=True

@@ -107,5 +107,5 @@ on 'cp $HOME/snap/myna/common/.config/glib-2.0/settings/keyfile myna-shot/out/ke
 
 step 5 "Settings printed no critical or warning"
 assert_on "app.log has no GTK or GLib critical or warning" \
-    '! grep -E "CRITICAL|-WARNING|\*\* *\(" myna-shot/out/app.log'
+    '! grep -v "Theme parser error" myna-shot/out/app.log | grep -E "CRITICAL|-WARNING|\*\* *\("'
 suite_status

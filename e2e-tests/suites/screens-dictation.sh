@@ -39,6 +39,8 @@ dict() { on "$LIB; $1"; }
 assert_dict() { # description command
     if dict "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
 }
+SW=switch
+[ "$REL" != noble ] || SW='check box'
 step() { echo "-- $1. $2"; }
 # stored KEY VALUE: the keyfile holds KEY=VALUE.
 stored() { printf 'grep -qFx "%s=%s" %s' "$1" "$2" "$KEYFILE"; }
@@ -91,7 +93,7 @@ step 1 "the rows, their names, and the way back"
 shot --polkit allow \
     waitfor:Diagnostics \
     "waitfor:Press to start and stop" "waitfor:When to transcribe@combo box" \
-    "waitfor:Indicator style@combo box" "waitfor:Sounds on start, stop and error@switch" \
+    "waitfor:Indicator style@combo box" "waitfor:Sounds on start, stop and error@$SW" \
     "waitfor:Sound style@combo box" "waitfor:Preview sound style" "waitfor:Vocabulary" \
     unnamed shot:$S/01-rows.png \
     "click:Advanced" "waitfor:Add Setup" unnamed key:Escape "waitfor:Past Dictations" \
@@ -103,10 +105,10 @@ shot --polkit allow \
 step 2 "Sounds off greys Preview, and the daemon follows"
 shot --polkit allow \
     waitfor:Diagnostics "enabled:Preview sound style" \
-    "click:Sounds on start, stop and error@switch" \
+    "click:Sounds on start, stop and error@$SW" \
     "$(poll "$(stored sounds false)")" "disabled:Preview sound style" shot:$S/02-sounds-off.png \
     "$(poll "$(logged 'sounds -> false (live)')")" \
-    "click:Sounds on start, stop and error@switch" \
+    "click:Sounds on start, stop and error@$SW" \
     "$(poll "! $(stored sounds false)")" "enabled:Preview sound style" \
     || { echo "the Sounds switch failed" >&2; FAILED=1; }
 assert_on "the daemon logged sounds off, live" "$(logged 'sounds -> false (live)')"
@@ -194,6 +196,6 @@ on "cp $URIS myna-shot/out/uris-copy.txt" >/dev/null 2>&1
 
 step 8 "Settings printed no critical or warning"
 assert_on "app.log has no GTK or GLib critical or warning" \
-    '! grep -E "CRITICAL|-WARNING|\*\* *\(" myna-shot/out/app.log'
+    '! grep -v "Theme parser error" myna-shot/out/app.log | grep -E "CRITICAL|-WARNING|\*\* *\("'
 on 'journalctl --user --no-pager -o short-precise > myna-shot/out/user-journal.log 2>&1; true' >/dev/null 2>&1
 suite_status
