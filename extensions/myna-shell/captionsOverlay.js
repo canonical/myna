@@ -17,9 +17,10 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {
     DEFAULT_LINES, DEFAULT_WIDTH, applyLiveSpeakerRename, bodyOf, boxHeight, clampWidth,
     finishedSentences, layoutFromRect, markupOf, markupOfWithSpeakers, nearRect, parseCaptions,
-    parseLayouts, placeBox, plainWithSpeakers, resizedBox, serializeLayouts, speakerLabel,
+    placeBox, plainWithSpeakers, resizedBox, speakerLabel,
     speakersInTurns, linesForMessage, splitStable, stackDefault, titleOf, trackPresence, fadeDue,
 } from './captionsPlace.js';
+import {loadLayouts, saveLayouts} from './captionsStore.js';
 import {parseLook, stylesOf} from './captionsLook.js';
 import {FALLBACK_BOTTOM} from './draftPlace.js';
 
@@ -35,24 +36,6 @@ const CLOSE = 28;
 
 const LAYOUT_FILE = GLib.build_filenamev(
     [GLib.get_user_config_dir(), 'myna-shell', 'captions-layout.json']);
-
-async function loadLayouts(cancellable) {
-    try {
-        const [bytes] = await Gio.File.new_for_path(LAYOUT_FILE).load_contents_async(cancellable);
-        return parseLayouts(new TextDecoder().decode(bytes));
-    } catch {
-        return {};
-    }
-}
-
-function saveLayouts(layouts) {
-    try {
-        GLib.mkdir_with_parents(GLib.path_get_dirname(LAYOUT_FILE), 0o755);
-        GLib.file_set_contents(LAYOUT_FILE, serializeLayouts(layouts));
-    } catch (e) {
-        console.log(`[myna-shell] captions layout not saved: ${e.message ?? e}`);
-    }
-}
 
 function esc(text) {
     return GLib.markup_escape_text(text, -1);
@@ -518,7 +501,7 @@ export class CaptionsOverlay {
         Main.layoutManager.connectObject('monitors-changed', () => this.relayout(), this);
         Main.sessionMode.connectObject('updated', () => this.relayout(), this);
         this._cancellable = new Gio.Cancellable();
-        loadLayouts(this._cancellable).then(layouts => {
+        loadLayouts(LAYOUT_FILE, this._cancellable).then(layouts => {
             if (!this._probe)
                 return;
             this._layouts = layouts;
@@ -761,7 +744,7 @@ export class CaptionsOverlay {
             ...layoutFromRect({rect: box.rect, monitor: this._monitor(index)}),
             ...box.settings,
         };
-        saveLayouts(this._layouts);
+        saveLayouts(LAYOUT_FILE, this._layouts);
         this.relayout();
     }
 

@@ -137,6 +137,7 @@ switched off and on again.
 
 - `captionsPlace.js` / `captionsOverlay.js` - the captions: pure parsing,
   wording, placement and sentence logic, and the St boxes that draw them.
+- `captionsStore.js` - where boxes were left, read back at the next login.
 
 - `extension.js` — entry point: wires the host.
 - `host.js` — the stateful glue: spawn, adopt, dock-type, position,
