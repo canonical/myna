@@ -246,6 +246,21 @@ and the text typed: a spoken quote pair, and a long reading whose seams are
 checked by `tools/typed-check.py` against the pieces the daemon logged as
 committed (its debug tier). Clips are synthesized, never a person's voice.
 
+The `backends` suite (`# requires: E2E_FUNASR_SNAP`, snapshot `rig`) dictates
+real speech (espeak-ng through `tools/speech-clip.py`) on every model a
+person can pick: it sideloads the tree's FunASR and Nemotron
+(`E2E_FUNASR_SNAP/COMP`, `E2E_NEMOTRON_SNAP/COMP`), connects them beside the
+snapshot's Parakeet and Whisper, and for each makes it the shared model
+through Settings (Dictation > Advanced > the model chip > Change the Shared
+Model) before dictating. A case asserts the daemon's State sequence (watched
+with `gdbus monitor`, `tools/backends-lib.sh`) recording, finalizing, idle
+with no LastError, the words in the field, the history entry naming the model,
+that model's server journal, no AppArmor denial, and the indicator: the HUD
+registered and up on every desktop (GNOME's from the deb's shell extension
+after a fresh login), its pill mapped while listening, finalizing (the server
+held with SIGSTOP) and in error on Xfce and Plasma. FunASR also hears a
+synthesized Chinese sentence.
+
 Seeing the shell extension (the captions overlay, the clipboard output) needs
 a GNOME that has scanned it, and gnome-shell scans only at start. After the
 deb installs, `gnome_relogin` (`suites/lib.sh`) is the log out and in: it

@@ -111,6 +111,8 @@ dictate() {
 # switch LABEL SNAP FROM: the model chip's Change the Shared Model, through Settings.
 switch() {
     local label=$1 snap=$2 from=$3
+    shot waitfor:Diagnostics click:Advanced wait:3 dump 2>&1 \
+        | lxc exec "$VM" --user 1000 -- sh -c "cat > /home/ubuntu/myna-shot/out/advanced-$snap.txt"
     shot --polkit cancel \
         waitfor:Diagnostics click:Advanced "waitfor:$from, $CHIP" shot:$S/$snap-0-before.png \
         "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \

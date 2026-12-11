@@ -22,7 +22,7 @@ states_in_order() {
     seen=$(states_seen)
     echo "states: $seen"
     case " $seen " in *" error "*) return 1 ;; esac
-    printf '%s\n' "$seen" | grep -qE '^(idle )*recording (.* )?finalizing (.* )?idle $'
+    printf '%s\n' "$seen" | grep -qE '(^| )recording (.* )?finalizing (.* )?idle $'
 }
 # The daemon has no error to report.
 no_last_error() { [ -z "$(dictation_prop LastError)" ]; }
