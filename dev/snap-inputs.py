@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Print a digest of everything a backend snap is built from.
 
-    dev/snap-inputs.py <text|translation|diarization|whisper|parakeet|funasr|nemotron|indicconformer>
+    dev/snap-inputs.py <text|translation|diarization|SPEECH>
+
+SPEECH is whisper, parakeet, funasr, nemotron or indicconformer.
 
 Two checkouts with the same digest build the same snap, so snaps.yml
 releases the revision the store already has instead of building and
