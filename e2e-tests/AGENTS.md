@@ -178,6 +178,30 @@ The suite also reads Diagnostics' report text
 control, a disconnected one, and opens a file setup's Model Settings to see
 the setup's own model (Whisper), not Myna's.
 
+The `screens-dictation`, `screens-plugins` and `screens-captions` suites
+(snapshot `dictation`: the fake backend, Parakeet and Whisper installed, no
+add-on) drive the Settings screens no other suite owns. Dictation tab: the
+Sounds switch (Preview greys with it), Sound style and its Preview (the
+daemon's `PreviewSounds`, refused with a toast while dictating or with no
+daemon), Indicator style, When to transcribe and Stop after silence, each
+checked in the keyfile and in the daemon's "settings" log line that says it
+took it live; the shortcut row records keys and the desktop binds them; About
+names the snap's version; Report an Issue is intercepted by a stand-in
+`x-scheme-handler/https` desktop entry that appends the URI to
+`out/uris.txt`, so the prefilled diagnostics are read, never a browser
+opened. Plugins page: every speech family with its state and languages, an
+add-on install refused (`--polkit deny`), allowed and removed. Add Setup
+menus on all three pages. Captions tab: the opacity slider by keyboard, the
+fade switch, the font and tint dialogs, Reset Appearance, and the Caption
+Window button (absent on GNOME, which draws the overlay). Diagnostics names
+the installed versions. Every suite ends by asserting `out/app.log` holds no
+GTK critical or warning, and each page runs the driver's `unnamed` step (no
+interactive control without an accessible name; `disabled:` waits for a
+greyed control). Two things are driven by keyboard because the tree cannot be
+clicked: the Stop after silence spin row is absent from the AT-SPI tree
+(reached by Tab from Preview), and popover menu items (the main menu's) have
+no accessible name (Down, Return).
+
 The `backend-switch-connected` suite (`# requires: E2E_FUNASR_SNAP`, with
 `E2E_FUNASR_COMP` for its model-sensevoice component) drives what a person
 does on a machine with several models connected side by side: it stores

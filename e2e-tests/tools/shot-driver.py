@@ -15,6 +15,10 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
   waitfor:<name>       wait (<=30 s) until a showing widget has that name
   gone:<name>          wait (<=60 s) until no showing widget has that name
   enabled:<name>       wait (<=60 s) until the widget with that name takes input
+  disabled:<name>      wait (<=60 s) until the widget with that name is shown and
+                       does not take input
+  unnamed              fail, listing them, when a showing interactive widget (button,
+                       switch, slider, combo box, entry, ...) has no accessible name
   checked:<name>       wait (<=60 s) until the widget with that name is checked
                        (use "name@radio button": a list item shares the name)
   waittext:<name>=<s>  wait (<=60 s) until the widget ("name@text") has text
@@ -207,6 +211,26 @@ def caret_at_end(spec):
         return count > 0 and Atspi.Text.get_caret_offset(node) == count
     except Exception:
         return False
+
+
+INTERACTIVE = (
+    "push button", "button", "toggle button", "check box", "radio button", "switch",
+    "slider", "spin button", "combo box", "text", "entry", "password text",
+    "menu item", "link",
+)
+
+
+def unnamed():
+    """The showing interactive widgets with no accessible name."""
+    bad = []
+    for n, depth in walk(app()):
+        try:
+            role = n.get_role_name()
+        except Exception:
+            continue
+        if role in INTERACTIVE and not name_of(n) and not (n.get_description() or ""):
+            bad.append(f"[{role}] at depth {depth}")
+    return bad
 
 
 def window_content():
@@ -436,6 +460,13 @@ def main(steps):
                 time.sleep(0.2)
         elif verb == "enabled":
             wait_until(f"{arg!r} enabled", lambda arg=arg: is_sensitive(arg))
+        elif verb == "disabled":
+            wait_for(arg)
+            wait_until(f"{arg!r} disabled", lambda arg=arg: not is_sensitive(arg))
+        elif verb == "unnamed":
+            bad = unnamed()
+            if bad:
+                sys.exit("shot-driver: interactive widgets without a name: " + "; ".join(bad))
         elif verb == "checked":
             wait_until(f"{arg!r} checked", lambda arg=arg: is_checked(arg))
         elif verb == "states":
