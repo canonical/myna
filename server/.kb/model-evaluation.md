@@ -138,6 +138,10 @@ Streaming/latency rules and rejected ideas:
 
 ## Disfluency tagger retrain (2026-12-11)
 
+**Verdict: retrain v1 replaces the shipped tagger** (Charles, 2026-12-11). On the same set it beats it on precision (0.95 against 0.89), recall (0.81 against 0.66) and literal damage (4 against 6 of 72); the table after the stutter-rule fix, below, is the one to read. The 0.95 precision and at-most-1-damaged "bar" was a target we set ourselves, not a requirement: v1 meets its precision half and misses the damage half, and still ships because it is better than what ships. It reaches users once the component is uploaded to the store and the pin lands (`archive/tagger-ship`).
+
+First scoring, before the stutter rule stopped collapsing repeats set off by a comma. Read it as history:
+
 `dev/tagger/` rebuilds `myna-disfluency-en` (sources, generator, training, export, scoring through a built `myna-text`). Two retrains on chug, scored at tau 0.9 on `self-repair-en.md` (on branch `auto/text-quality`) and the vendored tidy and FLEURS sets, all held out of training word for word:
 
 | system | repair P | P excl. rule | repair R | repairs exact | literal damaged | excl. rule | tidy exact | tidy negatives damaged | clean changed |
@@ -147,7 +151,7 @@ Streaming/latency rules and rejected ideas:
 | retrain v1 | 0.93 | 0.95 | 0.81 | 42/61 | 7/72 | 4/72 | 246/253 | 3/75 | 1/200 |
 | retrain v2 | 0.88 | 0.90 | 0.80 | 43/61 | 10/72 | 7/72 | 244/253 | 4/75 | 1/200 |
 
-- Neither clears the bar (precision 0.95, at most 1 of 72 literal cases damaged). The step cannot clear it while the stutter rule alone damages 3 literal cases ("a long, long way", "come on, come on", "thank you, thank you").
+- Neither cleared the self-set bar (precision 0.95, at most 1 of 72 literal cases damaged), and the step could not while the stutter rule alone damaged 3 literal cases ("a long, long way", "come on, come on", "thank you, thank you").
 - New repair shapes (no marks, across sentences, restarts, explicit commands) lift recall from 0.66 to 0.80; precision does not follow. What the model still deletes is the ambiguous middle: "or rather", "X or, I mean, Y", "Please wait,", "No wait times", "a coffee, actually, and".
 - v2 differs from v1 by two generator changes ("I mean" no longer a hedge; stricter names) and one seed of training; its drop is within what one 133-case set can tell apart, so neither change is shown to help or hurt.
 - Raising tau does not buy precision: the wrong deletions are confident (v1 at 0.99: 0.91, same 7 literal cases).
