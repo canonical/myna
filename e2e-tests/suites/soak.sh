@@ -36,6 +36,8 @@ LIB='. myna-shot/dictation-lib.sh'
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 # shellcheck disable=SC2016 # expands in the VM
 HISTORY='$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl'
+EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
+CLEAN='{"id":"clean-and-tidy","name":"Clean and tidy","kind":"dictation","steps":[{"task":"text.cleanup","on":true,"params":{}},{"task":"text.numbers","on":true,"params":{}},{"task":"text.punctuation","on":true,"params":{}}],"outputs":[{"sink":{"kind":"type"}}]}'
 MODELS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation TextModels'
 WORDS='carrie|letters|devil|wrinkles|get away|brow'
 MINUTES=${E2E_SOAK_MINUTES:-20}
@@ -98,9 +100,11 @@ assert_on "the tree's myna-text is installed" "sudo snap install --dangerous /ro
 assert_on "myna-text is connected" "sudo snap connect myna:backend myna-text:provider"
 assert_on "Parakeet stays connected" "snap connections myna | grep -q 'myna:backend.*myna-parakeet:provider'"
 assert_on "the dictation language is English" "snap run myna.config set language en"
-assert_on "the history is kept" "snap run myna.config set processing-history true"
-assert_on "precondition: no setup was saved, so Clean and tidy is the active one" \
+assert_on "precondition: no setup was saved yet (an install runs Just my words)" \
     "! grep -q '^graphs=' $STORE && ! grep -q '^active-dictation-graph=' $STORE"
+# The ready-made Clean and tidy, as picking it in Settings saves it.
+assert_on "Clean and tidy is the active setup and the history is kept" \
+    "$EDIT add '$CLEAN' set active-dictation-graph \"'clean-and-tidy'\" set processing-history true"
 assert_on "the daemon is restarted on the new connection" \
     "systemctl --user restart snap.myna.myna.service && $LIB && wait_until 60 dictation_state_is idle"
 assert_soon "the daemon lists Clean and tidy's three steps" \
@@ -113,9 +117,10 @@ assert_dict "the field app is up" 'field_start'
 assert_dict "the field is focused and the window active" 'field_clear && field_focus other && field_focus plain'
 # The HUD as the desktop hosts it: GNOME's shell extension is in the deb, which
 # the VM has not got, so the host the deb autostarts on Xfce and Plasma runs
-# it. No HUD is no failure of the soak: it watches what is there.
+# it. On GNOME without the extension layer-shell is refused and the HUD exits:
+# no HUD is no failure of the soak, it watches what is there.
 HUD=''
-if dict 'hud_host_start' >/dev/null 2>&1; then HUD=,myna-hud,myna-hud-host; echo "PASS: the HUD and its host are up"; else echo "NOTE: no HUD in this session; not watched"; fi
+if dict 'hud_host_start && sleep 3 && pgrep -u "$USER" -x myna-hud' >/dev/null 2>&1; then HUD=,myna-hud,myna-hud-host; echo "PASS: the HUD and its host are up"; else echo "NOTE: no HUD in this session; not watched"; fi
 REQUIRE="myna-desktop,server,myna-text,pipewire,wireplumber,ibus-daemon$HUD"
 dict 'ps -eo pid,user,comm,args > myna-shot/out/ps-start.txt'
 
