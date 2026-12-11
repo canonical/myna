@@ -1,0 +1,42 @@
+# What `make build-deb` needs on a runner, for deb.yml and e2e.yml: sbuild in
+# unshare mode and a buildd chroot of the series. The checkout must have full
+# history (dev/version.sh counts commits since the last tag).
+name: sbuild chroot
+description: Install sbuild and create the unshare chroot of one series.
+inputs:
+  series:
+    description: noble, resolute, stonking or tenacious.
+    required: true
+  arch:
+    description: amd64 or arm64, the runner's own.
+    default: amd64
+
+runs:
+  using: composite
+  steps:
+    # devscripts is rmadison, for dev/check-shell-version.sh. Ubuntu
+    # restricts unprivileged user namespaces, which unshare mode needs.
+    - name: Build tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y sbuild autopkgtest mmdebstrap uidmap distro-info devscripts dpkg-dev
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        cargo install --locked cargo-vendor-filterer@0.5.18
+
+    # The runner's sbuild predates creating its own unshare chroot. -updates
+    # carries noble's versioned Rust toolchain.
+    - name: Chroot
+      shell: bash
+      env:
+        SERIES: ${{ inputs.series }}
+        ARCH: ${{ inputs.arch }}
+      run: |
+        mirror=http://archive.ubuntu.com/ubuntu
+        [ "$ARCH" = amd64 ] || mirror=http://ports.ubuntu.com/ubuntu-ports
+        mkdir -p ~/.cache/sbuild
+        mmdebstrap --variant=buildd --mode=unshare \
+          "$SERIES" ~/.cache/sbuild/"$SERIES-$ARCH.tar" \
+          "deb $mirror $SERIES main universe" \
+          "deb $mirror $SERIES-updates main universe" \
+          "deb $mirror $SERIES-security main universe"

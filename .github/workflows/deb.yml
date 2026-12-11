@@ -38,7 +38,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          pattern='^(myna-config-deb/|client/(myna-config|myna-core|myna-platform|myna-freedesktop|myna-audio|data|build-support)/|client/Cargo\.(toml|lock)$|extensions/myna-shell/|dev/(version|stage-extension|check-shell-version)\.sh$|\.github/workflows/deb\.yml$)'
+          pattern='^(myna-config-deb/|client/(myna-config|myna-core|myna-platform|myna-freedesktop|myna-audio|data|build-support)/|client/Cargo\.(toml|lock)$|extensions/myna-shell/|dev/(version|stage-extension|check-shell-version)\.sh$|\.github/actions/sbuild-chroot/|\.github/workflows/deb\.yml$)'
           if [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
             ! git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE "$pattern"; then
             echo "deb=false" >> "$GITHUB_OUTPUT"
@@ -62,28 +62,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      # devscripts is rmadison, for dev/check-shell-version.sh. Ubuntu
-      # restricts unprivileged user namespaces, which unshare mode needs.
-      - name: Build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y sbuild autopkgtest mmdebstrap uidmap distro-info devscripts dpkg-dev
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          cargo install --locked cargo-vendor-filterer@0.5.18
-
-      # The runner's sbuild predates creating its own unshare chroot. -updates
-      # carries noble's versioned Rust toolchain.
-      - name: Chroot
-        run: |
-          series=${{ matrix.series }}
-          mirror=http://archive.ubuntu.com/ubuntu
-          [ ${{ matrix.arch }} = amd64 ] || mirror=http://ports.ubuntu.com/ubuntu-ports
-          mkdir -p ~/.cache/sbuild
-          mmdebstrap --variant=buildd --mode=unshare \
-            "$series" ~/.cache/sbuild/"$series"-${{ matrix.arch }}.tar \
-            "deb $mirror $series main universe" \
-            "deb $mirror $series-updates main universe" \
-            "deb $mirror $series-security main universe"
+      - uses: ./.github/actions/sbuild-chroot
+        with:
+          series: ${{ matrix.series }}
+          arch: ${{ matrix.arch }}
 
       # --no-clean-source: the host lacks noble's build-deps, which a clean
       # on the host would demand. The autopkgtest installs the built deb in a
