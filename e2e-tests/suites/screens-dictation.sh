@@ -150,7 +150,7 @@ shot --polkit allow \
     waitfor:Diagnostics "${PICK_RIBBON[@]}" \
     "$(poll "$(stored hud-style "'ribbon'")")" "$(poll "$(logged 'hud-style -> ribbon (live')")" \
     "click:When to transcribe@combo box" wait:1 key:Up key:Return "$(poll "$(stored streaming-mode "'streaming'")")" \
-    "click:Sound style@combo box" key:Escape key:Tab key:Tab key:ctrl+a type:45 key:Tab \
+    "click:Sound style@combo box" wait:1 key:Escape wait:1 key:Tab wait:0.3 key:Tab wait:0.3 key:ctrl+a type:45 key:Tab \
     "$(poll "$(stored silence-timeout 45)")" "$(poll "$(logged 'silence timeout -> ')")" \
     shot:$S/06-rows-changed.png \
     || { echo "a Dictation row did not land" >&2; FAILED=1; }
