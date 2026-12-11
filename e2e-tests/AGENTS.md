@@ -238,6 +238,25 @@ setup editor's Name keeps focus and caret while typed in (`focused:` and
 file and keeps the caret, and live captions carry two speakers in the
 daemon's `Captions` property.
 
+The `soak` suite (`# requires: E2E_SOAK`, so no CI shard runs it) dictates
+for `E2E_SOAK_MINUTES` (default 20) through the real daemon on the tree's
+Parakeet with the shipped Clean and tidy setup (the tree's myna-text,
+`E2E_TEXT_SNAP`, connected beside it), typed into the field app. The
+microphone loops the public-domain clip with pauses of 2.5 to 5.5 s and
+room noise between its copies. From `tools/soak-sample.py` (root in the VM) it
+writes, every 10 s, `out/soak.csv` (RSS, PSS, CPU seconds, open fds, threads
+and pid of the daemon, HUD and its host, the Parakeet server, myna-text,
+PipeWire, WirePlumber, IBus, GNOME Shell) and `out/soak-state.csv` (the
+daemon's `State`, `AudioPeak`, the field's length and the clip words typed).
+`tools/soak-report.py` (tests: `test_soak_report.py`; limits and their reasons
+are in its docstring) draws `out/soak.svg` and fails on a pid change, steady
+RSS, fd or thread growth over the last 15 minutes after a quarter-run
+warm-up, a persistent step up to a new level, a daemon that left `recording`,
+or a last minute of audio that typed no clip words. A run under 10 minutes
+(`E2E_SOAK_MINUTES=2`, the smoke variant) checks the suite's machinery and
+gates no slope. `run-e2e.sh` of the night rig does not pass the variables:
+`ssh chug 'E2E_SOAK=1 ~/nightrig/run-e2e.sh NAME gnome resolute soak'`.
+
 The `step-settings` suite (`# requires: E2E_TEXT_SNAP`) proves a step's
 settings reach the confined `myna-text` provider through the daemon. It
 sideloads the tree's myna-text (`E2E_TEXT_SNAP`, with its tagger in the
