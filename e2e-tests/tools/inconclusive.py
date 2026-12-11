@@ -45,6 +45,9 @@ LOSS = re.compile(r"ctrl: capture lost\b.*\d+ ms of audio was lost")
 HRTIMER = re.compile(r"hrtimer: interrupt took (\d+) ns")
 JOURNAL = re.compile(r"\b[A-Z][a-z]{2} \d\d \d\d:\d\d:\d\d")
 OTHER = re.compile(r"\b(failed|did not|never)\b", re.I)
+# shot-driver.py echoes each step before running it: "gone:Changing to X
+# failed" is what it looks for, not a failure.
+DRIVER_STEP = re.compile(r"^shot-driver: [a-z]+:")
 STALL = re.compile(r"^(\d\d):(\d\d):(\d\d(?:\.\d+)?) stall (\d+) ms")
 
 
@@ -139,6 +142,7 @@ def classify(suite_log, journal, cpu, stalls, suite=None, tag=None):
         for _, x in events
         if not x.startswith(("PASS:", "FAIL:", "==", "[timing]", "suite had failures"))
         and not JOURNAL.search(x)
+        and not DRIVER_STEP.match(x)
         and OTHER.search(x)
     ]
     lost = losses(journal)

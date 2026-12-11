@@ -92,6 +92,10 @@ class Classify(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("not an assertion", reason)
 
+    def test_a_driver_step_that_names_a_failure_is_not_one(self):
+        steps = (40, "shot-driver: gone:Changing to FunASR failed")
+        self.assertTrue(run(extra=(steps,), stalls=["14:51:19.000 stall 500 ms"])[0])
+
     def test_journal_lines_in_the_output_are_not_failures(self):
         noise = (
             40,
