@@ -162,56 +162,34 @@ jobs:
 
   # The channel snaps.yml released this commit's backends to (edge/<branch>
   # on every push), once that run has finished, so the suites test the
-  # backends of the commit and not the image's older edge revisions. Empty
-  # (the VM's store edge snaps stay) for a fork, a commit snaps.yml never
-  # ran for, or backends that did not publish; the summary says which. It waits
-  # for the backends' build jobs (they release too), not the myna snap's, and overlaps the
-  # builds above.
+  # backends of the commit and not the image's older edge revisions. It fails
+  # rather than fall back where something should have published
+  # (e2e-tests/ci-backends.sh). It waits for the backends' build jobs (they
+  # release too), not the myna snap's, and overlaps the builds above.
   backends:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 95
     permissions:
       actions: read
+      contents: read
     outputs:
       channel: ${{ steps.wait.outputs.channel }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: e2e-tests
       - id: wait
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
           UPGRADE: ${{ inputs.upgrade_channel }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-        run: |
-          say() { echo "backends: $1" | tee -a "$GITHUB_STEP_SUMMARY"; echo "channel=$2" >> "$GITHUB_OUTPUT"; }
-          if [ -n "$UPGRADE" ]; then say "upgrade run, the suite refreshes itself" ""; exit 0; fi
-          if [ "$FORK" = true ]; then say "fork, store latest/edge" ""; exit 0; fi
-          # The suites need the backends only, not the myna snap (the tree's is
-          # built here): wait for their build jobs, which release them.
-          # shellcheck disable=SC2016 # a jq program: its $b is jq's
-          verdict='
-            [.jobs[] | select(.name | startswith("build (") and (startswith("build (myna,") | not))] as $b
-            | if ($b | length) > 0 and all($b[]; .status == "completed")
-              then (if all($b[]; .conclusion == "success") then "success" else "failure" end)
-              elif .status == "completed" then "failure"
-              else "wait" end'
-          for i in $(seq 270); do
-            id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow snaps.yml --commit "$SHA" --event push \
-              --json databaseId --jq '.[0].databaseId // empty')
-            if [ -z "$id" ]; then
-              [ "$i" -lt 3 ] || { say "no snaps run for $SHA, store latest/edge" ""; exit 0; }
-            else
-              state=$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json status,jobs --jq "$verdict")
-              [ "$state" != wait ] && break
-            fi
-            sleep 20
-          done
-          if [ "${state:-wait}" != success ]; then
-            say "snaps run $id backends did not publish (${state:-timeout}), store latest/edge" ""; exit 0
-          fi
-          say "snaps run $id published the backends of $SHA" "latest/edge/$(printf %s "$BRANCH" | tr -cs 'A-Za-z0-9' - | sed 's/^-*//; s/-*$//')"
+          PUBLISH: ${{ vars.SNAP_PUBLISH }}
+        run: e2e-tests/ci-backends.sh
 
   # The myna-config and myna-hud-host the suites push into the VMs, built once
   # on the GTK 4.14 floor in the myna-noble workshop (they run on every series
