@@ -744,7 +744,7 @@ fn host_facts() -> HostFacts {
     HostFacts {
         system: crate::machine::system_facts(desktop.shell.clone(), Vec::new()),
         machine: crate::machine::machine_facts(),
-        daemon: crate::machine::snap_process("myna"),
+        daemon: crate::machine::daemon_process(),
         daemon_report: crate::machine::daemon_report(),
         desktop,
     }
