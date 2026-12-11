@@ -3,13 +3,15 @@
 # desktops: gnome
 # shard: 1
 # requires: E2E_MYNA_DEB
-# Two Settings choices that used to do something other than what they say,
+# Three Settings choices that used to do something other than what they say,
 # on the installed snap and deb in a real GNOME session, on the real models.
 #
 #   1. a model picked on one dictation setup names it on that setup only:
 #      B runs Whisper, A follows Myna's Parakeet, and each types with its own
 #   2. with the shell extension installed and off, the clipboard output is
 #      greyed with Turn On; the button enables it, and copying works
+#   3. a file setup whose one output is the clipboard: a transcribed
+#      recording is copied, says so, and writes no text file
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -19,6 +21,7 @@ LIB='. myna-shot/dictation-lib.sh'
 SUITE_NAME=choices
 export SUITE_NAME
 S=shots/choices
+FILE_RESULT='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation FileResult'
 # shellcheck disable=SC2016 # expands in the VM
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 # shellcheck disable=SC2016 # expands in the VM
@@ -145,5 +148,27 @@ dictate
 assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
 assert_words "the clipboard holds the dictation" clipboard
 evidence clipboard
+
+step 3 "a file setup with the clipboard alone copies and writes no file"
+FILE_GRAPH='{"id":"file-clip","name":"Transcribe to the clipboard","kind":"file","model":{"snap":"myna-parakeet"},"steps":[],"outputs":[{"sink":{"kind":"clipboard"}}]}'
+# Its own words, which nothing dictated above can have left on the clipboard.
+assert_on "espeak-ng is installed" \
+    'command -v espeak-ng || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq espeak-ng; }'
+assert_on "a recording of its own words" \
+    "python3 -I myna-shot/speech-clip.py Documents/clip-only.wav 1 1 'The purple elephant ordered seventeen umbrellas.'"
+assert_dict "the dictations are over" 'wait_until 30 dictation_state_is idle'
+assert_on "a file setup with only the clipboard is stored" "$EDIT add '$FILE_GRAPH'"
+shot --polkit allow --monitor "choices-file-$REL" \
+    waitfor:Diagnostics "tab:Transcribe" \
+    "sh:./myna-config /home/ubuntu/Documents/clip-only.wav" \
+    "$(slowpoll "$FILE_RESULT | grep -q clip-only")" \
+    "waitfor:Copied to the clipboard" shot:$S/07-copied.png \
+    || { echo "the file was not reported as copied" >&2; FAILED=1; }
+# shellcheck disable=SC2016 # expands in the VM
+assert_on "no text file was written for it" \
+    '[ -z "$(find $HOME/Documents -name "clip-only*.txt")" ]'
+assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
+assert_dict "the clipboard holds the transcript" "held() { field_get plain | grep -qiE 'elephant|umbrella'; }; wait_until 20 held"
+evidence file-clipboard
 
 suite_status
