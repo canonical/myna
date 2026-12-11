@@ -6,6 +6,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::os::fd::OwnedFd;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -401,9 +402,9 @@ fn settle(
                         gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
                 });
                 let folder = gio::File::for_path(
-                    std::path::Path::new(first)
+                    Path::new(first)
                         .parent()
-                        .unwrap_or_else(|| std::path::Path::new("/")),
+                        .unwrap_or_else(|| Path::new("/")),
                 )
                 .uri();
                 open_folder.connect_clicked(move |_| {
@@ -595,14 +596,14 @@ async fn transcribe_file(
     let path = output_dir().join(&text);
     let grant = crate::file_grant::grant(&path, true)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| discarded(&path, e.to_string()))?;
     let (path, grant) = (
         path.to_string_lossy().into_owned(),
         grant.to_string_lossy().into_owned(),
     );
     let connection = gio::bus_get_future(gio::BusType::Session)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| discarded(Path::new(&path), e.to_string()))?;
     let proxy = gio::DBusProxy::new_future(
         &connection,
         gio::DBusProxyFlags::DO_NOT_AUTO_START,
@@ -612,7 +613,7 @@ async fn transcribe_file(
         DICTATION_BUS,
     )
     .await
-    .map_err(|e| gettext(transcribe::refusal(&e.to_string())))?;
+    .map_err(|e| discarded(Path::new(&path), gettext(transcribe::refusal(&e.to_string()))))?;
 
     let read_property = |proxy: &gio::DBusProxy, name: &str| {
         proxy
@@ -678,6 +679,15 @@ async fn transcribe_file(
         drop(std::fs::remove_file(&path));
     }
     outcome
+}
+
+/// `message`, after taking away the empty text a job that failed before it
+/// began would leave in the person's folder.
+fn discarded(path: &Path, message: String) -> String {
+    if std::fs::metadata(path).is_ok_and(|m| m.len() == 0) {
+        drop(std::fs::remove_file(path));
+    }
+    message
 }
 
 /// Run `attempt` again, `pause` apart, while the daemon says a model was

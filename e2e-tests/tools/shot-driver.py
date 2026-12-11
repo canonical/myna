@@ -23,6 +23,7 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        (after a waittext has shown the text settled)
   focused:<name>       wait (<=60 s) until the widget ("name@role") has the focus
   caretend:<name>      wait (<=60 s) until the text widget's caret is at the end
+  whofocus             print the showing widget that has the focus (name/role)
   wait:<seconds>       sleep
   key:<keysym>         xdotool key (e.g. Escape, ctrl+w)
   type:<text>          xdotool type
@@ -436,6 +437,14 @@ def main(steps):
             wait_until(f"{arg!r} enabled", lambda arg=arg: is_sensitive(arg))
         elif verb == "checked":
             wait_until(f"{arg!r} checked", lambda arg=arg: is_checked(arg))
+        elif verb == "whofocus":
+            root = app()
+            held = [
+                f"[{n.get_role_name()}] {name_of(n)!r}"
+                for n, _ in walk(root)
+                if n.get_state_set().contains(Atspi.StateType.FOCUSED)
+            ]
+            print("shot-driver: focus is on", held or "nothing", flush=True)
         elif verb == "focused":
             wait_until(f"{arg!r} focused", lambda arg=arg: is_focused(arg))
         elif verb == "caretend":

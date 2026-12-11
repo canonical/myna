@@ -1063,7 +1063,7 @@ impl ProcessingUi {
     fn focused_name(&self) -> Option<String> {
         let root = self.group.root()?;
         let window = root.downcast_ref::<gtk::Window>()?;
-        Some(GtkWindowExt::focus(window)?.widget_name().to_string()).filter(|name| !name.is_empty())
+        explicit_name(&GtkWindowExt::focus(window)?)
     }
 
     /// Give focus back to the control named `name` after a rebuild, or to
@@ -1259,9 +1259,29 @@ pub fn describe(widget: &gtk::Accessible, description: &str) {
     widget.update_property(&[gtk::accessible::Property::Description(description)]);
 }
 
+/// The name the code gave `widget`, none for GTK's default (its type name,
+/// which every entry's inner text shares: refocusing "GtkText" after a
+/// rebuild finds the first one, in a hidden popover, and takes the focus
+/// from whatever was being typed in).
+fn explicit_name(widget: &gtk::Widget) -> Option<String> {
+    let name = widget.widget_name();
+    (!name.is_empty() && name != widget.type_().name()).then(|| name.to_string())
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn a_widget_nobody_named_is_not_a_name_to_refocus() {
+        crate::ui::on_gtk_thread(|| {
+            let text = gtk::Text::new();
+            assert_eq!(explicit_name(text.upcast_ref()), None);
+            text.set_widget_name("graph-name");
+            assert_eq!(explicit_name(text.upcast_ref()), Some("graph-name".into()));
+        });
+    }
+
     use myna_core::graphs::{Graph, Graphs, Kind, Trigger};
 
     /// The shipped schema over a memory store, holding `graphs`.
