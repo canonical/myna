@@ -272,6 +272,13 @@ def _engines(snap_dir: str) -> list[str]:
 MULTI_ENGINE_SNAPS = sorted(d for d in INFERENCE_SNAPS if len(_engines(d)) > 1)
 RESELECT_HOOK = "connect-plug-hardware-observe"
 
+# The image seeds this snap without its model component; the server installs
+# +model-parakeet-int8 on first run. Every modelctl use-engine/use-model path
+# ends in InstallMissingComponents, so a hook that ran one during seeding would
+# download the model (and, with --auto on a GPU, the fp32 model and CUDA
+# runtime). Its hooks must select the engine by writing the cache key instead.
+SEED_WITHOUT_COMPONENTS = {"parakeet-snap"}
+
 
 @pytest.mark.parametrize("snap_dir", MULTI_ENGINE_SNAPS)
 def test_install_without_hardware_observe_falls_back_to_cpu(snap_dir: str) -> None:
@@ -279,9 +286,44 @@ def test_install_without_hardware_observe_falls_back_to_cpu(snap_dir: str) -> No
     whose install hook has not run yet; an install hook that selected nothing
     would leave a daemon that exits on every start, forever."""
     hook = _hook_text(snap_dir, "install")
-    assert any("use-engine cpu" in c for c in _commands(hook)), (
+    commands = _commands(hook)
+    if snap_dir in SEED_WITHOUT_COMPONENTS:
+        assert "snapctl set cache.active-engine=cpu" in commands, (
+            f"{INFERENCE_SNAPS[snap_dir]}: the install hook does not select cpu, so a "
+            "fresh install has no active engine"
+        )
+        assert not any(c.startswith("modelctl use-engine") for c in commands), (
+            f"{INFERENCE_SNAPS[snap_dir]}: the install hook must not run use-engine, "
+            "which would install components while seeding"
+        )
+        return
+    assert any("use-engine cpu" in c for c in commands), (
         f"{INFERENCE_SNAPS[snap_dir]}: the install hook has no cpu fallback, so a "
         "sideload without hardware-observe has no active engine"
+    )
+
+
+def test_the_seeded_snap_hooks_install_no_components() -> None:
+    """The image seeds myna-parakeet without a model component, and its server
+    installs +model-parakeet-int8 on first run.
+
+    modelctl's use-engine and use-model both end in InstallMissingComponents;
+    from a hook that queues the components into the seed change. `--auto` on a
+    GPU machine would even select nvidia-gpu and download the fp32 model and
+    CUDA runtime. No parakeet hook may run either while the image seeds.
+    """
+    root = REPO_ROOT / "parakeet-snap"
+    for hook_name in ("install", "connect-plug-hardware-observe", "post-refresh"):
+        commands = _commands((root / "snap" / "hooks" / hook_name).read_text(encoding="utf-8"))
+        assert not any(c.startswith("modelctl use-engine") for c in commands), (
+            f"parakeet-snap: {hook_name} runs use-engine, which installs components"
+        )
+        assert not any(c.startswith("modelctl use-model") for c in commands), (
+            f"parakeet-snap: {hook_name} runs use-model, which installs components"
+        )
+    install = _commands((root / "snap" / "hooks" / "install").read_text(encoding="utf-8"))
+    assert "snapctl set cache.active-engine=cpu" in install, (
+        "parakeet-snap: the install hook does not select the cpu engine select-only"
     )
 
 
@@ -448,6 +490,11 @@ case " $* " in *" --stderr "*) cat >&2 ;; *) cat >/dev/null ;; esac
 def test_connecting_hardware_observe_reselects_the_engine(snap_dir: str, tmp_path: Path) -> None:
     result, ran = _run_reselect_hook(snap_dir, tmp_path, status='{"engine": "cpu"}')
     assert result.returncode == 0, result.stderr
+    if snap_dir in SEED_WITHOUT_COMPONENTS:
+        # Every use-engine form installs missing components; during seeding
+        # this hook runs with no model component installed.
+        assert not any(c.startswith("use-engine") for c in ran), ran
+        return
     assert any(c.startswith("use-engine --auto --assume-yes") for c in ran), ran
 
 
@@ -467,7 +514,10 @@ def test_a_failed_reselection_keeps_the_connection(snap_dir: str, tmp_path: Path
     result, ran = _run_reselect_hook(
         snap_dir, tmp_path, status='{"engine": "cpu"}', use_engine_rc=1
     )
-    assert any(c.startswith("use-engine") for c in ran), ran
+    if snap_dir in SEED_WITHOUT_COMPONENTS:
+        assert not any(c.startswith("use-engine") for c in ran), ran
+    else:
+        assert any(c.startswith("use-engine") for c in ran), ran
     assert result.returncode == 0, result.stderr
 
 
@@ -573,6 +623,12 @@ def test_install_scores_hardware_when_the_gpu_is_usable(snap_dir: str, tmp_path:
     ran = _run_install_hook(
         snap_dir, tmp_path, components=["model-base"], hardware_observe=True, gpu=True
     )
+    if snap_dir in SEED_WITHOUT_COMPONENTS:
+        # `use-engine --auto` on this GPU machine would select nvidia-gpu and
+        # install the fp32 model and CUDA runtime during seeding.
+        assert "snapctl set cache.active-engine=cpu" in ran, ran
+        assert not any("use-engine" in c for c in ran), ran
+        return
     assert any(c.startswith("modelctl use-engine --auto") for c in ran), ran
 
 
@@ -611,7 +667,12 @@ def test_install_keeps_the_gpu_engine_off_a_driver_it_cannot_use(
     ran = _run_install_hook(
         snap_dir, tmp_path, components=["model-base"], hardware_observe=True, gpu=False
     )
+    if snap_dir in SEED_WITHOUT_COMPONENTS:
+        assert "snapctl set cache.active-engine=cpu" in ran, ran
+        assert not any("use-engine" in c for c in ran), ran
+        return
     assert any(c.startswith("modelctl use-engine cpu --assume-yes --no-restart") for c in ran), ran
+    assert not any("--auto" in c for c in ran), ran
     assert not any("--auto" in c for c in ran), ran
 
 
@@ -621,6 +682,9 @@ def test_reselection_keeps_the_gpu_engine_off_a_driver_it_cannot_use(
 ) -> None:
     result, ran = _run_reselect_hook(snap_dir, tmp_path, status='{"engine": "cpu"}', gpu=False)
     assert result.returncode == 0, result.stderr
+    if snap_dir in SEED_WITHOUT_COMPONENTS:
+        assert not any(c.startswith("use-engine") for c in ran), ran
+        return
     assert any(c.startswith("use-engine cpu") for c in ran), ran
     assert not any("--auto" in c for c in ran), ran
 
@@ -658,7 +722,14 @@ def test_the_hooks_that_probe_the_driver_may_listen(snap_dir: str, hook: str) ->
     """cuInit listen()s on a socket, and snapd's seccomp allows listen() only
     with network-bind. Without it the probe failed with CUDA error 304 on a
     working RTX 4080, and 0.2.3 put fresh installs there on the cpu engine."""
-    plugs = set(((_recipe(snap_dir).get("hooks") or {}).get(hook) or {}).get("plugs") or [])
+    if snap_dir in SEED_WITHOUT_COMPONENTS:
+        # The hooks no longer probe (they must not select an engine that would
+        # install components); the user-run CLI still does.
+        plugs = set(
+            ((_recipe(snap_dir).get("apps") or {}).get("parakeet") or {}).get("plugs") or []
+        )
+    else:
+        plugs = set(((_recipe(snap_dir).get("hooks") or {}).get(hook) or {}).get("plugs") or [])
     assert {"opengl", "network-bind"} <= plugs, f"{INFERENCE_SNAPS[snap_dir]}: {hook} plugs {plugs}"
 
 
