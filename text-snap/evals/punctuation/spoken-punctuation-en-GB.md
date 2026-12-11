@@ -187,9 +187,9 @@ golden: The fridge is nearly empty.\n\nI will shop on Thursday.\n\nDo not buy mi
 
 ```case
 id: 18
-tags: quotes, open-quote, close-quote, mid-sentence
+tags: quotes, quote, unquote, mid-sentence
 options: default
-prompt: She said open quote I will be late close quote and hung up
+prompt: She said quote I will be late unquote and hung up
 golden: She said “I will be late” and hung up.
 ```
 
@@ -448,3 +448,4 @@ options: +sentence
 prompt: Could you let me know when the parcel arrives
 golden: Could you let me know when the parcel arrives?
 ```
+
