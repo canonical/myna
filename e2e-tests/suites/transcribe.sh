@@ -70,7 +70,7 @@ Q() { printf '"%s/%s"' "$DOCS" "$1"; }
 says() {
     local out
     out=$(shot waitfor:Diagnostics "tab:Transcribe" "$(open_with "$3")" \
-        "waitfor:Transcribing" wait:"${5:-8}" shot:"$S/$1.png" dump 2>&1)
+        "waitfor:$3" wait:"${5:-8}" shot:"$S/$1.png" dump 2>&1)
     if echo "$out" | grep -qE "$2"; then echo "PASS: $4"; else echo "FAIL: $4"; FAILED=1; echo "$out" | grep -E 'label|text' | head -20; fi
 }
 daemon_idle() { assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"; }
@@ -206,7 +206,7 @@ evidence ungranted
 
 step 6 "Stop ends a running job and keeps only what was heard"
 shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
-    "waitfor:Transcribing" "waitfor:Stop@$BTN" wait:25 shot:$S/14-progress.png \
+    "waitfor:long.wav" "waitfor:Stop@$BTN" wait:25 shot:$S/14-progress.png \
     "click:Stop@$BTN" "waitfor:Stopping" shot:$S/15-stopping.png \
     "waitfor:Saved to Documents/Myna/long.txt" "waitfor:Close@$BTN" shot:$S/16-stopped.png \
     || { echo "Stop did not end the job, or the dialog did not settle" >&2; FAILED=1; }
