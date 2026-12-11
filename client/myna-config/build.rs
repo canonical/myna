@@ -9,6 +9,8 @@ use std::process::Command;
 
 #[path = "build/blueprint_version.rs"]
 mod blueprint_version;
+#[path = "build/snap_channels.rs"]
+mod snap_channels;
 #[path = "../build-support/version.rs"]
 mod version;
 
@@ -30,6 +32,7 @@ fn main() {
     version::emit();
     let manifest_dir =
         PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    snap_channels::emit(&manifest_dir);
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
     let data_dir = manifest_dir.join("data");
     let icon_dir = manifest_dir.join("../data/icons/hicolor/scalable/apps");

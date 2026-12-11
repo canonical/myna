@@ -12,8 +12,10 @@ use std::time::Duration;
 use crate::command::CancellationToken;
 use crate::ports::{SystemConfigurator, SystemConfiguratorError};
 
-/// The only channel both Myna and its backends are published to.
-pub const INSTALL_CHANNEL: &str = "latest/edge";
+/// The channel every install of a Myna snap asks for: the deb decides it
+/// (`data/snap-channels`, by the PPA it is built for), so Settings and the
+/// snaps it installs come from one build.
+pub const INSTALL_CHANNEL: &str = env!("MYNA_SNAP_CHANNEL");
 
 /// How a failure report names the request that installs `snap`.
 pub fn install_request(snap: &str) -> String {
