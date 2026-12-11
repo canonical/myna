@@ -146,6 +146,8 @@ pub struct Pipeline {
     missing: Vec<(String, String)>,
     /// A step's provider did not answer the last text.
     silent: bool,
+    /// When the providers were last asked again for a missing component.
+    looked: Option<tokio::time::Instant>,
     /// The models for the language just heard are loading.
     warming: Option<tokio::task::JoinHandle<()>>,
     /// What the microphone heard this press, kept with its record.
@@ -182,6 +184,7 @@ impl Pipeline {
             skipped: false,
             missing: Vec::new(),
             silent: false,
+            looked: None,
             warming: None,
             tape: None,
             served: None,
@@ -250,6 +253,9 @@ impl Pipeline {
         self.catalog.subscribe()
     }
 }
+
+/// The least time between two looks for a component a step lacks.
+const LOOK_AGAIN_EVERY: Duration = Duration::from_secs(5);
 
 /// Make `found` what the providers serve, telling watchers only of a change.
 fn publish(catalog: &tokio::sync::watch::Sender<Catalog>, found: Catalog) {
@@ -502,6 +508,9 @@ impl Pipeline {
         } else {
             Vec::new()
         };
+        if !self.missing.is_empty() {
+            self.look_again();
+        }
         let mut trace = Vec::new();
         self.silent = false;
         for step in planned {
@@ -526,6 +535,24 @@ impl Pipeline {
             crate::hold::append(&mut self.record.typed, &text);
         }
         text
+    }
+
+    /// Ask the providers again, in the background and now and then, whether
+    /// the component a step lacks has been installed: a captions session
+    /// runs for minutes, and nothing else asks while it does.
+    fn look_again(&mut self) {
+        let now = tokio::time::Instant::now();
+        if self
+            .looked
+            .is_some_and(|then| now.duration_since(then) < LOOK_AGAIN_EVERY)
+        {
+            return;
+        }
+        self.looked = Some(now);
+        let (sources, catalog) = ((self.sources)(), self.catalog.clone());
+        tokio::spawn(async move {
+            publish(&catalog, providers::scan(&sources).await);
+        });
     }
 
     fn delivering(&self, to_do: bool, name: String) {
@@ -1223,6 +1250,57 @@ mod tests {
             .expect("a rescan within 5 s")
             .unwrap();
         assert_eq!(catalog.borrow().served[0].snap, "myna-text");
+    }
+
+    /// A provider whose cleanup model needs a component until `installed`
+    /// exists beside its socket, and answers every run with "So we go.".
+    fn provider_awaiting_a_component(name: &str) -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("myna-awaiting-{}-{name}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (path, installed) = (dir.join("s.sock"), dir.join("installed"));
+        let listener = UnixListener::bind(&path).unwrap();
+        let there = installed.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let (read, mut write) = stream.into_split();
+                let mut line = String::new();
+                BufReader::new(read).read_line(&mut line).await.unwrap();
+                let reply = if line.contains("capabilities") {
+                    let install = if there.exists() {
+                        ""
+                    } else {
+                        r#","install":"model-x""#
+                    };
+                    format!(
+                        r#"{{"protocol":"myna-text-v1","models":[{{"id":"t","task":"text.cleanup","class":"edit","covers":{{"language":["en"]}}{install}}}]}}"#
+                    )
+                } else {
+                    r#"{"text":"So we go."}"#.to_owned()
+                };
+                write
+                    .write_all(format!("{reply}\n").as_bytes())
+                    .await
+                    .unwrap();
+            }
+        });
+        (path, installed)
+    }
+
+    #[tokio::test]
+    async fn a_component_installed_under_a_running_session_is_used_without_a_new_one() {
+        let (socket, installed) = provider_awaiting_a_component("component");
+        let mut running = pipeline(Some(socket), vec![GraphStep::new("text.cleanup")]).await;
+        assert_eq!(running.process("um so we go".into()).await, "um so we go");
+        std::fs::write(installed, "").unwrap();
+        let used = async {
+            while running.process("um so we go".into()).await != "So we go." {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(15), used)
+            .await
+            .expect("the installed component is found");
     }
 
     async fn pipeline(socket: Option<PathBuf>, steps: Vec<GraphStep>) -> Pipeline {
