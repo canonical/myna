@@ -65,12 +65,20 @@ Shipped server results (`myna-bench`, off -> on; Parakeet compares bias+correct 
 | FunASR English | 17.4 -> 67.3% | 8.45 -> 6.15 | 4.18 -> 3.99, 2/8294 | - |
 | FunASR `cmn` / `ja` / `ko` | ~28 -> 78-86% | -1.1 to -1.8 pp CER | flat (within SenseVoice nondeterminism), 0-1 FH | - |
 
+Words that sound like a keyword (2026-12-11, "Myna"):
+
+- A name pronounced like an ordinary word is decoded as that word: /ˈmaɪnə/ is "miner", "minor" or "mina" to a non-rhotic speaker, 2-3 edits or too short for the spelling filter, so no backend ever scored it. `sounds_like` admits them (one word, y as i, closing -er/-or/-ar/-ah as -a; only for keywords of that shape).
+- Parakeet gives a sound-alike 4 nats/letter instead of 2. Whisper and FunASR keep their margins: their spoken and real "minor"s overlap at every threshold, so widening only buys false hits.
+- A split run ("mine a") is never a sound-alike. A real "minor" can now become the keyword (Parakeet: 1 of 70, "minor key").
+- 10 Piper voices saying "Mynah" in 8 sentences (`Clip.keywords = ["Myna"]`) plus 12 miner/minor/mine sentences each, before -> after recall: Parakeet 25 -> 60% (a second set of voices and sentences 40 -> 69%), Whisper NPU 33 -> 36% (33 -> 38%), SenseVoice 10 -> 11%. espeak and Piper read "Myna" as "meena": synthesise it as "Mynah".
+- The dev-clean keyword tier holds no sound-alike of its keywords or distractors, so its numbers above are unchanged by this.
+
 Streaming/latency rules and rejected ideas:
 
 - Score only committed text (live-pass correction stalls Whisper local agreement and doubles Parakeet finalize latency).
 - Keep the candidate filter tight (<=1 edit under 6 letters, >=5-letter floor for `correct`, banded `_edits_within`); loosening to 4 letters or 2 edits on short words spikes false hits.
 - Word alignment for keyword confidences must not alter Whisper's coverage check.
-- Rejected on Parakeet: top-K boost gate, list-size boost scaling (both hurt recall because rewind already prevents runaways), logit-deficit cap, phonetic keys.
+- Rejected on Parakeet: top-K boost gate, list-size boost scaling (both hurt recall because rewind already prevents runaways), logit-deficit cap, phonetic keys as a general filter (`sounds_like` is the one narrow exception).
 
 ## Whisper on the AMD NPU
 

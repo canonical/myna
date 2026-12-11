@@ -108,6 +108,7 @@ from myna.testbed.keyword_bias import (
     _segments,
     keyword_bias,
     near_misses,
+    sounds_like,
 )
 from myna.testbed.streaming.coverage import (
     LOUD_GAP_S,
@@ -242,6 +243,10 @@ MAX_TOKENS_PER_STEP = 10  # RNNT multi-token-per-frame guard (murmure parity)
 # Keywords scored against the audio (`_toward_keywords`): tuned on the
 # frozen set's tune half, 2.5 and 3 add false hits on the ordinary slice.
 ACOUSTIC_MARGIN_PER_LETTER = 2.0
+# For a word that sounds like the keyword (`sounds_like`). On synthetic /ˈmaɪnə/
+# "Myna" heard as "miner" or "mina" scored -1 to -4.9 per letter, a spoken
+# "miner" or "minor" -3.4 to -9: past 4 the second kind starts to win.
+SOUND_MARGIN_PER_LETTER = 4.0
 _SPELLINGS = 6
 _EDGES = re.compile(r"(\s*\W*?)(\w.*\w|\w)?(\W*)", re.DOTALL)
 
@@ -884,7 +889,8 @@ class _ParakeetOnnx:
                 for seq in self._spellings(form)
             )
             margin = (score - own[(first, end)]) / len(fold)
-            if margin > -ACOUSTIC_MARGIN_PER_LETTER:
+            alike = sounds_like(texts[w0:w1], keyword)
+            if margin > -(SOUND_MARGIN_PER_LETTER if alike else ACOUSTIC_MARGIN_PER_LETTER):
                 found.append((margin, first, end, keyword))
         taken = [False] * len(tokens)
         chosen: list[tuple[int, int, str]] = []

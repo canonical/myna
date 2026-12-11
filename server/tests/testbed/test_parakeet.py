@@ -1544,6 +1544,28 @@ def test_a_run_already_holding_a_keyword_is_left_alone():
     assert _toward(frames, tokens, ["Siobhan", "Siobhanthe"]) == tokens
 
 
+@pytest.mark.parametrize(
+    ("heard", "support", "written"),
+    [
+        # 12 nats down is 3 per letter of "Myna": past what a spelling near
+        # miss gets, within what a sound-alike does.
+        (" miner", 3.0, " Myna"),
+        (" mine", 3.0, " mine"),
+        (" miner", -3.0, " miner"),
+    ],
+)
+def test_a_word_that_sounds_like_a_keyword_gets_a_wider_margin(
+    monkeypatch, heard, support, written
+):
+    vocab = [heard, " Myna", "<blk>"]
+    here = sys.modules[__name__]
+    monkeypatch.setattr(here, "_KW_VOCAB", vocab)
+    monkeypatch.setattr(here, "_KW", {token: i for i, token in enumerate(vocab)})
+    monkeypatch.setattr(here, "_KW_BLANK", 2)
+
+    assert _toward([{heard: 15.0, " Myna": support}], [heard], ["Myna"]) == [written]
+
+
 async def test_display_passes_skip_the_audio_check_and_commit_passes_run_it(monkeypatch):
     adapter = ParakeetAdapter(streaming=True, stream_partial_cadence_s=0.25)
     model = _FakeParakeetModel("hello world")
