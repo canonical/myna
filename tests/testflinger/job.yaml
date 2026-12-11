@@ -1,12 +1,12 @@
 # Myna's nightly lab run: the latest/edge/main snaps on one lab machine,
 # through tests/testflinger/<suite>.sh at the submitting commit. submit.sh
-# fills __QUEUE__, __DISTRO__, __SUITE__ and __COMMIT__; the machine fetches
+# fills __QUEUE__, __PROVISION__, __SUITE__ and __COMMIT__; the machine fetches
 # everything else itself.
 job_queue: __QUEUE__
 global_timeout: 10800
 output_timeout: 1200
 provision_data:
-  distro: __DISTRO__
+  __PROVISION__
 test_data:
   test_cmds: |
     #!/bin/bash
@@ -16,6 +16,20 @@ test_data:
     mkdir -p artifacts
     # rm first: a noprovision machine keeps the last job's checkout.
     ssh -n $D 'rm -rf myna && git clone -q https://github.com/canonical/myna && git -C myna checkout -q __COMMIT__'
+    # A suite that changes the kernel or firmware does it first, then reboots.
+    if ssh -n $D 'test -f myna/tests/testflinger/__SUITE__-prepare.sh'; then
+        ssh -n $D 'sudo myna/tests/testflinger/__SUITE__-prepare.sh' 2>&1 | tee artifacts/prepare.log
+        [ "${PIPESTATUS[0]}" = 0 ] || exit 1
+        boot=$(ssh -n $D cat /proc/sys/kernel/random/boot_id)
+        ssh -n $D 'sudo systemctl reboot' || true
+        up=0
+        for _ in $(seq 90); do
+            sleep 10
+            now=$(ssh -n -o ConnectTimeout=10 $D cat /proc/sys/kernel/random/boot_id) \
+                && [ "$now" != "$boot" ] && { up=1; break; }
+        done
+        [ $up = 1 ] || { echo "no ssh after the reboot" >&2; exit 1; }
+    fi
     # The sweep can be quiet for longer than output_timeout.
     (while sleep 300; do echo "heartbeat $(date -Is)"; done) &
     HB=$!

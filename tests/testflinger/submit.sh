@@ -6,7 +6,8 @@
 # TESTFLINGER_SECRET_KEY set. A failed or interrupted run cancels the job so
 # it does not hold the machine.
 #
-# Usage: submit.sh QUEUE accuracy|continuity
+# Usage: submit.sh QUEUE accuracy|continuity|npu
+# npu provisions TESTFLINGER_IMAGE, a noble OEM ISO URL.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 QUEUE=${1:?usage: submit.sh QUEUE SUITE}
@@ -16,6 +17,7 @@ SUITE=${2:?usage: submit.sh QUEUE SUITE}
 case $SUITE in
     accuracy) DISTRO=noble ;;
     continuity) DISTRO=resolute ;;
+    npu) DISTRO=noble ;;
     *) echo "unknown suite $SUITE" >&2; exit 2 ;;
 esac
 # Inside $HOME: the testflinger-cli snap cannot read /tmp.
@@ -78,7 +80,13 @@ wait_for_start() {
 }
 
 COMMIT=$(git -C "$HERE" rev-parse HEAD)
-sed -e "s/__QUEUE__/$QUEUE/" -e "s/__DISTRO__/$DISTRO/" -e "s/__SUITE__/$SUITE/g" \
+PROVISION="distro: $DISTRO"
+if [ "$SUITE" = npu ]; then
+    # Never keep the install: npu-prepare.sh changes the kernel and apt
+    # pockets of a shared machine.
+    PROVISION="url: ${TESTFLINGER_IMAGE:?npu needs TESTFLINGER_IMAGE, a noble OEM ISO URL}"
+fi
+sed -e "s/__QUEUE__/$QUEUE/" -e "s|__PROVISION__|$PROVISION|" -e "s/__SUITE__/$SUITE/g" \
     -e "s/__COMMIT__/$COMMIT/" "$HERE/job.yaml" > "$WORK/job.yaml"
 JOB=$(testflinger-cli submit --quiet "$WORK/job.yaml")
 echo "job $JOB: $SUITE on $QUEUE ($DISTRO)"

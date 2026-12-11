@@ -47,6 +47,7 @@ Remote machine: build `myna-bench.pyz` (`make build-bench`), copy with `.snap`/`
 
 - **Publication presets (`--preset`)** - Full splits (`librispeech-test-clean`, `librispeech-test-other`, `fleurs-test:<locale>`) with no noise/long-form variants; cached under `~/.cache/myna/corpus-src` with sha256 verification. Sweep one corpus per `--out` using `dev/bench-publication.yaml`. AMI/Earnings-22/VoxPopuli await licence review; TED-LIUM 3 is excluded (CC-BY-NC-ND).
 - **Smoke preset (`--preset fleurs-smoke` / `fleurs-smoke:<locale>`)** - First 10 test clips each of en, de, fr, es, it, ru, zh, ja, ko, hi. Feeds the nightly Testflinger gate (`tests/testflinger/accuracy.sh`, pinned `fleurs-smoke-v1` asset) with `summarize --gate <yaml>` enforcing per-snap/language WER/CER ceilings and per-hostname finalize latency ceilings (streaming rows must be `@realtime`). Single-locale `fleurs-smoke:hi_in` smokes `myna-indicconformer`.
+- **NPU gate** - `tests/testflinger/npu.sh` runs the same tier through `myna-whisper`'s `amd-npu` engine on lab XDNA2 machines, gated by `npu-ceilings.yaml` (error rates only). `npu-prepare.sh` takes NPU firmware from `noble-proposed` and reboots (LP: #2170403).
 
 ## Provenance, events, telemetry, and pacing
 

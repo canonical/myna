@@ -8,7 +8,8 @@
 # (resolute). Needs repository secrets TESTFLINGER_CLIENT_ID and
 # TESTFLINGER_SECRET_KEY; the lab runs only where TESTFLINGER_QUEUE is set,
 # which also names continuity's machine unless TESTFLINGER_CONTINUITY_QUEUE
-# does.
+# does. `npu`: the amd-npu engine's accuracy on the XDNA2 machines (noble),
+# provisioned from the OEM ISO in TESTFLINGER_NPU_IMAGE_<platform>.
 name: Testflinger
 
 on:
@@ -30,6 +31,8 @@ jobs:
           - {suite: accuracy, platform: nvidia, queue: 202202-29946}
           - {suite: accuracy, platform: arm64, queue: 202204-30166}
           - {suite: continuity, platform: resolute, queue: ""}
+          - {suite: npu, platform: krackan, queue: 202502-36318}
+          - {suite: npu, platform: strix-halo, queue: 202507-37016}
     # Suites may queue for the same machine, so one waits out the other.
     timeout-minutes: 240
     env:
@@ -40,6 +43,9 @@ jobs:
       - run: sudo snap install testflinger-cli
       - env:
           QUEUE: ${{ matrix.queue || vars.TESTFLINGER_CONTINUITY_QUEUE || vars.TESTFLINGER_QUEUE }}
+          TESTFLINGER_IMAGE: >-
+            ${{ matrix.platform == 'krackan' && vars.TESTFLINGER_NPU_IMAGE_KRACKAN
+            || matrix.platform == 'strix-halo' && vars.TESTFLINGER_NPU_IMAGE_STRIX_HALO || '' }}
         run: exec tests/testflinger/submit.sh "$QUEUE" ${{ matrix.suite }}
       - name: Cancel the job if the run was cut short
         if: always()

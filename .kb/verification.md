@@ -7,7 +7,7 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 # Overview
 
-`Makefile` is the single source of truth for CI gates. `make preflight` runs `check` (static gates), `test` (all blocking suites), and `coverage-gate` (instrumented suites + patch-coverage gate) - the exact merge bar. `make coverage` adds human-readable reports (HTML, lcov, dead-code digest, GJS coverage). Outside the merge bar: `spread-*` (confined e2e), `e2e` (AT-SPI on GNOME/Xubuntu/Kubuntu VMs via `E2E_DESKTOP`), and `testflinger` (lab hardware FLEURS accuracy on noble + capture continuity on resolute). Everything runs inside Workshop so local green matches CI green.
+`Makefile` is the single source of truth for CI gates. `make preflight` runs `check` (static gates), `test` (all blocking suites), and `coverage-gate` (instrumented suites + patch-coverage gate) - the exact merge bar. `make coverage` adds human-readable reports (HTML, lcov, dead-code digest, GJS coverage). Outside the merge bar: `spread-*` (confined e2e), `e2e` (AT-SPI on GNOME/Xubuntu/Kubuntu VMs via `E2E_DESKTOP`), and `testflinger` (lab hardware FLEURS accuracy on noble, the AMD NPU engine on XDNA2 noble, capture continuity on resolute). Everything runs inside Workshop so local green matches CI green.
 
 Component targets follow `<verb>-<component>` (`fmt`, `lint`, `test`, `cov`, `mutate`, `build` over `client`, `server`, `extension`, plus sub-suites like `test-client-gated`). Run `make help` for the full list.
 

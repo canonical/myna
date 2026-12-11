@@ -1,0 +1,6 @@
+# Error-rate ceilings in percent for the amd-npu engine: CER for zh, ja and ko,
+# WER for the rest. Each is the figure measured on a Krackan Ryzen AI 7 350
+# (2026-12-11, two runs a single Hindi word apart) plus three errors: the
+# decode is all but deterministic on fixed clips, so more than that is a
+# regression. Raise one only with a run that explains it.
+myna-whisper: {en: 6.2, de: 4.9, fr: 12.0, es: 3.5, it: 6.7, ru: 5.7, zh: 12.9, ja: 9.0, ko: 4.2, hi: 32.3}

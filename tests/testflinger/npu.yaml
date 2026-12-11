@@ -1,0 +1,15 @@
+# The nightly AMD NPU gate: myna-whisper's amd-npu engine as latest/edge/main
+# ships main. Batch only: the engine commits on finalize. Gated by
+# npu-ceilings.yaml; run by npu.sh.
+manifest: out/fleurs-smoke/manifest.json
+out: out/npu.jsonl
+sweep_budget_seconds: 3600
+repeats: 1
+warmup_clips: 2
+pace: [realtime]
+targets:
+  - snap: myna-whisper
+    channel: latest/edge/main
+    components: [model-tiny, amd-npu-runtime, model-large-v3-turbo-npu]
+    engines: [amd-npu]
+    languages: [en, de, fr, es, it, ru, zh, ja, ko, hi]
