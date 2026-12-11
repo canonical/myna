@@ -362,6 +362,7 @@ fn speech_features<'a>(
 /// did not answer, or a daemon that does not say, claims nothing.
 fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
     let mut warnings = unconnected_warnings(input);
+    warnings.extend(channel_warning(input));
     let Some(features) = features(input) else {
         return warnings;
     };
@@ -427,6 +428,42 @@ fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
         });
     }
     warnings
+}
+
+/// Myna's snaps that follow another channel than the one this Settings
+/// installs from, so another build than it was made with: one warning
+/// naming each. One installed from a file follows none and is not named.
+fn channel_warning(input: &DiagnosticInput) -> Option<Warning> {
+    let channel = crate::snap_install::INSTALL_CHANNEL;
+    let elsewhere: Vec<String> = input
+        .installed_snaps
+        .iter()
+        .filter(|snap| {
+            snap.name == "myna"
+                || myna_core::language::ModelFamily::from_snap_name(&snap.name).is_some()
+                || is_provider(&snap.name)
+        })
+        .filter(|snap| !snap.channel.is_empty() && snap.channel != channel)
+        .map(|snap| format!("{} ({})", snap.name, redact_text(&snap.channel)))
+        .collect();
+    let count = u32::try_from(elsewhere.len()).unwrap_or(u32::MAX);
+    (count > 0).then(|| Warning {
+        // TRANSLATORS: {snaps} lists snaps with their channels, such as "myna (latest/edge)"; {channel} is one such as "latest/edge/main".
+        cause: gettextrs::ngettext(
+            "{snaps} follows another channel than {channel}",
+            "{snaps} follow another channel than {channel}",
+            count,
+        )
+        .replace("{snaps}", &elsewhere.join(", "))
+        .replace("{channel}", channel),
+        // TRANSLATORS: {channel} is a snap channel, such as "latest/edge/main".
+        remedy: gettextrs::ngettext(
+            "It may be another build than this Myna Settings. Switch it to {channel}.",
+            "They may be another build than this Myna Settings. Switch them to {channel}.",
+            count,
+        )
+        .replace("{channel}", channel),
+    })
 }
 
 /// An installed component `myna:backend` is not connected to, which Myna
@@ -663,6 +700,11 @@ fn render_body(
     out.push(' ');
     out.push_str(env!("MYNA_VERSION"));
     out.push('\n');
+    field(
+        &mut out,
+        &gettextrs::gettext("Snap channel"),
+        crate::snap_install::INSTALL_CHANNEL,
+    );
     out.push_str(&gettextrs::gettext("Onboarding"));
     out.push_str(": ");
     out.push_str(&onboarding_state_label(onboarding));
@@ -1369,6 +1411,9 @@ fn split_trailing_whitespace(token: &str) -> (&str, &str) {
 mod tests {
     use super::*;
 
+    /// The channel this build installs from, which the fixtures follow.
+    const ON: &str = crate::snap_install::INSTALL_CHANNEL;
+
     /// The value of the field labelled `label`, or `None` when the report
     /// has no such line.
     fn field_value<'a>(text: &'a str, label: &str) -> Option<&'a str> {
@@ -1779,8 +1824,9 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("Problems:\n  (none)"), "{text}");
-        // Nothing in the report came from outside this crate.
-        assert!(!text.contains('/'), "{text}");
+        // Nothing in the report came from outside this crate but the
+        // channel it was built to install from.
+        assert!(!text.replace(ON, "").contains('/'), "{text}");
     }
 
     fn running_daemon(last_error: Option<LastError>) -> DiagnosticInput {
@@ -2003,14 +2049,14 @@ mod tests {
     fn parakeet(features: Option<SpeechFeatures>) -> DiagnosticInput {
         let mut input = running_daemon(None);
         input.installed_snaps = vec![
-            snap("myna", "0.3.4", "120", "latest/edge"),
-            snap("myna-parakeet", "0.3.2", "30", "latest/stable"),
+            snap("myna", "0.3.4", "120", ON),
+            snap("myna-parakeet", "0.3.2", "30", ON),
         ];
         input.backends = vec![BackendDiagnostic {
             snap_name: "myna-parakeet".into(),
             version: "0.3.2".into(),
             revision: "30".into(),
-            channel: "latest/stable".into(),
+            channel: ON.into(),
             connection: DiagnosticConnection::Connected,
             used_for_dictation: true,
             engine: Some("cpu".into()),
@@ -2053,24 +2099,24 @@ mod tests {
         let mut input = parakeet(Some(says(Some(true), true)));
         input
             .installed_snaps
-            .push(snap("myna-text", "0.3.3", "7", "latest/edge"));
+            .push(snap("myna-text", "0.3.3", "7", ON));
         input
             .installed_snaps
             .push(snap("myna-diarization", "0.1", "x2", ""));
         let text = present_diagnostics(input).copy_text();
         assert_eq!(
             field_value(&text, "Version"),
-            Some("0.3.4 (rev 120, latest/edge)"),
+            Some(format!("0.3.4 (rev 120, {ON})").as_str()),
             "{text}"
         );
         assert!(
-            text.contains(
-                "  myna-parakeet 0.3.2 (rev 30, latest/stable) - Connected, used for dictation\n"
-            ),
+            text.contains(&format!(
+                "  myna-parakeet 0.3.2 (rev 30, {ON}) - Connected, used for dictation\n"
+            )),
             "{text}"
         );
         assert!(
-            text.contains("  myna-text 0.3.3 (rev 7, latest/edge)\n"),
+            text.contains(&format!("  myna-text 0.3.3 (rev 7, {ON})\n")),
             "{text}"
         );
         assert!(text.contains("  myna-diarization 0.1 (rev x2)\n"), "{text}");
@@ -2329,10 +2375,10 @@ mod tests {
             .diarization = false;
         input
             .installed_snaps
-            .push(snap("myna-diarization", "0.1", "3", "latest/edge"));
+            .push(snap("myna-diarization", "0.1", "3", ON));
         input
             .installed_snaps
-            .push(snap("myna-whisper", "0.3.2", "40", "latest/edge"));
+            .push(snap("myna-whisper", "0.3.2", "40", ON));
         input.backends.push(BackendDiagnostic {
             snap_name: "myna-whisper".into(),
             version: "0.3.2".into(),
@@ -2360,7 +2406,9 @@ mod tests {
         assert!(report.warnings()[1].remedy.contains("label speakers"));
         let text = report.copy_text();
         assert!(
-            text.contains("  myna-diarization 0.1 (rev 3, latest/edge) - Not connected\n"),
+            text.contains(&format!(
+                "  myna-diarization 0.1 (rev 3, {ON}) - Not connected\n"
+            )),
             "{text}"
         );
     }
@@ -2373,10 +2421,10 @@ mod tests {
         let mut input = parakeet(Some(says(Some(true), true)));
         input
             .installed_snaps
-            .push(snap("myna-text", "0.3.3", "7", "latest/edge"));
+            .push(snap("myna-text", "0.3.3", "7", ON));
         input
             .installed_snaps
-            .push(snap("myna-diarization", "0.1", "3", "latest/edge"));
+            .push(snap("myna-diarization", "0.1", "3", ON));
         input.feeding = Some(["myna-parakeet".to_owned(), "myna-diarization".to_owned()].into());
         let report = present_diagnostics(input);
         let causes: Vec<&str> = report.warnings().iter().map(|w| w.cause.as_str()).collect();
@@ -2388,8 +2436,93 @@ mod tests {
         );
         let text = report.copy_text();
         assert!(
-            text.contains("  myna-diarization 0.1 (rev 3, latest/edge)\n"),
+            text.contains(&format!("  myna-diarization 0.1 (rev 3, {ON})\n")),
             "{text}"
         );
+    }
+
+    /// Settings names the channel its deb installs Myna's snaps from, the
+    /// one a mismatch below is judged against.
+    #[test]
+    fn the_report_names_the_channel_settings_installs_from() {
+        let text = present_diagnostics(DiagnosticInput::default()).copy_text();
+        assert_eq!(field_value(&text, "Snap channel"), Some(ON), "{text}");
+        assert!(
+            text.find("Snap channel").unwrap() < text.find("Onboarding").unwrap(),
+            "{text}"
+        );
+    }
+
+    fn elsewhere() -> &'static str {
+        if ON == "latest/stable" {
+            "latest/edge"
+        } else {
+            "latest/stable"
+        }
+    }
+
+    /// A Myna snap following another channel is another build than this
+    /// Settings was made with: one warning names each, with its channel.
+    #[test]
+    fn mynas_snaps_on_another_channel_are_named_with_it() {
+        let mut input = parakeet(Some(says(Some(true), true)));
+        input.installed_snaps[0].channel = elsewhere().into();
+        input.installed_snaps[1].channel = "latest/edge/other".into();
+        input
+            .installed_snaps
+            .push(snap("myna-text", "0.3.3", "7", elsewhere()));
+        input
+            .installed_snaps
+            .push(snap("myna-diarization", "0.1", "x2", ""));
+        input
+            .installed_snaps
+            .push(snap("firefox", "140", "9", "latest/beta"));
+        input
+            .installed_snaps
+            .push(snap("myna-whisper", "0.3.3", "40", ON));
+        let report = present_diagnostics(input);
+        let warnings: Vec<&Warning> = report
+            .warnings()
+            .iter()
+            .filter(|w| w.cause.contains("channel"))
+            .collect();
+        assert_eq!(warnings.len(), 1, "{:?}", report.warnings());
+        assert_eq!(
+            warnings[0].cause,
+            format!(
+                "myna ({}), myna-parakeet (latest/edge/other), myna-text ({}) follow another channel than {ON}",
+                elsewhere(),
+                elsewhere()
+            )
+        );
+        assert!(warnings[0].remedy.contains(ON), "{:?}", warnings[0]);
+        assert!(!warnings[0].remedy.contains("snap "), "{:?}", warnings[0]);
+        let text = report.copy_text();
+        assert!(text.contains(&warnings[0].cause), "{text}");
+    }
+
+    #[test]
+    fn one_snap_on_another_channel_is_named_alone() {
+        let mut input = parakeet(Some(says(Some(true), true)));
+        input.installed_snaps[1].channel = elsewhere().into();
+        let report = present_diagnostics(input);
+        let causes: Vec<&str> = report.warnings().iter().map(|w| w.cause.as_str()).collect();
+        assert_eq!(
+            causes,
+            [format!(
+                "myna-parakeet ({}) follows another channel than {ON}",
+                elsewhere()
+            )
+            .as_str()],
+        );
+    }
+
+    /// Installed from a file, a snap follows no channel: it is no drift.
+    #[test]
+    fn snaps_on_the_channel_or_on_none_are_not_named() {
+        let mut input = parakeet(Some(says(Some(true), true)));
+        input.installed_snaps[1].channel = String::new();
+        let report = present_diagnostics(input);
+        assert!(report.warnings().is_empty(), "{:?}", report.warnings());
     }
 }

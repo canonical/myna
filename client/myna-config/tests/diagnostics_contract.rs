@@ -249,7 +249,9 @@ mod performance_warnings {
             report.onboarding(),
             myna_config::diagnostics::OnboardingState::Unavailable
         );
-        assert!(!text.contains('/'), "{text}");
+        // No path, the channel being the one slash Settings brings.
+        let channel = myna_config::snap_install::INSTALL_CHANNEL;
+        assert!(!text.replace(channel, "").contains('/'), "{text}");
     }
 
     #[test]

@@ -13,7 +13,10 @@
 #      revision and channel, and Parakeet's word timings and vocabulary;
 #      a Parakeet that does not say it times words is a warning naming it,
 #      and, the images carrying no speaker identification, so is that
-#   3. the report carries no setup name, vocabulary word, home path or user
+#   3. the report names the channel this Settings installs from, and a
+#      warning names Parakeet exactly when it follows another (CI's
+#      backends follow the branch's)
+#   4. the report carries no setup name, vocabulary word, home path or user
 #      name in a path
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -61,7 +64,21 @@ assert_on "the report says what Parakeet does" \
 assert_on "the report names the missing speaker identification" \
     "grep -q 'Speaker identification is not installed' myna-shot/out/$REPORT"
 
-step 3 "the report is safe to paste publicly"
+step 3 "the report names the channel and a snap that follows another"
+# The tree's build names no PPA, so it installs from the release PPA's.
+CHANNEL=$(awk '$1 == "ppa" {print $2}' "$(dirname "$0")/../../client/myna-config/data/snap-channels")
+assert_on "the report names $CHANNEL as the channel it installs from" \
+    "grep -Eq '^ +Snap channel +$CHANNEL\$' myna-shot/out/$REPORT"
+TRACKING=$(on "snap list myna-parakeet | awk 'NR == 2 {print \$4}'" 2>/dev/null)
+echo "Parakeet follows: ${TRACKING:-?}"
+case $TRACKING in
+    "$CHANNEL" | -) assert_on "no warning names a channel" \
+        "! grep -q 'another channel than' myna-shot/out/$REPORT" ;;
+    *) assert_on "a warning names Parakeet on $TRACKING" \
+        "grep -Eq 'myna-parakeet \\($TRACKING\\).* another channel than $CHANNEL' myna-shot/out/$REPORT" ;;
+esac
+
+step 4 "the report is safe to paste publicly"
 # The VM's user is "ubuntu", also the desktop's name: only as a path.
 for secret in Therapy Siobhan Oyelaran /home/ubuntu /ubuntu/; do
     assert_on "the report does not carry '$secret'" "! grep -q '$secret' myna-shot/out/$REPORT"
