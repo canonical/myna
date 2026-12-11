@@ -32,7 +32,8 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 # shellcheck disable=SC2016 # expands in the VM
 CAPFILE='$HOME/Documents/captions.txt'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
-WORDS='arrugas|ojos|diablo|cartas|frente|Carrie'
+# Spanish only: the clip is English, so these show the Translate step ran.
+WORDS='arrugas|ojos|diablo|cartas|frente'
 
 step() { echo "-- $1. $2"; }
 captions_json() { printf '%s\n' "busctl --user --json=short get-property com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation Captions | jq -r .data"; }
@@ -85,6 +86,9 @@ assert_on "the setup is stored, switched on, in a red box" \
 on 'mkdir -p myna-shot/out/shots/captions-overlay'
 burst refused 4
 assert_soon "the caption has Spanish words" "$(caption_is text "$WORDS")"
+assert_on "and none of the English ones the model heard" "! $(caption_is text 'wrinkles|devil|letters|brow')"
+assert_on "the caption names its source and stream" \
+    "$(caption_is source '^Firefox$') && $(caption_is stream '.')"
 assert_soon "the caption says the file is not saved, in notice" "$(caption_is notice 'Not saved')"
 assert_on "and alone in save, with no second copy in message" \
     "$(caption_is save 'Not saved: Myna was never given captions.txt') && ! $(caption_is message 'Not saved')"
@@ -99,6 +103,14 @@ assert_soon "the caption no longer says the file is not saved" "! $(caption_is s
 assert_on "the file has the words" \
     "end=\$((\$(date +%s) + 120)); until grep -qiE '$WORDS' $CAPFILE 2>/dev/null; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 1; done"
 assert_on "and no empty line" "! grep -q '^\$' $CAPFILE && [ \"\$(head -c1 $CAPFILE | od -An -c | tr -d ' ')\" != '\\\\n' ]"
+# A line is written when a sentence ends or the session does, so the file is
+# compared once the source is quiet.
+assert_on "Firefox pauses" 'systemctl --user kill -s USR1 corker'
+assert_soon "the caption waits for Firefox" "$(caption_is message '^Waiting for Firefox to play\.$')"
+assert_soon "the file holds the translated text the daemon published" \
+    "$(captions_json) | python3 myna-shot/captions-vs-file.py --part $CAPFILE"
+assert_on "Firefox plays again" 'systemctl --user kill -s USR2 corker'
+assert_soon "the caption listens again" "$(caption_is status 'listening')"
 on "cp $CAPFILE myna-shot/out/captions.txt" >/dev/null 2>&1
 burst saved 3
 
