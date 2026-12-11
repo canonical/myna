@@ -349,6 +349,8 @@ impl DraftRig {
             .env_remove("WAYLAND_DISPLAY")
             .env("GDK_BACKEND", "x11")
             .env_remove("GDK_SCALE")
+            // The private bus has no a11y bus to hand out: GTK warns.
+            .env("GTK_A11Y", "none")
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
