@@ -53,3 +53,17 @@ export function configureTrustedWindow({client, window, dockType}) {
 export function getCursorTracker({backend, display, CursorTracker}) {
     return backend.get_cursor_tracker?.() ?? CursorTracker.get_for_display(display);
 }
+
+/**
+ * Keep Mutter compositing, or let it go again: on Xorg a fullscreen window is
+ * otherwise drawn straight to the screen, over the shell's own chrome. A no-op
+ * on Wayland. Mutter 18+ (Shell 50+) has the calls on the compositor, earlier
+ * ones per display. Balance every `true` with one `false`.
+ */
+export function holdUnredirect({compositor, display, Meta}, hold) {
+    const verb = hold ? 'disable' : 'enable';
+    if (compositor?.[`${verb}_unredirect`])
+        compositor[`${verb}_unredirect`]();
+    else
+        Meta[`${verb}_unredirect_for_display`](display);
+}

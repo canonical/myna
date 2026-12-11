@@ -5,7 +5,9 @@
 
 import System from 'system';
 
-import {configureTrustedWindow, getCursorTracker, launchTrustedClient} from '../mutterCompat.js';
+import {
+    configureTrustedWindow, getCursorTracker, holdUnredirect, launchTrustedClient,
+} from '../mutterCompat.js';
 
 let failures = 0;
 
@@ -147,6 +149,30 @@ function eq(name, actual, expected) {
     eq('Mutter 16+: returns the backend tracker', result, tracker);
     eq('Mutter 16+: uses the backend accessor', JSON.stringify(calls),
         JSON.stringify([['get_cursor_tracker']]));
+}
+
+// Unredirect: Mutter 14-17 hold it per display, 18+ on the compositor. Left
+// alone, Xorg draws a fullscreen window over the captions.
+{
+    const calls = [];
+    const record = name => (...args) => calls.push([name, ...args]);
+    const Meta = {
+        disable_unredirect_for_display: record('display-disable'),
+        enable_unredirect_for_display: record('display-enable'),
+    };
+    holdUnredirect({compositor: {}, display: 'd', Meta}, true);
+    holdUnredirect({compositor: {}, display: 'd', Meta}, false);
+    eq('Mutter 14-17: per display', JSON.stringify(calls),
+        JSON.stringify([['display-disable', 'd'], ['display-enable', 'd']]));
+    calls.length = 0;
+    const compositor = {
+        disable_unredirect: record('disable'),
+        enable_unredirect: record('enable'),
+    };
+    holdUnredirect({compositor, display: 'd', Meta}, true);
+    holdUnredirect({compositor, display: 'd', Meta}, false);
+    eq('Mutter 18+: on the compositor', JSON.stringify(calls),
+        JSON.stringify([['disable'], ['enable']]));
 }
 
 print(failures === 0

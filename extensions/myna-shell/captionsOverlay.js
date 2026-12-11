@@ -9,6 +9,7 @@ import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
@@ -23,6 +24,7 @@ import {
 import {loadLayouts, saveLayouts} from './captionsStore.js';
 import {parseLook, stylesOf} from './captionsLook.js';
 import {FALLBACK_BOTTOM} from './draftPlace.js';
+import {holdUnredirect} from './mutterCompat.js';
 
 const PADDING_X = 20;
 const PADDING_Y = 14;
@@ -485,6 +487,7 @@ export class CaptionsOverlay {
         this._told = new Map();
         this._timer = 0;
         this._closed = new Set();
+        this._composited = false;
         this._probe = null;
         this._lookJson = '';
         this._styles = stylesOf(parseLook(''));
@@ -527,6 +530,7 @@ export class CaptionsOverlay {
         for (const box of this._boxes.values())
             box.destroy();
         this._boxes.clear();
+        this._composite(false);
         this._probe?.destroy();
         this._pillProbe?.destroy();
         this._probe = null;
@@ -629,13 +633,25 @@ export class CaptionsOverlay {
 
     /** Lay every box out again; the work of each change of words, monitor or size. */
     relayout() {
-        if (!this._probe)
+        this._composite(this._place() > 0);
+    }
+
+    // While a box shows, a fullscreen video must not be drawn over it.
+    _composite(hold) {
+        if (hold === this._composited)
             return;
+        this._composited = hold;
+        holdUnredirect({compositor: global.compositor, display: global.display, Meta}, hold);
+    }
+
+    _place() {
+        if (!this._probe)
+            return 0;
         // What is said on the computer is not for the lock screen.
         if (Main.sessionMode.isLocked) {
             for (const box of this._boxes.values())
                 box.show(false);
-            return;
+            return 0;
         }
         const now = GLib.get_monotonic_time() / 1000;
         const geometry = this._geometry();
@@ -685,6 +701,7 @@ export class CaptionsOverlay {
             if (!placed.includes(box))
                 box.show(false, true);
         }
+        return placed.length;
     }
 
     _workArea(monitor) {
