@@ -62,8 +62,17 @@ evidence() {
 }
 # open_with FILE: Settings asked to transcribe FILE, as the file manager does.
 open_with() { echo "sh:./myna-config /home/ubuntu/Music/$1"; }
-# A job started from the tab's own row is done once the dialog says so.
 words() { echo "grep -qiE '$WORDS' $1"; }
+# Q NAME: the path of NAME in Documents/Myna, quoted for the VM's shell.
+Q() { printf '"%s/%s"' "$DOCS" "$1"; }
+# says SHOT REGEX FILE DESCRIPTION: the dialog for FILE shows text matching
+# REGEX within seconds of opening, while the job would still be running.
+says() {
+    local out
+    out=$(shot waitfor:Diagnostics "tab:Transcribe" "$(open_with "$3")" \
+        "waitfor:Transcribing" wait:8 shot:"$S/$1.png" dump 2>&1)
+    if echo "$out" | grep -qE "$2"; then echo "PASS: $4"; else echo "FAIL: $4"; FAILED=1; echo "$out" | grep -E 'label|text' | head -20; fi
+}
 daemon_idle() { assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"; }
 
 step 0 "the rig: the deb, the recordings"
@@ -116,10 +125,10 @@ on "cksum $DOCS/meeting.txt > myna-shot/out/first.cksum; cp $DOCS/meeting.txt my
 daemon_idle
 evidence first
 shot waitfor:Diagnostics "tab:Transcribe" "$(open_with meeting.wav)" \
-    "$(slowpoll "test -s '$DOCS/meeting 2.txt'")" \
+    "$(slowpoll "test -s $(Q 'meeting 2.txt')")" \
     "waitfor:Saved to Documents/Myna/meeting 2.txt" shot:$S/04-second.png \
     || { echo "the second transcription did not finish" >&2; FAILED=1; }
-assert_on "the second run is numbered, with the words" "$(words "'$DOCS/meeting 2.txt'")"
+assert_on "the second run is numbered, with the words" "$(words "$(Q 'meeting 2.txt')")"
 assert_on "the first text is untouched" "[ \"\$(cksum < $DOCS/meeting.txt)\" = \"\$(cut -d' ' -f1,2 myna-shot/out/first.cksum)\" ]"
 daemon_idle
 evidence second
@@ -164,17 +173,13 @@ evidence notconnected
 step 5a "text that cannot be saved: the document portal's file system is gone"
 assert_on "the portal's file system is unmounted, the portal still answering" \
     'fusermount3 -uz /run/user/$(id -u)/doc || fusermount -uz /run/user/$(id -u)/doc; ! test -e /run/user/$(id -u)/doc/by-app'
-started=$(on 'date +%s')
-shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
-    "waitfor:file sharing is not working" "waitfor:Close@$BTN" shot:$S/10-portal-mount-gone.png \
-    || { echo "the missing file sharing was not told within 30 s" >&2; FAILED=1; }
-echo "-- told $(($(on 'date +%s') - started)) s after the launch, on a recording of 19 minutes"
+says 10-portal-mount-gone "file sharing is not working" long.wav "the missing file sharing is told within 8 s of a 19 minute recording"
 assert_on "no text was left, and no transcription ran" "! test -e $DOCS/long.txt"
 daemon_idle
 assert_on "the portal comes back, its file system with it" \
     'systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && exit 0; sleep 0.5; done; exit 1'
 shot waitfor:Diagnostics "tab:Transcribe" "$(open_with meeting.wav)" \
-    "$(slowpoll "test -s '$DOCS/meeting 3.txt'")" \
+    "$(slowpoll "test -s $(Q 'meeting 3.txt')")" \
     "waitfor:Saved to Documents/Myna/meeting 3.txt" shot:$S/11-portal-back.png \
     || { echo "with the portal back the recording did not save (the control)" >&2; FAILED=1; }
 daemon_idle
@@ -183,14 +188,7 @@ evidence portalmount
 step 5b "text that cannot be saved: the document portal is gone"
 assert_on "the portal is stopped and cannot start" \
     'systemctl --user mask --runtime xdg-document-portal.service && systemctl --user stop xdg-document-portal.service; fusermount3 -uz /run/user/$(id -u)/doc 2>/dev/null; true'
-OUT=$(shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
-    "waitfor:Close@$BTN" shot:$S/12-no-portal.png dump 2>&1 | tee /dev/stderr) \
-    || { echo "no answer within 30 s with the portal gone" >&2; FAILED=1; }
-if echo "$OUT" | grep -qE "Could not open the file|would not share the file|file sharing is not working"; then
-    echo "PASS: the dialog says the file could not be shared"
-else
-    echo "FAIL: the dialog says the file could not be shared"; FAILED=1
-fi
+says 12-no-portal "Could not open the file|would not share the file|file sharing is not working" long.wav "the dialog says the file could not be shared"
 assert_on "no text was left, and nothing transcribed" "! test -e $DOCS/long.txt"
 assert_on "the portal is allowed to start again" \
     'systemctl --user unmask --runtime xdg-document-portal.service && systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && exit 0; sleep 0.5; done; exit 1'
@@ -199,9 +197,7 @@ daemon_idle
 step 5c "text that cannot be saved: a file output the daemon was never given"
 assert_on "a Files setup saving to a file nobody granted is stored" \
     "$EDIT add '{\"id\":\"ungranted\",\"name\":\"Ungranted\",\"kind\":\"file\",\"outputs\":[{\"sink\":{\"kind\":\"file\",\"path\":\"/home/ubuntu/Desktop/never.txt\"}}]}'"
-shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
-    "waitfor:never.txt" "waitfor:Close@$BTN" shot:$S/13-ungranted.png \
-    || { echo "the ungranted output was not told within 30 s" >&2; FAILED=1; }
+says 13-ungranted "never.txt" long.wav "the ungranted file is told within 8 s of a 19 minute recording"
 assert_on "nothing was written to it" "! test -s /home/ubuntu/Desktop/never.txt"
 assert_on "the setup is taken away again" "$EDIT remove ungranted"
 daemon_idle
@@ -209,11 +205,9 @@ evidence ungranted
 
 step 6 "Stop ends a running job and keeps only what was heard"
 shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
-    "waitfor:Sending audio" shot:$S/14-progress.png \
-    "waitfor:Stop@$BTN" wait:25 \
+    "waitfor:Transcribing" "waitfor:Stop@$BTN" wait:25 shot:$S/14-progress.png \
     "click:Stop@$BTN" "waitfor:Stopping" shot:$S/15-stopping.png \
-    "$(poll "$FILE_RESULT | grep -q long")" \
-    "waitfor:Close@$BTN" shot:$S/16-stopped.png \
+    "waitfor:Saved to Documents/Myna/long.txt" "waitfor:Close@$BTN" shot:$S/16-stopped.png \
     || { echo "Stop did not end the job, or the dialog did not settle" >&2; FAILED=1; }
 assert_on "the daemon says the job is over" "$FILE_RESULT | grep -q long"
 daemon_idle
