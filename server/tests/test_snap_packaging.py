@@ -1832,7 +1832,9 @@ def test_ci_publishes_every_snap() -> None:
     assert sorted(_publish_matrix()["snap"]) == SHIPPED_SNAPS
 
 
-@pytest.mark.parametrize("snap", [e["snap"] for e in _publish_matrix()["include"] if e.get("reuse")])
+@pytest.mark.parametrize(
+    "snap", [e["snap"] for e in _publish_matrix()["include"] if e.get("reuse")]
+)
 def test_a_reusable_snap_names_its_inputs(snap: str) -> None:
     result = subprocess.run(
         [sys.executable, "-I", str(REPO_ROOT / "dev/snap-inputs.py"), snap],
