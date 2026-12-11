@@ -30,7 +30,7 @@ id: r03
 tags: repair
 options: default
 prompt: Envíaselo a Marcos, digo, a María.
-golden: Envíaselo a a María.
+golden: Envíaselo a María.
 ```
 
 ```case

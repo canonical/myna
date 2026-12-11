@@ -40,7 +40,7 @@ id: r03
 tags: repair, cue
 options: default
 prompt: Send it to Mark, I mean, to Maria.
-golden: Send it to to Maria.
+golden: Send it to Maria.
 ```
 
 ```case
@@ -136,7 +136,7 @@ id: r15
 tags: repair, cue
 options: default
 prompt: We ship in May, no, wait, in June.
-golden: We ship in in June.
+golden: We ship in June.
 ```
 
 ```case
@@ -176,7 +176,7 @@ id: r20
 tags: repair, cue
 options: default
 prompt: Print it in colour, or rather, in black and white.
-golden: Print it in in black and white.
+golden: Print it in black and white.
 ```
 
 ```case
@@ -224,7 +224,7 @@ id: r26
 tags: repair, cue
 options: default
 prompt: I want the red one, no, make that the blue one.
-golden: I want the the blue one.
+golden: I want the blue one.
 ```
 
 ```case
@@ -232,7 +232,7 @@ id: r27
 tags: repair, cue
 options: default
 prompt: The deadline is the third, correction, the thirtieth.
-golden: The deadline is the the thirtieth.
+golden: The deadline is the thirtieth.
 ```
 
 ```case
@@ -240,7 +240,7 @@ id: r28
 tags: repair, cue
 options: default
 prompt: Email the draft, sorry, not the draft, the final version to Paul.
-golden: Email the the final version to Paul.
+golden: Email the final version to Paul.
 ```
 
 ```case
@@ -280,7 +280,7 @@ id: r33
 tags: repair, nopunct
 options: default
 prompt: send it to Mark I mean to Maria
-golden: send it to to Maria
+golden: send it to Maria
 ```
 
 ```case
@@ -496,7 +496,7 @@ id: r60
 tags: repair, implicit
 options: default
 prompt: Our next release is version two, version three.
-golden: Our next release is three.
+golden: Our next release is version three.
 ```
 
 ```case

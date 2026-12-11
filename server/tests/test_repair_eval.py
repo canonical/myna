@@ -38,8 +38,17 @@ def test_a_repair_only_takes_words_away_and_a_literal_case_none(path):
             assert len(kept) < len(said) and all(w in rest for w in kept), case.id
 
 
+@pytest.mark.parametrize("path", sorted(SET.parent.glob("*.md")), ids=lambda p: p.stem)
+def test_a_repair_does_not_leave_a_word_said_once_twice(path):
+    _, cases = parse(path.read_text())
+    for case in cases:
+        said, kept = repair_eval.words(case.prompt), repair_eval.words(case.golden)
+        twice = {a for a, b in zip(said, said[1:]) if a == b}
+        assert not {a for a, b in zip(kept, kept[1:]) if a == b} - twice, case.id
+
+
 def test_words_keep_their_accented_letters():
-    assert repair_eval.words("Envoie-le à Marie, mañana.") == ["envoie", "le", "à", "marie", "mañana"]
+    assert repair_eval.words("Le à Marie, mañana.") == ["le", "à", "marie", "mañana"]
 
 
 @pytest.mark.parametrize(

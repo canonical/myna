@@ -127,11 +127,11 @@ Streaming/latency rules and rejected ideas:
 | system | precision | recall | repairs exact | literal damaged |
 |---|---|---|---|---|
 | "scratch that" rule | 1.00 | 0.13 | 4/61 | 0/72 |
-| cue rule, only when Y restarts a word of X | 0.86 | 0.24 | 9/61 | 1/72 |
-| cue rule "X, no, Y" | 0.72 | 0.52 | 16/61 | 9/72 |
-| shipped cleanup step (rule + `myna-disfluency-en`) | 0.83 | 0.65 | 29/61 | 9/72 |
+| cue rule, only when Y restarts a word of X | 0.94 | 0.26 | 14/61 | 1/72 |
+| cue rule "X, no, Y" | 0.75 | 0.53 | 21/61 | 9/72 |
+| shipped cleanup step (rule + `myna-disfluency-en`) | 0.86 | 0.66 | 35/61 | 9/72 |
 
-- Rules are enough only for explicit commands. A cue word does not say how far back the repair reaches, so no cue rule is safe.
+- Rules are enough only for explicit commands. A cue word does not say how far back the repair reaches: the anchored rule comes closest (0.94, 1/72) but recalls a quarter, and the open rule damages 9/72.
 - Implicit repairs need a span model. The bar to ship one: word precision at least 0.95 and at most 1 literal case in 72 damaged, per language; recall comes second.
 - The shipped step is below that bar. Some damage is the stutter rule on deliberate repeats ("a long, long way", "thank you, thank you"), the rest the tagger ("No wait times", "Please wait,", "a coffee, actually, and"). It misses nearly every repair that spans two sentences.
 - The hand-written set is small and English only; es and fr drafts await speakers. No dictated or corpus text is in it.

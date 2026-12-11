@@ -30,7 +30,7 @@ id: r03
 tags: repair
 options: default
 prompt: Envoie-le à Marc, je veux dire, à Marie.
-golden: Envoie-le à à Marie.
+golden: Envoie-le à Marie.
 ```
 
 ```case
