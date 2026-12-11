@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Fetch what the suites need that the tree does not build, and print the
+# variables run-suite.sh reads, one VAR=PATH per line (e2e.yml appends them to
+# GITHUB_ENV; locally, `set -a; . <(e2e-tests/ci-inputs.sh ...)`):
+#
+#   e2e-tests/ci-inputs.sh CHANNEL OUT_DIR MYNA_TEXT_SNAP
+#
+# From the store's CHANNEL: myna-funasr, myna-nemotron and myna-translation
+# with the components the suites sideload. OUT_DIR/zh holds what the Chinese
+# captions suites want: the translation snap, MYNA_TEXT_SNAP and zh.wav, the
+# first four FLEURS Mandarin clips of at least 5 s (CC-BY-4.0) end to end. A
+# zh.wav already there is kept.
+set -euo pipefail
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+channel=$1
+mkdir -p "$2/zh"
+out=$(cd "$2" && pwd)
+text=$(realpath "$3")
+
+# store DIR SNAP COMPONENT...: DIR/SNAP.snap and DIR/SNAP+COMPONENT.comp.
+store() {
+    local dir=$1 snap=$2 spec c f
+    shift 2
+    spec=$snap
+    for c in "$@"; do spec=$spec+$c; done
+    rm -rf "$out/tmp"; mkdir -p "$out/tmp"
+    snap download "$spec" --channel="$channel" --target-directory="$out/tmp" >&2
+    mv "$out"/tmp/"$snap"_*.snap "$dir/$snap.snap"
+    for c in "$@"; do
+        f=("$out/tmp/$snap+$c"_*.comp)
+        mv "${f[0]}" "$dir/$snap+$c.comp"
+    done
+    rm -rf "$out/tmp"
+}
+
+store "$out" myna-funasr model-sensevoice
+store "$out" myna-nemotron model-nemotron-en
+store "$out/zh" myna-translation model-translate-en-es model-translate-zh-hans-en
+cp "$text" "$out/zh/myna-text.snap"
+
+if [ ! -s "$out/zh/zh.wav" ]; then
+    corpus=$out/corpus
+    uv run --frozen --project "$REPO/server" --with 'huggingface_hub>=0.24' --with soundfile \
+        python -m myna.benchmarker download-corpus-zh -n 4 --out "$corpus" --cache "$corpus/cache" >&2
+    # The manifest names the clips in the order the split holds them.
+    jq -r --arg dir "$corpus" '.clips[] | "file '\''\($dir)/\(.path)'\''"' "$corpus/manifest.json" > "$corpus/clips.txt"
+    ffmpeg -nostdin -loglevel error -y -f concat -safe 0 -i "$corpus/clips.txt" -ar 16000 -ac 1 "$out/zh/zh.wav"
+    rm -rf "$corpus"
+fi
+
+for s in funasr nemotron; do
+    S=$(echo "$s" | tr '[:lower:]' '[:upper:]')
+    case $s in funasr) c=model-sensevoice ;; nemotron) c=model-nemotron-en ;; esac
+    echo "E2E_${S}_SNAP=$out/myna-$s.snap"
+    echo "E2E_${S}_COMP=$out/myna-$s+$c.comp"
+done
+echo "E2E_ZH_DIR=$out/zh"

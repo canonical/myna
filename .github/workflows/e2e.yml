@@ -54,7 +54,7 @@ jobs:
           run=true
           if [ -n "$PR" ]; then
             gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename' > files
-            grep -qE '^(client|myna-snap|myna-config-deb|fake-snap|text-snap|e2e-tests|tests/lib)/|^\.github/workflows/e2e\.yml$' files || run=false
+            grep -qE '^(client|myna-snap|myna-config-deb|fake-snap|text-snap|diarization-snap|extensions|e2e-tests|tests/lib)/|^\.github/(workflows/e2e\.yml$|actions/sbuild-chroot/)' files || run=false
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
@@ -160,6 +160,81 @@ jobs:
             snap-cache/*.comp
           retention-days: 7
 
+  # The myna-config deb of this tree for each series, which the suites that
+  # `# requires: E2E_MYNA_DEB` install. Cached by what it packs (deb.yml's
+  # list); a hit carries the version of the commit that built it.
+  myna-deb:
+    needs: changes
+    if: needs.changes.outputs.run == 'true' && !inputs.upgrade_channel
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ["noble", "resolute", "stonking"]
+    name: myna-deb (${{ matrix.series }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: deb-cache
+          key: myna-deb-${{ matrix.series }}-${{ hashFiles('myna-config-deb/**', 'client/**', 'extensions/myna-shell/**', 'dev/version.sh', 'dev/stage-extension.sh', 'dev/check-shell-version.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/sbuild-chroot
+        with:
+          series: ${{ matrix.series }}
+      # --no-clean-source: as in deb.yml.
+      - name: Build the deb
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          SERIES=${{ matrix.series }} make build-deb SBUILD_ARGS="--chroot-mode=unshare --no-clean-source"
+          mkdir -p deb-cache
+          cp target/deb/${{ matrix.series }}/myna-config_*_amd64.deb deb-cache/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: myna-deb-${{ matrix.series }}
+          path: deb-cache/*.deb
+          retention-days: 7
+
+  # The myna-diarization snap of this tree and its model, for the
+  # transcribe-speakers suite: the store has no published one to download.
+  diarization-snap:
+    needs: changes
+    if: needs.changes.outputs.run == 'true' && !inputs.upgrade_channel
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: snap-cache
+          key: diarization-snap-${{ hashFiles('client/**', 'diarization-snap/**', 'LICENSE', 'dev/version.sh', 'dev/stage-*.sh') }}
+      - name: Stage the myna-diarization snap
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: diarization-snap/dev/prepare.sh
+      - uses: snapcore/action-build@v1
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: diarization-snap
+      - name: Keep the snap and its component for the cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p snap-cache
+          cp diarization-snap/*.snap diarization-snap/*.comp snap-cache/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: diarization-snap
+          path: |
+            snap-cache/*.snap
+            snap-cache/*.comp
+          retention-days: 7
+
   # The channel snaps.yml released this commit's backends to (edge/<branch>
   # on every push), once that run has finished, so the suites test the
   # backends of the commit and not the image's older edge revisions. It fails
@@ -227,7 +302,12 @@ jobs:
   # E2E_SHARDS in run-suite.sh), balanced by the measured suite times to about
   # 15 minutes each; a shard pulls the provisioned VM image by itself.
   e2e:
-    needs: [fake-backend, myna-snap, text-snap, config-binary, backends]
+    needs: [changes, fake-backend, myna-snap, text-snap, myna-deb, diarization-snap, config-binary, backends]
+    # An upgrade run builds neither of the two it does not use; every other
+    # need must have succeeded.
+    if: >-
+      !cancelled() && needs.changes.outputs.run == 'true'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     strategy:
       fail-fast: false
       matrix:
@@ -247,7 +327,7 @@ jobs:
     # others are "e2e (xubuntu, noble, 1)" and so on.
     name: ${{ matrix.desktop == 'gnome' && format('e2e ({0}, {1})', matrix.release, matrix.shard) || format('e2e ({0}, {1}, {2})', matrix.desktop, matrix.release, matrix.shard) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     env:
       SET: ${{ matrix.desktop == 'gnome' && matrix.release || format('{0}-{1}', matrix.desktop, matrix.release) }}
     permissions:
@@ -271,6 +351,16 @@ jobs:
         with:
           name: text-snap
           path: text-snap
+      - if: ${{ !inputs.upgrade_channel }}
+        uses: actions/download-artifact@v8
+        with:
+          name: myna-deb-${{ matrix.release }}
+          path: myna-deb
+      - if: ${{ !inputs.upgrade_channel }}
+        uses: actions/download-artifact@v8
+        with:
+          name: diarization-snap
+          path: diarization-snap-built
       - uses: canonical/setup-lxd@v1
         with:
           channel: 6/stable
@@ -284,10 +374,28 @@ jobs:
         env:
           E2E_POOL: e2e
           GITHUB_TOKEN: ${{ github.token }}
-      # The step-settings suite sideloads the tree's myna-text, the store's
-      # tagger and the fake backend, and hud-draft the tree's myna-text. They
-      # run on every desktop: a run that skips one fails (E2E_REQUIRE), and a
-      # skip is listed in the job summary.
+      # Every input a suite `# requires:`: a suite skipped for want of one
+      # fails the run. The tree's snaps and deb, and from the store the
+      # backends' channel and what the Chinese captions suites translate with.
+      - if: ${{ !inputs.upgrade_channel }}
+        uses: astral-sh/setup-uv@v6
+      - if: ${{ !inputs.upgrade_channel }}
+        uses: actions/cache@v6
+        with:
+          path: ci-inputs/zh/zh.wav
+          key: zh-wav-${{ hashFiles('e2e-tests/ci-inputs.sh') }}
+      - if: ${{ !inputs.upgrade_channel }}
+        name: Fetch the store inputs
+        env:
+          CHANNEL: ${{ needs.backends.outputs.channel || 'latest/edge' }}
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
+          e2e-tests/ci-inputs.sh "$CHANNEL" ci-inputs text-snap/myna-text_*_amd64.snap >> "$GITHUB_ENV"
+          {
+            echo "E2E_MYNA_DEB=$(ls "$PWD"/myna-deb/myna-config_*_amd64.deb)"
+            echo "E2E_DIARIZATION_SNAP=$(ls "$PWD"/diarization-snap-built/myna-diarization_*_amd64.snap)"
+            echo "E2E_DIARIZATION_COMP=$(ls "$PWD"/diarization-snap-built/myna-diarization+model-nemotron-3-diarization-int8*.comp)"
+          } >> "$GITHUB_ENV"
       - run: |
           {
             echo "E2E_TEXT_COMP=$(ls "$PWD"/text-snap/myna-text+model-disfluency-en.comp)"
@@ -303,7 +411,6 @@ jobs:
           E2E_POOL: e2e
           E2E_UPGRADE_CHANNEL: ${{ inputs.upgrade_channel }}
           E2E_BACKEND_CHANNEL: ${{ needs.backends.outputs.channel }}
-          E2E_REQUIRE: ${{ !inputs.upgrade_channel && 'step-settings hud-draft' || '' }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:

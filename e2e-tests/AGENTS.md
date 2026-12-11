@@ -45,6 +45,14 @@ log GNOME in again). Name every input a suite cannot run without in its
 `# requires:` header, and never skip a case inside a suite because an input
 is missing (`server/tests/test_e2e_runner.py` holds both).
 
+CI supplies every `# requires:` input (`e2e.yml`): the tree's myna-config deb
+per series (`myna-deb`, built with sbuild), the tree's myna-diarization snap
+(the store publishes none), and from the backends' channel `myna-funasr`,
+`myna-nemotron` and `myna-translation` with `zh.wav`
+(`e2e-tests/ci-inputs.sh`, which a local run can use too). The `backends` job
+fails, so no suite runs, rather than test older backends where the commit's
+should have published (`e2e-tests/ci-backends.sh`).
+
 ## Shards
 
 CI splits each desktop's suites over three jobs, each pulling the provisioned
