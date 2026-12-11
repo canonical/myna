@@ -184,7 +184,10 @@ dictate Parakeet myna-parakeet en.wav "$WORDS_EN" 4
 # the focused one selects the next (popclick), so the switches go down the list.
 step 2 "FunASR"
 switch FunASR myna-funasr "$CUR"; CUR=FunASR
-dictate FunASR myna-funasr en.wav "$WORDS_EN" 4
+# SenseVoice is the model for Chinese, Japanese and Korean: espeak-ng's
+# English comes out garbled ("A quickick round f stump over melany no."), so
+# English asks only that something sensible lands and the session is clean.
+dictate FunASR myna-funasr en.wav "$WORDS_EN" 1
 
 step 2b "FunASR hears Chinese"
 if on 'espeak-ng --voices | grep -q " cmn "'; then
@@ -192,8 +195,7 @@ if on 'espeak-ng --voices | grep -q " cmn "'; then
         "espeak-ng -v cmn -s 120 -w myna-shot/zh.wav '$SENTENCE_ZH'"
     assert_on "the dictation language is Chinese" "snap run myna.config set language zh"
     assert_dict "the daemon is idle after the language change" 'wait_until 60 dictation_state_is idle'
-    dictate "FunASR Chinese" myna-funasr zh.wav "$WORDS_ZH" 0
-    echo "NOTE: espeak-ng's Mandarin is a synthetic voice; what FunASR typed for it is in typed-myna-funasr.txt"
+    dictate "FunASR Chinese" myna-funasr zh.wav "$WORDS_ZH" 10
     assert_on "the dictation language is English again" "snap run myna.config set language en"
 else
     echo "SKIP: no Chinese voice in espeak-ng"
