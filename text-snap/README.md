@@ -69,3 +69,19 @@ under a memory cap. The eval sets in `<eval dir>` are kept out of the
 examples word for word, then `evaluate.py` scores the model through a
 built `myna-text`, against the shipped one and the stutter rule alone.
 Nothing is uploaded.
+
+## Shipping a retrain
+
+The tagger has no public home: CI ships the component revision the store
+holds, which `dev/fetch-tagger.sh` pins by revision and sha3-384. A new
+model reaches the build in three steps:
+
+1. Pin its files' sha256 in `models/model-disfluency-en/` (manifest and
+   NOTICE); `dev/download-models.sh` then stages it for a local pack.
+2. Pack the component and upload it with a `myna-text` revision:
+   `snapcraft upload myna-text_<version>_amd64.snap --component
+   model-disfluency-en=myna-text+model-disfluency-en.comp --release=edge`.
+   Check it first with `review-tools.component-review <comp> <snap>`.
+3. Point `dev/fetch-tagger.sh` at the store's new component revision and
+   the downloaded file's sha3-384, and the revision in the comment of
+   `.github/workflows/e2e.yml`'s `text-snap` job.

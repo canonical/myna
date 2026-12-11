@@ -147,8 +147,19 @@ Streaming/latency rules and rejected ideas:
 | retrain v1 | 0.93 | 0.95 | 0.81 | 42/61 | 7/72 | 4/72 | 246/253 | 3/75 | 1/200 |
 | retrain v2 | 0.88 | 0.90 | 0.80 | 43/61 | 10/72 | 7/72 | 244/253 | 4/75 | 1/200 |
 
-- Neither clears the bar (precision 0.95, at most 1 of 72 literal cases damaged), so neither ships. The step cannot clear it while the stutter rule alone damages 3 literal cases ("a long, long way", "come on, come on", "thank you, thank you").
+- Neither clears the bar (precision 0.95, at most 1 of 72 literal cases damaged). The step cannot clear it while the stutter rule alone damages 3 literal cases ("a long, long way", "come on, come on", "thank you, thank you").
 - New repair shapes (no marks, across sentences, restarts, explicit commands) lift recall from 0.66 to 0.80; precision does not follow. What the model still deletes is the ambiguous middle: "or rather", "X or, I mean, Y", "Please wait,", "No wait times", "a coffee, actually, and".
 - v2 differs from v1 by two generator changes ("I mean" no longer a hedge; stricter names) and one seed of training; its drop is within what one 133-case set can tell apart, so neither change is shown to help or hurt.
 - Raising tau does not buy precision: the wrong deletions are confident (v1 at 0.99: 0.91, same 7 literal cases).
 - Synthetic dev precision is 0.997 at tau 0.9 for both: the generator's examples are far easier than the eval's, so dev numbers do not predict the bar.
+
+After the stutter rule stopped collapsing repeats set off by a comma (0/72 literal damage alone), the same set on main:
+
+| system | repair P | repair R | repairs exact | literal damaged | tidy exact | tidy negatives damaged | clean changed |
+|---|---|---|---|---|---|---|---|
+| shipped tagger | 0.89 | 0.66 | 35/61 | 6/72 | 238/253 | 3/75 | 1/200 |
+| stutter rule alone | 1.00 | 0.15 | 4/61 | 0/72 | 200/253 | 1/75 | 1/200 |
+| retrain v1 | 0.95 | 0.81 | 42/61 | 4/72 | 246/253 | 3/75 | 1/200 |
+
+- v1 beats the shipped tagger on all three and is the pinned model (Charles, 2026-12-11), though 4/72 literal damage still misses the 1/72 bar: "or rather" twice, "card or, I mean, cash", "a coffee, actually, and" (loses "actually").
+- The rule change moved no tidy output: stutter and filler recall are unchanged.
