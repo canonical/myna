@@ -230,7 +230,7 @@ impl HudWindow {
     /// (Gtk-CRITICAL) where a taller line or an icon-bearing state needs more.
     ///
     /// A draft up widens it to the bubble's natural width, up to
-    /// [`bubble::MAX_WIDTH`], past which the bubble wraps.
+    /// [`bubble::max_width`] of the monitor, past which the bubble wraps.
     fn fit_size(&self) {
         let (_, natural, _, _) = self.pill.widget().measure(gtk::Orientation::Horizontal, -1);
         let draft = if self.draft.widget().is_visible() {
@@ -238,7 +238,7 @@ impl HudWindow {
                 .draft
                 .widget()
                 .measure(gtk::Orientation::Horizontal, -1);
-            natural.min(bubble::MAX_WIDTH)
+            natural.min(bubble::max_width(self.monitor_width()))
         } else {
             0
         };
@@ -246,6 +246,23 @@ impl HudWindow {
         let (minimum, ..) = self.window.measure(gtk::Orientation::Vertical, width);
         self.window
             .set_default_size(width, RESTING_HEIGHT.max(minimum));
+    }
+
+    /// The width of the monitor the window is on, else of the narrowest.
+    fn monitor_width(&self) -> Option<i32> {
+        let display = WidgetExt::display(&self.window);
+        let on = self
+            .window
+            .surface()
+            .and_then(|surface| display.monitor_at_surface(&surface));
+        if let Some(monitor) = on {
+            return Some(monitor.geometry().width());
+        }
+        let monitors = display.monitors();
+        (0..monitors.n_items())
+            .filter_map(|i| monitors.item(i).and_downcast::<gtk::gdk::Monitor>())
+            .map(|monitor| monitor.geometry().width())
+            .min()
     }
 
     /// Fade the pill to/from `hidden`, mapping or unmapping the surface only

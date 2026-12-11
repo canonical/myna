@@ -19,6 +19,8 @@ pub const PILL_GAP: i32 = 14;
 pub const TAIL_SIZE: f64 = 16.0;
 /// The widest the bubble grows before its text wraps.
 pub const MAX_WIDTH: i32 = 640;
+/// Kept clear on each side of a bubble on a screen narrower than that.
+pub const SCREEN_MARGIN: i32 = 16;
 /// How long the bubble takes to drain back into the pill (`style.css`).
 pub const DRAIN_MS: u64 = 160;
 
@@ -137,6 +139,14 @@ impl DraftBubble {
     }
 }
 
+/// The widest the bubble may be on a monitor `screen` logical pixels wide,
+/// or on any when that is unknown.
+pub fn max_width(screen: Option<i32>) -> i32 {
+    screen.map_or(MAX_WIDTH, |width| {
+        MAX_WIDTH.min(width - 2 * SCREEN_MARGIN).max(0)
+    })
+}
+
 /// The corner of a rounded square turned 45 degrees, centred 1px inside the
 /// bubble's bottom edge so the two meet without a seam, pointing at the pill.
 fn draw_tail(_: &gtk::DrawingArea, cr: &gtk::cairo::Context, width: i32, _: i32) {
@@ -154,5 +164,18 @@ fn draw_tail(_: &gtk::DrawingArea, cr: &gtk::cairo::Context, width: i32, _: i32)
     cr.set_source_rgb(FILL, FILL, FILL);
     if let Err(e) = cr.fill() {
         myna_core::dbg_log!("hud", "draft tail: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bubble_fits_a_narrow_screen() {
+        assert_eq!(max_width(None), MAX_WIDTH);
+        assert_eq!(max_width(Some(1920)), MAX_WIDTH);
+        assert_eq!(max_width(Some(480)), 480 - 2 * SCREEN_MARGIN);
+        assert_eq!(max_width(Some(0)), 0);
     }
 }
