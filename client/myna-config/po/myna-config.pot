@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 05:09+0000\n"
+"POT-Creation-Date: 2026-12-11 14:24+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -224,7 +224,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app.rs:146 src/graphs_ui.rs:1593 src/processing_ui.rs:690
+#: src/app.rs:146 src/graphs_ui.rs:1593 src/processing_ui.rs:705
 msgid "Model Settings"
 msgstr ""
 
@@ -287,7 +287,7 @@ msgid "The model changed while it was being switched on. Try again."
 msgstr ""
 
 #: src/backend_ui/mod.rs:284 src/onboarding_ui.rs:629 src/ui/status_page.rs:70
-#: src/processing_ui.rs:516
+#: src/processing_ui.rs:531
 msgid "Details"
 msgstr ""
 
@@ -524,7 +524,7 @@ msgstr ""
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:173 src/processing_ui.rs:1240
+#: src/backend_ui/diagnostics.rs:173 src/processing_ui.rs:1255
 msgid "Could not open the web browser"
 msgstr ""
 
@@ -695,7 +695,7 @@ msgstr ""
 msgid "Runtime"
 msgstr ""
 
-#: src/backend_ui/page.rs:460 src/graphs_ui.rs:106 src/processing_ui.rs:184
+#: src/backend_ui/page.rs:460 src/graphs_ui.rs:106 src/processing_ui.rs:187
 msgid "Advanced"
 msgstr ""
 
@@ -1028,7 +1028,7 @@ msgstr ""
 msgid "Replace"
 msgstr ""
 
-#: src/shortcut_ui.rs:563 src/graphs_ui.rs:820 src/processing_ui.rs:303
+#: src/shortcut_ui.rs:563 src/graphs_ui.rs:820 src/processing_ui.rs:318
 msgid "Could not set up the shortcut"
 msgstr ""
 
@@ -1540,7 +1540,7 @@ msgstr ""
 msgid "Chime"
 msgstr ""
 
-#: src/myna_settings.rs:204
+#: src/myna_settings.rs:204 src/voice_row.rs:63
 msgid "Voice"
 msgstr ""
 
@@ -1845,7 +1845,7 @@ msgid "No speech model"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
-#: src/graphs_ui.rs:263 src/processing_ui.rs:977
+#: src/graphs_ui.rs:263 src/processing_ui.rs:992
 msgid "Delete {setup}"
 msgstr ""
 
@@ -1993,7 +1993,7 @@ msgstr ""
 msgid "{output}, output, choose another"
 msgstr ""
 
-#: src/graphs_ui.rs:1160 src/graph_editor_ui.rs:566 src/graph_editor_ui.rs:567
+#: src/graphs_ui.rs:1160 src/graph_editor_ui.rs:569 src/graph_editor_ui.rs:570
 msgid "Add Output"
 msgstr ""
 
@@ -2096,7 +2096,7 @@ msgstr ""
 msgid "Could not open the captions: {why}"
 msgstr ""
 
-#: src/captions_live.rs:198 src/processing_ui.rs:543
+#: src/captions_live.rs:198 src/processing_ui.rs:558
 msgid "Could not save the change"
 msgstr ""
 
@@ -2225,7 +2225,7 @@ msgstr ""
 msgid "No setups yet"
 msgstr ""
 
-#: src/graphs_view.rs:35 src/processing_ui.rs:1211
+#: src/graphs_view.rs:35 src/processing_ui.rs:1226
 msgid "Nothing"
 msgstr ""
 
@@ -2358,7 +2358,7 @@ msgstr ""
 msgid "no steps"
 msgstr ""
 
-#: src/graphs_view.rs:344 src/processing_ui.rs:855
+#: src/graphs_view.rs:344 src/processing_ui.rs:870
 msgid "In use."
 msgstr ""
 
@@ -2417,6 +2417,14 @@ msgstr ""
 msgid "{n} MB"
 msgstr ""
 
+#: src/voice_row.rs:46
+msgid "Automatic"
+msgstr ""
+
+#: src/voice_row.rs:68
+msgid "No voice for this language is installed"
+msgstr ""
+
 #: src/sources.rs:72
 msgid "Microphones"
 msgstr ""
@@ -2430,107 +2438,107 @@ msgstr ""
 msgid "Not connected ({source})"
 msgstr ""
 
-#: src/processing_ui.rs:147
+#: src/processing_ui.rs:149
 msgid "What Myna Does to Your Words"
 msgstr ""
 
-#: src/processing_ui.rs:149
+#: src/processing_ui.rs:151
 msgid "Configure how Myna behaves with your audio."
 msgstr ""
 
-#: src/processing_ui.rs:186
+#: src/processing_ui.rs:189
 msgid "Make your own setups, change what one does, or manage plugins"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:469
+#: src/processing_ui.rs:484
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:481
+#: src/processing_ui.rs:496
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:678
+#: src/processing_ui.rs:693
 msgid ""
 "Also used by {setups}. Its settings belong to the model and apply to every "
 "setup using it."
 msgstr ""
 
 #. TRANSLATORS: the title of a speech model's settings page; {model} is its name.
-#: src/processing_ui.rs:689
+#: src/processing_ui.rs:704
 msgid "{model} Settings"
 msgstr ""
 
-#: src/processing_ui.rs:714
+#: src/processing_ui.rs:729
 msgid "New caption setup"
 msgstr ""
 
-#: src/processing_ui.rs:715
+#: src/processing_ui.rs:730
 msgid "New setup"
 msgstr ""
 
 #. TRANSLATORS: the name of a copy of a setup; {setup} is its name.
-#: src/processing_ui.rs:741
+#: src/processing_ui.rs:756
 msgid "{setup} copy"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:779 src/processing_ui.rs:1222
+#: src/processing_ui.rs:794 src/processing_ui.rs:1237
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:863
+#: src/processing_ui.rs:878
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:872
+#: src/processing_ui.rs:887
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:897
+#: src/processing_ui.rs:912
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:903
+#: src/processing_ui.rs:918
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:945
+#: src/processing_ui.rs:960
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:1005
+#: src/processing_ui.rs:1020
 msgid "Deleted {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:1008 src/step_options_ui.rs:201
+#: src/processing_ui.rs:1023 src/step_options_ui.rs:201
 msgid "Undo"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
-#: src/processing_ui.rs:1036
+#: src/processing_ui.rs:1051
 msgid "Reset {setup} to how it shipped"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader; {setup} is a setup's name.
-#: src/processing_ui.rs:1050
+#: src/processing_ui.rs:1065
 msgid "{setup} reset"
 msgstr ""
 
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:1095
+#: src/processing_ui.rs:1110
 msgid "Use {setup}"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1226
+#: src/processing_ui.rs:1241
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
