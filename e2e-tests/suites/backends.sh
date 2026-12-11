@@ -13,7 +13,8 @@
 #   0. the rig: the models, the field, the virtual microphone, the indicator
 #      (the deb's shell extension after a fresh login on GNOME; the HUD host
 #      on Xfce and Plasma), Keep a Record on
-#   1-4. Whisper, FunASR, Nemotron, Parakeet in turn: the model is made the
+#   1-4. Parakeet (what Myna starts on), then FunASR, Nemotron and Whisper
+#      in turn: the model is made the
 #      shared model through Settings (the keyfile names it), an English
 #      sentence is dictated, and the daemon's State went recording ->
 #      finalizing -> idle with no LastError, the field holds the words, the
@@ -178,10 +179,11 @@ clip en.wav "$SENTENCE"
 assert_dict "the clip is playable" 'test -s myna-shot/en.wav'
 
 CUR=Parakeet
-step 1 "Whisper"
-switch Whisper myna-whisper "$CUR"; CUR=Whisper
-dictate Whisper myna-whisper en.wav "$WORDS_EN" 4
+step 1 "Parakeet, the model Myna starts on"
+dictate Parakeet myna-parakeet en.wav "$WORDS_EN" 4
 
+# The radios of the list are Parakeet, FunASR, Nemotron, Whisper: Down from
+# the focused one selects the next (popclick), so the switches go down the list.
 step 2 "FunASR"
 switch FunASR myna-funasr "$CUR"; CUR=FunASR
 dictate FunASR myna-funasr en.wav "$WORDS_EN" 4
@@ -203,9 +205,9 @@ step 3 "Nemotron"
 switch Nemotron myna-nemotron "$CUR"; CUR=Nemotron
 dictate Nemotron myna-nemotron en.wav "$WORDS_EN" 4
 
-step 4 "Parakeet, back from Nemotron"
-switch Parakeet myna-parakeet "$CUR"; CUR=Parakeet
-dictate Parakeet myna-parakeet en.wav "$WORDS_EN" 4
+step 4 "Whisper (it finalizes in a batch)"
+switch Whisper myna-whisper "$CUR"; CUR=Whisper
+dictate Whisper myna-whisper en.wav "$WORDS_EN" 4
 
 step 5 "the indicator through the states of a real model"
 if [ -n "$HOSTED" ]; then
@@ -216,14 +218,14 @@ if [ -n "$HOSTED" ]; then
     assert_dict "recording" 'wait_until 30 dictation_state_is recording'
     assert_dict "the pill shows while listening" 'wait_until 10 pill_shows'
     dict 'checkpoint 01-listening'
-    assert_dict "the server is held still" 'sudo systemctl kill -s STOP --kill-whom=all snap.myna-parakeet.server.service'
+    assert_dict "the server is held still" 'sudo systemctl kill -s STOP --kill-whom=all snap.myna-whisper.server.service'
     dict 'sleep 1'
     assert_dict "the clip played" 'timeout 120 pw-cat --playback --target $MIC_SINK myna-shot/en.wav'
     dict dictation_toggle
     assert_dict "finalizing while the server is held" 'wait_until 20 dictation_state_is finalizing'
     assert_dict "the pill shows while finishing" 'wait_until 10 pill_shows'
     dict 'checkpoint 02-finishing'
-    assert_dict "the server answers again" 'sudo systemctl kill -s CONT --kill-whom=all snap.myna-parakeet.server.service'
+    assert_dict "the server answers again" 'sudo systemctl kill -s CONT --kill-whom=all snap.myna-whisper.server.service'
     assert_dict "idle once it answers" 'wait_until 90 dictation_state_is idle'
     assert_dict "the words are typed" 'typed() { [ $(words_heard "'"$WORDS_EN"'") -ge 4 ]; }; wait_until 30 typed'
     dict 'states_watch_stop'
