@@ -66,6 +66,30 @@ pub fn model_label(id: &str) -> String {
         )
 }
 
+/// An add-on Settings installs and removes: a curated text model provider
+/// or voice snap.
+pub fn is_addon(snap: &str) -> bool {
+    myna_core::text::CURATED.contains(&snap) || myna_core::voice_wire::CURATED.contains(&snap)
+}
+
+/// A download of the add-on `snap`: `model-` and a slug for a text model
+/// provider, `voice-` and a slug for a voice snap.
+pub fn is_addon_component(snap: &str, name: &str) -> bool {
+    let prefix = if myna_core::text::CURATED.contains(&snap) {
+        "model-"
+    } else if myna_core::voice_wire::CURATED.contains(&snap) {
+        "voice-"
+    } else {
+        return false;
+    };
+    name.strip_prefix(prefix).is_some_and(|slug| {
+        !slug.is_empty()
+            && slug
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    })
+}
+
 /// A request for a plugin to support a language, as the user sees it and
 /// as the plugin's repository takes it: one issue per plugin and language,
 /// which the others give a thumbs-up, so demand can be counted.
@@ -274,6 +298,23 @@ pub fn used_by(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_addon_download_is_a_text_model_or_a_voice_of_its_own_kind() {
+        assert!(is_addon("myna-text") && is_addon("myna-piper") && !is_addon("myna"));
+        assert!(is_addon_component("myna-text", "model-disfluency-en"));
+        assert!(is_addon_component("myna-piper", "voice-en-us-norman"));
+        for (snap, component) in [
+            ("myna-piper", "model-x"),
+            ("myna-text", "voice-en-us-norman"),
+            ("myna-piper", "voice-"),
+            ("myna-piper", "voice-../x"),
+            ("myna-piper", "voice-EN"),
+            ("myna-whisper", "model-x"),
+        ] {
+            assert!(!is_addon_component(snap, component), "{snap}+{component}");
+        }
+    }
 
     #[test]
     fn a_model_reads_as_its_catalog_label_and_id_and_an_unknown_one_as_its_id() {

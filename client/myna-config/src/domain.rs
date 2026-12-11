@@ -357,8 +357,7 @@ impl ContentSlot {
     /// A text model or voice provider's slot, connected beside the speech
     /// model.
     fn is_helper_provider(&self) -> bool {
-        let snap = self.snap.as_str();
-        myna_core::text::CURATED.contains(&snap) || myna_core::voice_wire::CURATED.contains(&snap)
+        crate::addons::is_addon(&self.snap)
     }
 
     fn feeds_myna(&self) -> bool {

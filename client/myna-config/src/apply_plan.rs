@@ -227,26 +227,22 @@ pub fn validate_plan(kind: PlanKind, plan: &[PlanOperation]) -> Result<(), Strin
     Ok(())
 }
 
-/// The flag, installs of Myna and the known backends, and Myna's backend
+/// The flag, installs of Myna, the known backends and the add-ons (text
+/// model providers and voices) with their downloads, and Myna's backend
 /// plug connected to one of theirs: the prompt says it sets Myna up, so it
 /// touches nothing else.
 fn validate_set_up(args: &[&str]) -> Result<(), String> {
+    use crate::addons::{is_addon, is_addon_component};
     let is_provider = |snap: &str| {
-        myna_core::language::ModelFamily::from_snap_name(snap).is_some()
-            || myna_core::text::CURATED.contains(&snap)
+        myna_core::language::ModelFamily::from_snap_name(snap).is_some() || is_addon(snap)
     };
     let is_mynas = |snap: &str| snap == crate::onboarding::MYNA_SNAP || is_provider(snap);
     match args {
         ["set", "system", "experimental.user-daemons=true"] => Ok(()),
         ["install", "--edge", snap] if is_mynas(snap) => Ok(()),
         ["install", "--edge", spec] if spec.contains('+') => match spec.split_once('+') {
-            Some((snap, component))
-                if myna_core::text::CURATED.contains(&snap)
-                    && crate::adapters::snapd_client::is_valid_component_name(component) =>
-            {
-                Ok(())
-            }
-            _ => Err(format!("{spec} is not a text model of Myna's")),
+            Some((snap, component)) if is_addon_component(snap, component) => Ok(()),
+            _ => Err(format!("{spec} is not a download of Myna's")),
         },
         ["connect", "myna:backend", slot] => match slot.strip_suffix(":provider") {
             Some(snap) if is_provider(snap) => Ok(()),
@@ -558,6 +554,9 @@ mod tests {
             op(&["install", "--edge", "myna-translation"]),
             op(&["install", "--edge", "myna-text+model-disfluency-en"]),
             op(&["connect", "myna:backend", "myna-translation:provider"]),
+            op(&["install", "--edge", "myna-piper"]),
+            op(&["install", "--edge", "myna-piper+voice-en-us-norman"]),
+            op(&["connect", "myna:backend", "myna-piper:provider"]),
         ];
         assert_eq!(validate_plan(PlanKind::SetUp, &plan), Ok(()));
 
@@ -578,6 +577,9 @@ mod tests {
             op(&["install", "--edge", "myna-text+../x"]),
             op(&["install", "--edge", "myna-text+gpu"]),
             op(&["install", "--edge", "gemma4+model-x"]),
+            op(&["install", "--edge", "myna-piper+model-x"]),
+            op(&["install", "--edge", "myna-piper+voice-../x"]),
+            op(&["install", "--edge", "myna-text+voice-en-us-norman"]),
         ];
         for operation in rejected {
             assert!(

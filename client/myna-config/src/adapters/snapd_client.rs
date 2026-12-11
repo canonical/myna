@@ -37,6 +37,7 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
+use crate::addons::{is_addon, is_addon_component};
 use crate::command::CancellationToken;
 use crate::diagnostics::InstalledSnap;
 use crate::domain::ContentConnections;
@@ -59,7 +60,6 @@ const CONTENT_CONNECTIONS: &str = "/v2/connections?select=all&interface=content"
 
 const INSTALL_ON_EDGE: &str = r#"{"action":"install","channel":"latest/edge"}"#;
 
-/// A text model component's name: `model-` and a slug.
 /// A removal of the snap, or of one component and not the snap.
 fn removal_body(component: Option<&str>) -> String {
     match component {
@@ -67,15 +67,6 @@ fn removal_body(component: Option<&str>) -> String {
         None => serde_json::json!({ "action": "remove" }),
     }
     .to_string()
-}
-
-pub fn is_valid_component_name(name: &str) -> bool {
-    name.strip_prefix("model-").is_some_and(|slug| {
-        !slug.is_empty()
-            && slug
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    })
 }
 
 /// Default host location of the snapd socket. The value is deliberately a
@@ -595,9 +586,8 @@ impl SnapdClient for UnixSocketSnapdClient {
         components: &[String],
         cancellation: CancellationToken,
     ) -> Result<Option<String>, SnapdError> {
-        let invalid = !is_valid_snap_name(snap)
-            || components.is_empty()
-            || !components.iter().all(|c| is_valid_component_name(c));
+        let invalid =
+            components.is_empty() || !components.iter().all(|c| is_addon_component(snap, c));
         if invalid {
             return Err(SnapdError::Transport {
                 message: format!("invalid components of {snap}: {components:?}"),
@@ -624,8 +614,7 @@ impl SnapdClient for UnixSocketSnapdClient {
         cancellation: CancellationToken,
     ) -> Result<Option<String>, SnapdError> {
         // Only an add-on this application offers is ever removed.
-        let invalid = !myna_core::text::CURATED.contains(&snap)
-            || component.is_some_and(|c| !is_valid_component_name(c));
+        let invalid = !is_addon(snap) || component.is_some_and(|c| !is_addon_component(snap, c));
         if invalid {
             return Err(SnapdError::Transport {
                 message: format!("not an add-on Myna removes: {snap} {component:?}"),
