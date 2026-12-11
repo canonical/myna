@@ -20,12 +20,18 @@ text=$(realpath "$3")
 
 # store DIR SNAP COMPONENT...: DIR/SNAP.snap and DIR/SNAP+COMPONENT.comp.
 store() {
-    local dir=$1 snap=$2 spec c f
+    local dir=$1 snap=$2 spec c f try
     shift 2
     spec=$snap
     for c in "$@"; do spec=$spec+$c; done
-    rm -rf "$out/tmp"; mkdir -p "$out/tmp"
-    snap download "$spec" --channel="$channel" --target-directory="$out/tmp" >&2
+    # The store drops a download now and then ("server closed idle
+    # connection"), and every shard fetches these.
+    for try in 1 2 3 4; do
+        rm -rf "$out/tmp"; mkdir -p "$out/tmp"
+        snap download "$spec" --channel="$channel" --target-directory="$out/tmp" >&2 && break
+        [ "$try" -lt 4 ] || return 1
+        sleep 15
+    done
     mv "$out"/tmp/"$snap"_*.snap "$dir/$snap.snap"
     for c in "$@"; do
         f=("$out/tmp/$snap+$c"_*.comp)
