@@ -1343,32 +1343,40 @@ async fn publish_processing(
 /// move with the machine, and Settings shows them before a person chooses.
 const ENGINES_EVERY: Duration = Duration::from_secs(15);
 
-/// Publish `ModelEngines` as the connected models report it, only when it
-/// changes.
+/// Publish `ModelEngines` and `Features` as the connected models report
+/// them, each only when it changes.
 async fn publish_engines(bus: SharedBus, backend: BackendSocket) {
-    let mut last = String::new();
+    let mut last = (String::new(), String::new());
     loop {
         let found = myna_desktop::engines::scan(&backend).await;
-        let json = if found.is_empty() {
+        let engines = if found.engines.is_empty() {
             String::new()
         } else {
-            match serde_json::to_string(&found) {
-                Ok(json) => json,
-                Err(err) => {
-                    myna_core::dbg_log!("dbus", "failed to serialize ModelEngines: {err}");
-                    String::new()
-                }
-            }
+            to_json("ModelEngines", &found.engines)
         };
-        if json != last {
-            bus.lock()
-                .await
-                .set_property("ModelEngines", PropertyValue::Str(json.clone()))
-                .await;
-            last = json;
+        let features = to_json("Features", &found.features);
+        for (name, json, was) in [
+            ("ModelEngines", engines, &mut last.0),
+            ("Features", features, &mut last.1),
+        ] {
+            if json != *was {
+                bus.lock()
+                    .await
+                    .set_property(name, PropertyValue::Str(json.clone()))
+                    .await;
+                *was = json;
+            }
         }
         tokio::time::sleep(ENGINES_EVERY).await;
     }
+}
+
+/// `value` as a property's JSON; empty when it cannot be written.
+fn to_json(property: &str, value: &impl serde::Serialize) -> String {
+    serde_json::to_string(value).unwrap_or_else(|err| {
+        myna_core::dbg_log!("dbus", "failed to serialize {property}: {err}");
+        String::new()
+    })
 }
 
 /// How long the notice of a press that needs a restart shows before it.

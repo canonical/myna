@@ -1,0 +1,105 @@
+//! What each connected component says it can do, as the daemon publishes it
+//! for Settings' Diagnostics (`Features` on the dictation bus).
+//!
+//! Drift between components is judged on what they say they do, never on
+//! their version strings: a store backend runs another version than the
+//! daemon by design. Versions are carried for the bug report only.
+
+use serde::{Deserialize, Serialize};
+
+use crate::capabilities::Capabilities;
+
+/// The connected speech models and the speaker identification provider.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Features {
+    #[serde(default)]
+    pub speech: Vec<SpeechFeatures>,
+    /// A speaker identification provider is connected.
+    #[serde(default)]
+    pub diarization: bool,
+}
+
+/// One connected speech model, as its `capabilities.query` answered.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpeechFeatures {
+    pub snap: String,
+    /// It answered; when it did not, nothing below is known.
+    #[serde(default)]
+    pub answered: bool,
+    /// The build that serves; `None` when it does not say.
+    #[serde(default)]
+    pub version: Option<String>,
+    /// It sends timed segments when asked; `None` when it does not say.
+    #[serde(default)]
+    pub timestamps: Option<bool>,
+    /// It takes the vocabulary.
+    #[serde(default)]
+    pub keywords: bool,
+}
+
+impl SpeechFeatures {
+    pub fn from_capabilities(snap: &str, caps: &Capabilities) -> Self {
+        Self {
+            snap: snap.to_owned(),
+            answered: true,
+            version: caps.version.clone(),
+            timestamps: caps.timestamps,
+            keywords: caps.keywords,
+        }
+    }
+
+    /// A model that did not answer.
+    pub fn silent(snap: &str) -> Self {
+        Self {
+            snap: snap.to_owned(),
+            ..Self::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_model_says_what_it_does_and_which_build_serves() {
+        let caps = Capabilities {
+            keywords: true,
+            timestamps: Some(true),
+            version: Some("0.3.4".into()),
+            ..Capabilities::default()
+        };
+        assert_eq!(
+            SpeechFeatures::from_capabilities("myna-parakeet", &caps),
+            SpeechFeatures {
+                snap: "myna-parakeet".into(),
+                answered: true,
+                version: Some("0.3.4".into()),
+                timestamps: Some(true),
+                keywords: true,
+            }
+        );
+    }
+
+    /// A model older than the field does not say, which is not "no".
+    #[test]
+    fn an_older_model_does_not_say() {
+        let features = SpeechFeatures::from_capabilities("myna-parakeet", &Capabilities::default());
+        assert_eq!((features.timestamps, features.version), (None, None));
+        assert!(features.answered);
+        assert!(!SpeechFeatures::silent("myna-whisper").answered);
+    }
+
+    #[test]
+    fn the_wire_form_round_trips_and_tolerates_missing_keys() {
+        let features = Features {
+            speech: vec![SpeechFeatures::silent("myna-whisper")],
+            diarization: true,
+        };
+        let json = serde_json::to_string(&features).unwrap();
+        assert_eq!(serde_json::from_str::<Features>(&json).unwrap(), features);
+        let sparse: Features = serde_json::from_str(r#"{"speech": [{"snap": "x"}]}"#).unwrap();
+        assert_eq!(sparse.speech[0], SpeechFeatures::silent("x"));
+        assert!(!sparse.diarization);
+    }
+}

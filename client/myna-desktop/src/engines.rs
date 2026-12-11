@@ -1,25 +1,51 @@
-//! What each connected speech model offers to run on, asked of the model
-//! itself (`capabilities.query` loads nothing) and published for Settings.
-//! Only a model with a choice of engines is listed.
+//! What each connected speech model offers to run on and what it says it
+//! does, asked of the model itself (`capabilities.query` loads nothing) and
+//! published for Settings. Only a model with a choice of engines is listed
+//! among the engines; every one is listed among the features.
 
 use myna_core::engines::ModelEngines;
+use myna_core::features::{Features, SpeechFeatures};
 use myna_orchestrator::backend::share::BackendSocket;
 use myna_orchestrator::query_capabilities;
 
-/// The engines of every connected speech model that offers more than one. A
-/// model that does not answer, or whose snap is unknown, offers nothing.
-pub async fn scan(backend: &BackendSocket) -> Vec<ModelEngines> {
-    let mut found = Vec::new();
+/// One pass over the connected models.
+#[derive(Debug, Default)]
+pub struct Scan {
+    /// Those that offer more than one engine.
+    pub engines: Vec<ModelEngines>,
+    pub features: Features,
+}
+
+/// Ask every connected speech model, and look for a speaker identification
+/// provider. A model that does not answer offers no engine and is listed as
+/// silent; one whose snap is unknown is left out.
+pub async fn scan(backend: &BackendSocket) -> Scan {
+    let mut found = Scan::default();
     for provider in backend.providers() {
         let Some(snap) = provider.snap_name else {
             continue;
         };
         match query_capabilities(&provider.socket).await {
-            Ok(caps) => found.extend(ModelEngines::from_capabilities(&snap, &caps)),
-            Err(e) => myna_core::info_log!("engines", "{snap}: {e}"),
+            Ok(caps) => {
+                found
+                    .engines
+                    .extend(ModelEngines::from_capabilities(&snap, &caps));
+                found
+                    .features
+                    .speech
+                    .push(SpeechFeatures::from_capabilities(&snap, &caps));
+            }
+            Err(e) => {
+                myna_core::info_log!("engines", "{snap}: {e}");
+                found.features.speech.push(SpeechFeatures::silent(&snap));
+            }
         }
     }
-    found.sort_by(|a, b| a.snap.cmp(&b.snap));
+    if let BackendSocket::Search(dir) = backend {
+        found.features.diarization = crate::diarization::discover_socket(Some(dir)).is_some();
+    }
+    found.engines.sort_by(|a, b| a.snap.cmp(&b.snap));
+    found.features.speech.sort_by(|a, b| a.snap.cmp(&b.snap));
     found
 }
 
@@ -47,6 +73,11 @@ mod tests {
     }
 
     async fn answer(listener: UnixListener, models: Vec<&'static str>) {
+        answer_with(listener, models, json!({})).await
+    }
+
+    /// Answers `capabilities.query` with `models` plus the keys in `extra`.
+    async fn answer_with(listener: UnixListener, models: Vec<&'static str>, extra: Value) {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
             let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
@@ -58,10 +89,14 @@ mod tests {
             while let Some(Ok(Message::Text(text))) = ws.next().await {
                 let frame: Value = serde_json::from_str(&text).unwrap();
                 if frame["type"] == "capabilities.query" {
-                    let reply = json!({"type": "capabilities", "data": {
+                    let mut data = json!({
                         "models": models,
                         "memory": {"b@gpu": {"ram": 5, "vram": 7, "loaded": false}},
-                        "memory_free": {"ram": 100}}});
+                        "memory_free": {"ram": 100}});
+                    for (key, value) in extra.as_object().unwrap() {
+                        data[key] = value.clone();
+                    }
+                    let reply = json!({"type": "capabilities", "data": data});
                     ws.send(Message::text(reply.to_string())).await.unwrap();
                     break;
                 }
@@ -75,7 +110,7 @@ mod tests {
         let (dir, listener) = share("myna-whisper");
         tokio::spawn(answer(listener, models));
 
-        let found = scan(&BackendSocket::Search(dir.clone())).await;
+        let found = scan(&BackendSocket::Search(dir.clone())).await.engines;
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].snap, "myna-whisper");
@@ -91,13 +126,78 @@ mod tests {
         let (dir, listener) = share("myna-funasr");
         tokio::spawn(answer(listener, models));
 
-        assert!(scan(&BackendSocket::Search(dir.clone())).await.is_empty());
+        assert!(scan(&BackendSocket::Search(dir.clone()))
+            .await
+            .engines
+            .is_empty());
         drop(std::fs::remove_dir_all(dir));
     }
 
     #[tokio::test]
     async fn a_socket_with_no_known_snap_is_left_out() {
         let dir = std::env::temp_dir().join(format!("myna-engines-none-{}", std::process::id()));
-        assert!(scan(&BackendSocket::Fixed(dir)).await.is_empty());
+        let found = scan(&BackendSocket::Fixed(dir)).await;
+        assert!(found.engines.is_empty());
+        assert!(found.features.speech.is_empty());
+    }
+
+    /// Every connected model is listed with what it says it does, one engine
+    /// or several, so Diagnostics can name one that lacks word timings.
+    #[tokio::test]
+    async fn every_model_says_what_it_does() {
+        let (dir, listener) = share("myna-parakeet");
+        tokio::spawn(answer_with(
+            listener,
+            vec!["parakeet"],
+            json!({"keywords": true, "timestamps": false, "version": "0.3.2"}),
+        ));
+
+        let found = scan(&BackendSocket::Search(dir.clone())).await;
+
+        assert_eq!(
+            found.features.speech,
+            [SpeechFeatures {
+                snap: "myna-parakeet".into(),
+                answered: true,
+                version: Some("0.3.2".into()),
+                timestamps: Some(false),
+                keywords: true,
+            }]
+        );
+        assert!(!found.features.diarization);
+        drop(std::fs::remove_dir_all(dir));
+    }
+
+    #[tokio::test]
+    async fn a_model_that_does_not_answer_is_listed_as_silent() {
+        let (dir, listener) = share("myna-nemotron");
+        drop(listener);
+
+        let found = scan(&BackendSocket::Search(dir.clone())).await;
+
+        assert_eq!(
+            found.features.speech,
+            [SpeechFeatures::silent("myna-nemotron")]
+        );
+        drop(std::fs::remove_dir_all(dir));
+    }
+
+    #[tokio::test]
+    async fn a_connected_speaker_identification_provider_is_seen() {
+        let (dir, listener) = share("myna-indicconformer");
+        tokio::spawn(answer(listener, vec!["f"]));
+        let provider = dir.join("diarization");
+        std::fs::create_dir_all(&provider).unwrap();
+        std::fs::write(
+            provider.join("provider.env"),
+            "MYNA_ROLE=diarization\nUNIX_SOCKET=d.sock\n",
+        )
+        .unwrap();
+        let _diarizer = std::os::unix::net::UnixListener::bind(provider.join("d.sock")).unwrap();
+
+        let found = scan(&BackendSocket::Search(dir.clone())).await;
+
+        assert!(found.features.diarization);
+        drop(std::fs::remove_dir_all(dir));
     }
 }

@@ -94,6 +94,9 @@ struct ServedState {
     /// The engines each connected speech model offers, as JSON; empty when
     /// none offers a choice.
     model_engines: String,
+    /// What each connected speech model says it does, as JSON; empty until
+    /// the first scan.
+    features: String,
     /// The id of the latest clipboard request, for the component that owns
     /// the clipboard to fetch; never the text.
     clipboard_request: String,
@@ -605,6 +608,20 @@ impl DictationObject {
             .clone()
     }
 
+    /// `Features`: what every connected speech model says it does (word
+    /// timings, vocabulary, the build that serves) and whether a speaker
+    /// identification provider is connected, as the JSON of
+    /// `myna_core::features::Features`. Diagnostics names a model that lacks
+    /// what a setup needs from it.
+    #[zbus(property)]
+    async fn features(&self) -> String {
+        self.served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .features
+            .clone()
+    }
+
     /// `ClipboardRequest`: the id of the latest request to put text on the
     /// clipboard. The text is fetched with `TakeClipboard`, never broadcast.
     #[zbus(property)]
@@ -1056,6 +1073,7 @@ impl Bus for ZbusBus {
                     ("TextModels", PropertyValue::Str(s)) => served.text_models = s.clone(),
                     ("Voices", PropertyValue::Str(s)) => served.voices = s.clone(),
                     ("ModelEngines", PropertyValue::Str(s)) => served.model_engines = s.clone(),
+                    ("Features", PropertyValue::Str(s)) => served.features = s.clone(),
                     ("Activity", PropertyValue::Str(s)) => served.activity = s.clone(),
                     ("Announcement", PropertyValue::Str(s)) => served.announcement = s.clone(),
                     ("CaptionsAnnounce", PropertyValue::Bool(b)) => served.captions_announce = *b,
@@ -1096,6 +1114,7 @@ impl Bus for ZbusBus {
                 "TextModels" => iface.text_models_changed(emitter).await,
                 "Voices" => iface.voices_changed(emitter).await,
                 "ModelEngines" => iface.model_engines_changed(emitter).await,
+                "Features" => iface.features_changed(emitter).await,
                 "Activity" => iface.activity_changed(emitter).await,
                 "Announcement" => iface.announcement_changed(emitter).await,
                 "CaptionsAnnounce" => iface.captions_announce_changed(emitter).await,

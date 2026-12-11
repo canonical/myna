@@ -506,6 +506,7 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
         ("TextModels", "[]"),
         ("Voices", "[]"),
         ("ModelEngines", "[]"),
+        ("Features", r#"{"speech":[],"diarization":false}"#),
         ("DraftText", "Held."),
     ] {
         owner
