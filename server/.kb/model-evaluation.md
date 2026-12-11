@@ -118,3 +118,20 @@ Streaming/latency rules and rejected ideas:
 | Whisper `large-v3-turbo` GPU batch | 31.47% | 11.89% | 15.5 | 0.70 / 1.01 s |
 | Whisper `large-v3-turbo` GPU streaming | 33.48% | 12.80% | 1.8 | 5.88 / 13.75 s |
 | Whisper `small` GPU batch | 57.35% | 25.70% | 17.6 | 0.53 / 1.76 s |
+
+
+## Spoken self-repairs (2026-12-11)
+
+`text-snap/evals/self-repair/self-repair-en.md` (61 repairs, 72 literal uses of the same words), `dev/repair_eval.py`, words deleted:
+
+| system | precision | recall | repairs exact | literal damaged |
+|---|---|---|---|---|
+| "scratch that" rule | 1.00 | 0.13 | 4/61 | 0/72 |
+| cue rule, only when Y restarts a word of X | 0.86 | 0.24 | 9/61 | 1/72 |
+| cue rule "X, no, Y" | 0.72 | 0.52 | 16/61 | 9/72 |
+| shipped cleanup step (rule + `myna-disfluency-en`) | 0.83 | 0.65 | 29/61 | 9/72 |
+
+- Rules are enough only for explicit commands. A cue word does not say how far back the repair reaches, so no cue rule is safe.
+- Implicit repairs need a span model. The bar to ship one: word precision at least 0.95 and at most 1 literal case in 72 damaged, per language; recall comes second.
+- The shipped step is below that bar. Some damage is the stutter rule on deliberate repeats ("a long, long way", "thank you, thank you"), the rest the tagger ("No wait times", "Please wait,", "a coffee, actually, and"). It misses nearly every repair that spans two sentences.
+- The hand-written set is small and English only; es and fr drafts await speakers. No dictated or corpus text is in it.
