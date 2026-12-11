@@ -107,6 +107,11 @@ shot --monitor "file-output-after-$REL" waitfor:Diagnostics "tab:Captions" wait:
     || FAILED=1
 evidence restarted
 step 4 "an existing file is added to through the open chooser, and kept"
+# GNOME's and Plasma's open chooser may only select on the first Enter. Xfce's
+# is on the display the app is on, where a second one would press a button of
+# the page it returns to.
+CONFIRM='; sleep 1; key enter'
+[ "$DESKTOP" != xubuntu ] || CONFIRM=''
 assert_on "the file's length now" "wc -c < $FILE > myna-shot/out/len-before-open"
 shot --monitor "file-output-existing-$REL" \
     waitfor:Diagnostics "tab:Captions" "click:Edit Setups" \
@@ -114,7 +119,7 @@ shot --monitor "file-output-existing-$REL" \
     "click:Add Output@toggle button" "popclick:Add to an Existing File…@$BTN" wait:4 \
     "sh:$PSHOT out/shots/$SUITE_NAME/06-open-chooser.png" \
     "sh:bash -c '$INLIB; key ctrl+l; keys_type /home/ubuntu/Desktop/caps.txt'" wait:1 \
-    "sh:$PSHOT out/shots/$SUITE_NAME/07-open-typed.png; bash -c '$INLIB; key enter; sleep 1; key enter'" \
+    "sh:$PSHOT out/shots/$SUITE_NAME/07-open-typed.png; bash -c '$INLIB; key enter$CONFIRM'" \
     "waitfor:Save to caps.txt" shot:$S/08-second-setup.png \
     || { echo "adding to the existing file failed" >&2; FAILED=1; }
 assert_on "two setups name the file, each with a portal path" \
