@@ -67,6 +67,6 @@ fn text_without_spaces_is_not_cut_back_to_a_far_space() {
     let word = "x".repeat(WORD_MAX + 10);
     assert_eq!(
         draft_end(&format!("one {word} two"), WORD_MAX + 6),
-        format!("\u{2026}{} two", &word[8..])
+        format!("\u{2026}{} two", "x".repeat(WORD_MAX + 2))
     );
 }
