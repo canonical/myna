@@ -9,6 +9,10 @@ use async_trait::async_trait;
 /// Why text was not queued for speaking.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SpeakError {
+    /// Myna has no voices at all: no voice snap is installed, or Myna is
+    /// not connected to it.
+    #[error("no voice snap is connected")]
+    NoVoiceSnap,
     /// No installed voice reads the text's language.
     #[error("no installed voice reads this language")]
     NoVoice,

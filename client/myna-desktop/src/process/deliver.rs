@@ -165,8 +165,11 @@ pub async fn speak(
         Err(e) => {
             myna_core::info_log!("process", "read aloud failed: {e}");
             Some(match e {
+                SpeakError::NoVoiceSnap => gettext(
+                    "Not spoken: no voices are set up. Install or connect them in Myna Settings",
+                ),
                 SpeakError::NoVoice => {
-                    gettext("Not spoken: no voice is installed for this language")
+                    gettext("Not spoken: no voice reads this language. Add one in Myna Settings")
                 }
                 SpeakError::Unavailable(_) => {
                     gettext("Not spoken: Myna cannot reach the speech service")
@@ -395,11 +398,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_language_without_a_voice_says_so() {
+    async fn a_language_without_a_voice_says_where_to_add_one() {
         let report = speak(&Voiceless, &setup(vec![Sink::Speak]), Some("fr"), "Un.").await;
         assert_eq!(
             report.notice.as_deref(),
-            Some("Not spoken: no voice is installed for this language")
+            Some("Not spoken: no voice reads this language. Add one in Myna Settings")
+        );
+    }
+
+    struct Snapless;
+
+    #[async_trait::async_trait]
+    impl Speaker for Snapless {
+        async fn speak(&self, _: &str, _: Option<&str>, _: Option<&str>) -> Result<(), SpeakError> {
+            Err(SpeakError::NoVoiceSnap)
+        }
+    }
+
+    #[tokio::test]
+    async fn without_a_voice_snap_the_notice_sends_the_user_to_settings() {
+        let report = speak(&Snapless, &setup(vec![Sink::Speak]), Some("en"), "One.").await;
+        assert_eq!(
+            report.notice.as_deref(),
+            Some("Not spoken: no voices are set up. Install or connect them in Myna Settings")
         );
     }
 

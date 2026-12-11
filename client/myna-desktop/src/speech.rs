@@ -124,12 +124,13 @@ impl VoiceSpeech {
     ) -> Result<(PathBuf, String), SpeakError> {
         let providers = self.dir.as_deref().map(share::voice_providers);
         let mut found: Vec<(PathBuf, Voice)> = Vec::new();
-        let mut failure = None;
+        let (mut failure, mut connected) = (None, false);
         for provider in providers.into_iter().flatten() {
             let curated = |name| voice_wire::CURATED.contains(&name);
             if !provider.snap_name.as_deref().is_some_and(curated) {
                 continue;
             }
+            connected = true;
             match voices(&provider.socket).await {
                 Ok(installed) => found.extend(
                     installed
@@ -143,6 +144,7 @@ impl VoiceSpeech {
         let picked = voice_wire::pick(&all, language, chosen).map(|v| v.id.clone());
         match picked.and_then(|id| found.into_iter().find(|(_, v)| v.id == id)) {
             Some((socket, voice)) => Ok((socket, voice.id)),
+            None if !connected => Err(SpeakError::NoVoiceSnap),
             None => Err(failure.unwrap_or(SpeakError::NoVoice)),
         }
     }
@@ -398,7 +400,7 @@ mod tests {
     }
 
     /// No provider, or one of a snap Myna does not take voices from, is no
-    /// voice.
+    /// voice snap: none is installed, or Myna is not connected to it.
     #[tokio::test]
     async fn without_a_voice_snap_there_is_no_voice() {
         let stranger = provider("stranger", "some-snap", SPOKEN);
@@ -406,7 +408,7 @@ mod tests {
             let speech = VoiceSpeech::playing(dir, recorder().0);
             assert_eq!(
                 speech.speak("Hi.", None, None).await,
-                Err(SpeakError::NoVoice)
+                Err(SpeakError::NoVoiceSnap)
             );
             assert_eq!(speech.speak("  ", None, None).await, Ok(()), "blank");
         }
