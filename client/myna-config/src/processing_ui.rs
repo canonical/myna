@@ -525,7 +525,11 @@ impl ProcessingUi {
                 Err(error) => {
                     glib::g_message!(crate::LOG_DOMAIN, "add-on {snap} failed: {error}");
                     let addon = crate::addons::addon(&snap);
-                    let name = addon.map_or_else(|| snap.clone(), |a| gettextrs::gettext(&a.name));
+                    let name = match addon {
+                        Some(addon) => gettextrs::gettext(&addon.name),
+                        None if snap == crate::voices::SNAP => gettextrs::gettext("Piper Voices"),
+                        None => snap.clone(),
+                    };
                     ui.toast_report(
                         heading.replace("{addon}", &name),
                         crate::backend_ui::system_failure_summary(&error),

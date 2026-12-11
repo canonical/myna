@@ -1,5 +1,7 @@
 //! The Voice row of a setup that reads aloud: Automatic, or one of the
-//! installed voices (the daemon's `Voices`).
+//! installed voices (the daemon's `Voices`). With none for its language it
+//! says why and offers the fix: install the voice snap, connect it, or add
+//! the language's voice to it.
 
 use std::rc::Rc;
 
@@ -10,7 +12,8 @@ use myna_core::graphs::{Graph, Sink};
 use myna_core::voice_wire::Voice;
 
 use crate::graphs_ui;
-use crate::processing_ui::ProcessingUi;
+use crate::processing_ui::{Action, ProcessingUi};
+use crate::voices::{self, Missing};
 
 /// What the property holds, or nothing when it is absent or unreadable.
 pub(crate) fn parse(json: Option<&str>) -> Vec<Voice> {
@@ -62,16 +65,7 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>, graph: &Graph) -> Option<adw::Preferenc
     let (choices, selected) = choices(graph, &ui.voices.borrow());
     let title = gettextrs::gettext("Voice");
     if choices.len() == 1 {
-        let row = adw::ActionRow::builder()
-            .title(&title)
-            .subtitle(gettextrs::gettext(
-                "No voice for this language is installed",
-            ))
-            .subtitle_lines(0)
-            .use_markup(false)
-            .build();
-        row.set_widget_name("voice");
-        return Some(row.upcast());
+        return Some(missing_row(ui, graph, &title).upcast());
     }
     let labels: Vec<&str> = choices.iter().map(|(_, words)| words.as_str()).collect();
     let combo = adw::ComboRow::builder()
@@ -90,6 +84,67 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>, graph: &Graph) -> Option<adw::Preferenc
         }
     });
     Some(combo.upcast())
+}
+
+/// The row of a setup no installed voice reads for: why, and the one
+/// button that fixes it, installing the voice snap with the language's
+/// voice, connecting it, or adding the voice to it.
+fn missing_row(ui: &Rc<ProcessingUi>, graph: &Graph, title: &str) -> adw::ActionRow {
+    let language = language(graph).unwrap_or_else(|| ui.dictated().language);
+    let standing = ui
+        .standings
+        .borrow()
+        .get(voices::SNAP)
+        .copied()
+        .unwrap_or_default();
+    let (subtitle, fix) = match voices::missing(standing, Some(&language)) {
+        Missing::NoSnap(offer) => (
+            gettextrs::gettext("No voice is installed"),
+            offer.map(|o| (gettextrs::gettext("Install"), vec![o.component.to_owned()])),
+        ),
+        Missing::NotConnected => (
+            gettextrs::gettext("Voices are installed, but Myna is not connected to them"),
+            Some((gettextrs::gettext("Connect"), Vec::new())),
+        ),
+        Missing::NoVoice(offer) => (
+            gettextrs::gettext("No voice for this language is installed"),
+            offer.map(|o| (gettextrs::gettext("Install"), vec![o.component.to_owned()])),
+        ),
+    };
+    let subtitle = match &fix {
+        Some(_) => subtitle,
+        None => gettextrs::gettext("No voice reads this language yet"),
+    };
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .subtitle(&subtitle)
+        .subtitle_lines(0)
+        .use_markup(false)
+        .build();
+    row.set_widget_name("voice");
+    if ui.busy_with(voices::SNAP) {
+        row.add_suffix(&ui.meter());
+        return row;
+    }
+    let Some((label, components)) = fix else {
+        return row;
+    };
+    let button = gtk::Button::builder()
+        .label(&label)
+        .valign(gtk::Align::Center)
+        .sensitive(!ui.busy())
+        .build();
+    crate::processing_ui::describe(button.upcast_ref(), &subtitle);
+    button.connect_clicked({
+        let ui = Rc::downgrade(ui);
+        move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.change_addon(voices::SNAP, Action::Install(components.clone()));
+            }
+        }
+    });
+    row.add_suffix(&button);
+    row
 }
 
 #[cfg(test)]
@@ -127,6 +182,75 @@ mod tests {
         let (offered, selected) = choices(&graph, &voices());
         assert_eq!(offered.len(), 3, "no language known: all of them");
         assert_eq!(offered[selected].0.as_deref(), Some("en_US-norman-medium"));
+    }
+
+    /// The row's subtitle and, clicked, what its one button asked for.
+    fn missing(ui: &Rc<ProcessingUi>, graph: &Graph) -> (String, Option<(String, Action)>) {
+        let row = row(ui, graph)
+            .and_then(|r| r.downcast::<adw::ActionRow>().ok())
+            .expect("a row saying what is missing");
+        let mut inside = Vec::new();
+        crate::processing_ui::tests::all(row.upcast_ref(), &mut inside);
+        let button = inside
+            .into_iter()
+            .find_map(|w| w.downcast::<gtk::Button>().ok());
+        if let Some(button) = &button {
+            button.emit_clicked();
+        }
+        let asked = ui.requested.borrow_mut().pop();
+        (row.subtitle().unwrap_or_default().to_string(), asked)
+    }
+
+    fn stands(ui: &ProcessingUi, installed: bool, connected: bool) {
+        let standing = crate::text_install::Standing {
+            installed,
+            connected,
+            network: false,
+        };
+        ui.standings
+            .borrow_mut()
+            .insert(voices::SNAP.into(), standing);
+    }
+
+    #[test]
+    fn with_no_voice_the_row_says_why_and_offers_the_fix() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) =
+                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+            let install =
+                |c: &str| Some((voices::SNAP.to_owned(), Action::Install(vec![c.into()])));
+            assert_eq!(
+                missing(&ui, &interpreter()),
+                (
+                    "No voice is installed".into(),
+                    install("voice-es-es-davefx")
+                )
+            );
+            stands(&ui, true, false);
+            assert_eq!(
+                missing(&ui, &interpreter()),
+                (
+                    "Voices are installed, but Myna is not connected to them".into(),
+                    Some((voices::SNAP.to_owned(), Action::Install(Vec::new())))
+                )
+            );
+            stands(&ui, true, true);
+            assert_eq!(
+                missing(&ui, &interpreter()),
+                (
+                    "No voice for this language is installed".into(),
+                    install("voice-es-es-davefx")
+                )
+            );
+            let mut french = interpreter();
+            french.outputs[1].steps[0]
+                .params
+                .insert("to".into(), "fr".into());
+            assert_eq!(
+                missing(&ui, &french),
+                ("No voice reads this language yet".into(), None)
+            );
+        });
     }
 
     #[test]
