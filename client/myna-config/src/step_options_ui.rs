@@ -170,7 +170,7 @@ impl StepSettings {
             self.clear_secrets(&change);
         }
         self.store(applied.values);
-        self.rebuild(self.focus_name());
+        self.rebuild(self.focus_name().map(|name| renamed(name, &change)));
         if !applied.said.is_empty() {
             self.toast(&applied.said, applied.undo.then_some(before));
         }
@@ -212,16 +212,50 @@ impl StepSettings {
         ui.toast(toast);
     }
 
+    /// `then`, run once focus has arrived where it is going. A field left
+    /// is stored and redrawn only then: a redraw while GTK is still moving
+    /// focus destroys the widget it is moving to, and focus is lost. Holds
+    /// the page, which Back drops before then.
+    fn once_focus_moved(self: &Rc<Self>, then: Rc<dyn Fn()>) -> Rc<dyn Fn()> {
+        let this = Rc::downgrade(self);
+        Rc::new(move || {
+            let (this, then) = (this.upgrade(), then.clone());
+            glib::idle_add_local_once(move || {
+                then();
+                drop(this);
+            });
+        })
+    }
+
+    /// The setting that holds focus. A field's own focus sits on the text
+    /// inside it, which has no name of its own.
     fn focus_name(&self) -> Option<String> {
-        let root = self.page.root()?;
-        let focused = RootExt::focus(&root)?;
-        let name = focused.widget_name().to_string();
-        name.starts_with("opt-").then_some(name)
+        let mut at = RootExt::focus(&self.page.root()?);
+        while let Some(widget) = at {
+            let name = widget.widget_name();
+            if name.starts_with("opt-") {
+                return Some(name.to_string());
+            }
+            at = widget.parent();
+        }
+        None
     }
 
     /// Redraw from what is stored, then give focus back.
     fn rebuild(self: &Rc<Self>, focus: Option<String>) {
         let page = self.view();
+        let selection = self
+            .page
+            .root()
+            .and_then(|root| RootExt::focus(&root))
+            .and_downcast::<gtk::Text>()
+            .map(|text| {
+                text.selection_bounds()
+                    .unwrap_or_else(|| (text.position(), text.position()))
+            });
+        // Taking the groups out scrolls to the top.
+        let scroll = scrolled(self.content.upcast_ref()).map(|s| s.vadjustment());
+        let at = scroll.as_ref().map(gtk::Adjustment::value);
         for group in self.groups.borrow_mut().drain(..) {
             self.content.remove(&group);
         }
@@ -274,7 +308,11 @@ impl StepSettings {
         if let Some(widget) = focus
             .and_then(|name| crate::graph_editor_ui::find_named(self.content.upcast_ref(), &name))
         {
-            widget.grab_focus();
+            focus_again(&widget, selection);
+        }
+        if let (Some(scroll), Some(at)) = (scroll, at) {
+            // Once the new rows have their height.
+            glib::idle_add_local_once(move || scroll.set_value(at));
         }
     }
 
@@ -598,9 +636,9 @@ impl StepSettings {
         body.set_margin_end(12);
         let focus = gtk::EventControllerFocus::new();
         let (this, change, was) = (Rc::downgrade(self), set_closure(row), text.to_owned());
-        focus.connect_leave({
+        let store: Rc<dyn Fn()> = Rc::new({
             let view = view.clone();
-            move |_| {
+            move || {
                 let buffer = view.buffer();
                 let text = buffer
                     .text(&buffer.start_iter(), &buffer.end_iter(), false)
@@ -615,6 +653,8 @@ impl StepSettings {
                 }
             }
         });
+        let store = self.once_focus_moved(store);
+        focus.connect_leave(move |_| store());
         view.add_controller(focus);
         let list_row = adw::PreferencesRow::new();
         list_row.set_child(Some(&body));
@@ -747,8 +787,12 @@ impl StepSettings {
                     return;
                 };
                 add.set_visible(false);
-                let draft = this.draft_line(&key, &table, &grid);
+                let (draft, first) = this.draft_line(&key, &table, &grid);
                 expander.add_row(&draft);
+                // Only now on the page, where it can take focus.
+                if let Some(first) = first {
+                    first.grab_focus();
+                }
             }
         });
         expander.add_row(&add);
@@ -827,7 +871,7 @@ impl StepSettings {
     /// A cell widget for each column of a row, `changed` called when the
     /// user has finished with one.
     fn cells(
-        &self,
+        self: &Rc<Self>,
         table: &TableBody,
         cells: &[String],
         key: &str,
@@ -835,6 +879,7 @@ impl StepSettings {
         changed: Rc<dyn Fn()>,
     ) -> Vec<Cell> {
         let mut made = Vec::new();
+        let left = self.once_focus_moved(changed.clone());
         // The phrase column is as wide as its longest phrase, to a limit.
         let longest = table.rows.iter().map(|r| r.key.chars().count()).max();
         let phrase_width = i32::try_from(longest.unwrap_or(0).clamp(6, 24)).unwrap_or(6);
@@ -883,6 +928,7 @@ impl StepSettings {
                         &column.label,
                         &name,
                         changed.clone(),
+                        left.clone(),
                     ))
                 }
                 Kind::Set
@@ -906,8 +952,8 @@ impl StepSettings {
                     });
                     let focus = gtk::EventControllerFocus::new();
                     focus.connect_leave({
-                        let changed = changed.clone();
-                        move |_| changed()
+                        let left = left.clone();
+                        move |_| left()
                     });
                     entry.add_controller(focus);
                     Cell::Entry(entry)
@@ -1089,7 +1135,13 @@ impl StepSettings {
     }
 
     /// A blank row to type a new phrase into.
-    fn draft_line(self: &Rc<Self>, key: &str, table: &TableBody, grid: &Grid) -> gtk::Widget {
+    /// The row, and the cell to type in first.
+    fn draft_line(
+        self: &Rc<Self>,
+        key: &str,
+        table: &TableBody,
+        grid: &Grid,
+    ) -> (gtk::Widget, Option<gtk::Widget>) {
         let blank: Vec<String> = table.columns.iter().map(|c| c.default.clone()).collect();
         let error = gtk::Label::builder()
             .xalign(0.0)
@@ -1155,10 +1207,8 @@ impl StepSettings {
         let row = adw::PreferencesRow::new();
         row.set_activatable(false);
         row.set_child(Some(&line));
-        if let Some(first) = shown.borrow().first() {
-            first.widget().grab_focus();
-        }
-        row.upcast()
+        let first = shown.borrow().first().map(Cell::widget);
+        (row.upcast(), first)
     }
 }
 
@@ -1265,7 +1315,8 @@ struct OutputCell {
 }
 
 impl OutputCell {
-    fn new(raw: &str, label: &str, name: &str, changed: Rc<dyn Fn()>) -> Self {
+    /// `changed` stores what Enter finishes, `left` what leaving the cell does.
+    fn new(raw: &str, label: &str, name: &str, changed: Rc<dyn Fn()>, left: Rc<dyn Fn()>) -> Self {
         use myna_core::command_output as co;
         let readable = co::readable(raw);
         let (marks, body) = match &readable {
@@ -1319,10 +1370,10 @@ impl OutputCell {
         });
         let leave = gtk::EventControllerFocus::new();
         leave.connect_leave({
-            let (root, show, changed) = (this.root.clone(), show.clone(), changed.clone());
+            let (root, show) = (this.root.clone(), show.clone());
             move |_| {
                 if root.visible_child_name().as_deref() == Some("edit") {
-                    changed();
+                    left();
                     show();
                 }
             }
@@ -1519,6 +1570,85 @@ impl OutputCell {
     }
 }
 
+/// The name the focused widget `name` has once `change` is made: a table's
+/// widgets are named after their row, which a new phrase renames.
+fn renamed(name: String, change: &Change) -> String {
+    let Change::Table {
+        key,
+        edit: TableEdit::Set { was, key: now, .. },
+    } = change
+    else {
+        return name;
+    };
+    let prefix = |row: &str| format!("opt-{key}-{}-", row.replace(' ', "_"));
+    match name.strip_prefix(&prefix(was)) {
+        Some(cell) => format!("{}{cell}", prefix(now.trim())),
+        None => name,
+    }
+}
+
+/// Focus `widget` again after a redraw. A text field keeps its caret and
+/// selection: focusing it anew would select all, and the next key would
+/// replace what is there.
+fn focus_again(widget: &gtk::Widget, selection: Option<(i32, i32)>) {
+    let field =
+        widget.is::<gtk::Entry>() || widget.is::<adw::EntryRow>() || widget.is::<adw::SpinRow>();
+    match (field.then(|| first_text(widget)).flatten(), selection) {
+        (Some(text), Some((start, end))) => {
+            text.grab_focus_without_selecting();
+            text.select_region(start, end);
+        }
+        _ => {
+            grab(widget);
+        }
+    }
+}
+
+/// Focus `widget`, or what is inside it: a cell is a stack, which can
+/// refuse the focus its visible button takes.
+fn grab(widget: &gtk::Widget) -> bool {
+    if widget.grab_focus() {
+        return true;
+    }
+    let mut child = widget.first_child();
+    while let Some(at) = child {
+        if at.is_child_visible() && grab(&at) {
+            return true;
+        }
+        child = at.next_sibling();
+    }
+    false
+}
+
+fn first_text(widget: &gtk::Widget) -> Option<gtk::Text> {
+    if let Some(text) = widget.downcast_ref::<gtk::Text>() {
+        return Some(text.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(at) = child {
+        if let Some(text) = first_text(&at) {
+            return Some(text);
+        }
+        child = at.next_sibling();
+    }
+    None
+}
+
+/// The scroller a preferences page keeps its groups in.
+fn scrolled(widget: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
+    if let Some(scrolled) = widget.downcast_ref::<gtk::ScrolledWindow>() {
+        return Some(scrolled.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(at) = child {
+        if let Some(found) = scrolled(&at) {
+            return Some(found);
+        }
+        child = at.next_sibling();
+    }
+    None
+}
+
 /// The key a row changes and how it builds the change.
 fn set_closure(row: &Row) -> (String, impl Fn(String) -> Change + Clone) {
     let key = row.key.clone();
@@ -1532,7 +1662,7 @@ fn set_closure(row: &Row) -> (String, impl Fn(String) -> Change + Clone) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::processing_ui::tests::{all, installed};
+    use crate::processing_ui::tests::{all, installed, pump, type_keys};
     use crate::secret_store::tests::Memory;
     use myna_core::graphs::{Graph, GraphStep, Graphs};
     use myna_core::text_wire::Served;
@@ -1930,6 +2060,156 @@ mod tests {
                 .emit_clicked();
             assert_eq!(stored(&ui)["cmds.en"], "smiley = 🙂\n");
             assert!(named(&page, "opt-cmds-smiley-say").is::<gtk::Entry>());
+        });
+    }
+
+    /// `page` on screen, so its widgets can hold focus.
+    fn shown(ui: &Rc<ProcessingUi>, page: &StepSettings) -> gtk::Window {
+        let nav = ui.nav();
+        let window = gtk::Window::builder()
+            .child(&nav)
+            .default_width(800)
+            .default_height(900)
+            .build();
+        window.present();
+        pump(500);
+        assert_eq!(nav.visible_page().as_ref(), Some(&page.page));
+        window
+    }
+
+    /// Focus field `name` with the caret at its end, as a click there does.
+    fn click_into(page: &StepSettings, name: &str) {
+        let mut inside = vec![named(page, name)];
+        all(&named(page, name), &mut inside);
+        let field = inside
+            .into_iter()
+            .find_map(|w| w.downcast::<gtk::Text>().ok())
+            .expect("a text field");
+        assert!(field.grab_focus_without_selecting(), "{name} takes focus");
+        field.set_position(-1);
+        pump(100);
+    }
+
+    /// The text field of `name` as the page draws it now.
+    fn text_of(page: &StepSettings, name: &str) -> String {
+        named(page, name)
+            .downcast::<gtk::Editable>()
+            .unwrap()
+            .text()
+            .into()
+    }
+
+    #[test]
+    fn typing_goes_into_a_new_command_row_at_once() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[]);
+            let window = shown(&ui, &page);
+            named(&page, "opt-cmds-add")
+                .downcast::<adw::ActionRow>()
+                .unwrap()
+                .emit_by_name::<()>("activated", &[]);
+            pump(200);
+            type_keys(&window, "smiley");
+            assert_eq!(text_of(&page, "opt-cmds-new-say"), "smiley");
+            window.destroy();
+        });
+    }
+
+    #[test]
+    fn tab_after_renaming_a_phrase_keeps_typing_in_the_row() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[("cmds.en", "smiley = x\n")]);
+            let window = shown(&ui, &page);
+            click_into(&page, "opt-cmds-smiley-say");
+            type_keys(&window, "s");
+            window.child_focus(gtk::DirectionType::TabForward);
+            pump(200);
+            // Tab selects the next field's text, so this replaces it.
+            type_keys(&window, "yz");
+            assert_eq!(text_of(&page, "opt-cmds-smileys-types"), "yz");
+            window.destroy();
+        });
+    }
+
+    /// The shipped commands table, whose second column is not a plain entry.
+    #[test]
+    fn tab_after_renaming_a_command_stays_on_its_row() {
+        crate::ui::on_gtk_thread(|| {
+            let sample = SAMPLE.replace(
+                r#""label":"Types"}"#,
+                r#""label":"Types","command_output":true}"#,
+            );
+            let (ui, page, _) = setup_with(&sample, &[("cmds.en", "smiley = x\n")]);
+            let window = shown(&ui, &page);
+            click_into(&page, "opt-cmds-smiley-say");
+            type_keys(&window, "s");
+            window.child_focus(gtk::DirectionType::TabForward);
+            pump(200);
+            // Long enough for GTK to move focus off a widget that is gone.
+            pump(1000);
+            let cell = named(&page, "opt-cmds-smileys-types");
+            let focus = GtkWindowExt::focus(&window).expect("focus");
+            assert!(focus.is_ancestor(&cell), "focus is on {focus:?}");
+            window.destroy();
+        });
+    }
+
+    #[test]
+    fn a_redraw_stays_scrolled_where_it_was() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[]);
+            let window = shown(&ui, &page);
+            window.set_default_size(800, 300);
+            pump(300);
+            let scroll = scrolled(page.content.upcast_ref()).expect("a scrolled page");
+            scroll.vadjustment().set_value(200.0);
+            click_into(&page, "opt-url");
+            let before = scroll.vadjustment().value();
+            assert!(before > 0.0);
+            page.change(Change::Set {
+                key: "on".into(),
+                value: "false".into(),
+            })
+            .unwrap();
+            pump(500);
+            assert_eq!(scroll.vadjustment().value(), before);
+            window.destroy();
+        });
+    }
+
+    #[test]
+    fn applying_a_text_setting_keeps_the_caret_in_it() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[]);
+            let window = shown(&ui, &page);
+            click_into(&page, "opt-name");
+            type_keys(&window, "1");
+            // Enter.
+            GtkWindowExt::focus(&window)
+                .unwrap()
+                .emit_by_name::<()>("activate", &[]);
+            pump(200);
+            assert_eq!(stored(&ui)["name"], "gemma1");
+            type_keys(&window, "2");
+            assert_eq!(text_of(&page, "opt-name"), "gemma12");
+            window.destroy();
+        });
+    }
+
+    #[test]
+    fn stepping_a_number_keeps_focus_in_it() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page, _) = setup(&[]);
+            let window = shown(&ui, &page);
+            click_into(&page, "opt-n");
+            named(&page, "opt-n")
+                .downcast::<adw::SpinRow>()
+                .unwrap()
+                .set_value(5.0);
+            pump(200);
+            assert_eq!(stored(&ui)["n"], "5.0");
+            assert_eq!(page.focus_name().as_deref(), Some("opt-n"));
+            window.destroy();
         });
     }
 
