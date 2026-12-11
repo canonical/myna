@@ -24,12 +24,14 @@
 //! - **Application half** (Phase C): the window/pill UI, GLArea renderer,
 //!   D-Bus consumer, lab and simulator modes.
 //!
-//! Privacy invariant: state + level only — nothing here
-//! ever sees, renders, logs, or persists transcript content; no network.
+//! Privacy invariant: state and level, plus the text a processing graph
+//! holds back (`DraftText`/`DraftTail`), which [`bubble`] renders where the
+//! HUD hosts itself. Nothing here logs or persists that text; no network.
 
 pub mod accent;
 pub mod appearance;
 pub mod bar;
+pub mod bubble;
 pub mod bus;
 pub mod clipboard;
 pub mod dbus_consumer;

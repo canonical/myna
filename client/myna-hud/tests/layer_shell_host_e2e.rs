@@ -5,7 +5,8 @@
 // publisher on a private bus, with libwayland's request log on
 // (`WAYLAND_DEBUG=client`): the layer surface's role, its anchor, margin,
 // keyboard interactivity and exclusive zone, and the input region, as a
-// compositor receives them, across an idle unmap and remap.
+// compositor receives them, across an idle unmap and remap, and the size it
+// asks for as the held-text draft grows above the pill and goes.
 //
 // Needs sway and dbus-daemon, which the workshop has; it fails without them.
 
@@ -24,6 +25,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use myna_hud::bubble::PILL_GAP;
+use myna_hud::pill::PILL_WIDTH;
 use myna_platform::status_surface::BOTTOM_MARGIN;
 use support::{dictation, wait_for, Hud, PrivateBus, WAIT};
 
@@ -221,6 +224,19 @@ fn expected_calls() -> Vec<String> {
     .into()
 }
 
+/// The size the layer surface last asked for.
+fn last_size(lines: &[String], layer: &LayerSurface) -> Option<(i32, i32)> {
+    let target = format!("zwlr_layer_surface_v1#{}.set_size", layer.id);
+    let (width, height) = lines
+        .iter()
+        .rev()
+        .find_map(|l| request(l, &target))?
+        .trim_start_matches('(')
+        .trim_end_matches(')')
+        .split_once(", ")?;
+    Some((width.parse().ok()?, height.parse().ok()?))
+}
+
 fn configured(lines: &[String], layer: &LayerSurface) -> bool {
     let target = format!("zwlr_layer_surface_v1#{}.configure", layer.id);
     let attach = format!("wl_surface#{}.attach", layer.surface);
@@ -296,6 +312,26 @@ fn the_hud_is_a_layer_surface_on_wayland() {
         input_region_is_empty(&log.lines(), second.surface),
         "the remapped HUD takes pointer input"
     );
+
+    // A held draft grows the surface upwards; the anchor keeps its bottom.
+    // GTK asks for its 200x200 default first, then for the pill's size.
+    let pill = log.wait_for("the pill never got its size", |lines| {
+        last_size(lines, &second)
+            .filter(|&(width, _)| width == PILL_WIDTH)
+            .map(|(_, height)| height)
+    });
+    dictation::hold(&publisher, "The quick brown fox.", "jumps");
+    log.wait_for("the draft did not grow the layer surface", |lines| {
+        last_size(lines, &second).filter(|&(_, height)| height > pill + PILL_GAP)
+    });
+    assert!(
+        input_region_is_empty(&log.lines(), second.surface),
+        "the HUD with a draft takes pointer input"
+    );
+    dictation::hold(&publisher, "", "");
+    log.wait_for("the layer surface kept the drained draft's size", |lines| {
+        last_size(lines, &second).filter(|&(_, height)| height <= pill + 2)
+    });
 
     let status = hud.terminate();
     assert_eq!(status.code(), Some(0), "myna-hud exited {status}");

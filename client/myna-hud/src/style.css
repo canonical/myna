@@ -171,3 +171,28 @@ window.myna-hud-window {
     background-color: rgba(0, 0, 0, 0.95);
     border: 2px solid rgba(255, 255, 255, 0.9);
 }
+
+/* The held-text draft (bubble.rs), as the GNOME extension draws it
+ * (`extensions/myna-shell/draft.js`): the pill's own colour, so it reads as
+ * the surface it grows out of, with the recogniser's guess dimmed by the
+ * markup. Opaque: its tail overlaps it by design. */
+.myna-hud-draft {
+    background-color: #2f2f2f;
+    color: #ffffff;
+    border-radius: 20px;
+    padding: 14px 20px;
+    font-size: 15pt;
+}
+
+/* Grows out of the pill as the first words are held, and drains back into
+ * it as they are typed. GTK drops transitions when animations are off. */
+/* The bubble with its tail. */
+.myna-hud-draft-bubble {
+    transition: opacity 180ms ease-out, transform 180ms ease-out;
+}
+
+.myna-hud-draft-bubble.myna-hud-draft-hidden {
+    opacity: 0;
+    transform: scale(0.6);
+    transition: opacity 160ms ease-in, transform 160ms ease-in;
+}

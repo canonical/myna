@@ -243,7 +243,13 @@ fn activate_hosted(app: &adw::Application, host: Option<host::Kind>, profile: Pr
     // state change and its redraw can never interleave.
     let hud_for_events = hud.clone();
     glib::spawn_future_local(async move {
-        let mut service = DictationService::builder()
+        let mut builder = DictationService::builder();
+        // The draft is the host's to draw: GNOME's extension draws its own.
+        if host.is_some() {
+            let hud = hud_for_events.clone();
+            builder = builder.on_draft_changed(move |text, tail| hud.set_draft(text, tail));
+        }
+        let mut service = builder
             .on_state_changed({
                 let hud = hud_for_events.clone();
                 move |state, status_message| {

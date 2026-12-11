@@ -8,12 +8,14 @@
 // hand GDK the old size: "Gtk-CRITICAL: Allocation height too small", seen
 // on Xubuntu. This window manager answers as xfwm4 does, a little late as
 // xfwm4 is under load, and the HUD is driven through every size change a
-// dictation makes. Gated like the other GTK suites (`ui-check`).
+// dictation makes, the held-text draft included. Gated like the other GTK
+// suites (`ui-check`).
 
 #![expect(
     clippy::indexing_slicing,
     clippy::unwrap_used,
     clippy::expect_used,
+    clippy::panic,
     reason = "integration test helpers"
 )]
 
@@ -33,6 +35,7 @@ use x11rb::protocol::xproto::{
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
 
+use myna_hud::bubble::{MAX_WIDTH, PILL_GAP};
 use myna_platform::status_surface::{placement, Point, Rect, Size, BOTTOM_MARGIN};
 use support::{dictation, wait_until, Headless, Hud, PrivateBus};
 
@@ -269,4 +272,110 @@ fn the_pill_is_never_laid_out_under_its_content() {
         failed, 0,
         "{failed} of {CYCLES} cycles laid the pill out too small:\n{log}"
     );
+}
+
+fn size(conn: &RustConnection, window: Window) -> Option<(i32, i32)> {
+    let geometry = conn.get_geometry(window).ok()?.reply().ok()?;
+    Some((geometry.width.into(), geometry.height.into()))
+}
+
+/// The HUD's size once it sits bottom-centre, `fits`, and stays.
+fn settled(
+    conn: &RustConnection,
+    root: Window,
+    what: &str,
+    fits: impl Fn(i32, i32) -> bool,
+) -> (i32, i32) {
+    const STEADY: usize = 5;
+    let deadline = std::time::Instant::now() + support::WAIT;
+    let (mut seen, mut last, mut steady) = (None, None, 0);
+    while std::time::Instant::now() < deadline {
+        if let Some(window) = hud_window(conn, root) {
+            std::thread::sleep(LAG * 4);
+            let now = size(conn, window);
+            if now.is_some_and(|(w, h)| fits(w, h)) && centred(conn, root, window) {
+                // Settled: the same over a few of the manager's replies.
+                steady = if now == last { steady + 1 } else { 0 };
+                last = now;
+                if steady == STEADY {
+                    return now.unwrap();
+                }
+                continue;
+            }
+            steady = 0;
+            let at = conn
+                .translate_coordinates(window, root, 0, 0)
+                .ok()
+                .and_then(|c| c.reply().ok())
+                .map(|t| (t.dst_x, t.dst_y));
+            seen = Some((now, at));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("timed out waiting for {what}: last seen (size, position) {seen:?}");
+}
+
+#[test]
+fn the_draft_grows_out_of_the_pill_and_back() {
+    if std::env::var_os("MYNA_HUD_GTK_TESTS").is_none() {
+        eprintln!("skipped: set MYNA_HUD_GTK_TESTS=1");
+        return;
+    }
+    let bus = PrivateBus::spawn().expect("dbus-daemon");
+    let headless = Headless::spawn("1024x768x24").expect("Xvfb");
+    let (conn, screen) = x11rb::connect(Some(&headless.display)).expect("connect to Xvfb");
+    let root = conn.setup().roots[screen].root;
+    window_manager(&headless.display);
+
+    let publisher = dictation::serve(&bus.address, "idle");
+    let mut hud = Hud(Command::new(env!("CARGO_BIN_EXE_myna-hud"))
+        .args(["--host", "x11"])
+        .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+        .env("DISPLAY", &headless.display)
+        .env("GIO_USE_VFS", "local")
+        .env("GSETTINGS_BACKEND", "memory")
+        .env_remove("WAYLAND_DISPLAY")
+        .env("GDK_BACKEND", "x11")
+        .env_remove("GDK_SCALE")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn myna-hud"));
+    let log = Arc::new(Mutex::new(Vec::new()));
+    {
+        let stderr = hud.0.stderr.take().unwrap();
+        let log = log.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                log.lock().unwrap().push(line);
+            }
+        });
+    }
+
+    dictation::publish(&publisher, "recording", "Listening");
+    let (pill_width, pill_height) = settled(&conn, root, "the pill alone", |_, _| true);
+
+    dictation::hold(&publisher, "The quick brown fox.", "jumps");
+    let (_, short) = settled(&conn, root, "a bubble above the pill", |_, h| {
+        h > pill_height + PILL_GAP
+    });
+
+    let long = "the quick brown fox jumps over the lazy dog ".repeat(20);
+    dictation::hold(&publisher, &long, "");
+    let (width, tall) = settled(&conn, root, "a long draft wraps at the widest", |w, h| {
+        w == MAX_WIDTH && h > short
+    });
+    assert!(width > pill_width, "the bubble is wider than the pill");
+    assert!(tall > short, "a long draft wraps onto more lines");
+
+    dictation::hold(&publisher, "", "");
+    // Back to the pill's size, give or take the line height GDK settles on.
+    settled(&conn, root, "the pill alone again", |w, h| {
+        w == pill_width && (h - pill_height).abs() <= 2
+    });
+
+    assert!(hud.0.try_wait().unwrap().is_none(), "myna-hud exited");
+    let log = log.lock().unwrap().join("\n");
+    assert!(!log.contains("CRITICAL"), "{log}");
+    assert!(!log.contains("Gtk-WARNING"), "{log}");
 }

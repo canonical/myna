@@ -36,6 +36,8 @@ use libadwaita::prelude::*;
 
 use myna_platform::Profile;
 
+use crate::bubble::{self, DraftBubble};
+use crate::draft::{draft_markup, DRAFT_LIMIT};
 use crate::host::Host;
 use crate::pill::{Pill, PILL_HEIGHT, PILL_WIDTH};
 use crate::states::Descriptor;
@@ -60,6 +62,9 @@ pub(crate) const FADE_HIDDEN_CLASS: &str = "myna-hud-fade-hidden";
 pub struct HudWindow {
     window: gtk::ApplicationWindow,
     pill: Rc<Pill>,
+    /// The held-text draft, above the pill. Fed only where the HUD hosts
+    /// itself: on GNOME the shell extension draws it.
+    draft: DraftBubble,
     /// The hidden state most recently requested, so a fade-out reversed
     /// mid-flight (a visible descriptor arrives within `FADE_MS`) does not
     /// go on to unmap a now-visible window.
@@ -106,12 +111,19 @@ impl HudWindow {
         // recording→idle→recording cycle.
         let holder = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         holder.set_size_request(PILL_WIDTH, RESTING_HEIGHT);
+        holder.set_halign(gtk::Align::Center);
         holder.append(pill.widget());
-        window.set_child(Some(&holder));
+        // The draft grows the window upwards: the hosts anchor its bottom.
+        let draft = DraftBubble::new();
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        column.append(draft.widget());
+        column.append(&holder);
+        window.set_child(Some(&column));
 
         let hud = Rc::new(Self {
             window,
             pill,
+            draft,
             pending_hidden: Cell::new(false),
             host: RefCell::new(None),
         });
@@ -176,6 +188,31 @@ impl HudWindow {
         self.fit_size();
     }
 
+    /// The text a processing graph holds back, and the recogniser's guess
+    /// after it; both empty when nothing is held.
+    pub fn set_draft(self: &Rc<Self>, text: &str, tail: &str) {
+        let markup = draft_markup(text, tail, DRAFT_LIMIT);
+        if !markup.is_empty() {
+            self.draft.show(&markup);
+            self.fit_size();
+            return;
+        }
+        let Some(generation) = self.draft.drain() else {
+            return;
+        };
+        let this = self.clone();
+        glib::timeout_add_local_once(Duration::from_millis(bubble::DRAIN_MS), move || {
+            if this.draft.finish_drain(generation) {
+                this.fit_size();
+            }
+        });
+    }
+
+    /// The draft bubble, for tests.
+    pub fn draft(&self) -> &DraftBubble {
+        &self.draft
+    }
+
     /// Say `text` to a screen reader.
     pub fn announce(&self, text: &str) {
         self.pill.announce(text);
@@ -191,9 +228,21 @@ impl HudWindow {
     /// width, whichever is taller: the floor was measured on one font and
     /// state, and a default under the minimum makes GTK allocate too little
     /// (Gtk-CRITICAL) where a taller line or an icon-bearing state needs more.
+    ///
+    /// A draft up widens it to the bubble's natural width, up to
+    /// [`bubble::MAX_WIDTH`], past which the bubble wraps.
     fn fit_size(&self) {
         let (_, natural, _, _) = self.pill.widget().measure(gtk::Orientation::Horizontal, -1);
-        let width = natural.max(PILL_WIDTH);
+        let draft = if self.draft.widget().is_visible() {
+            let (_, natural, _, _) = self
+                .draft
+                .widget()
+                .measure(gtk::Orientation::Horizontal, -1);
+            natural.min(bubble::MAX_WIDTH)
+        } else {
+            0
+        };
+        let width = natural.max(draft).max(PILL_WIDTH);
         let (minimum, ..) = self.window.measure(gtk::Orientation::Vertical, width);
         self.window
             .set_default_size(width, RESTING_HEIGHT.max(minimum));

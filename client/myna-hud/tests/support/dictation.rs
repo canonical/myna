@@ -11,6 +11,8 @@ use myna_hud::dbus_consumer::{BUS_NAME, OBJECT_PATH};
 struct Dictation {
     state: String,
     message: String,
+    draft_text: String,
+    draft_tail: String,
 }
 
 #[zbus::interface(name = "com.canonical.Myna.Dictation")]
@@ -32,6 +34,14 @@ impl Dictation {
         0.0
     }
     #[zbus(property)]
+    fn draft_text(&self) -> String {
+        self.draft_text.clone()
+    }
+    #[zbus(property)]
+    fn draft_tail(&self) -> String {
+        self.draft_tail.clone()
+    }
+    #[zbus(property)]
     fn hud_style(&self) -> String {
         "bar".into()
     }
@@ -51,6 +61,8 @@ pub(crate) fn serve(address: &str, state: &str) -> zbus::blocking::Connection {
             Dictation {
                 state: state.into(),
                 message: String::new(),
+                draft_text: String::new(),
+                draft_tail: String::new(),
             },
         )
         .unwrap()
@@ -73,4 +85,21 @@ pub(crate) fn publish(connection: &zbus::blocking::Connection, state: &str, mess
     let dictation = iface.get();
     zbus::block_on(dictation.status_message_changed(emitter)).expect("emit StatusMessage");
     zbus::block_on(dictation.state_changed(emitter)).expect("emit State");
+}
+
+/// Publish the text a processing graph holds back, and the guess after it.
+pub(crate) fn hold(connection: &zbus::blocking::Connection, text: &str, tail: &str) {
+    let iface = connection
+        .object_server()
+        .interface::<_, Dictation>(OBJECT_PATH)
+        .expect("served interface");
+    {
+        let mut dictation = iface.get_mut();
+        dictation.draft_text = text.into();
+        dictation.draft_tail = tail.into();
+    }
+    let emitter = iface.signal_emitter();
+    let dictation = iface.get();
+    zbus::block_on(dictation.draft_tail_changed(emitter)).expect("emit DraftTail");
+    zbus::block_on(dictation.draft_text_changed(emitter)).expect("emit DraftText");
 }

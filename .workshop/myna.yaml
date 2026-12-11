@@ -135,6 +135,7 @@ actions:
         /project/dev/headless-gtk.sh "$backend" \
         cargo test --workspace --lib \
           --test appearance_conformance --test xfce_appearance --test window_size \
+          --test draft_bubble \
           --test pill_icons \
           --test x11_host_resize -- --test-threads=1 --nocapture 2>&1 | tee "$log"
       [ "${PIPESTATUS[0]}" = 0 ] || rc=1
@@ -180,6 +181,7 @@ actions:
         /project/dev/headless-gtk.sh "$backend" \
         cargo llvm-cov --no-report --workspace --lib \
           --test appearance_conformance --test xfce_appearance --test window_size \
+          --test draft_bubble \
           --test pill_icons \
           --test x11_host_resize -- --test-threads=1
     done
