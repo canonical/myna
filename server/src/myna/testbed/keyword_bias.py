@@ -377,6 +377,13 @@ def _sound(word: str) -> str:
     return re.sub(r"(?:er|or|ar|ah)$", "a", sound)
 
 
+def _keyword_sound(keyword: str) -> str | None:
+    """``keyword``'s `_sound` if it closes on the "a" sound and is long enough
+    to have sound-alikes, else None."""
+    sound = _sound(keyword)
+    return sound if len(sound) >= _SOUND_MIN_LETTERS and sound.endswith("a") else None
+
+
 def sounds_like(words: Sequence[str], keyword: str) -> bool:
     """Whether ``words`` is one word another way of writing ``keyword``'s
     sound: "miner", "minor" and "mina" for "Myna", all too many edits or too
@@ -384,8 +391,8 @@ def sounds_like(words: Sequence[str], keyword: str) -> bool:
     sound, and never for a split run: "mine a" stays as heard."""
     if len(words) != 1:
         return False
-    sound = _sound(keyword)
-    return len(sound) >= _SOUND_MIN_LETTERS and sound.endswith("a") and _sound(words[0]) == sound
+    sound = _keyword_sound(keyword)
+    return sound is not None and _sound(words[0]) == sound
 
 
 def near_misses(words: Sequence[str], keywords: Sequence[str]) -> list[tuple[int, int, str]]:
@@ -402,6 +409,8 @@ def near_misses(words: Sequence[str], keywords: Sequence[str]) -> list[tuple[int
         fold = _fold(_letters(text))
         if len(fold) >= 3 and " " not in text:
             folds.setdefault(fold, text)
+    sounds = {fold: _keyword_sound(text) for fold, text in folds.items()}
+    listening = any(sounds.values())
     out: list[tuple[int, int, str]] = []
     for w0 in range(len(words)):
         for count in (1, 2, 3):
@@ -411,10 +420,11 @@ def near_misses(words: Sequence[str], keywords: Sequence[str]) -> list[tuple[int
             core = "".join(parts)
             if not core or any(part in folds for part in parts):
                 continue
+            heard = _sound(words[w0]) if listening and count == 1 else None
             for fold, keyword in folds.items():
                 if fold == core:
                     continue
-                if sounds_like(words[w0 : w0 + count], keyword):
+                if heard is not None and sounds[fold] == heard:
                     out.append((w0, w0 + count, keyword))
                     continue
                 if abs(len(fold) - len(core)) > max(2, len(fold) // 2):
