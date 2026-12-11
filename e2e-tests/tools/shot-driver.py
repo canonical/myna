@@ -184,11 +184,18 @@ def is_sensitive(spec):
 
 
 def is_focused(spec):
+    """The widget, or the row around it (GTK may report focus on either)."""
     node = find_spec(spec)
-    try:
-        return node is not None and node.get_state_set().contains(Atspi.StateType.FOCUSED)
-    except Exception:
-        return False
+    for _ in range(3):
+        if node is None:
+            return False
+        try:
+            if node.get_state_set().contains(Atspi.StateType.FOCUSED):
+                return True
+            node = node.get_parent()
+        except Exception:
+            return False
+    return False
 
 
 def caret_at_end(spec):

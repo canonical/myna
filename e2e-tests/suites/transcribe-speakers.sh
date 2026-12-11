@@ -50,6 +50,8 @@ evidence() {
         true" >/dev/null 2>&1
     return 0
 }
+# Q NAME: the path of NAME in Documents/Myna, quoted for the VM's shell.
+Q() { printf '"%s/%s"' "$DOCS" "$1"; }
 daemon_idle() { assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"; }
 
 step 0 "the rig: the deb, the diarization snap connected, a two-voice clip"
@@ -85,7 +87,7 @@ assert_on "the clip is longer than 30 s" \
 assert_on "the diarization snap is installed, its model with it" \
     "snap list myna-diarization && snap components myna-diarization | grep -q installed"
 assert_on "the diarization snap is connected to Myna beside Parakeet" \
-    "sudo snap connect myna:backend $DIARIZATION; snap connections myna | grep -q 'myna:backend.*$DIARIZATION' && snap connections myna | grep -q 'myna:backend.*$PARAKEET' && systemctl --user restart snap.myna.myna.service"
+    "sudo snap connect myna:backend $DIARIZATION; sudo snap connect myna-diarization:hardware-observe; snap connections myna | grep -q 'myna:backend.*$DIARIZATION' && snap connections myna | grep -q 'myna:backend.*$PARAKEET' && systemctl --user restart snap.myna.myna.service"
 assert_on "the dictation language is English" "snap run myna.config set language en"
 assert_dict "the virtual keyboard is up" 'keys_start'
 assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"
@@ -121,15 +123,15 @@ evidence labelled
 
 step 3 "renaming a speaker in the dialog rewrites the saved text and keeps the caret"
 shot waitfor:Diagnostics "tab:Transcribe" "sh:./myna-config /home/ubuntu/Music/dialogue.wav" \
-    "$(slowpoll "test -s '$DOCS/dialogue 2.txt'")" \
+    "$(slowpoll "test -s $(Q 'dialogue 2.txt')")" \
     "waitfor:Rename speakers to update the saved transcript" \
     "click:Speaker 1@text" "type:Alice" "focused:Speaker 1@text" "caretend:Speaker 1@text" \
     "waittext:Speaker 1@text=Alice" wait:2 \
     "focused:Speaker 1@text" "caretend:Speaker 1@text" shot:$S/05-renamed.png \
     || { echo "renaming Speaker 1 failed, or the caret left its field" >&2; FAILED=1; }
-assert_on "the saved text calls the first speaker Alice" "grep -q '^Alice: ' '$DOCS/dialogue 2.txt'"
-assert_on "no paragraph is still Speaker 1" "! grep -q '^Speaker 1: ' '$DOCS/dialogue 2.txt'"
-assert_on "Speaker 2 is unchanged" "grep -q '^Speaker 2: ' '$DOCS/dialogue 2.txt'"
+assert_on "the saved text calls the first speaker Alice" "grep -q '^Alice: ' $(Q 'dialogue 2.txt')"
+assert_on "no paragraph is still Speaker 1" "! grep -q '^Speaker 1: ' $(Q 'dialogue 2.txt')"
+assert_on "Speaker 2 is unchanged" "grep -q '^Speaker 2: ' $(Q 'dialogue 2.txt')"
 assert_on "the first transcript, another file, keeps its labels" "grep -q '^Speaker 1: ' $DOCS/dialogue.txt"
 daemon_idle
 evidence renamed

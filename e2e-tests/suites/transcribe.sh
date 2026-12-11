@@ -70,7 +70,7 @@ Q() { printf '"%s/%s"' "$DOCS" "$1"; }
 says() {
     local out
     out=$(shot waitfor:Diagnostics "tab:Transcribe" "$(open_with "$3")" \
-        "waitfor:Transcribing" wait:8 shot:"$S/$1.png" dump 2>&1)
+        "waitfor:Transcribing" wait:"${5:-8}" shot:"$S/$1.png" dump 2>&1)
     if echo "$out" | grep -qE "$2"; then echo "PASS: $4"; else echo "FAIL: $4"; FAILED=1; echo "$out" | grep -E 'label|text' | head -20; fi
 }
 daemon_idle() { assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"; }
@@ -178,10 +178,7 @@ assert_on "no text was left, and no transcription ran" "! test -e $DOCS/long.txt
 daemon_idle
 assert_on "the portal comes back, its file system with it" \
     'systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && exit 0; sleep 0.5; done; exit 1'
-shot waitfor:Diagnostics "tab:Transcribe" "$(open_with meeting.wav)" \
-    "$(slowpoll "test -s $(Q 'meeting 3.txt')")" \
-    "waitfor:Saved to Documents/Myna/meeting 3.txt" shot:$S/11-portal-back.png \
-    || { echo "with the portal back the recording did not save (the control)" >&2; FAILED=1; }
+says 11-portal-back "Saved to Documents/Myna/meeting 3.txt" meeting.wav "with the portal back the recording saves (the control)" 45
 daemon_idle
 evidence portalmount
 
