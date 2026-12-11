@@ -214,9 +214,20 @@ def caret_at_end(spec):
 
 
 INTERACTIVE = (
-    "push button", "button", "toggle button", "check box", "radio button", "switch",
-    "slider", "spin button", "combo box", "text", "entry", "password text",
-    "menu item", "link",
+    "push button",
+    "button",
+    "toggle button",
+    "check box",
+    "radio button",
+    "switch",
+    "slider",
+    "spin button",
+    "combo box",
+    "text",
+    "entry",
+    "password text",
+    "menu item",
+    "link",
 )
 
 
