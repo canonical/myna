@@ -49,6 +49,11 @@ pub struct Snapshot {
     /// predates them.
     pub activity: String,
     pub announcement: String,
+    /// Text a processing graph holds back from the field (`DraftText`),
+    /// and the recogniser's guess after it (`DraftTail`). Empty unless a
+    /// graph is holding; never logged.
+    pub draft_text: String,
+    pub draft_tail: String,
 }
 
 type StateCallback = Box<dyn Fn(&str, &str)>;
@@ -57,6 +62,7 @@ type AvailabilityCallback = Box<dyn Fn(bool)>;
 type HudStyleCallback = Box<dyn Fn(&str)>;
 type ActivityCallback = Box<dyn Fn(Option<Activity>)>;
 type AnnouncementCallback = Box<dyn Fn(&Announcement)>;
+type DraftCallback = Box<dyn Fn(&str, &str)>;
 
 /// Builder for [`DictationService`] — the callbacks are all optional, in the
 /// GJS original's spirit.
@@ -68,6 +74,7 @@ pub struct DictationServiceBuilder {
     on_hud_style_changed: Option<HudStyleCallback>,
     on_activity_changed: Option<ActivityCallback>,
     on_announcement: Option<AnnouncementCallback>,
+    on_draft_changed: Option<DraftCallback>,
 }
 
 impl DictationServiceBuilder {
@@ -114,8 +121,17 @@ impl DictationServiceBuilder {
         self
     }
 
+    /// Called with `(text, tail)` whenever the held draft changes, and with
+    /// two empty strings when the publisher goes.
+    pub fn on_draft_changed(mut self, f: impl Fn(&str, &str) + 'static) -> Self {
+        self.on_draft_changed = Some(Box::new(f));
+        self
+    }
+
     pub fn build(self) -> DictationService {
         DictationService {
+            on_draft_changed: self.on_draft_changed,
+            last_draft: None,
             on_activity_changed: self.on_activity_changed,
             on_announcement: self.on_announcement,
             last_activity: None,
@@ -141,6 +157,9 @@ pub struct DictationService {
     on_hud_style_changed: Option<HudStyleCallback>,
     on_activity_changed: Option<ActivityCallback>,
     on_announcement: Option<AnnouncementCallback>,
+    on_draft_changed: Option<DraftCallback>,
+    /// The last `(text, tail)` draft emitted: every level tick re-sends it.
+    last_draft: Option<(String, String)>,
     last_activity: Option<String>,
     last_announcement: Option<u64>,
     watching: bool,
@@ -197,6 +216,7 @@ impl DictationService {
             cb(crate::states::wire::IDLE, "");
         }
         self.reflect_activity("");
+        self.reflect_draft("", "");
         self.last_announcement = None;
         if let Some(cb) = &self.on_availability_changed {
             cb(false);
@@ -221,6 +241,16 @@ impl DictationService {
         }
     }
 
+    fn reflect_draft(&mut self, text: &str, tail: &str) {
+        let held = (text.to_owned(), tail.to_owned());
+        if self.last_draft.as_ref() != Some(&held) {
+            self.last_draft = Some(held);
+            if let Some(cb) = &self.on_draft_changed {
+                cb(text, tail);
+            }
+        }
+    }
+
     fn reflect(&mut self, snapshot: Snapshot) {
         if self.last_hud_style.as_deref() != Some(snapshot.hud_style.as_str()) {
             self.last_hud_style = Some(snapshot.hud_style.clone());
@@ -236,6 +266,7 @@ impl DictationService {
             }
         }
         self.reflect_activity(&snapshot.activity);
+        self.reflect_draft(&snapshot.draft_text, &snapshot.draft_tail);
         if let Some(said) = Announcement::parse(&snapshot.announcement) {
             if self.last_announcement != Some(said.seq) {
                 self.last_announcement = Some(said.seq);

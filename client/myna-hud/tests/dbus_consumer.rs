@@ -386,3 +386,60 @@ fn a_publisher_without_the_properties_changes_nothing() {
     });
     assert_eq!(*log.borrow(), ["do -"], "only the first, empty reading");
 }
+
+// --- the held-text draft ----------------------------------------------------
+
+type Drafts = Rc<RefCell<Vec<(String, String)>>>;
+
+fn drafting() -> (DictationService, Drafts) {
+    let drafts: Drafts = Rc::default();
+    let seen = drafts.clone();
+    let mut svc = DictationService::builder()
+        .on_draft_changed(move |text, tail| {
+            seen.borrow_mut().push((text.to_owned(), tail.to_owned()));
+        })
+        .build();
+    svc.enable();
+    (svc, drafts)
+}
+
+fn held(text: &str, tail: &str) -> Snapshot {
+    Snapshot {
+        state: wire::RECORDING.into(),
+        draft_text: text.into(),
+        draft_tail: tail.into(),
+        ..Default::default()
+    }
+}
+
+fn pair(text: &str, tail: &str) -> (String, String) {
+    (text.to_owned(), tail.to_owned())
+}
+
+#[test]
+fn the_draft_follows_the_publisher_once_per_change() {
+    let (mut svc, drafts) = drafting();
+    svc.simulate_name_appeared(held("", "the quick"));
+    // Level ticks push the whole set again: an unchanged draft is not news.
+    svc.simulate_properties_changed(held("", "the quick"));
+    svc.simulate_properties_changed(held("The quick brown fox.", "jumps"));
+    svc.simulate_properties_changed(held("", ""));
+    assert_eq!(
+        *drafts.borrow(),
+        [
+            pair("", "the quick"),
+            pair("The quick brown fox.", "jumps"),
+            pair("", ""),
+        ]
+    );
+}
+
+#[test]
+fn the_draft_clears_when_the_publisher_goes() {
+    let (mut svc, drafts) = drafting();
+    svc.simulate_name_appeared(held("Held back.", ""));
+    svc.simulate_name_vanished();
+    // A publisher back with nothing held shows nothing new.
+    svc.simulate_name_appeared(held("", ""));
+    assert_eq!(*drafts.borrow(), [pair("Held back.", ""), pair("", "")]);
+}

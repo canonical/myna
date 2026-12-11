@@ -179,6 +179,8 @@ fn snapshot_from(map: &HashMap<String, OwnedValue>) -> Snapshot {
         hud_style: string_of(map, "HudStyle"),
         activity: string_of(map, "Activity"),
         announcement: string_of(map, "Announcement"),
+        draft_text: string_of(map, "DraftText"),
+        draft_tail: string_of(map, "DraftTail"),
     }
 }
 
@@ -192,4 +194,26 @@ fn double_of(map: &HashMap<String, OwnedValue>, key: &str) -> f64 {
     map.get(key)
         .and_then(|v| f64::try_from(v.clone()).ok())
         .unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(value: &str) -> OwnedValue {
+        zbus::zvariant::Value::from(value)
+            .try_into()
+            .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    #[test]
+    fn the_held_draft_is_read() {
+        let map = HashMap::from([
+            ("DraftText".to_owned(), text("The quick brown fox.")),
+            ("DraftTail".to_owned(), text("jumps")),
+        ]);
+        let snapshot = snapshot_from(&map);
+        assert_eq!(snapshot.draft_text, "The quick brown fox.");
+        assert_eq!(snapshot.draft_tail, "jumps");
+    }
 }
