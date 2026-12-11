@@ -28,7 +28,6 @@ set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
 
-REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 LIB='. myna-shot/dictation-lib.sh'
 # shellcheck disable=SC2016 # expands in the VM
 SETTINGS='$HOME/snap/myna/common/.config/glib-2.0/settings'
@@ -39,6 +38,7 @@ EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 CHECK='python3 -I myna-shot/typed-check.py'
 MODELS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation TextModels'
 S=shots/past-dictations
+CURLY=$'\u201cpersonali[sz]ed\u201d'
 SHORT='the quick brown fox jumps over twenty three lazy dogs'
 QUOTE='deliver a quote personalized end quote class'
 READING=(
@@ -94,7 +94,7 @@ dictate() {
     dict 'sleep 2'
     dict dictation_toggle
     assert_dict "$1: idle after the stop" 'wait_until 120 dictation_state_is idle'
-    assert_dict "$1: something is typed" 'wait_until 20 sh -c ". myna-shot/dictation-lib.sh; [ -n \"\$(field_get plain)\" ]"'
+    assert_dict "$1: something is typed" "typed() { [ -n \"\$(field_get plain)\" ]; }; wait_until 20 typed"
     dict "field_get plain > myna-shot/out/typed.txt
         journalctl --user -u snap.myna.myna.service --since @$since --no-pager -o cat | $CHECK pieces > myna-shot/out/pieces.json
         cat myna-shot/out/typed.txt"
@@ -225,11 +225,11 @@ step 6 "a spoken quote pair is typed as curly quotes"
 clip quote.wav 0.5 1.5 "$QUOTE"
 dictate quote quote.wav
 evidence quote
-assert_on "the field holds a curly-quoted personalized" "grep -qE '“personali[sz]ed”' myna-shot/out/typed.txt"
+assert_on "the field holds a curly-quoted personalized" "grep -qE '$CURLY' myna-shot/out/typed.txt"
 assert_on "the spoken words quote and end quote are gone" "! grep -qiE 'quote' myna-shot/out/typed.txt"
 assert_on "no straight quote either" "! grep -q '\"' myna-shot/out/typed.txt"
 assert_on "no space before the final stop" "! grep -qE '\\s[.?!]' myna-shot/out/typed.txt"
-assert_on "the record says the same" "$(last_typed) | grep -qE '“personali[sz]ed”'"
+assert_on "the record says the same" "$(last_typed) | grep -qE '$CURLY'"
 
 step 7 "a long reading with breath pauses: no seam of a pause cut shows"
 clip reading.wav 0.9 2.5 "${READING[@]}"

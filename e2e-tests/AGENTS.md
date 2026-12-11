@@ -211,6 +211,20 @@ cases that need Tidy up speech print `SKIP`. A suite that skips because its
 `E2E_REQUIRE="step-settings"` (set by the workflow) makes that skip
 fail the run, so it can never pass green by not running.
 
+The `past-dictations` suite (`# requires: E2E_TEXT_SNAP`, snapshot `rig`,
+so Parakeet is the connected model) is the one that dictates real speech:
+`tools/speech-clip.py` synthesizes it with espeak-ng (installed in the VM
+when missing; slow, low voice, silence between sentences so Parakeet cuts at
+the pauses) and `pw-cat` plays each clip once into the virtual microphone
+after the press. The setup is Clean and tidy on the tree's myna-text. It
+covers Keep a Record off and on, the entry (`model`, the mode 600 recording
+in the mode 700 `history-audio/`), the Past Dictations page through
+`shot ... dump` (subtitle, Copy Text, Play Recording, "No changes" counts
+against the steps that changed nothing), Clear, switching the record off,
+and the text typed: a spoken quote pair, and a long reading whose seams are
+checked by `tools/typed-check.py` against the pieces the daemon logged as
+committed (its debug tier). Clips are synthesized, never a person's voice.
+
 Seeing the shell extension (the captions overlay, the clipboard output) needs
 a GNOME that has scanned it, and gnome-shell scans only at start. After the
 deb installs, `gnome_relogin` (`suites/lib.sh`) is the log out and in: it
