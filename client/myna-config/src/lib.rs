@@ -62,6 +62,7 @@ pub mod transcribe;
 mod transcribe_ui;
 pub mod ui;
 pub mod version_skew;
+mod voice_row;
 
 pub const APP_ID: &str = "com.canonical.Myna.Config";
 pub const GETTEXT_DOMAIN: &str = "myna-config";

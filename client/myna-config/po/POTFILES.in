@@ -37,6 +37,7 @@ src/captions_live.rs
 src/captions_look_ui.rs
 src/kind_tabs.rs
 src/graphs_view.rs
+src/voice_row.rs
 src/sources.rs
 src/processing_ui.rs
 src/engine_row.rs

@@ -53,6 +53,8 @@ pub struct ProcessingUi {
     /// The speech models that offer a choice of engine, as the daemon
     /// last published them.
     pub(crate) engines: RefCell<Vec<myna_core::engines::ModelEngines>>,
+    /// The installed voices, as the daemon publishes them.
+    pub(crate) voices: RefCell<Vec<myna_core::voice_wire::Voice>>,
     pub(crate) editor: RefCell<Option<crate::graph_editor_ui::Editor>>,
     /// Each curated provider snap's standing, as snapd last said.
     pub(crate) standings: RefCell<BTreeMap<String, Standing>>,
@@ -160,6 +162,7 @@ impl ProcessingUi {
             rows: RefCell::default(),
             served: RefCell::default(),
             engines: RefCell::default(),
+            voices: RefCell::default(),
             editor: RefCell::default(),
             standings: RefCell::default(),
             busy: RefCell::default(),
@@ -234,6 +237,18 @@ impl ProcessingUi {
                 if let Some(ui) = ui.upgrade() {
                     if *ui.served.borrow() != served {
                         *ui.served.borrow_mut() = served;
+                        ui.refresh();
+                    }
+                }
+            }
+        });
+        crate::text_models::follow_property("Voices", {
+            let ui = Rc::downgrade(&ui);
+            move |json| {
+                if let Some(ui) = ui.upgrade() {
+                    let voices = crate::voice_row::parse(json.as_deref());
+                    if *ui.voices.borrow() != voices {
+                        *ui.voices.borrow_mut() = voices;
                         ui.refresh();
                     }
                 }

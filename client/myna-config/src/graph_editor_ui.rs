@@ -541,6 +541,9 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
         }
         put(&editor.outputs, row.upcast());
     }
+    if let Some(row) = crate::voice_row::row(ui, graph) {
+        put(&editor.outputs, row);
+    }
     if graphs_view::saves_text_file(graph) {
         let row = adw::ActionRow::builder()
             .title(graphs_view::text_file_output())
@@ -850,6 +853,31 @@ mod tests {
                 1,
                 "{titles:?}"
             );
+        });
+    }
+
+    #[test]
+    fn a_setup_that_reads_aloud_offers_the_installed_voices() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Dictation);
+            let id = ui.editor.borrow().as_ref().unwrap().id.clone();
+            assert!(find_named(&page, "voice").is_none(), "nothing is read");
+            *ui.voices.borrow_mut() = crate::voice_row::parse(Some(
+                r#"[{"id":"en_US-norman-medium","language":"en-US","name":"Norman"}]"#,
+            ));
+            graphs_ui::change(&ui, &id, |g| {
+                g.outputs.push(myna_core::graphs::Output {
+                    sink: Sink::Speak,
+                    steps: Vec::new(),
+                });
+            });
+            refresh(&ui);
+            let row = find_named(&page, "voice")
+                .and_then(|w| w.downcast::<adw::ComboRow>().ok())
+                .expect("a voice row");
+            row.set_selected(1);
+            let stored = ui.processing().graph(&id).unwrap().voice.clone();
+            assert_eq!(stored.as_deref(), Some("en_US-norman-medium"));
         });
     }
 

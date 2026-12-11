@@ -354,9 +354,11 @@ impl ContentSlot {
                 || ModelFamily::from_snap_name(&self.snap).is_some())
     }
 
-    /// A text model provider's slot, connected beside the speech model.
-    fn is_text_provider(&self) -> bool {
-        myna_core::text::CURATED.contains(&self.snap.as_str())
+    /// A text model or voice provider's slot, connected beside the speech
+    /// model.
+    fn is_helper_provider(&self) -> bool {
+        let snap = self.snap.as_str();
+        myna_core::text::CURATED.contains(&snap) || myna_core::voice_wire::CURATED.contains(&snap)
     }
 
     fn feeds_myna(&self) -> bool {
@@ -374,7 +376,7 @@ pub fn connection_snapshot(connections: &ContentConnections) -> ConnectionSnapsh
     let mut discovered = BTreeSet::new();
     let mut connected = BTreeSet::new();
     let mut strays = BTreeSet::new();
-    for slot in connections.slots.iter().filter(|s| !s.is_text_provider()) {
+    for slot in connections.slots.iter().filter(|s| !s.is_helper_provider()) {
         let backend = BackendIdentity::new(&slot.snap, &slot.slot);
         match (slot.is_model(), slot.feeds_myna()) {
             (true, true) => {
