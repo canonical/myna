@@ -67,9 +67,10 @@ Shipped server results (`myna-bench`, off -> on; Parakeet compares bias+correct 
 
 Words that sound like a keyword (2026-12-11, "Myna"):
 
-- A name pronounced like an ordinary word is decoded as that word: /ˈmaɪnə/ is "miner", "minor" or "mina" to a non-rhotic speaker, 2-3 edits or too short for the spelling filter, so no backend ever scored it. `sounds_like` admits them (one word, y as i, closing -er/-or/-ar/-ah as -a; only for keywords of that shape).
+- A name pronounced like an ordinary word is decoded as that word: /ˈmaɪnə/ is "miner", "minor" or "mina" to a non-rhotic speaker, 2-3 edits or too short for the spelling filter, so no backend ever scored it. `sounds_like` admits them (one word, y as i, a doubled letter once, closing -er/-or/-ar/-ah as -a; only for keywords of 4+ letters of that shape).
 - Parakeet gives a sound-alike 4 nats/letter instead of 2. Whisper and FunASR keep their margins: their spoken and real "minor"s overlap at every threshold, so widening only buys false hits.
-- A split run ("mine a") is never a sound-alike. A real "minor" can now become the keyword (Parakeet: 1 of 70, "minor key").
+- A split run ("mine a") is never a sound-alike, but Parakeet often decodes "mine a" as one word, "minor", which then is one. Parakeet false hits on the first set went 3 -> 6 of 120: 1 of 70 real miner/minor ("minor key") and 2 more of 10 "Is that mine a or b?"; on the second set 0 -> 0 of 120.
+- Only "Myna" in Piper voices backs the 4 nats. The rule is language-blind and also pairs ordinary words with other `-a` names and brands, all unmeasured on audio: dinner/Dina, never/Neva, silver/Silva, mayor/Maya, mirror/Mira, letter/Leta, career/Cara, terror/Terra, visor/Visa, wander/Wanda, and Spanish -ar infinitives (tomar/Toma). Measure such a pair before widening the rule or the margin.
 - 10 Piper voices saying "Mynah" in 8 sentences (`Clip.keywords = ["Myna"]`) plus 12 miner/minor/mine sentences each, before -> after recall: Parakeet 25 -> 60% (a second set of voices and sentences 40 -> 69%), Whisper NPU 33 -> 36% (33 -> 38%), SenseVoice 10 -> 11%. espeak and Piper read "Myna" as "meena": synthesise it as "Mynah".
 - The dev-clean keyword tier holds no sound-alike of its keywords or distractors, so its numbers above are unchanged by this.
 
