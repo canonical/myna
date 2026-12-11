@@ -970,10 +970,11 @@ impl DesktopController {
                     // resync below (manual test report, 2026-07-31).
                     self.trigger.resync().await;
                 }
-                Err(err) if err.needs_restart() => {
-                    // A model connected after login: the daemon restarts to
-                    // see it. Nothing failed, so this is a notice.
-                    myna_core::info_log!("ctrl", "utterance needs a restart: {err}");
+                Err(err) if err.is_notice() => {
+                    // A model connected after login (the daemon restarts to
+                    // see it), or one downloading its model on first run:
+                    // nothing failed, so this is a notice.
+                    myna_core::info_log!("ctrl", "utterance is a notice: {err}");
                     self.indicator
                         .set_state(IndicatorState::recoverable(err.headline()))
                         .await;
