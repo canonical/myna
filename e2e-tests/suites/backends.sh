@@ -195,7 +195,7 @@ if on 'espeak-ng --voices | grep -q " cmn "'; then
         "espeak-ng -v cmn -s 120 -w myna-shot/zh.wav '$SENTENCE_ZH'"
     assert_on "the dictation language is Chinese" "snap run myna.config set language zh"
     assert_dict "the daemon is idle after the language change" 'wait_until 60 dictation_state_is idle'
-    # noble's older espeak-ng reads the characters as tone numbers
+    # noble's espeak-ng Mandarin is not intelligible to FunASR; it typed tone numbers
     # ("In1 J11 kill4 free3"): there only the session is judged.
     ZH_MIN=10
     [ "$REL" != noble ] || ZH_MIN=0
