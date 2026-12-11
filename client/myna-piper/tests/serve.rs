@@ -149,6 +149,77 @@ fn what_it_cannot_do_is_an_error_line() {
     assert_eq!(line(&mut from).error.as_deref(), Some("unreadable request"));
 }
 
+/// Answers the first clause at once and every later one only once let.
+struct Gated(std::sync::Mutex<std::sync::mpsc::Receiver<()>>);
+
+impl Phonemize for Gated {
+    fn ipa(&self, _voice: &str, clause: &str) -> io::Result<String> {
+        if clause != "first" {
+            self.0.lock().unwrap().recv().map_err(io::Error::other)?;
+        }
+        Ok("a".to_owned())
+    }
+}
+
+/// A long text is taken once its first sentence is ready, not after all of
+/// it: the daemon waits only seconds for the rate.
+#[test]
+fn the_rate_comes_before_the_rest_is_phonemized() {
+    let root = scratch("gated-voices");
+    voice(&root, "en_US-a");
+    let (let_on, gate) = std::sync::mpsc::channel();
+    let gated = Gated(std::sync::Mutex::new(gate));
+    let server = Server::new(vec![root], Box::new(gated), Box::new(Loader));
+    let socket = start("gated", server);
+    let request = Request::Speak {
+        voice: "en_US-a".into(),
+        text: "first. second. third.".into(),
+    };
+    let mut from = ask(&socket, &serde_json::to_string(&request).unwrap());
+    from.get_ref()
+        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    assert_eq!(line(&mut from).rate, Some(16000));
+    let_on.send(()).unwrap();
+    let_on.send(()).unwrap();
+    let mut said = 0;
+    loop {
+        let next = line(&mut from);
+        if next.done {
+            break;
+        }
+        let mut bytes = vec![0; next.samples.unwrap() * 2];
+        from.read_exact(&mut bytes).unwrap();
+        said += 1;
+    }
+    assert_eq!(said, 3);
+}
+
+/// Fails on the clause `bad`.
+struct Failing;
+
+impl Phonemize for Failing {
+    fn ipa(&self, _voice: &str, clause: &str) -> io::Result<String> {
+        match clause {
+            "bad" => Err(io::Error::other("espeak-ng: exit status: 1")),
+            _ => Ok("a".to_owned()),
+        }
+    }
+}
+
+/// A sentence that cannot be phonemized ends the reading with an error:
+/// refused when it is the first, cut short when it is a later one.
+#[test]
+fn a_sentence_it_cannot_phonemize_is_an_error_line() {
+    let root = scratch("failing-voices");
+    voice(&root, "en_US-a");
+    let server = Server::new(vec![root], Box::new(Failing), Box::new(Loader));
+    let socket = start("failing", server);
+    let failed = Err("espeak-ng: exit status: 1".to_owned());
+    assert_eq!(speak(&socket, "en_US-a", "bad. a."), failed);
+    assert_eq!(speak(&socket, "en_US-a", "a. bad."), failed);
+}
+
 /// Every installed voice reads a sentence of its language.
 #[test]
 fn the_real_voices_speak() {

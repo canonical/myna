@@ -78,8 +78,15 @@ impl Server {
         else {
             return fail(to, "no such voice");
         };
-        let sentences = match self.ids(&installed, text) {
-            Ok(sentences) => sentences,
+        // Only the first sentence is phonemized before the rate, so a
+        // phonemizer that fails is refused and a long text is still taken
+        // within the seconds the daemon waits; the rest as each is read.
+        let sentences = phonemes::sentences(text);
+        let mut ids = sentences
+            .iter()
+            .map(|sentence| self.ids(&installed, sentence));
+        let first = match ids.next().transpose() {
+            Ok(first) => first,
             Err(e) => return refuse(to, &e.to_string()),
         };
         let loaded = self.cache().voice(&installed).map(|_| ());
@@ -93,10 +100,14 @@ impl Server {
                 ..Line::default()
             },
         )?;
-        for ids in &sentences {
+        for ids in first.into_iter().map(Ok).chain(ids) {
+            let ids = match ids {
+                Ok(ids) => ids,
+                Err(e) => return refuse(to, &e.to_string()),
+            };
             // Released between sentences, so another text is not kept
             // waiting while this one is sent.
-            let samples = self.cache().voice(&installed).and_then(|v| v.run(ids));
+            let samples = self.cache().voice(&installed).and_then(|v| v.run(&ids));
             let samples = match samples {
                 Ok(samples) => samples,
                 Err(e) => return refuse(to, &e),
@@ -126,20 +137,15 @@ impl Server {
         self.cache.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn ids(&self, voice: &Installed, text: &str) -> io::Result<Vec<Vec<i64>>> {
+    fn ids(&self, voice: &Installed, sentence: &[phonemes::Clause<'_>]) -> io::Result<Vec<i64>> {
         let config = &voice.config;
-        phonemes::sentences(text)
-            .iter()
-            .map(|sentence| {
-                let said = phonemes::phonemes(
-                    self.phonemizer.as_ref(),
-                    &config.espeak.voice,
-                    sentence,
-                    &config.vowel_clusters,
-                )?;
-                Ok(phonemes::ids(&said, &config.phoneme_id_map))
-            })
-            .collect()
+        let said = phonemes::phonemes(
+            self.phonemizer.as_ref(),
+            &config.espeak.voice,
+            sentence,
+            &config.vowel_clusters,
+        )?;
+        Ok(phonemes::ids(&said, &config.phoneme_id_map))
     }
 }
 
