@@ -426,9 +426,18 @@ def test_a_lowercase_keyword_replacing_a_capitalised_run_is_capitalised():
     ]
 
 
-@pytest.mark.parametrize("heard", [" miner", " Minor,", " mina", " mynah", " Minar."])
-def test_a_word_that_sounds_like_a_keyword_is_a_near_miss(heard):
-    assert near_misses([heard], ["Myna"]) == [(0, 1, "Myna")]
+@pytest.mark.parametrize(
+    ("heard", "keyword"),
+    [
+        (" miner", "Myna"),
+        (" Minor,", "Myna"),
+        (" Minar.", "Myna"),
+        (" donor", "Donna"),
+        (" miner", "Mynah"),
+    ],
+)
+def test_a_word_that_sounds_like_a_keyword_is_a_near_miss(heard, keyword):
+    assert near_misses([heard], [keyword]) == [(0, 1, keyword)]
 
 
 @pytest.mark.parametrize("heard", [" mine", " miners", " minus", " manner"])
@@ -441,7 +450,11 @@ def test_a_split_run_never_sounds_like_a_keyword():
 
 
 def test_a_keyword_without_the_closing_a_sound_has_no_sound_alikes():
-    assert not sounds_like([" Lynn"], "Linn")
+    assert not sounds_like([" Robbin"], "Robin")
+
+
+def test_a_keyword_too_short_has_no_sound_alikes():
+    assert not sounds_like([" adder"], "Ada")
 
 
 def test_a_sound_alike_the_decoder_nearly_supports_becomes_the_keyword():

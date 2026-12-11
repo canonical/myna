@@ -1550,6 +1550,7 @@ def test_a_run_already_holding_a_keyword_is_left_alone():
         # 12 nats down is 3 per letter of "Myna": past what a spelling near
         # miss gets, within what a sound-alike does.
         (" miner", 3.0, " Myna"),
+        (" Myla", 3.0, " Myla"),
         (" mine", 3.0, " mine"),
         (" miner", -3.0, " miner"),
     ],
