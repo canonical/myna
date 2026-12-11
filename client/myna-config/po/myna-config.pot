@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 16:33+0000\n"
+"POT-Creation-Date: 2026-12-11 16:51+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -30,12 +30,13 @@ msgstr ""
 msgid "Set up"
 msgstr ""
 
-#: data/diagnostics-page.blp:32
-msgid "Performance warnings"
+#: data/diagnostics-page.blp:32 src/diagnostics.rs:989
+msgid "Warnings"
 msgstr ""
 
 #: data/diagnostics-page.blp:33
-msgid "Something on this machine can make dictation slow or inaccurate."
+msgid ""
+"Something on this machine can make dictation slow, inaccurate or incomplete."
 msgstr ""
 
 #: data/diagnostics-page.blp:38 data/main-window.blp:67
@@ -46,13 +47,13 @@ msgstr ""
 msgid "No audio, transcript, or filesystem path is ever included."
 msgstr ""
 
-#: data/diagnostics-page.blp:49 src/backend_ui/diagnostics.rs:415
-#: src/backend_ui/diagnostics.rs:470
+#: data/diagnostics-page.blp:49 src/backend_ui/diagnostics.rs:430
+#: src/backend_ui/diagnostics.rs:485
 msgid "Refresh"
 msgstr ""
 
-#: data/diagnostics-page.blp:53 src/backend_ui/diagnostics.rs:241
-#: src/backend_ui/diagnostics.rs:243
+#: data/diagnostics-page.blp:53 src/backend_ui/diagnostics.rs:253
+#: src/backend_ui/diagnostics.rs:255
 msgid "Refresh diagnostics"
 msgstr ""
 
@@ -64,7 +65,7 @@ msgstr ""
 msgid "Copy"
 msgstr ""
 
-#: data/diagnostics-page.blp:64 src/backend_ui/diagnostics.rs:256
+#: data/diagnostics-page.blp:64 src/backend_ui/diagnostics.rs:268
 msgid "Copy diagnostics"
 msgstr ""
 
@@ -74,7 +75,7 @@ msgid ""
 "audio, transcripts, or filesystem paths."
 msgstr ""
 
-#: data/diagnostics-page.blp:94 src/backend_ui/diagnostics.rs:289
+#: data/diagnostics-page.blp:94 src/backend_ui/diagnostics.rs:301
 msgid "Diagnostic report"
 msgstr ""
 
@@ -86,7 +87,7 @@ msgstr ""
 msgid "Installed"
 msgstr ""
 
-#: data/main-window.blp:9 src/app.rs:85 src/diagnostics.rs:430
+#: data/main-window.blp:9 src/app.rs:85 src/diagnostics.rs:662
 #: data/com.canonical.Myna.Config.metainfo.xml:8
 #: data/com.canonical.Myna.Config.desktop:3
 msgid "Myna Settings"
@@ -229,7 +230,7 @@ msgid "Model Settings"
 msgstr ""
 
 #. TRANSLATORS: the name of a setting of a processing step.
-#: src/app.rs:157 src/backend_apply.rs:387 src/diagnostics.rs:634
+#: src/app.rs:157 src/backend_apply.rs:387 src/diagnostics.rs:867
 #: src/presentation.rs:160 src/graph_editor_ui.rs:456 po/task-labels.rs:13
 msgid "Model"
 msgstr ""
@@ -529,75 +530,75 @@ msgstr ""
 msgid "Could not open the web browser"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:254
+#: src/backend_ui/diagnostics.rs:266
 msgid "Copy privacy-safe diagnostics"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:265
+#: src/backend_ui/diagnostics.rs:277
 msgid "Diagnostics copied to clipboard"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:294 src/diagnostics.rs:407
+#: src/backend_ui/diagnostics.rs:306 src/diagnostics.rs:639
 msgid "Dictation is not installed"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:295 src/diagnostics.rs:408
+#: src/backend_ui/diagnostics.rs:307 src/diagnostics.rs:640
 msgid "No model installed"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:296 src/diagnostics.rs:410
+#: src/backend_ui/diagnostics.rs:308 src/diagnostics.rs:642
 msgid "No input method set up"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:318
+#: src/backend_ui/diagnostics.rs:330
 msgid "Active"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:319
+#: src/backend_ui/diagnostics.rs:331
 msgid "Inactive"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:320
+#: src/backend_ui/diagnostics.rs:332
 msgid "Failed"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:322
+#: src/backend_ui/diagnostics.rs:334
 msgid "Unknown"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:399
+#: src/backend_ui/diagnostics.rs:414
 msgid "Installed snaps"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:400
+#: src/backend_ui/diagnostics.rs:415
 msgid "Model connections"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:401
+#: src/backend_ui/diagnostics.rs:416
 msgid "Model control command"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:402
+#: src/backend_ui/diagnostics.rs:417
 msgid "Model settings"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:403
+#: src/backend_ui/diagnostics.rs:418
 msgid "Model status"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:404
+#: src/backend_ui/diagnostics.rs:419
 msgid "Available models"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:405
+#: src/backend_ui/diagnostics.rs:420
 msgid "Available engines"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:411 src/backend_ui/diagnostics.rs:474
+#: src/backend_ui/diagnostics.rs:426 src/backend_ui/diagnostics.rs:489
 msgid "Applying changes…"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:413 src/backend_ui/diagnostics.rs:466
+#: src/backend_ui/diagnostics.rs:428 src/backend_ui/diagnostics.rs:481
 #: src/backend_ui/page.rs:431
 msgid "Refreshing…"
 msgstr ""
@@ -656,7 +657,7 @@ msgstr ""
 msgid "None selected. Choose one below."
 msgstr ""
 
-#: src/backend_ui/page.rs:341 src/diagnostics.rs:639
+#: src/backend_ui/page.rs:341 src/diagnostics.rs:890
 msgid "Services"
 msgstr ""
 
@@ -790,7 +791,7 @@ msgstr ""
 msgid "no model connected"
 msgstr ""
 
-#: src/backend_ui/switch.rs:314
+#: src/backend_ui/switch.rs:314 src/diagnostics.rs:935
 msgid "connected"
 msgstr ""
 
@@ -867,7 +868,7 @@ msgstr ""
 msgid "Up to {size}"
 msgstr ""
 
-#: src/onboarding_ui.rs:955 src/diagnostics.rs:662
+#: src/onboarding_ui.rs:955 src/diagnostics.rs:952
 msgid ""
 "Another input method is in use, and Dictation types through IBus. Choose "
 "IBus in the system settings."
@@ -1090,410 +1091,515 @@ msgstr ""
 msgid "Could not preview sounds"
 msgstr ""
 
-#: src/diagnostics.rs:172
+#: src/diagnostics.rs:259
 msgid "Paste the diagnostics report from your clipboard here."
 msgstr ""
 
-#: src/diagnostics.rs:233
+#: src/diagnostics.rs:321
 msgid "The microphone has a large DC offset"
 msgstr ""
 
-#: src/diagnostics.rs:237
+#: src/diagnostics.rs:325
 msgid ""
 "It costs headroom and points to an audio driver fault. Try another input in "
 "the system sound settings."
 msgstr ""
 
-#: src/diagnostics.rs:245
+#: src/diagnostics.rs:333
 msgid "Background noise was high in the last dictation"
 msgstr ""
 
-#: src/diagnostics.rs:248
+#: src/diagnostics.rs:336
 msgid ""
 "Noise this close to the voice costs words. Move away from it or use a "
 "headset microphone."
 msgstr ""
 
-#: src/diagnostics.rs:266
+#. TRANSLATORS: {model} is a speech model's snap and build, such as "myna-parakeet 0.3.2 (rev 30)".
+#: src/diagnostics.rs:388
+msgid "{model} gives no word timings"
+msgstr ""
+
+#: src/diagnostics.rs:391
+msgid ""
+"Setups on it that label speakers leave them unlabelled. Choose another "
+"speech model for them."
+msgstr ""
+
+#. TRANSLATORS: {model} is a speech model's snap and build, such as "myna-parakeet 0.3.2 (rev 30)".
+#: src/diagnostics.rs:396
+msgid "{model} does not say whether it gives word timings"
+msgstr ""
+
+#: src/diagnostics.rs:399
+msgid ""
+"It is older than this Myna, and speaker labels may not work on it. Update it."
+msgstr ""
+
+#. TRANSLATORS: {model} is a speech model's snap and build, such as "myna-parakeet 0.3.2 (rev 30)".
+#: src/diagnostics.rs:409
+msgid "{model} does not take the vocabulary"
+msgstr ""
+
+#: src/diagnostics.rs:412
+msgid "Words in your vocabulary are not used when dictating with it."
+msgstr ""
+
+#: src/diagnostics.rs:423
+msgid "Speaker identification is not installed"
+msgstr ""
+
+#: src/diagnostics.rs:425
+msgid ""
+"Setups that label speakers leave them unlabelled. Install the myna-"
+"diarization snap."
+msgstr ""
+
+#. TRANSLATORS: {component} is a snap and its build, such as "myna-diarization 0.1 (rev 3)".
+#: src/diagnostics.rs:445
+msgid "{component} is installed but not connected"
+msgstr ""
+
+#: src/diagnostics.rs:463
+msgid ""
+"Setups that use it cannot run. Choose it again in a setup's speech model to "
+"connect it."
+msgstr ""
+
+#: src/diagnostics.rs:474
+msgid ""
+"Setups that label speakers leave them unlabelled until it is connected to "
+"Myna."
+msgstr ""
+
+#: src/diagnostics.rs:477
+msgid "What it provides is not offered until it is connected to Myna."
+msgstr ""
+
+#: src/diagnostics.rs:498
 msgid "The CPU clock is capped by system policy"
 msgstr ""
 
-#: src/diagnostics.rs:268
+#: src/diagnostics.rs:500
 msgid "limited to"
 msgstr ""
 
-#: src/diagnostics.rs:270 src/diagnostics.rs:348 src/diagnostics.rs:727
+#: src/diagnostics.rs:502 src/diagnostics.rs:580 src/diagnostics.rs:1055
 msgid "of"
 msgstr ""
 
-#: src/diagnostics.rs:274
+#: src/diagnostics.rs:506
 msgid "Dictation will be slow. A power tool has capped the CPU clock."
 msgstr ""
 
-#: src/diagnostics.rs:284
+#: src/diagnostics.rs:516
 msgid "The power profile is set to low-power"
 msgstr ""
 
-#: src/diagnostics.rs:288
+#: src/diagnostics.rs:520
 msgid ""
 "Dictation will be slow. Switch to Balanced or Performance in the system "
 "power settings."
 msgstr ""
 
-#: src/diagnostics.rs:298
+#: src/diagnostics.rs:530
 msgid "Firmware is holding the CPU at its lowest clock"
 msgstr ""
 
-#: src/diagnostics.rs:302
+#: src/diagnostics.rs:534
 msgid ""
 "Dictation will be slow. Unplug the charger, wait a few seconds, and plug it "
 "back in. If that does not help, power off fully and start again."
 msgstr ""
 
-#: src/diagnostics.rs:311
+#: src/diagnostics.rs:543
 msgid "The system is short of memory"
 msgstr ""
 
-#: src/diagnostics.rs:315
+#: src/diagnostics.rs:547
 msgid ""
 "Dictation will stutter. Close applications until the machine stops swapping."
 msgstr ""
 
-#: src/diagnostics.rs:321
+#: src/diagnostics.rs:553
 msgid "Disk activity is stalling the system"
 msgstr ""
 
-#: src/diagnostics.rs:325
+#: src/diagnostics.rs:557
 msgid "Dictation will stutter. Wait for the transfer or indexing to finish."
 msgstr ""
 
-#: src/diagnostics.rs:331
+#: src/diagnostics.rs:563
 msgid "Other programs are saturating the CPU"
 msgstr ""
 
-#: src/diagnostics.rs:335
+#: src/diagnostics.rs:567
 msgid "Dictation will be slow. Pause the build or workload before dictating."
 msgstr ""
 
-#: src/diagnostics.rs:346 src/diagnostics.rs:725
+#: src/diagnostics.rs:578 src/diagnostics.rs:1053
 msgid "reached"
 msgstr ""
 
-#: src/diagnostics.rs:358
+#: src/diagnostics.rs:590
 msgid "of the last 10 s stalled"
 msgstr ""
 
-#: src/diagnostics.rs:409
+#: src/diagnostics.rs:641
 msgid "No model connected"
 msgstr ""
 
-#: src/diagnostics.rs:411
+#: src/diagnostics.rs:643
 msgid "Ready"
 msgstr ""
 
-#: src/diagnostics.rs:412
+#: src/diagnostics.rs:644
 msgid "Installation status unavailable"
 msgstr ""
 
-#: src/diagnostics.rs:419
+#: src/diagnostics.rs:651
 msgid "Connected"
 msgstr ""
 
-#: src/diagnostics.rs:420 src/sources.rs:184
+#: src/diagnostics.rs:652 src/sources.rs:184
 msgid "Not connected"
 msgstr ""
 
-#: src/diagnostics.rs:434
+#: src/diagnostics.rs:666
 msgid "Onboarding"
 msgstr ""
 
-#: src/diagnostics.rs:441
+#: src/diagnostics.rs:673
 msgid "System"
 msgstr ""
 
-#: src/diagnostics.rs:445
+#: src/diagnostics.rs:677
 msgid "OS"
 msgstr ""
 
-#: src/diagnostics.rs:449
+#: src/diagnostics.rs:681
 msgid "kernel"
 msgstr ""
 
-#: src/diagnostics.rs:457
+#: src/diagnostics.rs:689
 msgid "Desktop"
 msgstr ""
 
-#: src/diagnostics.rs:461
+#: src/diagnostics.rs:693
 msgid "Languages"
 msgstr ""
 
-#: src/diagnostics.rs:468
+#: src/diagnostics.rs:700
 msgid "Machine"
 msgstr ""
 
-#: src/diagnostics.rs:472 src/diagnostics.rs:487 src/engine_row.rs:28
+#: src/diagnostics.rs:704 src/diagnostics.rs:719 src/engine_row.rs:28
 msgid "CPU"
 msgstr ""
 
-#: src/diagnostics.rs:473 src/diagnostics.rs:550 src/diagnostics.rs:646
+#: src/diagnostics.rs:705 src/diagnostics.rs:782 src/diagnostics.rs:897
 #: src/graph_editor_ui.rs:404
 msgid "Memory"
 msgstr ""
 
-#: src/diagnostics.rs:477 src/diagnostics.rs:482 src/engine_row.rs:29
+#: src/diagnostics.rs:709 src/diagnostics.rs:714 src/engine_row.rs:29
 msgid "GPU"
 msgstr ""
 
-#: src/diagnostics.rs:478 src/diagnostics.rs:908
+#: src/diagnostics.rs:710 src/diagnostics.rs:1236
 msgid "none"
 msgstr ""
 
-#: src/diagnostics.rs:488
+#: src/diagnostics.rs:720
 msgid "(no model answered show-machine)"
 msgstr ""
 
-#: src/diagnostics.rs:493
+#: src/diagnostics.rs:725
 msgid "Performance"
 msgstr ""
 
-#: src/diagnostics.rs:500 src/diagnostics.rs:507 src/diagnostics.rs:533
+#: src/diagnostics.rs:732 src/diagnostics.rs:739 src/diagnostics.rs:765
 msgid "Clock"
 msgstr ""
 
-#: src/diagnostics.rs:501
+#: src/diagnostics.rs:733
 msgid "(no cpufreq information)"
 msgstr ""
 
-#: src/diagnostics.rs:512
+#: src/diagnostics.rs:744
 msgid "Profile"
 msgstr ""
 
-#: src/diagnostics.rs:515
+#: src/diagnostics.rs:747
 msgid "Power"
 msgstr ""
 
-#: src/diagnostics.rs:520
+#: src/diagnostics.rs:752
 msgid "Pressure"
 msgstr ""
 
 #. TRANSLATORS: {cpu}, {memory} and {io} are shares such as "0.03%"; cpu, memory and io are kernel resource names, keep them.
-#: src/diagnostics.rs:523
+#: src/diagnostics.rs:755
 msgid "cpu {cpu}, memory {memory}, io {io} of the last 10 s stalled"
 msgstr ""
 
-#: src/diagnostics.rs:534
+#: src/diagnostics.rs:766
 msgid "(not measured yet)"
 msgstr ""
 
-#: src/diagnostics.rs:539
+#: src/diagnostics.rs:771
 msgid "Daemon"
 msgstr ""
 
-#: src/diagnostics.rs:547 src/diagnostics.rs:575 src/diagnostics.rs:584
+#: src/diagnostics.rs:779 src/diagnostics.rs:807 src/diagnostics.rs:816
 msgid "Version"
 msgstr ""
 
-#: src/diagnostics.rs:557
+#: src/diagnostics.rs:789
 msgid "Audio"
 msgstr ""
 
-#: src/diagnostics.rs:564
+#: src/diagnostics.rs:796
 msgid "Input"
 msgstr ""
 
-#: src/diagnostics.rs:570
+#: src/diagnostics.rs:802
 msgid "Last error"
 msgstr ""
 
-#: src/diagnostics.rs:578
+#: src/diagnostics.rs:810
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:579 src/diagnostics.rs:843 src/graphs_ui.rs:1657
+#: src/diagnostics.rs:811 src/diagnostics.rs:1171 src/graphs_ui.rs:1657
 msgid "not running"
 msgstr ""
 
-#: src/diagnostics.rs:585 src/diagnostics.rs:855 src/diagnostics.rs:864
+#: src/diagnostics.rs:817 src/diagnostics.rs:1183 src/diagnostics.rs:1192
 msgid "not installed"
 msgstr ""
 
-#: src/diagnostics.rs:591
+#: src/diagnostics.rs:823
 msgid "Shell extension"
 msgstr ""
 
-#: src/diagnostics.rs:604
+#: src/diagnostics.rs:836
 msgid "Models"
 msgstr ""
 
-#: src/diagnostics.rs:608
+#: src/diagnostics.rs:840
 msgid "(none discovered)"
 msgstr ""
 
-#: src/diagnostics.rs:620
+#: src/diagnostics.rs:853
 msgid "Connected, used for dictation"
 msgstr ""
 
-#: src/diagnostics.rs:627 src/presentation.rs:167
+#: src/diagnostics.rs:860 src/presentation.rs:167
 msgid "Engine"
 msgstr ""
 
-#: src/diagnostics.rs:631
+#: src/diagnostics.rs:864
 msgid "none selected"
 msgstr ""
 
-#: src/diagnostics.rs:653
+#: src/diagnostics.rs:876
+msgid "Running"
+msgstr ""
+
+#: src/diagnostics.rs:883
+msgid "Features"
+msgstr ""
+
+#: src/diagnostics.rs:904
+msgid "Providers"
+msgstr ""
+
+#: src/diagnostics.rs:913
+msgid "(none installed)"
+msgstr ""
+
+#: src/diagnostics.rs:933
+msgid "Speaker identification"
+msgstr ""
+
+#: src/diagnostics.rs:937
+msgid "not connected"
+msgstr ""
+
+#: src/diagnostics.rs:943
 msgid "Problems"
 msgstr ""
 
-#: src/diagnostics.rs:656
+#: src/diagnostics.rs:946
 msgid "No model is connected. Choose one to use for dictation."
 msgstr ""
 
-#: src/diagnostics.rs:659
+#: src/diagnostics.rs:949
 msgid ""
 "IBus is not installed, so Myna cannot type. Install the “ibus” package, then "
 "log out and back in."
 msgstr ""
 
-#: src/diagnostics.rs:669
+#: src/diagnostics.rs:959
 msgid ""
 "IBus is not set up, so Myna cannot type. Set up Dictation to turn it on."
 msgstr ""
 
-#: src/diagnostics.rs:686 src/diagnostics.rs:700
+#: src/diagnostics.rs:979 src/diagnostics.rs:993
 msgid "(none)"
 msgstr ""
 
-#: src/diagnostics.rs:696
-msgid "Warnings"
+#: src/diagnostics.rs:1021
+msgid "did not answer"
 msgstr ""
 
-#: src/diagnostics.rs:721
+#: src/diagnostics.rs:1025
+msgid "yes"
+msgstr ""
+
+#: src/diagnostics.rs:1027
+msgid "no"
+msgstr ""
+
+#: src/diagnostics.rs:1032
+msgid "not reported"
+msgstr ""
+
+#: src/diagnostics.rs:1036
+msgid "word timings"
+msgstr ""
+
+#: src/diagnostics.rs:1037
+msgid "vocabulary"
+msgstr ""
+
+#: src/diagnostics.rs:1049
 msgid "not probed"
 msgstr ""
 
-#: src/diagnostics.rs:734
+#: src/diagnostics.rs:1062
 msgid "policy allows"
 msgstr ""
 
-#: src/diagnostics.rs:741
+#: src/diagnostics.rs:1069
 msgid "cores in this class"
 msgstr ""
 
-#: src/diagnostics.rs:748
+#: src/diagnostics.rs:1076
 msgid "mains"
 msgstr ""
 
-#: src/diagnostics.rs:749 src/diagnostics.rs:754
+#: src/diagnostics.rs:1077 src/diagnostics.rs:1082
 msgid "battery"
 msgstr ""
 
-#: src/diagnostics.rs:803
+#: src/diagnostics.rs:1131
 msgid "chunks dropped this session"
 msgstr ""
 
-#: src/diagnostics.rs:811
+#: src/diagnostics.rs:1139
 msgid "no dictation yet"
 msgstr ""
 
-#: src/diagnostics.rs:814
+#: src/diagnostics.rs:1142
 msgid "speech"
 msgstr ""
 
-#: src/diagnostics.rs:815
+#: src/diagnostics.rs:1143
 msgid "no speech heard"
 msgstr ""
 
-#: src/diagnostics.rs:823
+#: src/diagnostics.rs:1151
 msgid "offset"
 msgstr ""
 
-#: src/diagnostics.rs:825
+#: src/diagnostics.rs:1153
 msgid "floor"
 msgstr ""
 
-#: src/diagnostics.rs:832
+#: src/diagnostics.rs:1160
 msgid "Input method"
 msgstr ""
 
-#: src/diagnostics.rs:833
+#: src/diagnostics.rs:1161
 msgid "Indicator host"
 msgstr ""
 
-#: src/diagnostics.rs:839
+#: src/diagnostics.rs:1167
 msgid "active"
 msgstr ""
 
-#: src/diagnostics.rs:841
+#: src/diagnostics.rs:1169
 msgid "set up, starts at the next login"
 msgstr ""
 
-#: src/diagnostics.rs:844
+#: src/diagnostics.rs:1172
 msgid "not set up"
 msgstr ""
 
-#: src/diagnostics.rs:845
+#: src/diagnostics.rs:1173
 msgid "turned off"
 msgstr ""
 
-#: src/diagnostics.rs:847
+#: src/diagnostics.rs:1175
 msgid "locked by the administrator"
 msgstr ""
 
-#: src/diagnostics.rs:849
+#: src/diagnostics.rs:1177
 msgid "hidden by another copy"
 msgstr ""
 
-#: src/diagnostics.rs:851
+#: src/diagnostics.rs:1179
 msgid "another input method is in use"
 msgstr ""
 
-#: src/diagnostics.rs:852
+#: src/diagnostics.rs:1180
 msgid "not supported on this desktop"
 msgstr ""
 
-#: src/diagnostics.rs:854
+#: src/diagnostics.rs:1182
 msgid "failed"
 msgstr ""
 
-#: src/diagnostics.rs:863
+#: src/diagnostics.rs:1191
 msgid "gnome-shell did not answer"
 msgstr ""
 
-#: src/diagnostics.rs:867
+#: src/diagnostics.rs:1195
 msgid "installed since login, starts at the next one"
 msgstr ""
 
-#: src/diagnostics.rs:870
+#: src/diagnostics.rs:1198
 msgid "installed since login, not enabled"
 msgstr ""
 
-#: src/diagnostics.rs:879
+#: src/diagnostics.rs:1207
 msgid "myna-config package"
 msgstr ""
 
-#: src/diagnostics.rs:880
+#: src/diagnostics.rs:1208
 msgid "Ubuntu package"
 msgstr ""
 
-#: src/diagnostics.rs:881
+#: src/diagnostics.rs:1209
 msgid "development override"
 msgstr ""
 
-#: src/diagnostics.rs:882
+#: src/diagnostics.rs:1210
 msgid "user copy"
 msgstr ""
 
-#: src/diagnostics.rs:883
+#: src/diagnostics.rs:1211
 msgid "other system copy"
 msgstr ""
 
 #. TRANSLATORS: {version} is the extension's version number.
-#: src/diagnostics.rs:888
+#: src/diagnostics.rs:1216
 msgid "version {version}"
 msgstr ""
 
-#: src/diagnostics.rs:894
+#: src/diagnostics.rs:1222
 msgid "replaced at the next login"
 msgstr ""
 
