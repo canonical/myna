@@ -7,8 +7,9 @@
 # edge/<branch> (edge/main for main), which is what the Testflinger nightly
 # installs. Bots' branches (dependabot, bump-pins) do not run this at all.
 #
-# myna-text and myna-translation are text models, not speech: they are
-# smoke-tested by asking the installed daemon for one answer (dev/smoke-text.py).
+# myna-text, myna-translation and myna-diarization do not transcribe: they are
+# smoke-tested by asking the installed daemon for one answer (dev/smoke-text.py,
+# dev/smoke-diarization.py).
 # A revision carries every component (snapcraft refuses an upload missing
 # one; myna-translation has 114, about 3.3 GB; whisper and parakeet several GB
 # per arch). So a branch push whose inputs (dev/snap-inputs.py) are those of a
@@ -73,7 +74,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]
-        snap: [myna, parakeet, whisper, funasr, nemotron, indicconformer, text, translation]
+        snap: [myna, parakeet, whisper, funasr, nemotron, indicconformer, text, translation, diarization]
         # Bergamot's arm64 build (Marian's onnxjs sgemm, old Eigen) does not
         # compile yet: task translation-snap-arm64.
         exclude:
@@ -133,6 +134,13 @@ jobs:
             fetch: cd translation-snap && ./dev/download-models.sh
             component: model-translate-en-fr
             probe: translation
+            reuse: true
+          # Labels speakers beside whichever backend transcribes.
+          - snap: diarization
+            name: myna-diarization
+            fetch: cd diarization-snap && ./dev/download-models.sh
+            component: model-nemotron-3-diarization-int8
+            probe: diarization
             reuse: true
     name: build (${{ matrix.snap }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
@@ -257,7 +265,13 @@ jobs:
           sudo snap install --dangerous \
               ${{ matrix.snap }}-snap/${{ matrix.name }}_*.snap \
               ${{ matrix.snap }}-snap/${{ matrix.name }}+${{ matrix.component }}.comp
-          sudo python3 -I dev/smoke-text.py ${{ matrix.probe }} || {
+          {
+              if [ ${{ matrix.probe }} = diarization ]; then
+                  sudo "$(command -v uv)" run --frozen --project server python dev/smoke-diarization.py
+              else
+                  sudo python3 -I dev/smoke-text.py ${{ matrix.probe }}
+              fi
+          } || {
               sudo snap logs -n 50 ${{ matrix.name }}
               exit 1
           }

@@ -1811,3 +1811,39 @@ def test_a_gpu_engine_the_store_cannot_supply_falls_back_to_cpu(tmp_path: Path, 
     )
     assert result.returncode == 0, result.stderr
     assert _seeded_before_cpu(ran, "tiny"), ran
+
+
+# Every snap this tree ships, the fake backend (a test double) aside.
+SHIPPED_SNAPS = sorted(
+    p.parent.parent.name.removesuffix("-snap")
+    for p in REPO_ROOT.glob("*-snap/snap/snapcraft.yaml")
+    if p.parent.parent.name != "fake-snap"
+)
+
+
+def _publish_matrix() -> dict:
+    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/snaps.yml").read_text())
+    return workflow["jobs"]["build"]["strategy"]["matrix"]
+
+
+def test_ci_publishes_every_snap() -> None:
+    """The diarization snap merged without a publish job: a push released
+    every snap but it."""
+    assert sorted(_publish_matrix()["snap"]) == SHIPPED_SNAPS
+
+
+@pytest.mark.parametrize("snap", [e["snap"] for e in _publish_matrix()["include"] if e.get("reuse")])
+def test_a_reusable_snap_names_its_inputs(snap: str) -> None:
+    result = subprocess.run(
+        [sys.executable, "-I", str(REPO_ROOT / "dev/snap-inputs.py"), snap],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("snap", SHIPPED_SNAPS)
+def test_rust_snaps_build_the_locked_dependencies(snap: str) -> None:
+    recipe = (REPO_ROOT / f"{snap}-snap/snap/snapcraft.yaml").read_text()
+    installs = [line for line in recipe.splitlines() if line.strip().startswith("cargo install")]
+    assert all("--locked" in line for line in installs), installs

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print a digest of everything a backend snap is built from.
 
-    dev/snap-inputs.py <text|translation|whisper|parakeet|funasr|nemotron|indicconformer>
+    dev/snap-inputs.py <text|translation|diarization|whisper|parakeet|funasr|nemotron|indicconformer>
 
 Two checkouts with the same digest build the same snap, so snaps.yml
 releases the revision the store already has instead of building and
@@ -26,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DAEMON = "client/myna-text"
 TEXT = ("text", "translation")
+DIARIZATION = "diarization"
 # What a speech backend's model scripts read beyond its own directory.
 MODEL_SCRIPTS = {
     "whisper": ["dev/model-pin.sh"],
@@ -58,7 +59,7 @@ def crate_closure(crate: str) -> list[str]:
 
 
 def main() -> int:
-    if len(sys.argv) != 2 or sys.argv[1] not in (*TEXT, *MODEL_SCRIPTS):
+    if len(sys.argv) != 2 or sys.argv[1] not in (*TEXT, DIARIZATION, *MODEL_SCRIPTS):
         print(__doc__, file=sys.stderr)
         return 2
     snap = sys.argv[1]
@@ -81,6 +82,8 @@ def main() -> int:
         ]
         if snap == "text":
             paths.append("server/uv.lock")
+    elif snap == DIARIZATION:
+        paths += ["client/rust-toolchain.toml", "dev/stage-onnxruntime.sh", "server/uv.lock"]
     else:
         paths += ["server/src", "server/pyproject.toml", "server/uv.lock", *MODEL_SCRIPTS[snap]]
     listing = subprocess.run(
