@@ -261,7 +261,7 @@ component file (see [Sideloading and the demo](#sideloading-and-the-demo)).
 
 Installing and removing are privileged; listing and status are not.
 
-Actions (defined in `parakeet-snap/snap/polkit/polkit.myna.policy`, installed
+Actions (defined in `parakeet-snap/polkit/polkit.myna.policy`, installed
 by snapd's `polkit` interface from the snap's `meta/polkit/`):
 
 - `com.canonical.myna.install-model`
