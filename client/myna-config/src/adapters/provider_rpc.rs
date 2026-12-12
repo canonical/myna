@@ -13,6 +13,7 @@
 //! connection per request keeps a provider restart from stranding a held
 //! socket; the poll is once a second, so the handshake costs nothing.
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -433,11 +434,14 @@ fn check_rpc_version(reply: &Value) -> Result<(), Missed> {
 /// `fut` with `timeout`, reading the elapsed case as [`ModelProviderError::Timeout`].
 async fn timed<T>(
     timeout: Duration,
-    future: impl std::future::Future<Output = T>,
+    future: impl Future<Output = T>,
 ) -> Result<T, ModelProviderError> {
     tokio::time::timeout(timeout, future)
         .await
-        .map_err(|_elapsed| ModelProviderError::Timeout)
+        .map_err(|elapsed| {
+            myna_core::info_log!("settings", "provider request timed out: {elapsed}");
+            ModelProviderError::Timeout
+        })
 }
 
 /// The next text frame, whatever binary or control frames precede it.
