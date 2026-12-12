@@ -14,13 +14,19 @@ test_data:
     D=ubuntu@$DEVICE_IP
     for _ in $(seq 60); do ssh -n -o ConnectTimeout=10 $D true && break; sleep 10; done
     mkdir -p artifacts
-    # The OEM images have no git; dev/version.sh needs a clone, not a tarball.
+    # The commands the suites call that are not in every image (the OEM ones
+    # lack git and curl), each package named as its command. dev/version.sh
+    # needs a clone, not a tarball.
+    ssh -n $D 'need=
+        for t in git curl; do command -v $t >/dev/null || need="$need $t"; done
+        [ -z "$need" ] && exit 0
+        sudo apt-get -q -o DPkg::Lock::Timeout=600 update
+        sudo DEBIAN_FRONTEND=noninteractive apt-get -q -y -o DPkg::Lock::Timeout=600 install $need
+        for t in $need; do
+            command -v $t >/dev/null || { echo "no $t on this image, and apt could not install it" >&2; exit 1; }
+        done' || exit 1
     # rm first: a noprovision machine keeps the last job's checkout.
     ssh -n $D 'set -e
-        if ! command -v git >/dev/null; then
-            sudo apt-get -q -o DPkg::Lock::Timeout=600 update
-            sudo DEBIAN_FRONTEND=noninteractive apt-get -q -y -o DPkg::Lock::Timeout=600 install git
-        fi
         rm -rf myna
         git clone -q https://github.com/canonical/myna
         git -C myna checkout -q __COMMIT__' || { echo "no checkout of __COMMIT__" >&2; exit 1; }
