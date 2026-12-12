@@ -30,6 +30,15 @@ int8_dir="${SNAP_COMPONENTS:-}/model-parakeet-int8"
 # server anyway and let a session report the model as not installed.
 MODEL_DIR="${MODEL_DIR:-$SNAP_COMPONENTS/model-parakeet-fp32}"
 
+# `modelctl run` normally sets the runtime environment from
+# runtimes/onnxruntime-cuda/runtime.yaml. Server startup bypasses modelctl run
+# so a missing model cannot block the RPC, so apply the same runtime env here.
+if [ -d "$SNAP_COMPONENTS/gpu-nvidia" ]; then
+    gpu_site="$SNAP_COMPONENTS/gpu-nvidia/site-packages"
+    export PYTHONPATH="$gpu_site${PYTHONPATH:+:$PYTHONPATH}"
+    export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$gpu_site/nvidia/cu13/lib:$gpu_site/nvidia/cudnn/lib"
+fi
+
 exec "$SNAP/bin/python3" -m myna.server \
     --socket "$socket_path" \
     --share-provider \
