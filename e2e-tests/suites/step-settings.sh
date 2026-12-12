@@ -57,11 +57,11 @@ apply() { # description punctuation-params cleanup-params
 dictate() { # description
     assert_dict "$1: the field is cleared" 'field_clear'
     assert_dict "$1: the plain field is focused afresh" 'field_focus other && field_focus plain'
-    dict dictation_toggle
-    assert_dict "$1: recording" 'wait_until 10 dictation_state_is recording'
+    assert_dict "$1: idle before the start" 'wait_until 30 dictation_state_is idle'
+    assert_dict "$1: recording" 'dictation_start 10'
     sleep 2
-    dict dictation_toggle
-    assert_dict "$1: idle after the stop" 'wait_until 60 dictation_state_is idle'
+    assert_dict "$1: still recording at the stop" 'dictation_stop'
+    assert_dict "$1: idle after the stop" 'dictation_idle 60'
 }
 typed() { printf "tail -n1 %s | jq -r .typed" "$HISTORY"; }
 # typed_is DESCRIPTION REGEX: the dictation ended with typed text matching.

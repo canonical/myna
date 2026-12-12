@@ -84,13 +84,13 @@ evidence() {
 dictate() {
     assert_dict "the field is cleared" 'field_clear'
     assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
-    dict dictation_toggle
-    assert_dict "recording" 'wait_until 20 dictation_state_is recording'
+    assert_dict "idle before the start" 'wait_until 30 dictation_state_is idle'
+    assert_dict "recording" 'dictation_start 20'
     assert_dict "the daemon hears the clip" 'wait_until 20 dictation_hears_audio'
     # The clip says the phrase in its first seconds; the model needs them.
     sleep 12
-    dict dictation_toggle
-    assert_dict "idle after the stop" 'wait_until 60 dictation_state_is idle'
+    assert_dict "still recording at the stop" 'dictation_stop'
+    assert_dict "idle after the stop" 'dictation_idle 60'
     assert_dict "the words are in the field" "words() { field_get plain | grep -qiE '$WORDS'; }; wait_until 20 words"
 }
 

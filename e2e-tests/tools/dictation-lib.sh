@@ -44,6 +44,19 @@ dictation_toggle() {
     gdbus call --session --dest $DAEMON --object-path $DAEMON_PATH \
         --method $DAEMON.Toggle >/dev/null
 }
+# Toggles that read the state first: start only from idle, stop only while
+# recording, so a dictation the daemon ended by itself fails its own case
+# and not every later one.
+dictation_start() { dictation_state_is idle && dictation_toggle && wait_until "${1:-10}" dictation_state_is recording; }
+dictation_stop() { dictation_state_is recording && dictation_toggle; }
+# dictation_idle SECONDS: idle within SECONDS. A dictation still recording
+# is stopped, and that fails, so the next case starts from idle.
+dictation_idle() {
+    wait_until "$1" dictation_state_is idle && return 0
+    dictation_state_is recording && dictation_toggle
+    wait_until "$1" dictation_state_is idle
+    return 1
+}
 
 # A virtual keyboard on the real seat (uinput-keys.py, as root): chords go
 # through the compositor like a person's, so shortcuts and focus behave.
