@@ -425,12 +425,12 @@ impl ModelProviderError {
     /// What the model card says about this failure.
     pub fn message(&self) -> String {
         match self {
-            Self::Unreachable => gettextrs::gettext("The speech backend is not running."),
-            Self::Refused => gettextrs::gettext("The speech backend refused the request."),
+            Self::Unreachable => gettextrs::gettext("The speech model is not running."),
+            Self::Refused => gettextrs::gettext("The speech model refused the request."),
             Self::Protocol => {
-                gettextrs::gettext("Myna Settings does not understand the speech backend's answer.")
+                gettextrs::gettext("Myna Settings does not understand the speech model's answer.")
             }
-            Self::Timeout => gettextrs::gettext("The speech backend did not answer in time."),
+            Self::Timeout => gettextrs::gettext("The speech model did not answer in time."),
             Self::Cancelled => gettextrs::gettext("The request was cancelled."),
         }
     }

@@ -16,7 +16,7 @@ use crate::myna_settings::{
 use crate::onboarding::needs_onboarding;
 use crate::ports::{ClientSettings, ClientSettingsError};
 use crate::ui;
-use crate::APP_ID;
+use crate::{APP_ID, ICON_NAME};
 
 const ICON_RESOURCES: &str = "/com/canonical/Myna/Config/icons";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,7 +83,7 @@ fn new_application(application_id: &str) -> adw::Application {
 fn present_about(application: &adw::Application) {
     let dialog = adw::AboutDialog::builder()
         .application_name(gettextrs::gettext("Myna Settings"))
-        .application_icon(APP_ID)
+        .application_icon(ICON_NAME)
         .developer_name("Canonical")
         .version(env!("MYNA_VERSION"))
         .website("https://github.com/canonical/myna")
@@ -332,15 +332,14 @@ fn show_waiting(window: &ui::MainWindow, waiting: Option<crate::onboarding::Wait
     window.add_action(&log_out);
 }
 
-fn current_appearance_policy() -> AppearancePolicy {
-    let readings = crate::platform::Platform::current().appearance().read();
+fn appearance_policy_of(platform: &crate::platform::Platform) -> AppearancePolicy {
+    let readings = platform.appearance().read();
     appearance_policy(!readings.reduced_motion, readings.high_contrast)
 }
 
-fn apply_appearance_policy(window: &gtk::Widget) {
-    let policy = current_appearance_policy();
-    adw::StyleManager::default()
-        .set_color_scheme(crate::platform::Platform::current().color_scheme());
+fn apply_appearance_policy(window: &gtk::Widget, platform: &crate::platform::Platform) {
+    let policy = appearance_policy_of(platform);
+    adw::StyleManager::default().set_color_scheme(platform.color_scheme());
     if policy.reduced_motion {
         window.add_css_class("reduced-motion");
     } else {
@@ -354,6 +353,15 @@ fn apply_appearance_policy(window: &gtk::Widget) {
 }
 
 pub(crate) fn install_appearance_policy(window: &gtk::Widget) {
+    install_appearance_policy_with(window, crate::platform::Platform::current());
+}
+
+/// [`install_appearance_policy`] for a caller that builds its platform
+/// itself: the confined app is generic on every desktop.
+pub(crate) fn install_appearance_policy_with(
+    window: &gtk::Widget,
+    platform: Rc<crate::platform::Platform>,
+) {
     let provider = gtk::CssProvider::new();
     provider.load_from_resource("/com/canonical/Myna/Config/ui/appearance.css");
     let display = WidgetExt::display(window);
@@ -381,14 +389,12 @@ pub(crate) fn install_appearance_policy(window: &gtk::Widget) {
     {
         icons.add_resource_path(ICON_RESOURCES);
     }
-    apply_appearance_policy(window);
-    let subscription = crate::platform::Platform::current()
-        .appearance()
-        .watch(Box::new(glib::clone!(
-            #[weak]
-            window,
-            move |_| apply_appearance_policy(&window)
-        )));
+    apply_appearance_policy(window, &platform);
+    let subscription = platform.appearance().watch(Box::new(glib::clone!(
+        #[weak]
+        window,
+        move |_| apply_appearance_policy(&window, &platform)
+    )));
     let subscription = RefCell::new(Some(subscription));
     window.connect_destroy(move |_| drop(subscription.borrow_mut().take()));
 }
@@ -417,7 +423,7 @@ fn build_myna_page(
     }
 }
 
-fn status_page(title: &str, description: &str, icon: &str) -> adw::NavigationPage {
+pub(crate) fn status_page(title: &str, description: &str, icon: &str) -> adw::NavigationPage {
     let page = ui::StatusPage::new();
     page.set_status(title, description, icon);
     page.upcast()
@@ -425,7 +431,7 @@ fn status_page(title: &str, description: &str, icon: &str) -> adw::NavigationPag
 
 /// The page in place of settings that could not load: a plain sentence, the
 /// raw error under Details and in the log.
-fn error_page(detail: &str) -> adw::NavigationPage {
+pub(crate) fn error_page(detail: &str) -> adw::NavigationPage {
     glib::g_warning!(crate::LOG_DOMAIN, "settings unavailable: {detail}");
     let page = ui::StatusPage::new();
     page.set_status(
@@ -438,7 +444,7 @@ fn error_page(detail: &str) -> adw::NavigationPage {
 }
 
 #[derive(Clone)]
-enum RowBinding {
+pub(crate) enum RowBinding {
     Choice {
         row: adw::ComboRow,
         choices: Vec<String>,
@@ -598,22 +604,50 @@ fn ready_page(
             }
         }),
     );
-    let dictation = page.settings_group();
+    let bindings = build_settings_rows(
+        controller,
+        writer,
+        rows,
+        &page.settings_group(),
+        Some(model_settings),
+        overlay,
+    );
+    page.connect_map(move |_| {
+        let _ = &bindings;
+    });
+
+    page.upcast()
+}
+
+/// One row per setting into `group`, with the rows placed with the active
+/// model in `model_settings`; `None` there means there is no Model Settings
+/// page and every row belongs on this one. Returns the bindings, which the
+/// page must keep alive: their `Drop` flushes a text row's pending edit.
+pub(crate) fn build_settings_rows(
+    controller: Rc<MynaSettingsController>,
+    writer: PersistenceWriter,
+    rows: Vec<SettingRow>,
+    group: &adw::PreferencesGroup,
+    model_settings: Option<&adw::PreferencesGroup>,
+    overlay: &adw::ToastOverlay,
+) -> Rc<RefCell<BTreeMap<String, RowBinding>>> {
     let bindings = Rc::new(RefCell::new(BTreeMap::<String, RowBinding>::new()));
+    let overlay = overlay.clone();
 
     for setting in rows {
         let plan = widget_plan(setting.metadata());
-        let group = match plan.placement {
-            Placement::Dictation => &dictation,
-            Placement::ActiveModel => model_settings,
+        let placed = match plan.placement {
+            Placement::Dictation => group,
+            Placement::ActiveModel => model_settings.unwrap_or(group),
         };
-        let widget_name = (plan.placement == Placement::ActiveModel)
-            .then(|| crate::backend_ui::client_setting_widget_name(&plan.key));
+        let widget_name = model_settings
+            .filter(|_| plan.placement == Placement::ActiveModel)
+            .map(|_| crate::backend_ui::client_setting_widget_name(&plan.key));
         let add = |row: &gtk::Widget| {
             if let Some(name) = &widget_name {
                 row.set_widget_name(name);
             }
-            group.add(row);
+            placed.add(row);
         };
         match plan.kind {
             WidgetKind::List => {
@@ -860,13 +894,7 @@ fn ready_page(
             }
         }
     }
-    attach_sound_preview(&bindings.borrow(), overlay);
-    page.connect_map({
-        let bindings = bindings.clone();
-        move |_| {
-            let _ = &bindings;
-        }
-    });
+    attach_sound_preview(&bindings.borrow(), &overlay);
 
     controller.observe({
         let bindings = Rc::downgrade(&bindings);
@@ -905,7 +933,7 @@ fn ready_page(
         }
     });
 
-    page.upcast()
+    bindings
 }
 
 /// The Sound style row's Preview button: the daemon plays the selected set,
