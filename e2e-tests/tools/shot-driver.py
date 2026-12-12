@@ -25,7 +25,9 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        containing s (a value or report that settles later)
   notext:<name>=<s>    fail now if the widget ("name@text") has text containing s
                        (after a waittext has shown the text settled)
-  savetext:<name>=<f>  write the widget's ("name@text") text to OUT_DIR/f
+  savetext:<name>=<f>  write the widget's ("name@text") text to OUT_DIR/f,
+                       waiting for it to be back with text: a rebuild takes
+                       the old page out before the new one is in the tree
   focused:<name>       wait (<=60 s) until the widget ("name@role") has the focus
   caretend:<name>      wait (<=60 s) until the text widget's caret is at the end
   states:<name>        print the AT-SPI states of the widget ("name@role")
@@ -163,6 +165,22 @@ def text_of(node):
 def wait_until(what, probe, timeout=60.0):
     deadline = time.monotonic() + timeout
     while not probe():
+        if time.monotonic() > deadline:
+            sys.exit(f"shot-driver: {what} not true after {timeout}s")
+        time.sleep(0.2)
+
+
+def wait_value(what, probe, timeout=60.0):
+    """The first value probe() returns that is not empty, waiting as wait_until.
+
+    A caller that needs the value it waited for must use this, not a second
+    probe: the widget can change between the two.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        value = probe()
+        if value:
+            return value
         if time.monotonic() > deadline:
             sys.exit(f"shot-driver: {what} not true after {timeout}s")
         time.sleep(0.2)
@@ -519,8 +537,16 @@ def main(steps):
                 sys.exit(f"shot-driver: {name!r} contains {unwanted!r}")
         elif verb == "savetext":
             name, _, file = arg.partition("=")
+            # A page rebuild removes the old page before the new one is in
+            # the tree, and find() then sees no widget, whose text is empty.
+            # Save the text the wait saw: a second find() could meet the
+            # next rebuild, as it did on stonking.
+            text = wait_value(
+                f"{name!r} back with text",
+                lambda name=name: text_of(find_spec(name)),
+            )
             with open(os.path.join(OUT_DIR, file), "w", encoding="utf-8") as out:
-                out.write(text_of(find_spec(name)))
+                out.write(text)
         elif verb == "wait":
             time.sleep(float(arg))
         elif verb == "key":

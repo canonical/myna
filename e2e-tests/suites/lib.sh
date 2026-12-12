@@ -47,9 +47,12 @@ assert_soon() {
 
 # install_voices COMPONENT...: myna-piper with those voice components,
 # connected to the daemon, which is restarted to see the mount. From the
-# directory of a local pack (E2E_PIPER_DIR) when set, else the store's edge.
+# directory of a local pack (E2E_PIPER_DIR) when set, else the channel the
+# run refreshes the backends to (E2E_BACKEND_CHANNEL), or edge when none is
+# named. A PR run must use its own channel: the store's plain edge may not
+# carry a revision of a snap this tree did not change.
 install_voices() {
-    local comp spec=myna-piper files=()
+    local comp spec=myna-piper files=() channel=${E2E_BACKEND_CHANNEL:-edge}
     if [ -n "${E2E_PIPER_DIR:-}" ]; then
         files=("$E2E_PIPER_DIR"/myna-piper_*.snap)
         for comp in "$@"; do files+=("$E2E_PIPER_DIR/myna-piper+$comp"*.comp); done
@@ -58,7 +61,7 @@ install_voices() {
         lxc exec "$VM" -- sh -c 'snap install --dangerous /root/piper/*.snap /root/piper/*.comp' || return 1
     else
         for comp in "$@"; do spec+="+$comp"; done
-        lxc exec "$VM" -- snap install "$spec" --edge || return 1
+        lxc exec "$VM" -- snap install "$spec" --channel="$channel" || return 1
     fi
     on "sudo snap connect myna-piper:hardware-observe && sudo snap connect myna:backend myna-piper:provider && systemctl --user restart snap.myna.myna.service"
 }
