@@ -59,7 +59,7 @@ install_voices() {
         lxc exec "$VM" -- sh -c 'snap install --dangerous /root/piper/*.snap /root/piper/*.comp' || return 1
     else
         for comp in "$@"; do spec+="+$comp"; done
-        lxc exec "$VM" -- snap install "$spec" --channel="${E2E_BACKEND_CHANNEL:-latest/edge}" || return 1
+        lxc exec "$VM" -- snap install "$spec" "$BACKEND_CHANNEL_OPT" || return 1
     fi
     on "sudo snap connect myna-piper:hardware-observe && sudo snap connect myna:backend myna-piper:provider && systemctl --user restart snap.myna.myna.service"
 }
