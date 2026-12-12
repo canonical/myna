@@ -219,9 +219,6 @@ class ModelManager:
         self._op: str | None = None
         self._load_state()
 
-    def catalog(self) -> tuple[ModelComponent, ...]:
-        return tuple(self._catalog.values())
-
     def status(self, model_id: str | None = None) -> list[ModelStatus]:
         """Every model's state, or one model's, without touching snapd."""
         if model_id is not None:
@@ -623,26 +620,30 @@ class ModelRpc:
             reply = await self.handle_message(peer, message)
             with contextlib.suppress(ConnectionClosed):
                 await ws.send(json.dumps(reply))
-            try:
-                frame = await ws.recv()
-            except ConnectionClosed:
-                return
-            parsed = _object(frame)
-            if parsed is None:
-                reply = _error(
-                    "invalid_request",
-                    "expected one JSON object per text frame",
-                )
-            elif not self.handles(parsed):
-                reply = _error(
-                    "unknown_request",
-                    f"unknown request type {parsed.get('type')!r}",
-                )
-            else:
-                message = parsed
-                continue
-            with contextlib.suppress(ConnectionClosed):
-                await ws.send(json.dumps(reply))
+            # Read until a request this protocol handles. A malformed or
+            # unknown frame is answered on its own, never re-dispatched as the
+            # previous request.
+            while True:
+                try:
+                    frame = await ws.recv()
+                except ConnectionClosed:
+                    return
+                parsed = _object(frame)
+                if parsed is None:
+                    reply = _error(
+                        "invalid_request",
+                        "expected one JSON object per text frame",
+                    )
+                elif not self.handles(parsed):
+                    reply = _error(
+                        "unknown_request",
+                        f"unknown request type {parsed.get('type')!r}",
+                    )
+                else:
+                    message = parsed
+                    break
+                with contextlib.suppress(ConnectionClosed):
+                    await ws.send(json.dumps(reply))
 
     async def handle_message(
         self,
