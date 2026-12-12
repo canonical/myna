@@ -1195,6 +1195,10 @@ def _default_model_dir() -> str:
     return str(mod.stage(mod.default_model_dir()))
 
 
+class ModelNotInstalled(RuntimeError):
+    """The weights are a snap component that has not been installed yet."""
+
+
 class ParakeetAdapter:
     """Parakeet TDT behind ``SttService``; chunked-commit streaming."""
 
@@ -1289,6 +1293,13 @@ class ParakeetAdapter:
                     if self._model_dir
                     else await asyncio.to_thread(_default_model_dir)
                 )
+                # A snap ships its weights as a component, which is absent on
+                # a fresh install until the user asks for it. That is not an
+                # adapter crash: say so, and leave the server serving.
+                if not Path(model_dir).is_dir():
+                    raise ModelNotInstalled(
+                        "the speech model is not installed; install it from Myna Settings"
+                    )
                 model = await asyncio.to_thread(_ParakeetOnnx, model_dir, device=self._device)
                 self._model = model
         return self._model
@@ -1387,6 +1398,8 @@ class ParakeetAdapter:
                 TranscriptionFinal(text=text, segments=segs, disposition=Disposition.COMMITTED)
             )
             await heard(TranscriptionDone(text=text, segments=segs))
+        except ModelNotInstalled as exc:
+            await emit(TranscriptionError(code="model_not_installed", message=str(exc)))
         except Exception as exc:
             await emit(
                 TranscriptionError(code="inference_failed", message=f"{type(exc).__name__}: {exc}")
