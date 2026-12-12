@@ -83,6 +83,11 @@ pub enum ResolveError {
     Ambiguous(Vec<String>),
     /// The dictation graph names a model snap that is not serving here.
     Absent(String),
+    /// A speech model is connected but its server is not: the component that
+    /// holds the weights is missing, or the service has not started. The
+    /// model is the thing to install, so the headline says so rather than
+    /// "not running", which reads as something to wait out.
+    ModelAbsent(String),
 }
 
 impl ResolveError {
@@ -103,6 +108,7 @@ impl ResolveError {
             ResolveError::NotConnected(_) => tr("Model not compatible"),
             ResolveError::Ambiguous(_) => tr("Several models connected"),
             ResolveError::Absent(_) => tr("This setup's model is not connected"),
+            ResolveError::ModelAbsent(_) => tr("The speech model is missing"),
         }
     }
 }
@@ -152,6 +158,12 @@ impl fmt::Display for ResolveError {
                     "the setup in use asks for {name}, which is not connected"
                 )
             }
+            ResolveError::ModelAbsent(name) => {
+                write!(
+                    f,
+                    "the speech model {name} is not serving; it may not be installed"
+                )
+            }
         }
     }
 }
@@ -189,6 +201,11 @@ fn resolve_with(
             .ok_or_else(|| {
                 if unusable.unmounted > 0 {
                     ResolveError::NotConnected(unusable)
+                } else if unusable.not_serving.iter().any(|name| name == wanted) {
+                    // Connected, but its server is not there: with the
+                    // weights in a component, a missing model is the cause
+                    // the user can fix from Settings.
+                    ResolveError::ModelAbsent(wanted.to_owned())
                 } else {
                     ResolveError::Absent(wanted.to_owned())
                 }
@@ -196,7 +213,7 @@ fn resolve_with(
     }
     let mut iter = found.into_iter();
     match (iter.next(), iter.next()) {
-        (None, _) => Err(ResolveError::NotConnected(unusable)),
+        (None, _) => Err(absent_or_not_connected(unusable)),
         (Some(only), None) => Ok(only),
         (Some(first), Some(second)) => Err(ResolveError::Ambiguous(
             [first, second]
@@ -206,6 +223,21 @@ fn resolve_with(
                 .collect(),
         )),
     }
+}
+
+/// Nothing served: one identifiable model that is connected but silent is
+/// the missing model the HUD should name, unless a connection this process
+/// cannot see yet needs a restart first.
+fn absent_or_not_connected(unusable: Unusable) -> ResolveError {
+    if unusable.unmounted > 0 {
+        return ResolveError::NotConnected(unusable);
+    }
+    if unusable.no_unix_socket.is_empty() && unusable.malformed == 0 {
+        if let [name] = unusable.not_serving.as_slice() {
+            return ResolveError::ModelAbsent(name.clone());
+        }
+    }
+    ResolveError::NotConnected(unusable)
 }
 
 /// The text model providers under `dir`: the shares whose `provider.env`
@@ -724,6 +756,56 @@ mod tests {
         );
     }
 
+    /// One connected model whose server is not there is the missing model
+    /// the HUD names, not "Model not running": with the weights in a
+    /// component, installing it is the fix.
+    #[test]
+    fn a_single_silent_model_is_named_as_missing() {
+        let dir = tmpdir();
+        share(&dir, "provider", &env("myna-parakeet"));
+        let err = resolve(&dir).expect_err("not serving");
+        assert!(matches!(&err, ResolveError::ModelAbsent(name) if name == "myna-parakeet"));
+        assert_eq!(err.headline(), "The speech model is missing");
+        assert!(!err.needs_restart());
+        assert_eq!(
+            err.to_string(),
+            "the speech model myna-parakeet is not serving; it may not be installed"
+        );
+    }
+
+    /// A setup that names its model gets the same answer when that model's
+    /// share is there but silent.
+    #[test]
+    fn a_named_silent_model_is_named_as_missing() {
+        let dir = tmpdir();
+        share(&dir, "provider", &env("myna-parakeet"));
+        let err = resolve_for(&dir, Some("myna-parakeet")).expect_err("not serving");
+        assert!(matches!(&err, ResolveError::ModelAbsent(name) if name == "myna-parakeet"));
+        assert_eq!(err.headline(), "The speech model is missing");
+    }
+
+    /// A model that is not connected at all is still "not connected": there
+    /// is nothing to install, only something to connect.
+    #[test]
+    fn a_model_with_no_share_stays_not_connected() {
+        let dir = tmpdir();
+        share(&dir, "provider", &env("myna-parakeet"));
+        let err = resolve_for(&dir, Some("myna-funasr")).expect_err("absent");
+        assert!(matches!(&err, ResolveError::Absent(name) if name == "myna-funasr"));
+        assert_eq!(err.headline(), "This setup's model is not connected");
+    }
+
+    /// A connection this process cannot see yet wins over the missing-model
+    /// reading: the model may be fine, and a restart would show it.
+    #[test]
+    fn a_missed_connection_needs_a_restart_before_it_is_called_missing() {
+        let dir = tmpdir();
+        std::fs::create_dir_all(dir.join("provider")).expect("mount point");
+        let err = resolve_with(&dir, None, |_| false).expect_err("nothing to connect to");
+        assert!(err.needs_restart());
+        assert_eq!(err.headline(), "Model connected. Retry shortly");
+    }
+
     #[test]
     fn malformed_provider_env_is_skipped_and_counted() {
         let dir = tmpdir();
@@ -899,6 +981,7 @@ mod tests {
                 ..Unusable::default()
             }),
             ResolveError::Ambiguous(vec!["a".into(), "b".into()]),
+            ResolveError::ModelAbsent("a".into()),
         ];
         for err in errors {
             let detail = err.to_string();
