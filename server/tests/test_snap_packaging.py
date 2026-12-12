@@ -1009,7 +1009,7 @@ def test_parakeet_authorizes_model_changes_through_snapds_polkit() -> None:
     assert "polkit" in (daemon.get("plugs") or []), (
         "the server app must plug polkit, or its CheckAuthorization is denied"
     )
-    policy = REPO_ROOT / "parakeet-snap/snap/polkit/polkit.myna.policy"
+    policy = REPO_ROOT / "parakeet-snap/polkit/polkit.myna.policy"
     assert policy.is_file(), "snapd's polkit backend installs meta/polkit/*.policy"
     root = ElementTree.parse(policy).getroot()
     assert root.tag == "policyconfig"
