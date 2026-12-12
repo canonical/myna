@@ -133,6 +133,7 @@ apps:
     plugs:
       - pipewire # mic capture and the session cues - snapd gates it: `snap connect myna:pipewire`
       - desktop # desktop notifications
+      - notifications # org.freedesktop.Notifications on Core Desktop (confined daemon)
       - desktop-legacy # the IBus daemon's private socket (text injection)
       - network-bind # seccomp bind(2) for the control socket - no other interface grants it
       - backend # content share → the backend snap's session socket
@@ -200,18 +201,26 @@ apps:
       # would silently be the one capture path left at SCHED_OTHER.
       - desktop
 
-# The backend session socket, shared by an inference snap's
-# inference-provider slot. Manual connect (different publishers):
-#   sudo snap connect myna:backend myna-whisper:provider
-# snapd appends the slot's source basename, so each share lands at
-# $SNAP_DATA/backend/provider (provider-2, ... for further connections),
-# holding provider.env and the socket it names. One active backend at a
-# time; multi-backend discovery/selection is T48.
 plugs:
+  # The backend session socket, shared by an inference snap's
+  # inference-provider slot. Manual connect (different publishers):
+  #   sudo snap connect myna:backend myna-whisper:provider
+  # snapd appends the slot's source basename, so each share lands at
+  # $SNAP_DATA/backend/provider (provider-2, ... for further connections),
+  # holding provider.env and the socket it names. One active backend at a
+  # time; multi-backend discovery/selection is T48.
   backend:
     interface: content
     content: inference-provider
     target: $SNAP_DATA/backend
+  # On Core Desktop the notification daemon is confined (the session snap's
+  # gnome-shell-notifications app), so the desktop interface's unconfined-peer
+  # Notify rules never match. This plug reaches the session snap's
+  # org.freedesktop.Notifications slot directly.
+  notifications:
+    interface: dbus
+    bus: session
+    name: org.freedesktop.Notifications
 
 slots:
   dictation:

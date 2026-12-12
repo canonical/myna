@@ -288,12 +288,20 @@ gdbus introspect --session --dest com.canonical.Myna.Dictation \
 |---|---|
 | `pipewire` | native PipeWire capture (`/run/user/*/pipewire-0`) |
 | `desktop` | desktop notifications |
+| `notifications` | Core Desktop's confined notification service |
 | `desktop-legacy` | the IBus daemon's private socket (text injection) |
 | `gsettings` | the dconf write for `myna.install-shortcut` - the only app with it |
 | `network-bind` | seccomp `bind(2)` for the control socket - no outbound reach, and no other interface grants it |
 | `wayland`, `x11` | the GTK indicator window |
 | `backend` (content) | the backend session socket |
 | slot `com.canonical.Myna.Dictation` (dbus) | the indicator publisher (state + level only) |
+
+On Ubuntu Core Desktop, connect the notification service explicitly:
+`sudo snap connect myna:notifications ubuntu-desktop-session:dbus-freedesktop-notifications`.
+On Ubuntu Classic, the `desktop` plug reaches the unconfined service.
+If Core Desktop still reports an AppArmor denial for
+`GetConnectionUnixProcessID` on `/`, its snapd D-Bus slot policy must also
+allow that lookup for the confined notification service.
 
 The IBus injector finds the daemon's address file under your *real* home
 even though snapd redirects `$HOME` (feature-005 discovery fix); the
