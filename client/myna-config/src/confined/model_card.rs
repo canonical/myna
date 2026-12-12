@@ -1544,8 +1544,8 @@ mod tests {
 
     fn pump_until(condition: impl Fn() -> bool) {
         let context = glib::MainContext::default();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while !condition() && std::time::Instant::now() < deadline {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !condition() && Instant::now() < deadline {
             if !context.iteration(false) {
                 std::thread::sleep(Duration::from_millis(1));
             }
