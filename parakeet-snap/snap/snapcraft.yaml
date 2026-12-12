@@ -40,6 +40,16 @@ environment:
   SNAP_COMPONENTS: /snap/$SNAP_INSTANCE_NAME/components/$SNAP_REVISION
   ARCH_TRIPLET: $CRAFT_ARCH_TRIPLET_BUILD_FOR
 
+plugs:
+  # The model-management RPC asks polkitd whether the user on the other end of
+  # the provider socket may install/remove a model. snapd installs the action
+  # file from meta/polkit/ and validates its ids against this prefix. The
+  # interface is deny-auto-connection: a sideload needs
+  # `snap connect myna-parakeet:polkit`, and the image gadget must connect it.
+  polkit:
+    interface: polkit
+    action-prefix: com.canonical.myna
+
 apps:
   parakeet:
     command: bin/parakeet
@@ -63,6 +73,8 @@ apps:
       - hardware-observe
       # /proc/pressure/memory, the memory-pressure monitor's PSI signal.
       - system-observe
+      # CheckAuthorization on polkitd for the model-management RPC's peer.
+      - polkit
       # The NVIDIA device nodes and the host driver's libcuda.so.1, for the
       # nvidia-gpu engine.
       - opengl
@@ -170,6 +182,15 @@ parts:
     source: models
     organize:
       "*": models/
+
+  # snapd's polkit interface installs meta/polkit/polkit.<suffix>.policy and
+  # validates the action ids against the plug's action-prefix. The server's
+  # CheckAuthorization uses these actions.
+  polkit:
+    plugin: dump
+    source: polkit
+    organize:
+      "*": meta/polkit/
 
   scripts:
     plugin: dump

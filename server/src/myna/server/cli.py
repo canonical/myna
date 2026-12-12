@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from myna.core.transport_ws import ControlConnection
     from myna.server.pool import ModelPool
     from myna.testbed.adapter import Adapter
 
@@ -92,6 +93,25 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="write provider.env (SNAP_NAME, SNAP_INSTANCE_NAME, UNIX_SOCKET) beside the "
         "socket for the inference-provider content interface; needs the snap environment",
+    )
+    parser.add_argument(
+        "--model-manifest",
+        type=Path,
+        default=None,
+        help="enable the model-management RPC from this snap's model manifest "
+        "(models/model-components.json); the manifest is the install allowlist",
+    )
+    parser.add_argument(
+        "--model-component-dir",
+        type=Path,
+        default=None,
+        help="where installed model components are mounted (default: $SNAP_COMPONENTS)",
+    )
+    parser.add_argument(
+        "--model-state",
+        type=Path,
+        default=None,
+        help="model state file for restarts (default: model-state.json beside the socket)",
     )
     parser.add_argument("--preload", action="store_true", help="load the model at startup")
     parser.add_argument(
@@ -365,6 +385,37 @@ def build_pool(args: argparse.Namespace) -> ModelPool:
     return ModelPool(entries, default=engine, log=log, version=os.environ.get("SNAP_VERSION"))
 
 
+def _model_control(args: argparse.Namespace) -> ControlConnection | None:
+    """The model-management RPC, when this server was given its manifest.
+
+    The manifest is the allowlist of components the RPC may install or
+    remove; without it the server only serves sessions, as before.
+    """
+    if args.model_manifest is None:
+        return None
+    from myna.server.models import ModelManager, ModelRpc, load_catalog
+
+    component_dir = args.model_component_dir
+    if component_dir is None:
+        snap_components = os.environ.get("SNAP_COMPONENTS")
+        if not snap_components:
+            raise SystemExit("--model-manifest needs --model-component-dir or SNAP_COMPONENTS")
+        component_dir = Path(snap_components)
+    try:
+        catalog = load_catalog(args.model_manifest)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    state_path = args.model_state or (args.socket.parent / "model-state.json")
+    manager = ModelManager(
+        catalog,
+        component_dir,
+        active=Path(args.model).name if args.model else None,
+        state_path=state_path,
+    )
+    control: ControlConnection = ModelRpc(manager)
+    return control
+
+
 async def serve(args: argparse.Namespace) -> None:
     # Before anything slow, so a snap missing its identity fails at once.
     # Written from --socket under socket activation too: the path is the share.
@@ -382,6 +433,8 @@ async def serve(args: argparse.Namespace) -> None:
         ) from exc
     except ValueError as exc:
         raise SystemExit(f"invalid --adapter {args.adapter} configuration: {exc}") from exc
+
+    control = _model_control(args)
 
     from myna.core import serve_unix, systemd_socket
 
@@ -416,7 +469,7 @@ async def serve(args: argparse.Namespace) -> None:
             with contextlib.suppress(FileNotFoundError):  # stale socket → bind() fails
                 args.socket.unlink()
 
-        async with serve_unix(pool, args.socket, sock=inherited):
+        async with serve_unix(pool, args.socket, sock=inherited, control=control):
             if inherited is None:
                 os.chmod(args.socket, int(args.socket_mode, 8))
             log.info(
