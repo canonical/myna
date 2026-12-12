@@ -78,6 +78,7 @@ apps:
       <<: &settings-env
         GSETTINGS_BACKEND: keyfile
         XDG_CONFIG_HOME: $SNAP_USER_COMMON/.config
+      PIPEWIRE_RUNTIME_DIR: /run/user/$SNAP_UID
       XDG_DATA_DIRS: "$SNAP/usr/share:$XDG_DATA_DIRS"
     command: bin/myna-daemon
     # A per-user systemd service, started at login and supervised
@@ -189,7 +190,9 @@ apps:
   testbed:
     command: bin/myna-testbed-wrapper
     # myna-testbed resolves streaming-mode from the settings store (keyfile).
-    environment: *settings-env
+    environment:
+      <<: *settings-env
+      PIPEWIRE_RUNTIME_DIR: /run/user/$SNAP_UID
     plugs:
       - pipewire
       - home
@@ -479,4 +482,3 @@ parts:
       "myna-config": bin/myna-config
       "myna-status": bin/myna-status
       "myna-testbed-wrapper": bin/myna-testbed-wrapper
-      "myna-runtime-links": bin/myna-runtime-links
