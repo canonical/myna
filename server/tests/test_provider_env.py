@@ -37,6 +37,31 @@ def test_write_replaces_the_file_atomically(tmp_path):
     assert stat.S_IMODE(path.stat().st_mode) == 0o644
 
 
+def test_write_does_not_follow_the_old_fixed_temporary(tmp_path):
+    """The share is client-writable: a symlinked provider.env.tmp is a trap."""
+    target = tmp_path / "target"
+    target.write_text("sentinel\n")
+    (tmp_path / "provider.env.tmp").symlink_to(target)
+
+    provider_env.write(tmp_path / "provider.env", "SNAP_NAME=fresh\n")
+
+    assert target.read_text() == "sentinel\n"
+    assert (tmp_path / "provider.env").read_text() == "SNAP_NAME=fresh\n"
+
+
+def test_write_replaces_a_symlinked_destination_not_its_target(tmp_path):
+    target = tmp_path / "target"
+    target.write_text("sentinel\n")
+    path = tmp_path / "provider.env"
+    path.symlink_to(target)
+
+    provider_env.write(path, "SNAP_NAME=fresh\n")
+
+    assert target.read_text() == "sentinel\n"
+    assert not path.is_symlink()
+    assert path.read_text() == "SNAP_NAME=fresh\n"
+
+
 def test_share_writes_beside_the_socket_from_the_snap_environment(tmp_path):
     socket = tmp_path / "share" / "provider" / "myna.sock"
 

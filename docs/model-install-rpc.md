@@ -41,6 +41,17 @@ The design's names map to the wire names: `ListModels` is `models.list`,
   (it only reads in-memory state and stats the component directory). A client
   that wants progress polls; there is no progress percentage in v1.
 
+## Server state
+
+The model state file is `$SNAP_COMMON/model-state.json`, outside the
+client-writable `$SNAP_COMMON/share/provider` share. Both engine scripts pass
+it explicitly with `--model-state`; if the option is omitted, the server
+defaults to `$SNAP_COMMON/model-state.json` when `SNAP_COMMON` is set, and
+only falls back beside the socket outside a snap. The file is written through
+an unpredictable `O_EXCL|O_NOFOLLOW` temporary and `os.replace`, so a symlink
+placed in the share cannot redirect the root server's write; `provider.env`
+uses the same write. The state file is mode 0600.
+
 ## Versioning
 
 - `rpc_version` is a string, currently `"1"`. Requests may omit it (treated as
@@ -305,6 +316,15 @@ after the check. That is the delegation: snapd sees a root caller, so the
 server is the trusted delegate and must do the polkit check itself. It can
 only act on the ids in its own shipped manifest, and only with the `+`
 component syntax.
+
+After authorization returns, the server checks that the peer is still
+connected before it starts the operation: the WebSocket state plus a
+non-blocking `MSG_PEEK` for EOF. A clean disconnect is detected and the
+request ends as `cancelled` with no state change. A WebSocket close frame
+that is already buffered but not read yet looks like pending data, so an
+authorization completing in that exact window can still start the work; the
+next reply write then fails, and the client-side work in #125 covers the UX
+for that case.
 
 ### Why a confined process cannot bypass it
 
