@@ -363,6 +363,25 @@ async def test_batch_session_no_warning_on_a_healthy_machine(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_a_missing_model_component_is_a_typed_session_error(tmp_path):
+    """A fresh snap has no weights: the session says so, it does not crash."""
+    adapter = ParakeetAdapter(model_dir=str(tmp_path / "missing-component"))
+    events = []
+
+    async def empty_audio():
+        for _ in ():
+            yield b""  # pragma: no cover - async iterator shape only
+
+    async def emit(event):
+        events.append(event)
+
+    await adapter.run_session(SessionConfig(), empty_audio(), emit)
+
+    assert isinstance(events[-1], TranscriptionError)
+    assert events[-1].code == "model_not_installed"
+    assert "not installed" in events[-1].message
+
+
 async def test_batch_session_empty_audio_emits_empty_done():
     adapter = ParakeetAdapter(streaming=False)
     adapter._model = _FakeParakeetModel("never called")

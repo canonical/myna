@@ -79,6 +79,7 @@ case "$verb" in
       printf 'error: %s\\n' "$TEST_SNAPCTL_REMOVE_ERROR" >&2
       exit 1
     fi
+    if [ "${TEST_SNAPCTL_REMOVE_INVISIBLE:-0}" = "1" ]; then exit 0; fi
     rm -rf "$TEST_COMPONENTS/$component"
     ;;
   *)
@@ -140,12 +141,13 @@ def manager(
     state_path: Path | None = None,
     visible_timeout_s: float = 1.0,
     snapctl_timeout_s: float = 660.0,
+    snapctl: str | None = None,
 ) -> ModelManager:
     return ModelManager(
         CATALOG,
         sandbox.components,
         active="model-base",
-        snapctl=str(sandbox.snapctl),
+        snapctl=snapctl if snapctl is not None else str(sandbox.snapctl),
         authorizer=authorizer or FakeAuthorizer(),
         state_path=state_path or sandbox.state,
         visible_timeout_s=visible_timeout_s,
@@ -286,6 +288,104 @@ async def test_a_snapctl_timeout_is_an_install_error(
     assert status.state == ERROR
     assert status.error_code == "install_failed"
     assert "did not finish" in (status.error or "")
+
+
+async def test_a_component_that_never_appears_is_not_visible(
+    sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TEST_SNAPCTL_INVISIBLE", "1")
+    mgr = manager(sandbox, visible_timeout_s=0.05)
+
+    await mgr.install("model-base", PEER)
+    await mgr.wait_idle()
+
+    status = status_of(mgr)
+    assert status.state == ERROR
+    assert status.error_code == "not_visible"
+    assert not status.installed
+
+
+async def test_a_component_that_never_disappears_is_not_visible(
+    sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (sandbox.components / "model-base").mkdir()
+    monkeypatch.setenv("TEST_SNAPCTL_REMOVE_INVISIBLE", "1")
+    mgr = manager(sandbox, visible_timeout_s=0.05)
+
+    await mgr.remove("model-base", PEER)
+    await mgr.wait_idle()
+
+    status = status_of(mgr)
+    assert status.state == ERROR
+    assert status.error_code == "not_visible"
+    assert status.installed
+
+
+async def test_a_missing_snapctl_is_an_internal_error(sandbox: Sandbox, tmp_path: Path) -> None:
+    mgr = manager(sandbox, snapctl=str(tmp_path / "missing-snapctl"))
+
+    await mgr.install("model-base", PEER)
+    await mgr.wait_idle()
+
+    status = status_of(mgr)
+    assert status.state == ERROR
+    assert status.error_code == "internal"
+
+
+def test_duplicate_catalog_entries_are_rejected(sandbox: Sandbox) -> None:
+    with pytest.raises(ValueError, match="duplicate"):
+        ModelManager(
+            (CATALOG[0], CATALOG[0]),
+            sandbox.components,
+            authorizer=FakeAuthorizer(),
+        )
+
+
+def test_load_catalog_rejects_a_non_list_and_a_non_object(tmp_path: Path) -> None:
+    top = tmp_path / "top.json"
+    top.write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_catalog(top)
+
+    entry = tmp_path / "entry.json"
+    entry.write_text(
+        json.dumps({"version": 1, "components": ["model-base"]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        load_catalog(entry)
+
+
+def test_snapctl_error_falls_back_to_the_verb() -> None:
+    from myna.server.models import _snapctl_error
+
+    assert _snapctl_error("", "install") == "snapctl install failed"
+
+
+def test_a_removing_state_is_reconciled_after_a_restart(sandbox: Sandbox) -> None:
+    (sandbox.components / "model-base").mkdir()
+    sandbox.state.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "models": {
+                    "model-base": {
+                        "state": REMOVING,
+                        "error": None,
+                        "error_code": None,
+                        "op": "remove",
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    restarted = manager(sandbox)
+
+    status = status_of(restarted)
+    assert status.state == ERROR
+    assert status.error_code == "interrupted"
 
 
 async def test_an_unasserted_snap_reports_a_typed_error(
@@ -650,6 +750,16 @@ async def test_the_provider_socket_serves_the_model_rpc(sandbox: Sandbox, tmp_pa
             listing = json.loads(await ws.recv())
             assert listing["type"] == "models"
             assert listing["data"]["models"][0]["state"] == ABSENT
+
+            await ws.send("not json")
+            bad = json.loads(await ws.recv())
+            assert bad["type"] == "provider.error"
+            assert bad["code"] == "invalid_request"
+
+            await ws.send(json.dumps({"type": "models.nope"}))
+            unknown = json.loads(await ws.recv())
+            assert unknown["type"] == "provider.error"
+            assert unknown["code"] == "unknown_request"
 
             await ws.send(
                 json.dumps({"type": "models.install", "rpc_version": "1", "id": "model-base"})
