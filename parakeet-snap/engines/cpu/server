@@ -14,7 +14,11 @@ stream_partial_tail="$(modelctl get stream-partial-tail-seconds 2>/dev/null || t
 [ -z "$stream_partial_cadence" ] && stream_partial_cadence=0.5
 [ -z "$stream_partial_tail" ] && stream_partial_tail=0
 
-MODEL_DIR="${MODEL_DIR:?MODEL_DIR unset - is a model component installed? try: myna-parakeet.parakeet use-model parakeet-tdt-0.6b-v3}"
+# The component is installed on request, so its absence is normal: start the
+# server anyway and let a session report the model as not installed. modelctl
+# sets MODEL_DIR when the component is installed; the default names the
+# component this engine serves.
+MODEL_DIR="${MODEL_DIR:-$SNAP_COMPONENTS/model-parakeet-int8}"
 
 # Idle-unload (T27): drop the model after sleep-idle-seconds, keep serving.
 #
@@ -31,6 +35,8 @@ exec "$SNAP/bin/myna-server" \
     --share-provider \
     --adapter parakeet \
     --model "$MODEL_DIR" \
+    --model-manifest "$SNAP/models/model-components.json" \
+    --model-component-dir "$SNAP_COMPONENTS" \
     "${stream_args[@]}" \
     --stream-arm-s "${stream_arm:-15}" \
     --stream-silence-cut-s "${stream_silence_cut:-0.5}" \
