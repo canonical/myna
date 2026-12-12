@@ -144,9 +144,14 @@ async fn run_once(
         .map_err(Failure::failed)?;
     let session = create_session(&connection, &proxy).await?;
     // Subscribe before binding: the user can press the shortcut as soon as
-    // they confirm the dialog, before the response reaches us.
-    let mut activated = proxy.receive_activated().await.map_err(Failure::failed)?;
-    let mut deactivated = proxy.receive_deactivated().await.map_err(Failure::failed)?;
+    // they confirm the dialog, before the response reaches us. One stream for
+    // both signals keeps a press and its release in bus order; two streams
+    // could hand the release over before a repeat of the press.
+    let mut signals = proxy
+        .inner()
+        .receive_all_signals()
+        .await
+        .map_err(Failure::failed)?;
     publish_activation(bus, "portal").await;
     *portal_active = true;
     bind_shortcuts(&connection, &proxy, &session).await?;
@@ -154,7 +159,7 @@ async fn run_once(
         "trigger",
         "portal shortcut {SHORTCUT_ID:?} bound (preferred {PREFERRED_TRIGGER})"
     );
-    listen(&mut activated, &mut deactivated, &session, poke).await
+    listen(&mut signals, &session, poke).await
 }
 
 async fn create_session(
@@ -243,42 +248,43 @@ async fn bind_shortcuts(
 
 /// Turn portal signals into pokes for one bound session.
 async fn listen(
-    activated: &mut ActivatedStream,
-    deactivated: &mut DeactivatedStream,
+    signals: &mut zbus::proxy::SignalStream<'_>,
     session: &OwnedObjectPath,
     poke: &Poke,
 ) -> Result<(), Failure> {
     let mut presses = Presses::default();
-    loop {
-        tokio::select! {
-            signal = activated.next() => {
-                let Some(signal) = signal else {
-                    return Ok(());
-                };
-                let args = signal.args().map_err(Failure::failed)?;
-                if args.session_handle.as_str() != session.as_str()
-                    || args.shortcut_id != SHORTCUT_ID
-                {
-                    continue;
-                }
-                if presses.activated() {
-                    poke.poke();
-                }
+    while let Some(message) = signals.next().await {
+        let header = message.header();
+        if header.interface().map(|name| name.as_str())
+            != Some("org.freedesktop.portal.GlobalShortcuts")
+        {
+            continue;
+        }
+        let Some(member) = header.member() else {
+            continue;
+        };
+        let member = member.as_str();
+        if member != "Activated" && member != "Deactivated" {
+            continue;
+        }
+        let (session_handle, shortcut_id, _timestamp, _options): (
+            OwnedObjectPath,
+            String,
+            u64,
+            HashMap<String, OwnedValue>,
+        ) = message.body().deserialize().map_err(Failure::failed)?;
+        if session_handle.as_str() != session.as_str() || shortcut_id != SHORTCUT_ID {
+            continue;
+        }
+        if member == "Activated" {
+            if presses.activated() {
+                poke.poke();
             }
-            signal = deactivated.next() => {
-                let Some(signal) = signal else {
-                    return Ok(());
-                };
-                let args = signal.args().map_err(Failure::failed)?;
-                if args.session_handle.as_str() != session.as_str()
-                    || args.shortcut_id != SHORTCUT_ID
-                {
-                    continue;
-                }
-                presses.released();
-            }
+        } else {
+            presses.released();
         }
     }
+    Ok(())
 }
 
 /// Subscribe to a request handle and wait for its `Response`.
