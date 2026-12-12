@@ -329,6 +329,10 @@ mod tests {
                 BackendError::Resolve(ResolveError::NotConnected(Unusable::default())),
                 "Model not connected",
             ),
+            (
+                BackendError::Resolve(ResolveError::ModelAbsent("myna-parakeet".into())),
+                "The speech model is missing",
+            ),
             (BackendError::Connect("x".into()), "Model not reachable"),
             (BackendError::Handshake("x".into()), "Model not responding"),
             (

@@ -182,6 +182,7 @@ region. `myna --preedit` / `myna --no-preedit` force it either way.
 | `myna` | the dictation daemon - a user service, so no `/snap/bin` entry |
 | `myna.status` | what state dictation is in, and why - start here |
 | `myna.config` | query/change the persisted settings: glib's gsettings over the snap's keyfile store. Bare, it lists every key; `set`/`get`/`reset` take bare values (`myna.config set language fr`) |
+| `myna.settings` | the confined Settings window: the Dictation page and the speech model card. The app-grid entry (Myna) opens it |
 | `myna.toggle` | poke the daemon's control socket (start/stop) |
 | `myna.install-shortcut` | bind a GNOME custom shortcut → `myna.toggle` (dconf); the one app with the `gsettings` plug |
 | `myna.testbed` | the `myna-testbed` CLI (`--list-devices`, `--clip`, `--dialect`, …) |
@@ -216,6 +217,43 @@ daemon     com.canonical.Myna.Dictation
 Run it confined (`myna.status`, not a local build): the backend share is a bind mount that exists only inside the snap, so an
 unpackaged `--status` reports a healthy packaged daemon's backend as
 unreachable. It says so when it notices.
+
+### `myna.settings`
+
+The grid entry for Myna opens the confined Settings app, not the deb's
+snap-management window. It is the same crate as the deb (`client/myna-config`)
+built with `--features confined` and rooted in `src/confined/`, so the
+settings rows and the keyfile behaviour cannot drift between the two.
+
+It shows one page, Dictation, with the speech model card first. While the
+model is absent the card says so and offers Download; the download runs in
+the inference provider (it is the provider's own model component), authorized
+by polkit in the provider's snap, and the card polls its progress-less state:
+there is no percentage to show, so the spinner is indeterminate by design.
+The model can be closed over - the provider keeps installing - and a
+component installed out of band flips the card to ready within five seconds.
+`Remove` sits behind a confirmation. With no provider connected, or one that
+is not serving, the card offers Retry and App Center.
+
+What it never does: run `snap`, `snapctl`, `pkexec` or `apt`, open snapd's
+socket, or change which snaps are installed or connected. Snap management
+stays in the Myna Settings deb, which ships outside the snap; the confinement
+gate and the measured constraints are in
+`client/myna-config/docs/confinement.md`.
+
+Settings are the snap's private keyfile, the same one the daemon reads
+(`GSETTINGS_BACKEND=keyfile`, `XDG_CONFIG_HOME=$SNAP_USER_COMMON/.config`),
+so every change applies to the next utterance with no restart. The shortcut
+row is read-only in this build: the binding is the daemon-owned portal
+(#123), and a confined app cannot read or write the desktop's keyboard
+settings.
+
+```
+snap run myna.settings        # or launch "Myna" from the app grid
+```
+
+The app owns `com.canonical.Myna.Settings` on the session bus (the snap
+declares the slot), so it can run beside a deb build of Myna Settings.
 
 ## Verify (confined, end to end)
 
@@ -292,8 +330,9 @@ gdbus introspect --session --dest com.canonical.Myna.Dictation \
 | `gsettings` | the dconf write for `myna.install-shortcut` - the only app with it |
 | `network-bind` | seccomp `bind(2)` for the control socket - no outbound reach, and no other interface grants it |
 | `wayland`, `x11` | the GTK indicator window |
-| `backend` (content) | the backend session socket |
+| `backend` (content) | the backend session socket, and the provider's model RPC |
 | slot `com.canonical.Myna.Dictation` (dbus) | the indicator publisher (state + level only) |
+| slot `com.canonical.Myna.Settings` (dbus) | the confined Settings app's own name |
 
 The IBus injector finds the daemon's address file under your *real* home
 even though snapd redirects `$HOME` (feature-005 discovery fix); the
@@ -373,3 +412,7 @@ Notes:
   is T17.
 - Store name `myna` is unregistered as of 2026-07-22; register before any
   store upload.
+- `myna.settings` is the Dictation page and the model card only: onboarding,
+  backend switching, the Plugins page, file transcription, live captions and
+  the deb's Diagnostics page wait for the snapd-backed model hub (#122). The
+  shortcut is read-only until the daemon-owned portal (#123) lands.

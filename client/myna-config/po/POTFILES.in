@@ -24,9 +24,12 @@ src/onboarding.rs
 src/shortcut_ui.rs
 src/list_editor_ui.rs
 src/sound_preview.rs
+src/confined/mod.rs
+src/confined/model_card.rs
 src/diagnostics.rs
 src/myna_settings.rs
 src/model_family.rs
+src/ports.rs
 src/presentation.rs
 src/ui/install_control.rs
 src/ui/status_page.rs
