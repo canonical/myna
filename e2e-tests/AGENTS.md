@@ -393,7 +393,11 @@ that model's server journal, no AppArmor denial, and the indicator: the HUD
 registered and up on every desktop (GNOME's from the deb's shell extension
 after a fresh login), its pill mapped while listening, finalizing (the server
 held with SIGSTOP) and in error on Xfce and Plasma. FunASR also hears a
-synthesized Chinese sentence.
+synthesized Chinese sentence. When a dictation typed nothing, `backends`
+and `past-dictations` print `heard_report` (`tools/dictation-lib.sh`): the
+record's entries since the press (what the model heard, what was typed)
+and the daemon's `inject: final` lines, so the log tells "heard nothing"
+from "typed nothing".
 
 Seeing the shell extension (the captions overlay, the clipboard output) needs
 a GNOME that has scanned it, and gnome-shell scans only at start. After the

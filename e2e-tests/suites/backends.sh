@@ -94,6 +94,7 @@ dictate() {
     assert_dict "$label: the states went recording, finalizing, idle, never error" 'states_in_order'
     assert_dict "$label: the daemon has no LastError" 'no_last_error'
     assert_dict "$label: something is typed" 'typed() { [ -n "$(field_get plain)" ]; }; wait_until 20 typed'
+    dict '[ -n "$(field_get plain)" ]' >/dev/null 2>&1 || dict "heard_report $t"
     dict "echo \"typed: \$(field_get plain)\" | tee -a myna-shot/out/typed-$snap.txt"
     assert_dict "$label: the field holds $min or more of the words said" \
         "[ \$(words_heard '$words') -ge $min ]"

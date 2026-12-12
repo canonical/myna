@@ -98,6 +98,8 @@ dictate() {
     dict dictation_toggle
     assert_dict "$1: idle after the stop" 'wait_until 120 dictation_state_is idle'
     assert_dict "$1: something is typed" "typed() { [ -n \"\$(field_get plain)\" ]; }; wait_until 20 typed"
+    # shellcheck disable=SC2016 # expands in the VM
+    dict '[ -n "$(field_get plain)" ]' >/dev/null 2>&1 || dict "heard_report $since"
     dict "field_get plain > myna-shot/out/typed.txt
         journalctl --user -u snap.myna.myna.service --since @$since --no-pager -o cat | $CHECK pieces > myna-shot/out/pieces.json
         cat myna-shot/out/typed.txt"

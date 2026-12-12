@@ -310,6 +310,17 @@ daemon_pid_moved() { local p; p=$(daemon_pid); [ -n "$p" ] && [ "$p" != 0 ] && [
 # daemon_replaced OLD_PID: a disconnected model makes the daemon exit 3-8 s
 # later (lost.rs) and systemd start a new one; wait for that one to be idle.
 daemon_replaced() { wait_until 30 daemon_pid_moved "$1" && wait_until 30 dictation_state_is idle; }
+# heard_report SINCE: for a dictation that typed nothing, whether the model
+# heard nothing or the text was lost on the way to the field: the record's
+# entries since SINCE (epoch seconds) and the finals the daemon took.
+heard_report() {
+    local history=$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl entries
+    entries=$(jq -c --argjson t "$1" 'select(.time >= $t) | {heard, typed, outcome, model}' "$history" 2>/dev/null)
+    echo "heard: ${entries:-no record entry since the press (Keep a Record off, or nothing heard)}"
+    echo "daemon since the press: $(journalctl --user -u snap.myna.myna.service --since "@$1" --no-pager -o cat \
+        | grep -E 'inject: final|ctrl: (release|capture|error)|backend' | tail -n 8 | tr '\n' '|')"
+}
+
 # The daemon with MYNA_DEBUG on or off (a service drop-in), restarted: the
 # preedit it sends is logged only at that tier.
 daemon_debug() {
