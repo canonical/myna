@@ -36,7 +36,8 @@ on:
 jobs:
   # Whether this pull request touches what the suites test: every crate the
   # daemon, the HUD and Settings are built from, the snaps and deb that package
-  # them, and the suites. Decided here rather than by an `on.paths` filter, so
+  # them, what the backend snaps are built from (dev/snap-inputs.py), and the
+  # suites. Decided here rather than by an `on.paths` filter, so
   # that a pull request outside them still gets an `e2e-result` to require.
   changes:
     runs-on: ubuntu-latest
@@ -54,7 +55,7 @@ jobs:
           run=true
           if [ -n "$PR" ]; then
             gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename' > files
-            grep -qE '^(client|myna-snap|myna-config-deb|fake-snap|text-snap|diarization-snap|extensions|e2e-tests|tests/lib)/|^\.github/(workflows/e2e\.yml$|actions/sbuild-chroot/)' files || run=false
+            grep -qE '^(client|[a-z]+-snap|myna-config-deb|extensions|e2e-tests|tests/lib|server/src)/|^server/(pyproject\.toml|uv\.lock)$|^dev/(parakeet/|nemotron/|indicconformer/|stage-|model-pin\.sh$|fetch_funasr_model\.py$)|^\.github/(workflows/(e2e|snaps)\.yml$|actions/sbuild-chroot/)' files || run=false
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
