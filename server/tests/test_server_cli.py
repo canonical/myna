@@ -6,12 +6,14 @@ misuse only warns, so the log is the whole signal - assert on it.
 """
 
 import contextlib
+import json
 import logging
 from pathlib import Path
 
 import pytest
 
 from myna.server.cli import (
+    _model_control,
     _validate_streaming_args,
     build_adapter,
     build_parser,
@@ -55,6 +57,61 @@ def test_no_tuning_flags_is_silent(caplog):
         _validate_streaming_args(parse())
 
     assert caplog.text == ""
+
+
+def write_model_manifest(path: Path) -> Path:
+    path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "components": [{"id": "model-base", "name": "Base", "description": "The base."}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_model_control_without_a_manifest_is_none() -> None:
+    assert _model_control(parse()) is None
+
+
+def test_model_control_builds_the_rpc_from_the_manifest(tmp_path: Path) -> None:
+    manifest = write_model_manifest(tmp_path / "models.json")
+    args = parse(
+        "--model-manifest",
+        str(manifest),
+        "--model-component-dir",
+        str(tmp_path / "components"),
+    )
+
+    control = _model_control(args)
+
+    assert control is not None
+    assert control.versions == ("1",)
+
+
+def test_model_control_needs_a_component_dir(tmp_path: Path, monkeypatch) -> None:
+    manifest = write_model_manifest(tmp_path / "models.json")
+    monkeypatch.delenv("SNAP_COMPONENTS", raising=False)
+    args = parse("--model-manifest", str(manifest))
+
+    with pytest.raises(SystemExit, match="SNAP_COMPONENTS"):
+        _model_control(args)
+
+
+def test_model_control_rejects_a_bad_manifest(tmp_path: Path) -> None:
+    manifest = tmp_path / "models.json"
+    manifest.write_text("{}", encoding="utf-8")
+    args = parse(
+        "--model-manifest",
+        str(manifest),
+        "--model-component-dir",
+        str(tmp_path / "components"),
+    )
+
+    with pytest.raises(SystemExit, match="version 1"):
+        _model_control(args)
 
 
 def test_fake_adapter_builds_without_any_extra():
