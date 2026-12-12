@@ -10,6 +10,8 @@
 #      B runs Whisper, A follows Myna's Parakeet, and each types with its own
 #   2. with the shell extension installed and off, the clipboard output is
 #      greyed with Turn On; the button enables it, and copying works
+#      (where the session mode turns Ubuntu's copy on, as on stonking, ours
+#      runs over it from the login and no Turn On is needed)
 #   3. a file setup whose one output is the clipboard: a transcribed
 #      recording is copied, says so, and writes no text file
 set -uo pipefail
@@ -81,9 +83,19 @@ assert_on "precondition: the extension is not enabled" \
     "! gsettings get org.gnome.shell enabled-extensions | grep -q myna-shell"
 assert_on "precondition: Parakeet is connected, Whisper installed and not" \
     "$(connected "$PARAKEET") && snap list myna-whisper && ! $(connected "$WHISPER")"
+# Stonking's (and the devel series') session mode turns Ubuntu's own copy of
+# the extension on out of the box; the deb's is installed over it (task
+# ubuntu-extensions-drop-bundled-myna). Read from the VM, not the series.
+MODE_ON=
+! on 'grep -qs myna-shell@canonical.com /usr/share/gnome-shell/modes/ubuntu.json' || MODE_ON=1
 gnome_relogin
-echo "extension state after the login: $(extension_state) (1 would be active)"
-if [ "$(extension_state)" != 1 ]; then echo "PASS: the extension is installed and not running"; else echo "FAIL: the extension is not running"; FAILED=1; fi
+echo "extension state after the login: $(extension_state) (1 would be active)${MODE_ON:+, on by the session mode}"
+if [ -n "$MODE_ON" ]; then
+    if [ "$(extension_state)" = 1 ]; then echo "PASS: the session mode runs the extension"; else echo "FAIL: the session mode runs the extension"; FAILED=1; fi
+    assert_on "the running extension is the deb's, not Ubuntu's copy" \
+        "ours=\$(dpkg -L myna-config | grep -m1 '/myna-shell@canonical.com\$') && test -n \"\$ours\" &&
+         $EXTENSION_INFO | grep -qF \"'path': <'\$ours'>\""
+elif [ "$(extension_state)" != 1 ]; then echo "PASS: the extension is installed and not running"; else echo "FAIL: the extension is not running"; FAILED=1; fi
 assert_on "the dictation language is English" "snap run myna.config set language en"
 assert_soon "the daemon is up" "$LIB && dictation_state_is idle"
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
@@ -122,20 +134,24 @@ assert_words "setup A types its words" a
 assert_on "Whisper did not transcribe A's dictation" "[ \$($WHISPER_RUNS) = ${after:-0} ]"
 evidence models
 
-step 2 "the extension is off: the clipboard output offers Turn On"
-shot --monitor "choices-clipboard-$REL" \
-    waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to Nothing" \
-    "click:Add an output to Nothing" wait:2 shot:$S/03b-add-output.png dump "waitfor:Copy to the clipboard" "waitfor:Turn On" shot:$S/04-turn-on.png \
-    || { echo "the greyed clipboard row did not offer Turn On" >&2; FAILED=1; }
-shot --monitor "choices-clipboard-turn-on-$REL" \
-    waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to Nothing" \
-    "click:Add an output to Nothing" "waitfor:Turn On" \
-    "popclick:Turn On@$BTN" wait:4 shot:$S/05a-after-click.png "$(poll "$EXTENSION_INFO | grep -q \"'state': <1.0>\"")" \
-    wait:2 shot:$S/05-turned-on.png \
-    || { echo "Turn On did not start the extension" >&2; FAILED=1; }
-echo "extension state after Turn On: $(extension_state)"
-if [ "$(extension_state)" = 1 ]; then echo "PASS: the extension is active"; else echo "FAIL: the extension is active"; FAILED=1; fi
-assert_on "the extension is listed as enabled" "gsettings get org.gnome.shell enabled-extensions | grep -q myna-shell"
+if [ -n "$MODE_ON" ]; then
+    step 2 "the session mode runs the extension: the clipboard output needs no Turn On"
+else
+    step 2 "the extension is off: the clipboard output offers Turn On"
+    shot --monitor "choices-clipboard-$REL" \
+        waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to Nothing" \
+        "click:Add an output to Nothing" wait:2 shot:$S/03b-add-output.png dump "waitfor:Copy to the clipboard" "waitfor:Turn On" shot:$S/04-turn-on.png \
+        || { echo "the greyed clipboard row did not offer Turn On" >&2; FAILED=1; }
+    shot --monitor "choices-clipboard-turn-on-$REL" \
+        waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to Nothing" \
+        "click:Add an output to Nothing" "waitfor:Turn On" \
+        "popclick:Turn On@$BTN" wait:4 shot:$S/05a-after-click.png "$(poll "$EXTENSION_INFO | grep -q \"'state': <1.0>\"")" \
+        wait:2 shot:$S/05-turned-on.png \
+        || { echo "Turn On did not start the extension" >&2; FAILED=1; }
+    echo "extension state after Turn On: $(extension_state)"
+    if [ "$(extension_state)" = 1 ]; then echo "PASS: the extension is active"; else echo "FAIL: the extension is active"; FAILED=1; fi
+    assert_on "the extension is listed as enabled" "gsettings get org.gnome.shell enabled-extensions | grep -q myna-shell"
+fi
 shot --monitor "choices-clipboard-pick-$REL" \
     waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to Nothing" \
     "click:Add an output to Nothing" "waitfor:Copy to the clipboard" "gone:Turn On" shot:$S/06-live.png \
