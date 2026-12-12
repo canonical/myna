@@ -69,10 +69,13 @@ step 3 "the report names the channel and a snap that follows another"
 CHANNEL=$(awk '$1 == "ppa" {print $2}' "$(dirname "$0")/../../client/myna-config/data/snap-channels")
 assert_on "the report names $CHANNEL as the channel it installs from" \
     "grep -Eq '^ +Snap channel +$CHANNEL\$' myna-shot/out/$REPORT"
-TRACKING=$(on "snap list myna-parakeet | awk 'NR == 2 {print \$4}'" 2>/dev/null)
+# snap list ellipsizes a channel too long for its table (latest/edge/…), so
+# read it from snap info, which prints it whole. A snap installed from a file
+# follows no channel: snap list says "-" and snap info names no tracking.
+TRACKING=$(on "snap info myna-parakeet | sed -n 's/^tracking: *//p'" 2>/dev/null)
 echo "Parakeet follows: ${TRACKING:-?}"
 case $TRACKING in
-    "$CHANNEL" | -) assert_on "no warning names a channel" \
+    "$CHANNEL" | - | "") assert_on "no warning names a channel" \
         "! grep -q 'another channel than' myna-shot/out/$REPORT" ;;
     *) assert_on "a warning names Parakeet on $TRACKING" \
         "grep -Eq 'myna-parakeet \\($TRACKING\\).* another channel than $CHANNEL' myna-shot/out/$REPORT" ;;

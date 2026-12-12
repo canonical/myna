@@ -283,8 +283,10 @@ on the image's Parakeet and a vocabulary word, then reads the Diagnostics
 report (`savetext:` of `shot-driver.py`): myna and Parakeet named with
 revision and channel, what Parakeet says it does, the missing speaker
 identification as a warning (the images carry none), a timing warning
-exactly when Parakeet does not say it times words, and no setup name,
-vocabulary word or home path in the text.
+exactly when Parakeet does not say it times words, a channel warning naming
+every Myna snap that follows another channel than the one Settings installs
+from (read with `snap info`: `snap list` ellipsizes a long Tracking column to
+`latest/edge/…`), and no setup name, vocabulary word or home path in the text.
 
 The `soak` suite (`# requires: E2E_SOAK`, so no CI shard runs it) dictates
 for `E2E_SOAK_MINUTES` (default 20) through the real daemon on the tree's
