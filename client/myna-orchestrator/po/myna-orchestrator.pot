@@ -8,20 +8,20 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 23:21+0000\n"
+"POT-Creation-Date: 2026-12-11 16:33+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Type: text/plain; charset=CHARSET\n"
 "Content-Transfer-Encoding: 8bit\n"
 
 #: src/backend/mod.rs:81
 msgid "Model not reachable"
 msgstr ""
 
-#: src/backend/mod.rs:84 src/backend/share.rs:135
+#: src/backend/mod.rs:84 src/backend/share.rs:103
 msgid "Model not compatible"
 msgstr ""
 
@@ -33,32 +33,23 @@ msgstr ""
 msgid "Model stopped"
 msgstr ""
 
-#: src/backend/share.rs:121
+#: src/backend/share.rs:95
 msgid "Model not connected"
 msgstr ""
 
-#: src/backend/share.rs:124
+#: src/backend/share.rs:98
 msgid "Model connected. Retry shortly"
 msgstr ""
 
-#: src/backend/share.rs:128
-#, c-format
-msgid "Downloading speech model, %s…"
-msgstr ""
-
-#: src/backend/share.rs:129
-msgid "Downloading speech model…"
-msgstr ""
-
-#: src/backend/share.rs:133
+#: src/backend/share.rs:101
 msgid "Model not running"
 msgstr ""
 
-#: src/backend/share.rs:136
+#: src/backend/share.rs:104
 msgid "Several models connected"
 msgstr ""
 
-#: src/backend/share.rs:137
+#: src/backend/share.rs:105
 msgid "This setup's model is not connected"
 msgstr ""
 

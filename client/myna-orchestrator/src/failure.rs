@@ -146,13 +146,12 @@ mod tests {
     /// formatting, no internal vocabulary, no em dash.
     #[test]
     fn no_headline_speaks_cli() {
-        use crate::backend::share::{Downloading, ResolveError, Unusable};
+        use crate::backend::share::{ResolveError, Unusable};
         use crate::backend::BackendError;
         let unusable = |no_unix_socket: &[&str], not_serving: &[&str], malformed| {
             ResolveError::NotConnected(Unusable {
                 no_unix_socket: no_unix_socket.iter().map(|s| s.to_string()).collect(),
                 not_serving: not_serving.iter().map(|s| s.to_string()).collect(),
-                downloading: Vec::new(),
                 malformed,
                 unmounted: 0,
             })
@@ -184,13 +183,6 @@ mod tests {
             unusable(&[], &[], 1),
             ResolveError::NotConnected(Unusable {
                 unmounted: 1,
-                ..Unusable::default()
-            }),
-            ResolveError::NotConnected(Unusable {
-                downloading: vec![Downloading {
-                    snap_name: "a".into(),
-                    size: Some("~700 MB".into()),
-                }],
                 ..Unusable::default()
             }),
             ResolveError::Ambiguous(vec!["a".into(), "b".into()]),

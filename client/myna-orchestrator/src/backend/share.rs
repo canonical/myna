@@ -23,15 +23,6 @@ use crate::i18n::tr;
 /// The identity file every `inference-provider` share holds.
 const PROVIDER_ENV: &str = "provider.env";
 
-/// A provider's first-run download state, beside `provider.env`. Written by
-/// the snap's service script while it installs its model component: a model
-/// shipped as a component is absent until the service fetches it, and the
-/// socket cannot exist before the model does.
-const MODEL_STATUS: &str = "model-status";
-
-/// The `model-status` `STATE` that means a download is in progress.
-const MODEL_STATE_DOWNLOADING: &str = "downloading";
-
 /// The `provider.env` key a Myna provider declares its role in; ignored
 /// by other consumers of the `inference-provider` interface.
 const ROLE_KEY: &str = "MYNA_ROLE";
@@ -49,20 +40,6 @@ pub struct Provider {
     pub snap_name: Option<String>,
 }
 
-/// A provider whose model is still being downloaded on first run.
-///
-/// The provider is connected and its `provider.env` is readable, but its
-/// server cannot start until the model is installed, so there is no socket
-/// yet. That is not a failure: it is a first-run download, and the user is
-/// told so rather than being told the model is not running.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Downloading {
-    /// `SNAP_NAME` of the provider.
-    pub snap_name: String,
-    /// The download size the provider reports, ready to show (e.g. `~700 MB`).
-    pub size: Option<String>,
-}
-
 /// Connected shares that could not serve as the backend.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Unusable {
@@ -70,8 +47,6 @@ pub struct Unusable {
     pub no_unix_socket: Vec<String>,
     /// `SNAP_NAME`s of providers whose socket is not there.
     pub not_serving: Vec<String>,
-    /// Providers whose model is downloading on first run (not an error).
-    pub downloading: Vec<Downloading>,
     /// Shares whose `provider.env` is unreadable, lacks `SNAP_NAME` or names a
     /// socket outside the share.
     pub malformed: usize,
@@ -86,7 +61,6 @@ impl Unusable {
     fn is_empty(&self) -> bool {
         self.no_unix_socket.is_empty()
             && self.not_serving.is_empty()
-            && self.downloading.is_empty()
             && self.malformed == 0
             && self.unmounted == 0
     }
@@ -123,12 +97,6 @@ impl ResolveError {
             ResolveError::NotConnected(unusable) if unusable.unmounted > 0 => {
                 tr("Model connected. Retry shortly")
             }
-            ResolveError::NotConnected(unusable) if !unusable.downloading.is_empty() => {
-                match unusable.downloading.iter().find_map(|d| d.size.as_deref()) {
-                    Some(size) => tr("Downloading speech model, %s…").replace("%s", size),
-                    None => tr("Downloading speech model…"),
-                }
-            }
             ResolveError::NotConnected(unusable) if !unusable.not_serving.is_empty() => {
                 tr("Model not running")
             }
@@ -146,15 +114,6 @@ impl ResolveError {
     pub fn needs_restart(&self) -> bool {
         matches!(self, ResolveError::NotConnected(unusable) if unusable.unmounted > 0)
     }
-
-    /// Whether this is a notice rather than a failure: nothing failed and
-    /// nothing can be fixed here. A model connected after this process
-    /// started needs a restart, and a model downloading on first run only
-    /// needs time. Both are shown as notices.
-    pub fn is_notice(&self) -> bool {
-        self.needs_restart()
-            || matches!(self, ResolveError::NotConnected(unusable) if !unusable.downloading.is_empty())
-    }
 }
 
 impl fmt::Display for ResolveError {
@@ -170,12 +129,6 @@ impl fmt::Display for ResolveError {
                 }
                 for name in &unusable.not_serving {
                     parts.push(format!("{name} is connected but not running"));
-                }
-                for download in &unusable.downloading {
-                    parts.push(format!(
-                        "{} is downloading its model on first run",
-                        download.snap_name
-                    ));
                 }
                 match unusable.malformed {
                     0 => {}
@@ -369,33 +322,10 @@ fn serving(
             found.push((provider, env.get(ROLE_KEY).cloned()));
         } else {
             myna_core::info_log!("backend", "{snap_name}: no socket at {}", socket.display());
-            match downloading(&share, snap_name.clone()) {
-                Some(download) => {
-                    myna_core::info_log!(
-                        "backend",
-                        "{}: model downloading on first run",
-                        download.snap_name
-                    );
-                    unusable.downloading.push(download);
-                }
-                None => unusable.not_serving.push(snap_name),
-            }
+            unusable.not_serving.push(snap_name);
         }
     }
     Ok((found, unusable))
-}
-
-/// The first-run download a share's `model-status` reports, if one is in
-/// progress: `STATE=downloading`, with the `SIZE` the provider gave.
-fn downloading(share: &Path, snap_name: String) -> Option<Downloading> {
-    let status = parse_env(&std::fs::read_to_string(share.join(MODEL_STATUS)).ok()?)?;
-    if status.get("STATE").map(String::as_str) != Some(MODEL_STATE_DOWNLOADING) {
-        return None;
-    }
-    Some(Downloading {
-        snap_name,
-        size: status.get("SIZE").filter(|size| !size.is_empty()).cloned(),
-    })
 }
 
 fn malformed(unusable: &mut Unusable, share: &Path, why: &str) {
@@ -794,92 +724,6 @@ mod tests {
         );
     }
 
-    /// A model shipped as a component is absent on a fresh install; the
-    /// service downloads it and says so beside provider.env. That is a notice
-    /// with the size, not a model that failed to start.
-    #[test]
-    fn a_downloading_model_is_a_notice_not_a_stopped_server() {
-        let dir = tmpdir();
-        let sub = share(&dir, "provider", &env("myna-parakeet"));
-        std::fs::write(
-            sub.join(MODEL_STATUS),
-            "STATE=downloading\nCOMPONENT=model-parakeet-int8\nSIZE=~700 MB\n",
-        )
-        .expect("model-status");
-        let err = resolve(&dir).expect_err("nothing serving yet");
-        assert_eq!(err.headline(), "Downloading speech model, ~700 MB…");
-        assert!(err.is_notice());
-        assert!(!err.needs_restart());
-        assert_eq!(
-            err.to_string(),
-            "myna-parakeet is downloading its model on first run"
-        );
-        let unusable = not_connected(Err(err));
-        assert_eq!(
-            unusable.downloading,
-            [Downloading {
-                snap_name: "myna-parakeet".into(),
-                size: Some("~700 MB".into()),
-            }]
-        );
-        assert!(unusable.not_serving.is_empty(), "not a stopped server");
-    }
-
-    /// The size is what the provider reports; without one the notice still
-    /// says what is happening.
-    #[test]
-    fn a_download_without_a_size_still_reads_as_a_download() {
-        let dir = tmpdir();
-        let sub = share(&dir, "provider", &env("myna-parakeet"));
-        std::fs::write(sub.join(MODEL_STATUS), "STATE=downloading\n").expect("model-status");
-        let err = resolve(&dir).expect_err("nothing serving yet");
-        assert_eq!(err.headline(), "Downloading speech model…");
-        assert!(err.is_notice());
-        assert!(not_connected(Err(err)).downloading[0].size.is_none());
-    }
-
-    /// Only `downloading` is a notice: a finished download whose server is
-    /// not up yet is a stopped server, as before.
-    #[test]
-    fn a_finished_download_is_not_a_download_notice() {
-        let dir = tmpdir();
-        let sub = share(&dir, "provider", &env("myna-parakeet"));
-        std::fs::write(
-            sub.join(MODEL_STATUS),
-            "STATE=ready\nCOMPONENT=model-parakeet-int8\nSIZE=~700 MB\n",
-        )
-        .expect("model-status");
-        let err = resolve(&dir).expect_err("not serving yet");
-        assert_eq!(err.headline(), "Model not running");
-        assert!(!err.is_notice());
-        assert_eq!(
-            not_connected(Err(err)).not_serving,
-            vec!["myna-parakeet".to_string()]
-        );
-    }
-
-    /// A download in progress beats a stopped server in the headline, and the
-    /// detail keeps both causes.
-    #[test]
-    fn a_downloading_model_is_headlined_over_a_stopped_one() {
-        let dir = tmpdir();
-        let downloading = share(&dir, "provider", &env("myna-parakeet"));
-        std::fs::write(
-            downloading.join(MODEL_STATUS),
-            "STATE=downloading\nSIZE=~700 MB\n",
-        )
-        .expect("model-status");
-        share(&dir, "provider-2", &env("myna-whisper"));
-        let err = resolve(&dir).expect_err("nothing serving yet");
-        assert_eq!(err.headline(), "Downloading speech model, ~700 MB…");
-        let detail = err.to_string();
-        assert!(detail.contains("myna-parakeet is downloading"), "{detail}");
-        assert!(
-            detail.contains("myna-whisper is connected but not running"),
-            "{detail}"
-        );
-    }
-
     #[test]
     fn malformed_provider_env_is_skipped_and_counted() {
         let dir = tmpdir();
@@ -1021,7 +865,6 @@ mod tests {
             let err = ResolveError::NotConnected(Unusable {
                 no_unix_socket: no_unix_socket.clone(),
                 not_serving: not_serving.clone(),
-                downloading: Vec::new(),
                 malformed,
                 unmounted: 0,
             });
@@ -1048,19 +891,11 @@ mod tests {
             ResolveError::NotConnected(Unusable {
                 no_unix_socket: vec!["a".into()],
                 not_serving: vec!["b".into()],
-                downloading: Vec::new(),
                 malformed: 1,
                 unmounted: 1,
             }),
             ResolveError::NotConnected(Unusable {
                 malformed: 2,
-                ..Unusable::default()
-            }),
-            ResolveError::NotConnected(Unusable {
-                downloading: vec![Downloading {
-                    snap_name: "a".into(),
-                    size: Some("~700 MB".into()),
-                }],
                 ..Unusable::default()
             }),
             ResolveError::Ambiguous(vec!["a".into(), "b".into()]),
