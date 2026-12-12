@@ -241,7 +241,7 @@ pill_shows() {
     if plasma; then
         kwin_windows | awk '$2 == "myna-hud" { found = 1 } END { exit !found }'
     else
-        DISPLAY=${DISPLAY:-:0} xdotool search --onlyvisible --name '^myna-hud$' >/dev/null
+        x11 xdotool search --onlyvisible --name '^myna-hud$' >/dev/null
     fi
 }
 
@@ -321,14 +321,22 @@ shell_attr_list_criticals() {
 # The pill is up while the daemon is still listening: it was not too late.
 pill_while_listening() { pill_shows && dictation_state_is recording; }
 
-pill_id() { DISPLAY=${DISPLAY:-:0} xdotool search --onlyvisible --name '^myna-hud$' | head -1; }
+# x11 CMD...: an X11 tool on the session's display, bounded: xwininfo given
+# an empty id waits for a click (hud-draft hung 81 min on Xubuntu).
+x11() { DISPLAY=${DISPLAY:-:0} timeout 5 "$@"; }
+# The HUD's window id; fails while it is not mapped.
+pill_id() {
+    local id
+    id=$(x11 xdotool search --onlyvisible --name '^myna-hud$' | head -1)
+    [ -n "$id" ] && echo "$id"
+}
 # The active window's id, and whether it is the pill.
 active_window() {
     if plasma; then
         kwin_windows | awk '$3 == 1 { print $1, ($2 == "myna-hud") }'
     else
         local id
-        id=$(DISPLAY=${DISPLAY:-:0} xprop -root _NET_ACTIVE_WINDOW | sed 's/.*# //')
+        id=$(x11 xprop -root _NET_ACTIVE_WINDOW | sed 's/.*# //')
         echo "$id $([ "$id" = "$(printf '0x%x' "$(pill_id)")" ] && echo 1 || echo 0)"
     fi
 }
@@ -356,9 +364,9 @@ pill_placed() {
         export DISPLAY=${DISPLAY:-:0}
         id=$(pill_id) && [ -n "$id" ] || return 1
         {
-            xprop -id "$id" _NET_WM_WINDOW_TYPE WM_HINTS _NET_WM_STATE
-            xwininfo -id "$id"
-            xprop -root _NET_WORKAREA
+            x11 xprop -id "$id" _NET_WM_WINDOW_TYPE WM_HINTS _NET_WM_STATE
+            x11 xwininfo -id "$id"
+            x11 xprop -root _NET_WORKAREA
         } > "$out" 2>&1
         grep -q '^_NET_WM_WINDOW_TYPE.*_NET_WM_WINDOW_TYPE_NOTIFICATION' "$out" || return 1
         grep -q 'Client accepts input or input focus: False' "$out" || return 1
@@ -383,7 +391,9 @@ hud_height() {
     if plasma; then
         kwin_windows | awk '$2 == "myna-hud" { print $9; exit }'
     else
-        DISPLAY=${DISPLAY:-:0} xwininfo -id "$(pill_id)" | sed -n 's/^ *Height: *//p'
+        local id
+        id=$(pill_id) || return 1
+        x11 xwininfo -id "$id" | sed -n 's/^ *Height: *//p'
     fi
 }
 # The daemon holds dictated text back from the field (a setup step is on).
