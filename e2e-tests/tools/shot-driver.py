@@ -170,6 +170,22 @@ def wait_until(what, probe, timeout=60.0):
         time.sleep(0.2)
 
 
+def wait_value(what, probe, timeout=60.0):
+    """The first value probe() returns that is not empty, waiting as wait_until.
+
+    A caller that needs the value it waited for must use this, not a second
+    probe: the widget can change between the two.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        value = probe()
+        if value:
+            return value
+        if time.monotonic() > deadline:
+            sys.exit(f"shot-driver: {what} not true after {timeout}s")
+        time.sleep(0.2)
+
+
 def find_spec(spec):
     """`name` or `name@role`."""
     name, _, role = spec.rpartition("@") if "@" in spec else (spec, "", "")
@@ -523,13 +539,14 @@ def main(steps):
             name, _, file = arg.partition("=")
             # A page rebuild removes the old page before the new one is in
             # the tree, and find() then sees no widget, whose text is empty.
-            # Wait for it back, as waittext does, so the file is the report.
-            wait_until(
+            # Save the text the wait saw: a second find() could meet the
+            # next rebuild, as it did on stonking.
+            text = wait_value(
                 f"{name!r} back with text",
-                lambda name=name: text_of(find_spec(name)) != "",
+                lambda name=name: text_of(find_spec(name)),
             )
             with open(os.path.join(OUT_DIR, file), "w", encoding="utf-8") as out:
-                out.write(text_of(find_spec(name)))
+                out.write(text)
         elif verb == "wait":
             time.sleep(float(arg))
         elif verb == "key":
