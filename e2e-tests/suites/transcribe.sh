@@ -74,6 +74,15 @@ says() {
     if echo "$out" | grep -qE "$2"; then echo "PASS: $4"; else echo "FAIL: $4"; FAILED=1; echo "$out" | grep -E 'label|text' | head -20; fi
 }
 daemon_idle() { assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"; }
+# typed_path_broken VERSION: Nautilus (Debian's version) opens a typed file
+# path's folder and selects nothing: 51.0 and 51.1, fixed in 51.2
+# (task nautilus-51-2-unskip-transcribe-chooser).
+typed_path_broken() {
+    local v=${1#*:}
+    v=${v%%-*}
+    case $v in 51.[01] | 51.[01].* | 51.[01]~*) return 0 ;; esac
+    return 1
+}
 
 step 0 "the rig: the deb, the recordings"
 lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
@@ -137,7 +146,10 @@ daemon_idle
 evidence second
 
 step 2 "Choose File: the tab's own row and the desktop's chooser"
-if [ "$DESKTOP" = gnome ]; then
+NAUTILUS=$(on "dpkg-query -W -f='\${Version}' nautilus" 2>/dev/null)
+if [ "$DESKTOP" = gnome ] && typed_path_broken "$NAUTILUS"; then
+    echo "SKIP: the chooser's typed path: Nautilus $NAUTILUS selects nothing (https://gitlab.gnome.org/GNOME/nautilus/-/work_items/4381)"
+elif [ "$DESKTOP" = gnome ]; then
     shot waitfor:Diagnostics "tab:Transcribe" "click:Choose File" wait:4 \
         "sh:mkdir -p out/shots/$SUITE_NAME && \$HOME/myna-shot/portal-shot.sh out/shots/$SUITE_NAME/05-chooser.png" \
         "sh:bash -c '$INLIB; key ctrl+l; keys_type /home/ubuntu/Music/talk.wav'" wait:1 \
