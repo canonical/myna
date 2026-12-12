@@ -112,3 +112,42 @@ def test_without_paths_dirty_is_not_reported(repo: Path) -> None:
     sha = _commit(repo, "client/a", "1")
     (repo / "client" / "a").write_text("2", encoding="utf-8")
     assert _version(repo) == f"0+git.{sha}"
+
+
+def _strict(repo: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(repo / "dev" / "version.sh")],
+        cwd="/",
+        env={**GIT_ENV, "MYNA_VERSION_STRICT": "1"},
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_strict_refuses_a_shallow_clone(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    _commit(repo, "client/a", "1")
+    _git(repo, "tag", "-a", "v0.1.0", "-m", "v0.1.0")
+    _commit(repo, "client/a", "2")
+    shallow = tmp_path_factory.mktemp("shallow") / "repo"
+    _git(repo, "clone", "-q", "--depth", "1", f"file://{repo}", str(shallow))
+    result = _strict(shallow)
+    assert result.returncode == 1, result.stdout
+    assert result.stderr.count("\n") == 1 and "fetch-depth: 0" in result.stderr, result.stderr
+
+
+def test_strict_takes_a_counted_version_or_a_repo_without_tags(repo: Path) -> None:
+    sha = _commit(repo, "client/a", "1")
+    assert _strict(repo).stdout.strip() == f"0+git.{sha}"
+    _git(repo, "tag", "-a", "v0.1.0", "-m", "v0.1.0")
+    sha = _commit(repo, "client/a", "2")
+    assert _strict(repo).stdout.strip() == f"0.1.0+git1.{sha}"
+
+
+def test_strict_refuses_tags_not_behind_head(repo: Path) -> None:
+    _commit(repo, "client/a", "1")
+    _git(repo, "tag", "-a", "v0.1.0", "-m", "v0.1.0")
+    _git(repo, "checkout", "-q", "--orphan", "other")
+    _commit(repo, "client/b", "1")
+    assert _strict(repo).returncode == 1

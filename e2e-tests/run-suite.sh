@@ -131,10 +131,13 @@ fi
 if [ -z "$BINARY" ]; then
     # The binary is built once on the GTK 4.14/adw 1.5 floor and runs on every
     # series. A worktree's .git does not resolve inside the workshop, so the
-    # version is staged the way snap packaging does it.
+    # version is staged the way snap packaging does it, from the history:
+    # Settings compares it with the myna snap's.
     echo "== building myna-config in myna-noble"
-    "$REPO/dev/version.sh" > "$REPO/client/.version"
+    version=$(MYNA_VERSION_STRICT=1 "$REPO/dev/version.sh") || exit 1
+    echo "$version" > "$REPO/client/.version"
     STAGED=1
+    echo "== myna-config $version"
     # Instrumented builds keep their own target dir. Counter relocation is
     # what lets continuous mode (%c in LLVM_PROFILE_FILE, lib.sh) write
     # profiles as the app runs: a suite that kills the app still counts.

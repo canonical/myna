@@ -8,6 +8,8 @@
 # Usage: dev/version.sh [<path>...]
 # The paths, relative to the repository root, are what the build packs: -dirty
 # is appended only when they differ from HEAD. Without paths it never is.
+# MYNA_VERSION_STRICT=1 (CI's E2E and spread builds, run-suite.sh) fails
+# rather than print 0+git.<sha> in a shallow clone or one with v* tags.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,6 +23,15 @@ if described=$(git -C "$repo_root" describe --match 'v[0-9]*' 2>/dev/null); then
     fi
 else
     version="0+git.$(git -C "$repo_root" rev-parse --short HEAD)"
+    # A build that ships its version (MYNA_VERSION_STRICT=1) refuses the
+    # fallback where release tags exist but cannot be counted from: a shallow
+    # clone has neither them nor the history behind HEAD.
+    if [ -n "${MYNA_VERSION_STRICT:-}" ] \
+        && { [ "$(git -C "$repo_root" rev-parse --is-shallow-repository)" = true ] \
+            || [ -n "$(git -C "$repo_root" tag -l 'v[0-9]*')" ]; }; then
+        echo "dev/version.sh: $version, but the release tags are not behind HEAD here (a shallow clone?): fetch the history (actions/checkout fetch-depth: 0)" >&2
+        exit 1
+    fi
 fi
 
 if (($#)) && ! git -C "$repo_root" diff --quiet HEAD -- "$@"; then

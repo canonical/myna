@@ -34,6 +34,12 @@ on:
         default: ""
   pull_request:
 
+# What the suites test carries dev/version.sh's version, as a release does:
+# Settings compares its own with the myna snap's and warns on a mismatch. The
+# jobs that build check out the history; a shallow one fails the build.
+env:
+  MYNA_VERSION_STRICT: "1"
+
 jobs:
   # Whether this pull request touches what the suites test: every crate the
   # daemon, the HUD and Settings are built from, the snaps and deb that package
@@ -69,6 +75,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Stage the fake-backend snap
         run: fake-snap/dev/prepare.sh
       - uses: snapcore/action-build@v1
@@ -82,11 +90,10 @@ jobs:
           retention-days: 7
 
   # The myna snap of this tree: the suites test the daemon and HUD as packaged,
-  # not the store's older edge build. The build (about 8 minutes) is cached by
-  # the content it packs, so a push that touches none of it (e2e-tests, the
-  # workflow, the deb) reuses the last snap. A hit carries the version string
-  # of the commit that built it; nothing here reads it, and a release is built
-  # by its own workflow, not this one.
+  # not the store's older edge build. Settings warns when its version is not
+  # the snap's, so the build (about 10 minutes, under the `backends` wait) is
+  # cached by its version as well as its content: only a re-run of the commit
+  # reuses it.
   myna-snap:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -94,11 +101,15 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: version
+        run: echo "version=$(dev/version.sh client myna-snap)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         id: cache
         with:
           path: snap-cache
-          key: myna-snap-${{ hashFiles('client/**', 'myna-snap/**', 'LICENSE', 'dev/version.sh', 'dev/stage-*.sh') }}
+          key: myna-snap-${{ steps.version.outputs.version }}-${{ hashFiles('client/**', 'myna-snap/**', 'LICENSE', 'dev/version.sh', 'dev/stage-*.sh') }}
       - name: Stage the myna snap
         if: steps.cache.outputs.cache-hit != 'true'
         run: myna-snap/dev/prepare.sh
@@ -297,7 +308,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      # Full history: run-suite.sh stages dev/version.sh's version.
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: canonical/setup-lxd@v1
         with:
           channel: 6/stable

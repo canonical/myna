@@ -41,12 +41,17 @@ env:
   # (052d7a1) is gone from the repo after an upstream force-push; pin the
   # tag's current commit so the checkout actually resolves.
   SPREAD_COMMIT: 32cad07bfd7fffb395f6c6134b68b1c24f9490c0
+  # The snaps carry dev/version.sh's version: no 0+git. from a shallow clone.
+  MYNA_VERSION_STRICT: "1"
 
 jobs:
   confined-e2e:
     runs-on: ubuntu-latest
     steps:
+      # Full history: dev/version.sh counts commits since the last tag.
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       # Hosted runners do have KVM, but ship /dev/kvm as root:kvm 0660 with the
       # runner user outside the kvm group, so it is present and unwritable.
