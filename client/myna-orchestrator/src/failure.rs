@@ -186,6 +186,7 @@ mod tests {
                 ..Unusable::default()
             }),
             ResolveError::Ambiguous(vec!["a".into(), "b".into()]),
+            ResolveError::ModelAbsent("a".into()),
         ] {
             headlines.push(resolve.headline());
             headlines.push(BackendError::Resolve(resolve).headline());
