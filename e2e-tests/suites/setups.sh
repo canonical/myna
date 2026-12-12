@@ -167,8 +167,9 @@ shot waitfor:Diagnostics "tab:Diagnostics" "waittext:$REPORT=- Connected, used f
     || { echo "Diagnostics does not read both models as connected" >&2; FAILED=1; }
 
 step 3 "Transcribe: a model that is not connected ends at once"
+old_pid=$(on "$LIB; daemon_pid" 2>/dev/null)
 assert_on "Whisper is disconnected" "sudo snap disconnect myna:backend $WHISPER"
-assert_soon "the daemon restarted without it" "$LIB && dictation_state_is idle && ! $(connected "$WHISPER")"
+assert_on "the daemon restarted without it" "$LIB && daemon_replaced '$old_pid' && ! $(connected "$WHISPER")"
 # The positive control of step 2b: a disconnected model does read so.
 shot waitfor:Diagnostics "tab:Diagnostics" "waittext:$REPORT=myna-whisper" "waittext:$REPORT=- Not connected" shot:$S/04b-diagnostics-control.png \
     || { echo "Diagnostics does not say a disconnected model is not connected" >&2; FAILED=1; }

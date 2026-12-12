@@ -270,6 +270,11 @@ daemon_restart() {
     systemctl --user restart snap.myna.myna.service
     wait_until 30 dictation_state_is idle
 }
+daemon_pid() { systemctl --user show -p MainPID --value snap.myna.myna.service; }
+daemon_pid_moved() { local p; p=$(daemon_pid); [ -n "$p" ] && [ "$p" != 0 ] && [ "$p" != "$1" ]; }
+# daemon_replaced OLD_PID: a disconnected model makes the daemon exit 3-8 s
+# later (lost.rs) and systemd start a new one; wait for that one to be idle.
+daemon_replaced() { wait_until 30 daemon_pid_moved "$1" && wait_until 30 dictation_state_is idle; }
 # The daemon with MYNA_DEBUG on or off (a service drop-in), restarted: the
 # preedit it sends is logged only at that tier.
 daemon_debug() {

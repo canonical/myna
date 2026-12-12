@@ -78,7 +78,9 @@ dict 'echo "field: $(field_get plain)" > myna-shot/out/field.txt; journalctl --u
 assert_on "the daemon reached a backend for it" 'grep -q "backend: connected to" myna-shot/out/daemon.log'
 
 # A model not connected yet connects beside the others.
+old_pid=$(on "$LIB; daemon_pid" 2>/dev/null)
 on 'sudo snap disconnect myna:backend myna-whisper:provider' || exit 1
+assert_dict "the daemon restarted without Whisper" "daemon_replaced '$old_pid'"
 shot --polkit allow \
     waitfor:Diagnostics click:Advanced "waitfor:FunASR, $CHIP" \
     "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
