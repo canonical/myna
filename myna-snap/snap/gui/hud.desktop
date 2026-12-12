@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Myna Dictation HUD
+Comment=Focus-safe dictation overlay (started by the GNOME Shell extension)
+Type=Application
+Exec=myna.hud
+NoDisplay=true
