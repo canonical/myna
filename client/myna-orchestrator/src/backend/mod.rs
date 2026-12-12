@@ -95,14 +95,6 @@ impl BackendError {
         matches!(self, BackendError::Resolve(e) if e.needs_restart())
     }
 
-    /// Whether this is a notice rather than a failure: nothing failed, and
-    /// only a restart (a model connected after start) or time (a model
-    /// downloading on first run) will change it. See
-    /// [`share::ResolveError::is_notice`].
-    pub fn is_notice(&self) -> bool {
-        matches!(self, BackendError::Resolve(e) if e.is_notice())
-    }
-
     /// The headline and the detail, as one [`Failure`](crate::failure::Failure).
     pub fn failure(&self) -> crate::failure::Failure {
         crate::failure::Failure::new(self.headline(), self.to_string())
