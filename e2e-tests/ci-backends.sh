@@ -14,7 +14,7 @@
 # (the SNAP_PUBLISH variable).
 set -euo pipefail
 
-BACKENDS="parakeet whisper funasr nemotron indicconformer text translation"
+BACKENDS="parakeet whisper funasr nemotron indicconformer text translation piper"
 
 say() { echo "backends: $1" | tee -a "$GITHUB_STEP_SUMMARY"; }
 channel() { echo "channel=$1" >> "$GITHUB_OUTPUT"; }

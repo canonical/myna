@@ -25,6 +25,7 @@ BACKENDS = (
     "indicconformer",
     "text",
     "translation",
+    "piper",
 )
 
 if shutil.which("jq") is None:
