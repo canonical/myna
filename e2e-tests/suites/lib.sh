@@ -204,3 +204,8 @@ extension_state() {
 session_shot() {
     on "mkdir -p myna-shot/out/shots/${SUITE_NAME:-session} && myna-shot/portal-shot.sh myna-shot/out/shots/${SUITE_NAME:-session}/$1.png"
 }
+
+# The channel a suite installs a store backend from: the run's
+# (E2E_BACKEND_CHANNEL, the commit's own), else plain edge. Suites never
+# name one themselves (test_e2e_runner.py).
+export BACKEND_CHANNEL_OPT="--channel=${E2E_BACKEND_CHANNEL:-latest/edge}"
