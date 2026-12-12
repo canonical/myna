@@ -267,3 +267,14 @@ fn read_only_shortcut(page: &ui::MynaPage) {
         )));
     page.shortcut_button().set_visible(false);
 }
+
+#[cfg(test)]
+mod tests {
+    /// The snap's D-Bus slot, the desktop entry's `StartupWMClass` and this
+    /// app's id are one name; the icon stays the Settings icon the deb ships.
+    #[test]
+    fn the_confined_app_owns_the_settings_name_and_keeps_the_settings_icon() {
+        assert_eq!(crate::APP_ID, "com.canonical.Myna.Settings");
+        assert_eq!(crate::ICON_NAME, "com.canonical.Myna.Config");
+    }
+}
