@@ -11,6 +11,12 @@ request/reply protocol on the same `inference-provider` socket. Installing or
 removing a model is an explicit user request. Nothing installs a model at
 boot, on the first session, or from a hook.
 
+The snap starts the engine script directly rather than through `modelctl run`:
+`modelctl run` waits for the active model's components and loads the engine
+environment from the model manifest, so it cannot bring up a fresh install.
+The server starts with the component path as `MODEL_DIR` even when it is
+absent, and a later session loads the weights once the component is installed.
+
 The design's names map to the wire names: `ListModels` is `models.list`,
 `InstallModel` is `models.install`, `RemoveModel` is `models.remove`, and
 `Status` is `models.status`.
