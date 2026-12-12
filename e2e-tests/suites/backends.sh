@@ -40,7 +40,6 @@ CHIP="speech model, choose another"
 SHARED_LIST="waitfor:Used by every setup that does not choose its own model"
 SENTENCE='the quick brown fox jumps over the lazy dog'
 WORDS_EN='quick|brown|fox|lazy|dog'
-SENTENCE_ZH='今天天气很好，我们一起去公园散步。'
 WORDS_ZH='今|天|气|很|好|我|们|一|起|去|公|园|散|步'
 
 dict() { on "$LIB; $1"; }
@@ -190,20 +189,14 @@ switch FunASR myna-funasr "$CUR"; CUR=FunASR
 dictate FunASR myna-funasr en.wav "$WORDS_EN" 0
 
 step 2b "FunASR hears Chinese"
-if on 'espeak-ng --voices | grep -q " cmn "'; then
-    assert_on "a Chinese clip is synthesized" \
-        "espeak-ng -v cmn -s 120 -w myna-shot/zh.wav '$SENTENCE_ZH'"
-    assert_on "the dictation language is Chinese" "snap run myna.config set language zh"
-    assert_dict "the daemon is idle after the language change" 'wait_until 60 dictation_state_is idle'
-    # noble's espeak-ng Mandarin is not intelligible to FunASR; it typed tone numbers
-    # ("In1 J11 kill4 free3"): there only the session is judged.
-    ZH_MIN=10
-    [ "$REL" != noble ] || ZH_MIN=0
-    dictate "FunASR Chinese" myna-funasr zh.wav "$WORDS_ZH" "$ZH_MIN"
-    assert_on "the dictation language is English again" "snap run myna.config set language en"
-else
-    echo "FAIL: no Chinese voice in espeak-ng"; FAILED=1
-fi
+# tools/zh-sentence.wav: 今天天气很好，我们一起去公园散步。 as resolute's
+# espeak-ng 1.52 says it (-v cmn -s 120), one clip for every release:
+# noble's 1.51 reads it as tone numbers, which FunASR took for noise and
+# sometimes typed nothing for.
+assert_on "the dictation language is Chinese" "snap run myna.config set language zh"
+assert_dict "the daemon is idle after the language change" 'wait_until 60 dictation_state_is idle'
+dictate "FunASR Chinese" myna-funasr zh-sentence.wav "$WORDS_ZH" 10
+assert_on "the dictation language is English again" "snap run myna.config set language en"
 
 step 3 "Nemotron"
 switch Nemotron myna-nemotron "$CUR"; CUR=Nemotron
