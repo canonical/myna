@@ -1,10 +1,11 @@
 use gtk::glib;
 use gtk4 as gtk;
 
-use myna_config::apply_plan::PlanKind;
-use myna_config::{parse_args, Command, USAGE};
-
+#[cfg(not(feature = "confined"))]
 fn main() -> glib::ExitCode {
+    use myna_config::apply_plan::PlanKind;
+    use myna_config::{parse_args, Command, USAGE};
+
     let mut raw_args = std::env::args();
     let _program = raw_args.next();
     let args: Vec<String> = raw_args.collect();
@@ -33,4 +34,16 @@ fn main() -> glib::ExitCode {
             glib::ExitCode::FAILURE
         }
     }
+}
+
+/// The confined build: the same binary, but a composition root that cannot
+/// reach snapd or pkexec, and the app id the snap's D-Bus slot names.
+#[cfg(feature = "confined")]
+fn main() -> glib::ExitCode {
+    let mut raw_args = std::env::args();
+    let _program = raw_args.next();
+    let args: Vec<String> = raw_args.collect();
+
+    myna_config::init_i18n();
+    myna_config::confined::main(args)
 }

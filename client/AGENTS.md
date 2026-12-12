@@ -26,7 +26,7 @@ The client is a Rust workspace that turns activation events into bounded microph
 - `myna-captions/` - Live-captions GTK window.
 - `myna-text/` - The `myna-text-v1` provider the text-model snaps run: the models installed beside it, behind a Unix socket.
 - `myna-piper/` - The `myna-voice-v1` provider the `myna-piper` snap runs: Piper voice graphs on ONNX Runtime, phonemized by `espeak-ng`.
-- `myna-config/` - Myna Settings, the unconfined GTK onboarding and configuration application.
+- `myna-config/` - Myna Settings, the GTK onboarding and configuration application: the deb build, and the myna snap's confined `myna.settings` (Dictation page and model card, no snap management).
 - `data/` - Shared schemas and packaged client data.
 - `build-support/` - Build-script logic shared across crates: the `MYNA_VERSION` the binaries report, `dev/version.sh`'s.
 

@@ -66,7 +66,7 @@ apps:
   myna:
     environment:
       # &settings-env, reused by every app that reads the settings store
-      # (toggle, status, testbed): glib's keyfile backend,
+      # (toggle, status, settings, testbed): glib's keyfile backend,
       # which puts the store at
       # $SNAP_USER_COMMON/.config/glib-2.0/settings/keyfile - plaintext,
       # editable, captured by `snap save`, removed with the snap. COMMON, not
@@ -195,6 +195,29 @@ apps:
     command: bin/myna-config
     environment: *settings-env
 
+  # The confined Settings app: the Dictation page and the speech model card.
+  # It edits the snap-private keyfile and asks the inference provider to
+  # install its model over the inference-provider socket; it never runs snap,
+  # snapctl or pkexec and never opens snapd's socket. Snap management stays in
+  # the Myna Settings deb, which ships outside the snap.
+  settings:
+    command: bin/myna-settings
+    extensions: [gnome]
+    environment:
+      <<: *settings-env # keyfile + XDG_CONFIG_HOME
+      # The catalogs are found through the data dirs, not a pushed path
+      # (gettext-rs binds the default dirs).
+      XDG_DATA_DIRS: "$SNAP/usr/share:$XDG_DATA_DIRS"
+    plugs:
+      - wayland
+      - x11
+      - desktop
+      - desktop-legacy
+      - pipewire # the Dictation page's source list, once it has one
+      - backend # the provider share and its model RPC
+    slots:
+      - settings
+
   # The testbed CLI (myna-testbed): device listing, WAV-clip sessions, wire
   # dialect selection. `home` lets it read clips from the user's files.
   testbed:
@@ -234,6 +257,14 @@ slots:
     interface: dbus
     bus: session
     name: com.canonical.Myna.Hud
+
+  # The confined Settings app owns its own name, beside a deb build's
+  # com.canonical.Myna.Config: a confined GtkApplication should not own a
+  # name slotless, and the desktop entry's StartupWMClass names this one.
+  settings:
+    interface: dbus
+    bus: session
+    name: com.canonical.Myna.Settings
 
 parts:
   # The version dev/stage-version.sh resolved from git, from dev/prepare.sh.
@@ -302,6 +333,7 @@ parts:
       - libegl-dev
       - libgl1-mesa-dev
       - gettext # xgettext for myna-hud po template (build-time only)
+      - blueprint-compiler # myna-config's templates, compiled by its build.rs
     override-build: |
       # client/rust-toolchain.toml's pin, installed explicitly and put first
       # on PATH: the `rust` plugin's prologue checks fail before any toolchain
@@ -316,6 +348,11 @@ parts:
       cargo install -f --locked --path myna-cli --root "$CRAFT_PART_INSTALL"
       cargo install -f --locked --path myna-hud --root "$CRAFT_PART_INSTALL"
       cargo install -f --locked --path myna-captions --root "$CRAFT_PART_INSTALL"
+      # The confined Settings app, from the crate the deb builds. Renamed in
+      # place: the scripts part ships bin/myna-config as the gsettings
+      # wrapper, and two parts cannot ship one path.
+      cargo install -f --locked --path myna-config --features confined --bin myna-config --root "$CRAFT_PART_INSTALL"
+      mv "$CRAFT_PART_INSTALL/bin/myna-config" "$CRAFT_PART_INSTALL/bin/myna-settings"
       rm -f "$CRAFT_PART_INSTALL"/.crates.toml "$CRAFT_PART_INSTALL"/.crates2.json
       # DWARF is ~30% of a release Rust binary and no user of a strict snap
       # can run a debugger against it anyway. --strip-debug, not --strip-all:
@@ -330,7 +367,7 @@ parts:
       # the desktop's (myna-desktop) and the orchestrator's
       # (myna-orchestrator) — each compiled to its own <domain>.mo. Build-time
       # msgfmt (gettext) is provided by the build-packages list above.
-      for po in myna-desktop/po/*.po myna-orchestrator/po/*.po; do
+      for po in myna-desktop/po/*.po myna-orchestrator/po/*.po myna-config/po/*.po; do
         lang=$(basename "$po" .po)
         domain=$(basename "$(dirname "$(dirname "$po")")")
         mkdir -p "$CRAFT_PART_INSTALL/usr/share/locale/$lang/LC_MESSAGES"
@@ -399,7 +436,7 @@ parts:
       # pointing at them. Over-pruning is not silent: snapcraft's `library`
       # linter reports anything left with a missing dependency.
        keep=$(mktemp) todo=$(mktemp) next=$(mktemp)
-      { ls bin/myna-desktop bin/myna-testbed bin/myna-hud bin/myna-captions usr/bin/* usr/libexec/* 2>/dev/null
+      { ls bin/myna-desktop bin/myna-testbed bin/myna-hud bin/myna-captions bin/myna-settings usr/bin/* usr/libexec/* 2>/dev/null
         find "$lib"/pipewire-0.3 "$lib"/spa-0.2 "$lib"/gio -name '*.so' 2>/dev/null
       } > "$todo" || true
       while [ -s "$todo" ]; do

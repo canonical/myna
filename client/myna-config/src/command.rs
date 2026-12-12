@@ -236,6 +236,20 @@ impl CancellationToken {
         self.inner.cancelled.store(false, Ordering::SeqCst);
     }
 
+    /// A future that completes once the token is cancelled. For callers
+    /// awaiting on an executor that is not GLib's, such as the tokio worker
+    /// behind the provider RPC, where [`CancellationToken::poll_cancelled`]
+    /// is not reachable directly.
+    pub fn cancelled(&self) -> impl std::future::Future<Output = ()> + '_ {
+        poll_fn(move |context| {
+            if self.poll_cancelled(context.waker()) {
+                Poll::Ready(())
+            } else {
+                Poll::Pending
+            }
+        })
+    }
+
     fn poll_cancelled(&self, waker: &Waker) -> bool {
         if self.is_cancelled() {
             return true;
@@ -545,6 +559,18 @@ mod tests {
 
         assert_eq!(output.exit_status(), Some(0));
         assert!(!token.is_cancelled());
+    }
+
+    /// A tokio worker cannot poll the token directly, so `cancelled()` is the
+    /// future it selects on; it must wake when the token is cancelled.
+    #[test]
+    fn a_cancellation_future_completes_when_the_token_is_cancelled() {
+        let token = CancellationToken::new();
+        cancel_soon(&token);
+        glib::MainContext::new().block_on(async {
+            token.cancelled().await;
+            assert!(token.is_cancelled());
+        });
     }
 
     #[test]

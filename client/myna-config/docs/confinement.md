@@ -3,8 +3,67 @@
 **Decision date:** 2026-09-05
 **Target tested:** Ubuntu 26.10 development, snapd 2.76.3, Snapcraft 9.0.1,
 `core24`, AppArmor enabled
-**Status:** T014 corrected evidence and contract complete; full strict
-integration is **blocked**
+**Status:** T014 corrected evidence and contract complete; the full
+snap-management UI stays **blocked** in strict confinement. A confined
+Settings app that never manages snaps ships as `myna.settings` (see
+[The confined Settings app](#the-confined-settings-app)).
+
+## The confined Settings app
+
+The gate below is about Myna Settings doing snap management - discovering
+installed snaps, connecting backends, installing models through snapd. That
+remains blocked for the reasons measured here, and the deb stays the
+unconfined application that does it.
+
+The myna snap also ships a **second Settings app**, `myna.settings`, built
+from the same crate with `--features confined` and rooted in
+`src/confined/`. It edits the snap-private settings store and the speech
+model, and it does not need any of the blocked surfaces:
+
+- It never runs `snap`, `snapctl`, `pkexec` or `apt`, and never opens
+  `/run/snapd.socket`. The confined binary links the deb's adapters, but its
+  composition root constructs none of them; the feature keeps the model
+  management it needs and refuses the privileged plan flags by name.
+- Settings stay on the snap-private keyfile
+  (`GSETTINGS_BACKEND=keyfile`, `XDG_CONFIG_HOME=$SNAP_USER_COMMON/.config`,
+  schema `com.canonical.Myna.Dictation`). No schema key changed.
+- The speech model is installed by the **inference provider**, not by
+  Settings: the card asks over the `inference-provider` socket with the
+  provider's `models.list` / `models.status` / `models.install` /
+  `models.remove` RPC, and the provider authorizes the request with polkit
+  in its own snap. The confined client has no privilege of its own, and the
+  socket carries no arbitrary command: the id must be a model component the
+  provider ships.
+- A model it cannot install - no provider, or a provider that is not serving
+  - is offered through App Center (`snap://<snap>`), a store page, not a
+  privileged action.
+
+The confined app's own D-Bus name is `com.canonical.Myna.Settings` (the snap
+declares the slot), so it can run beside a deb build owning
+`com.canonical.Myna.Config`. The desktop entry's `StartupWMClass` names the
+same class.
+
+What the confined app deliberately does **not** do in v1: onboarding, backend
+switching, connecting snaps, the Plugins page, file transcription, live
+captions and the deb's Diagnostics page. Those need the snapd-backed model
+hub (#122) and stay in the deb until that integration lands. The dictation
+shortcut is the daemon-owned portal (#123) and is shown read-only.
+
+Measured constraints from the provider experiment (snapd 2.76.3) that the
+card is built around:
+
+- `snapctl install +component` on a sideloaded, unasserted snap fails with
+  "cannot install components for a snap that is unknown to the store". The
+  provider reports that as a typed error state, not a hang, and
+  `models.status` keeps answering; the card shows the provider's message
+  with Retry.
+- Every `models.status` / `models.list` re-checks the component directory, so
+  a `.comp` installed out of band while the provider runs flips the card to
+  ready on the next poll (5 s idle, 1 s while work is in flight). Nothing
+  caches "absent".
+- Installing an already-installed component is an idempotent success.
+- Sideloading the snap drops its components; install the `.comp` after the
+  snap.
 
 ## Result
 

@@ -16,6 +16,8 @@ pub mod backend_ui;
 pub mod captions_live;
 mod captions_look_ui;
 pub mod command;
+#[cfg(feature = "confined")]
+pub mod confined;
 mod daemon_owner;
 pub mod diagnostics;
 pub mod domain;
@@ -65,7 +67,17 @@ pub mod version_skew;
 mod voice_row;
 pub mod voices;
 
+/// The bus name the application owns. The deb's Settings and the snap's are
+/// different applications: the confined one never manages snaps, and both may
+/// run at once.
+#[cfg(not(feature = "confined"))]
 pub const APP_ID: &str = "com.canonical.Myna.Config";
+#[cfg(feature = "confined")]
+pub const APP_ID: &str = "com.canonical.Myna.Settings";
+
+/// The icon both builds ship: the Settings icon in the deb's icon theme and
+/// the confined app's gresource.
+pub const ICON_NAME: &str = "com.canonical.Myna.Config";
 pub const GETTEXT_DOMAIN: &str = "myna-config";
 pub const USAGE: &str = "\
 Usage: myna-config [OPTION | FILE...]
