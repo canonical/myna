@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "components": [
+    {
+      "id": "model-parakeet-int8",
+      "model": "parakeet-tdt-0.6b-v3",
+      "name": "Parakeet TDT 0.6B v3 (int8)",
+      "description": "NVIDIA Parakeet TDT 0.6B v3 (multilingual, 25 languages, punctuation), int8 ONNX for CPUs.",
+      "size": "812 MB",
+      "download_size": "~700 MB"
+    },
+    {
+      "id": "model-parakeet-fp32",
+      "model": "parakeet-tdt-0.6b-v3-fp32",
+      "name": "Parakeet TDT 0.6B v3 (fp32, NVIDIA GPU)",
+      "description": "NVIDIA Parakeet TDT 0.6B v3 (multilingual, 25 languages, punctuation), fp32 ONNX for NVIDIA GPUs.",
+      "size": "2.5 GB",
+      "download_size": "~2.5 GB"
+    }
+  ]
+}
