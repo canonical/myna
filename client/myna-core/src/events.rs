@@ -101,6 +101,10 @@ pub const WARNING_MEMORY_PRESSURE: &str = "memory_pressure";
 /// The terminal error of a session whose model copy does not fit free memory:
 /// nothing was started, and retrying changes nothing until memory is freed.
 pub const ERROR_OUT_OF_MEMORY: &str = "out_of_memory";
+/// The terminal error of a session whose provider has no model weights
+/// installed. The provider runs and owns its socket in that state (#124), so
+/// this event, not a missing socket, is what says the model is absent.
+pub const ERROR_MODEL_NOT_INSTALLED: &str = "model_not_installed";
 
 impl Default for Progress {
     fn default() -> Self {
