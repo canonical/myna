@@ -183,3 +183,9 @@ def test_a_release_tag_publishes_to_edge(tmp_path: Path) -> None:
         WANT="latest/edge",
     )
     assert (rc, channel) == (0, "latest/edge"), log
+
+
+def test_another_branch_gets_mains_backends_without_a_snaps_run(tmp_path: Path) -> None:
+    rc, channel, summary, log = _channel(tmp_path, None, BRANCH="feature/x")
+    assert (rc, channel) == (0, "latest/edge/main"), log
+    assert "feature/x does not publish" in summary
