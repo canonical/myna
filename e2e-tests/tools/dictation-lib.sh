@@ -70,7 +70,13 @@ keys_start() {
     wait_until 20 grep -qx ready "$HOME/myna-shot/out/uinput.log"
 }
 # shellcheck disable=SC2016 # expands in the inner shell
-key() { timeout 5 sh -c 'echo "$1" > "$2"' sh "$1" "$KEYS_FIFO"; }
+key() {
+    timeout 5 sh -c 'echo "$1" > "$2"' sh "$1" "$KEYS_FIFO" && return
+    local rc=$?
+    # 124: nothing read it within 5 s; 141: the reader went away mid-write.
+    echo "key $1: rc $rc, keyboard: $(pgrep -fa '[u]input-keys.py' || echo gone)" >&2
+    return $rc
+}
 
 # Type TEXT (letters, digits, "/", "." and "-") on the virtual
 # keyboard, as a person types a path into a file chooser.
