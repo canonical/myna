@@ -62,6 +62,15 @@ pub trait Processor: Send {
         self.process(text).await
     }
 
+    /// Whether a draft went through as heard since last asked, because a
+    /// model it needs is still loading.
+    fn took_unloaded(&mut self) -> bool {
+        false
+    }
+
+    /// Returns once the models loading for the language just heard are.
+    async fn loaded(&mut self) {}
+
     /// Whether text goes into the field; not when the dictation only saves.
     fn types(&self) -> bool {
         true
@@ -150,6 +159,8 @@ pub struct Pipeline {
     looked: Option<tokio::time::Instant>,
     /// The models for the language just heard are loading.
     warming: Option<tokio::task::JoinHandle<()>>,
+    /// A draft went through as heard while they were.
+    unloaded: bool,
     /// What the microphone heard this press, kept with its record.
     tape: Option<crate::tape::Tape>,
     /// The speech model's snap and engine that served this press.
@@ -186,6 +197,7 @@ impl Pipeline {
             silent: false,
             looked: None,
             warming: None,
+            unloaded: false,
             tape: None,
             served: None,
         };
@@ -491,6 +503,7 @@ impl Pipeline {
         // A draft does not wait for a model that is still loading and is not
         // failing for it: it shows as heard until the load is done.
         if !record && self.warming.as_ref().is_some_and(|w| !w.is_finished()) {
+            self.unloaded = true;
             (self.skipped, self.silent) = (false, false);
             self.missing.clear();
             return text;
@@ -636,6 +649,19 @@ impl Processor for Pipeline {
 
     async fn process_draft(&mut self, text: String) -> String {
         self.through(text, false).await
+    }
+
+    fn took_unloaded(&mut self) -> bool {
+        std::mem::take(&mut self.unloaded)
+    }
+
+    async fn loaded(&mut self) {
+        // Awaited by reference, so a caller that gives up leaves it to the
+        // next; a finished handle must not be polled again.
+        if let Some(warming) = self.warming.as_mut() {
+            drop(warming.await);
+            self.warming = None;
+        }
     }
 
     fn types(&self) -> bool {
