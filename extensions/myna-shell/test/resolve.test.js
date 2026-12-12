@@ -7,7 +7,13 @@
 
 import System from 'system';
 
-import {OVERRIDE_ENV, SNAP_APP, SNAP_LAUNCHER, resolveHudLaunch} from '../resolve.js';
+import {
+    HUD_DESKTOP_ID,
+    OVERRIDE_ENV,
+    SNAP_APP,
+    SNAP_LAUNCHER,
+    resolveHudLaunch,
+} from '../resolve.js';
 
 let failures = 0;
 
@@ -62,6 +68,41 @@ function fakes({env = {}, executable = []} = {}) {
     deepEq('XH2 the developer override outranks the snap',
         override.argv, ['/home/dev/target/debug/myna-hud']);
     eq('XH2 reported as an override', override.source, 'override');
+}
+
+// --- XH2: a confined Shell launches through snapd ------------------------
+
+{
+    const privileged = resolveHudLaunch({
+        ...fakes({executable: [SNAP_LAUNCHER]}),
+        privileged: true,
+    });
+    eq('XH2 a confined Shell launches through the privileged launcher',
+        privileged.source, 'privileged');
+    eq('XH2 the privileged source makes a D-Bus call, not a spawn',
+        privileged.argv, null);
+    eq('XH2 the renderer desktop entry is <snap>_<file>.desktop',
+        HUD_DESKTOP_ID, 'myna_hud.desktop');
+
+    // A developer build is unconfined: it is still started directly, so
+    // the snap launcher can never shadow the tree under test.
+    const override = resolveHudLaunch({
+        ...fakes({
+            env: {[OVERRIDE_ENV]: '/home/dev/target/debug/myna-hud'},
+            executable: ['/home/dev/target/debug/myna-hud'],
+        }),
+        privileged: true,
+    });
+    eq('XH2 the developer override outranks the privileged launcher',
+        override.source, 'override');
+
+    // An unconfined Shell keeps the direct command even where `snap` is
+    // installed: the launcher is only needed to escape a sandbox.
+    const classic = resolveHudLaunch({
+        ...fakes({executable: [SNAP_LAUNCHER]}),
+        privileged: false,
+    });
+    eq('XH2 an unconfined Shell keeps snap run', classic.source, 'snap');
 }
 
 // --- XH2: failure states are bounded, never exceptions -------------------

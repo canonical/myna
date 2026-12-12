@@ -24,7 +24,14 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {computePlacement, placementChanged, pointerOverFrame, shrinkWorkAreaForDock} from './place.js';
 import {initialState, planRestart} from './respawn.js';
-import {resolveHudLaunch} from './resolve.js';
+import {
+    HUD_DESKTOP_ID,
+    LAUNCHER_BUS_NAME,
+    LAUNCHER_INTERFACE,
+    LAUNCHER_METHOD,
+    LAUNCHER_PATH,
+    resolveHudLaunch,
+} from './resolve.js';
 import {DictationAnnouncer} from './announcer.js';
 import {PillRegistration} from './registration.js';
 import {configureTrustedWindow, getCursorTracker, launchTrustedClient} from './mutterCompat.js';
@@ -40,6 +47,24 @@ const HOVER_OPACITY = 51;
 
 /** How long the fade in/out takes (ms). */
 const HOVER_FADE_MS = 150;
+
+/** The renderer's D-Bus name — the myna snap's `hud` slot. With the
+ * privileged launcher there is no subprocess handle to await, so ownership
+ * of this name is the liveness signal: the HUD is a singleton and holds the
+ * name for as long as it runs. */
+const RENDERER_BUS_NAME = 'com.canonical.Myna.Hud';
+
+/** The renderer's sandboxed app id as Mutter derives it: the snap security
+ * label `snap.myna.hud` with the `snap.` prefix stripped and dots replaced
+ * by underscores. Mutter computes it in `meta_window_constructed` (from
+ * `/proc/<pid>/attr/current`), before `window-created` fires, which is what
+ * makes early dock-typing possible for a window the extension does not own
+ * through `Meta.WaylandClient`. */
+const RENDERER_SANDBOX_ID = 'myna_hud';
+
+/** How long a privileged launch may take to own the renderer's name before
+ * it counts as a failed attempt (the restart budget handles the rest). */
+const LAUNCH_TIMEOUT_MS = 15000;
 
 /** A GLib-style env predicate: the file exists and is executable, OR it is a
  * bare command name found on PATH (for `snap`). */
@@ -126,6 +151,16 @@ export class OverlayHost {
         // instance, so a stale wait can never act on a newer generation's
         // cancellable.
         this._cancellable = null;
+
+        // Privileged launch (confined Shell): `_privileged` is true for the
+        // generation snapd starts on our behalf, `_rendererWatchId` follows
+        // the renderer's D-Bus name (its only liveness signal when there is
+        // no subprocess), and `_launchDeadlineId` bounds a launch that never
+        // arrives.
+        this._privileged = false;
+        this._rendererOwned = false;
+        this._rendererWatchId = 0;
+        this._launchDeadlineId = 0;
     }
 
     /** Begin hosting: follow the daemon's presence and run the renderer for
@@ -187,7 +222,7 @@ export class OverlayHost {
     }
 
     _onDaemonAppeared() {
-        if (this._subprocess || this._restartTimeoutId)
+        if (this._subprocess || this._restartTimeoutId || this._privileged)
             return;
         // A new daemon is a new incident history: the budget exists to stop a
         // crash loop, not to hold a grudge across restarts of the thing the
@@ -203,7 +238,7 @@ export class OverlayHost {
 
     _onDaemonVanished() {
         this._registration.forget();
-        if (!this._subprocess && !this._restartTimeoutId)
+        if (!this._subprocess && !this._restartTimeoutId && !this._privileged)
             return;
         this._log('daemon vanished; stopping the renderer');
         this._stopRenderer();
@@ -217,6 +252,9 @@ export class OverlayHost {
      */
     _stopRenderer() {
         this._cancelPendingRestart();
+        this._unwatchRendererName();
+        this._disarmLaunchDeadline();
+        this._privileged = false;
         this._cancellable?.cancel();
         this._cancellable = null;
 
@@ -230,6 +268,10 @@ export class OverlayHost {
         // generation, so terminating the subprocess stops the renderer and
         // reaps its window. force_exit is a hard kill — the renderer is a HUD
         // with no unsaved state, and SIGTERM would only delay teardown.
+        // A privileged renderer is snapd's process: the Shell cannot signal
+        // across snap labels, and the HUD is built to sit idle and hidden
+        // when the daemon is not publishing, so it is left for the next
+        // daemon (and for snapd to reap when the user session ends).
         try {
             this._subprocess?.force_exit();
         } catch (e) {
@@ -276,9 +318,17 @@ export class OverlayHost {
     // ── Launch ──────────────────────────────────────────────────────────
 
     _spawn() {
-        // The extension only constructs this host under Wayland (see
-        // extension.js), so Meta.WaylandClient is guaranteed available here.
-        const launch = resolveHudLaunch({getenv: GLib.getenv, isExecutable});
+        const launch = resolveHudLaunch({
+            getenv: GLib.getenv,
+            isExecutable,
+            privileged: this._canUsePrivilegedLauncher(),
+        });
+
+        if (launch.source === 'privileged') {
+            this._spawnPrivileged();
+            return;
+        }
+
         if (launch.argv === null) {
             this._log(
                 `renderer not found (${launch.source}); staying dormant — ` +
@@ -315,17 +365,206 @@ export class OverlayHost {
             return;
         }
 
+        this._privileged = false;
         this._client = client;
+        this._subprocess = subprocess;
         this._launchedAtMs = GLib.get_monotonic_time() / 1000;
         this._log(`launched renderer via ${launch.source}: ${launch.argv.join(' ')}`);
+        this._connectAdoptionSignals();
 
-        // Adopt the window on MAP, not on `window-created`. window-created
-        // fires before the surface is committed, when owns_window() cannot
-        // yet match reliably; the window_manager `map` signal fires once the
-        // actor exists, which is what DIN (desktop-icons-ng) uses. It also
-        // handles the renderer hiding at idle and re-showing: every re-map
-        // re-checks ownership, so a window that unmaps and maps again is
-        // re-adopted rather than missed.
+        // Watch the subprocess so an exit drives the respawn policy. A fresh
+        // Cancellable per spawn, captured by this wait: disable() cancels
+        // whatever is current, and _watchExit checks the very instance it was
+        // handed — so a superseded wait never confuses the current one.
+        const cancellable = new Gio.Cancellable();
+        this._cancellable = cancellable;
+        this._watchExit(this._subprocess, cancellable);
+    }
+
+    /** Whether snapd's privileged desktop launcher can start the renderer.
+     *
+     * `snap run` from inside a snap is a dead end: the app profile may allow
+     * the `snap-confine` exec (the desktop-launch interface), but the
+     * seccomp filter the caller inherited is carried into snap-confine
+     * across exec, and `setns(CLONE_NEWNS)` is not in it — snap-confine
+     * dies with "cannot join mount namespace of pid 1". snapd's user-session
+     * privileged launcher starts the renderer's desktop entry from outside
+     * the sandbox instead.
+     *
+     * The capability needs: a confined Shell (`SNAP_NAME` set), the
+     * renderer's desktop entry installed by the myna snap, and the
+     * window-side type API (Mutter 17+), because adoption of a window we did
+     * not spawn goes through `get_sandboxed_app_id()`. */
+    _canUsePrivilegedLauncher() {
+        if (GLib.getenv('SNAP_NAME') === null)
+            return false;
+        if (!GLib.file_test(
+            `/var/lib/snapd/desktop/applications/${HUD_DESKTOP_ID}`,
+            GLib.FileTest.EXISTS))
+            return false;
+        return typeof Meta.Window.prototype.set_type === 'function';
+    }
+
+    /** Start the renderer through snapd, and supervise it by its name.
+     *
+     * snapd, not the Shell, owns the process, so there is no subprocess to
+     * await: the renderer's D-Bus name (`com.canonical.Myna.Hud`) is the
+     * liveness signal, and its window is identified by sandboxed app id. A
+     * renderer still running from a previous dictation is reused rather
+     * than duplicated — it is a singleton. */
+    _spawnPrivileged() {
+        this._privileged = true;
+        this._client = null;
+        this._subprocess = null;
+        this._launchedAtMs = GLib.get_monotonic_time() / 1000;
+        this._disarmLaunchDeadline();
+
+        const already = this._rendererIsRunning();
+        this._watchRendererName();
+        this._connectAdoptionSignals();
+        this._adoptExistingRendererWindow();
+
+        if (already) {
+            this._log('renderer already running; reusing it');
+            return;
+        }
+
+        this._log(
+            `launching renderer via the privileged desktop launcher ` +
+            `(${HUD_DESKTOP_ID})`);
+        this._armLaunchDeadline();
+        this._openDesktopEntry();
+    }
+
+    /** Ask snapd's user-session launcher to start the renderer's desktop
+     * entry. The reply only means the request was accepted; the name watch
+     * and the launch deadline decide whether the renderer arrived. */
+    _openDesktopEntry() {
+        const cancellable = new Gio.Cancellable();
+        this._cancellable = cancellable;
+        Gio.DBus.session.call(
+            LAUNCHER_BUS_NAME,
+            LAUNCHER_PATH,
+            LAUNCHER_INTERFACE,
+            LAUNCHER_METHOD,
+            new GLib.Variant('(s)', [HUD_DESKTOP_ID]),
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            cancellable,
+            (conn, res) => {
+                if (this._cancellable !== cancellable)
+                    return;
+                try {
+                    conn.call_finish(res);
+                } catch (e) {
+                    if (cancellable.is_cancelled())
+                        return;
+                    this._log(`privileged launcher failed: ${e.message ?? e}`);
+                    if (this._privileged)
+                        this._onRendererExited();
+                }
+            });
+    }
+
+    /** Whether the renderer currently owns its bus name. */
+    _rendererIsRunning() {
+        try {
+            const reply = Gio.DBus.session.call_sync(
+                'org.freedesktop.DBus',
+                '/org/freedesktop/DBus',
+                'org.freedesktop.DBus',
+                'NameHasOwner',
+                new GLib.Variant('(s)', [RENDERER_BUS_NAME]),
+                null,
+                Gio.DBusCallFlags.NONE,
+                1000,
+                null);
+            return reply?.deepUnpack()[0] === true;
+        } catch (e) {
+            this._log(`cannot query the renderer name: ${e.message ?? e}`);
+            return false;
+        }
+    }
+
+    _watchRendererName() {
+        this._unwatchRendererName();
+        this._rendererWatchId = Gio.bus_watch_name(
+            Gio.BusType.SESSION,
+            RENDERER_BUS_NAME,
+            Gio.BusNameWatcherFlags.NONE,
+            () => {
+                this._rendererOwned = true;
+                this._disarmLaunchDeadline();
+            },
+            () => {
+                // `g_bus_watch_name` also reports the *initial* "no owner"
+                // state through this callback. Only a name we saw owned can
+                // go away; otherwise every spawn would count as a failure
+                // the instant it started.
+                if (!this._rendererOwned)
+                    return;
+                this._rendererOwned = false;
+                // An unwatch (disable, daemon gone) zeroes the id before any
+                // late callback can run, so only a live generation supervises.
+                if (!this._rendererWatchId || !this._privileged)
+                    return;
+                this._log('renderer went away; supervising');
+                this._onRendererExited();
+            });
+    }
+
+    _unwatchRendererName() {
+        if (this._rendererWatchId) {
+            Gio.bus_unwatch_name(this._rendererWatchId);
+            this._rendererWatchId = 0;
+        }
+        this._rendererOwned = false;
+    }
+
+    _armLaunchDeadline() {
+        this._disarmLaunchDeadline();
+        this._launchDeadlineId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT, LAUNCH_TIMEOUT_MS, () => {
+                this._launchDeadlineId = 0;
+                if (!this._privileged || this._dormant || this._rendererOwned)
+                    return GLib.SOURCE_REMOVE;
+                this._log('renderer did not start within the launch timeout');
+                this._onRendererExited();
+                return GLib.SOURCE_REMOVE;
+            });
+    }
+
+    _disarmLaunchDeadline() {
+        if (this._launchDeadlineId) {
+            GLib.source_remove(this._launchDeadlineId);
+            this._launchDeadlineId = 0;
+        }
+    }
+
+    /** Adopt a renderer window that already mapped before this generation
+     * connected its signals (e.g. the extension re-enabled mid-dictation
+     * while the singleton renderer was running). */
+    _adoptExistingRendererWindow() {
+        for (const actor of global.get_window_actors()) {
+            const window = actor.get_meta_window();
+            if (window && this._ownsWindow(window)) {
+                this._onWindowMapped(window);
+                return;
+            }
+        }
+    }
+
+    /** Connect the adoption watches shared by both launch paths.
+     *
+     * Adopt the window on MAP, not on `window-created`. window-created
+     * fires before the surface is committed, when owns_window() cannot yet
+     * match reliably; the window_manager `map` signal fires once the actor
+     * exists, which is what DIN (desktop-icons-ng) uses. It also handles the
+     * renderer hiding at idle and re-showing: every re-map re-checks
+     * ownership, so a window that unmaps and maps again is re-adopted rather
+     * than missed. */
+    _connectAdoptionSignals() {
         global.window_manager.connectObject(
             'map',
             (_wm, actor) => this._onWindowMapped(actor.get_meta_window()),
@@ -347,15 +586,6 @@ export class OverlayHost {
             'window-created',
             (_display, window) => this._onWindowCreated(window),
             this._spawnSignals);
-
-        // Watch the subprocess so an exit drives the respawn policy. A fresh
-        // Cancellable per spawn, captured by this wait: disable() cancels
-        // whatever is current, and _watchExit checks the very instance it was
-        // handed — so a superseded wait never confuses the current one.
-        const cancellable = new Gio.Cancellable();
-        this._cancellable = cancellable;
-        this._subprocess = subprocess;
-        this._watchExit(this._subprocess, cancellable);
     }
 
     async _watchExit(subprocess, cancellable) {
@@ -379,11 +609,20 @@ export class OverlayHost {
 
     // ── Adoption (XH4) ──────────────────────────────────────────────────
 
-    /** Whether `window` belongs to our renderer's trusted client. The host
-     * only exists under Wayland (see extension.js), so the window is a
-     * Wayland surface and `owns_window()` is guaranteed not to throw. */
+    /** Whether `window` belongs to our renderer. The host only exists under
+     * Wayland (see extension.js), so the window is a Wayland surface and
+     * `owns_window()` is guaranteed not to throw.
+     *
+     * With the privileged launcher there is no trusted `Meta.WaylandClient`
+     * to ask: snapd started the renderer, so its window is matched by
+     * sandboxed app id, which Mutter computes from the client's security
+     * label before `window-created` fires. */
     _ownsWindow(window) {
-        return this._client?.owns_window(window) ?? false;
+        if (this._client)
+            return this._client.owns_window(window);
+        if (!this._privileged)
+            return false;
+        return window.get_sandboxed_app_id?.() === RENDERER_SANDBOX_ID;
     }
 
     /** Dock-type our renderer's window before its first map, so mutter's
@@ -704,6 +943,9 @@ export class OverlayHost {
      */
     _onRendererExited() {
         const uptimeMs = GLib.get_monotonic_time() / 1000 - this._launchedAtMs;
+        this._unwatchRendererName();
+        this._disarmLaunchDeadline();
+        this._privileged = false;
         // Drop all tracked signals for this dead renderer. _spawn()
         // reconnects the map watch for the respawn, so it is dropped here too
         // rather than left dangling on the exited process's would-be windows.

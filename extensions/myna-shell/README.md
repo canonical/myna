@@ -12,7 +12,16 @@ HUD or consume `com.canonical.Myna.Dictation` itself — the standalone
   `snap stop myna` and enough to block `snap install`/`refresh`,
 - launches the renderer through `Meta.WaylandClient` (the Mutter 14–15
   `new()` + `spawnv()` API on Shell 46–48, or `new_subprocess()` on Shell
-  49–51, so the child inherits the compositor's Wayland socket),
+  49–51, so the child inherits the compositor's Wayland socket). When the
+  Shell itself is confined (Core Desktop: the Shell is a snap app),
+  `snap run` cannot start the renderer — snap-confine's
+  `setns(CLONE_NEWNS)` is denied by the seccomp filter the caller
+  inherited — so the extension asks snapd's privileged desktop launcher
+  (`io.snapcraft.PrivilegedDesktopLauncher`, the same path a desktop-file
+  Exec takes) to start the myna snap's HUD entry instead, and adopts the
+  window by sandboxed app id (`get_sandboxed_app_id()`); the renderer's
+  `com.canonical.Myna.Hud` name then drives supervision instead of a
+  subprocess handle,
 - adopts its window (`owns_window` → DOCK type, hidden from the window
   list, on all workspaces, above normal windows, never focused),
 - positions it bottom-centre of the primary work area (and keeps it clear
@@ -58,9 +67,19 @@ Check which copy runs with the journal's `already installed in` line or
 INACTIVE for a session-mode extension that is running.
 
 The renderer must be reachable as `snap run myna.hud` (the packaged snap
-app), or as `$MYNA_HUD_BINARY` (a locally built binary) for development. If
-neither resolves, the extension logs once and stays dormant — it never
-crash-loops.
+app), as snapd's privileged desktop entry for it (a confined Shell; the
+myna snap ships `snap/gui/hud.desktop` and snapd publishes it as
+`myna_hud.desktop`), or as `$MYNA_HUD_BINARY` (a locally built binary) for
+development. If none resolves, the extension logs once and stays dormant —
+it never crash-loops.
+
+The privileged path is also why the renderer needs a desktop entry for a
+shell it is not started by: snapd starts it from outside the Shell's
+sandbox, so the extension cannot own its Wayland client. It identifies the
+window by the renderer's sandboxed app id at `window-created` (before the
+first map, when a DOCK type still prevents the focus grab) and watches its
+`com.canonical.Myna.Hud` name for liveness. A renderer left running from an
+earlier dictation is reused, not duplicated.
 
 GNOME Shell on Wayland does not hot-reload extension JS — after copying an
 update, `gnome-extensions disable "$UUID" && gnome-extensions enable "$UUID"`
