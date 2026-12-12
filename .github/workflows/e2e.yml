@@ -1,9 +1,10 @@
 # Myna Settings and dictation end-to-end: the real binary, built on the GTK
 # 4.14 floor in the myna-noble workshop, driven through AT-SPI on fresh GNOME,
 # Xubuntu (Xfce on X11) and Kubuntu (Plasma 6 on Wayland) desktop LXD VMs
-# (e2e-tests/), against the myna snap built from this tree and the backends
-# snaps.yml published for the commit (latest/edge/<branch>, see the `backends`
-# job). Each VM is the one the E2E images workflow provisioned that day from
+# (e2e-tests/), against the myna snap built from this tree and the commit's
+# backends: those snaps.yml published (main to latest/edge/main, tags to
+# latest/edge), and on a pull request those its snaps run built, sideloaded,
+# beside main's of the rest (see the `backends` job). Each VM is the one the E2E images workflow provisioned that day from
 # the store's edge snaps (or, with no image for this tree's provisioning,
 # provisioned here); the suites refresh its backends to the commit's.
 # Blocking, on pull requests and nightly: GNOME on every supported release
@@ -236,36 +237,56 @@ jobs:
             snap-cache/*.comp
           retention-days: 7
 
-  # The channel snaps.yml released this commit's backends to (edge/<branch>
-  # on every push), once that run has finished, so the suites test the
-  # backends of the commit and not the image's older edge revisions. It fails
-  # rather than fall back where something should have published
-  # (e2e-tests/ci-backends.sh). It waits for the backends' build jobs (they
-  # release too), not the myna snap's, and overlaps the builds above.
+  # The commit's backends, once its snaps run has finished, so the suites
+  # test them and not the image's older edge revisions: on main and tags the
+  # channel that run released them to; on a pull request the backend snaps
+  # that run built (inputs differing from main's, which snaps.yml uploads as
+  # artifacts and never publishes), with the components the suites install,
+  # handed to the e2e jobs as `branch-backends`, and main's channel for the
+  # rest. A fork's pull request gets main's: its snaps ran in the fork. It
+  # fails rather than fall back where the commit's backends should exist
+  # (e2e-tests/ci-backends.sh). It waits for the backends' build jobs, not
+  # the myna snap's, and overlaps the builds above.
   backends:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 95
+    timeout-minutes: 110
     permissions:
       actions: read
       contents: read
     outputs:
       channel: ${{ steps.wait.outputs.channel }}
+      branch: ${{ steps.wait.outputs.branch }}
     steps:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: e2e-tests
+      # A backend's artifact holds every component it builds (parakeet's and
+      # whisper's are several GB).
+      - name: Free disk
+        if: github.event_name == 'pull_request'
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
       - id: wait
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
           REF_TYPE: ${{ github.ref_type }}
+          EVENT: ${{ github.event_name }}
           UPGRADE: ${{ inputs.upgrade_channel }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           PUBLISH: ${{ vars.SNAP_PUBLISH }}
+          BRANCH_DIR: branch-backends
         run: e2e-tests/ci-backends.sh
+      # Components are squashfs, already compressed.
+      - if: steps.wait.outputs.branch != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: branch-backends
+          path: branch-backends/
+          compression-level: 0
+          retention-days: 7
 
   # The myna-config and myna-hud-host the suites push into the VMs, built once
   # on the GTK 4.14 floor in the myna-noble workshop (they run on every series
@@ -397,6 +418,32 @@ jobs:
             echo "E2E_DIARIZATION_SNAP=$(ls "$PWD"/diarization-snap-built/myna-diarization_*_amd64.snap)"
             echo "E2E_DIARIZATION_COMP=$(ls "$PWD"/diarization-snap-built/myna-diarization+model-nemotron-3-diarization-int8*.comp)"
           } >> "$GITHUB_ENV"
+      # A pull request's own backend builds (the `backends` job), in place of
+      # the channel's: run-suite.sh puts parakeet and whisper over the image's,
+      # the suites sideload funasr, nemotron, translation and piper.
+      - if: needs.backends.outputs.branch != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: branch-backends
+          path: branch-backends
+      - if: needs.backends.outputs.branch != ''
+        name: Use the branch's backends
+        env:
+          BUILT: ${{ needs.backends.outputs.branch }}
+        run: |
+          dir=$PWD/branch-backends
+          for s in $BUILT; do
+            snap=$(ls "$dir"/myna-"$s"_*.snap)
+            case $s in
+              piper) echo "E2E_PIPER_DIR=$dir" ;;
+              translation)
+                cp "$snap" "$E2E_ZH_DIR/myna-translation.snap"
+                cp "$dir"/myna-translation+*.comp "$E2E_ZH_DIR/" ;;
+              *)
+                echo "E2E_${s^^}_SNAP=$snap"
+                echo "E2E_${s^^}_COMP=$(echo "$dir"/myna-"$s"+*.comp)" ;;
+            esac
+          done >> "$GITHUB_ENV"
       - run: |
           {
             echo "E2E_TEXT_COMP=$(ls "$PWD"/text-snap/myna-text+model-disfluency-en.comp)"

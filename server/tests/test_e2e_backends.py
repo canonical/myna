@@ -1,7 +1,7 @@
 """``e2e-tests/ci-backends.sh``: E2E never tests stale backends unannounced.
 
-Driven with a fake ``gh`` (the commit's snaps.yml run) and a fake ``curl``
-(the store's answer for a channel).
+Driven with a fake ``gh`` (the commit's snaps.yml run and its artifacts) and
+a fake ``curl`` (the store's answer for a channel).
 """
 
 from __future__ import annotations
@@ -38,6 +38,13 @@ filter=${@: -1}
 case "$2" in
     list) jq -r "$filter" "$FAKE/runs.json" ;;
     view) jq -r "$filter" "$FAKE/run.json" ;;
+    download)
+        while [ $# -gt 0 ]; do
+            case $1 in -n) name=$2; shift ;; -D) dir=$2; shift ;; esac
+            shift
+        done
+        [ -d "$FAKE/artifacts/$name" ] || { echo "no artifact matches $name" >&2; exit 1; }
+        mkdir -p "$dir" && cp -r "$FAKE/artifacts/$name/." "$dir/" ;;
 esac
 """
 
@@ -48,6 +55,21 @@ def _job(snap: str, conclusion: str, arch: str = "amd64") -> dict[str, str]:
         "status": "completed",
         "conclusion": conclusion,
     }
+
+
+def _artifacts(tmp_path: Path, built: dict[str, list[str]]) -> None:
+    """The snaps run's artifacts: BUILT's snaps with those files, and for
+    every other backend only the revision its inputs were published as."""
+    for name in BACKENDS:
+        art = tmp_path / "artifacts" / f"snap-{name}-amd64"
+        art.mkdir(parents=True)
+        (art / "version").mkdir()
+        (art / "version" / "version.metainfo.xml").write_text("<x/>")
+        if name in built:
+            for f in built[name]:
+                (art / f).write_text(f)
+        else:
+            (art / "released-revision").write_text("12\n")
 
 
 def _channel(
@@ -100,21 +122,28 @@ def _channel(
             "SHA": "abc",
             "BRANCH": "main",
             "REF_TYPE": "branch",
+            "EVENT": "push",
+            "BRANCH_DIR": str(tmp_path / "branch-backends"),
             "UPGRADE": "",
             "FORK": "false",
             "PUBLISH": "true",
             **env,
         },
     )
-    out = output.read_text().strip().removeprefix("channel=")
-    return done.returncode, out, summary.read_text(), done.stdout + done.stderr
+    outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    return (
+        done.returncode,
+        outputs.get("channel", ""),
+        summary.read_text(),
+        done.stdout + done.stderr,
+    )
 
 
 def test_published_backends_are_named_with_their_revisions(tmp_path: Path) -> None:
     rc, channel, summary, log = _channel(tmp_path, [_job("parakeet", "success")])
     assert (rc, channel) == (0, "latest/edge/main"), log
-    assert "myna-parakeet latest/edge/main rev 40" in summary
-    assert "myna-translation latest/edge/main rev 46" in summary
+    assert "myna-parakeet: main's rev 40 (latest/edge/main)" in summary
+    assert "myna-translation: main's rev 46 (latest/edge/main)" in summary
 
 
 @pytest.mark.parametrize("conclusion", ["failure", "cancelled"])
@@ -159,13 +188,12 @@ def test_a_channel_falling_back_to_its_parent_fails_the_job(tmp_path: Path) -> N
 @pytest.mark.parametrize(
     "env",
     [
-        {"FORK": "true"},
         {"PUBLISH": ""},
         {"BRANCH": "dependabot/cargo/x"},
         {"BRANCH": "bump-pins"},
         {"UPGRADE": "latest/edge/rc1"},
     ],
-    ids=["fork", "not-publishing", "dependabot", "bump-pins", "upgrade"],
+    ids=["not-publishing", "dependabot", "bump-pins", "upgrade"],
 )
 def test_where_nothing_publishes_the_store_is_used_and_said(
     tmp_path: Path, env: dict[str, str]
@@ -186,7 +214,82 @@ def test_a_release_tag_publishes_to_edge(tmp_path: Path) -> None:
     assert (rc, channel) == (0, "latest/edge"), log
 
 
-def test_another_branch_gets_mains_backends_without_a_snaps_run(tmp_path: Path) -> None:
-    rc, channel, summary, log = _channel(tmp_path, None, BRANCH="feature/x")
+def test_a_manual_run_from_a_branch_gets_mains_backends(tmp_path: Path) -> None:
+    rc, channel, summary, log = _channel(
+        tmp_path, None, BRANCH="feature/x", EVENT="workflow_dispatch"
+    )
     assert (rc, channel) == (0, "latest/edge/main"), log
     assert "feature/x does not publish" in summary
+
+
+PR = {"BRANCH": "feature/x", "EVENT": "pull_request"}
+PARAKEET = [
+    "myna-parakeet_0.4.0+git5.abc_amd64.snap",
+    "myna-parakeet+model-parakeet-int8.comp",
+    "myna-parakeet+model-parakeet-fp32.comp",
+]
+
+
+def _outputs(tmp_path: Path) -> dict[str, str]:
+    lines = (tmp_path / "output").read_text().splitlines()
+    return dict(line.split("=", 1) for line in lines)
+
+
+def test_a_pull_request_tests_the_backends_its_snaps_run_built(tmp_path: Path) -> None:
+    _artifacts(tmp_path, {"parakeet": PARAKEET})
+    rc, channel, summary, log = _channel(tmp_path, [_job("parakeet", "success")], **PR)
+    assert (rc, channel) == (0, "latest/edge/main"), log
+    assert _outputs(tmp_path)["branch"] == "parakeet"
+    assert "myna-parakeet: branch build 0.4.0+git5.abc" in summary
+    assert "myna-parakeet: main's" not in summary
+    kept = sorted(f.name for f in (tmp_path / "branch-backends").iterdir())
+    assert kept == [PARAKEET[1], PARAKEET[0]]
+
+
+def test_a_pull_request_gets_mains_revision_of_what_it_did_not_build(
+    tmp_path: Path,
+) -> None:
+    _artifacts(tmp_path, {"parakeet": PARAKEET})
+    rc, _, summary, log = _channel(tmp_path, [_job("parakeet", "success")], **PR)
+    assert rc == 0, log
+    assert "myna-whisper: main's rev 41 (latest/edge/main)" in summary
+    assert "myna-piper: main's rev 47 (latest/edge/main)" in summary
+
+
+def test_a_pull_request_that_built_no_backend_gets_mains(tmp_path: Path) -> None:
+    _artifacts(tmp_path, {})
+    rc, channel, summary, log = _channel(tmp_path, [_job("parakeet", "success")], **PR)
+    assert (rc, channel) == (0, "latest/edge/main"), log
+    assert _outputs(tmp_path)["branch"] == ""
+    assert "branch build" not in summary
+
+
+def test_a_pull_requests_failed_snaps_run_fails_the_job(tmp_path: Path) -> None:
+    _artifacts(tmp_path, {})
+    jobs = [_job("parakeet", "success"), _job("whisper", "failure")]
+    rc, _, summary, log = _channel(tmp_path, jobs, **PR)
+    assert rc != 0, log
+    assert "build (whisper, amd64)" in summary
+    assert "INCONCLUSIVE" in log
+
+
+def test_a_branch_build_without_the_component_the_suites_install_fails(
+    tmp_path: Path,
+) -> None:
+    _artifacts(tmp_path, {"parakeet": [PARAKEET[0], PARAKEET[2]]})
+    rc, _, summary, log = _channel(tmp_path, [_job("parakeet", "success")], **PR)
+    assert rc != 0, log
+    assert "lacks its model-parakeet-int8 component" in summary
+
+
+def test_an_artifact_that_cannot_be_downloaded_fails_the_job(tmp_path: Path) -> None:
+    rc, _, summary, log = _channel(tmp_path, [_job("parakeet", "success")], **PR)
+    assert rc != 0, log
+    assert "cannot download snap-parakeet-amd64" in summary
+
+
+def test_a_forks_pull_request_gets_mains_backends_with_a_notice(tmp_path: Path) -> None:
+    rc, channel, summary, log = _channel(tmp_path, None, FORK="true", PUBLISH="", **PR)
+    assert (rc, channel) == (0, "latest/edge/main"), log
+    assert "::notice" in log
+    assert "myna-parakeet: main's rev 40" in summary
