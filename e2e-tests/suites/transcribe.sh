@@ -104,6 +104,9 @@ assert_on "precondition: the dictations plug is not connected" "! $DICTATIONS"
 assert_on "precondition: Documents/Myna holds nothing" "! ls $DOCS/*.txt"
 assert_on "the dictation language is English" "snap run myna.config set language en"
 assert_dict "the virtual keyboard is up" 'keys_start'
+# GNOME starts in the Overview, where the chooser is not focused and the
+# typed path goes to its search.
+dict 'key escape'
 assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"
 
 step 1 "Open With: progress, the result, the file, and a second run beside the first"
