@@ -1107,6 +1107,27 @@ async fn publish_activation(bus: &Option<SharedBus>, value: &str) {
     }
 }
 
+/// The portal path's two sources: the control socket stays bound as the
+/// fallback, and the portal task registers the shortcut as soon as it can.
+async fn portal_activation(
+    args: &Args,
+    pump_bus: &Option<SharedBus>,
+    trigger: &ControlTrigger,
+) -> tokio::task::JoinHandle<()> {
+    publish_activation(pump_bus, "control").await;
+    tokio::spawn(listen(control_path(args), trigger.poke()));
+    tokio::spawn(myna_desktop::shortcut::portal::serve(
+        trigger.poke(),
+        pump_bus.clone(),
+    ))
+}
+
+/// The fallback path: only the control socket, poked by a desktop shortcut.
+async fn control_activation(args: &Args, pump_bus: &Option<SharedBus>, trigger: &ControlTrigger) {
+    publish_activation(pump_bus, "control").await;
+    tokio::spawn(listen(control_path(args), trigger.poke()));
+}
+
 /// Build and run the controller with the given indicator (tokio side).
 ///
 /// Nothing here is allowed to end the process. Every boundary this composes -
@@ -1268,19 +1289,11 @@ async fn run_controller(
         Activation::Portal => {
             // Read by Myna Settings releases that also knew the portal; the
             // portal task flips this to `portal` once its session exists.
-            publish_activation(&pump_bus, "control").await;
-            // The control socket stays bound: it is the fallback when the
-            // portal is missing, and what `--toggle`/`myna.toggle` poke.
-            tokio::spawn(listen(control_path(&args), trigger.poke()));
-            tokio::spawn(myna_desktop::shortcut::portal::serve(
-                trigger.poke(),
-                pump_bus.clone(),
-            ));
+            drop(portal_activation(&args, &pump_bus, &trigger).await);
             builder.trigger(trigger).build()
         }
         Activation::Control => {
-            publish_activation(&pump_bus, "control").await;
-            tokio::spawn(listen(control_path(&args), trigger.poke()));
+            control_activation(&args, &pump_bus, &trigger).await;
             builder.trigger(trigger).build()
         }
     };
@@ -1953,6 +1966,7 @@ async fn run_headless_dbus(args: Args, resolved: Resolved, mut handles: Handles)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use myna_desktop::Trigger;
 
     #[test]
     fn a_setup_records_from_the_microphone_it_picked() {
@@ -2755,5 +2769,82 @@ mod tests {
     fn control_toggle_hint_asks_whether_the_daemon_is_running() {
         let hint = toggle_hint_for(Activation::Control).join(" ");
         assert!(hint.contains("--socket"), "{hint}");
+    }
+
+    #[test]
+    fn the_portal_toggle_hint_asks_whether_the_daemon_is_running() {
+        let hint = toggle_hint_for(Activation::Portal).join(" ");
+        assert!(hint.contains("--socket"), "{hint}");
+    }
+
+    #[test]
+    fn the_banner_names_the_portal_shortcut() {
+        let args = Args::default();
+        let resolved = resolved(&args, &unset());
+        banner(&args, &resolved);
+    }
+
+    #[tokio::test]
+    async fn activation_is_published_to_the_bus() {
+        let fake = myna_desktop::dbus::FakeBus::new();
+        let bus: SharedBus = Arc::new(tokio::sync::Mutex::new(fake.clone()));
+        publish_activation(&Some(bus), "portal").await;
+        assert_eq!(
+            fake.property("Activation"),
+            Some(PropertyValue::Str("portal".into()))
+        );
+        publish_activation(&None, "control").await;
+    }
+
+    async fn wait_for_toggle(path: &std::path::Path) {
+        for _ in 0..200 {
+            if send_toggle(path).await.is_ok() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("the control socket never came up at {}", path.display());
+    }
+
+    #[tokio::test]
+    async fn both_activation_paths_keep_the_control_socket() {
+        let fake = myna_desktop::dbus::FakeBus::new();
+        let bus: SharedBus = Arc::new(tokio::sync::Mutex::new(fake.clone()));
+
+        let mut args = Args::default();
+        let portal_path = std::env::temp_dir().join(format!(
+            "myna-portal-activation-{}.sock",
+            std::process::id()
+        ));
+        drop(std::fs::remove_file(&portal_path));
+        args.control = Some(portal_path.clone());
+        let mut trigger = ControlTrigger::new();
+        let portal = portal_activation(&args, &Some(bus), &trigger).await;
+        portal.abort();
+        assert_eq!(
+            fake.property("Activation"),
+            Some(PropertyValue::Str("control".into()))
+        );
+        wait_for_toggle(&portal_path).await;
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(1), trigger.next_edge()).await,
+            Ok(Some(myna_desktop::shortcut::TriggerEdge::Press))
+        );
+        drop(std::fs::remove_file(&portal_path));
+
+        let control_path = std::env::temp_dir().join(format!(
+            "myna-control-activation-{}.sock",
+            std::process::id()
+        ));
+        drop(std::fs::remove_file(&control_path));
+        args.control = Some(control_path.clone());
+        let mut trigger = ControlTrigger::new();
+        control_activation(&args, &None, &trigger).await;
+        wait_for_toggle(&control_path).await;
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(1), trigger.next_edge()).await,
+            Ok(Some(myna_desktop::shortcut::TriggerEdge::Press))
+        );
+        drop(std::fs::remove_file(&control_path));
     }
 }
