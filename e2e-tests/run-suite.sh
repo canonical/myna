@@ -181,14 +181,25 @@ stamp_lines() {
 # passes the hold) and lists what each runs. A channel lacking one fails the
 # run: the caller only names a channel snaps.yml published.
 refresh_backends() {
-    local vm=$1 channel=$2 s
+    local vm=$1 channel=$2 s todo=()
     for s in myna-parakeet myna-whisper myna-funasr myna-nemotron myna-indicconformer myna-text myna-translation; do
-        lxc exec "$vm" -- snap list "$s" >/dev/null 2>&1 || continue
+        if lxc exec "$vm" -- snap list "$s" >/dev/null 2>&1; then todo+=("$s"); fi
+    done
+    [ ${#todo[@]} != 0 ] || return 0
+    # Each snapshot's copy fetches the same revisions: seed what an earlier
+    # one fetched (myna-whisper took 150 s over chug's link, 7 s seeded).
+    SNAPD_CACHE=$BACKEND_CACHE snapd_cache_seed "$vm"
+    for s in "${todo[@]}"; do
         echo "== $SUITE: $s -> $channel"
         lxc exec "$vm" -- snap refresh --channel="$channel" "$s"
     done
     wait_snapd_idle "$vm"
+    SNAPD_CACHE=$BACKEND_CACHE snapd_cache_save "$vm"
 }
+# Kept across local runs, which mostly test the same revisions; a blob
+# three days old is likely superseded.
+BACKEND_CACHE=$RUN_DIR/backend-cache
+find "$BACKEND_CACHE" -type f -mtime +3 -delete 2>/dev/null || true
 
 # What the suite in $vm tests: each backend's revision and channel, once each
 # in the job summary. A bare snapshot has no snaps yet: nothing to list.
