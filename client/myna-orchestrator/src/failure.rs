@@ -61,6 +61,19 @@ pub fn transcription_failed() -> String {
     tr("Transcription failed")
 }
 
+/// The provider has no model weights installed, which it says explicitly
+/// (`model_not_installed`). The HUD names the missing model rather than a
+/// generic transcription failure; the server's message is the detail, since
+/// it names the model and where the install happens.
+pub fn model_missing(message: String) -> Failure {
+    let detail = if message.trim().is_empty() {
+        "the speech backend has no model installed".to_owned()
+    } else {
+        message
+    };
+    Failure::new(tr("The speech model is missing"), detail)
+}
+
 /// A model copy that does not fit free memory. The server's message is the
 /// headline: it names the model and what it needs and says what to do, and
 /// the failure is the same whatever the word for it.
@@ -158,6 +171,7 @@ mod tests {
         };
         let mut headlines = vec![
             transcription_failed(),
+            model_missing("the parakeet model is not installed".into()).headline,
             model_not_responding(),
             model_connection_lost(),
             warning_headline(Some(myna_core::WARNING_GPU_UNAVAILABLE), ""),
@@ -186,7 +200,6 @@ mod tests {
                 ..Unusable::default()
             }),
             ResolveError::Ambiguous(vec!["a".into(), "b".into()]),
-            ResolveError::ModelAbsent("a".into()),
         ] {
             headlines.push(resolve.headline());
             headlines.push(BackendError::Resolve(resolve).headline());

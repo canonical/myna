@@ -437,6 +437,8 @@ impl Fsm {
         // where a T31 recoverable disposition would slot back in.
         let failure = if e.code == myna_core::ERROR_OUT_OF_MEMORY {
             failure::out_of_memory(e.message)
+        } else if e.code == myna_core::ERROR_MODEL_NOT_INSTALLED {
+            failure::model_missing(e.message)
         } else {
             Failure::new(failure::transcription_failed(), e.message)
         };
@@ -805,6 +807,34 @@ mod tests {
             fsm.outcome(),
             Some(SessionOutcome::Failed {
                 code: "out_of_memory".into(),
+                failure
+            })
+        );
+    }
+
+    /// A provider without its model says so explicitly (`model_not_installed`).
+    /// The HUD names the missing model, not a generic transcription failure,
+    /// and the server's message stays the detail.
+    #[test]
+    fn a_missing_model_fails_the_session_as_a_missing_speech_model() {
+        let mut fsm = Fsm::new();
+        let message = "the parakeet model is not installed; install it from Myna Settings";
+        let a = fsm.on_input(Input::Backend(TranscriptionEvent::Error(ErrorData {
+            code: myna_core::ERROR_MODEL_NOT_INSTALLED.into(),
+            message: message.into(),
+        })));
+        let failure = Failure::new("The speech model is missing", message);
+        assert_eq!(
+            emitted(&a),
+            vec![OrchestratorEvent::Error {
+                code: "model_not_installed".into(),
+                failure: failure.clone(),
+            }]
+        );
+        assert_eq!(
+            fsm.outcome(),
+            Some(SessionOutcome::Failed {
+                code: "model_not_installed".into(),
                 failure
             })
         );

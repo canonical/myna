@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 03:13+0000\n"
+"POT-Creation-Date: 2026-12-12 21:28+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -21,7 +21,7 @@ msgstr ""
 msgid "Model not reachable"
 msgstr ""
 
-#: src/backend/mod.rs:84 src/backend/share.rs:108
+#: src/backend/mod.rs:84 src/backend/share.rs:103
 msgid "Model not compatible"
 msgstr ""
 
@@ -33,28 +33,24 @@ msgstr ""
 msgid "Model stopped"
 msgstr ""
 
-#: src/backend/share.rs:100
+#: src/backend/share.rs:95
 msgid "Model not connected"
 msgstr ""
 
-#: src/backend/share.rs:103
+#: src/backend/share.rs:98
 msgid "Model connected. Retry shortly"
 msgstr ""
 
-#: src/backend/share.rs:106
+#: src/backend/share.rs:101
 msgid "Model not running"
 msgstr ""
 
-#: src/backend/share.rs:109
+#: src/backend/share.rs:104
 msgid "Several models connected"
 msgstr ""
 
-#: src/backend/share.rs:110
+#: src/backend/share.rs:105
 msgid "This setup's model is not connected"
-msgstr ""
-
-#: src/backend/share.rs:111
-msgid "The speech model is missing"
 msgstr ""
 
 #: src/failure.rs:37
@@ -99,23 +95,27 @@ msgstr ""
 msgid "Transcription failed"
 msgstr ""
 
-#: src/failure.rs:69
+#: src/failure.rs:74
+msgid "The speech model is missing"
+msgstr ""
+
+#: src/failure.rs:82
 msgid ""
 "Not enough free memory to start the speech model. Close other applications."
 msgstr ""
 
-#: src/failure.rs:78
+#: src/failure.rs:91
 msgid "Model not responding"
 msgstr ""
 
-#: src/failure.rs:83
+#: src/failure.rs:96
 msgid "Model connection lost"
 msgstr ""
 
-#: src/failure.rs:90
+#: src/failure.rs:103
 msgid "Using the CPU: GPU unavailable"
 msgstr ""
 
-#: src/failure.rs:91
+#: src/failure.rs:104
 msgid "Dictation is slow: low memory"
 msgstr ""
