@@ -198,7 +198,7 @@ refresh_backends() {
     SNAPD_CACHE=$BACKEND_CACHE snapd_cache_seed "$vm"
     for s in "${todo[@]}"; do
         echo "== $SUITE: $s -> $channel"
-        lxc exec "$vm" -- snap refresh --channel="$channel" "$s"
+        refresh_one "$vm" "$channel" "$s"
     done
     wait_snapd_idle "$vm"
     SNAPD_CACHE=$BACKEND_CACHE snapd_cache_save "$vm"
@@ -207,6 +207,34 @@ refresh_backends() {
 # three days old is likely superseded.
 BACKEND_CACHE=$RUN_DIR/backend-cache
 find "$BACKEND_CACHE" -type f -mtime +3 -delete 2>/dev/null || true
+
+# What snapd says when the store or the way to it failed, not the request:
+# run 49015197975 lost a whole shard to one "unable to contact snap store".
+STORE_DOWN='unable to contact snap store|timeout|timed out|connection (reset|refused)|no such host|temporary failure|tls handshake|too many requests|status( code)?:? *5[0-9][0-9]|(internal server error|bad gateway|service unavailable)'
+REFRESH_TRIES=4 REFRESH_PAUSE=60
+
+# refresh_one VM CHANNEL SNAP: a store or network failure is tried again,
+# REFRESH_TRIES times REFRESH_PAUSE s apart; any other fails at once.
+refresh_one() {
+    local try out
+    for try in $(seq "$REFRESH_TRIES"); do
+        if out=$(lxc exec "$1" -- snap refresh --channel="$2" "$3" 2>&1); then
+            echo "$out"
+            return 0
+        fi
+        echo "$out"
+        grep -qiE "$STORE_DOWN" <<< "$out" || return 1
+        [ "$try" -lt "$REFRESH_TRIES" ] || break
+        echo "== $SUITE: STORE: refreshing $3 failed on the store ($try of $REFRESH_TRIES), again in ${REFRESH_PAUSE}s"
+        [ -z "${GITHUB_ACTIONS:-}" ] || echo "::warning title=e2e $TAG store::refreshing $3 failed on the store, try $try of $REFRESH_TRIES: $(tail -1 <<< "$out")"
+        sleep "$REFRESH_PAUSE"
+        wait_snapd_idle "$1"
+    done
+    echo "== $SUITE: STORE: refreshing $3 failed on the store $REFRESH_TRIES times; the run fails"
+    [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error title=e2e $TAG store::refreshing $3 failed on the store $REFRESH_TRIES times: $(tail -1 <<< "$out")"
+    summary "refreshing $3 to $2 FAILED: the store was unreachable $REFRESH_TRIES times"
+    return 1
+}
 
 # What the suite in $vm tests: each backend's revision and channel, once each
 # in the job summary. A bare snapshot has no snaps yet: nothing to list.

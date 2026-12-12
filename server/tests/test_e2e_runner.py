@@ -26,6 +26,11 @@ if shutil.which("jq") is None:
 FAKE_LXC = """#!/bin/sh
 [ -z "${FAKE_LXC_LOG:-}" ] || echo "$*" >> "$FAKE_LXC_LOG"
 case "$*" in
+    *"snap refresh --channel"*)
+        [ -n "${FAKE_REFRESH_ERR:-}" ] || exit 0
+        n=$(cat "$FAKE_REFRESH_COUNT" 2>/dev/null || echo 0)
+        echo $((n + 1)) > "$FAKE_REFRESH_COUNT"
+        [ "$n" -ge "${FAKE_REFRESH_FAILS:-99}" ] || { echo "error: $FAKE_REFRESH_ERR" >&2; exit 1; } ;;
     query*) echo '[{"name": "rig"}]' ;;
     *cloud-init*) echo done ;;
     # snap list truncates a branch channel; snap info does not.
@@ -201,6 +206,40 @@ def test_a_suite_on_the_stores_myna_is_not_set_up(rig: Path) -> None:
         "myna-e2e-noble/rig",
     ], sources
     assert sum(c.endswith("--channel=latest/edge/main myna-parakeet") for c in calls) == 1
+
+
+def _refresh(rig: Path, err: str, fails: int) -> tuple[int, str, int]:
+    count = rig / "refreshes"
+    count.write_text("0")
+    rc, out, _ = _suites(
+        rig,
+        E2E_BACKEND_CHANNEL="latest/edge/main",
+        FAKE_REFRESH_ERR=err,
+        FAKE_REFRESH_FAILS=str(fails),
+        FAKE_REFRESH_COUNT=str(count),
+    )
+    return rc, out, int(count.read_text())
+
+
+def test_a_refresh_the_store_refused_is_tried_again(rig: Path) -> None:
+    rc, out, _ = _refresh(rig, "unable to contact snap store", 2)
+    assert rc == 0, out
+    assert "STORE: refreshing myna-parakeet failed on the store (2 of 4)" in out
+
+
+def test_a_store_that_stays_down_fails_the_run_after_four_tries(rig: Path) -> None:
+    rc, out, tries = _refresh(rig, "unable to contact snap store", 99)
+    assert rc != 0, out
+    assert tries == 4
+    assert "failed on the store 4 times; the run fails" in out
+    assert "== plain: done" not in out
+
+
+def test_a_refresh_refused_for_another_reason_fails_at_once(rig: Path) -> None:
+    rc, out, tries = _refresh(rig, 'snap "myna-parakeet" has no "latest/edge/main" channel', 99)
+    assert rc != 0, out
+    assert tries == 1
+    assert "STORE" not in out
 
 
 def test_a_failed_suite_prints_the_backend_revisions(rig: Path) -> None:
