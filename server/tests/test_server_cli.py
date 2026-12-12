@@ -91,6 +91,22 @@ def test_model_control_builds_the_rpc_from_the_manifest(tmp_path: Path) -> None:
     assert control.versions == ("1",)
 
 
+def test_model_control_keeps_state_out_of_the_shared_directory(tmp_path: Path, monkeypatch) -> None:
+    manifest = write_model_manifest(tmp_path / "models.json")
+    monkeypatch.setenv("SNAP_COMMON", str(tmp_path / "common"))
+    args = parse(
+        "--model-manifest",
+        str(manifest),
+        "--model-component-dir",
+        str(tmp_path / "components"),
+    )
+
+    control = _model_control(args)
+
+    assert control is not None
+    assert control._manager._state_path == tmp_path / "common" / "model-state.json"
+
+
 def test_model_control_needs_a_component_dir(tmp_path: Path, monkeypatch) -> None:
     manifest = write_model_manifest(tmp_path / "models.json")
     monkeypatch.delenv("SNAP_COMPONENTS", raising=False)

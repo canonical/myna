@@ -111,7 +111,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--model-state",
         type=Path,
         default=None,
-        help="model state file for restarts (default: model-state.json beside the socket)",
+        help="model state file for restarts (default: $SNAP_COMMON/model-state.json, "
+        "else model-state.json beside the socket). Keep it out of the writable "
+        "provider share.",
     )
     parser.add_argument("--preload", action="store_true", help="load the model at startup")
     parser.add_argument(
@@ -405,7 +407,16 @@ def _model_control(args: argparse.Namespace) -> ControlConnection | None:
         catalog = load_catalog(args.model_manifest)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
-    state_path = args.model_state or (args.socket.parent / "model-state.json")
+    state_path = args.model_state
+    if state_path is None:
+        # The provider share is exported writable to Myna, so the state file
+        # must live outside it. $SNAP_COMMON is root-owned for the daemon.
+        snap_common = os.environ.get("SNAP_COMMON")
+        state_path = (
+            Path(snap_common) / "model-state.json"
+            if snap_common
+            else args.socket.parent / "model-state.json"
+        )
     manager = ModelManager(
         catalog,
         component_dir,

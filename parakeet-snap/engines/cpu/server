@@ -37,6 +37,7 @@ exec "$SNAP/bin/myna-server" \
     --model "$MODEL_DIR" \
     --model-manifest "$SNAP/models/model-components.json" \
     --model-component-dir "$SNAP_COMPONENTS" \
+    --model-state "$SNAP_COMMON/model-state.json" \
     "${stream_args[@]}" \
     --stream-arm-s "${stream_arm:-15}" \
     --stream-silence-cut-s "${stream_silence_cut:-0.5}" \
