@@ -29,7 +29,8 @@ from typing import Any
 from websockets.asyncio.server import ServerConnection
 from websockets.exceptions import ConnectionClosed
 
-from myna.core.transport_ws import PeerCredentials, peer_credentials
+from myna.core.transport_ws import PeerCredentials, peer_connected, peer_credentials
+from myna.server import atomic
 from myna.server.polkit import (
     INSTALL_ACTION,
     REMOVE_ACTION,
@@ -63,6 +64,10 @@ REQUEST_TYPES = frozenset({"models.list", "models.status", "models.install", "mo
 
 _INSTALL = "install"
 _REMOVE = "remove"
+
+
+def _always_connected() -> bool:
+    return True
 
 
 class ModelError(Exception):
@@ -229,8 +234,12 @@ class ModelManager:
         self,
         model_id: str,
         peer: PeerCredentials | None,
+        *,
+        connected: Callable[[], bool] = _always_connected,
     ) -> dict[str, Any]:
         """Accept an install, authorize it, then run it in the background."""
+        if not connected():
+            raise ModelError("cancelled", "the requesting client disconnected")
         model = self._lookup(model_id)
         running = self._busy_state(model, repeat=_INSTALL)
         if running is not None:
@@ -239,6 +248,8 @@ class ModelManager:
             self._set_state(model, READY, None)
             return self._accepted(model, READY)
         await self._authorize(peer, INSTALL_ACTION, model)
+        if not connected():
+            raise ModelError("cancelled", "the requesting client disconnected")
         # A request may have started while polkit was prompting.
         running = self._busy_state(model, repeat=_INSTALL)
         if running is not None:
@@ -254,8 +265,12 @@ class ModelManager:
         self,
         model_id: str,
         peer: PeerCredentials | None,
+        *,
+        connected: Callable[[], bool] = _always_connected,
     ) -> dict[str, Any]:
         """Accept a removal, authorize it, then run it in the background."""
+        if not connected():
+            raise ModelError("cancelled", "the requesting client disconnected")
         model = self._lookup(model_id)
         running = self._busy_state(model, repeat=_REMOVE)
         if running is not None:
@@ -264,6 +279,8 @@ class ModelManager:
             self._set_state(model, ABSENT, None)
             return self._accepted(model, ABSENT)
         await self._authorize(peer, REMOVE_ACTION, model)
+        if not connected():
+            raise ModelError("cancelled", "the requesting client disconnected")
         running = self._busy_state(model, repeat=_REMOVE)
         if running is not None:
             return self._accepted(model, running)
@@ -584,14 +601,11 @@ class ModelManager:
             },
         }
         try:
-            self._state_path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = self._state_path.with_name(self._state_path.name + ".tmp")
-            temporary.write_text(
-                json.dumps(payload, sort_keys=True) + "\n",
-                encoding="utf-8",
+            atomic.replace(
+                self._state_path,
+                (json.dumps(payload, sort_keys=True) + "\n").encode("utf-8"),
+                mode=0o600,
             )
-            os.chmod(temporary, 0o644)
-            os.replace(temporary, self._state_path)
         except OSError as exc:
             log.warning("cannot persist model state to %s: %s", self._state_path, exc)
 
@@ -615,9 +629,13 @@ class ModelRpc:
 
     async def serve(self, ws: ServerConnection, first: dict[str, Any]) -> None:
         peer = peer_credentials(ws)
+
+        def connected() -> bool:
+            return peer_connected(ws)
+
         message = first
         while True:
-            reply = await self.handle_message(peer, message)
+            reply = await self.handle_message(peer, message, connected=connected)
             with contextlib.suppress(ConnectionClosed):
                 await ws.send(json.dumps(reply))
             # Read until a request this protocol handles. A malformed or
@@ -649,6 +667,8 @@ class ModelRpc:
         self,
         peer: PeerCredentials | None,
         message: dict[str, Any],
+        *,
+        connected: Callable[[], bool] = _always_connected,
     ) -> dict[str, Any]:
         version = message.get("rpc_version", RPC_VERSION)
         if not isinstance(version, str):
@@ -682,10 +702,10 @@ class ModelRpc:
                     },
                 }
             if request == "models.install":
-                data = await self._manager.install(_request_id(message), peer)
+                data = await self._manager.install(_request_id(message), peer, connected=connected)
                 return {"type": "model.accepted", "rpc_version": RPC_VERSION, "data": data}
             if request == "models.remove":
-                data = await self._manager.remove(_request_id(message), peer)
+                data = await self._manager.remove(_request_id(message), peer, connected=connected)
                 return {"type": "model.accepted", "rpc_version": RPC_VERSION, "data": data}
             return _error("unknown_request", f"unknown request type {request!r}")
         except ModelError as exc:

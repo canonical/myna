@@ -12,14 +12,18 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import socket as socket_module
+import stat
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from websockets.asyncio.client import unix_connect
+from websockets.protocol import State
 
 from myna.core import serve_unix
-from myna.core.transport_ws import PeerCredentials
+from myna.core.transport_ws import PeerCredentials, peer_connected
 from myna.server.models import (
     ABSENT,
     DOWNLOADING,
@@ -105,6 +109,26 @@ class FakeAuthorizer:
         return self.result
 
 
+class BlockingAuthorizer(FakeAuthorizer):
+    """Holds authorization open so a test can disconnect the peer meanwhile."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def authorize(
+        self,
+        peer: PeerCredentials,
+        action: str,
+        details: dict[str, str] | None = None,
+    ) -> Authorization:
+        self.calls.append((peer, action, details))
+        self.started.set()
+        await self.release.wait()
+        return Authorization(True)
+
+
 @dataclass
 class Sandbox:
     snapctl: Path
@@ -158,6 +182,26 @@ def manager(
 
 def status_of(manager: ModelManager, model_id: str = "model-base"):
     return next(status for status in manager.status() if status.component.id == model_id)
+
+
+def test_peer_connected_detects_eof_and_a_closed_websocket() -> None:
+    left, right = socket_module.socketpair()
+    try:
+        transport = SimpleNamespace(get_extra_info=lambda name: left)
+        ws = SimpleNamespace(state=State.OPEN, transport=transport)
+
+        assert peer_connected(ws) is True  # nothing waiting
+        right.send(b"x")
+        assert peer_connected(ws) is True  # pending data is not a disconnect
+        assert left.recv(1) == b"x"
+        right.close()
+        assert peer_connected(ws) is False  # EOF
+
+        ws.state = State.CLOSED
+        assert peer_connected(ws) is False  # the websocket state alone
+    finally:
+        left.close()
+        right.close()
 
 
 def write_manifest(path: Path, components: list[dict[str, object]]) -> Path:
@@ -542,6 +586,28 @@ async def test_removing_an_absent_component_is_idempotent(sandbox: Sandbox) -> N
     assert sandbox.calls() == []
 
 
+async def test_an_absent_remove_does_not_write_through_a_symlinked_temporary(
+    sandbox: Sandbox,
+) -> None:
+    """The absent fast path is unprivileged; its root state write must be safe."""
+    target = sandbox.state.parent / "target"
+    target.write_text("sentinel\n", encoding="utf-8")
+    fixed_tmp = sandbox.state.with_name(sandbox.state.name + ".tmp")
+    fixed_tmp.symlink_to(target)
+    authorizer = FakeAuthorizer(Authorization(False, "unauthorized", "not allowed"))
+    mgr = manager(sandbox, authorizer=authorizer)
+
+    accepted = await mgr.remove("model-base", PEER)
+
+    assert accepted["state"] == ABSENT
+    assert authorizer.calls == [], "an absent model needs no authorization"
+    assert target.read_text(encoding="utf-8") == "sentinel\n"
+    assert fixed_tmp.is_symlink(), "the old fixed temporary is not used"
+    state = json.loads(sandbox.state.read_text(encoding="utf-8"))
+    assert state["models"]["model-base"]["state"] == ABSENT
+    assert stat.S_IMODE(sandbox.state.stat().st_mode) == 0o600
+
+
 async def test_remove_is_busy_while_an_install_runs(
     sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -575,6 +641,65 @@ async def test_install_without_peer_credentials_fails_closed(sandbox: Sandbox) -
 
     assert exc.value.code == "authorization_unavailable"
     assert sandbox.calls() == []
+
+
+async def test_an_install_does_not_start_if_the_peer_disconnects_while_authorizing(
+    sandbox: Sandbox,
+) -> None:
+    authorizer = BlockingAuthorizer()
+    mgr = manager(sandbox, authorizer=authorizer)
+    rpc = ModelRpc(mgr)
+    disconnected = False
+
+    def connected() -> bool:
+        return not disconnected
+
+    task = asyncio.create_task(
+        rpc.handle_message(
+            PEER,
+            {"type": "models.install", "rpc_version": "1", "id": "model-base"},
+            connected=connected,
+        )
+    )
+    await authorizer.started.wait()
+    disconnected = True
+    authorizer.release.set()
+    reply = await task
+
+    assert reply["type"] == "provider.error"
+    assert reply["code"] == "cancelled"
+    assert sandbox.calls() == []
+    assert status_of(mgr).state == ABSENT
+
+
+async def test_a_remove_does_not_start_if_the_peer_disconnects_while_authorizing(
+    sandbox: Sandbox,
+) -> None:
+    (sandbox.components / "model-base").mkdir()
+    authorizer = BlockingAuthorizer()
+    mgr = manager(sandbox, authorizer=authorizer)
+    rpc = ModelRpc(mgr)
+    disconnected = False
+
+    def connected() -> bool:
+        return not disconnected
+
+    task = asyncio.create_task(
+        rpc.handle_message(
+            PEER,
+            {"type": "models.remove", "rpc_version": "1", "id": "model-base"},
+            connected=connected,
+        )
+    )
+    await authorizer.started.wait()
+    disconnected = True
+    authorizer.release.set()
+    reply = await task
+
+    assert reply["type"] == "provider.error"
+    assert reply["code"] == "cancelled"
+    assert sandbox.calls() == []
+    assert status_of(mgr).state == READY
 
 
 async def test_the_error_survives_a_restart(

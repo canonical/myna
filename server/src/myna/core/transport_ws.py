@@ -60,6 +60,7 @@ from typing import Any, Protocol, cast
 from websockets.asyncio.client import ClientConnection, unix_connect
 from websockets.asyncio.server import Server, ServerConnection, unix_serve
 from websockets.exceptions import ConnectionClosed
+from websockets.protocol import State
 
 from myna.core.audio import AudioFormat, PcmChunk, PcmFramer
 from myna.core.capabilities import (
@@ -163,6 +164,34 @@ def peer_credentials(ws: ServerConnection) -> PeerCredentials | None:
     except (AttributeError, OSError):
         return None
     return PeerCredentials(pid=pid, uid=uid, gid=gid)
+
+
+def peer_connected(ws: ServerConnection) -> bool:
+    """Whether the peer still looks connected, without blocking or reading it.
+
+    Checked after a polkit prompt so an install/remove does not start for a
+    client that has gone away. A closed WebSocket state or an EOF from
+    ``MSG_PEEK`` is definitive. A WebSocket close frame that is already
+    buffered but not read yet looks like ordinary pending data, so an
+    authorization completing in that exact window can still start the work;
+    the next send then fails and no further state change is made.
+    """
+    state = getattr(ws, "state", None)
+    if state is not None and state is not State.OPEN:
+        return False
+    transport = getattr(ws, "transport", None)
+    sock = transport.get_extra_info("socket") if transport is not None else None
+    dontwait = getattr(socket, "MSG_DONTWAIT", None)
+    if sock is None or not hasattr(sock, "recv") or dontwait is None:
+        # Nothing to probe; the WebSocket state is still the best signal.
+        return True
+    try:
+        data = sock.recv(1, socket.MSG_PEEK | dontwait)
+    except (BlockingIOError, InterruptedError):
+        return True  # no bytes waiting: connected
+    except OSError:
+        return False
+    return bool(data)
 
 
 class ControlConnection(Protocol):
