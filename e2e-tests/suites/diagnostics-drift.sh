@@ -69,7 +69,9 @@ step 3 "the report names the channel and a snap that follows another"
 CHANNEL=$(awk '$1 == "ppa" {print $2}' "$(dirname "$0")/../../client/myna-config/data/snap-channels")
 assert_on "the report names $CHANNEL as the channel it installs from" \
     "grep -Eq '^ +Snap channel +$CHANNEL\$' myna-shot/out/$REPORT"
-TRACKING=$(on "snap list myna-parakeet | awk 'NR == 2 {print \$4}'" 2>/dev/null)
+# snap list cuts the Tracking column ("latest/edge/..."); a sideload has none.
+TRACKING=$(on "snap info myna-parakeet | awk '\$1 == \"tracking:\" {print \$2}'" 2>/dev/null)
+TRACKING=${TRACKING:--}
 echo "Parakeet follows: ${TRACKING:-?}"
 case $TRACKING in
     "$CHANNEL" | -) assert_on "no warning names a channel" \
