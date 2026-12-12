@@ -121,6 +121,8 @@ fi
 TAG=$REL; [ "$E2E_DESKTOP" = gnome ] || TAG=$E2E_DESKTOP-$REL
 export E2E_SNAP_FLAVOUR=${E2E_SNAP_FLAVOUR:-edge}
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
+MYNA_CHANNEL=$(awk -v f="$E2E_SNAP_FLAVOUR" '$1 == f {print $2}' "$REPO/client/myna-config/data/snap-channels")
+[ -n "$MYNA_CHANNEL" ] || { echo "data/snap-channels has no $E2E_SNAP_FLAVOUR flavour" >&2; exit 2; }
 
 # However this ends, the suite's copy goes (a killed run left it running).
 STAGED='' sampler=''
@@ -255,6 +257,9 @@ attempt() {
     if [ -n "${E2E_MYNA_SNAP:-}" ] && ! grep -qx '# myna: store' "$FILE" \
         && lxc exec "$RUN" -- snap list myna >/dev/null 2>&1; then
         install_myna_snap "$RUN" "$E2E_MYNA_SNAP"
+        # Tracking the channel this Settings installs from, as a person who
+        # installed Myna through it does; else Diagnostics warns about myna.
+        lxc exec "$RUN" -- snap switch --channel="$MYNA_CHANNEL" myna
     fi
 
     if [ -n "${E2E_BACKEND_CHANNEL:-}" ] && ! grep -qx '# myna: store' "$FILE"; then

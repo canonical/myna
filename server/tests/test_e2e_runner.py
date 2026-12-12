@@ -52,6 +52,9 @@ def rig(tmp_path: Path) -> Path:
     _executable(tmp_path / "bin/lxc", FAKE_LXC)
     _executable(tmp_path / "bin/sleep", "#!/bin/sh\n")
     (tmp_path / "client/data/glib-2.0/schemas").mkdir(parents=True)
+    channels = tmp_path / "client/myna-config/data/snap-channels"
+    channels.parent.mkdir(parents=True)
+    shutil.copy(REPO / "client/myna-config/data/snap-channels", channels)
     (tmp_path / "client/data/glib-2.0/schemas/a.gschema.xml").write_text("")
     (tmp_path / "myna-config").write_text("")
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)

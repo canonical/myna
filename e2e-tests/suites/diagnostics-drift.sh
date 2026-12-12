@@ -55,8 +55,8 @@ shot tab:Diagnostics "waittext:Diagnostic report=Features" \
     "waitfor:Speaker identification is not installed" "${WARN_TIMINGS[@]}" \
     shot:$S/01-drift.png "savetext:Diagnostic report=$REPORT" \
     || { echo "FAIL: the Diagnostics tab"; FAILED=1; }
-assert_on "the report names myna with its revision (a sideload follows no channel)" \
-    "grep -Eq '^ +Version +[^ ]+ \\(rev [0-9x]+(, [a-z]+/[a-z]+)?\\)' myna-shot/out/$REPORT"
+assert_on "the report names myna with its revision (and the channel it follows)" \
+    "grep -Eq '^ +Version +[^ ]+ \\(rev [0-9x]+(, [a-z]+/[a-z]+(/[a-z0-9-]+)?)?\\)' myna-shot/out/$REPORT"
 assert_on "the report names Parakeet with its revision and channel" \
     "grep -Eq '^  myna-parakeet [^ ]+ \\(rev [0-9x]+, [a-z]+/[a-z]+.*\\) - Connected' myna-shot/out/$REPORT"
 assert_on "the report says what Parakeet does" \
