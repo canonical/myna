@@ -381,6 +381,15 @@ draft_bubble_shows() {
 # The HUD host's log carries no GTK critical (a layout bug the HUD survives).
 hud_log_clean() { ! grep -q 'CRITICAL' "$HOME/myna-shot/out/hud-host.log"; }
 
+# app_log_clean FILE: Settings' log holds no GTK or GLib critical or warning.
+# Allowed: GTK 4.24's X11 frame-timings warning, exactly that line
+# (task gtk-frame-timings-upstream-followup).
+app_log_clean() {
+    ! grep -v "Theme parser error" "$1" \
+        | grep -Ev '^\(myna-config:[0-9]+\): Gdk-WARNING \*\*: [0-9:.]+: gdk_frame_timings_submitted\(\) called on submitted frame\.$' \
+        | grep -E "CRITICAL|-WARNING|\*\* *\("
+}
+
 # A checkpoint screenshot of the whole desktop, collected by run-suite.sh as
 # artifacts/screenshots/SUITE/NAME.png (SUITE: $CHECKPOINT_SUITE, else
 # dictation). KWin lets only Spectacle take one.
