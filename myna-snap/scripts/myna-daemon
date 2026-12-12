@@ -28,6 +28,8 @@
 # Env knobs (all optional):
 #   MYNA_BACKEND_SOCKET  exact backend socket path (bypasses the share)
 #   MYNA_LANGUAGE        language hint for the session config
+#   MYNA_ACTIVATION      force `control` or `portal` (the e2e drives the
+#                        control socket; the portal dialog would take focus)
 # Extra args go straight to myna-desktop. As a daemon app this has no
 # /snap/bin entry (wrappers/binaries.go:218 skips services), so pass them with
 # `snap stop myna && snap run myna --stdin`, or via the unit's environment.
@@ -49,6 +51,16 @@ fi
 
 if [ -n "${MYNA_LANGUAGE:-}" ]; then
     set -- --language "$MYNA_LANGUAGE" "$@"
+fi
+
+if [ -n "${MYNA_ACTIVATION:-}" ]; then
+    case $MYNA_ACTIVATION in
+        control | portal) set -- "--$MYNA_ACTIVATION" "$@" ;;
+        *)
+            echo "myna-daemon: MYNA_ACTIVATION must be 'control' or 'portal'" >&2
+            exit 1
+            ;;
+    esac
 fi
 
 exec "$SNAP/bin/myna-desktop" "$@"
