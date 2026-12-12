@@ -19,10 +19,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use myna_config::adapters::provider_rpc::ProviderRpc;
+use myna_config::adapters::provider_rpc::{ProviderRpc, RpcTimeouts};
 use myna_config::command::CancellationToken;
-use myna_config::ports::{ModelProvider, ModelProviderError, ModelState, ProviderRef};
-use serde_json::Value;
+use myna_config::ports::{
+    ModelDecision, ModelProvider, ModelProviderError, ModelState, ProviderRef,
+};
+use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::Message;
 
 /// One request and the frames the provider sent back for it.
@@ -227,6 +229,158 @@ fn a_recorded_refusal_is_typed_and_status_stays_pollable() {
     let status = block_on(fake.rpc().status(&provider, CancellationToken::new())).expect("status");
     assert_eq!(status.state, ModelState::Absent);
     fake.assert_requests_matched();
+}
+
+/// A provider that sleeps before replying, one thread per connection, so a
+/// slow install and a concurrent poll can be in flight at once.
+struct SlowProvider {
+    root: PathBuf,
+}
+
+impl SlowProvider {
+    fn new(
+        tag: &str,
+        connections: usize,
+        reply_for: impl Fn(&str) -> (Duration, String) + Send + Sync + 'static,
+    ) -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "myna-model-rpc-slow-{tag}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        drop(std::fs::remove_dir_all(&root));
+        let share = root.join("provider");
+        std::fs::create_dir_all(&share).expect("share");
+        std::fs::write(
+            share.join("provider.env"),
+            "SNAP_NAME=myna-parakeet\nSNAP_INSTANCE_NAME=myna-parakeet\nUNIX_SOCKET=myna.sock\n",
+        )
+        .expect("provider.env");
+        let listener = UnixListener::bind(share.join("myna.sock")).expect("bind");
+        let reply_for = Arc::new(reply_for);
+        std::thread::spawn(move || {
+            for _ in 0..connections {
+                let Ok((stream, _)) = listener.accept() else {
+                    return;
+                };
+                let reply_for = Arc::clone(&reply_for);
+                std::thread::spawn(move || {
+                    drop(stream.set_read_timeout(Some(Duration::from_secs(10))));
+                    let Ok(mut ws) = tokio_tungstenite::tungstenite::accept(stream) else {
+                        return;
+                    };
+                    drop(ws.send(Message::text(
+                        json!({"type": "session.created", "rpc_versions": ["1"]}).to_string(),
+                    )));
+                    let Ok(frame) = ws.read() else { return };
+                    let Ok(text) = frame.to_text() else { return };
+                    let request: Value = serde_json::from_str(text).unwrap_or(Value::Null);
+                    let kind = request
+                        .get("type")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    let (delay, reply) = reply_for(kind);
+                    std::thread::sleep(delay);
+                    // The client may have timed out and closed already.
+                    drop(ws.send(Message::text(reply)));
+                });
+            }
+        });
+        Self { root }
+    }
+
+    fn rpc(&self, timeouts: RpcTimeouts) -> ProviderRpc {
+        ProviderRpc::with_timeouts(self.root.clone(), timeouts)
+    }
+
+    fn provider(&self, rpc: &ProviderRpc) -> ProviderRef {
+        let found = rpc.scan();
+        assert_eq!(found.len(), 1, "one provider: {found:?}");
+        found.into_iter().next().expect("one provider")
+    }
+}
+
+impl Drop for SlowProvider {
+    fn drop(&mut self) {
+        drop(std::fs::remove_dir_all(&self.root));
+    }
+}
+
+fn models_frame(state: &str) -> String {
+    json!({
+        "type": "models",
+        "rpc_version": "1",
+        "data": {"models": [{
+            "id": "model-parakeet-int8",
+            "name": "Parakeet TDT 0.6B v3 (int8)",
+            "state": state,
+            "installed": state == "ready",
+            "active": true,
+            "error": null,
+            "error_code": null,
+        }]},
+    })
+    .to_string()
+}
+
+fn accepted_frame(state: &str) -> String {
+    json!({
+        "type": "model.accepted",
+        "rpc_version": "1",
+        "data": {"id": "model-parakeet-int8", "state": state, "installed": false},
+    })
+    .to_string()
+}
+
+/// Listing and status keep the short poll budget, while install's reply may
+/// wait for a person at the polkit prompt: the same slow server is a timeout
+/// for the list and an accepted request for the install.
+#[test]
+fn a_list_timeout_does_not_shorten_the_install_budget() {
+    let provider = SlowProvider::new("budgets", 2, |kind| match kind {
+        "models.list" => (Duration::from_millis(250), models_frame("ready")),
+        _ => (Duration::from_millis(200), accepted_frame("downloading")),
+    });
+    let rpc = provider.rpc(RpcTimeouts {
+        connect: Duration::from_secs(2),
+        reply: Duration::from_millis(100),
+        authorize: Duration::from_secs(2),
+    });
+    let reference = provider.provider(&rpc);
+
+    assert_eq!(
+        block_on(rpc.status(&reference, CancellationToken::new())),
+        Err(ModelProviderError::Timeout)
+    );
+    assert_eq!(
+        block_on(rpc.install(&reference, "model-parakeet-int8", CancellationToken::new())),
+        Ok(ModelDecision::Accepted)
+    );
+}
+
+/// A slow authorization is not a failure: the frame went out, so the client
+/// reports the decision unconfirmed and polls. Once the provider accepts,
+/// status shows the install in flight; no second install is needed.
+#[test]
+fn an_install_that_misses_the_authorization_budget_is_unconfirmed_and_pollable() {
+    let provider = SlowProvider::new("unconfirmed", 2, |kind| match kind {
+        "models.install" => (Duration::from_millis(400), accepted_frame("downloading")),
+        _ => (Duration::ZERO, models_frame("downloading")),
+    });
+    let rpc = provider.rpc(RpcTimeouts {
+        connect: Duration::from_secs(2),
+        reply: Duration::from_secs(1),
+        authorize: Duration::from_millis(100),
+    });
+    let reference = provider.provider(&rpc);
+
+    assert_eq!(
+        block_on(rpc.install(&reference, "model-parakeet-int8", CancellationToken::new())),
+        Ok(ModelDecision::Unconfirmed)
+    );
+    let status =
+        block_on(rpc.status(&reference, CancellationToken::new())).expect("status after timeout");
+    assert_eq!(status.state, ModelState::Downloading);
 }
 
 /// The fake provider's socket is gone once its share is: a closed window or
