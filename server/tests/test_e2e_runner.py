@@ -189,6 +189,10 @@ def _parakeet_refreshes(calls: list[str]) -> int:
     return sum(c.endswith("snap refresh --channel=latest/edge/main myna-parakeet") for c in calls)
 
 
+def _parakeet_model_installs(calls: list[str]) -> list[str]:
+    return [c for c in calls if c.endswith("snap install myna-parakeet+model-parakeet-int8")]
+
+
 def test_suites_from_one_snapshot_share_one_set_up_copy(rig: Path) -> None:
     _suite(rig, "other")
     rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
@@ -206,6 +210,27 @@ def test_a_lone_suite_from_a_snapshot_is_set_up_in_its_own_copy(rig: Path) -> No
     assert rc == 0, out
     assert [c.split()[1] for c in calls if c.startswith("copy ")] == ["myna-e2e-noble/rig"]
     assert _parakeet_refreshes(calls) == 1
+
+
+def test_the_parakeet_model_is_installed_once_in_the_set_up_copy(rig: Path) -> None:
+    _suite(rig, "other")
+    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    installs = _parakeet_model_installs(calls)
+    assert len(installs) == 1, calls
+    assert installs[0].startswith("exec myna-e2e-noble-prep-t-rig -- snap install "), calls
+    assert calls.index(installs[0]) < calls.index("snapshot myna-e2e-noble-prep-t-rig prepared")
+
+
+def test_a_sideloaded_parakeet_does_not_also_install_the_store_model(rig: Path) -> None:
+    snap = rig / "parakeet.snap"
+    snap.write_text("")
+    rc, out, calls = _lxc_calls(rig, E2E_PARAKEET_SNAP=str(snap))
+    assert rc == 0, out
+    assert not _parakeet_model_installs(calls), calls
+    assert any(
+        c.endswith("snap install --dangerous /root/myna-parakeet.snap") for c in calls
+    ), calls
 
 
 def test_a_suite_on_the_stores_myna_is_not_set_up(rig: Path) -> None:
@@ -474,6 +499,7 @@ def test_no_backend_installed_means_nothing_to_refresh_seed_or_save(rig: Path) -
     rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
     assert rc == 0, out
     assert not [c for c in calls if "snap refresh --channel" in c or "snapd/cache" in c], calls
+    assert not _parakeet_model_installs(calls), calls
 
 
 def test_the_time_a_set_up_took_is_recorded(rig: Path) -> None:
