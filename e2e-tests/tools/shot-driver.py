@@ -25,7 +25,9 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        containing s (a value or report that settles later)
   notext:<name>=<s>    fail now if the widget ("name@text") has text containing s
                        (after a waittext has shown the text settled)
-  savetext:<name>=<f>  write the widget's ("name@text") text to OUT_DIR/f
+  savetext:<name>=<f>  write the widget's ("name@text") text to OUT_DIR/f,
+                       waiting for it to be back with text: a rebuild takes
+                       the old page out before the new one is in the tree
   focused:<name>       wait (<=60 s) until the widget ("name@role") has the focus
   caretend:<name>      wait (<=60 s) until the text widget's caret is at the end
   states:<name>        print the AT-SPI states of the widget ("name@role")
