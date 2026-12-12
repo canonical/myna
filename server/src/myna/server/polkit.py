@@ -200,6 +200,8 @@ def _check_authorization(
     )
     with open_dbus_connection(bus="SYSTEM") as connection:
         reply = connection.send_and_get_reply(message)
-    is_authorized, is_challenge, reply_details = reply.body
+    # jeepney parses the reply's `(bba{ss})` body as a one-tuple wrapping the
+    # struct: ((is_authorized, is_challenge, details),).
+    ((is_authorized, is_challenge, reply_details),) = reply.body
     dismissed = bool(reply_details.get("polkit.dismissed"))
     return bool(is_authorized), bool(is_challenge), dismissed

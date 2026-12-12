@@ -40,6 +40,13 @@ first session, or from a hook. Myna Settings installs a model on request
 (`models.install`), with a polkit prompt, and can remove it again. The wire
 contract is [`docs/model-install-rpc.md`](../docs/model-install-rpc.md).
 
+`bin/server.sh` starts the engine script directly. It must not use
+`modelctl run`: that waits for the active model's components and loads the
+engine environment from the model manifest, so a fresh install with no model
+would never reach the RPC. The engine scripts start myna-server with the
+component path as `MODEL_DIR` even when the component is absent; a later
+session loads the weights once the component is installed.
+
 The model list is `models/model-components.json`; it is the RPC's allowlist
 and the only place a component id comes from. The server's polkit actions are
 in `polkit/polkit.myna.policy` and are installed by snapd's `polkit`

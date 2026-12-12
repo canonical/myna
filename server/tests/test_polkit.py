@@ -146,7 +146,8 @@ def test_check_authorization_builds_a_unix_process_subject(monkeypatch) -> None:
             return False
 
         def send_and_get_reply(self, message: object) -> SimpleNamespace:
-            return SimpleNamespace(body=(True, False, {}))
+            # jeepney wraps the reply's `(bba{ss})` body in a one-tuple.
+            return SimpleNamespace(body=((True, False, {}),))
 
     def fake_open(bus: str) -> FakeConnection:
         calls["bus"] = bus
@@ -184,3 +185,40 @@ def test_check_authorization_builds_a_unix_process_subject(monkeypatch) -> None:
     assert details == {"model": "model-base"}
     assert flags == polkit.CHECK_ALLOW_INTERACTION
     assert cancellation == ""
+
+
+def test_check_authorization_unpacks_jeepneys_one_tuple_reply(monkeypatch) -> None:
+    """The real reply shape is ((is_authorized, is_challenge, details),).
+
+    A three-tuple fake passed while every real CheckAuthorization failed; this
+    pins the wrapper jeepney actually returns.
+    """
+
+    class FakeConnection:
+        def __enter__(self) -> FakeConnection:
+            return self
+
+        def __exit__(self, *exc: object) -> bool:
+            return False
+
+        def send_and_get_reply(self, message: object) -> SimpleNamespace:
+            return SimpleNamespace(body=((False, True, {"polkit.dismissed": "true"}),))
+
+    monkeypatch.setattr(jeepney, "DBusAddress", lambda *args, **kwargs: SimpleNamespace())
+    monkeypatch.setattr(jeepney, "new_method_call", lambda *args, **kwargs: SimpleNamespace())
+    monkeypatch.setattr(
+        jeepney.io.blocking,
+        "open_dbus_connection",
+        lambda bus: FakeConnection(),
+    )
+
+    result = polkit._check_authorization(
+        123,
+        1000,
+        456,
+        polkit.INSTALL_ACTION,
+        {},
+        True,
+    )
+
+    assert result == (False, True, True)
