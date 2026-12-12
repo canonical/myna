@@ -159,10 +159,17 @@ fn myna_config_reports_the_resolved_version_not_the_cargo_one() {
         .output()
         .unwrap();
 
+    // One binary, two builds: the snap's confined app calls itself
+    // myna-settings and reports the same version.
+    let program = if cfg!(feature = "confined") {
+        "myna-settings"
+    } else {
+        "myna-config"
+    };
     assert_eq!(
         String::from_utf8(output.stdout).unwrap().trim(),
         format!(
-            "myna-config {}",
+            "{program} {}",
             resolve(&workspace, &repo_root()).unwrap().version
         )
     );
