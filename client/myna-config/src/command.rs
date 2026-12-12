@@ -631,7 +631,7 @@ mod tests {
         assert_eq!(waker_count(&token), 0);
         {
             let mut future = Box::pin(token.cancelled());
-            let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+            let mut context = std::task::Context::from_waker(Waker::noop());
             assert!(poll_once(&mut future, &mut context).is_pending());
             assert_eq!(waker_count(&token), 1);
             // Polling again updates the same registration.
@@ -645,7 +645,7 @@ mod tests {
     fn cancelling_completes_the_future_and_clears_its_registration() {
         let token = CancellationToken::new();
         let mut future = Box::pin(token.cancelled());
-        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        let mut context = std::task::Context::from_waker(Waker::noop());
         assert!(poll_once(&mut future, &mut context).is_pending());
         assert_eq!(waker_count(&token), 1);
         token.cancel();
