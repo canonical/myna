@@ -232,9 +232,9 @@ async def _serve_until_bound(args, monkeypatch):
     real_serve_unix = myna.core.serve_unix
     env_file_at_bind = []
 
-    def recording_serve_unix(service, socket_path=None, *, sock=None):
+    def recording_serve_unix(service, socket_path=None, *, sock=None, control=None):
         env_file_at_bind.append((args.socket.parent / "provider.env").exists())
-        return real_serve_unix(service, socket_path, sock=sock)
+        return real_serve_unix(service, socket_path, sock=sock, control=control)
 
     monkeypatch.setattr(myna.core, "serve_unix", recording_serve_unix)
     task = asyncio.ensure_future(serve(args))
