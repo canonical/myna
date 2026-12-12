@@ -1,0 +1,88 @@
+{
+  "comment": "Recorded provider frames for the model-management RPC (myna #124, docs/model-install-rpc.md). Each exchange is one request and the frames the provider sent back for it, in order. Transcribed from the contract's examples; the extra models.progress frame and the future_* fields are the additive frames and fields a newer provider may send, which the client must ignore.",
+  "greeting": {
+    "type": "session.created",
+    "protocol_version": "1",
+    "rpc_versions": ["1"],
+    "future_greeting_field": true
+  },
+  "exchanges": [
+    {
+      "request": {"type": "models.list", "rpc_version": "1"},
+      "frames": [
+        {
+          "type": "models",
+          "rpc_version": "1",
+          "data": {
+            "models": [
+              {
+                "id": "model-parakeet-int8",
+                "model": "parakeet-tdt-0.6b-v3",
+                "name": "Parakeet TDT 0.6B v3 (int8)",
+                "description": "NVIDIA Parakeet TDT 0.6B v3 (multilingual, 25 languages, punctuation), int8 ONNX for CPUs.",
+                "installed": true,
+                "state": "ready",
+                "size": "812 MB",
+                "download_size": "~700 MB",
+                "active": true,
+                "error": null,
+                "error_code": null,
+                "future_field": {"nested": [1, 2, 3]}
+              },
+              {
+                "id": "model-parakeet-fp32",
+                "model": "parakeet-tdt-0.6b-v3",
+                "name": "Parakeet TDT 0.6B v3 (fp32)",
+                "description": "The GPU export.",
+                "installed": false,
+                "state": "absent",
+                "size": null,
+                "download_size": "~2.4 GB",
+                "active": false,
+                "error": null,
+                "error_code": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "type": "models.install",
+        "rpc_version": "1",
+        "id": "model-parakeet-int8"
+      },
+      "frames": [
+        {"type": "models.progress", "rpc_version": "1", "data": {"percent": null}},
+        {
+          "type": "model.accepted",
+          "rpc_version": "1",
+          "data": {
+            "id": "model-parakeet-int8",
+            "state": "downloading",
+            "installed": false
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "type": "models.remove",
+        "rpc_version": "1",
+        "id": "model-parakeet-int8"
+      },
+      "frames": [
+        {
+          "type": "model.accepted",
+          "rpc_version": "1",
+          "data": {
+            "id": "model-parakeet-int8",
+            "state": "removing",
+            "installed": true
+          }
+        }
+      ]
+    }
+  ]
+}
