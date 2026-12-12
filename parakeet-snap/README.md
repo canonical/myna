@@ -42,7 +42,7 @@ contract is [`docs/model-install-rpc.md`](../docs/model-install-rpc.md).
 
 The model list is `models/model-components.json`; it is the RPC's allowlist
 and the only place a component id comes from. The server's polkit actions are
-in `snap/polkit/polkit.myna.policy` and are installed by snapd's `polkit`
+in `polkit/polkit.myna.policy` and are installed by snapd's `polkit`
 interface. The interface does not auto-connect:
 
 ```bash
