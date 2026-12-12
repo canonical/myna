@@ -63,7 +63,7 @@ else
     echo "FAIL: myna-piper and a Spanish voice are installed"; FAILED=1
 fi
 assert_on "myna-translation and the English to Spanish pair are installed and connected" \
-    "sudo snap install myna-translation --edge && sudo snap install myna-translation+model-translate-en-es --edge && sudo snap connect myna:backend myna-translation:provider && systemctl --user restart snap.myna.myna.service"
+    "sudo snap install myna-translation $BACKEND_CHANNEL_OPT && sudo snap install myna-translation+model-translate-en-es $BACKEND_CHANNEL_OPT && sudo snap connect myna:backend myna-translation:provider && systemctl --user restart snap.myna.myna.service"
 on 'mkdir -p myna-shot/out' >/dev/null 2>&1
 lxc file push --uid 1000 --gid 1000 "$(dirname "$0")/../../tests/spread/adapter-smoke/fixture.wav" \
     "$VM/home/ubuntu/myna-shot/speech.wav"

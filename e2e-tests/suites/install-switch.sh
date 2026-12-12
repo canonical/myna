@@ -25,7 +25,7 @@ on "sudo mkdir -p $HOLD && printf '%s\n' '[Service]' TimeoutStartSec=infinity \
     'ExecStartPre=/bin/sh -c \"until [ -e $RELEASE ]; do sleep 0.2; done\"' \
     | sudo tee $HOLD/e2e-hold.conf" >/dev/null \
     || { echo "could not hold the server's start" >&2; exit 1; }
-on 'sudo snap install --edge --no-wait myna-whisper' >/dev/null \
+on "sudo snap install $BACKEND_CHANNEL_OPT --no-wait myna-whisper" >/dev/null \
     || { echo "could not start the install" >&2; exit 1; }
 # Held: the slot lists, the install is still Doing. A cold cache downloads.
 # shellcheck disable=SC2016 # expands in the VM
