@@ -1,9 +1,9 @@
 #[cfg(not(feature = "confined"))]
 use std::process::Command as Process;
 
+use myna_config::{parse_args, Command};
 #[cfg(not(feature = "confined"))]
 use myna_config::{APP_ID, GETTEXT_DOMAIN};
-use myna_config::{parse_args, Command};
 
 /// The deb's Settings keeps its name and icon; the confined build's own
 /// identity is asserted in `src/confined/mod.rs`, where it is compiled.
