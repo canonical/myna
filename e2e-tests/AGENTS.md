@@ -152,6 +152,10 @@ Locally, `E2E_BACKEND_CHANNEL=latest/edge/main make e2e` does the same.
 over it; `E2E_PARAKEET_SNAP` (with `E2E_PARAKEET_COMP` for
 `model-parakeet-int8`) does the same for Parakeet. `E2E_RUN_SUFFIX=-x`
 names the VM copy `<vm>-run-x` (default `-PID`), so concurrent runs on one host never delete each other's copy.
+The parakeet install hook only selects the engine, so the `components-only`
+stage installs `myna-parakeet+model-parakeet-int8` explicitly and
+`run-suite.sh` installs the component from the tracked channel when the
+image lacks it.
 
 The pill case (Xubuntu, Plasma) waits for the HUD to register with the daemon
 (`hud_registered`) before dictating, since until then the daemon toasts

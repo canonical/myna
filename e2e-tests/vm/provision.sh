@@ -5,8 +5,8 @@
 # declare:
 #
 #   bare             desktop up, no myna snaps, no user-daemons flag
-#   components-only  flag on, myna + myna-parakeet installed from latest/edge,
-#                    backend not connected
+#   components-only  flag on, myna + myna-parakeet with its int8 model
+#                    installed from latest/edge, backend not connected
 #   installed        components-only plus myna-whisper (a second backend to
 #                    switch to), myna:backend connected to parakeet and the
 #                    daemon restarted; on Plasma also IBus as KWin's input
@@ -137,7 +137,13 @@ stage bare "$BARE"
 stage components-only '
     sudo snap set system experimental.user-daemons=true
     sudo snap install --edge myna
-    sudo snap install --edge myna-parakeet'
+    # The parakeet install hook only selects the engine: it does not install
+    # the model, which the first-run flow does on a seeded image. The suites
+    # need it before the daemon starts, so the fixture installs it explicitly.
+    # The second command is a no-op while the edge revision hook still
+    # installs the model, and guarantees it once the hook stops doing so.
+    sudo snap install --edge myna-parakeet
+    sudo snap install myna-parakeet+model-parakeet-int8'
 # What Settings runs to make IBus KWin's input method; Xfce and GNOME have one.
 IM_ON=''
 [ "$E2E_DESKTOP" != kde ] || IM_ON='timeout 60 ibus start --type kde-wayland'

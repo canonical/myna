@@ -31,6 +31,9 @@
 # over the store's, whose edge revision predates fixes the tree has.
 # E2E_PARAKEET_SNAP=PATH (and E2E_PARAKEET_COMP=PATH for its
 # model-parakeet-int8 component) does the same for myna-parakeet.
+# Without that sideload the run installs myna-parakeet+model-parakeet-int8
+# from the channel the snap tracks: the parakeet install hook only selects
+# the engine, so the model is the test's own setup step.
 # E2E_NEMOTRON_SNAP=PATH (and E2E_NEMOTRON_COMP=PATH for its model-nemotron-en
 # component) does the same for myna-nemotron, when the VM has it.
 # E2E_FUNASR_SNAP=PATH (and E2E_FUNASR_COMP=PATH for its model-sensevoice
@@ -223,6 +226,16 @@ attempt() {
 
     if [ -n "${E2E_BACKEND_CHANNEL:-}" ] && ! grep -qx '# myna: store' "$FILE"; then
         refresh_backends "$RUN" "$E2E_BACKEND_CHANNEL"
+    fi
+    # The parakeet install hook selects the engine but does not install the
+    # model: the image seeds the snap without it and the first-run flow
+    # installs +model-parakeet-int8. The suites need the model before the
+    # daemon starts, so install it from the channel the snap tracks, as the
+    # test's own setup step. A sideloaded snap replaces this one below and
+    # needs E2E_PARAKEET_COMP for its component.
+    if [ -z "${E2E_PARAKEET_SNAP:-}" ] \
+        && lxc exec "$RUN" -- snap list myna-parakeet >/dev/null 2>&1; then
+        lxc exec "$RUN" -- snap install myna-parakeet+model-parakeet-int8
     fi
     note_backends "$RUN"
 
