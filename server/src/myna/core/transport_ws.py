@@ -50,11 +50,12 @@ import json
 import logging
 import os
 import socket
+import struct
 import weakref
 from collections import deque
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 from websockets.asyncio.client import ClientConnection, unix_connect
 from websockets.asyncio.server import Server, ServerConnection, unix_serve
@@ -125,6 +126,61 @@ _WS_MAX_QUEUE_FRAMES = 1
 _COALESCE_BYTES = 3200
 
 _log = logging.getLogger(__name__)
+
+
+@dataclasses.dataclass(frozen=True)
+class PeerCredentials:
+    """The kernel's view of the process on the other end of the socket.
+
+    Read from SO_PEERCRED, never from the request: a peer cannot name another
+    process's credentials.
+    """
+
+    pid: int
+    uid: int
+    gid: int
+
+
+def peer_credentials(ws: ServerConnection) -> PeerCredentials | None:
+    """The connecting process's pid/uid/gid, or ``None`` when unavailable.
+
+    The websockets transport keeps the accepted ``socket`` object, which still
+    has the peer credentials on a Unix socket. A platform without
+    SO_PEERCRED, or a transport that no longer exposes the socket, yields
+    ``None``; callers must fail closed for anything privileged.
+    """
+    transport = getattr(ws, "transport", None)
+    sock = transport.get_extra_info("socket") if transport is not None else None
+    if sock is None or not hasattr(sock, "getsockopt"):
+        return None
+    try:
+        raw = sock.getsockopt(
+            socket.SOL_SOCKET,
+            socket.SO_PEERCRED,
+            struct.calcsize("3i"),
+        )
+        pid, uid, gid = struct.unpack("3i", raw)
+    except (AttributeError, OSError):
+        return None
+    return PeerCredentials(pid=pid, uid=uid, gid=gid)
+
+
+class ControlConnection(Protocol):
+    """A request/reply protocol served on the session socket.
+
+    The first frame selects it (the same shape-sniff ``capabilities.query``
+    and ``session.start`` use); ``serve`` owns the connection from then on and
+    returns when the client closes it. The model-management RPC in
+    ``myna.server.models`` is the first implementation.
+    """
+
+    versions: tuple[str, ...]
+
+    def handles(self, message: dict[str, Any]) -> bool: ...
+
+    async def serve(self, ws: ServerConnection, first: dict[str, Any]) -> None: ...
+
+    async def aclose(self) -> None: ...
 
 
 class _Boundary:
@@ -307,12 +363,16 @@ async def serve_unix(
     socket_path: Path | str | None = None,
     *,
     sock: socket.socket | None = None,
+    control: ControlConnection | None = None,
 ) -> AsyncIterator[Server]:
     """Serve ``service`` on a Unix socket; one WebSocket connection per
     session. Use as an async context manager. Either binds ``socket_path``
     atomically, or serves on a pre-bound ``sock`` (e.g. from
-    ``systemd_socket()``)."""
-    handler = _SessionHandler(service)
+    ``systemd_socket()``).
+
+    ``control`` adds a request/reply protocol (the model-management RPC) on
+    the same socket: its first frame selects it instead of a session."""
+    handler = _SessionHandler(service, control)
     owned_path: Path | None = None
     # ping_interval=None and max_queue: see the note at `_INGRESS_CAPACITY_BYTES`.
     if sock is None:
@@ -328,6 +388,7 @@ async def serve_unix(
             finally:
                 handler.abort_sessions()
     finally:
+        await handler.aclose()
         if owned_path is not None:
             with contextlib.suppress(OSError):
                 owned_path.unlink()
@@ -360,8 +421,13 @@ async def _refuse(ws: ServerConnection, frames: list[dict[str, Any]]) -> None:
 
 
 class _SessionHandler:
-    def __init__(self, service: SttService) -> None:
+    def __init__(
+        self,
+        service: SttService,
+        control: ControlConnection | None = None,
+    ) -> None:
         self._service = service
+        self._control = control
         self._ingresses: weakref.WeakSet[_Ingress] = weakref.WeakSet()
 
     def abort_sessions(self) -> None:
@@ -369,6 +435,11 @@ class _SessionHandler:
         a backlog nobody will hear."""
         for ingress in self._ingresses:
             ingress.abort()
+
+    async def aclose(self) -> None:
+        """Server shutdown: stop a control protocol's background work."""
+        if self._control is not None:
+            await self._control.aclose()
 
     def _open_ingress(self, audio_format: AudioFormat) -> _Ingress:
         ingress = _Ingress(audio_format, _INGRESS_CAPACITY_BYTES)
@@ -401,22 +472,22 @@ class _SessionHandler:
         # T027: advertise streaming mode on the greeting (additive; absent on
         # adapters that don't define `streaming` → old behavior).
         streaming = getattr(self._service, "streaming", None)
+        greeting: dict[str, Any] = {
+            "type": SESSION_CREATED,
+            "event_id": new_event_id(),
+            "protocol_version": PROTOCOL_VERSION,
+            "session": session_config_to_ie115(
+                ie115_session_defaults(),
+                model=default_model,
+                streaming=streaming,
+                keywords_supported=caps.keywords,
+            ),
+        }
+        # Additive: a client that does not speak the provider RPC ignores it.
+        if self._control is not None:
+            greeting["rpc_versions"] = list(self._control.versions)
         with contextlib.suppress(ConnectionClosed):
-            await ws.send(
-                json.dumps(
-                    {
-                        "type": SESSION_CREATED,
-                        "event_id": new_event_id(),
-                        "protocol_version": PROTOCOL_VERSION,
-                        "session": session_config_to_ie115(
-                            ie115_session_defaults(),
-                            model=default_model,
-                            streaming=streaming,
-                            keywords_supported=caps.keywords,
-                        ),
-                    }
-                )
-            )
+            await ws.send(json.dumps(greeting))
         try:
             opening = await ws.recv()
         except ConnectionClosed:
@@ -426,6 +497,11 @@ class _SessionHandler:
             with contextlib.suppress(ConnectionClosed):
                 await ws.send(json.dumps({"type": "capabilities", "data": wire}))
                 await _close(ws)
+            return
+
+        message = self._json_object(opening)
+        if self._control is not None and message is not None and self._control.handles(message):
+            await self._control.serve(ws, message)
             return
 
         update = self._parse_session_update(opening)
@@ -722,6 +798,17 @@ class _SessionHandler:
             await logged(
                 TranscriptionError(code="adapter_crash", message=f"{type(exc).__name__}: {exc}")
             )
+
+    @staticmethod
+    def _json_object(frame: str | bytes) -> dict[str, Any] | None:
+        """The frame as a JSON object, or None for bytes/invalid/non-object."""
+        if isinstance(frame, bytes):
+            return None
+        try:
+            message = json.loads(frame)
+        except (ValueError, TypeError):
+            return None
+        return message if isinstance(message, dict) else None
 
     @staticmethod
     def _is_capabilities_query(frame: str | bytes) -> bool:

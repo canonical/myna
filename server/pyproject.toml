@@ -9,6 +9,9 @@ requires-python = ">=3.12"
 license = "AGPL-3.0-or-later"
 dependencies = [
     "websockets>=16.0",
+    # The provider's model-management RPC asks polkitd CheckAuthorization over
+    # the system bus (myna.server.polkit). Pure Python, no system libdbus.
+    "jeepney>=0.9",
     # The IE115 edge resampler (myna.core.resample): a stock OpenAI client
     # sends 24 kHz, the adapters take 16 kHz. Every adapter extra already
     # pulls numpy; this makes the core path (and the fake snap) honest.
@@ -186,6 +189,7 @@ module = [
     "faster_whisper.*",
     "funasr_onnx.*",
     "huggingface_hub.*",
+    "jeepney.*",
     "onnxruntime.*",
     "pyarrow.*",
     "soundfile.*",

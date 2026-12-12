@@ -31,6 +31,47 @@ sudo snap install --dangerous \
     ./myna-parakeet+model-parakeet-int8.comp
 ```
 
+## Model install
+
+The base snap installs without the speech model. The server starts anyway,
+serves the session contract and the model-management RPC on the provider
+socket, and reports the model as absent; nothing downloads at boot, on the
+first session, or from a hook. Myna Settings installs a model on request
+(`models.install`), with a polkit prompt, and can remove it again. The wire
+contract is [`docs/model-install-rpc.md`](../docs/model-install-rpc.md).
+
+`bin/server.sh` starts the engine script directly. It must not use
+`modelctl run`: that waits for the active model's components and loads the
+engine environment from the model manifest, so a fresh install with no model
+would never reach the RPC. The engine scripts start myna-server with the
+component path as `MODEL_DIR` even when the component is absent; a later
+session loads the weights once the component is installed.
+
+The model list is `models/model-components.json`; it is the RPC's allowlist
+and the only place a component id comes from. The server's polkit actions are
+in `polkit/polkit.myna.policy` and are installed by snapd's `polkit`
+interface. The interface does not auto-connect:
+
+```bash
+sudo snap connect myna-parakeet:polkit
+```
+
+A store image/gadget must connect it. A sideloaded (`--dangerous`) snap cannot
+fetch its components from the store; the RPC reports
+`error_code: "unasserted_snap"` and the component file must be installed
+directly. A sideload also drops any installed components, so install the
+`.comp` after the snap and do not re-sideload:
+
+```bash
+sudo snap install --dangerous ./myna-parakeet_*.snap
+sudo snap install --dangerous ./myna-parakeet+model-parakeet-int8.comp
+```
+
+The running server notices the component on the next status poll and reports
+`ready`; a restart is not needed. The engine scripts default `MODEL_DIR` to
+the component path, so the same server started before the `.comp` install
+keeps serving.
+
 ## NVIDIA GPU engine
 
 The GPU graphs are exported here from NVIDIA's `.nemo` checkpoint rather than
