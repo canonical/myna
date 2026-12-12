@@ -1640,7 +1640,8 @@ mod tests {
                 return Err(ModelProviderError::Refused);
             }
             self.installs.borrow_mut().push(model.to_owned());
-            glib::timeout_future(*self.install_delay.borrow()).await;
+            let delay = *self.install_delay.borrow();
+            glib::timeout_future(delay).await;
             if let Some(status) = self.on_install.borrow_mut().take() {
                 self.set_status(status);
             }
@@ -1657,7 +1658,8 @@ mod tests {
                 return Err(ModelProviderError::Refused);
             }
             self.removals.borrow_mut().push(model.to_owned());
-            glib::timeout_future(*self.remove_delay.borrow()).await;
+            let delay = *self.remove_delay.borrow();
+            glib::timeout_future(delay).await;
             if let Some(status) = self.on_remove.borrow_mut().take() {
                 self.set_status(status);
             }
