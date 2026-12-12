@@ -34,7 +34,8 @@
 # that channel before the suites, so they test the backends the commit
 # published (snaps.yml) rather than the image's older edge revisions. Not for
 # a suite headed `# myna: store` (the upgrade suite refreshes on its own).
-# The sideloads below go over it.
+# The sideloads below go over it. This setup is done once per snapshot
+# when two or more suites start from it (prepare(), below).
 # E2E_PARAKEET_SNAP=PATH installs that build over the VM's myna-parakeet,
 # with E2E_PARAKEET_COMP="PATH..." (space-separated .comp files) supplying
 # every component the VM had installed: a sideload keeps none and
@@ -91,7 +92,7 @@ while [ $# -gt 0 ]; do
         --binary) BINARY=$2; shift 2 ;;
         --build-only) BUILD_ONLY=1; shift ;;
         --shard) SHARD=$2; shift 2 ;;
-        -h|--help) sed -n '2,68p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,69p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) SUITES+=("$1"); shift ;;
     esac
 done
@@ -124,12 +125,18 @@ REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 MYNA_CHANNEL=$(awk -v f="$E2E_SNAP_FLAVOUR" '$1 == f {print $2}' "$REPO/client/myna-config/data/snap-channels")
 [ -n "$MYNA_CHANNEL" ] || { echo "data/snap-channels has no $E2E_SNAP_FLAVOUR flavour" >&2; exit 2; }
 
-# However this ends, the suite's copy goes (a killed run left it running).
-STAGED='' sampler=''
+# However this ends, the suite's copy and the set-up snapshots go (a killed
+# run left them running).
+STAGED='' sampler='' PREPS=()
 # The run's VM copy is its own: concurrent runners never delete each other's.
 RUN_SUFFIX=${E2E_RUN_SUFFIX:--$$}
 # shellcheck disable=SC2329 # runs on exit
-cleanup() { [ -z "$sampler" ] || kill "$sampler" 2>/dev/null; lxc delete --force "$VM-run$RUN_SUFFIX" >/dev/null 2>&1 || true; [ -z "$STAGED" ] || rm -f "$REPO/client/.version"; }
+cleanup() {
+    local p
+    [ -z "$sampler" ] || kill "$sampler" 2>/dev/null
+    for p in "$VM-run$RUN_SUFFIX" "${PREPS[@]}"; do lxc delete --force "$p" >/dev/null 2>&1 || true; done
+    [ -z "$STAGED" ] || rm -f "$REPO/client/.version"
+}
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
@@ -250,44 +257,95 @@ sideload_backend() {
         done
 }
 
-# One run of $SUITE from $SNAP into $ARTIFACTS; sets src and denied.
-attempt() {
-    echo "== $SUITE: from $VM/$SNAP"
-    RUN=$VM-run$RUN_SUFFIX
-    lxc delete --force "$RUN" 2>/dev/null || true
-    lxc copy "$VM/$SNAP" "$RUN" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY"
-    lxc start "$RUN"
-    wait_ready "$RUN"
+# boot_copy SOURCE NAME: a fresh copy of SOURCE (a snapshot) booted to
+# its desktop, with snapd quiet.
+boot_copy() {
+    lxc delete --force "$2" 2>/dev/null || true
+    lxc copy "$1" "$2" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY"
+    lxc start "$2"
+    wait_ready "$2"
     # The portal's Screenshot and GNOME's file chooser come from GNOME's
     # backend; a VM provisioned without it fails every suite that uses
     # them, so say that here instead.
-    if [ "$E2E_DESKTOP" = gnome ] && ! lxc exec "$RUN" -- test -e /usr/share/xdg-desktop-portal/portals/gnome.portal; then
+    if [ "$E2E_DESKTOP" = gnome ] && ! lxc exec "$2" -- test -e /usr/share/xdg-desktop-portal/portals/gnome.portal; then
         echo "== $SUITE: $VM has no GNOME portal backend (xdg-desktop-portal-gnome): provision it again" >&2
         return 1
     fi
     # A copy boots into snapd's refresh window: a store refresh of myna in
     # flight refuses a sideload ("auto-refresh change in progress"), and one
     # after it would replace the snap under test.
-    lxc exec "$RUN" -- snap refresh --hold >/dev/null
-    wait_snapd_idle "$RUN"
-    [ "$SNAP" != bare ] || snapd_cache_seed "$RUN"
+    lxc exec "$2" -- snap refresh --hold >/dev/null
+    wait_snapd_idle "$2"
+}
+
+# The builds under test put into VM $1, over its snapshot: the tree's myna,
+# the run's backend channel, the sideloaded backends. $2 non-empty for a
+# suite headed `# myna: store`, which keeps the store's myna and backends.
+setup_copy() {
+    local vm=$1 store=$2 b snapvar compvar
     # Not over a machine without myna (`bare`): onboarding installs the store's.
-    if [ -n "${E2E_MYNA_SNAP:-}" ] && ! grep -qx '# myna: store' "$FILE" \
-        && lxc exec "$RUN" -- snap list myna >/dev/null 2>&1; then
-        install_myna_snap "$RUN" "$E2E_MYNA_SNAP"
+    if [ -n "${E2E_MYNA_SNAP:-}" ] && [ -z "$store" ] \
+        && lxc exec "$vm" -- snap list myna >/dev/null 2>&1; then
+        install_myna_snap "$vm" "$E2E_MYNA_SNAP"
         # Tracking the channel this Settings installs from, as a person who
         # installed Myna through it does; else Diagnostics warns about myna.
-        lxc exec "$RUN" -- snap switch --channel="$MYNA_CHANNEL" myna
+        lxc exec "$vm" -- snap switch --channel="$MYNA_CHANNEL" myna
     fi
-
-    if [ -n "${E2E_BACKEND_CHANNEL:-}" ] && ! grep -qx '# myna: store' "$FILE"; then
-        refresh_backends "$RUN" "$E2E_BACKEND_CHANNEL"
+    if [ -n "${E2E_BACKEND_CHANNEL:-}" ] && [ -z "$store" ]; then
+        refresh_backends "$vm" "$E2E_BACKEND_CHANNEL"
     fi
-    local b snapvar compvar
     for b in parakeet whisper funasr nemotron indicconformer; do
         snapvar=E2E_${b^^}_SNAP compvar=E2E_${b^^}_COMP
-        [ -z "${!snapvar:-}" ] || sideload_backend "$RUN" "myna-$b" "${!snapvar}" "${!compvar:-}"
+        [ -z "${!snapvar:-}" ] || sideload_backend "$vm" "myna-$b" "${!snapvar}" "${!compvar:-}"
     done
+}
+
+# Set up once per snapshot, not once per suite: the setup above costs 1.5
+# to 3 minutes a suite on a runner (the refresh alone 45 to 85 s), the same
+# for every suite from one snapshot. When two or more suites of the run
+# start from $SNAP, the first boots a copy of it, sets it up, and stops it
+# as $VM-prep<suffix>-$SNAP/prepared; every suite from $SNAP then boots a
+# copy of that, which is the snapshot's machine with the builds installed
+# and logged in afresh. One such suite alone keeps the setup in its own
+# copy, which saves the extra boot. Not `bare` (it has nothing to set up)
+# nor a `# myna: store` suite.
+declare -A PREPARED=() FROM=()
+prepare() {
+    local SUITE="prepare $SNAP" prep=$VM-prep$RUN_SUFFIX-$SNAP started=$EPOCHSECONDS
+    echo "== $SUITE: from $VM/$SNAP, for ${FROM[$SNAP]} suites"
+    PREPS+=("$prep")
+    boot_copy "$VM/$SNAP" "$prep"
+    setup_copy "$prep" ''
+    # The suites' copies boot afresh: denials while setting up are here only.
+    mkdir -p "$RUN_DIR/artifacts/$TAG-prepare-$SNAP"
+    lxc exec "$prep" -- journalctl -b --no-pager -o short-precise > "$RUN_DIR/artifacts/$TAG-prepare-$SNAP/journal.log" || true
+    if [ ! -s "$RUN_DIR/artifacts/$TAG-prepare-$SNAP/journal.log" ] \
+        || ! python3 -I "$REPO/tests/lib/apparmor_denials.py" "$RUN_DIR/artifacts/$TAG-prepare-$SNAP/journal.log"; then
+        echo "== $SUITE: AppArmor denials, or no journal; the run fails"
+        summary "setting up \`$SNAP\` FAILED on AppArmor denials, or a journal it could not read"
+        rc=1
+    fi
+    stop_vm "$prep"
+    lxc snapshot "$prep" prepared
+    PREPARED[$SNAP]=$prep/prepared
+    "$REPO/dev/timed.sh" --record "e2e prepare $SNAP" "$((EPOCHSECONDS - started))" 0
+    echo "== $SUITE: done in $((EPOCHSECONDS - started))s"
+}
+
+# One run of $SUITE from $SNAP into $ARTIFACTS; sets src and denied.
+attempt() {
+    local store=''
+    if grep -qx '# myna: store' "$FILE"; then store=1; fi
+    RUN=$VM-run$RUN_SUFFIX
+    if [ -z "$store" ] && [ -n "${PREPARED[$SNAP]:-}" ]; then
+        echo "== $SUITE: from ${PREPARED[$SNAP]} ($SNAP, set up)"
+        boot_copy "${PREPARED[$SNAP]}" "$RUN"
+    else
+        echo "== $SUITE: from $VM/$SNAP"
+        boot_copy "$VM/$SNAP" "$RUN"
+        [ "$SNAP" != bare ] || snapd_cache_seed "$RUN"
+        setup_copy "$RUN" "$store"
+    fi
     note_backends "$RUN"
 
     if [ -n "${E2E_DIARIZATION_SNAP:-}" ] && grep -qx '# diarization: sideload' "$FILE"; then
@@ -344,6 +402,25 @@ summary() { [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $TAG: $1" >> "$GITHUB_S
 
 E2E_SUITE_TIMEOUT=${E2E_SUITE_TIMEOUT:-2400}
 rc=0 ran=0
+
+# Whether suite file $1 runs here: on this desktop, with what it requires.
+runs_here() {
+    local need desktops required
+    read -ra desktops <<< "$(sed -n 's/^# desktops: //p' "$1")"
+    [ ${#desktops[@]} = 0 ] || [[ " ${desktops[*]} " == *" $E2E_DESKTOP "* ]] || return 1
+    read -ra required <<< "$(sed -n 's/^# requires: //p' "$1")"
+    for need in "${required[@]}"; do [ -n "${!need:-}" ] || return 1; done
+}
+# How many suites start from each snapshot with the builds set up.
+if [ -n "${E2E_MYNA_SNAP:-}${E2E_BACKEND_CHANNEL:-}${E2E_PARAKEET_SNAP:-}${E2E_WHISPER_SNAP:-}${E2E_FUNASR_SNAP:-}${E2E_NEMOTRON_SNAP:-}${E2E_INDICCONFORMER_SNAP:-}" ]; then
+    for SUITE in "${SUITES[@]}"; do
+        FILE=$HERE/suites/$SUITE.sh
+        SNAP=$(sed -n 's/^# snapshot: //p' "$FILE")
+        if [ "$SNAP" = bare ] || grep -qx '# myna: store' "$FILE" || ! runs_here "$FILE"; then continue; fi
+        FROM[$SNAP]=$((${FROM[$SNAP]:-0} + 1))
+    done
+fi
+
 for SUITE in "${SUITES[@]}"; do
     FILE=$HERE/suites/$SUITE.sh
     SNAP=$(sed -n 's/^# snapshot: //p' "$FILE")
@@ -377,6 +454,9 @@ for SUITE in "${SUITES[@]}"; do
     ARTIFACTS=$RUN_DIR/artifacts/$TAG-$SUITE
     rm -rf "$ARTIFACTS" "$RUN_DIR/artifacts/screenshots/$SUITE"; mkdir -p "$ARTIFACTS"
 
+    if [ "${FROM[$SNAP]:-0}" -ge 2 ] && [ -z "${PREPARED[$SNAP]:-}" ] && ! grep -qx '# myna: store' "$FILE"; then
+        prepare
+    fi
     started=$EPOCHSECONDS denied=0
     attempt
     # A virtual runner's host stops the vCPUs for tens of milliseconds now

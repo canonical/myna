@@ -187,6 +187,23 @@ difference between a store and a `--dangerous` install. A suite that
 installs a backend fresh with `--dangerous` connects those itself.
 `E2E_RUN_SUFFIX=-x` names the VM copy `<vm>-run-x` (default `-PID`), so concurrent runs on one host never delete each other's copy.
 
+That setup (the tree's myna, the channel refresh, the backend sideloads)
+is done once per snapshot, not per suite: when two or more suites of the
+run start from one snapshot, the first boots a copy of it, sets it up and
+stops it as `<vm>-prep<suffix>-<snapshot>/prepared`, and every suite from
+that snapshot boots a copy-on-write copy of that (`[timing] e2e prepare
+<snapshot>` in the log; its boot's journal is checked for AppArmor
+denials like a suite's, in `artifacts/<tag>-prepare-<snapshot>/`). A lone
+suite from a snapshot, `bare` and a `# myna: store` suite set up in their
+own copy as before. What stays in the suites: the deb (`apt-get install`
+of the tree's deb with its dependencies is an assertion of each suite that
+needs it, and on GNOME the login after it is the premise of `choices`,
+`captions-overlay` and `backends`), the diarization sideload (one suite),
+and everything `bare` and `upgrade` start from. Each suite's copy still
+boots afresh, so a suite never sees another's state; it sees the builds
+installed one boot earlier than before, as after a person's install and
+next login.
+
 The pill case (Xubuntu, Plasma) waits for the HUD to register with the daemon
 (`hud_registered`) before dictating, since until then the daemon toasts
 instead; it then asserts the host kind (`--host x11` or `layer-shell`), that

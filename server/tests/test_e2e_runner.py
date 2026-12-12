@@ -24,6 +24,7 @@ if shutil.which("jq") is None:
     pytest.skip("jq is needed by the e2e runner", allow_module_level=True)
 
 FAKE_LXC = """#!/bin/sh
+[ -z "${FAKE_LXC_LOG:-}" ] || echo "$*" >> "$FAKE_LXC_LOG"
 case "$*" in
     query*) echo '[{"name": "rig"}]' ;;
     *cloud-init*) echo done ;;
@@ -154,6 +155,52 @@ def test_each_backend_revision_tested_is_in_the_summary(rig: Path) -> None:
     rc, out, summary = _suites(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
     assert rc == 0, out
     assert "myna-parakeet 90 (latest/edge/main)" in summary
+
+
+def _lxc_calls(rig: Path, *names: str, **env: str) -> tuple[int, str, list[str]]:
+    log = rig / "lxc.log"
+    log.write_text("")
+    rc, out, _ = _suites(rig, *names, E2E_RUN_SUFFIX="-t", FAKE_LXC_LOG=str(log), **env)
+    return rc, out, log.read_text().splitlines()
+
+
+def test_suites_from_one_snapshot_share_one_set_up_copy(rig: Path) -> None:
+    _suite(rig, "other")
+    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    copies = [c for c in calls if c.startswith("copy ")]
+    assert copies[0].startswith("copy myna-e2e-noble/rig myna-e2e-noble-prep-t-rig "), copies
+    assert [c.split()[1] for c in copies[1:]] == ["myna-e2e-noble-prep-t-rig/prepared"] * 2
+    assert (
+        sum(c.endswith("snap refresh --channel=latest/edge/main myna-parakeet") for c in calls) == 1
+    )
+    assert "snapshot myna-e2e-noble-prep-t-rig prepared" in calls
+    assert calls[-1] == "delete --force myna-e2e-noble-prep-t-rig", calls[-3:]
+
+
+def test_a_lone_suite_from_a_snapshot_is_set_up_in_its_own_copy(rig: Path) -> None:
+    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    assert [c.split()[1] for c in calls if c.startswith("copy ")] == ["myna-e2e-noble/rig"]
+    assert (
+        sum(c.endswith("snap refresh --channel=latest/edge/main myna-parakeet") for c in calls) == 1
+    )
+
+
+def test_a_suite_on_the_stores_myna_is_not_set_up(rig: Path) -> None:
+    _suite(rig, "other")
+    _suite(rig, "upgrade", "# myna: store")
+    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    sources = [c.split()[1] for c in calls if c.startswith("copy ")]
+    # plain and other share one set-up copy; upgrade starts from the snapshot.
+    assert sources == [
+        "myna-e2e-noble/rig",
+        "myna-e2e-noble-prep-t-rig/prepared",
+        "myna-e2e-noble-prep-t-rig/prepared",
+        "myna-e2e-noble/rig",
+    ], sources
+    assert sum(c.endswith("--channel=latest/edge/main myna-parakeet") for c in calls) == 1
 
 
 def test_a_failed_suite_prints_the_backend_revisions(rig: Path) -> None:
