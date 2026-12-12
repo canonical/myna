@@ -285,13 +285,30 @@ sideload_backend() {
         done
 }
 
+# A copy is ready once its desktop answers (session_up) and the user manager
+# has started the session's units, not a fixed 10 s after the first, which
+# provisioning's wait_ready keeps (vm/lib.sh is in the image hash).
+copy_ready() {
+    local started=$EPOCHSECONDS state
+    for _ in $(seq 225); do
+        if on_vm "$1" "$(session_up)" >/dev/null 2>&1; then
+            state=$(on_vm "$1" 'timeout 30 systemctl --user is-system-running --wait' 2>/dev/null) || true
+            echo "== $SUITE: $1 ready in $((EPOCHSECONDS - started))s, user manager ${state:-still starting}"
+            return 0
+        fi
+        sleep 2
+    done
+    echo "$1: session never settled" >&2
+    return 1
+}
+
 # boot_copy SOURCE NAME: a fresh copy of SOURCE (a snapshot) booted to
 # its desktop, with snapd quiet.
 boot_copy() {
     lxc delete --force "$2" 2>/dev/null || true
     lxc copy "$1" "$2" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY"
     lxc start "$2"
-    wait_ready "$2"
+    copy_ready "$2"
     # The portal's Screenshot and GNOME's file chooser come from GNOME's
     # backend; a VM provisioned without it fails every suite that uses
     # them, so say that here instead.

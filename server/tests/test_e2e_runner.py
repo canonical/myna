@@ -169,6 +169,10 @@ def _lxc_calls(rig: Path, *names: str, **env: str) -> tuple[int, str, list[str]]
     return rc, out, log.read_text().splitlines()
 
 
+def _parakeet_refreshes(calls: list[str]) -> int:
+    return sum(c.endswith("snap refresh --channel=latest/edge/main myna-parakeet") for c in calls)
+
+
 def test_suites_from_one_snapshot_share_one_set_up_copy(rig: Path) -> None:
     _suite(rig, "other")
     rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
@@ -176,9 +180,7 @@ def test_suites_from_one_snapshot_share_one_set_up_copy(rig: Path) -> None:
     copies = [c for c in calls if c.startswith("copy ")]
     assert copies[0].startswith("copy myna-e2e-noble/rig myna-e2e-noble-prep-t-rig "), copies
     assert [c.split()[1] for c in copies[1:]] == ["myna-e2e-noble-prep-t-rig/prepared"] * 2
-    assert (
-        sum(c.endswith("snap refresh --channel=latest/edge/main myna-parakeet") for c in calls) == 1
-    )
+    assert _parakeet_refreshes(calls) == 1
     assert "snapshot myna-e2e-noble-prep-t-rig prepared" in calls
     assert calls[-1] == "delete --force myna-e2e-noble-prep-t-rig", calls[-3:]
 
@@ -187,9 +189,7 @@ def test_a_lone_suite_from_a_snapshot_is_set_up_in_its_own_copy(rig: Path) -> No
     rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
     assert rc == 0, out
     assert [c.split()[1] for c in calls if c.startswith("copy ")] == ["myna-e2e-noble/rig"]
-    assert (
-        sum(c.endswith("snap refresh --channel=latest/edge/main myna-parakeet") for c in calls) == 1
-    )
+    assert _parakeet_refreshes(calls) == 1
 
 
 def test_a_suite_on_the_stores_myna_is_not_set_up(rig: Path) -> None:
@@ -205,7 +205,7 @@ def test_a_suite_on_the_stores_myna_is_not_set_up(rig: Path) -> None:
         "myna-e2e-noble-prep-t-rig/prepared",
         "myna-e2e-noble/rig",
     ], sources
-    assert sum(c.endswith("--channel=latest/edge/main myna-parakeet") for c in calls) == 1
+    assert _parakeet_refreshes(calls) == 1
 
 
 def _refresh(rig: Path, err: str, fails: int) -> tuple[int, str, int]:

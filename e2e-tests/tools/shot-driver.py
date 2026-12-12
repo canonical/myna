@@ -317,18 +317,7 @@ def x_click(node):
             break
         # Wheel over the content, in the target's column, towards it.
         x = ox + min(max(cx, 1), width - 1)
-        subprocess.run(
-            [
-                "xdotool",
-                "mousemove",
-                "--sync",
-                str(x),
-                str(oy + height // 2),
-                "click",
-                "5" if cy >= height else "4",
-            ],
-            check=True,
-        )
+        pointer_do(x, oy + height // 2, "click", "5" if cy >= height else "4")
         time.sleep(0.1)
         if (at := centre()) is None:
             return False
@@ -337,10 +326,24 @@ def x_click(node):
             f"shot-driver: {name_of(node)!r} stays outside the window ({at} in {width}x{height})"
         )
     cx, cy = at
-    subprocess.run(
-        ["xdotool", "mousemove", "--sync", str(ox + cx), str(oy + cy), "click", "1"], check=True
-    )
+    pointer_do(ox + cx, oy + cy, "click", "1")
     return True
+
+
+def pointer_do(x, y, *command):
+    """xdotool COMMAND with the pointer moved to x, y. `mousemove --sync` waits
+    for the pointer to leave where it is, so when it is already there it gives
+    up only after 500 polls of 30 ms: 15 s lost on every second click at one
+    spot (394 s of a 30-minute shard, run 49004057916). A pointer already
+    there steps aside first: a click with no motion before it can miss a
+    button whose popover just closed."""
+    held = subprocess.run(
+        ["xdotool", "getmouselocation", "--shell"], capture_output=True, text=True, check=True
+    ).stdout
+    vals = dict(line.split("=", 1) for line in held.split())
+    if (int(vals["X"]), int(vals["Y"])) == (x, y):
+        subprocess.run(["xdotool", "mousemove", "--sync", str(x + 1), str(y)], check=True)
+    subprocess.run(["xdotool", "mousemove", "--sync", str(x), str(y), *command], check=True)
 
 
 def do_action(node):
@@ -480,21 +483,17 @@ def main(steps):
             at, _, clicks = arg.partition("#")
             x, y = at.split(",")
             count = int(clicks or "10")
-            subprocess.run(
-                [
-                    "xdotool",
-                    "mousemove",
-                    "--sync",
-                    x,
-                    y,
+            pointer_do(
+                int(x),
+                int(y),
+                *(
                     "click",
                     "--repeat",
                     str(abs(count)),
                     "--delay",
                     "30",
                     "4" if count < 0 else "5",
-                ],
-                check=True,
+                ),
             )
         elif verb == "activate":
             do_action(wait_for(arg))
