@@ -42,6 +42,8 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        most <max_s> s or until a widget named <name> shows
   order:<a|b|c>        the showing widgets named a, b, c lie top to bottom in
                        that order (each name as for waitfor)
+  noskew:<seconds>     fail if Settings' version banner (it and the myna snap
+                       are different builds) shows within that time
   dump                 print the showing accessible tree (name/role) to stdout
   blur                 open a stand-in window (xmessage) and give it focus
   refocus              give the app's window focus again, close the stand-in
@@ -51,6 +53,10 @@ Names match exactly first, then as a case-insensitive substring; "name#last"
 or "name#2" picks the last or second match of a repeated one. Any name
 may carry a role filter, "name@role" (e.g. "Backend@combo box"); `dump`
 prints the roles.
+
+Every `shot:` and the end of the steps also fail when the version banner
+shows, and record it in OUT_DIR/version-skew.txt (suite_status reads it),
+unless VERSION_SKEW=expected (suites/lib.sh).
 """
 
 import os
@@ -67,6 +73,8 @@ from gi.repository import Atspi  # noqa: E402
 OUT_DIR = os.environ.get("OUT_DIR", os.path.expanduser("~/myna-shot/out"))
 APP_NAMES = ("myna-config", "Myna Settings", "com.canonical.Myna.Config")
 PID = int(os.environ["APP_PID"])
+# Settings' warnings that it and the myna snap differ (version_skew.rs).
+SKEW = ("does not match Myna", "is older than Myna")
 
 
 def app():
@@ -388,6 +396,28 @@ def dump():
         print("  " * depth + f"[{n.get_role_name()}] {name_of(n)!r}{suffix}")
 
 
+def skew_shown():
+    """The version banner's text when it shows."""
+    root = app()
+    if root is None:
+        return None
+    for node, _ in walk(root):
+        name = name_of(node)
+        if any(warning in name for warning in SKEW):
+            return name
+    return None
+
+
+def refuse_skew(where, enforce=False):
+    if not enforce and os.environ.get("VERSION_SKEW") == "expected":
+        return
+    text = skew_shown()
+    if text:
+        with open(os.path.join(OUT_DIR, "version-skew.txt"), "a", encoding="utf-8") as out:
+            out.write(f"{where}: {text}\n")
+        sys.exit(f"shot-driver: the version banner shows at {where}: {text!r}")
+
+
 def main(steps):
     os.makedirs(OUT_DIR, exist_ok=True)
     deadline = time.monotonic() + 30
@@ -533,6 +563,7 @@ def main(steps):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             subprocess.run(["import", "-window", "root", path], check=True)
             print(f"shot-driver: wrote {path}", flush=True)
+            refuse_skew(arg)
         elif verb == "burst":
             prefix, interval, limit, *stop = arg.split(":", 3)
             start = time.monotonic()
@@ -564,6 +595,11 @@ def main(steps):
                 tops.append((node.get_extents(Atspi.CoordType.WINDOW).y, name))
             if [t for t, _ in tops] != sorted({t for t, _ in tops}):
                 sys.exit(f"shot-driver: not in this order top to bottom: {tops}")
+        elif verb == "noskew":
+            deadline = time.monotonic() + float(arg)
+            while time.monotonic() < deadline:
+                refuse_skew(step, enforce=True)
+                time.sleep(0.2)
         elif verb == "dump":
             dump()
         elif verb == "blur":
@@ -577,6 +613,7 @@ def main(steps):
                 sys.exit(f"shot-driver: {arg!r} exited {result.returncode}")
         else:
             sys.exit(f"shot-driver: unknown step {step!r}")
+    refuse_skew("the end")
 
 
 if __name__ == "__main__":

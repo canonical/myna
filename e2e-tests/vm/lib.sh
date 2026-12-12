@@ -181,6 +181,21 @@ snapd_cache_seed() {
 done'\'' </dev/null >/dev/null 2>&1'
 }
 
+# install_myna_snap VM PATH: the myna snap at PATH over VM's, keeping its
+# connections. A running HUD blocks the install (issue #38): stop the daemon,
+# whose bus name keeps the shell extension or the Xfce host respawning it,
+# and wait for the HUD to go. The service comes back after.
+install_myna_snap() {
+    lxc file push "$2" "$1/root/myna.snap"
+    # shellcheck disable=SC2016 # expands in the VM
+    on_vm "$1" 'systemctl --user stop snap.myna.myna.service
+    pkill -x myna-hud-host || true
+    for _ in $(seq 40); do pgrep -x myna-hud >/dev/null || exit 0; pkill -x myna-hud; sleep 0.5; done
+    echo "the HUD did not stop" >&2; exit 1'
+    lxc exec "$1" -- snap install --dangerous /root/myna.snap
+    on_vm "$1" 'systemctl --user start snap.myna.myna.service'
+}
+
 # Shut down cleanly before a snapshot; a devel-series guest can outlast
 # LXD's default timeout, and then power-off is the lesser harm.
 stop_vm() { lxc stop --timeout 180 "$1" || lxc stop --force "$1"; }
