@@ -262,7 +262,7 @@ pub struct Cancelled<'a> {
     registration: Option<u64>,
 }
 
-impl std::future::Future for Cancelled<'_> {
+impl Future for Cancelled<'_> {
     type Output = ();
 
     fn poll(self: std::pin::Pin<&mut Self>, context: &mut std::task::Context<'_>) -> Poll<()> {
@@ -654,7 +654,7 @@ mod tests {
     }
 
     /// Poll a future once with an arbitrary waker.
-    fn poll_once<F: std::future::Future + Unpin>(
+    fn poll_once<F: Future + Unpin>(
         future: &mut F,
         context: &mut std::task::Context<'_>,
     ) -> Poll<F::Output> {
