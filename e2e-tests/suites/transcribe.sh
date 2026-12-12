@@ -205,11 +205,16 @@ daemon_idle
 evidence ungranted
 
 step 6 "Stop ends a running job and keeps only what was heard"
+# The heard audio drains after Stop (17 to 32 s on CI runners): the result
+# within 90 s of the click, as setups.sh times it. A job's start clears it.
+# shellcheck disable=SC2016 # expands in the VM
+STOP_RESULT="sh:s=\$(date +%s); until $FILE_RESULT | grep -q long; do [ \$((\$(date +%s) - s)) -lt 90 ] || exit 1; sleep 1; done; echo \$((\$(date +%s) - s)) > out/stop-seconds.txt"
 shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
     "waitfor:long.wav" "waitfor:Stop@$BTN" wait:25 shot:$S/14-progress.png \
-    "click:Stop@$BTN" "waitfor:Stopping" shot:$S/15-stopping.png \
+    "click:Stop@$BTN" "waitfor:Stopping" shot:$S/15-stopping.png "$STOP_RESULT" \
     "waitfor:Saved to Documents/Myna/long.txt" "waitfor:Close@$BTN" shot:$S/16-stopped.png \
-    || { echo "Stop did not end the job, or the dialog did not settle" >&2; FAILED=1; }
+    || { echo "Stop did not end the job within 90 s, or the dialog did not settle" >&2; FAILED=1; }
+assert_on "Stop's result arrived, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" 'test -s myna-shot/out/stop-seconds.txt'
 assert_on "the daemon says the job is over" "$FILE_RESULT | grep -q long"
 daemon_idle
 # shellcheck disable=SC2016 # expands in the VM
