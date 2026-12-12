@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The channel the E2E suites refresh the backends to, written to
-# GITHUB_OUTPUT as channel=, for e2e.yml's `backends` job: latest/edge/<branch>
-# once snaps.yml has released the commit's backends there. Empty where nothing
+# GITHUB_OUTPUT as channel=, for e2e.yml's `backends` job: latest/edge/main
+# once snaps.yml has released main's commit there, and main's backends for any
+# other branch, which snaps.yml builds but never publishes (so a pull
+# request's backend changes are not under test here). Empty where nothing
 # publishes (the VM's store edge snaps stay, and the summary says so). Where
 # something should have published and did not, the job fails: older backends
 # tested in its place read as a product failure in an unrelated suite. The job
@@ -30,44 +32,53 @@ if [ "$PUBLISH" != true ]; then store_only "this repository does not publish"; f
 case $BRANCH in dependabot/*|bump-pins) store_only "snaps does not run for $BRANCH" ;; esac
 
 # The suites take the amd64 BACKENDS from the store; the myna and diarization
-# snaps are built here. Wait for the build jobs, which release them.
-names=$(for s in $BACKENDS; do echo "build ($s, amd64)"; done | jq -Rnc '[inputs]')
-# shellcheck disable=SC2016 # a jq program: its $b and $n are jq's
-verdict="$names as \$names"'
-  | [.jobs[] | select(.name as $n | $names | index($n))] as $b
-  | if ($b | length) > 0 and all($b[]; .status == "completed")
-    then (if all($b[]; .conclusion == "success") then "success"
-          else "failure: " + ([$b[] | select(.conclusion != "success") | .name] | join(", ")) end)
-    elif .status == "completed" then "failure: no backend was built"
-    else "wait" end'
-# Polled for 88 minutes, inside the job's timeout whatever the API takes, so
-# a timeout still says why. An API error over that hour is waited out, not
-# taken for a verdict.
-state=wait id=''
-for i in $(seq 270); do
-    [ "$SECONDS" -lt 5280 ] || break
-    if ! id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow snaps.yml --commit "$SHA" --event push \
-        --json databaseId --jq '.[0].databaseId // empty'); then
-        id=''
-    elif [ -z "$id" ]; then
-        # The push event can reach Actions after the pull request's.
-        [ "$i" -lt 15 ] || fail "no snaps run for $SHA"
-    elif state=$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json status,jobs --jq "$verdict"); then
-        [ "$state" = wait ] || break
-    else
-        state='wait'
-    fi
-    sleep 20
-done
-[ "$state" = success ] || fail "snaps run $id did not publish ($state)"
+# snaps are built here. Waits for the build jobs of the commit's snaps run,
+# which release them.
+wait_published() {
+    names=$(for s in $BACKENDS; do echo "build ($s, amd64)"; done | jq -Rnc '[inputs]')
+    # shellcheck disable=SC2016 # a jq program: its $b and $n are jq's
+    verdict="$names as \$names"'
+      | [.jobs[] | select(.name as $n | $names | index($n))] as $b
+      | if ($b | length) > 0 and all($b[]; .status == "completed")
+        then (if all($b[]; .conclusion == "success") then "success"
+              else "failure: " + ([$b[] | select(.conclusion != "success") | .name] | join(", ")) end)
+        elif .status == "completed" then "failure: no backend was built"
+        else "wait" end'
+    # Polled for 88 minutes, inside the job's timeout whatever the API takes, so
+    # a timeout still says why. An API error over that hour is waited out, not
+    # taken for a verdict.
+    state=wait id=''
+    for i in $(seq 270); do
+        [ "$SECONDS" -lt 5280 ] || break
+        if ! id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow snaps.yml --commit "$SHA" --event push \
+            --json databaseId --jq '.[0].databaseId // empty'); then
+            id=''
+        elif [ -z "$id" ]; then
+            # The push event can reach Actions after the pull request's.
+            [ "$i" -lt 15 ] || fail "no snaps run for $SHA"
+        elif state=$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json status,jobs --jq "$verdict"); then
+            [ "$state" = wait ] || break
+        else
+            state='wait'
+        fi
+        sleep 20
+    done
+    [ "$state" = success ] || fail "snaps run $id did not publish ($state)"
+    say "snaps run $id published the backends of $SHA"
+}
 
-# A release tag releases to edge, a branch to edge/<branch>.
+# A release tag releases to edge, main to edge/main; no other branch
+# publishes, so it gets main's.
 if [ "$REF_TYPE" = tag ]; then
+    wait_published
     CHANNEL=latest/edge
+elif [ "$BRANCH" = main ]; then
+    wait_published
+    CHANNEL=latest/edge/main
 else
-    CHANNEL=latest/edge/$(printf %s "$BRANCH" | tr -cs 'A-Za-z0-9' - | sed 's/^-*//; s/-*$//')
+    say "$BRANCH does not publish: main's backends"
+    CHANNEL=latest/edge/main
 fi
-say "snaps run $id published the backends of $SHA"
 
 # What the store serves on that channel, asked as snapd asks (the public info
 # API does not list branches). An empty branch is served by its parent, and
