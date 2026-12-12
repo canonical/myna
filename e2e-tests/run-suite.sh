@@ -18,6 +18,9 @@
 # E2E_MYNA_SNAP=PATH installs that myna snap (`make snap-myna`) over the
 # store's edge one in each run, keeping its connections (not on a machine
 # that has none yet, nor for a suite headed `# myna: store`).
+# E2E_SUITE_TIMEOUT=SECONDS stops a suite that runs longer (default 2400; the
+# longest took 18 minutes in a nightly), so one hung step leaves the shard's
+# other suites their time. A long soak raises it.
 # E2E_RUN_SUFFIX=-x names the VM copy <vm>-run-x (default -PID of the runner),
 # so concurrent runs share a host without deleting each other's copy.
 # E2E_BACKEND_CHANNEL=latest/edge/main refreshes every backend snap the VM has
@@ -279,7 +282,12 @@ attempt() {
     "$HERE"/tools/cpu-sample.sh "$ARTIFACTS/cpu-host.log" $$ & sampler=$!
 
     src=0
-    VM=$RUN REL=$REL DESKTOP=$E2E_DESKTOP bash "$FILE" 2>&1 | stamp_lines "$ARTIFACTS/suite.log" || src=$?
+    # A hung step fails its suite, not the whole job at its timeout.
+    VM=$RUN REL=$REL DESKTOP=$E2E_DESKTOP timeout -k 30 "$E2E_SUITE_TIMEOUT" bash "$FILE" 2>&1 \
+        | stamp_lines "$ARTIFACTS/suite.log" || src=$?
+    if [ "$src" = 124 ] || [ "$src" = 137 ]; then
+        echo "FAIL: $SUITE still ran after ${E2E_SUITE_TIMEOUT}s and was stopped" | stamp_lines "$ARTIFACTS/suite.log"
+    fi
     echo "== $SUITE rc=$src"
     kill "$sampler"; sampler=''
 
@@ -303,6 +311,7 @@ attempt() {
 
 summary() { [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $TAG: $1" >> "$GITHUB_STEP_SUMMARY"; }
 
+E2E_SUITE_TIMEOUT=${E2E_SUITE_TIMEOUT:-2400}
 rc=0 ran=0
 for SUITE in "${SUITES[@]}"; do
     FILE=$HERE/suites/$SUITE.sh

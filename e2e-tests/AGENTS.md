@@ -72,6 +72,10 @@ green run, `tools/ci-times.py`). The myna-config binary is built once by the
 `config-binary` job and handed to the shards, which launch no workshop.
 Artifacts, inconclusive records and screenshots carry the shard in their
 names (`e2e-<set>-<shard>`).
+A suite still running after `E2E_SUITE_TIMEOUT` (40 minutes) is stopped
+and fails, so one hung step cannot run a shard into the job's timeout and
+cancel the suites after it (xubuntu noble shard 1, 2026-12-12: hud-draft
+hung 81 minutes).
 
 ## Screenshots
 
