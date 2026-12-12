@@ -218,7 +218,16 @@ attempt() {
     for _ in $(seq 40); do pgrep -x myna-hud >/dev/null || exit 0; pkill -x myna-hud; sleep 0.5; done
     echo "the HUD did not stop" >&2; exit 1'
         lxc exec "$RUN" -- snap install --dangerous /root/myna.snap
-        on_vm "$RUN" 'systemctl --user start snap.myna.myna.service'
+        # The suites drive dictation through the control socket; the portal
+        # path would open the desktop's shortcut dialog on first bind and take
+        # focus from the UI under test. The portal itself is covered by the
+        # hermetic myna-desktop test.
+        on_vm "$RUN" 'systemctl --user stop snap.myna.myna.service || true
+    mkdir -p ~/.config/systemd/user/snap.myna.myna.service.d
+    printf "%s\n" "[Service]" "Environment=MYNA_ACTIVATION=control" \
+        > ~/.config/systemd/user/snap.myna.myna.service.d/activation.conf
+    systemctl --user daemon-reload
+    systemctl --user start snap.myna.myna.service'
     fi
 
     if [ -n "${E2E_BACKEND_CHANNEL:-}" ] && ! grep -qx '# myna: store' "$FILE"; then
