@@ -14,8 +14,16 @@ test_data:
     D=ubuntu@$DEVICE_IP
     for _ in $(seq 60); do ssh -n -o ConnectTimeout=10 $D true && break; sleep 10; done
     mkdir -p artifacts
+    # The OEM images have no git; dev/version.sh needs a clone, not a tarball.
     # rm first: a noprovision machine keeps the last job's checkout.
-    ssh -n $D 'rm -rf myna && git clone -q https://github.com/canonical/myna && git -C myna checkout -q __COMMIT__'
+    ssh -n $D 'set -e
+        if ! command -v git >/dev/null; then
+            sudo apt-get -q -o DPkg::Lock::Timeout=600 update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get -q -y -o DPkg::Lock::Timeout=600 install git
+        fi
+        rm -rf myna
+        git clone -q https://github.com/canonical/myna
+        git -C myna checkout -q __COMMIT__' || { echo "no checkout of __COMMIT__" >&2; exit 1; }
     # A suite that changes the kernel or firmware does it first, then reboots.
     if ssh -n $D 'test -f myna/tests/testflinger/__SUITE__-prepare.sh'; then
         ssh -n $D 'sudo myna/tests/testflinger/__SUITE__-prepare.sh' 2>&1 | tee artifacts/prepare.log
