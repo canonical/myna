@@ -12,6 +12,7 @@
 //! keyboard-shortcut store, and the shortcut is the daemon's portal (#123),
 //! shown read-only here.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk::gio;
@@ -22,12 +23,18 @@ use libadwaita::prelude::*;
 use myna_platform::Profile;
 
 use crate::adapters::client_settings::GioClientSettings;
+use crate::adapters::provider_rpc::ProviderRpc;
 use crate::app;
+use crate::command::CancellationToken;
 use crate::myna_settings::{MynaSettingsController, PageState, PersistenceWriter};
 use crate::platform::Platform;
-use crate::ports::ClientSettings;
+use crate::ports::{ClientSettings, ModelProvider};
 use crate::ui;
 use crate::{APP_ID, ICON_NAME};
+
+mod model_card;
+
+use model_card::ModelCard;
 
 const USAGE: &str = "\
 Usage: myna-settings [OPTION]
@@ -133,20 +140,38 @@ fn build_window(application: &adw::Application) {
         Rc::new(Platform::for_profile(Profile::Generic)),
     );
     window.present();
-    install_window_actions(&window, &overlay);
+
+    // Closing the window stops the model card's poll; a download the
+    // provider accepted goes on without it.
+    let cancellation = CancellationToken::new();
+    let cancelled = cancellation.clone();
+    window.connect_destroy(move |_| cancelled.cancel());
+    let card: Rc<RefCell<Option<Rc<ModelCard>>>> = Rc::new(RefCell::new(None));
+    install_window_actions(&window, &overlay, &card);
 
     glib::idle_add_local_once(glib::clone!(
         #[weak]
         general_nav,
         #[weak]
         overlay,
+        #[weak]
+        window,
+        #[strong]
+        card,
         move || {
             let page = match GioClientSettings::open() {
                 Ok(settings) => {
                     let writer = PersistenceWriter::spawn(GioClientSettings::open);
                     let controller =
                         MynaSettingsController::load(Rc::new(settings) as Rc<dyn ClientSettings>);
-                    settings_page(controller, writer, &overlay)
+                    let model = ModelCard::install(
+                        Rc::new(ProviderRpc::from_environment()) as Rc<dyn ModelProvider>,
+                        &overlay,
+                        &window,
+                        cancellation,
+                    );
+                    *card.borrow_mut() = Some(model.clone());
+                    settings_page(controller, writer, &overlay, &model)
                 }
                 Err(error) => app::error_page(&error.to_string()),
             };
@@ -155,15 +180,22 @@ fn build_window(application: &adw::Application) {
     ));
 }
 
-/// The menu's two items: set-up points at the model card, and the issue form
-/// carries no diagnostics here (the deb's Diagnostics page does).
-fn install_window_actions(window: &ui::MainWindow, overlay: &adw::ToastOverlay) {
+/// The menu's two items: set-up starts the model download from the card,
+/// and the issue form carries no diagnostics here (the deb's Diagnostics
+/// page does).
+fn install_window_actions(
+    window: &ui::MainWindow,
+    overlay: &adw::ToastOverlay,
+    card: &Rc<RefCell<Option<Rc<ModelCard>>>>,
+) {
     let setup = gio::SimpleAction::new("setup", None);
     let toast_overlay = overlay.clone();
-    setup.connect_activate(move |_, _| {
-        toast_overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+    let setup_card = card.clone();
+    setup.connect_activate(move |_, _| match setup_card.borrow().as_ref() {
+        Some(card) => card.activate_primary(),
+        None => toast_overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
             "Install the speech model from the card at the top of this page.",
-        )));
+        ))),
     });
     window.add_action(&setup);
 
@@ -186,11 +218,18 @@ fn settings_page(
     controller: Rc<MynaSettingsController>,
     writer: PersistenceWriter,
     overlay: &adw::ToastOverlay,
+    model: &Rc<ModelCard>,
 ) -> adw::NavigationPage {
     match controller.state() {
         PageState::Ready(rows) => {
             let page = ui::MynaPage::new();
             read_only_shortcut(&page);
+            // The model card leads the page: while the model is absent it is
+            // the only thing that matters.
+            let preferences = page.preferences_page();
+            preferences.remove(&page.settings_group());
+            preferences.add(&model.group());
+            preferences.add(&page.settings_group());
             let bindings = app::build_settings_rows(
                 controller,
                 writer,
