@@ -383,16 +383,28 @@ pub struct ProviderRef {
     pub socket: Option<PathBuf>,
 }
 
-/// What a provider says about one model, in the five states the Settings UI
-/// distinguishes. `downloading`, `installing` and `removing` all read as
-/// [`ModelState::Downloading`]: work in flight, no percentage.
+/// What a provider says about one model, in the states the Settings UI
+/// distinguishes. There is no percentage in v1, so every state in flight is
+/// indeterminate; the operation it is in still matters, because removing is
+/// not downloading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModelState {
     Absent,
     Downloading,
+    Installing,
+    Removing,
     Ready,
     Error,
     Unknown,
+}
+
+/// Which operation a [`ModelState::Error`] answers for. The provider's
+/// `remove_failed` is a failed removal; every other error is an install or a
+/// state Myna could not reach.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelFailure {
+    Install,
+    Remove,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -405,6 +417,8 @@ pub struct ProviderModel {
     pub bytes: Option<u64>,
     /// The provider's own message, set with [`ModelState::Error`].
     pub message: Option<String>,
+    /// Which operation the message answers for, set with the message.
+    pub failure: Option<ModelFailure>,
 }
 
 /// One provider's answer: the model it serves, and every model it offers.
@@ -417,7 +431,28 @@ pub struct ProviderStatus {
     pub engine: Option<String>,
     /// The served model's message, set with [`ModelState::Error`].
     pub message: Option<String>,
+    /// Which operation the served model's message answers for.
+    pub failure: Option<ModelFailure>,
     pub models: Vec<ProviderModel>,
+}
+
+/// How long the provider's own authorization (polkit) prompt may wait for a
+/// person. A request sent inside this window may still be authorized after
+/// the client stops hearing about it, so the card keeps its operation
+/// pending for a grace period beyond it instead of sending a second one.
+pub const AUTHORIZATION_WINDOW: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// What asking to install or remove came to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelDecision {
+    /// The provider accepted the request (or was already in that state).
+    /// Poll [`ModelProvider::status`] for the outcome.
+    Accepted,
+    /// The request was sent, but no reply arrived within the authorization
+    /// budget. The provider may still act on it: poll status, and do not
+    /// send another until the state moves or the authorization window has
+    /// certainly elapsed.
+    Unconfirmed,
 }
 
 /// Why a provider could not answer. The detail stays in the log; the UI
@@ -470,14 +505,16 @@ pub trait ModelProvider {
         cancellation: CancellationToken,
     ) -> Result<ProviderStatus, ModelProviderError>;
 
-    /// Ask the provider to install `model`; the answer means accepted, not
-    /// installed, so poll [`ModelProvider::status`] afterwards.
+    /// Ask the provider to install `model`; accepted means started, not
+    /// installed, so poll [`ModelProvider::status`] afterwards. A reply that
+    /// does not arrive inside the authorization budget is
+    /// [`ModelDecision::Unconfirmed`], never a second request.
     async fn install(
         &self,
         provider: &ProviderRef,
         model: &str,
         cancellation: CancellationToken,
-    ) -> Result<(), ModelProviderError>;
+    ) -> Result<ModelDecision, ModelProviderError>;
 
     /// Ask the provider to remove `model`; like install, accepted means
     /// started.
@@ -486,7 +523,7 @@ pub trait ModelProvider {
         provider: &ProviderRef,
         model: &str,
         cancellation: CancellationToken,
-    ) -> Result<(), ModelProviderError>;
+    ) -> Result<ModelDecision, ModelProviderError>;
 }
 
 /// A failed command whose message is its stderr, or `fallback` when it
