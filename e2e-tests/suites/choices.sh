@@ -130,7 +130,7 @@ shot --monitor "choices-clipboard-$REL" \
 shot --monitor "choices-clipboard-turn-on-$REL" \
     waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to Nothing" \
     "click:Add an output to Nothing" "waitfor:Turn On" \
-    "popclick:Turn On@$BTN" wait:4 shot:$S/05a-after-click.png "$(poll "gdbus call --session -d org.gnome.Shell.Extensions -o /org/gnome/Shell/Extensions -m org.gnome.Shell.Extensions.GetExtensionInfo myna-shell@canonical.com | grep -q \"'state': <1.0>\"")" \
+    "popclick:Turn On@$BTN" wait:4 shot:$S/05a-after-click.png "$(poll "$EXTENSION_INFO | grep -q \"'state': <1.0>\"")" \
     wait:2 shot:$S/05-turned-on.png \
     || { echo "Turn On did not start the extension" >&2; FAILED=1; }
 echo "extension state after Turn On: $(extension_state)"

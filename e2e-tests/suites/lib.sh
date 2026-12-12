@@ -189,9 +189,14 @@ gnome_relogin() {
     sleep 10
 }
 
+# Our extension's info, from the shell itself as Settings asks: the
+# org.gnome.Shell.Extensions name is D-Bus activated, and noble's image lacks
+# its program.
+EXTENSION_INFO='gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell -m org.gnome.Shell.Extensions.GetExtensionInfo myna-shell@canonical.com'
+
 # The extension's state number after a login (1 is active), 0 when unknown.
 extension_state() {
-    on "gdbus call --session -d org.gnome.Shell.Extensions -o /org/gnome/Shell/Extensions -m org.gnome.Shell.Extensions.GetExtensionInfo myna-shell@canonical.com | grep -o \"'state': <[0-9.]*>\" | grep -o '[0-9]' | head -1"
+    on "$EXTENSION_INFO | grep -o \"'state': <[0-9.]*>\" | grep -o '[0-9]' | head -1"
 }
 
 # session_shot NAME: the real GNOME session through the screenshot portal,
