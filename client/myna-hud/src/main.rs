@@ -109,6 +109,17 @@ fn main() -> glib::ExitCode {
         .flags(flags)
         .build();
 
+    // The GNOME Shell extension stops a renderer it did not spawn (snapd's
+    // privileged launcher owns it, and a confined Shell cannot signal
+    // across snap labels) by activating this action over the session bus.
+    // The action is exported with the application ID's object path.
+    let quit = gtk::gio::SimpleAction::new("quit", None);
+    {
+        let app = app.clone();
+        quit.connect_activate(move |_, _| app.quit());
+    }
+    app.add_action(&quit);
+
     quit_on_signal();
 
     let failed = std::rc::Rc::new(std::cell::Cell::new(false));
