@@ -330,8 +330,9 @@ pill_placed() {
     local id out=$HOME/myna-shot/out/pill.txt x y w h wx wy ww wh
     if plasma; then
         kwin_windows > "$out"
-        read -r x y w h < <(awk '$2 == "myna-hud" && $4 == 0 && $5 == 9 { print $6, $7, $8, $9 }' "$out")
-        read -r wx wy ww wh < <(awk '$1 == "workarea" { print $2, $3, $4, $5 }' "$out")
+        # KWin's geometry is fractional (a centred odd width sits at x.5).
+        read -r x y w h < <(awk '$2 == "myna-hud" && $4 == 0 && $5 == 9 { printf "%d %d %d %d\n", $6 + 0.5, $7 + 0.5, $8 + 0.5, $9 + 0.5 }' "$out")
+        read -r wx wy ww wh < <(awk '$1 == "workarea" { printf "%d %d %d %d\n", $2 + 0.5, $3 + 0.5, $4 + 0.5, $5 + 0.5 }' "$out")
         [ -n "$x" ] && [ -n "$wx" ] || return 1
     else
         export DISPLAY=${DISPLAY:-:0}
