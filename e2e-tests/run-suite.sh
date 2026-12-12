@@ -29,13 +29,13 @@
 # published (snaps.yml) rather than the image's older edge revisions. Not for
 # a suite headed `# myna: store` (the upgrade suite refreshes on its own).
 # The sideloads below go over it.
-# E2E_WHISPER_SNAP=PATH (and E2E_WHISPER_COMP=PATH for its model-base
-# component, which a sideload does not keep) installs the tree's myna-whisper
-# over the store's, whose edge revision predates fixes the tree has.
-# E2E_PARAKEET_SNAP=PATH (and E2E_PARAKEET_COMP=PATH for its
-# model-parakeet-int8 component) does the same for myna-parakeet.
-# E2E_NEMOTRON_SNAP=PATH (and E2E_NEMOTRON_COMP=PATH for its model-nemotron-en
-# component) does the same for myna-nemotron, when the VM has it.
+# E2E_PARAKEET_SNAP=PATH installs that build over the VM's myna-parakeet,
+# with E2E_PARAKEET_COMP="PATH..." (space-separated .comp files) supplying
+# every component the VM had installed: a sideload keeps none and
+# snapd puts no store component on it. A component missing there fails the
+# run. Connections stay; a plug the build adds gets what the store grants.
+# E2E_WHISPER_, E2E_FUNASR_, E2E_NEMOTRON_ and E2E_INDICCONFORMER_SNAP/COMP do
+# the same for those, when the VM has them (CI: a pull request's own builds).
 # E2E_FUNASR_SNAP=PATH (and E2E_FUNASR_COMP=PATH for its model-sensevoice
 # component) is what `backend-switch-connected` sideloads beside the models
 # the snapshot has; the suite is skipped without it.
@@ -85,7 +85,7 @@ while [ $# -gt 0 ]; do
         --binary) BINARY=$2; shift 2 ;;
         --build-only) BUILD_ONLY=1; shift ;;
         --shard) SHARD=$2; shift 2 ;;
-        -h|--help) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,68p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) SUITES+=("$1"); shift ;;
     esac
 done
@@ -182,16 +182,49 @@ refresh_backends() {
 # in the job summary. A bare snapshot has no snaps yet: nothing to list.
 declare -A NOTED=()
 note_backends() {
-    local vm=$1 name rev tracking
+    local vm=$1 name version rev tracking
     lxc exec "$vm" -- snap list 2>/dev/null | grep '^myna' > "$ARTIFACTS/snaps.txt" || true
     cat "$ARTIFACTS/snaps.txt"
-    while read -r name _ rev _; do
+    while read -r name version rev _; do
         if [ "$name" = myna ] || [ -n "${NOTED[$name $rev]:-}" ]; then continue; fi
         NOTED[$name $rev]=1
         # snap list truncates a branch channel.
         tracking=$(lxc exec "$vm" -- snap info "$name" </dev/null 2>/dev/null | sed -n 's/^tracking: *//p')
-        summary "backend $name $rev (${tracking:-sideloaded})"
+        summary "backend $name $rev (${tracking:-sideloaded $version})"
     done < "$ARTIFACTS/snaps.txt"
+}
+
+# What the store grants these snaps beyond what snapd auto-connects for
+# anyone; a sideload gets neither, so a plug the build adds is connected here.
+STORE_GRANTS="hardware-observe system-observe"
+
+# sideload_backend VM NAME SNAP "COMP...": SNAP over the VM's NAME (when it
+# has one), with each component that install had, taken from COMP.
+sideload_backend() {
+    local vm=$1 name=$2 snap=$3 comps=$4 c f x plug iface files=()
+    lxc exec "$vm" -- snap list "$name" >/dev/null 2>&1 || return 0
+    lxc file push "$snap" "$vm/root/$name.snap"
+    for c in $(lxc exec "$vm" -- snap components "$name" </dev/null \
+        | awk 'NR > 1 && $2 == "installed" { sub(/^[^+]*\+/, "", $1); print $1 }'); do
+        f=''
+        for x in $comps; do
+            # The name the file declares, whatever it is called.
+            [ "$(unsquashfs -cat "$x" meta/component.yaml | sed -n 's/^component: *//p')" != "$name+$c" ] || f=$x
+        done
+        if [ -z "$f" ]; then
+            echo "== $SUITE: no $name+$c component beside $snap, and a sideload drops the store's" >&2
+            return 1
+        fi
+        lxc file push "$f" "$vm/root/$name+$c.comp"
+        files+=("/root/$name+$c.comp")
+    done
+    echo "== $SUITE: $name from $snap ${files[*]}"
+    lxc exec "$vm" -- snap install --dangerous "/root/$name.snap" "${files[@]}"
+    lxc exec "$vm" -- snap connections "$name" </dev/null \
+        | awk -v n="$name:" '$3 == "-" && index($2, n) == 1 { print $1, $2 }' \
+        | while read -r iface plug; do
+            [[ " $STORE_GRANTS " != *" $iface "* ]] || lxc exec "$vm" -- snap connect "$plug" </dev/null
+        done
 }
 
 # One run of $SUITE from $SNAP into $ARTIFACTS; sets src and denied.
@@ -227,27 +260,12 @@ attempt() {
     if [ -n "${E2E_BACKEND_CHANNEL:-}" ] && ! grep -qx '# myna: store' "$FILE"; then
         refresh_backends "$RUN" "$E2E_BACKEND_CHANNEL"
     fi
+    local b snapvar compvar
+    for b in parakeet whisper funasr nemotron indicconformer; do
+        snapvar=E2E_${b^^}_SNAP compvar=E2E_${b^^}_COMP
+        [ -z "${!snapvar:-}" ] || sideload_backend "$RUN" "myna-$b" "${!snapvar}" "${!compvar:-}"
+    done
     note_backends "$RUN"
-
-    if [ -n "${E2E_WHISPER_SNAP:-}" ] && lxc exec "$RUN" -- snap list myna-whisper >/dev/null 2>&1; then
-        lxc file push "$E2E_WHISPER_SNAP" "$RUN/root/myna-whisper.snap"
-        comp=''
-        if [ -n "${E2E_WHISPER_COMP:-}" ]; then
-            lxc file push "$E2E_WHISPER_COMP" "$RUN/root/myna-whisper+model-base.comp"
-            comp=/root/myna-whisper+model-base.comp
-        fi
-        lxc exec "$RUN" -- snap install --dangerous /root/myna-whisper.snap $comp
-    fi
-
-    if [ -n "${E2E_PARAKEET_SNAP:-}" ] && lxc exec "$RUN" -- snap list myna-parakeet >/dev/null 2>&1; then
-        lxc file push "$E2E_PARAKEET_SNAP" "$RUN/root/myna-parakeet.snap"
-        comp=''
-        if [ -n "${E2E_PARAKEET_COMP:-}" ]; then
-            lxc file push "$E2E_PARAKEET_COMP" "$RUN/root/myna-parakeet+model-parakeet-int8.comp"
-            comp=/root/myna-parakeet+model-parakeet-int8.comp
-        fi
-        lxc exec "$RUN" -- snap install --dangerous /root/myna-parakeet.snap $comp
-    fi
 
     if [ -n "${E2E_DIARIZATION_SNAP:-}" ] && grep -qx '# diarization: sideload' "$FILE"; then
         lxc file push "$E2E_DIARIZATION_SNAP" "$RUN/root/myna-diarization.snap"
@@ -257,16 +275,6 @@ attempt() {
             comp=/root/myna-diarization+model-nemotron-3-diarization-int8.comp
         fi
         lxc exec "$RUN" -- snap install --dangerous /root/myna-diarization.snap $comp
-    fi
-
-    if [ -n "${E2E_NEMOTRON_SNAP:-}" ] && lxc exec "$RUN" -- snap list myna-nemotron >/dev/null 2>&1; then
-        lxc file push "$E2E_NEMOTRON_SNAP" "$RUN/root/myna-nemotron.snap"
-        comp=''
-        if [ -n "${E2E_NEMOTRON_COMP:-}" ]; then
-            lxc file push "$E2E_NEMOTRON_COMP" "$RUN/root/myna-nemotron+model-nemotron-en.comp"
-            comp=/root/myna-nemotron+model-nemotron-en.comp
-        fi
-        lxc exec "$RUN" -- snap install --dangerous /root/myna-nemotron.snap $comp
     fi
 
     on_vm "$RUN" 'mkdir -p myna-shot/schemas'
