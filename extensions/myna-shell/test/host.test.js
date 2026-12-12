@@ -16,7 +16,7 @@ import System from 'system';
 
 import {computePlacement, placementChanged} from '../place.js';
 import {initialState, planRestart} from '../respawn.js';
-import {resolveHudLaunch, SNAP_APP, SNAP_LAUNCHER} from '../resolve.js';
+import {HUD_DESKTOP_ID, resolveHudLaunch, SNAP_APP, SNAP_LAUNCHER} from '../resolve.js';
 
 let failures = 0;
 function check(name, cond) {
@@ -40,6 +40,27 @@ function eq(name, a, b) {
     });
     eq('the host launches `snap run myna.hud` on a snap system',
         launch.argv, [SNAP_LAUNCHER, 'run', SNAP_APP]);
+}
+
+// --- The launch a confined Shell will attempt ----------------------------
+
+{
+    // On Core Desktop the Shell is a snap app, so `snap run` dies in
+    // snap-confine's setns; the host hands the launch to snapd's privileged
+    // launcher instead (resolve.js only orders the choice).
+    const launch = resolveHudLaunch({
+        getenv: name => name === 'SNAP_NAME' ? 'ubuntu-desktop-session' : null,
+        isExecutable: p => p === SNAP_LAUNCHER,
+        privileged: true,
+    });
+    eq('a confined Shell launches through the privileged launcher',
+        launch.source, 'privileged');
+    eq('...and makes a D-Bus call instead of a spawn', launch.argv, null);
+
+    // A renderer left running from an earlier session is still addressed
+    // through the same entry; the host reuses it by name.
+    check('the renderer desktop entry is the snap-generated one',
+        HUD_DESKTOP_ID === 'myna_hud.desktop');
 }
 
 // --- Placement the host will apply for a typical bottom bar ---------------
