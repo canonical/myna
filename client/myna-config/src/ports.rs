@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use thiserror::Error;
 
 use async_trait::async_trait;
@@ -349,6 +351,127 @@ impl SystemConfiguratorError {
             | Self::Execution { step, .. } => Some(step),
         }
     }
+}
+
+/// A speech backend as the confined Settings app finds it under the snap's
+/// `backend` plug: the share snapd mounted, the snap behind it, and the
+/// socket its `provider.env` names. A share whose server is not up is still
+/// a provider: its model is what the user installs next.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProviderRef {
+    /// `SNAP_NAME` of the provider.
+    pub snap: String,
+    /// The mounted share, `$SNAP_DATA/backend/<entry>`.
+    pub share: PathBuf,
+    /// The socket the share declares, whether or not it is live; `None` when
+    /// the share declares no Unix socket.
+    pub socket: Option<PathBuf>,
+}
+
+/// What a provider says about one model, in the five states the Settings UI
+/// distinguishes. `downloading`, `installing` and `removing` all read as
+/// [`ModelState::Downloading`]: work in flight, no percentage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelState {
+    Absent,
+    Downloading,
+    Ready,
+    Error,
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProviderModel {
+    /// The component id install and remove accept.
+    pub id: String,
+    pub name: String,
+    pub state: ModelState,
+    /// The installed size, when the provider reports one.
+    pub bytes: Option<u64>,
+    /// The provider's own message, set with [`ModelState::Error`].
+    pub message: Option<String>,
+}
+
+/// One provider's answer: the model it serves, and every model it offers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProviderStatus {
+    pub state: ModelState,
+    /// The id of the model the provider serves.
+    pub model: Option<String>,
+    /// The engine it runs, where the provider names one.
+    pub engine: Option<String>,
+    /// The served model's message, set with [`ModelState::Error`].
+    pub message: Option<String>,
+    pub models: Vec<ProviderModel>,
+}
+
+/// Why a provider could not answer. The detail stays in the log; the UI
+/// speaks [`ModelProviderError::message`].
+#[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
+pub enum ModelProviderError {
+    #[error("the speech backend is not running")]
+    Unreachable,
+    #[error("the speech backend refused the request")]
+    Refused,
+    #[error("the speech backend answered something Myna Settings does not understand")]
+    Protocol,
+    #[error("the speech backend did not answer in time")]
+    Timeout,
+    #[error("the request was cancelled")]
+    Cancelled,
+}
+
+impl ModelProviderError {
+    /// What the model card says about this failure.
+    pub fn message(&self) -> String {
+        match self {
+            Self::Unreachable => gettextrs::gettext("The speech backend is not running."),
+            Self::Refused => gettextrs::gettext("The speech backend refused the request."),
+            Self::Protocol => {
+                gettextrs::gettext("Myna Settings does not understand the speech backend's answer.")
+            }
+            Self::Timeout => gettextrs::gettext("The speech backend did not answer in time."),
+            Self::Cancelled => gettextrs::gettext("The request was cancelled."),
+        }
+    }
+}
+
+/// The speech backend's model management, over its `inference-provider`
+/// socket. Nothing here runs `snap`, `snapctl`, `pkexec` or talks to snapd:
+/// installing and removing a model is the provider's privileged work, asked
+/// for by the user and authorized by polkit in the provider's own snap.
+#[async_trait(?Send)]
+pub trait ModelProvider {
+    /// Every speech provider under the snap's `backend` plug, connected but
+    /// not necessarily serving.
+    fn scan(&self) -> Vec<ProviderRef>;
+
+    /// The provider's current state. Pollable: every call re-reads the
+    /// component state, so a model installed out of band flips to
+    /// [`ModelState::Ready`].
+    async fn status(
+        &self,
+        provider: &ProviderRef,
+        cancellation: CancellationToken,
+    ) -> Result<ProviderStatus, ModelProviderError>;
+
+    /// Ask the provider to install `model`; the answer means accepted, not
+    /// installed, so poll [`ModelProvider::status`] afterwards.
+    async fn install(
+        &self,
+        provider: &ProviderRef,
+        model: &str,
+        cancellation: CancellationToken,
+    ) -> Result<(), ModelProviderError>;
+
+    /// Ask the provider to remove `model`; like install, accepted means
+    /// started.
+    async fn remove(
+        &self,
+        provider: &ProviderRef,
+        model: &str,
+        cancellation: CancellationToken,
+    ) -> Result<(), ModelProviderError>;
 }
 
 /// A failed command whose message is its stderr, or `fallback` when it

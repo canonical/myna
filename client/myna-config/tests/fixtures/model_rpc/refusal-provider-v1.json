@@ -1,0 +1,72 @@
+{
+  "comment": "Recorded provider frames for a refusal: the polkit prompt was dismissed. The provider answers models.install with provider.error and keeps serving, so models.status stays pollable (myna #124).",
+  "greeting": {
+    "type": "session.created",
+    "protocol_version": "1",
+    "rpc_versions": ["1"]
+  },
+  "exchanges": [
+    {
+      "request": {"type": "models.list", "rpc_version": "1"},
+      "frames": [
+        {
+          "type": "models",
+          "rpc_version": "1",
+          "data": {
+            "models": [
+              {
+                "id": "model-parakeet-int8",
+                "name": "Parakeet TDT 0.6B v3 (int8)",
+                "installed": false,
+                "state": "absent",
+                "size": null,
+                "active": true,
+                "error": null,
+                "error_code": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "type": "models.install",
+        "rpc_version": "1",
+        "id": "model-parakeet-int8"
+      },
+      "frames": [
+        {
+          "type": "provider.error",
+          "rpc_version": "1",
+          "code": "cancelled",
+          "message": "The polkit prompt was dismissed.",
+          "id": "model-parakeet-int8"
+        }
+      ]
+    },
+    {
+      "request": {"type": "models.list", "rpc_version": "1"},
+      "frames": [
+        {
+          "type": "models",
+          "rpc_version": "1",
+          "data": {
+            "models": [
+              {
+                "id": "model-parakeet-int8",
+                "name": "Parakeet TDT 0.6B v3 (int8)",
+                "installed": false,
+                "state": "absent",
+                "size": null,
+                "active": true,
+                "error": null,
+                "error_code": null
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

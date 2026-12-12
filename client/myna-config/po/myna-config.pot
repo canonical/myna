@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 21:50+0000\n"
+"POT-Creation-Date: 2026-12-12 03:04+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1724,6 +1724,26 @@ msgstr ""
 #. TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper".
 #: src/model_family.rs:308
 msgid "Installing {model}…"
+msgstr ""
+
+#: src/ports.rs:428
+msgid "The speech backend is not running."
+msgstr ""
+
+#: src/ports.rs:429
+msgid "The speech backend refused the request."
+msgstr ""
+
+#: src/ports.rs:431
+msgid "Myna Settings does not understand the speech backend's answer."
+msgstr ""
+
+#: src/ports.rs:433
+msgid "The speech backend did not answer in time."
+msgstr ""
+
+#: src/ports.rs:434
+msgid "The request was cancelled."
 msgstr ""
 
 #: src/presentation.rs:47
