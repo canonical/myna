@@ -225,10 +225,10 @@ fn offer_install(
     } = offer;
     let recommended = *recommended;
     let mut offered = Vec::new();
-    // The install control and Remove share one end, as wide on every row,
-    // so what sits before them lines up whichever shows.
-    let ends = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
-    let buttons = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+    // Every row's status and action columns are as wide as the widest, so
+    // each lines up down the list whichever of its parts shows.
+    let statuses = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+    let actions = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     for &family in families {
         let shown = model_family(family.snap_name());
         let row = adw::ActionRow::builder()
@@ -248,29 +248,20 @@ fn offer_install(
             );
             pill
         });
-        if let Some(pill) = &pill {
-            row.add_suffix(pill);
-        }
         let languages = languages_button(family, {
             let user_language = user_language.clone();
             move || user_language.clone()
         });
         show_languages(&languages, family, user_language.as_deref());
-        row.add_suffix(&languages);
+        row.add_prefix(&languages);
+        if let Some(pill) = &pill {
+            row.add_suffix(pill);
+        }
         let control = ui::InstallControl::new();
-        control.set_hexpand(true);
-        control.set_halign(gtk::Align::End);
-        buttons.add_widget(&control.button());
-        let end = gtk::Box::builder()
-            .valign(gtk::Align::Center)
-            .halign(gtk::Align::End)
-            .hexpand(false)
-            .spacing(12)
-            .build();
-        end.append(&control);
-        stack_when_narrow(&row, &end);
-        ends.add_widget(&end);
-        row.add_suffix(&end);
+        statuses.add_widget(&control.status());
+        actions.add_widget(&control.actions());
+        stack_when_narrow(&row, &control);
+        row.add_suffix(&control);
         control.button().connect_clicked({
             let install = Rc::clone(&install);
             move |_| install(family)
@@ -278,10 +269,12 @@ fn offer_install(
         let remove_button = gtk::Button::builder()
             .label(gettextrs::gettext("Remove"))
             .valign(gtk::Align::Center)
+            .halign(gtk::Align::End)
+            .hexpand(true)
+            .width_request(120)
             .css_classes(["destructive-action"])
             .visible(false)
             .build();
-        buttons.add_widget(&remove_button);
         // TRANSLATORS: the Remove button's name to assistive technology; {model} is a model family, such as "Whisper".
         let what = gettextrs::gettext("Remove {model}").replace("{model}", &shown.name);
         remove_button.update_property(&[gtk::accessible::Property::Label(&what)]);
@@ -289,7 +282,7 @@ fn offer_install(
             let remove = Rc::clone(&remove);
             move |_| remove(family)
         });
-        end.append(&remove_button);
+        control.actions().append(&remove_button);
         row.reset_relation(gtk::AccessibleRelation::DescribedBy);
         let pill_text = pill.as_ref().map(gtk::Label::label);
         if let Some(description) = model_description(&[Some(&subtitle), pill_text.as_deref()]) {
@@ -307,12 +300,12 @@ fn offer_install(
     offered
 }
 
-/// Below this a row has no room for the install control and Remove side by
-/// side beside its title.
+/// Below this a row has no room for the status and the action side by side
+/// beside its title.
 const NARROW_ROW: i32 = 480;
 
-/// Put `end`'s children one over the other while `row` is narrow.
-fn stack_when_narrow(row: &adw::ActionRow, end: &gtk::Box) {
+/// Put `end`'s columns one over the other while `row` is narrow.
+fn stack_when_narrow(row: &adw::ActionRow, end: &ui::InstallControl) {
     let end = end.downgrade();
     row.add_tick_callback(move |row, _| {
         if let Some(end) = end.upgrade().filter(|_| row.width() > 0) {
@@ -539,6 +532,9 @@ impl BackendUi {
                 Some(ModelInstall::Running(percent)) => offered.control.show_installing(percent),
                 Some(ModelInstall::Confirming) => offered.control.show_installing(None),
                 None if removing => offered.control.show_busy(&gettextrs::gettext("Removing…")),
+                None if backend.is_some() && backend == in_use.as_ref() => {
+                    offered.control.show_in_use()
+                }
                 None if backend.is_some() => offered.control.show_installed(),
                 None => {
                     let name = model_family(offered.family.snap_name()).name;
@@ -1193,7 +1189,7 @@ pub(super) mod tests {
             assert_eq!(
                 states,
                 self::states(&[
-                    ("Parakeet", "Installed"),
+                    ("Parakeet", "In use"),
                     ("Whisper", "Install"),
                     ("FunASR", "Install"),
                     ("IndicConformer", "Install"),
@@ -1458,6 +1454,8 @@ pub(super) mod tests {
                     progress.label.label().to_string()
                 } else if control.installed().is_visible() {
                     "Installed".to_owned()
+                } else if control.in_use().is_visible() {
+                    "In use".to_owned()
                 } else {
                     String::new()
                 };
@@ -1486,39 +1484,112 @@ pub(super) mod tests {
             .collect()
     }
 
-    #[test]
-    fn the_language_buttons_line_up_whatever_the_install_control_shows() {
-        on_gtk_thread(|| {
-            use myna_core::language::ModelFamily;
-            let list = ui::SpeechModels::new();
-            let offer = InstallOffer {
-                families: ModelFamily::ALL.to_vec(),
-                recommended: Some(ModelFamily::ALL[0]),
-                user_language: Some("en".into()),
-            };
-            let nothing: InstallFamily = Rc::new(|_| {});
-            let rows = offer_install(&list, &offer, false, nothing.clone(), nothing);
-            rows[0].control.show_installed();
-            rows[1].control.show_installed();
-            rows[1].remove.set_visible(true);
-            let window = gtk::Window::builder()
-                .child(&list)
-                .default_width(800)
-                .build();
-            window.present();
+    /// A window showing `rows` in Parakeet in use, Whisper installed and the
+    /// rest offered, `width` px wide.
+    fn lined_up_rows(width: i32) -> (gtk::Window, ui::SpeechModels, Vec<OfferedRow>) {
+        use myna_core::language::ModelFamily;
+        let list = ui::SpeechModels::new();
+        let offer = InstallOffer {
+            families: ModelFamily::ALL.to_vec(),
+            recommended: Some(ModelFamily::ALL[2]),
+            user_language: Some("en".into()),
+        };
+        let nothing: InstallFamily = Rc::new(|_| {});
+        let rows = offer_install(&list, &offer, false, nothing.clone(), nothing);
+        rows[0].control.show_in_use();
+        rows[1].control.show_installed();
+        rows[1].remove.set_visible(true);
+        for offered in &rows[2..] {
+            offered.control.show_offer("Install", "Install");
+        }
+        let window = gtk::Window::builder()
+            .child(&list)
+            .default_width(width)
+            .build();
+        window.present();
+        for _ in 0..10 {
             while glib::MainContext::default().iteration(false) {}
-            let xs: Vec<f32> = rows
-                .iter()
-                .map(|offered| {
-                    let button = languages_button(&offered.row).expect("a languages button");
-                    button
-                        .compute_point(&list, &gtk::graphene::Point::zero())
-                        .unwrap()
-                        .x()
-                })
-                .collect();
-            assert!(xs.iter().all(|x| *x == xs[0]), "{xs:?}");
-            window.destroy();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        (window, list, rows)
+    }
+
+    /// Where `widget` starts and how wide it is, borders and padding
+    /// included, in `list`.
+    fn x_of(widget: &impl IsA<gtk::Widget>, list: &ui::SpeechModels) -> (f32, f32) {
+        let bounds = widget.compute_bounds(list).expect("a placed widget");
+        (bounds.x(), bounds.width())
+    }
+
+    #[test]
+    fn every_row_starts_with_its_info_button_at_one_x() {
+        on_gtk_thread(|| {
+            for width in [900, 360] {
+                let (window, list, rows) = lined_up_rows(width);
+                let xs: Vec<f32> = rows
+                    .iter()
+                    .map(|offered| {
+                        let button = languages_button(&offered.row).expect("a languages button");
+                        let first = descendants(offered.row.upcast_ref())
+                            .into_iter()
+                            .find(|widget| {
+                                widget.is::<gtk::Button>()
+                                    || widget.is::<gtk::MenuButton>()
+                                    || widget.is::<gtk::Label>()
+                            })
+                            .expect("a first control");
+                        assert!(
+                            first.is::<gtk::MenuButton>()
+                                || first.ancestor(gtk::MenuButton::static_type()).is_some(),
+                            "the info button comes before every label and button"
+                        );
+                        let (x, _) = x_of(&button, &list);
+                        let (title_x, _) = x_of(&offered.row.child().unwrap(), &list);
+                        assert!(x < title_x + 60.0, "{width} px: at the far left, {x}");
+                        x
+                    })
+                    .collect();
+                assert!(xs.iter().all(|x| *x == xs[0]), "{width} px: {xs:?}");
+                window.destroy();
+            }
+        });
+    }
+
+    #[test]
+    fn the_status_and_action_columns_line_up_down_the_list() {
+        on_gtk_thread(|| {
+            for width in [900, 360] {
+                let (window, list, rows) = lined_up_rows(width);
+                let statuses: Vec<(f32, f32)> = rows
+                    .iter()
+                    .map(|offered| x_of(&offered.control.status(), &list))
+                    .collect();
+                assert!(
+                    statuses.iter().all(|status| *status == statuses[0]),
+                    "{width} px statuses: {statuses:?}"
+                );
+                let buttons = [
+                    rows[1].remove.clone(),
+                    rows[2].control.button(),
+                    rows[3].control.button(),
+                    rows[4].control.button(),
+                ];
+                let placed: Vec<(f32, f32)> = buttons.iter().map(|b| x_of(b, &list)).collect();
+                let right = list.width() as f32;
+                assert!(
+                    placed.iter().all(|one| *one == placed[0]),
+                    "{width} px buttons: {placed:?}"
+                );
+                assert!(placed[0].0 + placed[0].1 <= right);
+                // Flush right: the same column holds the empty action of Parakeet.
+                let (x, w) = x_of(&rows[0].control.actions(), &list);
+                assert_eq!(
+                    (x, w),
+                    placed[0],
+                    "{width} px: Parakeet's empty action column"
+                );
+                window.destroy();
+            }
         });
     }
 
@@ -1534,16 +1605,8 @@ pub(super) mod tests {
             };
             let nothing: InstallFamily = Rc::new(|_| {});
             let rows = offer_install(&list, &offer, false, nothing.clone(), nothing);
-            let ends: Vec<gtk::Box> = rows
-                .iter()
-                .map(|offered| {
-                    offered
-                        .control
-                        .parent()
-                        .and_downcast()
-                        .expect("the end box")
-                })
-                .collect();
+            let ends: Vec<ui::InstallControl> =
+                rows.iter().map(|offered| offered.control.clone()).collect();
             let stacked = Rc::new(std::cell::Cell::new(0));
             for end in &ends {
                 assert!(!end.compute_expand(gtk::Orientation::Horizontal));
@@ -1591,7 +1654,7 @@ pub(super) mod tests {
             assert_eq!(
                 offer_states(&dialog),
                 states(&[
-                    ("Parakeet", "Installed"),
+                    ("Parakeet", "In use"),
                     ("Whisper", "Install"),
                     ("FunASR", "Install"),
                     ("IndicConformer", "Install"),
@@ -1604,7 +1667,7 @@ pub(super) mod tests {
             assert_eq!(
                 offer_states(&dialog),
                 states(&[
-                    ("Parakeet", "Installed"),
+                    ("Parakeet", "In use"),
                     ("Whisper", "Installing 42%"),
                     ("FunASR", "[Install]"),
                     ("IndicConformer", "[Install]"),
@@ -1620,7 +1683,7 @@ pub(super) mod tests {
             assert_eq!(
                 offer_states(&dialog),
                 states(&[
-                    ("Parakeet", "Installed"),
+                    ("Parakeet", "In use"),
                     ("Whisper", "Installed"),
                     ("FunASR", "Install"),
                     ("IndicConformer", "Install"),
@@ -1647,7 +1710,7 @@ pub(super) mod tests {
             assert_eq!(
                 offer_states(&dialog),
                 states(&[
-                    ("Parakeet", "Installed"),
+                    ("Parakeet", "In use"),
                     ("Whisper", "Install"),
                     ("FunASR", "Install"),
                     ("IndicConformer", "Install"),
@@ -1676,7 +1739,7 @@ pub(super) mod tests {
             assert_eq!(
                 offer_states(&dialog),
                 states(&[
-                    ("Parakeet", "Installed"),
+                    ("Parakeet", "In use"),
                     ("Whisper", "Install"),
                     ("FunASR", "Install"),
                     ("IndicConformer", "Install"),

@@ -306,7 +306,7 @@ fn regaining_focus_lists_a_model_installed_meanwhile() {
         assert_eq!(
             offer_states(&dialog),
             [
-                ("Parakeet".to_owned(), "Installed".to_owned()),
+                ("Parakeet".to_owned(), "In use".to_owned()),
                 ("Whisper".to_owned(), "Installed".to_owned()),
                 ("FunASR".to_owned(), "Install".to_owned()),
                 ("IndicConformer".to_owned(), "Install".to_owned()),
@@ -323,7 +323,7 @@ fn regaining_focus_lists_a_model_installed_meanwhile() {
         assert_eq!(
             offer_states(&dialog),
             [
-                ("Parakeet".to_owned(), "Installed".to_owned()),
+                ("Parakeet".to_owned(), "In use".to_owned()),
                 ("Whisper".to_owned(), "Installed".to_owned()),
                 ("FunASR".to_owned(), "Installed".to_owned()),
                 ("IndicConformer".to_owned(), "Installed".to_owned()),

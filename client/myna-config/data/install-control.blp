@@ -2,56 +2,94 @@ using Gtk 4.0;
 
 template $InstallControl: Gtk.Box {
   valign: center;
-  // Wide enough for "Installing 100%", so the row's other suffixes stay put
-  // as the button gives way to the progress and then the check.
-  width-request: 136;
-  // Its children expand to align at its end; that must not reach the row.
+  spacing: 12;
+  // Its children expand to align at their ends; that must not reach the row.
   hexpand: false;
 
-  Gtk.Button button {
-    halign: end;
-    hexpand: true;
+  // The status column. Wide enough for "Installing 100%", so the action
+  // column stays put as the button gives way to the progress and the check.
+  Gtk.Box status {
+    width-request: 136;
     valign: center;
+
+    Gtk.Box installing {
+      halign: end;
+      hexpand: true;
+      spacing: 8;
+      visible: false;
+
+      Gtk.Spinner spinner {
+        valign: center;
+      }
+
+      Gtk.Label progress {
+        wrap: true;
+        xalign: 1;
+
+        styles [
+          "numeric",
+        ]
+      }
+    }
+
+    Gtk.Box installed {
+      halign: end;
+      hexpand: true;
+      spacing: 8;
+      visible: false;
+
+      Gtk.Image {
+        icon-name: "object-select-symbolic";
+
+        styles [
+          "success",
+        ]
+      }
+
+      Gtk.Label {
+        label: _("Installed");
+        wrap: true;
+        xalign: 1;
+      }
+    }
+
+    Gtk.Box in_use {
+      halign: end;
+      hexpand: true;
+      spacing: 8;
+      visible: false;
+
+      Gtk.Image {
+        icon-name: "object-select-symbolic";
+
+        styles [
+          "success",
+        ]
+      }
+
+      Gtk.Label {
+        label: _("In use");
+        wrap: true;
+        xalign: 1;
+      }
+    }
+  }
+
+  // The action column, flush with the row's end.
+  Gtk.Box actions {
     width-request: 120;
-
-    styles [
-      "outlined",
-    ]
-  }
-
-  Gtk.Box installing {
     halign: end;
-    hexpand: true;
-    spacing: 8;
-    visible: false;
+    valign: center;
 
-    Gtk.Spinner spinner {
+    Gtk.Button button {
+      halign: end;
+      hexpand: true;
       valign: center;
-    }
-
-    Gtk.Label progress {
-      styles [
-        "numeric",
-      ]
-    }
-  }
-
-  Gtk.Box installed {
-    halign: end;
-    hexpand: true;
-    spacing: 8;
-    visible: false;
-
-    Gtk.Image {
-      icon-name: "object-select-symbolic";
+      width-request: 120;
 
       styles [
-        "success",
+        "outlined",
       ]
-    }
-
-    Gtk.Label {
-      label: _("Installed");
     }
   }
 }

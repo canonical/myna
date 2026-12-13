@@ -21,6 +21,12 @@ mod imp {
         pub progress: TemplateChild<gtk::Label>,
         #[template_child]
         pub installed: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub in_use: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub status: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub actions: TemplateChild<gtk::Box>,
     }
 
     #[glib::object_subclass]
@@ -44,9 +50,9 @@ mod imp {
 }
 
 glib::wrapper! {
-    /// A row's install suffix, alike wherever Myna Settings installs: an
-    /// Install button, then a spinner with how far snapd has come, then an
-    /// "Installed" check.
+    /// A row's end, in two columns: a status (a spinner with how far snapd
+    /// has come, an "Installed" check, or "In use") and the actions (the
+    /// Install button, or whatever the row adds, such as Remove).
     pub struct InstallControl(ObjectSubclass<imp::InstallControl>)
         @extends gtk::Widget, gtk::Box,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
@@ -68,6 +74,20 @@ impl InstallControl {
 
     pub fn button(&self) -> gtk::Button {
         self.imp().button.get()
+    }
+
+    /// The status column, for a size group that lines it up across rows.
+    pub fn status(&self) -> gtk::Box {
+        self.imp().status.get()
+    }
+
+    /// The action column, flush with the end; rows add their buttons here.
+    pub fn actions(&self) -> gtk::Box {
+        self.imp().actions.get()
+    }
+
+    pub fn in_use(&self) -> gtk::Box {
+        self.imp().in_use.get()
     }
 
     pub fn installed(&self) -> gtk::Box {
@@ -107,6 +127,12 @@ impl InstallControl {
         self.show(None, None, true);
     }
 
+    /// The "In use" check, for a model that cannot be removed while it is.
+    pub fn show_in_use(&self) {
+        self.show(None, None, false);
+        self.imp().in_use.set_visible(true);
+    }
+
     fn show(&self, button: Option<&str>, busy: Option<&str>, installed: bool) {
         let imp = self.imp();
         imp.button.set_visible(button.is_some());
@@ -119,6 +145,7 @@ impl InstallControl {
             imp.progress.set_label(text);
         }
         imp.installed.set_visible(installed);
+        imp.in_use.set_visible(false);
     }
 }
 
