@@ -35,6 +35,9 @@ pub const DESCRIPTION: &str = "Start or stop dictation";
 /// change it, and the portal remembers the result for this app.
 pub const PREFERRED_TRIGGER: &str = "<Super>t";
 
+/// The portal's bus name; the session and its signals belong to its owner.
+const PORTAL_NAME: &str = "org.freedesktop.portal.Desktop";
+
 /// First retry delay; doubles per failure up to [`RETRY_MAX`].
 const RETRY_START: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(30);
@@ -84,10 +87,10 @@ impl Failure {
 
 /// Register the shortcut with the desktop and poke `poke` on every press.
 ///
-/// Never returns on success; a portal session ending (the portal restarted)
-/// is followed by a fresh bind. A refusal stops the loop and leaves the
-/// control socket as the fallback. No error escapes: the daemon's other
-/// activation paths must survive a missing or broken portal.
+/// Never returns on success; a portal session ending (the portal closed it,
+/// or restarted) is followed by a fresh bind. A refusal stops the loop and
+/// leaves the control socket as the fallback. No error escapes: the daemon's
+/// other activation paths must survive a missing or broken portal.
 pub async fn serve(poke: Poke, bus: Option<SharedBus>) {
     let mut delay = RETRY_START;
     let mut first = true;
@@ -139,10 +142,32 @@ async fn run_once(
     portal_active: &mut bool,
 ) -> Result<(), Failure> {
     let connection = Connection::session().await.map_err(Failure::failed)?;
+    // Watch the portal's bus name before any portal call: a portal that
+    // leaves or is replaced takes the session with it, even while this
+    // connection stays up, and a watch added after binding could miss it.
+    let dbus = zbus::fdo::DBusProxy::new(&connection)
+        .await
+        .map_err(Failure::failed)?;
+    let mut portal_gone = dbus
+        .receive_name_owner_changed_with_args(&[(0, PORTAL_NAME)])
+        .await
+        .map_err(Failure::failed)?;
     let proxy = GlobalShortcutsProxy::new(&connection)
         .await
         .map_err(Failure::failed)?;
     let session = create_session(&connection, &proxy).await?;
+    // The portal can withdraw the binding by closing the session. Subscribe
+    // before binding, so a Closed during the dialog cannot be missed.
+    let session_proxy = PortalSessionProxy::builder(&connection)
+        .path(session.as_str())
+        .map_err(Failure::failed)?
+        .build()
+        .await
+        .map_err(Failure::failed)?;
+    let mut closed = session_proxy
+        .receive_closed()
+        .await
+        .map_err(Failure::failed)?;
     // Subscribe before binding: the user can press the shortcut as soon as
     // they confirm the dialog, before the response reaches us. One stream for
     // both signals keeps a press and its release in bus order; two streams
@@ -159,7 +184,7 @@ async fn run_once(
         "trigger",
         "portal shortcut {SHORTCUT_ID:?} bound (preferred {PREFERRED_TRIGGER})"
     );
-    listen(&mut signals, &session, poke).await
+    listen(&mut signals, &mut closed, &mut portal_gone, &session, poke).await
 }
 
 async fn create_session(
@@ -247,44 +272,85 @@ async fn bind_shortcuts(
 }
 
 /// Turn portal signals into pokes for one bound session.
+///
+/// The session ends in three ways, and each must leave this attempt so the
+/// caller binds a fresh one: the portal closes it (`Session.Closed`), the
+/// portal's bus name goes away (its owner is the session), or the streams end
+/// with the bus connection. Only `Closed` is invisible to a subscription on
+/// the portal's own proxy: it is a signal on the returned session object.
 async fn listen(
     signals: &mut zbus::proxy::SignalStream<'_>,
+    closed: &mut (impl futures_util::Stream + Unpin),
+    portal_gone: &mut zbus::fdo::NameOwnerChangedStream,
     session: &OwnedObjectPath,
     poke: &Poke,
 ) -> Result<(), Failure> {
     let mut presses = Presses::default();
-    while let Some(message) = signals.next().await {
-        let header = message.header();
-        if header.interface().map(|name| name.as_str())
-            != Some("org.freedesktop.portal.GlobalShortcuts")
-        {
-            continue;
-        }
-        let Some(member) = header.member() else {
-            continue;
-        };
-        let member = member.as_str();
-        if member != "Activated" && member != "Deactivated" {
-            continue;
-        }
-        let (session_handle, shortcut_id, _timestamp, _options): (
-            OwnedObjectPath,
-            String,
-            u64,
-            HashMap<String, OwnedValue>,
-        ) = message.body().deserialize().map_err(Failure::failed)?;
-        if session_handle.as_str() != session.as_str() || shortcut_id != SHORTCUT_ID {
-            continue;
-        }
-        if member == "Activated" {
-            if presses.activated() {
-                poke.poke();
+    loop {
+        tokio::select! {
+            message = signals.next() => {
+                let Some(message) = message else {
+                    return Ok(());
+                };
+                let header = message.header();
+                if header.interface().map(|name| name.as_str())
+                    != Some("org.freedesktop.portal.GlobalShortcuts")
+                {
+                    continue;
+                }
+                let Some(member) = header.member() else {
+                    continue;
+                };
+                let member = member.as_str();
+                if member != "Activated" && member != "Deactivated" {
+                    continue;
+                }
+                let (session_handle, shortcut_id, _timestamp, _options): (
+                    OwnedObjectPath,
+                    String,
+                    u64,
+                    HashMap<String, OwnedValue>,
+                ) = message.body().deserialize().map_err(Failure::failed)?;
+                if session_handle.as_str() != session.as_str() || shortcut_id != SHORTCUT_ID {
+                    continue;
+                }
+                if member == "Activated" {
+                    if presses.activated() {
+                        poke.poke();
+                    }
+                } else {
+                    presses.released();
+                }
             }
-        } else {
-            presses.released();
+            _ = closed.next() => {
+                myna_core::info_log!(
+                    "trigger",
+                    "the portal closed the shortcut session; binding it again"
+                );
+                return Ok(());
+            }
+            change = portal_gone.next() => {
+                let Some(change) = change else {
+                    return Ok(());
+                };
+                let Ok(args) = change.args() else {
+                    continue;
+                };
+                // An appearance is not a loss: the portal may return while an
+                // attempt is already binding a fresh session. A session we
+                // hold belonged to an owner that has now gone or been
+                // replaced, so that ends the attempt.
+                if args.old_owner().is_none() {
+                    continue;
+                }
+                myna_core::info_log!(
+                    "trigger",
+                    "the portal left the bus; binding the shortcut again"
+                );
+                return Ok(());
+            }
         }
     }
-    Ok(())
 }
 
 /// Subscribe to a request handle and wait for its `Response`.
@@ -397,6 +463,18 @@ trait GlobalShortcuts {
 trait Request {
     #[zbus(signal)]
     fn response(&self, response: u32, results: HashMap<String, OwnedValue>) -> zbus::Result<()>;
+}
+
+/// The session object the portal returns from `CreateSession`. The portal
+/// closes it when the binding is withdrawn (the user removes it in the
+/// desktop's settings, the desktop ends the session, or the portal restarts).
+#[zbus::proxy(
+    interface = "org.freedesktop.portal.Session",
+    default_service = "org.freedesktop.portal.Desktop"
+)]
+trait PortalSession {
+    #[zbus(signal)]
+    fn closed(&self) -> zbus::Result<()>;
 }
 
 #[cfg(test)]
