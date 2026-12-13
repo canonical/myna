@@ -247,6 +247,13 @@ attempt() {
     lxc copy "$VM/$SNAP" "$RUN" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY"
     lxc start "$RUN"
     wait_ready "$RUN"
+    # The portal's Screenshot and GNOME's file chooser come from GNOME's
+    # backend; a VM provisioned without it fails every suite that uses
+    # them, so say that here instead.
+    if [ "$E2E_DESKTOP" = gnome ] && ! lxc exec "$RUN" -- test -e /usr/share/xdg-desktop-portal/portals/gnome.portal; then
+        echo "== $SUITE: $VM has no GNOME portal backend (xdg-desktop-portal-gnome): provision it again" >&2
+        return 1
+    fi
     # A copy boots into snapd's refresh window: a store refresh of myna in
     # flight refuses a sideload ("auto-refresh change in progress"), and one
     # after it would replace the snap under test.

@@ -13,6 +13,13 @@ packages:
   - ubuntu-settings
   - yaru-theme-gtk
   - yaru-theme-icon
+  # GNOME's portal backend, as an Ubuntu desktop install has it.
+  # ubuntu-session wants it or any xdg-desktop-portal-backend, and webkit
+  # (pulled in by this list) brings the GTK one: which apt meets first
+  # follows cloud-init's package order, a set's, which changes from boot to
+  # boot. Without it the portal has no Screenshot and no GNOME file chooser
+  # (CI runs 49041803235 and 49061652781 were provisioned so).
+  - xdg-desktop-portal-gnome
 
 write_files:
   # GDM autologin: every boot lands on ubuntu's GNOME session without
