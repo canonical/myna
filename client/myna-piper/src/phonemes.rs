@@ -94,7 +94,9 @@ impl Phonemize for Espeak {
             .stderr(Stdio::null())
             .spawn()?;
         if let Some(mut stdin) = child.stdin.take() {
+            // espeak-ng 1.51 misreads the last word without a line break.
             stdin.write_all(clause.as_bytes())?;
+            stdin.write_all(b"\n")?;
         }
         let output = child.wait_with_output()?;
         if !output.status.success() {
@@ -215,6 +217,30 @@ mod tests {
         fn ipa(&self, voice: &str, clause: &str) -> io::Result<String> {
             Ok(format!("(en){clause}({voice})\n"))
         }
+    }
+
+    /// espeak-ng 1.51, the one the snap ships, misreads the last word of a
+    /// stdin that does not end in a line break: "today" came out as
+    /// "toader". This stand-in does the same.
+    #[test]
+    fn espeak_is_given_a_line_break_after_the_clause() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("myna-piper-espeak-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        std::fs::create_dir_all(&dir).unwrap();
+        let program = dir.join("espeak-ng");
+        std::fs::write(
+            &program,
+            "#!/bin/sh\nread -r line && echo ok || echo misread\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let said = Espeak(program).ipa("en-us", "see me today").unwrap();
+        assert_eq!(
+            said.trim(),
+            "ok",
+            "the last word needs a line break after it"
+        );
     }
 
     #[test]
