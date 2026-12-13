@@ -402,7 +402,11 @@ the tree's fake backend. Keep tree-dependent work out of the stages up to
 `rig`.
 
 `dev/try-desktop.sh` (`make try-desktop`) reuses the provisioning above for a
-manual-test VM; it only ever copies the `installed` snapshot of an e2e VM.
+manual-test VM; it only ever copies the `installed` snapshot of an e2e VM,
+except `onboard`, which copies `bare` (only the myna-config deb, then a
+`onboard` snapshot a rerun restores in ~40 s) to walk onboarding by hand.
+`onboard` runs on chug through an ssh tunnel to its LXD socket (`LXD_SOCKET`),
+and builds the deb there too; see the script's header.
 
 ## Coverage
 

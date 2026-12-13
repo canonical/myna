@@ -314,6 +314,28 @@ build_snap() {
     echo "$HEAD_SHA" > "$out.head"
 }
 
+# The same build on the VM host (heavy builds do not belong on a laptop that
+# is somebody's desktop): HEAD is pushed to a bare repo there and sbuilt in a
+# clean clone. The result comes back to the same cache.
+build_deb_on_host() {
+    local stage=$1; shift
+    local rd=agent-try-onboard
+    echo "== deb: building ${HEAD_SHA:0:8} for $REL on $HOST"
+    on_host "test -d $rd/repo.git || { mkdir -p $rd && git clone -q --bare ~/Projects/myna $rd/repo.git; }"
+    git -C "$REPO" push -q -f "$HOST:$rd/repo.git" HEAD:refs/heads/try --tags
+    # shellcheck disable=SC2016 # expands on the host
+    on_host "set -e; export PATH=\$HOME/.cargo/bin:\$HOME/.local/bin:\$PATH; cd ~/$rd
+rm -rf src work && git clone -q repo.git src && git -C src checkout -q try && mkdir work
+env SERIES=$REL $* src/myna-config-deb/build-source.sh ~/$rd/work >/dev/null
+cd work/myna-config-*/ && TMPDIR=/var/tmp SBUILD_CONFIG=\$HOME/mt-build/sbuild-noproxy.pl \\
+    sbuild --no-clean-source --no-run-lintian --build-dir=\$HOME/$rd/work ${SBUILD_ARGS:-} >../sbuild.log 2>&1 \\
+    || { tail -40 ../sbuild.log >&2; exit 1; }" || die "building the deb on $HOST failed"
+    rm -rf "$stage"; mkdir -p "$stage"
+    scp -q "$HOST:$rd/work/myna-config_*_amd64.deb" "$stage/myna-config.deb"
+    on_host "rm -rf $rd/src $rd/work"
+    echo "$HEAD_SHA" > "$stage.head"
+}
+
 # The deb, sbuilt for the release. Cached by commit.
 build_deb() {
     local stage=$TRY_DIR/deb-$REL out ppa=()
@@ -328,6 +350,7 @@ build_deb() {
     else
         echo "== deb: HEAD is not on origin/main, so no ~ppa1 version (the PPA cannot publish this commit)"
     fi
+    if [ -n "$HOST" ]; then build_deb_on_host "$stage" "${ppa[@]}"; return; fi
     echo "== deb: building ${HEAD_SHA:0:8} for $REL"
     local work=$TRY_DIR/deb-work-$REL
     env SERIES="$REL" "${ppa[@]}" "$REPO/myna-config-deb/build-source.sh" "$work" >/dev/null
