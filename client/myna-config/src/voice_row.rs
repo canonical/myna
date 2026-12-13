@@ -67,6 +67,9 @@ pub(crate) fn choices(
 /// The language the graph's own steps leave, which its Read aloud output's
 /// own steps start from.
 fn left(ui: &Rc<ProcessingUi>, graph: &Graph) -> String {
+    if !graph.language.is_empty() {
+        return graph.language.clone();
+    }
     crate::graph_edit::left_in(graph, &ui.dictated(), &ui.world()).to_string()
 }
 
@@ -187,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shipped_interpreter_reads_french_which_no_voice_reads_yet() {
+    fn the_shipped_interpreter_reads_french_which_no_installed_voice_reads() {
         let (offered, _) = choices(&presets().remove(3), &voices(), "en");
         assert_eq!(offered.len(), 1, "Automatic alone: the row says why");
     }
@@ -284,9 +287,9 @@ mod tests {
                     install("voice-es-es-davefx")
                 )
             );
-            let french = speaking("fr");
+            let japanese = speaking("ja");
             assert_eq!(
-                missing(&ui, &french),
+                missing(&ui, &japanese),
                 ("No voice reads this language yet".into(), None)
             );
         });

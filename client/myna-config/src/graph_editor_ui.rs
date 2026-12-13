@@ -948,7 +948,7 @@ mod tests {
             let voice = find_named(&page, "voice").expect("a row");
             assert!(
                 voice.downcast_ref::<adw::ComboRow>().is_none(),
-                "no voice reads French: nothing to pick"
+                "no installed voice reads French: nothing to pick"
             );
             let off = find_named(&page, "output-1-step-0-on")
                 .and_then(|w| w.downcast::<gtk::Switch>().ok())
