@@ -81,13 +81,19 @@ setup_id() { on 'python3 myna-shot/graph-id.py "New setup"'; }
 chain_ran() { printf "tail -n1 %s | jq -e '.chain[1] == \"%s\"'" "$HISTORY" "$1"; }
 # One dictation by the setup's own keys: press, record, press, idle.
 by_keys() {
+    local since
+    since=$(on 'date +%s')
     dict 'key super+alt+n'
     assert_dict "$1: the keys start a dictation" 'wait_until 10 dictation_state_is recording'
+    dict 'dictation_state_is recording' >/dev/null 2>&1 || dict "keys_report $since"
     sleep 2
 }
 stop_by_keys() {
+    local since
+    since=$(on 'date +%s')
     dict 'key super+alt+n'
     assert_dict "$1: the keys end it" 'wait_until 30 dictation_state_is idle'
+    dict 'dictation_state_is idle' >/dev/null 2>&1 || dict "keys_report $since"
 }
 
 step 1 "a new setup records its own shortcut"

@@ -221,6 +221,22 @@ for (const w of workspace.windowList()) {
 }'
 }
 
+# keys_report SINCE: for a shortcut that did not reach the daemon, where the
+# keys went: the daemon's state, what the field holds (a chord that lost its
+# modifiers types its letter), the launches of the binding since SINCE (epoch
+# seconds) and, on Plasma, the window that had the focus. Lines start
+# "note: ", which inconclusive.py reads as context, not failure.
+keys_report() {
+    echo "note: daemon state $(dictation_prop State), field $(cat "$FIELD_STATE" 2>/dev/null)"
+    echo "note: launches since the press: $(journalctl --user --since "@$1" --no-pager -o cat 2>/dev/null \
+        | grep -cE 'Started app-com\.canonical\.Myna\.Toggle'), daemon: $(journalctl --user -u snap.myna.myna.service \
+        --since "@$1" --no-pager -o cat 2>/dev/null | grep -E 'ctrl: ' | tail -n 3 | tr '\n' '|')"
+    if plasma; then
+        session_env
+        echo "note: windows (id class active wants-input layer geometry): $(kwin_windows 2>/dev/null | tr '\n' '|')"
+    fi
+}
+
 # The HUD, hosted the way the myna-config deb's autostart entry hosts it on
 # Xfce and Plasma: the supervisor starts myna.hud while the daemon owns its
 # bus name. (GNOME's shell extension does this there; the VM has no extension.)

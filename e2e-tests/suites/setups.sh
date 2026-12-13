@@ -272,9 +272,15 @@ assert_on "Firefox pauses (its stream is corked, as a browser's is)" \
 assert_soon "the caption reads: Waiting for Firefox to play." "$(caption_is message '^Waiting for Firefox to play\.$')"
 # Twelve seconds of a paused app: the line must not flip to a failure and
 # back (Trying again, Microphone silent, Listening).
-assert_on "twelve seconds paused never flip the status" \
-    "seen=''; for _ in \$(seq 12); do seen=\"\$seen \$($(captions_json) | jq -r '.captions[0].status + \"/\" + .captions[0].message' | tr ' ' _)\"; sleep 1; done
-     [ \$(echo \$seen | tr ' ' '\\n' | sort -u | wc -l) = 1 ] && echo \$seen | grep -q Waiting_for_Firefox_to_play"
+# The twelve statuses come back, so a flip says what it flipped to.
+seen=$(on "for _ in \$(seq 12); do $(captions_json) | jq -r '.captions[0].status + \"/\" + .captions[0].message' | tr ' ' _; sleep 1; done" 2>/dev/null | tr '\n' ' ')
+if [ "$(tr ' ' '\n' <<< "$seen" | grep . | sort -u | wc -l)" = 1 ] && grep -q Waiting_for_Firefox_to_play <<< "$seen"; then
+    echo "PASS: twelve seconds paused never flip the status"
+else
+    echo "FAIL: twelve seconds paused never flip the status"
+    echo "note: the caption's status/message each second: $seen"
+    FAILED=1
+fi
 # The source is quiet, so every line has been written (a pause ends the line):
 # the file holds the committed words, and the same ones, as the daemon
 # published them, whatever the line breaks.
