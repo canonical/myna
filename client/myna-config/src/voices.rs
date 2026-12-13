@@ -32,7 +32,7 @@ impl Offer {
 
 /// The components `piper-snap/snap/snapcraft.yaml` declares, in the order
 /// a language's first is offered.
-pub const OFFERS: [Offer; 3] = [
+pub const OFFERS: [Offer; 8] = [
     Offer {
         component: "voice-en-us-ljspeech",
         id: "en_US-ljspeech-medium",
@@ -50,6 +50,36 @@ pub const OFFERS: [Offer; 3] = [
         id: "es_ES-davefx-medium",
         language: "es-ES",
         name: "Davefx",
+    },
+    Offer {
+        component: "voice-de-de-thorsten",
+        id: "de_DE-thorsten-medium",
+        language: "de-DE",
+        name: "Thorsten",
+    },
+    Offer {
+        component: "voice-fr-fr-siwis",
+        id: "fr_FR-siwis-medium",
+        language: "fr-FR",
+        name: "Siwis",
+    },
+    Offer {
+        component: "voice-it-it-paola",
+        id: "it_IT-paola-medium",
+        language: "it-IT",
+        name: "Paola",
+    },
+    Offer {
+        component: "voice-pt-br-cadu",
+        id: "pt_BR-cadu-medium",
+        language: "pt-BR",
+        name: "Cadu",
+    },
+    Offer {
+        component: "voice-ru-ru-denis",
+        id: "ru_RU-denis-medium",
+        language: "ru-RU",
+        name: "Denis",
     },
 ];
 
@@ -102,9 +132,9 @@ mod tests {
         let lacking = missing(standing(false, false), Some("es"));
         assert_eq!(lacking, Missing::NoSnap(Some(&OFFERS[2])));
         assert_eq!(
-            missing(standing(false, false), Some("fr")),
+            missing(standing(false, false), Some("ja")),
             Missing::NoSnap(None),
-            "no voice reads French"
+            "no voice reads Japanese"
         );
         assert_eq!(
             missing(standing(false, false), None),
@@ -122,8 +152,27 @@ mod tests {
     fn a_connected_snap_lacking_the_language_offers_its_voice() {
         let lacking = missing(standing(true, true), Some("en"));
         assert_eq!(lacking, Missing::NoVoice(Some(&OFFERS[0])));
-        let lacking = missing(standing(true, true), Some("de"));
+        let lacking = missing(standing(true, true), Some("ja"));
         assert_eq!(lacking, Missing::NoVoice(None));
+    }
+
+    #[test]
+    fn every_interpreter_language_has_an_installable_voice() {
+        for (language, id) in [
+            ("fr", "fr_FR-siwis-medium"),
+            ("de", "de_DE-thorsten-medium"),
+            ("it", "it_IT-paola-medium"),
+            ("pt", "pt_BR-cadu-medium"),
+            ("ru", "ru_RU-denis-medium"),
+        ] {
+            let offer = offer_for(Some(language)).unwrap_or_else(|| panic!("{language}"));
+            assert_eq!(offer.id, id);
+        }
+        assert_eq!(
+            offer_for(Some("ja")),
+            None,
+            "no licensed voice reads Japanese"
+        );
     }
 
     /// The offers are the snap's components, so an install never names one
