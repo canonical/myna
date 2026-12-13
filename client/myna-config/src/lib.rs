@@ -18,6 +18,7 @@ mod captions_look_ui;
 pub mod command;
 mod daemon_owner;
 pub mod diagnostics;
+mod diarization_row;
 pub mod domain;
 pub mod engine_row;
 mod file_grant;

@@ -478,6 +478,9 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
             graphs_ui::change(&ui_ref, &id, |g| g.speaker_labels = active);
         });
         put(&editor.model, speakers.upcast());
+        if let Some(row) = crate::diarization_row::row(ui) {
+            put(&editor.model, row.upcast());
+        }
     }
 
     for (index, output) in graph.outputs.iter().enumerate() {

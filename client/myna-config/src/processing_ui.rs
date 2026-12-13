@@ -528,6 +528,9 @@ impl ProcessingUi {
                     let name = match addon {
                         Some(addon) => gettextrs::gettext(&addon.name),
                         None if snap == crate::voices::SNAP => gettextrs::gettext("Piper Voices"),
+                        None if snap == crate::diarization_row::SNAP => {
+                            gettextrs::gettext("Speaker identification")
+                        }
                         None => snap.clone(),
                     };
                     ui.toast_report(
