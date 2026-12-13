@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 14:43+0000\n"
+"POT-Creation-Date: 2026-12-13 18:04+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -225,7 +225,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app.rs:146 src/graphs_ui.rs:1621 src/processing_ui.rs:731
+#: src/app.rs:146 src/graphs_ui.rs:1623 src/processing_ui.rs:731
 msgid "Model Settings"
 msgstr ""
 
@@ -1389,7 +1389,7 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:853 src/diagnostics.rs:1213 src/graphs_ui.rs:1685
+#: src/diagnostics.rs:853 src/diagnostics.rs:1213 src/graphs_ui.rs:1687
 msgid "not running"
 msgstr ""
 
@@ -1965,7 +1965,7 @@ msgstr ""
 msgid "Your setups"
 msgstr ""
 
-#: src/graphs_ui.rs:180 src/graphs_ui.rs:1472
+#: src/graphs_ui.rs:180 src/graphs_ui.rs:1469
 msgid "No speech model"
 msgstr ""
 
@@ -2145,16 +2145,16 @@ msgstr ""
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:1438
+#: src/graphs_ui.rs:1435
 msgid "Back"
 msgstr ""
 
-#: src/graphs_ui.rs:1459
+#: src/graphs_ui.rs:1456
 msgid "Used by every setup that does not choose its own model"
 msgstr ""
 
 #. TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
-#: src/graphs_ui.rs:1474
+#: src/graphs_ui.rs:1471
 msgid "Same as everyone ({model})"
 msgstr ""
 
@@ -2162,24 +2162,29 @@ msgstr ""
 msgid "Changing model…"
 msgstr ""
 
-#: src/graphs_ui.rs:1574
+#. TRANSLATORS: Under a speech model a captions setup cannot use: it writes only once the speaker pauses.
+#: src/graphs_ui.rs:1536
+msgid "Writes only after a pause"
+msgstr ""
+
+#: src/graphs_ui.rs:1576
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui.rs:1590
+#: src/graphs_ui.rs:1592
 msgid "Change the Shared Model"
 msgstr ""
 
-#: src/graphs_ui.rs:1690
+#: src/graphs_ui.rs:1692
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:1693
+#: src/graphs_ui.rs:1695
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:1699
+#: src/graphs_ui.rs:1701
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."

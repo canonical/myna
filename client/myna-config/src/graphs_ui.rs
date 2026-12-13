@@ -1412,7 +1412,7 @@ fn model_menu(
         return list;
     };
     let mut group: Option<gtk::CheckButton> = None;
-    let mut choices = hub.choices();
+    let choices = hub.choices();
     // Captions show words as they are said: only a model that can stream.
     let captions = !shared
         && ui
@@ -1422,15 +1422,12 @@ fn model_menu(
     let shared_streams = choices
         .iter()
         .find(|c| c.in_use)
-        .is_none_or(|c| crate::setup_start::can_caption(&c.snap));
+        .is_none_or(|c| crate::setup_start::suits_captions(&c.snap));
     // Nothing is connected, so the chip shows the first model the daemon
     // serves: the menu checks the same one.
     let fallback = (!shared && own.is_none() && !choices.iter().any(|c| c.in_use))
         .then(|| ui.models.borrow().first().cloned())
         .flatten();
-    if captions {
-        choices.retain(|c| crate::setup_start::can_caption(&c.snap));
-    }
     // One switch at a time: the others wait until it is done.
     let switching = choices.iter().any(|c| c.switching);
     if shared {
@@ -1514,6 +1511,9 @@ fn model_menu(
         let cell = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         cell.append(&line);
+        // Captions show words as they are said: a model that writes only
+        // after a pause is listed, with why it cannot be chosen.
+        let batch = captions && !crate::setup_start::suits_captions(&choice.snap);
         let picked = if shared {
             choice.in_use
         } else {
@@ -1523,7 +1523,7 @@ fn model_menu(
             .label(&choice.name)
             .active(picked)
             .hexpand(true)
-            .sensitive(choice.installing.is_none() && !switching)
+            .sensitive(choice.installing.is_none() && !switching && !batch)
             .build();
         wrap_radio(&radio);
         radio.set_group(group.as_ref());
@@ -1532,6 +1532,8 @@ fn model_menu(
         let state = match (&choice.installing, choice.switching) {
             (Some(installing), _) => Some(installing.clone()),
             (None, true) => Some(gettextrs::gettext("Changing model…")),
+            // TRANSLATORS: Under a speech model a captions setup cannot use: it writes only once the speaker pauses.
+            (None, false) if batch => Some(gettextrs::gettext("Writes only after a pause")),
             (None, false) => None,
         };
         if let Some(state) = &state {
@@ -2514,7 +2516,7 @@ mod tests {
     }
 
     #[test]
-    fn a_captions_setups_model_menu_offers_whisper_as_a_normal_choice() {
+    fn captions_grey_whisper_with_its_reason_and_dictation_picks_it() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _hub, _asked) = with_switches();
             ui.add_graph(Kind::Captions);
@@ -2525,20 +2527,35 @@ mod tests {
                 .find(|g| g.kind == Kind::Captions)
                 .expect("the new setup")
                 .id;
-            let list = model_list(&ui, &id, None, &gtk::Popover::new());
-            let shown: Vec<_> = radios(list.upcast_ref())
-                .iter()
-                .filter(|r| r.is_visible())
-                .map(|r| (r.label().unwrap_or_default().to_string(), r.is_sensitive()))
-                .collect();
+            let shown = |id: &str| -> (Vec<(String, bool)>, Vec<String>) {
+                let list = model_list(&ui, id, None, &gtk::Popover::new());
+                let rows = radios(list.upcast_ref())
+                    .iter()
+                    .filter(|r| r.is_visible())
+                    .map(|r| (r.label().unwrap_or_default().to_string(), r.is_sensitive()))
+                    .collect();
+                let mut widgets = Vec::new();
+                all(list.upcast_ref(), &mut widgets);
+                let says = widgets
+                    .into_iter()
+                    .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                    .map(|l| l.label().to_string())
+                    .filter(|text| text == "Writes only after a pause")
+                    .collect();
+                (rows, says)
+            };
+            let (rows, says) = shown(&id);
             assert_eq!(
-                shown,
+                rows,
                 [
                     ("Same as everyone (myna-parakeet)".to_owned(), true),
-                    ("myna-whisper".to_owned(), true),
-                ],
-                "every family's snap can stream, whatever its install default"
+                    ("myna-whisper".to_owned(), false),
+                ]
             );
+            assert_eq!(says, ["Writes only after a pause"]);
+            let (rows, says) = shown("clean-and-tidy");
+            assert_eq!(rows.last(), Some(&("myna-whisper".to_owned(), true)));
+            assert!(says.is_empty());
         });
     }
 
