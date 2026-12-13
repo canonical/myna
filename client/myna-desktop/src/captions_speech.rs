@@ -21,11 +21,13 @@ use tokio::time::Instant;
 use crate::captions_steps::sentences;
 use crate::process::deliver;
 
-/// The longest a finished sentence may wait for the voice. A sentence takes
-/// a few seconds to read, so one still waiting after this has the voice a
-/// whole sentence or more behind, and that only grows while people keep
-/// talking.
-const LAG: Duration = Duration::from_secs(5);
+/// The longest a finished sentence may wait for the voice. The model commits
+/// every 16 to 20 s, so a burst of sentences arrives together and its last
+/// one legitimately waits for the rest to be read (a Spanish translation of
+/// a burst took 20 s and more in the real run). Waiting 30 s means the voice
+/// is a whole burst behind and, since bursts come every ~18 s, falling
+/// further.
+const LAG: Duration = Duration::from_secs(30);
 
 /// How often a busy voice is asked whether it is free.
 const POLL: Duration = Duration::from_millis(40);

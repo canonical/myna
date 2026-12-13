@@ -1886,7 +1886,7 @@ mod tests {
             OrchestratorEvent::Final("One. Two. Three.".into()),
         ];
         settle().await;
-        tokio::time::sleep(Duration::from_secs(7)).await;
+        tokio::time::sleep(Duration::from_secs(35)).await;
         rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
         settle().await;
         let caption = status(&rig, "talk").unwrap();
