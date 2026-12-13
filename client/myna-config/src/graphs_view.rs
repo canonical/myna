@@ -219,10 +219,10 @@ pub fn file_can_use(sink: &Sink) -> bool {
     matches!(sink, Sink::Clipboard | Sink::File { .. })
 }
 
-/// Whether captions do anything with `sink`: they show on screen and save to
-/// a file, and do not type, copy or read aloud.
+/// Whether captions do anything with `sink`: they show on screen, save to a
+/// file and read each finished sentence aloud, and do not type or copy.
 pub fn captions_can_use(sink: &Sink) -> bool {
-    matches!(sink, Sink::Captions | Sink::File { .. })
+    matches!(sink, Sink::Captions | Sink::File { .. } | Sink::Speak)
 }
 
 /// Whether a setup shows `sink` among its outputs: a file setup and a
@@ -241,7 +241,7 @@ pub fn hidden_outputs_note(graph: &Graph) -> Option<String> {
     (graph.kind == Kind::Captions && graph.outputs.iter().any(|o| !shows_output(graph, &o.sink)))
         .then(|| {
             gettextrs::gettext(
-                "Captions do not type, copy or read aloud yet, so those outputs do nothing",
+                "Captions do not type or copy yet, so those outputs do nothing",
             )
         })
 }
@@ -556,14 +556,15 @@ mod tests {
     }
 
     #[test]
-    fn captions_offer_the_screen_and_files_only() {
+    fn captions_offer_the_screen_files_and_reading_aloud() {
         let mut graph = with_outputs(&[Sink::Type, Sink::Clipboard, Sink::Speak]);
         graph.kind = Kind::Captions;
-        for sink in [Sink::Type, Sink::Clipboard, Sink::Speak] {
+        for sink in [Sink::Type, Sink::Clipboard] {
             assert!(!shows_output(&graph, &sink));
         }
         for sink in [
             Sink::Captions,
+            Sink::Speak,
             Sink::File {
                 path: "x".into(),
                 grant: None,
@@ -574,6 +575,7 @@ mod tests {
         assert!(can_add_output(&graph), "a file is still free");
         graph.outputs = with_outputs(&[
             Sink::Type,
+            Sink::Speak,
             Sink::File {
                 path: "x".into(),
                 grant: None,

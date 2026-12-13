@@ -897,6 +897,31 @@ mod tests {
     }
 
     #[test]
+    fn a_captions_setup_that_reads_aloud_offers_the_voices_too() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Captions);
+            let id = ui.editor().unwrap().id.clone();
+            *ui.voices.borrow_mut() = crate::voice_row::parse(Some(
+                r#"[{"id":"es_ES-davefx-medium","language":"es-ES","name":"Davefx"}]"#,
+            ));
+            graphs_ui::change(&ui, &id, |g| {
+                g.language = "es".into();
+                g.outputs.push(myna_core::graphs::Output {
+                    sink: Sink::Speak,
+                    steps: Vec::new(),
+                });
+            });
+            refresh(&ui);
+            let row = find_named(&page, "voice")
+                .and_then(|w| w.downcast::<adw::ComboRow>().ok())
+                .expect("a voice row");
+            row.set_selected(1);
+            let stored = ui.processing().graph(&id).unwrap().voice.clone();
+            assert_eq!(stored.as_deref(), Some("es_ES-davefx-medium"));
+        });
+    }
+
+    #[test]
     fn opening_and_renaming_keeps_parts_populated_and_focus_in_name() {
         crate::ui::on_gtk_thread(|| {
             let (ui, page) = open_new(Kind::File);

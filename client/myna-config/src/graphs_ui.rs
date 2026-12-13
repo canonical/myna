@@ -2251,10 +2251,10 @@ mod tests {
             let popover = gtk::Popover::new();
             let menu = sink_menu(&ui, &graph, Some(0), &popover);
             let shown = texts(menu.upcast_ref());
-            for want in ["Captions on screen", "Save to a New File…"] {
+            for want in ["Captions on screen", "Read aloud", "Save to a New File…"] {
                 assert!(shown.iter().any(|t| t == want), "{want} in {shown:?}");
             }
-            for not in ["Type into the app", "Copy to the clipboard", "Read aloud"] {
+            for not in ["Type into the app", "Copy to the clipboard"] {
                 assert!(!shown.iter().any(|t| t == not), "{not} in {shown:?}");
             }
             assert!(shown.iter().any(|t| t.contains("saved to a file")));
