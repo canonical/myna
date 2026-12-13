@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 14:26+0000\n"
+"POT-Creation-Date: 2026-12-13 14:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -261,18 +261,22 @@ msgstr ""
 msgid "Speakers were not labelled: speaker identification is not installed"
 msgstr ""
 
-#: src/files.rs:370 src/captions.rs:838
+#: src/files.rs:370 src/captions.rs:897
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
-#: src/captions.rs:194
+#: src/captions.rs:203
 msgid "Captions do not listen to a microphone yet."
 msgstr ""
 
-#: src/captions.rs:196
+#: src/captions.rs:205
 msgid "A file is not something captions can follow."
 msgstr ""
 
-#: src/captions.rs:475
+#: src/captions.rs:512
 msgid "Waiting for {source} to play."
+msgstr ""
+
+#: src/captions_speech.rs:183
+msgid "Read aloud stopped: the voice cannot keep up with the captions"
 msgstr ""

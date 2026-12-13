@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 18:04+0000\n"
+"POT-Creation-Date: 2026-12-13 14:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -225,7 +225,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app.rs:146 src/graphs_ui.rs:1623 src/processing_ui.rs:731
+#: src/app.rs:146 src/graphs_ui.rs:1593 src/processing_ui.rs:731
 msgid "Model Settings"
 msgstr ""
 
@@ -502,23 +502,23 @@ msgstr ""
 msgid "Installing {model} failed"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1120 src/model_family.rs:31
+#: src/backend_ui/catalog.rs:1117 src/model_family.rs:31
 msgid "Most languages, with uneven accuracy"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1124 src/model_family.rs:35
+#: src/backend_ui/catalog.rs:1121 src/model_family.rs:35
 msgid "Best for Chinese, Japanese and Korean"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1128 src/model_family.rs:38
+#: src/backend_ui/catalog.rs:1125 src/model_family.rs:38
 msgid "Best for Hindi"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1132 src/model_family.rs:42
+#: src/backend_ui/catalog.rs:1129 src/model_family.rs:42
 msgid "Shows each word as you say it, in 35 languages"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1136 src/model_family.rs:27
+#: src/backend_ui/catalog.rs:1133 src/model_family.rs:27
 msgid "Fastest and most accurate in its 25 languages"
 msgstr ""
 
@@ -1389,7 +1389,7 @@ msgstr ""
 msgid "Process"
 msgstr ""
 
-#: src/diagnostics.rs:853 src/diagnostics.rs:1213 src/graphs_ui.rs:1687
+#: src/diagnostics.rs:853 src/diagnostics.rs:1213 src/graphs_ui.rs:1657
 msgid "not running"
 msgstr ""
 
@@ -1920,8 +1920,8 @@ msgstr ""
 
 #. TRANSLATORS: beside a group of commands the step does not
 #. listen for; they stay listed so they can be found and edited.
-#: src/graph_edit.rs:327 src/captions_live.rs:99 src/graphs_view.rs:356
-#: src/graphs_view.rs:359 src/step_options_ui.rs:817
+#: src/graph_edit.rs:327 src/captions_live.rs:99 src/graphs_view.rs:354
+#: src/graphs_view.rs:357 src/step_options_ui.rs:817
 msgid "Off"
 msgstr ""
 
@@ -1965,7 +1965,7 @@ msgstr ""
 msgid "Your setups"
 msgstr ""
 
-#: src/graphs_ui.rs:180 src/graphs_ui.rs:1469
+#: src/graphs_ui.rs:180 src/graphs_ui.rs:1457
 msgid "No speech model"
 msgstr ""
 
@@ -2145,46 +2145,41 @@ msgstr ""
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:1435
+#: src/graphs_ui.rs:1423
 msgid "Back"
 msgstr ""
 
-#: src/graphs_ui.rs:1456
+#: src/graphs_ui.rs:1444
 msgid "Used by every setup that does not choose its own model"
 msgstr ""
 
 #. TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
-#: src/graphs_ui.rs:1471
+#: src/graphs_ui.rs:1459
 msgid "Same as everyone ({model})"
 msgstr ""
 
-#: src/graphs_ui.rs:1534
+#: src/graphs_ui.rs:1499
 msgid "Changing model…"
 msgstr ""
 
-#. TRANSLATORS: Under a speech model a captions setup cannot use: it writes only once the speaker pauses.
-#: src/graphs_ui.rs:1536
-msgid "Writes only after a pause"
-msgstr ""
-
-#: src/graphs_ui.rs:1576
+#: src/graphs_ui.rs:1546
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui.rs:1592
+#: src/graphs_ui.rs:1562
 msgid "Change the Shared Model"
 msgstr ""
 
-#: src/graphs_ui.rs:1692
+#: src/graphs_ui.rs:1662
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:1695
+#: src/graphs_ui.rs:1665
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:1701
+#: src/graphs_ui.rs:1671
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
@@ -2217,7 +2212,7 @@ msgstr ""
 msgid "Cannot run"
 msgstr ""
 
-#: src/captions_live.rs:130 src/graphs_view.rs:289 src/graphs_view.rs:365
+#: src/captions_live.rs:130 src/graphs_view.rs:287 src/graphs_view.rs:363
 msgid "Modified"
 msgstr ""
 
@@ -2455,95 +2450,94 @@ msgstr ""
 msgid "Save to {file}"
 msgstr ""
 
-#: src/graphs_view.rs:244
-msgid ""
-"Captions do not type, copy or read aloud yet, so those outputs do nothing"
+#: src/graphs_view.rs:243
+msgid "Captions do not type or copy yet, so those outputs do nothing"
 msgstr ""
 
-#: src/graphs_view.rs:257
+#: src/graphs_view.rs:255
 msgid "Save to a text file"
 msgstr ""
 
 #. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
-#: src/graphs_view.rs:263
+#: src/graphs_view.rs:261
 msgid "Named after the recording, saved in {folder}"
 msgstr ""
 
-#: src/graphs_view.rs:304
+#: src/graphs_view.rs:302
 msgid "Nowhere"
 msgstr ""
 
 #. TRANSLATORS: a setup for files read aloud after its name; {kind},
 #. {model}, {steps} and {outputs} are as above, with no trigger or source.
-#: src/graphs_view.rs:316
+#: src/graphs_view.rs:314
 msgid "{kind}: {model}, then {steps}, then {outputs}."
 msgstr ""
 
-#: src/graphs_view.rs:323
+#: src/graphs_view.rs:321
 msgid ""
 "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}."
 msgstr ""
 
-#: src/graphs_view.rs:328
+#: src/graphs_view.rs:326
 msgid "no steps"
 msgstr ""
 
-#: src/graphs_view.rs:344 src/processing_ui.rs:896
+#: src/graphs_view.rs:342 src/processing_ui.rs:896
 msgid "In use."
 msgstr ""
 
-#: src/graphs_view.rs:353
+#: src/graphs_view.rs:351
 msgid "Press your shortcut and speak · types into the app you are in"
 msgstr ""
 
-#: src/graphs_view.rs:355
+#: src/graphs_view.rs:353
 msgid "Press your shortcut and speak"
 msgstr ""
 
 #. TRANSLATORS: {keys} is a shortcut, such as "Super + K".
-#: src/graphs_view.rs:383
+#: src/graphs_view.rs:381
 msgid "Press {keys} and speak"
 msgstr ""
 
-#: src/graphs_view.rs:387
+#: src/graphs_view.rs:385
 msgid "types into the app you are in"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language dictated, such as "Deutsch".
-#: src/graphs_view.rs:395
+#: src/graphs_view.rs:393
 msgid "No step runs in {language}; your words are typed unchanged"
 msgstr ""
 
 #. TRANSLATORS: a link after "Cannot run on <language>"; opens a web page to ask for support.
-#: src/graphs_view.rs:402
+#: src/graphs_view.rs:400
 msgid "Ask for it"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Opens a web page to ask for it.
-#: src/graphs_view.rs:408
+#: src/graphs_view.rs:406
 msgid "Ask for {step} in {language} on the web"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Names a link that asks a plugin for it.
-#: src/graphs_view.rs:416
+#: src/graphs_view.rs:414
 msgid "Ask for {step} in {language}"
 msgstr ""
 
-#: src/graphs_view.rs:433
+#: src/graphs_view.rs:431
 msgid "Runs whenever you press its keys"
 msgstr ""
 
-#: src/graphs_view.rs:439
+#: src/graphs_view.rs:437
 msgid "One dictation setup is always on"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:467
+#: src/graphs_view.rs:465
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:470
+#: src/graphs_view.rs:468
 msgid "{n} MB"
 msgstr ""
 

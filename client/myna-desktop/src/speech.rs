@@ -409,7 +409,9 @@ mod tests {
         let (gate, open) = std::sync::mpsc::channel::<()>();
         let open = Mutex::new(open);
         let play: Play = Arc::new(move |_, _, _| {
-            let _ = open.lock().unwrap().recv();
+            if open.lock().unwrap().recv().is_err() {
+                return Ok(());
+            }
             Ok(())
         });
         let speech = VoiceSpeech::playing(Some(provider.dir.clone()), play);

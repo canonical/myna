@@ -193,10 +193,12 @@ mod tests {
     use myna_platform::speech::SpeakError;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    type Said = Vec<(String, Option<String>, Option<String>)>;
+
     /// A voice that is busy until told otherwise.
     #[derive(Default)]
     struct Voice {
-        said: Mutex<Vec<(String, Option<String>, Option<String>)>>,
+        said: Mutex<Said>,
         busy: AtomicUsize,
         refuse: Mutex<Option<SpeakError>>,
     }
