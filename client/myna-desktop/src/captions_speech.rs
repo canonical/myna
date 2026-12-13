@@ -36,10 +36,11 @@ const CATCH_UP_FROM: Duration = Duration::from_secs(3);
 /// The wait at which the voice is at its fastest.
 const CATCH_UP_FULL: Duration = Duration::from_secs(12);
 
-/// The fastest the voice reads, times its own pace. On dense speech a
-/// Spanish voice needs about 1.2 to keep up with the English it reads;
-/// beyond 1.3 Piper's speech starts to lose its consonants.
-const FASTEST: f32 = 1.3;
+/// The fastest the voice reads, times its own pace. Piper's length scale
+/// shortens the phonemes but not the pauses: measured on the Spanish voice,
+/// 1.3 gives 13 % less audio and 2.0 35 %, and the dense speech
+/// of the e2e clip needs about 18 %. Past 1.5 the consonants start to go.
+const FASTEST: f32 = 1.5;
 
 /// How much faster than its own pace the voice reads a sentence that has
 /// waited `waited` for its turn: it rises evenly from the voice's own pace to
@@ -334,7 +335,7 @@ mod tests {
         let at = |s: f32| speed_for(Duration::from_secs_f32(s));
         assert_eq!(at(0.0), 1.0);
         assert_eq!(at(3.0), 1.0);
-        assert!((at(7.5) - 1.15).abs() < 1e-5);
+        assert!((at(7.5) - 1.25).abs() < 1e-5);
         assert!((at(12.0) - FASTEST).abs() < 1e-5);
         assert!((at(30.0) - FASTEST).abs() < 1e-5, "never faster than that");
         assert!(at(5.0) < at(6.0));
