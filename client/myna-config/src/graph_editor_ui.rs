@@ -503,7 +503,14 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
         let frame = gettextrs::gettext("Change {output}");
         graphs_ui::name_menu(&change, &frame.replace("{output}", &said));
         let row = part_row(&said, None, &change);
-        if graph.outputs.len() > 1 || graph.kind == Kind::File {
+        if graph.kind == Kind::File
+            || graph
+                .outputs
+                .iter()
+                .filter(|o| graphs_view::shows_output(graph, &o.sink))
+                .count()
+                > 1
+        {
             let remove = gtk::Button::builder()
                 .icon_name("window-close-symbolic")
                 .valign(gtk::Align::Center)
@@ -512,6 +519,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
             // TRANSLATORS: removes an output; {output} is where text goes.
             let frame = gettextrs::gettext("Remove {output}");
             name_button(&remove, &frame.replace("{output}", &said));
+            remove.set_widget_name(&format!("output-{index}-remove"));
             remove.connect_clicked({
                 let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
                 move |_| {
@@ -787,6 +795,56 @@ mod tests {
                 "{shown:?}"
             );
             assert!(shown.contains(&"None".to_owned()), "no steps: {shown:?}");
+        });
+    }
+
+    #[test]
+    fn captions_on_screen_can_be_removed_when_reading_aloud_stays() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Captions);
+            let id = ui.editor().unwrap().id.clone();
+            graphs_ui::change(&ui, &id, |g| {
+                g.outputs.push(myna_core::graphs::Output {
+                    sink: Sink::Speak,
+                    steps: Vec::new(),
+                });
+            });
+            refresh(&ui);
+            let remove = |page: &gtk::Widget, index: usize| {
+                find_named(page, &format!("output-{index}-remove"))
+            };
+            let button = remove(&page, 0).expect("a remove button");
+            button.downcast::<gtk::Button>().unwrap().emit_clicked();
+            let sinks: Vec<Sink> = ui
+                .processing()
+                .graph(&id)
+                .unwrap()
+                .outputs
+                .iter()
+                .map(|o| o.sink.clone())
+                .collect();
+            assert_eq!(sinks, [Sink::Speak]);
+            refresh(&ui);
+            assert!(remove(&page, 0).is_none(), "the last output stays");
+        });
+    }
+
+    #[test]
+    fn the_only_output_a_captions_setup_shows_cannot_be_removed() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Captions);
+            let id = ui.editor().unwrap().id.clone();
+            graphs_ui::change(&ui, &id, |g| {
+                g.outputs.push(myna_core::graphs::Output {
+                    sink: Sink::Type,
+                    steps: Vec::new(),
+                });
+            });
+            refresh(&ui);
+            assert!(
+                find_named(&page, "output-0-remove").is_none(),
+                "typing is not a captions output, so captions on screen is the last"
+            );
         });
     }
 
