@@ -1378,6 +1378,16 @@ fn model_list(
 
 /// Let a radio's words break over lines, so large text narrows the menu
 /// instead of running it past a narrow window.
+/// A recommendation's pill: one line, whatever the text size.
+fn best_pill(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .halign(gtk::Align::Start)
+        .margin_start(28)
+        .css_classes(["recommended-pill"])
+        .build()
+}
+
 fn wrap_radio(radio: &gtk::CheckButton) {
     if let Some(label) = radio.last_child().and_downcast::<gtk::Label>() {
         label.set_wrap(true);
@@ -1402,7 +1412,7 @@ fn model_menu(
         return list;
     };
     let mut group: Option<gtk::CheckButton> = None;
-    let mut choices = hub.choices();
+    let choices = hub.choices();
     // Captions show words as they are said: only a model that streams.
     let captions = !shared
         && ui
@@ -1413,9 +1423,6 @@ fn model_menu(
         .iter()
         .find(|c| c.in_use)
         .is_some_and(|c| crate::setup_start::suits_captions(&c.snap));
-    if captions {
-        choices.retain(|c| crate::setup_start::suits_captions(&c.snap));
-    }
     // One switch at a time: the others wait until it is done.
     let switching = choices.iter().any(|c| c.switching);
     if shared {
@@ -1461,7 +1468,7 @@ fn model_menu(
             .label(frame.replace("{model}", &shared_name))
             .active(own.is_none())
             .sensitive(!switching)
-            .visible(!captions || shared_streams)
+            .hexpand(true)
             .build();
         wrap_radio(&radio);
         radio.connect_toggled({
@@ -1475,10 +1482,33 @@ fn model_menu(
             }
         });
         group = Some(radio.clone());
-        list.append(&radio);
+        let line = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        line.set_visible(!captions || shared_streams);
+        line.append(&radio);
+        // The model it names is not listed again below, so its pill is here.
+        if let Some(best) = choices
+            .iter()
+            .find(|c| c.in_use)
+            .and_then(|c| c.best.as_ref())
+        {
+            line.append(&best_pill(best));
+            describe(radio.upcast_ref(), best);
+        }
+        list.append(&line);
     }
+    let following = !shared && own.is_none() && (!captions || shared_streams);
     for choice in choices {
+        // Following the shared model, its own row would be the same choice
+        // twice; pinning it is offered once the setup names a model.
+        if following && choice.in_use {
+            continue;
+        }
+        let cell = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        cell.append(&line);
+        // Captions show words as they are said: a model that waits for the
+        // end of a phrase is listed, with why it cannot be chosen.
+        let batch = captions && !crate::setup_start::suits_captions(&choice.snap);
         let picked = if shared {
             choice.in_use
         } else {
@@ -1488,7 +1518,7 @@ fn model_menu(
             .label(&choice.name)
             .active(picked)
             .hexpand(true)
-            .sensitive(choice.installing.is_none() && !switching)
+            .sensitive(choice.installing.is_none() && !switching && !batch)
             .build();
         wrap_radio(&radio);
         radio.set_group(group.as_ref());
@@ -1497,6 +1527,8 @@ fn model_menu(
         let state = match (&choice.installing, choice.switching) {
             (Some(installing), _) => Some(installing.clone()),
             (None, true) => Some(gettextrs::gettext("Changing model…")),
+            // TRANSLATORS: Under a speech model that a captions setup cannot use: it only types a phrase once it is over.
+            (None, false) if batch => Some(gettextrs::gettext("Cannot show live words")),
             (None, false) => None,
         };
         if let Some(state) = &state {
@@ -1509,14 +1541,7 @@ fn model_menu(
             describe(radio.upcast_ref(), state);
         }
         if let Some(best) = &choice.best {
-            let pill = gtk::Label::builder()
-                .label(best)
-                .valign(gtk::Align::Center)
-                .wrap(true)
-                .max_width_chars(12)
-                .css_classes(["recommended-pill"])
-                .build();
-            line.append(&pill);
+            cell.append(&best_pill(best));
             describe(radio.upcast_ref(), best);
         }
         radio.connect_toggled({
@@ -1539,7 +1564,7 @@ fn model_menu(
                 }
             }
         });
-        list.append(&line);
+        list.append(&cell);
     }
     list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     let manage = gtk::Button::builder()
@@ -2354,7 +2379,7 @@ mod tests {
                     in_use: on,
                     switching: false,
                     installing: None,
-                    best: None,
+                    best: on.then(|| "Best for English".to_owned()),
                 })
                 .collect()
         }
@@ -2479,7 +2504,6 @@ mod tests {
                 labels,
                 [
                     ("Same as everyone (myna-parakeet)".to_owned(), true),
-                    ("myna-parakeet".to_owned(), false),
                     ("myna-whisper".to_owned(), false),
                 ]
             );
@@ -2502,9 +2526,24 @@ mod tests {
             let shown: Vec<_> = radios(list.upcast_ref())
                 .iter()
                 .filter(|r| r.is_visible())
-                .map(|r| r.label().unwrap_or_default().to_string())
+                .map(|r| (r.label().unwrap_or_default().to_string(), r.is_sensitive()))
                 .collect();
-            assert_eq!(shown, ["Same as everyone (myna-parakeet)", "myna-parakeet"]);
+            assert_eq!(
+                shown,
+                [
+                    ("Same as everyone (myna-parakeet)".to_owned(), true),
+                    ("myna-whisper".to_owned(), false),
+                ],
+                "a model that cannot show live words is listed, not chosen"
+            );
+            let mut widgets = Vec::new();
+            all(list.upcast_ref(), &mut widgets);
+            let says = widgets
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Label>().ok());
+            assert!(says
+                .map(|l| l.label().to_string())
+                .any(|text| text == "Cannot show live words"));
         });
     }
 
@@ -2534,6 +2573,53 @@ mod tests {
                 .map(|r| r.label().unwrap_or_default().to_string())
                 .collect();
             assert_eq!(on, ["myna-whisper"]);
+        });
+    }
+
+    fn pills(list: &gtk::Box) -> Vec<gtk::Label> {
+        let mut widgets = Vec::new();
+        all(list.upcast_ref(), &mut widgets);
+        widgets
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Label>().ok())
+            .filter(|l| l.has_css_class("recommended-pill"))
+            .collect()
+    }
+
+    #[test]
+    fn the_best_pill_shows_once_on_one_line_beside_the_shared_model() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, _asked) = with_switches();
+            let list = model_list(&ui, "clean-and-tidy", None, &gtk::Popover::new());
+            let pills = pills(&list);
+            assert_eq!(pills.len(), 1, "the shared model is not listed twice");
+            assert!(!pills[0].wraps(), "a pill never breaks over two lines");
+            assert_eq!(pills[0].label(), "Best for English");
+        });
+    }
+
+    #[test]
+    fn a_setup_following_the_shared_model_can_pin_it_once_it_names_one() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, _asked) = with_switches();
+            let list = model_list(
+                &ui,
+                "clean-and-tidy",
+                Some("myna-whisper"),
+                &gtk::Popover::new(),
+            );
+            let labels: Vec<_> = radios(list.upcast_ref())
+                .iter()
+                .map(|r| r.label().unwrap_or_default().to_string())
+                .collect();
+            assert_eq!(
+                labels,
+                [
+                    "Same as everyone (myna-parakeet)",
+                    "myna-parakeet",
+                    "myna-whisper"
+                ]
+            );
         });
     }
 
