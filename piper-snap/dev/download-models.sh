@@ -21,6 +21,11 @@ voices=(
     "voice-en-us-ljspeech en/en_US/ljspeech/medium en_US-ljspeech-medium"
     "voice-en-us-norman en/en_US/norman/medium en_US-norman-medium"
     "voice-es-es-davefx es/es_ES/davefx/medium es_ES-davefx-medium"
+    "voice-de-de-thorsten de/de_DE/thorsten/medium de_DE-thorsten-medium"
+    "voice-fr-fr-siwis fr/fr_FR/siwis/medium fr_FR-siwis-medium"
+    "voice-it-it-paola it/it_IT/paola/medium it_IT-paola-medium"
+    "voice-pt-br-cadu pt/pt_BR/cadu/medium pt_BR-cadu-medium"
+    "voice-ru-ru-denis ru/ru_RU/denis/medium ru_RU-denis-medium"
 )
 
 fetch() { # name url

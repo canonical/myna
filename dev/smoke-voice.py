@@ -19,7 +19,15 @@ import time
 from typing import IO
 
 PATH = "/var/snap/myna-piper/common/share/provider/voice.sock"
-SENTENCES = {"en": "Good morning. How are you today?", "es": "Buenos días. ¿Cómo está usted?"}
+SENTENCES = {
+    "en": "Good morning. How are you today?",
+    "es": "Buenos días. ¿Cómo está usted?",
+    "de": "Guten Morgen. Wie geht es Ihnen heute?",
+    "fr": "Bonjour. Comment allez-vous aujourd'hui ?",
+    "it": "Buongiorno. Come sta oggi?",
+    "pt": "Bom dia. Como você está hoje?",
+    "ru": "Доброе утро. Как вы себя чувствуете сегодня?",
+}
 
 
 def connect(request: dict) -> IO[bytes]:

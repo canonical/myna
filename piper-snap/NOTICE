@@ -22,6 +22,33 @@ es_ES-davefx-medium
     (https://github.com/OHF-Voice/voice-datasets), CC0, starting from the
     rdh voice, CC0.
 
+de_DE-thorsten-medium
+    Trained on the Thorsten-Voice recordings by Thorsten Mueller
+    (https://github.com/thorstenMueller/Thorsten-Voice), CC0, starting
+    from the rdh voice, CC0.
+
+fr_FR-siwis-medium
+    Trained on the SIWIS French Speech Synthesis Database, University of
+    Edinburgh (https://datashare.is.ed.ac.uk/handle/10283/2353), CC BY 4.0,
+    starting from the Hi-Fi TTS speaker 92 voice (Cori Samuel), trained on
+    the Hi-Fi Multi-Speaker English TTS Dataset by NVIDIA, CC BY 4.0.
+
+it_IT-paola-medium
+    Trained on the paola recordings of OHF-Voice/voice-datasets
+    (https://github.com/OHF-Voice/voice-datasets), CC0, starting from the
+    Hi-Fi TTS speaker 92 voice, trained on the Hi-Fi Multi-Speaker English
+    TTS Dataset by NVIDIA, CC BY 4.0.
+
+pt_BR-cadu-medium
+    Trained on the cadu recordings of OHF-Voice/voice-datasets
+    (https://github.com/OHF-Voice/voice-datasets), CC0, starting from the
+    rdh voice, CC0.
+
+ru_RU-denis-medium
+    Trained on the denis recordings of OHF-Voice/voice-datasets
+    (https://github.com/OHF-Voice/voice-datasets), CC0, starting from the
+    rdh voice, CC0.
+
 The repository states its licence only in its metadata and ships no licence
 file, so the MIT License's terms are given here:
 

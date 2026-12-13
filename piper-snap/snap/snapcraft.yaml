@@ -96,6 +96,31 @@ components:
     description: |
       Piper voice es_ES-davefx-medium, trained on CC0 recordings. About
       63 MB.
+  voice-de-de-thorsten:
+    type: standard
+    summary: Thorsten voice (German)
+    description: |
+      Piper voice de_DE-thorsten-medium, trained on the CC0 Thorsten-Voice recordings. About 63 MB.
+  voice-fr-fr-siwis:
+    type: standard
+    summary: Siwis voice (French)
+    description: |
+      Piper voice fr_FR-siwis-medium, trained on the SIWIS French Speech Synthesis Database, CC BY 4.0. About 63 MB.
+  voice-it-it-paola:
+    type: standard
+    summary: Paola voice (Italian)
+    description: |
+      Piper voice it_IT-paola-medium, trained on CC0 recordings. About 63 MB.
+  voice-pt-br-cadu:
+    type: standard
+    summary: Cadu voice (Portuguese, Brazil)
+    description: |
+      Piper voice pt_BR-cadu-medium, trained on CC0 recordings. About 63 MB.
+  voice-ru-ru-denis:
+    type: standard
+    summary: Denis voice (Russian)
+    description: |
+      Piper voice ru_RU-denis-medium, trained on CC0 recordings. About 63 MB.
 
 parts:
   # The version dev/stage-version.sh resolved from git, from dev/prepare.sh.
@@ -153,5 +178,10 @@ parts:
       "voice-en-us-ljspeech/*": (component/voice-en-us-ljspeech)/
       "voice-en-us-norman/*": (component/voice-en-us-norman)/
       "voice-es-es-davefx/*": (component/voice-es-es-davefx)/
+      "voice-de-de-thorsten/*": (component/voice-de-de-thorsten)/
+      "voice-fr-fr-siwis/*": (component/voice-fr-fr-siwis)/
+      "voice-it-it-paola/*": (component/voice-it-it-paola)/
+      "voice-pt-br-cadu/*": (component/voice-pt-br-cadu)/
+      "voice-ru-ru-denis/*": (component/voice-ru-ru-denis)/
     prime:
       - -*
