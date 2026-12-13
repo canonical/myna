@@ -116,6 +116,15 @@ pub async fn install(
     configurator.restart_myna(cancellation).await
 }
 
+/// Start the stopped service of the add-on `snap` again.
+pub async fn restart(
+    configurator: &dyn SystemConfigurator,
+    snap: &str,
+    cancellation: crate::command::CancellationToken,
+) -> Result<(), SystemConfiguratorError> {
+    configurator.restart_service(snap, cancellation).await
+}
+
 /// Remove the add-on `snap`, or only its `component`, then restart the
 /// daemon unless `dictating`, as after an install.
 pub async fn remove(

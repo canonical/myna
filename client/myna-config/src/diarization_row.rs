@@ -48,8 +48,16 @@ pub(crate) fn trouble(standing: Standing, daemon: Option<bool>) -> Option<Troubl
     }
 }
 
-/// The command that starts the snap again when its service gave up.
-pub(crate) const RESTART: &str = "sudo snap restart myna-diarization";
+/// What the row shows while the service starts again.
+fn starting() -> gtk::Box {
+    let label = gtk::Label::new(Some(&gettextrs::gettext("Restarting…")));
+    label.add_css_class("caption");
+    label.add_css_class("dim-label");
+    let shown = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    shown.append(&label);
+    shown.append(&gtk::Spinner::builder().spinning(true).build());
+    shown
+}
 
 /// The row offering the install, or none when it is there or snapd has
 /// not said yet.
@@ -60,11 +68,9 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>) -> Option<adw::ActionRow> {
         Trouble::Missing => {
             gettextrs::gettext("Not installed. Speakers stay unlabelled until it is.")
         }
-        // TRANSLATORS: {command} is a terminal command.
-        Trouble::NotRunning => gettextrs::gettext(
-            "Not running, so speakers stay unlabelled. Restart it with: {command}",
-        )
-        .replace("{command}", RESTART),
+        Trouble::NotRunning => {
+            gettextrs::gettext("Not running, so speakers stay unlabelled until it starts.")
+        }
     };
     let row = adw::ActionRow::builder()
         .title(gettextrs::gettext("Speaker identification"))
@@ -74,11 +80,30 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>) -> Option<adw::ActionRow> {
         .use_markup(false)
         .build();
     row.set_widget_name("diarization");
-    if trouble == Trouble::NotRunning {
+    if ui.busy_with(SNAP) {
+        row.add_suffix(&if trouble == Trouble::NotRunning {
+            starting()
+        } else {
+            ui.meter()
+        });
         return Some(row);
     }
-    if ui.busy_with(SNAP) {
-        row.add_suffix(&ui.meter());
+    if trouble == Trouble::NotRunning {
+        let button = gtk::Button::builder()
+            .label(gettextrs::gettext("Restart"))
+            .valign(gtk::Align::Center)
+            .sensitive(!ui.busy())
+            .build();
+        crate::processing_ui::describe(button.upcast_ref(), &subtitle);
+        button.connect_clicked({
+            let ui = Rc::downgrade(ui);
+            move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    ui.change_addon(SNAP, Action::Restart);
+                }
+            }
+        });
+        row.add_suffix(&button);
         return Some(row);
     }
     let button = gtk::Button::builder()
@@ -209,17 +234,36 @@ mod tests {
             *ui.diarizing.borrow_mut() = Some(true);
             assert!(row(&ui).is_none());
             *ui.diarizing.borrow_mut() = Some(false);
-            let shown = row(&ui).expect("a row");
-            assert!(
-                shown.subtitle().is_some_and(|s| s.contains(RESTART)),
-                "{:?}",
-                shown.subtitle()
+            assert_eq!(
+                pressed(&ui),
+                Some((SNAP.to_owned(), Action::Restart)),
+                "Restart, not Install"
             );
-            let mut inside = Vec::new();
-            crate::processing_ui::tests::all(shown.upcast_ref(), &mut inside);
-            assert!(inside
-                .iter()
-                .all(|w| w.downcast_ref::<gtk::Button>().is_none()));
+            let text = row(&ui).and_then(|r| r.subtitle()).unwrap_or_default();
+            assert!(!text.contains("sudo"), "no command for the person: {text}");
         });
+    }
+
+    /// What the Restart button runs as root, from the plan the configurator
+    /// builds, through the privileged validator; and nothing broader.
+    #[test]
+    fn what_restart_runs_passes_the_privileged_validator_and_nothing_broader() {
+        use crate::apply_plan::{encode_plan, validate_plan, PlanKind, PlanOperation};
+        use crate::command::CommandRequest;
+        let plan_of = |arguments: Vec<String>| {
+            encode_plan(
+                PlanKind::SetUp,
+                &[CommandRequest::new("snap".to_owned(), arguments)],
+            )
+        };
+        let restart = crate::adapters::system_configurator::restart_arguments;
+        let json = plan_of(restart(SNAP)).expect("the client builds a plan the executor takes");
+        let decoded: Vec<PlanOperation> = serde_json::from_str(&json).expect("a plan");
+        assert_eq!(validate_plan(PlanKind::SetUp, &decoded), Ok(()));
+        for other in ["myna", "myna-parakeet", "snapd", "myna-diarization-evil"] {
+            assert!(plan_of(restart(other)).is_err(), "{other}");
+        }
+        let extra = ["restart", SNAP, "--reload"].map(String::from).to_vec();
+        assert!(plan_of(extra).is_err());
     }
 }

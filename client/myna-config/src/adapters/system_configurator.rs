@@ -194,6 +194,27 @@ impl SystemConfigurator for PkexecSystemConfigurator {
         .map_err(|failure| failure.into_parts().1)
     }
 
+    async fn restart_service(
+        &self,
+        snap: &str,
+        cancellation: CancellationToken,
+    ) -> Result<(), SystemConfiguratorError> {
+        let operations = [CommandRequest::new(
+            "snap".to_owned(),
+            restart_arguments(snap),
+        )];
+        execute_plan(
+            self.runner.as_ref(),
+            &self.executor,
+            PlanKind::SetUp,
+            &operations,
+            cancellation,
+        )
+        .await
+        .map(|_| ())
+        .map_err(|failure| failure.into_parts().1)
+    }
+
     async fn install_snap(
         &self,
         snap: &str,
@@ -260,6 +281,11 @@ pub(crate) fn set_up_arguments(plan: &SetUpPlan) -> Vec<Vec<String>> {
         .as_ref()
         .map(|snap| words(&["connect", "myna:backend", &format!("{snap}:provider")]));
     flag.into_iter().chain(installs).chain(connect).collect()
+}
+
+/// The `snap` arguments that restart `snap`'s services.
+pub(crate) fn restart_arguments(snap: &str) -> Vec<String> {
+    vec!["restart".to_owned(), snap.to_owned()]
 }
 
 /// How a report names a snapd request: method, path and what it asks for.

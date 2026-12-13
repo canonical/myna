@@ -431,11 +431,9 @@ fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
         warnings.push(if diarizer_installed {
             Warning {
                 cause: gettextrs::gettext("Speaker identification is not running"),
-                // TRANSLATORS: {command} is a terminal command.
                 remedy: gettextrs::gettext(
-                    "It is installed, but the daemon finds no provider, so setups that label speakers leave them unlabelled. Restart it with: {command}",
-                )
-                .replace("{command}", crate::diarization_row::RESTART),
+                    "It is installed, but the daemon finds no provider, so setups that label speakers leave them unlabelled. Open a setup that labels speakers and press Restart on its Speaker identification row.",
+                ),
             }
         } else {
             Warning {
@@ -2254,12 +2252,8 @@ mod tests {
         assert_eq!(report.warnings().len(), 1, "{:?}", report.warnings());
         let warning = &report.warnings()[0];
         assert!(warning.cause.contains("is not running"), "{warning:?}");
-        assert!(
-            warning
-                .remedy
-                .contains("sudo snap restart myna-diarization"),
-            "{warning:?}"
-        );
+        assert!(warning.remedy.contains("press Restart"), "{warning:?}");
+        assert!(!warning.remedy.contains("sudo"), "{warning:?}");
         assert_eq!(
             field_value(&report.copy_text(), "Speaker identification"),
             Some("not running")

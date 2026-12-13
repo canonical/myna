@@ -228,9 +228,10 @@ pub fn validate_plan(kind: PlanKind, plan: &[PlanOperation]) -> Result<(), Strin
 }
 
 /// The flag, installs of Myna, the known backends and the add-ons (text
-/// model providers and voices) with their downloads, and Myna's backend
-/// plug connected to one of theirs: the prompt says it sets Myna up, so it
-/// touches nothing else.
+/// model providers and voices) with their downloads, Myna's backend
+/// plug connected to one of theirs, and a restart of the speaker
+/// identification service: the prompt says it sets Myna up, so it touches
+/// nothing else.
 fn validate_set_up(args: &[&str]) -> Result<(), String> {
     use crate::addons::{is_addon, is_addon_component};
     let is_provider = |snap: &str| {
@@ -249,6 +250,9 @@ fn validate_set_up(args: &[&str]) -> Result<(), String> {
             _ => Err(format!("{slot} is not a model's provider slot")),
         },
         ["install", INSTALL_FLAG, snap] => Err(format!("{snap} is not one of Myna's snaps")),
+        // The speaker identification service, which gives up for good when
+        // systemd's start limit trips.
+        ["restart", snap] if *snap == crate::diarization_row::SNAP => Ok(()),
         _ => Err(unexpected(args)),
     }
 }

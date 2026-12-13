@@ -97,6 +97,21 @@ pub trait SystemConfigurator {
         cancellation: CancellationToken,
     ) -> Result<(), SystemConfiguratorError>;
 
+    /// Restart the add-on `snap`'s services as root under one `pkexec`, for
+    /// one whose service gave up (systemd's start limit) and that nothing
+    /// else starts again.
+    async fn restart_service(
+        &self,
+        snap: &str,
+        _cancellation: CancellationToken,
+    ) -> Result<(), SystemConfiguratorError> {
+        Err(SystemConfiguratorError::snapd_execution(
+            crate::snap_install::components_request(snap),
+            None,
+            "not supported here".to_owned(),
+        ))
+    }
+
     /// Start installing `snap` from the deb's channel, as the user: snapd
     /// raises polkit's prompt itself. The change it started, none when it is
     /// installed already, whatever channel it follows.
