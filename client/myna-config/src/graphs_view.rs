@@ -65,7 +65,7 @@ pub fn blurb(graph: &Graph) -> Option<String> {
                 .find_map(|step| step.params.get("to"))
                 .map(|to| step_view::tongue_name(to))
                 .unwrap_or_default();
-            // TRANSLATORS: {language} is the language typed, such as "Español".
+            // TRANSLATORS: {language} is the language typed, such as "Français".
             let frame = gettextrs::gettext("Types your words in {language}");
             frame.replace("{language}", &to)
         }
@@ -77,7 +77,7 @@ pub fn blurb(graph: &Graph) -> Option<String> {
                 .find_map(|step| step.params.get("to"))
                 .map(|to| step_view::tongue_name(to))
                 .unwrap_or_default();
-            // TRANSLATORS: {language} is the language read aloud, such as "Español".
+            // TRANSLATORS: {language} is the language read aloud, such as "Français".
             let frame = gettextrs::gettext("Types what you say, reads it aloud in {language}");
             frame.replace("{language}", &to)
         }
@@ -678,7 +678,7 @@ mod tests {
         assert_eq!(name(&interpreter), "Interpreter");
         assert_eq!(
             blurb(&interpreter).as_deref(),
-            Some("Types what you say, reads it aloud in Español")
+            Some("Types what you say, reads it aloud in Français")
         );
         assert_eq!(caveat(&interpreter), None);
     }

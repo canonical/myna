@@ -336,7 +336,7 @@ pub fn presets() -> Vec<Graph> {
                 Output::default(),
                 Output {
                     sink: Sink::Speak,
-                    steps: vec![GraphStep::new("text.translate").with("to", "es")],
+                    steps: vec![GraphStep::new("text.translate").with("to", "fr")],
                 },
             ],
             ..preset("interpreter", "Interpreter", vec![])

@@ -21,17 +21,18 @@ pub(crate) fn parse(json: Option<&str>) -> Vec<Voice> {
         .unwrap_or_default()
 }
 
-/// The language `graph` reads aloud in, when the setup itself says: what it
-/// translates to for that output, else the one it assumes.
-fn language(graph: &Graph) -> Option<String> {
+/// The language `graph` reads aloud in: what reaches its Read aloud output
+/// after the output's own steps, which is `left`, the language the graph's
+/// own steps leave, unless one of them translates.
+fn language(graph: &Graph, left: &str) -> Option<String> {
     let speak = graph.outputs.iter().find(|o| o.sink == Sink::Speak)?;
     let to = speak
         .steps
         .iter()
-        .chain(&graph.steps)
         .filter(|step| step.on)
+        .rev()
         .find_map(|step| step.params.get("to"));
-    let tag = to.cloned().unwrap_or_else(|| graph.language.clone());
+    let tag = to.map_or(left, String::as_str);
     let bare = tag.split(['-', '_']).next().unwrap_or_default();
     (!bare.is_empty()).then(|| bare.to_owned())
 }
@@ -39,8 +40,12 @@ fn language(graph: &Graph) -> Option<String> {
 /// The choices as (voice id, words), Automatic first, and which is chosen.
 /// A voice that is not installed, or reads another language, shows as
 /// Automatic, which is what happens to it.
-pub(crate) fn choices(graph: &Graph, voices: &[Voice]) -> (Vec<(Option<String>, String)>, usize) {
-    let language = language(graph);
+pub(crate) fn choices(
+    graph: &Graph,
+    voices: &[Voice],
+    left: &str,
+) -> (Vec<(Option<String>, String)>, usize) {
+    let language = language(graph, left);
     let mut fitting: Vec<&Voice> = voices
         .iter()
         .filter(|v| language.as_deref().is_none_or(|l| v.reads(l)))
@@ -59,10 +64,16 @@ pub(crate) fn choices(graph: &Graph, voices: &[Voice]) -> (Vec<(Option<String>, 
     (choices, selected)
 }
 
+/// The language the graph's own steps leave, which its Read aloud output's
+/// own steps start from.
+fn left(ui: &Rc<ProcessingUi>, graph: &Graph) -> String {
+    crate::graph_edit::left_in(graph, &ui.dictated(), &ui.world()).to_string()
+}
+
 /// The row for `graph`; none when it reads nothing aloud.
 pub(crate) fn row(ui: &Rc<ProcessingUi>, graph: &Graph) -> Option<adw::PreferencesRow> {
     graph.outputs.iter().find(|o| o.sink == Sink::Speak)?;
-    let (choices, selected) = choices(graph, &ui.voices.borrow());
+    let (choices, selected) = choices(graph, &ui.voices.borrow(), &left(ui, graph));
     let title = gettextrs::gettext("Voice");
     if choices.len() == 1 {
         return Some(missing_row(ui, graph, &title).upcast());
@@ -90,7 +101,7 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>, graph: &Graph) -> Option<adw::Preferenc
 /// button that fixes it, installing the voice snap with the language's
 /// voice, connecting it, or adding the voice to it.
 fn missing_row(ui: &Rc<ProcessingUi>, graph: &Graph, title: &str) -> adw::ActionRow {
-    let language = language(graph).unwrap_or_else(|| ui.dictated().language);
+    let language = language(graph, &left(ui, graph)).unwrap_or_default();
     let standing = ui
         .standings
         .borrow()
@@ -160,12 +171,39 @@ mod tests {
     }
 
     fn interpreter() -> Graph {
-        presets().remove(3)
+        speaking("es")
+    }
+
+    /// The Interpreter reading aloud in `to`.
+    fn speaking(to: &str) -> Graph {
+        let mut graph = presets().remove(3);
+        graph.outputs[1].steps[0]
+            .params
+            .insert("to".into(), to.into());
+        graph
+    }
+
+    #[test]
+    fn the_shipped_interpreter_reads_french_which_no_voice_reads_yet() {
+        let (offered, _) = choices(&presets().remove(3), &voices(), "en");
+        assert_eq!(offered.len(), 1, "Automatic alone: the row says why");
+    }
+
+    #[test]
+    fn a_setup_with_no_translation_reads_the_language_that_reaches_it() {
+        let mut graph = interpreter();
+        graph.outputs[1].steps.clear();
+        let (offered, _) = choices(&graph, &voices(), "en");
+        let words: Vec<_> = offered.iter().map(|(_, w)| w.as_str()).collect();
+        assert_eq!(words, ["Automatic", "Norman (en-US)"]);
+        graph.outputs[1].steps = speaking("es").outputs[1].steps.clone();
+        graph.outputs[1].steps[0].on = false;
+        assert_eq!(choices(&graph, &voices(), "en").0.len(), 2, "off: English");
     }
 
     #[test]
     fn only_voices_of_the_translation_are_offered() {
-        let (offered, selected) = choices(&interpreter(), &voices());
+        let (offered, selected) = choices(&interpreter(), &voices(), "en");
         let words: Vec<_> = offered.iter().map(|(_, w)| w.as_str()).collect();
         assert_eq!(words, ["Automatic", "Davefx (es-ES)"]);
         assert_eq!(selected, 0);
@@ -175,13 +213,14 @@ mod tests {
     fn the_stored_voice_is_selected_and_one_that_cannot_read_is_not() {
         let mut graph = interpreter();
         graph.voice = Some("es_ES-davefx-medium".into());
-        assert_eq!(choices(&graph, &voices()).1, 1);
+        assert_eq!(choices(&graph, &voices(), "").1, 1);
         graph.voice = Some("en_US-norman-medium".into());
-        assert_eq!(choices(&graph, &voices()).1, 0);
+        assert_eq!(choices(&graph, &voices(), "").1, 0);
         graph.outputs[1].steps.clear();
-        let (offered, selected) = choices(&graph, &voices());
+        let (offered, selected) = choices(&graph, &voices(), "");
         assert_eq!(offered.len(), 3, "no language known: all of them");
         assert_eq!(offered[selected].0.as_deref(), Some("en_US-norman-medium"));
+        assert_eq!(choices(&graph, &voices(), "es").0.len(), 2);
     }
 
     /// The row's subtitle and, clicked, what its one button asked for.
@@ -242,10 +281,7 @@ mod tests {
                     install("voice-es-es-davefx")
                 )
             );
-            let mut french = interpreter();
-            french.outputs[1].steps[0]
-                .params
-                .insert("to".into(), "fr".into());
+            let french = speaking("fr");
             assert_eq!(
                 missing(&ui, &french),
                 ("No voice reads this language yet".into(), None)

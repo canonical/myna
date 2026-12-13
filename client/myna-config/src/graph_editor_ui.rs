@@ -248,7 +248,7 @@ fn refresh_one(ui: &Rc<ProcessingUi>, editor: &Editor) {
         editor.banner.set_revealed(true);
         crate::processing_ui::describe(editor.banner.upcast_ref(), &idle.note);
     }
-    let mut rows = step_list_view::rows(ui, &editor.id, shown);
+    let mut rows = step_list_view::rows(ui, &editor.id, None, shown);
     if rows.is_empty() {
         let none = adw::ActionRow::builder()
             .title(gettextrs::gettext("None"))
@@ -527,6 +527,13 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
             row.add_suffix(&remove);
         }
         put(&editor.outputs, row.upcast());
+        if output.sink == Sink::Speak {
+            let world = ui.world();
+            let spoken = graph_edit::spoken_steps(graph, &ui.dictated(), &world);
+            for row in step_list_view::rows(ui, &editor.id, Some(index), spoken) {
+                put(&editor.outputs, row);
+            }
+        }
     }
     if let Some(row) = crate::voice_row::row(ui, graph) {
         put(&editor.outputs, row);
@@ -918,6 +925,41 @@ mod tests {
             row.set_selected(1);
             let stored = ui.processing().graph(&id).unwrap().voice.clone();
             assert_eq!(stored.as_deref(), Some("es_ES-davefx-medium"));
+        });
+    }
+
+    #[test]
+    fn the_read_aloud_output_shows_its_steps_and_the_voices_follow_them() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Dictation);
+            let id = ui.editor().unwrap().id.clone();
+            *ui.voices.borrow_mut() = crate::voice_row::parse(Some(
+                r#"[{"id":"en_US-norman-medium","language":"en-US","name":"Norman"}]"#,
+            ));
+            let outputs = myna_core::graphs::presets().remove(3).outputs;
+            graphs_ui::change(&ui, &id, |g| g.outputs = outputs);
+            refresh(&ui);
+            let to = find_named(&page, "output-1-step-0-to")
+                .and_then(|w| w.downcast::<adw::ComboRow>().ok())
+                .expect("the read-aloud translate step");
+            let said = to.selected_item().and_downcast::<gtk::StringObject>();
+            assert_eq!(said.unwrap().string(), "Français");
+            assert!(find_named(&page, "output-1-step-0-remove").is_none());
+            let voice = find_named(&page, "voice").expect("a row");
+            assert!(
+                voice.downcast_ref::<adw::ComboRow>().is_none(),
+                "no voice reads French: nothing to pick"
+            );
+            let off = find_named(&page, "output-1-step-0-on")
+                .and_then(|w| w.downcast::<gtk::Switch>().ok())
+                .expect("its switch");
+            off.set_active(false);
+            let stored = ui.processing().graph(&id).unwrap().outputs[1].steps[0].on;
+            assert!(!stored);
+            let voice = find_named(&page, "voice")
+                .and_then(|w| w.downcast::<adw::ComboRow>().ok())
+                .expect("English is read: Norman is offered");
+            assert_eq!(voice.model().unwrap().n_items(), 2);
         });
     }
 

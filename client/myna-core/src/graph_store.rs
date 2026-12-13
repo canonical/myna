@@ -451,7 +451,7 @@ mod tests {
             task: "text.translate".into(),
             class: Class::Translate,
             accepts: Tongue::parse("en"),
-            produces: Tongue::parse("es"),
+            produces: Tongue::parse("fr"),
             installed: true,
             latency_ms: 10,
             quality: 500,
@@ -466,7 +466,7 @@ mod tests {
         assert_eq!(ids, ["out-1-step-0"]);
         assert!(matches!(
             plan.get("out-1-step-0"),
-            Some(Outcome::Runs { produces, .. }) if *produces == Tongue::parse("es")
+            Some(Outcome::Runs { produces, .. }) if *produces == Tongue::parse("fr")
         ));
     }
 }

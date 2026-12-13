@@ -12,16 +12,19 @@ use crate::graph_edit::{Edit, Install, ShownStep};
 use crate::graph_editor_ui::edit;
 use crate::processing_ui::ProcessingUi;
 
-/// A row for each of graph `id`'s `steps`.
+/// A row for each of graph `id`'s `steps`, or with `output` of that
+/// output's own steps, which can be switched and aimed at another language
+/// but not moved or removed.
 pub(crate) fn rows(
     ui: &Rc<ProcessingUi>,
     id: &str,
+    output: Option<usize>,
     steps: Vec<ShownStep>,
 ) -> Vec<adw::PreferencesRow> {
     // A step without settings keeps their room, so the switches line up.
     let settings = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     let rows = steps.into_iter().enumerate();
-    rows.map(|(index, step)| step_row(ui, id, index, step, &settings))
+    rows.map(|(index, step)| step_row(ui, id, output, index, step, &settings))
         .collect()
 }
 
@@ -29,6 +32,7 @@ pub(crate) fn rows(
 fn step_row(
     ui: &Rc<ProcessingUi>,
     id: &str,
+    output: Option<usize>,
     index: usize,
     step: ShownStep,
     settings_room: &gtk::SizeGroup,
@@ -36,8 +40,18 @@ fn step_row(
     // Makes the edit a control asks for.
     let send = || {
         let (ui, id) = (Rc::downgrade(ui), id.to_owned());
-        move |change| edit(&ui, &id, change)
+        move |change| {
+            let change = match output {
+                Some(index) => Edit::Output {
+                    index,
+                    edit: Box::new(change),
+                },
+                None => change,
+            };
+            edit(&ui, &id, change)
+        }
     };
+    let scope = output.map_or(String::new(), |o| format!("output-{o}-"));
     let shown_on = step.shown_on();
     let row: adw::ActionRow = match step.targets {
         Some(targets) => {
@@ -55,7 +69,7 @@ fn step_row(
                 ))
                 .build();
             combo.set_selected(u32::try_from(targets.selected).unwrap_or(0));
-            combo.set_widget_name(&format!("step-{index}-to"));
+            combo.set_widget_name(&format!("{scope}step-{index}-to"));
             let send = send();
             combo.connect_selected_notify(move |combo| {
                 if let Some(to) = targets.tags.get(combo.selected() as usize).cloned() {
@@ -79,7 +93,7 @@ fn step_row(
         .sensitive(!step.cannot_run)
         .valign(gtk::Align::Center)
         .tooltip_text(gettextrs::gettext("Use This Step"))
-        .name(format!("step-{index}-on"))
+        .name(format!("{scope}step-{index}-on"))
         .build();
     switch.connect_active_notify({
         let send = send();
@@ -98,12 +112,12 @@ fn step_row(
         ask_link(&row, &step.status, request);
     }
     row.add_suffix(&switch);
-    if step.has_settings {
+    if step.has_settings && output.is_none() {
         let settings = gtk::Button::builder()
             .icon_name("emblem-system-symbolic")
             .tooltip_text(gettextrs::gettext("Settings"))
             .valign(gtk::Align::Center)
-            .name(format!("step-{index}-settings"))
+            .name(format!("{scope}step-{index}-settings"))
             .build();
         settings.add_css_class("flat");
         // TRANSLATORS: a button's name; {step} is a processing step such as "Tidy up speech".
@@ -124,13 +138,16 @@ fn step_row(
         settings_room.add_widget(&room);
         row.add_suffix(&room);
     }
+    if output.is_some() {
+        return row.upcast();
+    }
     let button = |icon: &str, tooltip: String, name: &str, sensitive: bool, change: Edit| {
         let button = gtk::Button::builder()
             .icon_name(icon)
             .tooltip_text(&tooltip)
             .valign(gtk::Align::Center)
             .sensitive(sensitive)
-            .name(format!("step-{index}-{name}"))
+            .name(format!("{scope}step-{index}-{name}"))
             .build();
         button.add_css_class("flat");
         button.update_property(&[gtk::accessible::Property::Label(&tooltip)]);
@@ -291,7 +308,7 @@ mod tests {
                 changed: false,
             };
             let list = gtk::ListBox::new();
-            for row in rows(&ui, "g", vec![step(true), step(false), step(true)]) {
+            for row in rows(&ui, "g", None, vec![step(true), step(false), step(true)]) {
                 list.append(&row);
             }
             let window = gtk::Window::builder()

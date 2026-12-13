@@ -37,6 +37,12 @@ pub enum Edit {
         step: usize,
         params: std::collections::BTreeMap<String, String>,
     },
+    /// `edit` to the steps of the graph's output `index`, which only that
+    /// output runs. Not a rename, a delete or another output's.
+    Output {
+        index: usize,
+        edit: Box<Edit>,
+    },
     Delete,
 }
 
@@ -55,6 +61,21 @@ pub fn apply(processing: &mut Graphs, id: &str, edit: Edit) -> bool {
     let Some(graph) = processing.graphs.get_mut(index) else {
         return false;
     };
+    if let Edit::Output { index, edit } = edit {
+        let Some(output) = graph.outputs.get_mut(index) else {
+            return false;
+        };
+        if matches!(*edit, Edit::Rename(_) | Edit::Delete | Edit::Output { .. }) {
+            return false;
+        }
+        let mut own = Graphs {
+            graphs: vec![Graph::new("o", "o", std::mem::take(&mut output.steps))],
+            active: None,
+        };
+        let done = apply(&mut own, "o", *edit);
+        output.steps = own.graphs.remove(0).steps;
+        return done;
+    }
     let count = graph.steps.len();
     match edit {
         Edit::Rename(name) => {
@@ -90,6 +111,7 @@ pub fn apply(processing: &mut Graphs, id: &str, edit: Edit) -> bool {
         | Edit::Params { .. }
         | Edit::Switch { .. }
         | Edit::Target { .. }
+        | Edit::Output { .. }
         | Edit::Delete => return false,
     }
     true
@@ -134,6 +156,20 @@ fn downloads(snap: &str, needed: &[Component]) -> Vec<String> {
         .collect()
 }
 
+/// The language the graph's own steps leave `dictated` in: the target of
+/// the last one that translates, else `dictated`.
+pub fn left_in(graph: &Graph, dictated: &Tongue, world: &World) -> Tongue {
+    let lines = step_view::lines(graph, dictated, world);
+    let mut left = dictated.clone();
+    for (step, line) in graph.steps.iter().zip(lines) {
+        let runs = matches!(line.state, State::Ready | State::Needs(_));
+        if let (true, true, Some(to)) = (step.on, runs, step.params.get("to")) {
+            left = Tongue::parse(to);
+        }
+    }
+    left
+}
+
 /// The steps of the graph's Read aloud output, which only that output runs,
 /// as [`steps`] shows them. The language they read is the one the graph's
 /// own steps leave, which is `dictated` when it has none.
@@ -146,7 +182,7 @@ pub fn spoken_steps(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Show
         return Vec::new();
     };
     let after = Graph::new("", "", own.steps.clone());
-    steps(&after, dictated, world, |_| false)
+    steps(&after, &left_in(graph, dictated, world), world, |_| false)
 }
 
 /// What a step in a graph still needs, from the first add-on it needs
@@ -448,17 +484,67 @@ mod tests {
     }
 
     #[test]
+    fn an_output_step_is_edited_where_it_stands_and_no_other() {
+        let mut processing = Graphs {
+            graphs: vec![myna_core::graphs::presets().remove(3)],
+            active: None,
+        };
+        let id = processing.graphs[0].id.clone();
+        let to = |p: &Graphs| p.graphs[0].outputs[1].steps[0].params["to"].clone();
+        let aim = |index, edit| Edit::Output {
+            index,
+            edit: Box::new(edit),
+        };
+        let target = Edit::Target {
+            step: 0,
+            to: "es".into(),
+        };
+        assert!(apply(&mut processing, &id, aim(1, target.clone())));
+        assert_eq!(to(&processing), "es");
+        assert!(processing.graphs[0].steps.is_empty());
+        assert!(apply(
+            &mut processing,
+            &id,
+            aim(1, Edit::Switch { step: 0, on: false })
+        ));
+        assert!(!processing.graphs[0].outputs[1].steps[0].on);
+        assert!(
+            !apply(&mut processing, &id, aim(5, target.clone())),
+            "no such output"
+        );
+        assert!(!apply(&mut processing, &id, aim(1, Edit::Delete)));
+        assert!(!apply(&mut processing, &id, aim(1, aim(1, target))));
+        assert_eq!(processing.graphs.len(), 1);
+    }
+
+    #[test]
+    fn the_language_a_graph_leaves_is_where_its_output_steps_start() {
+        let graph = Graph::new(
+            "g",
+            "G",
+            vec![GraphStep::new("text.translate").with("to", "de")],
+        );
+        let left = left_in(&graph, &Tongue::parse("en"), &world());
+        assert_eq!(left.language, "de");
+        let none = Graph::new("g", "G", vec![]);
+        assert_eq!(
+            left_in(&none, &Tongue::parse("en"), &world()).language,
+            "en"
+        );
+    }
+
+    #[test]
     fn the_read_aloud_steps_are_shown_and_offer_what_they_lack() {
         let mut graph = myna_core::graphs::presets().remove(3);
         let shown = spoken_steps(&graph, &Tongue::parse("en"), &world());
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].title, "Translate");
-        assert_eq!(shown[0].install, None, "German is served");
+        assert!(shown[0].install.is_some(), "French is not served");
         graph.outputs[1].steps[0]
             .params
-            .insert("to".into(), "fr".into());
+            .insert("to".into(), "de".into());
         let shown = spoken_steps(&graph, &Tongue::parse("en"), &world());
-        assert!(shown[0].install.is_some());
+        assert_eq!(shown[0].install, None, "German is served");
         assert!(spoken_steps(
             &Graph::new("c", "C", vec![]),
             &Tongue::parse("en"),
