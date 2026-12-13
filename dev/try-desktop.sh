@@ -2,7 +2,7 @@
 # A desktop VM running THIS tree's Myna, to try by hand (not a test).
 #
 # Usage: dev/try-desktop.sh --desktop xubuntu|gnome|kde --release noble|resolute|stonking ACTION
-#          [--onboard] [--host HOST|local] [--ppa] [--snap head|FILE]...
+#          [--onboard] [--host HOST|local] [--head] [--snap head|FILE]...
 #   (or: make try-desktop DESKTOP=xubuntu RELEASE=noble ACTION=up)
 #
 #   up       create myna-try-<desktop>-<release> from the e2e VM's `installed`
@@ -23,13 +23,14 @@
 #
 # Onboarding from scratch: `onboard` creates myna-onboard-<desktop>-<release>
 # from the e2e VM's `bare` snapshot (no myna snaps, no user-daemons flag),
-# installs the myna-config deb built from HEAD (or, with --ppa, the one the
-# edge PPA, ppa:canonical-desktop-team/myna, publishes) and snapshots
-# `onboard`; Settings' onboarding then installs the snaps itself, from the
-# channel the deb names. Run it again to throw away what the last session did:
+# installs the myna-config deb of the edge PPA (ppa:charles05/myna-edge, the
+# state Charles runs; ready in seconds) or, with --head, one built from HEAD
+# with PPA_TAG=edge, and snapshots `onboard`; Settings' onboarding then
+# installs the snaps itself, from the channel the deb names: both debs are the
+# edge flavour, so latest/edge/main. Run it again to throw away what the last session did:
 # the `onboard` snapshot is restored (seconds on zfs, never a reprovision) and
 # the desktop is up again. It rebuilds the VM instead when the request differs
-# from the snapshot (another HEAD, --ppa, other --snap). --snap FILE sideloads a
+# from the snapshot (another HEAD, --head, other --snap). --snap FILE sideloads a
 # snap built from the tree (repeatable; `head` builds the myna snap from HEAD)
 # for unpublished work; its .comp files are installed with it when they sit
 # beside it. console, audio, down, delete and status take --onboard to act on
@@ -86,7 +87,7 @@ die() { echo "try-desktop: $*" >&2; exit 1; }
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
 
-DESK=xubuntu REL=noble ACTION='' ONBOARD='' PPA='' HOST=${TRY_HOST:-}
+DESK=xubuntu REL=noble ACTION='' ONBOARD='' HEAD_DEB='' HOST=${TRY_HOST:-}
 SNAPS=()
 while [ $# -gt 0 ]; do
     case $1 in
@@ -94,7 +95,7 @@ while [ $# -gt 0 ]; do
         --release) REL=$2; shift 2 ;;
         --host) HOST=$2; shift 2 ;;
         --onboard) ONBOARD=1; shift ;;
-        --ppa) PPA=1; shift ;;
+        --head) HEAD_DEB=1; shift ;;
         --snap) SNAPS+=("$2"); shift 2 ;;
         -h|--help) usage; exit 0 ;;
         onboard) ONBOARD=1; ACTION=$1; shift ;;
@@ -105,8 +106,8 @@ done
 [ -n "$ACTION" ] || { usage >&2; exit 2; }
 if [ -n "$ONBOARD" ]; then HOST=${HOST:-$CHUG}; fi
 [ "$HOST" != local ] || HOST=''
-if [ -n "$PPA${SNAPS[*]:-}" ] && [ "$ACTION" != onboard ]; then
-    die "--ppa and --snap belong to onboard"
+if [ -n "$HEAD_DEB${SNAPS[*]:-}" ] && [ "$ACTION" != onboard ]; then
+    die "--head and --snap belong to onboard"
 fi
 if [ -n "$ONBOARD" ]; then
     case $ACTION in
@@ -338,14 +339,17 @@ cd work/myna-config-*/ && TMPDIR=/var/tmp SBUILD_CONFIG=\$HOME/mt-build/sbuild-n
 
 # The deb, sbuilt for the release. Cached by commit.
 build_deb() {
-    local stage=$TRY_DIR/deb-$REL out ppa=()
+    local stage=$TRY_DIR/deb-$REL${DEB_TAG:+-$DEB_TAG} out ppa=()
     out=$stage/myna-config.deb
     if [ -f "$out" ] && [ "$(cat "$stage.head" 2>/dev/null)" = "$HEAD_SHA" ]; then
         echo "== deb: cached for ${HEAD_SHA:0:8}"
         return 0
     fi
     guard
-    if git -C "$REPO" merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+    if [ -n "${DEB_TAG:-}" ]; then
+        # A flavour only: no ~<tag>N, which build-source.sh allows on main alone.
+        ppa=("PPA_TAG=$DEB_TAG")
+    elif git -C "$REPO" merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
         ppa=(PPA=1)
     else
         echo "== deb: HEAD is not on origin/main, so no ~ppa1 version (the PPA cannot publish this commit)"
@@ -371,7 +375,7 @@ install_artifacts() {
     local before after plug slot
     wait_snapd_idle "$TRY"
     lxc file push "$TRY_DIR/myna.snap" "$TRY/root/myna.snap"
-    lxc file push "$TRY_DIR/deb-$REL/myna-config.deb" "$TRY/root/myna-config.deb"
+    lxc file push "$TRY_DIR/deb-$REL${DEB_TAG:+-$DEB_TAG}/myna-config.deb" "$TRY/root/myna-config.deb"
 
     # A running HUD blocks the snap refresh (issue #38): stop it, and the
     # daemon that would bring it back.
@@ -492,7 +496,7 @@ do_reset() {
 # What the `onboard` snapshot was made from: a change in the request rebuilds.
 onboard_spec() {
     local s f
-    if [ -n "$PPA" ]; then s=ppa; else s=deb-${HEAD_SHA:0:12}; fi
+    if [ -n "$HEAD_DEB" ]; then s=head-${HEAD_SHA:0:12}; else s=edge-ppa; fi
     for f in "${SNAPS[@]}"; do
         if [ "$f" = head ]; then s+=" snap-head-${HEAD_SHA:0:12}"; else s+=" $(basename "$f"):$(stat -c %s:%Y "$f")"; fi
     done
@@ -518,12 +522,12 @@ sideload() {
 # Only the myna-config deb: HEAD's, or the edge PPA's.
 install_deb_only() {
     wait_snapd_idle "$TRY"
-    if [ -n "$PPA" ]; then
+    if [ -z "$HEAD_DEB" ]; then
         lxc exec "$TRY" -- env DEBIAN_FRONTEND=noninteractive bash -c \
-            'add-apt-repository -y -u ppa:canonical-desktop-team/myna >/dev/null && apt-get install -y -qq myna-config' \
+            'add-apt-repository -y -u ppa:charles05/myna-edge >/dev/null && apt-get install -y -qq myna-config' \
             || die "installing myna-config from the PPA failed"
     else
-        lxc file push "$TRY_DIR/deb-$REL/myna-config.deb" "$TRY/root/myna-config.deb"
+        lxc file push "$TRY_DIR/deb-$REL${DEB_TAG:+-$DEB_TAG}/myna-config.deb" "$TRY/root/myna-config.deb"
         local log
         log=$(lxc exec "$TRY" -- env DEBIAN_FRONTEND=noninteractive bash -c \
             'apt-get update -qq && apt-get install -y -qq --allow-downgrades /root/myna-config.deb' 2>&1) \
@@ -549,7 +553,7 @@ do_onboard() {
     guard
     snapshots "$BASE" 2>/dev/null | grep -qx bare \
         || die "$BASE has no bare snapshot${HOST:+ on $HOST}: provision it first (e2e-tests/vm/provision.sh)"
-    [ -n "$PPA" ] || build_deb
+    [ -z "$HEAD_DEB" ] || { DEB_TAG=edge; build_deb; }
     echo "== creating $TRY from $BASE/bare"
     lxc copy "$BASE/bare" "$TRY" ${E2E_POOL:+-s "$E2E_POOL"} -c limits.memory="$MEMORY" -c limits.cpu="$CPU"
     start_vm
