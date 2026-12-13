@@ -1412,8 +1412,8 @@ fn model_menu(
         return list;
     };
     let mut group: Option<gtk::CheckButton> = None;
-    let choices = hub.choices();
-    // Captions show words as they are said: only a model that streams.
+    let mut choices = hub.choices();
+    // Captions show words as they are said: only a model that can stream.
     let captions = !shared
         && ui
             .processing()
@@ -1422,7 +1422,15 @@ fn model_menu(
     let shared_streams = choices
         .iter()
         .find(|c| c.in_use)
-        .is_some_and(|c| crate::setup_start::suits_captions(&c.snap));
+        .is_none_or(|c| crate::setup_start::can_caption(&c.snap));
+    // Nothing is connected, so the chip shows the first model the daemon
+    // serves: the menu checks the same one.
+    let fallback = (!shared && own.is_none() && !choices.iter().any(|c| c.in_use))
+        .then(|| ui.models.borrow().first().cloned())
+        .flatten();
+    if captions {
+        choices.retain(|c| crate::setup_start::can_caption(&c.snap));
+    }
     // One switch at a time: the others wait until it is done.
     let switching = choices.iter().any(|c| c.switching);
     if shared {
@@ -1466,7 +1474,7 @@ fn model_menu(
         let frame = gettextrs::gettext("Same as everyone ({model})");
         let radio = gtk::CheckButton::builder()
             .label(frame.replace("{model}", &shared_name))
-            .active(own.is_none())
+            .active(own.is_none() && fallback.is_none())
             .sensitive(!switching)
             .hexpand(true)
             .build();
@@ -1506,19 +1514,16 @@ fn model_menu(
         let cell = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         cell.append(&line);
-        // Captions show words as they are said: a model that waits for the
-        // end of a phrase is listed, with why it cannot be chosen.
-        let batch = captions && !crate::setup_start::suits_captions(&choice.snap);
         let picked = if shared {
             choice.in_use
         } else {
-            own == Some(choice.snap.as_str())
+            own == Some(choice.snap.as_str()) || fallback.as_deref() == Some(choice.snap.as_str())
         };
         let radio = gtk::CheckButton::builder()
             .label(&choice.name)
             .active(picked)
             .hexpand(true)
-            .sensitive(choice.installing.is_none() && !switching && !batch)
+            .sensitive(choice.installing.is_none() && !switching)
             .build();
         wrap_radio(&radio);
         radio.set_group(group.as_ref());
@@ -1527,8 +1532,6 @@ fn model_menu(
         let state = match (&choice.installing, choice.switching) {
             (Some(installing), _) => Some(installing.clone()),
             (None, true) => Some(gettextrs::gettext("Changing model…")),
-            // TRANSLATORS: Under a speech model that a captions setup cannot use: it only types a phrase once it is over.
-            (None, false) if batch => Some(gettextrs::gettext("Cannot show live words")),
             (None, false) => None,
         };
         if let Some(state) = &state {
@@ -2366,7 +2369,7 @@ mod tests {
 
     /// Two models, Parakeet connected and Myna's; what is asked of them
     /// is recorded as "switch <snap>" or "connect <snap>".
-    struct Switches(Rc<RefCell<Vec<String>>>);
+    struct Switches(Rc<RefCell<Vec<String>>>, bool);
 
     impl crate::processing_ui::ModelHub for Switches {
         fn choices(&self) -> Vec<crate::processing_ui::ModelChoice> {
@@ -2376,7 +2379,7 @@ mod tests {
                     snap: snap.into(),
                     name: snap.into(),
                     connected: on,
-                    in_use: on,
+                    in_use: on && self.1,
                     switching: false,
                     installing: None,
                     best: on.then(|| "Best for English".to_owned()),
@@ -2405,7 +2408,7 @@ mod tests {
         graphs.graphs.push(file_setup());
         let (ui, _page) = installed(&graphs);
         let switched = Rc::default();
-        let hub = Rc::new(Switches(Rc::clone(&switched)));
+        let hub = Rc::new(Switches(Rc::clone(&switched), true));
         let weak: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
             Rc::downgrade(&(hub.clone() as Rc<dyn crate::processing_ui::ModelHub>));
         ui.set_model_hub(weak);
@@ -2511,7 +2514,7 @@ mod tests {
     }
 
     #[test]
-    fn a_captions_setups_model_menu_lists_only_models_that_stream() {
+    fn a_captions_setups_model_menu_offers_whisper_as_a_normal_choice() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _hub, _asked) = with_switches();
             ui.add_graph(Kind::Captions);
@@ -2532,18 +2535,10 @@ mod tests {
                 shown,
                 [
                     ("Same as everyone (myna-parakeet)".to_owned(), true),
-                    ("myna-whisper".to_owned(), false),
+                    ("myna-whisper".to_owned(), true),
                 ],
-                "a model that cannot show live words is listed, not chosen"
+                "every family's snap can stream, whatever its install default"
             );
-            let mut widgets = Vec::new();
-            all(list.upcast_ref(), &mut widgets);
-            let says = widgets
-                .into_iter()
-                .filter_map(|w| w.downcast::<gtk::Label>().ok());
-            assert!(says
-                .map(|l| l.label().to_string())
-                .any(|text| text == "Cannot show live words"));
         });
     }
 
@@ -2573,6 +2568,34 @@ mod tests {
                 .map(|r| r.label().unwrap_or_default().to_string())
                 .collect();
             assert_eq!(on, ["myna-whisper"]);
+        });
+    }
+
+    #[test]
+    fn with_nothing_connected_the_menu_checks_the_model_the_chip_shows() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, _asked) = with_switches();
+            let hub = Rc::new(Switches(Rc::default(), false));
+            let weak: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
+                Rc::downgrade(&(hub.clone() as Rc<dyn crate::processing_ui::ModelHub>));
+            ui.set_model_hub(weak);
+            let checked = |ui: &Rc<ProcessingUi>| -> Vec<String> {
+                let list = model_list(ui, "clean-and-tidy", None, &gtk::Popover::new());
+                radios(list.upcast_ref())
+                    .iter()
+                    .filter(|r| r.is_active())
+                    .map(|r| r.label().unwrap_or_default().to_string())
+                    .collect()
+            };
+            let chip = |ui: &Rc<ProcessingUi>| {
+                let graph = ui.processing().graph("clean-and-tidy").unwrap().clone();
+                model_name(model_snap(ui, &graph, &ui.models.borrow()).as_deref())
+            };
+            assert_eq!(chip(&ui), "No speech model");
+            assert_eq!(checked(&ui), ["Same as everyone (No speech model)"]);
+            *ui.models.borrow_mut() = vec!["myna-parakeet".to_owned()];
+            assert_eq!(chip(&ui), "Parakeet");
+            assert_eq!(checked(&ui), ["myna-parakeet"]);
         });
     }
 

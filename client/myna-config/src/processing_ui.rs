@@ -736,7 +736,7 @@ impl ProcessingUi {
     }
 
     /// The installed speech models, Myna's recommendation first.
-    fn installed_models(&self) -> Vec<String> {
+    pub(crate) fn installed_models(&self) -> Vec<String> {
         self.model_hub().map_or_else(Vec::new, |hub| {
             hub.choices()
                 .into_iter()

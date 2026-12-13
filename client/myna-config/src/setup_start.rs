@@ -22,6 +22,13 @@ pub fn suits_captions(snap: &str) -> bool {
     ModelFamily::from_snap_name(snap).is_some_and(ModelFamily::streams_by_default)
 }
 
+/// Whether captions can run on `snap`: every family's snap declares a
+/// `streaming` key, so it can show words as they are said, whatever its
+/// install default says.
+pub fn can_caption(snap: &str) -> bool {
+    ModelFamily::from_snap_name(snap).is_some()
+}
+
 /// What captions listen to when nothing was chosen: an application that
 /// is playing now, else the first the sound server lists, else Firefox,
 /// which a setup may name before it runs.
