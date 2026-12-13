@@ -423,7 +423,7 @@ fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
         warnings.push(Warning {
             cause: gettextrs::gettext("Speaker identification is not installed"),
             remedy: gettextrs::gettext(
-                "Setups that label speakers leave them unlabelled. Install the myna-diarization snap.",
+                "Setups that label speakers leave them unlabelled. Open a setup that labels speakers and press Install on its Speaker identification row.",
             ),
         });
     }
