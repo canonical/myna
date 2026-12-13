@@ -120,14 +120,16 @@ shot waitfor:Diagnostics "$(poll "$MODELS | grep -q text.cleanup")" \
 assert_on "opening Settings had the daemon ask its providers again" "$MODELS | grep -q text.cleanup"
 
 step 2 "a setup of Tidy up speech, Numbers as digits and Translate into Français"
-# The setup step 1 left empty: its steps chip opens Add Step.
+# The setup step 1 left empty: its steps chip opens Add Step. The language
+# is picked on its value: the row's centre is its Install button whenever
+# the pair shown needs a download (latest/edge/main bundles none).
 shot --polkit allow --monitor "processing-setup-$REL" \
     waitfor:Diagnostics "click:Advanced" "click:Add a step to New setup" \
     "click:Tidy up speech" "waitfor:Delete Setup" \
     "click:Add" "click:Numbers as digits" "waitfor:Delete Setup" \
     "click:Add" "click:Translate" \
     "$(poll "grep -qF '$TRANSLATE' $STORE")" \
-    "click:Translate" wait:1 type:Fran wait:1 key:Down key:Return \
+    "click:Español" wait:1 type:Fran wait:1 key:Down key:Return \
     "$(poll "grep -qF '$TRANSLATE_FR' $STORE")" \
     "waitfor:Needs a download" shot:$S/04-needs.png \
     "click:Install Translate" \
