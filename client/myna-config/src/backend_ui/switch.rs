@@ -329,7 +329,13 @@ fn connection_state_summary(snapshot: &ConnectionSnapshot) -> String {
 impl crate::processing_ui::ModelHub for BackendUi {
     fn choices(&self) -> Vec<crate::processing_ui::ModelChoice> {
         let snapshot = self.active_backend.snapshot();
-        let recommended = self.recommendation().and_then(|found| found.installed);
+        let found = self.recommendation();
+        let recommended = found.and_then(|found| found.installed);
+        // Not "best" while a better model is still to install: the hint
+        // under the menu says so.
+        let pill_for = found
+            .filter(|found| found.better.is_none())
+            .and_then(|found| found.installed);
         let chosen = self.active_backend.chosen();
         let switching_to = self.active_backend.switching_to();
         let language = self.user_language();
@@ -338,7 +344,7 @@ impl crate::processing_ui::ModelHub for BackendUi {
             .map(|backend| {
                 let family = myna_core::language::ModelFamily::from_snap_name(backend.snap_name());
                 let best = family
-                    .filter(|_| is_recommended(&backend, recommended))
+                    .filter(|_| is_recommended(&backend, pill_for))
                     .map(|family| recommendation_label(family, language.as_deref()).text);
                 // A model snapd lists before its install is done cannot be
                 // chosen: snapd would refuse the connect (#51).

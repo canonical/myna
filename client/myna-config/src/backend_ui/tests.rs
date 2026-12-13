@@ -344,10 +344,8 @@ fn installing_the_best_model_meanwhile_moves_the_pill_and_drops_the_hint() {
         ui.set_preferred_languages(vec!["zh_CN".to_owned()]);
         assert_eq!(
             pills(&ui),
-            [
-                ("Whisper".to_owned(), Some("Best for 中文".to_owned())),
-                ("Parakeet".to_owned(), None),
-            ]
+            [("Whisper".to_owned(), None), ("Parakeet".to_owned(), None)],
+            "no \"Best for\" in a menu while the hint says a better model is to install"
         );
         assert!(install_hint(&ui).is_some());
 

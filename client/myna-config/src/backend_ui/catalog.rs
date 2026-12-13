@@ -886,8 +886,11 @@ pub(super) mod tests {
             for locale in ["zh_CN", "ja_JP", "ko_KR", "yue"] {
                 assert_eq!(
                     recommended_rows(&two_models_for(&[locale])),
-                    [("Whisper".to_owned(), true), ("Parakeet".to_owned(), false)],
-                    "{locale}: FunASR is not installed, so the best installed is"
+                    [
+                        ("Whisper".to_owned(), false),
+                        ("Parakeet".to_owned(), false)
+                    ],
+                    "{locale}: FunASR is better and not installed, so no row says best"
                 );
             }
             let ui = two_models_for(&["cy_GB"]);
