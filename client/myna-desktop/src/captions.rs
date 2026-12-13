@@ -14,8 +14,10 @@ use std::time::Duration;
 
 use gettextrs::gettext;
 use myna_audio::{resolve, AudioNode, NodeKind, Resolved, Target, TargetKind};
+use myna_platform::speech::Speaker;
+use crate::captions_speech::Reader;
 use myna_core::diarization::{align_caption_turns, CaptionSpeakerTurn, SpeakerTurn};
-use myna_core::graphs::{Graph, Graphs, Kind, Source};
+use myna_core::graphs::{Graph, Graphs, Kind, Sink, Source};
 use myna_core::transcript::{Revisions, Transcript};
 use myna_core::Segment;
 use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome};
@@ -174,6 +176,13 @@ pub trait CaptionSessions: Send + Sync + 'static {
     fn processor(&self, _graph: &Graph) -> Box<dyn Processor> {
         Box::new(Unprocessed)
     }
+
+    /// What reads `graph`'s finished sentences aloud, when it has a Read
+    /// aloud output; the one voice every reader shares, so one waits for
+    /// another.
+    fn speaker(&self) -> Option<Arc<dyn Speaker>> {
+        None
+    }
 }
 
 /// The captions graphs that are switched on: captions kind, id listed.
@@ -327,6 +336,10 @@ struct Follow {
     /// The source went since the words shown were heard: the next session
     /// starts with an empty box.
     stale: bool,
+    /// Reads the finished sentences aloud, when the setup has Read aloud.
+    speech: Option<Reader>,
+    /// The language the speech model last reported.
+    heard: Option<String>,
     /// Timed words received from the speech backend when speaker labels are on.
     timed_words: Vec<Segment>,
     /// Latest speaker turns from the live diarization provider (RAM-only).
@@ -358,9 +371,17 @@ async fn follow(
         steps: None,
         draining: false,
         stale: false,
+        speech: None,
+        heard: None,
         timed_words: Vec::new(),
         speaker_turns: Vec::new(),
     };
+    if run.graph.outputs.iter().any(|o| o.sink == Sink::Speak) {
+        run.speech = run
+            .sessions
+            .speaker()
+            .map(|speaker| Reader::new(run.graph.clone(), speaker));
+    }
     if let Some(why) = refusal(&run.graph.source) {
         run.show(Status::Unavailable, why);
         std::future::pending::<()>().await;
@@ -373,10 +394,27 @@ async fn follow(
             });
         run.steps = Some(Steps::spawn(processor, german));
     }
-    let mut answers = run
-        .steps
-        .as_ref()
-        .map_or_else(|| watch::channel(0).1, Steps::updates);
+    let steps_said = run.steps.as_ref().map(Steps::updates);
+    let spoke = run.speech.as_ref().map(Reader::updates);
+    let (mut answers, _joined) = match (steps_said, spoke) {
+        (None, None) => (watch::channel(0).1, None),
+        (Some(only), None) | (None, Some(only)) => (only, None),
+        (Some(mut steps), Some(mut voice)) => {
+            let (tx, rx) = watch::channel(0u64);
+            let task = Task(tokio::spawn(async move {
+                let mut n = 0;
+                loop {
+                    tokio::select! {
+                        stepped = steps.changed() => if stepped.is_err() { break },
+                        spoke = voice.changed() => if spoke.is_err() { break },
+                    }
+                    n += 1;
+                    tx.send_replace(n);
+                }
+            }));
+            (rx, Some(task))
+        }
+    };
     loop {
         let snapshot = run.nodes.borrow_and_update().clone();
         let target = match resolve(&snapshot, &run.graph.source) {
@@ -455,12 +493,11 @@ impl Follow {
 
     /// Settle what the steps answered: show it and save it.
     fn apply(&mut self) {
-        let Some(steps) = &mut self.steps else {
-            return;
-        };
-        let text = steps.apply();
-        let out = self.lines.feed(&text);
-        self.write(&out);
+        if let Some(steps) = &mut self.steps {
+            let text = steps.apply();
+            let out = self.lines.feed(&text);
+            self.write(&out);
+        }
         if let Some((status, message)) = self.said.clone() {
             self.show(status, message);
         }
@@ -516,6 +553,7 @@ impl Follow {
                 .as_ref()
                 .and_then(|s| s.problem())
                 .into_iter()
+                .chain(self.speech.as_ref().and_then(Reader::problem))
                 .chain((!self.notice.is_empty()).then(|| self.notice.clone()))
                 .collect::<Vec<_>>()
                 .join("\n"),
@@ -744,6 +782,7 @@ impl Follow {
             }
             OrchestratorEvent::Error { code, failure } => return Some((code, failure.headline)),
             OrchestratorEvent::Language(language) => {
+                self.heard = Some(language.clone());
                 if let Some(steps) = &self.steps {
                     steps.language(&language);
                 }
@@ -803,6 +842,10 @@ impl Follow {
         if !report.delivered.is_empty() {
             self.notice = report.notice.unwrap_or_default();
         }
+        let language = spoken_in(&self.graph, self.heard.as_deref());
+        if let Some(speech) = &mut self.speech {
+            speech.feed(out, language.as_deref());
+        }
     }
 }
 
@@ -812,6 +855,22 @@ impl Drop for Follow {
     fn drop(&mut self) {
         self.break_line();
     }
+}
+
+/// The language the saved sentences are in: what the last step that
+/// translates writes, else what the model reported, else the setup's own.
+fn spoken_in(graph: &Graph, heard: Option<&str>) -> Option<String> {
+    let translated = graph
+        .steps
+        .iter()
+        .filter(|s| s.on)
+        .rev()
+        .find_map(|s| s.params.get("to"))
+        .map(String::as_str);
+    translated
+        .or(heard)
+        .or(Some(graph.language.as_str()).filter(|l| !l.is_empty()))
+        .map(str::to_owned)
 }
 
 /// The name of the stream `target` is, empty for a device or none.
@@ -869,7 +928,7 @@ mod tests {
             kind: Kind::Captions,
             source,
             outputs: vec![Output {
-                sink: myna_core::graphs::Sink::Captions,
+                sink: Sink::Captions,
                 steps: vec![],
             }],
             ..Graph::new(id, id, vec![])
@@ -901,6 +960,8 @@ mod tests {
         provider: Mutex<Option<std::path::PathBuf>>,
         /// How long a session waits between the events of its script.
         pace: Mutex<Duration>,
+        /// What reads aloud, when a setup has a Read aloud output.
+        speaker: Mutex<Option<Arc<dyn Speaker>>>,
     }
 
     impl Fake {
@@ -920,6 +981,10 @@ mod tests {
     }
 
     impl CaptionSessions for Fake {
+        fn speaker(&self) -> Option<Arc<dyn Speaker>> {
+            self.speaker.lock().unwrap().clone()
+        }
+
         fn processor(&self, graph: &Graph) -> Box<dyn Processor> {
             let Some(socket) = self.provider.lock().unwrap().clone() else {
                 return Box::new(Unprocessed);
@@ -1719,6 +1784,136 @@ mod tests {
             steps: vec![],
         });
         graph
+    }
+
+    /// Records what it is asked to read.
+    #[derive(Default)]
+    struct Heard {
+        said: Mutex<Vec<(String, Option<String>)>>,
+    }
+
+    #[async_trait::async_trait]
+    impl Speaker for Heard {
+        async fn speak(
+            &self,
+            text: &str,
+            language: Option<&str>,
+            _voice: Option<&str>,
+        ) -> Result<(), myna_platform::speech::SpeakError> {
+            self.said
+                .lock()
+                .unwrap()
+                .push((text.to_owned(), language.map(str::to_owned)));
+            Ok(())
+        }
+    }
+
+    fn reading_graph() -> Graph {
+        let mut graph = captions(
+            "talk",
+            Source::App {
+                name: "Firefox".into(),
+            },
+        );
+        graph.outputs.push(Output {
+            sink: Sink::Speak,
+            steps: vec![],
+        });
+        graph.voice = Some("es-one".into());
+        graph
+    }
+
+    /// Read aloud on a captions setup: each finished sentence is spoken, in
+    /// the language the model reported, and the open one is not.
+    #[tokio::test(start_paused = true)]
+    async fn a_read_aloud_output_speaks_each_finished_caption_sentence() {
+        let rig = rig(vec![app(7, "Firefox")], vec![reading_graph()]);
+        let heard = Arc::new(Heard::default());
+        *rig.fake.speaker.lock().unwrap() = Some(heard.clone());
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Ready,
+            OrchestratorEvent::Language("en".into()),
+            OrchestratorEvent::Final("Hello there. How are".into()),
+            OrchestratorEvent::Final(" you? Fine and".into()),
+        ];
+        settle().await;
+        settle().await;
+        assert_eq!(
+            *heard.said.lock().unwrap(),
+            [
+                ("Hello there.".to_owned(), Some("en".to_owned())),
+                ("How are you?".to_owned(), Some("en".to_owned())),
+            ]
+        );
+    }
+
+    #[test]
+    fn what_is_read_is_in_the_language_the_steps_write() {
+        let mut graph = reading_graph();
+        assert_eq!(spoken_in(&graph, Some("en")).as_deref(), Some("en"));
+        assert_eq!(spoken_in(&graph, None), None);
+        graph.language = "fr".into();
+        assert_eq!(spoken_in(&graph, None).as_deref(), Some("fr"));
+        let mut step = myna_core::graphs::GraphStep::new("translate");
+        step.params.insert("to".into(), "es".into());
+        graph.steps.push(step);
+        assert_eq!(spoken_in(&graph, Some("en")).as_deref(), Some("es"));
+    }
+
+    /// The voice stays busy: reading aloud stops and the caption says so,
+    /// while the words go on.
+    #[tokio::test(start_paused = true)]
+    async fn a_voice_that_cannot_keep_up_is_said_beside_the_captions() {
+        struct Busy(Heard);
+        #[async_trait::async_trait]
+        impl Speaker for Busy {
+            async fn speak(
+                &self,
+                text: &str,
+                language: Option<&str>,
+                voice: Option<&str>,
+            ) -> Result<(), myna_platform::speech::SpeakError> {
+                self.0.speak(text, language, voice).await
+            }
+            fn backlog(&self) -> usize {
+                1
+            }
+        }
+        let rig = rig(vec![app(7, "Firefox")], vec![reading_graph()]);
+        *rig.fake.speaker.lock().unwrap() = Some(Arc::new(Busy(Heard::default())));
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Ready,
+            OrchestratorEvent::Final("One. Two. Three.".into()),
+        ];
+        settle().await;
+        tokio::time::sleep(Duration::from_secs(7)).await;
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        settle().await;
+        let caption = status(&rig, "talk").unwrap();
+        assert!(caption.notice.contains("cannot keep up"), "{:?}", caption.notice);
+        assert!(caption.text.contains("Three."), "captions go on");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_setup_without_read_aloud_speaks_nothing() {
+        let rig = rig(
+            vec![app(7, "Firefox")],
+            vec![captions(
+                "talk",
+                Source::App {
+                    name: "Firefox".into(),
+                },
+            )],
+        );
+        let heard = Arc::new(Heard::default());
+        *rig.fake.speaker.lock().unwrap() = Some(heard.clone());
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Ready,
+            OrchestratorEvent::Final("Hello there. Bye.".into()),
+        ];
+        settle().await;
+        settle().await;
+        assert!(heard.said.lock().unwrap().is_empty());
     }
 
     fn words(text: &str) -> String {

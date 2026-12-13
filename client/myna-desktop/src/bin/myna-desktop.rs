@@ -832,9 +832,16 @@ struct CaptionBackend {
     speech_model: Live<Option<String>>,
     /// Where the text providers are, for the steps of a setup.
     text_dir: Option<PathBuf>,
+    /// The voice a captions setup's Read aloud output speaks with: the one
+    /// dictation uses, so what is said never overlaps.
+    speaker: Arc<myna_desktop::speech::VoiceSpeech>,
 }
 
 impl myna_desktop::captions::CaptionSessions for CaptionBackend {
+    fn speaker(&self) -> Option<Arc<dyn myna_platform::speech::Speaker>> {
+        Some(self.speaker.clone())
+    }
+
     fn processor(
         &self,
         graph: &myna_core::graphs::Graph,
@@ -959,7 +966,12 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
 
 /// Follow the captions graphs that are switched on. Without PipeWire there
 /// is nothing to listen to: said once, and dictation goes on.
-fn spawn_captions(args: &Args, live: &LiveSettings, board: myna_desktop::captions::Board) {
+fn spawn_captions(
+    args: &Args,
+    live: &LiveSettings,
+    board: myna_desktop::captions::Board,
+    speaker: Arc<myna_desktop::speech::VoiceSpeech>,
+) {
     let Some(socket) = args.backend.clone() else {
         return;
     };
@@ -979,6 +991,7 @@ fn spawn_captions(args: &Args, live: &LiveSettings, board: myna_desktop::caption
         language: live.language.clone(),
         speech_model: live.speech_model.clone(),
         text_dir,
+        speaker,
     });
     let wanted = live.captions.subscribe();
     tokio::spawn(async move {
@@ -1171,7 +1184,7 @@ async fn run_controller(
         },
     )
     .clipboard(clipboard)
-    .speaker(speaker)
+    .speaker(speaker.clone())
     .files(files.clone())
     .activity(activity.clone())
     .per_press({
@@ -1195,7 +1208,7 @@ async fn run_controller(
     // Live captions: off until a captions graph is switched on, and only
     // where the bus can show them.
     if pump_bus.is_some() {
-        spawn_captions(&args, &live, captions);
+        spawn_captions(&args, &live, captions, speaker.clone());
     }
     if let Some(bus) = &pump_bus {
         tokio::spawn(publish_processing(
