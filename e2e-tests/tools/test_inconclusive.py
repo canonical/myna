@@ -103,6 +103,10 @@ class Classify(unittest.TestCase):
         )
         self.assertTrue(run(extra=(noise,), stalls=["14:51:19.000 stall 500 ms"])[0])
 
+    def test_a_note_quoting_the_daemon_is_not_a_failure(self):
+        note = (40, "note: daemon: ctrl: utterance FAILED: some audio was lost")
+        self.assertTrue(run(extra=(note,), stalls=["14:51:19.000 stall 500 ms"])[0])
+
     def test_no_fail_line_stays_failed(self):
         ok, _, _ = inc.classify(suite((29, "PASS: x")), [LOSS], [], ["14:51:19.000 stall 500 ms"])
         self.assertFalse(ok)

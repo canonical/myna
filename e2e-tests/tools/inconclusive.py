@@ -48,6 +48,9 @@ OTHER = re.compile(r"\b(failed|did not|never)\b", re.I)
 # shot-driver.py echoes each step before running it: "gone:Changing to X
 # failed" is what it looks for, not a failure.
 DRIVER_STEP = re.compile(r"^shot-driver: [a-z]+:")
+# A suite's evidence for a failure it already asserted (keys_report, the
+# statuses a setups check saw): context, not a failure.
+NOTE = "note: "
 STALL = re.compile(r"^(\d\d):(\d\d):(\d\d(?:\.\d+)?) stall (\d+) ms")
 
 
@@ -140,7 +143,7 @@ def classify(suite_log, journal, cpu, stalls, suite=None, tag=None):
     others = [
         x
         for _, x in events
-        if not x.startswith(("PASS:", "FAIL:", "==", "[timing]", "suite had failures"))
+        if not x.startswith(("PASS:", "FAIL:", "==", "[timing]", "suite had failures", NOTE))
         and not JOURNAL.search(x)
         and not DRIVER_STEP.match(x)
         and OTHER.search(x)
