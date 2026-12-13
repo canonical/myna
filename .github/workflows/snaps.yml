@@ -164,7 +164,7 @@ jobs:
             probe: diarization
             reuse: true
           # Reads dictations aloud, one component per voice; the smoke
-          # installs one.
+          # installs and speaks every one.
           - snap: piper
             name: myna-piper
             fetch: cd piper-snap && ./dev/download-models.sh
@@ -303,9 +303,14 @@ jobs:
       - name: Smoke (probe)
         if: ${{ matrix.probe && steps.store.outputs.revision == '' }}
         run: |
+          # The voice smoke speaks every voice, so it installs every component.
+          components=${{ matrix.snap }}-snap/${{ matrix.name }}+${{ matrix.component }}.comp
+          if [ ${{ matrix.probe }} = voice ]; then
+              components=$(ls ${{ matrix.snap }}-snap/${{ matrix.name }}+*.comp)
+          fi
+          # shellcheck disable=SC2086 # one path per word
           sudo snap install --dangerous \
-              ${{ matrix.snap }}-snap/${{ matrix.name }}_*.snap \
-              ${{ matrix.snap }}-snap/${{ matrix.name }}+${{ matrix.component }}.comp
+              ${{ matrix.snap }}-snap/${{ matrix.name }}_*.snap $components
           {
               if [ ${{ matrix.probe }} = diarization ]; then
                   sudo "$(command -v uv)" run --frozen --project server python dev/smoke-diarization.py

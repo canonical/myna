@@ -98,7 +98,7 @@ components() {
         nemotron) echo model-nemotron-en ;;
         indicconformer) echo model-indicconformer-hi ;;
         translation) echo model-translate-en-es model-translate-en-fr model-translate-zh-hans-en ;;
-        piper) echo voice-en-us-ljspeech voice-es-es-davefx ;;
+        piper) echo voice-en-us-ljspeech voice-es-es-davefx voice-fr-fr-siwis ;;
     esac
 }
 
