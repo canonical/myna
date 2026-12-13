@@ -154,13 +154,27 @@ pub async fn speak(
     language: Option<&str>,
     text: &str,
 ) -> Report {
+    speak_at(speaker, graph, language, text, 1.0).await
+}
+
+/// [`speak`] at `speed` times the voice's own pace.
+pub async fn speak_at(
+    speaker: &dyn Speaker,
+    graph: &Graph,
+    language: Option<&str>,
+    text: &str,
+    speed: f32,
+) -> Report {
     let mut report = Report::default();
     if text.trim().is_empty() || !graph.outputs.iter().any(|o| o.sink == Sink::Speak) {
         return report;
     }
     let language = language.map(|l| myna_core::text::Tongue::parse(l).language);
     let voice = graph.voice.as_deref();
-    let failure = match speaker.speak(text, language.as_deref(), voice).await {
+    let failure = match speaker
+        .speak_at(text, language.as_deref(), voice, speed)
+        .await
+    {
         Ok(()) => None,
         Err(e) => {
             myna_core::info_log!("process", "read aloud failed: {e}");

@@ -29,6 +29,27 @@ use crate::process::deliver;
 /// further.
 const LAG: Duration = Duration::from_secs(30);
 
+/// A sentence that has waited less than this is read at the voice's own
+/// pace; past it the voice speeds up.
+const CATCH_UP_FROM: Duration = Duration::from_secs(3);
+
+/// The wait at which the voice is at its fastest.
+const CATCH_UP_FULL: Duration = Duration::from_secs(12);
+
+/// The fastest the voice reads, times its own pace. On dense speech a
+/// Spanish voice needs about 1.2 to keep up with the English it reads;
+/// beyond 1.3 Piper's speech starts to lose its consonants.
+const FASTEST: f32 = 1.3;
+
+/// How much faster than its own pace the voice reads a sentence that has
+/// waited `waited` for its turn: it rises evenly from the voice's own pace to
+/// [`FASTEST`] as the wait grows, and is back to its own once it has caught up.
+fn speed_for(waited: Duration) -> f32 {
+    let span = (CATCH_UP_FULL - CATCH_UP_FROM).as_secs_f32();
+    let into = waited.saturating_sub(CATCH_UP_FROM).as_secs_f32();
+    1.0 + (FASTEST - 1.0) * (into / span).min(1.0)
+}
+
 /// How often a busy voice is asked whether it is free.
 const POLL: Duration = Duration::from_millis(40);
 
@@ -159,13 +180,16 @@ async fn read(graph: Graph, speaker: Arc<dyn Speaker>, shared: Arc<Shared>) {
         }
         let waited = since.elapsed();
         let taken = Instant::now();
-        let report = deliver::speak(speaker.as_ref(), &graph, language.as_deref(), &text).await;
+        let speed = speed_for(waited);
+        let report =
+            deliver::speak_at(speaker.as_ref(), &graph, language.as_deref(), &text, speed).await;
         myna_core::info_log!(
             "captions",
-            "read aloud: {} chars waited {} ms for its turn, the voice took it in {} ms",
+            "read aloud: {} chars waited {} ms for its turn, the voice took it in {} ms, at {:.2}x",
             text.chars().count(),
             waited.as_millis(),
-            taken.elapsed().as_millis()
+            taken.elapsed().as_millis(),
+            speed
         );
         set(&shared, report.notice);
     }
@@ -213,8 +237,12 @@ mod tests {
     #[derive(Default)]
     struct Voice {
         said: Mutex<Said>,
-        busy: AtomicUsize,
+        busy: Arc<AtomicUsize>,
         refuse: Mutex<Option<SpeakError>>,
+        /// How fast each text was asked to be read.
+        speeds: Mutex<Vec<f32>>,
+        /// When set, each text keeps the voice busy this long.
+        takes: Mutex<Option<Duration>>,
     }
 
     #[async_trait::async_trait]
@@ -234,6 +262,26 @@ mod tests {
                 voice.map(str::to_owned),
             ));
             Ok(())
+        }
+
+        async fn speak_at(
+            &self,
+            text: &str,
+            language: Option<&str>,
+            voice: Option<&str>,
+            speed: f32,
+        ) -> Result<(), SpeakError> {
+            self.speeds.lock().unwrap().push(speed);
+            let takes = *self.takes.lock().unwrap();
+            if let Some(takes) = takes {
+                self.busy.store(1, Ordering::SeqCst);
+                let busy = self.busy.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(takes).await;
+                    busy.store(0, Ordering::SeqCst);
+                });
+            }
+            self.speak(text, language, voice).await
         }
 
         fn backlog(&self) -> usize {
@@ -279,6 +327,40 @@ mod tests {
         let said = voice.said.lock().unwrap();
         assert_eq!(said[1].1.as_deref(), Some("es"));
         assert_eq!(said[1].2.as_deref(), Some("es-one"));
+    }
+
+    #[test]
+    fn the_voice_speeds_up_evenly_as_a_sentence_waits_and_is_at_its_own_pace_when_caught_up() {
+        let at = |s: f32| speed_for(Duration::from_secs_f32(s));
+        assert_eq!(at(0.0), 1.0);
+        assert_eq!(at(3.0), 1.0);
+        assert!((at(7.5) - 1.15).abs() < 1e-5);
+        assert!((at(12.0) - FASTEST).abs() < 1e-5);
+        assert!((at(30.0) - FASTEST).abs() < 1e-5, "never faster than that");
+        assert!(at(5.0) < at(6.0));
+    }
+
+    /// Charles: when the voice trails the speaker it reads faster, and is
+    /// back to its own pace once it has caught up. No sentence is skipped.
+    #[tokio::test(start_paused = true)]
+    async fn a_voice_that_trails_reads_faster_and_slows_when_it_has_caught_up() {
+        let voice = Arc::new(Voice::default());
+        *voice.takes.lock().unwrap() = Some(Duration::from_secs(4));
+        let mut reader = Reader::new(reading(), voice.clone());
+        reader.feed("One.\nTwo.\nThree.\nFour.\nFive.\nSix.\n", None);
+        tokio::time::sleep(Duration::from_secs(40)).await;
+        assert_eq!(voice.said.lock().unwrap().len(), 6, "none skipped");
+        let speeds = voice.speeds.lock().unwrap().clone();
+        assert_eq!(speeds[0], 1.0, "the first waited for nothing");
+        assert!(speeds.windows(2).all(|w| w[0] <= w[1]), "{speeds:?}");
+        assert!(speeds[2] > 1.0 && speeds[2] < FASTEST, "{speeds:?}");
+        assert_eq!(speeds[5], FASTEST, "{speeds:?}");
+        assert_eq!(reader.problem(), None, "it never gave up");
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        reader.feed("Seven.\n", None);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(voice.said.lock().unwrap().len(), 7);
+        assert_eq!(*voice.speeds.lock().unwrap().last().unwrap(), 1.0);
     }
 
     #[tokio::test]
