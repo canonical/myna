@@ -61,6 +61,10 @@ const MAX_LINE: u64 = 1 << 20;
 
 struct Entry {
     capability: Capability,
+    /// The model's title and shipped rows, read when it was found: a model
+    /// is locked for as long as it loads or runs.
+    title: Option<String>,
+    rows: Vec<(String, BTreeMap<String, Vec<TableRow>>)>,
     model: Arc<Mutex<Box<dyn Model>>>,
 }
 
@@ -126,19 +130,18 @@ impl Provider {
     fn fill_rows(&self, tasks: &mut [Task]) {
         let models = self.models.lock().unwrap_or_else(PoisonError::into_inner);
         for entry in models.iter() {
-            let model = entry.model.lock().unwrap_or_else(PoisonError::into_inner);
             let task = tasks.iter_mut().find(|t| t.task == entry.capability.task);
             let Some(task) = task else { continue };
             let label = Some(entry.capability.label.clone()).filter(|l| !l.is_empty());
             let id = &entry.capability.id;
-            let title = match model.title().or(label) {
+            let title = match entry.title.clone().or(label) {
                 Some(name) if name != *id => format!("{name} \u{b7} {id}"),
                 _ => id.clone(),
             };
             list_model(&mut task.options, &entry.capability.id, &title);
-            for (key, by_language) in model.option_rows() {
-                if let Some(option) = step_options::find_mut(&mut task.options, &key) {
-                    option.rows = by_language;
+            for (key, by_language) in &entry.rows {
+                if let Some(option) = step_options::find_mut(&mut task.options, key) {
+                    option.rows = by_language.clone();
                 }
             }
         }
@@ -157,6 +160,8 @@ impl Provider {
                 known.cloned().unwrap_or_else(|| {
                     Arc::new(Entry {
                         capability,
+                        title: model.title(),
+                        rows: model.option_rows(),
                         model: Arc::new(Mutex::new(model)),
                     })
                 })
@@ -458,6 +463,66 @@ pub(crate) mod tests {
                 r#"{"progress":{"status":"Waiting for approval","percent":50}}"#,
             ]
         );
+    }
+
+    /// Loads until let go, as a big model's first warm does.
+    struct Loading(Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>);
+
+    impl Model for Loading {
+        fn capability(&self) -> Capability {
+            Capability {
+                id: "loading".into(),
+                task: "text.shout".into(),
+                class: "edit".into(),
+                ..Default::default()
+            }
+        }
+
+        fn title(&self) -> Option<String> {
+            Some("Big model".into())
+        }
+
+        fn warm(&mut self, _: &Params, _: Instant) -> Result<(), Refused> {
+            if let Some((started, go)) = self.0.take() {
+                started.send(()).unwrap();
+                go.recv().unwrap();
+            }
+            Ok(())
+        }
+
+        fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<String, Refused> {
+            Ok(text.to_owned())
+        }
+    }
+
+    /// The daemon gives a provider two seconds to say what it serves: a
+    /// model that takes longer to load must not hold that answer up.
+    #[test]
+    fn what_it_serves_is_said_while_a_model_loads() {
+        let (started, loading) = std::sync::mpsc::channel();
+        let (go, wait) = std::sync::mpsc::channel();
+        let once = Mutex::new(Some((started, wait)));
+        let find = Box::new(move || {
+            let model = Loading(once.lock().unwrap().take());
+            vec![Box::new(model) as Box<dyn Model>]
+        });
+        let provider = Arc::new(Provider::new(find, Catalog::default()));
+        let warm = r#"{"op":"warm","model":"loading","task":"text.shout"}"#;
+        let warming = std::thread::spawn({
+            let provider = Arc::clone(&provider);
+            move || provider.handle(warm)
+        });
+        loading.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (said, answer) = std::sync::mpsc::channel();
+        std::thread::spawn({
+            let provider = Arc::clone(&provider);
+            move || said.send(provider.handle(r#"{"op":"capabilities"}"#))
+        });
+        let caps = answer.recv_timeout(Duration::from_secs(1));
+        go.send(()).unwrap();
+        assert_eq!(warming.join().unwrap(), "{}");
+        let caps = caps.expect("the answer waited for the model to load");
+        assert!(caps.contains(r#""id":"loading""#), "{caps}");
     }
 
     #[test]
