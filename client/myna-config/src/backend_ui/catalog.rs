@@ -258,6 +258,8 @@ fn offer_install(
             row.add_suffix(pill);
         }
         let control = ui::InstallControl::new();
+        control.set_orientation(gtk::Orientation::Vertical);
+        control.status().set_width_request(-1);
         statuses.add_widget(&control.status());
         actions.add_widget(&control.actions());
         stack_when_narrow(&row, &control);
@@ -316,6 +318,9 @@ fn stack_when_narrow(row: &adw::ActionRow, end: &ui::InstallControl) {
             };
             if end.orientation() != want {
                 end.set_orientation(want);
+                let stacked = want == gtk::Orientation::Vertical;
+                end.status()
+                    .set_width_request(if stacked { -1 } else { 136 });
             }
         }
         glib::ControlFlow::Continue
@@ -1594,7 +1599,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_model_rows_end_does_not_expand_and_stays_flat_until_the_row_has_a_width() {
+    fn a_model_rows_end_does_not_expand_and_goes_flat_once_when_the_row_is_wide() {
         on_gtk_thread(|| {
             use myna_core::language::ModelFamily;
             let list = ui::SpeechModels::new();
@@ -1625,7 +1630,10 @@ pub(super) mod tests {
                 while end.iteration(false) {}
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
-            assert_eq!(stacked.get(), 0, "stacked before the rows had a width");
+            assert_eq!(stacked.get(), ends.len(), "flat once each, no flicker");
+            assert!(ends
+                .iter()
+                .all(|end| end.orientation() == gtk::Orientation::Horizontal));
             window.destroy();
         });
     }
