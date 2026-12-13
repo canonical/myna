@@ -217,27 +217,32 @@ struct Shown {
 }
 
 /// With MYNA_PROGRESS_SHOTS=<dir>, a picture of the wizard at each point:
-/// MYNA_PROGRESS_WIDTH sets its width, MYNA_PROGRESS_TEXT the text scale.
+/// MYNA_PROGRESS_WIDTH sets its width (the window is read off the display), MYNA_PROGRESS_TEXT the text scale.
 fn shoot(ui: &OnboardingUi, index: usize, name: &str) {
     let Some(dir) = std::env::var_os("MYNA_PROGRESS_SHOTS") else {
         return;
     };
     let window = ui.window();
-    let paintable = gtk::WidgetPaintable::new(Some(&window));
-    let snapshot = gtk::Snapshot::new();
-    paintable.snapshot(
-        snapshot.upcast_ref::<gtk::gdk::Snapshot>(),
-        f64::from(window.width()),
-        f64::from(window.height()),
-    );
-    let node = snapshot.to_node().expect("a rendered window");
-    let renderer = window.native().unwrap().renderer().unwrap();
-    let texture = renderer.render_texture(&node, None);
     let file = std::path::Path::new(&dir).join(format!(
         "{index:02}-{}.png",
         name.replace([' ', ',', '/'], "-")
     ));
-    texture.save_to_png(&file).expect("the picture saves");
+    // The window sits at the top left of the private display.
+    // The main loop keeps turning meanwhile, so the wizard's reads go on.
+    let mut child = std::process::Command::new("import")
+        .args(["-window", "root", "-crop"])
+        .arg(format!("{}x{}+0+0", window.width(), window.height()))
+        .arg("+repage")
+        .arg(&file)
+        .spawn()
+        .expect("ImageMagick's import");
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        settle(Duration::from_millis(10));
+    };
+    assert!(status.success(), "the picture was not taken");
 }
 
 fn shown(ui: &OnboardingUi) -> Shown {
@@ -303,6 +308,9 @@ fn the_page_keeps_its_place_while_the_store_has_not_started_the_model() {
     }
     ui.set_poll_interval(TICK);
     settle(Duration::from_millis(100));
+    // Next leaves the welcome step for the components.
+    ui.window().forward_button().emit_clicked();
+    settle(Duration::from_millis(400));
     let page = ui.components_page();
     page.install_button().emit_clicked();
 
@@ -341,6 +349,7 @@ fn the_page_keeps_its_place_while_the_store_has_not_started_the_model() {
         change(("Done", SNAP, SNAP), Some(("Done", MODEL, MODEL))),
         100,
     );
+    snapd.change.borrow_mut().clear();
     snapd.finished.set(true);
     settle(Duration::from_millis(100));
     ui.window().close();
