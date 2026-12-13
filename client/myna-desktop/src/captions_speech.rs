@@ -83,6 +83,9 @@ impl Reader {
         let (done, rest) = sentences(&self.buffer);
         found.extend(done);
         self.buffer = rest;
+        // Marks on their own (the second stop of a doubled one) have
+        // nothing to say, and would still wait for their turn.
+        found.retain(|sentence| sentence.chars().any(char::is_alphanumeric));
         if found.is_empty() {
             return;
         }
@@ -276,6 +279,14 @@ mod tests {
         let said = voice.said.lock().unwrap();
         assert_eq!(said[1].1.as_deref(), Some("es"));
         assert_eq!(said[1].2.as_deref(), Some("es-one"));
+    }
+
+    #[tokio::test]
+    async fn marks_with_no_words_are_not_spoken() {
+        let voice = Arc::new(Voice::default());
+        let mut reader = Reader::new(reading(), voice.clone());
+        reader.feed("Hola.. Como esta? . ! Bien.\n", Some("es"));
+        assert_eq!(said(&voice, 3).await, ["Hola..", "Como esta?", "Bien."]);
     }
 
     #[tokio::test]
