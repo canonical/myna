@@ -212,6 +212,30 @@ struct Shown {
     bar: Option<f64>,
 }
 
+/// With MYNA_PROGRESS_SHOTS=<dir>, a picture of the wizard at each point:
+/// MYNA_PROGRESS_WIDTH sets its width, MYNA_PROGRESS_TEXT the text scale.
+fn shoot(ui: &OnboardingUi, index: usize, name: &str) {
+    let Some(dir) = std::env::var_os("MYNA_PROGRESS_SHOTS") else {
+        return;
+    };
+    let window = ui.window();
+    let paintable = gtk::WidgetPaintable::new(Some(&window));
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(
+        snapshot.upcast_ref::<gtk::gdk::Snapshot>(),
+        f64::from(window.width()),
+        f64::from(window.height()),
+    );
+    let node = snapshot.to_node().expect("a rendered window");
+    let renderer = window.native().unwrap().renderer().unwrap();
+    let texture = renderer.render_texture(&node, None);
+    let file = std::path::Path::new(&dir).join(format!(
+        "{index:02}-{}.png",
+        name.replace([' ', ',', '/'], "-")
+    ));
+    texture.save_to_png(&file).expect("the picture saves");
+}
+
 fn shown(ui: &OnboardingUi) -> Shown {
     let page = ui.components_page();
     Shown {
@@ -259,6 +283,20 @@ fn the_page_keeps_its_place_while_the_store_has_not_started_the_model() {
         || vec!["en_US".to_owned()],
         Opener::FirstRun,
     );
+    if let Some(width) = std::env::var("MYNA_PROGRESS_WIDTH")
+        .ok()
+        .and_then(|width| width.parse().ok())
+    {
+        ui.window().set_default_size(width, 640);
+    }
+    if let Some(scale) = std::env::var("MYNA_PROGRESS_TEXT")
+        .ok()
+        .and_then(|scale| scale.parse::<f64>().ok())
+    {
+        gtk::Settings::default()
+            .unwrap()
+            .set_gtk_xft_dpi((96.0 * scale * 1024.0) as i32);
+    }
     ui.set_poll_interval(TICK);
     settle(Duration::from_millis(100));
     let page = ui.components_page();
@@ -273,6 +311,7 @@ fn the_page_keeps_its_place_while_the_store_has_not_started_the_model() {
             "{name}: {:?} spinning={} bar={:?}",
             point.text, point.spinning, point.bar
         );
+        shoot(&ui, points.len(), name);
         points.push((name, point));
     };
     // The prompt is answered; snapd has planned nothing yet.
