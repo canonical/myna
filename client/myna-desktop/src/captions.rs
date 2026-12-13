@@ -590,7 +590,8 @@ impl Follow {
                                 opened.elapsed().as_millis()
                             );
                         }
-                        if let Some(f) = self.fold(&item, event) {
+                        let flowing = running(&self.nodes.borrow(), &target);
+                        if let Some(f) = self.fold(&item, event, flowing) {
                             failure.get_or_insert(f);
                         }
                     }
@@ -614,8 +615,10 @@ impl Follow {
                     }
                 }
                 // Sound, the first of a playback or the first after a pause.
+                // A chunk trailing a pause is no sound.
                 Ok(()) = stats.changed(), if !self.playing => {
-                    if stats.borrow_and_update().peak > SOUND {
+                    let peak = stats.borrow_and_update().peak;
+                    if peak > SOUND && running(&self.nodes.borrow(), &target) {
                         if self.quiet {
                             self.quiet = false;
                             self.playing = true;
@@ -700,15 +703,21 @@ impl Follow {
     }
 
     /// Fold one session event into the transcript and show it; a failure's
-    /// code and headline when the event is one.
-    fn fold(&mut self, item: &str, event: OrchestratorEvent) -> Option<(String, String)> {
+    /// code and headline when the event is one. Words that trail a pause
+    /// (`flowing` false) are shown, but the source stays paused.
+    fn fold(
+        &mut self,
+        item: &str,
+        event: OrchestratorEvent,
+        flowing: bool,
+    ) -> Option<(String, String)> {
         let heard = matches!(
             event,
             OrchestratorEvent::Final(_)
                 | OrchestratorEvent::Unstable(_)
                 | OrchestratorEvent::Done(_)
         );
-        if heard && !self.draining {
+        if heard && !self.draining && flowing {
             self.playing = true;
         }
         let status = match event {
@@ -752,6 +761,12 @@ impl Follow {
             | OrchestratorEvent::CaptureLost { .. }
             | OrchestratorEvent::Warning { .. } => return None,
         };
+        if !flowing {
+            if let Some((status, message)) = self.said.clone().filter(|_| heard) {
+                self.show(status, message);
+            }
+            return None;
+        }
         // Quiet, a session's start says nothing new: only words, or the
         // audio itself, end the wait.
         if self.quiet && !heard {
@@ -1461,6 +1476,40 @@ mod tests {
         assert!(playing(&rig));
         assert_eq!(status(&rig, "talk").unwrap().status, Status::Listening);
         assert_eq!(rig.fake.started.lock().unwrap().len(), 1);
+    }
+
+    /// A loaded backend finishes the words heard before a pause seconds
+    /// later, and the capture's last chunks can trail the pause: both are
+    /// shown, but the paused source is still what the caption says.
+    #[tokio::test(start_paused = true)]
+    async fn words_and_sound_trailing_a_pause_keep_it_paused() {
+        let rig = rig(vec![app(7, "Firefox")], firefox());
+        *rig.fake.pace.lock().unwrap() = Duration::from_secs(2);
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Final("First.".into()),
+            OrchestratorEvent::Unstable(" Second".into()),
+            OrchestratorEvent::Final(" Second.".into()),
+        ];
+        settle().await;
+        assert!(playing(&rig));
+        rig.nodes.send(vec![idle(7, "Firefox", "")]).unwrap();
+        settle().await;
+        assert_eq!(status(&rig, "talk").unwrap().status, Status::Waiting);
+
+        rig.fake.hear(0.2);
+        settle().await;
+        let caption = status(&rig, "talk").unwrap();
+        assert_eq!(caption.status, Status::Waiting, "a trailing chunk");
+        assert!(!caption.playing);
+
+        for _ in 0..2 {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let caption = status(&rig, "talk").unwrap();
+            assert_eq!(caption.status, Status::Waiting, "{:?}", caption.text);
+            assert_eq!(caption.message, "Waiting for Firefox to play.");
+            assert!(!caption.playing);
+        }
+        assert_eq!(status(&rig, "talk").unwrap().text, "First. Second.");
     }
 
     /// Play, pause, a long wait, play: nothing is opened while paused, and a
