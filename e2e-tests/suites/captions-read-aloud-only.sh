@@ -80,6 +80,9 @@ assert_on "at least 15 sentences were read" \
     "[ \$(grep -c 'read aloud: [0-9]* chars waited' myna-shot/out/daemon.log) -ge 15 ]"
 assert_on "no sentence waited more than $((LONGEST_WAIT_MS / 1000)) s for its turn" \
     "! grep -o 'read aloud: [0-9]* chars waited [0-9]* ms' myna-shot/out/daemon.log | awk '\$6 > $LONGEST_WAIT_MS {bad=1} END {exit !bad}'"
+on "grep -o ', at [0-9.]*x' myna-shot/out/daemon.log | tr -d ', atx' | sort -n | tail -1" | sed 's/^/note: the fastest it read, times the voice pace: /'
+assert_on "the voice read faster while it trailed the speaker" \
+    "grep -q ', at 1\\.[1-9][0-9]*x' myna-shot/out/daemon.log"
 assert_on "the voice never gave up" "! grep -q 'read aloud stopped' myna-shot/out/daemon.log"
 assert_on "the caption never said the voice gave up" "! $(captions_json) | jq -e '.captions[0].notice | test(\"cannot keep up\")'"
 on 'systemctl --user stop corker; true' >/dev/null 2>&1
