@@ -87,6 +87,33 @@ mod tests {
         ui.requested.borrow_mut().pop()
     }
 
+    /// What the privileged step runs for the row's Install, from the same
+    /// plan the configurator builds.
+    #[test]
+    fn what_the_row_installs_passes_the_privileged_validator() {
+        use crate::apply_plan::{validate_plan, PlanKind, PlanOperation};
+        use crate::command::CommandRequest;
+        for standing in [
+            Standing::default(),
+            Standing {
+                installed: true,
+                connected: false,
+                network: false,
+            },
+        ] {
+            let plan = crate::text_install::set_up_plan(SNAP, &[COMPONENT.to_owned()], standing);
+            let operations: Vec<CommandRequest> =
+                crate::adapters::system_configurator::set_up_arguments(&plan)
+                    .into_iter()
+                    .map(|arguments| CommandRequest::new("snap".to_owned(), arguments))
+                    .collect();
+            let json = crate::apply_plan::encode_plan(PlanKind::SetUp, &operations)
+                .expect("the client builds a plan the executor takes");
+            let decoded: Vec<PlanOperation> = serde_json::from_str(&json).expect("a plan");
+            assert_eq!(validate_plan(PlanKind::SetUp, &decoded), Ok(()));
+        }
+    }
+
     #[test]
     fn the_row_installs_the_snap_with_its_model_and_is_gone_once_there() {
         crate::ui::on_gtk_thread(|| {

@@ -74,6 +74,20 @@ pub fn download_percent(changes: &[ChangeInProgress], snap: &str) -> Option<u8> 
     }
 }
 
+/// The root set-up that installs `components` of `snap`, or with none the
+/// snap alone, and connects it when it is not.
+pub(crate) fn set_up_plan(snap: &str, components: &[String], standing: Standing) -> SetUpPlan {
+    let mut installs: Vec<String> = components.iter().map(|c| format!("{snap}+{c}")).collect();
+    if installs.is_empty() && !standing.installed {
+        installs.push(snap.to_owned());
+    }
+    SetUpPlan {
+        flag: false,
+        installs,
+        connect: (!standing.connected).then(|| snap.to_owned()),
+    }
+}
+
 /// Install `components` of `snap`, or with none the snap alone, and restart
 /// the daemon unless `dictating` says it is busy.
 pub async fn install(
@@ -93,15 +107,7 @@ pub async fn install(
             finish(configurator, snap, &change, follow).await?;
         }
     } else {
-        let mut installs: Vec<String> = components.iter().map(|c| format!("{snap}+{c}")).collect();
-        if installs.is_empty() && !standing.installed {
-            installs.push(snap.to_owned());
-        }
-        let plan = SetUpPlan {
-            flag: false,
-            installs,
-            connect: (!standing.connected).then(|| snap.to_owned()),
-        };
+        let plan = set_up_plan(snap, components, standing);
         configurator.set_up(&plan, cancellation.clone()).await?;
     }
     if dictating.await {

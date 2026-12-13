@@ -246,7 +246,7 @@ impl SystemConfigurator for PkexecSystemConfigurator {
 }
 
 /// The `snap` arguments of each step of `plan`, in order.
-fn set_up_arguments(plan: &SetUpPlan) -> Vec<Vec<String>> {
+pub(crate) fn set_up_arguments(plan: &SetUpPlan) -> Vec<Vec<String>> {
     let words = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
     let flag = plan
         .flag

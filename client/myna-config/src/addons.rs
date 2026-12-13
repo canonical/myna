@@ -66,16 +66,21 @@ pub fn model_label(id: &str) -> String {
         )
 }
 
-/// An add-on Settings installs and removes: a curated text model provider
-/// or voice snap.
+/// An add-on Settings installs and removes: a curated text model provider,
+/// voice snap or speaker identification snap.
 pub fn is_addon(snap: &str) -> bool {
-    myna_core::text::CURATED.contains(&snap) || myna_core::voice_wire::CURATED.contains(&snap)
+    myna_core::text::CURATED.contains(&snap)
+        || myna_core::voice_wire::CURATED.contains(&snap)
+        || myna_core::diarization::CURATED.contains(&snap)
 }
 
 /// A download of the add-on `snap`: `model-` and a slug for a text model
-/// provider, `voice-` and a slug for a voice snap.
+/// provider or speaker identification snap, `voice-` and a slug for a voice
+/// snap.
 pub fn is_addon_component(snap: &str, name: &str) -> bool {
-    let prefix = if myna_core::text::CURATED.contains(&snap) {
+    let prefix = if myna_core::text::CURATED.contains(&snap)
+        || myna_core::diarization::CURATED.contains(&snap)
+    {
         "model-"
     } else if myna_core::voice_wire::CURATED.contains(&snap) {
         "voice-"
@@ -304,6 +309,11 @@ mod tests {
         assert!(is_addon("myna-text") && is_addon("myna-piper") && !is_addon("myna"));
         assert!(is_addon_component("myna-text", "model-disfluency-en"));
         assert!(is_addon_component("myna-piper", "voice-en-us-norman"));
+        assert!(is_addon("myna-diarization"));
+        assert!(is_addon_component(
+            "myna-diarization",
+            "model-nemotron-3-diarization-int8"
+        ));
         for (snap, component) in [
             ("myna-piper", "model-x"),
             ("myna-text", "voice-en-us-norman"),
@@ -311,6 +321,9 @@ mod tests {
             ("myna-piper", "voice-../x"),
             ("myna-piper", "voice-EN"),
             ("myna-whisper", "model-x"),
+            ("myna-diarization", "voice-x"),
+            ("myna-diarization", "model-"),
+            ("myna-diarization", "model-../x"),
         ] {
             assert!(!is_addon_component(snap, component), "{snap}+{component}");
         }
