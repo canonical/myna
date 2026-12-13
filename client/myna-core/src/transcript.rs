@@ -42,6 +42,8 @@ pub struct Transcript {
     /// committed them, lower case with letters and digits only, until its
     /// commits have covered them.
     early: Vec<String>,
+    /// What `early` added to the end of `item`, as it reads there.
+    early_raw: String,
 }
 
 impl Transcript {
@@ -54,8 +56,10 @@ impl Transcript {
             let draft = self.past_early(text.trim()).0.trim().to_owned();
             self.previous = std::mem::replace(&mut self.tentative, draft);
         } else {
-            let (text, early) = self.past_early(text);
-            self.early = early;
+            let (rest, early) = self.past_early(text);
+            let covered = text.get(..text.len() - rest.len()).unwrap_or_default();
+            self.cover_early(&early, covered);
+            let text = rest;
             self.item.push_str(if self.item.is_empty() {
                 text.trim_start()
             } else {
@@ -75,10 +79,18 @@ impl Transcript {
     /// what was.
     pub fn completed(&mut self, item_id: &str, transcript: &str) -> bool {
         self.enter(item_id);
-        self.early.clear();
         let closing = transcript.trim();
-        let lined_up = line_up(self.item.get(..self.item_sent).unwrap_or_default(), closing);
-        self.item_sent = lined_up.unwrap_or(0);
+        let early = std::mem::take(&mut self.early_raw);
+        let sent = self.item_sent.saturating_sub(early.len());
+        let lined_up = line_up(self.item.get(..sent).unwrap_or_default(), closing);
+        // Words taken early are in the closing transcript too, as the model
+        // finally heard them.
+        self.item_sent = lined_up.map_or(0, |at| {
+            let rest = closing.get(at..).unwrap_or_default();
+            let (after, _) = self.past_early(rest);
+            closing.len() - after.len()
+        });
+        self.early.clear();
         self.item = closing.to_owned();
         self.tentative.clear();
         self.previous.clear();
@@ -113,13 +125,39 @@ impl Transcript {
         self.previous = self.previous.trim_start().to_owned();
         self.early.extend(words(&taken).map(|(_, word)| word));
         let text = format!(" {}", taken.trim());
-        self.item.push_str(if self.item.is_empty() {
+        let added = if self.item.is_empty() {
             text.trim_start()
         } else {
             &text
-        });
+        };
+        self.early_raw.push_str(added);
+        self.item.push_str(added);
         self.send_item();
         true
+    }
+
+    /// A commit covered the start of what was taken early, and leaves
+    /// `left` of it: the item takes the backend's own words for it, so its
+    /// closing transcript lines up with the item however the drafts
+    /// spelt them. What it covers counts as taken already.
+    fn cover_early(&mut self, left: &[String], backend: &str) {
+        let covered = self.early.len() - left.len();
+        let keep = words(&self.early_raw)
+            .nth(covered.saturating_sub(1))
+            .map_or(0, |(end, _)| end);
+        if covered > 0 {
+            let before = self.item.len().saturating_sub(self.early_raw.len());
+            let mut item = self.item.get(..before).unwrap_or_default().to_owned();
+            push_words(&mut item, backend);
+            item.push_str(self.early_raw.get(keep..).unwrap_or_default());
+            self.item_sent = item.len();
+            self.item = item;
+            self.early_raw = self.early_raw.get(keep..).unwrap_or_default().to_owned();
+        }
+        self.early = left.to_vec();
+        if self.early.is_empty() {
+            self.early_raw.clear();
+        }
     }
 
     /// `text`, a backend hypothesis or commit, without the start of it that
@@ -164,6 +202,7 @@ impl Transcript {
         let draft = std::mem::take(&mut self.tentative);
         self.previous.clear();
         self.early.clear();
+        self.early_raw.clear();
         if !draft.is_empty() {
             self.delta(item_id, &format!(" {draft}"), false);
         }
@@ -204,6 +243,8 @@ impl Transcript {
     fn close_item(&mut self) {
         let item = std::mem::take(&mut self.item);
         self.item_sent = 0;
+        self.early.clear();
+        self.early_raw.clear();
         push_words(&mut self.committed, &item);
         self.item_id.clear();
         if self.committed.len() > KEEP_CHARS {
@@ -431,6 +472,30 @@ mod tests {
         );
         assert!(t.settle_agreed(closed));
         assert_eq!(t.take_committed().trim(), "Hello there. How are you.");
+    }
+
+    #[test]
+    fn a_closing_transcript_lines_up_with_words_the_drafts_spelt_differently() {
+        let mut t = Transcript::default();
+        draft(&mut t, "Ask Moral. How are");
+        draft(&mut t, "Ask Moral. How are you. Fine");
+        t.settle_agreed(closed);
+        assert_eq!(t.take_committed().trim(), "Ask Moral.");
+        t.delta("a", " Ask Morel. How are you.", false);
+        assert_eq!(t.take_committed().trim(), "How are you.");
+        assert!(!t.completed("a", "Ask Morel. How are you. Fine."));
+        assert_eq!(t.take_committed().trim(), "Fine.");
+    }
+
+    #[test]
+    fn a_closing_transcript_follows_sentences_no_commit_has_covered() {
+        let mut t = Transcript::default();
+        draft(&mut t, "Ask Moral. How are");
+        draft(&mut t, "Ask Moral. How are you. Fine");
+        t.settle_agreed(closed);
+        t.take_committed();
+        assert!(!t.completed("a", "Ask Morel. How are you. Fine."));
+        assert_eq!(t.take_committed().trim(), "How are you. Fine.");
     }
 
     #[test]
