@@ -548,9 +548,17 @@ def main(steps):
             if unwanted in text_of(find_spec(name)):
                 sys.exit(f"shot-driver: {name!r} contains {unwanted!r}")
         elif verb == "savetext":
+            # A page rebuilt as discovery settles reads empty for a moment.
             name, _, file = arg.partition("=")
+            read = []
+            wait_until(
+                f"{name!r} has text",
+                lambda name=name, read=read: (
+                    read.append(text_of(find_spec(name))) or read[-1] != ""
+                ),
+            )
             with open(os.path.join(OUT_DIR, file), "w", encoding="utf-8") as out:
-                out.write(text_of(find_spec(name)))
+                out.write(read[-1])
         elif verb == "wait":
             time.sleep(float(arg))
         elif verb == "key":
