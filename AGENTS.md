@@ -51,6 +51,7 @@ The client pushes PCM to a backend; inference snaps never access the microphone.
 - `.kb/versioning.md` - The single version source, how each artifact receives it, and why the manifests say `0.0.0`.
 - `.kb/releasing.md` - Cutting a release: version choice, notes in the tag, what is published from it.
 - `.kb/plugin-evals.md` - Eval sets for text plugins: format, runner, recording, scoring and known misses.
+- `.kb/dev-core.md` - Running the tree's daemon, Settings and a backend without snaps (`make dev-up`), and the audit of where snaps differ from the raw core.
 - `.kb/verification.md` - What done means: the gates, patch coverage, red/green tests and scoped mutation testing.
 - `client/AGENTS.md` - Rust client architecture and local knowledge.
 - `server/AGENTS.md` - Python server, inference, packaging, and benchmark knowledge.

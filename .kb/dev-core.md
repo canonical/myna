@@ -1,0 +1,87 @@
+# Preface
+
+Running the tree's daemon, Settings and one backend on the host without building a snap, and the audit of where a snap is more than a wrapper around those binaries. Read before changing `dev/dev-up.sh`, a snap hook, a snap `environment:` or any `SNAP*` read in the code.
+
+Read the top-level `.kb/agents.md` file before continuing below.
+
+
+# Overview
+
+A snap should be a wrapper around a raw core. `dev/dev-up.sh` is that core, run from the tree: `make dev-up` builds `myna-desktop` and `myna-config`, stops the installed snap daemon and starts the tree's as systemd user units (`myna-dev-daemon`, `myna-dev-config`), so they outlive the shell. `make dev-down` stops them and starts the snap daemon again. An edit to a running tree daemon takes the incremental build (about 6 s for the leaf crate, 11 s for `myna-core`) plus 0.3 s to take the bus name.
+
+- Backends are the shares the snap daemon is connected to, read from the providers' own `/var/snap/<snap>/common/share/provider` (the snap's bind mount is only visible inside its namespace; the sockets are world-connectable). The daemon resolves them per press from a scratch dir of symlinks.
+- `--backend ADAPTER [-- ARGS]` also runs `python -m myna.server` from `server/src` as unit `myna-dev-backend`, and then replaces the installed speech backends (text providers stay). `MYNA_DEV_PYTHON` names the interpreter: the host's `python3` already has `websockets` and `numpy`, enough for `fake`. A real adapter borrows an installed snap's venv, `MYNA_DEV_PYTHON=/snap/myna-whisper/current/bin/python3`, and still needs the flags that snap's `engines/*/server` passes (audit 1, 17, 18). It does not use `uv run` in `server/`: `server/.venv` is shared with the workshop (`python-venv-is-container-only`), and a private venv would reinstall every extra over a slow link.
+- The tree daemon binds the snap's control socket path (`$XDG_RUNTIME_DIR/snap.myna/myna-desktop.sock`), so a shortcut bound to `/snap/bin/myna.toggle` reaches it unchanged.
+- Settings use the snap's keyfile store (`~/snap/myna/common/.config/...`, `myna_core::settings::store_path`) and the tree's schemas, copied with their XML into `$XDG_RUNTIME_DIR/myna-dev/schemas`.
+- Without a systemd user manager (`dev/nested-session.sh`, `dev/gated-tests.sh`) the same script starts plain background processes and `down` kills them by pid. `make dev-up-smoke` uses that to dictate a clip through the tree daemon and backend into a GTK field on a private bus, PipeWire graph and IBus.
+
+
+# Important
+
+- Never run `make dev-up` from an agent on Charles' live session: it stops his dictation daemon. Prove with `make dev-up-smoke` or on chug.
+- While dev-up runs, do not switch backends or models in Settings: the host `myna-config` restarts `snap.myna.myna.service` (`client/myna-config/src/active_backend.rs:16`), which would start the snap daemon against the tree's bus name.
+- Parity: a tree run and a snap run differ in the items below. A change to one side's column belongs in the other in the same commit.
+
+
+# Architecture
+
+Where the snaps are more than a wrapper.
+
+"Needs" means a tree run must supply an equivalent; "differs" means behaviour differs and nothing supplies it; unmarked items are harmless.
+
+## Hooks (state created at install, refresh and connect)
+
+1. `*-snap/snap/hooks/install` (`whisper-snap/snap/hooks/install:21-30`, `parakeet-snap/snap/hooks/install:21-38`, `funasr-snap/snap/hooks/install:21-40`, `nemotron-snap/snap/hooks/install:21-29`, `indicconformer-snap/snap/hooks/install:21-29`): `modelctl set` seeds the socket path, `sleep-idle-seconds=300`, streaming (on for all but whisper) and parakeet/funasr's stream-arm, silence-cut, force-cut and partial-cadence knobs. Raw `myna-server` defaults differ (idle 0, streaming off). Needs the same flags.
+2. `whisper-snap/snap/hooks/install:32-44`, `whisper-snap/scripts/engine-select.sh:57-72`: engine by probe cascade (NPU, then CUDA 12, then CPU), model seeded with `snapctl set cache.active-model` (`engine-select.sh:29-35`). Needs.
+3. `parakeet-snap/snap/hooks/install:52-61`: CPU or nvidia-gpu after `cuda_probe 13.0`. Needs.
+4. `*-snap/snap/hooks/post-refresh`: rewrites `ws.unix-socket`, backfills missing stream defaults, re-runs `use-engine --fix`. A long-lived install can carry stale keys a fresh tree run never has.
+5. `whisper-snap/snap/hooks/connect-plug-hardware-observe:19-39`, `parakeet-snap/snap/hooks/connect-plug-hardware-observe:19-31`: re-selects the engine once `hardware-observe` connects.
+6. `fake-snap/snap/hooks/configure:6-10`: validates `streaming` and `transcript`, restarts the server. The tree takes them as flags.
+
+## Environment and wrappers
+
+7. `myna-snap/snap/snapcraft.yaml:26-28`: `SPA_PLUGIN_DIR`, `PIPEWIRE_MODULE_DIR`, `PIPEWIRE_CONFIG_DIR` point at the staged libpipewire. The tree uses the host's PipeWire, a different version.
+8. `myna-snap/pipewire/usr/share/pipewire/client.conf.d/10-myna-rt.conf` (staged at `snapcraft.yaml:450-451`): `module-rt` with `rtkit.enabled=false`. Differs: the host's client.conf decides the capture thread's priority.
+9. `myna-snap/snap/snapcraft.yaml:35`: `GSETTINGS_SCHEMA_DIR` to the compiled schema in the snap. Needs: dev-up compiles the tree's.
+10. `myna-snap/snap/snapcraft.yaml:78-81`: per-app `GSETTINGS_BACKEND=keyfile`, `XDG_CONFIG_HOME=$SNAP_USER_COMMON/.config`, `XDG_DATA_DIRS`. The tree reaches the same file by default (`client/myna-core/src/settings.rs:374-390`); a custom `XDG_CONFIG_HOME` without `GSETTINGS_BACKEND` is ignored.
+11. `myna-snap/snap/snapcraft.yaml:42`, `:59`: HUD `NO_AT_BRIDGE=1`, captions `GSK_RENDERER=cairo`.
+12. `myna-snap/scripts/myna-daemon:47`, `:50-52`: passes `--backend-dir $SNAP_DATA/backend` or `--socket` from `MYNA_BACKEND_SOCKET`, maps `MYNA_LANGUAGE`. Needs: dev-up passes its own `--backend-dir`.
+13. `myna-snap/scripts/myna-runtime-links:10-15`: links `pipewire-0` into the snap's runtime dir. Harmless raw.
+14. `whisper-snap/scripts/server.sh:8-9`, `parakeet-snap/scripts/server.sh:8-9`: engine from `modelctl status`, then `modelctl run -- engines/$engine/server`, which exports the model and runtime environment. Needs.
+15. `whisper-snap/engines/cpu/server:11-46`: compute type, batch policy flags (`--no-batch-condition-on-previous-text`, `--batch-vad-filter` from `MODEL_BATCH_*`), `--share-provider`, idle unload. Without them the large-model decode differs. Needs.
+16. `whisper-snap/engines/nvidia-gpu/server:34-46`, `parakeet-snap/engines/nvidia-gpu/server:29-46`: `--device cuda`, `--restart-if-late-device`, `--also-cpu`, `--cpu-model`. `whisper-snap/runtimes/faster-whisper-cuda/runtime.yaml:19` adds the component's cuBLAS to `LD_LIBRARY_PATH`. Needs for CUDA runs.
+17. `whisper-snap/engines/amd-npu/server:11-18`, `server/src/myna/server/npu_probe.py:257-264`: `MODEL_DIR`, `AMD_NPU_RUNTIME`, `--npu-runtime` from components. Needs.
+18. `parakeet-snap/engines/cpu/server:12-17`, `:35-39`: stream defaults 15 / 0.5 / 60 s; compare with the CLI's argparse defaults.
+19. `piper-snap/snap/snapcraft.yaml:51-60`, `text-snap/snap/snapcraft.yaml:54`, `diarization-snap/snap/snapcraft.yaml:42`: `ORT_DYLIB_PATH`, `ESPEAK_DATA_PATH`, `PULSE_CLIENTCONFIG=/dev/null`, `XDG_RUNTIME_DIR=/tmp`. Needs the ORT and espeak paths; the last two are confinement workarounds.
+
+## Paths and the content share
+
+20. `myna-snap/snap/snapcraft.yaml:210-214`: the `backend` plug targets `$SNAP_DATA/backend`, bind mounts named `provider`, `provider-2`, ... Only visible inside the snap. Needs: dev-up reads the providers' directories.
+21. `whisper-snap/snap/snapcraft.yaml:83-88` (same slot in every backend snap): the provider slot shares `$SNAP_COMMON/share/provider` as `write:`, which gives the consumer the AppArmor rule to `connect()`.
+22. `server/src/myna/server/provider_env.py:37-46`, `server/src/myna/server/cli.py:91-95`, `:371-374`: `--share-provider` writes `provider.env` and exits unless `SNAP_NAME` and `SNAP_INSTANCE_NAME` are set. dev-up writes the file itself. Rust twins: `client/myna-piper/src/share.rs:21-24`, `client/myna-text/src/share.rs:13`, `:24`.
+23. `client/myna-orchestrator/src/backend/share.rs:165-171`, `:298`, `:315-336`: resolves `<dir>/*/provider.env`, needs `SNAP_NAME`, refuses a socket outside the share. An empty non-mount dir reads "not connected".
+24. `whisper-snap/snap/snapcraft.yaml:37`, `whisper-snap/runtimes/amd-npu-whisper/runtime.yaml:14`: `SNAP_COMPONENTS`; weights are components, `MODEL_DIR=$SNAP_COMPONENTS/<id>` (`whisper-snap/models/base/model.yaml:12`). Needs `--model <dir>`.
+25. `translation-snap/snap/snapcraft.yaml:43`, `text-snap/snap/snapcraft.yaml:51`, `piper-snap/snap/snapcraft.yaml:49`, `diarization-snap/snap/snapcraft.yaml:39`: hardcode `$SNAP/catalog`, `$SNAP/models`, `$SNAP_COMPONENTS` in the command line.
+
+## Confinement-only code paths
+
+26. `client/myna-orchestrator/src/backend/share.rs:341-348`: `is_mount_point` reads `/proc/self/mountinfo`; on the host nothing is a mount point.
+27. `client/myna-desktop/src/inject/ibus.rs:295-296`: also looks in `$SNAP_REAL_HOME/.config/ibus/bus`.
+28. `client/myna-desktop/src/bin/myna-desktop.rs:1421-1425`: the shortcut command is `/snap/bin/$SNAP_INSTANCE_NAME.toggle`, else `<exe> --toggle`. A shell that came from a snap leaks `SNAP_*`: dev-up scrubs them in process mode.
+29. `client/myna-desktop/src/bin/myna-desktop.rs:1641-1650`: hint that a `/var/snap` share is invisible unconfined.
+30. `client/myna-desktop/src/bin/myna-desktop.rs:1271`: `RunEnd::Retired` (snapd LP 2175592) exits non-zero so the unit restarts. dev-up's `Restart=on-failure` covers it.
+31. `client/myna-desktop/src/shortcut/control.rs:33-36`: control socket is `$XDG_RUNTIME_DIR/myna-desktop.sock`, inside the snap `.../snap.myna/`. dev-up passes the snap's path.
+32. `client/myna-config/src/active_backend.rs:16`, `:106`: `MYNA_USER_UNIT = "snap.myna.myna.service"`; host Settings switches backends with `snap connect` and a restart of that unit. Differs: it never controls a tree daemon.
+33. `client/myna-config/src/captions_live.rs:136`: `snap run myna.captions`. Differs.
+34. `client/myna-config/src/file_grant.rs:11`, `:88`: portal grant under app id `snap.myna`. Differs.
+35. `client/myna-config/src/adapters/snapd_client.rs`: Settings always reasons about the snap install, never a tree backend.
+36. `server/src/myna/server/lifecycle.py:173`: under `SNAP` the cgroup memory-limit walk stops at the service scope. Differs: the host walk can see the user slice's limit and change model-fit decisions.
+37. `server/src/myna/server/cli.py:485-494`, `server/src/myna/server/late_device.py`: `--restart-if-late-device` (snap-confine's device cgroup, LP 2178218). Harmless raw.
+
+## Confinement
+
+38. `myna-snap/snap/snapcraft.yaml:134-137`, `:161-162`, `:194-201`: plugs `pipewire`, `desktop`, `desktop-legacy` (IBus private socket), `network-bind` (seccomp `bind()` for the control socket), `backend`, `gsettings`, `home`. An unconfined tree run cannot show a missing plug or an AppArmor denial; `make spread-*` and the e2e suites are the only checks.
+39. `whisper-snap/snap/snapcraft.yaml:47-74`: backend plugs `hardware-observe`, `opengl`, `accel`, `network-bind` ("seccomp gates listen() behind this, even for Unix sockets"). Same blind spot.
+40. `myna-snap/snap/snapcraft.yaml:132`: `refresh-mode: restart`; a tree daemon needs a manual `make dev-up` after a backend refresh.
+41. `myna-snap/snap/snapcraft.yaml:98-119`: the daemon starts at `default.target`, before the compositor, PipeWire and IBus, and relies on exit and restart when the bus dies. A tree run assumes the session is up.
+42. `client/.kb/audio-capture.md:27`: the realtime portal cannot map a confined pid on noble; the tree is not confined, so its capture thread can get a priority the snap never gets.
