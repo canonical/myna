@@ -522,8 +522,8 @@ RELEASE ?= noble
 ACTION ?= up
 
 .PHONY: try-desktop
-try-desktop: ## A desktop VM running HEAD (DESKTOP=xubuntu|gnome|kde RELEASE=noble|resolute|stonking ACTION=up|update|console|reset|down|delete|status)
-	dev/try-desktop.sh --desktop $(DESKTOP) --release $(RELEASE) $(ACTION)
+try-desktop: ## A desktop VM running HEAD (DESKTOP=xubuntu|gnome|kde RELEASE=noble|resolute|stonking ACTION=up|update|console|reset|down|delete|status|onboard, TRY_ARGS="--ppa --snap FILE --onboard")
+	dev/try-desktop.sh --desktop $(DESKTOP) --release $(RELEASE) $(TRY_ARGS) $(ACTION)
 
 .PHONY: dev-up dev-down dev-up-smoke
 dev-up: ## The tree's daemon + Settings on this session in place of the snap daemon (ARGS="--backend fake"); see dev/dev-up.sh

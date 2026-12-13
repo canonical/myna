@@ -2,6 +2,7 @@
 # A desktop VM running THIS tree's Myna, to try by hand (not a test).
 #
 # Usage: dev/try-desktop.sh --desktop xubuntu|gnome|kde --release noble|resolute|stonking ACTION
+#          [--onboard] [--host HOST|local] [--ppa] [--snap head|FILE]...
 #   (or: make try-desktop DESKTOP=xubuntu RELEASE=noble ACTION=up)
 #
 #   up       create myna-try-<desktop>-<release> from the e2e VM's `installed`
@@ -17,6 +18,29 @@
 #   down     stop the VM (it is kept) and stop sharing the host's audio
 #   delete   remove the VM, keeping the e2e VMs and the build caches
 #   status   state, installed versions
+#   onboard  a desktop with ONLY the myna-config deb, to go through Settings'
+#            onboarding by hand from scratch: see below
+#
+# Onboarding from scratch: `onboard` creates myna-onboard-<desktop>-<release>
+# from the e2e VM's `bare` snapshot (no myna snaps, no user-daemons flag),
+# installs the myna-config deb built from HEAD (or, with --ppa, the one the
+# edge PPA, ppa:canonical-desktop-team/myna, publishes) and snapshots
+# `onboard`; Settings' onboarding then installs the snaps itself, from the
+# channel the deb names. Run it again to throw away what the last session did:
+# the `onboard` snapshot is restored (seconds on zfs, never a reprovision) and
+# the desktop is up again. It rebuilds the VM instead when the request differs
+# from the snapshot (another HEAD, --ppa, other --snap). --snap FILE sideloads a
+# snap built from the tree (repeatable; `head` builds the myna snap from HEAD)
+# for unpublished work; its .comp files are installed with it when they sit
+# beside it. console, audio, down, delete and status take --onboard to act on
+# this VM rather than the `up` one.
+#
+# Where: onboarding VMs live on chug (--host, default 192.168.1.101, TRY_HOST;
+# `local` for this machine), whose zfs pool `vms` and `bare` snapshots exist
+# and where VMs belong. The laptop's lxc talks to chug's LXD socket through an
+# ssh tunnel (LXD_SOCKET), so `console` opens remote-viewer here, over the
+# tunnel; the host's microphone and speakers go the same way (see Audio). The
+# deb is still built on this machine.
 #
 # `installed` rather than `dictation`: it has the real parakeet backend and no
 # virtual microphone to hide the real one. The VM is a copy, so the e2e VMs
@@ -36,44 +60,92 @@
 # guest on that bridge can open the host's audio too (pipewire-pulse has no
 # address ACL); nothing is exposed beyond the bridge and `down` unloads it.
 #
-# Environment: TRY_MEMORY (4GiB), TRY_CPU (4), TRY_MIN_MEM_GIB (6) and
+# Remote audio: the host's pipewire-pulse also listens on 127.0.0.1:$TRY_REMOTE_PULSE_PORT
+# (only loopback); an ssh session reverse-forwards that to chug's loopback and
+# runs a small relay there, listening on the VM's bridge address, which is what
+# the VM's pulse tunnels reach.
+#
+# Environment: TRY_HOST, TRY_MEMORY (4GiB), TRY_CPU (4), TRY_MIN_MEM_GIB (6) and
 # TRY_MIN_DISK_GIB (15) are the available RAM and free disk below which
 # nothing is started or built.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-# shellcheck source=e2e-tests/vm/lib.sh
-source "$REPO/e2e-tests/vm/lib.sh"
 
-TRY_DIR=$RUN_DIR/try
 MEMORY=${TRY_MEMORY:-4GiB}
 CPU=${TRY_CPU:-4}
 MIN_MEM=${TRY_MIN_MEM_GIB:-6}
 MIN_DISK=${TRY_MIN_DISK_GIB:-15}
 
 PULSE_PORT=4714
+REMOTE_PULSE_PORT=${TRY_REMOTE_PULSE_PORT:-4715}
+CHUG=192.168.1.101
 
 die() { echo "try-desktop: $*" >&2; exit 1; }
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
 
-DESK=xubuntu REL=noble ACTION=''
+DESK=xubuntu REL=noble ACTION='' ONBOARD='' PPA='' HOST=${TRY_HOST:-}
+SNAPS=()
 while [ $# -gt 0 ]; do
     case $1 in
         --desktop) DESK=$2; shift 2 ;;
         --release) REL=$2; shift 2 ;;
+        --host) HOST=$2; shift 2 ;;
+        --onboard) ONBOARD=1; shift ;;
+        --ppa) PPA=1; shift ;;
+        --snap) SNAPS+=("$2"); shift 2 ;;
         -h|--help) usage; exit 0 ;;
+        onboard) ONBOARD=1; ACTION=$1; shift ;;
         up|update|console|audio|reset|down|delete|status) ACTION=$1; shift ;;
         *) echo "unknown argument $1 (try --help)" >&2; exit 2 ;;
     esac
 done
 [ -n "$ACTION" ] || { usage >&2; exit 2; }
+if [ -n "$ONBOARD" ]; then HOST=${HOST:-$CHUG}; fi
+[ "$HOST" != local ] || HOST=''
+if [ -n "$PPA${SNAPS[*]:-}" ] && [ "$ACTION" != onboard ]; then
+    die "--ppa and --snap belong to onboard"
+fi
+if [ -n "$ONBOARD" ]; then
+    case $ACTION in
+        reset) ACTION=onboard ;;
+        up|update) die "$ACTION is for the VM of the up action; --onboard has onboard, which also resets" ;;
+    esac
+fi
+
+# The LXD of another machine, through an ssh tunnel to its socket: every lxc
+# call below, and lib.sh's, then runs there. The control socket lets a later
+# call reuse the tunnel and `down`/`delete` close it.
+TUNNEL_DIR=${XDG_RUNTIME_DIR:-/tmp}/myna-try-tunnel
+HOST_SSH=(ssh -o ControlPath="$TUNNEL_DIR/ssh-%C" -o BatchMode=yes)
+open_host() {
+    [ -n "$HOST" ] || return 0
+    mkdir -p "$TUNNEL_DIR"; chmod 700 "$TUNNEL_DIR"
+    export LXD_SOCKET=$TUNNEL_DIR/lxd.sock
+    if lxc list -f csv -c n </dev/null >/dev/null 2>&1; then return 0; fi
+    rm -f "$LXD_SOCKET"
+    "${HOST_SSH[@]}" -o ControlMaster=yes -o ExitOnForwardFailure=yes -fN \
+        -L "$LXD_SOCKET:/var/snap/lxd/common/lxd/unix.socket" "$HOST" \
+        || die "cannot open an ssh tunnel to $HOST"
+    lxc list -f csv -c n </dev/null >/dev/null 2>&1 || die "$HOST's LXD does not answer through the tunnel"
+}
+close_host() { [ -z "$HOST" ] || "${HOST_SSH[@]}" -O exit "$HOST" >/dev/null 2>&1 || true; }
+# A command on the machine the VMs are on.
+on_host() { if [ -n "$HOST" ]; then "${HOST_SSH[@]}" "$HOST" "$@"; else bash -c "$*"; fi; }
+open_host
+
+# shellcheck source=e2e-tests/vm/lib.sh
+source "$REPO/e2e-tests/vm/lib.sh"
+TRY_DIR=$RUN_DIR/try
+
 E2E_DESKTOP=$DESK
 check_desktop
 check_release "$REL"
 BASE=$(vm_name "$REL")
 TRY=myna-try-$DESK-$REL
+[ -z "$ONBOARD" ] || TRY=myna-onboard-$DESK-$REL
 HEAD_SHA=$(git -C "$REPO" rev-parse HEAD)
 
 exists() { lxc info "$TRY" >/dev/null 2>&1; }
@@ -83,8 +155,8 @@ running() { [ "$(lxc info "$TRY" 2>/dev/null | sed -n 's/^Status: //p')" = RUNNI
 # memory before.
 guard() {
     local mem disk
-    mem=$(free -g | awk '/^Mem:/ {print $7}')
-    disk=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
+    mem=$(on_host "free -g" | awk '/^Mem:/ {print $7}')
+    disk=$(on_host "df -BG --output=avail /" | tail -1 | tr -dc '0-9')
     [ "$mem" -ge "$MIN_MEM" ] \
         || die "only $mem GiB of RAM is available, $MIN_MEM needed: stop other VMs or builds (TRY_MIN_MEM_GIB lowers the bar)"
     [ "$disk" -ge "$MIN_DISK" ] \
@@ -98,8 +170,60 @@ bridge_ip() {
     lxc network get "$net" ipv4.address | cut -d/ -f1
 }
 
+# Another machine's VMs: the host's pulse server listens on loopback only, and
+# an ssh session carries it to the VM's bridge on the other side.
+RELAY_PY='import os, socket, sys, threading
+ip, port, dst = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+def pipe(a, b):
+    try:
+        while d := a.recv(65536):
+            b.sendall(d)
+    except OSError:
+        pass
+    for x in (a, b):
+        try:
+            x.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+def serve(c):
+    try:
+        u = socket.create_connection(("127.0.0.1", dst))
+    except OSError:
+        c.close()
+        return
+    threading.Thread(target=pipe, args=(c, u), daemon=True).start()
+    pipe(u, c)
+l = socket.socket()
+l.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+l.bind((ip, port))
+l.listen()
+while True:
+    threading.Thread(target=serve, args=(l.accept()[0],), daemon=True).start()'
+RELAY_PID=$TUNNEL_DIR/relay.pid
+
+remote_audio_up() {
+    ss -ltn | grep -q "127.0.0.1:$REMOTE_PULSE_PORT " \
+        || pactl load-module module-native-protocol-tcp port="$REMOTE_PULSE_PORT" listen=127.0.0.1 >/dev/null
+    if [ -s "$RELAY_PID" ] && kill -0 "$(cat "$RELAY_PID")" 2>/dev/null; then return 0; fi
+    local ip; ip=$(bridge_ip)
+    "${HOST_SSH[@]}" -O forward -R "$REMOTE_PULSE_PORT:127.0.0.1:$REMOTE_PULSE_PORT" "$HOST" \
+        || die "cannot forward the host's audio to $HOST"
+    # -tt: the relay gets a SIGHUP, and ends, when this ssh does.
+    setsid "${HOST_SSH[@]}" -tt "$HOST" python3 -c "'$RELAY_PY'" "$ip" "$PULSE_PORT" "$REMOTE_PULSE_PORT" \
+        >/dev/null 2>&1 </dev/null &
+    echo $! >"$RELAY_PID"
+}
+
+remote_audio_down() {
+    [ -s "$RELAY_PID" ] && kill "$(cat "$RELAY_PID")" 2>/dev/null || true
+    rm -f "$RELAY_PID"
+    pactl list short modules | awk -v p="port=$REMOTE_PULSE_PORT" '$2 == "module-native-protocol-tcp" && index($0, p) {print $1}' \
+        | while read -r id; do pactl unload-module "$id"; done
+}
+
 host_audio_up() {
     command -v pactl >/dev/null || { echo "== no pactl: the VM gets no host audio" >&2; return 0; }
+    [ -z "$HOST" ] || { remote_audio_up; return 0; }
     local ip; ip=$(bridge_ip)
     ss -ltn | grep -q "$ip:$PULSE_PORT " \
         || pactl load-module module-native-protocol-tcp port=$PULSE_PORT listen="$ip" >/dev/null
@@ -107,8 +231,9 @@ host_audio_up() {
 
 # Other try VMs may still use it.
 host_audio_down() {
-    lxc list myna-try- -f csv -c ns | grep -q RUNNING && return 0
+    lxc list "${TRY%%-"$DESK"-*}-" -f csv -c ns | grep -q RUNNING && return 0
     command -v pactl >/dev/null || return 0
+    [ -z "$HOST" ] || { remote_audio_down; return 0; }
     pactl list short modules | awk -v p="port=$PULSE_PORT" '$2 == "module-native-protocol-tcp" && index($0, p) {print $1}' \
         | while read -r id; do pactl unload-module "$id"; done
 }
@@ -269,8 +394,8 @@ setsid -f $exe >/dev/null 2>&1 </dev/null'
 report() {
     echo "== $TRY: $(lxc info "$TRY" | sed -n 's/^Status: //p'), built from $(lxc config get "$TRY" user.myna-try.head | cut -c1-8)"
     if running; then
-        lxc exec "$TRY" -- snap list myna myna-parakeet 2>/dev/null | awk 'NR > 1 {print "   snap", $1, $2}'
-        lxc exec "$TRY" -- dpkg-query -W myna-config | awk '{print "   deb", $1, $2}'
+        lxc exec "$TRY" -- snap list 2>/dev/null | awk 'NR > 1 && $1 ~ /^myna/ {print "   snap", $1, $2, $4}' || true
+        lxc exec "$TRY" -- dpkg-query -W myna-config 2>/dev/null | awk '{print "   deb", $1, $2}' || true
     fi
 }
 
@@ -341,13 +466,90 @@ do_reset() {
         || echo "== fresh predates HEAD (${HEAD_SHA:0:8}); update installs the current build"
 }
 
+# What the `onboard` snapshot was made from: a change in the request rebuilds.
+onboard_spec() {
+    local s f
+    if [ -n "$PPA" ]; then s=ppa; else s=deb-${HEAD_SHA:0:12}; fi
+    for f in "${SNAPS[@]}"; do
+        if [ "$f" = head ]; then s+=" snap-head-${HEAD_SHA:0:12}"; else s+=" $(basename "$f"):$(stat -c %s:%Y "$f")"; fi
+    done
+    echo "$s"
+}
+
+# The sideloaded snaps: `head` is the myna snap built from HEAD. The .comp
+# files named <snap>+<component>.comp beside a snap go in with it.
+sideload() {
+    local f src comps
+    for f in "${SNAPS[@]}"; do
+        if [ "$f" = head ]; then build_snap; src=$TRY_DIR/myna.snap; else src=$f; fi
+        [ -f "$src" ] || die "no such snap: $src"
+        comps=("${src%.snap}"+*.comp)
+        [ -e "${comps[0]}" ] || comps=()
+        lxc file push "$src" "${comps[@]}" "$TRY/root/"
+        lxc exec "$TRY" -- bash -c 'cd /root && snap install --dangerous "$@"' _ \
+            "$(basename "$src")" "${comps[@]##*/}"
+        lxc exec "$TRY" -- bash -c 'cd /root && rm -f "$@"' _ "$(basename "$src")" "${comps[@]##*/}"
+    done
+}
+
+# Only the myna-config deb: HEAD's, or the edge PPA's.
+install_deb_only() {
+    wait_snapd_idle "$TRY"
+    if [ -n "$PPA" ]; then
+        lxc exec "$TRY" -- env DEBIAN_FRONTEND=noninteractive bash -c \
+            'add-apt-repository -y -u ppa:canonical-desktop-team/myna >/dev/null && apt-get install -y -qq myna-config' \
+            || die "installing myna-config from the PPA failed"
+    else
+        lxc file push "$TRY_DIR/deb-$REL/myna-config.deb" "$TRY/root/myna-config.deb"
+        local log
+        log=$(lxc exec "$TRY" -- env DEBIAN_FRONTEND=noninteractive bash -c \
+            'apt-get update -qq && apt-get install -y -qq --allow-downgrades /root/myna-config.deb' 2>&1) \
+            || { echo "$log" >&2; die "installing the deb failed"; }
+        lxc exec "$TRY" -- rm -f /root/myna-config.deb
+    fi
+}
+
+do_onboard() {
+    local want t0=$SECONDS
+    want=$(onboard_spec)
+    if exists && snapshots "$TRY" | grep -qx onboard \
+        && [ "$(lxc config get "$TRY" user.myna-try.onboard)" = "$want" ]; then
+        echo "== $TRY: restoring onboard"
+        running && stop_vm "$TRY"
+        lxc restore "$TRY" onboard
+        start_vm
+        report
+        echo "== reset in $((SECONDS - t0)) s: next: dev/try-desktop.sh --desktop $DESK --release $REL --onboard console"
+        return
+    fi
+    if exists; then echo "== $TRY was made from something else: starting over"; lxc delete --force "$TRY"; fi
+    guard
+    snapshots "$BASE" 2>/dev/null | grep -qx bare \
+        || die "$BASE has no bare snapshot${HOST:+ on $HOST}: provision it first (e2e-tests/vm/provision.sh)"
+    [ -n "$PPA" ] || build_deb
+    echo "== creating $TRY from $BASE/bare"
+    lxc copy "$BASE/bare" "$TRY" ${E2E_POOL:+-s "$E2E_POOL"} -c limits.memory="$MEMORY" -c limits.cpu="$CPU"
+    start_vm
+    audio_setup
+    install_deb_only
+    sideload
+    echo "== snapshotting onboard"
+    stop_vm "$TRY"
+    lxc config set "$TRY" user.myna-try.onboard "$want"
+    lxc snapshot "$TRY" onboard
+    start_vm
+    report
+    echo "== ready in $((SECONDS - t0)) s: next: dev/try-desktop.sh --desktop $DESK --release $REL --onboard console"
+}
+
 case $ACTION in
+    onboard) do_onboard ;;
     up) do_up ;;
     update) do_update ;;
     console) do_console ;;
     audio) do_audio ;;
     reset) do_reset ;;
-    down) if running; then stop_vm "$TRY"; fi; host_audio_down; echo "== $TRY stopped" ;;
-    delete) lxc delete --force "$TRY" 2>/dev/null || true; host_audio_down; echo "== $TRY deleted" ;;
+    down) if running; then stop_vm "$TRY"; fi; host_audio_down; close_host; echo "== $TRY stopped" ;;
+    delete) lxc delete --force "$TRY" 2>/dev/null || true; host_audio_down; close_host; echo "== $TRY deleted" ;;
     status) exists && report || echo "== $TRY does not exist" ;;
 esac
