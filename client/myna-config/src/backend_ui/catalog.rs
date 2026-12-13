@@ -254,16 +254,12 @@ fn offer_install(
         });
         show_languages(&languages, family, user_language.as_deref());
         row.add_prefix(&languages);
-        if let Some(pill) = &pill {
-            row.add_suffix(pill);
-        }
         let control = ui::InstallControl::new();
+        control.set_halign(gtk::Align::End);
         control.set_orientation(gtk::Orientation::Vertical);
-        control.status().set_width_request(-1);
         statuses.add_widget(&control.status());
         actions.add_widget(&control.actions());
-        stack_when_narrow(&row, &control);
-        row.add_suffix(&control);
+        place_ends(&row, &control, pill.as_ref());
         control.button().connect_clicked({
             let install = Rc::clone(&install);
             move |_| install(family)
@@ -271,7 +267,7 @@ fn offer_install(
         let remove_button = gtk::Button::builder()
             .label(gettextrs::gettext("Remove"))
             .valign(gtk::Align::Center)
-            .halign(gtk::Align::End)
+            .halign(gtk::Align::Fill)
             .hexpand(true)
             .width_request(120)
             .css_classes(["destructive-action"])
@@ -302,26 +298,79 @@ fn offer_install(
     offered
 }
 
-/// Below this a row has no room for the status and the action side by side
-/// beside its title.
+/// Below this a row has no room for the status and the action beside its
+/// title.
 const NARROW_ROW: i32 = 480;
 
-/// Put `end`'s columns one over the other while `row` is narrow.
-fn stack_when_narrow(row: &adw::ActionRow, end: &ui::InstallControl) {
+/// The box holding a row's title and subtitle.
+fn text_column(widget: &gtk::Widget) -> Option<gtk::Box> {
+    if let Some(found) = widget
+        .clone()
+        .downcast::<gtk::Box>()
+        .ok()
+        .filter(|found| found.has_css_class("title"))
+    {
+        return Some(found);
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        if let Some(found) = text_column(&next) {
+            return Some(found);
+        }
+        child = next.next_sibling();
+    }
+    None
+}
+
+/// Lay out `row`'s pill and `end`: beside the text while the row is wide,
+/// and on a line of their own under the text, right-aligned, while it is
+/// narrow, the status over the action, so the text keeps the row's width,
+/// no word breaks and the row fits the window. A row
+/// starts narrow, since the wide layout is the one that needs room.
+fn place_ends(row: &adw::ActionRow, end: &ui::InstallControl, pill: Option<&gtk::Label>) {
+    let Some(text) = text_column(row.upcast_ref()) else {
+        return;
+    };
+    let below = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .halign(gtk::Align::End)
+        .margin_top(6)
+        .build();
+    text.append(&below);
+    let pill = pill.cloned();
+    if let Some(pill) = &pill {
+        below.append(pill);
+    }
+    below.append(end);
+    let narrow = std::cell::Cell::new(true);
     let end = end.downgrade();
+    let below = below.downgrade();
     row.add_tick_callback(move |row, _| {
-        if let Some(end) = end.upgrade().filter(|_| row.width() > 0) {
-            let want = if row.width() < NARROW_ROW {
+        let (Some(end), Some(below)) = (end.upgrade(), below.upgrade()) else {
+            return glib::ControlFlow::Break;
+        };
+        if row.width() > 0 && narrow.get() != (row.width() < NARROW_ROW) {
+            narrow.set(!narrow.get());
+            end.set_orientation(if narrow.get() {
                 gtk::Orientation::Vertical
             } else {
                 gtk::Orientation::Horizontal
-            };
-            if end.orientation() != want {
-                end.set_orientation(want);
-                let stacked = want == gtk::Orientation::Vertical;
-                end.status()
-                    .set_width_request(if stacked { -1 } else { 136 });
+            });
+            for widget in pill
+                .iter()
+                .map(|pill| pill.upcast_ref::<gtk::Widget>())
+                .chain([end.upcast_ref()])
+            {
+                if narrow.get() {
+                    row.remove(widget);
+                    below.append(widget);
+                } else {
+                    below.remove(widget);
+                    row.add_suffix(widget);
+                }
             }
+            below.set_visible(narrow.get());
         }
         glib::ControlFlow::Continue
     });
@@ -1491,7 +1540,13 @@ pub(super) mod tests {
 
     /// A window showing `rows` in Parakeet in use, Whisper installed and the
     /// rest offered, `width` px wide.
-    fn lined_up_rows(width: i32) -> (gtk::Window, ui::SpeechModels, Vec<OfferedRow>) {
+    fn lined_up_rows(
+        width: i32,
+        text_scale: f64,
+    ) -> (gtk::Window, ui::SpeechModels, Vec<OfferedRow>) {
+        gtk::Settings::default()
+            .unwrap()
+            .set_gtk_xft_dpi((96.0 * text_scale * 1024.0) as i32);
         use myna_core::language::ModelFamily;
         let list = ui::SpeechModels::new();
         let offer = InstallOffer {
@@ -1530,7 +1585,8 @@ pub(super) mod tests {
     fn every_row_starts_with_its_info_button_at_one_x() {
         on_gtk_thread(|| {
             for width in [900, 360] {
-                let (window, list, rows) = lined_up_rows(width);
+                let (window, list, rows) =
+                    lined_up_rows(width, if width < 480 { 2.0 } else { 1.0 });
                 let xs: Vec<f32> = rows
                     .iter()
                     .map(|offered| {
@@ -1557,6 +1613,7 @@ pub(super) mod tests {
                 assert!(xs.iter().all(|x| *x == xs[0]), "{width} px: {xs:?}");
                 window.destroy();
             }
+            gtk::Settings::default().unwrap().set_gtk_xft_dpi(-1);
         });
     }
 
@@ -1564,7 +1621,8 @@ pub(super) mod tests {
     fn the_status_and_action_columns_line_up_down_the_list() {
         on_gtk_thread(|| {
             for width in [900, 360] {
-                let (window, list, rows) = lined_up_rows(width);
+                let (window, list, rows) =
+                    lined_up_rows(width, if width < 480 { 2.0 } else { 1.0 });
                 let statuses: Vec<(f32, f32)> = rows
                     .iter()
                     .map(|offered| x_of(&offered.control.status(), &list))
@@ -1595,45 +1653,73 @@ pub(super) mod tests {
                 );
                 window.destroy();
             }
+            gtk::Settings::default().unwrap().set_gtk_xft_dpi(-1);
         });
     }
 
     #[test]
-    fn a_model_rows_end_does_not_expand_and_goes_flat_once_when_the_row_is_wide() {
+    fn a_narrow_row_gives_its_text_the_width_and_never_breaks_a_word() {
         on_gtk_thread(|| {
-            use myna_core::language::ModelFamily;
-            let list = ui::SpeechModels::new();
-            let offer = InstallOffer {
-                families: ModelFamily::ALL.to_vec(),
-                recommended: None,
-                user_language: Some("en".into()),
-            };
-            let nothing: InstallFamily = Rc::new(|_| {});
-            let rows = offer_install(&list, &offer, false, nothing.clone(), nothing);
-            let ends: Vec<ui::InstallControl> =
-                rows.iter().map(|offered| offered.control.clone()).collect();
-            let stacked = Rc::new(std::cell::Cell::new(0));
-            for end in &ends {
+            let (window, list, rows) = lined_up_rows(360, 2.0);
+            assert!(
+                list.width() <= 360,
+                "the rows fit the window: {}",
+                list.width()
+            );
+            for offered in &rows {
+                let title = offered.row.title().to_string();
+                let labels: Vec<gtk::Label> = descendants(offered.row.upcast_ref())
+                    .into_iter()
+                    .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+                    .filter(|label| label.is_mapped())
+                    .collect();
+                let title_label = labels
+                    .iter()
+                    .find(|label| label.label() == title)
+                    .expect("the title");
+                let column = title_label.parent().expect("the text column");
+                let (_, column_width) = x_of(&column, &list);
+                let (_, row_width) = x_of(&offered.row, &list);
+                assert!(
+                    column_width >= 0.6 * row_width,
+                    "{title}: text column {column_width} of {row_width}"
+                );
+                for label in &labels {
+                    let text = label.text().to_string();
+                    let layout = label.layout();
+                    let mut lines = layout.lines_readonly().into_iter().peekable();
+                    while let Some(line) = lines.next() {
+                        if lines.peek().is_none() {
+                            break;
+                        }
+                        let end = (line.start_index() + line.length()) as usize;
+                        let before = text.get(..end).unwrap_or_default();
+                        assert!(
+                            before.ends_with(char::is_whitespace),
+                            "{title}: {text:?} breaks inside a word after {before:?}"
+                        );
+                    }
+                }
+            }
+            window.destroy();
+            gtk::Settings::default().unwrap().set_gtk_xft_dpi(-1);
+        });
+    }
+
+    #[test]
+    fn a_model_rows_end_does_not_expand_and_moves_beside_the_text_once_the_row_is_wide() {
+        on_gtk_thread(|| {
+            let (window, _list, rows) = lined_up_rows(800, 1.0);
+            for offered in &rows {
+                let end = &offered.control;
                 assert!(!end.compute_expand(gtk::Orientation::Horizontal));
-                end.connect_orientation_notify({
-                    let stacked = stacked.clone();
-                    move |_| stacked.set(stacked.get() + 1)
-                });
+                let parent: gtk::Box = end.parent().and_downcast().expect("a box");
+                assert_eq!(
+                    parent.orientation(),
+                    gtk::Orientation::Horizontal,
+                    "a suffix beside the text, not the line under it"
+                );
             }
-            let window = gtk::Window::builder()
-                .child(&list)
-                .default_width(800)
-                .build();
-            window.present();
-            for _ in 0..20 {
-                let end = glib::MainContext::default();
-                while end.iteration(false) {}
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
-            assert_eq!(stacked.get(), ends.len(), "flat once each, no flicker");
-            assert!(ends
-                .iter()
-                .all(|end| end.orientation() == gtk::Orientation::Horizontal));
             window.destroy();
         });
     }
