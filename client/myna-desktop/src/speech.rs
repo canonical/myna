@@ -8,7 +8,7 @@
 //! Speech Dispatcher is not used.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -51,6 +51,24 @@ pub struct VoiceSpeech {
     turn: Arc<tokio::sync::Mutex<()>>,
     /// Set to silence the texts taken so far; a fresh one after each hush.
     hushed: Mutex<Arc<AtomicBool>>,
+    /// Texts taken that have not finished playing.
+    queued: Arc<AtomicUsize>,
+}
+
+/// One text taken: counted until its playback is over, however it ends.
+struct Queued(Arc<AtomicUsize>);
+
+impl Queued {
+    fn new(count: &Arc<AtomicUsize>) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Self(count.clone())
+    }
+}
+
+impl Drop for Queued {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 fn unavailable(e: impl std::fmt::Display) -> SpeakError {
@@ -113,6 +131,7 @@ impl VoiceSpeech {
             play,
             turn: Arc::default(),
             hushed: Mutex::default(),
+            queued: Arc::default(),
         }
     }
 
@@ -194,6 +213,10 @@ impl Speaker for VoiceSpeech {
         std::mem::take(&mut *hushed).store(true, Ordering::SeqCst);
     }
 
+    fn backlog(&self) -> usize {
+        self.queued.load(Ordering::SeqCst)
+    }
+
     async fn speak(
         &self,
         text: &str,
@@ -229,7 +252,9 @@ impl Speaker for VoiceSpeech {
             }
         });
         let (turn, play) = (self.turn.clone(), self.play.clone());
+        let queued = Queued::new(&self.queued);
         tokio::spawn(async move {
+            let _queued = queued;
             let _turn = turn.lock().await;
             while let Some(samples) = waiting.recv().await {
                 if stop.load(Ordering::SeqCst) {
@@ -376,6 +401,30 @@ mod tests {
             *played.lock().unwrap(),
             [(22050, vec![1, 2]), (22050, vec![3])]
         );
+    }
+
+    #[tokio::test]
+    async fn a_text_is_a_backlog_until_it_has_been_played() {
+        let provider = provider("backlog", "myna-piper", SPOKEN);
+        let (gate, open) = std::sync::mpsc::channel::<()>();
+        let open = Mutex::new(open);
+        let play: Play = Arc::new(move |_, _, _| {
+            let _ = open.lock().unwrap().recv();
+            Ok(())
+        });
+        let speech = VoiceSpeech::playing(Some(provider.dir.clone()), play);
+        assert_eq!(speech.backlog(), 0);
+        speech.speak("Hi.", Some("en"), None).await.unwrap();
+        assert_eq!(speech.backlog(), 1);
+        gate.send(()).unwrap();
+        gate.send(()).unwrap();
+        for _ in 0..200 {
+            if speech.backlog() == 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("still {} after playing", speech.backlog());
     }
 
     #[tokio::test]

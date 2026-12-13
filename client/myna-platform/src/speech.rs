@@ -42,4 +42,10 @@ pub trait Speaker: Send + Sync {
     /// Stop reading, what plays and what waits: the user is about to talk,
     /// and the microphone would hear it.
     fn hush(&self) {}
+
+    /// How many accepted texts have not finished playing. A caller that
+    /// must not fall behind holds its text back until this is none.
+    fn backlog(&self) -> usize {
+        0
+    }
 }
