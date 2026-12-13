@@ -41,9 +41,13 @@ const DESKTOP_ENV_ALLOWLIST: &[&str] = &[
 ];
 
 /// Composition-root files in `myna-config/src/` that are permitted to wire
-/// concrete `adapters::` types into ports.
+/// concrete `adapters::` types into ports: the deb's window (`app.rs`, with
+/// the pages that own their own operation) and the snap build's root
+/// (`confined/mod.rs`), which builds the model card from the provider adapter
+/// exactly as `app.rs` builds the deb's pages.
 const MYNA_CONFIG_ADAPTER_ROOTS: &[&str] = &[
     "myna-config/src/app.rs",
+    "myna-config/src/confined/mod.rs",
     "myna-config/src/apply_plan.rs",
     "myna-config/src/backend_ui/mod.rs",
     "myna-config/src/onboarding_ui.rs",
