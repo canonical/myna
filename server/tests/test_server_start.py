@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import stat
 import subprocess
 import sys
 import time
@@ -163,12 +164,24 @@ def _wait_for_socket(socket: Path, proc: subprocess.Popen[str], timeout: float =
     pytest.fail("the server did not bind the provider socket")
 
 
-async def _models_list(socket: Path) -> tuple[dict, dict]:
+async def _startup_rpc(socket: Path) -> tuple[dict, dict, dict]:
     async with unix_connect(str(socket), ping_interval=None) as ws:
         greeting = json.loads(await ws.recv())
         await ws.send(json.dumps({"type": "models.list", "rpc_version": "1"}))
-        reply = json.loads(await ws.recv())
-        return greeting, reply
+        listing = json.loads(await ws.recv())
+        # The absent-model remove fast path writes the state file while the
+        # client is connected; it is the cheapest end-to-end state write.
+        await ws.send(
+            json.dumps(
+                {
+                    "type": "models.remove",
+                    "rpc_version": "1",
+                    "id": "model-parakeet-int8",
+                }
+            )
+        )
+        removed = json.loads(await ws.recv())
+        return greeting, listing, removed
 
 
 def test_a_fresh_install_starts_and_serves_models_list(tmp_path: Path) -> None:
@@ -183,18 +196,27 @@ def test_a_fresh_install_starts_and_serves_models_list(tmp_path: Path) -> None:
     try:
         _wait_for_socket(box.socket, proc)
 
-        greeting, reply = asyncio.run(_models_list(box.socket))
+        greeting, listing, removed = asyncio.run(_startup_rpc(box.socket))
 
         assert greeting["type"] == "session.created"
         assert greeting["rpc_versions"] == ["1"]
-        assert reply["type"] == "models"
-        by_id = {model["id"]: model for model in reply["data"]["models"]}
+        assert listing["type"] == "models"
+        by_id = {model["id"]: model for model in listing["data"]["models"]}
         assert set(by_id) == {"model-parakeet-int8", "model-parakeet-fp32"}
         assert by_id["model-parakeet-int8"]["state"] == "absent"
         assert by_id["model-parakeet-int8"]["active"] is True
+        assert removed["type"] == "model.accepted"
+        assert removed["data"]["state"] == "absent"
         assert proc.poll() is None, "the server exited instead of serving without a model"
         assert (box.socket.parent / "provider.env").exists()
         assert box.modelctl_calls() == [], "the start must not call modelctl status or run"
+
+        state_path = box.common / "model-state.json"
+        assert state_path.is_file(), "the state file is outside the writable share"
+        assert not (box.socket.parent / "model-state.json").exists()
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        assert state["models"]["model-parakeet-int8"]["state"] == "absent"
+        assert stat.S_IMODE(state_path.stat().st_mode) == 0o600
     finally:
         _stop(proc)
 
@@ -234,6 +256,13 @@ def test_the_engine_is_selected_without_modelctl(
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == expected
     assert box.modelctl_calls() == []
+
+
+@pytest.mark.parametrize("engine", ["cpu", "nvidia-gpu"])
+def test_the_engines_keep_model_state_outside_the_provider_share(engine: str) -> None:
+    text = (REPO_ROOT / "parakeet-snap" / "engines" / engine / "server").read_text(encoding="utf-8")
+
+    assert '--model-state "$SNAP_COMMON/model-state.json"' in text
 
 
 def test_server_script_parses() -> None:

@@ -48,7 +48,9 @@ component path as `MODEL_DIR` even when the component is absent; a later
 session loads the weights once the component is installed.
 
 The model list is `models/model-components.json`; it is the RPC's allowlist
-and the only place a component id comes from. The server's polkit actions are
+and the only place a component id comes from. The model state file is
+`$SNAP_COMMON/model-state.json`, outside the writable provider share; both
+engine scripts pass it with `--model-state`. The server's polkit actions are
 in `polkit/polkit.myna.policy` and are installed by snapd's `polkit`
 interface. The interface does not auto-connect:
 
