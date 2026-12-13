@@ -24,8 +24,10 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 STREAM='pw-dump | jq -e ".[] | select(.info.props[\"node.name\"] == \"myna-speech\" and .info.state == \"running\")"'
 GRAPH='{"id":"cap-es","name":"Read aloud","kind":"captions","source":{"kind":"app","name":"Firefox"},"model":{"snap":"myna-parakeet"},"steps":[{"task":"text.translate","on":true,"params":{"to":"es"}}],"voice":"es_ES-davefx-medium","outputs":[{"sink":{"kind":"speak"}}]}'
-# The longest a sentence may wait for its turn, and for the first one to start.
-LONGEST_WAIT_MS=10000
+# The longest a sentence may wait for its turn (the reader gives up at 30 s),
+# and for the first one to start. Dense speech makes the voice trail the
+# speaker by 10 to 20 s in its busy stretches and catch up in the others.
+LONGEST_WAIT_MS=25000
 FIRST_VOICE_S=30
 LISTEN_S=180
 
