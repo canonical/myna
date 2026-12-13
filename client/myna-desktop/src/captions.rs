@@ -104,6 +104,9 @@ pub struct Caption {
     /// this field cleanly.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub turns: Vec<CaptionSpeakerTurn>,
+    /// The setup has Captions on screen among its outputs: without it the
+    /// overlay stays down and the words only go to the other outputs.
+    pub overlay: bool,
 }
 
 /// What the captions are, published as the `Captions` property.
@@ -560,6 +563,7 @@ impl Follow {
             save: self.notice.clone(),
             playing: self.playing,
             turns,
+            overlay: self.graph.outputs.iter().any(|o| o.sink == Sink::Captions),
         });
     }
 
@@ -1809,8 +1813,12 @@ mod tests {
     }
 
     fn reading_graph() -> Graph {
+        reading_graph_named("talk")
+    }
+
+    fn reading_graph_named(id: &str) -> Graph {
         let mut graph = captions(
-            "talk",
+            id,
             Source::App {
                 name: "Firefox".into(),
             },
@@ -1845,6 +1853,22 @@ mod tests {
                 ("How are you?".to_owned(), Some("en".to_owned())),
             ]
         );
+    }
+
+    /// Charles, 2026-12-13: with Captions on screen removed and only Read
+    /// aloud left, the overlay still came up.
+    #[tokio::test(start_paused = true)]
+    async fn a_setup_without_captions_on_screen_asks_for_no_overlay() {
+        let mut only_voice = reading_graph();
+        only_voice.outputs.retain(|o| o.sink == Sink::Speak);
+        let rig = rig(
+            vec![app(7, "Firefox")],
+            vec![only_voice, reading_graph_named("other")],
+        );
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Ready];
+        settle().await;
+        assert!(!status(&rig, "talk").unwrap().overlay);
+        assert!(status(&rig, "other").unwrap().overlay);
     }
 
     #[test]
@@ -2726,6 +2750,7 @@ mod tests {
             save: String::new(),
             playing: false,
             turns: Vec::new(),
+            overlay: true,
         };
         board.put(caption("a"));
         assert!(seen.has_changed().unwrap(), "a new caption");
@@ -2758,11 +2783,12 @@ mod tests {
             save: String::new(),
             playing: false,
             turns: Vec::new(),
+            overlay: true,
         }]);
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&json).unwrap(),
             serde_json::json!({"captions":[{"id":"talk","name":"Talk","status":"waiting",
-                "message":"Gone","source":"Firefox","stream":"Old tab","text":"Hi","stable":2,"playing":false}]})
+                "message":"Gone","source":"Firefox","stream":"Old tab","text":"Hi","stable":2,"playing":false,"overlay":true}]})
         );
 
         let with_turns = to_json(&[Caption {
@@ -2782,6 +2808,7 @@ mod tests {
                 start: 0,
                 end: 12,
             }],
+            overlay: true,
         }]);
         let parsed: serde_json::Value = serde_json::from_str(&with_turns).unwrap();
         assert_eq!(parsed["captions"][0]["turns"][0]["speaker"], 1);

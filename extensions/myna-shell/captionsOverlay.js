@@ -574,7 +574,8 @@ export class CaptionsOverlay {
         if (!this._probe)
             return;
         this._followLook();
-        const captions = parseCaptions(this._property('Captions') ?? '');
+        // A setup without Captions on screen (only Read aloud, say) gets no box.
+        const captions = parseCaptions(this._property('Captions') ?? '').filter(c => c.overlay);
         this._captions = captions;
         // A closed box stays closed only while its setup is on.
         for (const id of this._closed) {

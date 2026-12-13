@@ -51,6 +51,8 @@ export function parseCaptions(json) {
             notice: text(c.notice),
             // Absent from a daemon that does not say whether sound flows.
             playing: typeof c.playing === 'boolean' ? c.playing : null,
+            // Absent from a daemon that does not say: it has Captions on screen.
+            overlay: typeof c.overlay === 'boolean' ? c.overlay : true,
             ...(turns.length ? {turns} : {}),
         };
     });

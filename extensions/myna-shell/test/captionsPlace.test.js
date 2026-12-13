@@ -28,7 +28,7 @@ function eq(name, actual, expected) {
 
 const caption = (over = {}) => ({
     id: 'a', name: 'Meeting', source: '', stream: '', status: 'listening', message: '', text: '',
-    stable: 0, notice: '', playing: null, ...over,
+    stable: 0, notice: '', playing: null, overlay: true, ...over,
 });
 
 // --- The property ------------------------------------------------------------
@@ -43,7 +43,11 @@ eq('an entry with no id is dropped',
     parseCaptions('{"captions":[{"name":"x"},{"id":"b"}]}').map(c => c.id), ['b']);
 eq('missing fields read as empty',
     parseCaptions('{"captions":[{"id":"b"}]}'),
-    [{id: 'b', name: '', source: '', stream: '', status: 'starting', message: '', text: '', stable: 0, notice: '', playing: null}]);
+    [{id: 'b', name: '', source: '', stream: '', status: 'starting', message: '', text: '', stable: 0, notice: '', playing: null, overlay: true}]);
+
+eq('a setup without captions on screen says so',
+    parseCaptions('{"captions":[{"id":"a","overlay":false},{"id":"b","overlay":true},{"id":"c"}]}')
+        .map(c => c.overlay), [false, true, true]);
 
 eq('source and stream are read when the daemon sends them',
     parseCaptions('{"captions":[{"id":"a","name":"N","source":"Firefox","stream":"Daily standup"}]}')

@@ -27,6 +27,14 @@ pub(crate) struct Caption {
     /// Speaker turns mapped onto settled words (`text[..stable]`).
     #[serde(default)]
     pub turns: Vec<CaptionSpeakerTurn>,
+    /// The setup has Captions on screen among its outputs; a daemon that
+    /// does not say is taken to have it.
+    #[serde(default = "yes")]
+    pub overlay: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Deserialize)]
@@ -74,10 +82,12 @@ pub(crate) fn view_with_names(
 
 /// The caption `view` shows.
 pub(crate) fn choose<'a>(captions: &'a [Caption], preferred: Option<&str>) -> Option<&'a Caption> {
+    let captions: Vec<&Caption> = captions.iter().filter(|c| c.overlay).collect();
     preferred
         .and_then(|id| captions.iter().find(|c| c.id == id))
         .or_else(|| captions.iter().find(|c| !c.text.is_empty()))
         .or_else(|| captions.first())
+        .copied()
 }
 
 /// How long the last words stay after the source pauses, with fading on.
@@ -226,7 +236,25 @@ mod tests {
             notice: String::new(),
             playing: None,
             turns: Vec::new(),
+            overlay: true,
         }
+    }
+
+    #[test]
+    fn a_setup_that_is_not_on_screen_never_gets_the_window() {
+        let mut voice = caption("v", "Hello", "");
+        voice.overlay = false;
+        let all = [voice.clone(), caption("b", "", "")];
+        assert_eq!(view(&all, Some("v")).unwrap().title, "B");
+        assert_eq!(view(&[voice], None), None);
+    }
+
+    #[test]
+    fn a_daemon_that_does_not_say_has_captions_on_screen() {
+        let got = parse(r#"{"captions":[{"id":"a","name":"A","status":"x"}]}"#);
+        assert!(got[0].overlay);
+        let got = parse(r#"{"captions":[{"id":"a","name":"A","status":"x","overlay":false}]}"#);
+        assert!(!got[0].overlay);
     }
 
     #[test]
