@@ -178,8 +178,8 @@ is missing, and a machine with nothing left shows the button insensitive and
 labelled "Installed". While the run goes the button is insensitive and reads
 "Installing…", and a spinner below it names the step: "Enabling user daemons
 support", "Installing Dictation app", "Installing speech-to-text model" or
-"Setting up the dictation indicator", with the download's percentage once one
-announces its size. While a run or the set-up after it goes, the install
+"Setting up the dictation indicator", with a bar and the download's
+percentage once one announces its size. While a run or the set-up after it goes, the install
 button stays sensitive but takes no input and is dimmed like an insensitive
 one: a button that turned insensitive would drop the window's focus, and a
 screen reader says nothing of an application with none until a key is pressed.
@@ -216,17 +216,25 @@ for no reason its state recorded, and three cached reruns connected it. A
 `snap connect` of a pair already connected is a no-op that exits 0.
 
 Meanwhile the step reads `/v2/changes?select=in-progress` as the user once
-a second and names the snap whose install change is running, with its
-download's percentage; until one appears it reads "Enabling user daemons
-support" (the run's first step, whichever it is). The percentage is the
-bytes of every download task in the change over what they announce or what
-the step expected to fetch, whichever is more, never going down. It shows
-only while a download runs: mounting, hooks and services take 15 s or more
-after the app's download, and 100% there read as stuck (seen on Noble). The
-model's component download runs inside the backend's own install change,
-fetched by its install hook's engine choice, so the percentage resumes
-where the snap's own download left it. A download served from snapd's
-cache reports no bytes, so a cached install shows no percentage. A failed
+a second and names the snap whose install change is running; until one appears it reads "Enabling user daemons
+support" (the run's first step, whichever it is). Beside the spinner a bar
+shows one position for the whole install, from `install_progress::Tracker`:
+the bytes of every download task in the change, a finished one counted in
+full, over what they announce or what the step expected to fetch, whichever
+is more. It never goes down and never disappears: between the snap's
+download and the model component's, and while mounting and hooks run (15 s
+or more, which read as stuck at 100%, seen on Noble), it holds its place.
+The model's component download runs inside the backend's own install
+change, fetched by its install hook's engine choice, and its task shows 1/1
+with no label until its first byte, so the position resumes where the snap's
+own download left it. The line names the step and, for the model, says
+"Downloading speech-to-text model, 740 MB (13%)" while bytes arrive. When a
+download is due and no byte has arrived for 10 s (`install_progress::STALL`;
+snapd reports bytes every second or so even on a slow link, and the store
+has left a component at 0 bytes for 2.5 minutes, 2026-12-12) it reads
+"Waiting for the store to send the speech-to-text model", so slow and stuck
+look different. A download served from snapd's cache reports no bytes and
+adds nothing to the position. A failed
 set-up names the failed command: the toast is the app's for its install,
 the model's for its install or connect, the flag's otherwise. The root
 executor outlives a closed wizard; closing only stops following. The flag

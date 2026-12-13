@@ -94,6 +94,13 @@ template $OnboardingComponents: Adw.Bin {
             ]
           }
         }
+
+        // How far the install has come, over every download it makes.
+        Gtk.ProgressBar status_progress {
+          visible: false;
+          margin-top: 8;
+          halign: fill;
+        }
       };
     };
   };

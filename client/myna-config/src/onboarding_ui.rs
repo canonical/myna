@@ -9,7 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gtk::glib;
 use gtk4 as gtk;
@@ -22,6 +22,7 @@ use crate::adapters::snapd_client::UnixSocketSnapdClient;
 use crate::adapters::system_configurator::PkexecSystemConfigurator;
 use crate::command::{CancellationToken, GioCommandRunner};
 use crate::domain::BackendSurfaceError;
+use crate::install_progress::{Phase, Progress, Tracker, STALL};
 use crate::onboarding::{
     assess, can_advance, completes, failed_set_up_step, flag_enabled, forward_leads,
     input_method_blocker, install_view, installs, model_offer, needs_onboarding, next_install,
@@ -34,7 +35,7 @@ use crate::ports::{
 };
 use crate::shortcut_ui::set_class;
 use crate::snap_changes::{pending_install, ApplyProgress};
-use crate::snap_install::{follow_change, Follow};
+use crate::snap_install::{follow_change_observed, Follow};
 use crate::ui;
 use myna_platform::components::{Components, Purpose};
 
@@ -61,8 +62,8 @@ const FOLLOW_INTERVAL: Duration = Duration::from_secs(1);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Install {
     /// snapd is installing it: its polkit prompt may still be open, and the
-    /// percentage appears once a download announces its size.
-    Running(Option<u8>),
+    /// position grows as its downloads arrive.
+    Running(Progress),
     /// snapd is done; the row waits for a read that shows it.
     Confirming,
 }
@@ -112,6 +113,9 @@ pub struct OnboardingUi {
     /// Stop following installs when the wizard closes; snapd carries on.
     install_cancellation: CancellationToken,
     follow_interval: Cell<Duration>,
+    /// How long a download may go without a byte before the page says it
+    /// waits for the store.
+    stall: Cell<Duration>,
     stage: RefCell<Option<SetupStage>>,
     setup_cancellation: RefCell<Option<CancellationToken>>,
     /// Setting up has run past [`SPINNER_DELAY`], so the footer says so.
@@ -227,6 +231,7 @@ impl OnboardingUi {
             installs: RefCell::default(),
             install_cancellation: CancellationToken::new(),
             follow_interval: Cell::new(FOLLOW_INTERVAL),
+            stall: Cell::new(STALL),
             stage: RefCell::default(),
             setup_cancellation: RefCell::default(),
             setup_slow: Cell::new(false),
@@ -435,17 +440,17 @@ impl OnboardingUi {
 
     /// What is installing, the button's run or a change started elsewhere,
     /// with its download's percentage once known.
-    fn in_progress(&self) -> Option<(ComponentId, Option<u8>)> {
+    fn in_progress(&self) -> Option<(ComponentId, Progress)> {
         let installs = self.installs.borrow();
         let id = self
             .run_step
             .get()
             .or_else(|| installs.keys().next().copied())?;
-        let percent = match installs.get(&id) {
-            Some(Install::Running(percent)) => *percent,
-            _ => None,
+        let progress = match installs.get(&id) {
+            Some(Install::Running(progress)) => *progress,
+            _ => Progress::default(),
         };
-        Some((id, percent))
+        Some((id, progress))
     }
 
     /// Install every missing component the wizard can, in order: the flag,
@@ -567,7 +572,7 @@ impl OnboardingUi {
     ) {
         self.installs
             .borrow_mut()
-            .insert(id, Install::Running(None));
+            .insert(id, Install::Running(Progress::default()));
         self.log(&format!(
             "install: following change {change_id} installing {snap}"
         ));
@@ -575,6 +580,7 @@ impl OnboardingUi {
         let configurator = self.configurator.clone();
         let cancellation = self.install_cancellation.clone();
         let interval = self.follow_interval.get();
+        let stall = self.stall.get();
         let snap = snap.to_owned();
         glib::spawn_future_local(async move {
             let sleep = |interval| -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> {
@@ -585,15 +591,13 @@ impl OnboardingUi {
                 sleep: &sleep,
                 cancellation,
             };
-            let report = progress_reporter(ui.clone(), id);
-            let outcome = follow_change(
-                configurator.as_ref(),
-                &change_id,
-                expected,
-                &follow,
-                &report,
-            )
-            .await;
+            let tracker = RefCell::new(Tracker::new(expected, stall));
+            let outcome =
+                follow_change_observed(configurator.as_ref(), &change_id, &follow, &|change| {
+                    let progress = tracker.borrow_mut().observe(change, Instant::now());
+                    show_progress(&ui, id, progress);
+                })
+                .await;
             let Some(ui) = ui.upgrade() else {
                 return;
             };
@@ -783,6 +787,7 @@ impl OnboardingUi {
     pub fn set_poll_interval(&self, interval: Duration) {
         self.poll_interval.set(interval);
         self.follow_interval.set(interval);
+        self.stall.set(interval * 10);
     }
 
     pub fn set_beat(&self, beat: Duration) {
@@ -798,6 +803,11 @@ impl OnboardingUi {
     /// these and drops the controller, the way the application does.
     pub fn window(&self) -> ui::OnboardingWindow {
         self.window.clone()
+    }
+
+    /// The component step's page, for the probe to read what it shows.
+    pub fn components_page(&self) -> ui::OnboardingComponents {
+        self.components_page.clone()
     }
 
     pub fn shortcut_button(&self) -> gtk::Button {
@@ -924,8 +934,17 @@ impl OnboardingUi {
         let stage = self.stage.borrow();
         let failed = self.setup_failed.get() && !self.busy.get() && !needs_onboarding(components);
         let busy = match (&*stage, progress) {
-            (Some(stage), _) if setting_up => Some((stage_text(stage), stage_text(stage))),
-            (_, Some((id, percent))) => Some((step_text(id, None), step_text(id, percent))),
+            (Some(stage), _) if setting_up => Some((stage_text(stage), stage_text(stage), None)),
+            (_, Some((id, progress))) => {
+                let bytes = model
+                    .and_then(|offer| installs(id, &offer))
+                    .map_or(0, |(_, bytes)| bytes);
+                Some((
+                    component_step_name(id),
+                    step_text(id, progress, bytes),
+                    Some(f64::from(progress.percent) / 100.0),
+                ))
+            }
             _ => None,
         };
         let input_method = input_method_blocker(components).filter(|_| !self.busy.get());
@@ -947,7 +966,7 @@ impl OnboardingUi {
         // which would be read at every tick; with nothing running it is the
         // download size.
         page.describe_install(install_description(
-            busy.as_ref().map(|(step, _)| step.as_str()),
+            busy.as_ref().map(|(step, _, _)| step.as_str()),
             &size,
         ));
         let note = if input_method == Some(Unavailable::Incompatible) {
@@ -966,7 +985,8 @@ impl OnboardingUi {
             size
         };
         page.show_status(match &busy {
-            Some((_, text)) => ui::ComponentsStatus::Busy(text),
+            Some((_, text, Some(fraction))) => ui::ComponentsStatus::Installing(text, *fraction),
+            Some((_, text, None)) => ui::ComponentsStatus::Busy(text),
             None if failed || input_method.is_some() => ui::ComponentsStatus::Warning(&note),
             None if note.is_empty() => ui::ComponentsStatus::Hidden,
             None => ui::ComponentsStatus::Note(&note),
@@ -1057,37 +1077,55 @@ async fn wait_for_daemon(ui: &std::rc::Weak<OnboardingUi>, previous: Option<Stri
     }
 }
 
-/// What a row's install reports hands to the row.
-fn progress_reporter(ui: std::rc::Weak<OnboardingUi>, id: ComponentId) -> impl Fn(Option<u8>) {
-    move |percent| {
-        if let Some(ui) = ui.upgrade() {
-            ui.installs
-                .borrow_mut()
-                .insert(id, Install::Running(percent));
-            ui.render();
-        }
+/// Hand an install's progress to its row.
+fn show_progress(ui: &std::rc::Weak<OnboardingUi>, id: ComponentId, progress: Progress) {
+    if let Some(ui) = ui.upgrade() {
+        ui.installs
+            .borrow_mut()
+            .insert(id, Install::Running(progress));
+        ui.render();
     }
 }
 
-/// A step of the button's run as the line under it says it, beside the
-/// spinner.
-fn step_text(id: ComponentId, percent: Option<u8>) -> String {
-    let step = match id {
+/// What a step of the button's run is called, as the line under the button
+/// says it beside the spinner, and as a screen reader hears it.
+fn component_step_name(id: ComponentId) -> String {
+    match id {
         ComponentId::UserDaemons => gettextrs::gettext("Enabling user daemons support"),
         ComponentId::Myna => gettextrs::gettext("Installing Dictation app"),
         ComponentId::Model => gettextrs::gettext("Installing speech-to-text model"),
         ComponentId::InputMethod => gettextrs::gettext("Setting up the input method"),
         ComponentId::StatusSurface => gettextrs::gettext("Setting up the dictation indicator"),
+    }
+}
+
+/// A step of the run as the line under the button says it: by name, its
+/// download size while it fetches, its percentage once bytes arrive, and
+/// that it waits for the store when none has for a while. `bytes` is what
+/// the step is expected to download.
+fn step_text(id: ComponentId, progress: Progress, bytes: u64) -> String {
+    let percent = |step: String| {
+        // TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
+        let frame = gettextrs::gettext("{step} ({percent}%)");
+        frame
+            .replace("{step}", &step)
+            .replace("{percent}", &progress.percent.to_string())
     };
-    match percent {
-        Some(percent) => {
-            // TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
-            let frame = gettextrs::gettext("{step} ({percent}%)");
-            frame
-                .replace("{step}", &step)
-                .replace("{percent}", &percent.to_string())
+    match (id, progress.phase) {
+        (ComponentId::Model, Phase::Downloading { .. }) if bytes > 0 => {
+            // TRANSLATORS: {size} is a download size, such as "740 MB".
+            let step = gettextrs::gettext("Downloading speech-to-text model, {size}")
+                .replace("{size}", &download_size(bytes));
+            percent(step)
         }
-        None => step,
+        (ComponentId::Model, Phase::Waiting { .. }) => {
+            gettextrs::gettext("Waiting for the store to send the speech-to-text model")
+        }
+        (ComponentId::Myna, Phase::Waiting { .. }) => {
+            gettextrs::gettext("Waiting for the store to send the Dictation app")
+        }
+        (_, Phase::Downloading { .. }) => percent(component_step_name(id)),
+        _ => component_step_name(id),
     }
 }
 
@@ -1193,6 +1231,7 @@ async fn set_up_step(
     let configurator = strong.configurator.clone();
     let cancellation = strong.install_cancellation.clone();
     let interval = strong.follow_interval.get();
+    let stall = strong.stall.get();
     drop(strong);
 
     let finished = Rc::new(RefCell::new(None));
@@ -1204,7 +1243,7 @@ async fn set_up_step(
             finished.replace(Some(outcome));
         }
     });
-    let mut highest = BTreeMap::new();
+    let mut trackers: BTreeMap<ComponentId, Tracker> = BTreeMap::new();
     let outcome = loop {
         if let Some(outcome) = finished.take() {
             break outcome;
@@ -1220,15 +1259,14 @@ async fn set_up_step(
                 let Some(change) = pending_install(&changes, snap) else {
                     continue;
                 };
-                let highest = highest.entry(*id).or_insert(0);
-                let percent = change
-                    .download_percent(*expected)
-                    .map(|percent| percent.max(*highest));
-                *highest = percent.unwrap_or(*highest);
+                let progress = trackers
+                    .entry(*id)
+                    .or_insert_with(|| Tracker::new(*expected, stall))
+                    .observe(change, Instant::now());
                 ui.run_step.set(Some(*id));
                 ui.installs
                     .borrow_mut()
-                    .insert(*id, Install::Running(percent));
+                    .insert(*id, Install::Running(progress));
                 ui.render();
             }
         }

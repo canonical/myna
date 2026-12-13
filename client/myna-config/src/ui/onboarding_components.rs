@@ -25,6 +25,8 @@ mod imp {
         pub status_warning: TemplateChild<gtk::Image>,
         #[template_child]
         pub status_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub status_progress: TemplateChild<gtk::ProgressBar>,
     }
 
     #[glib::object_subclass]
@@ -61,6 +63,9 @@ pub enum ComponentsStatus<'a> {
     Note(&'a str),
     /// A spinner beside what is under way.
     Busy(&'a str),
+    /// A spinner, what is installing and a bar of how far it has come, from
+    /// 0 to 1.
+    Installing(&'a str, f64),
     Warning(&'a str),
 }
 
@@ -126,14 +131,32 @@ impl OnboardingComponents {
         self.imp().status_label.get()
     }
 
+    pub fn status_progress(&self) -> gtk::ProgressBar {
+        self.imp().status_progress.get()
+    }
+
     pub fn show_status(&self, status: ComponentsStatus) {
         let imp = self.imp();
         let (text, busy, warning) = match status {
             ComponentsStatus::Hidden => ("", false, false),
             ComponentsStatus::Note(text) => (text, false, false),
-            ComponentsStatus::Busy(text) => (text, true, false),
+            ComponentsStatus::Busy(text) | ComponentsStatus::Installing(text, _) => {
+                (text, true, false)
+            }
             ComponentsStatus::Warning(text) => (text, false, true),
         };
+        // The bar stays for the whole install, so it never vanishes between
+        // one download and the next; it shows only for an install.
+        match status {
+            ComponentsStatus::Installing(_, fraction) => {
+                imp.status_progress.set_fraction(fraction);
+                imp.status_progress.set_visible(true);
+            }
+            ComponentsStatus::Hidden
+            | ComponentsStatus::Note(_)
+            | ComponentsStatus::Busy(_)
+            | ComponentsStatus::Warning(_) => imp.status_progress.set_visible(false),
+        }
         // The line keeps its room when empty, so the centred column does not
         // jump as it comes and goes.
         imp.status_spinner.set_visible(busy);

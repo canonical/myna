@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use crate::command::CancellationToken;
 use crate::ports::{SystemConfigurator, SystemConfiguratorError};
+use crate::snap_changes::ChangeInProgress;
 
 /// The channel every install of a Myna snap asks for: the deb decides it
 /// (`data/snap-channels`, by the PPA it is built for), so Settings and the
@@ -161,8 +162,29 @@ pub async fn follow_change(
     follow: &Follow<'_>,
     report: &dyn Fn(Option<u8>),
 ) -> Result<(), ChangeFailure> {
-    let mut shown = None;
-    let mut highest = 0;
+    let shown = std::cell::Cell::new(None);
+    let highest = std::cell::Cell::new(0);
+    follow_change_observed(configurator, change_id, follow, &|change| {
+        let percent = change
+            .download_percent(expected_bytes)
+            .map(|percent| percent.max(highest.get()));
+        highest.set(percent.unwrap_or(highest.get()));
+        if percent != shown.get() {
+            shown.set(percent);
+            report(percent);
+        }
+    })
+    .await
+}
+
+/// Follow a change like [`follow_change`], handing `observe` each read of it
+/// while it runs.
+pub async fn follow_change_observed(
+    configurator: &dyn SystemConfigurator,
+    change_id: &str,
+    follow: &Follow<'_>,
+    observe: &dyn Fn(&ChangeInProgress),
+) -> Result<(), ChangeFailure> {
     let mut unreadable = 0;
     loop {
         if follow.cancellation.is_cancelled() {
@@ -192,14 +214,7 @@ pub async fn follow_change(
                 ))),
             };
         }
-        let percent = change
-            .download_percent(expected_bytes)
-            .map(|percent| percent.max(highest));
-        highest = percent.unwrap_or(highest);
-        if percent != shown {
-            shown = percent;
-            report(percent);
-        }
+        observe(&change);
         (follow.sleep)(follow.interval).await;
     }
 }
