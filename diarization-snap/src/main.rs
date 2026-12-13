@@ -38,6 +38,11 @@ async fn main() {
     let socket = socket.unwrap_or_else(|| usage());
     let model = model.unwrap_or_else(|| usage());
 
+    // The snap can be installed before its model component. Exiting would
+    // crash-loop into systemd's start limit, and nothing restarts the service
+    // when the component arrives, so wait for the file instead.
+    wait_for_model(&model).await;
+
     #[cfg(feature = "sortformer")]
     let factory: Arc<dyn engine::DiarizerFactory> =
         match engine::sortformer_impl::SortformerFactory::load(&model, threads) {
@@ -70,4 +75,15 @@ async fn main() {
             std::process::exit(1);
         }
     }
+}
+
+async fn wait_for_model(model: &std::path::Path) {
+    if model.exists() {
+        return;
+    }
+    eprintln!("myna-diarization: waiting for {}", model.display());
+    while !model.exists() {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    eprintln!("myna-diarization: model arrived");
 }
