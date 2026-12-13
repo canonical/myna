@@ -1912,17 +1912,18 @@ mod tests {
         to: &'static str,
         delay: Duration,
     ) -> std::path::PathBuf {
-        translator_installing(name, from, to, delay, None)
+        translator_installing(name, from, to, delay, None, Duration::ZERO)
     }
 
     /// `translator_from`, a model that is not installed when `install`
-    /// names the component it needs.
+    /// names the component it needs, and takes `warm` to load.
     fn translator_installing(
         name: &str,
         from: &'static str,
         to: &'static str,
         delay: Duration,
         install: Option<&'static str>,
+        warm: Duration,
     ) -> std::path::PathBuf {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
         let dir =
@@ -1945,6 +1946,10 @@ mod tests {
                                 "covers": {"language": [from], "to": [to]},
                                 "install": install}]
                         }),
+                        Some("warm") => {
+                            tokio::time::sleep(warm).await;
+                            serde_json::json!({ "text": "" })
+                        }
                         Some("run") => {
                             tokio::time::sleep(delay).await;
                             let text = call["text"].as_str().unwrap_or_default();
@@ -2197,6 +2202,40 @@ mod tests {
         assert_eq!(caption.notice, "");
     }
 
+    /// Captions of a Chinese clip into English, the model still loading:
+    /// the draft heard meanwhile shows as heard, then in English once the
+    /// model is ready, though the speech model says nothing new.
+    #[tokio::test]
+    async fn a_draft_heard_while_the_model_loads_is_translated_once_it_has() {
+        let rig = rig(vec![app(7, "Firefox")], vec![to_english()]);
+        *rig.fake.provider.lock().unwrap() = Some(translator_installing(
+            "cold",
+            "zh",
+            "en",
+            Duration::ZERO,
+            None,
+            Duration::from_millis(1500),
+        ));
+        // The language is heard once the providers have answered, as on a
+        // real clip, so its model is the one loading.
+        *rig.fake.pace.lock().unwrap() = Duration::from_millis(300);
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Unstable("\u{4f60}\u{597d}".into()),
+            OrchestratorEvent::Language("zh".into()),
+            OrchestratorEvent::Unstable("\u{4f60}\u{597d}\u{4e16}\u{754c}".into()),
+            OrchestratorEvent::Unstable("\u{4f60}\u{597d}\u{4e16}\u{754c}".into()),
+        ];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        until(&rig, "heard", |c| {
+            c.text == "\u{4f60}\u{597d}\u{4e16}\u{754c}"
+        })
+        .await;
+        until(&rig, "english", |c| {
+            c.text == "[en] \u{4f60}\u{597d}\u{4e16}\u{754c}"
+        })
+        .await;
+    }
+
     /// A draft already in the language the step translates to has nothing
     /// to translate and says nothing about it.
     #[tokio::test]
@@ -2227,6 +2266,7 @@ mod tests {
             "en",
             Duration::ZERO,
             Some("model-translate-ja-en"),
+            Duration::ZERO,
         ));
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Language("ja".into()),

@@ -84,13 +84,13 @@ evidence() {
 dictate() {
     assert_dict "the field is cleared" 'field_clear'
     assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
-    dict dictation_toggle
-    assert_dict "recording" 'wait_until 20 dictation_state_is recording'
+    assert_dict "idle before the start" 'wait_until 30 dictation_state_is idle'
+    assert_dict "recording" 'dictation_start 20'
     assert_dict "the daemon hears the clip" 'wait_until 20 dictation_hears_audio'
     # The clip says the phrase in its first seconds; the model needs them.
     sleep 12
-    dict dictation_toggle
-    assert_dict "idle after the stop" 'wait_until 60 dictation_state_is idle'
+    assert_dict "still recording at the stop" 'dictation_stop'
+    assert_dict "idle after the stop" 'dictation_idle 60'
     assert_dict "the words are in the field" "words() { field_get plain | grep -qiE '$WORDS'; }; wait_until 20 words"
 }
 
@@ -167,8 +167,9 @@ shot waitfor:Diagnostics "tab:Diagnostics" "waittext:$REPORT=- Connected, used f
     || { echo "Diagnostics does not read both models as connected" >&2; FAILED=1; }
 
 step 3 "Transcribe: a model that is not connected ends at once"
+old_pid=$(on "$LIB; daemon_pid" 2>/dev/null)
 assert_on "Whisper is disconnected" "sudo snap disconnect myna:backend $WHISPER"
-assert_soon "the daemon restarted without it" "$LIB && dictation_state_is idle && ! $(connected "$WHISPER")"
+assert_on "the daemon restarted without it" "$LIB && daemon_replaced '$old_pid' && ! $(connected "$WHISPER")"
 # The positive control of step 2b: a disconnected model does read so.
 shot waitfor:Diagnostics "tab:Diagnostics" "waittext:$REPORT=myna-whisper" "waittext:$REPORT=- Not connected" shot:$S/04b-diagnostics-control.png \
     || { echo "Diagnostics does not say a disconnected model is not connected" >&2; FAILED=1; }

@@ -44,6 +44,19 @@ dictation_toggle() {
     gdbus call --session --dest $DAEMON --object-path $DAEMON_PATH \
         --method $DAEMON.Toggle >/dev/null
 }
+# Toggles that read the state first: start only from idle, stop only while
+# recording, so a dictation the daemon ended by itself fails its own case
+# and not every later one.
+dictation_start() { dictation_state_is idle && dictation_toggle && wait_until "${1:-10}" dictation_state_is recording; }
+dictation_stop() { dictation_state_is recording && dictation_toggle; }
+# dictation_idle SECONDS: idle within SECONDS. A dictation still recording
+# is stopped, and that fails, so the next case starts from idle.
+dictation_idle() {
+    wait_until "$1" dictation_state_is idle && return 0
+    dictation_state_is recording && dictation_toggle
+    wait_until "$1" dictation_state_is idle
+    return 1
+}
 
 # A virtual keyboard on the real seat (uinput-keys.py, as root): chords go
 # through the compositor like a person's, so shortcuts and focus behave.
@@ -57,7 +70,13 @@ keys_start() {
     wait_until 20 grep -qx ready "$HOME/myna-shot/out/uinput.log"
 }
 # shellcheck disable=SC2016 # expands in the inner shell
-key() { timeout 5 sh -c 'echo "$1" > "$2"' sh "$1" "$KEYS_FIFO"; }
+key() {
+    timeout 5 sh -c 'echo "$1" > "$2"' sh "$1" "$KEYS_FIFO" && return
+    local rc=$?
+    # 124: nothing read it within 5 s; 141: the reader went away mid-write.
+    echo "key $1: rc $rc, keyboard: $(pgrep -fa '[u]input-keys.py' || echo gone)" >&2
+    return $rc
+}
 
 # Type TEXT (letters, digits, "/", "." and "-") on the virtual
 # keyboard, as a person types a path into a file chooser.
@@ -228,7 +247,7 @@ pill_shows() {
     if plasma; then
         kwin_windows | awk '$2 == "myna-hud" { found = 1 } END { exit !found }'
     else
-        DISPLAY=${DISPLAY:-:0} xdotool search --onlyvisible --name '^myna-hud$' >/dev/null
+        x11 xdotool search --onlyvisible --name '^myna-hud$' >/dev/null
     fi
 }
 
@@ -270,6 +289,11 @@ daemon_restart() {
     systemctl --user restart snap.myna.myna.service
     wait_until 30 dictation_state_is idle
 }
+daemon_pid() { systemctl --user show -p MainPID --value snap.myna.myna.service; }
+daemon_pid_moved() { local p; p=$(daemon_pid); [ -n "$p" ] && [ "$p" != 0 ] && [ "$p" != "$1" ]; }
+# daemon_replaced OLD_PID: a disconnected model makes the daemon exit 3-8 s
+# later (lost.rs) and systemd start a new one; wait for that one to be idle.
+daemon_replaced() { wait_until 30 daemon_pid_moved "$1" && wait_until 30 dictation_state_is idle; }
 # The daemon with MYNA_DEBUG on or off (a service drop-in), restarted: the
 # preedit it sends is logged only at that tier.
 daemon_debug() {
@@ -303,14 +327,22 @@ shell_attr_list_criticals() {
 # The pill is up while the daemon is still listening: it was not too late.
 pill_while_listening() { pill_shows && dictation_state_is recording; }
 
-pill_id() { DISPLAY=${DISPLAY:-:0} xdotool search --onlyvisible --name '^myna-hud$' | head -1; }
+# x11 CMD...: an X11 tool on the session's display, bounded: xwininfo given
+# an empty id waits for a click (hud-draft hung 81 min on Xubuntu).
+x11() { DISPLAY=${DISPLAY:-:0} timeout 5 "$@"; }
+# The HUD's window id; fails while it is not mapped.
+pill_id() {
+    local id
+    id=$(x11 xdotool search --onlyvisible --name '^myna-hud$' | head -1)
+    [ -n "$id" ] && echo "$id"
+}
 # The active window's id, and whether it is the pill.
 active_window() {
     if plasma; then
         kwin_windows | awk '$3 == 1 { print $1, ($2 == "myna-hud") }'
     else
         local id
-        id=$(DISPLAY=${DISPLAY:-:0} xprop -root _NET_ACTIVE_WINDOW | sed 's/.*# //')
+        id=$(x11 xprop -root _NET_ACTIVE_WINDOW | sed 's/.*# //')
         echo "$id $([ "$id" = "$(printf '0x%x' "$(pill_id)")" ] && echo 1 || echo 0)"
     fi
 }
@@ -330,16 +362,17 @@ pill_placed() {
     local id out=$HOME/myna-shot/out/pill.txt x y w h wx wy ww wh
     if plasma; then
         kwin_windows > "$out"
-        read -r x y w h < <(awk '$2 == "myna-hud" && $4 == 0 && $5 == 9 { print $6, $7, $8, $9 }' "$out")
-        read -r wx wy ww wh < <(awk '$1 == "workarea" { print $2, $3, $4, $5 }' "$out")
+        # KWin's geometry is fractional (a centred odd width sits at x.5).
+        read -r x y w h < <(awk '$2 == "myna-hud" && $4 == 0 && $5 == 9 { printf "%d %d %d %d\n", $6 + 0.5, $7 + 0.5, $8 + 0.5, $9 + 0.5 }' "$out")
+        read -r wx wy ww wh < <(awk '$1 == "workarea" { printf "%d %d %d %d\n", $2 + 0.5, $3 + 0.5, $4 + 0.5, $5 + 0.5 }' "$out")
         [ -n "$x" ] && [ -n "$wx" ] || return 1
     else
         export DISPLAY=${DISPLAY:-:0}
         id=$(pill_id) && [ -n "$id" ] || return 1
         {
-            xprop -id "$id" _NET_WM_WINDOW_TYPE WM_HINTS _NET_WM_STATE
-            xwininfo -id "$id"
-            xprop -root _NET_WORKAREA
+            x11 xprop -id "$id" _NET_WM_WINDOW_TYPE WM_HINTS _NET_WM_STATE
+            x11 xwininfo -id "$id"
+            x11 xprop -root _NET_WORKAREA
         } > "$out" 2>&1
         grep -q '^_NET_WM_WINDOW_TYPE.*_NET_WM_WINDOW_TYPE_NOTIFICATION' "$out" || return 1
         grep -q 'Client accepts input or input focus: False' "$out" || return 1
@@ -364,7 +397,9 @@ hud_height() {
     if plasma; then
         kwin_windows | awk '$2 == "myna-hud" { print $9; exit }'
     else
-        DISPLAY=${DISPLAY:-:0} xwininfo -id "$(pill_id)" | sed -n 's/^ *Height: *//p'
+        local id
+        id=$(pill_id) || return 1
+        x11 xwininfo -id "$id" | sed -n 's/^ *Height: *//p'
     fi
 }
 # The daemon holds dictated text back from the field (a setup step is on).
@@ -379,6 +414,15 @@ draft_bubble_shows() {
 
 # The HUD host's log carries no GTK critical (a layout bug the HUD survives).
 hud_log_clean() { ! grep -q 'CRITICAL' "$HOME/myna-shot/out/hud-host.log"; }
+
+# app_log_clean FILE: Settings' log holds no GTK or GLib critical or warning.
+# Allowed: GTK 4.24's X11 frame-timings warning, exactly that line
+# (task gtk-frame-timings-upstream-followup).
+app_log_clean() {
+    ! grep -v "Theme parser error" "$1" \
+        | grep -Ev '^\(myna-config:[0-9]+\): Gdk-WARNING \*\*: [0-9:.]+: gdk_frame_timings_submitted\(\) called on submitted frame\.$' \
+        | grep -E "CRITICAL|-WARNING|\*\* *\("
+}
 
 # A checkpoint screenshot of the whole desktop, collected by run-suite.sh as
 # artifacts/screenshots/SUITE/NAME.png (SUITE: $CHECKPOINT_SUITE, else

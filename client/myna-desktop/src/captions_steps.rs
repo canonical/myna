@@ -269,6 +269,8 @@ async fn run_worker(
     let mut frozen: Vec<(String, String)> = Vec::new();
     let mut epoch = 0;
     let mut over = 0;
+    // The newest draft, shown as heard because a model was still loading.
+    let mut unloaded: Option<(u64, String)> = None;
     loop {
         // Sentences first, then the newest draft: a draft never holds up a
         // commit.
@@ -307,6 +309,10 @@ async fn run_worker(
             {
                 let started = Instant::now();
                 let out = draft_through(processor.as_mut(), &mut frozen, &input, lower_joins).await;
+                unloaded = processor.took_unloaded().then(|| (at, input.clone()));
+                if unloaded.is_some() {
+                    frozen.clear();
+                }
                 // One late answer is a model still loading; the second in a
                 // row, a step that cannot keep up. A fast one clears it.
                 if started.elapsed() > DRAFT_BUDGET {
@@ -336,6 +342,18 @@ async fn run_worker(
                 None => return,
             },
             () = wake.notified() => {}
+            () = processor.loaded(), if unloaded.is_some() => {
+                // Run again, unless a newer draft is waiting or the caption
+                // was cleared since.
+                let shown = shared.drafted.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                let again = unloaded
+                    .take()
+                    .filter(|(_, input)| shown.is_some_and(|(asked, _)| asked == *input));
+                let mut draft = shared.draft.lock().unwrap_or_else(|p| p.into_inner());
+                if draft.is_none() {
+                    *draft = again;
+                }
+            }
         }
     }
 }

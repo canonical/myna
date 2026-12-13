@@ -5,7 +5,8 @@
 # requires: E2E_FUNASR_SNAP E2E_ZH_DIR
 # Captions of a Chinese video that never pauses long enough for FunASR to
 # commit: with Translate to English set and no language, English shows from
-# the drafts and no notice says a step could not run.
+# the drafts soon after the first one (FunASR's cold start is not timed) and
+# no notice says a step could not run.
 #
 # E2E_FUNASR_SNAP / E2E_FUNASR_COMP: myna-funasr and model-sensevoice.
 # E2E_ZH_DIR: as for captions-chinese, with zh.wav that speaks past the
@@ -52,6 +53,6 @@ on "(python3 -I myna-shot/caption-changes.py 60 myna-shot/out/changes-draft.json
     systemd-run --user --unit=corker python3 myna-shot/cork-player.py Firefox myna_test_sink myna-shot/zh.wav" >/dev/null 2>&1
 sleep 64
 on 'cat myna-shot/out/changes-draft.txt; systemctl --user stop corker; true' 2>&1
-assert_on "English shows from the drafts within ${FIRST_ENGLISH_WITHIN} s, is never ${LONGEST_WITHOUT_ENGLISH} s stale and no notice shows" \
+assert_on "English shows within ${FIRST_ENGLISH_WITHIN} s of the first Chinese draft, is never ${LONGEST_WITHOUT_ENGLISH} s stale and no notice shows" \
     "python3 -I myna-shot/caption-first-english.py myna-shot/out/changes-draft.json $FIRST_ENGLISH_WITHIN $LONGEST_WITHOUT_ENGLISH > myna-shot/out/first-english.txt; rc=\$?; cat myna-shot/out/first-english.txt; exit \$rc"
 suite_status

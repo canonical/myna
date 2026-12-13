@@ -68,6 +68,9 @@ assert_dict() {
     if dict "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
 }
 assert_dict "the virtual keyboard is up" 'keys_start'
+# GNOME starts in the Overview, where the chooser is not focused and the
+# typed path goes to its search.
+dict 'key escape'
 assert_on "a null sink and an app named Firefox playing the clip into it" \
     "pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=myna_test_sink media.class=Audio/Sink object.linger=true audio.position=[FL FR] node.description=MynaTestSink }' >/dev/null &&
      systemd-run --user --unit=corker python3 myna-shot/cork-player.py Firefox myna_test_sink myna-shot/speech.wav"

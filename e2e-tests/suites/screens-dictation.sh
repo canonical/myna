@@ -198,6 +198,6 @@ on "cp $URIS myna-shot/out/uris-copy.txt" >/dev/null 2>&1
 
 step 8 "Settings printed no critical or warning"
 assert_on "app.log has no GTK or GLib critical or warning" \
-    '! grep -v "Theme parser error" myna-shot/out/app.log | grep -E "CRITICAL|-WARNING|\*\* *\("'
+    '. myna-shot/dictation-lib.sh; app_log_clean myna-shot/out/app.log'
 on 'journalctl --user --no-pager -o short-precise > myna-shot/out/user-journal.log 2>&1; true' >/dev/null 2>&1
 suite_status

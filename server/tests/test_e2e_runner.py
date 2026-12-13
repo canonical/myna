@@ -217,3 +217,13 @@ def test_a_suite_that_logs_gnome_in_again_is_gnome_only(suite: Path) -> None:
 @pytest.mark.parametrize("suite", _real_suites(), ids=lambda p: p.stem)
 def test_a_suite_does_not_skip_a_case_for_a_missing_input(suite: Path) -> None:
     assert not re.search(r"SKIP.*\(no E2E_", suite.read_text())
+
+
+@pytest.mark.parametrize("suite", _real_suites(), ids=lambda p: p.stem)
+def test_a_suite_installs_from_the_runs_channel(suite: Path) -> None:
+    # BACKEND_CHANNEL_OPT (suites/lib.sh) is the run's channel; a literal one
+    # tests an older revision than the commit's.
+    code = "\n".join(
+        line for line in suite.read_text().splitlines() if not line.lstrip().startswith("#")
+    )
+    assert not re.search(r"--(edge|beta|candidate|stable)\b|--channel=[\w/]", code)

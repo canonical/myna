@@ -74,6 +74,15 @@ says() {
     if echo "$out" | grep -qE "$2"; then echo "PASS: $4"; else echo "FAIL: $4"; FAILED=1; echo "$out" | grep -E 'label|text' | head -20; fi
 }
 daemon_idle() { assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"; }
+# typed_path_broken VERSION: Nautilus (Debian's version) opens a typed file
+# path's folder and selects nothing: 51.0 and 51.1, fixed in 51.2
+# (task nautilus-51-2-unskip-transcribe-chooser).
+typed_path_broken() {
+    local v=${1#*:}
+    v=${v%%-*}
+    case $v in 51.[01] | 51.[01].* | 51.[01]~*) return 0 ;; esac
+    return 1
+}
 
 step 0 "the rig: the deb, the recordings"
 lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
@@ -104,6 +113,9 @@ assert_on "precondition: the dictations plug is not connected" "! $DICTATIONS"
 assert_on "precondition: Documents/Myna holds nothing" "! ls $DOCS/*.txt"
 assert_on "the dictation language is English" "snap run myna.config set language en"
 assert_dict "the virtual keyboard is up" 'keys_start'
+# GNOME starts in the Overview, where the chooser is not focused and the
+# typed path goes to its search.
+dict 'key escape'
 assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"
 
 step 1 "Open With: progress, the result, the file, and a second run beside the first"
@@ -134,7 +146,10 @@ daemon_idle
 evidence second
 
 step 2 "Choose File: the tab's own row and the desktop's chooser"
-if [ "$DESKTOP" = gnome ]; then
+NAUTILUS=$(on "dpkg-query -W -f='\${Version}' nautilus" 2>/dev/null)
+if [ "$DESKTOP" = gnome ] && typed_path_broken "$NAUTILUS"; then
+    echo "SKIP: the chooser's typed path: Nautilus $NAUTILUS selects nothing (https://gitlab.gnome.org/GNOME/nautilus/-/work_items/4381)"
+elif [ "$DESKTOP" = gnome ]; then
     shot waitfor:Diagnostics "tab:Transcribe" "click:Choose File" wait:4 \
         "sh:mkdir -p out/shots/$SUITE_NAME && \$HOME/myna-shot/portal-shot.sh out/shots/$SUITE_NAME/05-chooser.png" \
         "sh:bash -c '$INLIB; key ctrl+l; keys_type /home/ubuntu/Music/talk.wav'" wait:1 \
@@ -205,11 +220,16 @@ daemon_idle
 evidence ungranted
 
 step 6 "Stop ends a running job and keeps only what was heard"
+# The heard audio drains after Stop (17 to 32 s on CI runners): the result
+# within 90 s of the click, as setups.sh times it. A job's start clears it.
+# shellcheck disable=SC2016 # expands in the VM
+STOP_RESULT="sh:s=\$(date +%s); until $FILE_RESULT | grep -q long; do [ \$((\$(date +%s) - s)) -lt 90 ] || exit 1; sleep 1; done; echo \$((\$(date +%s) - s)) > out/stop-seconds.txt"
 shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
     "waitfor:long.wav" "waitfor:Stop@$BTN" wait:25 shot:$S/14-progress.png \
-    "click:Stop@$BTN" "waitfor:Stopping" shot:$S/15-stopping.png \
+    "click:Stop@$BTN" "waitfor:Stopping" shot:$S/15-stopping.png "$STOP_RESULT" \
     "waitfor:Saved to Documents/Myna/long.txt" "waitfor:Close@$BTN" shot:$S/16-stopped.png \
-    || { echo "Stop did not end the job, or the dialog did not settle" >&2; FAILED=1; }
+    || { echo "Stop did not end the job within 90 s, or the dialog did not settle" >&2; FAILED=1; }
+assert_on "Stop's result arrived, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" 'test -s myna-shot/out/stop-seconds.txt'
 assert_on "the daemon says the job is over" "$FILE_RESULT | grep -q long"
 daemon_idle
 # shellcheck disable=SC2016 # expands in the VM

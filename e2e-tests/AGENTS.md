@@ -72,6 +72,10 @@ green run, `tools/ci-times.py`). The myna-config binary is built once by the
 `config-binary` job and handed to the shards, which launch no workshop.
 Artifacts, inconclusive records and screenshots carry the shard in their
 names (`e2e-<set>-<shard>`).
+A suite still running after `E2E_SUITE_TIMEOUT` (40 minutes) is stopped
+and fails, so one hung step cannot run a shard into the job's timeout and
+cancel the suites after it (xubuntu noble shard 1, 2026-12-12: hud-draft
+hung 81 minutes).
 
 ## Screenshots
 
@@ -137,25 +141,42 @@ Overview, where a new window is not focused). Helpers are in
 `myna-hud-host` supervisor from the build (what the deb's autostart entry
 runs) so the HUD pill exists; the VM has no deb. CI builds the tree's myna snap and passes it
 as `E2E_MYNA_SNAP`, so the daemon and HUD under test are the tree's, not
-edge's. Inference snaps are the
-image's store edge ones, so a fix in `whisper-snap` is invisible until it is
-published. CI's `backends` job waits for the `snaps.yml` run of the commit
-(every branch push publishes to `latest/edge/<branch>`, `edge/main` for main)
-and passes that channel as `E2E_BACKEND_CHANNEL`: `run-suite.sh` then runs
-`snap refresh --channel=` on each backend the VM has before the suites, so
-they test the commit's backends, not the daily image's. No channel (a fork,
-no snaps run, a run that did not succeed, an upgrade run) leaves the image's
-edge snaps, and a suite headed `# myna: store` never gets the refresh.
-Locally, `E2E_BACKEND_CHANNEL=latest/edge/main make e2e` does the same.
-`E2E_WHISPER_SNAP` (with `E2E_WHISPER_COMP` for the
-`model-base` component, which a sideload does not keep) installs the tree's
-over it; `E2E_PARAKEET_SNAP` (with `E2E_PARAKEET_COMP` for
-`model-parakeet-int8`) does the same for Parakeet. `E2E_RUN_SUFFIX=-x`
-names the VM copy `<vm>-run-x` (default `-PID`), so concurrent runs on one host never delete each other's copy.
+edge's. Inference snaps are the commit's. CI's `backends` job
+(`e2e-tests/ci-backends.sh`) waits for the `snaps.yml` run of the commit.
+Main and tags publish (main to `latest/edge/main`), and it passes that
+channel as `E2E_BACKEND_CHANNEL`. Nothing else publishes: on a pull request
+from this repository it downloads each backend snap that run built (its
+inputs, `dev/snap-inputs.py`, differ from main's; snaps.yml skips the others
+and uploads every build as `snap-<name>-amd64`), keeps the snap and the
+components the images or suites install (its `components` list), and hands
+them to the e2e jobs as the `branch-backends` artifact, which set
+`E2E_<NAME>_SNAP/COMP` (translation into `E2E_ZH_DIR`, piper as
+`E2E_PIPER_DIR`); the rest come from `latest/edge/main`. The job summary
+names each backend "branch build <version>" or "main's rev N". A fork's pull
+request has no snaps run here (its pushes ran in the fork) and gets main's
+with a notice; a manual run from a branch gets main's too. A snaps run that
+failed fails the job, so no suite tests older backends in its place.
+`run-suite.sh` then runs `snap refresh --channel=` on each backend the VM
+has before the suites, so they test that channel's backends, not the daily
+image's. No channel (no snaps run where nothing publishes, an upgrade run)
+leaves the image's edge snaps, and a suite headed `# myna: store` never gets
+the refresh. Locally, `E2E_BACKEND_CHANNEL=latest/edge/main make e2e` does
+the same. `E2E_PARAKEET_SNAP` with `E2E_PARAKEET_COMP` (several `.comp`
+files, space-separated) installs a build over the VM's Parakeet, likewise
+Whisper, FunASR, Nemotron and IndicConformer when the VM has them. A
+sideload keeps none of the store's components and snapd refuses a store
+component on a sideloaded revision ("cannot install components for a snap
+that is unknown to the store", snapd 2.78), so every component the VM had
+must be among the `.comp` files, matched by the name each declares, or the
+run fails. Connections survive the sideload; a plug the build adds gets the
+store's grants (`STORE_GRANTS`: hardware-observe, system-observe), the only
+difference between a store and a `--dangerous` install. A suite that
+installs a backend fresh with `--dangerous` connects those itself.
 The parakeet install hook only selects the engine, so the `components-only`
 stage installs `myna-parakeet+model-parakeet-int8` explicitly and
 `run-suite.sh` installs the component from the tracked channel when the
 image lacks it.
+`E2E_RUN_SUFFIX=-x` names the VM copy `<vm>-run-x` (default `-PID`), so concurrent runs on one host never delete each other's copy.
 
 The pill case (Xubuntu, Plasma) waits for the HUD to register with the daemon
 (`hud_registered`) before dictating, since until then the daemon toasts

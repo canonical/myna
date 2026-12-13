@@ -16,6 +16,7 @@
 
 use std::collections::HashMap;
 use std::io::BufRead;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -28,12 +29,41 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
 /// A session bus that exists only for this test binary, torn down on drop.
-struct PrivateBus(std::process::Child);
+struct PrivateBus {
+    child: std::process::Child,
+    config: std::path::PathBuf,
+}
 
 impl PrivateBus {
     fn spawn() -> Option<Self> {
+        // A bus with no service directories: the fake portal owns the name,
+        // and releasing it in a test must not activate the host's real
+        // xdg-desktop-portal.
+        let config =
+            std::env::temp_dir().join(format!("myna-portal-test-{}.conf", std::process::id()));
+        std::fs::write(
+            &config,
+            r#"<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:tmpdir=/tmp</listen>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+"#,
+        )
+        .ok()?;
         let mut child = std::process::Command::new("dbus-daemon")
-            .args(["--session", "--nofork", "--print-address"])
+            .args([
+                "--config-file",
+                config.to_str()?,
+                "--nofork",
+                "--print-address",
+            ])
             .stdout(std::process::Stdio::piped())
             .spawn()
             .ok()?;
@@ -44,17 +74,19 @@ impl PrivateBus {
         let address = address.trim();
         if address.is_empty() {
             drop(child.kill());
+            drop(std::fs::remove_file(&config));
             return None;
         }
         std::env::set_var("DBUS_SESSION_BUS_ADDRESS", address);
-        Some(Self(child))
+        Some(Self { child, config })
     }
 }
 
 impl Drop for PrivateBus {
     fn drop(&mut self) {
-        drop(self.0.kill());
-        drop(self.0.wait());
+        drop(self.child.kill());
+        drop(self.child.wait());
+        drop(std::fs::remove_file(&self.config));
     }
 }
 
@@ -86,6 +118,10 @@ struct FakePortal {
     runtime: tokio::runtime::Handle,
     seen: Arc<Mutex<Option<Seen>>>,
     mode: Arc<Mutex<Mode>>,
+    /// How many sessions the daemon asked for and bindings it completed, so
+    /// a test can see a rebind after the old session ended.
+    creates: Arc<AtomicUsize>,
+    binds: Arc<AtomicUsize>,
 }
 
 impl FakePortal {
@@ -101,6 +137,7 @@ impl FakePortal {
         #[zbus(header)] header: Header<'_>,
         options: HashMap<String, OwnedValue>,
     ) -> OwnedObjectPath {
+        self.creates.fetch_add(1, Ordering::SeqCst);
         let mode = *self.mode.lock().unwrap();
         let sender = sender(&header);
         let handle_token = string_option(&options, "handle_token");
@@ -152,6 +189,7 @@ impl FakePortal {
         _parent_window: String,
         options: HashMap<String, OwnedValue>,
     ) -> zbus::fdo::Result<OwnedObjectPath> {
+        self.binds.fetch_add(1, Ordering::SeqCst);
         let mode = *self.mode.lock().unwrap();
         if mode == Mode::ErrorBind {
             return Err(zbus::fdo::Error::Failed(
@@ -338,6 +376,18 @@ async fn wait_for_property(fake: &FakeBus, name: &str, value: &str) -> bool {
     false
 }
 
+/// Wait for `count` calls of a fake portal entry point (CreateSession or
+/// BindShortcuts); a rebind is only visible through them.
+async fn wait_for_calls(counter: &AtomicUsize, count: usize) -> bool {
+    for _ in 0..500 {
+        if counter.load(Ordering::SeqCst) >= count {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    false
+}
+
 /// Emit the next physical press after the trigger's repeat window. The test
 /// drives it, rather than the fake's timer, so the edge cannot race the fake's
 /// first press.
@@ -381,6 +431,8 @@ async fn the_portal_binds_drives_and_falls_back() {
         runtime: tokio::runtime::Handle::current(),
         seen: Arc::new(Mutex::new(None)),
         mode: Arc::new(Mutex::new(Mode::Ok)),
+        creates: Arc::new(AtomicUsize::new(0)),
+        binds: Arc::new(AtomicUsize::new(0)),
     };
     connection
         .object_server()
@@ -479,4 +531,103 @@ async fn the_portal_binds_drives_and_falls_back() {
         .expect("a cancelled session must stop trying");
     assert!(ended.is_ok(), "the portal task should finish cleanly");
     assert_eq!(fake_bus.property("Activation"), None);
+
+    // The portal closes the session while it stays on the bus, and the
+    // daemon's own connection stays up: it must bind a fresh session instead
+    // of waiting on a signal stream that will never speak again.
+    fake.set_mode(Mode::Ok);
+    let fake_bus = FakeBus::new();
+    let mut trigger = ControlTrigger::new();
+    let binds = fake.binds.load(Ordering::SeqCst);
+    let served = tokio::spawn(portal::serve(trigger.poke(), Some(shared(&fake_bus))));
+    assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
+    assert!(
+        wait_for_calls(&fake.binds, binds + 1).await,
+        "the daemon did not bind its first session"
+    );
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), trigger.next_edge())
+            .await
+            .expect("the first session's press reaches the trigger"),
+        Some(TriggerEdge::Press)
+    );
+    let session = fake
+        .seen
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("BindShortcuts")
+        .session;
+    emit(
+        &fake.connection,
+        &session,
+        "org.freedesktop.portal.Session",
+        "Closed",
+        &(),
+    )
+    .await;
+    assert!(
+        wait_for_calls(&fake.binds, binds + 2).await,
+        "the daemon did not bind a new session after the portal closed the old one"
+    );
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), trigger.next_edge())
+            .await
+            .expect("the new session's press reaches the trigger"),
+        Some(TriggerEdge::Release),
+        "the rebind did not listen to the new session"
+    );
+    assert_eq!(
+        fake_bus.property("Activation"),
+        Some(PropertyValue::Str("portal".into()))
+    );
+    served.abort();
+    assert!(served.await.unwrap_err().is_cancelled());
+
+    // The portal leaves the bus while the daemon's connection stays up: the
+    // session dies with its owner, and the daemon must notice, fall back to
+    // the control socket while it retries, and bind again once the portal
+    // returns.
+    fake.set_mode(Mode::Ok);
+    let fake_bus = FakeBus::new();
+    let mut trigger = ControlTrigger::new();
+    let binds = fake.binds.load(Ordering::SeqCst);
+    let served = tokio::spawn(portal::serve(trigger.poke(), Some(shared(&fake_bus))));
+    assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
+    assert!(
+        wait_for_calls(&fake.binds, binds + 1).await,
+        "the daemon did not bind before the portal left"
+    );
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), trigger.next_edge())
+            .await
+            .expect("the bound session's press reaches the trigger"),
+        Some(TriggerEdge::Press)
+    );
+    connection
+        .release_name("org.freedesktop.portal.Desktop")
+        .await
+        .expect("release the fake portal's name");
+    assert!(
+        wait_for_property(&fake_bus, "Activation", "control").await,
+        "the daemon did not notice the portal leaving"
+    );
+    connection
+        .request_name("org.freedesktop.portal.Desktop")
+        .await
+        .expect("take the fake portal's name again");
+    assert!(
+        wait_for_calls(&fake.binds, binds + 2).await,
+        "the daemon did not bind again when the portal returned"
+    );
+    assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), trigger.next_edge())
+            .await
+            .expect("the rebound session's press reaches the trigger"),
+        Some(TriggerEdge::Release),
+        "the rebound session did not drive the trigger"
+    );
+    served.abort();
+    assert!(served.await.unwrap_err().is_cancelled());
 }

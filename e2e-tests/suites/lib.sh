@@ -47,12 +47,10 @@ assert_soon() {
 
 # install_voices COMPONENT...: myna-piper with those voice components,
 # connected to the daemon, which is restarted to see the mount. From the
-# directory of a local pack (E2E_PIPER_DIR) when set, else the channel the
-# run refreshes the backends to (E2E_BACKEND_CHANNEL), or edge when none is
-# named. A PR run must use its own channel: the store's plain edge may not
-# carry a revision of a snap this tree did not change.
+# directory of a local pack (E2E_PIPER_DIR) when set, else the store, from
+# the backends' channel (myna-piper was never released to plain edge).
 install_voices() {
-    local comp spec=myna-piper files=() channel=${E2E_BACKEND_CHANNEL:-edge}
+    local comp spec=myna-piper files=()
     if [ -n "${E2E_PIPER_DIR:-}" ]; then
         files=("$E2E_PIPER_DIR"/myna-piper_*.snap)
         for comp in "$@"; do files+=("$E2E_PIPER_DIR/myna-piper+$comp"*.comp); done
@@ -61,7 +59,7 @@ install_voices() {
         lxc exec "$VM" -- sh -c 'snap install --dangerous /root/piper/*.snap /root/piper/*.comp' || return 1
     else
         for comp in "$@"; do spec+="+$comp"; done
-        lxc exec "$VM" -- snap install "$spec" --channel="$channel" || return 1
+        lxc exec "$VM" -- snap install "$spec" "$BACKEND_CHANNEL_OPT" || return 1
     fi
     on "sudo snap connect myna-piper:hardware-observe && sudo snap connect myna:backend myna-piper:provider && systemctl --user restart snap.myna.myna.service"
 }
@@ -191,9 +189,14 @@ gnome_relogin() {
     sleep 10
 }
 
+# Our extension's info, from the shell itself as Settings asks: the
+# org.gnome.Shell.Extensions name is D-Bus activated, and noble's image lacks
+# its program.
+EXTENSION_INFO='gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell -m org.gnome.Shell.Extensions.GetExtensionInfo myna-shell@canonical.com'
+
 # The extension's state number after a login (1 is active), 0 when unknown.
 extension_state() {
-    on "gdbus call --session -d org.gnome.Shell.Extensions -o /org/gnome/Shell/Extensions -m org.gnome.Shell.Extensions.GetExtensionInfo myna-shell@canonical.com | grep -o \"'state': <[0-9.]*>\" | grep -o '[0-9]' | head -1"
+    on "$EXTENSION_INFO | grep -o \"'state': <[0-9.]*>\" | grep -o '[0-9]' | head -1"
 }
 
 # session_shot NAME: the real GNOME session through the screenshot portal,
@@ -201,3 +204,8 @@ extension_state() {
 session_shot() {
     on "mkdir -p myna-shot/out/shots/${SUITE_NAME:-session} && myna-shot/portal-shot.sh myna-shot/out/shots/${SUITE_NAME:-session}/$1.png"
 }
+
+# The channel a suite installs a store backend from: the run's
+# (E2E_BACKEND_CHANNEL, the commit's own), else plain edge. Suites never
+# name one themselves (test_e2e_runner.py).
+export BACKEND_CHANNEL_OPT="--channel=${E2E_BACKEND_CHANNEL:-latest/edge}"

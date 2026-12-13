@@ -67,7 +67,7 @@ on 'mkdir -p myna-shot/out Documents'
 lxc file push --uid 1000 --gid 1000 "$(dirname "$0")/../../tests/spread/adapter-smoke/fixture.wav" \
     "$VM/home/ubuntu/myna-shot/speech.wav"
 assert_on "myna-translation and the English to Spanish pair are installed and connected" \
-    "sudo snap install myna-translation --edge && sudo snap install myna-translation+model-translate-en-es --edge && sudo snap connect myna:backend myna-translation:provider"
+    "sudo snap install myna-translation $BACKEND_CHANNEL_OPT && sudo snap install myna-translation+model-translate-en-es $BACKEND_CHANNEL_OPT && sudo snap connect myna:backend myna-translation:provider"
 assert_soon "the daemon is up" "$LIB && wait_until 30 dictation_state_is idle"
 assert_on "a null sink and an app named Firefox playing the clip into it" \
     "pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=myna_test_sink media.class=Audio/Sink object.linger=true audio.position=[FL FR] node.description=MynaTestSink }' >/dev/null &&
@@ -122,7 +122,7 @@ on 'sudo snap start myna-translation' >/dev/null 2>&1
 assert_soon "the notice goes once the provider answers again" "! $(caption_is notice 'not answering')"
 
 step 3 "a second language installs under the running captions"
-on "( sudo snap install myna-translation+model-translate-en-fr --edge > myna-shot/out/install-fr.log 2>&1 & )" >/dev/null 2>&1
+on "( sudo snap install myna-translation+model-translate-en-fr $BACKEND_CHANNEL_OPT > myna-shot/out/install-fr.log 2>&1 & )" >/dev/null 2>&1
 burst install 12
 on 'cat myna-shot/out/install-fr.log' 2>/dev/null
 assert_soon "the English to French pair is installed" 'snap components myna-translation | grep -q en-fr'

@@ -95,5 +95,5 @@ shot --polkit allow \
 
 step 4 "Settings printed no critical or warning"
 assert_on "app.log has no GTK or GLib critical or warning" \
-    '! grep -v "Theme parser error" myna-shot/out/app.log | grep -E "CRITICAL|-WARNING|\*\* *\("'
+    '. myna-shot/dictation-lib.sh; app_log_clean myna-shot/out/app.log'
 suite_status

@@ -3,24 +3,34 @@
 # LibriSpeech clips, and released. A release tag releases to edge; a manual run
 # can release to a branch such as edge/rc1 to try a candidate as a store
 # refresh before tagging it, and a tag whose commit was never a candidate is
-# refused before anything is built. A push to a branch releases it to
-# edge/<branch> (edge/main for main), which is what the Testflinger nightly
-# installs. Bots' branches (dependabot, bump-pins) do not run this at all.
+# refused before anything is built. A push to main releases to edge/main,
+# which is what the Testflinger nightly installs. Only main and release tags
+# publish: a push to any other branch builds and smoke-tests, never enters
+# the store-edge environment and never reads its credential, and a manual
+# publish run from a branch fails at once. The store holds a snap's every
+# upload behind one in manual review, so a branch upload once blocked main's
+# (2026-12-12). Bots' branches (dependabot, bump-pins) do not run this at all.
 #
 # myna-text, myna-translation, myna-diarization and myna-piper do not
 # transcribe: they are smoke-tested by asking the installed daemon for one
 # answer (dev/smoke-text.py, dev/smoke-diarization.py, dev/smoke-voice.py).
 # A revision carries every component (snapcraft refuses an upload missing
 # one; myna-translation has 114, about 3.3 GB; whisper and parakeet several GB
-# per arch). So a branch push whose inputs (dev/snap-inputs.py) are those of a
-# revision this workflow already published builds, smokes and uploads nothing:
-# it releases that revision to the new channel. Every backend snap works so;
-# only myna, built from the client, always builds. The Actions cache maps
-# inputs to revisions. Tags and manual runs always build.
+# per arch). So a push to main whose inputs (dev/snap-inputs.py) are those of
+# a revision this workflow already published builds, smokes and uploads
+# nothing: it releases that revision again. A push to another branch whose
+# inputs main already published skips that snap altogether, since main built
+# and smoked those very inputs; without the credential it cannot ask the
+# store, and it needs no revision. Every backend snap works so; only myna,
+# built from the client, always builds. The Actions cache maps inputs to
+# revisions (main's entries are visible to every branch). Tags and manual
+# runs always build.
 #
 # Publishing needs the store-edge environment's SNAPCRAFT_STORE_CREDENTIALS
 # (snapcraft export-login scoped to these snaps), so it only happens in a
-# repository whose SNAP_PUBLISH variable is true. Elsewhere the tag still
+# repository whose SNAP_PUBLISH variable is true. The environment admits only
+# main and v* tags; the `policy` job decides the same here, so other refs ask
+# for no environment instead of being refused. Elsewhere everything still
 # builds and smoke-tests. Each build job releases its own snap after its
 # smoke, so a snap whose build or smoke fails releases nothing and the
 # others go ahead.
@@ -48,28 +58,39 @@ on:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 jobs:
+  # Whether this run publishes: a push to main or a release tag, or a manual
+  # publish run from either. The one place that decides it.
   # A release tag releases only a commit already tried as a candidate: a
   # manual run that released it, or its parent before the changelog commit,
   # to a branch and so started upgrade-e2e. That run is what proves the
   # credential, the store's review and the refresh before edge users get
   # the tag.
-  candidate:
-    if: ${{ github.ref_type == 'tag' && vars.SNAP_PUBLISH == 'true' }}
+  policy:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
+    outputs:
+      publish: ${{ vars.SNAP_PUBLISH == 'true' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && (github.event_name == 'push' || inputs.publish) }}
     steps:
-      - uses: actions/checkout@v6
+      - name: Publishing ref
+        if: inputs.publish && github.ref != 'refs/heads/main' && github.ref_type != 'tag'
+        run: |
+          echo "::error::publish runs only from main or a release tag, not $GITHUB_REF_NAME"
+          exit 1
+      - if: github.ref_type == 'tag' && vars.SNAP_PUBLISH == 'true'
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - env:
+      - name: Candidate
+        if: github.ref_type == 'tag' && vars.SNAP_PUBLISH == 'true'
+        env:
           GH_TOKEN: ${{ github.token }}
         run: dev/release-candidate.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA"
 
   build:
-    needs: candidate
-    if: ${{ !cancelled() && needs.candidate.result != 'failure' }}
+    needs: policy
+    if: ${{ !cancelled() && needs.policy.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -152,7 +173,8 @@ jobs:
             reuse: true
     name: build (${{ matrix.snap }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    environment: store-edge
+    # No environment when not publishing: store-edge refuses other refs.
+    environment: ${{ needs.policy.outputs.publish == 'true' && 'store-edge' || '' }}
     timeout-minutes: 150
     steps:
       # Full history: dev/version.sh counts commits since the last tag.
@@ -160,10 +182,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The model components and the snapcraft build instance outgrow the
-      # runner's free disk otherwise.
-      # A branch push of inputs the store already has a revision of builds
-      # nothing: dev/publish-snap.sh releases that revision.
+      # A branch push of inputs already published builds nothing: on main
+      # dev/publish-snap.sh releases that revision, elsewhere it is skipped.
       - name: Inputs
         id: inputs
         if: matrix.reuse
@@ -176,16 +196,25 @@ jobs:
           path: released
           key: released-${{ matrix.name }}-${{ matrix.arch }}-${{ steps.inputs.outputs.hash }}
 
-      # The revision may have been deleted since. The public store API lists
-      # only the track/risk channels, never edge/<branch>, so it cannot see
-      # what a branch push released: ask with the publishing credential.
+      # Publishing, the revision may have been deleted since. The public
+      # store API lists only the track/risk channels, never edge/main, so it
+      # cannot see it: ask with the publishing credential. Not publishing,
+      # those inputs were built and smoked where they were published.
       - name: Is the revision still in the store
         id: store
         if: steps.released.outputs.cache-hit == 'true'
         env:
-          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          PUBLISH: ${{ needs.policy.outputs.publish }}
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ needs.policy.outputs.publish == 'true' && secrets.SNAPCRAFT_STORE_CREDENTIALS || '' }}
         run: |
           revision=$(cat released/revision)
+          if [ "$PUBLISH" != true ]; then
+              echo "revision=$revision" >> "$GITHUB_OUTPUT"
+              mkdir -p ${{ matrix.snap }}-snap
+              cp released/revision ${{ matrix.snap }}-snap/released-revision
+              echo "::notice::${{ matrix.name }} ${{ matrix.arch }}: inputs published as revision $revision, not built"
+              exit 0
+          fi
           sudo snap install snapcraft --classic >/dev/null
           snapcraft revisions ${{ matrix.name }} >revisions.txt || true
           if grep -Eq "^${revision}[[:space:]].*${{ matrix.arch }}" revisions.txt
@@ -203,7 +232,9 @@ jobs:
       - name: Reuse verdict
         if: matrix.reuse
         run: |
-          if [ -n "${{ steps.store.outputs.revision }}" ]; then
+          if [ -n "${{ steps.store.outputs.revision }}" ] && [ "${{ needs.policy.outputs.publish }}" != true ]; then
+              msg="skipped: inputs published as rev ${{ steps.store.outputs.revision }}"
+          elif [ -n "${{ steps.store.outputs.revision }}" ]; then
               msg="reused rev ${{ steps.store.outputs.revision }}"
           elif [ "$GITHUB_EVENT_NAME" != push ] || [ "$GITHUB_REF_TYPE" != branch ]; then
               msg="built: tags and manual runs always build"
@@ -214,6 +245,8 @@ jobs:
           fi
           echo "${{ matrix.name }} ${{ matrix.arch }}: $msg" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # The model components and the snapcraft build instance outgrow the
+      # runner's free disk otherwise.
       - name: Free disk
         if: steps.store.outputs.revision == ''
         run: |
@@ -333,16 +366,13 @@ jobs:
       # failed never gets here.
       - name: Upload and release
         id: publish
-        if: ${{ vars.SNAP_PUBLISH == 'true' && (github.event_name == 'push' || inputs.publish) }}
+        if: needs.policy.outputs.publish == 'true'
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
           CHANNEL: ${{ inputs.channel }}
         run: |
-          # The store takes letters, digits and dashes in a branch name.
           if [ -z "$CHANNEL" ] && [ "$GITHUB_REF_TYPE" = tag ]; then CHANNEL=edge; fi
-          if [ -z "$CHANNEL" ]; then
-              CHANNEL=edge/$(printf %s "$GITHUB_REF_NAME" | tr -cs 'A-Za-z0-9' - | sed 's/^-*//; s/-*$//')
-          fi
+          [ -n "$CHANNEL" ] || CHANNEL=edge/main
           sudo apt-get install -y squashfs-tools
           command -v snapcraft >/dev/null || sudo snap install snapcraft --classic
           if [ -f ${{ matrix.snap }}-snap/released-revision ]; then echo reused=true >> "$GITHUB_OUTPUT"; fi
@@ -397,8 +427,8 @@ jobs:
   # store's edge snaps refreshed to it, in the e2e VMs (e2e-tests/suites/upgrade.sh).
   # edge/main is the nightly's, never a candidate.
   upgrade-e2e:
-    needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' && inputs.publish && !contains(fromJSON('["edge", "latest/edge", "edge/main", "latest/edge/main"]'), inputs.channel) }}
+    needs: [policy, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.policy.outputs.publish == 'true' && inputs.publish && !contains(fromJSON('["edge", "latest/edge", "edge/main", "latest/edge/main"]'), inputs.channel) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

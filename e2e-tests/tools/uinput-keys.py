@@ -79,11 +79,13 @@ def main(fifo):
         # udev, libinput and the compositor adopt a new device asynchronously.
         time.sleep(1.5)
         print("ready", flush=True)
-        while True:
-            with open(fifo) as f:
-                for line in f:
-                    if line.strip():
-                        press(fd, line.strip())
+        # Read-write, so the FIFO always has a reader and never ends: closing
+        # it at each writer's EOF and opening it again left a moment in which
+        # the next writer found a reader and then lost it (SIGPIPE).
+        with open(os.open(fifo, os.O_RDWR)) as f:
+            for line in f:
+                if line.strip():
+                    press(fd, line.strip())
     finally:
         fcntl.ioctl(fd, UI_DEV_DESTROY)
 

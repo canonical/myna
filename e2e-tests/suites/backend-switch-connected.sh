@@ -39,7 +39,7 @@ if [ -n "${E2E_FUNASR_COMP:-}" ]; then
     comp=/root/myna-funasr+model-sensevoice.comp
 fi
 lxc exec "$VM" -- snap install --dangerous /root/myna-funasr.snap $comp
-on 'sudo snap install --edge myna-text && for p in myna-text myna-whisper myna-funasr; do sudo snap connect myna:backend $p:provider; done; systemctl --user restart snap.myna.myna.service' \
+on "sudo snap install $BACKEND_CHANNEL_OPT myna-text"' && for p in myna-text myna-whisper myna-funasr; do sudo snap connect myna:backend $p:provider; done; systemctl --user restart snap.myna.myna.service' \
     || { echo "could not connect the models side by side" >&2; exit 1; }
 for p in parakeet whisper funasr text; do
     assert_on "myna-$p is connected beside the others" "$(connected myna-$p)"
@@ -78,7 +78,9 @@ dict 'echo "field: $(field_get plain)" > myna-shot/out/field.txt; journalctl --u
 assert_on "the daemon reached a backend for it" 'grep -q "backend: connected to" myna-shot/out/daemon.log'
 
 # A model not connected yet connects beside the others.
+old_pid=$(on "$LIB; daemon_pid" 2>/dev/null)
 on 'sudo snap disconnect myna:backend myna-whisper:provider' || exit 1
+assert_dict "the daemon restarted without Whisper" "daemon_replaced '$old_pid'"
 shot --polkit allow \
     waitfor:Diagnostics click:Advanced "waitfor:FunASR, $CHIP" \
     "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
