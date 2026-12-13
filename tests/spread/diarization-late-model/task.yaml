@@ -1,0 +1,21 @@
+# The myna-diarization snap installed before its model component, as the
+# Settings install does it: the server must wait for the model and serve once
+# the component is mounted. It used to exit 1 five times in two seconds, hit
+# systemd's start limit and stay dead (2026-12-13).
+summary: The diarization server serves when its model arrives after the snap
+
+prepare: |
+    . "$SPREAD_PATH/tests/spread/lib/install.sh"
+    snap_file=$(newest_build "$SPREAD_PATH"/diarization-snap/myna-diarization_*_amd64.snap)
+    comp_file=$(newest_build "$SPREAD_PATH"/diarization-snap/myna-diarization+model-nemotron-3-diarization-int8.comp)
+    test -f "$snap_file" || { echo "snap missing: pack diarization-snap first"; exit 1; }
+    test -f "$comp_file" || { echo "component missing: diarization-snap/dev/download-models.sh"; exit 1; }
+    echo "$snap_file" > snap.path
+    echo "$comp_file" > comp.path
+
+execute: |
+    "$SPREAD_PATH/tests/spread/diarization-late-model/check.sh" "$(cat snap.path)" "$(cat comp.path)"
+
+restore: |
+    snap remove --purge myna-diarization || true
+    rm -f snap.path comp.path
