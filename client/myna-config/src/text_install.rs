@@ -30,7 +30,8 @@ pub struct Standing {
     pub network: bool,
 }
 
-/// Each curated provider snap's standing, text model and voice snaps alike.
+/// Each curated provider snap's standing: text model, voice and speaker
+/// identification snaps alike.
 pub fn standings(
     installed: &[InstalledSnap],
     connections: &ContentConnections,
@@ -39,6 +40,7 @@ pub fn standings(
     myna_core::text::CURATED
         .iter()
         .chain(&myna_core::voice_wire::CURATED)
+        .chain(&myna_core::diarization::CURATED)
         .map(|&snap| {
             let standing = Standing {
                 installed: installed.iter().any(|s| s.name == snap),
@@ -197,6 +199,7 @@ mod tests {
         let piper = standings["myna-piper"];
         assert!(piper.installed && piper.connected && !piper.network);
         assert!(!standings["myna-text"].installed);
+        assert!(!standings["myna-diarization"].installed);
     }
 
     #[test]
