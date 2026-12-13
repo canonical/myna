@@ -1,0 +1,175 @@
+//! Where an install stands, from the snapd change that carries it: one
+//! position that never goes back, and whether the store has gone quiet.
+
+use std::time::{Duration, Instant};
+
+use crate::snap_changes::ChangeInProgress;
+
+/// How long no byte may arrive, while a download is due, before the page
+/// says it is waiting for the store. snapd reports bytes every second or so,
+/// even on a slow link; the store was seen to leave a component at 0 bytes
+/// for 2.5 minutes (2026-12-12), and a few seconds is its normal start.
+pub const STALL: Duration = Duration::from_secs(10);
+
+/// What an install is doing now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Phase {
+    /// No download has been planned yet: the prompt, or snapd preparing.
+    #[default]
+    Starting,
+    /// Bytes are arriving, or are about to.
+    Downloading { component: bool },
+    /// A download is due and no byte has arrived for [`STALL`].
+    Waiting { component: bool },
+    /// The downloads are done; mounting and hooks remain.
+    Finishing,
+}
+
+/// The overall position of an install and what it is doing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Progress {
+    /// Of what the install is expected to download; never decreases.
+    pub percent: u8,
+    pub phase: Phase,
+}
+
+/// Reads an install's changes into [`Progress`] over time.
+#[derive(Debug)]
+pub struct Tracker {
+    expected: u64,
+    stall: Duration,
+    percent: u8,
+    bytes: u64,
+    moved: Option<Instant>,
+}
+
+impl Tracker {
+    /// A tracker for an install expected to download `expected` bytes, that
+    /// reads a quiet download as waiting after `stall` without a byte.
+    pub fn new(expected: u64, stall: Duration) -> Self {
+        Self {
+            expected,
+            stall,
+            percent: 0,
+            bytes: 0,
+            moved: None,
+        }
+    }
+
+    /// Fold in one read of the change, taken at `now`.
+    pub fn observe(&mut self, change: &ChangeInProgress, now: Instant) -> Progress {
+        let downloads = change.downloads();
+        let moved = match self.moved {
+            Some(moved) if downloads.done == self.bytes => moved,
+            _ => now,
+        };
+        self.moved = Some(moved);
+        self.bytes = downloads.done;
+        let percent = u128::from(downloads.done) * 100
+            / u128::from(downloads.total.max(self.expected).max(1));
+        self.percent = self.percent.max(percent.min(100) as u8);
+        let component = downloads.fetching_component;
+        let phase = match (downloads.any, downloads.fetching) {
+            (false, _) => Phase::Starting,
+            (true, true) if now.saturating_duration_since(moved) >= self.stall => {
+                Phase::Waiting { component }
+            }
+            (true, true) => Phase::Downloading { component },
+            (true, false) => Phase::Finishing,
+        };
+        Progress {
+            percent: self.percent,
+            phase,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::snap_changes::parse_change;
+
+    const SNAP: u64 = 46_194_688;
+    const MODEL: u64 = 729_399_296;
+    const EXPECTED: u64 = 775_593_984;
+
+    fn change(snap: (&str, u64), model: Option<(&str, u64, u64)>) -> ChangeInProgress {
+        let task = |kind: &str, status: &str, done: u64, total: u64| {
+            serde_json::json!({"kind": kind, "status": status,
+                "progress": {"label": "", "done": done, "total": total}})
+        };
+        let mut tasks = vec![task("download-snap", snap.0, snap.1, SNAP)];
+        if let Some((status, done, total)) = model {
+            tasks.push(task("download-component", status, done, total));
+        }
+        parse_change(
+            serde_json::json!({"id": "1", "kind": "install-snap", "ready": false,
+            "status": "Doing", "summary": "Install", "tasks": tasks}),
+        )
+        .unwrap()
+    }
+
+    fn tracker() -> (Tracker, Instant) {
+        (Tracker::new(EXPECTED, STALL), Instant::now())
+    }
+
+    #[test]
+    fn a_quiet_component_waits_for_the_store_only_after_the_stall() {
+        let (mut tracker, start) = tracker();
+        let quiet = change(("Done", SNAP), Some(("Doing", 1, 1)));
+        let first = tracker.observe(&quiet, start);
+        assert_eq!(first.phase, Phase::Downloading { component: true });
+        let soon = tracker.observe(&quiet, start + STALL - Duration::from_secs(1));
+        assert_eq!(soon.phase, Phase::Downloading { component: true });
+        let late = tracker.observe(&quiet, start + STALL);
+        assert_eq!(late.phase, Phase::Waiting { component: true });
+        assert_eq!(late.percent, first.percent);
+    }
+
+    #[test]
+    fn a_byte_ends_the_wait() {
+        let (mut tracker, start) = tracker();
+        let quiet = change(("Done", SNAP), Some(("Doing", 1, 1)));
+        tracker.observe(&quiet, start);
+        let late = start + STALL * 3;
+        assert!(matches!(
+            tracker.observe(&quiet, late).phase,
+            Phase::Waiting { .. }
+        ));
+        let moving = change(("Done", SNAP), Some(("Doing", 1_000_000, MODEL)));
+        assert_eq!(
+            tracker.observe(&moving, late).phase,
+            Phase::Downloading { component: true }
+        );
+    }
+
+    #[test]
+    fn the_position_holds_across_the_gap_between_downloads_and_never_falls() {
+        let (mut tracker, start) = tracker();
+        let mut last = 0;
+        for (index, frame) in [
+            change(("Doing", SNAP / 2), None),
+            change(("Done", SNAP), None),
+            change(("Done", SNAP), Some(("Do", 1, 1))),
+            change(("Done", SNAP), Some(("Doing", MODEL / 2, MODEL))),
+            change(("Done", SNAP), Some(("Done", MODEL, MODEL))),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let progress = tracker.observe(frame, start + Duration::from_secs(index as u64));
+            assert!(progress.percent >= last, "{index}");
+            last = progress.percent;
+        }
+        assert_eq!(last, 100);
+    }
+
+    #[test]
+    fn a_change_with_no_download_yet_is_starting() {
+        let (mut tracker, start) = tracker();
+        let change = parse_change(serde_json::json!({"id": "1", "kind": "install-snap",
+            "ready": false, "status": "Do", "summary": "Install", "tasks": []}))
+        .unwrap();
+        assert_eq!(tracker.observe(&change, start), Progress::default());
+    }
+}
