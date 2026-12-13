@@ -145,9 +145,19 @@ impl Board {
     }
 }
 
-/// The captions as the property carries them.
+/// Every setup's caption as `CaptionStatus` carries them: Settings reads how
+/// each is doing, whether it is on screen or not.
 pub fn to_json(captions: &[Caption]) -> String {
     serde_json::json!({ "captions": captions }).to_string()
+}
+
+/// The captions as `Captions` carries them, for the overlays: only the setups
+/// that have Captions on screen. The flag in each is not enough: a shell
+/// extension from before it draws every entry it finds, so a setup that is
+/// not to be drawn is not there.
+pub fn overlay_json(captions: &[Caption]) -> String {
+    let shown: Vec<&Caption> = captions.iter().filter(|c| c.overlay).collect();
+    serde_json::json!({ "captions": shown }).to_string()
 }
 
 /// Starts the backend session a captions graph listens through.
@@ -1924,6 +1934,34 @@ mod tests {
             said,
             ["Hello there.", "How are you?", "Fine and you.", "Good."]
         );
+    }
+
+    /// The shell extension of 0.3.3+git924 reads every entry of `Captions` and
+    /// draws a box for it: a setup with only Read aloud must not be in the
+    /// feed it reads, though Settings still sees it in `CaptionStatus`.
+    #[tokio::test(start_paused = true)]
+    async fn the_feed_an_older_overlay_reads_has_no_box_for_a_read_aloud_only_setup() {
+        let mut only_voice = reading_graph();
+        only_voice.outputs.retain(|o| o.sink == Sink::Speak);
+        let rig = rig(
+            vec![app(7, "Firefox")],
+            vec![only_voice, reading_graph_named("other")],
+        );
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Ready];
+        settle().await;
+        let board = rig.board.snapshot();
+        // What the git924 extension does: every entry of the feed is a box.
+        let old_extension_boxes = |json: &str| -> Vec<String> {
+            let wire: serde_json::Value = serde_json::from_str(json).unwrap();
+            wire["captions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|c| c["id"].as_str().map(str::to_owned))
+                .collect()
+        };
+        assert_eq!(old_extension_boxes(&overlay_json(&board)), ["other"]);
+        assert_eq!(old_extension_boxes(&to_json(&board)), ["talk", "other"]);
     }
 
     /// Charles, 2026-12-13: with Captions on screen removed and only Read

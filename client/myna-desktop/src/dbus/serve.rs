@@ -108,6 +108,8 @@ struct ServedState {
     announcement: String,
     /// The live captions, as JSON; empty for none.
     captions: String,
+    /// Every setup's caption, as JSON, for Settings; empty for none.
+    caption_status: String,
     /// Whether the shell tells a screen reader their finished sentences.
     captions_announce: bool,
     /// How they look, as JSON (`myna_core::captions_look::Look::to_wire`).
@@ -643,7 +645,7 @@ impl DictationObject {
             .clone()
     }
 
-    /// `Captions`: what each switched-on captions graph hears, as JSON
+    /// `Captions`: what each switched-on captions graph with Captions on screen hears, as JSON
     /// (`{"captions": [{id, name, source, stream, status, message, text, stable}]}`); empty
     /// until one runs. A caption window follows it.
     #[zbus(property)]
@@ -652,6 +654,18 @@ impl DictationObject {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .captions
+            .clone()
+    }
+
+    /// `CaptionStatus`: how every switched-on captions graph is doing, as
+    /// `Captions` but including the setups that have no Captions on screen, for
+    /// Settings. The overlays follow `Captions`, which has only the others.
+    #[zbus(property)]
+    async fn caption_status(&self) -> String {
+        self.served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .caption_status
             .clone()
     }
 
@@ -860,11 +874,20 @@ impl ZbusBus {
         let served = Arc::clone(&self.served);
         tokio::spawn(async move {
             loop {
-                let json = crate::captions::to_json(&rx.borrow_and_update());
-                served
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .captions = json;
+                let (overlay, all) = {
+                    let board = rx.borrow_and_update();
+                    (
+                        crate::captions::overlay_json(&board),
+                        crate::captions::to_json(&board),
+                    )
+                };
+                {
+                    let mut served = served
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    served.captions = overlay;
+                    served.caption_status = all;
+                }
                 if let Ok(iface_ref) = conn
                     .object_server()
                     .interface::<_, DictationObject>(OBJECT_PATH)
@@ -873,6 +896,12 @@ impl ZbusBus {
                     let iface = iface_ref.get().await;
                     if let Err(e) = iface.captions_changed(iface_ref.signal_emitter()).await {
                         myna_core::dbg_log!("dbus", "captions publish failed: {e}");
+                    }
+                    if let Err(e) = iface
+                        .caption_status_changed(iface_ref.signal_emitter())
+                        .await
+                    {
+                        myna_core::dbg_log!("dbus", "caption status publish failed: {e}");
                     }
                 }
                 if rx.changed().await.is_err() {

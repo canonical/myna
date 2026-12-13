@@ -20,7 +20,16 @@ use crate::processing_ui::ProcessingUi;
 
 const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";
 const DICTATION_PATH: &str = "/com/canonical/Myna/Dictation";
-const PROPERTY: &str = "Captions";
+const PROPERTY: &str = "CaptionStatus";
+/// What a daemon from before `CaptionStatus` publishes: the same, for every
+/// setup then.
+const OLDER_PROPERTY: &str = "Captions";
+
+/// The property text to follow: every setup's status when the daemon has it,
+/// else the overlay's feed, which then had them all.
+fn pick<'a>(status: Option<&'a str>, older: Option<&'a str>) -> Option<&'a str> {
+    status.or(older)
+}
 
 /// How the daemon says a captions setup is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -227,8 +236,12 @@ pub fn follow(changed: impl Fn(Option<Vec<Live>>) + 'static) {
             Err(e) => return glib::g_warning!(crate::LOG_DOMAIN, "{PROPERTY} not followed: {e}"),
         };
         let read = |proxy: &gio::DBusProxy| {
-            let value = proxy.cached_property(PROPERTY);
-            parse(value.as_ref().and_then(|v| v.str()))
+            let status = proxy.cached_property(PROPERTY);
+            let older = proxy.cached_property(OLDER_PROPERTY);
+            parse(pick(
+                status.as_ref().and_then(|v| v.str()),
+                older.as_ref().and_then(|v| v.str()),
+            ))
         };
         let changed = Rc::new(changed);
         changed(read(&proxy));
@@ -271,6 +284,13 @@ mod tests {
             message: message.into(),
             save: String::new(),
         }]
+    }
+
+    #[test]
+    fn the_status_of_every_setup_is_followed_and_an_older_daemons_feed_when_there_is_none() {
+        assert_eq!(pick(Some("a"), Some("b")), Some("a"));
+        assert_eq!(pick(None, Some("b")), Some("b"));
+        assert_eq!(pick(None, None), None);
     }
 
     #[test]
