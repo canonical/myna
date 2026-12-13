@@ -86,6 +86,8 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>, graph: &Graph) -> Option<adw::Preferenc
         .use_markup(false)
         .build();
     combo.set_widget_name("voice");
+    crate::step_list_view::keep_value_whole(&combo, crate::step_list_view::large_text());
+    crate::step_list_view::nest(&combo);
     let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
     let ids: Vec<Option<String>> = choices.into_iter().map(|(id, _)| id).collect();
     combo.connect_selected_notify(move |combo| {
@@ -133,6 +135,7 @@ fn missing_row(ui: &Rc<ProcessingUi>, graph: &Graph, title: &str) -> adw::Action
         .use_markup(false)
         .build();
     row.set_widget_name("voice");
+    crate::step_list_view::nest(&row);
     if ui.busy_with(voices::SNAP) {
         row.add_suffix(&ui.meter());
         return row;

@@ -69,6 +69,7 @@ fn step_row(
                 ))
                 .build();
             combo.set_selected(u32::try_from(targets.selected).unwrap_or(0));
+            keep_value_whole(&combo, large_text());
             combo.set_widget_name(&format!("{scope}step-{index}-to"));
             let send = send();
             combo.connect_selected_notify(move |combo| {
@@ -84,6 +85,9 @@ fn step_row(
             .build(),
     };
     row.set_use_markup(false);
+    if output.is_some() {
+        nest(&row);
+    }
     if let Some(install) = step.install {
         install_button(ui, &row, &step.title, None, install);
     }
@@ -183,6 +187,40 @@ fn step_row(
         Edit::Remove(index),
     );
     row.upcast()
+}
+
+/// Whether text is scaled enough that a value beside a title would be cut.
+pub(crate) fn large_text() -> bool {
+    gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()))
+}
+
+/// A combo row whose chosen value is never cut: at large text the value
+/// moves under the title, where it wraps, and what the subtitle said joins
+/// the title.
+pub(crate) fn keep_value_whole(combo: &adw::ComboRow, large: bool) {
+    if !large {
+        return;
+    }
+    if let Some(status) = combo.subtitle().filter(|s| !s.is_empty()) {
+        combo.set_title(&format!("{} · {status}", combo.title()));
+    }
+    combo.set_title_lines(0);
+    combo.set_use_subtitle(true);
+    let value = combo
+        .selected_item()
+        .and_downcast::<gtk::StringObject>()
+        .map(|item| item.string());
+    combo.set_subtitle(value.as_deref().unwrap_or_default());
+}
+
+/// Mark `row` as belonging to the output row above it: its content starts
+/// further in.
+pub(crate) fn nest(row: &impl IsA<adw::PreferencesRow>) {
+    let space = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    space.set_size_request(18, -1);
+    if let Some(row) = row.dynamic_cast_ref::<adw::ActionRow>() {
+        row.add_prefix(&space);
+    }
 }
 
 /// Fade a row's title and subtitle, which its controls do not share: its
@@ -287,6 +325,39 @@ pub(crate) fn install_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn at_large_text_the_value_moves_under_the_title_and_wraps() {
+        crate::ui::on_gtk_thread(|| {
+            let combo = adw::ComboRow::builder()
+                .title("Translate")
+                .subtitle("Reads English")
+                .model(&gtk::StringList::new(&["Français"]))
+                .build();
+            keep_value_whole(&combo, false);
+            assert!(!combo.uses_subtitle(), "normal text: the value is beside");
+            keep_value_whole(&combo, true);
+            assert!(combo.uses_subtitle());
+            assert_eq!(combo.title(), "Translate · Reads English");
+            assert_eq!(combo.title_lines(), 0);
+            assert_eq!(combo.subtitle().as_deref(), Some("Français"), "the value");
+        });
+    }
+
+    #[test]
+    fn a_nested_row_starts_further_in() {
+        crate::ui::on_gtk_thread(|| {
+            let (plain, nested) = (adw::ActionRow::new(), adw::ActionRow::new());
+            nest(&nested);
+            let width = |row: &adw::ActionRow| {
+                let mut all = Vec::new();
+                crate::processing_ui::tests::all(row.upcast_ref(), &mut all);
+                all.iter().any(|w| w.width_request() == 18)
+            };
+            assert!(width(&nested));
+            assert!(!width(&plain));
+        });
+    }
 
     #[test]
     fn the_switches_line_up_with_and_without_settings() {
