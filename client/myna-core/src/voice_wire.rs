@@ -14,11 +14,19 @@ pub const PROTOCOL: &str = "myna-voice-v1";
 /// The voice snaps Myna takes voices from.
 pub const CURATED: [&str; 1] = ["myna-piper"];
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum Request {
     Voices,
-    Speak { voice: String, text: String },
+    /// `speed` is how much faster than the voice's own pace to read, 1 when
+    /// absent. A provider from before the field ignores it and reads at the
+    /// voice's pace, so the protocol keeps its name.
+    Speak {
+        voice: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        speed: Option<f32>,
+    },
 }
 
 /// An installed voice.
@@ -127,11 +135,24 @@ mod tests {
         let speak = Request::Speak {
             voice: "v".into(),
             text: "Hi.".into(),
+            speed: None,
         };
         assert_eq!(
             serde_json::to_string(&speak).unwrap(),
             r#"{"op":"speak","voice":"v","text":"Hi."}"#
         );
+        let fast = Request::Speak {
+            voice: "v".into(),
+            text: "Hi.".into(),
+            speed: Some(1.5),
+        };
+        assert_eq!(
+            serde_json::to_string(&fast).unwrap(),
+            r#"{"op":"speak","voice":"v","text":"Hi.","speed":1.5}"#
+        );
+        let old: Request =
+            serde_json::from_str(r#"{"op":"speak","voice":"v","text":"Hi."}"#).unwrap();
+        assert!(matches!(old, Request::Speak { speed: None, .. }));
         assert_eq!(
             serde_json::to_string(&Request::Voices).unwrap(),
             r#"{"op":"voices"}"#

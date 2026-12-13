@@ -223,6 +223,16 @@ impl Speaker for VoiceSpeech {
         language: Option<&str>,
         voice: Option<&str>,
     ) -> Result<(), SpeakError> {
+        self.speak_at(text, language, voice, 1.0).await
+    }
+
+    async fn speak_at(
+        &self,
+        text: &str,
+        language: Option<&str>,
+        voice: Option<&str>,
+        speed: f32,
+    ) -> Result<(), SpeakError> {
         if text.trim().is_empty() {
             return Ok(());
         }
@@ -235,6 +245,9 @@ impl Speaker for VoiceSpeech {
         let request = Request::Speak {
             voice,
             text: text.to_owned(),
+            // Left out at the voice's own pace, so an older provider is
+            // never sent a field it does not know.
+            speed: (speed > 1.001).then_some(speed),
         };
         let accepted = async {
             let mut from = ask(&socket, &request).await?;
@@ -308,6 +321,8 @@ mod tests {
     struct Provider {
         dir: PathBuf,
         asked: Asked,
+        /// The `speed` of each speak request.
+        speeds: Arc<Mutex<Vec<Option<f32>>>>,
     }
 
     fn provider(tag: &str, snap: &str, answer: &'static [u8]) -> Provider {
@@ -323,6 +338,8 @@ mod tests {
         let listener = UnixListener::bind(share.join("v.sock")).unwrap();
         let asked = Asked::default();
         let log = asked.clone();
+        let speeds = Arc::<Mutex<Vec<Option<f32>>>>::default();
+        let seen = speeds.clone();
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let mut stream = BufReader::new(stream);
@@ -343,14 +360,15 @@ mod tests {
                         let line = serde_json::to_string(&voices).unwrap() + "\n";
                         stream.write_all(line.as_bytes()).await.unwrap();
                     }
-                    Request::Speak { voice, text } => {
+                    Request::Speak { voice, text, speed } => {
+                        seen.lock().unwrap().push(speed);
                         log.lock().unwrap().push((voice, text));
                         stream.write_all(answer).await.unwrap();
                     }
                 }
             }
         });
-        Provider { dir, asked }
+        Provider { dir, asked, speeds }
     }
 
     /// Two sentences of two and one samples.
@@ -411,6 +429,21 @@ mod tests {
             *played.lock().unwrap(),
             [(22050, vec![1, 2]), (22050, vec![3])]
         );
+    }
+
+    /// A faster read is asked of the provider as `speed`; the voice's own
+    /// pace sends no field, so a provider from before it is never asked.
+    #[tokio::test]
+    async fn a_faster_read_is_asked_for_and_the_normal_pace_sends_no_speed() {
+        let provider = provider("speed", "myna-piper", SPOKEN);
+        let speech = VoiceSpeech::playing(Some(provider.dir.clone()), recorder().0);
+        speech.speak("Hi.", Some("en"), None).await.unwrap();
+        speech.speak_at("Hi.", Some("en"), None, 1.0).await.unwrap();
+        speech
+            .speak_at("Hi.", Some("en"), None, 1.25)
+            .await
+            .unwrap();
+        assert_eq!(*provider.speeds.lock().unwrap(), [None, None, Some(1.25)]);
     }
 
     #[tokio::test]

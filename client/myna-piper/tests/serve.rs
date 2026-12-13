@@ -18,8 +18,17 @@ use myna_piper::voices::Installed;
 struct Counting;
 
 impl Synth for Counting {
-    fn run(&mut self, ids: &[i64]) -> Result<Vec<i16>, Failure> {
+    fn run(&mut self, ids: &[i64], _speed: f32) -> Result<Vec<i16>, Failure> {
         Ok(ids.iter().map(|&id| id as i16).collect())
+    }
+}
+
+/// One sample holding the speed it was asked for, in hundredths.
+struct Paced;
+
+impl Synth for Paced {
+    fn run(&mut self, _ids: &[i64], speed: f32) -> Result<Vec<i16>, Failure> {
+        Ok(vec![(speed * 100.0).round() as i16])
     }
 }
 
@@ -29,6 +38,9 @@ impl Load for Loader {
     fn load(&mut self, voice: &Installed) -> Result<Box<dyn Synth>, Failure> {
         if voice.voice.id.starts_with("broken") {
             return Err("loading it failed".into());
+        }
+        if voice.voice.id.contains("paced") {
+            return Ok(Box::new(Paced));
         }
         Ok(Box::new(Counting))
     }
@@ -80,9 +92,19 @@ fn line(from: &mut impl BufRead) -> Line {
 
 /// The rate and each sentence's samples.
 fn speak(socket: &Path, voice: &str, text: &str) -> Result<(u32, Vec<Vec<i16>>), String> {
+    speak_at(socket, voice, text, None)
+}
+
+fn speak_at(
+    socket: &Path,
+    voice: &str,
+    text: &str,
+    speed: Option<f32>,
+) -> Result<(u32, Vec<Vec<i16>>), String> {
     let request = Request::Speak {
         voice: voice.into(),
         text: text.into(),
+        speed,
     };
     let mut from = ask(socket, &serde_json::to_string(&request).unwrap());
     let first = line(&mut from);
@@ -174,6 +196,7 @@ fn the_rate_comes_before_the_rest_is_phonemized() {
     let request = Request::Speak {
         voice: "en_US-a".into(),
         text: "first. second. third.".into(),
+        speed: None,
     };
     let mut from = ask(&socket, &serde_json::to_string(&request).unwrap());
     from.get_ref()
@@ -255,4 +278,27 @@ fn the_real_voices_speak() {
             std::fs::write(out, bytes).unwrap();
         }
     }
+}
+
+/// The daemon asks for a faster read when it trails the speaker; a request
+/// from before the field, or one that does not ask, reads at the voice's own
+/// pace, and no speed is taken to extremes.
+#[test]
+fn a_request_can_ask_for_a_faster_read_and_none_reads_at_the_voices_pace() {
+    let root = scratch("paced");
+    voice(&root, "en_US-paced");
+    let server = Server::new(vec![root], Box::new(Echo), Box::new(Loader));
+    let socket = start("paced-socket", server);
+    let first = |speed| speak_at(&socket, "en_US-paced", "a.", speed).unwrap().1[0][0];
+    assert_eq!(first(Some(1.3)), 130);
+    assert_eq!(first(None), 100);
+    assert_eq!(first(Some(50.0)), 200, "capped");
+    assert_eq!(first(Some(0.0)), 50, "floored");
+    let old = r#"{"op":"speak","voice":"en_US-paced","text":"a."}"#;
+    let mut from = ask(&socket, old);
+    assert_eq!(line(&mut from).rate, Some(16000));
+    assert_eq!(line(&mut from).samples, Some(1));
+    let mut bytes = [0; 2];
+    from.read_exact(&mut bytes).unwrap();
+    assert_eq!(i16::from_le_bytes(bytes), 100, "an old daemon's request");
 }

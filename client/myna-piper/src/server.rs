@@ -14,6 +14,10 @@ use crate::voices::{self, Installed};
 
 /// A request longer than this is refused: a long dictation is far shorter.
 const MAX_LINE: u64 = 1 << 20;
+/// The pace a request may ask for, as a multiple of the voice's own: past
+/// these the speech is not understood, or a typo makes a minute of silence.
+pub const MIN_SPEED: f32 = 0.5;
+pub const MAX_SPEED: f32 = 2.0;
 /// A client that stops reading is dropped rather than holding its thread.
 const WRITE_WITHIN: Duration = Duration::from_secs(60);
 const READ_WITHIN: Duration = Duration::from_secs(10);
@@ -65,12 +69,15 @@ impl Server {
                         .collect(),
                 },
             ),
-            Ok(Request::Speak { voice, text }) => self.speak(&mut to, &voice, &text),
+            Ok(Request::Speak { voice, text, speed }) => {
+                let speed = speed.filter(|s| s.is_finite()).unwrap_or(1.0);
+                self.speak(&mut to, &voice, &text, speed.clamp(MIN_SPEED, MAX_SPEED))
+            }
             Err(_) => fail(&mut to, "unreadable request"),
         }
     }
 
-    fn speak(&self, to: &mut impl Write, voice: &str, text: &str) -> io::Result<()> {
+    fn speak(&self, to: &mut impl Write, voice: &str, text: &str, speed: f32) -> io::Result<()> {
         let started = Instant::now();
         let Some(installed) = voices::scan(&self.roots)
             .into_iter()
@@ -107,7 +114,10 @@ impl Server {
             };
             // Released between sentences, so another text is not kept
             // waiting while this one is sent.
-            let samples = self.cache().voice(&installed).and_then(|v| v.run(&ids));
+            let samples = self
+                .cache()
+                .voice(&installed)
+                .and_then(|v| v.run(&ids, speed));
             let samples = match samples {
                 Ok(samples) => samples,
                 Err(e) => return refuse(to, &e),

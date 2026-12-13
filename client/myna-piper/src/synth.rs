@@ -17,7 +17,8 @@ pub type Failure = String;
 /// A loaded voice.
 pub trait Synth: Send {
     /// Mono samples for one sentence's `ids`.
-    fn run(&mut self, ids: &[i64]) -> Result<Vec<i16>, Failure>;
+    /// `speed` is 1 at the voice's own pace, 2 twice as fast.
+    fn run(&mut self, ids: &[i64], speed: f32) -> Result<Vec<i16>, Failure>;
 }
 
 pub trait Load: Send {
@@ -115,12 +116,16 @@ impl Load for Onnx {
 }
 
 impl Synth for Voice {
-    fn run(&mut self, ids: &[i64]) -> Result<Vec<i16>, Failure> {
+    fn run(&mut self, ids: &[i64], speed: f32) -> Result<Vec<i16>, Failure> {
         let tensors = |e| format!("tensors: {e}");
         let length = i64::try_from(ids.len()).map_err(|e| e.to_string())?;
         let input = Tensor::from_array(([1, ids.len()], ids.to_vec())).map_err(tensors)?;
         let lengths = Tensor::from_array(([1], vec![length])).map_err(tensors)?;
-        let scales = Tensor::from_array(([3], self.scales.to_vec())).map_err(tensors)?;
+        // Piper's length scale is the duration of each phoneme: a faster
+        // read is a shorter one.
+        let [noise, length, noise_w] = self.scales;
+        let scales =
+            Tensor::from_array(([3], vec![noise, length / speed, noise_w])).map_err(tensors)?;
         let mut inputs: Vec<(&str, SessionInputValue<'_>)> = vec![
             ("input", input.into()),
             ("input_lengths", lengths.into()),

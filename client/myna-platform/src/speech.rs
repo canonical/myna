@@ -39,6 +39,19 @@ pub trait Speaker: Send + Sync {
         voice: Option<&str>,
     ) -> Result<(), SpeakError>;
 
+    /// [`speak`](Self::speak) at `speed` times the voice's own pace, when the
+    /// service can: one that cannot reads at its own pace.
+    async fn speak_at(
+        &self,
+        text: &str,
+        language: Option<&str>,
+        voice: Option<&str>,
+        speed: f32,
+    ) -> Result<(), SpeakError> {
+        let _ = speed;
+        self.speak(text, language, voice).await
+    }
+
     /// Stop reading, what plays and what waits: the user is about to talk,
     /// and the microphone would hear it.
     fn hush(&self) {}
