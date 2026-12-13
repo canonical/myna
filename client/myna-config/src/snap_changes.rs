@@ -114,6 +114,45 @@ impl ChangeInProgress {
         Some(percent.min(100) as u8)
     }
 
+    /// What its downloads have fetched, counting a finished download in full
+    /// so the sum never falls between one download and the next. A download
+    /// with no bytes to count, served from snapd's cache or not started, shows
+    /// 1/1 and adds nothing.
+    pub fn downloads(&self) -> Downloads {
+        let mut downloads = Downloads::default();
+        let mut queued = false;
+        for task in self
+            .tasks
+            .iter()
+            .filter(|task| task.kind.starts_with("download-"))
+        {
+            downloads.any = true;
+            if task.progress.total > 1 {
+                downloads.total += task.progress.total;
+                downloads.done += if task.status == "Done" {
+                    task.progress.total
+                } else {
+                    task.progress.done.min(task.progress.total)
+                };
+            }
+            let component = task.kind == "download-component";
+            match task.status.as_str() {
+                "Doing" => {
+                    downloads.fetching = true;
+                    downloads.fetching_component = component;
+                    queued = false;
+                }
+                "Do" if !downloads.fetching || queued => {
+                    downloads.fetching = true;
+                    downloads.fetching_component = component;
+                    queued = true;
+                }
+                _ => {}
+            }
+        }
+        downloads
+    }
+
     /// Whether it changes one of `snaps`. snapd writes names in summaries
     /// quoted (`Install "myna-parakeet" snap`), as plugs and slots
     /// (`Connect myna:backend to myna-parakeet:provider`) or as components
@@ -156,6 +195,22 @@ impl ChangeInProgress {
             },
         }
     }
+}
+
+/// What a change's downloads have fetched so far.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Downloads {
+    /// Bytes that arrived over every sized download, finished ones in full.
+    pub done: u64,
+    /// Bytes the sized downloads announce so far: a component announces its
+    /// size only once its task starts.
+    pub total: u64,
+    /// The change has a download task at all.
+    pub any: bool,
+    /// A download has not finished: it runs, or waits behind the one running.
+    pub fetching: bool,
+    /// What the unfinished download fetches, the model component or the snap.
+    pub fetching_component: bool,
 }
 
 /// The `result` of `GET /v2/changes/{id}`.
