@@ -38,6 +38,10 @@ pub struct Transcript {
     item_sent: usize,
     /// Something was committed before, so the next item joins with a space.
     sent_any: bool,
+    /// The words of draft sentences taken as committed before the backend
+    /// committed them, lower case with letters and digits only, until its
+    /// commits have covered them.
+    early: Vec<String>,
 }
 
 impl Transcript {
@@ -47,8 +51,11 @@ impl Transcript {
     pub fn delta(&mut self, item_id: &str, text: &str, unstable: bool) {
         self.enter(item_id);
         if unstable {
-            self.previous = std::mem::replace(&mut self.tentative, text.trim().to_owned());
+            let draft = self.past_early(text.trim()).0.trim().to_owned();
+            self.previous = std::mem::replace(&mut self.tentative, draft);
         } else {
+            let (text, early) = self.past_early(text);
+            self.early = early;
             self.item.push_str(if self.item.is_empty() {
                 text.trim_start()
             } else {
@@ -68,6 +75,7 @@ impl Transcript {
     /// what was.
     pub fn completed(&mut self, item_id: &str, transcript: &str) -> bool {
         self.enter(item_id);
+        self.early.clear();
         let closing = transcript.trim();
         let lined_up = line_up(self.item.get(..self.item_sent).unwrap_or_default(), closing);
         self.item_sent = lined_up.unwrap_or(0);
@@ -79,11 +87,83 @@ impl Transcript {
         lined_up.is_none()
     }
 
+    /// Take the sentences `closed` finds in the draft as committed already,
+    /// when the last two hypotheses agree on them, so a reader need not wait
+    /// for the backend's commit. The backend's commit, when it comes, adds
+    /// only what follows them. True when any were taken.
+    pub fn settle_agreed(&mut self, closed: impl Fn(&str) -> Vec<String>) -> bool {
+        let (now, before) = (closed(&self.tentative), closed(&self.previous));
+        let agreed = now.iter().zip(&before).take_while(|(a, b)| a == b).count();
+        let end = |text: &str| {
+            let mut at = 0;
+            for sentence in now.iter().take(agreed) {
+                at += text.get(at..)?.find(sentence.as_str())? + sentence.len();
+            }
+            Some(at)
+        };
+        let (Some(cut), Some(cut_before)) = (end(&self.tentative), end(&self.previous)) else {
+            return false;
+        };
+        if agreed == 0 {
+            return false;
+        }
+        let taken: String = self.tentative.drain(..cut).collect();
+        self.previous.drain(..cut_before);
+        self.tentative = self.tentative.trim_start().to_owned();
+        self.previous = self.previous.trim_start().to_owned();
+        self.early.extend(words(&taken).map(|(_, word)| word));
+        let text = format!(" {}", taken.trim());
+        self.item.push_str(if self.item.is_empty() {
+            text.trim_start()
+        } else {
+            &text
+        });
+        self.send_item();
+        true
+    }
+
+    /// `text`, a backend hypothesis or commit, without the start of it that
+    /// holds what was taken early, and the words of that still to be covered.
+    /// The two are lined up word by word, so a name the commit spells
+    /// otherwise or a word it drops does not shift what follows.
+    fn past_early<'a>(&self, text: &'a str) -> (&'a str, Vec<String>) {
+        if self.early.is_empty() {
+            return (text, Vec::new());
+        }
+        let heard: Vec<(usize, String)> = words(text).collect();
+        let early = &self.early;
+        let nearest = |len: usize, cost: &dyn Fn(usize) -> f32| {
+            (len.saturating_sub(3)..=len + 3)
+                .map(|k| (k, cost(k)))
+                .min_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)))
+                .map_or(len, |(k, _)| k)
+        };
+        let (skip, covered) = if heard.len() >= early.len() {
+            let k = nearest(early.len(), &|k| {
+                distance(early, heard.iter().take(k).map(|(_, w)| w.as_str()))
+            })
+            .min(heard.len());
+            (k, early.len())
+        } else {
+            let j = nearest(heard.len(), &|j| {
+                distance(early.iter().take(j), heard.iter().map(|(_, w)| w.as_str()))
+            })
+            .min(early.len());
+            (heard.len(), j)
+        };
+        let rest = match skip.checked_sub(1).and_then(|k| heard.get(k)) {
+            Some((end, _)) => text.get(*end..).unwrap_or_default(),
+            None => text,
+        };
+        (rest, early.iter().skip(covered).cloned().collect())
+    }
+
     /// The session ended with a draft the backend never committed: keep it
     /// as what was said, so the end of the last sentence is not lost.
     pub fn commit_draft(&mut self, item_id: &str) {
         let draft = std::mem::take(&mut self.tentative);
         self.previous.clear();
+        self.early.clear();
         if !draft.is_empty() {
             self.delta(item_id, &format!(" {draft}"), false);
         }
@@ -163,6 +243,78 @@ impl Transcript {
     }
 }
 
+/// The words of `text`, lower case with letters and digits only, each with
+/// where it ends: marks on their own are no words.
+fn words(text: &str) -> impl Iterator<Item = (usize, String)> + '_ {
+    let mut at = 0;
+    text.split_inclusive(char::is_whitespace)
+        .filter_map(move |piece| {
+            at += piece.len();
+            let word: String = letters(piece).collect();
+            (!word.is_empty()).then(|| (at - (piece.len() - piece.trim_end().len()), word))
+        })
+}
+
+fn letters(text: &str) -> impl Iterator<Item = char> + '_ {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+}
+
+/// How far apart two runs of words are: a word that is missing costs one,
+/// one spelt a little otherwise a third.
+fn distance<'a>(
+    a: impl IntoIterator<Item = &'a String>,
+    b: impl IntoIterator<Item = &'a str>,
+) -> f32 {
+    let a: Vec<&str> = a.into_iter().map(String::as_str).collect();
+    let b: Vec<&str> = b.into_iter().collect();
+    let near = |x: &str, y: &str| {
+        if x == y {
+            0.0
+        } else if x.chars().count().min(y.chars().count()) >= 4 && edits(x, y) <= 2 {
+            0.3
+        } else {
+            1.0
+        }
+    };
+    let mut row: Vec<f32> = (0..=b.len()).map(|j| j as f32).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut diag = row.first().copied().unwrap_or_default();
+        let mut left = (i + 1) as f32;
+        if let Some(first) = row.first_mut() {
+            *first = left;
+        }
+        for (y, cell) in b.iter().zip(row.iter_mut().skip(1)) {
+            let up = *cell;
+            left = (diag + near(x, y)).min(up + 1.0).min(left + 1.0);
+            *cell = left;
+            diag = up;
+        }
+    }
+    row.last().copied().unwrap_or_default()
+}
+
+/// The letter edits between two words.
+fn edits(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut diag = row.first().copied().unwrap_or_default();
+        let mut left = i + 1;
+        if let Some(first) = row.first_mut() {
+            *first = left;
+        }
+        for (y, cell) in b.iter().zip(row.iter_mut().skip(1)) {
+            let up = *cell;
+            left = (diag + usize::from(x != y)).min(up + 1).min(left + 1);
+            *cell = left;
+            diag = up;
+        }
+    }
+    row.last().copied().unwrap_or_default()
+}
+
 /// Where in `closing` the text `sent` ends, when `closing` goes on from it.
 fn line_up(sent: &str, closing: &str) -> Option<usize> {
     let key: Vec<char> = sent
@@ -234,6 +386,102 @@ fn spaced(left: &str, right: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sentences of `text` that something follows, split at full stops.
+    fn closed(text: &str) -> Vec<String> {
+        let mut parts: Vec<&str> = text.split_inclusive(". ").collect();
+        parts.pop();
+        parts.iter().map(|p| p.trim().to_owned()).collect()
+    }
+
+    fn draft(t: &mut Transcript, text: &str) {
+        t.delta("a", text, true);
+    }
+
+    /// A reader should not wait for the backend's commit: sentences two
+    /// hypotheses in a row agree on, with more words after them, are taken.
+    #[test]
+    fn sentences_two_drafts_agree_on_are_taken_before_the_commit() {
+        let mut t = Transcript::default();
+        draft(&mut t, "Hello there. How are");
+        assert!(
+            !t.settle_agreed(closed),
+            "one hypothesis agrees with nothing"
+        );
+        draft(&mut t, "Hello there. How are you? Fine");
+        assert!(t.settle_agreed(closed));
+        assert_eq!(t.take_committed(), "Hello there.");
+        assert_eq!(
+            t.display(Revisions::Draft),
+            ("Hello there. How are you? Fine".into(), 12)
+        );
+        assert!(!t.settle_agreed(closed), "taken once");
+    }
+
+    #[test]
+    fn drafts_that_still_hold_the_sentences_taken_show_only_what_follows() {
+        let mut t = Transcript::default();
+        draft(&mut t, "Hello there. How are");
+        draft(&mut t, "Hello there. How are you. Fine");
+        t.settle_agreed(closed);
+        draft(&mut t, "Hello there. How are you. Fine and");
+        assert_eq!(
+            t.display(Revisions::Draft),
+            ("Hello there. How are you. Fine and".into(), 12)
+        );
+        assert!(t.settle_agreed(closed));
+        assert_eq!(t.take_committed().trim(), "Hello there. How are you.");
+    }
+
+    #[test]
+    fn a_sentence_the_drafts_reword_is_not_taken() {
+        let mut t = Transcript::default();
+        draft(&mut t, "Hello their. How are");
+        draft(&mut t, "Hello there. How are you");
+        assert!(!t.settle_agreed(closed));
+        assert_eq!(t.take_committed(), "");
+    }
+
+    #[test]
+    fn the_commit_adds_only_what_follows_the_sentences_already_taken() {
+        let mut t = Transcript::default();
+        draft(&mut t, "Hello there. How are");
+        draft(&mut t, "Hello there. How are you? Fine");
+        t.settle_agreed(closed);
+        assert_eq!(t.take_committed(), "Hello there.");
+        t.delta("a", " Hello there. How are you?", false);
+        assert_eq!(t.take_committed().trim(), "How are you?");
+        t.delta("a", " Fine.", false);
+        assert_eq!(t.take_committed().trim(), "Fine.");
+        assert_eq!(
+            t.display(Revisions::Final).0,
+            "Hello there. How are you? Fine."
+        );
+    }
+
+    #[test]
+    fn a_commit_that_words_them_differently_is_cut_by_their_word_count() {
+        let mut t = Transcript::default();
+        draft(&mut t, "We have twenty one. How are");
+        draft(&mut t, "We have twenty one. How are you? Fine");
+        t.settle_agreed(closed);
+        t.take_committed();
+        t.delta("a", " We have 21 cats. How are you?", false);
+        assert_eq!(t.take_committed().trim(), "How are you?");
+    }
+
+    #[test]
+    fn a_commit_that_stops_inside_the_sentences_taken_waits_for_the_rest() {
+        let mut t = Transcript::default();
+        draft(&mut t, "One two. Three four. Five");
+        draft(&mut t, "One two. Three four. Five six");
+        t.settle_agreed(closed);
+        assert_eq!(t.take_committed(), "One two. Three four.");
+        t.delta("a", " One two.", false);
+        assert_eq!(t.take_committed(), "");
+        t.delta("a", " Three four. Five six.", false);
+        assert_eq!(t.take_committed().trim(), "Five six.");
+    }
 
     #[test]
     fn unstable_hypotheses_replace_each_other() {

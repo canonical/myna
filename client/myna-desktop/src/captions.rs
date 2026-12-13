@@ -26,6 +26,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::captions_file::Lines;
+use crate::captions_steps::closed_sentences;
 use crate::captions_steps::Steps;
 use crate::controller::Session;
 use crate::process::pipeline::{Processor, Unprocessed};
@@ -777,6 +778,12 @@ impl Follow {
             }
             OrchestratorEvent::Unstable(text) => {
                 self.transcript.delta(item, &text, true);
+                // A voice cannot wait for the model's commit, which comes
+                // every 16 s or more: sentences the drafts agree on are
+                // said as soon as they are over.
+                if self.speech.is_some() && self.transcript.settle_agreed(closed_sentences) {
+                    self.save(false);
+                }
                 Status::Listening
             }
             OrchestratorEvent::Done(text) => {
@@ -1858,6 +1865,64 @@ mod tests {
                 ("Hello there.".to_owned(), Some("en".to_owned())),
                 ("How are you?".to_owned(), Some("en".to_owned())),
             ]
+        );
+    }
+
+    /// The voice cannot wait for the model's commit, which comes every 16 s
+    /// or more on continuous speech: a sentence the drafts agree on is
+    /// spoken at once, and the commit that follows adds only what is new.
+    #[tokio::test(start_paused = true)]
+    async fn a_sentence_the_drafts_agree_on_is_spoken_before_the_model_commits_it() {
+        let rig = rig(vec![app(7, "Firefox")], vec![reading_graph()]);
+        let heard = Arc::new(Heard::default());
+        *rig.fake.speaker.lock().unwrap() = Some(heard.clone());
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Ready,
+            OrchestratorEvent::Language("en".into()),
+            OrchestratorEvent::Unstable("Hello there. How are".into()),
+            OrchestratorEvent::Unstable("Hello there. How are you? Fine".into()),
+            OrchestratorEvent::Unstable("Hello there. How are you? Fine and".into()),
+        ];
+        settle().await;
+        settle().await;
+        assert_eq!(
+            *heard.said.lock().unwrap(),
+            [
+                ("Hello there.".to_owned(), Some("en".to_owned())),
+                ("How are you?".to_owned(), Some("en".to_owned())),
+            ],
+            "spoken from the drafts, none committed yet"
+        );
+    }
+
+    /// The commit that comes later is what was spoken already, and adds
+    /// only what is new: nothing is read twice.
+    #[tokio::test(start_paused = true)]
+    async fn the_commit_after_an_early_reading_adds_only_what_is_new() {
+        let rig = rig(vec![app(7, "Firefox")], vec![reading_graph()]);
+        let heard = Arc::new(Heard::default());
+        *rig.fake.speaker.lock().unwrap() = Some(heard.clone());
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Ready,
+            OrchestratorEvent::Language("en".into()),
+            OrchestratorEvent::Unstable("Hello there. How are".into()),
+            OrchestratorEvent::Unstable("Hello there. How are you? Fine".into()),
+            OrchestratorEvent::Unstable("Hello there. How are you? Fine and".into()),
+            OrchestratorEvent::Final("Hello there. How are you? Fine and you.".into()),
+            OrchestratorEvent::Final(" Good.".into()),
+        ];
+        settle().await;
+        settle().await;
+        let said: Vec<String> = heard
+            .said
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|s| s.0.clone())
+            .collect();
+        assert_eq!(
+            said,
+            ["Hello there.", "How are you?", "Fine and you.", "Good."]
         );
     }
 

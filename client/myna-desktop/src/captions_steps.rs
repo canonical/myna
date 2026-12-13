@@ -84,6 +84,16 @@ pub fn sentences(buffer: &str) -> (Vec<String>, String) {
     cut_at(buffer, &TERMINAL)
 }
 
+/// The sentences of `text` that more words follow: the last one may still
+/// be reworded or go on.
+pub fn closed_sentences(text: &str) -> Vec<String> {
+    let (mut done, rest) = sentences(text);
+    if rest.is_empty() {
+        done.pop();
+    }
+    done
+}
+
 /// `sentences`, cut at any of `stops`.
 fn cut_at(buffer: &str, stops: &[char]) -> (Vec<String>, String) {
     let mut out = Vec::new();
