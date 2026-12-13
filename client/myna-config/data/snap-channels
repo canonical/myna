@@ -4,9 +4,10 @@
 # build/snap_channels.rs picks the line.
 #
 # ppa: the release PPA, and every build that names no flavour (the tree,
-# e2e, CI's sbuild matrix). Switch it to latest/stable with the first
+# CI's sbuild matrix). Switch it to latest/stable with the first
 # release published there.
 ppa latest/edge
 # edge: the edge PPA, uploaded on every push to main, which snaps.yml
-# releases to edge/main: the snaps of the same commit as Settings.
+# releases to edge/main: the snaps of the same commit as Settings. Also
+# the E2E suites' build (E2E_SNAP_FLAVOUR).
 edge latest/edge/main

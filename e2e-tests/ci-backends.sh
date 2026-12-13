@@ -49,8 +49,12 @@ fi
 # The suites take the amd64 BACKENDS from the store; the myna and diarization
 # snaps are built here. Waits for the build jobs of the commit's snaps run,
 # which release them (on main and tags) or build them (elsewhere); sets id.
+# Publishing, it waits for myna's too: onboarding installs it from the
+# channel, and Settings warns when it is not the commit's.
 wait_built() {
-    names=$(for s in $BACKENDS; do echo "build ($s, amd64)"; done | jq -Rnc '[inputs]')
+    local waited=$BACKENDS
+    [ "$1" != publish ] || waited="$waited myna"
+    names=$(for s in $waited; do echo "build ($s, amd64)"; done | jq -Rnc '[inputs]')
     # shellcheck disable=SC2016 # a jq program: its $b and $n are jq's
     verdict="$names as \$names"'
       | [.jobs[] | select(.name as $n | $names | index($n))] as $b
@@ -136,9 +140,11 @@ if [ -n "${CHANNEL:-}" ]; then
 elif [ "$REF_TYPE" = tag ]; then
     wait_built publish
     CHANNEL=latest/edge
+    echo "own=true" >> "$GITHUB_OUTPUT"
 elif [ "$BRANCH" = main ]; then
     wait_built publish
     CHANNEL=latest/edge/main
+    echo "own=true" >> "$GITHUB_OUTPUT"
 elif [ "$EVENT" = pull_request ]; then
     wait_built build
     fetch_branch_builds

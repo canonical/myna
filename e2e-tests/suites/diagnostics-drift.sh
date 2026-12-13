@@ -65,8 +65,10 @@ assert_on "the report names the missing speaker identification" \
     "grep -q 'Speaker identification is not installed' myna-shot/out/$REPORT"
 
 step 3 "the report names the channel and a snap that follows another"
-# The tree's build names no PPA, so it installs from the release PPA's.
-CHANNEL=$(awk '$1 == "ppa" {print $2}' "$(dirname "$0")/../../client/myna-config/data/snap-channels")
+# The binary's flavour (run-suite.sh's E2E_SNAP_FLAVOUR) picks the channel.
+FLAVOUR=${E2E_SNAP_FLAVOUR:-edge}
+CHANNEL=$(awk -v f="$FLAVOUR" '$1 == f {print $2}' "$(dirname "$0")/../../client/myna-config/data/snap-channels")
+[ -n "$CHANNEL" ] || { echo "FAIL: data/snap-channels has no $FLAVOUR flavour"; FAILED=1; }
 assert_on "the report names $CHANNEL as the channel it installs from" \
     "grep -Eq '^ +Snap channel +$CHANNEL\$' myna-shot/out/$REPORT"
 # snap list cuts the Tracking column ("latest/edge/..."); a sideload has none.

@@ -21,6 +21,12 @@
 # E2E_SUITE_TIMEOUT=SECONDS stops a suite that runs longer (default 2400; the
 # longest took 18 minutes in a nightly), so one hung step leaves the shard's
 # other suites their time. A long soak raises it.
+# E2E_SNAP_FLAVOUR=edge|ppa is the snap-channels flavour the binary is built
+# with, the channel every install through Settings takes (default edge:
+# latest/edge/main, the snaps main publishes; a release tag's run says ppa,
+# latest/edge, where the tag publishes). Pass the same with --binary.
+# E2E_CHANNEL_IS_COMMIT=1 says that channel holds this commit's myna (CI on
+# main and tags), so onboarding ends on matching versions.
 # E2E_RUN_SUFFIX=-x names the VM copy <vm>-run-x (default -PID of the runner),
 # so concurrent runs share a host without deleting each other's copy.
 # E2E_BACKEND_CHANNEL=latest/edge/main refreshes every backend snap the VM has
@@ -113,6 +119,7 @@ if [ ${#SUITES[@]} = 0 ]; then
 fi
 # Artifacts of the GNOME runs keep their release-only names.
 TAG=$REL; [ "$E2E_DESKTOP" = gnome ] || TAG=$E2E_DESKTOP-$REL
+export E2E_SNAP_FLAVOUR=${E2E_SNAP_FLAVOUR:-edge}
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 
 # However this ends, the suite's copy goes (a killed run left it running).
@@ -137,14 +144,14 @@ if [ -z "$BINARY" ]; then
     version=$(MYNA_VERSION_STRICT=1 "$REPO/dev/version.sh") || exit 1
     echo "$version" > "$REPO/client/.version"
     STAGED=1
-    echo "== myna-config $version"
+    echo "== myna-config $version, installing from the $E2E_SNAP_FLAVOUR flavour's channel"
     # Instrumented builds keep their own target dir. Counter relocation is
     # what lets continuous mode (%c in LLVM_PROFILE_FILE, lib.sh) write
     # profiles as the app runs: a suite that kills the app still counts.
-    TARGET=target ENV=''
+    TARGET=target ENV="MYNA_SNAP_FLAVOUR=$E2E_SNAP_FLAVOUR"
     if [ -n "${E2E_COVERAGE:-}" ]; then
         TARGET=target-cov
-        ENV='RUSTFLAGS="-C instrument-coverage -C llvm-args=-runtime-counter-relocation"'
+        ENV="$ENV RUSTFLAGS=\"-C instrument-coverage -C llvm-args=-runtime-counter-relocation\""
     fi
     # shellcheck disable=SC2016 # expands in the workshop
     (cd "$REPO" && workshop exec myna-noble -- bash -c \

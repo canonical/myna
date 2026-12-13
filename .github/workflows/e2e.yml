@@ -39,6 +39,11 @@ on:
 # jobs that build check out the history; a shallow one fails the build.
 env:
   MYNA_VERSION_STRICT: "1"
+  # The channel Settings installs from (client/myna-config/data/snap-channels):
+  # the edge PPA's, latest/edge/main, where main publishes the commit's snaps,
+  # so onboarding and every Install test those. A release tag publishes to
+  # latest/edge, the release PPA's channel, so its run builds that flavour.
+  E2E_SNAP_FLAVOUR: ${{ github.ref_type == 'tag' && 'ppa' || 'edge' }}
 
 jobs:
   # Whether this pull request touches what the suites test: every crate the
@@ -269,6 +274,7 @@ jobs:
     outputs:
       channel: ${{ steps.wait.outputs.channel }}
       branch: ${{ steps.wait.outputs.branch }}
+      own: ${{ steps.wait.outputs.own }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -473,6 +479,7 @@ jobs:
           E2E_POOL: e2e
           E2E_UPGRADE_CHANNEL: ${{ inputs.upgrade_channel }}
           E2E_BACKEND_CHANNEL: ${{ needs.backends.outputs.channel }}
+          E2E_CHANNEL_IS_COMMIT: ${{ needs.backends.outputs.own }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:

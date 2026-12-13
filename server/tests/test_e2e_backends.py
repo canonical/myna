@@ -293,3 +293,22 @@ def test_a_forks_pull_request_gets_mains_backends_with_a_notice(tmp_path: Path) 
     assert (rc, channel) == (0, "latest/edge/main"), log
     assert "::notice" in log
     assert "myna-parakeet: main's rev 40" in summary
+
+
+def test_publishing_waits_for_myna_and_says_the_channel_is_the_commits(
+    tmp_path: Path,
+) -> None:
+    rc, _, summary, log = _channel(tmp_path, [_job("parakeet", "success"), _job("myna", "failure")])
+    assert rc == 1, log
+    assert "build (myna, amd64)" in summary
+    rc, _, _, log = _channel(tmp_path, [_job("parakeet", "success"), _job("myna", "success")])
+    assert rc == 0, log
+    assert _outputs(tmp_path).get("own") == "true"
+
+
+def test_a_pull_request_is_not_the_channels_commit(tmp_path: Path) -> None:
+    _artifacts(tmp_path, {})
+    jobs = [_job("parakeet", "success"), _job("myna", "failure")]
+    rc, _, _, log = _channel(tmp_path, jobs, **PR)
+    assert rc == 0, log
+    assert "own" not in _outputs(tmp_path)
