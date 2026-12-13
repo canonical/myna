@@ -19,7 +19,8 @@
 //      namespace of pid 1". snapd's user-session launcher starts the same
 //      desktop entry from outside the caller's sandbox instead. The
 //      renderer is then identified by its sandboxed app id rather than by
-//      `Meta.WaylandClient.owns_window()` (see host.js).
+//      `Meta.WaylandClient.owns_window()`, and stopped by activating its
+//      `quit` action over the session bus (see host.js).
 //   3. `snap run myna.hud` — the packaged command (R27/FR-027). The snap
 //      exposes the renderer as the app `myna.hud`; it is launched THROUGH
 //      `snap run`, not by exec'ing a path, so snap-confine sets up the

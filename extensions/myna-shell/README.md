@@ -81,6 +81,17 @@ first map, when a DOCK type still prevents the focus grab) and watches its
 `com.canonical.Myna.Hud` name for liveness. A renderer left running from an
 earlier dictation is reused, not duplicated.
 
+Because the Shell cannot signal a snapd-owned process across snap labels,
+the renderer exposes a `quit` action on its `GtkApplication`
+(`org.gtk.Actions.Activate("quit", [], {})` at `/com/canonical/Myna/Hud`),
+and the extension activates it before dropping its supervision. The
+session snap's `dbus-myna-hud-client` plug is the client edge; the image
+gadget connects it to `myna:hud`. Disabling the extension (or the Shell
+shutting down) activates the action and then waits for
+`com.canonical.Myna.Hud` to vanish, so the user's "off" really stops the
+renderer; a renderer that predates the action is left to the bounded wait
+and logged.
+
 GNOME Shell on Wayland does not hot-reload extension JS — after copying an
 update, `gnome-extensions disable "$UUID" && gnome-extensions enable "$UUID"`
 only refreshes `metadata.json`; a **log out / log back in** is required to

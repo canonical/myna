@@ -32,6 +32,7 @@ import {
     LAUNCHER_PATH,
     resolveHudLaunch,
 } from './resolve.js';
+import {LaunchGuard} from './launchGuard.js';
 import {DictationAnnouncer} from './announcer.js';
 import {PillRegistration} from './registration.js';
 import {configureTrustedWindow, getCursorTracker, launchTrustedClient} from './mutterCompat.js';
@@ -63,8 +64,26 @@ const RENDERER_BUS_NAME = 'com.canonical.Myna.Hud';
 const RENDERER_SANDBOX_ID = 'myna_hud';
 
 /** How long a privileged launch may take to own the renderer's name before
- * it counts as a failed attempt (the restart budget handles the rest). */
-const LAUNCH_TIMEOUT_MS = 15000;
+ * it counts as a failed attempt (the restart budget handles the rest). The
+ * first launch after a snap revision change can take ~25 s while
+ * snap-confine regenerates its system key, so this is deliberately above
+ * that; a false timeout counts a failure and the retry adopts the renderer
+ * once it owns its name. */
+const LAUNCH_TIMEOUT_MS = 30000;
+
+/** The renderer application's object path, where its GApplication exports
+ * `org.gtk.Actions`. The extension stops a privileged renderer by activating
+ * the `quit` action there: snapd owns the process and a confined Shell
+ * cannot signal across snap labels. */
+const RENDERER_ACTION_PATH = '/com/canonical/Myna/Hud';
+
+/** How long disabling may wait for the renderer's name to vanish after the
+ * quit action. Bounded: a renderer that predates the action stays put, and
+ * the log below says so. */
+const RENDERER_EXIT_TIMEOUT_MS = 2000;
+
+/** Poll interval while waiting for that vanish (microseconds). */
+const RENDERER_EXIT_POLL_US = 20000;
 
 /** A GLib-style env predicate: the file exists and is executable, OR it is a
  * bare command name found on PATH (for `snap`). */
@@ -161,6 +180,10 @@ export class OverlayHost {
         this._rendererOwned = false;
         this._rendererWatchId = 0;
         this._launchDeadlineId = 0;
+        this._launchGuard = new LaunchGuard();
+        // The generation counter keeps a late async reply (ownership query,
+        // launcher call) from acting on a later spawn.
+        this._generation = 0;
     }
 
     /** Begin hosting: follow the daemon's presence and run the renderer for
@@ -252,6 +275,18 @@ export class OverlayHost {
      */
     _stopRenderer() {
         this._cancelPendingRestart();
+        this._generation++;
+        this._launchGuard.cancel();
+
+        // A privileged renderer is snapd's process, so the Shell cannot
+        // signal it across snap labels. Activating the renderer's `quit`
+        // action is the cooperative shutdown; wait for its name to vanish so
+        // a disable is deterministic rather than "it will exit eventually".
+        if (this._privileged && this._rendererNameOwnedSync()) {
+            this._quitRenderer();
+            this._waitForRendererExit();
+        }
+
         this._unwatchRendererName();
         this._disarmLaunchDeadline();
         this._privileged = false;
@@ -267,11 +302,9 @@ export class OverlayHost {
         // Meta.WaylandClient has no destroy() in either supported API
         // generation, so terminating the subprocess stops the renderer and
         // reaps its window. force_exit is a hard kill — the renderer is a HUD
-        // with no unsaved state, and SIGTERM would only delay teardown.
-        // A privileged renderer is snapd's process: the Shell cannot signal
-        // across snap labels, and the HUD is built to sit idle and hidden
-        // when the daemon is not publishing, so it is left for the next
-        // daemon (and for snapd to reap when the user session ends).
+        // with no unsaved state, and SIGTERM would only delay teardown. A
+        // privileged renderer has no subprocess: the quit action above asked
+        // it to exit, and the wait bounded the handover.
         try {
             this._subprocess?.force_exit();
         } catch (e) {
@@ -419,27 +452,64 @@ export class OverlayHost {
         this._launchedAtMs = GLib.get_monotonic_time() / 1000;
         this._disarmLaunchDeadline();
 
-        const already = this._rendererIsRunning();
+        const generation = ++this._generation;
+
+        // Arm before the reuse decision: NameHasOwner can report an owner
+        // that exits before the watcher's first state report (which reports
+        // "no owner" and is ignored by design). Only an owner the watcher
+        // actually saw disarms the guard, so that race still relaunches.
+        this._launchGuard.arm();
         this._watchRendererName();
         this._connectAdoptionSignals();
         this._adoptExistingRendererWindow();
-
-        if (already) {
-            this._log('renderer already running; reusing it');
-            return;
-        }
-
-        this._log(
-            `launching renderer via the privileged desktop launcher ` +
-            `(${HUD_DESKTOP_ID})`);
         this._armLaunchDeadline();
-        this._openDesktopEntry();
+
+        this._queryRendererOwnership(owned => {
+            if (generation !== this._generation || !this._privileged)
+                return;
+            if (owned) {
+                // A renderer from an earlier dictation (or one still
+                // starting) is reused. The watcher confirms it and disarms
+                // the guard; if it vanished in the meantime the deadline
+                // relaunches.
+                this._log('renderer already running; reusing it');
+                return;
+            }
+            this._log(
+                `launching renderer via the privileged desktop launcher ` +
+                `(${HUD_DESKTOP_ID})`);
+            this._openDesktopEntry(generation);
+        });
+    }
+
+    /** Ask the session bus whether the renderer currently owns its name.
+     * Asynchronous: this runs on the Shell's main loop. */
+    _queryRendererOwnership(callback) {
+        Gio.DBus.session.call(
+            'org.freedesktop.DBus',
+            '/org/freedesktop/DBus',
+            'org.freedesktop.DBus',
+            'NameHasOwner',
+            new GLib.Variant('(s)', [RENDERER_BUS_NAME]),
+            null,
+            Gio.DBusCallFlags.NONE,
+            1000,
+            null,
+            (conn, res) => {
+                let owned = false;
+                try {
+                    owned = conn.call_finish(res)?.deepUnpack()[0] === true;
+                } catch (e) {
+                    this._log(`cannot query the renderer name: ${e.message ?? e}`);
+                }
+                callback(owned);
+            });
     }
 
     /** Ask snapd's user-session launcher to start the renderer's desktop
      * entry. The reply only means the request was accepted; the name watch
      * and the launch deadline decide whether the renderer arrived. */
-    _openDesktopEntry() {
+    _openDesktopEntry(generation) {
         const cancellable = new Gio.Cancellable();
         this._cancellable = cancellable;
         Gio.DBus.session.call(
@@ -453,7 +523,8 @@ export class OverlayHost {
             -1,
             cancellable,
             (conn, res) => {
-                if (this._cancellable !== cancellable)
+                if (this._cancellable !== cancellable ||
+                    generation !== this._generation)
                     return;
                 try {
                     conn.call_finish(res);
@@ -467,8 +538,46 @@ export class OverlayHost {
             });
     }
 
-    /** Whether the renderer currently owns its bus name. */
-    _rendererIsRunning() {
+    /** Ask a privileged renderer to quit: `org.gtk.Actions.Activate` of its
+     * `quit` action. snapd owns the process, so this is the only shutdown
+     * the confined Shell can give it. */
+    _quitRenderer() {
+        Gio.DBus.session.call(
+            RENDERER_BUS_NAME,
+            RENDERER_ACTION_PATH,
+            'org.gtk.Actions',
+            'Activate',
+            new GLib.Variant('(sava{sv})', ['quit', [], {}]),
+            null,
+            Gio.DBusCallFlags.NONE,
+            1000,
+            null,
+            (conn, res) => {
+                try {
+                    conn.call_finish(res);
+                } catch (e) {
+                    this._log(`renderer quit failed: ${e.message ?? e}`);
+                }
+            });
+    }
+
+    /** Bounded wait for the renderer's name to vanish after the quit action.
+     * Blocking on purpose: disable() has to leave no snapd-owned renderer
+     * behind, and the name is the only completion signal that crosses the
+     * snap boundary. */
+    _waitForRendererExit() {
+        if (!this._privileged || !this._rendererNameOwnedSync())
+            return;
+        const deadline = GLib.get_monotonic_time() / 1000 + RENDERER_EXIT_TIMEOUT_MS;
+        while (GLib.get_monotonic_time() / 1000 < deadline) {
+            if (!this._rendererNameOwnedSync())
+                return;
+            GLib.usleep(RENDERER_EXIT_POLL_US);
+        }
+        this._log('renderer did not exit after the quit action');
+    }
+
+    _rendererNameOwnedSync() {
         try {
             const reply = Gio.DBus.session.call_sync(
                 'org.freedesktop.DBus',
@@ -478,11 +587,10 @@ export class OverlayHost {
                 new GLib.Variant('(s)', [RENDERER_BUS_NAME]),
                 null,
                 Gio.DBusCallFlags.NONE,
-                1000,
+                250,
                 null);
             return reply?.deepUnpack()[0] === true;
-        } catch (e) {
-            this._log(`cannot query the renderer name: ${e.message ?? e}`);
+        } catch {
             return false;
         }
     }
@@ -495,15 +603,19 @@ export class OverlayHost {
             Gio.BusNameWatcherFlags.NONE,
             () => {
                 this._rendererOwned = true;
+                this._launchGuard.owned();
                 this._disarmLaunchDeadline();
             },
             () => {
                 // `g_bus_watch_name` also reports the *initial* "no owner"
                 // state through this callback. Only a name we saw owned can
                 // go away; otherwise every spawn would count as a failure
-                // the instant it started.
-                if (!this._rendererOwned)
+                // the instant it started. The guard is told so the launch
+                // deadline stays armed for the NameHasOwner-then-exit race.
+                if (!this._rendererOwned) {
+                    this._launchGuard.initialNoOwner();
                     return;
+                }
                 this._rendererOwned = false;
                 // An unwatch (disable, daemon gone) zeroes the id before any
                 // late callback can run, so only a live generation supervises.
@@ -527,7 +639,9 @@ export class OverlayHost {
         this._launchDeadlineId = GLib.timeout_add(
             GLib.PRIORITY_DEFAULT, LAUNCH_TIMEOUT_MS, () => {
                 this._launchDeadlineId = 0;
-                if (!this._privileged || this._dormant || this._rendererOwned)
+                if (!this._privileged || this._dormant)
+                    return GLib.SOURCE_REMOVE;
+                if (!this._launchGuard.expired())
                     return GLib.SOURCE_REMOVE;
                 this._log('renderer did not start within the launch timeout');
                 this._onRendererExited();
@@ -943,6 +1057,10 @@ export class OverlayHost {
      */
     _onRendererExited() {
         const uptimeMs = GLib.get_monotonic_time() / 1000 - this._launchedAtMs;
+        this._generation++;
+        this._launchGuard.cancel();
+        this._cancellable?.cancel();
+        this._cancellable = null;
         this._unwatchRendererName();
         this._disarmLaunchDeadline();
         this._privileged = false;
