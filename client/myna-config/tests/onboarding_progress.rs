@@ -4,7 +4,11 @@
 //! with no bytes for 2.5 minutes, then bytes arrive. Charles saw the
 //! percentage vanish and the page read as stuck.
 
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+#![expect(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "integration test helpers"
+)]
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
