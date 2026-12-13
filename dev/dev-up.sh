@@ -2,8 +2,8 @@
 # Run the tree's dictation daemon (and Settings, and optionally one backend)
 # on the host session, in place of the installed snap daemon. No snap build.
 #
-# Usage: dev/dev-up.sh up [--backend ADAPTER] [--backend-args "ARGS"]
-#                         [--no-config] [--no-build]
+# Usage: dev/dev-up.sh up [--backend ADAPTER] [--no-config] [--no-build]
+#                         [-- BACKEND_ARGS...]
 #        dev/dev-up.sh down
 #        dev/dev-up.sh status
 #   make dev-up [ARGS="--backend fake"]     make dev-down
@@ -13,9 +13,9 @@
 #           (myna-dev-daemon, myna-dev-config), so they outlive this shell.
 #           Backends: the ones the snap daemon is connected to, read from
 #           their share under /var/snap/<snap>/common/share/provider.
-#   --backend ADAPTER
+#   --backend ADAPTER [-- ARGS...]
 #           also run server/ from the tree as the speech backend
-#           (myna-dev-backend), `python -m myna.server --adapter ADAPTER`,
+#           (myna-dev-backend), `python -m myna.server --adapter ADAPTER ARGS`,
 #           replacing the installed speech backends. MYNA_DEV_PYTHON names
 #           the interpreter (default python3, which needs only websockets and
 #           numpy: enough for `fake`). A real adapter borrows an installed
@@ -135,11 +135,11 @@ connected_shares() {
 role_of() { sed -n 's/^MYNA_ROLE=//p' "$1/provider.env"; }
 
 cmd_up() {
-    local backend="" backend_args="" config=1 build=1
+    local backend="" backend_args=() config=1 build=1
     while [ $# -gt 0 ]; do
         case $1 in
         --backend) backend=${2:?--backend needs an adapter}; shift ;;
-        --backend-args) backend_args=${2:?}; shift ;;
+        --) shift; backend_args=("$@"); break ;;
         --no-config) config=0 ;;
         --no-build) build=0 ;;
         *) die "unknown option $1" ;;
@@ -197,9 +197,8 @@ cmd_up() {
         entry=$STATE/backends/myna-dev-backend
         printf 'SNAP_NAME=myna-dev-backend\nSNAP_INSTANCE_NAME=myna-dev-backend\nUNIX_SOCKET=myna.sock\n' \
             >"$entry/provider.env"
-        # shellcheck disable=SC2086 # backend_args is a word list by design
         start_unit myna-dev-backend "PYTHONPATH=$ROOT/server/src" -- \
-            "$py" -m myna.server --adapter "$backend" --socket "$entry/myna.sock" $backend_args
+            "$py" -m myna.server --adapter "$backend" --socket "$entry/myna.sock" ${backend_args[@]+"${backend_args[@]}"}
         wait_for 100 test -S "$entry/myna.sock" || die_unit myna-dev-backend "backend made no socket"
     fi
 
@@ -228,7 +227,7 @@ cmd_up() {
     fi
 
     printf 'dev-up: daemon pid %s (tree %s), control %s\n' \
-        "$(bus_owner_pid)" "$(git -C "$ROOT" rev-parse --short HEAD)" "$control" >&2
+        "$(bus_owner_pid)" "$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo untracked)" "$control" >&2
     printf 'dev-up: build %.1fs, build end to daemon on the bus %.1fs\n' \
         "$(awk "BEGIN{print $t_build - $t0}")" "$(awk "BEGIN{print $t_up - $t_build}")" >&2
     say "logs: journalctl --user -fu myna-dev-daemon   restore: make dev-down"

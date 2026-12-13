@@ -525,9 +525,12 @@ ACTION ?= up
 try-desktop: ## A desktop VM running HEAD (DESKTOP=xubuntu|gnome|kde RELEASE=noble|resolute|stonking ACTION=up|update|console|reset|down|delete|status)
 	dev/try-desktop.sh --desktop $(DESKTOP) --release $(RELEASE) $(ACTION)
 
-.PHONY: dev-up dev-down
+.PHONY: dev-up dev-down dev-up-smoke
 dev-up: ## The tree's daemon + Settings on this session in place of the snap daemon (ARGS="--backend fake"); see dev/dev-up.sh
 	dev/dev-up.sh up $(ARGS)
+
+dev-up-smoke: ## Dictate a clip through dev-up's tree daemon and backend into a private GTK field
+	dev/gated-tests.sh dev/dev-up-smoke.sh
 
 dev-down: ## Stop what dev-up started; restore the snap daemon and the IBus engine
 	dev/dev-up.sh down
