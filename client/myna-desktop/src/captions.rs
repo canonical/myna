@@ -765,6 +765,12 @@ impl Follow {
         let status = match event {
             OrchestratorEvent::Loading => Status::Starting,
             OrchestratorEvent::Final(piece) => {
+                myna_core::info_log!(
+                    "captions",
+                    "{}: the model committed {} words",
+                    self.graph.id,
+                    piece.split_whitespace().count()
+                );
                 self.transcript.delta(item, &piece, false);
                 self.save(false);
                 Status::Listening

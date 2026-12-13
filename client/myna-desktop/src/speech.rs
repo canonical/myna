@@ -253,12 +253,22 @@ impl Speaker for VoiceSpeech {
         });
         let (turn, play) = (self.turn.clone(), self.play.clone());
         let queued = Queued::new(&self.queued);
+        let accepted = tokio::time::Instant::now();
         tokio::spawn(async move {
             let _queued = queued;
             let _turn = turn.lock().await;
+            let mut first = true;
             while let Some(samples) = waiting.recv().await {
                 if stop.load(Ordering::SeqCst) {
                     return;
+                }
+                if std::mem::take(&mut first) {
+                    myna_core::info_log!(
+                        "process",
+                        "read aloud: playing {} ms of audio, {} ms after the voice took the text",
+                        samples.len() as u64 * 1000 / u64::from(rate.max(1)),
+                        accepted.elapsed().as_millis()
+                    );
                 }
                 let (play, stop) = (play.clone(), stop.clone());
                 let played = tokio::task::spawn_blocking(move || play(rate, samples, stop)).await;

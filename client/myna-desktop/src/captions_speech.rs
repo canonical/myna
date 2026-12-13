@@ -154,7 +154,16 @@ async fn read(graph: Graph, speaker: Arc<dyn Speaker>, shared: Arc<Shared>) {
             give_up(&shared);
             return;
         }
+        let waited = since.elapsed();
+        let taken = Instant::now();
         let report = deliver::speak(speaker.as_ref(), &graph, language.as_deref(), &text).await;
+        myna_core::info_log!(
+            "captions",
+            "read aloud: {} chars waited {} ms for its turn, the voice took it in {} ms",
+            text.chars().count(),
+            waited.as_millis(),
+            taken.elapsed().as_millis()
+        );
         set(&shared, report.notice);
     }
 }
