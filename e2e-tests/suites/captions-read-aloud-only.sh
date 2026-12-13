@@ -32,7 +32,10 @@ FIRST_VOICE_S=30
 LISTEN_S=180
 
 step() { echo "-- $1. $2"; }
-captions_json() { printf '%s\n' "busctl --user --json=short get-property com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation Captions | jq -r .data"; }
+# Property PROP of the daemon, its JSON text.
+property() { printf '%s\n' "busctl --user --json=short get-property com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation $1 | jq -r .data"; }
+# How every setup is doing (Settings reads it), and the feed the overlays read.
+captions_json() { property CaptionStatus; }
 step 0 "the rig: a voice, a Spanish pair, a player named Firefox"
 if install_voices voice-es-es-davefx; then
     echo "PASS: myna-piper and a Spanish voice are installed"
@@ -63,6 +66,8 @@ on "systemd-run --user --unit=corker python3 myna-shot/cork-player.py Firefox my
 step 2 "no overlay, and the voice starts within seconds"
 assert_soon "the caption is there and asks for no overlay" \
     "$(captions_json) | jq -e '.captions[0].overlay == false'"
+assert_on "the feed the overlays read has no entry for it, whatever overlay is running" \
+    "$(property Captions) | jq -e '.captions | length == 0'"
 assert_on "Myna's read-aloud stream plays within ${FIRST_VOICE_S} s of the video starting" \
     "end=\$((\$(date +%s) + $FIRST_VOICE_S)); until $STREAM >/dev/null 2>&1; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 0.2; done"
 on "echo \$((\$(date +%s) - $START)) > myna-shot/out/first-voice-s" >/dev/null 2>&1
