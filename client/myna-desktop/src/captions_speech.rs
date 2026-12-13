@@ -39,7 +39,7 @@ const CATCH_UP_FULL: Duration = Duration::from_secs(12);
 /// The fastest the voice reads, times its own pace. Piper's length scale
 /// shortens the phonemes but not the pauses: measured on the Spanish voice,
 /// 1.3 gives 13 % less audio and 2.0 35 %, and the dense speech
-/// of the e2e clip needs about 18 %. Past 1.5 the consonants start to go.
+/// of the e2e clip needs about 18 %. 1.5 cut the longest wait on that clip from 17.8 s to 12.4 s.
 const FASTEST: f32 = 1.5;
 
 /// How much faster than its own pace the voice reads a sentence that has
