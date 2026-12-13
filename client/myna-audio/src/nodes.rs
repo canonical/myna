@@ -82,7 +82,7 @@ pub enum Resolved {
 }
 
 /// Node names of Myna's own streams; capturing them would loop.
-const OWN: [&str; 3] = ["myna-dictate", "myna-captions", "myna-cue"];
+const OWN: [&str; 4] = ["myna-dictate", "myna-captions", "myna-cue", "myna-speech"];
 
 /// Live enumeration of the audio nodes a caption source can be: the same
 /// shape as [`crate::InputDevices`], with applications and outputs added.
@@ -528,6 +528,13 @@ mod tests {
             .collect();
             assert!(map_node(|k| p.get(k).copied()).is_none(), "{own}");
         }
+    }
+
+    /// Read aloud plays as `myna-speech`: a captions source that could pick
+    /// it would caption its own voice.
+    #[test]
+    fn the_read_aloud_stream_is_never_a_caption_source() {
+        assert!(OWN.contains(&"myna-speech"));
     }
 
     #[test]
