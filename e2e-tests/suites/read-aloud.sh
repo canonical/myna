@@ -4,7 +4,9 @@
 # Read aloud on the installed snaps, on the real models: the ready-made
 # Interpreter types English and speaks Spanish in a myna-piper voice;
 # deleted and added again it still does, and when the voice snap is what
-# stopped, a control says so.
+# stopped, a control says so. With no translate step on the Read aloud
+# output (the language the graph delivers is English) it speaks in an
+# English voice.
 #
 #   1. myna-piper with a Spanish voice, a Spanish pair, the Interpreter
 #      stored as Settings stores it and in use
@@ -12,6 +14,8 @@
 #      and is read aloud
 #   3. the Interpreter is deleted and added again, as Settings does; the
 #      same control and dictation
+#   4. the Interpreter read aloud in English, with no translate step: the
+#      dictation is read in the English voice
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -22,6 +26,9 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 WORDS='carrie|letters|devil|wrinkles|get away|brow'
 INTERPRETER='{"id":"interpreter","name":"Interpreter","kind":"dictation","preset":"interpreter","source":{"kind":"default-mic"},"model":{},"steps":[],"outputs":[{"sink":{"kind":"type"}},{"sink":{"kind":"speak"},"steps":[{"task":"text.translate","on":true,"params":{"to":"es"}}]}]}'
+INTERPRETER_EN='{"id":"interpreter","name":"Interpreter","kind":"dictation","preset":"interpreter","source":{"kind":"default-mic"},"model":{},"steps":[],"outputs":[{"sink":{"kind":"type"}},{"sink":{"kind":"speak"}}]}'
+# The voice a dictation is read in.
+VOICE=es_ES-davefx-medium
 # Myna's read-aloud stream, playing.
 STREAM='pw-dump | jq -e ".[] | select(.info.props[\"node.name\"] == \"myna-speech\" and .info.state == \"running\")"'
 
@@ -48,7 +55,7 @@ dictate() {
     sleep 12
     dict 'if dictation_state_is recording || dictation_state_is loading; then dictation_toggle; fi'
     assert_on "$1: the dictation is read aloud" "$(speaks_within 40)"
-    assert_soon "$1: in the Spanish voice" "$(voice_read es_ES-davefx-medium)"
+    assert_soon "$1: in the $VOICE voice" "$(voice_read "$VOICE")"
     assert_dict "idle after the stop" 'wait_until 90 dictation_state_is idle'
     assert_dict "$1: English is in the field" "words() { field_get plain | grep -qiE '$WORDS'; }; wait_until 20 words"
     dict "echo \"\$(date +%T.%N) $1 typed: \$(field_get plain)\" >> myna-shot/out/said.log"
@@ -57,10 +64,10 @@ dictate() {
 }
 
 step 0 "the rig: a voice, a Spanish pair, a virtual microphone, the field app"
-if install_voices voice-es-es-davefx; then
-    echo "PASS: myna-piper and a Spanish voice are installed"
+if install_voices voice-es-es-davefx voice-en-us-ljspeech; then
+    echo "PASS: myna-piper with a Spanish and an English voice is installed"
 else
-    echo "FAIL: myna-piper and a Spanish voice are installed"; FAILED=1
+    echo "FAIL: myna-piper with a Spanish and an English voice is installed"; FAILED=1
 fi
 assert_on "myna-translation and the English to Spanish pair are installed and connected" \
     "sudo snap install myna-translation $BACKEND_CHANNEL_OPT && sudo snap install myna-translation+model-translate-en-es $BACKEND_CHANNEL_OPT && sudo snap connect myna:backend myna-translation:provider && systemctl --user restart snap.myna.myna.service"
@@ -99,5 +106,15 @@ dictate again again
 control "again, second"
 dictate "again, second" again2
 echo "re-add journey: $(($(date +%s) - t0)) s"
+step 3 "read aloud in English"
+assert_on "the Interpreter reads aloud in English" \
+    "$EDIT remove interpreter && $EDIT add '$INTERPRETER_EN' set active-dictation-graph \"'interpreter'\""
+sleep 3
+assert_dict "the daemon is idle" 'wait_until 60 dictation_state_is idle'
+assert_on "the voice snap lists its English voice (the control)" \
+    'python3 -I myna-shot/voices.py | grep -q en_US-ljspeech'
+VOICE=en_US-ljspeech-medium
+dictate "english" english
+
 on 'journalctl --user -u snap.myna.myna.service --no-pager -o short-precise > myna-shot/out/daemon.log 2>&1; sudo journalctl -u snap.myna-piper.server.service --no-pager > myna-shot/out/piper.log; true' >/dev/null 2>&1
 suite_status
