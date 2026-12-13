@@ -240,9 +240,7 @@ pub fn shows_output(graph: &Graph, sink: &Sink) -> bool {
 pub fn hidden_outputs_note(graph: &Graph) -> Option<String> {
     (graph.kind == Kind::Captions && graph.outputs.iter().any(|o| !shows_output(graph, &o.sink)))
         .then(|| {
-            gettextrs::gettext(
-                "Captions do not type or copy yet, so those outputs do nothing",
-            )
+            gettextrs::gettext("Captions do not type or copy yet, so those outputs do nothing")
         })
 }
 

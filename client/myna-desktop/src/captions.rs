@@ -12,15 +12,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::captions_speech::Reader;
 use gettextrs::gettext;
 use myna_audio::{resolve, AudioNode, NodeKind, Resolved, Target, TargetKind};
-use myna_platform::speech::Speaker;
-use crate::captions_speech::Reader;
 use myna_core::diarization::{align_caption_turns, CaptionSpeakerTurn, SpeakerTurn};
 use myna_core::graphs::{Graph, Graphs, Kind, Sink, Source};
 use myna_core::transcript::{Revisions, Transcript};
 use myna_core::Segment;
 use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome};
+use myna_platform::speech::Speaker;
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -1890,7 +1890,11 @@ mod tests {
         rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
         settle().await;
         let caption = status(&rig, "talk").unwrap();
-        assert!(caption.notice.contains("cannot keep up"), "{:?}", caption.notice);
+        assert!(
+            caption.notice.contains("cannot keep up"),
+            "{:?}",
+            caption.notice
+        );
         assert!(caption.text.contains("Three."), "captions go on");
     }
 

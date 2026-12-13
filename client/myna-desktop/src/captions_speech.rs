@@ -63,7 +63,11 @@ impl Reader {
     /// Take `saved`, the next text the setup's files get, and queue each
     /// sentence it completes, in `language`.
     pub fn feed(&mut self, saved: &str, language: Option<&str>) {
-        if self.shared.stopped.load(std::sync::atomic::Ordering::SeqCst) {
+        if self
+            .shared
+            .stopped
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
             return;
         }
         self.buffer.push_str(saved);
