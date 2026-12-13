@@ -55,6 +55,9 @@ pub struct ProcessingUi {
     pub(crate) engines: RefCell<Vec<myna_core::engines::ModelEngines>>,
     /// The installed voices, as the daemon publishes them.
     pub(crate) voices: RefCell<Vec<myna_core::voice_wire::Voice>>,
+    /// Whether the daemon has a speaker identification provider answering;
+    /// none while it is away or too old to say.
+    pub(crate) diarizing: RefCell<Option<bool>>,
     /// The setup editors open, at most one a tab, the last opened last.
     pub(crate) editors: RefCell<Vec<Rc<crate::graph_editor_ui::Editor>>>,
     /// Each curated provider snap's standing, as snapd last said.
@@ -164,6 +167,7 @@ impl ProcessingUi {
             served: RefCell::default(),
             engines: RefCell::default(),
             voices: RefCell::default(),
+            diarizing: RefCell::default(),
             editors: RefCell::default(),
             standings: RefCell::default(),
             busy: RefCell::default(),
@@ -250,6 +254,18 @@ impl ProcessingUi {
                     let voices = crate::voice_row::parse(json.as_deref());
                     if *ui.voices.borrow() != voices {
                         *ui.voices.borrow_mut() = voices;
+                        ui.refresh();
+                    }
+                }
+            }
+        });
+        crate::text_models::follow_property("Features", {
+            let ui = Rc::downgrade(&ui);
+            move |json| {
+                if let Some(ui) = ui.upgrade() {
+                    let diarizing = crate::diarization_row::parse(json.as_deref());
+                    if *ui.diarizing.borrow() != diarizing {
+                        *ui.diarizing.borrow_mut() = diarizing;
                         ui.refresh();
                     }
                 }

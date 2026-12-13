@@ -415,16 +415,35 @@ fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
             });
         }
     }
-    let diarizer_installed = input
+    let diarizer = input
         .installed_snaps
         .iter()
-        .any(|snap| myna_core::diarization::CURATED.contains(&snap.name.as_str()));
-    if labelled && !features.diarization && !diarizer_installed {
-        warnings.push(Warning {
-            cause: gettextrs::gettext("Speaker identification is not installed"),
-            remedy: gettextrs::gettext(
-                "Setups that label speakers leave them unlabelled. Open a setup that labels speakers and press Install on its Speaker identification row.",
-            ),
+        .find(|snap| myna_core::diarization::CURATED.contains(&snap.name.as_str()));
+    let diarizer_installed = diarizer.is_some();
+    // Unconnected is already named by `unconnected_warnings`.
+    let diarizer_connected = diarizer.is_some_and(|snap| {
+        input
+            .feeding
+            .as_ref()
+            .is_none_or(|feeding| feeding.contains(&snap.name))
+    });
+    if labelled && !features.diarization && (diarizer_connected || !diarizer_installed) {
+        warnings.push(if diarizer_installed {
+            Warning {
+                cause: gettextrs::gettext("Speaker identification is not running"),
+                // TRANSLATORS: {command} is a terminal command.
+                remedy: gettextrs::gettext(
+                    "It is installed, but the daemon finds no provider, so setups that label speakers leave them unlabelled. Restart it with: {command}",
+                )
+                .replace("{command}", crate::diarization_row::RESTART),
+            }
+        } else {
+            Warning {
+                cause: gettextrs::gettext("Speaker identification is not installed"),
+                remedy: gettextrs::gettext(
+                    "Setups that label speakers leave them unlabelled. Open a setup that labels speakers and press Install on its Speaker identification row.",
+                ),
+            }
         });
     }
     warnings
@@ -975,6 +994,12 @@ fn render_body(
             &gettextrs::gettext("Speaker identification"),
             &if features.diarization {
                 gettextrs::gettext("connected")
+            } else if input
+                .installed_snaps
+                .iter()
+                .any(|snap| myna_core::diarization::CURATED.contains(&snap.name.as_str()))
+            {
+                gettextrs::gettext("not running")
             } else {
                 gettextrs::gettext("not connected")
             },
@@ -2208,6 +2233,36 @@ mod tests {
         assert_eq!(
             field_value(&report.copy_text(), "Speaker identification"),
             Some("not connected")
+        );
+    }
+
+    #[test]
+    fn speaker_identification_installed_but_not_answering_is_not_running() {
+        let mut input = labelling(parakeet(Some(says(Some(true), true))));
+        input
+            .daemon_report
+            .as_mut()
+            .unwrap()
+            .features
+            .as_mut()
+            .unwrap()
+            .diarization = false;
+        input
+            .installed_snaps
+            .push(snap("myna-diarization", "0.1", "x2", ""));
+        let report = present_diagnostics(input);
+        assert_eq!(report.warnings().len(), 1, "{:?}", report.warnings());
+        let warning = &report.warnings()[0];
+        assert!(warning.cause.contains("is not running"), "{warning:?}");
+        assert!(
+            warning
+                .remedy
+                .contains("sudo snap restart myna-diarization"),
+            "{warning:?}"
+        );
+        assert_eq!(
+            field_value(&report.copy_text(), "Speaker identification"),
+            Some("not running")
         );
     }
 

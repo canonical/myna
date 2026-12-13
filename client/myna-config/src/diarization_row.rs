@@ -1,8 +1,9 @@
 //! The row under a setup's Label speakers switch while speaker
 //! identification is not there: it says so and installs it in place, with
 //! the progress of every add-on install, rather than send the user to a
-//! terminal. Settings only learns it from snapd's standing, so a snap that
-//! is installed and connected is taken to be working.
+//! terminal. Installed and connected is only snapd's word: whether a
+//! provider answers is the daemon's `Features`, and a snap that is there but
+//! not serving says so, with the command that restarts it.
 
 use std::rc::Rc;
 
@@ -19,19 +20,52 @@ pub(crate) const SNAP: &str = myna_core::diarization::CURATED[0];
 /// Its model, which the snap does nothing without.
 const COMPONENT: &str = "model-nemotron-3-diarization-int8";
 
-/// Whether `standing` lacks speaker identification.
-fn missing(standing: Standing) -> bool {
-    !(standing.installed && standing.connected)
+/// What the daemon's `Features` says of speaker identification: none while
+/// it is away, unreadable or too old to say.
+pub(crate) fn parse(json: Option<&str>) -> Option<bool> {
+    let features: myna_core::features::Features = serde_json::from_str(json?).ok()?;
+    Some(features.diarization)
 }
+
+/// How speaker identification fails a person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Trouble {
+    /// The snap or its connection is not there.
+    Missing,
+    /// Installed and connected, but no provider answers the daemon.
+    NotRunning,
+}
+
+/// What is wrong with speaker identification, when anything is. The
+/// daemon's word that it has no provider outweighs snapd's standing.
+pub(crate) fn trouble(standing: Standing, daemon: Option<bool>) -> Option<Trouble> {
+    if !(standing.installed && standing.connected) {
+        Some(Trouble::Missing)
+    } else if daemon == Some(false) {
+        Some(Trouble::NotRunning)
+    } else {
+        None
+    }
+}
+
+/// The command that starts the snap again when its service gave up.
+pub(crate) const RESTART: &str = "sudo snap restart myna-diarization";
 
 /// The row offering the install, or none when it is there or snapd has
 /// not said yet.
 pub(crate) fn row(ui: &Rc<ProcessingUi>) -> Option<adw::ActionRow> {
     let standing = ui.standings.borrow().get(SNAP).copied()?;
-    if !missing(standing) {
-        return None;
-    }
-    let subtitle = gettextrs::gettext("Not installed. Speakers stay unlabelled until it is.");
+    let trouble = trouble(standing, *ui.diarizing.borrow())?;
+    let subtitle = match trouble {
+        Trouble::Missing => {
+            gettextrs::gettext("Not installed. Speakers stay unlabelled until it is.")
+        }
+        // TRANSLATORS: {command} is a terminal command.
+        Trouble::NotRunning => gettextrs::gettext(
+            "Not running, so speakers stay unlabelled. Restart it with: {command}",
+        )
+        .replace("{command}", RESTART),
+    };
     let row = adw::ActionRow::builder()
         .title(gettextrs::gettext("Speaker identification"))
         .subtitle(&subtitle)
@@ -40,6 +74,9 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>) -> Option<adw::ActionRow> {
         .use_markup(false)
         .build();
     row.set_widget_name("diarization");
+    if trouble == Trouble::NotRunning {
+        return Some(row);
+    }
     if ui.busy_with(SNAP) {
         row.add_suffix(&ui.meter());
         return Some(row);
@@ -129,6 +166,60 @@ mod tests {
             assert!(pressed(&ui).is_some(), "installed but not connected");
             stands(&ui, true, true);
             assert!(row(&ui).is_none());
+        });
+    }
+
+    #[test]
+    fn installed_and_connected_is_not_running_when_the_daemon_has_no_provider() {
+        let there = Standing {
+            installed: true,
+            connected: true,
+            network: false,
+        };
+        assert_eq!(trouble(there, Some(false)), Some(Trouble::NotRunning));
+        assert_eq!(trouble(there, Some(true)), None);
+        assert_eq!(trouble(there, None), None, "the daemon has not said");
+        assert_eq!(
+            trouble(Standing::default(), Some(true)),
+            Some(Trouble::Missing)
+        );
+    }
+
+    #[test]
+    fn the_daemons_features_say_whether_a_provider_answers() {
+        assert_eq!(
+            parse(Some(r#"{"speech":[],"diarization":true}"#)),
+            Some(true)
+        );
+        assert_eq!(
+            parse(Some(r#"{"speech":[],"diarization":false}"#)),
+            Some(false)
+        );
+        assert_eq!(parse(Some("")), None);
+        assert_eq!(parse(None), None);
+    }
+
+    #[test]
+    fn the_row_says_not_running_with_the_fix_and_no_install_button() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) =
+                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+            stands(&ui, true, true);
+            assert!(row(&ui).is_none(), "the daemon has not said");
+            *ui.diarizing.borrow_mut() = Some(true);
+            assert!(row(&ui).is_none());
+            *ui.diarizing.borrow_mut() = Some(false);
+            let shown = row(&ui).expect("a row");
+            assert!(
+                shown.subtitle().is_some_and(|s| s.contains(RESTART)),
+                "{:?}",
+                shown.subtitle()
+            );
+            let mut inside = Vec::new();
+            crate::processing_ui::tests::all(shown.upcast_ref(), &mut inside);
+            assert!(inside
+                .iter()
+                .all(|w| w.downcast_ref::<gtk::Button>().is_none()));
         });
     }
 }
