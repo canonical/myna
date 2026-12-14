@@ -127,6 +127,30 @@ mod tests {
     }
 
     #[test]
+    fn the_percent_is_the_share_of_what_the_install_is_expected_to_download() {
+        let (mut tracker, start) = tracker();
+        let at = |bytes: u64| change(("Done", SNAP), Some(("Doing", bytes - SNAP, MODEL)));
+        assert_eq!(tracker.observe(&at(EXPECTED / 2), start).percent, 50);
+        assert_eq!(
+            tracker.observe(&at(EXPECTED / 4), start).percent,
+            50,
+            "never falls"
+        );
+        assert_eq!(tracker.observe(&at(EXPECTED / 4 * 3), start).percent, 75);
+    }
+
+    #[test]
+    fn a_download_bigger_than_expected_is_measured_against_its_own_size() {
+        let (mut tracker, start) = tracker();
+        let big = change(("Done", SNAP), Some(("Doing", 3 * EXPECTED, 4 * EXPECTED)));
+        let (done, total) = (SNAP + 3 * EXPECTED, SNAP + 4 * EXPECTED);
+        assert_eq!(
+            u64::from(tracker.observe(&big, start).percent),
+            done * 100 / total
+        );
+    }
+
+    #[test]
     fn a_byte_ends_the_wait() {
         let (mut tracker, start) = tracker();
         let quiet = change(("Done", SNAP), Some(("Doing", 1, 1)));
