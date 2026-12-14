@@ -30,6 +30,8 @@ SAVED='$HOME/Documents/dictations.txt'
 # shellcheck disable=SC2016 # expands in the VM, whose steps run in myna-shot
 INLIB='. $HOME/myna-shot/dictation-lib.sh'
 PICKED=/home/ubuntu/Documents/dictations.txt
+# shellcheck disable=SC2016 # expands in the VM
+PSHOT='$HOME/myna-shot/portal-shot.sh'
 
 dict() { on "$LIB; $1"; }
 assert_dict() { # description command
@@ -133,10 +135,11 @@ shot --polkit allow --monitor "triggers-file-$REL" \
     waitfor:Diagnostics "click:Advanced" "waitfor:Delete New setup" \
     "click:Type into the app, $OUTPUT" "waitfor:Save to a New File…" \
     "popclick:Save to a New File…" wait:4 \
+    "sh:mkdir -p out/$S && $PSHOT out/$S/04a-chooser.png" \
     "sh:bash -c '$INLIB; chooser_save /home/ubuntu/Documents dictations.txt'" wait:1 \
-    "sh:bash -c '$INLIB; key enter'" \
+    "sh:$PSHOT out/$S/04b-typed.png; bash -c '$INLIB; key enter'" \
     "$(poll "grep -q 'dictations.txt' $STORE")" "waitfor:$PICKED, $OUTPUT" shot:$S/05-file-set.png \
-    || { echo "choosing the file output failed" >&2; FAILED=1; }
+    || { echo "choosing the file output failed" >&2; FAILED=1; dict "$PSHOT out/$S/04c-failed.png; kwin_windows | tr '\\n' '|'" || true; }
 # shellcheck disable=SC2016 # expands in the VM
 assert_on "the picked file exists" "test -f $SAVED"
 assert_dict "the field is cleared" 'field_clear'

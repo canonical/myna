@@ -234,6 +234,7 @@ keys_report() {
     if plasma; then
         session_env
         echo "note: windows (id class active wants-input layer geometry): $(kwin_windows 2>/dev/null | tr '\n' '|')"
+        CHECKPOINT_SUITE=${CHECKPOINT_SUITE:-keys-lost} checkpoint "keys-lost-$1" || true
     fi
 }
 
