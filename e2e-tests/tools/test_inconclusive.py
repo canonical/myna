@@ -247,6 +247,212 @@ class StarvedGuest(unittest.TestCase):
                     self.assertFalse(self.classify(starved(steal, kswapd=kswapd), fails=fails)[0])
 
 
+def sample(time, steal):
+    return f"{time} 30 {steal} 50 1.33"
+
+
+def calm(secs=range(10, 30)):
+    return [sample(f"14:51:{s:02d}.100000", 0) for s in secs]
+
+
+class StarvedEdges(unittest.TestCase):
+    """The limits of what makes a guest starved, and what the note cites."""
+
+    FAIL = StarvedGuest.FAIL
+
+    def note(self, cpu, fails=FAIL, journal=()):
+        record = run(fails=fails, journal=journal, cpu=cpu)[2]
+        return " ".join(record.get("notes", []))
+
+    def test_steal_at_the_limit_counts_and_below_it_does_not(self):
+        self.assertIn("note:", self.note(starved(steal=10, kswapd=False)))
+        self.assertEqual(self.note(starved(steal=9, kswapd=False)), "")
+
+    def test_two_seconds_over_the_limit_are_sustained_and_one_is_not(self):
+        two = calm()[:-2] + [sample("14:51:28.100000", 12), sample("14:51:27.100000", 12)]
+        one = calm()[:-1] + [sample("14:51:28.100000", 12)]
+        self.assertIn("2 s of 20 over 10 %", self.note(two))
+        self.assertEqual(self.note(one), "")
+
+    def test_the_minute_before_the_failure_counts_to_its_last_second(self):
+        # The FAIL is at 14:51:29.12.
+        inside = [sample("14:50:29.600000", 40)] * 2
+        outside = [sample("14:50:28.600000", 40)] * 2
+        self.assertIn("note:", self.note(inside))
+        self.assertEqual(self.note(outside), "")
+        self.assertIn("note:", self.note([sample("14:50:50.100000", 40)] * 2))
+
+    def test_a_sample_two_seconds_after_the_failure_counts_and_five_do_not(self):
+        self.assertIn("note:", self.note([sample("14:51:30.500000", 40)] * 2))
+        self.assertEqual(self.note([sample("14:51:35.100000", 40)] * 2), "")
+
+    def test_kswapd_before_the_window_is_not_cited(self):
+        cpu = [sample("14:49:50.100000", 0), "  busiest: kswapd0=9.0"]
+        self.assertEqual(self.note(cpu), "")
+
+    def test_kswapd_after_the_failure_is_not_cited(self):
+        cpu = [sample("14:51:50.100000", 0), "  busiest: kswapd0=9.0"]
+        self.assertEqual(self.note(cpu), "")
+
+    def test_kswapd_busy_zero_is_no_sign(self):
+        cpu = calm() + ["  busiest: python3=73.8 kswapd0=0.0"]
+        self.assertEqual(self.note(cpu), "")
+
+    def test_a_reclaim_of_no_pages_is_no_sign(self):
+        self.assertEqual(self.note(calm() + ["  reclaim: pgscan-kswapd=0 mem-ms=0"]), "")
+
+    def test_a_kswapd_line_before_any_sample_is_ignored(self):
+        cpu = ["  busiest: kswapd0=13.8", "  reclaim: pgscan-kswapd=4096 mem-ms=3", *calm()]
+        self.assertEqual(self.note(cpu), "")
+
+    def test_a_line_with_a_clock_but_too_few_fields_is_ignored(self):
+        self.assertEqual(self.note(["14:51:20.100000 30", *calm()]), "")
+
+    def test_an_indented_line_is_never_a_sample(self):
+        cpu = [f"  14:51:{s:02d}.100000 30 40 50 1.33" for s in range(10, 30)]
+        self.assertEqual(self.note(cpu), "")
+
+    def test_the_steal_column_is_the_third_field(self):
+        cpu = [f"14:51:{s:02d}.100000 50 0 50 1.33" for s in range(10, 30)]
+        self.assertEqual(self.note(cpu), "")
+
+    def test_only_the_first_three_kswapd_signs_are_cited(self):
+        cpu = [*calm()]
+        for s in (12, 14, 16, 18):
+            cpu += [sample(f"14:51:{s:02d}.100000", 0), f"  reclaim: pgscan-kswapd={s}00 mem-ms=1"]
+        note = self.note(cpu)
+        self.assertIn("1200 pages", note)
+        self.assertIn("1600 pages", note)
+        self.assertNotIn("1800 pages", note)
+
+    def test_steal_alone_says_there_was_no_kswapd(self):
+        self.assertIn("; no kswapd", self.note(starved(kswapd=False)))
+        self.assertNotIn("no kswapd", self.note(starved(kswapd=True)))
+
+    def test_the_steal_peak_is_the_highest_sample_of_the_minute(self):
+        cpu = [sample(f"14:51:{s:02d}.100000", 40 if s == 15 else 12) for s in range(10, 30)]
+        self.assertIn("steal 40 % at peak, 20 s of 20 over 10 %", self.note(cpu))
+
+    def test_the_peak_is_zero_when_only_kswapd_was_seen(self):
+        cpu = [sample("14:51:20.100000", 0), "  busiest: kswapd0=9.0"]
+        self.assertIn("steal 0 % at peak, 0 s of 1 over 10 %", self.note(cpu))
+
+    def test_every_word_of_a_dictation_failure_is_one(self):
+        for word in (
+            "recording",
+            "typed",
+            "states went",
+            "field holds",
+            "history entry",
+            "LastError",
+        ):
+            fails = ((29, f"FAIL: the {word} is wrong"),)
+            self.assertIn("note:", self.note(starved(), fails=fails), word)
+
+    def test_a_word_inside_another_is_not_a_dictation_failure(self):
+        fails = ((29, "FAIL: the prerecordings are mistyped"),)
+        self.assertEqual(self.note(starved(), fails=fails), "")
+
+    def test_the_first_failure_decides_not_the_last(self):
+        blue = (29, "FAIL: the pill is blue")
+        rec = (40, "FAIL: recording")
+        self.assertIn("note:", self.note(starved(), fails=(rec, (50, blue[1]))))
+        self.assertEqual(self.note(starved(), fails=(blue, rec)), "")
+
+    def test_two_first_texts_are_too_few_for_a_median_and_three_are_enough(self):
+        two = utterance(0, 4, 49) + utterance(10, 16, 49)
+        three = two + utterance(20, 28, 49)
+        self.assertNotIn("slowest", self.note(starved(kswapd=False), journal=two))
+        self.assertIn("slowest first text 8.0 s", self.note(starved(kswapd=False), journal=three))
+
+    def test_the_median_leaves_out_the_slowest_and_takes_the_middle(self):
+        journal = [
+            *utterance(0, 4, 49),
+            *utterance(10, 16, 49),
+            *utterance(20, 28, 49),
+            *utterance(30, 55, 49),
+        ]
+        note = self.note(starved(kswapd=False), journal=journal)
+        self.assertIn("slowest first text 25.0 s, the others a median 6.0 s", note)
+
+    def test_a_final_or_a_commit_is_a_first_text_too(self):
+        pre = "Dec 06 14:49:{:02d}.000000 vm myna.myna[7]: [myna + 1.0s] "
+        journal = []
+        for start, first, kind in ((0, 3, "inject: final"), (10, 17, "inject: committed")):
+            journal += [
+                pre.format(start) + "ctrl: press: starting utterance",
+                pre.format(first) + kind,
+            ]
+        journal += utterance(20, 22, 49)
+        self.assertIn("slowest first text 7.0 s", self.note(starved(kswapd=False), journal=journal))
+
+    def test_only_the_first_text_of_an_utterance_counts(self):
+        pre = "Dec 06 14:49:{:02d}.000000 vm myna.myna[7]: [myna + 1.0s] "
+        journal = []
+        for start in (0, 20, 40):
+            journal += [
+                pre.format(start) + "ctrl: press: starting utterance",
+                pre.format(start + 2) + "inject: preedit(len=3)",
+                pre.format(start + 15) + "inject: final(len=3)",
+            ]
+        self.assertIn("slowest first text 2.0 s", self.note(starved(kswapd=False), journal=journal))
+
+    def test_lines_of_other_programs_are_not_the_daemons(self):
+        other = [line.replace("myna.myna[", "gnome-shell[") for line in utterance(0, 40, 49)]
+        fast = [line for s in (0, 10, 20) for line in utterance(s, s + 2, minute=49)]
+        note = self.note(starved(kswapd=False), journal=fast + other)
+        self.assertIn("slowest first text 2.0 s", note)
+
+    def test_utterances_after_the_failure_are_not_cited(self):
+        fast = [line for s in (0, 10, 20) for line in utterance(s, s + 2, minute=49)]
+        late = utterance(10, 50, minute=52)
+        note = self.note(starved(kswapd=False), journal=fast + late)
+        self.assertIn("slowest first text 2.0 s", note)
+
+    def test_a_first_text_a_second_after_the_failure_is_still_cited(self):
+        pre = "Dec 06 14:51:{:02d}.000000 vm myna.myna[7]: [myna + 1.0s] "
+        journal = [line for s in (0, 5, 10) for line in utterance(s, s + 2, minute=51)] + [
+            pre.format(20) + "ctrl: press: starting utterance",
+            pre.format(30) + "inject: preedit(len=1)",
+        ]
+        note = self.note(starved(kswapd=False), journal=journal)
+        self.assertIn("slowest first text 10.0 s", note)
+
+
+class Printed(unittest.TestCase):
+    """What classify and result say about the evidence of a loss."""
+
+    def test_classify_prints_each_loss_with_its_signs(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        files = {}
+        for name, lines in {
+            "suite": suite((29, "FAIL: recording"), (59, "suite had failures")),
+            "journal": [LOSS],
+            "cpu": [CPU.format(steal=9)],
+            "stalls": [],
+        }.items():
+            files[name] = Path(tmp.name, name)
+            files[name].write_text("\n".join(lines) + "\n")
+        a = type(
+            "A",
+            (),
+            {
+                **{k: v for k, v in files.items()},
+                "suite_log": files["suite"],
+                "suite": None,
+                "tag": "t",
+                "json": None,
+            },
+        )
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = inc.cmd_classify(a)
+        self.assertEqual(rc, 0)
+        self.assertRegex(out.getvalue(), r"(?m)^INCONCLUSIVE: ")
+        self.assertRegex(out.getvalue(), r"(?m)^  loss 14:51:19\.6: 14:51:19\.2 ")
+
+
 class Result(unittest.TestCase):
     def nights(self, *flags):
         tmp = tempfile.TemporaryDirectory()
