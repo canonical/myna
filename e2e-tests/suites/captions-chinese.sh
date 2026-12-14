@@ -81,7 +81,7 @@ on "$(captions_json) > myna-shot/out/captions-missing.json" >/dev/null 2>&1
 
 step 2 "Chinese to English installed: English shows, the box stays steady"
 assert_on "the pair installs" "sudo snap install --dangerous myna-shot/myna-translation+model-translate-zh-hans-en.comp"
-assert_soon "the daemon is back" "$LIB && wait_until 60 dictation_state_is idle"
+assert_soon "the pair is warmed" "sudo journalctl -u snap.myna-translation.server.service --no-pager | grep -q 'warm bergamot-base-zh-hans-en -> ok'"
 assert_soon "the box shows English words" "$(caption_is text '[A-Za-z]{4,} [A-Za-z]{2,} [A-Za-z]{2,}')"
 assert_soon "and no notice" "! $(caption_is notice '.')"
 burst english 4
