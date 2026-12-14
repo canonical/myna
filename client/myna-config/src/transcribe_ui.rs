@@ -1306,6 +1306,46 @@ mod tests {
         });
     }
 
+    /// The write given up on ends a moment after Stop, and the stream
+    /// refuses to close until then: the pipe must still be shut, even
+    /// while something else holds the stream.
+    #[test]
+    fn a_pipe_held_by_a_write_still_ending_is_shut() {
+        crate::ui::on_gtk_thread(|| {
+            use std::io::Read;
+            let (write, mut unread) = std::os::unix::net::UnixStream::pair().unwrap();
+            let sink = gio::UnixOutputStream::take_fd(OwnedFd::from(write));
+            let held = sink.clone();
+            let audio = glib::Bytes::from_owned(vec![0u8; 16 << 20]);
+            let source = gio::MemoryInputStream::from_bytes(&audio);
+            let late = Rc::new(Cell::new(false));
+            glib::timeout_add_local_once(Duration::from_millis(500), {
+                let late = late.clone();
+                move || late.set(true)
+            });
+            glib::MainContext::default().block_on(async {
+                feed(
+                    source.upcast_ref(),
+                    sink.upcast_ref(),
+                    || late.get(),
+                    || false,
+                    |_| {},
+                )
+                .await
+                .unwrap();
+                shut(sink).await;
+            });
+            unread
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut bytes = Vec::new();
+            unread
+                .read_to_end(&mut bytes)
+                .expect("the reader reaches the end of the audio");
+            drop(held);
+        });
+    }
+
     #[test]
     fn progress_after_stop_keeps_saying_stopping() {
         crate::ui::on_gtk_thread(|| {
