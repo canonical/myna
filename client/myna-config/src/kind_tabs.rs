@@ -634,6 +634,23 @@ mod tests {
     }
 
     #[test]
+    fn show_captions_keeps_its_words_on_one_line_unless_text_is_large() {
+        crate::ui::on_gtk_thread(|| {
+            let wraps = |large: bool| {
+                let _window = large.then(NarrowWindow::large_text);
+                let (_ui, nav) = tab_on(Surface::Window);
+                let button = buttons(&nav)
+                    .into_iter()
+                    .find(|b| b.label().as_deref() == Some("Show Captions"))
+                    .expect("a Show Captions button");
+                button.child().and_downcast::<gtk::Label>().unwrap().wraps()
+            };
+            assert!(!wraps(false));
+            assert!(wraps(true));
+        });
+    }
+
+    #[test]
     fn the_announce_switch_is_on_the_shell_only_and_off_until_flipped() {
         crate::ui::on_gtk_thread(|| {
             let (ui, nav) = tab_on(Surface::Shell);

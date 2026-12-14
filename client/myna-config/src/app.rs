@@ -991,3 +991,30 @@ fn persist_request(
         drop(hold);
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::onboarding::Waiting;
+    use crate::ui::on_gtk_thread;
+
+    #[test]
+    fn the_log_out_banner_reads_the_short_headline_not_the_whole_sentence() {
+        on_gtk_thread(|| {
+            ui::register_resources();
+            let app = adw::Application::builder()
+                .application_id("com.canonical.Myna.ConfigBannerTest")
+                .build();
+            let window = ui::MainWindow::new(&app);
+            let waiting = Waiting {
+                typing: false,
+                indicator: true,
+            };
+            show_waiting(&window, Some(waiting));
+            let banner = window.relogin_banner();
+            assert!(banner.is_revealed());
+            assert_eq!(banner.title(), waiting.headline());
+            assert_ne!(banner.title(), waiting.sentence());
+        });
+    }
+}
