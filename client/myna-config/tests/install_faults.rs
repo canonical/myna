@@ -1,0 +1,286 @@
+//! What the components step shows when an install stalls, fails or is
+//! interrupted, replayed against a fake snapd: a download that stops, snapd
+//! errors, snapd away and back, and Settings restarted mid-install. At each
+//! point the page says what is happening, never claims success, and once
+//! the install has failed offers a way on that works.
+//!
+//! The snapd and store wording is what the store incident log and CI runs
+//! recorded (~/myna-store-incidents/LOG.md); the disk-full, undone and
+//! missing-component reports are modelled on snapd's wording and unverified.
+
+#![expect(clippy::unwrap_used, reason = "integration test")]
+
+use std::time::Duration;
+
+use gtk4::prelude::*;
+
+mod install_rig;
+use install_rig::{
+    change, downloading, failed, gated, open, settle, snap_failure, Rig, Shown, MODEL, SNAP,
+};
+
+/// A store 503 on an assertions fetch, as CI logged it on 2026-11-12.
+const STORE_503: &str = "error: cannot perform the following tasks:\n- Fetch and check assertions for snap \"myna-parakeet\" (95) (cannot fetch assertion: got unexpected HTTP status code 503 via GET to \"https://api.snapcraft.io/v2/assertions/snap-revision/x\")";
+const NO_STORE: &str = "error: unable to contact snap store";
+const DROPPED: &str = "error: cannot perform the following tasks:\n- Download component \"myna-parakeet+model-parakeet-int8\" (read tcp 192.168.1.5:41234->185.125.188.58:443: read: connection reset by peer)";
+const NO_DISK: &str = "error: cannot perform the following tasks:\n- Download component \"myna-parakeet+model-parakeet-int8\" (write /var/lib/snapd/cache/x.partial: no space left on device)";
+const NO_SNAPD: &str = "error: cannot communicate with server: Post \"http://localhost/v2/snaps/myna-parakeet\": dial unix /run/snapd.socket: connect: no such file or directory";
+const UNDONE: &str = "error: change finished in status \"Undone\" with no error message";
+const NO_COMPONENT: &str = "error: cannot install \"myna-parakeet+model-parakeet-int8\": snap \"myna-parakeet\" has no component \"model-parakeet-int8\"";
+
+fn pct(fraction: f64) -> u64 {
+    (MODEL as f64 * fraction) as u64
+}
+
+/// The page after a failed install: stopped, said so, and offers Install.
+fn assert_failed_and_retryable(rig: &Rig, point: &Shown, words: &[&str]) {
+    assert!(!point.spinning, "still spinning: {:?}", point.text);
+    assert!(point.bar.is_none(), "a bar stays: {:?}", point.bar);
+    assert!(rig.can_install(), "no way on: Install is not offered");
+    let text = point.text.to_lowercase();
+    assert!(text.contains("failed"), "does not say it failed: {text:?}");
+    assert!(
+        text.contains("try again"),
+        "does not say how to go on: {text:?}"
+    );
+    for word in words {
+        assert!(text.contains(word), "{word:?} missing from {text:?}");
+    }
+    assert!(!text.contains('%'), "claims a position: {text:?}");
+}
+
+/// A set-up that fails with `report` after 60 % of the model, then the
+/// retry that works from the start.
+fn fails_after_sixty_percent(report: &str, words: &[&str], name: &str) {
+    let rig = open(Vec::new());
+    let mut shots = 0;
+    rig.install();
+    rig.at(
+        &mut shots,
+        &format!("{name}: 60 %"),
+        downloading(pct(0.6)),
+        100,
+    );
+    // Bytes keep arriving: a picture taken meanwhile must not read as a stall.
+    let before = rig.at(
+        &mut shots,
+        &format!("{name}: still going"),
+        downloading(pct(0.61)),
+        60,
+    );
+    assert!(
+        before.spinning && before.text.contains('%'),
+        "{:?}",
+        before.text
+    );
+    rig.snapd.change.borrow_mut().clear();
+    rig.snapd.end(Some(snap_failure(report)));
+    let after = rig.look(&mut shots, &format!("{name}: failed"), 200);
+    assert_failed_and_retryable(&rig, &after, words);
+
+    // Install again: a new run, from the start, not the old 60 %.
+    rig.install();
+    let again = rig.at(
+        &mut shots,
+        &format!("{name}: retry"),
+        downloading(pct(0.1)),
+        100,
+    );
+    assert_eq!(rig.snapd.set_ups.get(), 2, "Install did not start a run");
+    assert!(again.spinning, "{:?}", again.text);
+    assert!(
+        again.bar.is_some_and(|bar| bar < 0.3),
+        "the retry did not start over: {:?}",
+        again.bar
+    );
+    assert!(
+        !again.text.to_lowercase().contains("failed"),
+        "{:?}",
+        again.text
+    );
+    rig.snapd.end(None);
+    settle(Duration::from_millis(100));
+    rig.ui.window().close();
+}
+
+fn download_that_never_moves() {
+    let rig = open(Vec::new());
+    let mut shots = 0;
+    rig.install();
+    let quiet = || change(("Done", SNAP, SNAP), Some(("Doing", 1, 1)));
+    let started = rig.at(&mut shots, "never moves: just started", quiet(), 60);
+    assert!(!started.text.contains("store"), "{:?}", started.text);
+    let waiting = rig.look(&mut shots, "never moves: waiting", 500);
+    assert!(
+        waiting.text.contains("Waiting for the store"),
+        "{:?}",
+        waiting.text
+    );
+    // Past the stuck threshold the page says what to check.
+    let stuck = rig.look(&mut shots, "never moves: stuck", 3000);
+    let text = stuck.text.to_lowercase();
+    assert!(stuck.spinning, "{text:?}");
+    assert!(
+        text.contains("internet connection"),
+        "a stuck download offers nothing to check: {text:?}"
+    );
+    assert!(stuck.bar.is_some(), "the bar went");
+    assert!(!rig.can_install(), "Install offered while the run goes");
+    rig.snapd.end(None);
+    settle(Duration::from_millis(100));
+    rig.ui.window().close();
+}
+
+fn snapd_goes_away_and_comes_back() {
+    let rig = open(Vec::new());
+    let mut shots = 0;
+    rig.install();
+    let moving = rig.at(&mut shots, "snapd away: 30 %", downloading(pct(0.3)), 100);
+    let before = moving.bar.unwrap();
+    rig.snapd.away.set(true);
+    let silent = rig.look(&mut shots, "snapd away: silent", 500);
+    assert!(
+        silent.text.contains("not answering"),
+        "a silent snapd still reads as a download: {:?}",
+        silent.text
+    );
+    assert!(
+        silent.spinning && silent.bar.unwrap() >= before,
+        "{:?}",
+        silent.text
+    );
+    rig.snapd.away.set(false);
+    let back = rig.at(&mut shots, "snapd away: back", downloading(pct(0.35)), 150);
+    assert!(
+        back.text.contains('%') && !back.text.contains("not answering"),
+        "{:?}",
+        back.text
+    );
+    assert!(back.bar.unwrap() >= before);
+    rig.snapd.end(None);
+    settle(Duration::from_millis(100));
+    rig.ui.window().close();
+}
+
+fn network_drops_and_comes_back() {
+    let rig = open(Vec::new());
+    let mut shots = 0;
+    rig.install();
+    let moving = rig.at(&mut shots, "network: 43 %", downloading(pct(0.43)), 100);
+    let held = moving.bar.unwrap();
+    let dropped = rig.look(&mut shots, "network: dropped", 500);
+    assert!(
+        dropped.text.contains("Waiting for the store"),
+        "{:?}",
+        dropped.text
+    );
+    assert_eq!(
+        dropped.bar,
+        Some(held),
+        "the bar moved while nothing arrived"
+    );
+    let back = rig.at(&mut shots, "network: back", downloading(pct(0.45)), 100);
+    assert!(
+        back.text.contains('%') && !back.text.contains("store"),
+        "{:?}",
+        back.text
+    );
+    assert!(back.bar.unwrap() >= held);
+    rig.snapd.end(None);
+    settle(Duration::from_millis(100));
+    rig.ui.window().close();
+}
+
+/// Settings is closed and reopened while snapd goes on with the install.
+fn settings_restarted_mid_install(end: &str, report: &str, words: &[&str]) {
+    let rig = open(downloading(pct(0.4)));
+    let mut shots = 0;
+    let following = rig.look(&mut shots, &format!("restart {end}: following"), 500);
+    assert!(following.spinning, "{:?}", following.text);
+    assert!(
+        following.text.contains("speech-to-text model"),
+        "{:?}",
+        following.text
+    );
+    assert!(
+        following.bar.is_some_and(|bar| bar > 0.0),
+        "{:?}",
+        following.bar
+    );
+    assert!(!rig.can_install(), "Install offered over a running install");
+    // The change ends as an error.
+    *rig.snapd.ended.borrow_mut() = Some(failed(
+        "Install \"myna-parakeet\" snap from \"latest/edge/main\" channel",
+        report,
+    ));
+    rig.snapd.change.borrow_mut().clear();
+    let after = rig.look(&mut shots, &format!("restart {end}: ended"), 300);
+    assert_failed_and_retryable(&rig, &after, words);
+    rig.ui.window().close();
+}
+
+#[test]
+fn a_stalled_or_failing_install_says_so_and_offers_a_way_on() {
+    if !gated() {
+        return;
+    }
+    type Scenario = (&'static str, Box<dyn Fn()>);
+    let scenarios: Vec<Scenario> = vec![
+        (
+            "a download that never moves",
+            Box::new(download_that_never_moves),
+        ),
+        (
+            "snapd away and back",
+            Box::new(snapd_goes_away_and_comes_back),
+        ),
+        (
+            "the network drops and returns",
+            Box::new(network_drops_and_comes_back),
+        ),
+        (
+            "the connection resets after 60 %",
+            Box::new(|| fails_after_sixty_percent(DROPPED, &["internet connection"], "reset")),
+        ),
+        (
+            "no network at all",
+            Box::new(|| fails_after_sixty_percent(NO_STORE, &["internet connection"], "no store")),
+        ),
+        (
+            "store 5xx",
+            Box::new(|| fails_after_sixty_percent(STORE_503, &["503", "store"], "503")),
+        ),
+        (
+            "disk full",
+            Box::new(|| fails_after_sixty_percent(NO_DISK, &["disk space"], "disk")),
+        ),
+        (
+            "snapd gone when the install fails",
+            Box::new(|| fails_after_sixty_percent(NO_SNAPD, &["snap service"], "no snapd")),
+        ),
+        (
+            "change undone",
+            Box::new(|| fails_after_sixty_percent(UNDONE, &["undid"], "undone")),
+        ),
+        (
+            "component missing",
+            Box::new(|| fails_after_sixty_percent(NO_COMPONENT, &["log"], "no component")),
+        ),
+        (
+            "Settings restarted, the install then fails",
+            Box::new(|| settings_restarted_mid_install("fails", DROPPED, &["internet connection"])),
+        ),
+    ];
+    let mut red = Vec::new();
+    for (name, run) in scenarios {
+        if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+            let message = panic
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_default();
+            red.push(format!("{name}: {message}"));
+        }
+    }
+    assert!(red.is_empty(), "\n{}", red.join("\n"));
+}

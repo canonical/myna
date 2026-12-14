@@ -11,6 +11,11 @@ use crate::snap_changes::ChangeInProgress;
 /// for 2.5 minutes (2026-12-12), and a few seconds is its normal start.
 pub const STALL: Duration = Duration::from_secs(10);
 
+/// A quiet download is stuck rather than slow after this many [`STALL`]s
+/// (two minutes): the store was seen to leave one at 0 bytes for 2.5, and
+/// it then went on, so the page says what to check, not that it failed.
+pub const STUCK_AFTER: u32 = 12;
+
 /// What an install is doing now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Phase {
@@ -21,6 +26,11 @@ pub enum Phase {
     Downloading { component: bool },
     /// A download is due and no byte has arrived for [`STALL`].
     Waiting { component: bool },
+    /// No byte for [`STUCK_AFTER`] stalls.
+    Stuck { component: bool },
+    /// snapd does not answer reads of its changes, so nothing is known: it
+    /// is restarting, or gone.
+    Silent,
     /// The downloads are done; mounting and hooks remain.
     Finishing,
 }
@@ -41,6 +51,8 @@ pub struct Tracker {
     percent: u8,
     bytes: u64,
     moved: Option<Instant>,
+    read: Option<Instant>,
+    phase: Phase,
 }
 
 impl Tracker {
@@ -53,6 +65,22 @@ impl Tracker {
             percent: 0,
             bytes: 0,
             moved: None,
+            read: None,
+            phase: Phase::Starting,
+        }
+    }
+
+    /// A read of the change failed at `now`: after a stall of failed reads
+    /// snapd is silent, and the page must not go on showing a download as
+    /// moving. The position holds.
+    pub fn unreadable(&mut self, now: Instant) -> Progress {
+        let read = *self.read.get_or_insert(now);
+        if now.saturating_duration_since(read) >= self.stall {
+            self.phase = Phase::Silent;
+        }
+        Progress {
+            percent: self.percent,
+            phase: self.phase,
         }
     }
 
@@ -68,15 +96,17 @@ impl Tracker {
         let percent = u128::from(downloads.done) * 100
             / u128::from(downloads.total.max(self.expected).max(1));
         self.percent = self.percent.max(percent.min(100) as u8);
+        self.read = Some(now);
         let component = downloads.fetching_component;
+        let quiet = now.saturating_duration_since(moved);
         let phase = match (downloads.any, downloads.fetching) {
             (false, _) => Phase::Starting,
-            (true, true) if now.saturating_duration_since(moved) >= self.stall => {
-                Phase::Waiting { component }
-            }
+            (true, true) if quiet >= self.stall * STUCK_AFTER => Phase::Stuck { component },
+            (true, true) if quiet >= self.stall => Phase::Waiting { component },
             (true, true) => Phase::Downloading { component },
             (true, false) => Phase::Finishing,
         };
+        self.phase = phase;
         Progress {
             percent: self.percent,
             phase,
@@ -195,5 +225,47 @@ mod tests {
             "ready": false, "status": "Do", "summary": "Install", "tasks": []}))
         .unwrap();
         assert_eq!(tracker.observe(&change, start), Progress::default());
+    }
+
+    #[test]
+    fn a_download_quiet_for_two_minutes_is_stuck_not_failed() {
+        let (mut tracker, start) = tracker();
+        let quiet = change(("Done", SNAP), Some(("Doing", 1, 1)));
+        tracker.observe(&quiet, start);
+        let before = tracker.observe(&quiet, start + STALL * STUCK_AFTER - Duration::from_secs(1));
+        assert_eq!(before.phase, Phase::Waiting { component: true });
+        let after = tracker.observe(&quiet, start + STALL * STUCK_AFTER);
+        assert_eq!(after.phase, Phase::Stuck { component: true });
+        assert_eq!(after.percent, before.percent);
+    }
+
+    #[test]
+    fn unreadable_reads_hold_the_position_and_turn_silent_after_a_stall() {
+        let (mut tracker, start) = tracker();
+        let moving = change(("Done", SNAP), Some(("Doing", MODEL / 2, MODEL)));
+        let seen = tracker.observe(&moving, start);
+        let soon = tracker.unreadable(start + STALL - Duration::from_secs(1));
+        assert_eq!(soon, seen);
+        let late = tracker.unreadable(start + STALL);
+        assert_eq!(late.phase, Phase::Silent);
+        assert_eq!(late.percent, seen.percent);
+        let back = change(
+            ("Done", SNAP),
+            Some(("Doing", MODEL / 2 + 1_000_000, MODEL)),
+        );
+        let resumed = tracker.observe(&back, start + STALL * 2);
+        assert_eq!(resumed.phase, Phase::Downloading { component: true });
+    }
+
+    #[test]
+    fn bytes_after_a_long_gap_between_reads_are_not_a_stall() {
+        // A suspended laptop reads nothing for an hour; the first read after
+        // it finds more bytes and must not call the download stuck.
+        let (mut tracker, start) = tracker();
+        let before = change(("Done", SNAP), Some(("Doing", MODEL / 4, MODEL)));
+        tracker.observe(&before, start);
+        let after = change(("Done", SNAP), Some(("Doing", MODEL / 2, MODEL)));
+        let resumed = tracker.observe(&after, start + Duration::from_secs(3600));
+        assert_eq!(resumed.phase, Phase::Downloading { component: true });
     }
 }

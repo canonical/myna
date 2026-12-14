@@ -27,6 +27,7 @@ pub mod graph_editor_ui;
 pub mod graphs_ui;
 pub mod graphs_view;
 pub mod hud_host;
+pub mod install_failure;
 pub mod install_progress;
 mod kind_tabs;
 pub mod list_editor_ui;

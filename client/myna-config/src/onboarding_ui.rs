@@ -22,6 +22,7 @@ use crate::adapters::snapd_client::UnixSocketSnapdClient;
 use crate::adapters::system_configurator::PkexecSystemConfigurator;
 use crate::command::{CancellationToken, GioCommandRunner};
 use crate::domain::BackendSurfaceError;
+use crate::install_failure;
 use crate::install_progress::{Phase, Progress, Tracker, STALL};
 use crate::onboarding::{
     assess, can_advance, completes, failed_set_up_step, flag_enabled, forward_leads,
@@ -35,7 +36,7 @@ use crate::ports::{
 };
 use crate::shortcut_ui::set_class;
 use crate::snap_changes::{pending_install, ApplyProgress};
-use crate::snap_install::{follow_change_observed, Follow};
+use crate::snap_install::{follow_change_observed, ChangeFailure, Follow};
 use crate::ui;
 use myna_platform::components::{Components, Purpose};
 
@@ -122,6 +123,10 @@ pub struct OnboardingUi {
     setup_slow: Cell<bool>,
     /// The last setup did not leave dictation running.
     setup_failed: Cell<bool>,
+    /// The last install ended without its component: what failed and what to
+    /// do, kept under the button until the next try or until nothing is
+    /// missing.
+    install_failure: RefCell<Option<String>>,
     spinner_timer: RefCell<Option<glib::SourceId>>,
     /// The last line logged, so a poll repeats none.
     logged: RefCell<String>,
@@ -240,6 +245,7 @@ impl OnboardingUi {
             setup_cancellation: RefCell::default(),
             setup_slow: Cell::new(false),
             setup_failed: Cell::new(false),
+            install_failure: RefCell::default(),
             spinner_timer: RefCell::default(),
             logged: RefCell::default(),
             assessing: Cell::new(false),
@@ -477,6 +483,7 @@ impl OnboardingUi {
             return;
         }
         self.running.set(true);
+        self.install_failure.take();
         self.log("install: installing every missing component");
         self.render();
         let ui = Rc::downgrade(self);
@@ -616,6 +623,7 @@ impl OnboardingUi {
                 Err(failure) => {
                     ui.log(&format!("install: change {change_id} ended: {failure:?}"));
                     ui.installs.borrow_mut().remove(&id);
+                    ui.note_failed_follow(id, &failure);
                 }
             }
             ui.render();
@@ -623,11 +631,26 @@ impl OnboardingUi {
     }
 
     fn announce_failure(&self, heading: String, error: &SystemConfiguratorError) {
+        self.install_failure.replace(Some(install_failure::note(
+            &heading,
+            &install_failure::cause_of(error),
+        )));
         self.toast_report(
             heading,
             crate::backend_ui::system_failure_summary(error),
             crate::backend_ui::system_error_details(error),
         );
+    }
+
+    /// A change followed from elsewhere ended without its component.
+    fn note_failed_follow(&self, id: ComponentId, failure: &ChangeFailure) {
+        let cause = match failure {
+            ChangeFailure::Cancelled => return,
+            ChangeFailure::Failed(report) => install_failure::classify(report),
+            ChangeFailure::Unreadable(_) => install_failure::Cause::Snapd,
+        };
+        self.install_failure
+            .replace(Some(install_failure::note(&install_failed(id), &cause)));
     }
 
     /// A toast whose Details open the report.
@@ -936,6 +959,11 @@ impl OnboardingUi {
             offer && needs_onboarding(components),
         );
         let stage = self.stage.borrow();
+        let install_failure = self
+            .install_failure
+            .borrow()
+            .clone()
+            .filter(|_| needs_onboarding(components));
         let failed = self.setup_failed.get() && !self.busy.get() && !needs_onboarding(components);
         let busy = match (&*stage, progress) {
             (Some(stage), _) if setting_up => Some((stage_text(stage), stage_text(stage), None)),
@@ -981,6 +1009,8 @@ impl OnboardingUi {
             gettextrs::gettext(
                 "The input method IBus is not installed. Install the “ibus” package, then log out and back in.",
             )
+        } else if let Some(failure) = install_failure.clone() {
+            failure
         } else if failed {
             gettextrs::gettext("Dictation is not set up yet. Select Next to try again.")
         } else if needs_onboarding(components) && self.problem.borrow().is_some() {
@@ -991,7 +1021,9 @@ impl OnboardingUi {
         page.show_status(match &busy {
             Some((_, text, Some(fraction))) => ui::ComponentsStatus::Installing(text, *fraction),
             Some((_, text, None)) => ui::ComponentsStatus::Busy(text),
-            None if failed || input_method.is_some() => ui::ComponentsStatus::Warning(&note),
+            None if failed || input_method.is_some() || install_failure.is_some() => {
+                ui::ComponentsStatus::Warning(&note)
+            }
             None if note.is_empty() => ui::ComponentsStatus::Hidden,
             None => ui::ComponentsStatus::Note(&note),
         });
@@ -1128,6 +1160,14 @@ fn step_text(id: ComponentId, progress: Progress, bytes: u64) -> String {
         (ComponentId::Myna, Phase::Waiting { .. }) => {
             gettextrs::gettext("Waiting for the store to send the Dictation app")
         }
+        (ComponentId::Model | ComponentId::Myna, Phase::Stuck { .. }) => gettextrs::gettext(
+            "Still waiting for the store. Check your internet connection: the install resumes when it answers.",
+        ),
+        (_, Phase::Silent) => {
+            // TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model".
+            gettextrs::gettext("{step}: the snap service is not answering")
+                .replace("{step}", &component_step_name(id))
+        }
         (_, Phase::Downloading { .. }) => percent(component_step_name(id)),
         _ => component_step_name(id),
     }
@@ -1255,10 +1295,24 @@ async fn set_up_step(
         if cancellation.is_cancelled() {
             return Err(cancelled);
         }
-        if let Ok(changes) = configurator.changes_in_progress(cancellation.clone()).await {
-            let Some(ui) = ui.upgrade() else {
-                return Err(cancelled);
-            };
+        let read = configurator.changes_in_progress(cancellation.clone()).await;
+        let Some(ui) = ui.upgrade() else {
+            return Err(cancelled);
+        };
+        if read.is_err() {
+            // Nothing is known of the download: age the last reading, so a
+            // silent snapd does not leave "downloading" on the page.
+            for (id, _, _) in &snaps {
+                if let Some(tracker) = trackers.get_mut(id) {
+                    let progress = tracker.unreadable(Instant::now());
+                    ui.installs
+                        .borrow_mut()
+                        .insert(*id, Install::Running(progress));
+                    ui.render();
+                }
+            }
+        }
+        if let Ok(changes) = read {
             for (id, snap, expected) in &snaps {
                 let Some(change) = pending_install(&changes, snap) else {
                     continue;
@@ -1274,6 +1328,7 @@ async fn set_up_step(
                 ui.render();
             }
         }
+        drop(ui);
         glib::timeout_future(interval).await;
     };
 

@@ -19,6 +19,7 @@ src/backend_ui/diagnostics.rs
 src/backend_ui/page.rs
 src/backend_ui/switch.rs
 src/backend_apply.rs
+src/install_failure.rs
 src/onboarding_ui.rs
 src/onboarding.rs
 src/shortcut_ui.rs

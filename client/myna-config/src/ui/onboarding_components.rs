@@ -159,10 +159,14 @@ impl OnboardingComponents {
         }
         // The line keeps its room when empty, so the centred column does not
         // jump as it comes and goes.
+        let was_warning = imp.status_warning.is_visible();
         imp.status_spinner.set_visible(busy);
         imp.status_spinner.set_spinning(busy);
         imp.status_warning.set_visible(warning);
-        let appears = !text.is_empty() && imp.status_label.label().is_empty();
+        // A failure that replaces the progress line is as new as a line that
+        // appears: the reader has to see it.
+        let appears =
+            !text.is_empty() && (imp.status_label.label().is_empty() || (warning && !was_warning));
         imp.status_label.set_label(text);
         if appears {
             self.scroll_to_status();
@@ -183,8 +187,8 @@ impl OnboardingComponents {
 impl OnboardingComponents {
     /// Where the status line is, when large text makes the page taller than
     /// the window and the line would wait below the Next bar for a scroll
-    /// nobody knows to make. Only as it appears: after that the reader
-    /// keeps the page where they put it.
+    /// nobody knows to make. Only as it appears, or turns into a warning:
+    /// after that the reader keeps the page where they put it.
     fn scroll_to_status(&self) {
         let page = self.downgrade();
         glib::idle_add_local_once(move || {
