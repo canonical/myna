@@ -86,10 +86,14 @@ assert_on "the setup is stored, switched on, in a red box" \
 on 'mkdir -p myna-shot/out/shots/captions-overlay'
 burst refused 4
 assert_soon "the caption has Spanish words" "$(caption_is text "$WORDS")"
-assert_on "and none of the English ones the model heard" "! $(caption_is text 'wrinkles|devil|letters|brow')"
+on "$(captions_json) > myna-shot/out/captions-first.json" >/dev/null 2>&1
 assert_on "the caption names its source and stream" \
     "$(caption_is source '^Firefox$') && $(caption_is stream '.')"
 assert_soon "the caption says the file is not saved, in notice" "$(caption_is notice 'Not saved')"
+# The words since the last translated draft show as heard until the steps
+# answer, so the first caption with Spanish may still end in English.
+assert_soon "and none of the English ones the model heard, once the steps caught up" \
+    "! $(caption_is text 'wrinkles|devil|letters|brow')"
 assert_on "and alone in save, with no second copy in message" \
     "$(caption_is save 'Not saved: Myna was never given captions.txt') && ! $(caption_is message 'Not saved')"
 evidence refused
