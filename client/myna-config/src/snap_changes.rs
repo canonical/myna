@@ -255,3 +255,77 @@ pub fn apply_progress(changes: &[ChangeInProgress], snap: &str) -> Option<ApplyP
         .find(|change| change.concerns(&[snap]))
         .map(ChangeInProgress::progress)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn change(tasks: &[(&str, &str, u64, u64)]) -> ChangeInProgress {
+        let tasks: Vec<_> = tasks
+            .iter()
+            .map(|(kind, status, done, total)| {
+                serde_json::json!({"kind": kind, "status": status,
+                    "progress": {"label": "", "done": done, "total": total}})
+            })
+            .collect();
+        parse_change(
+            serde_json::json!({"id": "1", "kind": "install-snap", "ready": false,
+            "status": "Doing", "summary": "Install", "tasks": tasks}),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_download_with_one_byte_to_count_adds_nothing() {
+        let one = change(&[("download-snap", "Done", 1, 1)]).downloads();
+        assert_eq!((one.done, one.total), (0, 0));
+        assert!(one.any && !one.fetching);
+        let two = change(&[("download-snap", "Done", 2, 2)]).downloads();
+        assert_eq!((two.done, two.total), (2, 2));
+    }
+
+    #[test]
+    fn a_download_that_is_waiting_is_fetching_what_it_will() {
+        let waiting = change(&[("download-snap", "Do", 0, 1)]).downloads();
+        assert!(waiting.fetching && !waiting.fetching_component);
+        let model = change(&[("download-component", "Do", 0, 1)]).downloads();
+        assert!(model.fetching && model.fetching_component);
+        assert!(
+            !change(&[("download-snap", "Done", 5, 5)])
+                .downloads()
+                .fetching
+        );
+    }
+
+    #[test]
+    fn the_download_that_runs_is_the_one_fetched_not_those_waiting_behind_it() {
+        let after_running = change(&[
+            ("download-component", "Doing", 5, 50),
+            ("download-snap", "Do", 0, 1),
+        ])
+        .downloads();
+        assert!(after_running.fetching_component);
+        let before_running = change(&[
+            ("download-snap", "Do", 0, 1),
+            ("download-component", "Doing", 5, 50),
+        ])
+        .downloads();
+        assert!(before_running.fetching_component);
+        let snap_runs = change(&[
+            ("download-component", "Do", 0, 1),
+            ("download-snap", "Doing", 5, 50),
+        ])
+        .downloads();
+        assert!(snap_runs.fetching && !snap_runs.fetching_component);
+    }
+
+    #[test]
+    fn of_those_waiting_the_last_is_the_one_named() {
+        let waiting = change(&[
+            ("download-component", "Do", 0, 1),
+            ("download-snap", "Do", 0, 1),
+        ])
+        .downloads();
+        assert!(waiting.fetching && !waiting.fetching_component);
+    }
+}

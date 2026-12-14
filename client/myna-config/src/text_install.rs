@@ -199,6 +199,34 @@ mod tests {
     }
 
     #[test]
+    fn the_set_up_installs_what_is_missing_and_connects_what_is_not() {
+        let standing = |installed, connected| Standing {
+            installed,
+            connected,
+            network: false,
+        };
+        let plan = |components: &[&str], standing| {
+            let components: Vec<String> = components.iter().map(|c| (*c).to_owned()).collect();
+            set_up_plan("myna-text", &components, standing)
+        };
+        assert_eq!(plan(&[], standing(false, false)).installs, ["myna-text"]);
+        assert!(plan(&[], standing(true, false)).installs.is_empty());
+        assert_eq!(
+            plan(&["m1"], standing(false, false)).installs,
+            ["myna-text+m1"]
+        );
+        assert_eq!(
+            plan(&["m1"], standing(true, true)).installs,
+            ["myna-text+m1"]
+        );
+        assert_eq!(
+            plan(&[], standing(true, false)).connect.as_deref(),
+            Some("myna-text")
+        );
+        assert_eq!(plan(&[], standing(true, true)).connect, None);
+    }
+
+    #[test]
     fn the_voice_snap_stands_beside_the_text_providers() {
         let connections: ContentConnections = serde_json::from_value(serde_json::json!({
             "slots": [{"snap": "myna-piper", "slot": "provider",
