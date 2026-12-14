@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# shard: 3
+# shard: 1
 # The Dictation tab's own rows and the main menu, driven the way a person
 # drives them, against the real daemon (the fake backend, so nothing here
 # waits on a model): each change must land in the keyfile and the daemon

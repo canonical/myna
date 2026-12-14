@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: rig
 # desktops: gnome
-# shard: 3
+# shard: 2
 # requires: E2E_MYNA_DEB
 # Three Settings choices that used to do something other than what they say,
 # on the installed snap and deb in a real GNOME session, on the real models.

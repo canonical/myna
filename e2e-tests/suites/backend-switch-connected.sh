@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 2
+# shard: 3
 # shellcheck disable=SC2016  # the commands expand in the VM
 # requires: E2E_FUNASR_SNAP
 # Changing the shared model (a setup's model chip on Dictation > Advanced,
