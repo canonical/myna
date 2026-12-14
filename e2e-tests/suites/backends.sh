@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 3
+# shard: 1
 # shellcheck disable=SC2016  # the commands expand in the VM
 # requires: E2E_FUNASR_SNAP E2E_NEMOTRON_SNAP E2E_MYNA_DEB
 # Dictation on every speech model a person can pick, switched the way a

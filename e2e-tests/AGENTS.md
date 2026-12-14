@@ -73,8 +73,9 @@ suite as not run.
 ## Shards
 
 CI splits each desktop's suites over three jobs, each pulling the provisioned
-image by itself, so a run takes about the longest shard (~15 min of suites)
-rather than the sum. A suite names its shard in a `# shard: N` header (1 to
+image by itself, so a run takes about the longest shard (~44 min on GNOME, ~41
+on Plasma, ~37 on Xfce) rather than the sum; GNOME's suites alone are 100 min,
+so 15 is out of reach. A suite names its shard in a `# shard: N` header (1 to
 `E2E_SHARDS` in `run-suite.sh`) and `run-suite.sh --shard N` runs those; a
 suite without one fails every shard, so none falls between jobs. A new suite
 goes in the lightest shard (balance by the `[timing] e2e suite X` lines of a

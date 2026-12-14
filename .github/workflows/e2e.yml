@@ -341,8 +341,12 @@ jobs:
           retention-days: 7
 
   # Each desktop's suites run in three shards (`# shard: N` in each suite,
-  # E2E_SHARDS in run-suite.sh), balanced by the measured suite times to about
-  # 15 minutes each; a shard pulls the provisioned VM image by itself.
+  # E2E_SHARDS in run-suite.sh), balanced by the suite times of run
+  # 49188827559 (a lost-audio retry halved) to 44 minutes for GNOME, 41 for
+  # Plasma and 37 for Xfce, modelled: 6.5 min to pull the image, provision
+  # and set up the job, 2.3 min per snapshot two suites or more share, 30 s
+  # to boot each suite's copy, then the suites. 15 minutes is out of reach:
+  # GNOME's suites alone are 100 minutes.
   e2e:
     needs: [changes, fake-backend, myna-snap, text-snap, myna-deb, diarization-snap, config-binary, backends]
     # An upgrade run builds neither of the two it does not use; every other
