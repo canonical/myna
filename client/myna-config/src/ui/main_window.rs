@@ -79,9 +79,11 @@ impl MainWindow {
     /// the text size: the tabs go into a menu in the header bar.
     const COMPACT_TABS: &'static str = "max-width: 320sp";
 
-    /// The tabs as a menu button in the header bar, for a window too
-    /// narrow for the tab bar. Libadwaita ellipsizes the bar's titles, and
-    /// whole, four of them need about 270sp.
+    /// The tabs as a menu button in a bar of its own under the pages, for a
+    /// window too narrow for the tab bar. Libadwaita ellipsizes the bar's
+    /// titles, and whole, four of them need about 270sp. In the header it
+    /// shared the width with the window buttons, and a longer page title
+    /// pushed the window past 360 px.
     fn add_compact_tabs(&self) {
         let imp = self.imp();
         let stack = imp.view_stack.get();
@@ -147,11 +149,18 @@ impl MainWindow {
         let bar = imp.view_switcher_bar.get();
         compact.add_setter(&bar, "reveal", Some(&false.to_value()));
         compact.add_setter(&bar, "visible", Some(&false.to_value()));
-        compact.add_setter(
-            &imp.header_bar.get(),
-            "title-widget",
-            Some(&menu.to_value()),
-        );
+        let Some(toolbar) = bar
+            .ancestor(adw::ToolbarView::static_type())
+            .and_downcast::<adw::ToolbarView>()
+        else {
+            return;
+        };
+        let tabs = gtk::ActionBar::new();
+        tabs.set_center_widget(Some(&menu));
+        tabs.set_visible(false);
+        toolbar.add_bottom_bar(&tabs);
+        compact.add_setter(&tabs, "visible", Some(&true.to_value()));
+        compact.add_setter(&imp.header_bar.get(), "show-title", Some(&false.to_value()));
         self.add_breakpoint(compact);
     }
 
