@@ -85,9 +85,13 @@ _SPEECH_FLOOR_RMS = 0.0005
 _SPEECH_SHARE = 0.1
 _TRIM_MARGIN_FRAMES = 10
 # A decode SenseVoice itself calls something else than speech: ``nospeech``
-# as its language, or one of these as its audio event. The ``Speech`` event is
-# the model's catch-all and is also given to clicks, so it proves nothing.
-_NON_SPEECH_TAGS = frozenset({"nospeech", "BGM", "Applause", "Event_UNK", "Speech_Noise"})
+# as its language. Its audio events other than ``Speech`` (the model's
+# catch-all, also given to clicks, so it proves nothing) are only a doubt, as
+# the model gives them to speech with a sound before it too: a dictation
+# opens with the start cue the microphone hears, and SenseVoice read the
+# whole span as BGM, at 0.92-0.98 confidence and 17 characters of the right
+# text, depending on the silence between the cue and the first word.
+_EVENT_TAGS = frozenset({"BGM", "Applause", "Event_UNK", "Speech_Noise"})
 # What is left for a click or a transient is one or two words the model has
 # little faith in ("Yeah." at a mean peak of 0.4-0.67, measured on synthetic
 # clicks and music); speech of that length peaks above 0.9 or runs longer.
@@ -621,13 +625,17 @@ def _speech_span(samples: NDArray[np.float32]) -> NDArray[np.float32]:
 
 
 def _is_speech(raw: str, text: str, confidence: float | None) -> bool:
-    """Whether a decode is speech: not tagged as something else by SenseVoice,
-    and not a stray word or two it has little faith in."""
-    if _NON_SPEECH_TAGS.intersection(t[2:-2] for t in _TAG_RE.findall(raw)):
+    """Whether a decode is speech: not ``nospeech`` to SenseVoice, and neither
+    a stray word or two nor an audio event it has little faith in."""
+    tags = {t[2:-2] for t in _TAG_RE.findall(raw)}
+    if "nospeech" in tags:
         return False
-    if confidence is None or confidence >= _STRAY_CONFIDENCE:
-        return True
-    return sum(any(c.isalnum() for c in t) for t in _TOKEN_RE.findall(text)) > _STRAY_WORDS
+    event = bool(tags & _EVENT_TAGS)
+    if confidence is None:
+        return not event
+    if sum(any(c.isalnum() for c in t) for t in _TOKEN_RE.findall(text)) <= _STRAY_WORDS:
+        return confidence >= _STRAY_CONFIDENCE and not event
+    return confidence >= _STRAY_CONFIDENCE or not event
 
 
 def _strip_tags(text: str) -> str:

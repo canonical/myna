@@ -16,6 +16,7 @@ adapters.
 import array
 import asyncio
 import sys
+import time
 import types
 from types import SimpleNamespace
 
@@ -225,10 +226,27 @@ def test_a_decode_of_a_click_or_music_is_not_speech(raw, confidence):
         ("<|zh|><|NEUTRAL|><|Speech|><|withitn|>该大学。", 0.94),
         ("<|en|><|NEUTRAL|><|Speech|><|withitn|>go to the devil", 0.55),
         ("<|en|><|NEUTRAL|><|Speech|><|withitn|>Yeah.", None),
+        # the start cue the microphone heard ahead of the words made SenseVoice
+        # tag a whole sentence BGM, at the confidence of speech
+        ("<|zh|><|NEUTRAL|><|BGM|><|withitn|>今天天气很好，我们一起去公园散步。", 0.96),
+        ("<|zh|><|NEUTRAL|><|BGM|><|withitn|>今天天气很好，我们一起去公原散步。", 0.9187),
+        ("<|en|><|NEUTRAL|><|Applause|><|withitn|>go to the devil", 0.88),
     ],
 )
 def test_speech_is_kept(raw, confidence):
     assert _is_speech(raw, _strip_tags(raw), confidence)
+
+
+@pytest.mark.parametrize(
+    ("raw", "confidence"),
+    [
+        ("<|en|><|NEUTRAL|><|BGM|><|withitn|>go to the devil", 0.55),
+        ("<|en|><|NEUTRAL|><|BGM|><|withitn|>go to the devil", None),
+        ("<|nospeech|><|NEUTRAL|><|Speech|><|withitn|>go to the devil", 0.97),
+    ],
+)
+def test_an_audio_event_is_dropped_unless_the_model_is_sure_of_the_words(raw, confidence):
+    assert not _is_speech(raw, _strip_tags(raw), confidence)
 
 
 @pytest.mark.parametrize("raw", ["<|en|><|EMO_UNKNOWN|><|BGM|><|withitn|>I.", "<|nospeech|>Yeah."])
@@ -237,6 +255,26 @@ def test_the_streaming_decoder_returns_no_words_for_a_non_speech_decode(raw):
     adapter._decode = lambda *_: (raw, 0.95)
     decode, _ = adapter._hypothesis_decoder((), "en", SimpleNamespace(hear=lambda _: None))
     assert decode(np.ones(1600, dtype=np.float32), 0.0).words == []
+
+
+async def test_a_slow_decode_tagged_bgm_by_the_start_cue_still_types_the_sentence():
+    """Run 49314571415, 49287850375: the CI guest was starved and the sentence
+    came back empty. The decode took its time and read BGM at 0.96 for the
+    cue ahead of the words; the sentence was thrown away for the tag."""
+    said = "今天天气很好，我们一起去公园散步。"
+    pcm = _positional_speech(6.0)
+    adapter = FunasrAdapter(streaming=True)
+    adapter._load_model = _stub_load(adapter, _StubModel())
+
+    def slow(samples, keywords, language):
+        time.sleep(0.05)
+        return f"<|zh|><|NEUTRAL|><|BGM|><|withitn|>{said}", 0.96
+
+    adapter._decode = slow
+    events = await _drive_session(adapter, SessionConfig(language="zh"), _chunked(pcm, 0.1))
+
+    assert [e.text for e in _finals(events, Disposition.COMMITTED)] == [said]
+    assert events[-1].text == said
 
 
 # --- model-dir discovery ----------------------------------------------------
