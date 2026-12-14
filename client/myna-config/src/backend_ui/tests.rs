@@ -266,7 +266,10 @@ fn a_myna_snap_of_another_build_raises_the_banner() {
         *ui.installed_snaps.borrow_mut() = myna("999.0.0");
         ui.show_version_skew();
         assert!(banner.is_revealed());
-        assert_eq!(banner.title(), "Myna Settings is out of date");
+        let skew = crate::version_skew::skew(env!("MYNA_VERSION"), &ui.installed_snaps.borrow())
+            .expect("another build is a skew");
+        assert_eq!(banner.title(), skew.title());
+        assert!(!banner.title().contains("999.0.0"), "{}", banner.title());
         assert_eq!(banner.button_label().as_deref(), Some("Details"));
     });
 }
