@@ -482,6 +482,14 @@ KEYWORD_SERVER_ARGS ?=
 bench-keywords: ## Keyword recall and false hits, sent vs not, against an in-tree parakeet server
 	./dev/keyword-eval.sh $(KEYWORD_LABEL) -- $(KEYWORD_SERVER_ARGS)
 
+# FLEURS clips of each installed backend's recommended languages, over its own
+# socket, gated per snap, model and language by dev/accuracy-ceilings.yaml. A few
+# minutes, no root; a backend that is not installed is skipped. On a machine
+# that is not chug, mind the memory.high of the shell (server/.kb/benchmarking.md).
+.PHONY: accuracy
+accuracy: build-bench ## WER/CER gate on the installed speech backends (dev/accuracy-ceilings.yaml)
+	python3 dev/accuracy.py --bench "$(BENCH)"
+
 # Charles' own voice: each case of the private charlie-evals corpus
 # ($MYNA_CHARLIE_EVALS, default ~/myna-charlie-evals) on every speech backend
 # installed here. SKIPPED, not passed, without the corpus.
