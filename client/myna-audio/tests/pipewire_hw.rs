@@ -1262,8 +1262,9 @@ async fn stopped_process_child() {
 }
 
 /// Graph cycles missed while the capture process cannot run (the realtime
-/// callback included) are lost audio, and capture faults: a stopped process
-/// is an xrun long enough to be unambiguous.
+/// callback included) are lost audio, and capture faults once the gap is past
+/// what capture goes on from (500 ms): a stopped process is an xrun long
+/// enough to be unambiguous.
 #[tokio::test]
 async fn stopped_process_faults_as_lost_audio() {
     skip_unless_enabled!();
@@ -1299,7 +1300,7 @@ async fn stopped_process_faults_as_lost_audio() {
         assert!(sent.is_ok_and(|s| s.success()), "kill {sig} failed");
     };
     signal("-STOP");
-    std::thread::sleep(Duration::from_millis(300));
+    std::thread::sleep(Duration::from_millis(800));
     signal("-CONT");
 
     let outcome = next_line("OUTCOME ");
