@@ -16,6 +16,11 @@ on:
   schedule:
     - cron: "23 2 * * *"
   workflow_dispatch:
+    inputs:
+      skip_provision:
+        description: Keep the NPU machines as the last run left them (script iteration)
+        type: boolean
+        default: false
 
 jobs:
   lab:
@@ -43,6 +48,7 @@ jobs:
       - run: sudo snap install testflinger-cli
       - env:
           QUEUE: ${{ matrix.queue || vars.TESTFLINGER_CONTINUITY_QUEUE || vars.TESTFLINGER_QUEUE }}
+          TESTFLINGER_SKIP_PROVISION: ${{ inputs.skip_provision && '1' || '' }}
           TESTFLINGER_IMAGE: >-
             ${{ matrix.platform == 'krackan' && vars.TESTFLINGER_NPU_IMAGE_KRACKAN
             || matrix.platform == 'strix-halo' && vars.TESTFLINGER_NPU_IMAGE_STRIX_HALO || '' }}

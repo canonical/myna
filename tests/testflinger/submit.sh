@@ -85,6 +85,9 @@ if [ "$SUITE" = npu ]; then
     # Never keep the install: npu-prepare.sh changes the kernel and apt
     # pockets of a shared machine.
     PROVISION="url: ${TESTFLINGER_IMAGE:?npu needs TESTFLINGER_IMAGE, a noble OEM ISO URL}"
+    # Iterating on prepare/suite scripts: keep what the last run left, which
+    # saves the 14 minute install. A first run still needs the image.
+    [ -z "${TESTFLINGER_SKIP_PROVISION:-}" ] || PROVISION="skip: true"
 fi
 sed -e "s/__QUEUE__/$QUEUE/" -e "s|__PROVISION__|$PROVISION|" -e "s/__SUITE__/$SUITE/g" \
     -e "s/__COMMIT__/$COMMIT/" "$HERE/job.yaml" > "$WORK/job.yaml"
