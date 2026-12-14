@@ -125,7 +125,7 @@ lab hardware (Testflinger). The daemon still ends a dictation that lost audio,
 so a failed suite whose daemon logged `ctrl: capture lost` runs once more,
 keeping the first attempt as `<suite>-lost-audio`. Every suite's artifacts
 carry `out/cpu-guest.log` and `cpu-host.log` (`tools/cpu-sample.sh`): busy,
-steal and CPU pressure a second, in the VM and on the host, `out/stall-guest.log`
+steal, CPU pressure, unwritten memory and I/O pressure a second, in the VM and on the host, `out/stall-guest.log`
 (`tools/stall-probe.py`, a SCHED_FIFO 10 ms timer in the guest that logs every
 wakeup 40 ms late: the host stopped the vCPUs) and `suite.log` (the suite's output
 with UTC times). A suite that still fails after the retry is classified by

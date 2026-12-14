@@ -9,6 +9,8 @@
 #   steal%    time the hypervisor ran something else on our vCPUs
 #   psi-ms    CPU pressure: ms some runnable task waited for a CPU
 #   load1     the 1-minute load average
+#   dirty-mb  memory dirty or under writeback (data a flusher still owes a disk)
+#   io-ms     I/O pressure: ms some task waited for a disk
 #
 # A second past 200 ms of pressure adds a line naming the five busiest
 # processes over the next 0.2 s. A second in which kswapd scanned 256 pages
@@ -28,6 +30,8 @@ stat() { read -r _ user nice system idle iowait irq softirq steal _ < /proc/stat
 psi() { sed -n 's/^some .*total=//p' /proc/pressure/cpu 2>/dev/null || echo 0; }
 scanned() { awk '$1 == "pgscan_kswapd" { print $2; exit }' /proc/vmstat 2>/dev/null || echo 0; }
 mempsi() { sed -n 's/^some .*total=//p' /proc/pressure/memory 2>/dev/null || echo 0; }
+iopsi() { sed -n 's/^some .*total=//p' /proc/pressure/io 2>/dev/null || echo 0; }
+dirty() { awk '/^(Dirty|Writeback):/ { k += $2 } END { print int(k / 1024) }' /proc/meminfo; }
 loops() {
     ps -eL -o pid=,cls=,rtprio=,comm= | awk '$4 ~ /data-loop/ {
         f = "/proc/" $1 "/comm"; p = "?"; getline p < f; close(f)
@@ -35,15 +39,15 @@ loops() {
 }
 p_loops=''
 stat; p_busy=$((user + nice + system + irq + softirq)) p_steal=$steal
-p_total=$((p_busy + idle + iowait + steal)) p_psi=$(psi) p_scan=$(scanned) p_mem=$(mempsi)
-echo "time busy% steal% psi-ms load1 ($cpus CPUs)"
+p_total=$((p_busy + idle + iowait + steal)) p_psi=$(psi) p_scan=$(scanned) p_mem=$(mempsi) p_io=$(iopsi)
+echo "time busy% steal% psi-ms load1 dirty-mb io-ms ($cpus CPUs)"
 while sleep 1; do
     [ -z "$watch" ] || kill -0 "$watch" 2>/dev/null || exit 0
     stat; busy=$((user + nice + system + irq + softirq))
-    total=$((busy + idle + iowait + steal)) now=$(psi)
+    total=$((busy + idle + iowait + steal)) now=$(psi) io=$(iopsi)
     span=$((total - p_total)); [ "$span" -gt 0 ] || span=1
     echo "$(date +%T.%6N) $((100 * (busy - p_busy) / span)) $((100 * (steal - p_steal) / span))" \
-        "$(((now - p_psi) / 1000)) $(cut -d' ' -f1 /proc/loadavg)"
+        "$(((now - p_psi) / 1000)) $(cut -d' ' -f1 /proc/loadavg) $(dirty) $(((io - p_io) / 1000))"
     if [ $(((now - p_psi) / 1000)) -gt 200 ]; then
         top -bn2 -d0.2 -w 200 | awk '/^top -/ { n++ } n == 2 && f { printf " %s=%s", $12, $9; if (++k == 5) exit }
             n == 2 && $1 == "PID" { f = 1 }' | sed 's/^/  busiest:/'; echo
@@ -54,5 +58,5 @@ while sleep 1; do
     l=$(loops)
     [ "$l" = "$p_loops" ] || echo "  data-loops:${l:- none}"
     p_loops=$l
-    p_busy=$busy p_steal=$steal p_total=$total p_psi=$now
+    p_busy=$busy p_steal=$steal p_total=$total p_psi=$now p_io=$io
 done
