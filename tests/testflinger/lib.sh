@@ -34,10 +34,13 @@ lab_setup() {
     tar -xzf fleurs-smoke.tar.gz
 }
 
-# Performance governor and a built myna-bench in $BENCH.
-lab_bench() {
-    # Lab images boot on powersave, which the bench refuses: its numbers are
-    # not comparable. The machine is throwaway, so nothing is restored.
+# Put every cpu on the performance governor and say who holds it there.
+lab_governor() {
+    # OEM images run a profile daemon that puts powersave back after the
+    # fact; the throwaway machine does not need it.
+    for u in power-profiles-daemon tuned ondemand cpufrequtils; do
+        systemctl disable --now "$u" 2>/dev/null || true
+    done
     for g in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor; do
         [ -e "$g" ] || continue
         echo performance > "$g" || true
@@ -45,6 +48,7 @@ lab_bench() {
     {
         echo "driver: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver 2>&1)"
         echo "available: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors 2>&1)"
+        systemctl list-units --no-legend 'power-profiles*' 'tuned*' 'ondemand*' 'cpufreq*' 2>&1
         grep -H . /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor 2>&1
     } > cpufreq.out
     cat cpufreq.out
@@ -52,11 +56,19 @@ lab_bench() {
         echo "cannot set the performance governor on this machine, see cpufreq.out" >&2
         exit 1
     fi
+}
 
+# Performance governor and a built myna-bench in $BENCH.
+lab_bench() {
     apt-get install -y -q python3-venv
     "$HERE/../../dev/build-bench.sh"
     # shellcheck disable=SC2034 # the sourcing suite runs it
     BENCH="python3 $HERE/../../myna-bench.pyz"
+    # Lab images boot on powersave, which the bench refuses: its numbers are
+    # not comparable. Last before the run, since the build takes long enough
+    # for a boot-time unit to put powersave back. The machine is throwaway,
+    # so nothing is restored.
+    lab_governor
 }
 
 # No AppArmor denial over the whole run.
