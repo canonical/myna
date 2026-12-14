@@ -231,7 +231,7 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
 
 /// Until the setups list has its rows and the sweep of them is done.
 fn wait_for_rows(window: &ui::MainWindow) {
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     loop {
         crate::processing_ui::tests::pump(50);
         let mut all = Vec::new();
