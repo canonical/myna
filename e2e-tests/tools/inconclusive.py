@@ -46,9 +46,7 @@ SKEW = 2  # seconds a FAIL may precede the loss line: the runner and the guest c
 SLACK = 3  # seconds between a loss line and its evidence
 STALL_MS = 40
 STEAL = 5
-STARVE_WINDOW = (
-    60  # seconds before the first FAIL in which the guest must have been starved
-)
+STARVE_WINDOW = 60  # seconds before the first FAIL in which the guest must have been starved
 STARVE_STEAL = 10  # percent of the vCPUs the host took, per second sampled
 STARVE_SECS = 2  # seconds of it that make steal sustained
 
@@ -64,14 +62,10 @@ DRIVER_STEP = re.compile(r"^shot-driver: [a-z]+:")
 # A suite's evidence for a failure it already asserted (keys_report, the
 # statuses a setups check saw): context, not a failure.
 NOTE = "note: "
-DICTATION = re.compile(
-    r"\b(recording|typed|states went|field holds|history entry|LastError)\b"
-)
+DICTATION = re.compile(r"\b(recording|typed|states went|field holds|history entry|LastError)\b")
 KSWAPD = re.compile(r"(?<![\w-])kswapd\d*=([\d.]+)")
 RECLAIM = re.compile(r"^\s+reclaim:.*\bpgscan-kswapd=(\d+)")
-FIRST_TEXT = re.compile(
-    r"ctrl: press: starting utterance|inject: (?:preedit|final|committed)\b"
-)
+FIRST_TEXT = re.compile(r"ctrl: press: starting utterance|inject: (?:preedit|final|committed)\b")
 STALL = re.compile(r"^(\d\d):(\d\d):(\d\d(?:\.\d+)?) stall (\d+) ms")
 
 
@@ -207,16 +201,12 @@ def starved(fails, journal, cpu):
     near = [(t, v) for t, v in steal if -SKEW <= after(t, root_t) <= STARVE_WINDOW]
     over = [v for _, v in near if v >= STARVE_STEAL]
     swap = [
-        f"{clock(t)} {what}"
-        for t, what in kswapd
-        if -SKEW <= after(t, root_t) <= STARVE_WINDOW
+        f"{clock(t)} {what}" for t, what in kswapd if -SKEW <= after(t, root_t) <= STARVE_WINDOW
     ]
     if len(over) < STARVE_SECS and not swap:
         return False, None
     peak = max((v for _, v in near), default=0)
-    parts = [
-        f"steal {peak} % at peak, {len(over)} s of {len(near)} over {STARVE_STEAL} %"
-    ]
+    parts = [f"steal {peak} % at peak, {len(over)} s of {len(near)} over {STARVE_STEAL} %"]
     parts += swap[:3] or ["no kswapd"]
     lat = first_text_latencies(journal, root_t)
     if len(lat) >= 3:
@@ -238,9 +228,7 @@ def classify(suite_log, journal, cpu, stalls, suite=None, tag=None):
     others = [
         x
         for _, x in events
-        if not x.startswith(
-            ("PASS:", "FAIL:", "==", "[timing]", "suite had failures", NOTE)
-        )
+        if not x.startswith(("PASS:", "FAIL:", "==", "[timing]", "suite had failures", NOTE))
         and not JOURNAL.search(x)
         and not DRIVER_STEP.match(x)
         and OTHER.search(x)
@@ -289,9 +277,7 @@ def classify(suite_log, journal, cpu, stalls, suite=None, tag=None):
 
 
 def label(e):
-    return (
-        f"loss {e['loss']}" if "loss" in e else f"starved before FAIL at {e['starved']}"
-    )
+    return f"loss {e['loss']}" if "loss" in e else f"starved before FAIL at {e['starved']}"
 
 
 def cmd_classify(a):
@@ -334,19 +320,11 @@ def cmd_result(a):
     if not now:
         lines.append("None.")
     for (tag, suite), r in sorted(now.items()):
-        lines.append(
-            f"- {tag} `{suite}`: INCONCLUSIVE, neither passed nor failed. {r['reason']}"
-        )
-        lines += [
-            f"  - {label(e)}: {'; '.join(e['signs'])}" for e in r.get("evidence", [])
-        ]
+        lines.append(f"- {tag} `{suite}`: INCONCLUSIVE, neither passed nor failed. {r['reason']}")
+        lines += [f"  - {label(e)}: {'; '.join(e['signs'])}" for e in r.get("evidence", [])]
     for tag, suite in streaks:
-        lines.append(
-            f"- FAILED: {tag} `{suite}` was inconclusive on {a.nights} nights running"
-        )
-        print(
-            f"::error title=e2e {tag} {suite}::inconclusive on {a.nights} nights running"
-        )
+        lines.append(f"- FAILED: {tag} `{suite}` was inconclusive on {a.nights} nights running")
+        print(f"::error title=e2e {tag} {suite}::inconclusive on {a.nights} nights running")
     text = "\n".join(lines) + "\n"
     if a.summary == "-":
         sys.stderr.write(text)

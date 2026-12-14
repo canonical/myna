@@ -109,24 +109,18 @@ class Classify(unittest.TestCase):
         self.assertTrue(run(extra=(note,), stalls=["14:51:19.000 stall 500 ms"])[0])
 
     def test_no_fail_line_stays_failed(self):
-        ok, _, _ = inc.classify(
-            suite((29, "PASS: x")), [LOSS], [], ["14:51:19.000 stall 500 ms"]
-        )
+        ok, _, _ = inc.classify(suite((29, "PASS: x")), [LOSS], [], ["14:51:19.000 stall 500 ms"])
         self.assertFalse(ok)
 
     def test_a_fail_just_before_its_loss_line_counts(self):
         self.assertTrue(
-            run(fails=((18, "FAIL: recording"),), stalls=["14:51:19.000 stall 500 ms"])[
-                0
-            ]
+            run(fails=((18, "FAIL: recording"),), stalls=["14:51:19.000 stall 500 ms"])[0]
         )
 
     def test_midnight(self):
         loss = LOSS.replace("14:51:19", "23:59:59")
         lines = ["2026-12-07T00:00:05.0000000Z FAIL: recording"]
-        self.assertTrue(
-            inc.classify(lines, [loss], [], ["23:59:58.500 stall 90 ms"])[0]
-        )
+        self.assertTrue(inc.classify(lines, [loss], [], ["23:59:58.500 stall 90 ms"])[0])
 
     def test_only_the_last_attempt_of_a_job_log_counts(self):
         log = [
@@ -138,9 +132,7 @@ class Classify(unittest.TestCase):
             "2026-12-06T14:51:59.0000000Z == read-aloud rc=1",
         ]
         self.assertTrue(
-            inc.classify(log, [LOSS], [], ["14:51:19.000 stall 500 ms"], "read-aloud")[
-                0
-            ]
+            inc.classify(log, [LOSS], [], ["14:51:19.000 stall 500 ms"], "read-aloud")[0]
         )
 
 
@@ -148,9 +140,7 @@ def starved(steal=12, secs=range(10, 30), kswapd=True):
     """cpu-sample.sh lines for the minute before a FAIL at 14:51:29."""
     lines = [f"14:51:{s:02d}.100000 30 {steal} 50 1.33" for s in secs]
     if kswapd:
-        lines.insert(
-            len(lines) // 2, "  busiest: python3=73.8 kswapd0=13.8 kwin_wayland=9.2"
-        )
+        lines.insert(len(lines) // 2, "  busiest: python3=73.8 kswapd0=13.8 kwin_wayland=9.2")
     return lines
 
 
@@ -219,9 +209,7 @@ class StarvedGuest(unittest.TestCase):
         fast = [line for s in (0, 10, 20) for line in utterance(s, s + 5, minute=49)]
         slow = utterance(30, 55, minute=49)
         _, _, record = self.classify(starved(kswapd=False), journal=fast + slow)
-        self.assertIn(
-            "slowest first text 25.0 s, the others a median 5.0 s", self.note(record)
-        )
+        self.assertIn("slowest first text 25.0 s, the others a median 5.0 s", self.note(record))
 
     def test_the_reclaim_line_is_cited(self):
         _, _, record = self.classify(
@@ -256,9 +244,7 @@ class StarvedGuest(unittest.TestCase):
                     self.FAIL,
                     ((29, "FAIL: recording"), (59, "FAIL: no LastError")),
                 ):
-                    self.assertFalse(
-                        self.classify(starved(steal, kswapd=kswapd), fails=fails)[0]
-                    )
+                    self.assertFalse(self.classify(starved(steal, kswapd=kswapd), fails=fails)[0])
 
 
 class Result(unittest.TestCase):
@@ -271,9 +257,7 @@ class Result(unittest.TestCase):
             d.mkdir()
             for tag, suite_name in flagged:
                 (d / f"{tag}-{suite_name}.json").write_text(
-                    json.dumps(
-                        {"tag": tag, "suite": suite_name, "reason": "r", "evidence": []}
-                    )
+                    json.dumps({"tag": tag, "suite": suite_name, "reason": "r", "evidence": []})
                 )
             dirs.append(str(d))
         return dirs
@@ -296,9 +280,7 @@ class Result(unittest.TestCase):
         return rc, out.getvalue(), summary.read_text()
 
     def test_listed_with_an_annotation_and_not_failed(self):
-        rc, out, summary = self.result(
-            self.nights([("kde-resolute", "read-aloud")], [], [])
-        )
+        rc, out, summary = self.result(self.nights([("kde-resolute", "read-aloud")], [], []))
         self.assertEqual(rc, 0)
         self.assertIn("::warning title=INCONCLUSIVE e2e kde-resolute read-aloud::", out)
         self.assertIn("kde-resolute `read-aloud`: INCONCLUSIVE", summary)
@@ -316,9 +298,7 @@ class Result(unittest.TestCase):
         self.assertEqual(self.result(self.nights(both, both))[0], 0)
 
     def test_another_suite_does_not_count(self):
-        self.assertEqual(
-            self.result(self.nights([("a", "x")], [("a", "y")], [("a", "x")]))[0], 0
-        )
+        self.assertEqual(self.result(self.nights([("a", "x")], [("a", "y")], [("a", "x")]))[0], 0)
 
     def test_none(self):
         rc, _, summary = self.result(self.nights([], [], []))
