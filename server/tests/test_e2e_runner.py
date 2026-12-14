@@ -6,6 +6,7 @@ these cover what it decides before and after a suite, not the suites.
 
 from __future__ import annotations
 
+import datetime
 import os
 import re
 import shutil
@@ -29,6 +30,7 @@ case "$*" in
     # snap list truncates a branch channel; snap info does not.
     *"snap list"*) echo "myna-parakeet 0.3.3 90 latest/edge/…" ;;
     *"snap info"*) echo "tracking:     latest/edge/main" ;;
+    *"file pull"*) for last; do :; done; [ -z "${FAKE_OUT:-}" ] || cp -r "$FAKE_OUT" "${last}out" ;;
     *journalctl*) [ -n "${FAKE_NO_JOURNAL:-}" ] || echo "Dec 11 12:00:00 vm kernel: Linux" ;;
 esac
 """
@@ -47,6 +49,7 @@ def rig(tmp_path: Path) -> Path:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO / "e2e-tests" / name, target)
     _executable(tmp_path / "e2e-tests/tools/cpu-sample.sh", "#!/bin/sh\nexec /bin/sleep 30\n")
+    shutil.copy(REPO / "e2e-tests/tools/inconclusive.py", tmp_path / "e2e-tests/tools/")
     _executable(tmp_path / "dev/timed.sh", "#!/bin/sh\n")
     _executable(tmp_path / "tests/lib/apparmor_denials.py", "")
     _executable(tmp_path / "bin/lxc", FAKE_LXC)
@@ -185,6 +188,28 @@ def test_the_matrix_table_names_what_ran_and_what_was_skipped(rig: Path) -> None
     assert rc != 0, out
     assert re.search(r"gnome:noble\s+plain\s+pass", out), out
     assert re.search(r"gnome:noble\s+needy\s+SKIPPED", out), out
+
+
+def test_an_empty_dictation_on_a_starved_guest_fails_once_with_the_numbers(rig: Path) -> None:
+    now = datetime.datetime.now(datetime.timezone.utc)
+    out = rig / "guest-out"
+    out.mkdir()
+    rows = [
+        f"{(now - datetime.timedelta(seconds=b)).strftime('%H:%M:%S.%f')} 30 14 50 1.33"
+        for b in range(60, -3, -1)
+    ]
+    (out / "cpu-guest.log").write_text("\n".join(rows) + "\n")
+    runs = rig / "runs"
+    _suite(
+        rig,
+        "plain",
+        body=f'echo x >> "{runs}"; echo "FAIL: Parakeet: something is typed"; exit 1',
+    )
+    rc, text, summary = _suites(rig, FAKE_OUT=str(out))
+    assert rc != 0, text
+    assert len(runs.read_text().split()) == 1, text
+    assert "note: guest starved before" in text
+    assert "INCONCLUSIVE" not in summary
 
 
 def _header(suite: Path, key: str) -> list[str]:

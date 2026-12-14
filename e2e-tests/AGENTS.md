@@ -136,7 +136,10 @@ suite is INCONCLUSIVE - neither passed nor failed. Its job passes with a
 `::warning::` and a summary line, the `inconclusive-<set>` artifact keeps the record,
 and `e2e-result` lists it and fails a nightly on main when one suite was
 inconclusive three nights running, so a code regression that loses audio cannot
-hide behind the host. Any other FAIL fails. CPU pressure alone is no evidence: our
+hide behind the host. A dictation FAIL that follows a starved guest (10 % steal for
+2 s, or kswapd busy, in the minute before) stays a FAIL, and `classified.txt` gets a
+`note: ` line with the numbers: CI guests are that starved on green runs too, so
+24 of 40 injected genuine failures would have read as starved. Any other FAIL fails. CPU pressure alone is no evidence: our
 own load causes it. PipeWire still
 runs realtime to make such losses rarer: linger starts PipeWire before the login session, when RTKit grants nothing,
 so the same stage puts `ubuntu` in the `pipewire` group, whose rlimits
