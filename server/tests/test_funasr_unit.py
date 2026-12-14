@@ -802,6 +802,49 @@ def test_the_speech_span_of_digital_silence_or_dither_is_empty(rms):
     assert len(funasr_mod._speech_span(_noise(4.0, rms))) == 0
 
 
+def _span_seconds(*parts: tuple[float, float]) -> float:
+    """The speech span of consecutive stretches of (seconds, RMS) noise."""
+    samples = np.concatenate([_noise(sec, rms, seed=i) for i, (sec, rms) in enumerate(parts)])
+    return len(funasr_mod._speech_span(samples)) / _RATE
+
+
+def test_the_speech_span_keeps_a_margin_of_ten_frames_each_side_of_the_speech():
+    # 0.5 s is 25 frames of 320 samples; 10 more each side: 45 frames, 0.9 s.
+    assert _span_seconds((2.0, 0.0001), (0.5, 0.1), (2.0, 0.0001)) == pytest.approx(0.9)
+
+
+def test_the_speech_span_has_a_margin_only_where_there_is_room_for_one():
+    assert _span_seconds((0.5, 0.1), (2.0, 0.0001)) == pytest.approx(0.7)
+    assert _span_seconds((2.0, 0.0001), (0.5, 0.1)) == pytest.approx(0.7)
+
+
+def test_a_clip_shorter_than_one_frame_has_no_speech_span():
+    assert len(funasr_mod._speech_span(np.ones(100, np.float32))) == 0
+    assert len(funasr_mod._speech_span(np.zeros(0, np.float32))) == 0
+
+
+@pytest.mark.parametrize(("rms", "seconds"), [(0.00045, 0.0), (0.00055, 2.0), (0.00075, 2.0)])
+def test_the_speech_span_floor_sits_between_dither_and_quiet_speech(rms, seconds):
+    assert _span_seconds((2.0, rms)) == pytest.approx(seconds)
+
+
+def test_words_much_quieter_than_the_loudest_are_not_speech_at_the_edges():
+    # A tenth of the loudest frames' level (0.2) is the bar: 0.015 is under it.
+    assert _span_seconds((1.0, 0.015), (1.0, 0.2), (1.0, 0.015)) == pytest.approx(1.4)
+
+
+def test_words_above_a_tenth_of_the_loudest_are_speech():
+    span = _span_seconds((1.0, 0.0001), (1.0, 0.05), (1.0, 0.2), (1.0, 0.0001))
+    assert span == pytest.approx(2.4)
+
+
+def test_the_bar_is_set_by_the_loud_frames_not_the_typical_one():
+    # Half the frames are louder than 0.05, so the median would set a bar
+    # (0.005) that 0.015 clears; the ninetieth percentile's (0.02) it does not.
+    span = _span_seconds((1.0, 0.015), (1.0, 0.0001), (1.0, 0.05), (2.0, 0.2))
+    assert span == pytest.approx(3.2)
+
+
 async def test_streaming_decodes_speech_recorded_quietly():
     pcm = np.concatenate([np.zeros(_RATE, np.int16), _noise(3.0, 0.0015) * 32768, np.zeros(_RATE)])
     model = _StubModel(output="<|en|>Hello there.")
