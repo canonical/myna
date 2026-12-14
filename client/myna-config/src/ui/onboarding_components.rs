@@ -162,7 +162,11 @@ impl OnboardingComponents {
         imp.status_spinner.set_visible(busy);
         imp.status_spinner.set_spinning(busy);
         imp.status_warning.set_visible(warning);
+        let appears = !text.is_empty() && imp.status_label.label().is_empty();
         imp.status_label.set_label(text);
+        if appears {
+            self.scroll_to_status();
+        }
         let note = !busy && !warning;
         if note != imp.status_label.has_css_class("dim-label") {
             if note {
@@ -173,6 +177,26 @@ impl OnboardingComponents {
         }
         imp.status
             .update_state(&[gtk::accessible::State::Busy(busy)]);
+    }
+}
+
+impl OnboardingComponents {
+    /// Where the status line is, when large text makes the page taller than
+    /// the window and the line would wait below the Next bar for a scroll
+    /// nobody knows to make. Only as it appears: after that the reader
+    /// keeps the page where they put it.
+    fn scroll_to_status(&self) {
+        let page = self.downgrade();
+        glib::idle_add_local_once(move || {
+            let scroller = page
+                .upgrade()
+                .and_then(|page| page.child())
+                .and_downcast::<gtk::ScrolledWindow>();
+            if let Some(scroller) = scroller {
+                let adjustment = scroller.vadjustment();
+                adjustment.set_value(adjustment.upper() - adjustment.page_size());
+            }
+        });
     }
 }
 

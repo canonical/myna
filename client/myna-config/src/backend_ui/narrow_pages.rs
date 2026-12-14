@@ -180,3 +180,57 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
         assert!(found.is_empty(), "{found:#?}");
     });
 }
+
+/// The wizard: its Next bar and the page above it.
+#[test]
+fn the_wizard_keeps_its_words_whole_and_its_status_above_next_at_large_text() {
+    on_gtk_thread(|| {
+        let _text = NarrowWindow::large_text();
+        ui::register_resources();
+        let app = adw::Application::builder()
+            .application_id("com.canonical.Myna.ConfigTest")
+            .build();
+        let window = ui::OnboardingWindow::new(&app);
+        window.set_default_size(NARROW, 640);
+        let page = ui::OnboardingComponents::new();
+        page.show_status(ui::ComponentsStatus::Installing(
+            "Installing the Parakeet speech model, 41 MB of 650 MB",
+            0.3,
+        ));
+        let toolbar = adw::ToolbarView::new();
+        toolbar.add_top_bar(&adw::HeaderBar::builder().show_title(false).build());
+        toolbar.set_content(Some(&page));
+        window.navigation().add(&adw::NavigationPage::with_tag(
+            &toolbar,
+            "Install",
+            "components",
+        ));
+        window.present();
+        crate::processing_ui::tests::pump(150);
+        let mut found = ui::narrow::audit::broken_words(window.upcast_ref());
+        let needs = crate::processing_ui::tests::min_width(&window.overlay());
+        if needs > NARROW {
+            found.push(format!(
+                "the window needs {needs} px: {:#?}",
+                crate::processing_ui::tests::too_wide(window.overlay().upcast_ref(), NARROW)
+            ));
+        }
+        let status = page.status_label();
+        let bar = window.forward_button();
+        let status_bottom = status
+            .compute_bounds(&window)
+            .map(|b| b.y() + b.height())
+            .unwrap_or_default();
+        let next_top = bar
+            .compute_bounds(&window)
+            .map(|b| b.y())
+            .unwrap_or_default();
+        if status_bottom > next_top {
+            found.push(format!(
+                "the status ends at {status_bottom}, under Next at {next_top}"
+            ));
+        }
+        window.destroy();
+        assert!(found.is_empty(), "{found:#?}");
+    });
+}
