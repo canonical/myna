@@ -51,8 +51,8 @@ shot --polkit allow \
 step 2 "a family's languages open as a list"
 shot --polkit allow \
     waitfor:Diagnostics "click:Advanced" "scrollat:550,500#40" "click:Manage Plugins" \
-    "click:Languages: English, Deutsch +23" "waitfor:Italiano" shot:$S/02-languages.png \
-    key:Escape "gone:Italiano" "waitfor:Speech Models" \
+    "click:Languages: English, Deutsch +23" "waitfor:Slovenčina" shot:$S/02-languages.png \
+    key:Escape "gone:Slovenčina" "waitfor:Speech Models" \
     || { echo "the languages did not open" >&2; FAILED=1; }
 
 step 3 "an add-on install: refused, then allowed, then removed"
