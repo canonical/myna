@@ -549,6 +549,68 @@ mod tests {
     }
 
     #[test]
+    fn a_commit_that_covers_the_start_swaps_in_its_words_and_keeps_the_rest() {
+        let mut t = Transcript::default();
+        draft(&mut t, "Ask Moral. Three four. Five");
+        draft(&mut t, "Ask Moral. Three four. Five six");
+        t.settle_agreed(closed);
+        t.delta("a", " Ask Morel.", false);
+        assert_eq!(t.display(Revisions::Final).0, "Ask Morel. Three four.");
+        t.delta("a", " Three four. Five six.", false);
+        assert_eq!(
+            t.display(Revisions::Final).0,
+            "Ask Morel. Three four. Five six."
+        );
+    }
+
+    #[test]
+    fn a_commit_that_covers_none_of_the_words_taken_leaves_them_alone() {
+        let mut t = Transcript::default();
+        draft(&mut t, "Hello there. How are");
+        draft(&mut t, "Hello there. How are you? Fine");
+        t.settle_agreed(closed);
+        t.delta("a", " ", false);
+        assert_eq!(t.display(Revisions::Final).0, "Hello there.");
+    }
+
+    #[test]
+    fn words_that_are_missing_cost_one_and_near_spellings_a_third() {
+        let owned = |w: &[&str]| w.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let cost = |a: &[&str], b: &[&str]| distance(&owned(a), b.iter().copied());
+        assert_eq!(cost(&["one", "two"], &["one", "two"]), 0.0);
+        assert_eq!(cost(&["one", "two"], &[]), 2.0);
+        assert_eq!(cost(&[], &["one", "two", "six"]), 3.0);
+        assert_eq!(cost(&["one", "two"], &["one"]), 1.0);
+        assert_eq!(cost(&["moral"], &["morel"]), 0.3);
+        assert_eq!(cost(&["abcd"], &["abef"]), 0.3, "two edits is still near");
+        assert_eq!(
+            cost(&["abcd"], &["aefg"]),
+            1.0,
+            "three edits is another word"
+        );
+        assert_eq!(
+            cost(&["cat"], &["cats"]),
+            1.0,
+            "a short word is another word"
+        );
+        assert_eq!(cost(&["abcd"], &["abcdefgh"]), 1.0);
+        assert_eq!(cost(&["x", "y"], &["z", "w"]), 2.0);
+        assert_eq!(cost(&["one", "two", "six"], &["one", "six"]), 1.0);
+    }
+
+    #[test]
+    fn the_letter_edits_between_two_words_are_counted() {
+        assert_eq!(edits("", ""), 0);
+        assert_eq!(edits("same", "same"), 0);
+        assert_eq!(edits("", "abc"), 3);
+        assert_eq!(edits("abc", ""), 3);
+        assert_eq!(edits("abcd", "abxd"), 1);
+        assert_eq!(edits("kitten", "sitting"), 3);
+        assert_eq!(edits("flaw", "lawn"), 2);
+        assert_eq!(edits("sunday", "saturday"), 3);
+    }
+
+    #[test]
     fn unstable_hypotheses_replace_each_other() {
         let mut t = Transcript::default();
         t.delta("a", "We've also", true);
