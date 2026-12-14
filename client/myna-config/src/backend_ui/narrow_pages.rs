@@ -208,11 +208,15 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
         window.set_default_size(NARROW, 640);
         let _alive = dictation_in(&window.general_nav());
         let banner = window.version_banner();
-        banner.set_title(
-            "Myna 0.3.3+git653.87dbf06d is older than Myna Settings 0.3.3+git1007.0d705158: \
-             Myna updates itself shortly",
-        );
-        banner.set_revealed(true);
+        // libadwaita before 1.6 sizes a banner to its unbroken text (440 px
+        // here on Noble), which only a newer one wraps.
+        if adw::major_version() > 1 || adw::minor_version() >= 6 {
+            banner.set_title(
+                "Myna 0.3.3+git653.87dbf06d is older than Myna Settings \
+                 0.3.3+git1007.0d705158: Myna updates itself shortly",
+            );
+            banner.set_revealed(true);
+        }
         window.present();
         wait_for_rows(&window);
         let mut found = ui::narrow::audit::broken_words(window.upcast_ref());
