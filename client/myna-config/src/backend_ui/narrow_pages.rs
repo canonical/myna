@@ -214,7 +214,7 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
         );
         banner.set_revealed(true);
         window.present();
-        crate::processing_ui::tests::settle_layout(&window);
+        wait_for_rows(&window);
         let mut found = ui::narrow::audit::broken_words(window.upcast_ref());
         let needs = crate::processing_ui::tests::min_width(&window.overlay());
         if needs > NARROW {
@@ -227,6 +227,24 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
         window.destroy();
         assert!(found.is_empty(), "{found:#?}");
     });
+}
+
+/// Until the setups list has its rows and the sweep of them is done.
+fn wait_for_rows(window: &ui::MainWindow) {
+    let start = std::time::Instant::now();
+    loop {
+        crate::processing_ui::tests::pump(50);
+        let mut all = Vec::new();
+        crate::processing_ui::tests::all(window.upcast_ref(), &mut all);
+        let rows = all.iter().any(|w| {
+            w.downcast_ref::<gtk::Label>()
+                .is_some_and(|l| l.label() == "Interpreter")
+        });
+        if rows || start.elapsed().as_secs() > 5 {
+            break;
+        }
+    }
+    crate::processing_ui::tests::settle_layout(window);
 }
 
 /// A picture of `window` when `MYNA_NARROW_SHOTS` names a folder.

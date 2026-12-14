@@ -71,9 +71,7 @@ impl MainWindow {
         super::narrow::install(&window);
         window.add_compact_tabs();
         // Its text holds a version, which is one long word.
-        window
-            .version_banner()
-            .add_css_class(super::narrow::VERBATIM);
+        super::narrow::set_verbatim(&window.version_banner(), true);
         window
     }
 

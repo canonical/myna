@@ -143,6 +143,21 @@ fn visit(root: &gtk::Widget) {
 /// Set on the label, or on the row whose subtitle it is.
 pub const VERBATIM: &str = "verbatim";
 
+/// Mark `widget` as holding verbatim text, or take the mark off, and sweep
+/// it again, since a class change is not a change of children.
+pub fn set_verbatim(widget: &impl IsA<gtk::Widget>, verbatim: bool) {
+    let widget = widget.as_ref();
+    if verbatim == widget.has_css_class(VERBATIM) {
+        return;
+    }
+    if verbatim {
+        widget.add_css_class(VERBATIM);
+    } else {
+        widget.remove_css_class(VERBATIM);
+    }
+    schedule(widget);
+}
+
 /// Whether `label` holds verbatim text.
 pub fn is_verbatim(label: &gtk::Label) -> bool {
     label.has_css_class(VERBATIM)

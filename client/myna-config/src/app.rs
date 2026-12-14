@@ -593,11 +593,7 @@ fn ready_page(
                     row.set_subtitle(&crate::markup::escape_markup(&subtitle));
                     let command = *state == crate::shortcut::ShortcutState::Unsupported;
                     row.set_subtitle_selectable(command);
-                    if command {
-                        row.add_css_class(ui::narrow::VERBATIM);
-                    } else {
-                        row.remove_css_class(ui::narrow::VERBATIM);
-                    }
+                    ui::narrow::set_verbatim(&row, command);
                 }
             }
         }),

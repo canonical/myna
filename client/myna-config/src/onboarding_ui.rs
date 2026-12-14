@@ -206,11 +206,10 @@ impl OnboardingUi {
                 let description = shortcut_page.description();
                 move |state, _| {
                     description.set_label(&crate::shortcut_ui::onboarding_description(state));
-                    if *state == crate::shortcut::ShortcutState::Unsupported {
-                        description.add_css_class(ui::narrow::VERBATIM);
-                    } else {
-                        description.remove_css_class(ui::narrow::VERBATIM);
-                    }
+                    ui::narrow::set_verbatim(
+                        &description,
+                        *state == crate::shortcut::ShortcutState::Unsupported,
+                    );
                 }
             }),
         );
