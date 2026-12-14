@@ -1878,6 +1878,70 @@ mod tests {
         );
     }
 
+    /// A setup with no Read aloud output never asks for a voice: the reader
+    /// is only made when one is wanted.
+    #[tokio::test(start_paused = true)]
+    async fn a_setup_without_read_aloud_reads_nothing_though_a_voice_is_there() {
+        let graph = captions(
+            "talk",
+            Source::App {
+                name: "Firefox".into(),
+            },
+        );
+        let rig = rig(vec![app(7, "Firefox")], vec![graph]);
+        let heard = Arc::new(Heard::default());
+        *rig.fake.speaker.lock().unwrap() = Some(heard.clone());
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Ready,
+            OrchestratorEvent::Language("en".into()),
+            OrchestratorEvent::Final("Hello there. How are".into()),
+            OrchestratorEvent::Final(" you? Fine and".into()),
+        ];
+        settle().await;
+        settle().await;
+        assert_eq!(
+            status(&rig, "talk").unwrap().text,
+            "Hello there. How are you? Fine and"
+        );
+        assert!(heard.said.lock().unwrap().is_empty());
+        assert_eq!(
+            Arc::strong_count(&heard),
+            2,
+            "no reader holds the voice: only the rig and this test do"
+        );
+    }
+
+    /// Steps that change the words and a voice that reads them are two
+    /// things the captions wait on at once: both keep working.
+    #[tokio::test]
+    async fn a_setup_with_steps_and_a_voice_shows_and_reads_the_steps_words() {
+        let mut graph = spanish();
+        graph.outputs.push(Output {
+            sink: Sink::Speak,
+            steps: vec![],
+        });
+        graph.voice = Some("es-one".into());
+        let rig = rig(vec![app(7, "Firefox")], vec![graph]);
+        let heard = Arc::new(Heard::default());
+        *rig.fake.speaker.lock().unwrap() = Some(heard.clone());
+        *rig.fake.provider.lock().unwrap() = Some(translator("both", "es", Duration::ZERO));
+        *rig.fake.script.lock().unwrap() = vec![
+            OrchestratorEvent::Language("en".into()),
+            OrchestratorEvent::Final("Hello there.\n".into()),
+        ];
+        rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+        until(&rig, "translated", |c| c.text.contains("[es] Hello there.")).await;
+        for _ in 0..200 {
+            if !heard.said.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let said = heard.said.lock().unwrap().clone();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].0.contains("Hello there."), "{said:?}");
+    }
+
     /// The voice cannot wait for the model's commit, which comes every 16 s
     /// or more on continuous speech: a sentence the drafts agree on is
     /// spoken at once, and the commit that follows adds only what is new.

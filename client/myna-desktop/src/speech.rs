@@ -443,7 +443,18 @@ mod tests {
             .speak_at("Hi.", Some("en"), None, 1.25)
             .await
             .unwrap();
-        assert_eq!(*provider.speeds.lock().unwrap(), [None, None, Some(1.25)]);
+        speech
+            .speak_at("Hi.", Some("en"), None, 1.001)
+            .await
+            .unwrap();
+        speech
+            .speak_at("Hi.", Some("en"), None, 1.002)
+            .await
+            .unwrap();
+        assert_eq!(
+            *provider.speeds.lock().unwrap(),
+            [None, None, Some(1.25), None, Some(1.002)]
+        );
     }
 
     #[tokio::test]

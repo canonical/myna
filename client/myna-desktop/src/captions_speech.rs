@@ -365,6 +365,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn dropping_the_reader_stops_it_and_lets_go_of_the_voice() {
+        let voice = Arc::new(Voice::default());
+        let reader = Reader::new(reading(), voice.clone());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(Arc::strong_count(&voice), 2, "the reader holds the voice");
+        drop(reader);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(Arc::strong_count(&voice), 1, "its task ended with it");
+    }
+
+    #[tokio::test]
+    async fn the_update_count_goes_up_by_one_for_each_change_of_the_problem() {
+        let voice = Arc::new(Voice::default());
+        *voice.refuse.lock().unwrap() = Some(SpeakError::NoVoice);
+        let mut reader = Reader::new(reading(), voice.clone());
+        let updates = reader.updates();
+        assert_eq!(*updates.borrow(), 0);
+        reader.feed("Hola.\n", Some("es"));
+        for _ in 0..200 {
+            if reader.problem().is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(*updates.borrow(), 1);
+        reader.feed("Otra.\n", Some("es"));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(*updates.borrow(), 1, "the same problem is no change");
+        *voice.refuse.lock().unwrap() = None;
+        reader.feed("Tercera.\n", Some("es"));
+        for _ in 0..200 {
+            if reader.problem().is_none() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(*updates.borrow(), 2);
+    }
+
+    #[tokio::test]
     async fn marks_with_no_words_are_not_spoken() {
         let voice = Arc::new(Voice::default());
         let mut reader = Reader::new(reading(), voice.clone());
