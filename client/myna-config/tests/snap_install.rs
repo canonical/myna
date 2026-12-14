@@ -431,3 +431,18 @@ fn a_component_install_restarts_the_daemon_unless_it_is_dictating() {
     assert_eq!(restarts_after_a_component(false), 1);
     assert_eq!(restarts_after_a_component(true), 0);
 }
+
+#[test]
+fn a_configurator_that_cannot_restart_a_service_says_so() {
+    let snapd = Snapd::default();
+    let failure = block_on(text_install::restart(
+        &snapd,
+        "myna-piper",
+        CancellationToken::new(),
+    ))
+    .unwrap_err();
+    assert!(
+        failure.to_string().contains("not supported here"),
+        "{failure}"
+    );
+}

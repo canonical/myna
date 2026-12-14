@@ -1051,6 +1051,46 @@ mod tests {
         assert_eq!(calls[0].timeout(), None);
     }
 
+    /// A service that gave up is started again as root under one pkexec.
+    #[test]
+    fn a_service_that_gave_up_is_restarted_through_one_pkexec() {
+        let service = crate::diarization_row::SNAP;
+        let operations = vec![snap(&["restart", service])];
+        let runner = FakeCommandRunner::scripted([Ok(CommandOutput::new(
+            Some(0),
+            plan_output(&operations, None),
+            "",
+        ))]);
+        let adapter = PkexecSystemConfigurator::new(Arc::new(runner.clone()))
+            .with_executor("/usr/bin/myna-config");
+
+        block_on(adapter.restart_service(service, CancellationToken::new())).unwrap();
+
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].executable(), "pkexec");
+        assert_eq!(
+            calls[0].arguments(),
+            [
+                "/usr/bin/myna-config".to_owned(),
+                apply_plan::SET_UP_FLAG.to_owned(),
+                apply_plan::encode_plan(PlanKind::SetUp, &operations).unwrap(),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_restart_pkexec_refused_is_the_restart_failing() {
+        let runner = FakeCommandRunner::scripted([Ok(CommandOutput::new(Some(126), "", ""))]);
+        let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
+
+        let failed = block_on(
+            adapter.restart_service(crate::diarization_row::SNAP, CancellationToken::new()),
+        );
+
+        assert!(failed.is_err());
+    }
+
     #[test]
     fn a_set_up_with_the_flag_on_leaves_it_alone() {
         let operations = vec![
