@@ -239,6 +239,18 @@ assert_on "no straight quote either" "! grep -q '\"' myna-shot/out/typed.txt"
 assert_on "no space before the final stop" "! grep -qE '\\s[.?!]' myna-shot/out/typed.txt"
 assert_on "the record says the same" "$(last_typed) | grep -qE '$CURLY'"
 
+step 6b "a stuttered opening so and a doubled count are dropped"
+STUTTER='so so yeah, that looks good. i have like two two or so things.'
+use "the setup with Clean and tidy only is in use" '{"task":"text.cleanup","on":true}'
+clip stutter.wav 0.5 1.5 "$STUTTER"
+dictate stutter stutter.wav
+evidence stutter
+assert_on "something was typed that is not just a stutter" "grep -qiE 'looks good|things' myna-shot/out/typed.txt"
+assert_on "no doubled so and no doubled two in the field" \
+    "! grep -qiE '\\b(so so|two two)\\b' myna-shot/out/typed.txt"
+echo "note: the model heard: $(on "tail -n1 $HISTORY | jq -r .heard" 2>/dev/null)"
+use "the Clean and tidy setup is in use" "$TIDY"
+
 step 7 "a long reading with breath pauses: no seam of a pause cut shows"
 clip reading.wav 0.9 2.5 "${READING[@]}"
 echo "the reading is $CLIP_SECS s"
