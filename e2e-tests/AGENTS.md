@@ -456,6 +456,26 @@ bump moves the pin. A bump that turns the lane red is upstream's
 breakage, not Myna's: on 2026-12-14 desktop/26 exported
 `PIPEWIRE_RUNTIME_DIR` for a PipeWire its pipewire release did not ship.
 
+## Core Desktop lane
+
+`core-desktop/` runs Myna on Ubuntu Core Desktop: `image.sh` builds the
+stock GNOME image from the pinned inputs with a `lab` account (autologin,
+SSH key), `vm.sh` boots it under QEMU the way ubuntu-core-desktop's own
+boot gate does (virtio-vga without GL, so no render node; an emulated HDA
+card, without which Myna finds no microphone) and turns the idle lock off
+(a locked session has no focused field), and `smoke.sh` installs the
+snaps under test after boot, makes the connections the image will
+gadget-connect, and checks one dictation end to end. Myna is not baked
+into the image, so one image serves every commit. The fields are
+`tools/field-app.py`, packaged by `driver-snap/` (devmode, GTK4 staged,
+no gnome extension) because a Core host has no apt and no Python; for
+the same reason the in-VM steps (`in-vm.sh`) read its JSON with grep.
+Launch GUI apps there with an absolute `WAYLAND_DISPLAY`: `snap run`
+moves `XDG_RUNTIME_DIR`. AT-SPI is no driver here: the a11y registry
+refuses tree reads from other snaps. Denials are checked from the
+moment the connections exist; `denials.allow` lists the tolerated ones,
+each with the task that removes it.
+
 ## Coverage
 
 `E2E_COVERAGE=1` (CI sets it) builds myna-config and myna-hud-host with

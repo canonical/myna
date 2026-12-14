@@ -1,0 +1,10 @@
+# Extended regexps for AppArmor denials smoke.sh tolerates. Each names
+# the task that removes it; delete the line with the fix.
+# Notify to the confined notification daemon: snapd fix in
+# canonical/ubuntu-core-desktop-snapd#48 (myna-plan core-desktop-notify-readme-note).
+member="Notify".*label="snap\.myna\.myna"
+# The HUD renderer probes X11 although myna:x11 is unconnected on Core
+# Desktop, and scans icon directories it cannot read
+# (myna-plan core-desktop-hud-denials).
+operation="connect".*profile="snap\.myna\.hud".*X11-unix
+operation="open".*profile="snap\.myna\.hud".*name="(/usr/share/icons/|/usr/share/pixmaps/|/var/lib/snapd/desktop/icons/)

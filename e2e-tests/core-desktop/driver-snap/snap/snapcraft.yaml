@@ -1,0 +1,36 @@
+# Test-only, devmode: the e2e text fields (../../tools/field-app.py) for a
+# Core Desktop session, which has no apt to install GTK and Python into.
+# The lane copies field-app.py into bin/ before packing (build.sh).
+name: myna-e2e-driver
+base: core24
+version: '0.1'
+summary: Text fields for Myna's Core Desktop e2e lane
+description: e2e-tests/tools/field-app.py with the GTK4 and Python it needs.
+grade: devel
+confinement: devmode
+# No gnome extension: its build snaps (mesa-2404) hung snapd in the build
+# container for 30 min on 2026-12-14. GTK4 is staged and draws with cairo.
+environment:
+  LD_LIBRARY_PATH: $SNAP/usr/lib/x86_64-linux-gnu
+  GI_TYPELIB_PATH: $SNAP/usr/lib/x86_64-linux-gnu/girepository-1.0
+  PYTHONPATH: $SNAP/usr/lib/python3/dist-packages
+  XDG_DATA_DIRS: $SNAP/usr/share
+  FONTCONFIG_FILE: $SNAP/etc/fonts/fonts.conf
+  XKB_CONFIG_ROOT: $SNAP/usr/share/X11/xkb
+  GSK_RENDERER: cairo
+  GDK_BACKEND: wayland
+apps:
+  field:
+    command: bin/py $SNAP/bin/field-app.py $SNAP_USER_COMMON/fields.json
+parts:
+  fields:
+    plugin: dump
+    source: .
+    stage: [-snap, -parts, -stage, -prime, -build.sh, -usr/bin/python3]
+    stage-packages:
+      - python3
+      - python3-gi
+      - gir1.2-gtk-4.0
+      - fonts-dejavu-core
+      - fontconfig-config
+      - xkb-data

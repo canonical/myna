@@ -1,0 +1,6 @@
+#!/bin/sh
+# core24 filters python3.12 out of stage-packages when the base carries it.
+for p in "$SNAP/usr/bin/python3.12" /usr/bin/python3.12; do
+  [ -x "$p" ] && exec "$p" "$@"
+done
+echo "no python3.12" >&2; exit 1
