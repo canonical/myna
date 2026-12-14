@@ -1486,7 +1486,7 @@ pub(crate) mod tests {
             measured: &gtk::Widget,
         ) -> (i32, Vec<String>) {
             self.window.set_child(Some(placed));
-            pump(80);
+            settle_layout(&self.window);
             let seen = (min_width(measured), too_wide(measured, NARROW));
             self.window.set_child(gtk::Widget::NONE);
             seen
@@ -1503,7 +1503,7 @@ pub(crate) mod tests {
             measured: &gtk::Widget,
         ) -> Vec<String> {
             self.window.set_child(Some(placed));
-            pump(80);
+            settle_layout(&self.window);
             let mut found = Vec::new();
             let min = min_width(measured);
             if min > NARROW {
@@ -1571,6 +1571,30 @@ pub(crate) mod tests {
         }
     }
 
+    /// Run the main loop until `widget`'s window has laid out and then gone
+    /// quiet for 150 ms: the sweep of its labels takes a layout or two,
+    /// and a loaded machine paints late.
+    pub(crate) fn settle_layout(widget: &impl IsA<gtk::Widget>) {
+        let Some(clock) = widget.frame_clock() else {
+            pump(150);
+            return;
+        };
+        let last = Rc::new(Cell::new(None));
+        let id = clock.connect_layout({
+            let last = Rc::clone(&last);
+            move |_| last.set(Some(std::time::Instant::now()))
+        });
+        let start = std::time::Instant::now();
+        while start.elapsed() < std::time::Duration::from_secs(5)
+            && last
+                .get()
+                .is_none_or(|at| at.elapsed() < std::time::Duration::from_millis(150))
+        {
+            pump(10);
+        }
+        clock.disconnect(id);
+    }
+
     pub(crate) fn settle() {
         while glib::MainContext::default().iteration(false) {}
     }
@@ -1596,7 +1620,28 @@ pub(crate) mod tests {
                 let mut child = w.first_child();
                 while let Some(part) = child {
                     if part.is_visible() {
-                        parts.push(format!("{} {}", part.type_().name(), min_width(&part)));
+                        let mut inside = Vec::new();
+                        all(&part, &mut inside);
+                        let words: Vec<String> = inside
+                            .iter()
+                            .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                            .filter(|_| min_width(&part) > 150)
+                            .map(|l| {
+                                format!(
+                                    "{:?} wrap={} {:?} ellipsize={:?}",
+                                    l.text().chars().take(30).collect::<String>(),
+                                    l.wraps(),
+                                    l.wrap_mode(),
+                                    l.ellipsize()
+                                )
+                            })
+                            .collect();
+                        parts.push(format!(
+                            "{} {} {}",
+                            part.type_().name(),
+                            min_width(&part),
+                            words.join("; ")
+                        ));
                     }
                     child = part.next_sibling();
                 }

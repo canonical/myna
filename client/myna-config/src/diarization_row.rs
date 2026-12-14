@@ -81,11 +81,12 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>) -> Option<adw::ActionRow> {
         .build();
     row.set_widget_name("diarization");
     if ui.busy_with(SNAP) {
-        row.add_suffix(&if trouble == Trouble::NotRunning {
-            starting()
+        let progress: gtk::Widget = if trouble == Trouble::NotRunning {
+            starting().upcast()
         } else {
-            ui.meter()
-        });
+            ui.meter().upcast()
+        };
+        crate::ui::narrow::stack_when_narrow(&row, &[progress], |_| {});
         return Some(row);
     }
     if trouble == Trouble::NotRunning {
@@ -103,7 +104,7 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>) -> Option<adw::ActionRow> {
                 }
             }
         });
-        row.add_suffix(&button);
+        crate::ui::narrow::stack_when_narrow(&row, &[button.upcast()], |_| {});
         return Some(row);
     }
     let button = gtk::Button::builder()
@@ -120,7 +121,7 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>) -> Option<adw::ActionRow> {
             }
         }
     });
-    row.add_suffix(&button);
+    crate::ui::narrow::stack_when_narrow(&row, &[button.upcast()], |_| {});
     Some(row)
 }
 

@@ -214,7 +214,7 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
         );
         banner.set_revealed(true);
         window.present();
-        crate::processing_ui::tests::pump(500);
+        crate::processing_ui::tests::settle_layout(&window);
         let mut found = ui::narrow::audit::broken_words(window.upcast_ref());
         let needs = crate::processing_ui::tests::min_width(&window.overlay());
         if needs > NARROW {
@@ -267,7 +267,7 @@ fn the_wizard_keeps_its_words_whole_and_its_status_above_next_at_large_text() {
             "components",
         ));
         window.present();
-        crate::processing_ui::tests::pump(500);
+        crate::processing_ui::tests::settle_layout(&window);
         let mut found = ui::narrow::audit::broken_words(window.upcast_ref());
         let needs = crate::processing_ui::tests::min_width(&window.overlay());
         if needs > NARROW {

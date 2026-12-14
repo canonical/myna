@@ -670,7 +670,6 @@ pub(crate) mod tests {
     #[test]
     fn every_page_fits_a_narrow_window_at_large_text() {
         crate::ui::on_gtk_thread(|| {
-            let window = NarrowWindow::large_text();
             let pages: Vec<(&str, Build)> = vec![
                 ("Dictation tab", Box::new(|| whole(Kind::Dictation, setups))),
                 ("Captions tab", Box::new(|| whole(Kind::Captions, tab))),
@@ -687,6 +686,8 @@ pub(crate) mod tests {
             ];
             let mut over = Vec::new();
             for (name, build) in &pages {
+                // A window that has held a wider page stays that wide.
+                let window = NarrowWindow::large_text();
                 let (_ui, place, measured) = build();
                 let (min, wide) = window.needs(&place, &measured);
                 if min > NARROW {

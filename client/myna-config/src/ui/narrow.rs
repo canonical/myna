@@ -61,9 +61,16 @@ pub const VERBATIM: &str = "verbatim";
 /// Whether `label` holds verbatim text.
 pub fn is_verbatim(label: &gtk::Label) -> bool {
     label.has_css_class(VERBATIM)
-        || (label.has_css_class("subtitle")
-            && std::iter::successors(label.parent(), |widget| widget.parent())
-                .any(|widget| widget.has_css_class(VERBATIM)))
+        || std::iter::successors(label.parent(), |widget| widget.parent()).any(|widget| {
+            widget.has_css_class(VERBATIM)
+                && (label.has_css_class("subtitle") || widget.is::<adw::Banner>())
+        })
+}
+
+/// Whether `label` is the text of a button, which GTK never wraps.
+fn in_button(label: &gtk::Label) -> bool {
+    std::iter::successors(label.parent(), |widget| widget.parent())
+        .any(|widget| widget.is::<gtk::Button>())
 }
 
 fn keep_whole(label: &gtk::Label) {
@@ -78,6 +85,9 @@ fn keep_whole(label: &gtk::Label) {
     }
     if label.ellipsize() != pango::EllipsizeMode::None {
         label.set_ellipsize(pango::EllipsizeMode::None);
+        label.set_wrap(true);
+    }
+    if !label.wraps() && in_button(label) {
         label.set_wrap(true);
     }
     if label.wraps() && label.wrap_mode() != pango::WrapMode::Word {
