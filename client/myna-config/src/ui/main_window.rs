@@ -1,3 +1,4 @@
+use adw::prelude::*;
 use adw::subclass::prelude::*;
 use glib::subclass::types::ObjectSubclassIsExt;
 use gtk::{gio, glib, CompositeTemplate};
@@ -12,6 +13,8 @@ mod imp {
     pub struct MainWindow {
         #[template_child]
         pub overlay: TemplateChild<adw::ToastOverlay>,
+        #[template_child]
+        pub header_bar: TemplateChild<adw::HeaderBar>,
         #[template_child]
         pub view_stack: TemplateChild<adw::ViewStack>,
         #[template_child]
@@ -66,7 +69,83 @@ impl MainWindow {
             .property("application", application)
             .build();
         super::narrow::install(&window);
+        window.add_compact_tabs();
         window
+    }
+
+    /// Below this the four tab titles do not fit side by side, whatever
+    /// the text size: the tabs go into a menu in the header bar.
+    const COMPACT_TABS: &'static str = "max-width: 320sp";
+
+    /// The tabs as a menu button in the header bar, for a window too
+    /// narrow for the tab bar. Libadwaita ellipsizes the bar's titles, and
+    /// whole, four of them need about 270sp.
+    fn add_compact_tabs(&self) {
+        let imp = self.imp();
+        let stack = imp.view_stack.get();
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let popover = gtk::Popover::builder().child(&list).build();
+        let menu = gtk::MenuButton::builder()
+            .popover(&popover)
+            .always_show_arrow(true)
+            .build();
+        menu.add_css_class("flat");
+        let pages = stack.pages();
+        for index in 0..pages.n_items() {
+            let Some(page) = pages.item(index).and_downcast::<adw::ViewStackPage>() else {
+                continue;
+            };
+            let row = gtk::Box::builder().spacing(12).build();
+            row.append(&gtk::Image::from_icon_name(
+                page.icon_name().as_deref().unwrap_or_default(),
+            ));
+            row.append(
+                &gtk::Label::builder()
+                    .label(page.title().unwrap_or_default())
+                    .xalign(0.0)
+                    .wrap(true)
+                    .build(),
+            );
+            let button = gtk::Button::builder().child(&row).build();
+            button.add_css_class("flat");
+            let name = page.name().unwrap_or_default();
+            button.connect_clicked(glib::clone!(
+                #[weak]
+                stack,
+                #[weak]
+                popover,
+                move |_| {
+                    stack.set_visible_child_name(&name);
+                    popover.popdown();
+                }
+            ));
+            list.append(&button);
+        }
+        let follow = glib::clone!(
+            #[weak]
+            menu,
+            move |stack: &adw::ViewStack| {
+                let shown = stack
+                    .visible_child()
+                    .and_then(|child| stack.page(&child).title());
+                menu.set_label(&shown.unwrap_or_default());
+            }
+        );
+        follow(&stack);
+        stack.connect_visible_child_notify(follow);
+        let compact = adw::Breakpoint::new(
+            adw::BreakpointCondition::parse(Self::COMPACT_TABS).expect("a valid condition"),
+        );
+        // A revealer still asks for its child's width while it is closed.
+        let bar = imp.view_switcher_bar.get();
+        compact.add_setter(&bar, "reveal", Some(&false.to_value()));
+        compact.add_setter(&bar, "visible", Some(&false.to_value()));
+        compact.add_setter(
+            &imp.header_bar.get(),
+            "title-widget",
+            Some(&menu.to_value()),
+        );
+        self.add_breakpoint(compact);
     }
 
     pub fn overlay(&self) -> adw::ToastOverlay {

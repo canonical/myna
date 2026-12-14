@@ -146,3 +146,37 @@ fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
         assert!(found.is_empty(), "{found:#?}");
     });
 }
+
+/// Settings' own window, whose tab bar and banners libadwaita draws.
+#[test]
+fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
+    on_gtk_thread(|| {
+        let _text = NarrowWindow::large_text();
+        ui::register_resources();
+        let app = adw::Application::builder()
+            .application_id("com.canonical.Myna.ConfigTest")
+            .build();
+        let window = ui::MainWindow::new(&app);
+        window.set_default_size(NARROW, 640);
+        let (_overlay, page) = dictation_page();
+        window.general_nav().replace(&[page]);
+        let banner = window.version_banner();
+        banner.set_title(
+            "Myna 0.3.3+git653.87dbf06d is older than Myna Settings 0.3.3+git1007.0d705158: \
+             Myna updates itself shortly",
+        );
+        banner.set_revealed(true);
+        window.present();
+        crate::processing_ui::tests::pump(150);
+        let mut found = ui::narrow::audit::broken_words(window.upcast_ref());
+        let needs = crate::processing_ui::tests::min_width(&window.overlay());
+        if needs > NARROW {
+            found.push(format!(
+                "the window needs {needs} px: {:#?}",
+                crate::processing_ui::tests::too_wide(window.overlay().upcast_ref(), NARROW)
+            ));
+        }
+        window.destroy();
+        assert!(found.is_empty(), "{found:#?}");
+    });
+}
