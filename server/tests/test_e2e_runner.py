@@ -31,7 +31,7 @@ case "$*" in
         n=$(cat "$FAKE_REFRESH_COUNT" 2>/dev/null || echo 0)
         echo $((n + 1)) > "$FAKE_REFRESH_COUNT"
         [ "$n" -ge "${FAKE_REFRESH_FAILS:-99}" ] || { echo "error: $FAKE_REFRESH_ERR" >&2; exit 1; } ;;
-    query*) echo '[{"name": "rig"}]' ;;
+    query*) echo '[{"name": "rig"}, {"name": "bare"}]' ;;
     *cloud-init*) echo done ;;
     # snap list truncates a branch channel; snap info does not.
     *"snap list"*) echo "myna-parakeet 0.3.3 90 latest/edge/…" ;;
@@ -240,6 +240,277 @@ def test_a_refresh_refused_for_another_reason_fails_at_once(rig: Path) -> None:
     assert rc != 0, out
     assert tries == 1
     assert "STORE" not in out
+
+
+STORE_FAILURES = [
+    "unable to contact snap store",
+    "net/http: request canceled (Client.Timeout exceeded)",
+    "read tcp: i/o timed out",
+    "read: connection reset by peer",
+    "dial tcp 1.2.3.4:443: connection refused",
+    "dial tcp: lookup api.snapcraft.io: no such host",
+    "dial tcp: Temporary failure in name resolution",
+    "local error: tls handshake failure",
+    "too many requests",
+    "got unexpected HTTP status code 503",
+    "got unexpected HTTP status: 502",
+    "Internal Server Error",
+    "Bad Gateway",
+    "Service Unavailable",
+]
+
+
+@pytest.mark.parametrize("err", STORE_FAILURES)
+def test_every_way_the_store_can_fail_is_tried_again(rig: Path, err: str) -> None:
+    rc, out, tries = _refresh(rig, err, 1)
+    assert rc == 0, out
+    assert tries > 1
+    assert "failed on the store (1 of 4)" in out
+
+
+def _sleeps(rig: Path) -> Path:
+    log = rig / "sleeps.log"
+    _executable(rig / "bin/sleep", f'#!/bin/sh\necho "$*" >> {log}\n')
+    return log
+
+
+def test_a_store_that_stays_down_is_given_a_minute_between_tries(rig: Path) -> None:
+    sleeps = _sleeps(rig)
+    log = rig / "lxc.log"
+    log.write_text("")
+    rc, out, _ = _suites(
+        rig,
+        E2E_BACKEND_CHANNEL="latest/edge/main",
+        FAKE_REFRESH_ERR="unable to contact snap store",
+        FAKE_REFRESH_FAILS="99",
+        FAKE_REFRESH_COUNT=str(rig / "refreshes"),
+        FAKE_LXC_LOG=str(log),
+    )
+    assert rc != 0, out
+    assert sleeps.read_text().split().count("60") == 3, "between four tries, not after the last"
+    calls = log.read_text().splitlines()
+    tries = [i for i, c in enumerate(calls) if "snap refresh --channel" in c]
+    assert len(tries) == 4
+    for before, after in zip(tries, tries[1:], strict=False):
+        assert any("snap wait system" in c for c in calls[before:after]), "snapd idle between"
+
+
+def _lxc_failing(rig: Path, pattern: str, *, times: int | None = None) -> None:
+    """The fake lxc, failing the first `times` calls matching `pattern` (all of
+    them by default)."""
+    counter = rig / "failing.count"
+    guard = (
+        f'case "$*" in *"{pattern}"*)\n'
+        f"  n=$(cat {counter} 2>/dev/null || echo 0); echo $((n + 1)) > {counter}\n"
+        f"  [ $n -lt {times if times is not None else 10**9} ] && exit 1 ;;\nesac\n"
+    )
+    _executable(rig / "bin/lxc", FAKE_LXC.replace("case", guard + "case", 1))
+
+
+def _copies(calls: list[str]) -> list[str]:
+    return [c.split()[2] for c in calls if c.startswith("copy ")]
+
+
+def _from_bare(rig: Path, *names: str) -> None:
+    for name in names:
+        _suite(rig, name)
+        suite = rig / "e2e-tests/suites" / f"{name}.sh"
+        suite.write_text(suite.read_text().replace("# snapshot: rig", "# snapshot: bare"))
+
+
+def test_suites_from_the_bare_snapshot_have_nothing_to_set_up_once(rig: Path) -> None:
+    _from_bare(rig, "plain", "other")
+    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    assert not [c for c in _copies(calls) if "-prep-" in c], calls
+
+
+def test_a_suite_on_the_stores_myna_does_not_make_a_second_suite_share(rig: Path) -> None:
+    _suite(rig, "upgrade", "# myna: store")
+    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    assert not [c for c in _copies(calls) if "-prep-" in c], calls
+
+
+def test_a_suite_for_another_desktop_does_not_make_a_second_suite_share(rig: Path) -> None:
+    _suite(rig, "shell", "# desktops: gnome")
+    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main", E2E_DESKTOP="kde")
+    assert rc == 0, out
+    assert not [c for c in _copies(calls) if "-prep-" in c], calls
+
+
+def test_a_suite_skipped_for_a_missing_input_does_not_make_a_second_suite_share(
+    rig: Path,
+) -> None:
+    _suite(rig, "needy", "# requires: E2E_NEEDED")
+    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc != 0
+    assert not [c for c in _copies(calls) if "-prep-" in c], calls
+
+
+def test_a_suite_on_the_stores_myna_met_first_does_not_set_the_others_up_itself(
+    rig: Path,
+) -> None:
+    _suite(rig, "upgrade", "# myna: store")
+    _suite(rig, "other")
+    rc, out, calls = _lxc_calls(
+        rig, "upgrade", "plain", "other", E2E_BACKEND_CHANNEL="latest/edge/main"
+    )
+    assert rc == 0, out
+    copies = _copies(calls)
+    assert copies[0] == "myna-e2e-noble-run-t", copies
+    assert copies[1].endswith("-prep-t-rig"), copies
+
+
+def test_the_set_up_copy_is_stopped_before_it_is_snapshotted(rig: Path) -> None:
+    _suite(rig, "other")
+    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    prep = "myna-e2e-noble-prep-t-rig"
+    stop = next(i for i, c in enumerate(calls) if c.startswith("stop") and c.endswith(prep))
+    assert stop < calls.index(f"snapshot {prep} prepared")
+
+
+def test_denials_while_setting_up_fail_the_run_whatever_the_suites_say(rig: Path) -> None:
+    _suite(rig, "other")
+    _executable(
+        rig / "tests/lib/apparmor_denials.py",
+        "import sys\nraise SystemExit(1 if 'prepare' in sys.argv[1] else 0)\n",
+    )
+    rc, out, summary = _suites(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc != 0, out
+    assert "setting up `rig` FAILED on AppArmor denials" in summary
+    assert "== prepare rig: AppArmor denials, or no journal; the run fails" in out
+
+
+def test_a_set_up_that_left_no_journal_fails_the_run(rig: Path) -> None:
+    _suite(rig, "other")
+    rc, out, summary = _suites(rig, E2E_BACKEND_CHANNEL="latest/edge/main", FAKE_NO_JOURNAL="1")
+    assert rc != 0, out
+    assert "setting up `rig` FAILED" in summary
+
+
+def test_a_clean_set_up_does_not_fail_the_run(rig: Path) -> None:
+    _suite(rig, "other")
+    rc, out, summary = _suites(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    assert "setting up" not in summary
+
+
+def test_the_stores_myna_is_not_replaced_by_the_one_under_test(rig: Path) -> None:
+    _suite(rig, "upgrade", "# myna: store")
+    snap = rig / "myna.snap"
+    snap.write_text("")
+    rc, out, calls = _lxc_calls(rig, "upgrade", E2E_MYNA_SNAP=str(snap))
+    assert rc == 0, out
+    assert not [c for c in calls if "myna.snap" in c], calls
+
+
+def test_the_myna_under_test_is_installed_in_a_suite_that_is_not_on_the_store(rig: Path) -> None:
+    snap = rig / "myna.snap"
+    snap.write_text("")
+    rc, out, calls = _lxc_calls(rig, E2E_MYNA_SNAP=str(snap))
+    assert rc == 0, out
+    assert any("snap install --dangerous /root/myna.snap" in c for c in calls), calls
+
+
+def test_the_backends_channel_is_not_applied_to_a_suite_on_the_store(rig: Path) -> None:
+    _suite(rig, "upgrade", "# myna: store")
+    rc, out, calls = _lxc_calls(rig, "upgrade", E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    assert _parakeet_refreshes(calls) == 0
+
+
+def test_every_copy_reads_the_backends_off_its_cold_disk_before_the_suite(rig: Path) -> None:
+    _suite(rig, "other")
+    rc, out, calls = _lxc_calls(rig)
+    assert rc == 0, out
+    reads = [c for c in calls if "losetup" in c]
+    assert len(reads) == 2, calls
+    assert "backends read in " in out
+
+
+def test_a_read_that_fails_goes_on_cold_and_says_so(rig: Path) -> None:
+    _lxc_failing(rig, "losetup")
+    rc, out, _ = _suites(rig)
+    assert rc == 0, out
+    assert "pre-read failed, going on cold" in out
+
+
+def test_a_desktop_that_comes_up_late_is_waited_for(rig: Path) -> None:
+    _lxc_failing(rig, "gdbus call", times=3)
+    _sleeps(rig)
+    rc, out, _ = _suites(rig)
+    assert rc == 0, out
+    assert re.search(r"plain: myna-e2e-noble-run\S* ready in \d+s", out)
+
+
+def test_a_desktop_that_never_comes_up_fails_the_run(rig: Path) -> None:
+    _lxc_failing(rig, "gdbus call")
+    _sleeps(rig)
+    rc, out, _ = _suites(rig)
+    assert rc != 0, out
+    assert "session never settled" in out
+
+
+def test_no_backend_installed_means_nothing_to_refresh_seed_or_save(rig: Path) -> None:
+    _lxc_failing(rig, "snap list myna-")
+    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    assert not [c for c in calls if "snap refresh --channel" in c or "snapd/cache" in c], calls
+
+
+def test_the_time_a_set_up_took_is_recorded(rig: Path) -> None:
+    _suite(rig, "other")
+    record = rig / "timed.log"
+    _executable(rig / "dev/timed.sh", f'#!/bin/sh\necho "$*" >> {record}\n')
+    rc, out, _ = _suites(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    assert re.search(r"^--record e2e prepare rig \d+ 0$", record.read_text(), re.M)
+
+
+def _blob(rig: Path, cache: str, age_days: int = 0) -> Path:
+    blob = rig / "e2e-tests/.run" / cache / "blob"
+    blob.parent.mkdir(parents=True, exist_ok=True)
+    blob.write_text("x")
+    if age_days:
+        old = blob.stat().st_mtime - age_days * 86400
+        os.utime(blob, (old, old))
+    return blob
+
+
+def test_the_backends_fetched_by_an_earlier_copy_are_seeded_and_kept(rig: Path) -> None:
+    _blob(rig, "backend-cache")
+    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    seeded = next(i for i, c in enumerate(calls) if "file push" in c and "e2e-blobs" in c)
+    refreshed = next(i for i, c in enumerate(calls) if "snap refresh --channel" in c)
+    saved = next(i for i, c in enumerate(calls) if "file pull -r" in c and "snapd/cache" in c)
+    assert seeded < refreshed < saved, calls
+
+
+def test_a_backend_blob_older_than_three_days_is_dropped_and_a_newer_one_kept(rig: Path) -> None:
+    old = _blob(rig, "backend-cache", age_days=4)
+    fresh = old.with_name("fresh")
+    fresh.write_text("y")
+    _suites(rig)
+    assert not old.exists()
+    assert fresh.exists()
+
+
+def test_a_suite_from_bare_is_seeded_with_the_snaps_an_earlier_one_fetched(rig: Path) -> None:
+    _blob(rig, "snapd-cache")
+    _from_bare(rig, "plain")
+    rc, out, calls = _lxc_calls(rig)
+    assert rc == 0, out
+    assert any("file push" in c and "e2e-blobs" in c for c in calls), calls
+
+
+def test_a_suite_from_another_snapshot_is_not_seeded(rig: Path) -> None:
+    _blob(rig, "snapd-cache")
+    rc, out, calls = _lxc_calls(rig)
+    assert rc == 0, out
+    assert not any("e2e-blobs" in c for c in calls), calls
 
 
 def test_a_failed_suite_prints_the_backend_revisions(rig: Path) -> None:
