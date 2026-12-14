@@ -14,6 +14,17 @@
 #      runs over it from the login and no Turn On is needed)
 #   3. a file setup whose one output is the clipboard: a transcribed
 #      recording is copied, says so, and writes no text file
+#   4. a dictation setup that names a microphone records from that one, not
+#      from the system default (which is made silent here, with a control)
+#
+# Choices Settings offers that this suite does not pick, and where each is
+# proved: Steps (Tidy up speech, Numbers, Translate) in processing and
+# step-settings; the Dictation and Record Shortcuts and the File and Read
+# aloud outputs in triggers and read-aloud; a file setup's File output and
+# its model in setups and transcribe; a captions setup's app, its Captions
+# on screen and File outputs and its Translate step in setups and
+# captions-overlay. Not proved on a build: Runs on CPU or GPU (no GPU in the
+# VM; server tests only), a file setup's steps (unit tests only).
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -184,5 +195,31 @@ assert_on "no text file was written for it" \
 assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
 assert_dict "the clipboard holds the transcript" "held() { field_get plain | grep -qiE 'elephant|umbrella'; }; wait_until 20 held"
 evidence file-clipboard
+
+step 4 "a dictation setup that names a microphone records from that one"
+NAMED='{"id":"named-mic","name":"Named microphone","kind":"dictation","source":{"kind":"mic","node":"myna-e2e-mic"},"model":{"snap":"myna-parakeet"},"steps":[],"outputs":[{"sink":{"kind":"type"}}]}'
+DEFAULT_MIC='{"id":"default-mic","name":"Default microphone","kind":"dictation","model":{"snap":"myna-parakeet"},"steps":[],"outputs":[{"sink":{"kind":"type"}}]}'
+# shellcheck disable=SC2016 # expands in the VM
+assert_on "a silent microphone is made the system default" \
+    'pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=myna-silent-mic media.class=Audio/Source/Virtual object.linger=true audio.position=[FL FR] node.pause-on-idle=false }" >/dev/null &&
+     end=$(($(date +%s) + 20)); id=; while [ -z "$id" ] && [ $(date +%s) -lt $end ]; do id=$(pw-dump | jq -r ".[] | select(.info.props[\"node.name\"] == \"myna-silent-mic\") | .id" | head -1); sleep 1; done;
+     [ -n "$id" ] && wpctl set-default "$id" && wpctl inspect @DEFAULT_AUDIO_SOURCE@ | grep -q "node.name = \"myna-silent-mic\""'
+assert_on "both setups are stored, the one naming the loud microphone in use" \
+    "$EDIT add '$NAMED' && $EDIT add '$DEFAULT_MIC' && $EDIT set active-dictation-graph \"'named-mic'\""
+assert_soon "the daemon is up and idle" "$LIB && dictation_state_is idle"
+dictate
+assert_words "the setup naming the microphone types its words" named-mic
+assert_on "the control: the setup on the default microphone is in use" "$EDIT set active-dictation-graph \"'default-mic'\""
+assert_dict "the field is cleared" 'field_clear'
+assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
+dict dictation_toggle
+assert_dict "recording" 'dictation_await_recording 20'
+sleep 12
+dict dictation_toggle
+assert_dict "idle after the stop" 'wait_until 60 dictation_state_is idle'
+assert_dict "the silent default microphone typed none of the clip's words" "! field_get plain | grep -qiE '$WORDS'"
+# shellcheck disable=SC2016 # expands in the VM
+on 'wpctl set-default "$(pw-dump | jq -er ".[] | select(.info.props[\"node.name\"] == \"myna-e2e-mic\") | .id")"' >/dev/null 2>&1
+evidence microphone
 
 suite_status
