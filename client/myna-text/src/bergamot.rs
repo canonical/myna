@@ -24,10 +24,14 @@ struct Worker {
     child: Child,
     stdin: ChildStdin,
     lines: Receiver<String>,
+    /// The model is built: it said `ready`.
+    ready: bool,
 }
 
+const TIMED_OUT: &str = "timed out";
+
 impl Worker {
-    fn start(argv: &[OsString], deadline: Instant) -> Result<Self, Refused> {
+    fn start(argv: &[OsString]) -> Result<Self, Refused> {
         let failed = |e: std::io::Error| {
             myna_core::info_log!("text", "bergamot: {e}");
             Refused("the translator did not start".into())
@@ -55,13 +59,25 @@ impl Worker {
                 }
             }
         });
-        let mut worker = Self {
+        Ok(Self {
             child,
             stdin,
             lines,
-        };
-        match worker.next(deadline)?.as_str() {
-            "ready" => Ok(worker),
+            ready: false,
+        })
+    }
+
+    /// Wait for the model to be built; a worker still loading at the
+    /// deadline is kept for the next call to wait on.
+    fn await_ready(&mut self, deadline: Instant) -> Result<(), Refused> {
+        if self.ready {
+            return Ok(());
+        }
+        match self.next(deadline)?.as_str() {
+            "ready" => {
+                self.ready = true;
+                Ok(())
+            }
             _ => Err(Refused("the translator did not start".into())),
         }
     }
@@ -69,7 +85,7 @@ impl Worker {
     fn next(&mut self, deadline: Instant) -> Result<String, Refused> {
         let left = deadline.saturating_duration_since(Instant::now());
         self.lines.recv_timeout(left).map_err(|e| match e {
-            RecvTimeoutError::Timeout => Refused("timed out".into()),
+            RecvTimeoutError::Timeout => Refused(TIMED_OUT.into()),
             RecvTimeoutError::Disconnected => Refused("the translator exited".into()),
         })
     }
@@ -97,7 +113,8 @@ impl Drop for Worker {
 pub struct Bergamot {
     capability: Capability,
     argv: Vec<OsString>,
-    /// Started on the first warm or run, and dropped after a failure: a
+    /// Started on the first warm or run and kept while it loads, however
+    /// many calls give up on it; dropped after a failure once ready, as a
     /// late answer would meet the next line.
     worker: Option<Worker>,
 }
@@ -125,10 +142,15 @@ impl Bergamot {
     fn translate(&mut self, text: &str, deadline: Instant) -> Result<String, Refused> {
         let worker = match &mut self.worker {
             Some(worker) => worker,
-            none => none.insert(Worker::start(&self.argv, deadline)?),
+            none => none.insert(Worker::start(&self.argv)?),
         };
-        let translated = worker.translate(text, deadline);
-        if translated.is_err() {
+        let loading = !worker.ready;
+        let translated = worker
+            .await_ready(deadline)
+            .and_then(|()| worker.translate(text, deadline));
+        let still_loading =
+            loading && !worker.ready && translated == Err(Refused(TIMED_OUT.into()));
+        if translated.is_err() && !still_loading {
             self.worker = None;
         }
         translated
@@ -204,6 +226,36 @@ mod tests {
         let mut broken = with_binary(dir.join("absent"), &dir, manifest("config.yml")).unwrap();
         let failed = broken.run("hi", &params, soon());
         assert_eq!(failed, Err(Refused("the translator did not start".into())));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A translator that needs `load` seconds to say `ready`.
+    fn slow_to_load(dir: &Path, load: &str) -> PathBuf {
+        let path = dir.join("slow-bergamot");
+        let script = format!(
+            "#!/bin/sh\nsleep {load}\necho ready\nwhile read -r line; do\n  echo \"$line\" | tr a-z A-Z\ndone\n"
+        );
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_model_slower_to_load_than_one_deadline_is_waited_for_by_the_next_call() {
+        let dir = std::env::temp_dir().join(format!("myna-bergamot-load-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.yml"), "").unwrap();
+        let binary = slow_to_load(&dir, "0.6");
+        let mut model = with_binary(binary, &dir, manifest("config.yml")).unwrap();
+        let params = Params::new();
+        let hurried = || Instant::now() + Duration::from_millis(400);
+        let first = model.run("hello", &params, hurried());
+        assert_eq!(first, Err(Refused(TIMED_OUT.into())));
+        let second = model.run("hello", &params, hurried());
+        assert_eq!(second.unwrap(), "HELLO");
+        let started = Instant::now();
+        assert_eq!(model.run("again", &params, hurried()).unwrap(), "AGAIN");
+        assert!(started.elapsed() < Duration::from_millis(400));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
