@@ -42,14 +42,16 @@ done
 wanted=(--no-deps --requirement "$snap_dir/runtimes/onnxruntime-cuda/requirements.txt")
 mkdir -p "$wheels"
 python3 -m pip download --quiet --dest "$wheels" "${target[@]}" "${wanted[@]}"
-# Resolve the closure offline against the cache, then link exactly that.
+# Resolve the closure offline against the cache, then link exactly that
+# (copy when the checkout is on another filesystem than the cache).
 python3 -m pip install --quiet --dry-run --ignore-installed --report "$report" \
     --no-index --find-links "$wheels" --target "$house.resolve" "${target[@]}" "${wanted[@]}"
 rm -rf "$house" "$house.resolve"
 mkdir -p "$house"
+# shellcheck disable=SC2016 # $@ and $0 belong to the inner sh
 python3 -c '
 import json, sys, urllib.parse, urllib.request
 for item in json.load(open(sys.argv[1]))["install"]:
     print(urllib.request.url2pathname(urllib.parse.urlparse(item["download_info"]["url"]).path))
-' "$report" | xargs -I{} ln {} "$house/"
+' "$report" | xargs -d '\n' sh -c 'ln -f "$@" "$0" 2>/dev/null || cp "$@" "$0"' "$house/"
 echo "wheelhouse-cuda: $(find "$house" -name '*.whl' | wc -l) wheels"
