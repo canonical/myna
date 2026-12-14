@@ -201,7 +201,7 @@ NAMED='{"id":"named-mic","name":"Named microphone","kind":"dictation","source":{
 DEFAULT_MIC='{"id":"default-mic","name":"Default microphone","kind":"dictation","model":{"snap":"myna-parakeet"},"steps":[],"outputs":[{"sink":{"kind":"type"}}]}'
 # shellcheck disable=SC2016 # expands in the VM
 assert_on "a silent microphone is made the system default" \
-    'pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=myna-silent-mic media.class=Audio/Source/Virtual object.linger=true audio.position=[FL FR] node.pause-on-idle=false }" >/dev/null &&
+    'pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=myna-silent-mic media.class=Audio/Source object.linger=true audio.position=[FL FR] node.pause-on-idle=false }" >/dev/null &&
      end=$(($(date +%s) + 20)); id=; while [ -z "$id" ] && [ $(date +%s) -lt $end ]; do id=$(pw-dump | jq -r ".[] | select(.info.props[\"node.name\"] == \"myna-silent-mic\") | .id" | head -1); sleep 1; done;
      [ -n "$id" ] && wpctl set-default "$id" && wpctl inspect @DEFAULT_AUDIO_SOURCE@ | grep -q "node.name = \"myna-silent-mic\""'
 assert_on "both setups are stored, the one naming the loud microphone in use" \

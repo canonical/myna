@@ -240,7 +240,7 @@ assert_on "no space before the final stop" "! grep -qE '\\s[.?!]' myna-shot/out/
 assert_on "the record says the same" "$(last_typed) | grep -qE '$CURLY'"
 
 step 6b "a stuttered opening so and a doubled count are dropped"
-STUTTER='so so yeah, that looks good. i have like two two or so things.'
+STUTTER='so so yeah, that looks good. i have like two two or so things. the weather was fine and we all went home early.'
 use "the setup with Clean and tidy only is in use" '{"task":"text.cleanup","on":true}'
 clip stutter.wav 0.5 1.5 "$STUTTER"
 dictate stutter stutter.wav
