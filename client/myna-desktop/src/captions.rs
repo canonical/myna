@@ -2028,6 +2028,68 @@ mod tests {
         assert_eq!(old_extension_boxes(&to_json(&board)), ["talk", "other"]);
     }
 
+    /// What the daemon serves for the captions: `Captions` is what the
+    /// overlays draw, `CaptionStatus` every setup for Settings.
+    #[tokio::test]
+    async fn the_board_is_served_on_the_bus_as_captions_and_as_caption_status() {
+        if std::env::var("MYNA_DBUS_TESTS").as_deref() != Ok("1") {
+            eprintln!("skipped: set MYNA_DBUS_TESTS=1 (needs a session bus)");
+            return;
+        }
+        let mut only_voice = reading_graph();
+        only_voice.outputs.retain(|o| o.sink == Sink::Speak);
+        let rig = rig(
+            vec![app(7, "Firefox")],
+            vec![only_voice, reading_graph_named("other")],
+        );
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Ready];
+        let _owner = crate::dbus::serve::ZbusBus::serve_with(
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(rig.board.clone()),
+        )
+        .await
+        .expect("serve owns the name: a session bus is promised by MYNA_DBUS_TESTS");
+        let conn = zbus::Connection::session().await.expect("session bus");
+        let properties = zbus::fdo::PropertiesProxy::builder(&conn)
+            .destination(crate::dbus::BUS_NAME)
+            .unwrap()
+            .path(crate::dbus::OBJECT_PATH)
+            .unwrap()
+            .build()
+            .await
+            .expect("properties proxy");
+        let interface = zbus::names::InterfaceName::try_from(crate::dbus::BUS_NAME).unwrap();
+        let ids = |json: &str| -> Vec<String> {
+            let wire: serde_json::Value = serde_json::from_str(json).unwrap();
+            wire["captions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|c| c["id"].as_str().map(str::to_owned))
+                .collect()
+        };
+        let read = |name: &'static str| {
+            let (properties, interface) = (properties.clone(), interface.clone());
+            async move {
+                let value = properties.get(interface, name).await.expect(name);
+                String::try_from(value).unwrap()
+            }
+        };
+        for _ in 0..200 {
+            if !ids(&read("CaptionStatus").await).is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(ids(&read("CaptionStatus").await), ["talk", "other"]);
+        assert_eq!(ids(&read("Captions").await), ["other"]);
+    }
+
     /// Charles, 2026-12-13: with Captions on screen removed and only Read
     /// aloud left, the overlay still came up.
     #[tokio::test(start_paused = true)]
