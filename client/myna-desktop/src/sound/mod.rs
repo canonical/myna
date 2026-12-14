@@ -13,6 +13,7 @@ use crate::indicator::{Indicator, IndicatorState};
 use crate::live::Live;
 
 pub mod player;
+pub mod quiet;
 
 /// The three moments a session is heard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

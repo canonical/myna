@@ -58,6 +58,7 @@ use myna_desktop::process::{pipeline::Pipeline, providers};
 use myna_desktop::shortcut::control::{default_socket_path, listen, send_toggle, ControlTrigger};
 use myna_desktop::sound::{
     player::{Player, Previewer},
+    quiet::Quiet,
     Chiming,
 };
 use myna_desktop::{AutoStop, DesktopController, Indicator, Live, RunEnd, Session};
@@ -241,6 +242,8 @@ struct LiveSettings {
     history: Live<Option<u64>>,
     /// Shared with the [`Player`], which reads it at every cue.
     sound_set: Live<SoundSet>,
+    /// Open while the start cue can be heard, so the model never is.
+    quiet: Quiet,
     hud_style: Arc<tokio::sync::watch::Sender<String>>,
     /// Read at each press, and published as `ActiveChain`.
     graph: Arc<tokio::sync::watch::Sender<Option<myna_core::graphs::Graph>>>,
@@ -270,6 +273,7 @@ impl LiveSettings {
             sounds: Live::new(resolved.sounds),
             history: Live::new(resolved.history),
             sound_set,
+            quiet: Quiet::default(),
             // The schema default until the first read in `follow`; a machine
             // with no schema installed keeps it, which is the same answer
             // `Settings::load` gives there.
@@ -285,6 +289,11 @@ impl LiveSettings {
             captions_announce: Arc::new(tokio::sync::watch::Sender::new(false)),
             captions_look: Arc::new(tokio::sync::watch::Sender::new(Default::default())),
         }
+    }
+
+    fn with_quiet(mut self, quiet: Quiet) -> Self {
+        self.quiet = quiet;
+        self
     }
 
     fn with_files(mut self, files: Arc<myna_desktop::files::FileJobs>) -> Self {
@@ -698,6 +707,7 @@ fn make_session(
     let target = args.target.clone();
     let forced_preedit = args.preedit;
     let live = live.clone();
+    let quiet = live.quiet.clone();
     move |events: mpsc::Sender<OrchestratorEvent>| {
         let readiness = readiness.clone();
         // Reset readiness synchronously, right here — when the session is
@@ -802,6 +812,7 @@ fn make_session(
             let (live, socket) = (live.clone(), socket.clone());
             async move { live.backend_learned(forced_preedit, backend_streams(&socket).await) }
         };
+        let quiet = quiet.clone();
         let run: SessionRun = Box::pin(async move {
             tokio::spawn(learn);
             if let Some((bus, stats)) = pump {
@@ -812,9 +823,12 @@ fn make_session(
             let mut sink = ReadinessTee::new(ChannelSink(events), readiness);
             match (capture, tape) {
                 (Ok(source), Some(tape)) => {
-                    run_dictation(&backend, config, tape.record(source), &mut sink).await
+                    run_dictation(&backend, config, tape.record(quiet.mute(source)), &mut sink)
+                        .await
                 }
-                (Ok(source), None) => run_dictation(&backend, config, source, &mut sink).await,
+                (Ok(source), None) => {
+                    run_dictation(&backend, config, quiet.mute(source), &mut sink).await
+                }
                 (Err(pipe), _) => run_dictation(&backend, config, pipe, &mut sink).await,
             }
         });
@@ -1132,6 +1146,13 @@ async fn run_controller(
         ..
     } = handles;
     let live = LiveSettings::new(&resolved, sounds.set)
+        .with_quiet(
+            sounds
+                .player
+                .as_ref()
+                .map(Player::quiet)
+                .unwrap_or_default(),
+        )
         .with_requested(trigger.poke().requested())
         .with_files(files.clone());
     // Held for the controller's whole life, and no longer: the subscription

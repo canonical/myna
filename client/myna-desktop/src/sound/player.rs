@@ -13,6 +13,7 @@ use std::time::Duration;
 use myna_audio::playback::{self, Clip};
 use myna_core::SoundSet;
 
+use super::quiet::{Quiet, TAIL};
 use super::{Chime, Cue};
 use crate::live::Live;
 
@@ -61,6 +62,7 @@ enum Job {
 
 pub struct Player {
     jobs: mpsc::SyncSender<Job>,
+    quiet: Quiet,
     previewing: Arc<AtomicBool>,
 }
 
@@ -92,9 +94,17 @@ impl Player {
     ) -> std::io::Result<Self> {
         let (jobs, queue) = mpsc::sync_channel::<Job>(BACKLOG);
         let previewing = Arc::new(AtomicBool::new(false));
-        let mut play = move |set: SoundSet, cue: Cue| {
-            if let Err(why) = decode(set, cue).and_then(|clip| output(&clip)) {
-                myna_core::info_log!("sound", "{set:?} {cue:?} cue not played: {why}");
+        let quiet = Quiet::default();
+        let mut play = {
+            let quiet = quiet.clone();
+            move |set: SoundSet, cue: Cue, session: bool| {
+                let played = decode(set, cue).and_then(|clip| output(&clip));
+                if session && cue == Cue::Start {
+                    quiet.end(if played.is_ok() { TAIL } else { Duration::ZERO });
+                }
+                if let Err(why) = played {
+                    myna_core::info_log!("sound", "{set:?} {cue:?} cue not played: {why}");
+                }
             }
         };
         std::thread::Builder::new()
@@ -104,13 +114,13 @@ impl Player {
                 move || {
                     for job in queue {
                         match job {
-                            Job::Cue(cue) => play(set.get(), cue),
+                            Job::Cue(cue) => play(set.get(), cue, true),
                             Job::Preview(preview) => {
                                 for (i, cue) in PREVIEW.into_iter().enumerate() {
                                     if i > 0 {
                                         pause(PREVIEW_GAP);
                                     }
-                                    play(preview, cue);
+                                    play(preview, cue, false);
                                 }
                                 previewing.store(false, Ordering::Release);
                             }
@@ -118,7 +128,17 @@ impl Player {
                     }
                 }
             })?;
-        Ok(Self { jobs, previewing })
+        Ok(Self {
+            jobs,
+            previewing,
+            quiet,
+        })
+    }
+
+    /// The gate that is open while the start cue can be heard by the
+    /// microphone.
+    pub fn quiet(&self) -> Quiet {
+        self.quiet.clone()
     }
 
     /// A handle that previews sets on this player, for the D-Bus object.
@@ -132,8 +152,12 @@ impl Player {
 
 impl Chime for Player {
     fn play(&self, cue: Cue) {
+        if cue == Cue::Start {
+            self.quiet.begin();
+        }
         if let Err(err) = self.jobs.try_send(Job::Cue(cue)) {
             myna_core::dbg_log!("sound", "cue dropped: {err}");
+            self.quiet.end(Duration::ZERO);
         }
     }
 }
@@ -392,6 +416,37 @@ mod tests {
         }
         gate.send(()).unwrap();
         assert_eq!(next(&heard), expected(SoundSet::Tine, Cue::Start));
+    }
+
+    /// The microphone is muted from the moment the start cue is queued until
+    /// its output returns and the tail has passed; a stop cue never mutes.
+    #[test]
+    fn the_start_cue_holds_the_gate_until_its_output_returns() {
+        let (release, held) = mpsc::channel::<()>();
+        let (started, running) = mpsc::channel::<()>();
+        let player = Player::spawn_with(
+            Live::new(SoundSet::Myna),
+            move |_| {
+                started.send(()).unwrap();
+                held.recv().map_err(|e| e.to_string())
+            },
+            |_| {},
+        )
+        .unwrap();
+        let quiet = player.quiet();
+        assert!(!quiet.muted());
+        player.play(Cue::Start);
+        assert!(quiet.muted(), "muted as soon as the cue is queued");
+        running.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(quiet.muted(), "muted while it sounds");
+        release.send(()).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while quiet.muted() {
+            assert!(std::time::Instant::now() < deadline, "never unmuted");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        player.play(Cue::Stop);
+        assert!(!quiet.muted(), "a stop cue is not muted");
     }
 
     /// A full backlog refuses the preview and does not leave it marked as
