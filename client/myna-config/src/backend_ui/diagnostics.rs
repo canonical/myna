@@ -238,7 +238,7 @@ impl BackendUi {
         }
     }
 
-    fn build_diagnostics_page(self: &Rc<Self>) -> adw::NavigationPage {
+    pub(super) fn build_diagnostics_page(self: &Rc<Self>) -> adw::NavigationPage {
         let widget = ui::DiagnosticsPage::new();
 
         let discovery_loading = self.controller.discovery_loading();

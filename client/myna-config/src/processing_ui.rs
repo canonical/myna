@@ -1381,6 +1381,14 @@ pub(crate) mod tests {
 
     /// The shipped schema over `backend`.
     pub(crate) fn store_over(backend: &gio::SettingsBackend) -> gio::Settings {
+        let schema = schema_source()
+            .lookup(myna_core::settings::SCHEMA_ID, true)
+            .unwrap();
+        gio::Settings::new_full(&schema, Some(backend), None)
+    }
+
+    /// The shipped schemas, compiled.
+    pub(crate) fn schema_source() -> gio::SettingsSchemaSource {
         let dir = std::env::temp_dir().join(format!("myna-ui-schema-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let source =
@@ -1395,11 +1403,7 @@ pub(crate) mod tests {
             .status()
             .unwrap()
             .success());
-        let schema = gio::SettingsSchemaSource::from_directory(&dir, None, false)
-            .unwrap()
-            .lookup(myna_core::settings::SCHEMA_ID, true)
-            .unwrap();
-        gio::Settings::new_full(&schema, Some(backend), None)
+        gio::SettingsSchemaSource::from_directory(&dir, None, false).unwrap()
     }
 
     /// Run the main loop for `ms`, long enough for idle work and the
@@ -1461,6 +1465,7 @@ pub(crate) mod tests {
     impl NarrowWindow {
         pub(crate) fn large_text() -> Self {
             let window = gtk::Window::builder().default_width(NARROW).build();
+            crate::ui::narrow::install(&window);
             window.present();
             settle();
             let settings = gtk::Settings::default().unwrap();
@@ -1482,6 +1487,41 @@ pub(crate) mod tests {
             let seen = (min_width(measured), too_wide(measured, NARROW));
             self.window.set_child(gtk::Widget::NONE);
             seen
+        }
+    }
+
+    impl NarrowWindow {
+        /// What is wrong with `placed` in this window: wider than the
+        /// window, or a word broken or cut off.
+        pub(crate) fn problems(
+            &self,
+            name: &str,
+            placed: &impl IsA<gtk::Widget>,
+            measured: &gtk::Widget,
+        ) -> Vec<String> {
+            self.window.set_child(Some(placed));
+            settle();
+            let mut found = Vec::new();
+            let min = min_width(measured);
+            if min > NARROW {
+                found.push(format!(
+                    "{name} needs {min} px: {:#?}",
+                    too_wide(measured, NARROW)
+                ));
+            }
+            if self.window.width() > NARROW {
+                found.push(format!(
+                    "{name} makes the window {} px",
+                    self.window.width()
+                ));
+            }
+            found.extend(
+                crate::ui::narrow::audit::broken_words(measured)
+                    .into_iter()
+                    .map(|what| format!("{name} {what}")),
+            );
+            self.window.set_child(gtk::Widget::NONE);
+            found
         }
     }
 

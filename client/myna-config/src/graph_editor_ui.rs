@@ -596,14 +596,14 @@ fn find(root: &gtk::Widget, wanted: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::processing_ui::tests::{
         all, installed, pump, settle, type_keys, NarrowWindow, NARROW,
     };
     use myna_core::graphs::Graphs;
 
-    fn open_new(kind: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
+    pub(crate) fn open_new(kind: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
         let (ui, _page) = installed(&Graphs::shipped());
         ui.add_graph(kind);
         let page = ui.editor().unwrap().page.clone();
@@ -631,29 +631,29 @@ mod tests {
 
     /// A page, and the widget to measure: the page itself, or a menu's
     /// content, which its button has to hold.
-    type Built = (Rc<ProcessingUi>, gtk::Widget, gtk::Widget);
+    pub(crate) type Built = (Rc<ProcessingUi>, gtk::Widget, gtk::Widget);
     type Build = Box<dyn Fn() -> Built>;
 
-    fn whole(kind: Kind, build: fn(Kind) -> (Rc<ProcessingUi>, gtk::Widget)) -> Built {
+    pub(crate) fn whole(kind: Kind, build: fn(Kind) -> (Rc<ProcessingUi>, gtk::Widget)) -> Built {
         let (ui, page) = build(kind);
         (ui, page.clone(), page)
     }
 
     /// A setup's page, which the navigation view that pushed it holds.
-    fn pushed(kind: Kind) -> Built {
+    pub(crate) fn pushed(kind: Kind) -> Built {
         let (ui, page) = open_new(kind);
         let nav = ui.nav().upcast();
         (ui, nav, page)
     }
 
-    fn tab(kind: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
+    pub(crate) fn tab(kind: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
         let (ui, _page) = installed(&Graphs::shipped());
         let nav = adw::NavigationView::new();
         crate::kind_tabs::install(&ui, &nav, kind);
         (ui, nav.upcast())
     }
 
-    fn setups(_: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
+    pub(crate) fn setups(_: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
         let (ui, page) = installed(&Graphs::shipped());
         (ui, page.upcast())
     }

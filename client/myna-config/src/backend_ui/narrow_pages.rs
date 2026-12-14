@@ -1,0 +1,143 @@
+//! Every page a person can open, in a 360 px window at 200% text: none may
+//! need more width, cut a word off or break one.
+
+use super::tests::*;
+use super::*;
+use crate::graph_editor_ui::tests::{open_new, pushed, tab, whole};
+use crate::processing_ui::tests::{all, installed, schema_source, settle, NarrowWindow, NARROW};
+use myna_core::graphs::{Graphs, Kind};
+
+/// A page, what keeps it alive, and the widget to measure.
+type Page = (Box<dyn std::any::Any>, gtk::Widget, gtk::Widget);
+
+fn plain(widget: impl IsA<gtk::Widget>) -> Page {
+    let widget: gtk::Widget = widget.upcast();
+    (Box::new(()), widget.clone(), widget)
+}
+
+fn dictation_tab() -> Page {
+    let backend = gio::functions::memory_settings_backend_new();
+    let settings = crate::adapters::client_settings::GioClientSettings::open_with_backend(
+        &schema_source(),
+        &backend,
+    )
+    .unwrap();
+    let controller = crate::myna_settings::MynaSettingsController::load(Rc::new(settings));
+    let writer = crate::myna_settings::PersistenceWriter::spawn(
+        crate::adapters::client_settings::GioClientSettings::open,
+    );
+    let overlay = adw::ToastOverlay::new();
+    let page = crate::app::build_myna_page(controller, writer, &overlay, &spoken_language_group());
+    let nav = adw::NavigationView::new();
+    nav.add(&page);
+    (Box::new(overlay), nav.clone().upcast(), nav.upcast())
+}
+
+fn kind_tab(kind: Kind) -> Page {
+    let (ui, nav) = tab(kind);
+    (Box::new(ui), nav.clone(), nav)
+}
+
+fn setup_editor(kind: Kind) -> Page {
+    let (ui, place, measured) = pushed(kind);
+    (Box::new(ui), place, measured)
+}
+
+fn interpreter_editor() -> Page {
+    let (ui, page) = installed(&Graphs::shipped());
+    let mut widgets = Vec::new();
+    all(page.upcast_ref(), &mut widgets);
+    let row = widgets
+        .into_iter()
+        .find(|w| w.widget_name() == "interpreter" && w.is::<adw::ActionRow>())
+        .and_downcast::<adw::ActionRow>()
+        .expect("the Interpreter's row");
+    ActionRowExt::activate(&row);
+    settle();
+    let page = ui.editor().expect("the Interpreter's editor").page.clone();
+    let nav = ui.nav().upcast();
+    (Box::new(ui), nav, page.upcast())
+}
+
+fn diagnostics() -> Page {
+    let TestUi { ui, .. } = test_ui(discovered(PARAKEET_CONNECTED_WHISPER_INSTALLED));
+    ui::register_resources();
+    let page = ui.build_diagnostics_page();
+    let nav = adw::NavigationView::new();
+    nav.add(&page);
+    (Box::new(ui), nav.clone().upcast(), nav.upcast())
+}
+
+fn speech_models() -> Page {
+    let ui = catalog::tests::general_ui(PARAKEET_CONNECTED_WHISPER_INSTALLED);
+    let list = catalog::tests::open_speech(&ui);
+    let page = adw::PreferencesPage::new();
+    let group = adw::PreferencesGroup::new();
+    group.add(&list);
+    page.add(&group);
+    (Box::new(ui), page.clone().upcast(), page.upcast())
+}
+
+fn onboarding(step: &'static str) -> Page {
+    ui::register_resources();
+    let content: gtk::Widget = match step {
+        "welcome" => ui::OnboardingWelcome::new().upcast(),
+        "components" => {
+            let page = ui::OnboardingComponents::new();
+            page.show_status(ui::ComponentsStatus::Installing(
+                "Installing the Parakeet speech model, 41 MB of 650 MB",
+                0.3,
+            ));
+            page.upcast()
+        }
+        _ => ui::OnboardingShortcut::new().upcast(),
+    };
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&adw::HeaderBar::builder().show_title(false).build());
+    toolbar.set_content(Some(&content));
+    plain(toolbar)
+}
+
+#[test]
+fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
+    on_gtk_thread(|| {
+        let window = NarrowWindow::large_text();
+        let pages: Vec<(&str, Box<dyn Fn() -> Page>)> = vec![
+            ("Dictation tab", Box::new(dictation_tab)),
+            ("Captions tab", Box::new(|| kind_tab(Kind::Captions))),
+            ("Transcribe tab", Box::new(|| kind_tab(Kind::File))),
+            ("Diagnostics tab", Box::new(diagnostics)),
+            ("Speech Models", Box::new(speech_models)),
+            (
+                "Dictation setup",
+                Box::new(|| setup_editor(Kind::Dictation)),
+            ),
+            ("Captions setup", Box::new(|| setup_editor(Kind::Captions))),
+            ("Transcribe setup", Box::new(|| setup_editor(Kind::File))),
+            ("Interpreter setup", Box::new(interpreter_editor)),
+            (
+                "Caption Setups",
+                Box::new(|| {
+                    let (ui, place, measured) = whole(Kind::Captions, |_| {
+                        let (ui, page) = installed(&Graphs::shipped());
+                        (ui, page.upcast())
+                    });
+                    (Box::new(ui), place, measured)
+                }),
+            ),
+            ("Onboarding welcome", Box::new(|| onboarding("welcome"))),
+            (
+                "Onboarding components",
+                Box::new(|| onboarding("components")),
+            ),
+            ("Onboarding shortcut", Box::new(|| onboarding("shortcut"))),
+        ];
+        let mut found = Vec::new();
+        for (name, build) in &pages {
+            let (_alive, place, measured) = build();
+            found.extend(window.problems(name, &place, &measured));
+        }
+        let _ = (NARROW, open_new);
+        assert!(found.is_empty(), "{found:#?}");
+    });
+}

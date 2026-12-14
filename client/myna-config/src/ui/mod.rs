@@ -10,6 +10,7 @@ mod diagnostics_page;
 mod install_control;
 mod main_window;
 mod myna_page;
+pub mod narrow;
 mod onboarding_components;
 mod onboarding_shortcut;
 mod onboarding_welcome;

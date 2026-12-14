@@ -7,6 +7,8 @@
 mod apply;
 mod catalog;
 mod diagnostics;
+#[cfg(test)]
+mod narrow_pages;
 mod page;
 mod switch;
 #[cfg(test)]

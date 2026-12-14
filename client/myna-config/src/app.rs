@@ -395,7 +395,7 @@ pub(crate) fn install_appearance_policy(window: &gtk::Widget) {
 
 /// Rows placed with the active model go into `model_settings`, which the
 /// Model Settings shows.
-fn build_myna_page(
+pub(crate) fn build_myna_page(
     controller: Rc<MynaSettingsController>,
     writer: PersistenceWriter,
     overlay: &adw::ToastOverlay,
