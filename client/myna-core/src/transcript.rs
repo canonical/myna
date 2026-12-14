@@ -608,6 +608,13 @@ mod tests {
         assert_eq!(edits("kitten", "sitting"), 3);
         assert_eq!(edits("flaw", "lawn"), 2);
         assert_eq!(edits("sunday", "saturday"), 3);
+        assert_eq!(
+            edits("saturday", "sunday"),
+            3,
+            "a longer word loses letters"
+        );
+        assert_eq!(edits("abcd", "abc"), 1);
+        assert_eq!(edits("abcdef", "ab"), 4);
     }
 
     #[test]
