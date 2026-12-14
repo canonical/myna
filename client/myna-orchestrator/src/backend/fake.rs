@@ -44,12 +44,23 @@ pub enum FakeStep {
 /// A scripted, model-free [`BackendClient`].
 pub struct FakeBackend {
     script: Vec<FakeStep>,
+    heard: Option<Arc<std::sync::Mutex<Vec<u8>>>>,
 }
 
 impl FakeBackend {
     /// Build from an explicit script.
     pub fn new(script: Vec<FakeStep>) -> Self {
-        Self { script }
+        Self {
+            script,
+            heard: None,
+        }
+    }
+
+    /// Keep every byte of PCM the session sends up, in order.
+    #[must_use]
+    pub fn hearing(mut self, heard: Arc<std::sync::Mutex<Vec<u8>>>) -> Self {
+        self.heard = Some(heard);
+        self
     }
 
     /// The canonical happy path: the full `STATUS` liveness sequence, a UI
@@ -97,7 +108,7 @@ impl FakeBackend {
 impl BackendClient for FakeBackend {
     async fn open_session(&self, _config: SessionConfig) -> Result<BackendHandle, BackendError> {
         let (sink, outbox, events, ev_tx) = channels(OUTBOUND_CAPACITY, EVENT_CAPACITY);
-        let task = TaskGuard::spawn(pump(self.script.clone(), outbox, ev_tx));
+        let task = TaskGuard::spawn(pump(self.script.clone(), self.heard.clone(), outbox, ev_tx));
         Ok(BackendHandle::new(
             sink,
             events.owning(task),
@@ -109,7 +120,12 @@ impl BackendClient for FakeBackend {
 /// Drives one fake session: a background drain reads outbound audio/control
 /// (signalling on `session.finish`/abort), while the foreground plays the
 /// script into the event channel.
-async fn pump(script: Vec<FakeStep>, mut outbox: Outbox, ev_tx: EventSender) {
+async fn pump(
+    script: Vec<FakeStep>,
+    heard: Option<Arc<std::sync::Mutex<Vec<u8>>>>,
+    mut outbox: Outbox,
+    ev_tx: EventSender,
+) {
     let finished = Arc::new(Notify::new());
     let aborted = Arc::new(AtomicBool::new(false));
 
@@ -124,7 +140,14 @@ async fn pump(script: Vec<FakeStep>, mut outbox: Outbox, ev_tx: EventSender) {
                     break;
                 }
                 outbound = outbox.queue.recv() => match outbound {
-                    Some(Outbound::Audio(_)) => {} // fixture ignores audio content
+                    Some(Outbound::Audio(chunk)) => {
+                        if let Some(heard) = &heard {
+                            heard
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                .extend_from_slice(&chunk.data);
+                        }
+                    }
                     // `notify_one` stores a permit, so a `notified()` that runs
                     // *later* still wakes — no lost-wakeup race with WaitForFinish.
                     Some(Outbound::Finish) => drain_finished.notify_one(),
