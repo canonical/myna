@@ -191,7 +191,7 @@ def test_the_matrix_table_names_what_ran_and_what_was_skipped(rig: Path) -> None
 
 
 def test_an_empty_dictation_on_a_starved_guest_fails_once_with_the_numbers(rig: Path) -> None:
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     out = rig / "guest-out"
     out.mkdir()
     rows = [
