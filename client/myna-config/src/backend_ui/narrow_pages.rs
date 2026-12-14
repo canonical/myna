@@ -228,6 +228,24 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
             ));
         }
         shot(&window, "main window");
+        let stack = window.view_stack();
+        let pages = stack.pages();
+        for index in 0..pages.n_items() {
+            let Some(page) = pages.item(index).and_downcast::<adw::ViewStackPage>() else {
+                continue;
+            };
+            stack.set_visible_child(&page.child());
+            crate::processing_ui::tests::settle_layout(&window);
+            let needs = crate::processing_ui::tests::min_width(&window.overlay());
+            if needs > NARROW {
+                found.push(format!(
+                    "the {:?} tab makes the window need {needs} px: {:#?}",
+                    page.title(),
+                    crate::processing_ui::tests::too_wide(window.overlay().upcast_ref(), NARROW)
+                ));
+            }
+            found.extend(ui::narrow::audit::broken_words(window.upcast_ref()));
+        }
         window.destroy();
         assert!(found.is_empty(), "{found:#?}");
     });
