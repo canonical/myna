@@ -532,6 +532,26 @@ ACTION ?= up
 try-desktop: ## A desktop VM running HEAD (DESKTOP=xubuntu|gnome|kde RELEASE=noble|resolute|stonking ACTION=up|update|console|reset|down|delete|status|onboard, TRY_ARGS="--ppa --snap FILE --onboard")
 	dev/try-desktop.sh --desktop $(DESKTOP) --release $(RELEASE) $(TRY_ARGS) $(ACTION)
 
+# A desktop VM with no Myna in it (on chug, like onboard): install by hand, then
+# reset to blank or keep the state. See dev/try-desktop.sh --help.
+VM_TRY = dev/try-desktop.sh --desktop $(DESKTOP) --release $(RELEASE) --blank
+
+.PHONY: vm vm-reset vm-keep vm-list vm-console vm-delete
+vm: ## A blank desktop VM (no Myna) on your screen (DESKTOP=xubuntu|gnome|kde RELEASE=noble|resolute|stonking)
+	$(VM_TRY) blank
+	$(VM_TRY) console
+vm-reset: ## Take the blank VM back to blank, or to a kept state (NAME=x)
+	$(VM_TRY) reset $(NAME)
+	$(VM_TRY) console
+vm-keep: ## Save the blank VM's current state (NAME=x required); vm-reset NAME=x returns to it
+	$(VM_TRY) keep $(or $(NAME),$(error NAME=<state> is required))
+vm-list: ## The blank VM and its kept states
+	$(VM_TRY) list
+vm-console: ## Open the blank VM's desktop
+	$(VM_TRY) console
+vm-delete: ## Remove the blank VM (NAME=x removes one kept state instead)
+	$(VM_TRY) delete $(NAME)
+
 .PHONY: dev-up dev-down dev-up-smoke
 dev-up: ## The tree's daemon + Settings on this session in place of the snap daemon (ARGS="--backend fake"); see dev/dev-up.sh
 	dev/dev-up.sh up $(ARGS)
