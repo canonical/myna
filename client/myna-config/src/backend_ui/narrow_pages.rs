@@ -244,6 +244,7 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
                 ));
             }
             found.extend(ui::narrow::audit::broken_words(window.upcast_ref()));
+            shot(&window, &format!("banner {}", skew.title()));
         }
         shot(&window, "main window");
         window.destroy();
