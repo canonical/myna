@@ -75,10 +75,13 @@ STREAM_OVERLAP_S = 1.0
 # SenseVoice writes a word ("I.", "Yeah.", a Hangul syllable) for silence, and a
 # streamed window is mostly silence at its edges: the lead before the first
 # word and the pause after the last. A frame is speech above this share of
-# the window's loud frames, at least ``_SPEECH_FLOOR_RMS`` (room tone sits
-# below it), and a decode sees the span of speech plus a margin.
+# the window's loud frames, at least ``_SPEECH_FLOOR_RMS`` (digital silence and
+# dither sit below it), and a decode sees the span of speech plus a margin. The
+# floor is no higher because quiet recordings are speech: FLEURS English peaks
+# at an RMS of 0.002-0.004, and SenseVoice reads it. Room tone and clicks are
+# for ``_is_speech``.
 _TRIM_FRAME = 320
-_SPEECH_FLOOR_RMS = 0.004
+_SPEECH_FLOOR_RMS = 0.0005
 _SPEECH_SHARE = 0.1
 _TRIM_MARGIN_FRAMES = 10
 # A decode SenseVoice itself calls something else than speech: ``nospeech``

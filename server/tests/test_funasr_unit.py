@@ -779,6 +779,42 @@ async def test_streaming_decodes_no_silence_and_hands_the_model_only_the_speech(
     assert events[-1] == TranscriptionDone(text="")
 
 
+def _noise(seconds: float, rms: float, seed: int = 0) -> np.ndarray:
+    """Float noise of the given RMS: quiet speech, room tone or dither."""
+    rng = np.random.default_rng(seed)
+    return (rng.standard_normal(round(seconds * _RATE)) * rms).astype(np.float32)
+
+
+@pytest.mark.parametrize("rms", [0.0012, 0.003, 0.05])
+def test_the_speech_span_finds_speech_at_any_recording_level(rms):
+    """FLEURS English is recorded at a peak RMS of 0.002-0.004 (-50 dBFS): a
+    fixed floor above that read five of ten clips as silence."""
+    quiet = _noise(2.0, 0.0001)
+    samples = np.concatenate([quiet, _noise(3.0, rms, seed=1), quiet])
+
+    span = funasr_mod._speech_span(samples)
+
+    assert 3.0 * _RATE <= len(span) <= 3.8 * _RATE
+
+
+@pytest.mark.parametrize("rms", [0.0, 0.0001, 0.0003])
+def test_the_speech_span_of_digital_silence_or_dither_is_empty(rms):
+    assert len(funasr_mod._speech_span(_noise(4.0, rms))) == 0
+
+
+async def test_streaming_decodes_speech_recorded_quietly():
+    pcm = np.concatenate([np.zeros(_RATE, np.int16), _noise(3.0, 0.0015) * 32768, np.zeros(_RATE)])
+    model = _StubModel(output="<|en|>Hello there.")
+    adapter = FunasrAdapter(streaming=True)
+    adapter._load_model = _stub_load(adapter, model)
+
+    events = await _drive_session(
+        adapter, SessionConfig(), _chunked(np.round(pcm).astype(np.int16), 0.1)
+    )
+
+    assert events[-1].text == "Hello there."
+
+
 # --- keywords ----------------------------------------------------------------
 
 _PIECES = [
