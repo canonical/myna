@@ -468,6 +468,36 @@ def test_a_several_locale_smoke_preset_is_parsed():
         parse_preset("fleurs-smoke:en_us,")
 
 
+def test_a_smoke_locale_with_anything_after_it_is_not_a_preset():
+    for name in ("fleurs-smoke:en_us!", "fleurs-smoke:en_us,fr_fr x", "fleurs-smoke:EN_US"):
+        with pytest.raises(SystemExit, match="unknown preset"):
+            parse_preset(name)
+
+
+def test_the_unknown_preset_message_names_the_several_locale_form():
+    with pytest.raises(SystemExit, match=r"fleurs-smoke:<lang>\[,<lang>\.\.\.\]"):
+        parse_preset("nonsense")
+
+
+def test_the_manifest_of_a_several_locale_smoke_tier_names_how_it_was_made(
+    tmp_path, fetched, monkeypatch
+):
+    monkeypatch.setattr(corpus_publication, "SMOKE_CLIPS", 1)
+    cache = tmp_path / "cache"
+    for locale in ("fr_fr", "hi_in"):
+        (cache / "fleurs" / locale).mkdir(parents=True)
+        fleurs_files(cache / "fleurs" / locale)
+    out = tmp_path / "two"
+
+    cmd_preset(Args("fleurs-smoke:fr_fr,hi_in", cache, out))
+
+    header = json.loads((out / "manifest.json").read_text())
+    assert header["preset"] == "fleurs-smoke:fr_fr,hi_in"
+    assert header["generator"].endswith("--preset fleurs-smoke:fr_fr,hi_in")
+    assert header["language"] == "multilingual"
+    assert "fleurs-smoke:fr_fr,hi_in" in (out / "NOTICE").read_text()
+
+
 def test_cmd_preset_builds_a_smoke_tier_of_just_the_locales_named(tmp_path, fetched, monkeypatch):
     monkeypatch.setattr(corpus_publication, "SMOKE_CLIPS", 2)
     cache = tmp_path / "cache"
