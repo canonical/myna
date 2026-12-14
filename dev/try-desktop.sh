@@ -27,8 +27,11 @@
 # state Charles runs; ready in seconds) or, with --head, one built from HEAD
 # with PPA_TAG=edge, and snapshots `onboard`; Settings' onboarding then
 # installs the snaps itself, from the channel the deb names: both debs are the
-# edge flavour, so latest/edge/main. Run it again to throw away what the last session did:
-# the `onboard` snapshot is restored (seconds on zfs, never a reprovision) and
+# edge flavour, so latest/edge/main. What it will download (myna, myna-parakeet,
+# its int8 model and the runtime snaps they pull in: dev/prime-snap-cache.py asks the store for the
+# current revisions) is put in the VM's snapd cache first, from the host's
+# shared cache, which fetches a blob only when its revision moved. Run it
+# again to throw away what the last session did: the `onboard` snapshot is restored (seconds on zfs, never a reprovision) and
 # the desktop is up again. It rebuilds the VM instead when the request differs
 # from the snapshot (another HEAD, --head, other --snap). --snap FILE sideloads a
 # snap built from the tree (repeatable; `head` builds the myna snap from HEAD)
@@ -536,9 +539,51 @@ install_deb_only() {
     fi
 }
 
+# What onboarding will download, from the store's current answer: the blobs
+# are made present in the host's shared snapd cache (reusing the e2e caches,
+# fetching only what moved) and listed as "name revision sha3-384" lines.
+SEED_DIR="\$HOME/.cache/myna-try/snapd-cache"
+prime_cache() {
+    on_host "mkdir -p $SEED_DIR && python3 - $SEED_DIR" <"$HERE/prime-snap-cache.py" \
+        || die "priming the snap cache on ${HOST:-this machine} failed"
+}
+
+# The blobs in the VM's snapd cache, kept there by a unit: snapd's periodic
+# cleanup drops even linked entries (e2e-tests/AGENTS.md), and a restored
+# snapshot has no running shell loop. Settings still installs through the
+# store path; snapd finds the blob by the hash the store names, so only the
+# bytes come from here, and a moved revision is a miss and a real download.
+seed_cache() {
+    local blobs=$1 b files=()
+    while read -r _ _ b; do files+=("$SEED_DIR/$b"); done <<<"$blobs"
+    on_host "lxc exec $TRY -- mkdir -p /var/lib/snapd/cache /var/cache/e2e-blobs \
+        && lxc file push ${files[*]} $TRY/var/cache/e2e-blobs/"
+    on_host "lxc exec $TRY -- tee /usr/local/sbin/e2e-blobs-relink.sh >/dev/null" <<'RELINK'
+#!/bin/sh
+while :; do
+    for f in /var/cache/e2e-blobs/*; do
+        [ -e "/var/lib/snapd/cache/${f##*/}" ] || ln "$f" /var/lib/snapd/cache/
+    done
+    sleep 1
+done
+RELINK
+    on_host "lxc exec $TRY -- tee /etc/systemd/system/e2e-blobs-relink.service >/dev/null" <<'UNIT'
+[Unit]
+Description=Keep the seeded snapd download cache in place
+
+[Service]
+ExecStart=/bin/sh /usr/local/sbin/e2e-blobs-relink.sh
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    lxc exec "$TRY" -- systemctl enable --now e2e-blobs-relink.service >/dev/null 2>&1
+}
+
 do_onboard() {
-    local want t0=$SECONDS
-    want=$(onboard_spec)
+    local want t0=$SECONDS blobs
+    blobs=$(prime_cache)
+    want="$(onboard_spec) blobs-$(awk '{print $3}' <<<"$blobs" | sha256sum | cut -c1-12)"
     if exists && snapshots "$TRY" | grep -qx onboard \
         && [ "$(lxc config get "$TRY" user.myna-try.onboard)" = "$want" ]; then
         echo "== $TRY: restoring onboard"
@@ -559,6 +604,7 @@ do_onboard() {
     start_vm
     audio_setup
     install_deb_only
+    seed_cache "$blobs"
     sideload
     echo "== snapshotting onboard"
     stop_vm "$TRY"
