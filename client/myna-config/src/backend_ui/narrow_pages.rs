@@ -15,7 +15,7 @@ fn plain(widget: impl IsA<gtk::Widget>) -> Page {
     (Box::new(()), widget.clone(), widget)
 }
 
-fn dictation_tab() -> Page {
+fn dictation_page() -> (adw::ToastOverlay, adw::NavigationPage) {
     let backend = gio::functions::memory_settings_backend_new();
     let settings = crate::adapters::client_settings::GioClientSettings::open_with_backend(
         &schema_source(),
@@ -28,6 +28,11 @@ fn dictation_tab() -> Page {
     );
     let overlay = adw::ToastOverlay::new();
     let page = crate::app::build_myna_page(controller, writer, &overlay, &spoken_language_group());
+    (overlay, page)
+}
+
+fn dictation_tab() -> Page {
+    let (overlay, page) = dictation_page();
     let nav = adw::NavigationView::new();
     nav.add(&page);
     (Box::new(overlay), nav.clone().upcast(), nav.upcast())
@@ -101,7 +106,6 @@ fn onboarding(step: &'static str) -> Page {
 #[test]
 fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
     on_gtk_thread(|| {
-        let window = NarrowWindow::large_text();
         let pages: Vec<(&str, Box<dyn Fn() -> Page>)> = vec![
             ("Dictation tab", Box::new(dictation_tab)),
             ("Captions tab", Box::new(|| kind_tab(Kind::Captions))),
@@ -134,6 +138,7 @@ fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
         ];
         let mut found = Vec::new();
         for (name, build) in &pages {
+            let window = NarrowWindow::large_text();
             let (_alive, place, measured) = build();
             found.extend(window.problems(name, &place, &measured));
         }

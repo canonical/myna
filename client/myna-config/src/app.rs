@@ -591,9 +591,13 @@ fn ready_page(
                     let subtitle = refusal
                         .map_or_else(|| crate::shortcut_ui::row_subtitle(state), str::to_owned);
                     row.set_subtitle(&crate::markup::escape_markup(&subtitle));
-                    row.set_subtitle_selectable(
-                        *state == crate::shortcut::ShortcutState::Unsupported,
-                    );
+                    let command = *state == crate::shortcut::ShortcutState::Unsupported;
+                    row.set_subtitle_selectable(command);
+                    if command {
+                        row.add_css_class(ui::narrow::VERBATIM);
+                    } else {
+                        row.remove_css_class(ui::narrow::VERBATIM);
+                    }
                 }
             }
         }),

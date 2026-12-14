@@ -205,7 +205,12 @@ impl OnboardingUi {
             Box::new({
                 let description = shortcut_page.description();
                 move |state, _| {
-                    description.set_label(&crate::shortcut_ui::onboarding_description(state))
+                    description.set_label(&crate::shortcut_ui::onboarding_description(state));
+                    if *state == crate::shortcut::ShortcutState::Unsupported {
+                        description.add_css_class(ui::narrow::VERBATIM);
+                    } else {
+                        description.remove_css_class(ui::narrow::VERBATIM);
+                    }
                 }
             }),
         );

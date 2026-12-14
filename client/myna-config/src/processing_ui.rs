@@ -1500,7 +1500,7 @@ pub(crate) mod tests {
             measured: &gtk::Widget,
         ) -> Vec<String> {
             self.window.set_child(Some(placed));
-            settle();
+            pump(80);
             let mut found = Vec::new();
             let min = min_width(measured);
             if min > NARROW {

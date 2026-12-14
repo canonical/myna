@@ -50,9 +50,11 @@ glib::wrapper! {
 impl OnboardingWindow {
     pub fn new(application: &adw::Application) -> Self {
         super::register_resources();
-        glib::Object::builder()
+        let window: Self = glib::Object::builder()
             .property("application", application)
-            .build()
+            .build();
+        super::narrow::install(&window);
+        window
     }
 
     pub fn overlay(&self) -> adw::ToastOverlay {
