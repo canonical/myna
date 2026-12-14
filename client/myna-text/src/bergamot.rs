@@ -181,6 +181,17 @@ mod tests {
 
     use super::*;
 
+    /// The tests write a script and run it: a child forked in between by
+    /// another test holds the script's write end, and the exec fails with
+    /// "text file busy". One at a time.
+    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+        SERIAL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// A translator that upper-cases each line, after `ready`; one whose
     /// first line is `slow` sleeps instead of answering.
     fn translator(dir: &Path) -> PathBuf {
@@ -202,6 +213,7 @@ mod tests {
 
     #[test]
     fn a_line_goes_in_and_a_line_comes_out_and_a_late_one_restarts_the_translator() {
+        let _serial = one_at_a_time();
         let dir = std::env::temp_dir().join(format!("myna-bergamot-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("config.yml"), "").unwrap();
@@ -242,6 +254,7 @@ mod tests {
 
     #[test]
     fn a_model_slower_to_load_than_one_deadline_is_waited_for_by_the_next_call() {
+        let _serial = one_at_a_time();
         let dir = std::env::temp_dir().join(format!("myna-bergamot-load-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("config.yml"), "").unwrap();
@@ -261,6 +274,7 @@ mod tests {
 
     #[test]
     fn a_translator_that_loaded_and_then_failed_is_started_afresh() {
+        let _serial = one_at_a_time();
         let dir = std::env::temp_dir().join(format!("myna-bergamot-dies-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("config.yml"), "").unwrap();
