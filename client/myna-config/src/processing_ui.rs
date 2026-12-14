@@ -1243,7 +1243,7 @@ fn wrap_suffixes(from: &adw::ActionRow, to: &adw::ActionRow) {
         control.unparent();
         flow.append(&control);
     }
-    to.add_suffix(&flow);
+    crate::ui::narrow::stack_when_narrow(to, &[flow.upcast()], |_| {});
 }
 
 pub(crate) fn caveat_pill(text: &str) -> gtk::Label {
@@ -1483,7 +1483,7 @@ pub(crate) mod tests {
             measured: &gtk::Widget,
         ) -> (i32, Vec<String>) {
             self.window.set_child(Some(placed));
-            settle();
+            pump(80);
             let seen = (min_width(measured), too_wide(measured, NARROW));
             self.window.set_child(gtk::Widget::NONE);
             seen
@@ -1548,7 +1548,31 @@ pub(crate) mod tests {
         widgets
             .iter()
             .filter(|w| min_width(*w) > limit)
-            .map(|w| format!("{} {:?} {}", w.type_().name(), w.css_name(), min_width(w)))
+            .map(|w| {
+                let title = w
+                    .downcast_ref::<adw::PreferencesRow>()
+                    .map(|row| format!(" {:?}", row.title()))
+                    .unwrap_or_default();
+                let mut parts = Vec::new();
+                let mut child = w.first_child();
+                while let Some(part) = child {
+                    if part.is_visible() {
+                        parts.push(format!("{} {}", part.type_().name(), min_width(&part)));
+                    }
+                    child = part.next_sibling();
+                }
+                let parts = if parts.len() > 1 {
+                    format!(" = {}", parts.join(" + "))
+                } else {
+                    String::new()
+                };
+                format!(
+                    "{} {:?}{title} {}{parts}",
+                    w.type_().name(),
+                    w.css_name(),
+                    min_width(w)
+                )
+            })
             .collect()
     }
 

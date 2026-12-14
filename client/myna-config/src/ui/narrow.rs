@@ -8,9 +8,10 @@
 //! that keep a word whole: no ellipsis, and wrapping at word boundaries.
 //! A label that neither ellipsizes nor wraps is left as its owner made it.
 
-use gtk::pango;
-use gtk::prelude::*;
+use gtk::{glib, pango};
 use gtk4 as gtk;
+use libadwaita as adw;
+use libadwaita::prelude::*;
 
 /// Keep every label under `window` whole, for as long as it lives.
 pub fn install(window: &impl IsA<gtk::Widget>) {
@@ -82,6 +83,83 @@ fn keep_whole(label: &gtk::Label) {
     if label.wraps() && label.wrap_mode() != pango::WrapMode::Word {
         label.set_wrap_mode(pango::WrapMode::Word);
     }
+}
+
+/// Below this a row has no room for its controls beside its text.
+const NARROW_ROW: i32 = 480;
+
+/// The box holding a row's title and subtitle, found by its style class,
+/// the one place Settings reads libadwaita's row structure.
+fn text_column(widget: &gtk::Widget) -> Option<gtk::Box> {
+    if let Some(found) = widget
+        .clone()
+        .downcast::<gtk::Box>()
+        .ok()
+        .filter(|found| found.has_css_class("title"))
+    {
+        return Some(found);
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        if let Some(found) = text_column(&next) {
+            return Some(found);
+        }
+        child = next.next_sibling();
+    }
+    None
+}
+
+/// Lay out `row`'s `ends`, its controls: as suffixes beside the text while
+/// the row is wide, and on lines of their own under the text, right-aligned,
+/// one over the next, while it is narrow, so the text keeps the row's width,
+/// no word breaks and the row fits the window. `changed` hears each switch
+/// with whether the row is now narrow. A row starts narrow, since the wide
+/// layout is the one that needs room.
+pub fn stack_when_narrow(
+    row: &adw::ActionRow,
+    ends: &[gtk::Widget],
+    changed: impl Fn(bool) + 'static,
+) {
+    let Some(text) = text_column(row.upcast_ref()) else {
+        for end in ends {
+            row.add_suffix(end);
+        }
+        return;
+    };
+    let below = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .halign(gtk::Align::End)
+        .margin_top(6)
+        .build();
+    text.append(&below);
+    for end in ends {
+        below.append(end);
+    }
+    changed(true);
+    let ends = ends.to_vec();
+    let narrow = std::cell::Cell::new(true);
+    let below = below.downgrade();
+    row.add_tick_callback(move |row, _| {
+        let Some(below) = below.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        if row.width() > 0 && narrow.get() != (row.width() < NARROW_ROW) {
+            narrow.set(!narrow.get());
+            for end in &ends {
+                if narrow.get() {
+                    row.remove(end);
+                    below.append(end);
+                } else {
+                    below.remove(end);
+                    row.add_suffix(end);
+                }
+            }
+            below.set_visible(narrow.get());
+            changed(narrow.get());
+        }
+        glib::ControlFlow::Continue
+    });
 }
 
 /// What a narrow window must never show, read off the laid-out labels.

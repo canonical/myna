@@ -298,81 +298,22 @@ fn offer_install(
     offered
 }
 
-/// Below this a row has no room for the status and the action beside its
-/// title.
-const NARROW_ROW: i32 = 480;
-
-/// The box holding a row's title and subtitle.
-fn text_column(widget: &gtk::Widget) -> Option<gtk::Box> {
-    if let Some(found) = widget
-        .clone()
-        .downcast::<gtk::Box>()
-        .ok()
-        .filter(|found| found.has_css_class("title"))
-    {
-        return Some(found);
-    }
-    let mut child = widget.first_child();
-    while let Some(next) = child {
-        if let Some(found) = text_column(&next) {
-            return Some(found);
-        }
-        child = next.next_sibling();
-    }
-    None
-}
-
-/// Lay out `row`'s pill and `end`: beside the text while the row is wide,
-/// and on a line of their own under the text, right-aligned, while it is
-/// narrow, the status over the action, so the text keeps the row's width,
-/// no word breaks and the row fits the window. A row
-/// starts narrow, since the wide layout is the one that needs room.
+/// Lay out `row`'s pill and `end`, the status over the action when narrow.
 fn place_ends(row: &adw::ActionRow, end: &ui::InstallControl, pill: Option<&gtk::Label>) {
-    let Some(text) = text_column(row.upcast_ref()) else {
-        return;
-    };
-    let below = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .halign(gtk::Align::End)
-        .margin_top(6)
-        .build();
-    text.append(&below);
-    let pill = pill.cloned();
-    if let Some(pill) = &pill {
-        below.append(pill);
-    }
-    below.append(end);
-    let narrow = std::cell::Cell::new(true);
+    let ends: Vec<gtk::Widget> = pill
+        .map(|pill| pill.clone().upcast())
+        .into_iter()
+        .chain([end.clone().upcast()])
+        .collect();
     let end = end.downgrade();
-    let below = below.downgrade();
-    row.add_tick_callback(move |row, _| {
-        let (Some(end), Some(below)) = (end.upgrade(), below.upgrade()) else {
-            return glib::ControlFlow::Break;
-        };
-        if row.width() > 0 && narrow.get() != (row.width() < NARROW_ROW) {
-            narrow.set(!narrow.get());
-            end.set_orientation(if narrow.get() {
+    ui::narrow::stack_when_narrow(row, &ends, move |narrow| {
+        if let Some(end) = end.upgrade() {
+            end.set_orientation(if narrow {
                 gtk::Orientation::Vertical
             } else {
                 gtk::Orientation::Horizontal
             });
-            for widget in pill
-                .iter()
-                .map(|pill| pill.upcast_ref::<gtk::Widget>())
-                .chain([end.upcast_ref()])
-            {
-                if narrow.get() {
-                    row.remove(widget);
-                    below.append(widget);
-                } else {
-                    below.remove(widget);
-                    row.add_suffix(widget);
-                }
-            }
-            below.set_visible(narrow.get());
         }
-        glib::ControlFlow::Continue
     });
 }
 

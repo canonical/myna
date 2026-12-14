@@ -15,27 +15,39 @@ fn plain(widget: impl IsA<gtk::Widget>) -> Page {
     (Box::new(()), widget.clone(), widget)
 }
 
-fn dictation_page() -> (adw::ToastOverlay, adw::NavigationPage) {
+/// The Dictation tab as the app builds it: the settings, then the setups
+/// and Past Dictations that join its page. Returns what keeps it alive.
+fn dictation_in(nav: &adw::NavigationView) -> Box<dyn std::any::Any> {
     let backend = gio::functions::memory_settings_backend_new();
     let settings = crate::adapters::client_settings::GioClientSettings::open_with_backend(
         &schema_source(),
         &backend,
     )
     .unwrap();
+    let store = settings.gio().clone();
+    Graphs::shipped().write(&store).unwrap();
     let controller = crate::myna_settings::MynaSettingsController::load(Rc::new(settings));
     let writer = crate::myna_settings::PersistenceWriter::spawn(
         crate::adapters::client_settings::GioClientSettings::open,
     );
     let overlay = adw::ToastOverlay::new();
     let page = crate::app::build_myna_page(controller, writer, &overlay, &spoken_language_group());
-    (overlay, page)
+    nav.replace(std::slice::from_ref(&page));
+    let general = page.downcast::<ui::MynaPage>().unwrap();
+    let processing = crate::processing_ui::ProcessingUi::install(
+        nav,
+        &general.preferences_page(),
+        &overlay,
+        store,
+    );
+    crate::past_dictations_ui::install(&processing, &general.preferences_page());
+    Box::new((overlay, processing))
 }
 
 fn dictation_tab() -> Page {
-    let (overlay, page) = dictation_page();
     let nav = adw::NavigationView::new();
-    nav.add(&page);
-    (Box::new(overlay), nav.clone().upcast(), nav.upcast())
+    let alive = dictation_in(&nav);
+    (alive, nav.clone().upcast(), nav.upcast())
 }
 
 fn kind_tab(kind: Kind) -> Page {
@@ -158,8 +170,7 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
             .build();
         let window = ui::MainWindow::new(&app);
         window.set_default_size(NARROW, 640);
-        let (_overlay, page) = dictation_page();
-        window.general_nav().replace(&[page]);
+        let _alive = dictation_in(&window.general_nav());
         let banner = window.version_banner();
         banner.set_title(
             "Myna 0.3.3+git653.87dbf06d is older than Myna Settings 0.3.3+git1007.0d705158: \
@@ -167,7 +178,7 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
         );
         banner.set_revealed(true);
         window.present();
-        crate::processing_ui::tests::pump(150);
+        crate::processing_ui::tests::pump(500);
         let mut found = ui::narrow::audit::broken_words(window.upcast_ref());
         let needs = crate::processing_ui::tests::min_width(&window.overlay());
         if needs > NARROW {
@@ -206,7 +217,7 @@ fn the_wizard_keeps_its_words_whole_and_its_status_above_next_at_large_text() {
             "components",
         ));
         window.present();
-        crate::processing_ui::tests::pump(150);
+        crate::processing_ui::tests::pump(500);
         let mut found = ui::narrow::audit::broken_words(window.upcast_ref());
         let needs = crate::processing_ui::tests::min_width(&window.overlay());
         if needs > NARROW {
