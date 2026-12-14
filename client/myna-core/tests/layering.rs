@@ -46,6 +46,7 @@ const MYNA_CONFIG_ADAPTER_ROOTS: &[&str] = &[
     "myna-config/src/app.rs",
     "myna-config/src/apply_plan.rs",
     "myna-config/src/backend_ui/mod.rs",
+    "myna-config/src/backend_ui/narrow_pages.rs",
     "myna-config/src/onboarding_ui.rs",
     "myna-config/src/processing_ui.rs",
     "myna-config/src/transcribe_ui.rs",
