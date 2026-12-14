@@ -258,4 +258,27 @@ mod tests {
         assert!(started.elapsed() < Duration::from_millis(400));
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[test]
+    fn a_translator_that_loaded_and_then_failed_is_started_afresh() {
+        let dir = std::env::temp_dir().join(format!("myna-bergamot-dies-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.yml"), "").unwrap();
+        let starts = dir.join("starts");
+        let path = dir.join("dying-bergamot");
+        let script = format!(
+            "#!/bin/sh\necho start >> {}\nsleep 0.2\necho ready\nread -r line\nexit 1\n",
+            starts.display()
+        );
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut model = with_binary(path, &dir, manifest("config.yml")).unwrap();
+        let params = Params::new();
+        let soon = || Instant::now() + Duration::from_secs(5);
+        assert!(model.run("one", &params, soon()).is_err());
+        assert!(model.run("two", &params, soon()).is_err());
+        let started = std::fs::read_to_string(&starts).unwrap();
+        assert_eq!(started.lines().count(), 2, "one start per call");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
