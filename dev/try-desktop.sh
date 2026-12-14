@@ -2,7 +2,7 @@
 # A desktop VM running THIS tree's Myna, to try by hand (not a test).
 #
 # Usage: dev/try-desktop.sh --desktop xubuntu|gnome|kde --release noble|resolute|stonking ACTION
-#          [--onboard] [--host HOST|local] [--head] [--snap head|FILE]...
+#          [--onboard|--blank] [--host HOST|local] [--head] [--snap head|FILE]...
 #   (or: make try-desktop DESKTOP=xubuntu RELEASE=noble ACTION=up)
 #
 #   up       create myna-try-<desktop>-<release> from the e2e VM's `installed`
@@ -20,6 +20,24 @@
 #   status   state, installed versions
 #   onboard  a desktop with ONLY the myna-config deb, to go through Settings'
 #            onboarding by hand from scratch: see below
+#   blank    a desktop with NO Myna at all, to install it by hand: see below
+#   keep NAME, reset [NAME], list   the saved states of a blank VM (--blank)
+#
+# Blank slate: `blank` creates myna-blank-<desktop>-<release> on chug from the
+# e2e VM's `bare` snapshot (no myna deb, no snaps) with the host's audio
+# tunnelled, seeds the snapd cache with what Myna's install downloads (so
+# `snap install` is fast but is still the store's path), and snapshots `blank`.
+# Install Myna in it the way a user would (add-apt-repository
+# ppa:charles05/myna-edge, apt install myna-config; or snap install myna).
+# Then either
+#   reset         back to blank (seconds; the VM's disk is restored)
+#   keep NAME     save the current state as NAME and carry on in this VM
+#   reset NAME    return to the state saved as NAME
+#   list          the saved states
+#   delete        remove the VM (kept states stay; `delete NAME` removes one)
+# Run again, `blank` on an existing VM only starts it as it is. A kept state is a stopped
+# copy of the VM, myna-blank-<desktop>-<release>--NAME (a zfs clone, cheap):
+# LXD cannot restore a snapshot that has later snapshots without destroying them.
 #
 # Onboarding from scratch: `onboard` creates myna-onboard-<desktop>-<release>
 # from the e2e VM's `bare` snapshot (no myna snaps, no user-daemons flag),
@@ -90,7 +108,7 @@ die() { echo "try-desktop: $*" >&2; exit 1; }
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
 
-DESK=xubuntu REL=noble ACTION='' ONBOARD='' HEAD_DEB='' HOST=${TRY_HOST:-}
+DESK=xubuntu REL=noble ACTION='' ONBOARD='' BLANK='' NAME='' HEAD_DEB='' HOST=${TRY_HOST:-}
 SNAPS=()
 while [ $# -gt 0 ]; do
     case $1 in
@@ -98,19 +116,33 @@ while [ $# -gt 0 ]; do
         --release) REL=$2; shift 2 ;;
         --host) HOST=$2; shift 2 ;;
         --onboard) ONBOARD=1; shift ;;
+        --blank) BLANK=1; shift ;;
         --head) HEAD_DEB=1; shift ;;
         --snap) SNAPS+=("$2"); shift 2 ;;
         -h|--help) usage; exit 0 ;;
         onboard) ONBOARD=1; ACTION=$1; shift ;;
-        up|update|console|audio|reset|down|delete|status) ACTION=$1; shift ;;
+        blank) BLANK=1; ACTION=$1; shift ;;
+        keep|reset|delete)
+            ACTION=$1; shift
+            if [ $# -gt 0 ] && [[ $1 != -* ]]; then NAME=$1; shift; fi ;;
+        up|update|console|audio|down|status|list) ACTION=$1; shift ;;
         *) echo "unknown argument $1 (try --help)" >&2; exit 2 ;;
     esac
 done
 [ -n "$ACTION" ] || { usage >&2; exit 2; }
-if [ -n "$ONBOARD" ]; then HOST=${HOST:-$CHUG}; fi
+[ -z "$NAME" ] || BLANK=1
+case $ACTION in keep|list) BLANK=1 ;; esac
+[ -z "$ONBOARD" ] || [ -z "$BLANK" ] || die "--onboard and --blank are different VMs"
+if [ -n "$NAME" ] && ! [[ $NAME =~ ^[a-z][a-z0-9-]*$ ]]; then die "state names are lowercase letters, digits and hyphens, starting with a letter"; fi
+if [ -n "$ONBOARD$BLANK" ]; then HOST=${HOST:-$CHUG}; fi
 [ "$HOST" != local ] || HOST=''
 if [ -n "$HEAD_DEB${SNAPS[*]:-}" ] && [ "$ACTION" != onboard ]; then
     die "--head and --snap belong to onboard"
+fi
+if [ -n "$BLANK" ]; then
+    case $ACTION in
+        up|update|onboard) die "$ACTION is not for --blank: blank, reset, keep, list, console, audio, down, delete, status" ;;
+    esac
 fi
 if [ -n "$ONBOARD" ]; then
     case $ACTION in
@@ -150,6 +182,7 @@ check_release "$REL"
 BASE=$(vm_name "$REL")
 TRY=myna-try-$DESK-$REL
 [ -z "$ONBOARD" ] || TRY=myna-onboard-$DESK-$REL
+[ -z "$BLANK" ] || TRY=myna-blank-$DESK-$REL
 HEAD_SHA=$(git -C "$REPO" rev-parse HEAD)
 
 exists() { lxc info "$TRY" >/dev/null 2>&1; }
@@ -424,7 +457,7 @@ setsid -f $exe >/dev/null 2>&1 </dev/null'
 }
 
 report() {
-    echo "== $TRY: $(lxc info "$TRY" | sed -n 's/^Status: //p'), built from $(lxc config get "$TRY" user.myna-try.head | cut -c1-8)"
+    echo "== $TRY: $(lxc info "$TRY" | sed -n 's/^Status: //p')$([ -n "$BLANK" ] || echo ", built from $(lxc config get "$TRY" user.myna-try.head | cut -c1-8)")"
     if running; then
         lxc exec "$TRY" -- snap list 2>/dev/null | awk 'NR > 1 && $1 ~ /^myna/ {print "   snap", $1, $2, $4}' || true
         lxc exec "$TRY" -- dpkg-query -W myna-config 2>/dev/null | awk '{print "   deb", $1, $2}' || true
@@ -617,14 +650,95 @@ do_onboard() {
     echo "== ready in $((SECONDS - t0)) s: next: dev/try-desktop.sh --desktop $DESK --release $REL --onboard console"
 }
 
+# The blank slate: bare, no Myna, the seeded snapd cache, and the audio.
+do_blank() {
+    local t0=$SECONDS blobs
+    if exists; then
+        echo "== $TRY exists; starting it as it is (reset takes it back to blank)"
+        start_vm; report; return
+    fi
+    guard
+    snapshots "$BASE" 2>/dev/null | grep -qx bare \
+        || die "$BASE has no bare snapshot${HOST:+ on $HOST}: provision it first (e2e-tests/vm/provision.sh)"
+    blobs=$(prime_cache)
+    echo "== creating $TRY from $BASE/bare"
+    lxc copy "$BASE/bare" "$TRY" ${E2E_POOL:+-s "$E2E_POOL"} -c limits.memory="$MEMORY" -c limits.cpu="$CPU"
+    start_vm
+    audio_setup
+    seed_cache "$blobs"
+    echo "== snapshotting blank"
+    stop_vm "$TRY"
+    lxc snapshot "$TRY" blank
+    start_vm
+    report
+    echo "== blank in $((SECONDS - t0)) s: next: dev/try-desktop.sh --desktop $DESK --release $REL --blank console"
+}
+
+kept_name() { echo "$TRY--$1"; }
+
+# The saved states: stopped copies of the VM.
+do_list() {
+    exists && echo "== $TRY: $(lxc info "$TRY" | sed -n 's/^Status: //p')" || echo "== $TRY does not exist"
+    local n
+    lxc list "$TRY--" -f csv -c n </dev/null | while read -r n; do
+        [ -n "$n" ] || continue
+        echo "   ${n#"$TRY"--}  (reset ${n#"$TRY"--})"
+    done
+}
+
+do_keep() {
+    [ -n "$NAME" ] || die "keep needs a name"
+    exists || die "$TRY does not exist: run blank"
+    local k t0=$SECONDS was=''
+    k=$(kept_name "$NAME")
+    running && was=1
+    [ -z "$was" ] || stop_vm "$TRY"
+    lxc delete --force "$k" 2>/dev/null || true
+    lxc copy "$TRY" "$k" ${E2E_POOL:+-s "$E2E_POOL"}
+    [ -z "$was" ] || start_vm
+    echo "== kept as $NAME in $((SECONDS - t0)) s: reset $NAME returns to it"
+}
+
+do_reset_blank() {
+    local t0=$SECONDS k
+    if [ -z "$NAME" ]; then
+        exists || { do_blank; return; }
+        running && stop_vm "$TRY"
+        lxc restore "$TRY" blank
+    else
+        k=$(kept_name "$NAME")
+        lxc info "$k" >/dev/null 2>&1 || die "no saved state $NAME (list shows them)"
+        if exists; then running && stop_vm "$TRY"; lxc delete --force "$TRY"; fi
+        lxc copy "$k" "$TRY" ${E2E_POOL:+-s "$E2E_POOL"}
+    fi
+    start_vm
+    report
+    echo "== reset to ${NAME:-blank} in $((SECONDS - t0)) s"
+}
+
+do_delete_blank() {
+    if [ -n "$NAME" ]; then
+        lxc delete --force "$(kept_name "$NAME")" 2>/dev/null || true
+        echo "== state $NAME deleted"
+    else
+        lxc delete --force "$TRY" 2>/dev/null || true
+        host_audio_down; close_host
+        echo "== $TRY deleted (kept states stay: list, delete NAME)"
+    fi
+}
+
 case $ACTION in
+    blank) do_blank ;;
+    keep) do_keep ;;
+    list) do_list ;;
+    reset) if [ -n "$BLANK" ]; then do_reset_blank; else do_reset; fi ;;
+    delete) if [ -n "$BLANK" ]; then do_delete_blank; else
+            lxc delete --force "$TRY" 2>/dev/null || true; host_audio_down; close_host; echo "== $TRY deleted"; fi ;;
     onboard) do_onboard ;;
     up) do_up ;;
     update) do_update ;;
     console) do_console ;;
     audio) do_audio ;;
-    reset) do_reset ;;
     down) if running; then stop_vm "$TRY"; fi; host_audio_down; close_host; echo "== $TRY stopped" ;;
-    delete) lxc delete --force "$TRY" 2>/dev/null || true; host_audio_down; close_host; echo "== $TRY deleted" ;;
     status) exists && report || echo "== $TRY does not exist" ;;
 esac
