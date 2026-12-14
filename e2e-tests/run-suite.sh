@@ -285,6 +285,16 @@ sideload_backend() {
         done
 }
 
+# A copy's disk is cold: the first dictation reads the backends' snaps and
+# models off it, and the guest sat at 100-250 ms/s of I/O pressure there while
+# capture lost audio. Read them now, before any step.
+preread() {
+    local started=$EPOCHSECONDS
+    lxc exec "$1" -- sh -c 'cat /var/lib/snapd/snaps/myna*.snap /var/lib/snapd/snaps/myna*.comp >/dev/null' </dev/null \
+        || echo "== $SUITE: $1 pre-read failed, going on cold" >&2
+    echo "== $SUITE: $1 backends read in $((EPOCHSECONDS - started))s"
+}
+
 # A copy is ready once its desktop answers (session_up) and the user manager
 # has started the session's units, not a fixed 10 s after the first, which
 # provisioning's wait_ready keeps (vm/lib.sh is in the image hash).
@@ -294,6 +304,7 @@ copy_ready() {
         if on_vm "$1" "$(session_up)" >/dev/null 2>&1; then
             state=$(on_vm "$1" 'timeout 30 systemctl --user is-system-running --wait' 2>/dev/null) || true
             echo "== $SUITE: $1 ready in $((EPOCHSECONDS - started))s, user manager ${state:-still starting}"
+            preread "$1"
             return 0
         fi
         sleep 2
