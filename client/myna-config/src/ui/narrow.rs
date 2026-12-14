@@ -67,7 +67,7 @@ fn process(root: &gtk::Widget) {
 fn schedule(widget: &gtk::Widget) {
     PENDING.with(|pending| pending.borrow_mut().push(widget.downgrade()));
     if !SCHEDULED.replace(true) {
-        glib::idle_add_local_once(|| {
+        glib::idle_add_local_full(glib::Priority::HIGH_IDLE, || {
             SCHEDULED.set(false);
             WATCHED.with(|watched| {
                 watched
@@ -78,6 +78,7 @@ fn schedule(widget: &gtk::Widget) {
             for widget in pending.iter().filter_map(glib::WeakRef::upgrade) {
                 process(&widget);
             }
+            glib::ControlFlow::Break
         });
     }
 }

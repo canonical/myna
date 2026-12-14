@@ -375,3 +375,46 @@ fn an_idle_window_runs_no_sweep_and_new_children_run_one() {
         window.destroy();
     });
 }
+
+/// A label added to a window is swept before the next paint, even while
+/// other work keeps the main loop busy: a sweep that waits for an idle
+/// moment is laid out first (and read by a test or a person) as libadwaita
+/// made it, ellipsized or breaking words, which flaked under load on Noble.
+#[test]
+fn a_new_label_is_swept_before_the_main_loop_goes_idle() {
+    on_gtk_thread(|| {
+        let _text = NarrowWindow::large_text();
+        ui::register_resources();
+        let app = adw::Application::builder()
+            .application_id("com.canonical.Myna.ConfigTest")
+            .build();
+        let window = ui::MainWindow::new(&app);
+        window.set_default_size(NARROW, 640);
+        let _alive = dictation_in(&window.general_nav());
+        window.present();
+        crate::processing_ui::tests::settle_layout(&window);
+
+        // Work that is always ready at the priority of a redraw.
+        let busy = glib::idle_add_local_full(
+            glib::Priority::from(gtk::gdk::PRIORITY_REDRAW as i32),
+            || glib::ControlFlow::Continue,
+        );
+        let label = gtk::Label::builder()
+            .label("Listen to")
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        let boxed = crate::graph_editor_ui::find(&window.general_nav().upcast(), &|w| {
+            w.is::<gtk::Box>() && w.first_child().is_some()
+        })
+        .and_downcast::<gtk::Box>()
+        .expect("a box");
+        boxed.append(&label);
+        for _ in 0..20 {
+            glib::MainContext::default().iteration(false);
+        }
+        let ellipsize = label.ellipsize();
+        busy.remove();
+        assert_eq!(ellipsize, gtk::pango::EllipsizeMode::None);
+        window.destroy();
+    });
+}
