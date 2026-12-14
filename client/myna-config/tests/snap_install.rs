@@ -201,8 +201,9 @@ fn an_install_reports_its_download_until_the_change_is_done() {
 
     assert_eq!(outcome, Ok(()));
     assert_eq!(*snapd.installs.borrow(), ["myna"]);
-    // Each new percentage once; the cache's 1/1 counts no bytes.
-    assert_eq!(reported, [Some(40), Some(90)]);
+    // Each new percentage once; the cache's 1/1 counts no bytes, and holds
+    // the install at 0 rather than showing none.
+    assert_eq!(reported, [Some(0), Some(40), Some(90)]);
 }
 
 /// A second download announcing its size raises the total, which must not
@@ -217,10 +218,11 @@ fn the_reported_percentage_never_goes_down() {
     assert_eq!(run(&snapd).1, [Some(80)]);
 }
 
-/// Mounting, hooks and services come after the downloads: no percentage
-/// then, and the next download resumes from where the last one left off.
+/// Mounting, hooks and services come after the downloads: the percentage
+/// stays where the downloads left it, and the next download's bytes add to
+/// it.
 #[test]
-fn the_percentage_gives_way_between_downloads() {
+fn the_percentage_holds_between_downloads() {
     let snapd = Snapd::starting(Ok(Some("12".to_owned())))
         .then(change(false, &[(60, 100)]))
         .then(change(false, &[(100, 100)]))
@@ -228,7 +230,7 @@ fn the_percentage_gives_way_between_downloads() {
         .then(change(false, &[(100, 100), (300, 300)]))
         .then(change(true, &[]));
 
-    assert_eq!(run(&snapd).1, [Some(60), None, Some(60), None]);
+    assert_eq!(run(&snapd).1, [Some(60), Some(100)]);
 }
 
 #[test]
