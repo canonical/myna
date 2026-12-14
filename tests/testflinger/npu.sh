@@ -9,6 +9,15 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tests/testflinger/lib.sh
 . "$HERE/lib.sh"
 lab_setup
+# The prepare step names the HWE kernel (amdxdna, firmware 1.1) the default.
+case $(uname -r) in
+*-generic) ;;
+*)
+    echo "booted $(uname -r), not the HWE kernel npu-prepare.sh installed" >&2
+    cat /proc/cmdline
+    exit 1
+    ;;
+esac
 cat /sys/class/accel/accel0/device/fw_version
 
 snap set system experimental.user-daemons=true
