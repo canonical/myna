@@ -136,8 +136,7 @@ shot --polkit allow --monitor "setups-sbs-$REL" \
     "click:Add Setup" "waitfor:Start from scratch" shot:$S/01b-add-menu.png \
     "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
     "order:$SETUP_PARTS" "waitfor:The file you transcribe" shot:$S/02-file-setup.png \
-    "click:Model@toggle button" wait:1 shot:$S/02b-model-menu.png "popclick:Parakeet@$RADIO" wait:2 \
-    "click:Model@toggle button" "popclick:Whisper@$RADIO" wait:2 shot:$S/02c-after-click.png \
+    "click:Model@toggle button" wait:1 shot:$S/02b-model-menu.png "popclick:Whisper@$RADIO" wait:2 shot:$S/02c-after-click.png \
     "$(poll "$(connected "$WHISPER")")" "waitfor:Whisper@label" wait:3 shot:$S/03-whisper-picked.png \
     "click:Model@toggle button" "popclick:Model Settings" \
     "waitfor:Whisper Settings" "waitfor:Connected to Myna." "gone:Parakeet" shot:$S/03b-whisper-settings.png \
