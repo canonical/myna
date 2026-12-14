@@ -581,7 +581,10 @@ pub(crate) fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> 
     find(root, &|w| w.widget_name() == name)
 }
 
-fn find(root: &gtk::Widget, wanted: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk::Widget> {
+pub(crate) fn find(
+    root: &gtk::Widget,
+    wanted: &dyn Fn(&gtk::Widget) -> bool,
+) -> Option<gtk::Widget> {
     let mut child = root.first_child();
     while let Some(widget) = child {
         if wanted(&widget) {

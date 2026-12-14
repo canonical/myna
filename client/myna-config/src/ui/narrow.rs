@@ -3,39 +3,124 @@
 //!
 //! Libadwaita sets its own labels to ellipsize (group titles, the value of
 //! a combo row, tab titles) or to wrap at any character (a row's title), and
-//! so do many of ours. A label cannot be told otherwise from CSS, so every
-//! window sweeps its labels after each layout and sets the two properties
-//! that keep a word whole: no ellipsis, and wrapping at word boundaries.
-//! A label that neither ellipsizes nor wraps is left as its owner made it.
+//! so do many of ours. A label cannot be told otherwise from CSS, so a
+//! window sweeps its labels and sets the two properties that keep a word
+//! whole: no ellipsis, and wrapping at word boundaries. A label that
+//! neither ellipsizes nor wraps is left as its owner made it.
+//!
+//! A sweep is never periodic. It runs once on the window, when the text
+//! scale changes, and on a subtree when a container's children change
+//! (`observe_children`): a page pushed, a popover filled, rows rebuilt. A
+//! label whose text changes, a window that is resized or one that sits
+//! idle costs nothing.
 
-use gtk::{glib, pango};
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use gtk::{gio, glib, pango};
 use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
+static SWEEPS: AtomicU64 = AtomicU64::new(0);
+static NANOS: AtomicU64 = AtomicU64::new(0);
+
+/// How many sweeps have run, and their total time in nanoseconds.
+pub fn sweep_stats() -> (u64, u64) {
+    (
+        SWEEPS.load(Ordering::Relaxed),
+        NANOS.load(Ordering::Relaxed),
+    )
+}
+
+thread_local! {
+    static PENDING: RefCell<Vec<glib::WeakRef<gtk::Widget>>> = const { RefCell::new(Vec::new()) };
+    static SCHEDULED: Cell<bool> = const { Cell::new(false) };
+}
+
 /// Keep every label under `window` whole, for as long as it lives.
 pub fn install(window: &impl IsA<gtk::Widget>) {
     let window = window.as_ref();
-    let hook = |window: &gtk::Widget| {
-        let Some(clock) = window.frame_clock() else {
-            return;
-        };
+    process(window);
+    if let Some(settings) = gtk::Settings::default() {
         let window = window.downgrade();
-        clock.connect_layout(move |_| {
+        settings.connect_gtk_xft_dpi_notify(move |_| {
             if let Some(window) = window.upgrade() {
-                sweep(&window);
+                process(&window);
             }
         });
-    };
-    if window.is_realized() {
-        hook(window);
-    } else {
-        window.connect_realize(hook);
     }
 }
 
-/// Set every label under `root` to keep its words whole.
-pub fn sweep(root: &gtk::Widget) {
+/// Sweep `root` and watch its containers for new children.
+fn process(root: &gtk::Widget) {
+    let start = std::time::Instant::now();
+    visit(root);
+    let nanos = u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX);
+    SWEEPS.fetch_add(1, Ordering::Relaxed);
+    NANOS.fetch_add(nanos, Ordering::Relaxed);
+    if std::env::var_os("MYNA_NARROW_STATS").is_some() {
+        eprintln!("NARROWSWEEP {} us", nanos / 1000);
+    }
+}
+
+fn schedule(widget: &gtk::Widget) {
+    PENDING.with(|pending| pending.borrow_mut().push(widget.downgrade()));
+    if !SCHEDULED.replace(true) {
+        glib::idle_add_local_once(|| {
+            SCHEDULED.set(false);
+            WATCHED.with(|watched| {
+                watched
+                    .borrow_mut()
+                    .retain(|_, (weak, _)| weak.upgrade().is_some())
+            });
+            let pending = PENDING.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
+            for widget in pending.iter().filter_map(glib::WeakRef::upgrade) {
+                process(&widget);
+            }
+        });
+    }
+}
+
+type Watched = std::collections::HashMap<usize, (glib::WeakRef<gtk::Widget>, gio::ListModel)>;
+
+thread_local! {
+    /// The widgets heard from, each with the model that tells of its children.
+    static WATCHED: RefCell<Watched> = RefCell::new(Watched::new());
+}
+
+/// Hear of `widget` gaining or losing children, once.
+fn watch(widget: &gtk::Widget) {
+    if widget.is::<gtk::Label>()
+        || widget.is::<gtk::Image>()
+        || widget.is::<gtk::Separator>()
+        || widget.is::<gtk::Switch>()
+        || widget.is::<gtk::Spinner>()
+    {
+        return;
+    }
+    let key = widget.as_ptr() as usize;
+    WATCHED.with(|watched| {
+        let mut watched = watched.borrow_mut();
+        if watched
+            .get(&key)
+            .is_some_and(|(weak, _)| weak.upgrade().as_ref() == Some(widget))
+        {
+            return;
+        }
+        let model = widget.observe_children();
+        let weak = widget.downgrade();
+        model.connect_items_changed(move |_, _, _, added| {
+            if let Some(widget) = weak.upgrade().filter(|_| added > 0) {
+                schedule(&widget);
+            }
+        });
+        watched.insert(key, (widget.downgrade(), model));
+    });
+}
+
+fn visit(root: &gtk::Widget) {
+    watch(root);
     if let Some(label) = root.downcast_ref::<gtk::Label>() {
         keep_whole(label);
     } else if let Some(view) = root.downcast_ref::<gtk::TextView>() {
@@ -48,7 +133,7 @@ pub fn sweep(root: &gtk::Widget) {
     }
     let mut child = root.first_child();
     while let Some(widget) = child {
-        sweep(&widget);
+        visit(&widget);
         child = widget.next_sibling();
     }
 }
@@ -148,7 +233,7 @@ pub fn stack_when_narrow(
     }
     changed(true);
     let ends = ends.to_vec();
-    let narrow = std::cell::Cell::new(true);
+    let narrow = Cell::new(true);
     let below = below.downgrade();
     row.add_tick_callback(move |row, _| {
         let Some(below) = below.upgrade() else {

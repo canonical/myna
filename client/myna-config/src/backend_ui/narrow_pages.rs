@@ -296,3 +296,60 @@ fn the_wizard_keeps_its_words_whole_and_its_status_above_next_at_large_text() {
         assert!(found.is_empty(), "{found:#?}");
     });
 }
+
+/// The sweep of labels is not periodic: an idle window, a resize and a label
+/// whose text changes cost no sweep; a page that gains children costs one.
+#[test]
+fn an_idle_window_runs_no_sweep_and_new_children_run_one() {
+    on_gtk_thread(|| {
+        let _text = NarrowWindow::large_text();
+        ui::register_resources();
+        let app = adw::Application::builder()
+            .application_id("com.canonical.Myna.ConfigTest")
+            .build();
+        let window = ui::MainWindow::new(&app);
+        window.set_default_size(NARROW, 640);
+        let _alive = dictation_in(&window.general_nav());
+        window.present();
+        crate::processing_ui::tests::settle_layout(&window);
+        crate::processing_ui::tests::pump(300);
+        let (before, _) = ui::narrow::sweep_stats();
+
+        // A live status: a label's text changes many times.
+        let live = gtk::Label::new(Some("Listening"));
+        let page = window.general_nav().visible_page().unwrap();
+        let mut labels = Vec::new();
+        crate::processing_ui::tests::all(page.upcast_ref(), &mut labels);
+        let label = labels
+            .iter()
+            .find_map(|w| w.downcast_ref::<gtk::Label>())
+            .expect("a label")
+            .clone();
+        for n in 0..20 {
+            label.set_label(&format!("Listening {n}"));
+            crate::processing_ui::tests::pump(40);
+        }
+        // A resize.
+        window.set_default_size(NARROW + 40, 640);
+        crate::processing_ui::tests::pump(300);
+        window.set_default_size(NARROW, 700);
+        crate::processing_ui::tests::pump(1000);
+        assert_eq!(ui::narrow::sweep_stats().0, before, "no sweep while idle");
+
+        // New children are swept, once, and only then.
+        live.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let boxed = crate::graph_editor_ui::find(&page.clone().upcast(), &|w| {
+            w.is::<gtk::Box>() && w.first_child().is_some()
+        })
+        .and_downcast::<gtk::Box>()
+        .expect("a box");
+        boxed.append(&live);
+        crate::processing_ui::tests::pump(300);
+        let (after, _) = ui::narrow::sweep_stats();
+        assert!(after > before, "a new child is swept");
+        assert_eq!(live.ellipsize(), gtk::pango::EllipsizeMode::None);
+        crate::processing_ui::tests::pump(500);
+        assert_eq!(ui::narrow::sweep_stats().0, after, "and then no more");
+        window.destroy();
+    });
+}
