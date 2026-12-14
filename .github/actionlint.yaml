@@ -1,0 +1,7 @@
+# Runner labels GitHub offers that this actionlint release does not know
+# yet. ubuntu-26.04: the Core Desktop job builds its image there, as
+# ubuntu-core-desktop's own workflow does (ubuntu-image's rootfs sizing
+# aborts on 24.04).
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
