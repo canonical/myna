@@ -153,7 +153,7 @@ def main() -> int:
     gate: dict[str, dict[str, float]] = {}
     for backend, ceilings in plan:
         gate[backend.snap] = ceilings
-        print(f"{backend.label}: {', '.join(ceilings)}", flush=True)
+        began = time.monotonic()
         for language in ceilings:
             cmd = [
                 *bench,
@@ -174,6 +174,8 @@ def main() -> int:
             done = subprocess.run(cmd, capture_output=True, text=True, check=False)
             if done.returncode:
                 print(f"  {language}: {(done.stderr or done.stdout).strip()}", file=sys.stderr)
+        elapsed = time.monotonic() - began
+        print(f"{backend.label}: {', '.join(ceilings)} in {elapsed:.0f} s", flush=True)
     gate_file = args.out / "ceilings.yaml"
     gate_file.write_text(yaml.safe_dump(gate), encoding="utf-8")
 

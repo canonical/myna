@@ -1,6 +1,6 @@
 # Error-rate ceilings in percent for dev/accuracy.py, per snap, model and
 # language: CER for zh, ja and ko, WER for the rest. Measured on chug
-# (2026-12-14, 0.3.3 snaps) over the first ten FLEURS test clips of each
+# (2026-12-14, 0.3.3 snaps; parakeet the sideloaded git486 build) over the first ten FLEURS test clips of each
 # language; five runs agreed to within 0.1 point (whisper, nemotron) or
 # 0.5 point (funasr streaming). Each ceiling is the baseline plus the larger
 # of 1.5 points and 10%, rounded up to the next half point: tight enough
@@ -14,6 +14,7 @@
 #   myna-whisper small, nvidia-gpu float16 batch:  en 6.2  zh 16.4  ja 14.8  ko 6.7  hi 49.8
 #   myna-funasr sensevoice, cpu streaming:         zh 7.8  ja 15.0-15.5  ko 9.6
 #   myna-nemotron nemotron-en, cpu streaming:      en 7.1
+#   myna-parakeet int8, cpu streaming:             en 4.7  de 3.3  fr 8.2  es 3.4  it 4.0  ru 5.7
 # FLEURS English through funasr is not a promise (client/myna-core/src/language.rs)
 # and half the clips came back empty, so it is not gated.
 myna-whisper:
@@ -22,3 +23,5 @@ myna-funasr:
   sensevoice: {zh: 9.5, ja: 18, ko: 11.5}
 myna-nemotron:
   nemotron-en: {en: 8.5}
+myna-parakeet:
+  parakeet-tdt-0.6b-v3: {en: 6.5, de: 5, fr: 10, es: 5, it: 5.5, ru: 7.5}
