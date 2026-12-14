@@ -91,7 +91,7 @@ dictate() {
     local since
     since=$(on 'date +%s')
     dict dictation_toggle
-    assert_dict "$1: recording" 'wait_until 30 dictation_state_is recording'
+    assert_dict "$1: recording" 'dictation_await_recording 30'
     dict 'sleep 1'
     assert_dict "$1: the clip played" "timeout 180 pw-cat --playback --target \$MIC_SINK myna-shot/$2"
     dict 'sleep 2'

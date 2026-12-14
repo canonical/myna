@@ -83,7 +83,7 @@ dictate() {
     assert_dict "$label: the plain field is focused afresh" 'field_focus other && field_focus plain'
     dict 'states_watch_start; notify_mark'
     dict dictation_toggle
-    assert_dict "$label: recording" 'wait_until 30 dictation_state_is recording'
+    assert_dict "$label: recording" "dictation_await_recording 30 'states_watch_stop; states_watch_start; notify_mark'"
     indicator_check "$label"
     dict 'sleep 1'
     assert_dict "$label: the clip played" "timeout 120 pw-cat --playback --target \$MIC_SINK myna-shot/$file"
@@ -213,7 +213,7 @@ if [ -n "$HOSTED" ]; then
     assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
     dict 'states_watch_start'
     dict dictation_toggle
-    assert_dict "recording" 'wait_until 30 dictation_state_is recording'
+    assert_dict "recording" "dictation_await_recording 30 'states_watch_stop; states_watch_start'"
     assert_dict "the pill shows while listening" 'wait_until 10 pill_shows'
     dict 'checkpoint 01-listening'
     assert_dict "the server is held still" 'sudo systemctl kill -s STOP --kill-whom=all snap.myna-whisper.server.service'

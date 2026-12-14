@@ -79,7 +79,7 @@ for model in "${MODELS[@]}"; do
         assert_dict "$id on $model: the field is cleared and focused" \
             'field_clear && field_focus other && field_focus plain'
         dict dictation_toggle
-        assert_dict "$id on $model: recording" 'wait_until 30 dictation_state_is recording'
+        assert_dict "$id on $model: recording" 'dictation_await_recording 30'
         dict 'sleep 1'
         assert_dict "$id on $model: the recording played" \
             "timeout 120 pw-cat --playback --target \$MIC_SINK myna-shot/charlie/$id.wav"

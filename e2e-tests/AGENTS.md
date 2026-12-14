@@ -124,7 +124,14 @@ and a virtual runner's host stops the vCPUs for longer now and then, so the
 loss is real but says nothing about the code; capture continuity belongs to
 lab hardware (Testflinger). The daemon still ends a dictation that lost audio,
 so a failed suite whose daemon logged `ctrl: capture lost` runs once more,
-keeping the first attempt as `<suite>-lost-audio`. Every suite's artifacts
+keeping the first attempt as `<suite>-lost-audio`.
+A press on a model that loads cold is the likeliest to lose audio: the load
+takes 15 to 20 s on a CI guest, the daemon sits in `loading` meanwhile, and a
+lost cycle ends the dictation before the state reads `recording` (the retry
+restores the snapshot, so it loads cold again and fails the same way). The
+suites that press a real model wait with `dictation_await_recording`, which
+presses once more when the daemon ended the dictation in the load (the load
+finishes without it) and logs that to `out/press-retries.log`. Every suite's artifacts
 carry `out/cpu-guest.log` and `cpu-host.log` (`tools/cpu-sample.sh`): busy,
 steal, CPU pressure, unwritten memory, I/O pressure and disk KB read and
 written a second, in the VM and on the host, `out/stall-guest.log`

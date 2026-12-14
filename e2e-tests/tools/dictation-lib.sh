@@ -49,6 +49,32 @@ dictation_toggle() {
 # and not every later one.
 dictation_start() { dictation_state_is idle && dictation_toggle && wait_until "${1:-10}" dictation_state_is recording; }
 dictation_stop() { dictation_state_is recording && dictation_toggle; }
+# dictation_await_recording SECONDS [HOOK]: the press just made reaches
+# recording within SECONDS. A model loading cold takes 15 to 20 s on a CI
+# guest, with capture running beside it; a graph cycle the capture thread
+# misses in that window ends the dictation (finalizing, then error) before
+# the backend is ready, so the state never reads recording. The load goes on
+# without the session, so one more press, once the daemon is idle, finds the
+# model resident. That press runs HOOK first (a case's watchers) and is
+# logged to out/press-retries.log; a dictation still loading at the deadline,
+# or ended a second time, fails.
+dictation_await_recording() {
+    local deadline=$((SECONDS + $1)) hook=${2:-:} state
+    while :; do
+        state=$(dictation_prop State)
+        case $state in
+            recording) return 0 ;;
+            finalizing|error|notice) break ;;
+        esac
+        [ $SECONDS -lt "$deadline" ] || return 1
+        sleep 0.2
+    done
+    echo "$(date -u +%T) ended before recording ($state: $(dictation_prop LastError)); pressed again" \
+        >> "$HOME/myna-shot/out/press-retries.log"
+    wait_until 60 dictation_state_is idle || return 1
+    eval "$hook"
+    dictation_toggle && wait_until "$1" dictation_state_is recording
+}
 # dictation_idle SECONDS: idle within SECONDS. A dictation still recording
 # is stopped, and that fails, so the next case starts from idle.
 dictation_idle() {

@@ -69,7 +69,7 @@ assert_dict "the field app is up" 'field_start'
 assert_dict "the field is focused and the window active" 'field_focus plain'
 assert_dict "the field starts empty" 'field_clear'
 dict dictation_toggle
-assert_dict "recording" 'wait_until 20 dictation_state_is recording'
+assert_dict "recording" 'dictation_await_recording 20'
 dict 'sleep 12'
 dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 30 dictation_state_is idle'

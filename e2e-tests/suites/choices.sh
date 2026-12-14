@@ -64,7 +64,7 @@ dictate() {
     assert_dict "the field is cleared" 'field_clear'
     assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
     dict dictation_toggle
-    assert_dict "recording" 'wait_until 20 dictation_state_is recording'
+    assert_dict "recording" 'dictation_await_recording 20'
     assert_dict "the daemon hears the clip" 'wait_until 20 dictation_hears_audio'
     sleep 12
     dict dictation_toggle
