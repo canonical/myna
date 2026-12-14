@@ -176,20 +176,22 @@ fn an_install_is_measured_against_what_it_is_expected_to_fetch() {
     assert_eq!(change.download_percent(4), Some(50));
 }
 
-/// Mounting, hooks and services follow the downloads for 15 s or more; a
-/// percentage then would read as done or stuck.
+/// Mounting, hooks and services follow the downloads for 15 s or more; the
+/// share they left stays, so the page never reads as lost.
 #[test]
-fn an_install_between_downloads_has_no_percentage() {
+fn an_install_between_downloads_keeps_its_share() {
     let change = parse_change(parakeet_install((46_194_688, 46_194_688), None)).unwrap();
-    assert_eq!(change.download_percent(PARAKEET_INT8), None);
+    assert_eq!(change.download_percent(PARAKEET_INT8), Some(5));
 }
 
 /// A download served from snapd's cache, or not started, shows 1/1 with no
-/// label: no bytes to count.
+/// label: no bytes to count, and the share stays where the snap left it.
 #[test]
-fn an_install_with_no_bytes_to_count_has_no_percentage() {
-    let change = parse_change(parakeet_install((1, 1), Some((0, 1)))).unwrap();
-    assert_eq!(change.download_percent(PARAKEET_INT8), None);
+fn an_install_with_no_bytes_to_count_keeps_its_share() {
+    let change = parse_change(parakeet_install((46_194_688, 46_194_688), Some((0, 1)))).unwrap();
+    assert_eq!(change.download_percent(PARAKEET_INT8), Some(5));
+    let first = parse_change(parakeet_install((1, 1), Some((0, 1)))).unwrap();
+    assert_eq!(first.download_percent(PARAKEET_INT8), Some(0));
 }
 
 #[test]

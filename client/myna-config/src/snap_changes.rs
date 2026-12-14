@@ -83,35 +83,19 @@ impl ChangeInProgress {
         self.err.as_deref()
     }
 
-    /// How much of its downloads has arrived while one runs, in percent of
-    /// what they announce or of `expected_bytes`, whichever is more: a
-    /// component's size is announced only once its task starts. None while
-    /// no sized download runs: served from snapd's cache, or between and
-    /// after the downloads, when mounting and hooks take their time.
+    /// How much of its downloads has arrived, in percent of what they
+    /// announce or of `expected_bytes`, whichever is more: a component's size
+    /// is announced only once its task starts. The share holds between one
+    /// download and the next, while one has no bytes yet and while mounting
+    /// follows, so a page showing it never loses its place; None only while
+    /// the change has no download.
     pub fn download_percent(&self, expected_bytes: u64) -> Option<u8> {
-        let sized =
-            |task: &&ChangeTask| task.kind.starts_with("download-") && task.progress.total > 1;
-        if !self
-            .tasks
-            .iter()
-            .filter(sized)
-            .any(|task| task.status == "Doing")
-        {
-            return None;
-        }
-        let (done, total) =
-            self.tasks
-                .iter()
-                .filter(sized)
-                .fold(None, |sum: Option<(u64, u64)>, task| {
-                    let (done, total) = sum.unwrap_or_default();
-                    Some((
-                        done + task.progress.done.min(task.progress.total),
-                        total + task.progress.total,
-                    ))
-                })?;
-        let percent = u128::from(done) * 100 / u128::from(total.max(expected_bytes));
-        Some(percent.min(100) as u8)
+        let downloads = self.downloads();
+        downloads.any.then(|| {
+            let percent = u128::from(downloads.done) * 100
+                / u128::from(downloads.total.max(expected_bytes).max(1));
+            percent.min(100) as u8
+        })
     }
 
     /// What its downloads have fetched, counting a finished download in full
