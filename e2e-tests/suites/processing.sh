@@ -58,6 +58,14 @@ SHARES="awk '\$5 ~ \"/backend/provider\"' /proc/\$($MAINPID)/mountinfo | wc -l"
 # the clock: a probe such as `snap info` takes far longer than the sleep.
 # shellcheck disable=SC2016 # expands in the VM
 slowpoll() { printf 'sh:end=$(($(date +%%s) + 600)); while [ $(date +%%s) -lt $end ]; do { %s; } >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1' "$1"; }
+# An install's component is in snapd before Settings is done with it: its
+# follow-up restarts the daemon, and until then Settings is busy and drops
+# a second Install press without a word (the tagger was never asked for on
+# xubuntu noble, run 49375987508). settled: the daemon has restarted since
+# the pid in PIDFILE was taken (or 30 s passed), and Settings had a moment.
+PIDFILE=/tmp/processing-daemon.pid
+# shellcheck disable=SC2016 # expands in the VM
+settled() { printf 'sh:end=$(($(date +%%s) + 30)); while [ $(date +%%s) -lt $end ]; do [ "$(%s)" != "$(cat %s)" ] && break; sleep 1; done; sleep 3; true' "$MAINPID" "$PIDFILE"; }
 # component_in <snap> <component>: snapd has it installed.
 component_in() { printf "snap components %s | grep -q '+%s  *installed'" "$1" "$2"; }
 evidence() {
@@ -132,9 +140,11 @@ shot --polkit allow --monitor "processing-setup-$REL" \
     "click:Español" wait:1 type:Fran wait:1 key:Down key:Return \
     "$(poll "grep -qF '$TRANSLATE_FR' $STORE")" \
     "waitfor:Needs a download" shot:$S/04-needs.png \
+    "sh:$MAINPID > $PIDFILE; true" \
     "click:Install Translate" \
     "$(slowpoll "$(component_in myna-translation model-translate-en-fr)")" \
-    "enabled:Install Tidy up speech" \
+    "$(settled)" \
+    "enabled:Install Tidy up speech" shot:$S/04b-translate-installed.png \
     "click:Install Tidy up speech" \
     "$(slowpoll "$(component_in myna-text model-disfluency-en)")" \
     "gone:Needs a download" shot:$S/05-ready.png \
