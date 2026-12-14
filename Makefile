@@ -484,8 +484,7 @@ bench-keywords: ## Keyword recall and false hits, sent vs not, against an in-tre
 
 # FLEURS clips of each installed backend's recommended languages, over its own
 # socket, gated per snap, model and language by dev/accuracy-ceilings.yaml. A few
-# minutes, no root; a backend that is not installed is skipped. On a machine
-# that is not chug, mind the memory.high of the shell (server/.kb/benchmarking.md).
+# minutes, no root; a backend that is not installed is skipped.
 .PHONY: accuracy
 accuracy: build-bench ## WER/CER gate on the installed speech backends (dev/accuracy-ceilings.yaml)
 	python3 dev/accuracy.py --bench "$(BENCH)"

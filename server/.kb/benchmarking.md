@@ -32,6 +32,14 @@ make bench-check && make bench-plan && make bench-corpus
 make bench-run-whisper && make bench-aggregate
 ```
 
+Installed-backend accuracy gate (~2 min on chug, no root, nothing downloaded that the FLEURS cache holds):
+
+```shell
+make accuracy
+```
+
+`dev/accuracy.py` sends the first ten FLEURS clips of each recommended language to every installed backend's own socket, in the mode its daemon runs, and gates the error rate by `dev/accuracy-ceilings.yaml` (baseline plus the larger of 1.5 points and 10%, per snap, model and language). A breach names the row, the language and the worst clips. A backend that is not installed is skipped and a model without a baseline is reported, not gated. After a model or engine change, re-measure on chug (five runs) and edit the baseline in the same commit.
+
 Keyword biasing loop (~2 min on CPU against in-tree server, host-staged because workshop lacks cached weights):
 
 ```shell
