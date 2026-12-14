@@ -9,7 +9,8 @@
 #
 # Needs ubuntu-image (classic snap), squashfs-tools, dosfstools, mtools,
 # fakeroot, crudini, zstd, and sudo. Writes OUT/pc.img, OUT/key{,.pub},
-# OUT/seed.manifest (the store revisions the build resolved).
+# OUT/seed.manifest (the revisions it seeded; the lock pins the store
+# ones, see `core-desktop-components.py lock --seed-manifest`).
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -27,6 +28,9 @@ python3 -I "$here/../tools/core-desktop-components.py" fetch "$ucd/snaps"
 [ -e "$out/key" ] || ssh-keygen -q -t ed25519 -N '' -C myna-core-desktop -f "$out/key"
 
 s=$ucd/snaps
+revisions=()
+while read -r pin; do revisions+=(--revision "$pin"); done \
+    < <(python3 -I "$here/../tools/core-desktop-components.py" revisions)
 (cd "$ucd" && umask 022 && ./build.sh \
     --no-build-snaps --no-pkgproxy \
     --desktop gnome \
@@ -47,6 +51,7 @@ s=$ucd/snaps
     --snap "$s/ubuntu-desktop-init.snap" \
     --user lab --password lab --root-password lab --autologin \
     --ssh-authorized-keys "$out/key.pub" \
+    "${revisions[@]}" \
     --build-dir "$out/build")
 mv "$out/build/pc.img" "$out/pc.img"
 cp "$out/build/seed.manifest" "$out/seed.manifest" 2>/dev/null || true

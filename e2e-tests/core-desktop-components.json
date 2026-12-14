@@ -79,5 +79,20 @@
       "as": "ubuntu-desktop-init.snap",
       "sha256": "6d2aaf4b9b7eeed9cd2af20c1d61e0283d8b0d1f67e270eb39db9b8ab9424c65"
     }
-  ]
+  ],
+  "store": {
+    "avahi": 918,
+    "bare": 5,
+    "bluez": 444,
+    "core24": 2322,
+    "core26": 848,
+    "gnome-46-2404": 184,
+    "gtk-common-themes": 1535,
+    "mesa-2404": 1839,
+    "network-manager": 1074,
+    "pc-kernel": 3935,
+    "snap-store": 1522,
+    "udisks2": 126,
+    "upower": 15
+  }
 }

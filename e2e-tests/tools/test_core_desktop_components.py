@@ -2,8 +2,10 @@
 """fetch keeps what is pinned, downloads what is missing, and stops on a
 moved upstream asset instead of booting something unpinned."""
 
+import contextlib
 import hashlib
 import importlib.util
+import io
 import shutil
 import tempfile
 import unittest
@@ -77,6 +79,24 @@ class Fetch(unittest.TestCase):
         finally:
             components.release_assets = real
         self.assertEqual(code, 3)
+
+
+class StoreRevisions(unittest.TestCase):
+    def test_keeps_asserted_revisions_and_drops_local_snaps(self):
+        manifest = "pc-kernel 3935\nmesa-2404 1839\npipewire x1\nsnapd x1\nfprintd 1\n"
+        self.assertEqual(
+            components.store_revisions(manifest), {"pc-kernel": 3935, "mesa-2404": 1839}
+        )
+
+    def test_revisions_prints_build_sh_arguments(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        lock = d / "lock.json"
+        lock.write_text('{"snaps": [], "store": {"pc-kernel": 3935, "bare": 5}}')
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(components.main(["revisions", "--lock", str(lock)]), 0)
+        self.assertEqual(out.getvalue().split("\n")[:2], ["bare:5", "pc-kernel:3935"])
 
 
 if __name__ == "__main__":

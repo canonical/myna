@@ -7,8 +7,12 @@ place, so the lane cannot name a version. It pins what it booted instead:
 `core-desktop-components.json` records the ubuntu-core-desktop commit that
 builds the image and the sha256 of every asset.
 
-    core-desktop-components.py lock [--lock FILE]
+    core-desktop-components.py lock [--lock FILE] [--seed-manifest FILE]
         Record the ubuntu-core-desktop head and the digests published now.
+        With a built image's seed.manifest, also the store revisions the
+        model resolved (kernel, mesa, ...), which otherwise float.
+    core-desktop-components.py revisions [--lock FILE]
+        Print the store pins, one `snap:rev` (build.sh --revision) per line.
     core-desktop-components.py fetch DIR [--lock FILE]
         Put every pinned snap in DIR under its build name, verified. A file
         already there with the pinned digest is kept, so a restored cache
@@ -87,7 +91,23 @@ def release_assets(repo):
     return out
 
 
-def lock(path):
+# The snap names of COMPONENTS (core26-desktop-variant.snap is core26-desktop).
+LOCAL = {name.removesuffix(".snap").removesuffix("-variant") for _, _, name in COMPONENTS}
+
+
+def store_revisions(manifest_text):
+    """{snap: revision} of the store snaps a seed.manifest lists. The
+    components are pinned by digest instead: the manifest gives them x1, or
+    1 when ubuntu-image could not assert them."""
+    out = {}
+    for line in manifest_text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].isdigit() and parts[0] not in LOCAL:
+            out[parts[0]] = int(parts[1])
+    return out
+
+
+def lock(path, seed_manifest=None):
     pinned = {
         UCD: api(f"repos/{UCD}/commits/{UCD_BRANCH.replace('/', '%2F')}")["sha"],
         "snaps": [],
@@ -99,6 +119,8 @@ def lock(path):
         pinned["snaps"].append(
             {"repo": repo, "asset": asset, "as": name, "sha256": assets[asset][0]}
         )
+    if seed_manifest is not None:
+        pinned["store"] = store_revisions(seed_manifest.read_text())
     path.write_text(json.dumps(pinned, indent=2) + "\n")
     return pinned
 
@@ -146,12 +168,17 @@ def _download(url, out):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("command", choices=["lock", "fetch"])
+    p.add_argument("command", choices=["lock", "fetch", "revisions"])
     p.add_argument("dir", nargs="?", type=Path)
     p.add_argument("--lock", type=Path, default=LOCK)
+    p.add_argument("--seed-manifest", type=Path)
     a = p.parse_args(argv)
+    if a.command == "revisions":
+        for snap, rev in sorted(json.loads(a.lock.read_text()).get("store", {}).items()):
+            print(f"{snap}:{rev}")
+        return 0
     if a.command == "lock":
-        pinned = lock(a.lock)
+        pinned = lock(a.lock, a.seed_manifest)
         print(f"{a.lock}: {UCD}@{pinned[UCD][:12]}, {len(pinned['snaps'])} snaps")
         return 0
     if a.dir is None:
