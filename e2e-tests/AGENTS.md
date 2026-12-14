@@ -398,7 +398,7 @@ snapshot's Parakeet and Whisper, and for each makes it the shared model
 through Settings (Dictation > Advanced > the model chip > Change the Shared
 Model) before dictating. A case asserts the daemon's State sequence (watched
 with `gdbus monitor`, `tools/backends-lib.sh`) recording, finalizing, idle
-with no LastError, the words in the field, the history entry naming the model,
+with no LastError, the field's text scored against the whole sentence by character error rate (`tools/typed-score.py`, a limit per backend: a mangled word passes, nothing, garbage and the wrong language fail), the history entry naming the model,
 that model's server journal, no AppArmor denial, and the indicator: the HUD
 registered and up on every desktop (GNOME's from the deb's shell extension
 after a fresh login), its pill mapped while listening, finalizing (the server

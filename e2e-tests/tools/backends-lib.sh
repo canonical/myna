@@ -39,8 +39,3 @@ server_thaw() { sudo systemctl kill -s CONT --kill-whom=all "snap.$1.server.serv
 
 # The HUD process exists (the pill's window is only mapped on Xfce and Plasma).
 hud_up() { pgrep -u "$USER" -x myna-hud >/dev/null; }
-# How many of the words (a regex alternation) the field's text holds, as a
-# number of distinct words.
-words_heard() {
-    field_get plain | tr '[:upper:]' '[:lower:]' | grep -oE "$1" | sort -u | wc -l
-}

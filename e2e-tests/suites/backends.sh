@@ -39,8 +39,10 @@ S=shots/backends
 CHIP="speech model, choose another"
 SHARED_LIST="waitfor:Used by every setup that does not choose its own model"
 SENTENCE='the quick brown fox jumps over the lazy dog'
-WORDS_EN='quick|brown|fox|lazy|dog'
-WORDS_ZH='今|天|气|很|好|我|们|一|起|去|公|园|散|步'
+SENTENCE_ZH='今天天气很好，我们一起去公园散步。'
+# What is typed is scored against the whole sentence by character error rate,
+# with a limit per backend and language (tools/typed-score.py): a mangled word
+# on a starved guest passes, nothing, garbage and the wrong language fail.
 
 dict() { on "$LIB; $1"; }
 assert_dict() { # description command
@@ -75,9 +77,9 @@ clip() {
         || { echo "FAIL: synthesizing $1"; FAILED=1; }
 }
 
-# dictate LABEL SNAP CLIPFILE WORDS MINIMUM: one dictation as a person does it.
+# dictate LABEL SNAP CLIPFILE LANGUAGE SENTENCE: one dictation as a person does it.
 dictate() {
-    local label=$1 snap=$2 file=$3 words=$4 min=$5 t
+    local label=$1 snap=$2 file=$3 lang=$4 sentence=$5 t
     t=$(on 'date +%s')
     assert_dict "$label: the field is cleared" 'field_clear'
     assert_dict "$label: the plain field is focused afresh" 'field_focus other && field_focus plain'
@@ -96,8 +98,8 @@ dictate() {
     assert_dict "$label: something is typed" 'typed() { [ -n "$(field_get plain)" ]; }; wait_until 20 typed'
     dict '[ -n "$(field_get plain)" ]' >/dev/null 2>&1 || dict "heard_report $t"
     dict "echo \"typed: \$(field_get plain)\" | tee -a myna-shot/out/typed-$snap.txt"
-    assert_dict "$label: the field holds $min or more of the words said" \
-        "[ \$(words_heard '$words') -ge $min ]"
+    assert_dict "$label: the field is close to the sentence said" \
+        "field_get plain | python3 -I myna-shot/typed-score.py $snap $lang '$sentence'"
     assert_soon "$label: the history entry names $snap" \
         "[ \"\$(tail -n1 $HISTORY | jq -r .model)\" = $snap ]"
     assert_on "$label: the history entry heard what the field holds" \
@@ -178,7 +180,7 @@ assert_dict "the clip is playable" 'test -s myna-shot/en.wav'
 
 CUR=Parakeet
 step 1 "Parakeet, the model Myna starts on"
-dictate Parakeet myna-parakeet en.wav "$WORDS_EN" 4
+dictate Parakeet myna-parakeet en.wav en "$SENTENCE"
 
 # The radios of the list are Parakeet, FunASR, Nemotron, Whisper: Down from
 # the focused one selects the next (popclick), so the switches go down the list.
@@ -186,8 +188,8 @@ step 2 "FunASR"
 switch FunASR myna-funasr "$CUR"; CUR=FunASR
 # SenseVoice is the model for Chinese, Japanese and Korean: espeak-ng's
 # English comes out garbled ("A quickick round f stump over melany no."), so
-# English asks only that the session is clean and something lands.
-dictate FunASR myna-funasr en.wav "$WORDS_EN" 0
+# English only has to be nearer the sentence than nothing or Chinese is.
+dictate FunASR myna-funasr en.wav en "$SENTENCE"
 
 step 2b "FunASR hears Chinese"
 # tools/zh-sentence.wav: 今天天气很好，我们一起去公园散步。 as resolute's
@@ -196,16 +198,16 @@ step 2b "FunASR hears Chinese"
 # sometimes typed nothing for.
 assert_on "the dictation language is Chinese" "snap run myna.config set language zh"
 assert_dict "the daemon is idle after the language change" 'wait_until 60 dictation_state_is idle'
-dictate "FunASR Chinese" myna-funasr zh-sentence.wav "$WORDS_ZH" 10
+dictate "FunASR Chinese" myna-funasr zh-sentence.wav zh "$SENTENCE_ZH"
 assert_on "the dictation language is English again" "snap run myna.config set language en"
 
 step 3 "Nemotron"
 switch Nemotron myna-nemotron "$CUR"; CUR=Nemotron
-dictate Nemotron myna-nemotron en.wav "$WORDS_EN" 4
+dictate Nemotron myna-nemotron en.wav en "$SENTENCE"
 
 step 4 "Whisper (it finalizes in a batch)"
 switch Whisper myna-whisper "$CUR"; CUR=Whisper
-dictate Whisper myna-whisper en.wav "$WORDS_EN" 4
+dictate Whisper myna-whisper en.wav en "$SENTENCE"
 
 step 5 "the indicator through the states of a real model"
 if [ -n "$HOSTED" ]; then
@@ -225,7 +227,7 @@ if [ -n "$HOSTED" ]; then
     dict 'checkpoint 02-finishing'
     assert_dict "the server answers again" 'sudo systemctl kill -s CONT --kill-whom=all snap.myna-whisper.server.service'
     assert_dict "idle once it answers" 'wait_until 90 dictation_state_is idle'
-    assert_dict "the words are typed" 'typed() { [ $(words_heard "'"$WORDS_EN"'") -ge 4 ]; }; wait_until 30 typed'
+    assert_dict "the words are typed" 'typed() { field_get plain | python3 -I myna-shot/typed-score.py myna-whisper en "'"$SENTENCE"'"; }; wait_until 30 typed'
     dict 'states_watch_stop'
     assert_dict "the password field is focused" 'field_focus secret'
     dict dictation_toggle
