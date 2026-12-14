@@ -63,6 +63,15 @@ template $OnboardingComponents: Adw.Bin {
           };
         }
 
+        // How far the install has come, over every download it makes. Above
+        // the status line, which wraps to three lines at large text and
+        // would push the bar out of view.
+        Gtk.ProgressBar status_progress {
+          visible: false;
+          margin-top: 12;
+          halign: fill;
+        }
+
         // The download size, what is installing, or how setting up goes.
         Gtk.Box status {
           halign: center;
@@ -93,13 +102,6 @@ template $OnboardingComponents: Adw.Bin {
               "numeric",
             ]
           }
-        }
-
-        // How far the install has come, over every download it makes.
-        Gtk.ProgressBar status_progress {
-          visible: false;
-          margin-top: 8;
-          halign: fill;
         }
       };
     };
