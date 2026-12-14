@@ -1,0 +1,76 @@
+# Advances the Core Desktop lane's pin (e2e-tests/core-desktop-components.json)
+# the way bump-pins.yml advances the apt snapshot: the component digests and
+# the ubuntu-core-desktop commit published now, plus the store revisions an
+# image built from them seeds. Committed to bump-core-desktop through the
+# contents API (signed); E2E is dispatched on it, and main fast-forwards to
+# the bump only when its core-desktop job passed. Red: the branch stays for a
+# human, with the job's artifacts, and the breakage is upstream's.
+name: Bump Core Desktop pin
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  bump:
+    # 26.04 as the core-desktop job: ubuntu-image's sizing aborts on 24.04.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 300
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LOCK: e2e-tests/core-desktop-components.json
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Lock what upstream publishes now
+        run: python3 -I e2e-tests/tools/core-desktop-components.py lock
+
+      - name: Image build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q squashfs-tools dosfstools mtools fakeroot crudini zstd
+          sudo snap install --classic ubuntu-image
+
+      - name: Learn the store revisions from a build
+        run: |
+          # Without store pins the build takes the model's channels.
+          python3 -I - "$LOCK" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1])); d.pop("store", None)
+          open(sys.argv[1], "w").write(json.dumps(d, indent=2) + "\n")
+          PY
+          e2e-tests/core-desktop/image.sh "$RUNNER_TEMP/core-desktop"
+          python3 -I e2e-tests/tools/core-desktop-components.py lock \
+            --seed-manifest "$RUNNER_TEMP/core-desktop/seed.manifest"
+
+      - name: Commit the bump to bump-core-desktop
+        id: bump
+        run: |
+          git diff --quiet -- "$LOCK" && exit 0
+          refs=repos/${{ github.repository }}/git/refs
+          gh api "$refs" -f ref=refs/heads/bump-core-desktop -f sha="$GITHUB_SHA" >/dev/null ||
+            gh api -X PATCH "$refs/heads/bump-core-desktop" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          sha=$(gh api -X PUT "repos/${{ github.repository }}/contents/$LOCK" -f branch=bump-core-desktop \
+            -f message="test(e2e): bump the Core Desktop pin" \
+            -f content="$(base64 -w0 "$LOCK")" -f sha="$(git rev-parse "HEAD:$LOCK")" -q .commit.sha)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Run the lane on it, then fast-forward main
+        if: steps.bump.outputs.sha
+        run: |
+          gh workflow run e2e.yml --ref bump-core-desktop
+          until id=$(gh run list -w e2e.yml -c "${{ steps.bump.outputs.sha }}" \
+              -e workflow_dispatch --json databaseId -q '.[0].databaseId') && [ -n "$id" ]; do
+            sleep 10
+          done
+          gh run watch "$id" >/dev/null || true
+          verdict=$(gh run view "$id" --json jobs -q '.jobs[] | select(.name == "core-desktop") | .conclusion')
+          echo "core-desktop: $verdict (run $id)"
+          [ "$verdict" = success ]
+          gh api -X PATCH "repos/${{ github.repository }}/git/refs/heads/main" \
+            -f sha="${{ steps.bump.outputs.sha }}" >/dev/null
