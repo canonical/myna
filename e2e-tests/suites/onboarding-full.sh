@@ -10,8 +10,9 @@
 # starts it (issue #79). Settings installs from its flavour's channel
 # (E2E_SNAP_FLAVOUR); where this commit published there (CI on main and tags,
 # E2E_CHANNEL_IS_COMMIT) onboarding ends on the same build of Settings and
-# myna, so no version banner. Elsewhere that myna is main's: the tree's
-# (E2E_MYNA_SNAP) goes over it, as run-suite.sh does on every other
+# myna, so no version banner. Elsewhere that myna is main's, and so it is
+# where a later push published over this commit before the suite ran: the
+# tree's (E2E_MYNA_SNAP) goes over it, as run-suite.sh does on every other
 # snapshot, and then the banner must be gone.
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -22,18 +23,16 @@ S=shots/onboarding-full
 
 install_hud_host_entry
 
-OWN=${E2E_CHANNEL_IS_COMMIT:-}
 SKEW_DEFAULT=$VERSION_SKEW
-[ -n "$OWN" ] || VERSION_SKEW=expected
+VERSION_SKEW=expected
 shot --polkit allow --monitor "$P" \
     "waitfor:Next@$BTN" shot:$S/01-welcome.png \
     "click:Next@$BTN" "waitfor:Install all components" shot:$S/02-components.png \
     "click:Install all components" "gone:Install all components" shot:$S/03-installing.png \
     "burst:$P-install:5:900:How to dictate" \
     "waitfor:Done@$BTN" shot:$S/04-how-to-dictate.png \
-    "click:Done@$BTN" "waitfor:Diagnostics" ${OWN:+noskew:5} shot:$S/05-settings.png
+    "click:Done@$BTN" "waitfor:Diagnostics" shot:$S/05-settings.png
 ran=$?
-VERSION_SKEW=$SKEW_DEFAULT
 # Where an install's time went, task by task: a download, a snapd refresh.
 # shellcheck disable=SC2016 # expands in the VM
 on 'for id in $(snap changes | awk "/Install/ {print \$1}"); do
@@ -58,8 +57,24 @@ assert_shortcut_bound
 assert_input_method_up
 assert_hud_host_up
 
+# The channel is not this commit's once a later push published over it.
+OWN=''
+if [ -n "${E2E_CHANNEL_IS_COMMIT:-}" ]; then
+    got=$(on "snap list myna | awk 'NR==2 {print \$2}'" | tr -d '\r')
+    want=$(basename "${E2E_MYNA_SNAP:-}" | sed -n 's/^myna_\(.*\)_[a-z0-9]*\.snap$/\1/p')
+    if [ -z "$want" ] || [ "$got" = "$want" ]; then
+        OWN=1
+    else
+        echo "NOTE: the channel's myna is $got, not this build's $want: a later push published"
+    fi
+fi
+VERSION_SKEW=$SKEW_DEFAULT
 if [ -n "$OWN" ]; then
-    echo "PASS: no version banner on the channel's myna (05-settings)"
+    if shot "waitfor:Diagnostics" noskew:5 shot:$S/06-channel-build.png; then
+        echo "PASS: no version banner on the channel's myna (06-channel-build)"
+    else
+        echo "FAIL: the version banner on the channel's myna"; FAILED=1
+    fi
 elif [ -n "${E2E_MYNA_SNAP:-}" ]; then
     echo "-- the channel's myna is not this build's: the tree's goes over it"
     install_myna_snap "$VM" "$E2E_MYNA_SNAP"
