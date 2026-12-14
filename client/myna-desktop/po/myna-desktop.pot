@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 00:13+0000\n"
+"POT-Creation-Date: 2026-12-14 05:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -138,32 +138,32 @@ msgstr ""
 msgid "Not saved: Myna was never given {file}. Choose the file again"
 msgstr ""
 
-#: src/process/pipeline.rs:676
+#: src/process/pipeline.rs:704
 msgid ""
 "{step} needs {component} installed, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:684
+#: src/process/pipeline.rs:712
 msgid "A step cannot run here, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:688
+#: src/process/pipeline.rs:716
 msgid "A step is not answering, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:732
+#: src/process/pipeline.rs:760
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline.rs:743
+#: src/process/pipeline.rs:771
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline.rs:791
+#: src/process/pipeline.rs:819
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline.rs:793
+#: src/process/pipeline.rs:821
 msgid "No speech found"
 msgstr ""
 
