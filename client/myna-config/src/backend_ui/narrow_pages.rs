@@ -9,6 +9,7 @@ use myna_core::graphs::{Graphs, Kind};
 
 /// A page, what keeps it alive, and the widget to measure.
 type Page = (Box<dyn std::any::Any>, gtk::Widget, gtk::Widget);
+type PageBuild = Box<dyn Fn() -> Page>;
 
 fn plain(widget: impl IsA<gtk::Widget>) -> Page {
     let widget: gtk::Widget = widget.upcast();
@@ -123,7 +124,7 @@ fn onboarding(step: &'static str) -> Page {
 #[test]
 fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
     on_gtk_thread(|| {
-        let pages: Vec<(&str, Box<dyn Fn() -> Page>)> = vec![
+        let pages: Vec<(&str, PageBuild)> = vec![
             ("Dictation tab", Box::new(dictation_tab)),
             ("Captions tab", Box::new(|| kind_tab(Kind::Captions))),
             ("Transcribe tab", Box::new(|| kind_tab(Kind::File))),

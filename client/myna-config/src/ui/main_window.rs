@@ -137,9 +137,10 @@ impl MainWindow {
         );
         follow(&stack);
         stack.connect_visible_child_notify(follow);
-        let compact = adw::Breakpoint::new(
-            adw::BreakpointCondition::parse(Self::COMPACT_TABS).expect("a valid condition"),
-        );
+        let Ok(condition) = adw::BreakpointCondition::parse(Self::COMPACT_TABS) else {
+            return;
+        };
+        let compact = adw::Breakpoint::new(condition);
         // A revealer still asks for its child's width while it is closed.
         let bar = imp.view_switcher_bar.get();
         compact.add_setter(&bar, "reveal", Some(&false.to_value()));
