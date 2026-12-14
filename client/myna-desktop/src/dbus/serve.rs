@@ -1176,6 +1176,13 @@ mod tests {
         use std::sync::{Arc, Mutex};
         let trigger = crate::shortcut::control::ControlTrigger::new();
         let poke = trigger.poke();
+        let pokes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        trigger.hear(myna_platform::text_input::Activation::new({
+            let pokes = pokes.clone();
+            move || {
+                pokes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+        }));
         let files = Arc::new(crate::files::FileJobs::default());
         let object = super::DictationObject {
             served: Arc::new(Mutex::new(super::ServedState::new())),
@@ -1195,7 +1202,39 @@ mod tests {
             .unwrap();
         assert_eq!(files.setup().as_deref(), Some("files"));
         assert_eq!(poke.requested().get(), None, "no press was asked for");
+        assert_eq!(
+            pokes.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "the trigger was never poked"
+        );
         drop(trigger);
+    }
+
+    /// The next file must not read the last one's result ("Not saved"
+    /// for a file that is still being transcribed).
+    #[tokio::test]
+    async fn a_new_file_job_clears_the_result_of_the_one_before() {
+        use std::sync::{Arc, Mutex};
+        let served = Arc::new(Mutex::new(super::ServedState::new()));
+        served.lock().unwrap().file_result =
+            r#"{"name":"a.txt","ok":false,"message":"Not saved"}"#.into();
+        let object = super::DictationObject {
+            served: served.clone(),
+            trigger: None,
+            preview: None,
+            clients: Arc::default(),
+            rescan: None,
+            clipboard: None,
+            files: Some(Arc::new(crate::files::FileJobs::default())),
+            activity: None,
+        };
+        let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
+        let fd = zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read));
+        object
+            .transcribe_file("files", "/run/user/1000/doc/ab/talk.txt", fd)
+            .await
+            .unwrap();
+        assert_eq!(object.file_result().await, "");
     }
 
     /// Between sessions every set previews, whatever is showing.
