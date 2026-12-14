@@ -222,9 +222,23 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
                 crate::processing_ui::tests::too_wide(window.overlay().upcast_ref(), NARROW)
             ));
         }
+        shot(&window, "main window");
         window.destroy();
         assert!(found.is_empty(), "{found:#?}");
     });
+}
+
+/// A picture of `window` when `MYNA_NARROW_SHOTS` names a folder.
+fn shot(window: &impl IsA<gtk::Widget>, name: &str) {
+    if let Some(dir) = crate::processing_ui::tests::shots_dir() {
+        crate::processing_ui::tests::save_shot(
+            window,
+            &dir.join(format!(
+                "{}.png",
+                crate::processing_ui::tests::file_name(name)
+            )),
+        );
+    }
 }
 
 /// The wizard: its Next bar and the page above it.
@@ -276,6 +290,7 @@ fn the_wizard_keeps_its_words_whole_and_its_status_above_next_at_large_text() {
                 "the status ends at {status_bottom}, under Next at {next_top}"
             ));
         }
+        shot(&window, "wizard components");
         window.destroy();
         assert!(found.is_empty(), "{found:#?}");
     });

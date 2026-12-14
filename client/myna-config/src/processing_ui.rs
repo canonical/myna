@@ -1464,7 +1464,10 @@ pub(crate) mod tests {
 
     impl NarrowWindow {
         pub(crate) fn large_text() -> Self {
-            let window = gtk::Window::builder().default_width(NARROW).build();
+            let window = gtk::Window::builder()
+                .default_width(NARROW)
+                .default_height(if shots_dir().is_some() { 1400 } else { -1 })
+                .build();
             crate::ui::narrow::install(&window);
             window.present();
             settle();
@@ -1515,6 +1518,9 @@ pub(crate) mod tests {
                     self.window.width()
                 ));
             }
+            if let Some(dir) = shots_dir() {
+                save_shot(&self.window, &dir.join(format!("{}.png", file_name(name))));
+            }
             found.extend(
                 crate::ui::narrow::audit::broken_words(measured)
                     .into_iter()
@@ -1522,6 +1528,39 @@ pub(crate) mod tests {
             );
             self.window.set_child(gtk::Widget::NONE);
             found
+        }
+    }
+
+    /// Where `MYNA_NARROW_SHOTS` asks for a picture of each page.
+    pub(crate) fn shots_dir() -> Option<std::path::PathBuf> {
+        std::env::var_os("MYNA_NARROW_SHOTS").map(std::path::PathBuf::from)
+    }
+
+    pub(crate) fn file_name(name: &str) -> String {
+        name.chars()
+            .map(|c| {
+                if c.is_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect()
+    }
+
+    /// A picture of `window` as it is drawn.
+    pub(crate) fn save_shot(window: &impl IsA<gtk::Widget>, path: &std::path::Path) {
+        let (width, height) = (window.width() as f32, window.height() as f32);
+        let paintable = gtk::WidgetPaintable::new(Some(window));
+        let snapshot = gtk::Snapshot::new();
+        paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
+        let renderer = window.native().and_then(|native| native.renderer());
+        if let (Some(node), Some(renderer)) = (snapshot.to_node(), renderer) {
+            let _ = std::fs::create_dir_all(path.parent().unwrap());
+            renderer
+                .render_texture(node, None)
+                .save_to_png(path)
+                .unwrap();
         }
     }
 
