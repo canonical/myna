@@ -309,6 +309,14 @@ pub(crate) mod audit {
     /// lines start inside a word. Pango starts a line after a space or a
     /// hyphen when it breaks at a word, and anywhere when it cannot.
     pub(crate) fn broken_words(root: &gtk::Widget) -> Vec<String> {
+        // A sweep a signal has just scheduled runs before the next paint,
+        // so what a person sees is what it leaves; read the same.
+        for _ in 0..1000 {
+            if !super::SCHEDULED.get() {
+                break;
+            }
+            gtk::glib::MainContext::default().iteration(false);
+        }
         let mut widgets = vec![root.clone()];
         descendants(root, &mut widgets);
         let mut found = Vec::new();
