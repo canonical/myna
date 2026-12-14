@@ -363,6 +363,9 @@ impl ProcessingUi {
 
     /// Ask snapd where each curated provider snap stands, then show it.
     pub fn read_standings(self: &Rc<Self>) {
+        if cfg!(test) {
+            return;
+        }
         let ui = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let (snapd, token) = (UnixSocketSnapdClient::new(), CancellationToken::new());
