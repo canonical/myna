@@ -1660,7 +1660,7 @@ fn set_closure(row: &Row) -> (String, impl Fn(String) -> Change + Clone) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::processing_ui::tests::{all, installed, pump, type_keys};
     use crate::secret_store::tests::Memory;
@@ -1684,6 +1684,13 @@ mod tests {
       {"key":"adv","type":"group","label":"Advanced","collapsed":true,"options":[
          {"key":"deep","type":"boolean","label":"Deep"}]}
     ]"#;
+
+    /// A step's settings page over a made-up provider of every kind of
+    /// option, pushed on the setups list.
+    pub(crate) fn demo_page() -> (Rc<ProcessingUi>, adw::NavigationPage, Rc<StepSettings>) {
+        let (ui, settings, _) = setup(&[]);
+        (ui, settings.page.clone(), settings)
+    }
 
     fn setup(params: &[(&str, &str)]) -> (Rc<ProcessingUi>, Rc<StepSettings>, Rc<Memory>) {
         setup_with(SAMPLE, params)

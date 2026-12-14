@@ -88,8 +88,10 @@ fn step_row(
     if output.is_some() {
         nest(&row);
     }
+    // Everything a row ends in, which stacks under its text when narrow.
+    let mut ends: Vec<gtk::Widget> = Vec::new();
     if let Some(install) = step.install {
-        install_button(ui, &row, &step.title, None, install);
+        ends.push(install_widget(ui, &step.title, None, install));
     }
 
     let switch = gtk::Switch::builder()
@@ -115,7 +117,7 @@ fn step_row(
     if let Some(request) = &step.request {
         ask_link(&row, &step.status, request);
     }
-    row.add_suffix(&switch);
+    ends.push(switch.clone().upcast());
     if step.has_settings && output.is_none() {
         let settings = gtk::Button::builder()
             .icon_name("emblem-system-symbolic")
@@ -136,16 +138,17 @@ fn step_row(
             }
         });
         settings_room.add_widget(&settings);
-        row.add_suffix(&settings);
+        ends.push(settings.upcast());
     } else {
         let room = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         settings_room.add_widget(&room);
-        row.add_suffix(&room);
+        ends.push(room.upcast());
     }
     if output.is_some() {
+        place_ends(&row, ends);
         return row.upcast();
     }
-    let button = |icon: &str, tooltip: String, name: &str, sensitive: bool, change: Edit| {
+    let mut button = |icon: &str, tooltip: String, name: &str, sensitive: bool, change: Edit| {
         let button = gtk::Button::builder()
             .icon_name(icon)
             .tooltip_text(&tooltip)
@@ -157,7 +160,7 @@ fn step_row(
         button.update_property(&[gtk::accessible::Property::Label(&tooltip)]);
         let send = send();
         button.connect_clicked(move |_| send(change.clone()));
-        row.add_suffix(&button);
+        ends.push(button.upcast());
     };
     button(
         "go-up-symbolic",
@@ -186,7 +189,23 @@ fn step_row(
         true,
         Edit::Remove(index),
     );
+    place_ends(&row, ends);
     row.upcast()
+}
+
+/// A step row's controls: beside its text, wrapping among themselves, while
+/// the row is wide, and under it when it is narrow.
+fn place_ends(row: &adw::ActionRow, ends: Vec<gtk::Widget>) {
+    let flow = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .min_children_per_line(1)
+        .max_children_per_line(8)
+        .valign(gtk::Align::Center)
+        .build();
+    for end in ends {
+        flow.append(&end);
+    }
+    crate::ui::narrow::stack_when_narrow(row, &[flow.upcast()], |_| {});
 }
 
 /// Whether text is scaled enough that a value beside a title would be cut.
@@ -292,9 +311,18 @@ pub(crate) fn install_button(
     setup: Option<&str>,
     install: Install,
 ) {
+    row.add_suffix(&install_widget(ui, step, setup, install));
+}
+
+/// [`install_button`]'s widget, for a row that places its own controls.
+pub(crate) fn install_widget(
+    ui: &Rc<ProcessingUi>,
+    step: &str,
+    setup: Option<&str>,
+    install: Install,
+) -> gtk::Widget {
     if ui.busy_with(&install.snap) {
-        row.add_suffix(&ui.meter());
-        return;
+        return ui.meter().upcast();
     }
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
@@ -319,7 +347,7 @@ pub(crate) fn install_button(
             }
         }
     });
-    row.add_suffix(&button);
+    button.upcast()
 }
 
 #[cfg(test)]

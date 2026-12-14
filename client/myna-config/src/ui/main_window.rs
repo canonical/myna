@@ -128,7 +128,11 @@ impl MainWindow {
                 let shown = stack
                     .visible_child()
                     .and_then(|child| stack.page(&child).title());
-                menu.set_label(&shown.unwrap_or_default());
+                let shown = shown.unwrap_or_default();
+                menu.set_label(&shown);
+                // The button's own name, not the names of everything its
+                // popover lists.
+                menu.update_property(&[gtk::accessible::Property::Label(&shown)]);
             }
         );
         follow(&stack);

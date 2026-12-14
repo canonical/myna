@@ -4,7 +4,7 @@
 use super::tests::*;
 use super::*;
 use crate::graph_editor_ui::tests::{open_new, pushed, tab, whole};
-use crate::processing_ui::tests::{all, installed, schema_source, settle, NarrowWindow, NARROW};
+use crate::processing_ui::tests::{installed, schema_source, settle, NarrowWindow, NARROW};
 use myna_core::graphs::{Graphs, Kind};
 
 /// A page, what keeps it alive, and the widget to measure.
@@ -60,20 +60,25 @@ fn setup_editor(kind: Kind) -> Page {
     (Box::new(ui), place, measured)
 }
 
-fn interpreter_editor() -> Page {
-    let (ui, page) = installed(&Graphs::shipped());
-    let mut widgets = Vec::new();
-    all(page.upcast_ref(), &mut widgets);
-    let row = widgets
-        .into_iter()
-        .find(|w| w.widget_name() == "interpreter" && w.is::<adw::ActionRow>())
-        .and_downcast::<adw::ActionRow>()
-        .expect("the Interpreter's row");
-    ActionRowExt::activate(&row);
+/// The editor of a ready-made setup, as a person opens it from the list.
+fn preset_editor(id: &str) -> Page {
+    let (ui, _page) = installed(&Graphs::shipped());
+    crate::graph_editor_ui::open(&ui, id);
     settle();
-    let page = ui.editor().expect("the Interpreter's editor").page.clone();
+    let page = ui.editor().expect("the setup's editor").page.clone();
     let nav = ui.nav().upcast();
     (Box::new(ui), nav, page.upcast())
+}
+
+/// A page the setups list pushes: step settings, Plugins.
+fn pushed_over_setups(push: impl FnOnce(&Rc<crate::processing_ui::ProcessingUi>)) -> Page {
+    let (ui, _page) = installed(&Graphs::shipped());
+    push(&ui);
+    settle();
+    let nav = ui.nav();
+    let page = nav.visible_page().expect("the pushed page");
+    assert!(!page.title().is_empty(), "a page was pushed");
+    (Box::new(ui), nav.upcast(), page.upcast())
 }
 
 fn diagnostics() -> Page {
@@ -123,6 +128,21 @@ fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
             ("Captions tab", Box::new(|| kind_tab(Kind::Captions))),
             ("Transcribe tab", Box::new(|| kind_tab(Kind::File))),
             ("Diagnostics tab", Box::new(diagnostics)),
+            (
+                "Step settings",
+                Box::new(|| {
+                    let (ui, page, settings) = crate::step_options_ui::tests::demo_page();
+                    (
+                        Box::new((ui.clone(), settings)),
+                        ui.nav().upcast(),
+                        page.upcast(),
+                    )
+                }),
+            ),
+            (
+                "Plugins",
+                Box::new(|| pushed_over_setups(|ui| crate::plugins_ui::open(ui, None))),
+            ),
             ("Speech Models", Box::new(speech_models)),
             (
                 "Dictation setup",
@@ -130,7 +150,22 @@ fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
             ),
             ("Captions setup", Box::new(|| setup_editor(Kind::Captions))),
             ("Transcribe setup", Box::new(|| setup_editor(Kind::File))),
-            ("Interpreter setup", Box::new(interpreter_editor)),
+            (
+                "Nothing setup",
+                Box::new(|| preset_editor(myna_core::graphs::DEFAULT_PRESET)),
+            ),
+            (
+                "Clean and tidy setup",
+                Box::new(|| preset_editor("clean-and-tidy")),
+            ),
+            (
+                "Translate setup",
+                Box::new(|| preset_editor("another-language")),
+            ),
+            (
+                "Interpreter setup",
+                Box::new(|| preset_editor("interpreter")),
+            ),
             (
                 "Caption Setups",
                 Box::new(|| {
