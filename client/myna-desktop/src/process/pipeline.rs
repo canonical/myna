@@ -157,8 +157,11 @@ pub struct Pipeline {
     silent: bool,
     /// When the providers were last asked again for a missing component.
     looked: Option<tokio::time::Instant>,
-    /// The models for the language just heard are loading.
+    /// The models a session, a language just heard, an installed component
+    /// or a step that did not answer asked to load.
     warming: Option<tokio::task::JoinHandle<()>>,
+    /// When a step that did not answer last had its models warmed.
+    rewarmed: Option<tokio::time::Instant>,
     /// A draft went through as heard while they were.
     unloaded: bool,
     /// What the microphone heard this press, kept with its record.
@@ -197,6 +200,7 @@ impl Pipeline {
             silent: false,
             looked: None,
             warming: None,
+            rewarmed: None,
             unloaded: false,
             tape: None,
             served: None,
@@ -495,6 +499,7 @@ impl Pipeline {
             let mut found = self.catalog.subscribe();
             drop(tokio::time::timeout(CATALOG_WAIT, found.changed()).await);
         }
+        self.warm_what_changed(graph, language.as_deref());
         // Text that is kept waits for the models of the language just heard,
         // which a step would otherwise give up on while they load.
         if let Some(warming) = self.warming.take_if(|_| record) {
@@ -548,6 +553,29 @@ impl Pipeline {
             crate::hold::append(&mut self.record.typed, &text);
         }
         text
+    }
+
+    /// Load the models of a step that was missing its component and has it
+    /// now, or that did not answer the last text: a model the session did
+    /// not start with is cold, and a step gives up on it before it loads.
+    fn warm_what_changed(&mut self, graph: &Graph, language: Option<&str>) {
+        let catalog = self.catalog.borrow().clone();
+        let installed = !self.missing.is_empty() && missing(graph, language, &catalog).is_empty();
+        let now = tokio::time::Instant::now();
+        let loading = self.warming.as_ref().is_some_and(|w| !w.is_finished());
+        let silent = self.silent
+            && !loading
+            && self
+                .rewarmed
+                .is_none_or(|then| now.duration_since(then) >= LOOK_AGAIN_EVERY);
+        if !installed && !silent {
+            return;
+        }
+        self.rewarmed = Some(now);
+        let (graph, language) = (graph.clone(), language.map(str::to_owned));
+        self.warming = Some(tokio::spawn(async move {
+            warm(&graph, language.as_deref(), &catalog).await;
+        }));
     }
 
     /// Ask the providers again, in the background and now and then, whether
@@ -612,12 +640,12 @@ impl Processor for Pipeline {
         }
         let (sources, catalog) = ((self.sources)(), self.catalog.clone());
         let (graph, language) = self.started.clone();
-        tokio::spawn(async move {
+        self.warming = Some(tokio::spawn(async move {
             let found = providers::scan(&sources).await;
             publish(&catalog, found.clone());
             let Some(graph) = graph else { return };
             warm(&graph, language.as_deref(), &found).await;
-        });
+        }));
     }
 
     fn holds(&self) -> bool {
@@ -1083,6 +1111,10 @@ mod tests {
                         drop(write.write_all(format!("{caps}\n").as_bytes()).await);
                         return;
                     }
+                    if line.contains(r#""op":"warm""#) {
+                        drop(write.write_all(b"{}\n").await);
+                        return;
+                    }
                     for (wait, reply) in script {
                         tokio::time::sleep(Duration::from_millis(wait)).await;
                         if write
@@ -1452,6 +1484,147 @@ mod tests {
             }
         });
         path
+    }
+
+    /// A translator from Japanese whose model is cold: it answers a run only
+    /// once warmed, which takes a moment, and a run before that takes
+    /// longer than any step waits. `installed` names a file whose absence
+    /// leaves a component to install; `warms` counts the warm-ups.
+    fn cold_translator(
+        name: &str,
+        installed: Option<PathBuf>,
+        warms: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    ) -> PathBuf {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let dir = std::env::temp_dir().join(format!("myna-cold-{}-{name}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        let warmed = std::sync::Arc::new(AtomicBool::new(false));
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let (warmed, warms, installed) = (warmed.clone(), warms.clone(), installed.clone());
+                tokio::spawn(async move {
+                    let (read, mut write) = stream.into_split();
+                    let mut line = String::new();
+                    BufReader::new(read).read_line(&mut line).await.unwrap();
+                    let reply = if line.contains("capabilities") {
+                        let install = if installed.is_none_or(|file| file.exists()) {
+                            ""
+                        } else {
+                            r#","install":"model-x""#
+                        };
+                        format!(
+                            r#"{{"protocol":"myna-text-v1","models":[{{"id":"t","task":"text.translate","class":"translate","covers":{{"language":["ja"],"to":["en"]}}{install}}}]}}"#
+                        )
+                    } else if line.contains("warm") {
+                        warms.fetch_add(1, Ordering::SeqCst);
+                        tokio::time::sleep(Duration::from_millis(1500)).await;
+                        warmed.store(true, Ordering::SeqCst);
+                        r#"{"text":""}"#.to_owned()
+                    } else {
+                        if !warmed.load(Ordering::SeqCst) {
+                            tokio::time::sleep(Duration::from_secs(3)).await;
+                        }
+                        r#"{"text":"hello there"}"#.to_owned()
+                    };
+                    drop(write.write_all(format!("{reply}\n").as_bytes()).await);
+                });
+            }
+        });
+        path
+    }
+
+    /// A session in Japanese, begun as a dictation or a captions session
+    /// begins, once the providers have answered.
+    async fn in_japanese(socket: PathBuf) -> Pipeline {
+        let translate = vec![GraphStep::new("text.translate").with("to", "en")];
+        let graph = Graph::new("c", "C", translate);
+        let (_, graph) = tokio::sync::watch::channel(Some(graph));
+        let p = Pipeline::new(
+            graph,
+            Live::new(Some("ja".into())),
+            Live::new(None),
+            move || {
+                vec![Source {
+                    snap: "myna-text".to_owned(),
+                    socket: socket.clone(),
+                    voice: false,
+                }]
+            },
+        );
+        let found = p.catalog();
+        for _ in 0..200 {
+            if !found.borrow().models.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        p
+    }
+
+    const HELLO: &str = "\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}";
+
+    /// The first dictation of the Interpreter logged "text.translate
+    /// skipped: provider timed out": the session's warm-up was running
+    /// while the text went in, and the step gave up on the loading model.
+    #[tokio::test]
+    async fn the_first_text_waits_for_the_warm_up_the_session_began_with() {
+        let warms = std::sync::Arc::default();
+        let mut p = in_japanese(cold_translator("first", None, warms)).await;
+        assert_eq!(p.process(HELLO.into()).await, "hello there");
+        assert_eq!(p.problem(), None);
+    }
+
+    /// A pair installed under a running captions session was never loaded:
+    /// the session had begun without it, and every sentence met it cold.
+    #[tokio::test]
+    async fn a_component_installed_under_a_session_is_warmed_before_the_next_text() {
+        let file = std::env::temp_dir().join(format!("myna-cold-installed-{}", std::process::id()));
+        drop(std::fs::remove_file(&file));
+        let warms = std::sync::Arc::<std::sync::atomic::AtomicUsize>::default();
+        let mut p = in_japanese(cold_translator(
+            "installed",
+            Some(file.clone()),
+            warms.clone(),
+        ))
+        .await;
+        assert_eq!(p.process(HELLO.into()).await, HELLO, "not installed yet");
+        assert!(!p.missing.is_empty());
+        std::fs::write(&file, "").unwrap();
+        let used = async {
+            while p.process(HELLO.into()).await != "hello there" {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(12), used)
+            .await
+            .expect("the installed pair is warmed and answers");
+        assert_eq!(p.problem(), None);
+        assert_eq!(warms.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    /// A step that did not answer has its models warmed, once, however
+    /// they came to be cold.
+    #[tokio::test]
+    async fn a_step_that_did_not_answer_has_its_models_warmed_again() {
+        let warms = std::sync::Arc::<std::sync::atomic::AtomicUsize>::default();
+        let mut p = in_japanese(cold_translator("silent", None, warms.clone())).await;
+        // Let the session's own warm-up end and forget it, as a provider
+        // that restarted would have forgotten the model.
+        p.loaded().await;
+        assert_eq!(warms.load(std::sync::atomic::Ordering::SeqCst), 1);
+        p.silent = true;
+        assert_eq!(p.process(HELLO.into()).await, "hello there");
+        assert_eq!(warms.load(std::sync::atomic::Ordering::SeqCst), 2);
+        p.silent = true;
+        p.process(HELLO.into()).await;
+        assert_eq!(
+            warms.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "not again within a few seconds"
+        );
     }
 
     #[tokio::test]
