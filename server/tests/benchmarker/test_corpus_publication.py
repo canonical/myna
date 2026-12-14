@@ -461,6 +461,33 @@ def test_a_one_locale_smoke_preset_is_parsed():
     )
 
 
+def test_a_several_locale_smoke_preset_is_parsed():
+    preset = parse_preset("fleurs-smoke:en_us,cmn_hans_cn")
+    assert (preset.dataset, preset.locale) == ("fleurs-smoke", "en_us,cmn_hans_cn")
+    with pytest.raises(SystemExit, match="unknown preset"):
+        parse_preset("fleurs-smoke:en_us,")
+
+
+def test_cmd_preset_builds_a_smoke_tier_of_just_the_locales_named(tmp_path, fetched, monkeypatch):
+    monkeypatch.setattr(corpus_publication, "SMOKE_CLIPS", 2)
+    cache = tmp_path / "cache"
+    for locale in ("fr_fr", "hi_in"):
+        (cache / "fleurs" / locale).mkdir(parents=True)
+        fleurs_files(cache / "fleurs" / locale)
+    out = tmp_path / "two"
+
+    cmd_preset(Args("fleurs-smoke:fr_fr,hi_in", cache, out))
+
+    assert {dest.parent.name for _url, dest in fetched} == {"fr_fr", "hi_in"}
+    clips = load_manifest(out / "manifest.json")
+    assert [(c.language, c.category) for c in clips] == [
+        ("fr", "fr_fr"),
+        ("fr", "fr_fr"),
+        ("hi", "hi_in"),
+        ("hi", "hi_in"),
+    ]
+
+
 def test_a_one_locale_smoke_tier_names_its_preset(tmp_path):
     (tmp_path / "hi_in").mkdir()
     sources = {"hi_in": fleurs_files(tmp_path / "hi_in")}

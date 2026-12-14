@@ -10,8 +10,9 @@
 ``fleurs-smoke`` is the exception, and no publication number: a few clips of
 each language Myna's backends claim, in one manifest, for a nightly accuracy
 gate that has to fail on a broken language rather than measure one;
-``fleurs-smoke:<lang>`` is the same few clips of one locale, for a backend
-that serves languages the shared tier does not carry.
+``fleurs-smoke:<lang>[,<lang>...]`` is the same few clips of the locales
+named, for a backend that serves languages the shared tier does not carry,
+or a gate that needs only the languages of what is installed.
 ``fleurs-keywords:<lang>`` is the other: the keyword tier outside English, a
 frozen keyword set (``keywords-fleurs-<lang>.json``) over that locale's test
 split, with an ordinary slice to count false hits on.
@@ -59,7 +60,7 @@ PRESETS = (
     "librispeech-test-other",
     "fleurs-test:<lang>",
     "fleurs-smoke",
-    "fleurs-smoke:<lang>",
+    "fleurs-smoke:<lang>[,<lang>...]",
     "fleurs-keywords:<lang>",
 )
 
@@ -110,7 +111,7 @@ def parse_preset(name: str) -> Preset:
     if name == "fleurs-smoke":
         return Preset(name, "fleurs-smoke", "test", None)
     prefix, _, locale = name.partition(":")
-    if prefix == "fleurs-smoke" and _FLEURS_LOCALE.fullmatch(locale):
+    if prefix == "fleurs-smoke" and all(_FLEURS_LOCALE.fullmatch(one) for one in locale.split(",")):
         return Preset(name, "fleurs-smoke", "test", locale)
     if prefix == "fleurs-test" and _FLEURS_LOCALE.fullmatch(locale):
         return Preset(name, "fleurs", "test", locale)
@@ -561,7 +562,7 @@ def cmd_preset(args: argparse.Namespace) -> None:
         sources = {locale: _fetch_fleurs(cache, locale) for locale in SMOKE_LOCALES}
         manifest = build_fleurs_smoke(out, sources, manifest_name=args.manifest_name)
     elif preset.dataset == "fleurs-smoke":
-        sources = {preset.locale: _fetch_fleurs(cache, preset.locale)}
+        sources = {one: _fetch_fleurs(cache, one) for one in preset.locale.split(",")}
         manifest = build_fleurs_smoke(
             out, sources, manifest_name=args.manifest_name, preset=preset.name
         )
