@@ -106,6 +106,50 @@ hears)
     echo "AudioPeak $peak"
     awk -v p="$peak" 'BEGIN { exit !(p > 0.01) }'
     ;;
+parakeet)
+    # The real backend in place of the fake: this tree's build sideloaded
+    # (`parakeet SNAP COMP`) or the store's main build (`parakeet store`).
+    if [ "$2" = store ]; then
+        sudo snap install myna-parakeet --channel=latest/edge/main
+        # Builds before the first-run work (myna#122) install it from a hook.
+        snap components myna-parakeet | grep -q '^myna-parakeet+model-parakeet-int8 *installed' \
+            || sudo snap install myna-parakeet+model-parakeet-int8
+    else
+        sudo snap install --dangerous "/tmp/$2"
+        sudo snap install --dangerous "/tmp/$3"
+        # A sideloaded snap gets no auto-connections.
+        sudo snap connect myna-parakeet:hardware-observe
+        sudo snap connect myna-parakeet:system-observe
+    fi
+    sudo snap disconnect myna:backend myna-fake-backend:provider 2>/dev/null || true
+    sudo snap connect myna:backend myna-parakeet:provider
+    systemctl --user restart snap.myna.myna.service
+    for _ in $(seq 60); do
+        [ -S /var/snap/myna-parakeet/common/share/provider/myna.sock ] \
+            && journalctl --user -u snap.myna.myna.service -b --no-pager | tail -n 20 | grep -q 'daemon ready' && exit 0
+        sleep 1
+    done
+    sudo journalctl -u snap.myna-parakeet.server -b --no-pager | tail -n 20
+    exit 1
+    ;;
+transcribe)
+    # The clip playing on the virtual microphone, dictated into a cleared
+    # field: WORD must arrive. A cold model load takes 15-20 s on a CI guest.
+    word=$2
+    busctl --user call com.canonical.Myna.E2eField /com/canonical/Myna/E2eField \
+        org.freedesktop.Application ActivateAction 'sava{sv}' clear 0 0
+    busctl --user call com.canonical.Myna.E2eField /com/canonical/Myna/E2eField \
+        org.freedesktop.Application ActivateAction 'sava{sv}' focus 1 s plain 0
+    snap run myna.toggle
+    sleep "${3:-12}"
+    snap run myna.toggle
+    for _ in $(seq 60); do
+        grep -qi "$word" "$fields" && { cat "$fields"; exit 0; }
+        sleep 1
+    done
+    cat "$fields"; journalctl --user -u snap.myna.myna.service -b --no-pager | tail -n 20
+    exit 1
+    ;;
 denials)
     since=$2 allow=$3
     sudo journalctl --since "@$since" --no-pager | grep 'apparmor="DENIED"' \

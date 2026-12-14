@@ -562,11 +562,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: e2e-tests/core-desktop/image.sh "$RUNNER_TEMP/core-desktop"
       - name: Boot
+        id: boot
         run: e2e-tests/core-desktop/vm.sh "$RUNNER_TEMP/core-desktop" up
       - name: Smoke
         run: |
           cp "${{ steps.driver.outputs.snap }}" under-test/
           e2e-tests/core-desktop/smoke.sh "$RUNNER_TEMP/core-desktop" under-test
+      # Nightly (and manual runs): the store's main parakeet with its 729 MB
+      # int8 model transcribes a synthesized clip into the field.
+      - name: Real model
+        # Whatever the smoke said, as long as the VM is up.
+        if: ${{ !cancelled() && steps.boot.outcome == 'success' && github.event_name != 'pull_request' }}
+        run: |
+          sudo apt-get install -y -q espeak-ng
+          e2e-tests/core-desktop/real-model.sh "$RUNNER_TEMP/core-desktop" store
       - if: always()
         run: e2e-tests/core-desktop/vm.sh "$RUNNER_TEMP/core-desktop" down
       - if: always()
