@@ -453,8 +453,10 @@ ubuntu-core-desktop commit and every asset's sha256, written by
 cache and downloads only what is missing; once upstream has replaced a
 pinned asset it exits 3 rather than boot something unpinned, and only a
 bump moves the pin. A bump that turns the lane red is upstream's
-breakage, not Myna's: on 2026-12-14 desktop/26 exported
-`PIPEWIRE_RUNTIME_DIR` for a PipeWire its pipewire release did not ship.
+breakage, not Myna's. `fetch` checks the bytes it keeps, which
+ubuntu-core-desktop's own `build-snaps.sh sync` did not: on 2026-12-14
+it kept a three-week-old pipewire.snap as current, and the resulting
+image looked like a PipeWire regression upstream.
 
 ## Core Desktop lane
 

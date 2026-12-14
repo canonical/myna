@@ -29,12 +29,6 @@ connections)
     snap connections myna
     ;;
 daemon)
-    # Harness workaround for the pinned image, not for Myna: desktop/26
-    # points PIPEWIRE_RUNTIME_DIR at /run/user/1000 while its pipewire
-    # snap listens in snap.pipewire/ (core-lab task
-    # ucd-pipewire-runtime-dir-regression). Drop with the next pin bump
-    # that ships the host-runtime pipewire.
-    [ -e /run/user/1000/pipewire-0 ] || ln -s snap.pipewire/pipewire-0 /run/user/1000/pipewire-0
     systemctl --user restart snap.myna.myna.service
     for _ in $(seq 30); do
         journalctl --user -u snap.myna.myna.service -b --no-pager | grep -q 'daemon ready' && exit 0
