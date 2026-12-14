@@ -287,10 +287,11 @@ sideload_backend() {
 
 # A copy's disk is cold: the first dictation reads the backends' snaps and
 # models off it, and the guest sat at 100-250 ms/s of I/O pressure there while
-# capture lost audio. Read them now, before any step.
+# capture lost audio. Read them once the builds under test are in, before any
+# step: a refresh or sideload replaces the files a read before it warmed.
 preread() {
     local started=$EPOCHSECONDS
-    lxc exec "$1" -- sh -c 'cat /var/lib/snapd/snaps/myna*.snap /var/lib/snapd/snaps/myna*.comp >/dev/null' </dev/null \
+    lxc exec "$1" -- sh -c 'losetup -n -O BACK-FILE | grep "^/var/lib/snapd/snaps/myna" | xargs cat >/dev/null' </dev/null \
         || echo "== $SUITE: $1 pre-read failed, going on cold" >&2
     echo "== $SUITE: $1 backends read in $((EPOCHSECONDS - started))s"
 }
@@ -304,7 +305,6 @@ copy_ready() {
         if on_vm "$1" "$(session_up)" >/dev/null 2>&1; then
             state=$(on_vm "$1" 'timeout 30 systemctl --user is-system-running --wait' 2>/dev/null) || true
             echo "== $SUITE: $1 ready in $((EPOCHSECONDS - started))s, user manager ${state:-still starting}"
-            preread "$1"
             return 0
         fi
         sleep 2
@@ -402,6 +402,7 @@ attempt() {
         [ "$SNAP" != bare ] || snapd_cache_seed "$RUN"
         setup_copy "$RUN" "$store"
     fi
+    preread "$RUN"
     note_backends "$RUN"
 
     if [ -n "${E2E_DIARIZATION_SNAP:-}" ] && grep -qx '# diarization: sideload' "$FILE"; then
