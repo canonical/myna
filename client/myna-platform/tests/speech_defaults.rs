@@ -8,9 +8,11 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use myna_platform::speech::{SpeakError, Speaker};
 
+type Heard = Vec<(String, Option<String>, Option<String>)>;
+
 #[derive(Default)]
 struct Plain {
-    heard: Mutex<Vec<(String, Option<String>, Option<String>)>>,
+    heard: Mutex<Heard>,
 }
 
 #[async_trait]
