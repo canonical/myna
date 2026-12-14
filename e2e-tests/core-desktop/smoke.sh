@@ -1,7 +1,8 @@
 #!/bin/bash
 # The Core Desktop smoke: on a VM booted by `vm.sh OUT up`, install the
-# Myna snaps under test with the fake backend and the driver snap, dictate
-# into the e2e field app, and check what a user would see. Artifacts
+# Myna snaps under test with the fake backend and the driver snap, play a
+# clip into a virtual microphone, dictate into the e2e field app, and
+# check what a user would see and that the daemon hears the clip. Artifacts
 # (journal, denials, connections, screenshot) go to OUT/artifacts.
 #
 #   smoke.sh OUT SNAP_DIR
@@ -34,7 +35,7 @@ one() { # one file matching the glob $1 in SNAP_DIR
     echo "$f"
 }
 myna=$(one 'myna_*.snap'); fake=$(one 'myna-fake-backend_*.snap'); driver=$(one 'myna-e2e-driver_*.snap')
-vm put "$myna" "$fake" "$driver" "$here/in-vm.sh"
+vm put "$myna" "$fake" "$driver" "$here/in-vm.sh" "$here/../tools/zh-sentence.wav"
 
 check install bash /tmp/in-vm.sh install "$(basename "$myna")" "$(basename "$fake")" "$(basename "$driver")"
 check connections bash /tmp/in-vm.sh connections
@@ -42,8 +43,10 @@ check daemon bash /tmp/in-vm.sh daemon
 # Denials count from here: before the connections exist every cross-snap
 # call is refused by design.
 start=$(vm ssh date +%s)
+check mic bash /tmp/in-vm.sh mic /tmp/zh-sentence.wav
 check field bash /tmp/in-vm.sh field
 check dictation bash /tmp/in-vm.sh dictate
+check hears bash /tmp/in-vm.sh hears
 check hud bash /tmp/in-vm.sh hud
 vm put "$here/denials.allow"
 check denials bash /tmp/in-vm.sh denials "$start" /tmp/denials.allow

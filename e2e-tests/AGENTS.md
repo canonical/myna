@@ -472,6 +472,11 @@ into the image, so one image serves every commit. The fields are
 `tools/field-app.py`, packaged by `driver-snap/` (devmode, GTK4 staged,
 no gnome extension) because a Core host has no apt and no Python; for
 the same reason the in-VM steps (`in-vm.sh`) read its JSON with grep.
+The virtual microphone is the classic suites' null sink and loopback,
+made at runtime with the pipewire snap's `pw-cli`/`pw-loopback` (the
+snapped PipeWire reads no `/etc/pipewire`); the clip goes to `pw-cat` on
+stdin because that snap has a private `/tmp`. `hears` reads the daemon's
+`AudioPeak` with `busctl`.
 Launch GUI apps there with an absolute `WAYLAND_DISPLAY`: `snap run`
 moves `XDG_RUNTIME_DIR`. AT-SPI is no driver here: the a11y registry
 refuses tree reads from other snaps. Denials are checked from the

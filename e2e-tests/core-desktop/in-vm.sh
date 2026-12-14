@@ -63,6 +63,49 @@ hud)
     # launcher; snapd runs it in a transient scope of its own.
     systemctl --user list-units --no-legend 'snap.myna.hud-*.scope' | grep -q running
     ;;
+mic)
+    # The classic suites' virtual microphone (e2e-tests/vm/provision.sh),
+    # made at runtime: the snapped PipeWire reads no /etc/pipewire. A null
+    # sink, and a loopback whose source has a real microphone's class and
+    # becomes the default input; neither pauses when idle. The clip loops
+    # on the sink until `mic-stop`, read from stdin: the pipewire snap has
+    # a private /tmp.
+    pipewire.pw-cli create-node adapter '{ factory.name = support.null-audio-sink
+        node.name = myna-e2e-speaker media.class = Audio/Sink audio.position = [ FL FR ]
+        node.pause-on-idle = false session.suspend-timeout-seconds = 0 object.linger = true }' >/dev/null
+    systemd-run --user --collect --unit=myna-e2e-loopback pipewire.pw-loopback \
+        --capture-props='node.name=myna-e2e-mic.input node.passive=true target.object=myna-e2e-speaker stream.capture.sink=true' \
+        --playback-props='node.name=myna-e2e-mic media.class=Audio/Source audio.position=[FL FR] node.pause-on-idle=false'
+    id=
+    for _ in $(seq 20); do
+        id=$(pipewire.pw-cli ls Node 2>/dev/null | awk '/^\tid /{id=$2} /node.name = "myna-e2e-mic"/{print id+0; exit}')
+        [ -n "$id" ] && break
+        sleep 0.5
+    done
+    [ -n "$id" ] || { echo "no myna-e2e-mic node"; pipewire.pw-cli ls Node | grep node.name; exit 1; }
+    pipewire.wpctl set-default "$id"
+    systemd-run --user --collect --unit=myna-e2e-clip \
+        sh -c "while :; do pipewire.pw-cat --playback --target myna-e2e-speaker - <'$2' || sleep 1; done"
+    pipewire.wpctl inspect @DEFAULT_AUDIO_SOURCE@ | grep 'node.name'
+    ;;
+mic-stop)
+    systemctl --user stop myna-e2e-clip myna-e2e-loopback 2>/dev/null || true
+    ;;
+hears)
+    # The daemon's capture level while it records: non-zero only if the
+    # virtual microphone's audio arrives (as dictation_hears_audio).
+    dbus=(com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation)
+    snap run myna.toggle
+    peak=0
+    for _ in $(seq 20); do
+        peak=$(busctl --user get-property "${dbus[@]}" AudioPeak | awk '{print $2}')
+        awk -v p="$peak" 'BEGIN { exit !(p > 0.01) }' && break
+        sleep 0.5
+    done
+    snap run myna.toggle
+    echo "AudioPeak $peak"
+    awk -v p="$peak" 'BEGIN { exit !(p > 0.01) }'
+    ;;
 denials)
     since=$2 allow=$3
     sudo journalctl --since "@$since" --no-pager | grep 'apparmor="DENIED"' \
