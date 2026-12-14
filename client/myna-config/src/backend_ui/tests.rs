@@ -274,6 +274,30 @@ fn a_myna_snap_of_another_build_raises_the_banner() {
     });
 }
 
+#[test]
+fn the_banners_details_button_opens_both_versions() {
+    on_gtk_thread(|| {
+        ui::register_resources();
+        let controller = BackendController::new(Rc::new(UnansweredRepository));
+        let TestUi { ui, .. } = test_ui(controller);
+        let banner = adw::Banner::new("");
+        let window = adw::Window::builder().content(&banner).build();
+        window.present();
+        ui.warn_version_skew_on(banner.clone());
+        *ui.installed_snaps.borrow_mut() = vec![InstalledSnap {
+            name: "myna".into(),
+            version: "999.0.0".into(),
+            ..InstalledSnap::default()
+        }];
+        ui.show_version_skew();
+        banner.emit_by_name::<()>("button-clicked", &[]);
+        let dialog = window.visible_dialog().expect("the Details dialog");
+        let dialog = dialog.downcast::<adw::AlertDialog>().unwrap();
+        assert!(dialog.body().contains("999.0.0"), "{}", dialog.body());
+        window.destroy();
+    });
+}
+
 pub(super) fn after_the_interval() -> Instant {
     Instant::now() + crate::backend_controller::FOCUS_REDISCOVERY_INTERVAL
 }
