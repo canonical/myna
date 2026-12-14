@@ -85,6 +85,17 @@ jobs:
           tail -n 40 "$RUNNER_TEMP"/apt-cacher-ng/log/apt-cacher.{err,log} || true
       - run: make ${{ matrix.gate }}
 
+  # The e2e harness's own unit tests: the tools the e2e and Core Desktop
+  # lanes run on the host. Standard library only, so no workshop.
+  e2e-tools:
+    needs: tested
+    if: needs.tested.outputs.already != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - run: make test-e2e-tools
+
   # Static GNOME extension review with shexli. This deliberately does not use
   # the Shell workshop: shexli reviews the bundle layout and JavaScript
   # structure, not live Mutter behaviour. The standalone GJS contract tests
