@@ -683,6 +683,18 @@ mod tests {
         assert_eq!(caveat(&interpreter), None);
     }
 
+    #[test]
+    fn the_another_language_setup_says_which_language_it_types() {
+        let other = presets()
+            .into_iter()
+            .find(|g| g.preset.as_deref() == Some("another-language"))
+            .expect("the shipped setup");
+        assert_eq!(
+            blurb(&other).as_deref(),
+            Some("Types your words in Español")
+        );
+    }
+
     /// The spoken path names every part in order and says when in use.
     #[test]
     fn the_path_reads_the_whole_graph() {
