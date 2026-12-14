@@ -442,6 +442,20 @@ except `onboard`, which copies `bare` (only the myna-config deb, then a
 `onboard` runs on chug through an ssh tunnel to its LXD socket (`LXD_SOCKET`),
 and builds the deb there too; see the script's header.
 
+## Core Desktop inputs
+
+The Core Desktop lane boots an Ubuntu Core Desktop image built from other
+projects' snaps, each published only as an asset of one rolling
+`desktop-26-latest` release that is replaced in place. So the lane pins
+what it boots: `core-desktop-components.json` holds the
+ubuntu-core-desktop commit and every asset's sha256, written by
+`tools/core-desktop-components.py lock`. `fetch DIR` verifies a restored
+cache and downloads only what is missing; once upstream has replaced a
+pinned asset it exits 3 rather than boot something unpinned, and only a
+bump moves the pin. A bump that turns the lane red is upstream's
+breakage, not Myna's: on 2026-12-14 desktop/26 exported
+`PIPEWIRE_RUNTIME_DIR` for a PipeWire its pipewire release did not ship.
+
 ## Coverage
 
 `E2E_COVERAGE=1` (CI sets it) builds myna-config and myna-hud-host with

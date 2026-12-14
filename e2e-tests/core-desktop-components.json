@@ -1,0 +1,83 @@
+{
+  "canonical/ubuntu-core-desktop": "ef8d98d4c9e7fe77c5391c6f40906feaf669151a",
+  "snaps": [
+    {
+      "repo": "canonical/pc-amd64-gadget-desktop",
+      "asset": "pc-desktop.snap",
+      "as": "pc-desktop.snap",
+      "sha256": "47e67fe094b5dd84a0829bd1b32ba4d0b32cc82e72e6b5fb96e9ff173e71228d"
+    },
+    {
+      "repo": "canonical/ubuntu-core-desktop-snapd",
+      "asset": "snapd.snap",
+      "as": "snapd.snap",
+      "sha256": "9859619f65374d137f340611a807f2c8567cf16a37d011b7a877d87411debb4e"
+    },
+    {
+      "repo": "canonical/core-base-desktop",
+      "asset": "core26-desktop.snap",
+      "as": "core26-desktop-variant.snap",
+      "sha256": "e51ae046756ea62d664cb5a37f5b03c6bf29e745e7666ec86f561bb901832e83"
+    },
+    {
+      "repo": "canonical/ubuntu-desktop-session-snap",
+      "asset": "ubuntu-desktop-session.snap",
+      "as": "ubuntu-desktop-session.snap",
+      "sha256": "429312dd16745808c267a786782cd5b1d656448ffc042fc1acc4fed0dbd4404a"
+    },
+    {
+      "repo": "canonical/gnome-desktop-runtime",
+      "asset": "gnome-desktop-runtime.snap",
+      "as": "gnome-desktop-runtime.snap",
+      "sha256": "f84045ad0f7a4a377bb7ba8232a7f5971d32c131f670622eba6c9469dcddaa98"
+    },
+    {
+      "repo": "canonical/pipewire-snap",
+      "asset": "pipewire.snap",
+      "as": "pipewire.snap",
+      "sha256": "638baee4a931b8ba5922be97b8647960a85efdcb2dd87d83b02ddfbd0d6cd77e"
+    },
+    {
+      "repo": "canonical/accountsservice-snap",
+      "asset": "accountsservice.snap",
+      "as": "accountsservice.snap",
+      "sha256": "68d338c66b8288930175ef33e21fffb7a96e8017f3c9b0f9a19902ea037ffa12"
+    },
+    {
+      "repo": "canonical/provd-snap",
+      "asset": "provd.snap",
+      "as": "provd.snap",
+      "sha256": "fad3e7b9a62361a91eb3eeee302b96f1657e3cb569aa7b36b6af238ac0c42cdd"
+    },
+    {
+      "repo": "canonical/fprintd-snap",
+      "asset": "fprintd.snap",
+      "as": "fprintd.snap",
+      "sha256": "c05f645505c772663158f3071d5ef8bd1e16234eaf28e18771fdaa619e9587a5"
+    },
+    {
+      "repo": "canonical/boltd-snap",
+      "asset": "bolt.snap",
+      "as": "bolt.snap",
+      "sha256": "2501152335a4b0ddd2ac9e826b7f40ad686f43842b741421cdde48e87c025f4c"
+    },
+    {
+      "repo": "canonical/geoclue-snap",
+      "asset": "geoclue.snap",
+      "as": "geoclue.snap",
+      "sha256": "5617d13e633d203b590effc38725282a3ace983e2a0cd681c5eaac3cf46b7f2b"
+    },
+    {
+      "repo": "canonical/ubuntu-desktop-a11y",
+      "asset": "ubuntu-desktop-a11y.snap",
+      "as": "ubuntu-desktop-a11y.snap",
+      "sha256": "2d45940d4260d6854eee6152b6b649a816176723160cb601a82ebafbc67532a0"
+    },
+    {
+      "repo": "chris-bainbridge/ubuntu-desktop-provision",
+      "asset": "ubuntu-desktop-init.snap",
+      "as": "ubuntu-desktop-init.snap",
+      "sha256": "6d2aaf4b9b7eeed9cd2af20c1d61e0283d8b0d1f67e270eb39db9b8ab9424c65"
+    }
+  ]
+}

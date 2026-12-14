@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""fetch keeps what is pinned, downloads what is missing, and stops on a
+moved upstream asset instead of booting something unpinned."""
+
+import hashlib
+import importlib.util
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("components", HERE / "core-desktop-components.py")
+components = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(components)
+
+BODY = b"a snap\n"
+DIGEST = hashlib.sha256(BODY).hexdigest()
+PINNED = {"snaps": [{"repo": "o/r", "asset": "x.snap", "as": "x-build.snap", "sha256": DIGEST}]}
+
+
+class Fetch(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.downloads = []
+
+    def download(self, url, out):
+        self.downloads.append(url)
+        out.write(self.body)
+
+    def run_fetch(self, published, body=BODY):
+        self.body = body
+        return components.fetch(
+            PINNED, self.dir, assets_of=lambda repo: published, download=self.download
+        )
+
+    def test_downloads_the_pinned_asset_under_its_build_name(self):
+        got = self.run_fetch({"x.snap": (DIGEST, "u")})
+        self.assertEqual(got, ["x-build.snap"])
+        self.assertEqual((self.dir / "x-build.snap").read_bytes(), BODY)
+
+    def test_keeps_a_file_that_already_matches_without_asking_upstream(self):
+        (self.dir / "x-build.snap").write_bytes(BODY)
+        got = components.fetch(PINNED, self.dir, assets_of=None, download=None)
+        self.assertEqual(got, [])
+
+    def test_replaces_a_stale_file(self):
+        (self.dir / "x-build.snap").write_bytes(b"old\n")
+        self.run_fetch({"x.snap": (DIGEST, "u")})
+        self.assertEqual((self.dir / "x-build.snap").read_bytes(), BODY)
+
+    def test_moved_upstream_asset_is_an_expired_pin(self):
+        with self.assertRaises(components.Expired):
+            self.run_fetch({"x.snap": ("f" * 64, "u")})
+        self.assertEqual(self.downloads, [])
+
+    def test_vanished_upstream_asset_is_an_expired_pin(self):
+        with self.assertRaises(components.Expired):
+            self.run_fetch({})
+
+    def test_corrupt_download_leaves_nothing_behind(self):
+        with self.assertRaises(SystemExit):
+            self.run_fetch({"x.snap": (DIGEST, "u")}, body=b"truncated")
+        self.assertEqual(list(self.dir.iterdir()), [])
+
+    def test_fetch_exit_code_3_on_expired_pin(self):
+        lock = self.dir / "lock.json"
+        lock.write_text(
+            '{"snaps": [{"repo": "o/r", "asset": "x.snap", '
+            '"as": "x-build.snap", "sha256": "' + DIGEST + '"}]}'
+        )
+        real = components.release_assets
+        components.release_assets = lambda repo: {}
+        try:
+            code = components.main(["fetch", str(self.dir / "out"), "--lock", str(lock)])
+        finally:
+            components.release_assets = real
+        self.assertEqual(code, 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
