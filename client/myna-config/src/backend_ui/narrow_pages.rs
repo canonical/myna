@@ -244,6 +244,13 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
                 ));
             }
             found.extend(ui::narrow::audit::broken_words(window.upcast_ref()));
+            found.extend(overlap(
+                &window,
+                &banner,
+                &window.view_stack(),
+                &skew.title(),
+            ));
+            shot(&window, &format!("banner {}", skew.title()));
         }
         shot(&window, "main window");
         let stack = window.view_stack();
@@ -267,6 +274,34 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
         window.destroy();
         assert!(found.is_empty(), "{found:#?}");
     });
+}
+
+/// Whether `banner`, drawn in full, runs into the pages under it: it must be
+/// allocated the height its wrapped text needs, and end above the pages.
+fn overlap(
+    window: &ui::MainWindow,
+    banner: &adw::Banner,
+    pages: &adw::ViewStack,
+    title: &str,
+) -> Vec<String> {
+    let mut found = Vec::new();
+    let needs = banner.measure(gtk::Orientation::Vertical, banner.width()).0;
+    if banner.height() < needs {
+        found.push(format!(
+            "the banner \"{title}\" is given {} px of height and needs {needs}",
+            banner.height()
+        ));
+    }
+    let bottom = banner
+        .compute_bounds(window)
+        .map_or(0.0, |b| b.y() + b.height());
+    let top = pages.compute_bounds(window).map_or(0.0, |b| b.y());
+    if bottom > top + 0.5 {
+        found.push(format!(
+            "the banner \"{title}\" ends at {bottom}, over the pages that start at {top}"
+        ));
+    }
+    found
 }
 
 /// Until the setups list has its rows and the sweep of them is done.

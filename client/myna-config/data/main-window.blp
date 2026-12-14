@@ -26,47 +26,53 @@ template $MainWindow: Adw.ApplicationWindow {
         }
       }
 
-      // Myna Settings and the myna snap must be the same build.
-      [top]
-      Adw.Banner version_banner {
-        revealed: false;
-      }
+      // A banner is page content, not a top bar: libadwaita 1.5 gives a
+      // top bar one line, and a wrapped title drew over the page.
+      content: Gtk.Box {
+        orientation: vertical;
 
-      // Something waits for the next login.
-      [top]
-      Adw.Banner relogin_banner {
-        revealed: false;
-        button-label: _("Log Out");
-        action-name: "win.log-out";
-      }
-
-      content: Adw.ViewStack view_stack {
-        Adw.ViewStackPage {
-          name: "general";
-          title: _("Dictation");
-          icon-name: "audio-input-microphone-symbolic";
-          child: Adw.NavigationView general_nav {};
+        // Myna Settings and the myna snap must be the same build.
+        Adw.Banner version_banner {
+          revealed: false;
         }
 
-        Adw.ViewStackPage {
-          name: "captions";
-          title: _("Captions");
-          icon-name: "media-view-subtitles-symbolic";
-          child: Adw.NavigationView captions_nav {};
+        // Something waits for the next login.
+        Adw.Banner relogin_banner {
+          revealed: false;
+          button-label: _("Log Out");
+          action-name: "win.log-out";
         }
 
-        Adw.ViewStackPage {
-          name: "transcribe";
-          title: _("Transcribe");
-          icon-name: "audio-x-generic-symbolic";
-          child: Adw.NavigationView transcribe_nav {};
-        }
+        Adw.ViewStack view_stack {
+          vexpand: true;
 
-        Adw.ViewStackPage {
-          name: "diagnostics";
-          title: _("Diagnostics");
-          icon-name: "dialog-information-symbolic";
-          child: Adw.NavigationView diagnostics_nav {};
+          Adw.ViewStackPage {
+            name: "general";
+            title: _("Dictation");
+            icon-name: "audio-input-microphone-symbolic";
+            child: Adw.NavigationView general_nav {};
+          }
+
+          Adw.ViewStackPage {
+            name: "captions";
+            title: _("Captions");
+            icon-name: "media-view-subtitles-symbolic";
+            child: Adw.NavigationView captions_nav {};
+          }
+
+          Adw.ViewStackPage {
+            name: "transcribe";
+            title: _("Transcribe");
+            icon-name: "audio-x-generic-symbolic";
+            child: Adw.NavigationView transcribe_nav {};
+          }
+
+          Adw.ViewStackPage {
+            name: "diagnostics";
+            title: _("Diagnostics");
+            icon-name: "dialog-information-symbolic";
+            child: Adw.NavigationView diagnostics_nav {};
+          }
         }
       };
 
