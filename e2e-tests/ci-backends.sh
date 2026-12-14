@@ -133,8 +133,10 @@ fetch_branch_builds() {
 }
 
 # A release tag releases to edge, main to edge/main; no other branch
-# publishes. A pull request's own backends are what its snaps run built;
-# main's stand in for the rest.
+# publishes. A pull request's own backends, and those of a branch run by
+# hand (a landing branch's matrix), are what its snaps run built; main's
+# stand in for the rest. Without them a branch that changes a backend
+# is tested against main's build of it.
 if [ -n "${CHANNEL:-}" ]; then
     :
 elif [ "$REF_TYPE" = tag ]; then
@@ -145,7 +147,7 @@ elif [ "$BRANCH" = main ]; then
     wait_built publish
     CHANNEL=latest/edge/main
     echo "own=true" >> "$GITHUB_OUTPUT"
-elif [ "$EVENT" = pull_request ]; then
+elif [ "$EVENT" = pull_request ] || [ "$EVENT" = workflow_dispatch ]; then
     wait_built build
     fetch_branch_builds
     CHANNEL=latest/edge/main

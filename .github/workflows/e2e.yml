@@ -282,7 +282,7 @@ jobs:
       # A backend's artifact holds every component it builds (parakeet's and
       # whisper's are several GB).
       - name: Free disk
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main')
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
       - id: wait
         env:
