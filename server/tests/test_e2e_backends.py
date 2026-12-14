@@ -214,14 +214,6 @@ def test_a_release_tag_publishes_to_edge(tmp_path: Path) -> None:
     assert (rc, channel) == (0, "latest/edge"), log
 
 
-def test_a_manual_run_from_a_branch_gets_mains_backends(tmp_path: Path) -> None:
-    rc, channel, summary, log = _channel(
-        tmp_path, None, BRANCH="feature/x", EVENT="workflow_dispatch"
-    )
-    assert (rc, channel) == (0, "latest/edge/main"), log
-    assert "feature/x does not publish" in summary
-
-
 PR = {"BRANCH": "feature/x", "EVENT": "pull_request"}
 PARAKEET = [
     "myna-parakeet_0.4.0+git5.abc_amd64.snap",
@@ -244,6 +236,21 @@ def test_a_pull_request_tests_the_backends_its_snaps_run_built(tmp_path: Path) -
     assert "myna-parakeet: main's" not in summary
     kept = sorted(f.name for f in (tmp_path / "branch-backends").iterdir())
     assert kept == [PARAKEET[1], PARAKEET[0]]
+
+
+def test_a_manual_run_from_a_branch_tests_the_backends_its_snaps_run_built(
+    tmp_path: Path,
+) -> None:
+    _artifacts(tmp_path, {"parakeet": PARAKEET})
+    rc, channel, summary, log = _channel(
+        tmp_path,
+        [_job("parakeet", "success")],
+        BRANCH="feature/x",
+        EVENT="workflow_dispatch",
+    )
+    assert (rc, channel) == (0, "latest/edge/main"), log
+    assert _outputs(tmp_path)["branch"] == "parakeet"
+    assert "myna-parakeet: branch build 0.4.0+git5.abc" in summary
 
 
 def test_a_pull_request_gets_mains_revision_of_what_it_did_not_build(
