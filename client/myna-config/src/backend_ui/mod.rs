@@ -352,7 +352,16 @@ impl BackendUi {
     /// wizard over it, and `win.refresh` refreshes the tab on show. Regaining
     /// focus rediscovers the installed models.
     /// Warn on `banner` whenever the myna snap snapd lists is not this build.
-    pub fn warn_version_skew_on(&self, banner: adw::Banner) {
+    pub fn warn_version_skew_on(self: &Rc<Self>, banner: adw::Banner) {
+        banner.set_button_label(Some(&gettextrs::gettext("Details")));
+        banner.connect_button_clicked({
+            let ui = Rc::downgrade(self);
+            move |banner| {
+                if let Some(ui) = ui.upgrade() {
+                    ui.show_version_skew_details(banner);
+                }
+            }
+        });
         *self.version_banner.borrow_mut() = Some(banner);
         self.show_version_skew();
     }
@@ -363,9 +372,19 @@ impl BackendUi {
         };
         let skew = crate::version_skew::skew(env!("MYNA_VERSION"), &self.installed_snaps.borrow());
         if let Some(skew) = &skew {
-            banner.set_title(&skew.text());
+            banner.set_title(&skew.title());
         }
         banner.set_revealed(skew.is_some());
+    }
+
+    /// The full warning with both versions, in a dialog over `banner`.
+    fn show_version_skew_details(&self, banner: &adw::Banner) {
+        let skew = crate::version_skew::skew(env!("MYNA_VERSION"), &self.installed_snaps.borrow());
+        let Some(skew) = skew else { return };
+        let dialog = adw::AlertDialog::new(Some(&skew.title()), Some(&skew.text()));
+        dialog.add_response("close", &gettextrs::gettext("Close"));
+        dialog.set_close_response("close");
+        dialog.present(Some(banner));
     }
 
     pub fn install_window_actions(self: &Rc<Self>, window: &ui::MainWindow) {

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 05:45+0000\n"
+"POT-Creation-Date: 2026-12-14 07:03+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -205,7 +205,8 @@ msgstr ""
 msgid "Full details are shown below. You can copy them to share with support."
 msgstr ""
 
-#: data/operation-error-dialog.blp:12 src/transcribe_ui.rs:239
+#: data/operation-error-dialog.blp:12 src/backend_ui/mod.rs:385
+#: src/transcribe_ui.rs:239
 msgid "Close"
 msgstr ""
 
@@ -291,16 +292,16 @@ msgstr ""
 msgid "The model changed while it was being switched on. Try again."
 msgstr ""
 
-#: src/backend_ui/mod.rs:286 src/onboarding_ui.rs:637 src/ui/status_page.rs:70
-#: src/processing_ui.rs:604
+#: src/backend_ui/mod.rs:286 src/backend_ui/mod.rs:356 src/onboarding_ui.rs:637
+#: src/ui/status_page.rs:70 src/processing_ui.rs:604
 msgid "Details"
 msgstr ""
 
-#: src/backend_ui/mod.rs:425 src/backend_ui/apply.rs:140
+#: src/backend_ui/mod.rs:444 src/backend_ui/apply.rs:140
 msgid "Wait for the current change to finish."
 msgstr ""
 
-#: src/backend_ui/mod.rs:548
+#: src/backend_ui/mod.rs:567
 msgid "Could not read the installed models."
 msgstr ""
 
@@ -3804,19 +3805,31 @@ msgstr ""
 msgid "Edit"
 msgstr ""
 
+#: src/version_skew.rs:58
+msgid "Myna Settings is out of date"
+msgstr ""
+
 #: src/version_skew.rs:59
+msgid "Myna is out of date"
+msgstr ""
+
+#: src/version_skew.rs:60
+msgid "Myna and Myna Settings differ"
+msgstr ""
+
+#: src/version_skew.rs:70
 msgid ""
 "Myna Settings {settings} is older than Myna {myna}: install the system "
 "updates"
 msgstr ""
 
-#: src/version_skew.rs:67
+#: src/version_skew.rs:78
 msgid ""
 "Myna {myna} is older than Myna Settings {settings}: Myna updates itself "
 "shortly"
 msgstr ""
 
 #. TRANSLATORS: a warning; {settings} and {myna} are versions such as 0.4.0.
-#: src/version_skew.rs:74
+#: src/version_skew.rs:85
 msgid "Myna Settings {settings} does not match Myna {myna}"
 msgstr ""
