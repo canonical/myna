@@ -1583,10 +1583,22 @@ pub(crate) mod tests {
             pump(150);
             return;
         };
+        // The quiet counts from when a layout is done, not from when it
+        // starts: on a loaded machine a layout and its paint take longer
+        // than the quiet, and what the layout queued has not run yet.
         let last = Rc::new(Cell::new(None));
+        let laid_out = Rc::new(Cell::new(false));
         let id = clock.connect_layout({
+            let laid_out = Rc::clone(&laid_out);
+            move |_| laid_out.set(true)
+        });
+        let painted = clock.connect_paint({
             let last = Rc::clone(&last);
-            move |_| last.set(Some(std::time::Instant::now()))
+            move |_| {
+                if laid_out.replace(false) {
+                    last.set(Some(std::time::Instant::now()));
+                }
+            }
         });
         let start = std::time::Instant::now();
         while start.elapsed() < std::time::Duration::from_secs(5)
@@ -1598,6 +1610,7 @@ pub(crate) mod tests {
             pump(10);
         }
         clock.disconnect(id);
+        clock.disconnect(painted);
     }
 
     /// Whether a label with text is shown under `widget` and has not been
