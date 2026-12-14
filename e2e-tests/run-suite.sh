@@ -438,6 +438,12 @@ attempt() {
     kill "$sampler"; sampler=''
 
     lxc file pull -r "$RUN/home/ubuntu/myna-shot/out" "$ARTIFACTS/" || true
+    # A press the suite had to repeat is no pass to hide: it stays in the log.
+    if [ -s "$ARTIFACTS/out/press-retries.log" ]; then
+        while IFS= read -r line; do
+            echo "note: $SUITE: press retried: $line" | stamp_lines "$ARTIFACTS/suite.log"
+        done < "$ARTIFACTS/out/press-retries.log"
+    fi
     if [ -d "$ARTIFACTS/out/shots/$SUITE" ]; then
         mkdir -p "$RUN_DIR/artifacts/screenshots"
         mv "$ARTIFACTS/out/shots/$SUITE" "$RUN_DIR/artifacts/screenshots/$SUITE"

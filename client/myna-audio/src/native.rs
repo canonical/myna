@@ -172,6 +172,15 @@ const LOSS_TOLERANCE: Duration = Duration::from_millis(20);
 /// never hides it.
 const LOSS_CONFIRM: Duration = Duration::from_millis(200);
 
+/// The most one gap of missed graph cycles costs and still lets the dictation
+/// go on: a busy machine (the backend loading its model beside capture) drops
+/// a cycle or a few, which damages the edge of a word, where ending the
+/// dictation loses all of it. A longer one is a fault.
+const GAP_TOLERATED: Duration = Duration::from_millis(500);
+
+/// The most the gaps of one capture add up to before it is a fault.
+const GAPS_TOLERATED_TOTAL: Duration = Duration::from_secs(1);
+
 /// How far a delivery has to move before it is the graph changing its cycle
 /// rather than the resampler rounding one up and the next down (a frame either
 /// way). Quanta move by factors of two.
@@ -231,6 +240,12 @@ impl Continuity {
 
     /// The stream changed state; nothing is owed across a pause. The cycle
     /// measurement is the graph's, not the account's, and outlives this.
+    /// A gap was noted, not faulted: start the account over from here.
+    fn forgive(&mut self) {
+        self.owed = 0.0;
+        self.unrepaid = None;
+    }
+
     fn restart(&mut self) {
         self.last_ticks = None;
         self.owed = 0.0;
@@ -368,10 +383,25 @@ struct Shared {
     /// only a capture that has ended reads: mid-capture it is a candidate for
     /// loss, not loss.
     unconfirmed: AtomicU64,
+    /// Gaps the data thread noted and went on from, since the loop thread
+    /// last took them: their count and the microseconds they add up to.
+    gaps: AtomicU32,
+    gap_micros: AtomicU64,
 }
 
 impl Shared {
     const OVERFLOW: u64 = u64::MAX;
+
+    fn note_gap(&self, lost: Duration) {
+        self.gap_micros.fetch_add(micros(lost), Ordering::AcqRel);
+        self.gaps.fetch_add(1, Ordering::AcqRel);
+    }
+
+    fn take_gaps(&self) -> Option<(u32, Duration)> {
+        let count = self.gaps.swap(0, Ordering::AcqRel);
+        let lost = self.gap_micros.swap(0, Ordering::AcqRel);
+        (count > 0).then(|| (count, Duration::from_micros(lost)))
+    }
 
     fn latch(&self, loss: Loss) {
         let code = match loss {
@@ -456,6 +486,8 @@ struct DataPath {
     epoch: u32,
     /// A loss ends capture: nothing after it is handed over.
     lost: bool,
+    /// What the gaps noted so far add up to.
+    gapped: Duration,
 }
 
 impl DataPath {
@@ -467,6 +499,7 @@ impl DataPath {
             continuity: Continuity::new(rate),
             epoch: 0,
             lost: false,
+            gapped: Duration::ZERO,
         }
     }
 
@@ -507,6 +540,11 @@ impl DataPath {
             self.continuity.restart();
         }
         match self.continuity.delivered(ticks, graph_rate, frames) {
+            Some(lost) if lost < GAP_TOLERATED && self.gapped + lost < GAPS_TOLERATED_TOTAL => {
+                self.gapped += lost;
+                self.shared.note_gap(lost);
+                self.continuity.forgive();
+            }
             Some(lost) => self.lose(Loss::Missed(lost)),
             // A deficit no confirmation window has run out on yet, for the
             // loop thread to read if capture ends before one can. A latched
@@ -578,6 +616,8 @@ struct Drained {
     abandoned: bool,
     /// The data thread lost audio; everything it buffered before has moved.
     loss: Option<Loss>,
+    /// Gaps it noted and went on from: how many, and how long together.
+    gaps: Option<(u32, Duration)>,
 }
 
 impl Drain {
@@ -601,6 +641,27 @@ impl Drain {
     /// audio can repay it. Only a capture that is over may read this.
     fn unconfirmed(&self) -> Option<Loss> {
         self.shared.unconfirmed()
+    }
+
+    fn take_gaps(&self) -> Option<(u32, Duration)> {
+        self.shared.take_gaps()
+    }
+}
+
+/// The deficit a capture ended on, as a fault: only one a gap could not be.
+fn tail_loss(unconfirmed: Option<Loss>) -> Option<Loss> {
+    unconfirmed.filter(|loss| !matches!(loss, Loss::Missed(lost) if *lost < GAP_TOLERATED))
+}
+
+/// Say what the gaps of a capture were, so a dictation that went on from them
+/// is not one that silently lost audio.
+fn note_gaps(gaps: Option<(u32, Duration)>) {
+    if let Some((count, lost)) = gaps {
+        myna_core::info_log!(
+            "capture",
+            "audio gap: {count} stretch(es) of missed cycles, {} ms in all; capture went on",
+            lost.as_millis()
+        );
     }
 }
 
@@ -637,9 +698,14 @@ impl Mixer {
     fn run(&mut self, producer: &mut Producer) -> Drained {
         let mut mixed = Vec::new();
         let mut loss = None;
+        let mut gaps: Option<(u32, Duration)> = None;
         for (_, drain) in &mut self.drains {
             let mut bytes = Vec::new();
             loss = loss.or(drain.read(&mut bytes));
+            if let Some((count, lost)) = drain.take_gaps() {
+                let (n, total) = gaps.unwrap_or_default();
+                gaps = Some((n + count, total + lost));
+            }
             mix_into(&mut mixed, &bytes);
         }
         for bytes in self.retired.drain(..) {
@@ -651,6 +717,7 @@ impl Mixer {
             delivered,
             abandoned,
             loss,
+            gaps,
         }
     }
 
@@ -931,6 +998,7 @@ fn capture_session(
             }
             if let Some(producer) = producer.borrow_mut().as_mut() {
                 let drained = mixer.borrow_mut().run(producer);
+                note_gaps(drained.gaps);
                 if drained.delivered {
                     supervisor.borrow_mut().delivered(now);
                 }
@@ -1075,7 +1143,9 @@ fn capture_session(
         let mut mixer = mixer.borrow_mut();
         // No audio can repay a deficit now, so the confirmation window that
         // defers one mid-capture would never run out: read it here or never.
-        mixer.run(producer).loss.or_else(|| mixer.unconfirmed())
+        let drained = mixer.run(producer);
+        note_gaps(drained.gaps);
+        drained.loss.or_else(|| tail_loss(mixer.unconfirmed()))
     });
     let why = ending.borrow_mut().take();
     final_ending(why, loss).and_then(Ending::into_fault)
@@ -2078,21 +2148,19 @@ mod tests {
     }
 
     #[test]
-    fn missed_cycles_latch_a_loss_and_the_first_loss_wins() {
+    fn missed_cycles_past_a_gap_latch_a_loss_and_the_first_loss_wins() {
         let (mut path, _rx, shared) = data_path(8, mono());
         path.account(0, GRAPH, 341);
         path.account(CYCLE, GRAPH, 341);
         assert_eq!(shared.loss(), None);
-        path.account(3 * CYCLE, GRAPH, 341);
+        // Seconds of graph cycles the data thread never saw.
+        path.account(CYCLE + 96_000, GRAPH, 341);
         assert_eq!(shared.loss(), None, "not before later audio leaves it owed");
-        path.account(3 * CYCLE + 9_600, GRAPH, 3_200);
+        path.account(CYCLE + 96_000 + 9_600, GRAPH, 3_200);
         let first = shared.loss();
         match first {
             Some(Loss::Missed(lost)) => {
-                assert!(
-                    lost > LOSS_TOLERANCE && lost < Duration::from_millis(22),
-                    "{lost:?}"
-                )
+                assert!(lost > Duration::from_secs(1), "{lost:?}")
             }
             other => panic!("expected missed audio, got {other:?}"),
         }
@@ -2100,29 +2168,72 @@ mod tests {
         assert_eq!(shared.loss(), first);
     }
 
-    /// Nothing is latched while a deficit is still a candidate, but the loop
-    /// thread can read it when the capture ends before the confirmation does.
+    /// A cycle or two the data thread missed while the machine was busy (the
+    /// backend's model loading beside it) costs a word's edge, not the
+    /// dictation: it is noted, the account starts over and capture goes on.
     #[test]
-    fn an_unconfirmed_deficit_reaches_the_loop_thread() {
-        let (mut path, rx, shared) = data_path(8, mono());
-        let drain = Drain {
-            ring: rx,
-            shared: shared.clone(),
-        };
+    fn a_small_gap_is_noted_and_capture_goes_on() {
+        let (mut path, mut rx, shared) = data_path(1 << 16, mono());
         path.account(0, GRAPH, 341);
         path.account(CYCLE, GRAPH, 341);
-        assert_eq!(drain.unconfirmed(), None);
-        // Half a second of graph cycles the data thread never saw.
-        let missed = CYCLE + 24_000;
+        path.account(3 * CYCLE, GRAPH, 341);
+        path.account(3 * CYCLE + 9_600, GRAPH, 3_200);
+        assert_eq!(shared.loss(), None, "a gap is not a loss");
+        let (count, lost) = shared.take_gaps().expect("the gap is noted");
+        assert_eq!(count, 1);
+        assert!(
+            lost > LOSS_TOLERANCE && lost < Duration::from_millis(22),
+            "{lost:?}"
+        );
+        assert_eq!(shared.take_gaps(), None, "taken once");
+        assert_eq!(path.deliver(&[7; 16]), 8);
+        let held: Vec<u8> = rx.read_chunk(rx.slots()).unwrap().into_iter().collect();
+        assert_eq!(held, [7; 16], "audio after the gap is still handed over");
+        // The account started over: the next gap is its own.
+        path.account(5 * CYCLE + 9_600, GRAPH, 341);
+        path.account(5 * CYCLE + 2 * 9_600, GRAPH, 3_200);
+        assert_eq!(shared.take_gaps().map(|(count, _)| count), Some(1));
+        assert_eq!(shared.loss(), None);
+    }
+
+    #[test]
+    fn a_gap_of_half_a_second_or_the_second_of_them_is_a_loss() {
+        let (mut path, _rx, shared) = data_path(8, mono());
+        path.account(0, GRAPH, 341);
+        path.account(CYCLE, GRAPH, 341);
+        // 600 ms of graph cycles the data thread never saw.
+        let missed = CYCLE + 28_800;
         path.account(missed, GRAPH, 341);
-        assert_eq!(shared.loss(), None, "not confirmed, so not latched");
-        match drain.unconfirmed() {
-            Some(Loss::Missed(lost)) => assert!(lost > Duration::from_millis(470), "{lost:?}"),
-            other => panic!("expected the tail deficit, got {other:?}"),
+        path.account(missed + 9_600, GRAPH, 3_200);
+        assert!(matches!(shared.loss(), Some(Loss::Missed(_))));
+        assert_eq!(shared.take_gaps(), None);
+
+        let (mut path, _rx, shared) = data_path(8, mono());
+        let mut ticks = 0;
+        path.account(ticks, GRAPH, 341);
+        for _ in 0..3 {
+            // Each gap is 400 ms, under the bar; together they are over.
+            ticks += CYCLE;
+            path.account(ticks, GRAPH, 341);
+            ticks += 19_200;
+            path.account(ticks, GRAPH, 341);
+            ticks += 9_600;
+            path.account(ticks, GRAPH, 3_200);
         }
-        // Repaid after all: the clock was ahead, not the audio gone.
-        path.account(missed + CYCLE, GRAPH, 8_341);
-        assert_eq!(drain.unconfirmed(), None);
+        assert!(matches!(shared.loss(), Some(Loss::Missed(_))));
+    }
+
+    #[test]
+    fn a_small_deficit_at_the_tail_is_not_a_fault() {
+        assert_eq!(
+            tail_loss(Some(Loss::Missed(Duration::from_millis(96)))),
+            None
+        );
+        assert_eq!(
+            tail_loss(Some(Loss::Missed(Duration::from_millis(600)))),
+            Some(Loss::Missed(Duration::from_millis(600)))
+        );
+        assert_eq!(tail_loss(None), None);
     }
 
     #[test]
@@ -2135,7 +2246,7 @@ mod tests {
         assert_eq!(shared.loss(), None);
         path.account(resumed + 2 * CYCLE, GRAPH, 341);
         path.account(resumed + 2 * CYCLE + 9_600, GRAPH, 3_200);
-        assert!(shared.loss().is_some());
+        assert!(shared.take_gaps().is_some());
     }
 
     #[test]
@@ -2367,7 +2478,8 @@ mod tests {
             Drained {
                 delivered: true,
                 abandoned: false,
-                loss: None
+                loss: None,
+                gaps: None
             }
         );
         // Wraps the ring's end.
@@ -2378,7 +2490,8 @@ mod tests {
             Drained {
                 delivered: true,
                 abandoned: false,
-                loss: Some(Loss::Overflow)
+                loss: Some(Loss::Overflow),
+                gaps: None
             }
         );
         assert!(!drain.run(&mut producer).delivered);

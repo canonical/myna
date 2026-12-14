@@ -126,12 +126,13 @@ lab hardware (Testflinger). The daemon still ends a dictation that lost audio,
 so a failed suite whose daemon logged `ctrl: capture lost` runs once more,
 keeping the first attempt as `<suite>-lost-audio`.
 A press on a model that loads cold is the likeliest to lose audio: the load
-takes 15 to 20 s on a CI guest, the daemon sits in `loading` meanwhile, and a
-lost cycle ends the dictation before the state reads `recording` (the retry
-restores the snapshot, so it loads cold again and fails the same way). The
-suites that press a real model wait with `dictation_await_recording`, which
-presses once more when the daemon ended the dictation in the load (the load
-finishes without it) and logs that to `out/press-retries.log`. Every suite's artifacts
+takes 15 to 20 s on a CI guest, the daemon sits in `loading` meanwhile, and
+capture misses graph cycles beside it. The daemon notes a gap under 500 ms
+(1 s in all) and goes on (`client/.kb/audio-capture.md`); it was a fault, and
+the dictation ended before the state read `recording`. The suites that press a
+real model still wait with `dictation_await_recording` as a stopgap, which
+presses once more when the daemon ended the dictation anyway and logs it to
+`out/press-retries.log`; `run-suite.sh` prints each as a `note:` line. Every suite's artifacts
 carry `out/cpu-guest.log` and `cpu-host.log` (`tools/cpu-sample.sh`): busy,
 steal, CPU pressure, unwritten memory, I/O pressure and disk KB read and
 written a second, in the VM and on the host, `out/stall-guest.log`
