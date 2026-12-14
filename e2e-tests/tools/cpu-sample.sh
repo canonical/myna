@@ -11,7 +11,11 @@
 #   load1     the 1-minute load average
 #
 # A second past 200 ms of pressure adds a line naming the five busiest
-# processes over the next 0.2 s. A line `data-loops:` lists every PipeWire
+# processes over the next 0.2 s. A second in which kswapd scanned 256 pages
+# (1 MiB) or more adds `  reclaim: pgscan-kswapd=N mem-ms=M`: pages scanned and
+# ms some task waited on memory. The guest is short of RAM; inconclusive.py
+# reads it with steal. It is a line of its own, so columns added to the sample
+# line cannot clash with it. A line `data-loops:` lists every PipeWire
 # data-loop thread (pid/comm, class, priority) whenever that set changes,
 # so a capture thread that never ran realtime shows. PID is the runner the
 # sampling serves: a runner killed past its traps (SIGKILL) must not leave
@@ -22,6 +26,8 @@ exec >>"$1" 2>/dev/null
 cpus=$(nproc)
 stat() { read -r _ user nice system idle iowait irq softirq steal _ < /proc/stat; }
 psi() { sed -n 's/^some .*total=//p' /proc/pressure/cpu 2>/dev/null || echo 0; }
+scanned() { awk '$1 == "pgscan_kswapd" { print $2; exit }' /proc/vmstat 2>/dev/null || echo 0; }
+mempsi() { sed -n 's/^some .*total=//p' /proc/pressure/memory 2>/dev/null || echo 0; }
 loops() {
     ps -eL -o pid=,cls=,rtprio=,comm= | awk '$4 ~ /data-loop/ {
         f = "/proc/" $1 "/comm"; p = "?"; getline p < f; close(f)
@@ -29,7 +35,7 @@ loops() {
 }
 p_loops=''
 stat; p_busy=$((user + nice + system + irq + softirq)) p_steal=$steal
-p_total=$((p_busy + idle + iowait + steal)) p_psi=$(psi)
+p_total=$((p_busy + idle + iowait + steal)) p_psi=$(psi) p_scan=$(scanned) p_mem=$(mempsi)
 echo "time busy% steal% psi-ms load1 ($cpus CPUs)"
 while sleep 1; do
     [ -z "$watch" ] || kill -0 "$watch" 2>/dev/null || exit 0
@@ -42,6 +48,9 @@ while sleep 1; do
         top -bn2 -d0.2 -w 200 | awk '/^top -/ { n++ } n == 2 && f { printf " %s=%s", $12, $9; if (++k == 5) exit }
             n == 2 && $1 == "PID" { f = 1 }' | sed 's/^/  busiest:/'; echo
     fi
+    scan=$(scanned) mem=$(mempsi)
+    [ $((scan - p_scan)) -lt 256 ] || echo "  reclaim: pgscan-kswapd=$((scan - p_scan)) mem-ms=$(((mem - p_mem) / 1000))"
+    p_scan=$scan p_mem=$mem
     l=$(loops)
     [ "$l" = "$p_loops" ] || echo "  data-loops:${l:- none}"
     p_loops=$l
