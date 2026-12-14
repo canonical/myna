@@ -1575,8 +1575,9 @@ pub(crate) mod tests {
     }
 
     /// Run the main loop until `widget`'s window has laid out and then gone
-    /// quiet for 150 ms: the sweep of its labels takes a layout or two,
-    /// and a loaded machine paints late.
+    /// quiet for 150 ms and has given every shown label a width: the sweep
+    /// of its labels takes a layout or two, and a loaded machine paints
+    /// late.
     pub(crate) fn settle_layout(widget: &impl IsA<gtk::Widget>) {
         let Some(clock) = widget.frame_clock() else {
             pump(150);
@@ -1589,13 +1590,29 @@ pub(crate) mod tests {
         });
         let start = std::time::Instant::now();
         while start.elapsed() < std::time::Duration::from_secs(5)
-            && last
+            && (last
                 .get()
                 .is_none_or(|at| at.elapsed() < std::time::Duration::from_millis(150))
+                || unallocated(widget))
         {
             pump(10);
         }
         clock.disconnect(id);
+    }
+
+    /// Whether a label with text is shown under `widget` and has not been
+    /// given a width: a page added to the window is laid out in a frame
+    /// that, on a loaded machine, can come later than the quiet that ends
+    /// the wait, and a label read before it is laid out looks broken.
+    fn unallocated(widget: &impl IsA<gtk::Widget>) -> bool {
+        let mut all_widgets = Vec::new();
+        all(widget.upcast_ref(), &mut all_widgets);
+        all_widgets.iter().any(|w| {
+            w.is_mapped()
+                && w.width() == 0
+                && w.downcast_ref::<gtk::Label>()
+                    .is_some_and(|label| !label.text().is_empty())
+        })
     }
 
     pub(crate) fn settle() {
