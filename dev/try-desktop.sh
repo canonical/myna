@@ -219,7 +219,9 @@ remote_audio_up() {
 }
 
 remote_audio_down() {
-    [ -s "$RELAY_PID" ] && kill "$(cat "$RELAY_PID")" 2>/dev/null || true
+    if [ -s "$RELAY_PID" ]; then
+        kill "$(cat "$RELAY_PID")" 2>/dev/null || true
+    fi
     rm -f "$RELAY_PID"
     pactl list short modules | awk -v p="port=$REMOTE_PULSE_PORT" '$2 == "module-native-protocol-tcp" && index($0, p) {print $1}' \
         | while read -r id; do pactl unload-module "$id"; done
