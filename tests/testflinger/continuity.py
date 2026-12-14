@@ -27,6 +27,9 @@ NAME = "com.canonical.Myna.Dictation"
 PATH = "/com/canonical/Myna/Dictation"
 UNIT = "snap.myna.myna.service"
 LOST = "ctrl: capture lost"
+# Since 5228f4cc a short loss is logged as a gap and capture goes on; it is
+# still audio lost, so continuity counts it like a fault.
+GAP = "capture: audio gap"
 SCHED = {0: "OTHER", 1: "FIFO", 2: "RR", 3: "BATCH", 5: "IDLE", 6: "DEADLINE"}
 
 
@@ -136,7 +139,7 @@ def losses(since):
         text=True,
         check=True,
     )
-    return [line for line in out.stdout.splitlines() if LOST in line]
+    return [line for line in out.stdout.splitlines() if LOST in line or GAP in line]
 
 
 def dictate(daemon, seconds, during=None):
