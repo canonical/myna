@@ -518,6 +518,68 @@ jobs:
   # as INCONCLUSIVE; this job lists those, and fails a nightly on main when
   # one suite was inconclusive three nights running, so a real regression
   # that loses audio cannot hide behind the host.
+  # Ubuntu Core Desktop: the stock GNOME image built from the pinned
+  # component snaps (e2e-tests/core-desktop-components.json), booted under
+  # KVM, with this tree's myna snap, the fake backend and the e2e field app
+  # (driver-snap/) installed after boot; e2e-tests/core-desktop/smoke.sh
+  # dictates into the field and checks the HUD and AppArmor denials.
+  # Not in e2e-result, so not required yet (myna-plan
+  # core-desktop-lane-required).
+  core-desktop:
+    needs: [changes, fake-backend, myna-snap]
+    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' && !inputs.upgrade_channel && needs.myna-snap.result == 'success' && needs.fake-backend.result == 'success' }}
+    # 26.04 as ubuntu-core-desktop's own image job: ubuntu-image's rootfs
+    # sizing aborts on the 24.04 runner.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: fake-backend-snap
+          path: under-test
+      - uses: actions/download-artifact@v8
+        with:
+          name: myna-snap
+          path: under-test
+      - name: Stage the field app into the driver snap
+        run: install -m 0755 e2e-tests/tools/field-app.py e2e-tests/core-desktop/driver-snap/bin/field-app.py
+      - uses: snapcore/action-build@v1
+        id: driver
+        with:
+          path: e2e-tests/core-desktop/driver-snap
+      - name: Image build and boot tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q squashfs-tools dosfstools mtools fakeroot crudini zstd qemu-system-x86 ovmf
+          sudo snap install --classic ubuntu-image
+          # Hosted runners expose /dev/kvm only to the kvm group.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build the image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: e2e-tests/core-desktop/image.sh "$RUNNER_TEMP/core-desktop"
+      - name: Boot
+        run: e2e-tests/core-desktop/vm.sh "$RUNNER_TEMP/core-desktop" up
+      - name: Smoke
+        run: |
+          cp "${{ steps.driver.outputs.snap }}" under-test/
+          e2e-tests/core-desktop/smoke.sh "$RUNNER_TEMP/core-desktop" under-test
+      - if: always()
+        run: e2e-tests/core-desktop/vm.sh "$RUNNER_TEMP/core-desktop" down
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: core-desktop
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/core-desktop/artifacts/
+            ${{ runner.temp }}/core-desktop/serial.log
+            ${{ runner.temp }}/core-desktop/seed.manifest
+          if-no-files-found: ignore
+
   e2e-result:
     if: always()
     needs: [changes, e2e]
