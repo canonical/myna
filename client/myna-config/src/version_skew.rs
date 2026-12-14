@@ -50,6 +50,17 @@ pub fn skew(settings: &str, installed: &[InstalledSnap]) -> Option<Skew> {
 }
 
 impl Skew {
+    /// The banner's one short line: libadwaita before 1.6 sizes a banner to
+    /// its unbroken title, so the versions live in `text()`, behind its
+    /// Details button.
+    pub fn title(&self) -> String {
+        match self {
+            Skew::SettingsOlder { .. } => gettextrs::gettext("Myna Settings is out of date"),
+            Skew::MynaOlder { .. } => gettextrs::gettext("Myna is out of date"),
+            Skew::Differ { .. } => gettextrs::gettext("Myna and Myna Settings differ"),
+        }
+    }
+
     /// The warning, naming both versions and what brings them together.
     pub fn text(&self) -> String {
         let (frame, settings, myna) = match self {
@@ -138,6 +149,19 @@ mod tests {
             skew("0.3.3", &myna("unknown")),
             Some(Skew::Differ { .. })
         ));
+    }
+
+    #[test]
+    fn the_title_is_short_and_names_no_version() {
+        for (settings, myna_version) in [
+            ("0.3.3", "0.4.0"),
+            ("0.4.0", "0.3.3"),
+            ("0.3.3+git5.a", "x"),
+        ] {
+            let skew = skew(settings, &myna(myna_version)).unwrap();
+            assert!(skew.title().chars().count() < 32, "{}", skew.title());
+            assert!(!skew.title().contains(|c: char| c.is_ascii_digit()));
+        }
     }
 
     #[test]
