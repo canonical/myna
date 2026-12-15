@@ -18,8 +18,8 @@
 #      from the system default (which is made silent here, with a control)
 #
 # Choices Settings offers that this suite does not pick, and where each is
-# proved: Steps, the three outputs at once, a file setup's steps and Whisper,
-# and a captions setup on Whisper (choices-steps); the Dictation and Record
+# proved: Steps, the three outputs at once, a file setup's steps and Whisper
+# (choices-steps); the Dictation and Record
 # Shortcuts and the File and Read aloud outputs (triggers, read-aloud); Steps'
 # install and removal (processing, step-settings); a file setup's File output
 # and its model (setups, transcribe); a captions setup's app, its Captions on

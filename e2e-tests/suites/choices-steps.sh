@@ -6,7 +6,7 @@
 # Every step, output and model Settings offers that no other suite picks,
 # picked on the installed snap and deb in a real GNOME session, on the real
 # models, and what it does seen in the typed text, the clipboard, the file
-# or the caption (a person's "I picked it and nothing happened").
+# (a person's "I picked it and nothing happened").
 #
 #   1. a dictation with no steps hears the clip as said (the control for 2)
 #   2. a dictation setup of Tidy up speech, Numbers as digits, Email and web
@@ -16,14 +16,13 @@
 #      the clipboard and writes the file
 #   5. a file setup on Whisper with a step: the saved text has the step's
 #      effect; with the clipboard as its output, the clipboard has it
-#   6. a captions setup on Whisper with a step: the caption has the step's
-#      effect and the File output the same
 #
 # Choices that are not picked here, and where each is proved: the model per
 # dictation setup and the named microphone (choices), the shortcuts and the
 # File and Read aloud outputs (triggers, read-aloud), Steps' install and
 # removal (processing), a captions setup's app, Translate and File refusal
-# (setups, captions-overlay, file-output). Not proved on a build: Runs on CPU
+# (setups, captions-overlay, file-output). Captions on Whisper cannot be
+# picked (the menu greys a batch-only model). Not proved on a build: Runs on CPU
 # or GPU (no GPU in the VM). Offered nowhere any more: a captions or
 # dictation input that is an output monitor, and the captions Type,
 # Clipboard and Read aloud outputs.
@@ -49,9 +48,6 @@ FILE_RESULT='gdbus call --session --dest com.canonical.Myna.Dictation --object-p
 # The fixture's words, in Spanish once translated, and in English.
 ES_WORDS='arrugas|ojos|diablo|cartas|frente'
 EN_WORDS='wrinkles|devil|letters|brow'
-# The captions clip, in Spanish, and in English.
-CAP_ES='tren|cuatro|gracias'
-CAP_EN='train|thank you|leaves'
 
 # What the steps see: one sentence each, with a pause between.
 # The last three are filler: the daemon commits the last two chunks within a
@@ -77,8 +73,6 @@ assert_dict() { # description command
     if dict "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
 }
 step() { echo "-- $1. $2"; }
-captions_json() { printf '%s\n' "busctl --user --json=short get-property com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation Captions | jq -r .data"; }
-caption_is() { echo "$(captions_json) | jq -r '.captions[0].$1 // \"\"' | grep -qiE '$2'"; }
 # shellcheck disable=SC2016 # expands in the VM
 slowpoll() { printf 'sh:end=$(($(date +%%s) + 300)); while [ $(date +%%s) -lt $end ]; do { %s; } >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1' "$1"; }
 evidence() {
@@ -87,7 +81,6 @@ evidence() {
         cp typed.txt typed-$1.txt 2>/dev/null
         grep -E '^(graphs|active-dictation-graph|enabled-caption-graphs)=' $STORE > keyfile-$1.txt 2>&1
         cp $HISTORY history-$1.jsonl 2>/dev/null
-        $(captions_json) > captions-$1.json 2>&1
         snap connections myna > connections-$1.txt 2>&1
         journalctl --user -u snap.myna.myna.service --no-pager -o short-precise > daemon.log 2>&1
         true" >/dev/null 2>&1
@@ -293,48 +286,5 @@ assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus
 assert_dict "the clipboard holds the Spanish text" "held() { field_get plain | grep -qiE '$ES_WORDS'; }; wait_until 20 held"
 assert_dict "and none of the English words" "! field_get plain | grep -qiE '$EN_WORDS'"
 evidence file
-
-step 6 "a captions setup on Whisper with Translate"
-# shellcheck disable=SC2016 # expands in the VM
-CAPFILE='$HOME/Documents/whisper-captions.txt'
-CAPTIONS_GRAPH='{"id":"cap-whisper","name":"Whisper captions","kind":"captions","preset":"captions-call","source":{"kind":"app","name":"Firefox"},"model":{"snap":"myna-whisper"},"steps":[{"task":"text.translate","on":true,"params":{"to":"es"}}],"outputs":[{"sink":{"kind":"captions"}},{"sink":{"kind":"file","path":"/home/ubuntu/Documents/whisper-captions.txt","grant":"@GRANT@"}}]}'
-clip captions.wav 2 2 'The train leaves at half past four.' 'Thank you very much.' 'Goodbye.'
-assert_on "a null sink and an app named Firefox playing the clip into it" \
-    "pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=myna_test_sink media.class=Audio/Sink object.linger=true audio.position=[FL FR] node.description=MynaTestSink }' >/dev/null &&
-     systemd-run --user --unit=corker python3 myna-shot/cork-player.py Firefox myna_test_sink myna-shot/captions.wav"
-assert_on "the setup is stored, its file shared, and switched on" \
-    "$EDIT add \"\$(python3 myna-shot/grant-file.py $CAPFILE '$CAPTIONS_GRAPH')\" set enabled-caption-graphs \"['cap-whisper']\""
-# Waits up to 45 s for the caption to hold Spanish words, logging what the
-# caption property held every 5 s (status and length of its text).
-lxc file push --uid 1000 --gid 1000 --mode 755 - "$VM/home/ubuntu/myna-shot/caption-wait.sh" <<'WAIT'
-#!/bin/bash
-start=$(date +%s)
-while :; do
-    now=$(busctl --user --json=short get-property com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation Captions | jq -r .data)
-    echo "$(($(date +%s) - start)) $(jq -r '.captions[0] | "\(.status) \(.text | length)"' <<<"$now")" >> myna-shot/out/caption-timeline.txt
-    if jq -r '.captions[0].text // ""' <<<"$now" | grep -qiE "$1"; then
-        echo $(($(date +%s) - start)) > myna-shot/out/first-caption-seconds.txt
-        exit 0
-    fi
-    [ $(($(date +%s) - start)) -lt 45 ] || exit 1
-    sleep 5
-done
-WAIT
-# Whisper decodes a stretch of speech when it ends, not as it is said (task
-# captions-on-whisper-show-nothing-until-the-video-pauses): the caption stays
-# empty while the clip plays, so what is asserted is what a pause brings.
-if on "bash myna-shot/caption-wait.sh '$CAP_ES'" >/dev/null 2>&1; then
-    echo "PASS: the caption has Spanish words while the clip plays"
-else
-    echo "note: no caption text in 45 s of playing on Whisper (task captions-on-whisper-show-nothing-until-the-video-pauses)"
-fi
-on 'systemctl --user kill -s USR1 corker' >/dev/null 2>&1
-assert_wait "the video pauses and the caption has Spanish words" "$(caption_is text "$CAP_ES")"
-assert_wait "and none of the English the model heard, once the step caught up" "! $(caption_is text "$CAP_EN")"
-assert_wait "the file holds the Spanish words too" "grep -qiE '$CAP_ES' $CAPFILE"
-assert_on "and none of the English ones" "! grep -qiE '$CAP_EN' $CAPFILE"
-on "cp $CAPFILE myna-shot/out/whisper-captions.txt" >/dev/null 2>&1
-evidence captions
-on 'systemctl --user stop corker; true' >/dev/null 2>&1
 
 suite_status

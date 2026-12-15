@@ -339,14 +339,13 @@ snapshot `rig`, GNOME) picks what no other suite does, on the real models and
 the tree's myna-text, with espeak-ng clips played into the virtual microphone:
 no steps (the control), then Tidy up speech, Numbers as digits, Email and web
 addresses, Emoji and Spoken punctuation in one setup, Translate to Spanish
-and German, three outputs at once (type, clipboard, a granted file), a file
-setup on Whisper with steps (to a text file, then to the clipboard), and a
-captions setup on Whisper with Translate. The speech model writes some
-numbers and addresses itself, so what Numbers and Addresses did is a `note:`
+and German, three outputs at once (type, clipboard, a granted file), and a file
+setup on Whisper with steps (to a text file, then to the clipboard). The speech
+model writes some numbers and addresses itself, so what Numbers and Addresses did is a `note:`
 line, the record of past dictations being the proof that each step ran. A
 `note:` is a known product gap with a task id (a chunk committed at the stop
-and not typed; Whisper captions that show nothing until the video pauses) that
-the suite reports without failing; the clip ends with filler sentences so no
+and not typed) that the
+suite reports without failing; the clip ends with filler sentences so no
 assertion depends on the last chunks. Add a step to Settings' menus here.
 
 The `diagnostics-drift` suite (`# requires: E2E_MYNA_SNAP`, since only the
