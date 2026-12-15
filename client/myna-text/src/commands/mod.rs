@@ -168,6 +168,39 @@ mod tests {
         engine::apply(&table, &table.default, text)
     }
 
+    /// A later format step keeps the line break a spoken command made, in
+    /// the chunk where it changes something.
+    #[test]
+    fn a_format_step_after_the_commands_keeps_their_line_breaks() {
+        let mut lost = Vec::new();
+        for (rule, said, typed) in [
+            (
+                "emoji",
+                "Dear Sam, new line, thanks thumbs up emoji.",
+                "Dear Sam\nThanks 👍.",
+            ),
+            (
+                "numbers",
+                "Dear Sam, new line, I owe you twenty five.",
+                "Dear Sam\nI owe you 25.",
+            ),
+            (
+                "addresses",
+                "Dear Sam, new line, mail me at sam at example dot com.",
+                "Dear Sam\nMail me at sam@example.com.",
+            ),
+        ] {
+            let typed_by_commands = say(said);
+            assert!(typed_by_commands.contains('\n'), "{typed_by_commands:?}");
+            let step = crate::format::by_name(rule).unwrap();
+            let got = step(&typed_by_commands);
+            if got != typed {
+                lost.push(format!("{rule}: {got:?} not {typed:?}"));
+            }
+        }
+        assert!(lost.is_empty(), "{lost:#?}");
+    }
+
     #[test]
     fn a_command_works_alone_between_the_models_marks() {
         for (said, typed) in [

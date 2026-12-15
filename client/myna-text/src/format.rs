@@ -18,7 +18,7 @@ mod address;
 mod emoji;
 mod number;
 
-type Rule = fn(&str) -> String;
+pub(crate) type Rule = fn(&str) -> String;
 
 struct Rules {
     capability: Capability,
@@ -34,7 +34,7 @@ pub(crate) fn build(_: &Path, manifest: Manifest) -> Result<Box<dyn Model>, Stri
     }))
 }
 
-fn by_name(name: &str) -> Option<Rule> {
+pub(crate) fn by_name(name: &str) -> Option<Rule> {
     match name {
         "numbers" => Some(number::apply),
         "addresses" => Some(address::apply),
@@ -64,6 +64,8 @@ const CLOSERS: &[char] = &['"', '\'', ')', ']', '\u{201d}', '\u{2019}'];
 /// A whitespace-delimited word and the marks around it.
 #[derive(Clone, Debug)]
 struct Tok<'a> {
+    /// The whitespace before it, as written.
+    gap: &'a str,
     lead: &'a str,
     word: &'a str,
     trail: &'a str,
@@ -72,8 +74,12 @@ struct Tok<'a> {
 }
 
 fn tokens(text: &str) -> Vec<Tok<'_>> {
+    let mut gap_from = 0;
     text.split_whitespace()
         .map(|raw| {
+            let start = raw.as_ptr() as usize - text.as_ptr() as usize;
+            let gap = text.get(gap_from..start).unwrap_or_default();
+            gap_from = start + raw.len();
             let body = raw.trim_start_matches(OPENERS);
             let lead = raw.get(..raw.len() - body.len()).unwrap_or_default();
             let end = body
@@ -85,6 +91,7 @@ fn tokens(text: &str) -> Vec<Tok<'_>> {
             let end = if dotted && end <= 3 { end + 1 } else { end };
             let (word, trail) = body.split_at_checked(end).unwrap_or((body, ""));
             Tok {
+                gap,
                 lead,
                 word,
                 trail,
@@ -101,34 +108,57 @@ struct Change {
     word: String,
 }
 
+/// Whether a line break or tab, which another step made, lies between
+/// the tokens of the run `from..from + len`.
+fn spans_structure(toks: &[Tok<'_>], from: usize, len: usize) -> bool {
+    toks.get(from + 1..from + len)
+        .unwrap_or_default()
+        .iter()
+        .any(|t| t.gap.contains(['\n', '\r', '\t']))
+}
+
 /// `text` with each change applied, keeping the marks around the run it
-/// replaces; the text itself when there is none.
+/// replaces and the whitespace between the words it leaves; the text itself
+/// when there is none. A change across a line break or tab is not made: the
+/// break is not the speaker's to lose.
 fn splice(text: &str, toks: &[Tok<'_>], changes: Vec<Change>) -> String {
+    let changes: Vec<Change> = changes
+        .into_iter()
+        .filter(|c| !spans_structure(toks, c.from, c.len))
+        .collect();
     if changes.is_empty() {
         return text.to_owned();
     }
-    let mut words = Vec::new();
+    let mut out = String::new();
     let mut at = 0;
+    let mut put = |gap: &str, piece: &str| {
+        if !out.is_empty() {
+            out.push_str(if gap.is_empty() { " " } else { gap });
+        }
+        out.push_str(piece);
+    };
     let render = |t: &Tok<'_>| format!("{}{}{}", t.lead, t.word, t.trail);
     for change in changes {
-        words.extend(
-            toks.get(at..change.from)
-                .unwrap_or_default()
-                .iter()
-                .map(render),
-        );
+        for t in toks.get(at..change.from).unwrap_or_default() {
+            put(t.gap, &render(t));
+        }
         if let (Some(first), Some(last)) = (
             toks.get(change.from),
             (change.from + change.len)
                 .checked_sub(1)
                 .and_then(|i| toks.get(i)),
         ) {
-            words.push(format!("{}{}{}", first.lead, change.word, last.trail));
+            put(
+                first.gap,
+                &format!("{}{}{}", first.lead, change.word, last.trail),
+            );
         }
         at = change.from + change.len;
     }
-    words.extend(toks.get(at..).unwrap_or_default().iter().map(render));
-    keep_ends(text, &words.join(" "))
+    for t in toks.get(at..).unwrap_or_default() {
+        put(t.gap, &render(t));
+    }
+    keep_ends(text, &out)
 }
 
 /// `new` with the whitespace `text` began and ended with.
@@ -149,6 +179,21 @@ fn joined(toks: &[Tok<'_>], at: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whitespace a step did not change is kept as written, and a run a
+    /// line break or tab splits is left alone rather than joined over it.
+    #[test]
+    fn a_rule_keeps_the_breaks_and_tabs_between_the_words_it_leaves() {
+        for (rule, said, typed) in [
+            ("emoji", "a\n\nb thumbs up emoji\tc", "a\n\nb 👍\tc"),
+            ("emoji", "a\nthumbs\nup emoji", "a\nthumbs\nup emoji"),
+            ("numbers", "x\ny twenty five", "x\ny 25"),
+            ("numbers", "twenty\nfive", "twenty\nfive"),
+            ("addresses", "x\n\ty at b dot com\n", "x\n\ty@b.com\n"),
+        ] {
+            assert_eq!(by_name(rule).unwrap()(said), typed, "{said:?}");
+        }
+    }
 
     /// Every rule's before and after as Settings shows it is what the rule
     /// does.
