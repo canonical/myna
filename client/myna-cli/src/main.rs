@@ -364,8 +364,14 @@ async fn render_meter(mut stats: watch::Receiver<AudioStats>) {
         }
         let s = *stats.borrow_and_update();
 
-        let filled = (s.rms.clamp(0.0, 1.0) * METER_COLS as f32).round() as usize;
-        let peak_col = (s.peak.clamp(0.0, 1.0) * METER_COLS as f32).round() as usize;
+        #[expect(
+            clippy::as_conversions,
+            reason = "normalized 0.0..=1.0 meter level to terminal column index"
+        )]
+        let (filled, peak_col) = (
+            (s.rms.clamp(0.0, 1.0) * METER_COLS as f32).round() as usize,
+            (s.peak.clamp(0.0, 1.0) * METER_COLS as f32).round() as usize,
+        );
         let bar: String = (0..METER_COLS)
             .map(|i| {
                 if i < filled {
@@ -679,7 +685,7 @@ mod tests {
         wav.extend_from_slice(&16u16.to_le_bytes());
         wav.extend_from_slice(b"data");
         wav.extend_from_slice(&data_len.to_le_bytes());
-        wav.resize(wav.len() + data_len as usize, 0);
+        wav.resize(wav.len() + usize::try_from(data_len).unwrap(), 0);
         let path = std::env::temp_dir().join(format!("myna-clip-{}.wav", std::process::id()));
         std::fs::write(&path, wav).unwrap();
 

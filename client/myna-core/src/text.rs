@@ -132,6 +132,11 @@ pub fn implementations(cap: &Capability) -> Option<Vec<(Implementation, Params)>
             if matches!(class, Class::Translate | Class::Transcode) {
                 params.insert("to".into(), to.clone());
             }
+            #[expect(
+                clippy::as_conversions,
+                reason = "quality clamped to 0.0..=1.0 scaled by 1000 fits in u32"
+            )]
+            let quality = (cap.quality.unwrap_or(0.0).clamp(0.0, 1.0) * 1000.0) as u32;
             let implementation = Implementation {
                 task: cap.task.clone(),
                 class,
@@ -139,7 +144,7 @@ pub fn implementations(cap: &Capability) -> Option<Vec<(Implementation, Params)>
                 produces: Tongue::parse(&to),
                 installed: cap.install.is_none(),
                 latency_ms: cap.latency_ms.unwrap_or(0),
-                quality: (cap.quality.unwrap_or(0.0).clamp(0.0, 1.0) * 1000.0) as u32,
+                quality,
             };
             found.push((implementation, params));
         }

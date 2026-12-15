@@ -22,9 +22,10 @@ pub(crate) fn convert(from: AudioFormat, pcm: &[u8], to: AudioFormat) -> Result<
         return Err(format!("{}-bit PCM is not supported", width * 8));
     }
     let channels = usize::from(from.channels);
+    let channel_scale = f32::from(from.channels);
     let mono: Vec<f32> = pcm
         .chunks_exact(width * channels)
-        .map(|frame| frame.chunks_exact(width).map(decode).sum::<f32>() / channels as f32)
+        .map(|frame| frame.chunks_exact(width).map(decode).sum::<f32>() / channel_scale)
         .collect();
     let mono = if from.sample_rate_hz == to.sample_rate_hz {
         mono
@@ -33,12 +34,23 @@ pub(crate) fn convert(from: AudioFormat, pcm: &[u8], to: AudioFormat) -> Result<
     };
     Ok(mono
         .into_iter()
-        .flat_map(|s| ((s * 32_768.0).round().clamp(-32_768.0, 32_767.0) as i16).to_le_bytes())
+        .flat_map(|s| {
+            #[expect(
+                clippy::as_conversions,
+                reason = "PCM sample clamped to i16 range before little-endian encoding"
+            )]
+            let sample = (s * 32_768.0).round().clamp(-32_768.0, 32_767.0) as i16;
+            sample.to_le_bytes()
+        })
         .collect())
 }
 
 /// One little-endian sample scaled to [-1, 1). 8-bit WAV is unsigned, wider
 /// widths are signed.
+#[expect(
+    clippy::as_conversions,
+    reason = "24-bit and 32-bit signed PCM integers scaled to normalized f32"
+)]
 fn decode(bytes: &[u8]) -> f32 {
     match *bytes {
         [b] => (f32::from(b) - 128.0) / 128.0,
@@ -52,8 +64,8 @@ fn decode(bytes: &[u8]) -> f32 {
 
 fn resample(input: &[f32], from_hz: u32, to_hz: u32) -> Result<Vec<f32>, String> {
     let mut resampler = Fft::<f32>::new(
-        from_hz as usize,
-        to_hz as usize,
+        usize::try_from(from_hz).unwrap_or(usize::MAX),
+        usize::try_from(to_hz).unwrap_or(usize::MAX),
         1024,
         1,
         1,
@@ -100,6 +112,10 @@ mod tests {
             .collect()
     }
 
+    #[expect(
+        clippy::as_conversions,
+        reason = "test sine-wave synthesis converts frame index and amplitude"
+    )]
     fn tone(rate: u32, hz: f64, seconds: f64, channels: usize) -> Vec<u8> {
         let frames = (f64::from(rate) * seconds) as usize;
         s16((0..frames).flat_map(|i| {
@@ -111,7 +127,9 @@ mod tests {
 
     fn rms(samples: &[i16]) -> f64 {
         let sum: f64 = samples.iter().map(|&s| f64::from(s).powi(2)).sum();
-        (sum / samples.len() as f64).sqrt()
+        #[expect(clippy::as_conversions, reason = "sample count to f64 for RMS")]
+        let len = samples.len() as f64;
+        (sum / len).sqrt()
     }
 
     #[test]
@@ -166,9 +184,13 @@ mod tests {
         // Skip the filter's settling at either end.
         let body = &out[800..15_200];
         let crossings = body.windows(2).filter(|w| (w[0] < 0) != (w[1] < 0)).count();
-        let expected = 2.0 * 440.0 * body.len() as f64 / 16_000.0;
+        #[expect(
+            clippy::as_conversions,
+            reason = "test zero-crossing count and sample length to f64"
+        )]
+        let (expected, crossings_f64) = (2.0 * 440.0 * body.len() as f64 / 16_000.0, crossings as f64);
         assert!(
-            (crossings as f64 - expected).abs() <= 2.0,
+            (crossings_f64 - expected).abs() <= 2.0,
             "{crossings} vs {expected}"
         );
         assert!(

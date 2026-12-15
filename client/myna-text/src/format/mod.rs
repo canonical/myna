@@ -77,7 +77,7 @@ fn tokens(text: &str) -> Vec<Tok<'_>> {
     let mut gap_from = 0;
     text.split_whitespace()
         .map(|raw| {
-            let start = raw.as_ptr() as usize - text.as_ptr() as usize;
+            let start = raw.as_ptr().addr() - text.as_ptr().addr();
             let gap = text.get(gap_from..start).unwrap_or_default();
             gap_from = start + raw.len();
             let body = raw.trim_start_matches(OPENERS);

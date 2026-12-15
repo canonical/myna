@@ -84,7 +84,14 @@ impl Rgb {
 
     /// `self` moved `t` of the way to `other`.
     pub fn mix(self, other: Rgb, t: f64) -> Rgb {
-        let part = |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * t).round() as u8;
+        let part = |a: u8, b: u8| {
+            #[expect(
+                clippy::as_conversions,
+                reason = "interpolated channel in 0.0..=255.0 rounds to u8"
+            )]
+            let value = (f64::from(a) + (f64::from(b) - f64::from(a)) * t).round() as u8;
+            value
+        };
         Self(
             part(self.0, other.0),
             part(self.1, other.1),
@@ -122,7 +129,9 @@ impl Look {
                 .stored_text(KEY_FONT)
                 .map(|f| f.trim().to_owned())
                 .filter(|f| !f.is_empty()),
-            opacity: store.stored_int(KEY_OPACITY).map(|p| p.clamp(0, 100) as u8),
+            opacity: store
+                .stored_int(KEY_OPACITY)
+                .map(|p| u8::try_from(p.clamp(0, 100)).unwrap_or(0)),
             tint: store.stored_text(KEY_TINT).as_deref().and_then(Rgb::parse),
             fade: store.stored_flag(KEY_FADE),
         }
@@ -196,7 +205,14 @@ impl Look {
             opacity: wire
                 .get("opacity")
                 .and_then(serde_json::Value::as_f64)
-                .map(|o| (o * 100.0).round().clamp(0.0, 100.0) as u8),
+                .map(|o| {
+                    #[expect(
+                        clippy::as_conversions,
+                        reason = "opacity percentage clamped to 0.0..=100.0 fits in u8"
+                    )]
+                    let value = (o * 100.0).round().clamp(0.0, 100.0) as u8;
+                    value
+                }),
             tint: wire
                 .get("tint")
                 .and_then(serde_json::Value::as_str)

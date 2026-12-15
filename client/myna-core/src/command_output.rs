@@ -109,7 +109,7 @@ pub fn to_raw(parts: &[Part]) -> String {
                             out.push('\\');
                             out.push(c);
                         }
-                        c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+                        c if c.is_control() => out.push_str(&format!("\\u{:04x}", u32::from(c))),
                         c => out.push(c),
                     }
                 }

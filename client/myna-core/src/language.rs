@@ -437,7 +437,8 @@ mod tests {
         for c in [["C"], ["POSIX"], ["C.UTF-8"]] {
             assert_eq!(resolve_spoken(None, &c), "en");
         }
-        assert_eq!(resolve_spoken(None, &[] as &[&str]), "en");
+        let empty: &[&str] = &[];
+        assert_eq!(resolve_spoken(None, empty), "en");
         assert_eq!(resolve_spoken(None, &["nb_NO.UTF-8"]), "no");
     }
 

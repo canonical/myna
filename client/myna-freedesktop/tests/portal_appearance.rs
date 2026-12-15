@@ -183,12 +183,12 @@ impl Fixture for Rig {
     }
 
     fn set_reduced_motion(&mut self, on: bool) -> bool {
-        self.set("reduced-motion", on as u32);
+        self.set("reduced-motion", u32::from(on));
         true
     }
 
     fn set_high_contrast(&mut self, on: bool) -> bool {
-        self.set("contrast", on as u32);
+        self.set("contrast", u32::from(on));
         true
     }
 

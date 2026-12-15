@@ -372,8 +372,11 @@ mod tests {
             state % bound
         };
         for _ in 0..400 {
-            let mut draw =
-                || -> Vec<&str> { (0..next(9)).map(|_| vocabulary[next(4) as usize]).collect() };
+            let mut draw = || -> Vec<&str> {
+                (0..next(9))
+                    .map(|_| vocabulary[usize::try_from(next(4)).unwrap()])
+                    .collect()
+            };
             let (from, to) = (draw(), draw());
             let (from_text, to_text) = (from.join(" "), to.join(" "));
             let pieces = diff(&from_text, &to_text);

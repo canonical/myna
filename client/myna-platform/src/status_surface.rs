@@ -111,8 +111,8 @@ impl Strut {
 
     /// The legacy four-cardinal `_NET_WM_STRUT`, which spans whole edges.
     pub fn from_legacy(c: [u32; 4], screen: Size) -> Self {
-        let last_x = screen.width.max(1) as u32 - 1;
-        let last_y = screen.height.max(1) as u32 - 1;
+        let last_x = u32::try_from(screen.width.max(1)).unwrap_or(1) - 1;
+        let last_y = u32::try_from(screen.height.max(1)).unwrap_or(1) - 1;
         Self::from_partial([
             c[0], c[1], c[2], c[3], 0, last_y, 0, last_y, 0, last_x, 0, last_x,
         ])
@@ -125,24 +125,32 @@ impl Strut {
 pub fn work_area(monitor: Rect, screen: Size, struts: &[Strut]) -> Rect {
     let (mut left, mut top) = (monitor.x, monitor.y);
     let (mut right, mut bottom) = (monitor.right(), monitor.bottom());
-    let span = |start: u32, end: u32| (start as i32, end as i32 - start as i32 + 1);
+    let px = |v: u32| i32::try_from(v).unwrap_or(i32::MAX);
+    let span = |start: u32, end: u32| {
+        let start = px(start);
+        (start, px(end) - start + 1)
+    };
     for strut in struts {
         let (y, h) = span(strut.left_start_y, strut.left_end_y);
-        if reaches(monitor, 0, y, strut.left as i32, h) {
-            left = left.max(strut.left as i32);
+        let strut_left = px(strut.left);
+        if reaches(monitor, 0, y, strut_left, h) {
+            left = left.max(strut_left);
         }
         let (y, h) = span(strut.right_start_y, strut.right_end_y);
-        let edge = screen.width - strut.right as i32;
-        if reaches(monitor, edge, y, strut.right as i32, h) {
+        let strut_right = px(strut.right);
+        let edge = screen.width - strut_right;
+        if reaches(monitor, edge, y, strut_right, h) {
             right = right.min(edge);
         }
         let (x, w) = span(strut.top_start_x, strut.top_end_x);
-        if reaches(monitor, x, 0, w, strut.top as i32) {
-            top = top.max(strut.top as i32);
+        let strut_top = px(strut.top);
+        if reaches(monitor, x, 0, w, strut_top) {
+            top = top.max(strut_top);
         }
         let (x, w) = span(strut.bottom_start_x, strut.bottom_end_x);
-        let edge = screen.height - strut.bottom as i32;
-        if reaches(monitor, x, edge, w, strut.bottom as i32) {
+        let strut_bottom = px(strut.bottom);
+        let edge = screen.height - strut_bottom;
+        if reaches(monitor, x, edge, w, strut_bottom) {
             bottom = bottom.min(edge);
         }
     }

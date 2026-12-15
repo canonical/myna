@@ -319,9 +319,11 @@ fn distance<'a>(
             1.0
         }
     };
+    #[expect(clippy::as_conversions, reason = "word index to f32 edit-distance cost")]
     let mut row: Vec<f32> = (0..=b.len()).map(|j| j as f32).collect();
     for (i, x) in a.iter().enumerate() {
         let mut diag = row.first().copied().unwrap_or_default();
+        #[expect(clippy::as_conversions, reason = "word index to f32 edit-distance cost")]
         let mut left = (i + 1) as f32;
         if let Some(first) = row.first_mut() {
             *first = left;

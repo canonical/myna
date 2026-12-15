@@ -33,7 +33,7 @@ impl Default for AudioFormat {
 
 impl AudioFormat {
     pub fn bytes_per_second(&self) -> u32 {
-        self.sample_rate_hz * self.channels as u32 * self.sample_width_bytes as u32
+        self.sample_rate_hz * u32::from(self.channels) * u32::from(self.sample_width_bytes)
     }
 }
 
@@ -58,7 +58,9 @@ impl PcmChunk {
         if bps == 0 {
             return Duration::ZERO;
         }
-        Duration::from_secs_f64(self.data.len() as f64 / bps as f64)
+        #[expect(clippy::as_conversions, reason = "PCM byte count to f64 seconds")]
+        let len = self.data.len() as f64;
+        Duration::from_secs_f64(len / f64::from(bps))
     }
 }
 
@@ -90,7 +92,8 @@ mod tests {
     #[test]
     fn duration_from_one_second_of_audio() {
         let fmt = AudioFormat::default();
-        let chunk = PcmChunk::new(vec![0u8; fmt.bytes_per_second() as usize], fmt);
+        let len = usize::try_from(fmt.bytes_per_second()).unwrap();
+        let chunk = PcmChunk::new(vec![0u8; len], fmt);
         assert_eq!(chunk.duration(), Duration::from_secs(1));
     }
 }

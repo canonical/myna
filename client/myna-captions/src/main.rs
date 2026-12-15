@@ -187,7 +187,9 @@ fn activate(app: &adw::Application) {
             }
         })
     };
-    show.replace(Some(Rc::clone(&render) as Rc<dyn Fn(&str)>));
+    let render_copy = Rc::clone(&render);
+    let render_dyn: Rc<dyn Fn(&str)> = render_copy;
+    show.replace(Some(render_dyn));
     let show = render;
     glib::timeout_add_local(std::time::Duration::from_millis(250), {
         let (show, last) = (Rc::clone(&show), Rc::clone(&last));

@@ -170,13 +170,23 @@ mod imp {
                 return (240, 960, -1, -1);
             }
             let line = self.obj().line_height();
-            let minimum = (line + 2.0 * PAD_V).ceil() as i32;
-            let natural = (line * self.style.borrow().lines as f32 + 2.0 * PAD_V).ceil() as i32;
+            #[expect(
+                clippy::as_conversions,
+                reason = "GTK widget measure converts pixel floats to i32"
+            )]
+            let (minimum, natural) = (
+                (line + 2.0 * PAD_V).ceil() as i32,
+                (line * self.style.borrow().lines as f32 + 2.0 * PAD_V).ceil() as i32,
+            );
             (minimum, natural, -1, -1)
         }
 
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let widget = self.obj();
+            #[expect(
+                clippy::as_conversions,
+                reason = "GTK widget pixel dimensions to graphene f32"
+            )]
             let (w, h) = (widget.width() as f32, widget.height() as f32);
             let style = self.style.borrow();
             let bounds = graphene::Rect::new(0.0, 0.0, w, h);
@@ -191,20 +201,32 @@ mod imp {
             };
             let layout = widget.create_pango_layout(Some(shown));
             layout.set_font_description(Some(&style.font));
-            layout.set_width(((w - 2.0 * PAD_H).max(1.0) * pango::SCALE as f32) as i32);
+            #[expect(
+                clippy::as_conversions,
+                reason = "pixel width scaled by pango::SCALE into Pango units"
+            )]
+            let pango_width = ((w - 2.0 * PAD_H).max(1.0) * pango::SCALE as f32) as i32;
+            layout.set_width(pango_width);
             layout.set_wrap(pango::WrapMode::WordChar);
             layout.set_alignment(pango::Alignment::Center);
             if stable < shown.len() {
                 let attrs = pango::AttrList::new();
                 let c = &style.tentative;
-                let scale = |v: f32| (v * 65535.0) as u16;
+                let scale = |v: f32| {
+                    #[expect(
+                        clippy::as_conversions,
+                        reason = "normalized 0.0..=1.0 colour channel to Pango u16"
+                    )]
+                    let scaled = (v * 65535.0) as u16;
+                    scaled
+                };
                 let mut color = pango::AttrColor::new_foreground(
                     scale(c.red()),
                     scale(c.green()),
                     scale(c.blue()),
                 );
-                color.set_start_index(stable as u32);
-                color.set_end_index(shown.len() as u32);
+                color.set_start_index(u32::try_from(stable).unwrap_or(u32::MAX));
+                color.set_end_index(u32::try_from(shown.len()).unwrap_or(u32::MAX));
                 attrs.insert(color);
                 layout.set_attributes(Some(&attrs));
             }
@@ -213,6 +235,10 @@ mod imp {
             // last line and older ones scroll up out of the clip.
             let line = widget.line_height();
             let visible = ((h - 2.0 * PAD_V) / line).floor().max(1.0) * line;
+            #[expect(
+                clippy::as_conversions,
+                reason = "Pango pixel height to graphene f32"
+            )]
             let text_height = layout.pixel_size().1 as f32;
             let top = h - PAD_V - visible;
             snapshot.push_clip(&graphene::Rect::new(0.0, top, w, visible));
@@ -308,7 +334,12 @@ impl Caption {
     fn line_height(&self) -> f32 {
         let layout = self.create_pango_layout(Some("Ág"));
         layout.set_font_description(Some(&self.imp().style.borrow().font));
-        layout.pixel_size().1 as f32
+        #[expect(
+            clippy::as_conversions,
+            reason = "Pango pixel height to graphene f32"
+        )]
+        let height = layout.pixel_size().1 as f32;
+        height
     }
 }
 
@@ -429,18 +460,21 @@ pub(crate) fn window(
             let Some(toplevel) = window.surface().and_downcast::<gdk::Toplevel>() else {
                 return;
             };
-            let Some(point) =
-                grip.compute_point(&window, &graphene::Point::new(x as f32, y as f32))
-            else {
+            #[expect(
+                clippy::as_conversions,
+                reason = "GTK gesture f64 coordinates to graphene f32"
+            )]
+            let origin = graphene::Point::new(x as f32, y as f32);
+            let Some(point) = grip.compute_point(&window, &origin) else {
                 return;
             };
             if let Some(device) = gesture.device() {
                 toplevel.begin_resize(
                     gdk::SurfaceEdge::SouthEast,
                     Some(&device),
-                    gesture.current_button() as i32,
-                    point.x() as f64,
-                    point.y() as f64,
+                    i32::try_from(gesture.current_button()).unwrap_or(0),
+                    f64::from(point.x()),
+                    f64::from(point.y()),
                     gesture.current_event_time(),
                 );
             }
@@ -504,14 +538,17 @@ fn pass_clicks_through(window: &gtk::Window, pill: &gtk::Widget, reveal: &Rc<Rev
             if bounds.width() < 1.0 {
                 return false;
             }
-            surface.set_input_region(&gdk::cairo::Region::create_rectangle(
-                &gdk::cairo::RectangleInt::new(
-                    bounds.x().floor() as i32,
-                    bounds.y().floor() as i32,
-                    bounds.width().ceil() as i32,
-                    bounds.height().ceil() as i32,
-                ),
-            ));
+            #[expect(
+                clippy::as_conversions,
+                reason = "graphene widget bounds to Cairo integer pixel rectangle"
+            )]
+            let rect = gdk::cairo::RectangleInt::new(
+                bounds.x().floor() as i32,
+                bounds.y().floor() as i32,
+                bounds.width().ceil() as i32,
+                bounds.height().ceil() as i32,
+            );
+            surface.set_input_region(&gdk::cairo::Region::create_rectangle(&rect));
             true
         }
     };

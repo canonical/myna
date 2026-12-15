@@ -36,7 +36,7 @@ pub fn call(
             VariantTy::new(reply).expect("valid type"),
         ),
         gio::DBusCallFlags::NONE,
-        CALL_TIMEOUT.as_millis() as i32,
+        i32::try_from(CALL_TIMEOUT.as_millis()).unwrap_or(i32::MAX),
         gio::Cancellable::NONE,
     )
 }

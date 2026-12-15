@@ -354,7 +354,8 @@ fn connection(stream: &UnixStream, provider: &Provider) {
             Ok(0) | Err(_) => return,
             Ok(_) => {}
         }
-        let too_long = !line.ends_with(b"\n") && line.len() as u64 > MAX_LINE;
+        let too_long =
+            !line.ends_with(b"\n") && u64::try_from(line.len()).unwrap_or(u64::MAX) > MAX_LINE;
         let reply = match std::str::from_utf8(&line) {
             _ if too_long => r#"{"error":"request too long"}"#.to_owned(),
             Ok(line) => provider.handle_reporting(line, &mut |said| {
@@ -442,9 +443,13 @@ pub(crate) mod tests {
         }
     }
 
+    fn one(model: impl Model + 'static) -> Vec<Box<dyn Model>> {
+        vec![Box::new(model)]
+    }
+
     #[test]
     fn progress_comes_before_the_reply_only_when_it_was_asked_for() {
-        let find = Box::new(|| vec![Box::new(Chatty) as Box<dyn Model>]);
+        let find = Box::new(|| one(Chatty));
         let provider = Provider::new(find, Catalog::default());
         assert!(format!("{provider:?}").contains("Provider"));
         let run = |progress: &str| {
@@ -511,7 +516,7 @@ pub(crate) mod tests {
         let once = Mutex::new(Some((started, wait)));
         let find = Box::new(move || {
             let model = Loading(once.lock().unwrap().take());
-            vec![Box::new(model) as Box<dyn Model>]
+            one(model)
         });
         let provider = Arc::new(Provider::new(find, Catalog::default()));
         let warm = r#"{"op":"warm","model":"loading","task":"text.shout"}"#;
@@ -534,7 +539,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_model_is_told_when_the_daemon_has_hung_up_and_stops() {
-        let find = Box::new(|| vec![Box::new(Chatty) as Box<dyn Model>]);
+        let find = Box::new(|| one(Chatty));
         let provider = Provider::new(find, Catalog::default());
         let call = r#"{"op":"run","model":"chatty","task":"text.shout","text":"hi","deadline_ms":100,"progress":true}"#;
         let mut lines = 0;
@@ -548,10 +553,10 @@ pub(crate) mod tests {
     fn provider(warmed: &Arc<Mutex<u32>>) -> Provider {
         let warmed = Arc::clone(warmed);
         let find = Box::new(move || {
-            vec![Box::new(Shout {
+            one(Shout {
                 id: "shout",
                 warmed: Arc::clone(&warmed),
-            }) as Box<dyn Model>]
+            })
         });
         Provider::new(find, Catalog::default())
     }
@@ -622,7 +627,7 @@ pub(crate) mod tests {
             options,
             ..Default::default()
         }];
-        let find = Box::new(|| vec![Box::new(Echo) as Box<dyn Model>]);
+        let find = Box::new(|| one(Echo));
         Provider::new(
             find,
             Catalog {
@@ -691,7 +696,7 @@ pub(crate) mod tests {
             options,
             ..Default::default()
         }];
-        let find = Box::new(|| vec![Box::new(Echo) as Box<dyn Model>]);
+        let find = Box::new(|| one(Echo));
         let provider = Provider::new(
             find,
             Catalog {
@@ -743,10 +748,10 @@ pub(crate) mod tests {
         }];
         let find = Box::new(|| {
             let warmed = Arc::default();
-            vec![Box::new(Shout {
+            one(Shout {
                 id: "shout",
                 warmed,
-            }) as Box<dyn Model>]
+            })
         });
         let catalog = Catalog {
             tasks: tasks.clone(),
@@ -792,7 +797,7 @@ pub(crate) mod tests {
         let mut lines = BufReader::new(&client).lines();
         assert_eq!(lines.next().unwrap().unwrap(), r#"{"text":"A"}"#);
         assert_eq!(lines.next().unwrap().unwrap(), r#"{"text":"B"}"#);
-        let long = vec![b'x'; MAX_LINE as usize + 2];
+        let long = vec![b'x'; usize::try_from(MAX_LINE).unwrap() + 2];
         writer.write_all(&long).unwrap();
         assert_eq!(
             lines.next().unwrap().unwrap(),

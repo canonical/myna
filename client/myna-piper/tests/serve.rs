@@ -19,7 +19,7 @@ struct Counting;
 
 impl Synth for Counting {
     fn run(&mut self, ids: &[i64], _speed: f32) -> Result<Vec<i16>, Failure> {
-        Ok(ids.iter().map(|&id| id as i16).collect())
+        Ok(ids.iter().map(|&id| i16::try_from(id).unwrap()).collect())
     }
 }
 
@@ -28,7 +28,12 @@ struct Paced;
 
 impl Synth for Paced {
     fn run(&mut self, _ids: &[i64], speed: f32) -> Result<Vec<i16>, Failure> {
-        Ok(vec![(speed * 100.0).round() as i16])
+        #[expect(
+            clippy::as_conversions,
+            reason = "test speed in hundredths rounded to i16 sample"
+        )]
+        let sample = (speed * 100.0).round() as i16;
+        Ok(vec![sample])
     }
 }
 
@@ -265,6 +270,10 @@ fn the_real_voices_speak() {
         };
         let (rate, sentences) = speak(&socket, &voice.id, text).unwrap();
         assert_eq!(sentences.len(), 2, "{}", voice.id);
+        #[expect(
+            clippy::as_conversions,
+            reason = "sample count and rate to f32 seconds"
+        )]
         let seconds = sentences.concat().len() as f32 / rate as f32;
         assert!((1.0..8.0).contains(&seconds), "{}: {seconds} s", voice.id);
         // Heard back by a speech model: MYNA_PIPER_OUT keeps what was said.

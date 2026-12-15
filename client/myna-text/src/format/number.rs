@@ -73,13 +73,16 @@ const MONTHS: [&str; 12] = [
 ];
 
 fn unit(word: &str) -> Option<u64> {
-    UNITS.iter().position(|w| *w == word).map(|n| n as u64)
+    UNITS
+        .iter()
+        .position(|w| *w == word)
+        .map(|n| u64::try_from(n).unwrap_or(0))
 }
 
 fn ten(word: &str) -> Option<u64> {
     TENS.iter()
         .position(|w| *w == word)
-        .map(|n| (n as u64 + 2) * 10)
+        .map(|n| (u64::try_from(n).unwrap_or(0) + 2) * 10)
 }
 
 /// The words of token `at`: "twenty-five" is two.
@@ -137,13 +140,18 @@ fn cardinal(words: &[&str]) -> Option<(u64, usize)> {
 
 /// An ordinal up to thirty-first, and the words it takes.
 fn ordinal(words: &[&str]) -> Option<(u64, usize)> {
-    let simple = |w: &str| ORDINALS.iter().position(|o| *o == w).map(|n| n as u64 + 1);
+    let simple = |w: &str| {
+        ORDINALS
+            .iter()
+            .position(|o| *o == w)
+            .map(|n| u64::try_from(n).unwrap_or(0) + 1)
+    };
     let first = *words.first()?;
     if let Some(n) = simple(first) {
         return Some((n, 1));
     }
     if let Some(n) = ORDINAL_TENS.iter().position(|o| *o == first) {
-        return Some(((n as u64 + 2) * 10, 1));
+        return Some(((u64::try_from(n).unwrap_or(0) + 2) * 10, 1));
     }
     let tens = ten(first).filter(|t| *t <= 30)?;
     let one = simple(words.get(1)?).filter(|n| *n <= 9)?;

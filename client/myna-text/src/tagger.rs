@@ -145,9 +145,17 @@ fn tag(
     let mut start = 0;
     loop {
         let end = words.len().min(start + WINDOW);
+        #[expect(
+            clippy::as_conversions,
+            reason = "word index to f32 for window centrality"
+        )]
         let middle = (start + end - 1) as f32 / 2.0;
         let window = words.get(start..end).unwrap_or_default();
         for (k, row) in logits(window)?.into_iter().enumerate() {
+            #[expect(
+                clippy::as_conversions,
+                reason = "word index to f32 for window centrality"
+            )]
             let centrality = -((start + k) as f32 - middle).abs();
             if let Some(slot) = best.get_mut(start + k) {
                 if centrality > slot.1 {
@@ -253,7 +261,7 @@ impl Loaded {
         let mut logits = vec![[0.0; 4]; words.len()];
         let mut seen = vec![false; words.len()];
         for (position, word) in encoding.get_word_ids().iter().enumerate() {
-            let Some(word) = word.map(|w| w as usize) else {
+            let Some(word) = word.map(|w| usize::try_from(w).unwrap_or(usize::MAX)) else {
                 continue;
             };
             let row = out.get(position * 4..position * 4 + 4);
@@ -292,7 +300,13 @@ pub fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
             return Err(format!("no {file}"));
         }
     }
-    let tau = manifest.rest.get("tau").and_then(serde_json::Value::as_f64);
+    let tau = manifest
+        .rest
+        .get("tau")
+        .and_then(serde_json::Value::as_f64)
+        .ok_or("no tau")?;
+    #[expect(clippy::as_conversions, reason = "JSON f64 threshold to ONNX f32")]
+    let tau = tau as f32;
     Ok(Box::new(Tagger {
         title: Some(manifest.capability.label.clone())
             .filter(|label| !label.is_empty())
@@ -304,7 +318,7 @@ pub fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
             }),
         capability: manifest.capability,
         dir: dir.to_owned(),
-        tau: tau.ok_or("no tau")? as f32,
+        tau,
         loaded: None,
     }))
 }
