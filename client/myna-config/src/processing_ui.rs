@@ -434,17 +434,18 @@ impl ProcessingUi {
         label.add_css_class("caption");
         label.add_css_class("dim-label");
         label.set_xalign(1.0);
-        // One line while the row is wide, as "Installing..." is; wrapping
-        // only when it is narrow. A row starts narrow, as in
-        // `stack_when_narrow`, and GTK's natural-wrap-mode is not honoured
-        // alike on every release, so the width decides.
+        // One line while there is room, as "Installing..." is; wrapping
+        // only when narrow. The room is the page's, not the row's: a row
+        // is as wide as its wrapped content asks, so a row-width test
+        // never lets a wrapped note widen it.
         label.set_wrap(true);
         label.add_tick_callback(|label, _| {
-            let width = label
-                .ancestor(adw::PreferencesRow::static_type())
-                .map_or(0, |row| row.width());
-            if width > 0 {
-                label.set_wrap(width < crate::ui::narrow::NARROW_ROW);
+            let room = label
+                .ancestor(adw::Clamp::static_type())
+                .or_else(|| label.root().map(|root| root.upcast()))
+                .map_or(0, |widget| widget.width());
+            if room > 0 {
+                label.set_wrap(room < crate::ui::narrow::NARROW_ROW);
             }
             glib::ControlFlow::Continue
         });
