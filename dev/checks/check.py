@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Path-filtered dispatch to Make's static gates, without a second CI interface."""
+
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[2]
+CHECKS = {
+    "test-dev": ("dev/",),
+    "lint-client": ("client/",),
+    "lint-suppressions": ("client/", "dev/", "server/", "tests/", "e2e-tests/"),
+    "lint-server": (
+        "server/",
+        "dev/",
+        "tests/lib/",
+        "tests/testflinger/",
+        "e2e-tests/tools/",
+    ),
+    "lint-snaps": ("client/myna-config/", "dev/"),
+    "lint-shell": ("dev/", "e2e-tests/", "tests/", "extensions/", "myna-config-deb/"),
+    "lint-workflows": (".github/workflows/",),
+    "lint-client-deps": ("client/",),
+    "i18n-check": ("client/", "dev/i18n.sh"),
+}
+
+
+def select(files: list[str] | None, only: str | None) -> list[str]:
+    if only is not None:
+        names = list(dict.fromkeys(only.split(",")))
+        unknown = [name for name in names if name not in CHECKS]
+        if unknown:
+            raise ValueError(f"unknown check(s): {', '.join(unknown)}; use --list")
+        return names
+    if files is None:
+        return list(CHECKS)
+    selected = set()
+    for path in files:
+        if path == "Makefile" or path.startswith((".workshop/", "dev/checks/")):
+            return list(CHECKS)
+        matched = False
+        for name, prefixes in CHECKS.items():
+            if path.startswith(prefixes) or (
+                "-snap/" in path and name in {"lint-snaps", "lint-shell", "lint-server"}
+            ):
+                selected.add(name)
+                matched = True
+        if not matched and not (
+            path.endswith(".md") or path.startswith(("docs/", "specs/", ".kb/"))
+        ):
+            # New components must not silently escape the gates.
+            return list(CHECKS)
+    return [name for name in CHECKS if name in selected]
+
+
+def changed_files(root: Path, mode: str, base: str) -> list[str]:
+    def git(*args: str) -> list[str]:
+        result = subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, check=False
+        )
+        if result.returncode:
+            raise ValueError(
+                f"cannot compare with {base!r}: {result.stderr.decode(errors='replace').strip()}; fetch the ref or pass --base <ref>"
+            )
+        return [
+            item.decode(errors="surrogateescape")
+            for item in result.stdout.split(b"\0")
+            if item
+        ]
+
+    options = ("--name-only", "-z", "--no-renames")
+    if mode == "staged":
+        return git("diff", "--cached", *options)
+    # Merge-base includes branch commits; diff against it also includes staged
+    # and unstaged edits. No rename detection retains both affected paths.
+    merge = subprocess.run(
+        ["git", "merge-base", base, "HEAD"], cwd=root, capture_output=True, text=True
+    )
+    if merge.returncode:
+        raise ValueError(
+            f"cannot compare with {base!r}: {merge.stderr.strip()}; fetch the ref or pass --base <ref>"
+        )
+    return sorted(
+        set(
+            git("diff", *options, merge.stdout.strip())
+            + git("ls-files", "--others", "--exclude-standard", "-z")
+        )
+    )
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    for mode in ("all", "changed", "staged"):
+        modes.add_argument(f"--{mode}", dest="mode", action="store_const", const=mode)
+    parser.set_defaults(mode="all")
+    parser.add_argument("--base", default="origin/main")
+    parser.add_argument(
+        "--only", help="comma-separated Make gate names; overrides path filtering"
+    )
+    parser.add_argument(
+        "--list", action="store_true", help="list selected gates without running them"
+    )
+    args = parser.parse_args(argv)
+    try:
+        files = (
+            None
+            if args.mode == "all" or args.only is not None
+            else changed_files(ROOT, args.mode, args.base)
+        )
+        names = select(files, args.only)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.list:
+        print("\n".join(names) if names else "(no relevant checks)")
+        return 0
+    failed = False
+    for name in names:
+        print(f"check: {name}", flush=True)
+        try:
+            rc = subprocess.run(
+                ["make", "--no-print-directory", name], cwd=ROOT, check=False
+            ).returncode
+        except OSError as error:
+            print(f"check: cannot run {name}: {error}", file=sys.stderr)
+            rc = 127
+        if rc:
+            print(
+                f"check: FAIL {name} (exit {rc}); retry: python3 dev/checks/check.py --only {name}",
+                file=sys.stderr,
+            )
+            failed = True
+    if not names:
+        print("check: no relevant checks")
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

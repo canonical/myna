@@ -45,9 +45,10 @@ BRANCH := $(shell git branch --show-current)
 # same actions CI runs, so green here is green there.
 # Each gate reports its wall time (dev/timed.sh), in CI on the job's page.
 TIMED := $(CURDIR)/dev/timed.sh
-WS := $(TIMED) workshop run myna
-WS_SHELL := $(TIMED) workshop run myna-shell
-WS_NOBLE := $(TIMED) workshop run myna-noble
+HEAVY := python3 $(CURDIR)/dev/checks/heavy.py --
+WS := $(TIMED) $(HEAVY) workshop run myna
+WS_SHELL := $(TIMED) $(HEAVY) workshop run myna-shell
+WS_NOBLE := $(TIMED) $(HEAVY) workshop run myna-noble
 
 .PHONY: help
 help: ## List targets, grouped as in this file
@@ -71,7 +72,9 @@ preflight: check test-client-hermetic ## Everything CI blocks a merge on: check,
 	$(MAKE) test-noble
 
 .PHONY: check
-check: lint-client lint-suppressions lint-server lint-snaps lint-shell lint-workflows lint-client-deps i18n-check ## Static gates (CI `check` job)
+CHECK_ARGS ?= --all
+check: ## Static gates (CI `check` job); CHECK_ARGS='--changed|--staged|--only NAME'
+	python3 dev/checks/check.py $(CHECK_ARGS)
 
 .PHONY: test
 test: test-client test-server test-extension test-noble ## Every blocking suite (CI runs test-client/test-server instrumented, in `coverage`)
@@ -100,7 +103,7 @@ coverage-gate: ## The patch gate alone over the measured suites (CI `coverage` j
 
 .PHONY: spread
 spread: spread-build ## Confined e2e suite in a local KVM VM (CI `spread` job; needs prebuilt snaps)
-	$(TIMED) .cache/spread/spread $(SPREAD_FLAGS) qemu:ubuntu-24.04-64:tests/spread/
+	$(TIMED) $(HEAVY) .cache/spread/spread $(SPREAD_FLAGS) qemu:ubuntu-24.04-64:tests/spread/
 
 # Every snap in one go. Kept serial even under `make -j`: the per-snap builds
 # each want the whole machine (snapcraft's build VM/container, multi-GB model
@@ -192,6 +195,12 @@ test-client-ui: ## HUD indicators paint under xvfb (workshop: ui-check)
 test-server: ## Python offline suite, scoped by TEST (workshop: py-test)
 	$(WS) py-test $(TEST)
 
+.PHONY: test-dev
+test-dev: ## Stdlib developer-tool and check-runner self-tests (also in make check)
+	@mkdir -p .cache/check-tests
+	TMPDIR=$(CURDIR)/.cache/check-tests python3 -I -m unittest discover -s dev -p 'test_*.py'
+	TMPDIR=$(CURDIR)/.cache/check-tests python3 -I -m unittest discover -s dev/checks -p 'test_*.py'
+
 .PHONY: test-e2e-tools
 test-e2e-tools: ## The e2e harness's own unit tests (e2e-tests/tools/test_*.py; stdlib only, no workshop)
 	python3 -I -m unittest discover -s e2e-tests/tools -p 'test_*.py'
@@ -271,7 +280,7 @@ mutate-server: ## mutmut over the Python package, scoped by MUTATE (mutant name 
 
 .PHONY: build-client
 build-client: ## Build the Rust client workspace (release, on the host)
-	cd client && cargo build --release
+	cd client && $(HEAVY) cargo build --release
 
 # Myna Settings ships as a deb (myna-config-deb/README.md), not in the snap.
 # The staged source and the built packages land in target/deb/<series>/, the
@@ -282,7 +291,7 @@ build-deb-source: ## Stage the myna-config Debian source (orig tarball + tree) i
 
 .PHONY: build-deb
 build-deb: ## Build the myna-config deb into target/deb/<series> in a clean chroot (sbuild; extra flags via SBUILD_ARGS)
-	stage=$$(./myna-config-deb/build-source.sh) && cd "$$stage" && $(TIMED) sbuild --build-dir="$$(dirname "$$stage")" $(SBUILD_ARGS)
+	stage=$$(./myna-config-deb/build-source.sh) && cd "$$stage" && $(TIMED) $(HEAVY) sbuild --build-dir="$$(dirname "$$stage")" $(SBUILD_ARGS)
 
 # The host venv, for editors and the in-tree bench scripts. The workshop has
 # its own (shadowing this one with a mount), so nothing under `test` or
@@ -377,8 +386,7 @@ CHANNEL ?= latest/edge
 define snap_rule
 .PHONY: snap-$(1)
 snap-$(1):
-	$$(FETCH_$(1))
-	cd $(1)-snap && ./dev/prepare.sh && snapcraft pack
+	$$(HEAVY) bash -ec '($$(if $$(FETCH_$(1)),$$(FETCH_$(1)),:)); cd $(1)-snap && ./dev/prepare.sh && snapcraft pack'
 endef
 $(foreach s,$(SNAPS),$(eval $(call snap_rule,$(s))))
 
@@ -525,15 +533,14 @@ E2E_ARGS ?=
 
 .PHONY: e2e
 e2e: ## Settings and dictation suites in an LXD desktop VM (E2E_RELEASE=noble, E2E_DESKTOP=gnome|xubuntu, SUITES=all, E2E_VM_MEMORY=6GiB)
-	$(TIMED) e2e-tests/vm/provision.sh --release $(E2E_RELEASE) --desktop $(E2E_DESKTOP)
-	e2e-tests/run-suite.sh --release $(E2E_RELEASE) --desktop $(E2E_DESKTOP) $(E2E_ARGS) $(SUITES)
+	$(HEAVY) bash -ec '$(TIMED) e2e-tests/vm/provision.sh --release $(E2E_RELEASE) --desktop $(E2E_DESKTOP); e2e-tests/run-suite.sh --release $(E2E_RELEASE) --desktop $(E2E_DESKTOP) $(E2E_ARGS) $(SUITES)'
 
 .PHONY: e2e-refresh e2e-matrix
 e2e-refresh: ## Update every provisioned e2e VM (apt, snaps, stages replayed beside, swapped last), leave them stopped (E2E_JOBS=5)
-	e2e-tests/vm/refresh.sh --jobs $(or $(E2E_JOBS),5)
+	$(HEAVY) e2e-tests/vm/refresh.sh --jobs $(or $(E2E_JOBS),5)
 
 e2e-matrix: ## Suites across every provisioned e2e VM, VMs stopped after (SUITES=all, E2E_JOBS=5)
-	e2e-tests/run-matrix.sh --jobs $(or $(E2E_JOBS),5) $(SUITES)
+	$(HEAVY) e2e-tests/run-matrix.sh --jobs $(or $(E2E_JOBS),5) $(SUITES)
 
 # A copy of the e2e VM running this tree's snap and deb, to try by hand; the
 # e2e VMs are untouched. See dev/try-desktop.sh --help and e2e-tests/README.md.
@@ -591,11 +598,11 @@ SPREAD_FLAGS ?=
 
 .PHONY: spread-image
 spread-image: ## Prime the qemu image for local spread runs (one-time, ~1 GB)
-	./dev/spread-image.sh
+	$(HEAVY) ./dev/spread-image.sh
 
 .PHONY: spread-build
 spread-build: spread-image ## Build spread at the pinned commit (input to every spread run)
-	./dev/spread-build.sh
+	$(HEAVY) ./dev/spread-build.sh
 
 # One suite by its directory name under tests/spread/: adapter-smoke (real
 # whisper snap, batch + streaming), confined-e2e (fake backend), control-socket
@@ -603,7 +610,7 @@ spread-build: spread-image ## Build spread at the pinned commit (input to every 
 # for an account outside /etc/passwd), user-daemon-session (real snaps, the
 # user daemon's session).
 spread-%: spread-build ## Run one suite: spread-<dir under tests/spread>, e.g. spread-confined-e2e
-	$(TIMED) .cache/spread/spread $(SPREAD_FLAGS) qemu:ubuntu-24.04-64:tests/spread/$*
+	$(TIMED) $(HEAVY) .cache/spread/spread $(SPREAD_FLAGS) qemu:ubuntu-24.04-64:tests/spread/$*
 
 ##@ Remote CI (GitHub Actions, current branch)
 
