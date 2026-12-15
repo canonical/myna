@@ -249,6 +249,24 @@ CI runs it alone in a dispatched E2E run that `snaps.yml` starts after
 releasing a candidate to a branch. A sideloaded snap cannot test this: it
 keeps no store components and skips the old revision's refresh-mode.
 
+The `onboarding-cancel` suite (snapshot `bare`) proves Cancel in onboarding's
+model install against a real snapd, read with `tools/cancel-state.sh` from
+snapd's socket and the disk and never from Settings. The model's blob is
+withheld from the seeded snapd cache so the download is real, and once Myna
+itself is installed LXD limits the VM's ingress to 8 Mbit (`E2E_CANCEL_LIMIT`):
+Cancel always meets a download under way, with no retries and no race with the
+link. Cases: between two changes (`tools/snap-gap.sh` stands in for `snap` and
+holds the model's install for 20 s), before the model's first byte,
+mid-download. Each asserts the helper and its change are gone, the model is
+not installed, every change of it ended Undone or Error, nothing of it is in
+`/var/lib/snapd/snaps` but snapd's resumable `.comp.partial` (named in the
+log, and frozen), and no new change or byte lands for 45 s. Closing the wizard
+and killing Settings are observed, not asserted: the change carries on under
+the root helper (`OBSERVED` lines, `out/cancel-*.txt`). It ends by letting the network go
+and installing again to Done. `E2E_CANCEL_CASES=early,middle` runs
+only those cases, to prove one red. Its shot runs take no `--monitor`: shot.sh
+would wait for the root helper to exit, which in a red run is the point.
+
 The `setups` suite is the one that runs the new features together on the
 real models: from `rig` (no fake backend) with the tree's snap and, through
 `E2E_MYNA_DEB=PATH` (`# requires:`), the tree's myna-config deb installed
