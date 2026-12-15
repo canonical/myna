@@ -128,6 +128,8 @@ actions:
     # read for the skip notice: a gate that ran nothing must not pass.
     # Both GTK backends: GTK's Wayland and X11 paths differ, and Wayland is
     # the one our users run.
+    # The large suites are Settings and Desktop (which owns HUD control);
+    # shard the renderer library too. Exact manifests reject empty shards.
     gtk_suite() {
       local backend=$1 log rc=0 config hud desktop
       log=$(mktemp)
@@ -198,6 +200,7 @@ actions:
     export GIO_USE_VFS=local
     # Both backends at once: each has a display, a bus and a runtime directory
     # of its own, and GTK keeps the tests of one process to a single thread.
+    # List and run with llvm-cov's identical cfg, including dev_lab exclusions.
     gtk_suite() {
       local log rc=0 config hud desktop
       log=$(mktemp)
