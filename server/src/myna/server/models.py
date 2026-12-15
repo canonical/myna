@@ -235,6 +235,9 @@ class ModelManager:
         # In-flight install/remove request tasks (authorization included), so
         # shutdown can cancel them and run their cleanup promptly.
         self._active_changes: set[asyncio.Task[Any]] = set()
+        # Once shutdown starts no new request task may be added, so aclose's
+        # drain loop reaches empty instead of racing new authorizations.
+        self._closing = False
         self._load_state()
 
     def status(self, model_id: str | None = None) -> list[ModelStatus]:
@@ -284,6 +287,8 @@ class ModelManager:
         action: str,
         connected: Callable[[], bool],
     ) -> dict[str, Any]:
+        if self._closing:
+            raise ModelError("cancelled", "the server is shutting down", model_id=model_id)
         change = asyncio.create_task(
             self._change(
                 model_id,
@@ -394,21 +399,31 @@ class ModelManager:
             await asyncio.shield(task)
 
     async def aclose(self) -> None:
-        """Cancel pending requests (authorization included) and background work."""
+        """Cancel pending requests (authorization included) and background work.
+
+        Closing rejects new request tasks, and the loop re-cancels and waits
+        until no active change or background operation remains.
+        """
+        self._closing = True
         current = asyncio.current_task()
-        changes = [
-            change for change in self._active_changes if change is not current and not change.done()
-        ]
-        for change in changes:
-            change.cancel()
-        task = self._task
-        if task is not None and not task.done():
-            task.cancel()
-        if changes:
-            await asyncio.gather(*changes, return_exceptions=True)
-        if task is not None and not task.done():
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+        while True:
+            changes = [
+                change
+                for change in self._active_changes
+                if change is not current and not change.done()
+            ]
+            task = self._task
+            for change in changes:
+                change.cancel()
+            if task is not None and not task.done():
+                task.cancel()
+            if not changes and (task is None or task.done()):
+                return
+            if changes:
+                await asyncio.gather(*changes, return_exceptions=True)
+            if task is not None and not task.done():
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
 
     def _lookup(self, model_id: str) -> ModelComponent:
         model = self._catalog.get(model_id)
@@ -752,6 +767,8 @@ class ModelRpc:
 
         message = first
         while True:
+            if self._closing:
+                return
             try:
                 reply = await self.handle_message(peer, message, connected=connected)
             except asyncio.CancelledError:
@@ -764,9 +781,13 @@ class ModelRpc:
             # unknown frame is answered on its own, never re-dispatched as the
             # previous request.
             while True:
+                if self._closing:
+                    return
                 try:
                     frame = await ws.recv()
                 except ConnectionClosed:
+                    return
+                if self._closing:
                     return
                 parsed = _object(frame)
                 if parsed is None:
@@ -792,6 +813,14 @@ class ModelRpc:
         *,
         connected: Callable[[], bool] = _always_connected,
     ) -> dict[str, Any]:
+        request = message.get("type")
+        if self._closing:
+            model_id = None
+            if request in ("models.install", "models.remove"):
+                raw_id = message.get("id")
+                if isinstance(raw_id, str) and raw_id:
+                    model_id = raw_id
+            return _error("cancelled", "the server is shutting down", model_id=model_id)
         version = message.get("rpc_version", RPC_VERSION)
         if not isinstance(version, str):
             return _error("invalid_request", "rpc_version must be a string")
@@ -800,7 +829,6 @@ class ModelRpc:
                 "unsupported_rpc_version",
                 f"this server speaks {list(self.versions)}",
             )
-        request = message.get("type")
         try:
             if request == "models.list":
                 return {

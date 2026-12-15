@@ -226,6 +226,15 @@ def _consume_done(task: asyncio.Future[Any]) -> None:
         task.exception()
 
 
+def _connect_task_succeeded(task: asyncio.Future[Any]) -> bool:
+    """Whether entering the connection manager completed and returned one."""
+    if not task.done() or task.cancelled():
+        return False
+    with contextlib.suppress(Exception):
+        return task.exception() is None
+    return False
+
+
 async def _wait_until(task: asyncio.Future[Any], deadline: float) -> bool:
     """Wait for ``task`` until ``deadline`` without cancelling it on timeout.
 
@@ -260,6 +269,9 @@ class PolkitAuthorizer:
         self._timeout_s = timeout_s
         self._cancel_grace_s = cancel_grace_s
         self._connect: Connect = connect or _open_authority
+        # Connections whose connect task finished after cleanup's bounded
+        # grace; their late close is scheduled and kept referenced here.
+        self._late_closures: set[asyncio.Task[None]] = set()
 
     @staticmethod
     def _unavailable(action: str, exc: object | None = None) -> Authorization:
@@ -304,13 +316,19 @@ class PolkitAuthorizer:
             connected_in_time = await _wait_until(connect_task, deadline)
         except asyncio.CancelledError as exc:
             await self._run_cleanup(
-                self._cleanup(pending_tasks=(connect_task,)),
+                self._cleanup(
+                    connect_task=connect_task,
+                    connection_manager=connection_manager,
+                ),
                 "connect cancellation",
             )
             raise exc
         if not connected_in_time:
             await self._run_cleanup(
-                self._cleanup(pending_tasks=(connect_task,)),
+                self._cleanup(
+                    connect_task=connect_task,
+                    connection_manager=connection_manager,
+                ),
                 "connect timeout",
             )
             log.warning("polkit connection for %s timed out", action)
@@ -442,29 +460,70 @@ class PolkitAuthorizer:
         )
         return False
 
-    async def _settle_task(self, task: asyncio.Future[Any], label: str) -> None:
+    async def _settle_task(self, task: asyncio.Future[Any], label: str) -> bool:
         if not task.done():
             task.cancel()
         if await self._wait_step(task, label):
             _consume_task(task)
+            return True
+        return False
 
     async def _cleanup(
         self,
         *,
         check_task: asyncio.Future[Any] | None = None,
-        pending_tasks: tuple[asyncio.Future[Any], ...] = (),
+        connect_task: asyncio.Future[Any] | None = None,
         connection: PolkitConnection | None = None,
         cancellation_id: str | None = None,
         send_cancel: bool = False,
         connection_manager: AbstractAsyncContextManager[PolkitConnection] | None = None,
     ) -> None:
-        for task in (check_task, *pending_tasks):
-            if task is not None:
-                await self._settle_task(task, "authorization task")
+        if check_task is not None:
+            await self._settle_task(check_task, "authorization task")
+        if connect_task is not None:
+            settled = await self._settle_task(connect_task, "connection task")
+            if not settled:
+                # The connect task ignored cancellation for longer than the
+                # grace. If it later returns a connection, close it then.
+                self._close_connection_when_done(connect_task, connection_manager)
+                connection_manager = None
+            elif not _connect_task_succeeded(connect_task):
+                connection_manager = None
         if send_cancel and connection is not None and cancellation_id is not None:
             await self._cancel_prompt(connection, cancellation_id)
         if connection_manager is not None:
             await self._close_connection(connection_manager)
+
+    def _close_connection_when_done(
+        self,
+        task: asyncio.Future[Any],
+        connection_manager: AbstractAsyncContextManager[PolkitConnection] | None,
+    ) -> None:
+        if connection_manager is None:
+            return
+
+        def on_done(done: asyncio.Future[Any]) -> None:
+            if not _connect_task_succeeded(done):
+                return
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                return
+
+            async def close_late() -> None:
+                try:
+                    await self._close_connection(connection_manager)
+                except Exception:
+                    log.exception("closing a late polkit connection failed")
+
+            late = loop.create_task(close_late(), name="polkit-late-connection-close")
+            self._late_closures.add(late)
+            late.add_done_callback(self._late_closures.discard)
+
+        if task.done():
+            on_done(task)
+        else:
+            task.add_done_callback(on_done)
 
     async def _cancel_prompt(
         self,

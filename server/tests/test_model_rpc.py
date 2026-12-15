@@ -151,6 +151,32 @@ class BlockingAuthorizer(FakeAuthorizer):
         return self.result
 
 
+class SlowCancelAuthorizer(FakeAuthorizer):
+    """Blocks authorization and delays its cancellation cleanup until released."""
+
+    def __init__(self, result: Authorization | None = None) -> None:
+        super().__init__(result)
+        self.started = asyncio.Event()
+        self.cancelled = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def authorize(
+        self,
+        peer: PeerCredentials,
+        action: str,
+        details: dict[str, str] | None = None,
+    ) -> Authorization:
+        self.calls.append((peer, action, details))
+        self.started.set()
+        try:
+            await self.release.wait()
+        except asyncio.CancelledError:
+            self.cancelled.set()
+            await self.release.wait()
+            raise
+        return self.result
+
+
 class SequenceAuthorizer(FakeAuthorizer):
     """Returns (or raises) each configured outcome in order."""
 
@@ -1654,6 +1680,111 @@ class PendingCheckContext:
         self.connection.events.append("close")
         self.connection.closed = True
         return False
+
+
+async def test_requests_during_and_after_shutdown_are_rejected(sandbox: Sandbox) -> None:
+    authorizer = SlowCancelAuthorizer()
+    mgr = manager(sandbox, authorizer=authorizer)
+    rpc = ModelRpc(mgr)
+    first = asyncio.create_task(
+        rpc.handle_message(
+            PEER,
+            {"type": "models.install", "rpc_version": "1", "id": "model-base"},
+        )
+    )
+    await authorizer.started.wait()
+    closing = asyncio.create_task(rpc.aclose())
+    await authorizer.cancelled.wait()
+
+    # A request arriving while the first cancellation cleanup is still running
+    # is rejected before it can start a new authorization or request task.
+    during = await rpc.handle_message(
+        PEER,
+        {"type": "models.install", "rpc_version": "1", "id": "model-other"},
+    )
+    assert during["type"] == "provider.error"
+    assert during["code"] == "cancelled"
+    assert "shutting down" in during["message"]
+    assert len(authorizer.calls) == 1
+    # The manager gate rejects a direct new change too.
+    with pytest.raises(ModelError) as closing_error:
+        await mgr.install("model-base", PEER)
+    assert closing_error.value.code == "cancelled"
+    assert len(authorizer.calls) == 1
+
+    authorizer.release.set()
+    first_reply = await first
+    assert first_reply["type"] == "provider.error"
+    assert first_reply["code"] == "cancelled"
+    await closing
+
+    # After shutdown completes, new control requests still get a clean error.
+    for request in (
+        {"type": "models.list", "rpc_version": "1"},
+        {"type": "models.install", "rpc_version": "1", "id": "model-base"},
+    ):
+        after = await rpc.handle_message(PEER, request)
+        assert after["type"] == "provider.error"
+        assert after["code"] == "cancelled"
+        assert "shutting down" in after["message"]
+    assert len(authorizer.calls) == 1
+    assert sandbox.calls() == []
+    assert not sandbox.state.exists()
+
+
+async def test_a_request_arriving_during_shutdown_cannot_block_server_close(
+    sandbox: Sandbox, tmp_path: Path
+) -> None:
+    authorizer = SlowCancelAuthorizer()
+    mgr = manager(sandbox, authorizer=authorizer)
+    socket_path = tmp_path / "provider.sock"
+    cm = serve_unix(FakeAdapter(), socket_path, control=ModelRpc(mgr))
+    await cm.__aenter__()
+    first_client = None
+    second_client = None
+    exited = False
+    try:
+        first_client = await unix_connect(str(socket_path), ping_interval=None)
+        greeting = json.loads(await first_client.recv())
+        assert greeting["type"] == "session.created"
+        second_client = await unix_connect(str(socket_path), ping_interval=None)
+        greeting = json.loads(await second_client.recv())
+        assert greeting["type"] == "session.created"
+
+        await first_client.send(
+            json.dumps({"type": "models.install", "rpc_version": "1", "id": "model-base"})
+        )
+        await authorizer.started.wait()
+        close_task = asyncio.create_task(cm.__aexit__(None, None, None))
+        await authorizer.cancelled.wait()
+
+        with contextlib.suppress(ConnectionClosed):
+            await second_client.send(
+                json.dumps({"type": "models.install", "rpc_version": "1", "id": "model-other"})
+            )
+        with pytest.raises(ConnectionClosed):
+            await asyncio.wait_for(second_client.recv(), timeout=1.0)
+        assert len(authorizer.calls) == 1
+        assert not close_task.done()
+
+        released = time.monotonic()
+        authorizer.release.set()
+        await asyncio.wait_for(close_task, timeout=1.0)
+        exited = True
+        assert time.monotonic() - released < 1.0
+        assert len(authorizer.calls) == 1
+        assert status_of(mgr).state == ABSENT
+        assert sandbox.calls() == []
+        assert not sandbox.state.exists()
+    finally:
+        for client in (first_client, second_client):
+            if client is not None:
+                with contextlib.suppress(Exception):
+                    await client.close()
+        if not exited:
+            authorizer.release.set()
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(cm.__aexit__(None, None, None), timeout=2.0)
 
 
 async def test_closing_the_server_with_a_pending_authorization_cancels_it_promptly(

@@ -243,6 +243,94 @@ async def test_task_cancellation_sends_cancel_closes_and_reraises() -> None:
     assert connection.closed
 
 
+async def test_connect_completing_at_timeout_still_closes_the_connection() -> None:
+    """The timeout wins the race after __aenter__ already returned a live one."""
+    connection = RecordingConnection()
+    authorizer = polkit.PolkitAuthorizer(
+        timeout_s=0.0,
+        cancel_grace_s=0.1,
+        connect=connect_one(connection),
+    )
+
+    result = await authorizer.authorize(PEER, polkit.INSTALL_ACTION)
+
+    assert not result.allowed
+    assert result.code == "authorization_unavailable"
+    assert connection.checks == []
+    assert connection.events == ["open", "close"]
+    assert connection.closed
+
+
+async def test_connect_completing_as_cancellation_arrives_still_closes_the_connection() -> None:
+    """Cancellation wins after connect_task completed with a live connection."""
+    connection = RecordingConnection()
+    task: asyncio.Task[polkit.Authorization] | None = None
+
+    class CancellingContext(ConnectionContext):
+        async def __aenter__(self) -> RecordingConnection:
+            self.connection.events.append("open")
+            assert task is not None
+            task.cancel()
+            return self.connection
+
+    authorizer = polkit.PolkitAuthorizer(
+        timeout_s=10.0,
+        cancel_grace_s=0.1,
+        connect=lambda: CancellingContext(connection),
+    )
+    task = asyncio.create_task(authorizer.authorize(PEER, polkit.INSTALL_ACTION))
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert connection.checks == []
+    assert connection.events == ["open", "close"]
+    assert connection.closed
+
+
+class CancellationResistantConnectContext:
+    def __init__(self, connection: RecordingConnection) -> None:
+        self.connection = connection
+        self.release = asyncio.Event()
+
+    async def __aenter__(self) -> RecordingConnection:
+        self.connection.events.append("open")
+        while not self.release.is_set():
+            try:
+                await self.release.wait()
+            except asyncio.CancelledError:
+                continue
+        return self.connection
+
+    async def __aexit__(self, *exc: object) -> bool:
+        self.connection.events.append("close")
+        self.connection.closed = True
+        return False
+
+
+async def test_connect_completing_after_cleanup_grace_is_still_closed() -> None:
+    connection = RecordingConnection()
+    context = CancellationResistantConnectContext(connection)
+    authorizer = polkit.PolkitAuthorizer(
+        timeout_s=0.0,
+        cancel_grace_s=0.02,
+        connect=lambda: context,
+    )
+
+    result = await authorizer.authorize(PEER, polkit.INSTALL_ACTION)
+    assert result.code == "authorization_unavailable"
+    assert not connection.closed
+
+    context.release.set()
+    for _ in range(100):
+        if connection.closed:
+            break
+        await asyncio.sleep(0.01)
+
+    assert connection.events == ["open", "close"]
+    assert connection.closed
+
+
 def test_each_check_uses_a_unique_cancellation_id() -> None:
     connection = RecordingConnection((True, False, False))
     authorizer = polkit.PolkitAuthorizer(connect=connect_one(connection))
