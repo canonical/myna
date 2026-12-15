@@ -434,6 +434,7 @@ impl ProcessingUi {
         label.add_css_class("caption");
         label.add_css_class("dim-label");
         label.set_xalign(1.0);
+        label.set_wrap(true);
         // One line while the row is wide, as "Installing..." is; wrapping
         // only when the row is narrow.
         label.add_tick_callback(|label, _| {
