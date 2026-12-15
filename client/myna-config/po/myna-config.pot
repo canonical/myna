@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 01:35+0000\n"
+"POT-Creation-Date: 2026-12-15 01:47+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -193,7 +193,7 @@ msgstr ""
 msgid "Dictation runs locally, with no data leaving your computer."
 msgstr ""
 
-#: data/onboarding-window.blp:24 src/onboarding_ui.rs:1018
+#: data/onboarding-window.blp:24 src/onboarding_ui.rs:1020
 msgid "Next"
 msgstr ""
 
@@ -292,7 +292,7 @@ msgstr ""
 msgid "The model changed while it was being switched on. Try again."
 msgstr ""
 
-#: src/backend_ui/mod.rs:286 src/backend_ui/mod.rs:356 src/onboarding_ui.rs:783
+#: src/backend_ui/mod.rs:286 src/backend_ui/mod.rs:356 src/onboarding_ui.rs:785
 #: src/ui/status_page.rs:70 src/processing_ui.rs:607
 msgid "Details"
 msgstr ""
@@ -886,31 +886,31 @@ msgstr ""
 msgid "{failure}. {advice}"
 msgstr ""
 
-#: src/onboarding_ui.rs:746
+#: src/onboarding_ui.rs:748
 msgid "Could not cancel the install"
 msgstr ""
 
-#: src/onboarding_ui.rs:904 src/onboarding_ui.rs:911 src/onboarding_ui.rs:1204
+#: src/onboarding_ui.rs:906 src/onboarding_ui.rs:913 src/onboarding_ui.rs:1204
 msgid "Could not set up Dictation"
 msgstr ""
 
-#: src/onboarding_ui.rs:906
+#: src/onboarding_ui.rs:908
 msgid "The system is busy installing software. Try again in a moment."
 msgstr ""
 
-#: src/onboarding_ui.rs:1020
+#: src/onboarding_ui.rs:1022
 msgid "Continue to the next onboarding step."
 msgstr ""
 
-#: src/onboarding_ui.rs:1023
+#: src/onboarding_ui.rs:1025
 msgid "Done"
 msgstr ""
 
-#: src/onboarding_ui.rs:1025
+#: src/onboarding_ui.rs:1027
 msgid "Close Myna Settings."
 msgstr ""
 
-#: src/onboarding_ui.rs:1098
+#: src/onboarding_ui.rs:1100
 msgid "Cancelling the install…"
 msgstr ""
 
