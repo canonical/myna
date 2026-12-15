@@ -441,6 +441,7 @@ impl ProcessingUi {
         let ui = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let configurator = PkexecSystemConfigurator::new(Arc::new(GioCommandRunner));
+            let mut meter = text_install::Meter::new();
             loop {
                 crate::backend_ui::glib_sleep(std::time::Duration::from_millis(500)).await;
                 let changes = configurator
@@ -449,9 +450,8 @@ impl ProcessingUi {
                 let Some(ui) = ui.upgrade().filter(|ui| ui.busy_with(&snap)) else {
                     return;
                 };
-                if let Ok(changes) = changes {
-                    ui.set_progress(text_install::download_percent(&changes, &snap));
-                }
+                let percent = meter.read(changes.as_deref().ok(), &snap, std::time::Instant::now());
+                ui.set_progress(percent);
             }
         });
     }

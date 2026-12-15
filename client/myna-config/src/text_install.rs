@@ -13,11 +13,13 @@
 //! that gap. With the bug fixed, only a new connection needs the restart.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
 
 use crate::diagnostics::InstalledSnap;
 use crate::domain::ContentConnections;
+use crate::install_progress::{Tracker, STALL};
 use crate::ports::{SetUpPlan, SystemConfigurator, SystemConfiguratorError};
-use crate::snap_changes::{apply_progress, ApplyProgress, ChangeInProgress};
+use crate::snap_changes::ChangeInProgress;
 use crate::snap_install::{components_request, follow_change, ChangeFailure, Follow};
 
 /// Where a curated provider snap stands on this machine.
@@ -60,17 +62,52 @@ pub fn dictating(state: &str) -> bool {
     )
 }
 
-/// How much of the download snapd is running for `snap` has arrived, in
-/// percent. Each download is counted by itself: snapd names the size of
-/// the next only once it starts, so a sum would have to guess. None while
-/// nothing downloads.
-pub fn download_percent(changes: &[ChangeInProgress], snap: &str) -> Option<u8> {
-    match apply_progress(changes, snap)? {
-        // snapd's placeholder for a size it does not know yet is 1.
-        ApplyProgress::Download { done, total, .. } if total > 1 => {
-            u8::try_from(u128::from(done) * 100 / u128::from(total)).ok()
+/// What the page shows of the install of one snap: how much of its
+/// downloads has arrived, held across the gap between one download and the
+/// next as onboarding's [`Tracker`] holds it. None until a download shows.
+#[derive(Debug)]
+pub struct Meter {
+    tracker: Tracker,
+    percent: Option<u8>,
+}
+
+impl Default for Meter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Meter {
+    pub fn new() -> Self {
+        Self {
+            tracker: Tracker::new(0, STALL),
+            percent: None,
         }
-        ApplyProgress::Download { .. } | ApplyProgress::Change { .. } => None,
+    }
+
+    /// Fold in one read of snapd's changes at `now`: the unfinished change
+    /// on `snap` that downloads, if one is listed. `read` is None when
+    /// snapd could not be read, which leaves the position where it was.
+    pub fn read(
+        &mut self,
+        read: Option<&[ChangeInProgress]>,
+        snap: &str,
+        now: Instant,
+    ) -> Option<u8> {
+        let Some(changes) = read else {
+            self.tracker.unreadable(now);
+            return self.percent;
+        };
+        let download = changes
+            .iter()
+            .find(|change| change.concerns(&[snap]) && change.downloads().any);
+        if let Some(change) = download {
+            let progress = self.tracker.observe(change, now);
+            // Never a whole download while the change is listed: the next
+            // one's size is announced only when its task starts.
+            self.percent = Some(progress.percent.min(99));
+        }
+        self.percent
     }
 }
 
@@ -179,21 +216,71 @@ async fn finish(
 mod tests {
     use super::*;
 
-    #[test]
-    fn progress_is_the_running_download_of_a_change_on_the_snap() {
-        let changes = |status: &str, done: u64, total: u64| {
-            let task = serde_json::json!({"kind": "download-component", "status": status,
-                "progress": {"label": "myna-text+model-x", "done": done, "total": total}});
-            crate::snap_changes::parse_changes(serde_json::json!([{"id": "1",
-                "summary": "Install \"myna-text\" snap with component", "tasks": [task]}]))
-            .unwrap()
+    /// Change 3184's install of a snap and its model (2026-12-12), read
+    /// once a second: the snap downloads, the component sits at 1/1, then
+    /// bytes arrive.
+    fn frame(snap: (&str, u64, u64), model: Option<(&str, u64, u64)>) -> Vec<ChangeInProgress> {
+        let task = |kind: &str, status: &str, label: &str, done, total| {
+            serde_json::json!({"kind": kind, "status": status,
+                "progress": {"label": label, "done": done, "total": total}})
         };
-        let of = |status, done, total| download_percent(&changes(status, done, total), "myna-text");
-        assert_eq!(of("Doing", 43, 100), Some(43));
-        assert_eq!(of("Doing", 0, 1), None);
-        assert_eq!(of("Done", 100, 100), None);
+        let mut tasks = vec![task("download-snap", snap.0, "myna-text", snap.1, snap.2)];
+        if let Some((status, done, total)) = model {
+            let label = if total > 1 { "myna-text+model-x" } else { "" };
+            tasks.push(task("download-component", status, label, done, total));
+        }
+        crate::snap_changes::parse_changes(serde_json::json!([{"id": "1",
+            "kind": "install-snap", "ready": false, "status": "Doing",
+            "summary": "Install \"myna-text\" snap with component", "tasks": tasks}]))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_percentage_holds_between_downloads_and_never_falls() {
+        const SNAP: u64 = 46_000_000;
+        const MODEL: u64 = 730_000_000;
+        let mut meter = Meter::new();
+        let start = Instant::now();
+        let frames = [
+            frame(("Doing", SNAP / 2, SNAP), None),
+            frame(("Done", SNAP, SNAP), None),
+            frame(("Done", SNAP, SNAP), Some(("Doing", 1, 1))),
+            frame(("Done", SNAP, SNAP), Some(("Doing", MODEL / 10, MODEL))),
+            frame(("Done", SNAP, SNAP), Some(("Doing", MODEL / 2, MODEL))),
+            frame(("Done", SNAP, SNAP), Some(("Done", MODEL, MODEL))),
+        ];
+        let mut last = 0;
+        for (index, changes) in frames.iter().enumerate() {
+            let now = start + std::time::Duration::from_secs(index as u64);
+            let shown = meter.read(Some(changes), "myna-text", now);
+            let percent = shown.unwrap_or_else(|| panic!("frame {index}: no percentage"));
+            assert!(
+                percent >= last,
+                "frame {index}: fell from {last} to {percent}"
+            );
+            last = percent;
+        }
+        assert_eq!(last, 99, "the change is still listed, mounting");
+    }
+
+    #[test]
+    fn the_percentage_stays_when_snapd_cannot_be_read_and_when_the_change_is_gone() {
+        let mut meter = Meter::new();
+        let start = Instant::now();
+        let moving = frame(("Done", 9, 9), Some(("Doing", 5_000, 10_000)));
+        let seen = meter.read(Some(&moving), "myna-text", start);
+        assert!(seen.is_some());
+        let later = start + std::time::Duration::from_secs(30);
+        assert_eq!(meter.read(None, "myna-text", later), seen);
+        assert_eq!(meter.read(Some(&[]), "myna-text", later), seen);
+    }
+
+    #[test]
+    fn another_snaps_change_is_not_this_ones() {
+        let mut meter = Meter::new();
+        let other = frame(("Doing", 5, 10), None);
         assert_eq!(
-            download_percent(&changes("Doing", 1, 2), "myna-translation"),
+            meter.read(Some(&other), "myna-translation", Instant::now()),
             None
         );
     }
