@@ -87,7 +87,7 @@ async fn perf_hermetic_per_segment_overhead_within_tolerance() {
     );
     assert_eq!(controller.state(), DictationState::Idle);
 
-    let per_segment = elapsed / SEGMENTS as u32;
+    let per_segment = elapsed / u32::try_from(SEGMENTS).unwrap();
     assert!(
         per_segment < TOLERANCE_PER_SEGMENT,
         "per-segment overhead {per_segment:?} exceeds tolerance {TOLERANCE_PER_SEGMENT:?}"

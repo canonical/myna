@@ -863,7 +863,8 @@ struct CaptionBackend {
 
 impl myna_desktop::captions::CaptionSessions for CaptionBackend {
     fn speaker(&self) -> Option<Arc<dyn myna_platform::speech::Speaker>> {
-        Some(Arc::clone(&self.speaker) as _)
+        let speaker = Arc::clone(&self.speaker);
+        Some(speaker)
     }
 
     fn processor(
@@ -1196,12 +1197,14 @@ async fn run_controller(
     );
     let tape = myna_desktop::tape::Tape::default();
     let served = Live::new(None);
+    let pipeline_clipboard = Arc::clone(&clipboard);
+    let pipeline_speaker = Arc::clone(&speaker);
     let pipeline = pipeline
-        .clipboard(Arc::clone(&clipboard) as _)
+        .clipboard(pipeline_clipboard)
         .activity(Arc::clone(&activity))
         .tape(tape.clone())
         .served(served.clone())
-        .speaker(Arc::clone(&speaker) as _);
+        .speaker(pipeline_speaker);
     let pipeline = pipeline.per_press({
         let live = live.clone();
         move || live.press_graph()
@@ -1209,6 +1212,7 @@ async fn run_controller(
     pipeline.rescan_on(rescan);
     // A file is its own job beside the dictation: its steps and outputs, its
     // own backend session, no indicator, cues or press.
+    let file_speaker = Arc::clone(&speaker);
     let file_pipeline = Pipeline::new(
         live.graph.subscribe(),
         live.language.clone(),
@@ -1219,7 +1223,7 @@ async fn run_controller(
         },
     )
     .clipboard(clipboard)
-    .speaker(Arc::clone(&speaker) as _)
+    .speaker(file_speaker)
     .files(Arc::clone(&files))
     .activity(Arc::clone(&activity))
     .per_press({

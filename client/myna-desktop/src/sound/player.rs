@@ -207,7 +207,7 @@ mod tests {
                 let clip = decode(set, cue).unwrap_or_else(|e| panic!("{set:?} {cue:?}: {e}"));
                 let ms = clip.duration().as_millis();
                 assert!((300..=600).contains(&ms), "{set:?} {cue:?} lasts {ms} ms");
-                let edge = (clip.rate() / 1000 * clip.channels()) as usize;
+                let edge = usize::try_from(clip.rate() / 1000 * clip.channels()).unwrap();
                 let samples = clip.samples();
                 let loudest = |part: &[f32]| part.iter().fold(0f32, |m, s| m.max(s.abs()));
                 assert!(
@@ -248,14 +248,17 @@ mod tests {
             [1.0, -2.0, 1.0],
             [-1.99004745483398, 0.99007225036621],
         );
-        let block = 2400;
+        let block = 2400_usize;
+        let block_f64 = f64::from(u16::try_from(block).unwrap());
         let power: Vec<f64> = (0..y.len() - block)
             .step_by(block / 2)
-            .map(|i| y[i..i + block].iter().map(|v| v * v).sum::<f64>() / block as f64)
+            .map(|i| y[i..i + block].iter().map(|v| v * v).sum::<f64>() / block_f64)
             .collect();
         let gate = power.iter().cloned().fold(0.0, f64::max) * 0.01;
         let kept: Vec<f64> = power.into_iter().filter(|&p| p > gate).collect();
-        -0.691 + 10.0 * (kept.iter().sum::<f64>() / kept.len() as f64).log10()
+        #[expect(clippy::as_conversions, reason = "test gated block count to f64 for LUFS")]
+        let kept_len = kept.len() as f64;
+        -0.691 + 10.0 * (kept.iter().sum::<f64>() / kept_len).log10()
     }
 
     /// Every set is equally loud as heard, not by peak: a band-limited set

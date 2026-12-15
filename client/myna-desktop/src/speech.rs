@@ -285,7 +285,8 @@ impl Speaker for VoiceSpeech {
                     myna_core::info_log!(
                         "process",
                         "read aloud: playing {} ms of audio, {} ms after the voice took the text",
-                        samples.len() as u64 * 1000 / u64::from(rate.max(1)),
+                        u64::try_from(samples.len()).unwrap_or(u64::MAX) * 1000
+                            / u64::from(rate.max(1)),
                         accepted.elapsed().as_millis()
                     );
                 }

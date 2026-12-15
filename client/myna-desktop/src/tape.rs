@@ -64,7 +64,9 @@ impl Tape {
         let Some(format) = reel.format else {
             return;
         };
-        let cap = (format.bytes_per_second() as usize).saturating_mul(MAX_SECONDS as usize);
+        let cap = usize::try_from(format.bytes_per_second())
+            .unwrap_or(usize::MAX)
+            .saturating_mul(usize::try_from(MAX_SECONDS).unwrap_or(usize::MAX));
         // Chunks and the cap are whole frames, so the cut is on a frame too.
         let room = cap.saturating_sub(reel.pcm.len());
         reel.pcm
@@ -134,7 +136,8 @@ mod tests {
         let tape = Tape::default();
         tape.add(&[1, 2]);
         assert_eq!(tape.take(), None, "never started");
-        let cap = format().bytes_per_second() as usize * MAX_SECONDS as usize;
+        let cap = usize::try_from(format().bytes_per_second()).unwrap()
+            * usize::try_from(MAX_SECONDS).unwrap();
         *tape.reel() = Reel {
             format: Some(format()),
             pcm: vec![0; cap - 4],

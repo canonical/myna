@@ -20,7 +20,7 @@ pub const PUMP_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Clamp a raw level into the `[0.0, 1.0]` the contract advertises (E2).
 fn clamp_level(level: f32) -> f64 {
-    (level.clamp(0.0, 1.0)) as f64
+    f64::from(level.clamp(0.0, 1.0))
 }
 
 /// Run the level pump until the stats sender is dropped (session end). Reads

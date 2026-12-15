@@ -154,7 +154,7 @@ impl ClientRegistry {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         clients.insert(sender);
-        let count = clients.len() as u32;
+        let count = u32::try_from(clients.len()).unwrap_or(u32::MAX);
         self.has_clients
             .store(!clients.is_empty(), Ordering::SeqCst);
         count
@@ -166,7 +166,7 @@ impl ClientRegistry {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         clients.remove(sender);
-        let count = clients.len() as u32;
+        let count = u32::try_from(clients.len()).unwrap_or(u32::MAX);
         self.has_clients
             .store(!clients.is_empty(), Ordering::SeqCst);
         count
@@ -389,7 +389,7 @@ impl DictationObject {
     async fn register_client(&self, #[zbus(header)] header: Header<'_>) -> u32 {
         let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
         if sender.is_empty() {
-            return self.clients.len() as u32;
+            return u32::try_from(self.clients.len()).unwrap_or(u32::MAX);
         }
         let count = self.clients.insert(sender.clone());
         myna_core::info_log!("dbus", "RegisterClient {sender} -> {count} client(s)");
@@ -400,7 +400,7 @@ impl DictationObject {
     async fn unregister_client(&self, #[zbus(header)] header: Header<'_>) -> u32 {
         let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
         if sender.is_empty() {
-            return self.clients.len() as u32;
+            return u32::try_from(self.clients.len()).unwrap_or(u32::MAX);
         }
         let count = self.clients.remove(&sender);
         myna_core::info_log!("dbus", "UnregisterClient {sender} -> {count} client(s)");

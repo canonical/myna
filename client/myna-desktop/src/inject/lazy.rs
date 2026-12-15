@@ -126,9 +126,10 @@ pub struct IbusConnect;
 #[async_trait]
 impl Connect for IbusConnect {
     async fn connect(&mut self) -> Result<Box<dyn Injector>, InjectError> {
-        super::ibus::IbusInjector::connect()
-            .await
-            .map(|i| Box::new(i) as Box<dyn Injector>)
+        super::ibus::IbusInjector::connect().await.map(|i| {
+            let injector: Box<dyn Injector> = Box::new(i);
+            injector
+        })
     }
 
     fn capabilities(&self) -> TextInputCapabilities {

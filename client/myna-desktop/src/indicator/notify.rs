@@ -156,11 +156,13 @@ fn toast_text(state: &IndicatorState) -> Option<Text> {
 /// Server auto-dismisses `notice` after `server_hold_ms_for` (48 ms/char,
 /// ≥6000); client keeps showing, ignoring server `idle` until this timer.
 fn hold_ms_for(body: &str) -> u64 {
-    let len = body.chars().count() as f64;
-    const PER_CHAR_MS: f64 = 60.0;
-    const MIN_MS: f64 = 8000.0;
-    const MAX_MS: f64 = 15_000.0;
-    (len * PER_CHAR_MS).clamp(MIN_MS, MAX_MS) as u64
+    const PER_CHAR_MS: u64 = 60;
+    const MIN_MS: u64 = 8000;
+    const MAX_MS: u64 = 15_000;
+    u64::try_from(body.chars().count())
+        .unwrap_or(u64::MAX)
+        .saturating_mul(PER_CHAR_MS)
+        .clamp(MIN_MS, MAX_MS)
 }
 
 impl NotifyIndicator {
@@ -303,7 +305,8 @@ mod tests {
 
     fn rig() -> (NotifyIndicator, Arc<FakeToasts>) {
         let server = Arc::new(FakeToasts::default());
-        let indicator = NotifyIndicator::with(Arc::clone(&server) as _, |_| 0);
+        let toasts = Arc::clone(&server);
+        let indicator = NotifyIndicator::with(toasts, |_| 0);
         assert!(format!("{indicator:?}").contains("NotifyIndicator"));
         (indicator, server)
     }

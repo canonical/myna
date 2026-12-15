@@ -850,7 +850,7 @@ async fn the_field_reports_the_text_before_its_cursor() {
 
     field.wait_signal("RequireSurroundingText").await;
     let text = "how things turned.";
-    let cursor = text.chars().count() as u32;
+    let cursor = u32::try_from(text.chars().count()).unwrap();
     field
         .ic_call(
             IC_IFACE,

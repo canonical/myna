@@ -198,7 +198,7 @@ const ATTR_PREEDIT_WHOLE: u32 = 1;
 )]
 fn ibus_preedit_text(text: &str, hint: bool) -> Value<'static> {
     let attrs = if hint {
-        let end = text.chars().count() as u32;
+        let end = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
         vec![Value::from(
             StructureBuilder::new()
                 .add_field("IBusAttribute".to_string())
@@ -1725,7 +1725,7 @@ impl IbusTarget {
         // successive unstable hypotheses never accumulate. Cursor at the end
         // (chars). Mode is PREEDIT_CLEAR: focus-out must discard the volatile
         // text, never commit it.
-        let cursor = text.chars().count() as u32;
+        let cursor = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
         self.state.wrote(self.lease);
         match self
             .emit(

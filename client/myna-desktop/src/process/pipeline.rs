@@ -1251,9 +1251,8 @@ mod tests {
         use myna_core::graphs::{Output, Sink};
         let (tracker, _rx) = tracked();
         let board = std::sync::Arc::new(Board(Default::default()));
-        let mut p = pipeline(None, Vec::new())
-            .await
-            .clipboard(std::sync::Arc::clone(&board) as _);
+        let board_dyn = std::sync::Arc::clone(&board);
+        let mut p = pipeline(None, Vec::new()).await.clipboard(board_dyn);
         let mut graph = Graph::new("s", "S", Vec::new());
         graph.outputs = vec![Output {
             sink: Sink::Clipboard,
@@ -2167,9 +2166,8 @@ mod tests {
     #[tokio::test]
     async fn a_new_dictation_hushes_the_reading() {
         let voice = std::sync::Arc::new(Voice(Default::default(), false, Default::default()));
-        let mut p = pipeline(None, Vec::new())
-            .await
-            .speaker(std::sync::Arc::clone(&voice) as _);
+        let voice_dyn = std::sync::Arc::clone(&voice);
+        let mut p = pipeline(None, Vec::new()).await.speaker(voice_dyn);
         let hushes = || voice.2.load(std::sync::atomic::Ordering::SeqCst);
         let before = hushes();
         p.prepare();
@@ -2180,9 +2178,8 @@ mod tests {
     async fn a_read_aloud_output_speaks_after_the_end_and_is_recorded() {
         use myna_core::graphs::{Output, Sink};
         let voice = std::sync::Arc::new(Voice(Default::default(), false, Default::default()));
-        let mut p = pipeline(None, Vec::new())
-            .await
-            .speaker(std::sync::Arc::clone(&voice) as _);
+        let voice_dyn = std::sync::Arc::clone(&voice);
+        let mut p = pipeline(None, Vec::new()).await.speaker(voice_dyn);
         let mut graph = Graph::new("s", "S", Vec::new());
         graph.outputs = vec![Output {
             sink: Sink::Speak,
@@ -2239,9 +2236,8 @@ mod tests {
     async fn a_clipboard_output_copies_after_the_end_and_types_nothing() {
         use myna_core::graphs::{Output, Sink};
         let board = std::sync::Arc::new(Board(Default::default()));
-        let mut p = pipeline(None, Vec::new())
-            .await
-            .clipboard(std::sync::Arc::clone(&board) as _);
+        let board_dyn = std::sync::Arc::clone(&board);
+        let mut p = pipeline(None, Vec::new()).await.clipboard(board_dyn);
         let mut graph = Graph::new("s", "S", Vec::new());
         graph.outputs = vec![Output {
             sink: Sink::Clipboard,

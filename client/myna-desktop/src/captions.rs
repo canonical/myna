@@ -1162,10 +1162,11 @@ mod tests {
         let board = Board::default();
         let (wanted, wanted_rx) = watch::channel(graphs);
         let (nodes, nodes_rx) = watch::channel(nodes);
+        let sessions = Arc::clone(&fake);
         let task = Task(tokio::spawn(serve(
             wanted_rx,
             nodes_rx,
-            Arc::clone(&fake) as _,
+            sessions,
             board.clone(),
             Timing::default(),
         )));
@@ -1868,7 +1869,8 @@ mod tests {
     async fn a_read_aloud_output_speaks_each_finished_caption_sentence() {
         let rig = rig(vec![app(7, "Firefox")], vec![reading_graph()]);
         let heard = Arc::new(Heard::default());
-        *rig.fake.speaker.lock().unwrap() = Some(Arc::clone(&heard) as _);
+        let speaker = Arc::clone(&heard);
+        *rig.fake.speaker.lock().unwrap() = Some(speaker);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Ready,
             OrchestratorEvent::Language("en".into()),
@@ -1898,7 +1900,8 @@ mod tests {
         );
         let rig = rig(vec![app(7, "Firefox")], vec![graph]);
         let heard = Arc::new(Heard::default());
-        *rig.fake.speaker.lock().unwrap() = Some(Arc::clone(&heard) as _);
+        let speaker = Arc::clone(&heard);
+        *rig.fake.speaker.lock().unwrap() = Some(speaker);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Ready,
             OrchestratorEvent::Language("en".into()),
@@ -1931,7 +1934,8 @@ mod tests {
         graph.voice = Some("es-one".into());
         let rig = rig(vec![app(7, "Firefox")], vec![graph]);
         let heard = Arc::new(Heard::default());
-        *rig.fake.speaker.lock().unwrap() = Some(Arc::clone(&heard) as _);
+        let speaker = Arc::clone(&heard);
+        *rig.fake.speaker.lock().unwrap() = Some(speaker);
         *rig.fake.provider.lock().unwrap() = Some(translator("both", "es", Duration::ZERO));
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Language("en".into()),
@@ -1957,7 +1961,8 @@ mod tests {
     async fn a_sentence_the_drafts_agree_on_is_spoken_before_the_model_commits_it() {
         let rig = rig(vec![app(7, "Firefox")], vec![reading_graph()]);
         let heard = Arc::new(Heard::default());
-        *rig.fake.speaker.lock().unwrap() = Some(Arc::clone(&heard) as _);
+        let speaker = Arc::clone(&heard);
+        *rig.fake.speaker.lock().unwrap() = Some(speaker);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Ready,
             OrchestratorEvent::Language("en".into()),
@@ -1983,7 +1988,8 @@ mod tests {
     async fn the_commit_after_an_early_reading_adds_only_what_is_new() {
         let rig = rig(vec![app(7, "Firefox")], vec![reading_graph()]);
         let heard = Arc::new(Heard::default());
-        *rig.fake.speaker.lock().unwrap() = Some(Arc::clone(&heard) as _);
+        let speaker = Arc::clone(&heard);
+        *rig.fake.speaker.lock().unwrap() = Some(speaker);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Ready,
             OrchestratorEvent::Language("en".into()),
@@ -2177,7 +2183,8 @@ mod tests {
             )],
         );
         let heard = Arc::new(Heard::default());
-        *rig.fake.speaker.lock().unwrap() = Some(Arc::clone(&heard) as _);
+        let speaker = Arc::clone(&heard);
+        *rig.fake.speaker.lock().unwrap() = Some(speaker);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Ready,
             OrchestratorEvent::Final("Hello there. Bye.".into()),

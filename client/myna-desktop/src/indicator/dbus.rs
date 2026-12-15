@@ -65,11 +65,13 @@ pub fn map_state(state: &IndicatorState, ready_seen: bool) -> &'static str {
 /// Hold is dynamic per text length, longer than the notifier's previous
 /// hold but shorter than the client's new slower hold.
 fn server_hold_ms_for(reason: &str) -> u64 {
-    let len = reason.chars().count() as f64;
-    const PER_CHAR_MS: f64 = 48.0;
-    const MIN_MS: f64 = 6000.0;
-    const MAX_MS: f64 = 12000.0;
-    (len * PER_CHAR_MS).clamp(MIN_MS, MAX_MS) as u64
+    const PER_CHAR_MS: u64 = 48;
+    const MIN_MS: u64 = 6000;
+    const MAX_MS: u64 = 12000;
+    u64::try_from(reason.chars().count())
+        .unwrap_or(u64::MAX)
+        .saturating_mul(PER_CHAR_MS)
+        .clamp(MIN_MS, MAX_MS)
 }
 
 /// Publishes `IndicatorState` transitions as `State`/`StatusMessage` property

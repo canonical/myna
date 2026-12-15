@@ -205,8 +205,14 @@ fn alike(a: &str, b: &str) -> f64 {
             .collect()
     };
     let (a, b) = (words(a), words(b));
-    let shared = a.intersection(&b).count() as f64;
-    let all = a.union(&b).count() as f64;
+    #[expect(
+        clippy::as_conversions,
+        reason = "word-set sizes to f64 for Jaccard similarity ratio"
+    )]
+    let (shared, all) = (
+        a.intersection(&b).count() as f64,
+        a.union(&b).count() as f64,
+    );
     if all == 0.0 { 1.0 } else { shared / all }
 }
 
