@@ -334,6 +334,21 @@ setup editor's Name keeps focus and caret while typed in (`focused:` and
 file and keeps the caret, and live captions carry two speakers in the
 daemon's `Captions` property.
 
+The `choices-steps` suite (`# requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP`,
+snapshot `rig`, GNOME) picks what no other suite does, on the real models and
+the tree's myna-text, with espeak-ng clips played into the virtual microphone:
+no steps (the control), then Tidy up speech, Numbers as digits, Email and web
+addresses, Emoji and Spoken punctuation in one setup, Translate to Spanish
+and German, three outputs at once (type, clipboard, a granted file), a file
+setup on Whisper with steps (to a text file, then to the clipboard), and a
+captions setup on Whisper with Translate. The speech model writes some
+numbers and addresses itself, so what Numbers and Addresses did is a `NOTE:`
+line, the record of past dictations being the proof that each step ran. A
+`NOTE:` is a known product gap with a task id (a chunk committed at the stop
+and not typed; Whisper captions that show nothing until the video pauses) that
+the suite reports without failing; the clip ends with filler sentences so no
+assertion depends on the last chunks. Add a step to Settings' menus here.
+
 The `diagnostics-drift` suite (`# requires: E2E_MYNA_SNAP`, since only the
 tree's daemon publishes `Features`) stores a Files setup that labels speakers
 on the image's Parakeet and a vocabulary word, then reads the Diagnostics
