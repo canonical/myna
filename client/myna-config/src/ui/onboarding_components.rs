@@ -138,8 +138,18 @@ impl OnboardingComponents {
         self.imp().cancel_button.get()
     }
 
-    pub fn show_cancel(&self, shown: bool) {
-        self.imp().cancel_button.set_visible(shown);
+    /// Cancel under the status line while an install runs; dimmed once
+    /// pressed, so the page keeps its height.
+    pub fn show_cancel(&self, shown: bool, enabled: bool) {
+        let button = &self.imp().cancel_button;
+        let appears = shown && !button.is_visible();
+        button.set_visible(shown);
+        button.set_sensitive(enabled);
+        // With large text the page is taller than the window, and the button
+        // would wait below the Next bar for a scroll nobody knows to make.
+        if appears {
+            self.scroll_to_status();
+        }
     }
 
     pub fn status_progress(&self) -> gtk::ProgressBar {
@@ -196,7 +206,7 @@ impl OnboardingComponents {
 }
 
 impl OnboardingComponents {
-    /// Where the status line is, when large text makes the page taller than
+    /// Where the status line and Cancel are, when large text makes the page taller than
     /// the window and the line would wait below the Next bar for a scroll
     /// nobody knows to make. Only as it appears, or turns into a warning:
     /// after that the reader keeps the page where they put it.

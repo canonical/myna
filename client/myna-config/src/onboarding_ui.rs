@@ -1111,13 +1111,11 @@ impl OnboardingUi {
         };
         // Only an install snapd runs can be stopped: not the prompt before
         // it, nor the steps after it.
-        page.show_cancel(
-            !self.cancelling.get()
-                && !setting_up
-                && progress.is_some_and(|(id, _)| {
-                    matches!(self.installs.borrow().get(&id), Some(Install::Running(_)))
-                }),
-        );
+        let stoppable = !setting_up
+            && progress.is_some_and(|(id, _)| {
+                matches!(self.installs.borrow().get(&id), Some(Install::Running(_)))
+            });
+        page.show_cancel(stoppable, !self.cancelling.get());
         let input_method = input_method_blocker(components).filter(|_| !self.busy.get());
         let size = match model.filter(|_| offer) {
             Some(model) => match remaining_download(components, &model) {
