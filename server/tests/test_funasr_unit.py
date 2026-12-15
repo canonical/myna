@@ -131,7 +131,8 @@ def test_accepts_every_advertised_language():
 def test_capabilities_describe_multilingual_punctuated_model():
     caps = FunasrAdapter().capabilities()
     assert caps.models == ("sensevoice-small",)
-    assert caps.languages == ("auto", "zh", "en", "yue", "ja", "ko")
+    assert caps.languages == ("auto", "zh", "yue", "ja", "ko")
+    assert "en" not in caps.languages
     assert caps.punctuation is True  # FR-008: withitn punctuates and cases
     assert caps.translation is False
     assert caps.input_formats == (FUNASR_FORMAT,)
@@ -546,11 +547,37 @@ async def test_the_sessions_spoken_language_is_what_sensevoice_is_told(spoken, t
 
 
 async def test_a_language_set_on_the_adapter_wins_over_the_sessions():
-    adapter = FunasrAdapter(language="en")
+    adapter = FunasrAdapter(language="ja")
     model = _StubModel()
     adapter._load_model = _stub_load(adapter, model)
     await _drive_session(adapter, SessionConfig(language="zh"), [_pcm_seconds(0.1)])
-    assert model.calls[-1][1]["language"] == "en"
+    assert model.calls[-1][1]["language"] == "ja"
+
+
+def test_english_is_not_a_language_to_pin():
+    with pytest.raises(ValueError, match="language must be one of"):
+        FunasrAdapter(language="en")
+
+
+async def test_an_english_session_is_left_to_detect_the_language():
+    adapter = FunasrAdapter()
+    model = _StubModel()
+    adapter._load_model = _stub_load(adapter, model)
+    await _drive_session(adapter, SessionConfig(language="en"), [_pcm_seconds(0.1)])
+    assert model.calls[-1][1]["language"] == "auto"
+
+
+async def test_chinese_speech_keeps_the_english_words_in_it():
+    """What Chinese speakers say with English words in it stays one Chinese
+    session: told zh, SenseVoice's own text, English words included, is typed."""
+    said = "我们明天开个 meeting 然后 review 一下 code。"
+    pcm = _positional_speech(6.0)
+    adapter = FunasrAdapter(streaming=True)
+    model = _StubModel()
+    adapter._load_model = _stub_load(adapter, model)
+    adapter._decode = lambda *_: (f"<|zh|><|NEUTRAL|><|Speech|><|withitn|>{said}", 0.96)
+    events = await _drive_session(adapter, SessionConfig(language="zh"), _chunked(pcm, 0.1))
+    assert [e.text for e in _finals(events, Disposition.COMMITTED)] == [said]
 
 
 async def test_decode_receives_normalised_float32_samples():

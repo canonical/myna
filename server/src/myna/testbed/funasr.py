@@ -59,9 +59,10 @@ from myna.testbed.streaming.strategies import (
 FUNASR_RATE = 16_000
 FUNASR_FORMAT = AudioFormat(sample_rate_hz=FUNASR_RATE, channels=1, sample_width_bytes=2)
 
-# Language set matches SenseVoice's lid_dict.
-# https://github.com/FunAudioLLM/SenseVoice
-_LANGUAGES = ("auto", "zh", "en", "yue", "ja", "ko")
+# SenseVoice's lid_dict (https://github.com/FunAudioLLM/SenseVoice) less
+# English: it garbles it, so Myna does not offer it. English words inside
+# Chinese speech decode as before under zh or auto.
+_LANGUAGES = ("auto", "zh", "yue", "ja", "ko")
 
 # Warm-up uses identical parameters to the reference MyVoiceTyping app
 # (research.md Decision 8).
