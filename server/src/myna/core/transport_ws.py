@@ -129,26 +129,64 @@ _COALESCE_BYTES = 3200
 _log = logging.getLogger(__name__)
 
 
+def start_time(pid: int) -> int | None:
+    """Field 22 (starttime) of ``/proc/<pid>/stat``, or None when it is gone.
+
+    Polkit pairs the pid with this value so a reused pid cannot inherit an
+    authorization. The comm field is the only one that may contain ``)`` and
+    it is first, so the last ``)`` starts the fixed fields; polkit's
+    ``polkitunixprocess.c`` parses it the same way. Reading the start time is
+    racy (the process may exit or be replaced), but that only affects
+    expiring a permission after the process is gone, as snapd notes.
+    """
+    if pid <= 0:
+        return None
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    return _start_time_from_stat(stat)
+
+
+def _start_time_from_stat(stat: str) -> int | None:
+    close = stat.rfind(")")
+    if close < 0:
+        return None
+    fields = stat[close + 2 :].split()
+    if len(fields) < 20:
+        return None
+    try:
+        return int(fields[19])
+    except ValueError:
+        return None
+
+
 @dataclasses.dataclass(frozen=True)
 class PeerCredentials:
     """The kernel's view of the process on the other end of the socket.
 
     Read from SO_PEERCRED, never from the request: a peer cannot name another
-    process's credentials.
+    process's credentials. ``start_time`` is captured with the credentials at
+    connection acceptance so later uses never re-read ``/proc``; it is
+    ``None`` when the process exited or the stat file was unavailable, and
+    privileged callers must fail closed.
     """
 
     pid: int
     uid: int
     gid: int
+    start_time: int | None
 
 
 def peer_credentials(ws: ServerConnection) -> PeerCredentials | None:
-    """The connecting process's pid/uid/gid, or ``None`` when unavailable.
+    """The connecting process's pid/uid/gid/start-time, or ``None`` when unavailable.
 
     The websockets transport keeps the accepted ``socket`` object, which still
     has the peer credentials on a Unix socket. A platform without
     SO_PEERCRED, or a transport that no longer exposes the socket, yields
-    ``None``; callers must fail closed for anything privileged.
+    ``None``; callers must fail closed for anything privileged. Called at the
+    start of the connection handler, before the greeting and first frame, so
+    the snapshot cannot change while the connection is open.
     """
     transport = getattr(ws, "transport", None)
     sock = transport.get_extra_info("socket") if transport is not None else None
@@ -163,34 +201,58 @@ def peer_credentials(ws: ServerConnection) -> PeerCredentials | None:
         pid, uid, gid = struct.unpack("3i", raw)
     except (AttributeError, OSError):
         return None
-    return PeerCredentials(pid=pid, uid=uid, gid=gid)
+    return PeerCredentials(pid=pid, uid=uid, gid=gid, start_time=start_time(pid))
 
 
 def peer_connected(ws: ServerConnection) -> bool:
     """Whether the peer still looks connected, without blocking or reading it.
 
     Checked after a polkit prompt so an install/remove does not start for a
-    client that has gone away. A closed WebSocket state or an EOF from
+    client that has gone away. A closed WebSocket state or an EOF/error from
     ``MSG_PEEK`` is definitive. A WebSocket close frame that is already
     buffered but not read yet looks like ordinary pending data, so an
     authorization completing in that exact window can still start the work;
     the next send then fails and no further state change is made.
+
+    asyncio exposes the transport's socket as a ``TransportSocket`` wrapper
+    with ``getsockopt``/``fileno`` but no ``recv``. Duplicate the descriptor
+    around the non-blocking peek so probing never consumes or closes the
+    transport's own socket.
     """
     state = getattr(ws, "state", None)
     if state is not None and state is not State.OPEN:
         return False
     transport = getattr(ws, "transport", None)
+    is_closing = getattr(transport, "is_closing", None)
+    if callable(is_closing) and is_closing():
+        return False
     sock = transport.get_extra_info("socket") if transport is not None else None
     dontwait = getattr(socket, "MSG_DONTWAIT", None)
-    if sock is None or not hasattr(sock, "recv") or dontwait is None:
+    if sock is None or dontwait is None:
         # Nothing to probe; the WebSocket state is still the best signal.
         return True
+    probe = sock
+    owned = False
     try:
-        data = sock.recv(1, socket.MSG_PEEK | dontwait)
+        if not hasattr(sock, "recv"):
+            fileno = sock.fileno()
+            if fileno < 0:
+                return False
+            probe = socket.fromfd(
+                fileno,
+                getattr(sock, "family", socket.AF_UNIX),
+                getattr(sock, "type", socket.SOCK_STREAM),
+                getattr(sock, "proto", 0),
+            )
+            owned = True
+        data = probe.recv(1, socket.MSG_PEEK | dontwait)
     except (BlockingIOError, InterruptedError):
         return True  # no bytes waiting: connected
     except OSError:
         return False
+    finally:
+        if owned:
+            probe.close()
     return bool(data)
 
 
@@ -207,7 +269,13 @@ class ControlConnection(Protocol):
 
     def handles(self, message: dict[str, Any]) -> bool: ...
 
-    async def serve(self, ws: ServerConnection, first: dict[str, Any]) -> None: ...
+    async def serve(
+        self,
+        ws: ServerConnection,
+        first: dict[str, Any],
+        *,
+        peer: PeerCredentials | None,
+    ) -> None: ...
 
     async def aclose(self) -> None: ...
 
@@ -496,6 +564,10 @@ class _SessionHandler:
         ``session.start`` -> internal ``myna.core`` wire; ``session.update`` ->
         IE115 dialect. Both dialects' clients skip the greeting as a control
         frame."""
+        # Snapshot the peer's kernel credentials and process start time at
+        # acceptance, before the greeting or any client-controlled frame: a
+        # later /proc change must not alter the subject used for authorization.
+        peer = peer_credentials(ws)
         caps = self._service.capabilities()
         default_model = caps.models[0] if caps.models else None
         # T027: advertise streaming mode on the greeting (additive; absent on
@@ -530,7 +602,7 @@ class _SessionHandler:
 
         message = self._json_object(opening)
         if self._control is not None and message is not None and self._control.handles(message):
-            await self._control.serve(ws, message)
+            await self._control.serve(ws, message, peer=peer)
             return
 
         update = self._parse_session_update(opening)

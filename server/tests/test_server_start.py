@@ -15,7 +15,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import stat
 import subprocess
 import sys
 import time
@@ -169,8 +168,8 @@ async def _startup_rpc(socket: Path) -> tuple[dict, dict, dict]:
         greeting = json.loads(await ws.recv())
         await ws.send(json.dumps({"type": "models.list", "rpc_version": "1"}))
         listing = json.loads(await ws.recv())
-        # The absent-model remove fast path writes the state file while the
-        # client is connected; it is the cheapest end-to-end state write.
+        # The absent-model remove is an unprivileged no-op: accepted absent,
+        # with no prompt and no state write.
         await ws.send(
             json.dumps(
                 {
@@ -212,11 +211,8 @@ def test_a_fresh_install_starts_and_serves_models_list(tmp_path: Path) -> None:
         assert box.modelctl_calls() == [], "the start must not call modelctl status or run"
 
         state_path = box.common / "model-state.json"
-        assert state_path.is_file(), "the state file is outside the writable share"
+        assert not state_path.exists(), "the no-op remove writes no state"
         assert not (box.socket.parent / "model-state.json").exists()
-        state = json.loads(state_path.read_text(encoding="utf-8"))
-        assert state["models"]["model-parakeet-int8"]["state"] == "absent"
-        assert stat.S_IMODE(state_path.stat().st_mode) == 0o600
     finally:
         _stop(proc)
 

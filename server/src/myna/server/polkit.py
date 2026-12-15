@@ -4,22 +4,28 @@ The provider server runs as root, but installing or removing a model is the
 requesting user's decision. The server therefore asks polkitd whether the
 process on the other end of the provider socket may perform the action; the
 subject is that process (a ``unix-process`` built from SO_PEERCRED's pid and
-uid plus the process start time), not this server. The polkit action is
-defined by the snap's policy file and installed by snapd's ``polkit``
-interface; see ``docs/model-install-rpc.md``.
+uid plus the process start time captured at connection acceptance), not this
+server. The polkit action is defined by the snap's policy file and installed
+by snapd's ``polkit`` interface; see ``docs/model-install-rpc.md``.
 
-``CheckAuthorization`` is a blocking D-Bus call, so it runs in a worker
-thread. A failed or unavailable polkit is a denial: the RPC fails closed.
+Each check opens its own async jeepney D-Bus connection on the event loop, so
+a slow prompt never occupies the default executor shared with model loading.
+On timeout or cancellation the same connection sends
+``CancelCheckAuthorization`` with the check's unique cancellation id (polkit
+scopes the id by the caller's unique bus name) and then closes. A failed or
+unavailable polkit is a denial: the RPC fails closed.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
-from collections.abc import Callable
+import uuid
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from myna.core.transport_ws import PeerCredentials
 
@@ -45,37 +51,28 @@ class Authorization:
     message: str | None = None
 
 
-def start_time(pid: int) -> int | None:
-    """Field 22 (starttime) of ``/proc/<pid>/stat``, or None when it is gone.
-
-    Polkit pairs the pid with this value so a reused pid cannot inherit an
-    authorization. The comm field is the only one that may contain ``)`` and
-    it is first, so the last ``)`` starts the fixed fields; polkit's
-    ``polkitunixprocess.c`` parses it the same way. Reading the start time is
-    racy (the process may exit or be replaced), but that only affects
-    expiring a permission after the process is gone, as snapd notes.
-    """
-    try:
-        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
-    except OSError:
-        return None
-    return _start_time_from_stat(stat)
+CheckResult = tuple[bool, bool, bool]
 
 
-def _start_time_from_stat(stat: str) -> int | None:
-    close = stat.rfind(")")
-    if close < 0:
-        return None
-    fields = stat[close + 2 :].split()
-    if len(fields) < 20:
-        return None
-    try:
-        return int(fields[19])
-    except ValueError:
-        return None
+class PolkitConnection(Protocol):
+    """One per-request D-Bus connection to the polkit authority."""
+
+    async def check(
+        self,
+        *,
+        pid: int,
+        uid: int,
+        start_time: int,
+        action: str,
+        details: dict[str, str],
+        allow_interaction: bool,
+        cancellation_id: str,
+    ) -> CheckResult: ...
+
+    async def cancel(self, cancellation_id: str) -> None: ...
 
 
-CheckAuthorization = Callable[[int, int, int, str, dict[str, str], bool], tuple[bool, bool, bool]]
+Connect = Callable[[], AbstractAsyncContextManager[PolkitConnection]]
 
 
 class Authorizer(Protocol):
@@ -89,21 +86,130 @@ class Authorizer(Protocol):
     ) -> Authorization: ...
 
 
-class PolkitAuthorizer:
-    """Ask polkitd about a peer process.
+def _authority_address() -> Any:
+    from jeepney import DBusAddress
 
-    ``check`` is injectable for tests; it has the same arguments and return
-    value as :func:`_check_authorization`.
+    return DBusAddress(
+        _AUTHORITY_PATH,
+        bus_name=_AUTHORITY,
+        interface=_AUTHORITY_INTERFACE,
+    )
+
+
+def _authorization_message(
+    *,
+    pid: int,
+    uid: int,
+    start_time: int,
+    action: str,
+    details: dict[str, str],
+    allow_interaction: bool,
+    cancellation_id: str,
+) -> Any:
+    """Build polkitd's CheckAuthorization call with a unix-process subject."""
+    from jeepney import new_method_call
+
+    # polkit's unix-process uid is int32 ('i'), pid is uint32 ('u') and
+    # start-time is uint64 ('t'); the variant signature must match the
+    # authority's introspection or polkitd rejects the call.
+    subject = (
+        "unix-process",
+        {
+            "pid": ("u", pid),
+            "start-time": ("t", start_time),
+            "uid": ("i", uid),
+        },
+    )
+    flags = CHECK_ALLOW_INTERACTION if allow_interaction else 0
+    return new_method_call(
+        _authority_address(),
+        "CheckAuthorization",
+        "(sa{sv})sa{ss}us",
+        (subject, action, details, flags, cancellation_id),
+    )
+
+
+def _cancel_message(cancellation_id: str) -> Any:
+    from jeepney import new_method_call
+
+    return new_method_call(
+        _authority_address(),
+        "CancelCheckAuthorization",
+        "s",
+        (cancellation_id,),
+    )
+
+
+def _reply_body(reply: Any) -> Any:
+    from jeepney import MessageType
+
+    if reply.header.message_type == MessageType.error:
+        raise RuntimeError("polkitd returned a D-Bus error")
+    return reply.body
+
+
+class _JeepneyConnection:
+    def __init__(self, router: Any) -> None:
+        self._router = router
+
+    async def check(
+        self,
+        *,
+        pid: int,
+        uid: int,
+        start_time: int,
+        action: str,
+        details: dict[str, str],
+        allow_interaction: bool,
+        cancellation_id: str,
+    ) -> CheckResult:
+        message = _authorization_message(
+            pid=pid,
+            uid=uid,
+            start_time=start_time,
+            action=action,
+            details=details,
+            allow_interaction=allow_interaction,
+            cancellation_id=cancellation_id,
+        )
+        reply = await self._router.send_and_get_reply(message)
+        # jeepney parses the reply's `(bba{ss})` body as a one-tuple wrapping
+        # the struct: ((is_authorized, is_challenge, details),).
+        ((is_authorized, is_challenge, reply_details),) = _reply_body(reply)
+        dismissed = bool(reply_details.get("polkit.dismissed"))
+        return bool(is_authorized), bool(is_challenge), dismissed
+
+    async def cancel(self, cancellation_id: str) -> None:
+        message = _cancel_message(cancellation_id)
+        reply = await self._router.send_and_get_reply(message)
+        _reply_body(reply)
+
+
+@contextlib.asynccontextmanager
+async def _open_authority() -> AsyncIterator[PolkitConnection]:
+    from jeepney.io.asyncio import open_dbus_router
+
+    async with open_dbus_router(bus="SYSTEM") as router:
+        yield _JeepneyConnection(router)
+
+
+class PolkitAuthorizer:
+    """Ask polkitd about a peer process over a per-request async D-Bus connection.
+
+    ``connect`` is injectable for tests; by default each check opens a fresh
+    asyncio jeepney router to the system bus.
     """
 
     def __init__(
         self,
         *,
         timeout_s: float = 120.0,
-        check: CheckAuthorization | None = None,
+        cancel_grace_s: float = 1.0,
+        connect: Connect | None = None,
     ) -> None:
         self._timeout_s = timeout_s
-        self._check = check or _check_authorization
+        self._cancel_grace_s = cancel_grace_s
+        self._connect: Connect = connect or _open_authority
 
     async def authorize(
         self,
@@ -111,97 +217,114 @@ class PolkitAuthorizer:
         action: str,
         details: dict[str, str] | None = None,
     ) -> Authorization:
-        started = start_time(peer.pid)
-        if started is None:
+        if peer.start_time is None:
             return Authorization(
                 False,
                 "authorization_unavailable",
-                "the requesting process has exited",
+                "the requesting process start time is unavailable",
             )
+        cancellation_id = uuid.uuid4().hex
+        connection_manager = self._connect()
+        connection: PolkitConnection | None = None
         try:
-            authorized, challenge, dismissed = await asyncio.wait_for(
-                asyncio.to_thread(
-                    self._check,
-                    peer.pid,
-                    peer.uid,
-                    started,
-                    action,
-                    details or {},
-                    True,
-                ),
-                timeout=self._timeout_s,
+            try:
+                connection = await asyncio.wait_for(
+                    connection_manager.__aenter__(),
+                    timeout=self._timeout_s,
+                )
+            except TimeoutError:
+                log.warning("polkit connection for %s timed out", action)
+                return Authorization(
+                    False,
+                    "authorization_unavailable",
+                    "polkit is not available",
+                )
+            except Exception as exc:
+                # No polkit, no system bus, no jeepney: deny rather than guess.
+                log.warning("polkit check for %s failed: %s", action, exc)
+                return Authorization(
+                    False,
+                    "authorization_unavailable",
+                    "polkit is not available",
+                )
+            check_task = asyncio.ensure_future(
+                connection.check(
+                    pid=peer.pid,
+                    uid=peer.uid,
+                    start_time=peer.start_time,
+                    action=action,
+                    details=details or {},
+                    allow_interaction=True,
+                    cancellation_id=cancellation_id,
+                )
+            )
+            try:
+                authorized, challenge, dismissed = await asyncio.wait_for(
+                    check_task,
+                    timeout=self._timeout_s,
+                )
+            except TimeoutError:
+                await self._cancel_prompt(connection, cancellation_id)
+                return Authorization(
+                    False,
+                    "cancelled",
+                    "the authorization prompt timed out",
+                )
+            except asyncio.CancelledError:
+                check_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await check_task
+                with contextlib.suppress(asyncio.CancelledError):
+                    await self._cancel_prompt(connection, cancellation_id)
+                raise
+            except Exception as exc:
+                log.warning("polkit check for %s failed: %s", action, exc)
+                return Authorization(
+                    False,
+                    "authorization_unavailable",
+                    "polkit is not available",
+                )
+        finally:
+            if connection is not None:
+                with contextlib.suppress(Exception):
+                    await connection_manager.__aexit__(None, None, None)
+        return _verdict(authorized, challenge, dismissed)
+
+    async def _cancel_prompt(
+        self,
+        connection: PolkitConnection,
+        cancellation_id: str,
+    ) -> None:
+        """Best-effort CancelCheckAuthorization on the same connection."""
+        try:
+            await asyncio.wait_for(
+                connection.cancel(cancellation_id),
+                timeout=self._cancel_grace_s,
             )
         except TimeoutError:
-            return Authorization(
-                False,
-                "cancelled",
-                "the authorization prompt timed out",
+            log.warning(
+                "polkit CancelCheckAuthorization did not finish within %.1f s",
+                self._cancel_grace_s,
             )
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:
-            # No polkit, no system bus, no jeepney: deny rather than guess.
-            log.warning("polkit check for %s failed: %s", action, exc)
-            return Authorization(
-                False,
-                "authorization_unavailable",
-                "polkit is not available",
-            )
-        if authorized:
-            return Authorization(True)
-        if dismissed:
-            return Authorization(False, "cancelled", "the authorization prompt was dismissed")
-        if challenge:
-            return Authorization(
-                False,
-                "authorization_required",
-                "authentication is required",
-            )
+            log.warning("could not cancel polkit authorization: %s", exc)
+
+
+def _verdict(authorized: bool, challenge: bool, dismissed: bool) -> Authorization:
+    if authorized:
+        return Authorization(True)
+    if dismissed:
+        return Authorization(False, "cancelled", "the authorization prompt was dismissed")
+    if challenge:
         return Authorization(
             False,
-            "unauthorized",
-            "the user is not authorized to change models",
+            "authorization_required",
+            "authentication is required",
         )
-
-
-def _check_authorization(
-    pid: int,
-    uid: int,
-    started: int,
-    action: str,
-    details: dict[str, str],
-    allow_interaction: bool,
-) -> tuple[bool, bool, bool]:
-    """Call polkitd's CheckAuthorization with a unix-process subject.
-
-    Returns ``(is_authorized, is_challenge, dismissed)``. Imported here so
-    the rest of the server works (and its tests run) without jeepney.
-    """
-    from jeepney import DBusAddress, new_method_call
-    from jeepney.io.blocking import open_dbus_connection
-
-    subject = (
-        "unix-process",
-        {
-            "pid": ("u", pid),
-            "start-time": ("t", started),
-            "uid": ("u", uid),
-        },
+    return Authorization(
+        False,
+        "unauthorized",
+        "the user is not authorized to change models",
     )
-    flags = CHECK_ALLOW_INTERACTION if allow_interaction else 0
-    address = DBusAddress(
-        _AUTHORITY_PATH,
-        bus_name=_AUTHORITY,
-        interface=_AUTHORITY_INTERFACE,
-    )
-    message = new_method_call(
-        address,
-        "CheckAuthorization",
-        "(sa{sv})sa{ss}us",
-        (subject, action, details, flags, ""),
-    )
-    with open_dbus_connection(bus="SYSTEM") as connection:
-        reply = connection.send_and_get_reply(message)
-    # jeepney parses the reply's `(bba{ss})` body as a one-tuple wrapping the
-    # struct: ((is_authorized, is_challenge, details),).
-    ((is_authorized, is_challenge, reply_details),) = reply.body
-    dismissed = bool(reply_details.get("polkit.dismissed"))
-    return bool(is_authorized), bool(is_challenge), dismissed

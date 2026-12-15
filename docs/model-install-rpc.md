@@ -163,8 +163,9 @@ Ask to install one model component.
 ```
 
 The server validates the id against the snap's own model manifest, checks
-polkit for the connecting process, and only then starts the install. The reply
-is sent after authorization, before the download completes:
+polkit for the connecting process, and only then starts the install and
+records state. The reply is sent after authorization, before the download
+completes:
 
 ```json
 {
@@ -183,11 +184,16 @@ output is not a progress meter.
 Idempotency:
 
 - The model is already `ready`: `model.accepted` with `state: "ready"` and no
-  new snapd change (this also covers a component installed out of band).
+  new snapd change, no polkit prompt and no state-file write (this also covers
+  a component installed out of band).
 - The same model is already `downloading`/`installing`: `model.accepted` with
-  the current state; no second change.
-- A different model is downloading/installing/removing, or this model is being
-  removed: `provider.error` with `busy`. There is no queue.
+  the current state; no second change and no new prompt.
+- A different model is downloading/installing/removing, this model is being
+  removed, or another authorization/request from the same peer process is in
+  flight: `provider.error` with `busy`. There is no queue. A concurrent request
+  from the same peer (same captured pid/uid/start-time snapshot, even on
+  another connection or for another model) is rejected before prompting so
+  polkit admin prompts do not stack.
 
 ### `models.remove`
 
@@ -212,10 +218,11 @@ failed removal leaves the component installed and the state stays `error` with
 `error_code: "remove_failed"` until the user retries (the model is still
 there, but the operation did fail; this is the one case where an installed
 component does not report `ready`). The model is already `absent`:
-`model.accepted` with `state: "absent"` and no snapd change. A removal while an
-install (of any model) is running, or a repeat removal of a model already
-being removed, is `busy` or the accepted repeat respectively, exactly as for
-install. Removing the model the server has loaded does not unload the
+`model.accepted` with `state: "absent"`, no polkit prompt, no snapd change and
+no state-file write. A removal while an install (of any model) is running, a
+concurrent request from the same peer is in flight, or a repeat removal of a
+model already being removed, is `busy` or the accepted repeat respectively,
+exactly as for install. Removing the model the server has loaded does not unload the
 in-memory copy; the next load after an unload or restart reports
 `model_not_installed` until it is reinstalled. The Settings UI should not
 offer removal during dictation.
@@ -248,11 +255,11 @@ when it names the request's model.
 | `unsupported_rpc_version` | The requested `rpc_version` is not served. |
 | `unknown_request` | The `type` is not a model-management request. |
 | `unknown_model` | The id is not a model component of this snap (includes snap names, paths and other components). |
-| `busy` | Another model operation is in progress. |
+| `busy` | Another model operation is in progress, or another authorization/request from this peer is in flight. |
 | `unauthorized` | polkit denied the user. |
-| `cancelled` | The user dismissed the polkit prompt, or it timed out. |
+| `cancelled` | The user dismissed the polkit prompt, it timed out, or the client disconnected/cancelled during authorization. |
 | `authorization_required` | Interaction is needed but was not allowed (reserved; v1 asks with interaction). |
-| `authorization_unavailable` | The peer could not be identified or polkit/the system bus is unavailable; the server fails closed. |
+| `authorization_unavailable` | The peer credentials or process start time could not be captured, or polkit/the system bus is unavailable; the server fails closed. |
 | `internal` | An unexpected server failure; the connection stays usable. |
 
 ## Async error codes (`error_code` in the model state)
@@ -294,22 +301,50 @@ connect it.
 
 Flow for `models.install`/`models.remove`:
 
-1. The server reads the peer's `SO_PEERCRED` from the accepted Unix socket:
-   pid, uid, gid. The request cannot name a pid or uid; any such field is
-   ignored.
-2. It reads the process start time from `/proc/<pid>/stat` field 22, the same
-   pairing polkit uses to keep a reused pid from inheriting an authorization.
-3. It calls `org.freedesktop.PolicyKit1.Authority.CheckAuthorization` on the
-   system bus with a `unix-process` subject (`pid`, `start-time`, `uid`), the
-   action id, details `{"model": "<id>"}`, and the
-   `AllowUserInteraction` flag. The subject is the *peer*, not the root
-   server; polkitd's authentication agent in the peer's session shows the
-   prompt.
-4. `is_authorized=true` accepts the request. `false` with
+1. At connection acceptance (the start of the server's WebSocket handler,
+   before the `session.created` greeting or any client frame) the server reads
+   the peer's `SO_PEERCRED` from the accepted Unix socket: pid, uid, gid. It
+   immediately snapshots the process start time from `/proc/<pid>/stat` field
+   22, the same pairing polkit uses to keep a reused pid from inheriting an
+   authorization. The credentials and start time are frozen in an immutable
+   peer snapshot passed through to authorization; a later `/proc` change
+   cannot alter the subject. The request cannot name a pid or uid; any such
+   field is ignored. Missing credentials or a missing start time fail closed
+   with `authorization_unavailable`.
+2. It validates the model id and checks the unprivileged idempotent/no-op
+   cases: install when already `ready` and remove when already `absent` return
+   `model.accepted` without prompting, without writing the state file, and
+   with `models.status` unchanged. A repeat of the same already-running
+   operation returns its current state with no new prompt.
+3. Before prompting, it reserves a per-peer slot keyed by the captured
+   `(pid, uid, start_time)` snapshot. A concurrent request from the same peer
+   (including another model or another connection) gets `provider.error`
+   `busy` immediately; there is no queue and no stacked auth prompt. The
+   reservation is cleared on every result, error, timeout, cancellation and
+   disconnect path.
+4. It calls `org.freedesktop.PolicyKit1.Authority.CheckAuthorization` on a
+   dedicated per-request async D-Bus connection to the system bus, on the
+   server's event loop (never the default executor shared with model loading).
+   The call carries a `unix-process` subject (`pid` uint32, `start-time`
+   uint64, `uid` int32), the action id, details `{"model": "<id>"}`, the
+   `AllowUserInteraction` flag, and a unique per-call `cancellation_id`. The
+   subject is the *peer*, not the root server; polkitd's authentication agent
+   in the peer's session shows the prompt.
+5. `is_authorized=true` accepts the request. `false` with
    `polkit.dismissed` is `cancelled`; `false` with `is_challenge` is
-   `authorization_required`; any other `false` is `unauthorized`; a D-Bus or
-   peer-credential failure is `authorization_unavailable`. All denials fail
-   closed and start nothing.
+   `authorization_required`; any other `false` is `unauthorized`; a D-Bus,
+   connection or peer-credential failure is `authorization_unavailable`. All
+   denials fail closed and start nothing. State is written only after
+   successful authorization, so while a prompt is pending `models.status`
+   still reports `absent` or `ready` and the state file is untouched.
+6. On the server's authorization timeout (`PolkitAuthorizer.timeout_s`,
+   default 120 s), the server sends
+   `CancelCheckAuthorization(cancellation_id)` on the same D-Bus connection
+   (polkit scopes the cancellation id by the caller's unique bus name), waits
+   for its reply for a short bounded grace (default 1 s), closes the
+   connection, and returns `cancelled`. If the request task is cancelled or
+   the server shuts down, it performs the same cancel-and-close cleanup and
+   re-raises the cancellation.
 
 The server runs as root and performs `snapctl install|remove +<component>`
 after the check. That is the delegation: snapd sees a root caller, so the
@@ -317,14 +352,16 @@ server is the trusted delegate and must do the polkit check itself. It can
 only act on the ids in its own shipped manifest, and only with the `+`
 component syntax.
 
-After authorization returns, the server checks that the peer is still
-connected before it starts the operation: the WebSocket state plus a
-non-blocking `MSG_PEEK` for EOF. A clean disconnect is detected and the
-request ends as `cancelled` with no state change. A WebSocket close frame
-that is already buffered but not read yet looks like pending data, so an
-authorization completing in that exact window can still start the work; the
-next reply write then fails, and the client-side work in #125 covers the UX
-for that case.
+After authorization returns, the server re-checks that no other operation
+started (busy) and that the peer is still connected before it starts anything:
+the WebSocket must still be `OPEN`, its asyncio transport must not be closing,
+and a duplicated descriptor (`TransportSocket` has no `recv`) gets a
+non-blocking `MSG_PEEK`. EOF or an `OSError` is disconnected (`cancelled`,
+with no state change); `EAGAIN` or pending data counts as connected. A
+WebSocket close frame that is already buffered but not read yet looks like
+pending data, so an authorization completing in that exact window can still
+start the work; the next reply write then fails, and the client-side work in
+#125 covers the UX for that case.
 
 ### Why a confined process cannot bypass it
 
@@ -334,9 +371,10 @@ for that case.
   `validateSnapAndCompsNames`). The provider RPC plus polkit is that app's only
   path, and the server checks the kernel's peer credentials, which cannot be
   forged through the socket.
-- The request cannot choose a different subject: pid, uid and start time come
-  from `SO_PEERCRED` and `/proc`, not from JSON. The id cannot be a snap name
-  or a path: it must be one of the manifest's component ids (lowercase
+- The request cannot choose a different subject: pid, uid and start time are
+  snapshotted from `SO_PEERCRED` and `/proc` at connection acceptance, not
+  read from JSON or re-read at authorization time. The id cannot be a snap
+  name or a path: it must be one of the manifest's component ids (lowercase
   component-name syntax, `+`-prefixed on argv, never a shell).
 - The polkit action is installed by snapd from the snap's policy file and its
   id is validated against the plug's `action-prefix`; another snap cannot
@@ -345,6 +383,13 @@ for that case.
 
 Residual risks, stated rather than hidden:
 
+- Any process in an active session that can connect to the provider socket can
+  send `models.install`/`models.remove` and raise the polkit admin prompt;
+  authorization still requires admin authentication, and per-peer
+  reservations keep one process from stacking prompts, but prompts from
+  distinct processes are not globally serialized. The prompt identifies the
+  action and model detail but does not name the requesting application or
+  process, so a user cannot tell which app asked.
 - A process running inside the `myna-parakeet` snap (the server itself, or a
   user's `snap run --shell myna-parakeet.parakeet`) shares the snap's identity
   and can run `snapctl install` directly. That is the trusted installer's own
@@ -365,8 +410,12 @@ Residual risks, stated rather than hidden:
   snapctl return an error while the snapd change may continue; the state
   reports `install_failed`, and a retry or a status poll after the change
   finishes shows `ready` once the component is visible.
-- The pid/start-time read is racy, as snapd documents; the race only affects
-  expiring a permission after a process exits, not which user is authorized.
+- The pid/start-time read is racy, as snapd documents; the snapshot is taken
+  at accept, and the race only affects expiring a permission after a process
+  exits or its pid is reused between `SO_PEERCRED` and the `/proc` read, not
+  which user is authorized. Cancelling on timeout is best-effort: if polkitd
+  does not answer `CancelCheckAuthorization` within the bounded grace, the
+  connection is closed anyway and the server returns `cancelled`.
 
 ## Progress
 
@@ -403,8 +452,8 @@ available. The demo therefore:
 
 The running server notices step 3 on the next `models.status` poll and reports
 `ready`, without a restart. `models.install` on the now-installed component is
-also idempotent: it returns `model.accepted` with `state: "ready"` and runs no
-snapctl. `snapctl install` on an already-installed component is a success
+also idempotent: it returns `model.accepted` with `state: "ready"`, runs no
+snapctl, asks no polkit prompt and writes no state. `snapctl install` on an already-installed component is a success
 (`already installed` on stderr, exit 0) for the store case, so the same
 ready path is exercised either way.
 
