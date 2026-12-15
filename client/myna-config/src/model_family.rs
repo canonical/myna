@@ -500,9 +500,9 @@ mod tests {
         assert!(chinese.user_first);
         assert_eq!(
             names(&chinese.languages),
-            ["中文", "English", "日本語", "粵語", "한국어"]
+            ["中文", "日本語", "粵語", "한국어"]
         );
-        assert_eq!(names(&chinese.summary), ["中文", "English"]);
+        assert_eq!(names(&chinese.summary), ["中文", "粵語"]);
     }
 
     #[test]
@@ -560,7 +560,7 @@ mod tests {
         assert_eq!(english.text, "English, Deutsch +23");
         assert_eq!(spans(&english), [("English", "en"), ("Deutsch", "de")]);
         let japanese = coverage_summary(&coverage(Family::FunAsr, Some("ja")));
-        assert_eq!(japanese.text, "日本語, 中文 +3");
+        assert_eq!(japanese.text, "日本語, 中文 +2");
         assert_eq!(spans(&japanese), [("日本語", "ja"), ("中文", "zh")]);
         assert_eq!(
             coverage_count(&coverage(Family::Whisper, None)),

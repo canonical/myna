@@ -920,7 +920,7 @@ mod tests {
     /// and English was not a target, though the model was hearing Chinese.
     #[test]
     fn a_captions_step_reads_what_the_model_hears_and_offers_english() {
-        let (graph, hearing) = captions("myna-funasr");
+        let (graph, hearing) = captions("myna-whisper");
         assert!(hearing.is_heard());
         let line = &lines(&graph, &hearing, &laptop())[0];
         assert!(line.heard, "the step reads what is heard");
@@ -930,6 +930,16 @@ mod tests {
         assert_eq!(targets, ["en", "es"]);
         let english = Tongue::parse("en");
         assert_eq!(targets_at(&graph, 0, &english, &laptop()), ["es"]);
+    }
+
+    #[test]
+    fn funasr_captions_read_chinese_and_no_longer_claim_english() {
+        let (graph, hearing) = captions("myna-funasr");
+        assert!(!hearing.is_heard());
+        assert_eq!(hearing.first().language, "zh");
+        let line = &lines(&graph, &hearing, &laptop())[0];
+        assert!(!line.heard);
+        assert_eq!(line.reads.language, "zh");
     }
 
     #[test]
