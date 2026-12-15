@@ -40,6 +40,7 @@ pub mod inject;
 pub mod live;
 pub mod platform;
 pub mod process;
+pub mod setup;
 pub mod shortcut;
 pub mod sound;
 pub mod speech;

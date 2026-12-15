@@ -7,16 +7,15 @@
 //! feeds, so toggle parity, autorepeat suppression and the controller's
 //! `resync`/`discard_pending` behaviour are shared by both paths.
 //!
-//! # Lazy binding and restarts
+//! # Explicit setup and restarts
 //!
 //! `BindShortcuts` shows the desktop's confirmation dialog, so the daemon
-//! never calls it at login without a reason. On startup it quietly checks
-//! `ListShortcuts` on a fresh session: a shortcut confirmed by an earlier
-//! daemon is reattached without a dialog where the portal supports it.
-//! Otherwise the portal supervisor waits for the first dictation attempt
-//! (`Toggle` over D-Bus or the control socket) and binds then. Myna Settings'
-//! first run can use that same path by poking `Toggle`; no separate request
-//! method is needed.
+//! never calls it at login or from a dictation press. On startup it quietly
+//! checks `ListShortcuts` on a fresh session: a shortcut confirmed by an
+//! earlier daemon is reattached without a dialog where the portal supports it,
+//! or restored with one quiet `BindShortcuts` when the confirmed marker is
+//! present. Myna Settings asks for the first binding through the daemon's
+//! `RequestShortcut` D-Bus method; dictation itself never opens the dialog.
 //!
 //! ## Confirmed-binding marker (portal-specific)
 //!
@@ -29,15 +28,15 @@
 //! when no new shortcut is introduced, completes the request with response 0
 //! immediately without presenting its dialog.
 //!
-//! To restore the shortcut after a daemon restart or reboot without waiting
-//! for a Toggle, the daemon persists a private marker after a `BindShortcuts`
-//! response of 0 confirms the binding. On startup, if `ListShortcuts` had
-//! nothing to reattach and the marker says the shortcut was confirmed
-//! earlier, the portal task performs one quiet `BindShortcuts` request
-//! (single-flight with `Toggle`, since any Toggle moves the binding phase to
-//! `Requested`). If that startup request declines or fails, the daemon does
-//! not loop or retry prompts: it clears the marker, drops the portal path and
-//! leaves the control socket as the fallback.
+//! To restore the shortcut after a daemon restart or reboot, the daemon
+//! persists a private marker after a `BindShortcuts` response of 0 confirms
+//! the binding. On startup, if `ListShortcuts` had nothing to reattach and the
+//! marker says the shortcut was confirmed earlier, the portal task performs
+//! one quiet `BindShortcuts` request (single-flight with setup's
+//! `RequestShortcut`, which moves the binding phase to `Requested`). If that
+//! startup request declines or fails, the daemon does not loop or retry
+//! prompts: it clears the marker, drops the portal path and leaves the
+//! control socket as the fallback.
 //!
 //! The marker is stored under the user's private config directory, never a
 //! shared or runtime one (which a reboot clears):
@@ -59,9 +58,9 @@
 //!
 //! Once the user has asked for the shortcut, the supervision is the earlier
 //! behaviour: `BindShortcuts` is single-flight (one request and one dialog per
-//! first use), a session `Closed` signal or a portal whose bus name goes away
-//! makes it bind a fresh session, failures back off, and a user cancellation
-//! stops trying and leaves the control socket as the fallback.
+//! setup request), a session `Closed` signal or a portal whose bus name goes
+//! away makes it bind a fresh session, failures back off, and a user
+//! cancellation stops trying and leaves the control socket as the fallback.
 //!
 //! On shutdown the supervisor closes a pending `Request` first and its
 //! `Session` second. The order matters: `xdg-desktop-portal-gnome`'s
@@ -136,6 +135,11 @@ const CONFIRMED_MARKER: &str = "confirmed\n";
 const MARKER_DIR: &str = "myna-desktop";
 /// File name of the marker inside [`MARKER_DIR`].
 const MARKER_FILE: &str = "portal-shortcut";
+
+/// Whether the confirmed-binding marker exists for this environment.
+pub fn shortcut_confirmed() -> bool {
+    Confirmation::new(marker_path()).confirmed()
+}
 
 /// Path of the confirmed-binding marker, or `None` if the environment has no
 /// per-user config directory.
@@ -305,15 +309,38 @@ pub enum Phase {
     Shutdown,
 }
 
-/// Ask the portal task to bind on first use, or to stop and clean up.
+/// Ask the portal task to bind the shortcut, or to stop and clean up.
 ///
-/// The daemon keeps one clone and installs a callback on its [`Poke`] that
-/// calls [`Binding::request`]; Toggle over D-Bus and the control socket both
-/// pass through it. Calling `request` again (a second press while the dialog
-/// is open) is a no-op, so there is one pending bind per first use.
+/// Myna Settings calls [`Binding::request`] through the daemon's
+/// `RequestShortcut` method. Dictation Toggles never call it. Calling
+/// `request` again while the dialog is open is a no-op, so there is one
+/// pending bind per setup request.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ShortcutStatus {
+    #[default]
+    Unbound,
+    Pending,
+    Bound,
+    Declined,
+    Unavailable,
+}
+
+impl ShortcutStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unbound => "unbound",
+            Self::Pending => "pending",
+            Self::Bound => "bound",
+            Self::Declined => "declined",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Binding {
     phase: Arc<watch::Sender<Phase>>,
+    status: Arc<watch::Sender<ShortcutStatus>>,
 }
 
 impl Default for Binding {
@@ -325,12 +352,14 @@ impl Default for Binding {
 impl Binding {
     pub fn new() -> Self {
         let (phase, _rx) = watch::channel(Phase::Idle);
+        let (status, _status_rx) = watch::channel(ShortcutStatus::Unbound);
         Self {
             phase: Arc::new(phase),
+            status: Arc::new(status),
         }
     }
 
-    /// The first dictation attempt: bind the shortcut if it is not already.
+    /// Setup's explicit request: bind the shortcut if it is not already.
     pub fn request(&self) {
         self.phase.send_if_modified(|phase| {
             if *phase == Phase::Idle {
@@ -345,6 +374,15 @@ impl Binding {
     /// Gracefully stop the portal task: close a pending request and session.
     pub fn shutdown(&self) {
         self.phase.send_replace(Phase::Shutdown);
+    }
+
+    /// Where the shortcut setup currently stands, for Settings and gating.
+    pub fn status(&self) -> ShortcutStatus {
+        *self.status.borrow()
+    }
+
+    fn set_status(&self, status: ShortcutStatus) {
+        self.status.send_replace(status);
     }
 
     /// Where the binding request currently stands.
@@ -442,6 +480,11 @@ pub async fn serve_with_marker(
     // shortcut as before instead of returning to the quiet startup path.
     let mut bound = false;
     let mut startup_confirmed = confirmation.confirmed();
+    binding.set_status(if startup_confirmed {
+        ShortcutStatus::Bound
+    } else {
+        ShortcutStatus::Unbound
+    });
     if startup_confirmed {
         myna_core::info_log!(
             "trigger",
@@ -476,6 +519,7 @@ pub async fn serve_with_marker(
                 delay = RETRY_START;
             }
             Err(Failure::Declined(why)) => {
+                binding.set_status(ShortcutStatus::Declined);
                 myna_core::info_log!(
                     "trigger",
                     "portal shortcut not bound: {why}; falling back to the control socket"
@@ -486,6 +530,7 @@ pub async fn serve_with_marker(
                 return;
             }
             Err(Failure::Startup(why)) => {
+                binding.set_status(ShortcutStatus::Declined);
                 myna_core::info_log!(
                     "trigger",
                     "portal shortcut could not be restored quietly at startup ({why}); falling back to the control socket"
@@ -496,6 +541,7 @@ pub async fn serve_with_marker(
                 return;
             }
             Err(Failure::Failed(why)) => {
+                binding.set_status(ShortcutStatus::Unavailable);
                 if first {
                     myna_core::info_log!(
                         "trigger",
@@ -527,8 +573,8 @@ pub async fn serve_with_marker(
     }
 }
 
-/// One portal session: create it, quietly reattach or wait for first use, then
-/// bind if asked, and listen once bound.
+/// One portal session: create it, quietly reattach or wait for setup's
+/// explicit request, then bind if asked, and listen once bound.
 #[expect(
     clippy::too_many_arguments,
     reason = "the portal supervisor threads its signal and retry state through here"
@@ -601,6 +647,7 @@ async fn run_once(
         };
         if reattach {
             remember_confirmation(confirmation, "reattached");
+            binding.set_status(ShortcutStatus::Bound);
             publish_activation(bus, "portal").await;
             *portal_active = true;
             myna_core::info_log!(
@@ -632,6 +679,7 @@ async fn run_once(
             // the request is pending, the next startup must start quiet rather
             // than open another dialog the desktop cannot cancel.
             confirmation.clear();
+            binding.set_status(ShortcutStatus::Pending);
             publish_activation(bus, "portal").await;
             *portal_active = true;
             myna_core::info_log!(
@@ -641,6 +689,7 @@ async fn run_once(
             match bind_shortcuts(&connection, &proxy, &session, phase).await {
                 Ok(()) => {
                     remember_confirmation(confirmation, "restored at startup");
+                    binding.set_status(ShortcutStatus::Bound);
                     myna_core::info_log!(
                         "trigger",
                         "portal shortcut {SHORTCUT_ID:?} restored at startup (preferred {PREFERRED_TRIGGER})"
@@ -677,9 +726,11 @@ async fn run_once(
         // Never leave a stale confirmation behind while a BindShortcuts request
         // is pending (a restart then knows no dialog is in flight).
         confirmation.clear();
+        binding.set_status(ShortcutStatus::Pending);
         match bind_shortcuts(&connection, &proxy, &session, phase).await {
             Ok(()) => {
                 remember_confirmation(confirmation, "bound");
+                binding.set_status(ShortcutStatus::Bound);
                 myna_core::info_log!(
                     "trigger",
                     "portal shortcut {SHORTCUT_ID:?} bound (preferred {PREFERRED_TRIGGER})"
@@ -716,7 +767,7 @@ enum FirstUse {
     Ended,
 }
 
-/// Wait for the first dictation attempt while a quiet session holds no binding.
+/// Wait for an explicit setup request while a quiet session holds no binding.
 async fn wait_for_first_use(
     closed: &mut (impl futures_util::Stream + Unpin),
     portal_gone: &mut zbus::fdo::NameOwnerChangedStream,
@@ -857,7 +908,7 @@ async fn list_shortcuts(
         Err(error) if is_unknown_method(&error) => {
             myna_core::dbg_log!(
                 "trigger",
-                "portal has no ListShortcuts; waiting for first use to bind"
+                "portal has no ListShortcuts; waiting for setup to request the shortcut"
             );
             return Ok(None);
         }
@@ -889,7 +940,7 @@ async fn list_shortcuts(
     if response != 0 {
         myna_core::dbg_log!(
             "trigger",
-            "ListShortcuts answered {response}; waiting for first use to bind"
+            "ListShortcuts answered {response}; waiting for setup to request the shortcut"
         );
         return Ok(None);
     }

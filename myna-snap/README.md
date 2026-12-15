@@ -44,9 +44,9 @@ back at every login. Nothing to launch - `snap services myna` should read
 **Troubleshooting**.
 
 No activation, indicator or preedit flags are needed: `myna` uses the
-desktop's GlobalShortcuts portal by default (binding lazily on first use,
-with the control socket always listening as its fallback), always serves
-`com.canonical.Myna.Dictation`, and turns streaming preedit on whenever the
+desktop's GlobalShortcuts portal by default (binding during setup in Myna
+Settings, with the control socket always listening as its fallback), always
+serves `com.canonical.Myna.Dictation`, and turns streaming preedit on whenever the
 transcription mode in force is `streaming`: your `streaming-mode` if you set
 one, else the backend's own mode. See **Activation** for forcing any of them.
 
@@ -144,14 +144,16 @@ for the socket to exist (`sudo snap start myna-whisper.server`).
 Everything is **press-to-toggle**: tap the key to start, tap again to stop.
 The default activation is the desktop's `org.freedesktop.portal.GlobalShortcuts`
 portal (`--portal`): it owns the dictation shortcut on the session desktop and
-shows its confirmation/rebinding dialog. Binding is lazy: at startup the
-daemon quietly opens a session and calls `ListShortcuts` to reattach a shortcut
-confirmed in an earlier session without a dialog where the portal supports it.
-Otherwise it waits for the first dictation attempt. Any `Toggle` (D-Bus or the
-control socket) asks the portal task to bind `dictate` (preferred `<Super>t`),
-opening one single-flight confirmation dialog per first use. If the portal is
-unavailable or the user cancels, the daemon leaves the control socket in place
-as the fallback.
+shows its confirmation/rebinding dialog. Binding is explicit setup: at startup
+the daemon quietly opens a session and calls `ListShortcuts` to reattach a
+shortcut confirmed in an earlier session without a dialog where the portal
+supports it. Otherwise dictation stays gated until setup completes in Myna
+Settings: the speech model is ready and the shortcut is bound. Settings calls
+`com.canonical.Myna.Dictation.RequestShortcut`, which asks the portal task to
+bind `dictate` (preferred `<Super>t`) and opens one single-flight confirmation
+dialog. `Toggle` (D-Bus or the control socket) never opens the dialog, and is
+refused while setup is incomplete. If the portal is unavailable or the user
+cancels, the daemon leaves the control socket in place as the fallback.
 
 Once `BindShortcuts` answers 0, the daemon persists a private marker at
 `~/snap/myna/common/.config/myna-desktop/portal-shortcut` (directory 0700,

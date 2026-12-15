@@ -649,13 +649,10 @@ async fn the_portal_binds_drives_and_falls_back() {
         .expect("own the portal name");
 
     // Startup is quiet: it lists shortcuts on a session but never opens the
-    // confirmation dialog. The first dictation attempt (a Toggle on the same
-    // Poke the control socket and D-Bus method use) asks for the bind once.
+    // confirmation dialog. Dictation pokes never bind; setup asks explicitly.
     let fake_bus = FakeBus::new();
     let mut trigger = ControlTrigger::new();
     let binding = Binding::new();
-    let request = binding.clone();
-    trigger.poke().on_use(move || request.request());
     let binds = fake.binds.load(Ordering::SeqCst);
     let lists = fake.lists.load(Ordering::SeqCst);
     let confirmed_marker = fresh_marker();
@@ -682,12 +679,18 @@ async fn the_portal_binds_drives_and_falls_back() {
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(10), trigger.next_edge())
             .await
-            .expect("the first dictation attempt reaches the trigger"),
+            .expect("a dictation press reaches the trigger"),
         Some(TriggerEdge::Press)
     );
+    assert_eq!(
+        fake.binds.load(Ordering::SeqCst),
+        binds,
+        "a dictation press opened the shortcut dialog"
+    );
+    binding.request();
     assert!(
         wait_for_calls(&fake.binds, binds + 1).await,
-        "the first use did not ask the portal to bind"
+        "the explicit setup request did not ask the portal to bind"
     );
     assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
     assert_eq!(binding.phase(), Phase::Requested);

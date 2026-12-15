@@ -516,12 +516,14 @@ int8 model and checks that a synthesized clip (`tools/speech-clip.py`,
 espeak-ng on the host: a Core guest has none) reaches the field. The lane
 leaves activation at the portal default, so it exercises the
 GlobalShortcuts portal against a real confined session: login is quiet,
-and the smoke's first Toggle opens the desktop's "Add Keyboard Shortcuts"
-dialog, which the host accepts with the dialog's Alt+A Add mnemonic over
+a Toggle before setup is refused without opening a dialog, and the
+explicit `RequestShortcut` setup action opens the desktop's "Add Keyboard
+Shortcuts" dialog, which the host accepts with its Alt+A Add mnemonic over
 QMP (`vm.sh key alt a`; the in-VM side waits for the shortcuts provider's
-`BindShortcuts` call) before waiting for the confirmed marker and
-`Activation=portal`. The marker then lets the real-model lane's daemon
-restart restore the binding quietly without another dialog.
+`BindShortcuts` call) before waiting for the confirmed marker,
+`Activation=portal` and `Setup.complete`. The marker then lets the
+real-model lane's daemon restart restore the binding quietly without
+another dialog.
 `real-model.sh` reopens the field after the backend swap, since the
 daemon restart can take its focus.
 Launch GUI apps there with an absolute `WAYLAND_DISPLAY`: `snap run`

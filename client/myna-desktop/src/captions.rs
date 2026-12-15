@@ -2051,6 +2051,7 @@ mod tests {
             None,
             None,
             Some(rig.board.clone()),
+            None,
         )
         .await
         .expect("serve owns the name: a session bus is promised by MYNA_DBUS_TESTS");
