@@ -1394,6 +1394,18 @@ fn best_pill(text: &str) -> gtk::Label {
         .build()
 }
 
+/// Under a speech model that lacks the language dictated: why, in a line.
+fn unsuitable_note(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .halign(gtk::Align::Start)
+        .margin_start(28)
+        .wrap(true)
+        .xalign(0.0)
+        .css_classes(["dim-label", "caption"])
+        .build()
+}
+
 fn wrap_radio(radio: &gtk::CheckButton) {
     if let Some(label) = radio.last_child().and_downcast::<gtk::Label>() {
         label.set_wrap(true);
@@ -1436,6 +1448,7 @@ fn model_menu(
         .flatten();
     // One switch at a time: the others wait until it is done.
     let switching = choices.iter().any(|c| c.switching);
+    let spoken = ui.dictated().language;
     if shared {
         let back = gtk::Button::builder()
             .label(gettextrs::gettext("Back"))
@@ -1505,6 +1518,14 @@ fn model_menu(
             line.append(&best_pill(best));
             describe(radio.upcast_ref(), best);
         }
+        if let Some(note) = choices
+            .iter()
+            .find(|c| c.in_use)
+            .and_then(|c| crate::model_family::cannot_run_on(&c.snap, &spoken))
+        {
+            line.append(&unsuitable_note(&note));
+            describe(radio.upcast_ref(), &note);
+        }
         list.append(&line);
     }
     let following = !shared && own.is_none() && (!captions || shared_streams);
@@ -1540,7 +1561,7 @@ fn model_menu(
             (None, true) => Some(gettextrs::gettext("Changing model…")),
             // TRANSLATORS: Under a speech model a captions setup cannot use: it writes only once the speaker pauses.
             (None, false) if batch => Some(gettextrs::gettext("Writes only after a pause")),
-            (None, false) => None,
+            (None, false) => crate::model_family::cannot_run_on(&choice.snap, &spoken),
         };
         if let Some(state) = &state {
             line.append(
@@ -2603,6 +2624,66 @@ mod tests {
             let (rows, says) = shown("clean-and-tidy");
             assert_eq!(rows.last(), Some(&("myna-whisper".to_owned(), true)));
             assert!(says.is_empty());
+        });
+    }
+
+    /// FunASR in use beside Parakeet.
+    struct FunAsrInUse;
+
+    impl crate::processing_ui::ModelHub for FunAsrInUse {
+        fn choices(&self) -> Vec<crate::processing_ui::ModelChoice> {
+            [("myna-funasr", true), ("myna-parakeet", false)]
+                .into_iter()
+                .map(|(snap, on)| crate::processing_ui::ModelChoice {
+                    snap: snap.into(),
+                    name: snap.into(),
+                    connected: true,
+                    in_use: on,
+                    switching: false,
+                    installing: None,
+                    best: None,
+                })
+                .collect()
+        }
+        fn switch_to(&self, _snap: &str) {}
+        fn connect(&self, _snap: &str) {}
+        fn speech_models(
+            &self,
+            _ask: crate::backend_ui::AskRemove,
+        ) -> Option<crate::ui::SpeechModels> {
+            None
+        }
+        fn hint(&self) -> Option<String> {
+            None
+        }
+    }
+
+    #[test]
+    fn the_model_menu_says_funasr_cannot_run_on_english_and_not_on_chinese() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub, _asked) = with_switches();
+            let hub = Rc::new(FunAsrInUse);
+            let weak: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
+                Rc::downgrade(&(hub.clone() as Rc<dyn crate::processing_ui::ModelHub>));
+            ui.set_model_hub(weak);
+            let says = |language: &str, own: Option<&str>| -> Vec<String> {
+                ui.settings.set_string("language", language).unwrap();
+                let list = model_list(&ui, "clean-and-tidy", own, &gtk::Popover::new());
+                texts(list.upcast_ref())
+                    .into_iter()
+                    .filter(|t| t.starts_with("Cannot run on"))
+                    .collect()
+            };
+            // Followed, it is the row of the model everyone uses.
+            assert_eq!(says("en", None), ["Cannot run on English"]);
+            // Pinned, its own row says it too.
+            assert_eq!(
+                says("en", Some("myna-funasr")),
+                ["Cannot run on English"; 2]
+            );
+            // Chinese is FunASR's; it is Parakeet's row that cannot run on it.
+            assert_eq!(says("zh", None), ["Cannot run on 中文"]);
+            assert_eq!(says("zh", Some("myna-funasr")), ["Cannot run on 中文"]);
         });
     }
 

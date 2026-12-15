@@ -283,6 +283,20 @@ pub fn recommendation_label(family: Family, user_language: Option<&str>) -> Name
     }
 }
 
+/// What a model's row says when its family does not transcribe `language`,
+/// the setup rows' "Cannot run on <language>"; none when it does, or when
+/// `snap_name` is of no known family.
+pub fn cannot_run_on(snap_name: &str, language: &str) -> Option<String> {
+    let family = Family::from_snap_name(snap_name)?;
+    let language = myna_core::text::Tongue::parse(language).language;
+    if family.languages().contains(&language.as_str()) {
+        return None;
+    }
+    // TRANSLATORS: {language} is the language the step's text is in.
+    let frame = gettextrs::gettext("Cannot run on {language}");
+    Some(frame.replace("{language}", &crate::step_view::tongue_name(&language)))
+}
+
 /// What Manage Speech Models says when `family`, not installed, would serve
 /// the user better.
 pub fn better_model_hint(family: Family, user_language: Option<&str>) -> Named {
@@ -685,6 +699,23 @@ mod tests {
             better_model_hint(Family::Whisper, None).text,
             "A recommended model is available"
         );
+    }
+
+    #[test]
+    fn a_model_that_lacks_the_language_says_it_cannot_run_on_it() {
+        assert_eq!(
+            cannot_run_on("myna-funasr", "en").as_deref(),
+            Some("Cannot run on English")
+        );
+        assert_eq!(
+            cannot_run_on("myna-funasr", "en-US").as_deref(),
+            Some("Cannot run on English")
+        );
+        assert_eq!(cannot_run_on("myna-funasr", "zh"), None);
+        assert_eq!(cannot_run_on("myna-funasr", "ja"), None);
+        assert_eq!(cannot_run_on("myna-parakeet", "en"), None);
+        assert_eq!(cannot_run_on("myna-whisper", "en"), None);
+        assert_eq!(cannot_run_on("myna-fake-backend", "en"), None);
     }
 
     #[test]
