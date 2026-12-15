@@ -14,8 +14,8 @@
 //! wording belongs to the presenter.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// How long one core is loaded for. Long enough for any governor to ramp

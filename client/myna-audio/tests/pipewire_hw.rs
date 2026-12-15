@@ -25,14 +25,14 @@
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::process::{Child, Command};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use myna_audio::{
-    group, resolve, AudioNodes, CaptureRole, CaptureSource, InputDevices, NodeKind,
-    PipeWireBackend, Resolved,
+    AudioNodes, CaptureRole, CaptureSource, InputDevices, NodeKind, PipeWireBackend, Resolved,
+    group, resolve,
 };
 use myna_core::graphs::Source;
 use myna_core::{

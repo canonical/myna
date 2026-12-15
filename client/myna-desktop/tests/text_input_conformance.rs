@@ -2,10 +2,10 @@
 //! fixture can see, so every applicable check runs in full.
 
 use async_trait::async_trait;
-use myna_desktop::inject::mock::{MockField, MockInjector};
-use myna_desktop::inject::Injector;
 use myna_desktop::FocusEvent;
-use myna_platform::conformance::text_input::{run, Field, FieldKind, FieldView, Fixture};
+use myna_desktop::inject::Injector;
+use myna_desktop::inject::mock::{MockField, MockInjector};
+use myna_platform::conformance::text_input::{Field, FieldKind, FieldView, Fixture, run};
 
 struct MockFixture {
     preedit: bool,

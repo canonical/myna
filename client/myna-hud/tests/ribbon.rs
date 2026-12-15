@@ -8,9 +8,9 @@
 // equivalent lands as the env-gated EGL render check over the shader.
 
 use myna_hud::ribbon::{
-    complete_progress, compute_ribbon_model, morph_progress, shape_amplitude, unfold_progress,
-    RibbonInput, RibbonPhase, RibbonTint, StrandRole, AMPLITUDE_CURVE_K, COMPLETE_MS,
-    DEFAULT_POINTS_PER_STRAND, DEFAULT_STRAND_COUNT, MORPH_MS, UNFOLD_MS,
+    AMPLITUDE_CURVE_K, COMPLETE_MS, DEFAULT_POINTS_PER_STRAND, DEFAULT_STRAND_COUNT, MORPH_MS,
+    RibbonInput, RibbonPhase, RibbonTint, StrandRole, UNFOLD_MS, complete_progress,
+    compute_ribbon_model, morph_progress, shape_amplitude, unfold_progress,
 };
 use myna_hud::states::Severity;
 

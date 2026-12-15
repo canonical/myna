@@ -10,7 +10,7 @@ use crate::domain::{
     BackendIdentity, BackendSnapshot, BackendSurfaceError, ClientSetting, ClientSettingMetadata,
     ClientSettingValue, CommandResult, ConnectionSnapshot,
 };
-use crate::snap_changes::{apply_progress, ApplyProgress, ChangeInProgress};
+use crate::snap_changes::{ApplyProgress, ChangeInProgress, apply_progress};
 use crate::snap_install::abort_request;
 
 pub type ClientSettingsCallback = Box<dyn Fn(ClientSetting) + 'static>;

@@ -9,7 +9,7 @@ use async_trait::async_trait;
 
 use crate::dbus::{PropertyValue, SharedBus};
 use crate::indicator::readiness::Readiness;
-use crate::indicator::{status_message, Indicator, IndicatorState};
+use crate::indicator::{Indicator, IndicatorState, status_message};
 
 /// The `com.canonical.Myna.Dictation` wire states (data-model E1; the additive string
 /// enum the extension switches on).

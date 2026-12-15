@@ -593,7 +593,7 @@ mod tests {
     const MODELS: &str = include_str!("../tests/fixtures/modelctl-list-models.json");
     const ENGINES: &str = include_str!("../tests/fixtures/modelctl-list-engines.json");
 
-    fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+    fn block_on<T>(future: impl Future<Output = T>) -> T {
         gio::glib::MainContext::new().block_on(future)
     }
 
@@ -945,12 +945,14 @@ mod tests {
     fn selector_change_without_resolved_modelctl_is_invalid() {
         let error = ApplyPreview::new(
             BackendIdentity::new("myna-parakeet", "provider"),
-            vec![StagedChange::new(
-                "model",
-                ConfigValue::Text("old".into()),
-                ConfigValue::Text("new".into()),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "model",
+                    ConfigValue::Text("old".into()),
+                    ConfigValue::Text("new".into()),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap_err();
 
@@ -961,12 +963,14 @@ mod tests {
     fn non_auto_engine_uses_explicit_modelctl_value() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "engine",
-                ConfigValue::Text("cpu".into()),
-                ConfigValue::Text("tensorrt".into()),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "engine",
+                    ConfigValue::Text("cpu".into()),
+                    ConfigValue::Text("tensorrt".into()),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
 
@@ -1012,12 +1016,14 @@ mod tests {
     fn auto_engine_readback_accepts_a_compatible_resolved_engine() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "engine",
-                ConfigValue::Text("tensorrt".into()),
-                ConfigValue::Text("auto".into()),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "engine",
+                    ConfigValue::Text("tensorrt".into()),
+                    ConfigValue::Text("auto".into()),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let snapshot = snapshot_with_configuration("");
@@ -1073,12 +1079,14 @@ mod tests {
     fn every_change_ends_in_an_explicit_restart() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
 
@@ -1131,12 +1139,14 @@ mod tests {
     fn authorization_denial_is_distinct() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let configurator =
@@ -1173,12 +1183,14 @@ mod tests {
     fn configure_hook_rejection_is_distinct() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let configurator =
@@ -1212,12 +1224,14 @@ mod tests {
     fn execution_cancellation_is_distinct() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let configurator = FakeConfigurator::scripted([Err(SystemConfiguratorError::Cancelled)]);
@@ -1240,12 +1254,14 @@ mod tests {
     fn cancellation_after_write_is_reported_as_unverified() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
@@ -1271,12 +1287,14 @@ mod tests {
     fn cancellation_observed_after_successful_commands_reconciles_before_reporting() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
@@ -1310,12 +1328,14 @@ mod tests {
     fn restart_readiness_failures_are_distinct() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
@@ -1348,21 +1368,25 @@ mod tests {
 
         let failure = readiness_failure(&snapshot);
 
-        assert!(failure
-            .as_deref()
-            .is_some_and(|message| message.contains("no service health")));
+        assert!(
+            failure
+                .as_deref()
+                .is_some_and(|message| message.contains("no service health"))
+        );
     }
 
     #[test]
     fn transient_restart_unavailability_is_polled_until_ready() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
@@ -1392,12 +1416,14 @@ mod tests {
     fn transient_readback_unavailability_is_polled_until_complete() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
@@ -1520,12 +1546,14 @@ mod tests {
     fn pkexec_adapter_executes_the_shell_free_plan_in_one_invocation() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let runner = FakeCommandRunner::scripted([ok(&plan_output(preview.operations(), None))]);
@@ -1606,12 +1634,14 @@ mod tests {
     fn cancellation_during_the_plan_is_reported_without_read_back() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let runner = FakeCommandRunner::scripted([Err(CommandError::Cancelled)]);
@@ -1637,12 +1667,14 @@ mod tests {
     fn required_apply_stops_when_explicit_restart_fails() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let runner = FakeCommandRunner::scripted([Err(CommandError::NonZero {
@@ -1675,12 +1707,14 @@ mod tests {
     fn required_apply_cannot_verify_when_restart_result_is_missing() {
         let preview = ApplyPreview::new(
             backend(),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap();
         let incomplete = vec![successful_results(&preview)[0].clone()];

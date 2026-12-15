@@ -25,17 +25,17 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Instant;
 
 use x11rb::connection::Connection;
+use x11rb::protocol::Event;
 use x11rb::protocol::shape::{ConnectionExt as _, SK};
 use x11rb::protocol::xproto::{
     AtomEnum, ChangeWindowAttributesAux, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux,
     EventMask, MapState, PropMode, Window, WindowClass,
 };
-use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
-use myna_platform::status_surface::{placement, Point, Rect, Size, BOTTOM_MARGIN};
-use support::{dictation, wait_until, Headless, Hud, PrivateBus, WAIT};
+use myna_platform::status_surface::{BOTTOM_MARGIN, Point, Rect, Size, placement};
+use support::{Headless, Hud, PrivateBus, WAIT, dictation, wait_until};
 
 const SCREEN: Size = Size {
     width: 1024,
@@ -150,69 +150,70 @@ fn window_manager(display: &str, atoms: Atoms) -> Receiver<Seen> {
     .unwrap();
     conn.sync().unwrap();
     let (sender, receiver) = mpsc::channel();
-    std::thread::spawn(move || loop {
-        let Ok(event) = conn.wait_for_event() else {
-            return;
-        };
-        #[expect(
-            clippy::wildcard_enum_match_arm,
-            reason = "other X11 events are ignored by the test watcher"
-        )]
-        let seen = match event {
-            Event::ConfigureRequest(e) => {
-                drop(
-                    conn.configure_window(
+    std::thread::spawn(move || {
+        loop {
+            let Ok(event) = conn.wait_for_event() else {
+                return;
+            };
+            #[expect(
+                clippy::wildcard_enum_match_arm,
+                reason = "other X11 events are ignored by the test watcher"
+            )]
+            let seen = match event {
+                Event::ConfigureRequest(e) => {
+                    drop(conn.configure_window(
                         e.window,
                         &ConfigureWindowAux::from_configure_request(&e),
-                    ),
-                );
-                drop(conn.flush());
-                continue;
-            }
-            Event::MapRequest(e) => {
-                let geometry = conn.get_geometry(e.window).unwrap().reply().unwrap();
-                let user_time_window = cardinals(&conn, e.window, atoms._NET_WM_USER_TIME_WINDOW)
-                    .first()
-                    .copied()
-                    .unwrap_or(e.window);
-                let seen = Seen::Map(AtMap {
-                    window: e.window,
-                    position: Point {
-                        x: geometry.x.into(),
-                        y: geometry.y.into(),
-                    },
-                    size: Size {
-                        width: geometry.width.into(),
-                        height: geometry.height.into(),
-                    },
-                    window_type: cardinals(&conn, e.window, atoms._NET_WM_WINDOW_TYPE),
-                    protocols: cardinals(&conn, e.window, atoms.WM_PROTOCOLS),
-                    user_time: cardinals(&conn, user_time_window, atoms._NET_WM_USER_TIME),
-                });
-                // As xfwm4 does, place a window that names no position.
-                let hints = cardinals(&conn, e.window, AtomEnum::WM_NORMAL_HINTS.into());
-                if hints.first().is_none_or(|flags| flags & 5 == 0) {
-                    drop(conn.configure_window(e.window, &ConfigureWindowAux::new().x(0).y(0)));
+                    ));
+                    drop(conn.flush());
+                    continue;
                 }
-                // As xfwm4 does when it frames a client: it copies the input
-                // shape to its frame only on a ShapeNotify.
-                drop(conn.shape_select_input(e.window, true));
-                drop(conn.map_window(e.window));
-                drop(conn.flush());
-                seen
+                Event::MapRequest(e) => {
+                    let geometry = conn.get_geometry(e.window).unwrap().reply().unwrap();
+                    let user_time_window =
+                        cardinals(&conn, e.window, atoms._NET_WM_USER_TIME_WINDOW)
+                            .first()
+                            .copied()
+                            .unwrap_or(e.window);
+                    let seen = Seen::Map(AtMap {
+                        window: e.window,
+                        position: Point {
+                            x: geometry.x.into(),
+                            y: geometry.y.into(),
+                        },
+                        size: Size {
+                            width: geometry.width.into(),
+                            height: geometry.height.into(),
+                        },
+                        window_type: cardinals(&conn, e.window, atoms._NET_WM_WINDOW_TYPE),
+                        protocols: cardinals(&conn, e.window, atoms.WM_PROTOCOLS),
+                        user_time: cardinals(&conn, user_time_window, atoms._NET_WM_USER_TIME),
+                    });
+                    // As xfwm4 does, place a window that names no position.
+                    let hints = cardinals(&conn, e.window, AtomEnum::WM_NORMAL_HINTS.into());
+                    if hints.first().is_none_or(|flags| flags & 5 == 0) {
+                        drop(conn.configure_window(e.window, &ConfigureWindowAux::new().x(0).y(0)));
+                    }
+                    // As xfwm4 does when it frames a client: it copies the input
+                    // shape to its frame only on a ShapeNotify.
+                    drop(conn.shape_select_input(e.window, true));
+                    drop(conn.map_window(e.window));
+                    drop(conn.flush());
+                    seen
+                }
+                Event::ShapeNotify(e) if e.shape_kind == SK::INPUT => {
+                    Seen::InputShape(e.affected_window)
+                }
+                Event::ClientMessage(e) => Seen::Message {
+                    window: e.window,
+                    kind: e.type_,
+                    data: e.data.as_data32(),
+                },
+                _ => continue,
+            };
+            if sender.send(seen).is_err() {
+                return;
             }
-            Event::ShapeNotify(e) if e.shape_kind == SK::INPUT => {
-                Seen::InputShape(e.affected_window)
-            }
-            Event::ClientMessage(e) => Seen::Message {
-                window: e.window,
-                kind: e.type_,
-                data: e.data.as_data32(),
-            },
-            _ => continue,
-        };
-        if sender.send(seen).is_err() {
-            return;
         }
     });
     receiver

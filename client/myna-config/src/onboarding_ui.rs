@@ -16,27 +16,27 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::active_backend::{ensure_backend_active, Settled, SetupError, SetupStage, SnapdWait};
+use crate::active_backend::{Settled, SetupError, SetupStage, SnapdWait, ensure_backend_active};
 use crate::adapters::snap_backend::SnapBackendRepository;
 use crate::adapters::snapd_client::UnixSocketSnapdClient;
 use crate::adapters::system_configurator::PkexecSystemConfigurator;
 use crate::command::{CancellationToken, GioCommandRunner};
 use crate::domain::BackendSurfaceError;
 use crate::install_failure;
-use crate::install_progress::{Phase, Progress, Tracker, STALL};
+use crate::install_progress::{Phase, Progress, STALL, Tracker};
 use crate::onboarding::{
-    assess, can_advance, completes, failed_set_up_step, flag_enabled, forward_leads,
-    input_method_blocker, install_view, installs, model_offer, needs_onboarding, next_install,
-    polls, remaining_download, seed_spoken_language, set_up_plan, set_up_steps, settled,
-    spoken_language, while_installing, Component, ComponentId, ComponentState, DownloadSize,
-    InstallView, Machine, ModelOffer, Step, Unavailable, Waiting,
+    Component, ComponentId, ComponentState, DownloadSize, InstallView, Machine, ModelOffer, Step,
+    Unavailable, Waiting, assess, can_advance, completes, failed_set_up_step, flag_enabled,
+    forward_leads, input_method_blocker, install_view, installs, model_offer, needs_onboarding,
+    next_install, polls, remaining_download, seed_spoken_language, set_up_plan, set_up_steps,
+    settled, spoken_language, while_installing,
 };
 use crate::ports::{
     BackendRepository, ClientSettings, SystemConfigurator, SystemConfiguratorError,
 };
 use crate::shortcut_ui::set_class;
-use crate::snap_changes::{failed_install, pending_install, ApplyProgress};
-use crate::snap_install::{follow_change_observed, ChangeFailure, Follow};
+use crate::snap_changes::{ApplyProgress, failed_install, pending_install};
+use crate::snap_install::{ChangeFailure, Follow, follow_change_observed};
 use crate::ui;
 use myna_platform::components::{Components, Purpose};
 
@@ -652,7 +652,7 @@ impl OnboardingUi {
         let stall = self.stall.get();
         let snap = snap.to_owned();
         glib::spawn_future_local(async move {
-            let sleep = |interval| -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> {
+            let sleep = |interval| -> std::pin::Pin<Box<dyn Future<Output = ()>>> {
                 Box::pin(glib::timeout_future(interval))
             };
             let follow = Follow {
@@ -846,7 +846,7 @@ impl OnboardingUi {
         let interval = self.poll_interval.get();
         let previous_owner = self.shortcut.owner();
         glib::spawn_future_local(async move {
-            let sleep = |interval| -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> {
+            let sleep = |interval| -> std::pin::Pin<Box<dyn Future<Output = ()>>> {
                 Box::pin(glib::timeout_future(interval))
             };
             let wait = SnapdWait {

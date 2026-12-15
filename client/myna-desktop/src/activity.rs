@@ -17,7 +17,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use gettextrs::{gettext, ngettext};
 use myna_core::activity::{self, Activity, Announcement, Kind, Tap, Taps, Timing};
 use myna_core::text_wire::StepProgress;
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 
 /// One phase of a dictation, as it is named to the user.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -996,9 +996,11 @@ mod tests {
         });
         tracker.begin(Kind::Step, "Ask AI");
         tracker.tick();
-        assert!(drain(&mut rx)
-            .iter()
-            .any(|o| matches!(o, Out::Announcement(_))));
+        assert!(
+            drain(&mut rx)
+                .iter()
+                .any(|o| matches!(o, Out::Announcement(_)))
+        );
     }
 
     #[test]

@@ -8,9 +8,9 @@
 
 use std::collections::HashMap;
 
+use zbus::Connection;
 use zbus::names::InterfaceName;
 use zbus::zvariant::OwnedValue;
-use zbus::Connection;
 
 use super::{BUS_NAME, OBJECT_PATH};
 

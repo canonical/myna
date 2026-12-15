@@ -14,16 +14,16 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_platform::activation::{Accelerator, Action, Activation, Conflict};
 use myna_platform::Subscription;
+use myna_platform::activation::{Accelerator, Action, Activation, Conflict};
 
 use crate::platform::Platform;
 use crate::shortcut::{
-    button_action, command, default_key, ButtonAction, DefaultKey, ShortcutState,
-    DEFAULT_ACCELERATOR,
+    ButtonAction, DEFAULT_ACCELERATOR, DefaultKey, ShortcutState, button_action, command,
+    default_key,
 };
 
-use crate::daemon_owner::{DaemonOwner, DICTATION_BUS};
+use crate::daemon_owner::{DICTATION_BUS, DaemonOwner};
 const DICTATION_PATH: &str = "/com/canonical/Myna/Dictation";
 /// Sets a surface's own text for a state and the refusal of the key last
 /// pressed in a capture.

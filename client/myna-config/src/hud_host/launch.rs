@@ -39,7 +39,7 @@ pub fn argv(
 mod tests {
     use super::*;
 
-    fn env(pairs: &'static [(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    fn env(pairs: &'static [(&str, &str)]) -> impl Fn(&str) -> Option<String> + use<> {
         move |name| {
             pairs
                 .iter()

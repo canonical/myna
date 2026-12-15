@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use myna_core::diarization::{resolved_speaker_name, CaptionSpeakerTurn};
+use myna_core::diarization::{CaptionSpeakerTurn, resolved_speaker_name};
 use serde::Deserialize;
 
 /// One captions graph, as `myna_desktop::captions::Caption` publishes it.

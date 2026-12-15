@@ -1,10 +1,10 @@
 #![expect(clippy::expect_used, reason = "integration test helpers")]
 use myna_config::domain::{
-    connection_snapshot, parse_engine_options, parse_model_options, parse_modelctl_config,
-    parse_status, ActiveBackendState, BackendIdentity, ClientSetting, ClientSettingKey,
-    ClientSettingValue, ConfigValue, ConnectionSnapshot, ContentConnections, StagedChange,
+    ActiveBackendState, BackendIdentity, ClientSetting, ClientSettingKey, ClientSettingValue,
+    ConfigValue, ConnectionSnapshot, ContentConnections, StagedChange, connection_snapshot,
+    parse_engine_options, parse_model_options, parse_modelctl_config, parse_status,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// A `GET /v2/connections?select=all&interface=content` result from a VM,
 /// trimmed: Parakeet connected, Whisper installed, a GNOME platform slot.
@@ -312,12 +312,14 @@ fn option_lists_handle_partial_and_empty_payloads_and_reject_malformed_json() {
 
 #[test]
 fn staged_changes_reject_noops() {
-    assert!(StagedChange::new(
-        "stream-arm-seconds",
-        ConfigValue::Integer(15),
-        ConfigValue::Integer(20),
-    )
-    .is_ok());
+    assert!(
+        StagedChange::new(
+            "stream-arm-seconds",
+            ConfigValue::Integer(15),
+            ConfigValue::Integer(20),
+        )
+        .is_ok()
+    );
 
     let error = StagedChange::new(
         "streaming",

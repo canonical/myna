@@ -6,9 +6,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use myna_platform::appearance::{Appearance, AppearanceReadings, Freshness};
-use myna_platform::conformance::appearance::{run, Fixture};
 use myna_platform::Subscription;
+use myna_platform::appearance::{Appearance, AppearanceReadings, Freshness};
+use myna_platform::conformance::appearance::{Fixture, run};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Flaw {

@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use myna_text::provider::{self, Provider};
-use myna_text::{models, share, KINDS};
+use myna_text::{KINDS, models, share};
 
 const USAGE: &str =
     "usage: myna-text --socket PATH [--models DIR]... [--catalog DIR] [--share-provider]";
@@ -54,7 +54,12 @@ fn run(
 ) -> std::io::Result<()> {
     // Adopt a systemd-activated socket when present; otherwise stage atomically
     // with 0666 before rename (the daemon runs as the user, the provider as root).
-    let bound = myna_core::socket::listen_with_mode(&socket, Some(0o666))?;
+    #[expect(
+        unsafe_code,
+        reason = "socket activation before starting provider threads"
+    )]
+    // SAFETY: main has not started threads; provider construction happens below.
+    let bound = unsafe { myna_core::socket::listen_with_mode(&socket, Some(0o666)) }?;
     if shared {
         share::share(&socket)?;
     }

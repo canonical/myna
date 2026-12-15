@@ -101,12 +101,16 @@ pub(crate) fn accept_drops(
     let target = gtk::DropTarget::new(glib::Type::INVALID, gdk::DragAction::COPY);
     target.set_types(&[gdk::FileList::static_type(), gio::File::static_type()]);
     target.connect_drop(move |_, value, _, _| {
-        let files: Vec<gio::File> = if let Ok(list) = value.get::<gdk::FileList>() {
-            list.files()
-        } else if let Ok(file) = value.get::<gio::File>() {
-            vec![file]
-        } else {
-            return false;
+        let files: Vec<gio::File> = match value.get::<gdk::FileList>() {
+            Ok(list) => list.files(),
+            _ => match value.get::<gio::File>() {
+                Ok(file) => {
+                    vec![file]
+                }
+                _ => {
+                    return false;
+                }
+            },
         };
         dropped(files);
         true
@@ -695,7 +699,7 @@ fn discarded(path: &Path, message: String) -> String {
 
 /// Run `attempt` again, `pause` apart, while the daemon says a model was
 /// connected after it started, up to `tries` times in all.
-async fn retrying<F: std::future::Future<Output = Result<FileResult, String>>>(
+async fn retrying<F: Future<Output = Result<FileResult, String>>>(
     tries: u32,
     pause: Duration,
     mut attempt: impl FnMut() -> F,
@@ -901,32 +905,31 @@ async fn feed(
 
 /// `op`'s output, or None once `give_up` says so, asked every quarter
 /// second. Dropping a GIO future cancels its operation.
-async fn unless<T>(
-    op: impl std::future::Future<Output = T>,
-    give_up: &impl Fn() -> bool,
-) -> Option<T> {
+async fn unless<T>(op: impl Future<Output = T>, give_up: &impl Fn() -> bool) -> Option<T> {
     use std::task::Poll;
     let mut op = std::pin::pin!(op);
     let tick = || glib::timeout_future(Duration::from_millis(250));
     let mut timer = tick();
-    std::future::poll_fn(|cx| loop {
-        if let Poll::Ready(value) = op.as_mut().poll(cx) {
-            return Poll::Ready(Some(value));
+    std::future::poll_fn(|cx| {
+        loop {
+            if let Poll::Ready(value) = op.as_mut().poll(cx) {
+                return Poll::Ready(Some(value));
+            }
+            if timer.as_mut().poll(cx).is_pending() {
+                return Poll::Pending;
+            }
+            if give_up() {
+                return Poll::Ready(None);
+            }
+            timer = tick();
         }
-        if timer.as_mut().poll(cx).is_pending() {
-            return Poll::Pending;
-        }
-        if give_up() {
-            return Poll::Ready(None);
-        }
-        timer = tick();
     })
     .await
 }
 
 /// Wait for the result of the file saved as `text`, or for the daemon to
 /// vanish, which ends the wait with an error.
-async fn await_result<F: std::future::Future<Output = ()>>(
+async fn await_result<F: Future<Output = ()>>(
     text: &str,
     result_json: impl Fn() -> String,
     skip_asked: impl Fn() -> bool,
@@ -1167,7 +1170,7 @@ mod tests {
 
     #[test]
     fn the_transcribe_dialogs_buttons_fit_a_narrow_window_at_large_text() {
-        use crate::processing_ui::tests::{NarrowWindow, NARROW};
+        use crate::processing_ui::tests::{NARROW, NarrowWindow};
         crate::ui::on_gtk_thread(|| {
             let window = NarrowWindow::large_text();
             let labels = [

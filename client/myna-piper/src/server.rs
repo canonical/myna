@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use myna_core::voice_wire::{Line, Request, Voices, PROTOCOL};
+use myna_core::voice_wire::{Line, PROTOCOL, Request, Voices};
 
 use crate::phonemes::{self, Phonemize};
 use crate::synth::{Cache, Load};

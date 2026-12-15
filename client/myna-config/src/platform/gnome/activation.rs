@@ -3,8 +3,8 @@
 
 use gio::glib;
 use gio::prelude::*;
-use myna_platform::activation::{Accelerator, Action, Activation, ActivationError, Conflict};
 use myna_platform::Subscription;
+use myna_platform::activation::{Accelerator, Action, Activation, ActivationError, Conflict};
 
 const MEDIA_KEYS: &str = "org.gnome.settings-daemon.plugins.media-keys";
 const CUSTOM_KEYBINDING: &str = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding";

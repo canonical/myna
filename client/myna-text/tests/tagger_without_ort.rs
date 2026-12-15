@@ -26,7 +26,12 @@ fn a_missing_onnx_runtime_is_a_refusal_and_a_model_missing_files_is_none() {
     std::fs::write(dir.join("tokenizer.json"), "").unwrap();
     assert_eq!(build("").err().as_deref(), Some("no tau"));
 
-    std::env::set_var("ORT_DYLIB_PATH", dir.join("libonnxruntime.so"));
+    #[expect(unsafe_code, reason = "isolated integration test environment")]
+    // SAFETY: this binary has one test, with no other environment readers;
+    // no library worker threads have been started yet.
+    unsafe {
+        std::env::set_var("ORT_DYLIB_PATH", dir.join("libonnxruntime.so"))
+    };
     let mut model = build(r#","tau":0.9"#).unwrap();
     let ran = model.run("um hi", &Params::new(), Instant::now());
     assert_eq!(ran, Err(Refused("loading ONNX Runtime failed".into())));

@@ -251,8 +251,8 @@ fn queue(outbound: &mut Option<Outbound>, item: Outbound) {
 mod tests {
     use super::*;
     use crate::backend::fake::FakeBackend;
-    use crate::backend::{channels, BackendHandle, EventSender, Outbox};
-    use myna_core::{AudioFormat, PcmChunk, Progress, TranscriptionEvent, PHASE_READY};
+    use crate::backend::{BackendHandle, EventSender, Outbox, channels};
+    use myna_core::{AudioFormat, PHASE_READY, PcmChunk, Progress, TranscriptionEvent};
 
     fn chunk() -> PcmChunk {
         PcmChunk::new(vec![0u8; 3200], AudioFormat::default())

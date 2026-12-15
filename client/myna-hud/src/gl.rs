@@ -27,8 +27,8 @@ use std::os::raw::c_char;
 
 use crate::ribbon::RibbonModel;
 use crate::shader::{
-    build_ribbon_shader, pack_ribbon_uniforms, standalone_shader, vertex_shader, GlProfile,
-    RibbonPalette,
+    GlProfile, RibbonPalette, build_ribbon_shader, pack_ribbon_uniforms, standalone_shader,
+    vertex_shader,
 };
 
 mod epoxy {
@@ -37,8 +37,9 @@ mod epoxy {
 
     macro_rules! epoxy_fns {
         ($(fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)?;)*) => {
+            #[expect(unsafe_code, reason = "libepoxy OpenGL function pointer declarations")]
             #[link(name = "epoxy")]
-            extern "C" {
+            unsafe extern "C" {
                 $(pub(super) static $name: unsafe extern "C" fn($($ty),*) $(-> $ret)?;)*
             }
         };

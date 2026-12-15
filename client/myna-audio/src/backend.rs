@@ -14,7 +14,7 @@ use tokio::sync::watch;
 use crate::ring::Ring;
 use crate::snr::SnrEstimator;
 use crate::stats::AudioStats;
-use crate::voice::{HighPass, VoiceTracker, FRAME as VOICE_FRAME, HIGH_PASS_HZ};
+use crate::voice::{FRAME as VOICE_FRAME, HIGH_PASS_HZ, HighPass, VoiceTracker};
 
 /// How a [`Target`] names its node.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

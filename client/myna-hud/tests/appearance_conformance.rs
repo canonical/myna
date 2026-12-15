@@ -9,7 +9,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use myna_hud::appearance::generic::GtkAppearance;
 use myna_platform::appearance::Appearance;
-use myna_platform::conformance::appearance::{run, Fixture};
+use myna_platform::conformance::appearance::{Fixture, run};
 
 const GTK_REDUCED_MOTION: &str = "gtk-interface-reduced-motion";
 

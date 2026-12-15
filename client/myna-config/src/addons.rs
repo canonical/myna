@@ -508,15 +508,17 @@ mod tests {
                 "{repo}"
             );
         }
-        assert!(language_request_url(
-            "https://github.com/someone/their-plugin",
-            "P",
-            "S",
-            "L",
-            "l"
-        )
-        .unwrap()
-        .starts_with("https://github.com/someone/their-plugin/issues/new?"));
+        assert!(
+            language_request_url(
+                "https://github.com/someone/their-plugin",
+                "P",
+                "S",
+                "L",
+                "l"
+            )
+            .unwrap()
+            .starts_with("https://github.com/someone/their-plugin/issues/new?")
+        );
     }
 
     #[test]

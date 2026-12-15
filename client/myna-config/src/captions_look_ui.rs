@@ -15,7 +15,7 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use myna_core::captions_look::{
-    Rgb, DEFAULT_FONT, KEY_FADE, KEY_FONT, KEY_OPACITY, KEY_TINT, SHELL_OPACITY, SHELL_TINT,
+    DEFAULT_FONT, KEY_FADE, KEY_FONT, KEY_OPACITY, KEY_TINT, Rgb, SHELL_OPACITY, SHELL_TINT,
     WINDOW_OPACITY, WINDOW_TINT,
 };
 use myna_platform::captions::Surface;
@@ -585,11 +585,13 @@ mod tests {
                 xml.replace_range(start..end, "");
             }
             std::fs::write(dir.join("old.gschema.xml"), xml).unwrap();
-            assert!(std::process::Command::new("glib-compile-schemas")
-                .arg(&dir)
-                .status()
-                .unwrap()
-                .success());
+            assert!(
+                std::process::Command::new("glib-compile-schemas")
+                    .arg(&dir)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
             let schema = gio::SettingsSchemaSource::from_directory(&dir, None, false)
                 .unwrap()
                 .lookup(myna_core::settings::SCHEMA_ID, true)

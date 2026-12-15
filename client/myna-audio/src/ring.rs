@@ -227,7 +227,7 @@ mod tests {
         r.push(chunk(1, 100));
         r.push(chunk(2, 100));
         r.push(chunk(3, 100)); // overflow: latches the fault, does not enqueue
-                               // The two accepted chunks drain first...
+        // The two accepted chunks drain first...
         assert_eq!(r.next().await.unwrap().unwrap().data[0], 1);
         assert_eq!(r.next().await.unwrap().unwrap().data[0], 2);
         // ...then the overload fault, exactly once, then end.

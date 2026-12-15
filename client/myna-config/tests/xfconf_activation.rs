@@ -18,7 +18,7 @@ use std::rc::Rc;
 
 use common::*;
 use gio::prelude::*;
-use myna_config::platform::xfce::activation::{XfconfActivation, CHANNEL};
+use myna_config::platform::xfce::activation::{CHANNEL, XfconfActivation};
 use myna_config::platform::xfce::xfconf::Xfconf;
 use myna_config::shortcut::TOGGLE_COMMAND;
 use myna_platform::activation::{Accelerator, Action, Activation, ActivationError};
@@ -118,12 +118,14 @@ fn myna_is_found_by_its_command_not_its_key() {
             );
             assert_eq!(desktop.activation.command().unwrap().as_deref(), Some(ours));
         }
-        assert!(desktop
-            .activation
-            .binding()
-            .unwrap()
-            .unwrap()
-            .same_keys("<Control><Alt>d"));
+        assert!(
+            desktop
+                .activation
+                .binding()
+                .unwrap()
+                .unwrap()
+                .same_keys("<Control><Alt>d")
+        );
     });
 }
 
@@ -223,11 +225,13 @@ fn other_commands_and_window_manager_keys_hold_a_key() {
         let close = desktop.activation.conflicts(&key("<Mod1>f4")).unwrap();
         assert_eq!(close.len(), 1);
         assert_eq!(close[0].action, "close window");
-        assert!(desktop
-            .activation
-            .conflicts(&key("<Super>e"))
-            .unwrap()
-            .is_empty());
+        assert!(
+            desktop
+                .activation
+                .conflicts(&key("<Super>e"))
+                .unwrap()
+                .is_empty()
+        );
     });
 }
 
@@ -361,7 +365,7 @@ fn a_session_without_xfconfd_is_unavailable() {
 
 mod conformance {
     use super::*;
-    use myna_platform::conformance::activation::{run, Fixture};
+    use myna_platform::conformance::activation::{Fixture, run};
 
     struct Xfce {
         desktop: Option<Desktop>,

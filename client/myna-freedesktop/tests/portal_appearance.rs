@@ -14,11 +14,11 @@ use std::rc::Rc;
 
 use gio::glib::{Variant, VariantTy};
 use gio::prelude::*;
-use myna_freedesktop::portal::{AccentFrom, PortalAppearance, INTERFACE, NAMESPACE, PATH, SERVICE};
+use myna_freedesktop::portal::{AccentFrom, INTERFACE, NAMESPACE, PATH, PortalAppearance, SERVICE};
 use myna_freedesktop::testing::*;
-use myna_platform::appearance::{Appearance, AppearanceReadings, Freshness, Rgb};
-use myna_platform::conformance::appearance::{run, Fixture};
 use myna_platform::Subscription;
+use myna_platform::appearance::{Appearance, AppearanceReadings, Freshness, Rgb};
+use myna_platform::conformance::appearance::{Fixture, run};
 
 const XML: &str = "<node>\
   <interface name='org.freedesktop.portal.Settings'>\

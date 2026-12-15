@@ -24,8 +24,8 @@ use myna_config::domain::CommandResult;
 use myna_config::ports::{
     FailedStep, SystemConfigurator, SystemConfiguratorError, SystemConfiguratorFailure,
 };
-use myna_config::snap_changes::{parse_change, ChangeInProgress};
-use myna_config::snap_install::{follow_change, install, install_request, ChangeFailure, Follow};
+use myna_config::snap_changes::{ChangeInProgress, parse_change};
+use myna_config::snap_install::{ChangeFailure, Follow, follow_change, install, install_request};
 use myna_config::text_install::{self, Standing};
 
 type Started = Result<Option<String>, SystemConfiguratorError>;
@@ -422,8 +422,8 @@ fn restarts_after_a_component(dictating: bool) -> usize {
         *snapd.installs.borrow(),
         ["myna-translation+model-translate-en-fr"]
     );
-    let restarts = *snapd.restarts.borrow();
-    restarts
+    let restarts = snapd.restarts.borrow();
+    *restarts
 }
 
 /// Installing a component sets the provider's security profiles up again,

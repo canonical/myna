@@ -11,14 +11,14 @@ use std::collections::BTreeMap;
 use std::process::Command;
 
 use myna_hud::ribbon::{
-    compute_ribbon_model, RibbonInput, RibbonPhase, StrandRole, DEFAULT_STRAND_COUNT, FLOW_SPEED,
-    SPATIAL_FREQUENCY,
+    DEFAULT_STRAND_COUNT, FLOW_SPEED, RibbonInput, RibbonPhase, SPATIAL_FREQUENCY, StrandRole,
+    compute_ribbon_model,
 };
 use myna_hud::shader::{
-    activity_ramp, build_ribbon_shader, compute_safe_scale, glsl_constant_defines,
-    pack_ribbon_uniforms, ribbon_uniforms, role_tag, standalone_shader, vertex_shader, GlProfile,
-    RibbonPalette, ACTIVITY_RAMP, BILLOW, EDGE_TAPER, MAX_DOTS, MAX_STRANDS, PAINT_ORDER,
-    RIBBON_GRADIENT_STOPS, WISP, WISP_THICKNESS_FRACTION,
+    ACTIVITY_RAMP, BILLOW, EDGE_TAPER, GlProfile, MAX_DOTS, MAX_STRANDS, PAINT_ORDER,
+    RIBBON_GRADIENT_STOPS, RibbonPalette, WISP, WISP_THICKNESS_FRACTION, activity_ramp,
+    build_ribbon_shader, compute_safe_scale, glsl_constant_defines, pack_ribbon_uniforms,
+    ribbon_uniforms, role_tag, standalone_shader, vertex_shader,
 };
 use myna_hud::states::Severity;
 
@@ -667,7 +667,7 @@ fn palette_resolution_amber_override() {
 
 #[test]
 fn array_uniform_packing_and_upload_count_convention() {
-    use myna_hud::shader::{pack_ribbon_uniforms, ribbon_uniforms, MAX_STRANDS};
+    use myna_hud::shader::{MAX_STRANDS, pack_ribbon_uniforms, ribbon_uniforms};
     let spec = ribbon_uniforms();
     let geom_spec = spec.iter().find(|s| s.name == "uStrandGeom").unwrap();
     let style_spec = spec.iter().find(|s| s.name == "uStrandStyle").unwrap();

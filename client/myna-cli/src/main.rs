@@ -34,8 +34,8 @@ use myna_audio::{AudioStats, CaptureSource, PipeWireBackend};
 use myna_core::{AudioFormat, SessionConfig};
 use myna_orchestrator::backend::share::BackendSocket;
 use myna_orchestrator::{
-    run_dictation, BackendClient, SessionOutcome, StdinTrigger, StdoutSink, TextSink, Trigger,
-    TriggerEdge, WavFileSource, WsUnixBackend, WsUnixIe115Backend,
+    BackendClient, SessionOutcome, StdinTrigger, StdoutSink, TextSink, Trigger, TriggerEdge,
+    WavFileSource, WsUnixBackend, WsUnixIe115Backend, run_dictation,
 };
 use tokio::sync::watch;
 
@@ -619,7 +619,9 @@ async fn dictate_mic<B: BackendClient>(backend: B, args: &Args) -> ExitCode {
             Ok(SessionOutcome::Aborted) => println!("  (aborted)"),
             Ok(SessionOutcome::Failed { code, failure }) if code == "capture_failed" => {
                 eprintln!("✗ {}\n  {}", failure.headline, failure.detail);
-                eprintln!("  (no mic? check `wpctl status` lists an Audio Source, or pass --target <node.name>)");
+                eprintln!(
+                    "  (no mic? check `wpctl status` lists an Audio Source, or pass --target <node.name>)"
+                );
             }
             Ok(SessionOutcome::Failed { code, failure }) => {
                 eprintln!("✗ {} [{code}]\n  {}", failure.headline, failure.detail);

@@ -254,9 +254,11 @@ fn unlisted_verbs_pass_through_to_gsettings() {
     let output = snap.run(&["list-schemas"]);
 
     assert!(output.status.success());
-    assert!(String::from_utf8(output.stdout)
-        .unwrap()
-        .contains("com.canonical.Myna.Dictation"));
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("com.canonical.Myna.Dictation")
+    );
 }
 
 /// The store the tests above write to is only the user's store if snapcraft

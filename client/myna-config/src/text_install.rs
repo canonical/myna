@@ -17,10 +17,10 @@ use std::time::Instant;
 
 use crate::diagnostics::InstalledSnap;
 use crate::domain::ContentConnections;
-use crate::install_progress::{Tracker, STALL};
+use crate::install_progress::{STALL, Tracker};
 use crate::ports::{SetUpPlan, SystemConfigurator, SystemConfiguratorError};
 use crate::snap_changes::ChangeInProgress;
-use crate::snap_install::{components_request, follow_change, ChangeFailure, Follow};
+use crate::snap_install::{ChangeFailure, Follow, components_request, follow_change};
 
 /// Where a curated provider snap stands on this machine.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -133,7 +133,7 @@ pub async fn install(
     components: &[String],
     standing: Standing,
     follow: &Follow<'_>,
-    dictating: impl std::future::Future<Output = bool>,
+    dictating: impl Future<Output = bool>,
 ) -> Result<(), SystemConfiguratorError> {
     let cancellation = follow.cancellation.clone();
     if standing.installed && standing.connected && !components.is_empty() {
@@ -169,7 +169,7 @@ pub async fn remove(
     snap: &str,
     component: Option<&str>,
     follow: &Follow<'_>,
-    dictating: impl std::future::Future<Output = bool>,
+    dictating: impl Future<Output = bool>,
 ) -> Result<(), SystemConfiguratorError> {
     remove_only(configurator, snap, component, follow).await?;
     if dictating.await {

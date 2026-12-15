@@ -1,8 +1,8 @@
 //! Whether this session's model is resident yet: what splits the indicator's
 //! `Recording` into loading and listening.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use myna_orchestrator::{OrchestratorEvent, TextSink};

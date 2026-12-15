@@ -5,7 +5,7 @@
 // two-safe-sources design.
 
 use myna_hud::accent::{
-    derive_palette, fallback_palette, resolve_theme_accent_palette, UBUNTU_AUBERGINE, UBUNTU_ORANGE,
+    UBUNTU_AUBERGINE, UBUNTU_ORANGE, derive_palette, fallback_palette, resolve_theme_accent_palette,
 };
 use myna_hud::shader::Rgb;
 

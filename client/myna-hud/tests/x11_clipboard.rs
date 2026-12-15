@@ -15,11 +15,11 @@ use std::time::{Duration, Instant};
 
 use myna_hud::clipboard::X11Clipboard;
 use myna_platform::clipboard::Clipboard;
-use myna_platform::conformance::clipboard::{run, Fixture};
+use myna_platform::conformance::clipboard::{Fixture, run};
 use support::Headless;
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, CreateWindowAux, Window, WindowClass};
 use x11rb::protocol::Event;
+use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, CreateWindowAux, Window, WindowClass};
 use x11rb::rust_connection::RustConnection;
 use x11rb::{CURRENT_TIME, NONE};
 

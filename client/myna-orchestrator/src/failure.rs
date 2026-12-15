@@ -146,8 +146,8 @@ mod tests {
     /// formatting, no internal vocabulary, no em dash.
     #[test]
     fn no_headline_speaks_cli() {
-        use crate::backend::share::{ResolveError, Unusable};
         use crate::backend::BackendError;
+        use crate::backend::share::{ResolveError, Unusable};
         let unusable = |no_unix_socket: &[&str], not_serving: &[&str], malformed| {
             ResolveError::NotConnected(Unusable {
                 no_unix_socket: no_unix_socket.iter().map(|s| s.to_string()).collect(),

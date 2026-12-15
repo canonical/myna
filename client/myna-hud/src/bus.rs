@@ -14,11 +14,11 @@
 
 use std::collections::HashMap;
 
-use zbus::blocking::{fdo::DBusProxy, fdo::PropertiesProxy, Connection};
+use zbus::blocking::{Connection, fdo::DBusProxy, fdo::PropertiesProxy};
 use zbus::names::{BusName, InterfaceName};
 use zbus::zvariant::OwnedValue;
 
-use crate::dbus_consumer::{Snapshot, BUS_NAME, OBJECT_PATH};
+use crate::dbus_consumer::{BUS_NAME, OBJECT_PATH, Snapshot};
 
 /// The interface whose properties carry the whole UI state (E1–E3).
 const INTERFACE: &str = "com.canonical.Myna.Dictation";

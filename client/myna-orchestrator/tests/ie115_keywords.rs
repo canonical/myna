@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use futures_util::{SinkExt, StreamExt};
 use myna_core::SessionConfig;
 use myna_orchestrator::{BackendClient, WsUnixIe115Backend};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::net::UnixListener;
 use tokio_tungstenite::tungstenite::Message;
 

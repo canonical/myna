@@ -7,7 +7,7 @@ mod blueprint_version {
     ));
 }
 
-use blueprint_version::{check, MINIMUM};
+use blueprint_version::{MINIMUM, check};
 
 #[test]
 fn minimum_is_the_oldest_release_that_compiles_the_templates_equivalently() {

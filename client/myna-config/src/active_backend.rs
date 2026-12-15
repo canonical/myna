@@ -201,7 +201,7 @@ pub async fn execute_switch(
             return SwitchOutcome::FinalDiscoveryFailed {
                 completed: Vec::new(),
                 error,
-            }
+            };
         }
     };
 
@@ -219,7 +219,7 @@ pub async fn execute_switch(
             Err(_) => {
                 return SwitchOutcome::StaleDiscovery {
                     final_snapshot: preflight,
-                }
+                };
             }
         }
     };

@@ -545,12 +545,14 @@ mod tests {
             .insert("to".into(), "de".into());
         let shown = spoken_steps(&graph, &Tongue::parse("en"), &world());
         assert_eq!(shown[0].install, None, "German is served");
-        assert!(spoken_steps(
-            &Graph::new("c", "C", vec![]),
-            &Tongue::parse("en"),
-            &world()
-        )
-        .is_empty());
+        assert!(
+            spoken_steps(
+                &Graph::new("c", "C", vec![]),
+                &Tongue::parse("en"),
+                &world()
+            )
+            .is_empty()
+        );
     }
 
     #[test]
@@ -701,9 +703,11 @@ mod tests {
             (request.step.as_str(), request.tag.as_str()),
             ("Tidy", "fa")
         );
-        assert!(request
-            .url
-            .starts_with("https://github.com/canonical/myna/issues/new?"));
+        assert!(
+            request
+                .url
+                .starts_with("https://github.com/canonical/myna/issues/new?")
+        );
         // A step switched off does not count: the others still cannot run.
         let graph = Graph::new(
             "c",

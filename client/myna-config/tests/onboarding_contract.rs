@@ -3,8 +3,8 @@
 
 use myna_config::diagnostics::InstalledSnap;
 use myna_config::onboarding::{
-    assess, can_advance, completes, install_plan, needs_onboarding, ComponentId, Machine, Step,
-    MYNA_SNAP,
+    ComponentId, MYNA_SNAP, Machine, Step, assess, can_advance, completes, install_plan,
+    needs_onboarding,
 };
 use myna_platform::components::ComponentStatus;
 
@@ -20,9 +20,11 @@ fn snap(name: &str) -> InstalledSnap {
 fn a_machine_with_no_myna_opens_the_wizard() {
     let components = assess(Machine::new(&[], 1));
     assert!(needs_onboarding(&components));
-    assert!(components
-        .iter()
-        .any(|component| component.id == ComponentId::Myna && !component.satisfied()));
+    assert!(
+        components
+            .iter()
+            .any(|component| component.id == ComponentId::Myna && !component.satisfied())
+    );
 }
 
 #[test]

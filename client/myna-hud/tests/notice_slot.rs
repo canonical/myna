@@ -3,7 +3,7 @@
 // the renderer). The slot owns *when* a notice clears; the window owns the
 // pixels and the actual timer.
 
-use myna_hud::notice_slot::{hold_ms_for, NoticeSlot};
+use myna_hud::notice_slot::{NoticeSlot, hold_ms_for};
 use myna_hud::states::Severity;
 
 fn recoverable(reason: &str) -> (Option<Severity>, String) {

@@ -446,12 +446,12 @@ pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
             let p = complete_progress(input.phase_elapsed_ms);
             env = 0.0;
             brightness_boost = (clamp01(p) * std::f64::consts::PI).sin(); // rises then falls, 0→1→0
-                                                                          // The convergence point's own alpha MUST follow the same fade —
-                                                                          // otherwise it lingers at full opacity for as long as the phase
-                                                                          // itself remains 'complete', which can be indefinitely (a bug
-                                                                          // found via live testing, 2026-07-30: the dot stayed visible
-                                                                          // until the next session started, since nothing else resets the
-                                                                          // phase away from 'complete' in the meantime).
+            // The convergence point's own alpha MUST follow the same fade —
+            // otherwise it lingers at full opacity for as long as the phase
+            // itself remains 'complete', which can be indefinitely (a bug
+            // found via live testing, 2026-07-30: the dot stayed visible
+            // until the next session started, since nothing else resets the
+            // phase away from 'complete' in the meantime).
             convergence = Some(Convergence {
                 x: 0.5,
                 y: 0.0,

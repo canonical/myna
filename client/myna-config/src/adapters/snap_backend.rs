@@ -9,9 +9,9 @@ use crate::command::{
 };
 use crate::diagnostics::InstalledSnap;
 use crate::domain::{
-    connection_snapshot, parse_engine_options, parse_model_options, parse_modelctl_config,
-    parse_status, BackendIdentity, BackendSnapshot, BackendSurface, BackendSurfaceError,
-    ConnectionSnapshot, ParseError,
+    BackendIdentity, BackendSnapshot, BackendSurface, BackendSurfaceError, ConnectionSnapshot,
+    ParseError, connection_snapshot, parse_engine_options, parse_model_options,
+    parse_modelctl_config, parse_status,
 };
 use crate::ports::BackendRepository;
 

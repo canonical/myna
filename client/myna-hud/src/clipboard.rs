@@ -12,11 +12,11 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use myna_platform::clipboard::{Clipboard, ClipboardError};
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{
-    Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, PropMode, SelectionNotifyEvent,
-    Window, WindowClass, SELECTION_NOTIFY_EVENT,
-};
 use x11rb::protocol::Event;
+use x11rb::protocol::xproto::{
+    Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, PropMode,
+    SELECTION_NOTIFY_EVENT, SelectionNotifyEvent, Window, WindowClass,
+};
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 use x11rb::{CURRENT_TIME, NONE};
@@ -247,7 +247,7 @@ fn reply(
 /// What the HUD does with the daemon's clipboard requests.
 pub mod hosted {
     use super::*;
-    use zbus::blocking::{fdo::PropertiesProxy, Connection};
+    use zbus::blocking::{Connection, fdo::PropertiesProxy};
 
     use crate::dbus_consumer::{BUS_NAME, OBJECT_PATH};
 

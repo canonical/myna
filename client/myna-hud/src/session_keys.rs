@@ -7,8 +7,8 @@
 //! a client no way to take a key get [`NoSessionKeys`].
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use myna_core::activity::Activity;
 use myna_platform::session_keys::{
@@ -16,12 +16,12 @@ use myna_platform::session_keys::{
 };
 use myna_platform::{Profile, SessionKind, Subscription};
 use x11rb::connection::Connection;
+use x11rb::protocol::Event;
 use x11rb::protocol::xkb::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{
     ClientMessageEvent, ConnectionExt as _, CreateWindowAux, EventMask, GrabMode, ModMask,
     WindowClass,
 };
-use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
 
 /// XK_Escape.

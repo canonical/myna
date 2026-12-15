@@ -14,17 +14,17 @@
 //! nothing more, so advisory/recoverable-error and commit-drain scenarios can be
 //! staged precisely.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tokio::sync::Notify;
 
 use myna_core::{
-    ErrorData, Progress, SessionConfig, TranscriptionEvent, TranscriptionFinal, PHASE_PREPARING,
-    PHASE_READY, PHASE_TRANSCRIBING, PROTOCOL_VERSION,
+    ErrorData, PHASE_PREPARING, PHASE_READY, PHASE_TRANSCRIBING, PROTOCOL_VERSION, Progress,
+    SessionConfig, TranscriptionEvent, TranscriptionFinal,
 };
 
-use super::{channels, BackendClient, BackendError, BackendHandle, EventSender, Outbound, Outbox};
+use super::{BackendClient, BackendError, BackendHandle, EventSender, Outbound, Outbox, channels};
 use crate::task::TaskGuard;
 
 const EVENT_CAPACITY: usize = 64;
@@ -234,8 +234,8 @@ mod tests {
     use crate::runner::run_dictation;
     use crate::sink::CollectingSink;
     use myna_core::{AudioFormat, SessionConfig};
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
     /// Minimal in-memory canonical PCM WAV of `seconds` of silence.

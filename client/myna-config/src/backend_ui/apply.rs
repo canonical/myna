@@ -9,8 +9,8 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use crate::backend_apply::{
-    execute_backend_apply, prepare_change, ApplyFailure, ApplyPreview, ApplySuccess,
-    PrepareApplyError, ValidationIssue,
+    ApplyFailure, ApplyPreview, ApplySuccess, PrepareApplyError, ValidationIssue,
+    execute_backend_apply, prepare_change,
 };
 use crate::command::CancellationToken;
 use crate::diagnostics;
@@ -19,14 +19,14 @@ use crate::markup::escape_markup;
 use crate::operation_gate::{OperationCoordinator, OperationKind};
 use crate::snap_changes::ApplyProgress;
 
+use super::BackendUi;
 use super::diagnostics::{
     diagnostic_surface_label, problem_from_surface_error, service_state_label,
 };
 use super::page::{
-    config_value_display, find_named_descendant, setting_widget_name, BackendFocus, APPLY_PROGRESS,
-    APPLY_PROGRESS_INTERVAL,
+    APPLY_PROGRESS, APPLY_PROGRESS_INTERVAL, BackendFocus, config_value_display,
+    find_named_descendant, setting_widget_name,
 };
-use super::BackendUi;
 
 /// The one Model Settings change being applied, from the user's change until the
 /// read-back: every change applies on its own.
@@ -1137,9 +1137,11 @@ pub(super) mod tests {
                 row.subtitle().as_deref(),
                 Some("Applying and restarting the model…")
             );
-            assert!(descendants(row.upcast_ref())
-                .iter()
-                .any(|widget| widget.is::<gtk::Spinner>()));
+            assert!(
+                descendants(row.upcast_ref())
+                    .iter()
+                    .any(|widget| widget.is::<gtk::Spinner>())
+            );
             let other = setting::<adw::EntryRow>(&ui, "sleep-idle-seconds").expect("idle row");
             assert!(!other.is_sensitive(), "one change at a time");
             assert_eq!(
@@ -1489,9 +1491,11 @@ pub(super) mod tests {
                 .set_active(false);
             settle(|| !machine.plans().is_empty() && applied(&ui) && !toasts(&ui).is_empty());
 
-            assert!(setting::<adw::SwitchRow>(&ui, "streaming")
-                .expect("streaming row")
-                .is_active());
+            assert!(
+                setting::<adw::SwitchRow>(&ui, "streaming")
+                    .expect("streaming row")
+                    .is_active()
+            );
             assert_eq!(
                 toasts(&ui),
                 ["Changing “Streaming output” failed", "Details"]

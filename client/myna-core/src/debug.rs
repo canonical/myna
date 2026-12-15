@@ -56,7 +56,7 @@ pub fn log(stage: &str, msg: impl AsRef<str>) {
 /// Convenience: `info_log!("stage", "fmt {}", val)` - the always-on tier.
 #[macro_export]
 macro_rules! info_log {
-    ($stage:expr, $($arg:tt)*) => {
+    ($stage:expr_2021, $($arg:tt)*) => {
         $crate::debug::info($stage, format!($($arg)*))
     };
 }
@@ -64,7 +64,7 @@ macro_rules! info_log {
 /// Convenience: `dbg_log!("stage", "fmt {}", val)` - formats only when enabled.
 #[macro_export]
 macro_rules! dbg_log {
-    ($stage:expr, $($arg:tt)*) => {
+    ($stage:expr_2021, $($arg:tt)*) => {
         if $crate::debug::enabled() {
             $crate::debug::log($stage, format!($($arg)*));
         }

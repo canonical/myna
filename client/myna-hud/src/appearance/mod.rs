@@ -9,8 +9,8 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use myna_freedesktop::portal::{AccentFrom, PortalAppearance};
-use myna_platform::appearance::Appearance;
 use myna_platform::Profile;
+use myna_platform::appearance::Appearance;
 
 pub mod generic;
 pub mod probe;

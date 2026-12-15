@@ -105,7 +105,7 @@ mod tests {
     use std::sync::Mutex;
 
     use myna_audio::{CaptureSource, ScriptedBackend, Step};
-    use myna_orchestrator::{run_dictation, CollectingSink, FakeBackend};
+    use myna_orchestrator::{CollectingSink, FakeBackend, run_dictation};
 
     use super::*;
 
@@ -131,8 +131,7 @@ mod tests {
         )
         .await
         .expect("the session ends");
-        let heard = heard.lock().unwrap().clone();
-        heard
+        heard.lock().unwrap().clone()
     }
 
     /// What the daemon sends up while its start cue plays: the chime and its

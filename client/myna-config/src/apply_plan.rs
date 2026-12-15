@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::CommandRequest;
 use crate::domain::CommandResult;
-use crate::snap_install::{StoreError, INSTALL_FLAG};
+use crate::snap_install::{INSTALL_FLAG, StoreError};
 
 /// Command-line flag that runs a backend apply's plan.
 pub const APPLY_PLAN_FLAG: &str = "--apply-plan";
@@ -705,11 +705,13 @@ mod tests {
                 op(&["restart", "myna-whisper"]),
             ]
         );
-        assert!(encode_plan(
-            PlanKind::Apply,
-            &[CommandRequest::new("pkexec".to_owned(), vec![])]
-        )
-        .is_err());
+        assert!(
+            encode_plan(
+                PlanKind::Apply,
+                &[CommandRequest::new("pkexec".to_owned(), vec![])]
+            )
+            .is_err()
+        );
     }
 
     #[test]

@@ -33,8 +33,8 @@ use crate::failure::{self, Failure};
 const DRAFT_LANGUAGE_MIN_CHARS: usize = 8;
 
 use myna_core::{
-    ErrorData, PcmChunk, Progress, TranscriptionEvent, PHASE_PREPARING, PHASE_READY,
-    PHASE_TRANSCRIBING,
+    ErrorData, PHASE_PREPARING, PHASE_READY, PHASE_TRANSCRIBING, PcmChunk, Progress,
+    TranscriptionEvent,
 };
 
 /// The per-connection session track.
@@ -996,11 +996,12 @@ mod tests {
             other => panic!("expected Failed, got {other:?}"),
         }
         // Idempotent after terminal.
-        assert!(fsm
-            .on_input(Input::CaptureFailed {
+        assert!(
+            fsm.on_input(Input::CaptureFailed {
                 fault: Failure::new("x", "again")
             })
-            .is_empty());
+            .is_empty()
+        );
     }
 
     // ---- a capture fault with audio behind it: salvage, then report --------
@@ -1118,11 +1119,12 @@ mod tests {
     fn only_the_fault_that_ended_capture_is_reported() {
         let mut fsm = Fsm::new();
         salvaging(&mut fsm);
-        assert!(fsm
-            .on_input(Input::CaptureLost {
+        assert!(
+            fsm.on_input(Input::CaptureLost {
                 fault: Failure::new("x", "a later fault")
             })
-            .is_empty());
+            .is_empty()
+        );
         fsm.on_input(Input::EndOfAudio);
         fsm.on_input(Input::Backend(done("hi")));
         let Some(SessionOutcome::Failed { failure, .. }) = fsm.outcome() else {
@@ -1148,11 +1150,12 @@ mod tests {
         let mut fsm = Fsm::new();
         fsm.on_input(Input::Backend(progress(PHASE_READY)));
         fsm.on_input(Input::Backend(done("hi")));
-        assert!(fsm
-            .on_input(Input::CaptureLost {
+        assert!(
+            fsm.on_input(Input::CaptureLost {
                 fault: Failure::new("x", "too late")
             })
-            .is_empty());
+            .is_empty()
+        );
         assert_eq!(
             fsm.outcome(),
             Some(SessionOutcome::Completed {
@@ -1190,9 +1193,10 @@ mod tests {
         fsm.on_input(Input::Backend(progress(PHASE_READY)));
         fsm.on_input(Input::Backend(done("hello")));
         // The backend closing right after `done` is expected, not a failure.
-        assert!(fsm
-            .on_input(Input::BackendClosed { error: None })
-            .is_empty());
+        assert!(
+            fsm.on_input(Input::BackendClosed { error: None })
+                .is_empty()
+        );
         assert_eq!(
             fsm.outcome(),
             Some(SessionOutcome::Completed {
@@ -1216,13 +1220,15 @@ mod tests {
         fsm.on_input(Input::Backend(error("internal")));
         assert_eq!(fsm.state().session, SessionState::Failed);
         // A stray final racing the close changes nothing.
-        assert!(fsm
-            .on_input(Input::Backend(final_seg("ignored")))
-            .is_empty());
-        assert!(fsm
-            .on_input(Input::Audio(chunk()))
-            .iter()
-            .any(|a| matches!(a, Action::Emit(OrchestratorEvent::AudioDropped))));
+        assert!(
+            fsm.on_input(Input::Backend(final_seg("ignored")))
+                .is_empty()
+        );
+        assert!(
+            fsm.on_input(Input::Audio(chunk()))
+                .iter()
+                .any(|a| matches!(a, Action::Emit(OrchestratorEvent::AudioDropped)))
+        );
     }
 
     // ---- T028-T030: streaming mode (feature 007) -----------------------------

@@ -1,9 +1,9 @@
 #![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
-use std::future::{poll_fn, Future};
+use std::future::{Future, poll_fn};
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
 };
 use std::task::{Poll, Waker};
 
@@ -14,7 +14,7 @@ use myna_config::command::{
     CancellationToken, CommandError, CommandOutput, CommandRequest, CommandRunner,
     FakeCommandRunner,
 };
-use myna_config::diagnostics::{InstalledSnap, BACKEND_REFRESH_PROCESS_BUDGET};
+use myna_config::diagnostics::{BACKEND_REFRESH_PROCESS_BUDGET, InstalledSnap};
 use myna_config::domain::{
     ActiveBackendState, BackendIdentity, BackendSurface, ConfigValue, ContentConnections,
 };
@@ -435,9 +435,11 @@ fn cached_apps_are_verified_and_invalidated_on_failure_and_refresh() {
     assert!(first.errors().is_empty());
     let failed_cached = block_on(repository.read_snapshot(&backend, CancellationToken::new()));
     assert!(failed_cached.error(BackendSurface::ModelctlApp).is_some());
-    assert!(failed_cached
-        .error(BackendSurface::ModelctlConfig)
-        .is_none());
+    assert!(
+        failed_cached
+            .error(BackendSurface::ModelctlConfig)
+            .is_none()
+    );
     assert!(failed_cached.models().is_some());
     assert!(failed_cached.engines().is_some());
     let recovered = block_on(repository.read_snapshot(&backend, CancellationToken::new()));
@@ -716,11 +718,13 @@ fn refresh_prevents_an_in_flight_resolver_from_repopulating_the_cache() {
         repository.refresh(CancellationToken::new()).await.unwrap();
         runner.release_status();
         assert!(in_flight.await.errors().is_empty());
-        assert!(repository
-            .read_snapshot(&backend, CancellationToken::new())
-            .await
-            .errors()
-            .is_empty());
+        assert!(
+            repository
+                .read_snapshot(&backend, CancellationToken::new())
+                .await
+                .errors()
+                .is_empty()
+        );
     });
 
     assert_eq!(

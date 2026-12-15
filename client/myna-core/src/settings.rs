@@ -25,8 +25,8 @@ use std::path::PathBuf;
 use gio::glib;
 use gio::prelude::{SettingsExt, SettingsExtManual};
 
-use crate::graphs::Graphs;
 use crate::StreamingMode;
+use crate::graphs::Graphs;
 
 /// The schema every myna client settings key lives under.
 pub const SCHEMA_ID: &str = "com.canonical.Myna.Dictation";
@@ -715,10 +715,12 @@ mod tests {
             Settings::from_store(&store).vocabulary,
             Vec::<String>::new()
         );
-        assert!(store
-            .settings
-            .set_strv(KEY_VOCABULARY, ["kernel", "Siobhan"])
-            .is_ok());
+        assert!(
+            store
+                .settings
+                .set_strv(KEY_VOCABULARY, ["kernel", "Siobhan"])
+                .is_ok()
+        );
         assert_eq!(
             Settings::from_store(&store).vocabulary,
             vec!["kernel".to_string(), "Siobhan".to_string()]
@@ -894,7 +896,7 @@ mod tests {
     /// reads as none.
     #[test]
     fn only_a_saved_graph_can_be_active() {
-        use crate::graphs::{activate_in, Graph};
+        use crate::graphs::{Graph, activate_in};
         let store = test_store();
         let saved = Graphs {
             graphs: vec![Graph::new("c1", "A", vec![])],
@@ -949,7 +951,7 @@ mod tests {
     /// look back, and a part that cannot be read is none.
     #[test]
     fn the_captions_look_is_only_what_the_user_stored() {
-        use crate::captions_look::{Look, Rgb, KEY_FADE, KEY_FONT, KEY_OPACITY, KEY_TINT};
+        use crate::captions_look::{KEY_FADE, KEY_FONT, KEY_OPACITY, KEY_TINT, Look, Rgb};
         let store = test_store();
         assert!(Settings::from_store(&store).captions_look.is_default());
         store.settings.set_int(KEY_OPACITY, 100).unwrap();

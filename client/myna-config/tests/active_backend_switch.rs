@@ -14,21 +14,21 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use myna_config::active_backend::{
-    ensure_backend_active, execute_switch, ActiveBackendController, PrepareSwitchError, Settled,
-    SetupError, SetupStage, SnapdWait, SwitchNotice, SwitchOutcome, SwitchPlan,
+    ActiveBackendController, PrepareSwitchError, Settled, SetupError, SetupStage, SnapdWait,
+    SwitchNotice, SwitchOutcome, SwitchPlan, ensure_backend_active, execute_switch,
 };
 use myna_config::backend_apply::ApplyPreview;
 use myna_config::backend_controller::BackendController;
 use myna_config::command::{CancellationToken, CommandRequest};
 use myna_config::domain::{
-    connection_snapshot, ActiveBackendState, BackendIdentity, BackendSnapshot, BackendSurface,
-    BackendSurfaceError, CommandResult, ConnectionSnapshot, ContentConnections,
+    ActiveBackendState, BackendIdentity, BackendSnapshot, BackendSurface, BackendSurfaceError,
+    CommandResult, ConnectionSnapshot, ContentConnections, connection_snapshot,
 };
 use myna_config::operation_gate::{OperationCoordinator, OperationKind};
 use myna_config::ports::{
     BackendRepository, SystemConfigurator, SystemConfiguratorError, SystemConfiguratorFailure,
 };
-use myna_config::snap_changes::{parse_changes, ApplyProgress, ChangeInProgress};
+use myna_config::snap_changes::{ApplyProgress, ChangeInProgress, parse_changes};
 
 /// What snapd lists: `slots` as `(snap, task)`, `myna:backend` on `connected`.
 fn content_slots(slots: &[(&str, Option<&str>)], connected: &[&str]) -> ConnectionSnapshot {
@@ -889,14 +889,16 @@ fn no_backend_and_failed_discovery_are_errors_without_privilege() {
         let repository = FakeRepository::new([discovery]);
         let configurator = FakeConfigurator::returning(Ok(vec![]));
 
-        assert!(block_on(ensure_backend_active(
-            &repository,
-            &configurator,
-            Some("myna-parakeet"),
-            &no_wait(),
-            &unheard,
-        ))
-        .is_err());
+        assert!(
+            block_on(ensure_backend_active(
+                &repository,
+                &configurator,
+                Some("myna-parakeet"),
+                &no_wait(),
+                &unheard,
+            ))
+            .is_err()
+        );
         assert!(configurator.calls().is_empty());
         assert_eq!(*configurator.restarts.borrow(), 0);
     }

@@ -288,8 +288,8 @@ impl BackendHandle {
 
 #[cfg(test)]
 mod tests {
-    use super::share::{ResolveError, Unusable};
     use super::BackendError;
+    use super::share::{ResolveError, Unusable};
 
     #[test]
     fn errors_render_their_details_untranslated() {

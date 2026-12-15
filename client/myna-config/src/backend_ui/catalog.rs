@@ -10,16 +10,16 @@ use libadwaita::prelude::*;
 use crate::command::CancellationToken;
 use crate::domain::BackendIdentity;
 use crate::model_family::{
-    coverage, coverage_cell, coverage_columns, coverage_count, coverage_summary,
-    families_recommended_first, model_family, recommendation, recommendation_label, Coverage,
-    Named, Recommendation,
+    Coverage, Named, Recommendation, coverage, coverage_cell, coverage_columns, coverage_count,
+    coverage_summary, families_recommended_first, model_family, recommendation,
+    recommendation_label,
 };
-use crate::onboarding::{family_offer, ModelOffer};
+use crate::onboarding::{ModelOffer, family_offer};
 use crate::ports::SystemConfigurator;
 use crate::ui;
 
 use super::apply::{system_error_details, system_failure_summary};
-use super::{glib_sleep, BackendUi};
+use super::{BackendUi, glib_sleep};
 
 /// GTK 4.14 reads out as nothing, so the rows say it instead.
 pub(super) fn model_description(parts: &[Option<&str>]) -> Option<String> {
@@ -696,11 +696,7 @@ impl BackendUi {
                 crate::snap_install::Follow<'static>,
                 Box<dyn Fn(Option<u8>)>,
             ) -> std::pin::Pin<
-                Box<
-                    dyn std::future::Future<
-                        Output = Result<(), crate::ports::SystemConfiguratorError>,
-                    >,
-                >,
+                Box<dyn Future<Output = Result<(), crate::ports::SystemConfiguratorError>>>,
             > + 'static,
     {
         let ui = Rc::downgrade(self);

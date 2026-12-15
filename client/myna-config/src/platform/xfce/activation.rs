@@ -9,8 +9,8 @@
 //! finds the entry by its stored spelling, so any spelling of a chord works.
 
 use gio::glib::Variant;
-use myna_platform::activation::{Accelerator, Action, Activation, ActivationError, Conflict};
 use myna_platform::Subscription;
+use myna_platform::activation::{Accelerator, Action, Activation, ActivationError, Conflict};
 
 use super::xfconf::Xfconf;
 use crate::shortcut::{is_myna_command, is_toggle_command, setup_of_command};

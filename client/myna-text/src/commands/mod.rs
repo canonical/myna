@@ -226,12 +226,24 @@ mod tests {
                 "We could deliver a quote personalized end quote class pitched to each learner.",
                 "We could deliver a \u{201c}personalized\u{201d} class pitched to each learner.",
             ),
-            ("She said open quote I am late close quote and left.", "She said \u{201c}I am late\u{201d} and left."),
-            ("Read it, quote, slowly, unquote, twice.", "Read it \u{201c}slowly\u{201d} twice."),
-            ("See open bracket page two close bracket first.", "See (page two) first."),
+            (
+                "She said open quote I am late close quote and left.",
+                "She said \u{201c}I am late\u{201d} and left.",
+            ),
+            (
+                "Read it, quote, slowly, unquote, twice.",
+                "Read it \u{201c}slowly\u{201d} twice.",
+            ),
+            (
+                "See open bracket page two close bracket first.",
+                "See (page two) first.",
+            ),
             ("The quote was good.", "The quote was good."),
             ("Open bracket. Then nothing.", "(Then nothing."),
-            ("A quote here. And end quote there.", "A quote here. And end quote there."),
+            (
+                "A quote here. And end quote there.",
+                "A quote here. And end quote there.",
+            ),
             (
                 "Quote one two three four five six seven eight nine ten eleven twelve thirteen end quote.",
                 "Quote one two three four five six seven eight nine ten eleven twelve thirteen end quote.",

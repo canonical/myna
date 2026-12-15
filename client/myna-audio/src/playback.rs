@@ -10,8 +10,8 @@ use std::cell::RefCell;
 use std::fmt;
 use std::io::{Read, Seek};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use pipewire::{
@@ -21,10 +21,10 @@ use pipewire::{
     properties::properties,
     spa::{
         param::{
-            audio::{AudioFormat, AudioInfoRaw},
             ParamType,
+            audio::{AudioFormat, AudioInfoRaw},
         },
-        pod::{serialize::PodSerializer, Object, Pod, Value},
+        pod::{Object, Pod, Value, serialize::PodSerializer},
         utils::{Direction, SpaTypes},
     },
     stream::{Stream, StreamFlags, StreamRc, StreamState},

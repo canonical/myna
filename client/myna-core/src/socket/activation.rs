@@ -20,10 +20,18 @@ static TAKEN: AtomicBool = AtomicBool::new(false);
 
 /// Adopt the listening Unix stream socket systemd passed on fd 3, or return
 /// `Ok(None)` when the process was not socket-activated.
-pub(super) fn take() -> io::Result<Option<UnixListener>> {
+///
+/// # Safety
+/// Must run before starting threads that could read the process environment.
+#[expect(
+    unsafe_code,
+    reason = "clears systemd activation environment at startup"
+)]
+pub(super) unsafe fn take() -> io::Result<Option<UnixListener>> {
     let listen_pid = env::var_os(LISTEN_PID);
     let listen_fds = env::var_os(LISTEN_FDS);
-    clear_env();
+    // SAFETY: the caller guarantees no concurrent environment readers.
+    unsafe { clear_env() };
     if !activated(listen_pid.as_deref(), listen_fds.as_deref(), process::id())? {
         return Ok(None);
     }
@@ -80,10 +88,15 @@ fn parse_u32(name: &str, value: &OsStr) -> io::Result<u32> {
         })
 }
 
-fn clear_env() {
+#[expect(
+    unsafe_code,
+    reason = "clears systemd activation environment at startup"
+)]
+unsafe fn clear_env() {
     for name in [LISTEN_PID, LISTEN_FDS, LISTEN_FDNAMES] {
         if env::var_os(name).is_some() {
-            env::remove_var(name);
+            // SAFETY: take's caller guarantees no concurrent environment readers.
+            unsafe { env::remove_var(name) };
         }
     }
 }

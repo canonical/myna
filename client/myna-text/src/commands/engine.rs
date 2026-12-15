@@ -9,7 +9,7 @@
 //! bracket pair is the exception: its opener and closer a few words apart
 //! in one sentence are commands without the pauses ([`mark_pairs`]).
 
-use super::table::{fold, is_mark, Entry, Table};
+use super::table::{Entry, Table, fold, is_mark};
 
 /// Marks that end a sentence, in any script. One before a command stays;
 /// any other mark next to a command is the model's pause and goes.

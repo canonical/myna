@@ -11,10 +11,10 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::graphs::{Kind, KEY_ENABLED_CAPTIONS, KEY_GRAPHS};
+use myna_core::graphs::{KEY_ENABLED_CAPTIONS, KEY_GRAPHS, Kind};
 use myna_platform::captions::Surface;
 
-use crate::processing_ui::{describe, ProcessingUi};
+use crate::processing_ui::{ProcessingUi, describe};
 use crate::step_view;
 
 /// A tab's list of its kind's setups, refilled whenever the store changes.
@@ -375,7 +375,7 @@ impl Tab {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::processing_ui::tests::{all, installed, NarrowWindow};
+    use crate::processing_ui::tests::{NarrowWindow, all, installed};
     use myna_core::graphs::{Graph, Graphs};
 
     fn tab_of(graphs: &Graphs, kind: Kind) -> (Rc<ProcessingUi>, adw::NavigationView) {
@@ -530,9 +530,11 @@ mod tests {
                 crate::captions_live::enabled(&ui.settings),
                 ["other", "Subs"]
             );
-            assert!(texts(&nav)
-                .iter()
-                .any(|t| t == "Starting…" || t.starts_with("On")));
+            assert!(
+                texts(&nav)
+                    .iter()
+                    .any(|t| t == "Starting…" || t.starts_with("On"))
+            );
             switches(&nav).remove(0).set_active(false);
             assert_eq!(crate::captions_live::enabled(&ui.settings), ["other"]);
             assert!(texts(&nav).contains(&"Off".to_owned()));
@@ -561,15 +563,19 @@ mod tests {
             let (_ui, nav) = tab_on(Surface::Shell);
             let shown = texts(&nav);
             assert!(!shown.contains(&"Caption Overlay".to_owned()), "{shown:?}");
-            assert!(buttons(&nav)
-                .iter()
-                .all(|b| b.label().as_deref() != Some("Show Captions")));
+            assert!(
+                buttons(&nav)
+                    .iter()
+                    .all(|b| b.label().as_deref() != Some("Show Captions"))
+            );
             assert!(!shown.contains(&"Hide captions".to_owned()));
             let (_ui, nav) = tab_on(Surface::Window);
             assert!(texts(&nav).contains(&"Caption Window".to_owned()));
-            assert!(buttons(&nav)
-                .iter()
-                .any(|b| b.label().as_deref() == Some("Show Captions")));
+            assert!(
+                buttons(&nav)
+                    .iter()
+                    .any(|b| b.label().as_deref() == Some("Show Captions"))
+            );
         });
     }
 
@@ -655,9 +661,10 @@ mod tests {
         crate::ui::on_gtk_thread(|| {
             let (ui, nav) = tab_on(Surface::Shell);
             assert!(texts(&nav).contains(&"Announce finished sentences".to_owned()));
-            assert!(!ui
-                .settings
-                .boolean(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE));
+            assert!(
+                !ui.settings
+                    .boolean(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE)
+            );
             let mut widgets = Vec::new();
             all(nav.visible_page().unwrap().upcast_ref(), &mut widgets);
             let row = widgets
@@ -665,9 +672,10 @@ mod tests {
                 .find_map(|w| w.downcast::<adw::SwitchRow>().ok())
                 .expect("the announce row");
             row.set_active(true);
-            assert!(ui
-                .settings
-                .boolean(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE));
+            assert!(
+                ui.settings
+                    .boolean(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE)
+            );
 
             let (_ui, window) = tab_on(Surface::Window);
             assert!(texts(&window).contains(&"Caption Window".to_owned()));

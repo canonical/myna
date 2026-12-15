@@ -394,11 +394,12 @@ mod tests {
             .map(|l| serde_json::from_str(l).unwrap())
             .collect();
         assert_eq!(lines[0], entry);
-        assert!(text
-            .lines()
-            .nth(1)
-            .unwrap()
-            .contains("\"outcome\":\"focus-lost\""));
+        assert!(
+            text.lines()
+                .nth(1)
+                .unwrap()
+                .contains("\"outcome\":\"focus-lost\"")
+        );
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0);
 

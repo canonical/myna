@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use myna_config::command::{CommandError, CommandOutput, FakeCommandRunner};
-use myna_config::platform::host::{Host, HUD_HOST_AUTOSTART, IBUS};
+use myna_config::platform::host::{HUD_HOST_AUTOSTART, Host, IBUS};
 use myna_config::platform::kde::components::KdeComponents;
 use myna_config::platform::xfce::components::XfceComponents;
 use myna_platform::components::{
@@ -125,7 +125,7 @@ impl Session {
     }
 }
 
-fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+fn block_on<T>(future: impl Future<Output = T>) -> T {
     gio::glib::MainContext::new().block_on(future)
 }
 

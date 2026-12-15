@@ -51,21 +51,21 @@ use myna_desktop::indicator::dbus::DbusIndicator;
 use myna_desktop::indicator::dynamic::DynamicIndicator;
 use myna_desktop::indicator::notify::NotifyIndicator;
 use myna_desktop::indicator::readiness::{Readiness, ReadinessTee};
-use myna_desktop::inject::lazy::{IbusConnect, LazyInjector};
 use myna_desktop::inject::Injector as _;
+use myna_desktop::inject::lazy::{IbusConnect, LazyInjector};
 use myna_desktop::platform::Platform;
 use myna_desktop::process::{pipeline::Pipeline, providers};
-use myna_desktop::shortcut::control::{default_socket_path, listen, send_toggle, ControlTrigger};
+use myna_desktop::shortcut::control::{ControlTrigger, default_socket_path, listen, send_toggle};
 use myna_desktop::sound::{
+    Chiming,
     player::{Player, Previewer},
     quiet::Quiet,
-    Chiming,
 };
 use myna_desktop::{AutoStop, DesktopController, Indicator, Live, RunEnd, Session};
 use myna_orchestrator::backend::lost;
 use myna_orchestrator::backend::share::{BackendSocket, ResolveError};
 use myna_orchestrator::{
-    run_dictation, BackendError, OrchestratorEvent, StdinTrigger, StopHandle, WsUnixIe115Backend,
+    BackendError, OrchestratorEvent, StdinTrigger, StopHandle, WsUnixIe115Backend, run_dictation,
 };
 use tokio::sync::mpsc;
 
@@ -696,7 +696,7 @@ fn make_session(
     restart: Arc<tokio::sync::Notify>,
     files: Option<Arc<myna_desktop::files::FileJobs>>,
     record: Option<PressRecord>,
-) -> impl FnMut(mpsc::Sender<OrchestratorEvent>) -> Session + Send + 'static {
+) -> impl FnMut(mpsc::Sender<OrchestratorEvent>) -> Session + Send + 'static + use<> {
     #[expect(
         clippy::expect_used,
         reason = "main validates args.backend.is_some() before starting the daemon"
@@ -1908,7 +1908,9 @@ async fn run_headless_dbus(args: Args, resolved: Resolved, mut handles: Handles)
                 "cannot acquire com.canonical.Myna.Dictation — another myna-desktop already owns it{who}"
             );
             eprintln!("  falling back to desktop notifications for this instance");
-            eprintln!("  (the first owner keeps the hotkey; this instance will not receive presses while it lives — stop it first, or use --no-dbus for an intentional second instance)");
+            eprintln!(
+                "  (the first owner keeps the hotkey; this instance will not receive presses while it lives — stop it first, or use --no-dbus for an intentional second instance)"
+            );
             run_controller(
                 args,
                 resolved,
@@ -1925,7 +1927,9 @@ async fn run_headless_dbus(args: Args, resolved: Resolved, mut handles: Handles)
             eprintln!(
                 "  (a 'GUID mismatch' means DBUS_SESSION_BUS_ADDRESS is stale - e.g. a tmux/screen"
             );
-            eprintln!("   server surviving logout; fix with: export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus)");
+            eprintln!(
+                "   server surviving logout; fix with: export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus)"
+            );
             run_controller(
                 args,
                 resolved,
@@ -2013,19 +2017,6 @@ mod tests {
             .unwrap_or(false)
     }
 
-    fn save_env(keys: &[&'static str]) -> Vec<(&'static str, Option<std::ffi::OsString>)> {
-        keys.iter().map(|k| (*k, std::env::var_os(k))).collect()
-    }
-
-    fn restore_env(saved: &[(&'static str, Option<std::ffi::OsString>)]) {
-        for (key, value) in saved {
-            match value {
-                Some(value) => std::env::set_var(key, value),
-                None => std::env::remove_var(key),
-            }
-        }
-    }
-
     /// Build a `it_IT.UTF-8` locale into `dir` without touching the system
     /// (test-only plumbing; the app never sets LOCPATH). Returns false when
     /// `localedef` is unavailable, so the test can skip on minimal hosts.
@@ -2039,16 +2030,25 @@ mod tests {
             .unwrap_or(false)
     }
 
-    /// init_i18n mutates process-global gettext state (locale, domain
-    /// bindings, textdomain) and the test env, so run these serially.
-    static I18N_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     /// The regression: the snap sets no MYNA_DESKTOP_LOCALEDIR, so both
     /// catalogs must be found by real gettext through the default data dirs
     /// (`XDG_DATA_DIRS`) — the same way the desktop catalog already works.
     #[test]
     fn both_domains_load_through_default_data_dirs() {
-        let _guard = I18N_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if std::env::var_os("MYNA_TEST_I18N_CHILD").is_some() {
+            init_i18n();
+            assert_eq!(
+                gettextrs::gettext("Listening"),
+                "IT-LISTENING",
+                "the desktop domain inits last, so plain gettext() hits its catalog"
+            );
+            assert_eq!(
+                myna_orchestrator::i18n::tr("Model not reachable"),
+                "IT-REACH",
+                "the orchestrator catalog is reached through the same data dirs"
+            );
+            return;
+        }
         let base = tmpdir("xdg");
         let msgfmt = std::env::var("MSGGFMT").unwrap_or_else(|_| "msgfmt".into());
         if !build_locale_into(&base.join("locales")) {
@@ -2086,38 +2086,25 @@ mod tests {
         // catalog lookup asks for English, finds no `locale/en*`, and the
         // assertion below fails - on a developer's desktop only, never in a
         // container where nothing sets it.
-        let saved = save_env(&[
-            "LANG",
-            "LANGUAGE",
-            "LC_ALL",
-            "LC_MESSAGES",
-            "LOCPATH",
-            "XDG_DATA_DIRS",
-        ]);
-        std::env::set_var("LANG", "it_IT.UTF-8");
-        std::env::remove_var("LANGUAGE");
-        std::env::remove_var("LC_ALL");
-        std::env::remove_var("LC_MESSAGES");
-        std::env::set_var("LOCPATH", base.join("locales"));
-        std::env::set_var("XDG_DATA_DIRS", &data_dir);
-
-        init_i18n();
-
-        assert_eq!(
-            gettextrs::gettext("Listening"),
-            "IT-LISTENING",
-            "the desktop domain inits last, so plain gettext() hits its catalog"
-        );
-        assert_eq!(
-            myna_orchestrator::i18n::tr("Model not reachable"),
-            "IT-REACH",
-            "the orchestrator catalog is reached through the same data dirs"
-        );
-
-        restore_env(&saved);
+        // Set the child's environment, never the parallel test process's.
+        let status = Command::new(std::env::current_exe().expect("test binary"))
+            .args([
+                "--exact",
+                "tests::both_domains_load_through_default_data_dirs",
+            ])
+            .env("MYNA_TEST_I18N_CHILD", "1")
+            .env("LANG", "it_IT.UTF-8")
+            .env_remove("LANGUAGE")
+            .env_remove("LC_ALL")
+            .env_remove("LC_MESSAGES")
+            .env("LOCPATH", base.join("locales"))
+            .env("XDG_DATA_DIRS", &data_dir)
+            .status()
+            .expect("run gettext probe in a child process");
+        assert!(status.success(), "gettext probe: {status}");
     }
 
-    fn args(v: &[&str]) -> std::iter::Peekable<impl Iterator<Item = String>> {
+    fn args(v: &[&str]) -> std::iter::Peekable<impl Iterator<Item = String> + use<>> {
         v.iter()
             .map(|s| s.to_string())
             .collect::<Vec<_>>()
@@ -2133,9 +2120,11 @@ mod tests {
             result.is_err(),
             "--install-shortcut without accel should fail"
         );
-        assert!(result
-            .unwrap_err()
-            .contains("--install-shortcut needs a value"));
+        assert!(
+            result
+                .unwrap_err()
+                .contains("--install-shortcut needs a value")
+        );
     }
 
     #[test]

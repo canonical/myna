@@ -7,16 +7,16 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
+use crate::APP_ID;
 use crate::adapters::client_settings::GioClientSettings;
 use crate::domain::ClientSettingValue;
 use crate::myna_settings::{
-    choice_display_label, widget_plan, DebouncedTextCommit, MynaSettingsController, PageState,
-    PersistenceRequest, PersistenceWriter, Placement, SettingRow, SettingsEvent, WidgetKind,
+    DebouncedTextCommit, MynaSettingsController, PageState, PersistenceRequest, PersistenceWriter,
+    Placement, SettingRow, SettingsEvent, WidgetKind, choice_display_label, widget_plan,
 };
 use crate::onboarding::needs_onboarding;
 use crate::ports::{ClientSettings, ClientSettingsError};
 use crate::ui;
-use crate::APP_ID;
 
 const ICON_RESOURCES: &str = "/com/canonical/Myna/Config/icons";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -25,7 +25,7 @@
 //! `accent-color = 'orange'` — and the rule mis-tinted Yaru accent
 //! variants back to plain orange.
 //!
-use crate::shader::{hex_to_rgb, Rgb, RibbonPalette};
+use crate::shader::{Rgb, RibbonPalette, hex_to_rgb};
 
 /// The last-resort colour, used only when the desktop reports no accent at
 /// all — the design decision doc's "default Ubuntu orange".

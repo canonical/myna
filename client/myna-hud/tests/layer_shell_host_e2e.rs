@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use myna_hud::bubble::PILL_GAP;
 use myna_hud::pill::PILL_WIDTH;
 use myna_platform::status_surface::BOTTOM_MARGIN;
-use support::{dictation, wait_for, Hud, PrivateBus, WAIT};
+use support::{Hud, PrivateBus, WAIT, dictation, wait_for};
 
 /// A headless sway in a runtime directory of its own, torn down on drop.
 struct Sway {

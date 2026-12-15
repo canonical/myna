@@ -9,8 +9,8 @@
 //! first caller of `TakeClipboard` gets it, once.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -151,7 +151,7 @@ impl Clipboard for Broker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_platform::conformance::clipboard::{run, Fixture};
+    use myna_platform::conformance::clipboard::{Fixture, run};
     use std::sync::Arc;
 
     /// A component that sets `held` the way the extension would.

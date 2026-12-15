@@ -51,9 +51,11 @@ fn a_catalog_translates_the_desktop_entry_and_metainfo() {
 
     install(&po, &destination);
 
-    assert!(destination
-        .join("usr/share/locale/fr/LC_MESSAGES/myna-config.mo")
-        .is_file());
+    assert!(
+        destination
+            .join("usr/share/locale/fr/LC_MESSAGES/myna-config.mo")
+            .is_file()
+    );
     let desktop = read(
         &destination,
         &format!("usr/share/applications/{ID}.desktop"),
@@ -161,7 +163,7 @@ fn user_visible_strings_say_model_and_use_no_em_dash() {
 #[test]
 fn the_model_tab_settings_and_apply_reports_are_translatable() {
     use myna_config::domain::ConfigValue;
-    use myna_config::presentation::{metadata_for, Validation};
+    use myna_config::presentation::{Validation, metadata_for};
 
     let msgids = template_msgids();
     let mut expected = Vec::new();

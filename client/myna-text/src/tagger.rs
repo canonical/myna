@@ -13,8 +13,8 @@ use std::time::Instant;
 
 use myna_core::text_wire::Capability;
 use ort::environment::Environment;
-use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
+use ort::session::builder::GraphOptimizationLevel;
 use ort::value::Tensor;
 use tokenizers::Tokenizer;
 

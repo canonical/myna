@@ -211,20 +211,24 @@ fn a_command_shortcut_made_in_plasmas_settings_is_mynas() {
             desktop.activation.command().unwrap().as_deref(),
             Some(LEGACY)
         );
-        assert!(desktop
-            .activation
-            .conflicts(&key("<Super>k"))
-            .unwrap()
-            .is_empty());
+        assert!(
+            desktop
+                .activation
+                .conflicts(&key("<Super>k"))
+                .unwrap()
+                .is_empty()
+        );
         // Binding Myna's own key takes the place of the hand-made one.
         desktop
             .activation
             .bind(&key("<Super>k"), &action(TOGGLE_COMMAND))
             .unwrap();
-        assert!(desktop
-            .launch("net.local.myna.toggle.desktop")
-            .keys
-            .is_empty());
+        assert!(
+            desktop
+                .launch("net.local.myna.toggle.desktop")
+                .keys
+                .is_empty()
+        );
         let entries = desktop.entries();
         assert_eq!(entries.len(), 1);
         assert_eq!(desktop.launch(&entries[0].0).keys, [SUPER_K]);
@@ -314,11 +318,13 @@ fn a_key_qt_cannot_name_is_refused_and_held_by_nothing() {
             "{bound:?}"
         );
         assert!(desktop.entries().is_empty());
-        assert!(desktop
-            .activation
-            .conflicts(&key("<Hyper>j"))
-            .unwrap()
-            .is_empty());
+        assert!(
+            desktop
+                .activation
+                .conflicts(&key("<Hyper>j"))
+                .unwrap()
+                .is_empty()
+        );
     });
 }
 
@@ -381,7 +387,7 @@ fn a_session_without_kglobalaccel_is_unavailable() {
 
 mod conformance {
     use super::*;
-    use myna_platform::conformance::activation::{run, Fixture};
+    use myna_platform::conformance::activation::{Fixture, run};
 
     struct Kde {
         desktop: Option<Desktop>,

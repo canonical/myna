@@ -3,7 +3,7 @@
 // ribbon.rs (2026-07-30 wave-ribbon redesign). No Shell, no D-Bus.
 
 use myna_hud::vumeter::{
-    intensity_to_active_segments, levels_to_intensity, segment_color, SegmentColor, STALE_MS,
+    STALE_MS, SegmentColor, intensity_to_active_segments, levels_to_intensity, segment_color,
 };
 
 #[test]

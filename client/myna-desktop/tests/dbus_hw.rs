@@ -23,8 +23,8 @@
     reason = "integration test helpers"
 )]
 
-use myna_desktop::dbus::serve::{ServeError, ZbusBus};
 use myna_desktop::dbus::BUS_NAME;
+use myna_desktop::dbus::serve::{ServeError, ZbusBus};
 
 /// True when the D-Bus integration suite is enabled. Unset gate → skip.
 fn dbus_enabled() -> bool {
@@ -217,7 +217,7 @@ async fn served_toggle_method_feeds_the_trigger() {
 /// `Activation` is still read by Myna Settings releases that knew the portal.
 #[tokio::test]
 async fn the_published_activation_is_readable_on_the_bus() {
-    use myna_desktop::dbus::{Bus, PropertyValue, OBJECT_PATH};
+    use myna_desktop::dbus::{Bus, OBJECT_PATH, PropertyValue};
 
     skip_unless_dbus!();
     let _serial = exclusive().await;
@@ -255,7 +255,7 @@ async fn the_published_activation_is_readable_on_the_bus() {
 /// publish reaches a reader as a bool, and the look as a string.
 #[tokio::test]
 async fn the_caption_overlay_switch_is_readable_on_the_bus() {
-    use myna_desktop::dbus::{Bus, PropertyValue, OBJECT_PATH};
+    use myna_desktop::dbus::{Bus, OBJECT_PATH, PropertyValue};
 
     skip_unless_dbus!();
     let _serial = exclusive().await;
@@ -301,7 +301,7 @@ async fn the_caption_overlay_switch_is_readable_on_the_bus() {
 /// reader, all three properties together, and none before the first failure.
 #[tokio::test]
 async fn the_published_last_error_is_readable_on_the_bus() {
-    use myna_desktop::dbus::{publish_last_error, OBJECT_PATH};
+    use myna_desktop::dbus::{OBJECT_PATH, publish_last_error};
 
     skip_unless_dbus!();
     let _serial = exclusive().await;
@@ -341,7 +341,7 @@ async fn the_published_last_error_is_readable_on_the_bus() {
 /// reports one, then the published headline.
 #[tokio::test]
 async fn the_published_backend_warning_is_readable_on_the_bus() {
-    use myna_desktop::dbus::{Bus, PropertyValue, OBJECT_PATH};
+    use myna_desktop::dbus::{Bus, OBJECT_PATH, PropertyValue};
 
     skip_unless_dbus!();
     let _serial = exclusive().await;
@@ -413,7 +413,7 @@ impl NotificationServer {
 /// critical for an error, closed by its id.
 #[tokio::test]
 async fn the_toast_is_replaced_in_place_and_closed_by_id() {
-    use myna_desktop::indicator::{notify::NotifyIndicator, Indicator, IndicatorState};
+    use myna_desktop::indicator::{Indicator, IndicatorState, notify::NotifyIndicator};
 
     skip_unless_dbus!();
     let calls = std::sync::Arc::default();
@@ -452,7 +452,7 @@ async fn the_toast_is_replaced_in_place_and_closed_by_id() {
 async fn the_active_chain_is_set_through_the_store_and_announced() {
     use futures_util::StreamExt;
     use myna_core::graphs::{Graph, Graphs};
-    use myna_desktop::dbus::{Bus, PropertyValue, OBJECT_PATH};
+    use myna_desktop::dbus::{Bus, OBJECT_PATH, PropertyValue};
     use std::time::Duration;
 
     skip_unless_dbus!();

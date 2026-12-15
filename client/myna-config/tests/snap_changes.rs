@@ -5,8 +5,8 @@
 )]
 
 use myna_config::snap_changes::{
-    apply_progress, failed_install, parse_change, parse_changes, parse_history, pending_install,
-    ApplyProgress,
+    ApplyProgress, apply_progress, failed_install, parse_change, parse_changes, parse_history,
+    pending_install,
 };
 
 #[test]

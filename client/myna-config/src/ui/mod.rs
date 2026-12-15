@@ -23,7 +23,7 @@ pub use backend_page::BackendPage;
 pub use balanced_label::BalancedLabel;
 pub use chip_flow::ChipFlow;
 pub use diagnostics_page::DiagnosticsPage;
-pub use install_control::{installing_text, InstallControl, RowProgress};
+pub use install_control::{InstallControl, RowProgress, installing_text};
 pub use main_window::MainWindow;
 pub use myna_page::MynaPage;
 pub use onboarding_components::{ComponentsStatus, OnboardingComponents};

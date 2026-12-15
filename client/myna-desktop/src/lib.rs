@@ -46,9 +46,9 @@ pub mod speech;
 pub mod tape;
 
 pub use controller::{
-    auto_stop_due, event_to_indicator, input_quality, AutoStop, ChannelSink, Delivery,
-    DesktopController, DesktopControllerBuilder, DictationState, InputQuality, RunEnd, Session,
-    SessionFactory, SessionRun,
+    AutoStop, ChannelSink, Delivery, DesktopController, DesktopControllerBuilder, DictationState,
+    InputQuality, RunEnd, Session, SessionFactory, SessionRun, auto_stop_due, event_to_indicator,
+    input_quality,
 };
 pub use indicator::{Indicator, IndicatorState, InputLevels};
 pub use inject::{FocusEvent, InjectError, Injector, Target};

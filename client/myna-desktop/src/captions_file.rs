@@ -47,11 +47,7 @@ impl Lines {
     pub fn end(&mut self) -> String {
         let had = self.open;
         *self = Self::default();
-        if had {
-            "\n".into()
-        } else {
-            String::new()
-        }
+        if had { "\n".into() } else { String::new() }
     }
 }
 

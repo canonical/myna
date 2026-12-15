@@ -98,9 +98,9 @@ impl Cause {
             Self::Network => gettextrs::gettext(
                 "The snap store could not be reached. Check your internet connection, then try again with the button above.",
             ),
-            Self::Undone => gettextrs::gettext(
-                "The system undid the install. Try again with the button above.",
-            ),
+            Self::Undone => {
+                gettextrs::gettext("The system undid the install. Try again with the button above.")
+            }
             Self::Other => gettextrs::gettext(
                 "Try again with the button above. If it fails again, the log has the details.",
             ),
@@ -153,8 +153,14 @@ mod tests {
                 Cause::Disk,
             ),
             ("change finished in status \"Undone\"", Cause::Undone),
-            ("cannot install \"myna\": feature flag validation failed", Cause::Other),
-            ("cannot perform the following tasks:\n- Run install hook", Cause::Other),
+            (
+                "cannot install \"myna\": feature flag validation failed",
+                Cause::Other,
+            ),
+            (
+                "cannot perform the following tasks:\n- Run install hook",
+                Cause::Other,
+            ),
         ];
         for (report, cause) in cases {
             assert_eq!(classify(report), cause, "{report}");
@@ -190,7 +196,10 @@ mod tests {
     #[test]
     fn the_note_names_what_failed_then_what_to_do() {
         assert_eq!(
-            note("Installing the speech-to-text model failed", &Cause::Network),
+            note(
+                "Installing the speech-to-text model failed",
+                &Cause::Network
+            ),
             "Installing the speech-to-text model failed. The snap store could not be reached. Check your internet connection, then try again with the button above."
         );
     }

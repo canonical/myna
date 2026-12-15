@@ -63,7 +63,12 @@ fn main() -> ExitCode {
 
 fn run(args: Args) -> std::io::Result<()> {
     // The daemon runs as the user, the provider as root.
-    let bound = myna_core::socket::listen_with_mode(&args.socket, Some(0o666))?;
+    #[expect(
+        unsafe_code,
+        reason = "socket activation before starting provider threads"
+    )]
+    // SAFETY: main has not started threads; server construction happens below.
+    let bound = unsafe { myna_core::socket::listen_with_mode(&args.socket, Some(0o666)) }?;
     if args.shared {
         share::share(&args.socket)?;
     }

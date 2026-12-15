@@ -133,8 +133,8 @@ impl Connect for IbusConnect {
 mod tests {
     use super::*;
     use crate::inject::mock::{InjectorLog, MockInjector};
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// A factory that fails the first `fails` connects, then hands out mocks.
     struct FlakyConnect {

@@ -1,6 +1,6 @@
 use super::catalog::tests::{
-    install_hint, model_titles, offer_states, offered, open_speech, pills, recommended_rows,
     InstallMachine, PARAKEET_CONNECTED_EVERY_FAMILY_INSTALLED, PARAKEET_CONNECTED_FUNASR_INSTALLED,
+    install_hint, model_titles, offer_states, offered, open_speech, pills, recommended_rows,
 };
 use super::*;
 use crate::domain::BackendIdentity;

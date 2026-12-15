@@ -53,7 +53,7 @@ pub async fn scan(backend: &BackendSocket) -> Scan {
 mod tests {
     use super::*;
     use futures_util::{SinkExt, StreamExt};
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
     use tokio::net::UnixListener;
     use tokio_tungstenite::tungstenite::Message;
 
@@ -126,10 +126,12 @@ mod tests {
         let (dir, listener) = share("myna-funasr");
         tokio::spawn(answer(listener, models));
 
-        assert!(scan(&BackendSocket::Search(dir.clone()))
-            .await
-            .engines
-            .is_empty());
+        assert!(
+            scan(&BackendSocket::Search(dir.clone()))
+                .await
+                .engines
+                .is_empty()
+        );
         drop(std::fs::remove_dir_all(dir));
     }
 

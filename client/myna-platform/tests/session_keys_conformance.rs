@@ -3,14 +3,14 @@
 
 #![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
 
-use myna_platform::conformance::session_keys::{run, Fixture};
+use myna_platform::Subscription;
+use myna_platform::conformance::session_keys::{Fixture, run};
 use myna_platform::session_keys::{
     GrabError, Key, NoSessionKeys, SessionKeys, SessionKeysCapabilities,
 };
-use myna_platform::Subscription;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Flaw {

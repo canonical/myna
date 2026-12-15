@@ -182,7 +182,7 @@ pub fn mark_words(marks: myna_core::command_output::Marks) -> String {
 
 /// A command's output said in words, for assistive technology.
 pub fn output_spoken(raw: &str) -> String {
-    use myna_core::command_output::{parse_raw, Part};
+    use myna_core::command_output::{Part, parse_raw};
     let Some(parts) = parse_raw(raw) else {
         return raw.to_owned();
     };

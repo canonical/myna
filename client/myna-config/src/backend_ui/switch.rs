@@ -6,7 +6,7 @@ use gtk::glib;
 use gtk4 as gtk;
 use libadwaita as adw;
 
-use crate::active_backend::{execute_switch, PrepareSwitchError, SwitchNotice, SwitchOutcome};
+use crate::active_backend::{PrepareSwitchError, SwitchNotice, SwitchOutcome, execute_switch};
 use crate::diagnostics;
 use crate::domain::{ActiveBackendState, BackendIdentity, ConnectionSnapshot};
 use crate::model_family::{

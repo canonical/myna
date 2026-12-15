@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use myna_core::step_options::{self, TableRow};
-use myna_core::text_wire::{Call, Capabilities, Capability, Reply, StepProgress, Task, PROTOCOL};
+use myna_core::text_wire::{Call, Capabilities, Capability, PROTOCOL, Reply, StepProgress, Task};
 
 pub type Params = BTreeMap<String, String>;
 

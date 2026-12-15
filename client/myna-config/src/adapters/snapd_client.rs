@@ -41,7 +41,7 @@ use crate::addons::{is_addon, is_addon_component};
 use crate::command::CancellationToken;
 use crate::diagnostics::InstalledSnap;
 use crate::domain::ContentConnections;
-use crate::snap_changes::{parse_change, parse_changes, parse_history, ChangeInProgress};
+use crate::snap_changes::{ChangeInProgress, parse_change, parse_changes, parse_history};
 
 /// Every change snapd has not finished. Not `for=<snap>`: snapd cannot name
 /// the snap of the `snapctl-install` change a model download runs in.
@@ -1088,7 +1088,7 @@ fn poll_change(
                 return Err(SnapdError::Protocol {
                     message: "unexpected async envelope while polling change".to_owned(),
                     body: response,
-                })
+                });
             }
             Envelope::Error {
                 status_code,

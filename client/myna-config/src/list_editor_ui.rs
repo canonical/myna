@@ -9,7 +9,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::myna_settings::{add_list_entry, remove_list_entry, ListLimits, WidgetPlan};
+use crate::myna_settings::{ListLimits, WidgetPlan, add_list_entry, remove_list_entry};
 
 pub struct ListEditor {
     link: adw::ActionRow,

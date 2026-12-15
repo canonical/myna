@@ -581,10 +581,12 @@ mod tests {
 
     #[test]
     fn captions_presets_stay_out_of_what_an_unset_store_stands_in_with() {
-        assert!(Graphs::shipped()
-            .graphs
-            .iter()
-            .all(|g| g.kind == Kind::Dictation));
+        assert!(
+            Graphs::shipped()
+                .graphs
+                .iter()
+                .all(|g| g.kind == Kind::Dictation)
+        );
     }
 
     #[test]

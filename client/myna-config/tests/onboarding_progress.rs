@@ -11,7 +11,7 @@ use gtk4::prelude::*;
 use myna_config::snap_changes::ChangeInProgress;
 
 mod install_rig;
-use install_rig::{change, downloading, gated, open, settle, Shown, MODEL, SNAP};
+use install_rig::{MODEL, SNAP, Shown, change, downloading, gated, open, settle};
 
 #[test]
 fn the_page_keeps_its_place_while_the_store_has_not_started_the_model() {

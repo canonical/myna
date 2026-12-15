@@ -29,11 +29,13 @@ fn schemas(tag: &str) -> (Schemas, gio::SettingsSchemaSource) {
         dir.join("media-keys.gschema.xml"),
     )
     .unwrap();
-    assert!(std::process::Command::new("glib-compile-schemas")
-        .arg(&dir)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        std::process::Command::new("glib-compile-schemas")
+            .arg(&dir)
+            .status()
+            .unwrap()
+            .success()
+    );
     let source = gio::SettingsSchemaSource::from_directory(&dir, None, false).unwrap();
     (Schemas(dir), source)
 }
@@ -135,11 +137,13 @@ fn a_desktop_without_the_schema_has_no_shortcut_to_manage() {
         r#"<schemalist><schema id="org.example.Other"/></schemalist>"#,
     )
     .unwrap();
-    assert!(std::process::Command::new("glib-compile-schemas")
-        .arg(&dir)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        std::process::Command::new("glib-compile-schemas")
+            .arg(&dir)
+            .status()
+            .unwrap()
+            .success()
+    );
     let source = gio::SettingsSchemaSource::from_directory(&dir, None, false).unwrap();
     assert!(GnomeActivation::open_with(&source, None).is_none());
 }
@@ -253,7 +257,7 @@ fn clearing_unlists_the_entry_and_keeps_other_shortcuts() {
 
 mod conformance {
     use super::*;
-    use myna_platform::conformance::activation::{run, Fixture};
+    use myna_platform::conformance::activation::{Fixture, run};
 
     struct Gnome {
         _dir: Schemas,

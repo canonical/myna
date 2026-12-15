@@ -110,7 +110,7 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
                     | Command::SetUp(_) => {
                         return Err(format!(
                             "myna-config: only one option may be specified\n\n{USAGE}"
-                        ))
+                        ));
                     }
                 }
                 continue;

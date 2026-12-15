@@ -14,7 +14,7 @@ use std::time::Duration;
 use gettextrs::gettext;
 use myna_core::graphs::Graph;
 use myna_platform::speech::Speaker;
-use tokio::sync::{watch, Notify};
+use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 

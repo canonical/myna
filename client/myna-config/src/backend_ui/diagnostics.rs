@@ -9,14 +9,14 @@ use libadwaita::prelude::*;
 
 use crate::backend_controller::{BackendPage, ConnectionKind};
 use crate::diagnostics::{
-    self, present_diagnostics, BackendDiagnostic, DiagnosticConnection, DiagnosticInput,
-    InstalledSnap, OnboardingState,
+    self, BackendDiagnostic, DiagnosticConnection, DiagnosticInput, InstalledSnap, OnboardingState,
+    present_diagnostics,
 };
 use crate::domain::{ActiveBackendState, ConnectionSnapshot, ServiceState};
 use crate::markup::escape_markup;
 use crate::ui;
 
-use super::{host_facts, BackendUi};
+use super::{BackendUi, host_facts};
 
 /// Indents each line's wrapped continuation to `columns[line]` characters of
 /// the view's monospace font, so a long value wraps under itself.
@@ -436,7 +436,7 @@ mod tests {
     use super::super::tests::*;
     use super::super::*;
     use super::*;
-    use crate::diagnostics::{present_diagnostics, DiagnosticInput};
+    use crate::diagnostics::{DiagnosticInput, present_diagnostics};
     use crate::domain::BackendIdentity;
     #[test]
     fn the_report_reads_every_connected_model_as_connected() {

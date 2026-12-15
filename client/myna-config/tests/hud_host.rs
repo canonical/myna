@@ -188,15 +188,14 @@ impl Rig {
         for name in ["DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE"] {
             command.env_remove(name);
         }
-        let child = command
+        command
             .envs(vars.iter().copied())
             .env("DBUS_SESSION_BUS_ADDRESS", &self.address)
             .env("MYNA_HUD_BINARY", self.dir.join("hud"))
             .env("MYNA_HUD_HOST_GRACE_MS", grace_ms)
             .stderr(Stdio::piped())
             .spawn()
-            .unwrap();
-        child
+            .unwrap()
     }
 
     fn daemon_up(&self) {

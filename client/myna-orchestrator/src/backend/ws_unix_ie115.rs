@@ -25,10 +25,10 @@
 
 use futures_util::{SinkExt, StreamExt};
 use myna_core::{
-    ErrorData, Progress, SessionConfig, TranscriptionEvent, TranscriptionFinal, PHASE_PREPARING,
-    PHASE_READY, PHASE_TRANSCRIBING,
+    ErrorData, PHASE_PREPARING, PHASE_READY, PHASE_TRANSCRIBING, Progress, SessionConfig,
+    TranscriptionEvent, TranscriptionFinal,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::net::UnixStream;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -360,9 +360,11 @@ mod tests {
     #[test]
     fn session_update_carries_keywords_only_when_non_empty() {
         let empty = session_update_frame(&SessionConfig::default(), None);
-        assert!(empty["session"]["audio"]["input"]
-            .get("transcription")
-            .is_none());
+        assert!(
+            empty["session"]["audio"]["input"]
+                .get("transcription")
+                .is_none()
+        );
 
         let cfg = SessionConfig {
             keywords: vec!["kernel".into(), "Siobhan".into()],
@@ -491,9 +493,11 @@ mod tests {
     #[test]
     fn session_update_carries_timestamp_granularity_only_when_set() {
         let empty = session_update_frame(&SessionConfig::default(), None);
-        assert!(empty["session"]["audio"]["input"]
-            .get("transcription")
-            .is_none());
+        assert!(
+            empty["session"]["audio"]["input"]
+                .get("transcription")
+                .is_none()
+        );
 
         let cfg = SessionConfig {
             timestamp_granularity: Some("word".into()),
@@ -544,9 +548,11 @@ mod tests {
         assert!(decode_frame(&json!({"type": "session.updated", "session": {}})).is_empty());
         // The commit acknowledgement (server-side conformance, 2026-09-13)
         // names the item, but carries no transcript: still a control frame.
-        assert!(decode_frame(
-            &json!({"type": "input_audio_buffer.committed", "event_id": "e", "item_id": "i1"})
-        )
-        .is_empty());
+        assert!(
+            decode_frame(
+                &json!({"type": "input_audio_buffer.committed", "event_id": "e", "item_id": "i1"})
+            )
+            .is_empty()
+        );
     }
 }

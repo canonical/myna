@@ -1,7 +1,7 @@
 //! "thumbs up emoji" as the emoji. Only a known name followed by the word
 //! "emoji" is one.
 
-use super::{joined, splice, tokens, Change, Tok};
+use super::{Change, Tok, joined, splice, tokens};
 
 const EMOJI: &[(&str, &str)] = &[
     ("angry", "😠"),

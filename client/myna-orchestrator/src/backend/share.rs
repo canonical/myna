@@ -653,8 +653,7 @@ mod tests {
 
     #[test]
     fn mount_points_are_read_from_mountinfo_with_escapes_decoded() {
-        let table =
-            "36 35 98:0 /mnt1 /mnt/with\\040space rw,noatime master:1 - ext3 /dev/root rw\n\
+        let table = "36 35 98:0 /mnt1 /mnt/with\\040space rw,noatime master:1 - ext3 /dev/root rw\n\
                      40 30 0:5 / /var/snap/myna/x5/backend/provider rw - ext4 /dev/sda1 rw\n";
         let points: Vec<PathBuf> = mount_points(table).collect();
         assert_eq!(

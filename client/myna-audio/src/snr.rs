@@ -10,7 +10,7 @@
 
 use myna_core::PcmChunk;
 
-use crate::voice::{HighPass, FRAME};
+use crate::voice::{FRAME, HighPass};
 
 /// The cutoff that keeps rumble out of the estimate.
 pub(crate) const HIGH_PASS_HZ: f32 = 150.0;

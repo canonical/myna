@@ -3,8 +3,8 @@
 // The drift checks round-trip through the REAL vumeter math to catch
 // calibration drift between the slider and the rendered ribbon.
 
-use myna_hud::simulator::{default_status_message, envelope_to_levels, wire_state, PUBLISH_HZ};
-use myna_hud::states::{wire, Severity};
+use myna_hud::simulator::{PUBLISH_HZ, default_status_message, envelope_to_levels, wire_state};
+use myna_hud::states::{Severity, wire};
 use myna_hud::vumeter::levels_to_intensity;
 
 // --- wire_state: phase/severity/session → (State, StatusMessage) ----------

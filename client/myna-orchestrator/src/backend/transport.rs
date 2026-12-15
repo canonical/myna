@@ -12,10 +12,10 @@ use futures_util::{SinkExt, StreamExt};
 use myna_core::TranscriptionEvent;
 use tokio::net::UnixStream;
 use tokio::sync::watch;
-use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
-use super::{channels, BackendError, BackendEvents, BackendSink, EventSender, Outbound, Outbox};
+use super::{BackendError, BackendEvents, BackendSink, EventSender, Outbound, Outbox, channels};
 use crate::task::TaskGuard;
 
 pub(crate) type Ws = WebSocketStream<UnixStream>;

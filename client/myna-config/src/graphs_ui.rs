@@ -17,7 +17,7 @@ use libadwaita::prelude::*;
 use myna_core::graphs::{self, Graph, Kind, Output, Sink, Source, Trigger};
 
 use crate::graphs_view;
-use crate::processing_ui::{describe, name_button, ProcessingUi};
+use crate::processing_ui::{ProcessingUi, describe, name_button};
 use crate::step_view;
 use crate::ui::ChipFlow;
 
@@ -2038,9 +2038,11 @@ mod tests {
             let mut widgets = Vec::new();
             all(card.upcast_ref(), &mut widgets);
             assert!(widgets.iter().any(|w| w.is::<gtk::Switch>()));
-            assert!(!texts(card.upcast_ref())
-                .iter()
-                .any(|t| t.contains("not run yet")));
+            assert!(
+                !texts(card.upcast_ref())
+                    .iter()
+                    .any(|t| t.contains("not run yet"))
+            );
         });
     }
 
@@ -2561,7 +2563,7 @@ mod tests {
 
     #[test]
     fn the_model_menu_fits_a_narrow_window_at_large_text() {
-        use crate::processing_ui::tests::{NarrowWindow, NARROW};
+        use crate::processing_ui::tests::{NARROW, NarrowWindow};
         crate::ui::on_gtk_thread(|| {
             let window = NarrowWindow::large_text();
             let (ui, _hub, _asked) = with_switches();
@@ -2676,9 +2678,11 @@ mod tests {
             assert!(rows[0].is_active());
             rows[1].set_active(true);
             assert_eq!(*asked.borrow(), ["switch myna-whisper"]);
-            assert!(!models_of(&ui)
-                .iter()
-                .any(|(_, snap)| snap.as_deref() == Some("myna-whisper")));
+            assert!(
+                !models_of(&ui)
+                    .iter()
+                    .any(|(_, snap)| snap.as_deref() == Some("myna-whisper"))
+            );
         });
     }
 

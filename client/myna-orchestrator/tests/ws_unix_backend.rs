@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use myna_core::{AudioFormat, PcmChunk, SessionConfig};
 use myna_orchestrator::{
-    run_session, BackendClient, OrchestratorEvent, OrchestratorInput, SessionOutcome, WsUnixBackend,
+    BackendClient, OrchestratorEvent, OrchestratorInput, SessionOutcome, WsUnixBackend, run_session,
 };
 use tokio::sync::mpsc;
 

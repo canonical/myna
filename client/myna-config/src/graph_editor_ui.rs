@@ -18,7 +18,7 @@ use crate::engine_row;
 use crate::graph_edit::{self, Edit};
 use crate::graphs_ui;
 use crate::graphs_view;
-use crate::processing_ui::{name_button, ProcessingUi};
+use crate::processing_ui::{ProcessingUi, name_button};
 use crate::step_list_view;
 
 /// An open editor: the graph it edits and the groups its parts fill. One
@@ -602,7 +602,7 @@ pub(crate) fn find(
 pub(crate) mod tests {
     use super::*;
     use crate::processing_ui::tests::{
-        all, installed, pump, settle, type_keys, NarrowWindow, NARROW,
+        NARROW, NarrowWindow, all, installed, pump, settle, type_keys,
     };
     use myna_core::graphs::Graphs;
 

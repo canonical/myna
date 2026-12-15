@@ -37,9 +37,9 @@ use libadwaita::prelude::*;
 use myna_platform::Profile;
 
 use crate::bubble::{self, DraftBubble};
-use crate::draft::{draft_markup, DRAFT_LIMIT};
+use crate::draft::{DRAFT_LIMIT, draft_markup};
 use crate::host::Host;
-use crate::pill::{Pill, PILL_HEIGHT, PILL_WIDTH};
+use crate::pill::{PILL_HEIGHT, PILL_WIDTH, Pill};
 use crate::states::Descriptor;
 
 /// Object-data key under which the window owns its [`HudWindow`].
@@ -294,24 +294,29 @@ impl HudWindow {
             // Already mapped, or a fade-out reversed mid-flight - let the CSS
             // transition take it back to resting opacity.
             widget.remove_css_class(FADE_HIDDEN_CLASS);
-        } else if let Some(host) = self.host.borrow().clone() {
-            // GDK sizes a hidden surface for its new content only when asked,
-            // in an idle of its own: map after it. Mapped first, the window
-            // shows at the old size and is resized after, and a window
-            // manager's reply to the map can complete that resize at the old
-            // size, laying the new content out in too little room.
-            if let Some(surface) = self.window.surface() {
-                surface.request_layout();
-            }
-            let this = self.clone();
-            glib::idle_add_local_once(move || {
-                if !this.pending_hidden.get() && !this.window.is_visible() {
-                    host.before_map();
-                    this.map_faded();
-                }
-            });
         } else {
-            self.map_faded();
+            match self.host.borrow().clone() {
+                Some(host) => {
+                    // GDK sizes a hidden surface for its new content only when asked,
+                    // in an idle of its own: map after it. Mapped first, the window
+                    // shows at the old size and is resized after, and a window
+                    // manager's reply to the map can complete that resize at the old
+                    // size, laying the new content out in too little room.
+                    if let Some(surface) = self.window.surface() {
+                        surface.request_layout();
+                    }
+                    let this = self.clone();
+                    glib::idle_add_local_once(move || {
+                        if !this.pending_hidden.get() && !this.window.is_visible() {
+                            host.before_map();
+                            this.map_faded();
+                        }
+                    });
+                }
+                _ => {
+                    self.map_faded();
+                }
+            }
         }
     }
 

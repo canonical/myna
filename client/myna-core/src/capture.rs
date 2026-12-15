@@ -17,8 +17,8 @@
 //!   as they happen, independent of whether the stream is being drained.
 
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures_util::Stream;
 use thiserror::Error;
@@ -53,7 +53,9 @@ pub enum CaptureError {
     /// could not keep up — an overload/lag condition. Surfaced (not silently
     /// dropped) so the client can tell the user their hardware tier can't keep
     /// up rather than lose speech. Carries the buffered duration in seconds.
-    #[error("audio buffer overflow after {0:.1}s - the transcription service cannot keep up with capture")]
+    #[error(
+        "audio buffer overflow after {0:.1}s - the transcription service cannot keep up with capture"
+    )]
     Overloaded(f64),
 }
 

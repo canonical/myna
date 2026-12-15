@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use myna_audio::{CaptureSource, ScriptedBackend, Step};
 use myna_core::{
-    AudioFormat, Disposition, ErrorData, Progress, SessionConfig, TranscriptionEvent,
-    TranscriptionFinal, PHASE_PREPARING, PHASE_READY, PROTOCOL_VERSION,
+    AudioFormat, Disposition, ErrorData, PHASE_PREPARING, PHASE_READY, PROTOCOL_VERSION, Progress,
+    SessionConfig, TranscriptionEvent, TranscriptionFinal,
 };
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -17,7 +17,7 @@ use tokio::time::Instant;
 use super::run_dictation;
 use crate::audio::{AudioSource, WavFileSource};
 use crate::backend::{
-    channels, BackendClient, BackendError, BackendHandle, EventSender, Outbound, Outbox,
+    BackendClient, BackendError, BackendHandle, EventSender, Outbound, Outbox, channels,
 };
 use crate::fsm::{OrchestratorEvent, SessionOutcome};
 use crate::sink::CollectingSink;

@@ -7,7 +7,7 @@ mod snap_channels {
     ));
 }
 
-use snap_channels::{channel_for, DEFAULT_FLAVOUR};
+use snap_channels::{DEFAULT_FLAVOUR, channel_for};
 
 const TABLE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/snap-channels"));
 

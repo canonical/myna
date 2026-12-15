@@ -24,13 +24,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use zbus::Connection;
 use zbus::fdo::{DBusProxy, RequestNameFlags, RequestNameReply};
 use zbus::message::Header;
 use zbus::names::BusName;
-use zbus::Connection;
 
 use crate::dbus::clipboard::Broker;
-use crate::dbus::{Bus, PropertyValue, BUS_NAME, OBJECT_PATH};
+use crate::dbus::{BUS_NAME, Bus, OBJECT_PATH, PropertyValue};
 use crate::indicator::dbus::wire_state;
 use crate::sound::player::Previewer;
 
@@ -803,7 +803,7 @@ impl ZbusBus {
             Err(zbus::Error::NameTaken) => {
                 return Err(ServeError::AlreadyRunning {
                     owner_pid: name_owner_pid(&conn).await,
-                })
+                });
             }
             Err(e) => return Err(ServeError::Bus(e)),
         };
@@ -982,7 +982,7 @@ impl ZbusBus {
     /// replaces it), taking the well-known name with it. There is no
     /// reconnecting to a bus: the caller exits non-zero and the service's
     /// `Restart=on-failure` brings a fresh process up on the new one.
-    pub fn lost(&self) -> impl std::future::Future<Output = ()> + Send + 'static {
+    pub fn lost(&self) -> impl Future<Output = ()> + Send + 'static + use<> {
         let mut rx = self.lost.subscribe();
         async move {
             // Err means the sender is gone, which is the bus gone too.
@@ -1160,7 +1160,7 @@ impl Bus for ZbusBus {
 
 #[cfg(test)]
 mod tests {
-    use super::{preview_sounds, strip_guid, wire_state, ClientRegistry, PreviewError};
+    use super::{ClientRegistry, PreviewError, preview_sounds, strip_guid, wire_state};
     use crate::live::Live;
     use crate::sound::player::Player;
 

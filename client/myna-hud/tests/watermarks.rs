@@ -14,7 +14,7 @@
 use myna_hud::ribbon::{COMPLETE_MS, MORPH_MS, UNFOLD_MS};
 use myna_hud::simulator::PUBLISH_HZ;
 use myna_hud::states::{state_to_descriptor, wire};
-use myna_hud::vumeter::{levels_to_intensity, STALE_MS};
+use myna_hud::vumeter::{STALE_MS, levels_to_intensity};
 
 // --- Declared timing constants stay in their documented ranges ----------
 

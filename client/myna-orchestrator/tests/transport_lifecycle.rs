@@ -15,27 +15,27 @@
 
 use std::os::fd::{AsRawFd, RawFd};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use myna_audio::{CaptureSource, ScriptedBackend, Step};
 use myna_core::{
-    AudioFormat, AudioSource, CaptureHealth, ErrorData, PcmChunk, Progress, SessionConfig,
-    TranscriptionEvent, TranscriptionFinal, PHASE_PREPARING, PHASE_READY,
+    AudioFormat, AudioSource, CaptureHealth, ErrorData, PHASE_PREPARING, PHASE_READY, PcmChunk,
+    Progress, SessionConfig, TranscriptionEvent, TranscriptionFinal,
 };
 use myna_orchestrator::{
-    run_dictation, run_session, BackendClient, BackendError, BackendHandle, CollectingSink,
-    Failure, OrchestratorControl, OrchestratorEvent, OrchestratorInput, SessionOutcome,
-    WsUnixBackend, WsUnixIe115Backend, BACKEND_PROGRESS_TIMEOUT,
+    BACKEND_PROGRESS_TIMEOUT, BackendClient, BackendError, BackendHandle, CollectingSink, Failure,
+    OrchestratorControl, OrchestratorEvent, OrchestratorInput, SessionOutcome, WsUnixBackend,
+    WsUnixIe115Backend, run_dictation, run_session,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
-use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::Message;
 
 const BOUND: Duration = Duration::from_secs(10);
 
@@ -332,7 +332,7 @@ fn open_mic() -> (CaptureSource, Arc<AtomicBool>) {
     (source(backend), finished)
 }
 
-async fn bounded<F: std::future::Future>(what: &str, future: F) -> F::Output {
+async fn bounded<F: Future>(what: &str, future: F) -> F::Output {
     tokio::time::timeout(BOUND, future)
         .await
         .unwrap_or_else(|_| panic!("{what} did not happen within {BOUND:?}"))

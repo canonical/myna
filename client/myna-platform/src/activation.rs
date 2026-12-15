@@ -179,9 +179,11 @@ mod tests {
         ] {
             assert!(!super_j.same_keys(stored), "{stored}");
         }
-        assert!(Accelerator::parse("<Shift><Meta><Hyper>F1")
-            .unwrap()
-            .same_keys("<Hyper><Meta><Shift>f1"));
+        assert!(
+            Accelerator::parse("<Shift><Meta><Hyper>F1")
+                .unwrap()
+                .same_keys("<Hyper><Meta><Shift>f1")
+        );
     }
 
     #[test]

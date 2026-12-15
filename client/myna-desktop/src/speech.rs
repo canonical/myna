@@ -298,7 +298,7 @@ impl Speaker for VoiceSpeech {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_platform::conformance::speech::{run, Fixture, Said};
+    use myna_platform::conformance::speech::{Fixture, Said, run};
     use std::sync::Mutex;
     use tokio::net::UnixListener;
 

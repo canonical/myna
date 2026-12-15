@@ -3,7 +3,7 @@
 //! spoken "dot", any real one in a mailbox's domain the speech model itself
 //! wrote with its dots.
 
-use super::{joined, splice, tokens, Change, Tok};
+use super::{Change, Tok, joined, splice, tokens};
 
 const ENDINGS: [&str; 14] = [
     "com", "org", "net", "io", "uk", "de", "fr", "es", "ai", "dev", "app", "edu", "gov", "co",

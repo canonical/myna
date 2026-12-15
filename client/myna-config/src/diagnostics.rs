@@ -11,12 +11,12 @@
 use std::time::Duration;
 
 use crate::machine::{
-    bytes, AudioDrops, DaemonReport, InputLevels, InputReport, LastError, MachineFacts,
-    ProcessMemory, SystemFacts,
+    AudioDrops, DaemonReport, InputLevels, InputReport, LastError, MachineFacts, ProcessMemory,
+    SystemFacts, bytes,
 };
-use crate::onboarding::{input_method_holds, ExtensionCopy, ExtensionReport};
+use crate::onboarding::{ExtensionCopy, ExtensionReport, input_method_holds};
 use crate::performance::{
-    assess_clock, assess_pressure, ClockClass, ClockVerdict, PerformanceFacts, PressureWarning,
+    ClockClass, ClockVerdict, PerformanceFacts, PressureWarning, assess_clock, assess_pressure,
 };
 use myna_core::features::{Features, SpeechFeatures};
 use myna_platform::components::{Blocker, ComponentStatus, Purpose};
@@ -1975,7 +1975,9 @@ mod tests {
         let text = report.copy_text();
         assert_eq!(
             field_value(&text, "Last error"),
-            Some("Model not connected (/nonexistent/share: no model snap is connected; cannot reach the model: /run/user/1000/snap.myna/backend/provider/myna.sock), 2026-10-01 09:30:00"),
+            Some(
+                "Model not connected (/nonexistent/share: no model snap is connected; cannot reach the model: /run/user/1000/snap.myna/backend/provider/myna.sock), 2026-10-01 09:30:00"
+            ),
             "{text}"
         );
     }
@@ -2275,16 +2277,22 @@ mod tests {
         };
         let report = present_diagnostics(input(true, true));
         assert_eq!(report.warnings().len(), 1, "{:?}", report.warnings());
-        assert!(report.warnings()[0]
-            .cause
-            .contains("does not take the vocabulary"));
-        assert!(present_diagnostics(input(false, true))
-            .warnings()
-            .is_empty());
+        assert!(
+            report.warnings()[0]
+                .cause
+                .contains("does not take the vocabulary")
+        );
+        assert!(
+            present_diagnostics(input(false, true))
+                .warnings()
+                .is_empty()
+        );
         // Only dictation sends the vocabulary.
-        assert!(present_diagnostics(input(true, false))
-            .warnings()
-            .is_empty());
+        assert!(
+            present_diagnostics(input(true, false))
+                .warnings()
+                .is_empty()
+        );
     }
 
     /// A model that did not answer, or a daemon that does not publish what

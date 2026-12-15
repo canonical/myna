@@ -14,11 +14,11 @@ use std::time::Duration;
 
 use crate::captions_speech::Reader;
 use gettextrs::gettext;
-use myna_audio::{resolve, AudioNode, NodeKind, Resolved, Target, TargetKind};
-use myna_core::diarization::{align_caption_turns, CaptionSpeakerTurn, SpeakerTurn};
+use myna_audio::{AudioNode, NodeKind, Resolved, Target, TargetKind, resolve};
+use myna_core::Segment;
+use myna_core::diarization::{CaptionSpeakerTurn, SpeakerTurn, align_caption_turns};
 use myna_core::graphs::{Graph, Graphs, Kind, Sink, Source};
 use myna_core::transcript::{Revisions, Transcript};
-use myna_core::Segment;
 use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome};
 use myna_platform::speech::Speaker;
 use serde::Serialize;
@@ -26,8 +26,8 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::captions_file::Lines;
-use crate::captions_steps::closed_sentences;
 use crate::captions_steps::Steps;
+use crate::captions_steps::closed_sentences;
 use crate::controller::Session;
 use crate::process::pipeline::{Processor, Unprocessed};
 
@@ -930,10 +930,10 @@ fn failed(e: &BackendError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::graphs::Output;
     use myna_core::StopHandle;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use myna_core::graphs::Output;
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn node(serial: u64, kind: NodeKind, name: &str, title: &str) -> AudioNode {
         AudioNode {
@@ -2655,9 +2655,15 @@ mod tests {
         let said = |t: &str| OrchestratorEvent::Unstable(t.into());
         *rig.fake.script.lock().unwrap() = vec![
             said("He could arrange that satisfactorily, for Carey"),
-            said("He could arrange that satisfactorily, for Carrie would be glad to wait. His first"),
-            said("He could arrange that satisfactorily, for Carey would be glad to wait. His first impulse was to write four words."),
-            said("He could arrange that satisfactorily, for Carrie would be glad to wait. His first impulse was to write four words. He began to wish that"),
+            said(
+                "He could arrange that satisfactorily, for Carrie would be glad to wait. His first",
+            ),
+            said(
+                "He could arrange that satisfactorily, for Carey would be glad to wait. His first impulse was to write four words.",
+            ),
+            said(
+                "He could arrange that satisfactorily, for Carrie would be glad to wait. His first impulse was to write four words. He began to wish that",
+            ),
         ];
         rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
         let clauses = "[es] He could arrange that satisfactorily, [es] for Carrie would be glad to wait. [es] His first impulse was to write four words.";

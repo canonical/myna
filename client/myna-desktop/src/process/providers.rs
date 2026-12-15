@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use myna_core::text::{self, Implementation, Params, CURATED};
+use myna_core::text::{self, CURATED, Implementation, Params};
 use myna_core::text_wire::{Capabilities, Capability, Served};
 use myna_core::voice_wire::{self, Voice};
 

@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use gtk4::glib;
-use myna_core::language::{endonym, ModelFamily as Family};
+use myna_core::language::{ModelFamily as Family, endonym};
 
 use crate::domain::BackendIdentity;
 

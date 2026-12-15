@@ -1,4 +1,4 @@
-use myna_config::shortcut::{default_key, DefaultKey, ShortcutState};
+use myna_config::shortcut::{DefaultKey, ShortcutState, default_key};
 
 #[test]
 fn setup_sets_the_default_key_only_when_none_is_bound() {
@@ -41,7 +41,7 @@ fn a_desktop_binding_is_the_shortcut() {
 
 #[test]
 fn a_desktop_without_a_shortcut_backend_is_unsupported_whatever_else_is_seen() {
-    use myna_config::shortcut::{button_action, ButtonAction};
+    use myna_config::shortcut::{ButtonAction, button_action};
     for (owned, binding) in [(true, Some("<Super>j")), (true, None), (false, None)] {
         assert_eq!(
             ShortcutState::observe(false, owned, binding),

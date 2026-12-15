@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use myna_config::performance::{
-    assess_clock, read_clock_facts, read_pressure, spin_probe, ClockVerdict, Pressure,
-    CLAMP_FRACTION_PERCENT,
+    CLAMP_FRACTION_PERCENT, ClockVerdict, Pressure, assess_clock, read_clock_facts, read_pressure,
+    spin_probe,
 };
 
 /// A fake `/sys` with the files the reader consults, nothing else.

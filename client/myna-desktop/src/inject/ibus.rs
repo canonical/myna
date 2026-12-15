@@ -1441,7 +1441,7 @@ impl IbusInjector {
 async fn switched_since<F, Fut>(before: Option<&str>, mut read: F) -> Option<String>
 where
     F: FnMut() -> Fut,
-    Fut: std::future::Future<Output = Option<String>>,
+    Fut: Future<Output = Option<String>>,
 {
     let deadline = tokio::time::Instant::now() + FOCUS_WAIT;
     loop {

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use futures_util::FutureExt;
-use myna_platform::conformance::speech::{run, Fixture, Said};
+use myna_platform::conformance::speech::{Fixture, Said, run};
 use myna_platform::speech::{SpeakError, Speaker};
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -40,7 +40,12 @@ impl PrivateBus {
             !address.is_empty(),
             "dbus-daemon printed no address for the private bus"
         );
-        std::env::set_var("DBUS_SESSION_BUS_ADDRESS", address);
+        #[expect(unsafe_code, reason = "isolated integration test environment")]
+        // SAFETY: this binary has one test, with no other environment readers;
+        // no library worker threads have been started yet.
+        unsafe {
+            std::env::set_var("DBUS_SESSION_BUS_ADDRESS", address)
+        };
         Self(child)
     }
 

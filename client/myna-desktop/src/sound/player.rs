@@ -7,7 +7,7 @@
 //! cannot be played is logged and dropped; dictation never depends on it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use myna_audio::playback::{self, Clip};

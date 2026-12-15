@@ -1,5 +1,5 @@
 use adw::subclass::prelude::*;
-use gtk::{glib, CompositeTemplate};
+use gtk::{CompositeTemplate, glib};
 use gtk4 as gtk;
 use libadwaita as adw;
 

@@ -179,7 +179,9 @@ pub fn metadata_for(key: &str, value: &ConfigValue) -> PresentationMetadata {
         ),
         "sleep-idle-seconds" => known(
             &gettext("Unload when idle (seconds)"),
-            &gettext("Unload the inference service after this many idle seconds; zero disables the delay."),
+            &gettext(
+                "Unload the inference service after this many idle seconds; zero disables the delay.",
+            ),
             ControlType::Number,
             Validation::NonNegativeInteger,
             (PresentationGroup::Runtime, Sensitivity::UserFacing, 20),
@@ -212,7 +214,9 @@ pub fn metadata_for(key: &str, value: &ConfigValue) -> PresentationMetadata {
         ),
         "stream-force-cut-seconds" => seconds(
             &gettext("Maximum uncommitted audio (seconds)"),
-            &gettext("Maximum speech window retained before a transcript chunk is forced to commit."),
+            &gettext(
+                "Maximum speech window retained before a transcript chunk is forced to commit.",
+            ),
             Validation::PositiveNumber,
             112,
         ),
@@ -224,13 +228,17 @@ pub fn metadata_for(key: &str, value: &ConfigValue) -> PresentationMetadata {
         ),
         "stream-partial-tail-seconds" => seconds(
             &gettext("Partial result audio window (seconds)"),
-            &gettext("Recent uncommitted audio used for partial results; zero uses the whole window."),
+            &gettext(
+                "Recent uncommitted audio used for partial results; zero uses the whole window.",
+            ),
             Validation::NonNegativeNumber,
             114,
         ),
         "compute-type" => known(
             &gettext("Compute type"),
-            &gettext("Runtime numeric format override. Leave the model's own value unchanged unless required."),
+            &gettext(
+                "Runtime numeric format override. Leave the model's own value unchanged unless required.",
+            ),
             ControlType::Text,
             Validation::Text,
             (PresentationGroup::Advanced, Sensitivity::UserFacing, 120),

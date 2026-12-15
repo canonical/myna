@@ -24,13 +24,13 @@ use myna_config::domain::{
     ActiveBackendState, BackendIdentity, BackendSnapshot, BackendSurfaceError, CommandResult,
     ConnectionSnapshot,
 };
-use myna_config::onboarding::{assess, Machine, MYNA_SNAP};
+use myna_config::onboarding::{MYNA_SNAP, Machine, assess};
 use myna_config::onboarding_ui::{OnboardingUi, Opener};
 use myna_config::ports::{
     BackendRepository, SetUpPlan, SystemConfigurator, SystemConfiguratorError,
     SystemConfiguratorFailure,
 };
-use myna_config::snap_changes::{parse_change, parse_changes, ChangeInProgress};
+use myna_config::snap_changes::{ChangeInProgress, parse_change, parse_changes};
 use myna_platform::components::{Component, ComponentError, ComponentStatus, Components};
 
 pub(crate) const SNAP: u64 = 46_194_688;

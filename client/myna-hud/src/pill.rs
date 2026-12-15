@@ -29,11 +29,11 @@ use crate::appearance;
 use crate::bar::BarView;
 use crate::gl::RibbonRenderer;
 use crate::hud_logic::{
-    icon_for_severity, indicator_visible_for_severity, pill_color_class,
-    ribbon_phase_for_state_key, HudStyle, PILL_COLOR_CLASSES,
+    HudStyle, PILL_COLOR_CLASSES, icon_for_severity, indicator_visible_for_severity,
+    pill_color_class, ribbon_phase_for_state_key,
 };
 use crate::notice_slot::NoticeSlot;
-use crate::ribbon::{compute_ribbon_model, RibbonInput, RibbonPhase};
+use crate::ribbon::{RibbonInput, RibbonPhase, compute_ribbon_model};
 use crate::segmented_meter::SegmentedMeterView;
 #[cfg(dev_lab)]
 use crate::shader::hex_to_rgb;

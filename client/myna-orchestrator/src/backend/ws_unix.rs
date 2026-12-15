@@ -9,7 +9,7 @@
 
 use futures_util::{SinkExt, StreamExt};
 use myna_core::{
-    Capabilities, ClientControl, ServerControl, SessionConfig, TranscriptionEvent, PROTOCOL_VERSION,
+    Capabilities, ClientControl, PROTOCOL_VERSION, ServerControl, SessionConfig, TranscriptionEvent,
 };
 use serde_json::Value;
 use tokio::net::UnixStream;

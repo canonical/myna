@@ -2,14 +2,14 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::future::poll_fn;
 use std::io;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
 };
 use std::task::{Poll, Waker};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use gio::{glib, SubprocessFlags, SubprocessLauncher};
+use gio::{SubprocessFlags, SubprocessLauncher, glib};
 use glib::translate::*;
 use thiserror::Error;
 

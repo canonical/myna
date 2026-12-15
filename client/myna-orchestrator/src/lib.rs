@@ -40,11 +40,11 @@ pub use audio::{AudioSource, CaptureError, CaptureStream, StopHandle, WavFileSou
 #[cfg(any(test, feature = "test-support"))]
 pub use backend::fake::FakeBackend;
 pub use backend::{
-    ws_unix::{query_capabilities, WsUnixBackend, CAPABILITIES_TIMEOUT},
-    ws_unix_ie115::WsUnixIe115Backend,
     BackendClient, BackendError, BackendEvents, BackendHandle, BackendSink, Outbound,
+    ws_unix::{CAPABILITIES_TIMEOUT, WsUnixBackend, query_capabilities},
+    ws_unix_ie115::WsUnixIe115Backend,
 };
-pub use driver::{run_session, OrchestratorControl, OrchestratorInput, BACKEND_PROGRESS_TIMEOUT};
+pub use driver::{BACKEND_PROGRESS_TIMEOUT, OrchestratorControl, OrchestratorInput, run_session};
 pub use failure::Failure;
 pub use fsm::{
     Action, Fsm, FsmState, Input, OrchestratorEvent, Residency, SessionOutcome, SessionState,

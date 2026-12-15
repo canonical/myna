@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(done.1, Err(GrantError::NotAFile));
     }
 
-    fn futures_lite_block<T>(f: impl std::future::Future<Output = T>) -> T {
+    fn futures_lite_block<T>(f: impl Future<Output = T>) -> T {
         let ctx = glib::MainContext::new();
         ctx.block_on(f)
     }

@@ -2,7 +2,7 @@
 // semantic descriptor mapping (feature 004, contract extension.md RC1–RC4,
 // RC6, RC19). No Shell, no D-Bus.
 //
-use myna_hud::states::{state_to_descriptor, wire, Descriptor, DictationState, Severity};
+use myna_hud::states::{Descriptor, DictationState, Severity, state_to_descriptor, wire};
 
 fn d(state: &str, status_message: &str) -> Descriptor {
     state_to_descriptor(Some(state), status_message)

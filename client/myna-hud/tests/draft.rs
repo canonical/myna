@@ -1,7 +1,7 @@
 //! What the draft bubble says: the same rules as the GNOME extension's
 //! `draftPlace.js`, and the same cases as its `draftPlace.test.js`.
 
-use myna_hud::draft::{draft_end, draft_markup, DRAFT_LIMIT, WORD_MAX};
+use myna_hud::draft::{DRAFT_LIMIT, WORD_MAX, draft_end, draft_markup};
 
 #[test]
 fn nothing_to_show_is_empty() {

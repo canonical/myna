@@ -1471,11 +1471,13 @@ pub(crate) mod tests {
                 std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
             }
         }
-        assert!(std::process::Command::new("glib-compile-schemas")
-            .arg(&dir)
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            std::process::Command::new("glib-compile-schemas")
+                .arg(&dir)
+                .status()
+                .unwrap()
+                .success()
+        );
         gio::SettingsSchemaSource::from_directory(&dir, None, false).unwrap()
     }
 
@@ -1915,13 +1917,16 @@ pub(crate) mod tests {
             settings.set_gtk_xft_dpi(96 * 1024 * 2);
             while glib::MainContext::default().iteration(false) {}
             let row = row_of(&page, "clean-and-tidy");
-            assert!(row
-                .subtitle()
-                .unwrap()
-                .contains("Experimental · English only"));
-            assert!(!labels(&row)
-                .iter()
-                .any(|l| l == "Experimental · English only"));
+            assert!(
+                row.subtitle()
+                    .unwrap()
+                    .contains("Experimental · English only")
+            );
+            assert!(
+                !labels(&row)
+                    .iter()
+                    .any(|l| l == "Experimental · English only")
+            );
             settings.set_gtk_xft_dpi(96 * 1024);
         });
     }

@@ -1,6 +1,6 @@
 use std::process::Command as Process;
 
-use myna_config::{parse_args, Command, APP_ID, GETTEXT_DOMAIN};
+use myna_config::{APP_ID, Command, GETTEXT_DOMAIN, parse_args};
 
 #[test]
 fn application_identity_is_stable() {

@@ -19,7 +19,7 @@ use zbus::interface;
 
 use crate::hud_logic::HudStyle;
 use crate::session_control::Session;
-use crate::simulator::{envelope_to_levels, PUBLISH_HZ};
+use crate::simulator::{PUBLISH_HZ, envelope_to_levels};
 use crate::states::wire;
 
 use crate::dbus_consumer::{BUS_NAME, OBJECT_PATH};

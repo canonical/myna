@@ -28,16 +28,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{
-    AtomEnum, ChangeWindowAttributesAux, ConfigureNotifyEvent, ConfigureWindowAux,
-    ConnectionExt as _, EventMask, MapState, Window, CONFIGURE_NOTIFY_EVENT,
-};
 use x11rb::protocol::Event;
+use x11rb::protocol::xproto::{
+    AtomEnum, CONFIGURE_NOTIFY_EVENT, ChangeWindowAttributesAux, ConfigureNotifyEvent,
+    ConfigureWindowAux, ConnectionExt as _, EventMask, MapState, Window,
+};
 use x11rb::rust_connection::RustConnection;
 
 use myna_hud::bubble::{MAX_WIDTH, PILL_GAP, SCREEN_MARGIN};
-use myna_platform::status_surface::{placement, Point, Rect, Size, BOTTOM_MARGIN};
-use support::{dictation, wait_until, Headless, Hud, PrivateBus};
+use myna_platform::status_surface::{BOTTOM_MARGIN, Point, Rect, Size, placement};
+use support::{Headless, Hud, PrivateBus, dictation, wait_until};
 
 /// How late the window manager answers each request.
 const LAG: Duration = Duration::from_millis(3);

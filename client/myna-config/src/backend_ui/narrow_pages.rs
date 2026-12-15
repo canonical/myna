@@ -4,7 +4,7 @@
 use super::tests::*;
 use super::*;
 use crate::graph_editor_ui::tests::{open_new, pushed, tab, whole};
-use crate::processing_ui::tests::{installed, schema_source, settle, NarrowWindow, NARROW};
+use crate::processing_ui::tests::{NARROW, NarrowWindow, installed, schema_source, settle};
 use crate::version_skew::Skew;
 use myna_core::graphs::{Graphs, Kind};
 

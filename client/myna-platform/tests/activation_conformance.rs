@@ -4,10 +4,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use myna_platform::activation::{Accelerator, Action, Activation, ActivationError, Conflict};
-use myna_platform::conformance::activation::{run, Fixture};
-use myna_platform::conformance::Report;
 use myna_platform::Subscription;
+use myna_platform::activation::{Accelerator, Action, Activation, ActivationError, Conflict};
+use myna_platform::conformance::Report;
+use myna_platform::conformance::activation::{Fixture, run};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Flaw {
@@ -255,7 +255,7 @@ fn a_desktop_without_reserved_keys_skips_that_check() {
 }
 
 macro_rules! rejected {
-    ($name:ident, $flaw:expr, $check:literal) => {
+    ($name:ident, $flaw:expr_2021, $check:literal) => {
         #[test]
         #[should_panic(expected = $check)]
         fn $name() {

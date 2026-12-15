@@ -19,19 +19,19 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use gtk4::glib::MainContext;
-use myna_config::active_backend::{myna_restart_request, SwitchPlan};
+use myna_config::active_backend::{SwitchPlan, myna_restart_request};
 use myna_config::adapters::snapd_client::{
     InterfaceAction, SnapdClient, SnapdError, SnapdOutcome, SnapdReads, SnapdTimeoutContext,
     SnapdTimeouts, UnixSocketSnapdClient,
 };
 use myna_config::adapters::system_configurator::PkexecSystemConfigurator;
 use myna_config::command::{CancellationToken, CommandOutput, FakeCommandRunner};
-use myna_config::domain::{connection_snapshot, ActiveBackendState, BackendIdentity};
+use myna_config::domain::{ActiveBackendState, BackendIdentity, connection_snapshot};
 use myna_config::ports::{SystemConfigurator, SystemConfiguratorError};
 use myna_config::snap_changes::{ApplyProgress, ChangeInProgress};
-use myna_config::snap_install::{install_request, INSTALL_CHANNEL};
+use myna_config::snap_install::{INSTALL_CHANNEL, install_request};
 
-fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+fn block_on<T>(future: impl Future<Output = T>) -> T {
     MainContext::new().block_on(future)
 }
 

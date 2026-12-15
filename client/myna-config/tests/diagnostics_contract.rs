@@ -1,6 +1,6 @@
 use myna_config::diagnostics::{
-    present_diagnostics, BackendDiagnostic, DiagnosticConnection, DiagnosticInput, InstalledSnap,
-    OnboardingState,
+    BackendDiagnostic, DiagnosticConnection, DiagnosticInput, InstalledSnap, OnboardingState,
+    present_diagnostics,
 };
 
 fn installed(snaps: &[(&str, &str)]) -> Vec<InstalledSnap> {
@@ -162,7 +162,7 @@ fn failed_backend_discovery_does_not_claim_onboarding_is_complete() {
 
 mod performance_warnings {
     use super::has_field;
-    use myna_config::diagnostics::{present_diagnostics, DiagnosticInput, InstalledSnap};
+    use myna_config::diagnostics::{DiagnosticInput, InstalledSnap, present_diagnostics};
     use myna_config::performance::{
         ClockClass, ClockFacts, PerformanceFacts, PowerFacts, Pressure,
     };

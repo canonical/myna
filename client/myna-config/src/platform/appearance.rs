@@ -17,10 +17,10 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
-use myna_platform::appearance::{
-    is_dark_theme, is_high_contrast_theme, Appearance, AppearanceReadings, Freshness,
-};
 use myna_platform::Subscription;
+use myna_platform::appearance::{
+    Appearance, AppearanceReadings, Freshness, is_dark_theme, is_high_contrast_theme,
+};
 
 use super::xfce::xfconf::Xfconf;
 
@@ -141,7 +141,7 @@ impl Appearance for GtkAppearance {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_platform::conformance::appearance::{run, Fixture};
+    use myna_platform::conformance::appearance::{Fixture, run};
 
     fn settle() {
         let context = gtk::glib::MainContext::default();

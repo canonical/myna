@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use myna_platform::components::{Blocker, ComponentError, ComponentStatus};
 
 use crate::command::{CancellationToken, CommandError, CommandRequest, CommandRunner};
-use crate::platform::host::{command_failed as failed, Host, HostComponents, IbusSetup};
+use crate::platform::host::{Host, HostComponents, IbusSetup, command_failed as failed};
 
 pub type KdeComponents = HostComponents<KwinInputMethod>;
 

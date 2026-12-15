@@ -56,13 +56,13 @@ pub use capture::{
 };
 pub use control::{ClientControl, ServerControl};
 pub use events::{
-    Disposition, ErrorData, Progress, Segment, StreamingMode, TranscriptionEvent,
-    TranscriptionFinal, WireError, ERROR_OUT_OF_MEMORY, PHASE_PREPARING, PHASE_READY,
-    PHASE_TRANSCRIBING, WARNING_GPU_UNAVAILABLE, WARNING_MEMORY_PRESSURE,
+    Disposition, ERROR_OUT_OF_MEMORY, ErrorData, PHASE_PREPARING, PHASE_READY, PHASE_TRANSCRIBING,
+    Progress, Segment, StreamingMode, TranscriptionEvent, TranscriptionFinal,
+    WARNING_GPU_UNAVAILABLE, WARNING_MEMORY_PRESSURE, WireError,
 };
-pub use mode::{effective_mode, streams_by_default, EffectiveMode, ModeSource};
+pub use mode::{EffectiveMode, ModeSource, effective_mode, streams_by_default};
 pub use protocol::PROTOCOL_VERSION;
 pub use session::{
-    normalize_keywords, SessionConfig, KEYWORDS_MAX_ENTRIES, KEYWORDS_MAX_ENTRY_CHARS,
+    KEYWORDS_MAX_ENTRIES, KEYWORDS_MAX_ENTRY_CHARS, SessionConfig, normalize_keywords,
 };
 pub use settings::{Settings, SettingsWatch, SoundSet};

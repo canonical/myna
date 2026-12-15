@@ -11,7 +11,7 @@
 use futures_util::{SinkExt, StreamExt};
 use myna_core::SessionConfig;
 use myna_orchestrator::{BackendClient, WsUnixIe115Backend};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::net::UnixListener;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -52,8 +52,12 @@ async fn model_sent(models: &[&str], engine: Option<&str>) -> Option<Value> {
                     if frame["type"] == "capabilities.query" {
                         let reply = json!({"type": "capabilities", "data": {"models": models}});
                         ws.send(Message::text(reply.to_string())).await.unwrap();
-                    } else if let Some(sent) = sent.lock().unwrap().take() {
-                        drop(sent.send(frame));
+                    } else {
+                        // Keep the guard alive through send, as in Edition 2021.
+                        let mut pending = sent.lock().unwrap();
+                        if let Some(sent) = pending.take() {
+                            drop(sent.send(frame));
+                        }
                     }
                 }
             });

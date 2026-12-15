@@ -364,10 +364,12 @@ mod tests {
     async fn read_aloud_uses_the_language_it_is_given() {
         let said = Said(Default::default(), false);
         let graph = setup(vec![Sink::Speak]);
-        assert!(speak(&said, &setup(vec![Sink::Type]), None, "Hi.")
-            .await
-            .delivered
-            .is_empty());
+        assert!(
+            speak(&said, &setup(vec![Sink::Type]), None, "Hi.")
+                .await
+                .delivered
+                .is_empty()
+        );
         let mut voiced = graph.clone();
         voiced.voice = Some("fr-one".into());
         speak(&said, &voiced, Some("fr"), "Un.").await;

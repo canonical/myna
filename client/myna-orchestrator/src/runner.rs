@@ -20,7 +20,7 @@ use tokio::sync::mpsc;
 
 use crate::audio::AudioSource;
 use crate::backend::{BackendClient, BackendError};
-use crate::driver::{run_session, OrchestratorControl, OrchestratorInput};
+use crate::driver::{OrchestratorControl, OrchestratorInput, run_session};
 use crate::failure::Failure;
 use crate::fsm::SessionOutcome;
 use crate::sink::TextSink;
@@ -316,7 +316,7 @@ mod tests {
     async fn streaming_committed_deltas_flow_to_sink_progressively() {
         use crate::backend::fake::FakeStep;
         use myna_core::{
-            Disposition, Progress, TranscriptionEvent, TranscriptionFinal, PHASE_READY,
+            Disposition, PHASE_READY, Progress, TranscriptionEvent, TranscriptionFinal,
         };
 
         let committed = |text: &str, i: u32| {

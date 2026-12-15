@@ -13,8 +13,8 @@ use std::rc::Rc;
 
 use gio::glib::Variant;
 use gio::prelude::*;
-use myna_platform::appearance::{Appearance, AppearanceReadings, Freshness, Rgb};
 use myna_platform::Subscription;
+use myna_platform::appearance::{Appearance, AppearanceReadings, Freshness, Rgb};
 
 pub const SERVICE: &str = "org.freedesktop.portal.Desktop";
 pub const PATH: &str = "/org/freedesktop/portal/desktop";
@@ -257,9 +257,11 @@ mod tests {
                 "{accent:?}"
             );
         }
-        assert!(answers(&[("accent-color", (0.0, 1.0, 0.0).to_variant())])
-            .accent
-            .is_some());
+        assert!(
+            answers(&[("accent-color", (0.0, 1.0, 0.0).to_variant())])
+                .accent
+                .is_some()
+        );
     }
 
     #[test]

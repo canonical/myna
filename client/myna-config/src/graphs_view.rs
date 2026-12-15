@@ -480,7 +480,7 @@ mod tests {
     }
 
     use super::*;
-    use myna_core::graphs::{presets, GraphStep};
+    use myna_core::graphs::{GraphStep, presets};
 
     fn with_outputs(sinks: &[Sink]) -> Graph {
         let mut graph = Graph::new("g", "G", vec![]);

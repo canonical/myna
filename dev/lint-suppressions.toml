@@ -31,7 +31,22 @@ exempt = [
 [[rust.approved]]
 path = "client/myna-core/src/socket/activation.rs"
 lint = "unsafe_code"
-why = "OwnedFd::from_raw_fd(3) to adopt systemd-activated listening socket"
+why = "Adopt systemd fd 3 and clear activation variables before environment-reading threads start"
+
+[[rust.approved]]
+path = "client/myna-core/src/socket/mod.rs"
+lint = "unsafe_code"
+why = "Expose the single-threaded startup contract for socket activation's environment clearing"
+
+[[rust.approved]]
+path = "client/myna-piper/src/bin/myna-piper.rs"
+lint = "unsafe_code"
+why = "Adopt the activation socket during single-threaded startup before provider construction"
+
+[[rust.approved]]
+path = "client/myna-text/src/bin/myna-text.rs"
+lint = "unsafe_code"
+why = "Adopt the activation socket during single-threaded startup before provider construction"
 
 [[rust.approved]]
 path = "client/myna-hud/src/gl.rs"

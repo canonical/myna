@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use myna_core::text_wire::{Call, Capabilities, Reply, StepProgress, PROTOCOL};
+use myna_core::text_wire::{Call, Capabilities, PROTOCOL, Reply, StepProgress};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 

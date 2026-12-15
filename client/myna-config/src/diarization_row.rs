@@ -193,7 +193,7 @@ mod tests {
     /// plan the configurator builds.
     #[test]
     fn what_the_row_installs_passes_the_privileged_validator() {
-        use crate::apply_plan::{validate_plan, PlanKind, PlanOperation};
+        use crate::apply_plan::{PlanKind, PlanOperation, validate_plan};
         use crate::command::CommandRequest;
         for standing in [
             Standing::default(),
@@ -288,7 +288,7 @@ mod tests {
     /// builds, through the privileged validator; and nothing broader.
     #[test]
     fn what_restart_runs_passes_the_privileged_validator_and_nothing_broader() {
-        use crate::apply_plan::{encode_plan, validate_plan, PlanKind, PlanOperation};
+        use crate::apply_plan::{PlanKind, PlanOperation, encode_plan, validate_plan};
         use crate::command::CommandRequest;
         let plan_of = |arguments: Vec<String>| {
             encode_plan(

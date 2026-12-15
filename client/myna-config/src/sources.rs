@@ -372,9 +372,10 @@ mod tests {
             name: "Firefox".into(),
         };
         let got = sections(Kind::Dictation, Some(&[]), &app);
-        assert!(got
-            .iter()
-            .flat_map(|s| &s.entries)
-            .any(|e| e.source == app && !e.present));
+        assert!(
+            got.iter()
+                .flat_map(|s| &s.entries)
+                .any(|e| e.source == app && !e.present)
+        );
     }
 }

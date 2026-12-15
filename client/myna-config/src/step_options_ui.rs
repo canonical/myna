@@ -1388,7 +1388,7 @@ impl OutputCell {
 
     /// What the cell holds now, as its readable line and whether that is
     /// the data file's text as written.
-    fn parts(&self) -> impl Fn() -> (String, bool) {
+    fn parts(&self) -> impl Fn() -> (String, bool) + use<> {
         let (entry, switches) = (self.entry.clone(), self.switches.clone());
         move || {
             let text = entry.text().to_string();
@@ -1650,7 +1650,7 @@ fn scrolled(widget: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
 }
 
 /// The key a row changes and how it builds the change.
-fn set_closure(row: &Row) -> (String, impl Fn(String) -> Change + Clone) {
+fn set_closure(row: &Row) -> (String, impl Fn(String) -> Change + Clone + use<>) {
     let key = row.key.clone();
     let at = key.clone();
     (key, move |value| Change::Set {
@@ -1776,10 +1776,12 @@ pub(crate) mod tests {
             assert!(named(&page, "opt-key").is::<adw::PasswordEntryRow>());
             assert!(named(&page, "opt-cmds").is::<adw::ExpanderRow>());
             assert!(named(&page, "opt-adv").is::<adw::ExpanderRow>());
-            assert!(!named(&page, "opt-adv")
-                .downcast::<adw::ExpanderRow>()
-                .unwrap()
-                .is_expanded());
+            assert!(
+                !named(&page, "opt-adv")
+                    .downcast::<adw::ExpanderRow>()
+                    .unwrap()
+                    .is_expanded()
+            );
             assert!(named(&page, "opt-cmds-new_line-say").is::<gtk::Entry>());
             assert!(named(&page, "opt-some-z").is::<adw::SwitchRow>());
             assert!(page.search_group.is_visible(), "ten settings: a search");

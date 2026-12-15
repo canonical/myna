@@ -5,8 +5,9 @@
 // manual-acceptance plus the env-gated render check.
 
 use myna_hud::hud_logic::{
-    icon_for_severity, indicator_state, indicator_visible_for_severity, pill_color_class,
-    pulse_position, ribbon_phase_for_state_key, smooth_level, HudStyle, PILL_COLOR_CLASSES,
+    HudStyle, PILL_COLOR_CLASSES, icon_for_severity, indicator_state,
+    indicator_visible_for_severity, pill_color_class, pulse_position, ribbon_phase_for_state_key,
+    smooth_level,
 };
 use myna_hud::ribbon::RibbonPhase;
 use myna_hud::states::{DictationState, Severity};

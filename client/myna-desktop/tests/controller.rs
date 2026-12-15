@@ -20,17 +20,17 @@ use std::time::Duration;
 use myna_audio::{AudioFormat, CaptureSource, ScriptedBackend, Step};
 use myna_core::SessionConfig;
 use myna_desktop::controller::{AutoStop, ChannelSink, Session, SessionRun};
-use myna_desktop::indicator::mock::MockIndicator;
 use myna_desktop::indicator::IndicatorState;
-use myna_desktop::inject::mock::{AcquireOutcome, MockInjector};
+use myna_desktop::indicator::mock::MockIndicator;
 use myna_desktop::inject::Support;
+use myna_desktop::inject::mock::{AcquireOutcome, MockInjector};
 use myna_desktop::{DesktopController, DictationState, Live};
 use myna_orchestrator::{
-    run_dictation, Failure, FakeBackend, OrchestratorEvent, ScriptedTrigger, SessionOutcome,
-    StopHandle, TriggerEdge,
+    Failure, FakeBackend, OrchestratorEvent, ScriptedTrigger, SessionOutcome, StopHandle,
+    TriggerEdge, run_dictation,
 };
-use tokio::sync::mpsc;
 use tokio::sync::Notify;
+use tokio::sync::mpsc;
 
 // ── Session-factory helpers ─────────────────────────────────────────────────
 
@@ -507,8 +507,8 @@ async fn assert_failed_utterance_resyncs_trigger(
 }
 
 /// A session factory that fails every utterance with a `Failed` outcome.
-fn failing_session(
-) -> impl FnMut(mpsc::Sender<OrchestratorEvent>) -> (SessionRun, StopHandle) + Send {
+fn failing_session()
+-> impl FnMut(mpsc::Sender<OrchestratorEvent>) -> (SessionRun, StopHandle) + Send {
     move |_events: mpsc::Sender<OrchestratorEvent>| {
         let run: SessionRun = Box::pin(async {
             Ok(SessionOutcome::Failed {
@@ -966,8 +966,8 @@ async fn a_salvage_that_transcribed_nothing_still_reports_the_device() {
 
 #[tokio::test]
 async fn a_model_connected_after_login_is_a_notice_not_an_error() {
-    use myna_orchestrator::backend::share::{ResolveError, Unusable};
     use myna_orchestrator::BackendError;
+    use myna_orchestrator::backend::share::{ResolveError, Unusable};
 
     let indicator = MockIndicator::new();
     let indicate_log = indicator.log();
@@ -1057,8 +1057,8 @@ async fn run_utterances(
         scripted_sessions(scripts),
     );
     controller.run().await;
-    let states = log.lock().unwrap().clone();
-    states
+    let states = log.lock().unwrap();
+    states.clone()
 }
 
 #[tokio::test]
@@ -1091,8 +1091,8 @@ async fn published_backend_warnings(
         scripted_sessions(scripts),
     );
     controller.run().await;
-    let published = warnings.lock().unwrap().clone();
-    published
+    let published = warnings.lock().unwrap();
+    published.clone()
 }
 
 fn clean_utterance(text: &str) -> (Vec<OrchestratorEvent>, SessionOutcome) {

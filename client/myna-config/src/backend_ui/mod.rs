@@ -39,16 +39,16 @@ use crate::performance::PerformanceFacts;
 use crate::ports::{BackendRepository, SystemConfigurator};
 use crate::ui;
 
-use self::apply::{abandon_all_apply_state, cancel_apply_state, PendingChange};
+use self::apply::{PendingChange, abandon_all_apply_state, cancel_apply_state};
 pub(crate) use self::apply::{apply_progress_text, system_error_details, system_failure_summary};
 pub use self::catalog::AskRemove;
-use self::catalog::{ModelInstall, OpenSpeechModels, FOLLOW_INTERVAL};
+use self::catalog::{FOLLOW_INTERVAL, ModelInstall, OpenSpeechModels};
 use self::diagnostics::problem_from_surface_error;
 pub(crate) use self::page::{client_setting_widget_name, spoken_language_group};
 
 pub(crate) fn glib_sleep(
     interval: std::time::Duration,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> {
+) -> std::pin::Pin<Box<dyn Future<Output = ()>>> {
     Box::pin(glib::timeout_future(interval))
 }
 

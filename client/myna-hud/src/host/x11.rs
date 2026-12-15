@@ -39,20 +39,20 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use x11rb::connection::Connection;
+use x11rb::protocol::Event;
 use x11rb::protocol::shape::{ConnectionExt as _, SK, SO};
 use x11rb::protocol::xproto::{
     AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ClipOrdering, ConfigureWindowAux,
     ConnectionExt as _, EventMask, GetPropertyReply, PropMode, Window,
 };
-use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
 use myna_platform::status_surface::{
-    choose_monitor, placement, work_area, Point, Rect, Size, Strut, BOTTOM_MARGIN,
+    BOTTOM_MARGIN, Point, Rect, Size, Strut, choose_monitor, placement, work_area,
 };
 
-use super::{ewmh, Host};
+use super::{Host, ewmh};
 use crate::window::HudWindow;
 
 x11rb::atom_manager! {

@@ -12,7 +12,7 @@
 //! `specs/004-gnome-shell-indicator/contracts/dbus-interface.md`, and that
 //! mapping is the whole content of this file.
 
-use crate::states::{wire, Severity};
+use crate::states::{Severity, wire};
 use crate::vumeter::{DB_CEILING, DB_FLOOR};
 
 /// The publish cadence: ~15-20 Hz per the contract's C4, not the lab's

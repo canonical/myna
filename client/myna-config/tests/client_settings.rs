@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Arc,
+    atomic::{AtomicUsize, Ordering},
 };
 use std::time::{Duration, Instant};
 
@@ -11,7 +11,7 @@ use gio::glib;
 use myna_config::adapters::client_settings::GioClientSettings;
 use myna_config::domain::{ClientSettingValue, SettingRange};
 use myna_config::myna_settings::{
-    widget_plan, MynaSettingsController, PersistenceWriter, WidgetKind,
+    MynaSettingsController, PersistenceWriter, WidgetKind, widget_plan,
 };
 use myna_config::ports::{ClientSettings, ClientSettingsError};
 
@@ -51,11 +51,13 @@ fn real_schema_source(files: &TestFiles) -> gio::SettingsSchemaSource {
         schema_dir.join("com.canonical.Myna.Dictation.gschema.xml"),
     )
     .unwrap();
-    assert!(std::process::Command::new("glib-compile-schemas")
-        .arg(&schema_dir)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        std::process::Command::new("glib-compile-schemas")
+            .arg(&schema_dir)
+            .status()
+            .unwrap()
+            .success()
+    );
     gio::SettingsSchemaSource::from_directory(&schema_dir, None, false).unwrap()
 }
 
@@ -76,11 +78,13 @@ fn fixture_schema_source(files: &TestFiles, keys: &str) -> gio::SettingsSchemaSo
         ),
     )
     .unwrap();
-    assert!(std::process::Command::new("glib-compile-schemas")
-        .arg(&schema_dir)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        std::process::Command::new("glib-compile-schemas")
+            .arg(&schema_dir)
+            .status()
+            .unwrap()
+            .success()
+    );
     gio::SettingsSchemaSource::from_directory(&schema_dir, None, false).unwrap()
 }
 
@@ -107,9 +111,11 @@ fn enumerates_the_real_schema_and_its_metadata() {
         .collect();
     let settings = adapter.list().unwrap();
     assert_eq!(settings.len(), expected.len());
-    assert!(expected
-        .iter()
-        .all(|key| settings.iter().any(|setting| setting.key().as_str() == key)));
+    assert!(
+        expected
+            .iter()
+            .all(|key| settings.iter().any(|setting| setting.key().as_str() == key))
+    );
 
     let streaming = settings
         .iter()
@@ -142,9 +148,11 @@ fn a_value_equal_to_the_default_still_counts_as_the_users() {
         )
         .unwrap();
     assert!(adapter.has_user_value("streaming-mode").unwrap());
-    assert!(open_adapter(&files)
-        .has_user_value("streaming-mode")
-        .unwrap());
+    assert!(
+        open_adapter(&files)
+            .has_user_value("streaming-mode")
+            .unwrap()
+    );
     assert!(!adapter.has_user_value("hud-style").unwrap());
     assert!(matches!(
         adapter.has_user_value("no-such-key"),
@@ -316,11 +324,13 @@ fn missing_schema_is_explicit_and_actionable() {
 "#,
     )
     .unwrap();
-    assert!(std::process::Command::new("glib-compile-schemas")
-        .arg(&schema_dir)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        std::process::Command::new("glib-compile-schemas")
+            .arg(&schema_dir)
+            .status()
+            .unwrap()
+            .success()
+    );
     let source = gio::SettingsSchemaSource::from_directory(&schema_dir, None, false).unwrap();
 
     let error =

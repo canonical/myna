@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
-use crate::active_backend::{myna_restart_request, SwitchPlan};
+use crate::active_backend::{SwitchPlan, myna_restart_request};
 use crate::adapters::snapd_client::{
-    is_valid_slot_name, is_valid_snap_name, InterfaceAction, SnapdClient, SnapdError,
-    UnixSocketSnapdClient, INTERFACES,
+    INTERFACES, InterfaceAction, SnapdClient, SnapdError, UnixSocketSnapdClient,
+    is_valid_slot_name, is_valid_snap_name,
 };
 use crate::apply_plan::{self, PlanKind};
 use crate::backend_apply::ApplyPreview;
@@ -19,7 +19,7 @@ use crate::ports::{
     SetUpPlan, SystemConfigurator, SystemConfiguratorError, SystemConfiguratorFailure,
 };
 use crate::snap_changes::ChangeInProgress;
-use crate::snap_install::{abort_request, install_request, INSTALL_FLAG, STORE_ERROR_PREFIX};
+use crate::snap_install::{INSTALL_FLAG, STORE_ERROR_PREFIX, abort_request, install_request};
 
 /// Fixed plug reference the direct snapd adapter is willing to send. Any
 /// switch step whose typed target does not match these exact allowlists is
@@ -828,7 +828,7 @@ mod tests {
         ActiveBackendState, BackendIdentity, ConfigValue, ConnectionSnapshot, StagedChange,
     };
 
-    fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+    fn block_on<T>(future: impl Future<Output = T>) -> T {
         MainContext::new().block_on(future)
     }
 
@@ -836,12 +836,14 @@ mod tests {
         ApplyPreview::new(
             BackendIdentity::new("myna-parakeet", "provider")
                 .with_modelctl_app("myna-parakeet.parakeet"),
-            vec![StagedChange::new(
-                "verbose",
-                ConfigValue::Boolean(false),
-                ConfigValue::Boolean(true),
-            )
-            .unwrap()],
+            vec![
+                StagedChange::new(
+                    "verbose",
+                    ConfigValue::Boolean(false),
+                    ConfigValue::Boolean(true),
+                )
+                .unwrap(),
+            ],
         )
         .unwrap()
     }

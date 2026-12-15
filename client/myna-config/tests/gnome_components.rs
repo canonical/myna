@@ -156,8 +156,8 @@ fn shell_enabling(known: Known, on_enable: OnEnable) -> (gio::DBusConnection, gi
 
 /// Both handshakes must progress together: each side waits on the other.
 async fn futures_join<A, B: 'static>(
-    a: impl std::future::Future<Output = A>,
-    b: impl std::future::Future<Output = B> + 'static,
+    a: impl Future<Output = A>,
+    b: impl Future<Output = B> + 'static,
 ) -> (A, B) {
     let b = MainContext::ref_thread_default().spawn_local(b);
     let a = a.await;
@@ -235,7 +235,7 @@ fn on_own_context<T>(test: impl FnOnce() -> T) -> T {
         .expect("own the test's context")
 }
 
-fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+fn block_on<T>(future: impl Future<Output = T>) -> T {
     MainContext::ref_thread_default().block_on(future)
 }
 
@@ -330,11 +330,13 @@ fn shell_settings(read_only: bool) -> ShellSettings {
         dir.path().join("gnome-shell.gschema.xml"),
     )
     .unwrap();
-    assert!(std::process::Command::new("glib-compile-schemas")
-        .arg(dir.path())
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        std::process::Command::new("glib-compile-schemas")
+            .arg(dir.path())
+            .status()
+            .unwrap()
+            .success()
+    );
     let source = gio::SettingsSchemaSource::from_directory(dir.path(), None, false).unwrap();
     let backend = if read_only {
         gio::functions::null_settings_backend_new()

@@ -28,7 +28,7 @@ use libadwaita::prelude::*;
 use myna_platform::Profile;
 
 use crate::pill::Pill;
-use crate::simulator::{default_status_message, envelope_to_levels, PUBLISH_HZ};
+use crate::simulator::{PUBLISH_HZ, default_status_message, envelope_to_levels};
 use crate::states::{state_to_descriptor, wire};
 use crate::window::HudWindow;
 

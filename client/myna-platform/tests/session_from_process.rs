@@ -7,12 +7,42 @@ use myna_platform::{Profile, SessionEnv};
 fn the_process_environment_is_read_and_a_dead_wayland_socket_dropped() {
     let runtime = std::env::temp_dir().join(format!("myna-platform-{}", std::process::id()));
     std::fs::create_dir_all(&runtime).unwrap();
-    std::env::set_var("XDG_RUNTIME_DIR", &runtime);
-    std::env::set_var("XDG_CURRENT_DESKTOP", "XFCE");
-    std::env::set_var("XDG_SESSION_TYPE", "x11");
-    std::env::set_var("WAYLAND_DISPLAY", "wayland-gone");
-    std::env::set_var("DISPLAY", ":1");
-    std::env::remove_var("MYNA_PLATFORM");
+    #[expect(unsafe_code, reason = "isolated integration test environment")]
+    // SAFETY: this binary has one test, with no other environment readers;
+    // no library worker threads have been started yet.
+    unsafe {
+        std::env::set_var("XDG_RUNTIME_DIR", &runtime)
+    };
+    #[expect(unsafe_code, reason = "isolated integration test environment")]
+    // SAFETY: this binary has one test, with no other environment readers;
+    // no library worker threads have been started yet.
+    unsafe {
+        std::env::set_var("XDG_CURRENT_DESKTOP", "XFCE")
+    };
+    #[expect(unsafe_code, reason = "isolated integration test environment")]
+    // SAFETY: this binary has one test, with no other environment readers;
+    // no library worker threads have been started yet.
+    unsafe {
+        std::env::set_var("XDG_SESSION_TYPE", "x11")
+    };
+    #[expect(unsafe_code, reason = "isolated integration test environment")]
+    // SAFETY: this binary has one test, with no other environment readers;
+    // no library worker threads have been started yet.
+    unsafe {
+        std::env::set_var("WAYLAND_DISPLAY", "wayland-gone")
+    };
+    #[expect(unsafe_code, reason = "isolated integration test environment")]
+    // SAFETY: this binary has one test, with no other environment readers;
+    // no library worker threads have been started yet.
+    unsafe {
+        std::env::set_var("DISPLAY", ":1")
+    };
+    #[expect(unsafe_code, reason = "isolated integration test environment")]
+    // SAFETY: this binary has one test, with no other environment readers;
+    // no library worker threads have been started yet.
+    unsafe {
+        std::env::remove_var("MYNA_PLATFORM")
+    };
 
     let env = SessionEnv::from_process();
     assert_eq!(env.current_desktop.as_deref(), Some("XFCE"));

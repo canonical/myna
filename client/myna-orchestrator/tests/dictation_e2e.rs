@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use myna_core::{AudioFormat, SessionConfig};
-use myna_orchestrator::{run_dictation, CollectingSink, SessionOutcome, WavFileSource};
+use myna_orchestrator::{CollectingSink, SessionOutcome, WavFileSource, run_dictation};
 
 struct ServerGuard(Child);
 

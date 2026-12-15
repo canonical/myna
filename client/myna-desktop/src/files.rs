@@ -14,7 +14,7 @@ use bytes::Bytes;
 use futures_util::StreamExt;
 use gettextrs::gettext;
 use myna_core::activity::Kind;
-use myna_core::diarization::{attribute_words, build_speaker_transcript, SpeakerTranscript};
+use myna_core::diarization::{SpeakerTranscript, attribute_words, build_speaker_transcript};
 use myna_core::graphs::{Graph, Output, Sink};
 use myna_core::history::Outcome as Ending;
 use myna_core::{AudioFormat, CaptureHealth, CaptureHealthStream, PcmChunk, Segment};
@@ -749,7 +749,7 @@ mod tests {
     ) -> tokio::task::JoinHandle<()> {
         use futures_util::SinkExt;
         use myna_core::diarization::{
-            ClientMessage, DiarizationMode, ServerMessage, DIARIZATION_PROTOCOL,
+            ClientMessage, DIARIZATION_PROTOCOL, DiarizationMode, ServerMessage,
         };
         use tokio_tungstenite::tungstenite::Message;
 

@@ -20,7 +20,7 @@
 //! - [`TranscriptionEvent::Error`] — terminal; stable `code` + human `message`.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use thiserror::Error;
 
 /// `progress.phase`: model is loading; the client should show "loading…".

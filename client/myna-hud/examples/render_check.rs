@@ -35,8 +35,8 @@ use gtk::{glib, graphene};
 use gtk4 as gtk;
 use libadwaita as adw;
 
-use myna_hud::hud_logic::{icon_for_severity, HudStyle};
-use myna_hud::pill::{Pill, PILL_WIDTH};
+use myna_hud::hud_logic::{HudStyle, icon_for_severity};
+use myna_hud::pill::{PILL_WIDTH, Pill};
 use myna_hud::platform::Platform;
 use myna_hud::segmented_meter::BAR_COUNT;
 use myna_hud::simulator::envelope_to_levels;

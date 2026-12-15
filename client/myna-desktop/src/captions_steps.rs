@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use myna_core::transcript::{Revisions, Transcript};
-use tokio::sync::{mpsc, watch, Notify};
+use tokio::sync::{Notify, mpsc, watch};
 
 use crate::process::pipeline::Processor;
 
@@ -201,11 +201,7 @@ fn alike(a: &str, b: &str) -> f64 {
     let (a, b) = (words(a), words(b));
     let shared = a.intersection(&b).count() as f64;
     let all = a.union(&b).count() as f64;
-    if all == 0.0 {
-        1.0
-    } else {
-        shared / all
-    }
+    if all == 0.0 { 1.0 } else { shared / all }
 }
 
 /// How alike a sentence must stay to keep the translation it first got.

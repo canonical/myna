@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use futures_util::FutureExt;
 use myna_platform::clipboard::{Clipboard, ClipboardError};
-use myna_platform::conformance::clipboard::{run, Fixture};
+use myna_platform::conformance::clipboard::{Fixture, run};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Flaw {

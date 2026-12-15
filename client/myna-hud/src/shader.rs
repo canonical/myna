@@ -36,7 +36,7 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 use crate::ribbon::{
-    RibbonModel, RibbonTint, StrandRole, DEFAULT_STRAND_COUNT, FLOW_SPEED, SPATIAL_FREQUENCY,
+    DEFAULT_STRAND_COUNT, FLOW_SPEED, RibbonModel, RibbonTint, SPATIAL_FREQUENCY, StrandRole,
 };
 
 // ── Shared tuning tables (the Cairo painter is not ported; its TUNING is

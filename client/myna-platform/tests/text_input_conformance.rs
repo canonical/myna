@@ -11,8 +11,8 @@ use futures_util::stream::{self, BoxStream, StreamExt};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use myna_platform::conformance::text_input::{run, Field, FieldKind, FieldView, Fixture};
 use myna_platform::conformance::Report;
+use myna_platform::conformance::text_input::{Field, FieldKind, FieldView, Fixture, run};
 use myna_platform::text_input::{
     FocusEvent, InjectError, Injector, Support, Target, TextInputCapabilities,
 };
@@ -380,7 +380,7 @@ async fn a_commit_only_backend_that_cannot_see_secure_fields_skips_those_checks(
 }
 
 macro_rules! rejects {
-    ($name:ident, $flaw:expr, $capabilities:expr, $check:literal) => {
+    ($name:ident, $flaw:expr_2021, $capabilities:expr_2021, $check:literal) => {
         #[tokio::test(start_paused = true)]
         #[should_panic(expected = $check)]
         async fn $name() {

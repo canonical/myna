@@ -17,7 +17,12 @@ fn the_default_size_covers_the_content_at_any_text_size() {
         eprintln!("skipped: set MYNA_HUD_GTK_TESTS=1 under Xvfb");
         return;
     }
-    std::env::set_var("GSETTINGS_BACKEND", "memory");
+    #[expect(unsafe_code, reason = "isolated integration test environment")]
+    // SAFETY: this binary has one test, with no other environment readers;
+    // GTK and its worker threads have not been initialized yet.
+    unsafe {
+        std::env::set_var("GSETTINGS_BACKEND", "memory")
+    };
     gtk::test_synced(|| {
         gtk::init().expect("display");
         adw::init().expect("libadwaita");

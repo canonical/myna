@@ -151,15 +151,15 @@ fn parse_mode() -> Result<Mode, String> {
             "--lab" => {
                 return Err(format!(
                     "myna-hud: --lab requires --features dev-lab (or a debug build)\n\n{USAGE}"
-                ))
+                ));
             }
             #[cfg(dev_lab)]
             "--serve-dbus" => mode = Mode::ServeDbus,
             #[cfg(not(dev_lab))]
             "--serve-dbus" => {
                 return Err(format!(
-                "myna-hud: --serve-dbus requires --features dev-lab (or a debug build)\n\n{USAGE}"
-            ))
+                    "myna-hud: --serve-dbus requires --features dev-lab (or a debug build)\n\n{USAGE}"
+                ));
             }
             "--version" => {
                 println!("myna-hud {}", env!("MYNA_VERSION"));

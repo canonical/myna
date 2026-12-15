@@ -2,7 +2,7 @@
 //! second") unless a unit makes them a quantity: percent, money, a time of
 //! day or a date.
 
-use super::{joined, splice, tokens, Change, Tok};
+use super::{Change, Tok, joined, splice, tokens};
 
 const UNITS: [&str; 20] = [
     "zero",

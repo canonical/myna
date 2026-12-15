@@ -103,13 +103,30 @@ impl fmt::Display for BoundSocket {
 
 /// Adopt a systemd-activated socket if `LISTEN_PID`/`LISTEN_FDS` target this
 /// process; otherwise atomically stage and bind `path`.
-pub fn listen(path: &Path) -> io::Result<BoundSocket> {
-    listen_with_mode(path, None)
+///
+/// # Safety
+/// Call during single-threaded startup, before any threads could read the
+/// process environment: this clears systemd's activation variables.
+#[expect(
+    unsafe_code,
+    reason = "socket activation clears the environment at startup"
+)]
+pub unsafe fn listen(path: &Path) -> io::Result<BoundSocket> {
+    // SAFETY: the caller guarantees single-threaded startup.
+    unsafe { listen_with_mode(path, None) }
 }
 
 /// Like [`listen`], with an explicit permission mode when binding directly.
-pub fn listen_with_mode(path: &Path, explicit_mode: Option<u32>) -> io::Result<BoundSocket> {
-    if let Some(listener) = activation::take()? {
+///
+/// # Safety
+/// Same single-threaded startup requirement as [`listen`].
+#[expect(
+    unsafe_code,
+    reason = "socket activation clears the environment at startup"
+)]
+pub unsafe fn listen_with_mode(path: &Path, explicit_mode: Option<u32>) -> io::Result<BoundSocket> {
+    // SAFETY: the caller guarantees no concurrent environment readers.
+    if let Some(listener) = unsafe { activation::take() }? {
         return Ok(BoundSocket {
             listener,
             guard: SocketGuard {
@@ -304,7 +321,7 @@ mod tests {
     fn listen_falls_back_to_direct_bind_when_not_activated() {
         let dir = temp_dir("listen");
         let path = dir.join("direct.sock");
-        let bound = listen(&path).expect("direct bind");
+        let bound = bind(&path).expect("direct bind");
         assert!(!bound.is_systemd_activated());
         assert!(bound.to_string().contains("direct.sock"));
         drop(bound);

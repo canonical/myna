@@ -19,8 +19,8 @@ use myna_platform::components::{
 };
 
 use crate::onboarding::{
-    extension_state, ExtensionCopies, ExtensionCopy, ExtensionInfo, ExtensionListing,
-    ExtensionReport, ExtensionRun, SHELL_EXTENSION_UUID,
+    ExtensionCopies, ExtensionCopy, ExtensionInfo, ExtensionListing, ExtensionReport, ExtensionRun,
+    SHELL_EXTENSION_UUID, extension_state,
 };
 
 const SHELL_NAME: &str = "org.gnome.Shell";

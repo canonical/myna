@@ -28,7 +28,7 @@ use gtk::subclass::prelude::ObjectSubclassIsExt;
 use gtk4 as gtk;
 
 use crate::indicator::Indicator;
-use crate::vumeter::{intensity_to_active_segments, segment_color, SegmentColor};
+use crate::vumeter::{SegmentColor, intensity_to_active_segments, segment_color};
 
 /// The meter's height, matching the ribbon's (`crate::pill::RIBBON_HEIGHT`)
 /// and the bar's, so the `hud-style` options occupy the same footprint.

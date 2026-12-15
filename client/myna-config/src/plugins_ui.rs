@@ -514,13 +514,8 @@ pub(crate) mod tests {
             .borrow()
             .clone()
             .expect("the Plugins page is open");
-        let titles = page
-            .groups
-            .borrow()
-            .iter()
-            .map(|g| g.title().to_string())
-            .collect();
-        titles
+        let groups = page.groups.borrow();
+        groups.iter().map(|g| g.title().to_string()).collect()
     }
 
     fn button_in_row(ui: &ProcessingUi, row: &str, label: &str) -> gtk::Button {
@@ -871,10 +866,12 @@ pub(crate) mod tests {
             assert!(plugin.is_expanded());
             let mut inside = Vec::new();
             all(plugin.upcast_ref(), &mut inside);
-            assert!(inside
-                .iter()
-                .filter_map(|w| w.downcast_ref::<adw::ActionRow>())
-                .any(|r| r.subtitle().as_deref() == Some("Downloaded model")));
+            assert!(
+                inside
+                    .iter()
+                    .filter_map(|w| w.downcast_ref::<adw::ActionRow>())
+                    .any(|r| r.subtitle().as_deref() == Some("Downloaded model"))
+            );
             button_in_row(&ui, "Translation", "Remove");
         });
     }

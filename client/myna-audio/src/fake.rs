@@ -6,8 +6,8 @@
 //! audio adapter for orchestrator work: `CaptureSource` over a script stands
 //! in for a live microphone.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;

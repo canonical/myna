@@ -4,10 +4,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 
 use myna_core::settings::KEY_STREAMING_MODE;
-use myna_core::{effective_mode, StreamingMode};
+use myna_core::{StreamingMode, effective_mode};
 
 use crate::domain::{ClientSettingMetadata, ClientSettingValue, SettingRange};
 use crate::ports::{ClientSettings, ClientSettingsError, ClientSettingsSubscription};
@@ -756,7 +756,8 @@ impl MynaSettingsController {
     }
 
     fn with_rows<T>(&self, operation: impl FnOnce(&[SettingRow]) -> T) -> Option<T> {
-        if let PageState::Ready(rows) = &*self.state.borrow() {
+        let state = self.state.borrow();
+        if let PageState::Ready(rows) = &*state {
             Some(operation(rows))
         } else {
             None

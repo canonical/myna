@@ -81,7 +81,9 @@ fn parent() -> Outcome {
 }
 
 fn activated_child(path: &str) -> Outcome {
-    let bound = socket::listen(Path::new("/nonexistent/never-bound.sock"))?;
+    #[expect(unsafe_code, reason = "single-threaded process environment probe")]
+    // SAFETY: this harness-free child process has not started any threads.
+    let bound = unsafe { socket::listen(Path::new("/nonexistent/never-bound.sock")) }?;
     assert!(bound.is_systemd_activated());
     assert!(bound.to_string().ends_with("(from systemd)"));
     for name in ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"] {
@@ -93,7 +95,9 @@ fn activated_child(path: &str) -> Outcome {
 }
 
 fn wrong_pid_child(path: &str) -> Outcome {
-    let bound = socket::listen(Path::new(path))?;
+    #[expect(unsafe_code, reason = "single-threaded process environment probe")]
+    // SAFETY: this harness-free child process has not started any threads.
+    let bound = unsafe { socket::listen(Path::new(path)) }?;
     assert!(!bound.is_systemd_activated());
     assert!(
         env::var_os("LISTEN_FDS").is_none(),

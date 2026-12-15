@@ -122,7 +122,7 @@ impl<S> HostComponents<S> {
             // Myna Settings cannot install the entry; only the package does.
             ComponentStatus::Unavailable => return setting("the myna-config package installs it"),
             ComponentStatus::Blocked(_) => {
-                return setting("it is turned off in the session's autostart settings")
+                return setting("it is turned off in the session's autostart settings");
             }
             ComponentStatus::Inactive | ComponentStatus::NeedsRelogin | ComponentStatus::Failed => {
             }

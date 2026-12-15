@@ -8,9 +8,9 @@ use myna_config::domain::{
     ClientSetting, ClientSettingKey, ClientSettingMetadata, ClientSettingValue, SettingRange,
 };
 use myna_config::myna_settings::{
-    add_list_entry, choice_display_label, remove_list_entry, widget_plan, DebouncedTextCommit,
-    ListEntryError, ListLimits, MynaSettingsController, PageState, Placement, SettingsEvent,
-    WidgetKind,
+    DebouncedTextCommit, ListEntryError, ListLimits, MynaSettingsController, PageState, Placement,
+    SettingsEvent, WidgetKind, add_list_entry, choice_display_label, remove_list_entry,
+    widget_plan,
 };
 use myna_config::ports::{
     ClientSettings, ClientSettingsCallback, ClientSettingsError, ClientSettingsSubscription,
@@ -839,12 +839,16 @@ fn a_list_entry_past_a_limit_is_refused_rather_than_clamped() {
 fn list_entry_errors_say_what_to_do_and_name_the_limit() {
     assert!(!ListEntryError::Empty.message().is_empty());
     assert!(ListEntryError::Duplicate.message().contains("already"));
-    assert!(ListEntryError::TooLong { limit: 64 }
-        .message()
-        .contains("64"));
-    assert!(ListEntryError::Full { limit: 100 }
-        .message()
-        .contains("100"));
+    assert!(
+        ListEntryError::TooLong { limit: 64 }
+            .message()
+            .contains("64")
+    );
+    assert!(
+        ListEntryError::Full { limit: 100 }
+            .message()
+            .contains("100")
+    );
 }
 
 #[test]

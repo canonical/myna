@@ -21,7 +21,7 @@ use crate::domain::{
     ActiveBackendState, BackendIdentity, BackendSnapshot, BackendSurfaceError, ConnectionSnapshot,
 };
 use crate::ports::BackendRepository;
-use crate::presentation::{present_configuration, PresentationRow};
+use crate::presentation::{PresentationRow, present_configuration};
 
 /// Whether the `myna:backend` plug is currently attached to this backend's
 /// `inference-provider` slot.
@@ -551,8 +551,8 @@ fn build_page(entry: &PageEntry) -> BackendPage {
 mod tests {
     use super::*;
     use crate::domain::{
-        parse_engine_options, parse_model_options, parse_modelctl_config, ActiveBackendState,
-        BackendSurface, ConfigValue,
+        ActiveBackendState, BackendSurface, ConfigValue, parse_engine_options, parse_model_options,
+        parse_modelctl_config,
     };
 
     fn parakeet() -> BackendIdentity {
@@ -653,10 +653,12 @@ mod tests {
         assert_eq!(pages[0].connection(), ConnectionKind::Connected);
         assert_eq!(pages[1].identity(), &whisper());
         assert_eq!(pages[1].connection(), ConnectionKind::Disconnected);
-        assert!(events
-            .borrow()
-            .iter()
-            .any(|event| matches!(event, ControllerEvent::DiscoveryChanged)));
+        assert!(
+            events
+                .borrow()
+                .iter()
+                .any(|event| matches!(event, ControllerEvent::DiscoveryChanged))
+        );
     }
 
     #[test]
@@ -679,10 +681,12 @@ mod tests {
 
         assert!(!controller.discovery_loading());
         assert!(controller.pages().is_empty());
-        assert!(events
-            .borrow()
-            .iter()
-            .any(|event| matches!(event, ControllerEvent::DiscoveryChanged)));
+        assert!(
+            events
+                .borrow()
+                .iter()
+                .any(|event| matches!(event, ControllerEvent::DiscoveryChanged))
+        );
     }
 
     #[test]
@@ -747,9 +751,11 @@ mod tests {
 
         let pages = controller.pages();
         assert_eq!(pages.len(), 2);
-        assert!(pages
-            .iter()
-            .all(|page| page.connection() == ConnectionKind::Connected));
+        assert!(
+            pages
+                .iter()
+                .all(|page| page.connection() == ConnectionKind::Connected)
+        );
         assert!(matches!(
             controller.connection_snapshot().active_state(),
             ActiveBackendState::MultiplyConnected(_)
@@ -1011,14 +1017,18 @@ mod tests {
         let request = controller.begin_focus_discovery(later()).expect("admitted");
         controller.complete_discovery(request, Ok(discovery_three()));
         assert!(controller.page("myna-funasr").is_some());
-        assert!(events
-            .borrow()
-            .iter()
-            .any(|event| matches!(event, ControllerEvent::DiscoveryChanged)));
-        assert!(!events
-            .borrow()
-            .iter()
-            .any(|event| matches!(event, ControllerEvent::DiscoveryStarted)));
+        assert!(
+            events
+                .borrow()
+                .iter()
+                .any(|event| matches!(event, ControllerEvent::DiscoveryChanged))
+        );
+        assert!(
+            !events
+                .borrow()
+                .iter()
+                .any(|event| matches!(event, ControllerEvent::DiscoveryStarted))
+        );
     }
 
     #[test]

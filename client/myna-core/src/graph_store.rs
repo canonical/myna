@@ -16,7 +16,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::graphs::{Graph, GraphStep, Kind, Model, Output, Sink, Source, Trigger};
-use crate::topology::{Invalid, Link, Node, Topology, SINK_PREFIX, SOURCE, SPEECH};
+use crate::topology::{Invalid, Link, Node, SINK_PREFIX, SOURCE, SPEECH, Topology};
 
 /// Where version 2 is stored: a key of its own, so a build that reads only
 /// `graphs` never sees a document it would misread.
@@ -282,7 +282,7 @@ pub fn to_json(graphs: &[StoredGraph]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graphs::{caption_presets, presets, Graphs, KEY_GRAPHS};
+    use crate::graphs::{Graphs, KEY_GRAPHS, caption_presets, presets};
     use crate::text::{self, Class, Implementation, Outcome, Tongue};
 
     /// Every shape a version 1 graph can have, beyond the shipped presets.

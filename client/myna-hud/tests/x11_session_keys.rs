@@ -14,18 +14,18 @@ mod support;
 use std::time::Duration;
 
 use myna_hud::session_keys::X11SessionKeys;
-use myna_platform::conformance::session_keys::{run, Fixture};
+use myna_platform::conformance::session_keys::{Fixture, run};
 use myna_platform::session_keys::{Key, SessionKeys};
 use support::Headless;
+use x11rb::CURRENT_TIME;
 use x11rb::connection::Connection;
+use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
     ConnectionExt as _, CreateWindowAux, EventMask, InputFocus, Window, WindowClass,
 };
 use x11rb::protocol::xtest::ConnectionExt as _;
-use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
-use x11rb::CURRENT_TIME;
 
 const ESCAPE: u32 = 0xff1b;
 
@@ -149,8 +149,8 @@ fn the_x11_grab_conforms() {
 
 #[test]
 fn escape_is_taken_whatever_the_lock_keys_say() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     let xvfb = Headless::spawn("640x480x24").expect("Xvfb");
     let mut desk = Desk::new(&xvfb.display);
     let presses = Arc::new(AtomicUsize::new(0));

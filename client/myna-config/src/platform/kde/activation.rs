@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 
 use gio::glib::{self, Variant};
 use gio::prelude::*;
-use myna_platform::activation::{Accelerator, Action, Activation, ActivationError, Conflict};
 use myna_platform::Subscription;
+use myna_platform::activation::{Accelerator, Action, Activation, ActivationError, Conflict};
 
 use super::keys;
 use crate::platform::applications::{self, Entry};

@@ -2,7 +2,7 @@ use gtk::glib;
 use gtk4 as gtk;
 
 use myna_config::apply_plan::PlanKind;
-use myna_config::{parse_args, Command, USAGE};
+use myna_config::{Command, USAGE, parse_args};
 
 fn main() -> glib::ExitCode {
     let mut raw_args = std::env::args();

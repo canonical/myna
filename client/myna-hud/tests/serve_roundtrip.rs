@@ -19,7 +19,7 @@
 use std::io::BufRead;
 use std::time::Duration;
 
-use myna_hud::serve::{serve, Controls, Shared};
+use myna_hud::serve::{Controls, Shared, serve};
 use myna_hud::states::wire;
 
 /// A session bus that exists only for this test binary, torn down on drop.
@@ -47,7 +47,12 @@ impl PrivateBus {
             drop(child.kill());
             return None;
         }
-        std::env::set_var("DBUS_SESSION_BUS_ADDRESS", address);
+        #[expect(unsafe_code, reason = "isolated integration test environment")]
+        // SAFETY: this binary has one test, with no other environment readers;
+        // no library worker threads have been started yet.
+        unsafe {
+            std::env::set_var("DBUS_SESSION_BUS_ADDRESS", address)
+        };
         Some(Self(child))
     }
 }

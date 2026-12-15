@@ -533,12 +533,13 @@ mod tests {
     #[test]
     fn a_stray_exit_with_no_child_is_ignored() {
         let mut m = Machine::new();
-        assert!(m
-            .step(Event::Exited {
+        assert!(
+            m.step(Event::Exited {
                 code: Some(1),
                 now_ms: 0
             })
-            .is_empty());
+            .is_empty()
+        );
     }
 
     #[test]

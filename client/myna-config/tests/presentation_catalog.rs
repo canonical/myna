@@ -1,8 +1,8 @@
 use myna_config::domain::{
-    parse_engine_options, parse_model_options, parse_modelctl_config, ConfigValue,
+    ConfigValue, parse_engine_options, parse_model_options, parse_modelctl_config,
 };
 use myna_config::presentation::{
-    metadata_for, present_configuration, ControlType, PresentationGroup, Sensitivity, Validation,
+    ControlType, PresentationGroup, Sensitivity, Validation, metadata_for, present_configuration,
 };
 
 #[test]
@@ -227,10 +227,11 @@ fn unknown_scalars_and_nested_keys_remain_visible_with_honest_fallbacks() {
         assert_eq!(row.metadata().group(), PresentationGroup::Advanced);
         assert_eq!(row.metadata().control(), control);
         assert_eq!(row.metadata().validation(), &validation);
-        assert!(row
-            .metadata()
-            .explanation()
-            .contains("provides no description for this setting"));
+        assert!(
+            row.metadata()
+                .explanation()
+                .contains("provides no description for this setting")
+        );
     }
 }
 

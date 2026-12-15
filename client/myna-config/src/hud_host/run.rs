@@ -13,8 +13,8 @@ use gio::glib::{self, ControlFlow};
 use myna_platform::session::wayland_socket;
 use myna_platform::{Session, SessionEnv, SessionKind};
 
-use super::machine::{Action, Event, Machine, Note, EXIT_CANNOT_HOST};
-use super::{launch, DAEMON_BUS_NAME, DAEMON_OBJECT_PATH};
+use super::machine::{Action, EXIT_CANNOT_HOST, Event, Machine, Note};
+use super::{DAEMON_BUS_NAME, DAEMON_OBJECT_PATH, launch};
 
 struct Supervisor {
     machine: Machine,
