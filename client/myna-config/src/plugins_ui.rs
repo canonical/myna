@@ -35,7 +35,7 @@ pub(crate) fn entry_row(ui: &Rc<ProcessingUi>, category: Option<&str>) -> adw::A
         ))
         .activatable(true)
         .build();
-    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    row.add_suffix(&crate::ui::chevron());
     row.connect_activated({
         let (ui, category) = (Rc::downgrade(ui), category.map(str::to_owned));
         move |_| {

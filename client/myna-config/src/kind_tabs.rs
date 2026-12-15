@@ -270,7 +270,7 @@ fn edit_row(ui: &Rc<ProcessingUi>, kind: Kind) -> adw::ActionRow {
         })
         .activatable(true)
         .build();
-    let arrow = gtk::Image::from_icon_name("go-next-symbolic");
+    let arrow = crate::ui::chevron();
     arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
     row.add_suffix(&arrow);
     row.connect_activated({
@@ -321,7 +321,7 @@ impl Tab {
             if self.kind == Kind::Captions {
                 row.add_suffix(&crate::captions_live::switch(ui, graph, &name));
             }
-            let arrow = gtk::Image::from_icon_name("go-next-symbolic");
+            let arrow = crate::ui::chevron();
             arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
             row.add_suffix(&arrow);
             describe(row.upcast_ref(), &what);

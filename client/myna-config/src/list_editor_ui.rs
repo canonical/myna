@@ -40,7 +40,7 @@ impl ListEditor {
             .title(&plan.title)
             .activatable(true)
             .build();
-        link.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+        link.add_suffix(&crate::ui::chevron());
         link.set_widget_name(&link_widget_name(&plan.key));
         owner.add(&link);
 

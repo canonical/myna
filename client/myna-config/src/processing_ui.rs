@@ -201,7 +201,7 @@ impl ProcessingUi {
             ))
             .activatable(true)
             .build();
-        let arrow = gtk::Image::from_icon_name("go-next-symbolic");
+        let arrow = crate::ui::chevron();
         arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
         advanced.add_suffix(&arrow);
         advanced.connect_activated({
@@ -1006,8 +1006,7 @@ impl ProcessingUi {
                 self.mark_modified(&row.0, &row.1, graph);
             }
             self.add_delete(&row.0, graph);
-            row.0
-                .add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            row.0.add_suffix(&crate::ui::chevron());
             // Focus lands on the row, not its radio, so the row says which
             // setup is on: a screen reader hears no checked state otherwise.
             let on = active.as_deref() == Some(graph.id.as_str());
