@@ -433,10 +433,12 @@ pub fn note(graph: &Graph) -> Option<String> {
     if graph.kind == Kind::Captions {
         return hidden_outputs_note(graph);
     }
-    match graph.kind {
-        Kind::Dictation => Some(gettextrs::gettext("One dictation setup is always on")),
-        Kind::Captions | Kind::File => None,
-    }
+    None
+}
+
+/// Said once under the Dictation page's list of setups, not on each card.
+pub fn dictation_list_note() -> String {
+    gettextrs::gettext("One dictation setup is always on")
 }
 
 /// Bytes of memory the services of `snap` use now, from their cgroups under
@@ -721,7 +723,7 @@ mod tests {
         let mut changed = tidy;
         changed.steps.push(GraphStep::new("text.emoji"));
         assert!(status(&changed, false).ends_with("Modified"));
-        assert!(note(&changed).is_some());
+        assert_eq!(note(&changed), None);
     }
 
     #[test]

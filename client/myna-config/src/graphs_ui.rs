@@ -128,6 +128,9 @@ fn refresh_page(ui: &Rc<ProcessingUi>, advanced: &Advanced) {
     let graphs = adw::PreferencesGroup::builder()
         .title(gettextrs::gettext("Your setups"))
         .build();
+    if kind == Kind::Dictation {
+        graphs.set_description(Some(&graphs_view::dictation_list_note()));
+    }
     let add = crate::add_setup_ui::button(ui, kind);
     graphs.set_header_suffix(Some(&add));
     let cards = gtk::Box::new(gtk::Orientation::Vertical, 18);
@@ -1934,6 +1937,22 @@ mod tests {
                     .map(|l| l.label().to_string())
             })
             .collect()
+    }
+
+    #[test]
+    fn the_dictation_page_says_once_that_one_setup_is_always_on() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) = installed(&Graphs::shipped());
+            open(&ui, Kind::Dictation);
+            let advanced = ui.advanced.borrow();
+            let page = advanced.iter().find(|a| a.kind == Kind::Dictation).unwrap();
+            let said = texts(page.content.upcast_ref())
+                .iter()
+                .filter(|t| t.contains("always on"))
+                .count();
+            assert!(cards_of(&ui, Kind::Dictation).len() > 1);
+            assert_eq!(said, 1);
+        });
     }
 
     fn mixed() -> Graphs {
