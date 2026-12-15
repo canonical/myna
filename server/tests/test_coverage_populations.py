@@ -19,7 +19,7 @@ pytestmark = pytest.mark.repo_tree
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "dev"))
 
-import coverage_populations as cp  # noqa: E402
+import coverage_populations as cp
 
 
 def cobertura(tmp_path: Path, name: str, files: dict[str, dict[int, int]]) -> Path:

@@ -127,7 +127,8 @@ class FakeEngine:
 
     def encode(self, mel: np.ndarray) -> None:
         self._fail("encode")
-        assert mel.shape == (128, 3000) and mel.dtype == np.uint16
+        assert mel.shape == (128, 3000)
+        assert mel.dtype == np.uint16
         self.encoded.append(mel)
         self.fed.append([])
 
@@ -179,7 +180,8 @@ class FakeFeatureExtractor:
     samples laid out as the mel grid, so different audio encodes differently."""
 
     def __call__(self, waveform: np.ndarray, padding: int) -> np.ndarray:
-        assert padding == 0 and waveform.shape == (frontend.N_SAMPLES,)
+        assert padding == 0
+        assert waveform.shape == (frontend.N_SAMPLES,)
         cells = frontend.N_MELS * frontend.N_FRAMES
         return waveform[:cells].reshape(frontend.N_MELS, frontend.N_FRAMES)
 

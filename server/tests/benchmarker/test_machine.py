@@ -276,7 +276,8 @@ def test_harness_names_no_zipapp_when_run_from_source(tmp_path, monkeypatch):
     script.write_text("", encoding="utf-8")
     monkeypatch.setattr(machine.sys, "argv", [str(script)])
     harness = machine._harness()
-    assert harness["pyz"] is None and harness["pyz_sha256"] is None
+    assert harness["pyz"] is None
+    assert harness["pyz_sha256"] is None
 
 
 # ─── collect ─────────────────────────────────────────────────────────────────
@@ -308,7 +309,8 @@ def test_collect_emits_the_header_record_schema(fake_proc_files, sys_cpu, monkey
     assert header["gpu"] == "NVIDIA RTX A2000"
     assert header["gpu_vram_gb"] == 4.0
     assert header["ubuntu"] == "Ubuntu 24.04.1 LTS"
-    assert header["hostname"] and header["kernel"]
+    assert header["hostname"]
+    assert header["kernel"]
     assert header["collected_at"].endswith("+00:00")
 
 
@@ -322,8 +324,10 @@ def test_collect_survives_a_host_where_every_probe_fails(fake_proc_files, monkey
 
     assert header["type"] == "machine"
     assert [header[k] for k in ("cpu", "cpu_cores", "ram_gb", "gpu", "ubuntu")] == [None] * 5
-    assert header["gpus"] == [] and header["cpu_clusters"] == []
-    assert header["os"]["snapd"] is None and header["os"]["cpu_microcode"] is None
+    assert header["gpus"] == []
+    assert header["cpu_clusters"] == []
+    assert header["os"]["snapd"] is None
+    assert header["os"]["cpu_microcode"] is None
 
 
 def test_a_non_numeric_clock_is_unknown_not_a_crash(monkeypatch):

@@ -1,7 +1,10 @@
 """The Nemotron adapter's own logic, without ONNX Runtime or a model:
+from typing import ClassVar
 incremental mel, chunk stepping with pad-and-drop, greedy RNN-T, the text,
 and the session's events. The real graphs are checked against NeMo by
 ``dev/nemotron/parity.py`` (git show ee25a97a:dev/nemotron/parity.py), and the adapter end to end against that."""
+
+from typing import ClassVar
 
 import pytest
 from hypothesis import given, settings
@@ -9,7 +12,7 @@ from hypothesis import strategies as st
 
 np = pytest.importorskip("numpy", reason="adapter extras not installed")
 
-from myna.core import (  # noqa: E402
+from myna.core import (
     PHASE_PREPARING,
     PHASE_READY,
     AudioFormat,
@@ -21,8 +24,8 @@ from myna.core import (  # noqa: E402
     TranscriptionFinal,
     TranscriptionProgress,
 )
-from myna.testbed import nemotron  # noqa: E402
-from myna.testbed.nemotron import (  # noqa: E402
+from myna.testbed import nemotron
+from myna.testbed.nemotron import (
     FORMAT,
     MAX_SYMBOLS,
     Decoder,
@@ -166,7 +169,8 @@ def test_vocab_and_text(tmp_path):
         "<unk> 0\n▁hel 1\nlo 2\n▁<fr-FR> 3\n. 4\n<blk> 5\n", encoding="utf-8"
     )
     pieces = load_vocab(tmp_path / "vocab.txt")
-    assert pieces[1] == "▁hel" and pieces[-1] == "<blk>"
+    assert pieces[1] == "▁hel"
+    assert pieces[-1] == "<blk>"
     assert detokenize(pieces, [1, 2, 4, 3]) == " hello."
     assert detokenize(pieces, [1, 4, 3, 1]) == " hel. hel"
     assert detokenize(pieces, []) == ""
@@ -225,7 +229,7 @@ class FakeModel:
 
 def test_a_stream_steps_each_full_chunk_after_a_zero_pre_cache():
     model = FakeModel()
-    stream = Stream(model)  # type: ignore[arg-type]
+    stream = Stream(model)
     text = stream.feed(np.zeros(8 * HOP, np.float32))  # 7 complete frames: two chunks
     steps = model.encoder.inputs
     assert len(steps) == 2
@@ -239,7 +243,7 @@ def test_a_stream_steps_each_full_chunk_after_a_zero_pre_cache():
 
 def test_a_stream_holds_back_a_partial_chunk():
     model = FakeModel()
-    stream = Stream(model)  # type: ignore[arg-type]
+    stream = Stream(model)
     assert stream.feed(np.zeros(3 * HOP, np.float32)) == ""
     assert model.encoder.inputs == []
 
@@ -250,7 +254,7 @@ def test_a_stream_holds_back_a_partial_chunk():
 class ScriptedStream:
     """Replays texts: one per ``feed_timed``, the last for ``finish_timed``."""
 
-    texts: list[str] = []
+    texts: ClassVar[list[str]] = []
     fail = False
     heard = None
 
@@ -268,7 +272,7 @@ class ScriptedStream:
 
 
 class LoadedModel:
-    prompts: dict[str, int] = {}
+    prompts: ClassVar[dict[str, int]] = {}
 
     def prompt_vector(self, language):
         return language
@@ -281,7 +285,7 @@ def adapter(monkeypatch):
     a = NemotronAdapter("/nowhere/nemotron-en-rc6")
 
     async def load():
-        a._model = LoadedModel()  # type: ignore[assignment]
+        a._model = LoadedModel()
         return a._model
 
     monkeypatch.setattr(a, "_load_model", load)
@@ -335,7 +339,8 @@ async def test_the_language_a_stream_heard_rides_its_commits_and_done(adapter, s
     finally:
         ScriptedStream.heard = None
     finals = [e for e in events if isinstance(e, TranscriptionFinal)]
-    assert finals and {f.language for f in finals} == {"es"}
+    assert finals
+    assert {f.language for f in finals} == {"es"}
     assert events[-1].language == "es"
 
 
@@ -379,7 +384,9 @@ async def test_other_formats_are_refused_before_loading(adapter, fmt):
 
 async def test_capabilities_and_candidate(adapter):
     caps = adapter.capabilities()
-    assert caps.streaming and caps.punctuation and not caps.translation
+    assert caps.streaming
+    assert caps.punctuation
+    assert not caps.translation
     assert caps.languages == ("en",)
     assert caps.models == ("nemotron-en-rc6",)
     assert caps.timestamps is True
@@ -412,7 +419,7 @@ def test_the_language_prompt(tmp_path):
     model = object.__new__(nemotron._Model)
 
     class Input:
-        shape = [1, 4]
+        shape: ClassVar[list[object]] = [1, 4]
 
     class Prompt:
         def get_inputs(self):

@@ -20,14 +20,14 @@ import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import plugin_eval  # noqa: E402
+import plugin_eval
 
 PAUSE_S = 0.45
 VOICE = "en-gb-x-rp"
 
 
 def speak(text: str, path: Path) -> None:
-    subprocess.run(["espeak-ng", "-v", VOICE, "-s", "150", "-w", str(path), text], check=True)
+    subprocess.run(["espeak-ng", "-v", VOICE, "-s", "150", "-w", str(path), text], check=True)  # noqa: S603, S607 - trusted local argv; approval in lint-suppressions.toml
 
 
 def synthesize(parts: list[str], out: Path) -> None:
@@ -45,8 +45,8 @@ def synthesize(parts: list[str], out: Path) -> None:
             w.setparams(params)
             w.writeframes(gap.join(frames))
         # The speech sockets take 16 kHz mono 16-bit only.
-        subprocess.run(
-            [
+        subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            [  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
                 "ffmpeg",
                 "-v",
                 "error",

@@ -72,8 +72,8 @@ def _sha256(path: Path) -> str:
 def _download(url: str, dest: Path) -> None:
     """Resumable download (Range append) with progress on stderr."""
     have = dest.stat().st_size if dest.exists() else 0
-    req = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
-    with urllib.request.urlopen(req, timeout=60) as resp, dest.open("ab") as out:
+    req = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})  # noqa: S310 - trusted HTTPS model/store endpoint
+    with urllib.request.urlopen(req, timeout=60) as resp, dest.open("ab") as out:  # noqa: S310 - trusted HTTPS model/store endpoint
         while block := resp.read(1 << 20):
             out.write(block)
             print(

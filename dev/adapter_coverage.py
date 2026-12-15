@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import os
 import subprocess
 import sys
@@ -115,10 +116,8 @@ async def run_adapter(adapter_name: str, model: str | None, clip_ids: list[str])
 
     # Unload to free memory before the next adapter runs.
     if hasattr(adapter, "unload"):
-        try:
+        with contextlib.suppress(Exception):
             await adapter.unload()
-        except Exception:
-            pass
 
     return ok
 
@@ -141,7 +140,7 @@ def run_baseline_if_needed() -> None:
         return
     print("[cov] .coverage.tests not found — running pytest … ", flush=True)
     cov = _cov_bin()
-    r = subprocess.run(
+    r = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [
             cov,
             "run",
@@ -191,8 +190,8 @@ def merge_and_report(adapter_names: list[str]) -> None:
         shutil.copy2(tests_file, tests_backup)
 
     print(f"\n[cov] merging: {', '.join(data_files)}", flush=True)
-    r = subprocess.run(
-        [cov, "combine", "--keep"] + data_files,
+    r = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        [cov, "combine", "--keep", *data_files],
         cwd=SERVER,
         capture_output=True,
         text=True,
@@ -208,7 +207,7 @@ def merge_and_report(adapter_names: list[str]) -> None:
         return
 
     # Export Cobertura for populations script
-    subprocess.run(
+    subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [cov, "xml", "-o", "coverage-merged.cobertura.xml"],
         cwd=SERVER,
         capture_output=True,
@@ -218,7 +217,7 @@ def merge_and_report(adapter_names: list[str]) -> None:
     print("\n" + "=" * 88, flush=True)
     print("MERGED COVERAGE (tests + adapter sessions)", flush=True)
     print("=" * 88, flush=True)
-    subprocess.run(
+    subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [
             cov,
             "report",
@@ -233,7 +232,7 @@ def merge_and_report(adapter_names: list[str]) -> None:
         print("\n" + "=" * 88, flush=True)
         print("TEST-ONLY COVERAGE (for comparison)", flush=True)
         print("=" * 88, flush=True)
-        subprocess.run(
+        subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
             [
                 cov,
                 "report",
@@ -329,7 +328,7 @@ def main() -> int:
         if args.model:
             cmd += ["--model", args.model]
 
-        r = subprocess.run(cmd, env=env)
+        r = subprocess.run(cmd, env=env)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         if r.returncode == 0:
             ran.append(adapter_name)
         else:

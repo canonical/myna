@@ -228,8 +228,8 @@ def test_a_decode_of_a_click_or_music_is_not_speech(raw, confidence):
         ("<|en|><|NEUTRAL|><|Speech|><|withitn|>Yeah.", None),
         # the start cue the microphone heard ahead of the words made SenseVoice
         # tag a whole sentence BGM, at the confidence of speech
-        ("<|zh|><|NEUTRAL|><|BGM|><|withitn|>今天天气很好，我们一起去公园散步。", 0.96),
-        ("<|zh|><|NEUTRAL|><|BGM|><|withitn|>今天天气很好，我们一起去公原散步。", 0.9187),
+        ("<|zh|><|NEUTRAL|><|BGM|><|withitn|>今天天气很好\uff0c我们一起去公园散步。", 0.96),
+        ("<|zh|><|NEUTRAL|><|BGM|><|withitn|>今天天气很好\uff0c我们一起去公原散步。", 0.9187),
         ("<|en|><|NEUTRAL|><|Applause|><|withitn|>go to the devil", 0.88),
     ],
 )
@@ -261,7 +261,7 @@ async def test_a_slow_decode_tagged_bgm_by_the_start_cue_still_types_the_sentenc
     """Run 49314571415, 49287850375: the CI guest was starved and the sentence
     came back empty. The decode took its time and read BGM at 0.96 for the
     cue ahead of the words; the sentence was thrown away for the tag."""
-    said = "今天天气很好，我们一起去公园散步。"
+    said = "今天天气很好\uff0c我们一起去公园散步。"
     pcm = _positional_speech(6.0)
     adapter = FunasrAdapter(streaming=True)
     adapter._load_model = _stub_load(adapter, _StubModel())
@@ -299,7 +299,7 @@ def test_default_model_dir_error_names_the_fetch_script(monkeypatch, tmp_path):
     """Nothing staged must read as an actionable message, not a bare ImportError
     from funasr_onnx's download fallback (never fetch at session time)."""
     monkeypatch.setenv("MODELSCOPE_CACHE", str(tmp_path))
-    with pytest.raises(FileNotFoundError, match="dev/fetch_funasr_model.py"):
+    with pytest.raises(FileNotFoundError, match=r"dev/fetch_funasr_model.py"):
         _default_model_dir()
 
 
@@ -800,7 +800,7 @@ async def test_streaming_decodes_no_silence_and_hands_the_model_only_the_speech(
     adapter._load_model = _stub_load(adapter, model)
     events = await _drive_session(adapter, SessionConfig(), _chunked(pcm, 0.1))
 
-    warm_up, *decodes = model.calls
+    _warm_up, *decodes = model.calls
     assert decodes
     assert all(0 < len(samples) <= 2.5 * _RATE for samples, _ in decodes)
     assert all(np.abs(samples).max() > 0 for samples, _ in decodes)

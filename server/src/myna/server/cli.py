@@ -491,10 +491,8 @@ def main(argv: list[str] | None = None) -> int:
                 args.restart_if_late_device,
             )
             return 1
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(serve(args))
-    except KeyboardInterrupt:
-        pass
     return 0
 
 

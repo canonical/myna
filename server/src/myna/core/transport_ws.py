@@ -52,7 +52,7 @@ import os
 import socket
 import weakref
 from collections import deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any, cast
 
@@ -470,6 +470,18 @@ class _SessionHandler:
 
         await self._pump_session(ws, config, emit=emit)
 
+    def _ie115_service(
+        self, requested_model: str | None, caps: Capabilities
+    ) -> tuple[SttService, bool]:
+        service: SttService = self._service
+        served = requested_model is None or requested_model in caps.models
+        if isinstance(self._service, ModelRouter):
+            routed = self._service.route(requested_model)
+            served = routed is not None
+            if routed is not None:
+                service = routed
+        return service, served
+
     async def _handle_ie115(
         self,
         ws: ServerConnection,
@@ -496,13 +508,7 @@ class _SessionHandler:
         # silently answered by a different model (a compat client asking for X
         # must not get Y). A server of several (model, engine) pairs routes the
         # request to the pair's own service; any other serves its one model.
-        service: SttService = self._service
-        served = requested_model is None or requested_model in caps.models
-        if isinstance(self._service, ModelRouter):
-            routed = self._service.route(requested_model)
-            served = routed is not None
-            if routed is not None:
-                service = routed
+        service, served = self._ie115_service(requested_model, caps)
         if not served:
             error = TranscriptionError(
                 code="model_not_available",
@@ -588,42 +594,6 @@ class _SessionHandler:
             finally:
                 ingress.close()
 
-        class _Utterance:
-            """Audio of one commit cycle, tracking whether its boundary
-            (commit or end of stream) has been consumed yet, and how many
-            seconds of PCM it handed the adapter (the ``completed`` frame's
-            ``usage``)."""
-
-            def __init__(self) -> None:
-                self.ended = False
-                self.closed = False
-                self.seconds = 0.0
-                self.terminal_seen = False
-
-            async def audio(self) -> AsyncIterator[PcmChunk]:
-                while True:
-                    item = await ingress.get()
-                    if not isinstance(item, PcmChunk):
-                        self.ended = True
-                        self.closed = item is None
-                        return
-                    self.seconds += len(item.data) / adapter_format.bytes_per_second
-                    yield item
-
-            async def drain(self) -> None:
-                """Consume to the boundary if the adapter stopped pulling early
-                (e.g. rejected the format) so leftover audio of this utterance
-                is discarded, not misread as the next one."""
-                if not self.ended:
-                    with contextlib.suppress(AudioAborted):
-                        async for _ in self.audio():
-                            pass
-
-            async def emit(self, event: TranscriptionEvent) -> None:
-                if event.type in _TERMINAL:
-                    self.terminal_seen = True
-                await send_all(encoder.frames(event, audio_seconds=self.seconds))
-
         reader = asyncio.ensure_future(read_frames())
         try:
             while True:
@@ -633,7 +603,7 @@ class _SessionHandler:
                 # (lifecycle §3A / T42 — waiting for audio here would deadlock
                 # against a client waiting for `ready`). A client closing
                 # between utterances cancels it.
-                utterance = _Utterance()
+                utterance = _Utterance(ingress, adapter_format, encoder, send_all)
                 encoder.begin_utterance()  # its events name the next committed item
                 await self._run_utterance(
                     service, ingress, adapter_config, utterance.audio(), utterance.emit
@@ -848,3 +818,50 @@ class _WsSession:
 
     async def aclose(self) -> None:
         await self._ws.close()
+
+
+class _Utterance:
+    """Audio of one commit cycle, tracking whether its boundary
+    (commit or end of stream) has been consumed yet, and how many
+    seconds of PCM it handed the adapter (the ``completed`` frame's
+    ``usage``)."""
+
+    def __init__(
+        self,
+        ingress: _Ingress,
+        audio_format: AudioFormat,
+        encoder: Ie115Encoder,
+        send_all: Callable[[list[dict[str, Any]]], Awaitable[None]],
+    ) -> None:
+        self._ingress = ingress
+        self._audio_format = audio_format
+        self._encoder = encoder
+        self._send_all = send_all
+        self.ended = False
+        self.closed = False
+        self.seconds = 0.0
+        self.terminal_seen = False
+
+    async def audio(self) -> AsyncIterator[PcmChunk]:
+        while True:
+            item = await self._ingress.get()
+            if not isinstance(item, PcmChunk):
+                self.ended = True
+                self.closed = item is None
+                return
+            self.seconds += len(item.data) / self._audio_format.bytes_per_second
+            yield item
+
+    async def drain(self) -> None:
+        """Consume to the boundary if the adapter stopped pulling early
+        (e.g. rejected the format) so leftover audio of this utterance
+        is discarded, not misread as the next one."""
+        if not self.ended:
+            with contextlib.suppress(AudioAborted):
+                async for _ in self.audio():
+                    pass
+
+    async def emit(self, event: TranscriptionEvent) -> None:
+        if event.type in _TERMINAL:
+            self.terminal_seen = True
+        await self._send_all(self._encoder.frames(event, audio_seconds=self.seconds))

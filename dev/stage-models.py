@@ -43,7 +43,7 @@ def fetch(cache: Path, name: str, pin: str, url: str) -> Path:
     if sha256(cached) != pin:
         cached.parent.mkdir(parents=True, exist_ok=True)
         part = cached.with_name(name + ".part")
-        with urllib.request.urlopen(url, timeout=60) as response, part.open("wb") as out:
+        with urllib.request.urlopen(url, timeout=60) as response, part.open("wb") as out:  # noqa: S310 - trusted HTTPS model/store endpoint
             shutil.copyfileobj(response, out)
         part.replace(cached)
     return cached

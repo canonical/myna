@@ -32,7 +32,8 @@ def test_local_agreement_commits_agreed_prefix():
     assert second is not None
     # tail guard: words ending within 0.5 s of the tail (w5 ends 5.9 > 5.5) held back
     texts = [w.text for w in second.commit_words]
-    assert "w4 " in texts and "w5 " not in texts
+    assert "w4 " in texts
+    assert "w5 " not in texts
     assert second.commit_end == 4.9
 
 
@@ -105,7 +106,8 @@ def test_boundary_commit_edges_are_exact():
     s = LocalAgreement()
     # Ends exactly at the tail guard: enough right context, commits.
     d = s.boundary_commit(hyp([("a ", 9.1, 9.5)]), cut=10.0, retain_from=9.0)
-    assert d is not None and d.commit_end == 9.5
+    assert d is not None
+    assert d.commit_end == 9.5
     # Starts exactly at the retained start: re-decoded next window, held.
     assert s.boundary_commit(hyp([("b ", 9.0, 9.6)]), cut=10.0, retain_from=9.0) is None
 
@@ -215,7 +217,8 @@ def test_silence_cut_fires_on_a_pause_over_a_microphone_offset():
 
     cuts = _drive(SilenceCut(), audio)
 
-    assert cuts and not cuts[0].forced
+    assert cuts
+    assert not cuts[0].forced
     assert 16.4 <= cuts[0].at <= 17.5
 
 
@@ -374,7 +377,8 @@ def test_a_real_pause_in_speech_still_cuts_and_is_verified_silent():
 
     assert len(cuts) == 1, cuts
     assert 16.4 <= cuts[0].at <= 17.5
-    assert not cuts[0].forced and cuts[0].silent
+    assert not cuts[0].forced
+    assert cuts[0].silent
 
 
 def test_a_pause_holding_a_loud_frame_is_cut_but_not_verified_silent():

@@ -13,8 +13,8 @@ pytestmark = pytest.mark.repo_tree
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "dev"))
 
-import repair_eval  # noqa: E402
-from plugin_eval import parse  # noqa: E402
+import repair_eval
+from plugin_eval import parse
 
 SET = ROOT / "text-snap/evals/self-repair/self-repair-en.md"
 
@@ -36,7 +36,8 @@ def test_a_repair_only_takes_words_away_and_a_literal_case_none(path):
             assert said == kept, case.id
         else:
             rest = iter(said)
-            assert len(kept) < len(said) and all(w in rest for w in kept), case.id
+            assert len(kept) < len(said)
+            assert all(w in rest for w in kept)
 
 
 @pytest.mark.parametrize("path", sorted(SET.parent.glob("*.md")), ids=lambda p: p.stem)

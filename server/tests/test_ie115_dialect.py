@@ -158,8 +158,10 @@ def test_encoder_finals_become_deltas_sharing_the_utterance_item():
     d1 = _frame(enc.frames(TranscriptionFinal(text="one")))
     d2 = _frame(enc.frames(TranscriptionFinal(text="two")))
     assert d1["type"] == w.TRANSCRIPTION_DELTA
-    assert d1["delta"] == "one" and d1["content_index"] == 0
-    assert d1["item_id"] and d1["item_id"] == d2["item_id"]  # one item per utterance
+    assert d1["delta"] == "one"
+    assert d1["content_index"] == 0
+    assert d1["item_id"]
+    assert d1["item_id"] == d2["item_id"]
 
 
 def test_encoder_done_becomes_completed_and_the_next_utterance_is_a_new_item():
@@ -173,7 +175,8 @@ def test_encoder_done_becomes_completed_and_the_next_utterance_is_a_new_item():
     # the next utterance on the same (persistent) connection is a new item
     enc.begin_utterance()
     next_done = _frame(enc.frames(TranscriptionDone(text="three")))
-    assert next_done["item_id"] and next_done["item_id"] != done["item_id"]
+    assert next_done["item_id"]
+    assert next_done["item_id"] != done["item_id"]
 
 
 def test_encoder_stamps_every_frame_with_a_fresh_event_id():
@@ -186,7 +189,8 @@ def test_encoder_stamps_every_frame_with_a_fresh_event_id():
         enc.frames(TranscriptionError(code="internal", message="boom")),
     ]
     ids = [f["event_id"] for batch in batches for f in batch]
-    assert all(ids) and len(set(ids)) == len(ids)
+    assert all(ids)
+    assert len(set(ids)) == len(ids)
 
 
 def test_encoder_committed_names_the_item_and_chains_to_the_previous_one():
@@ -322,7 +326,8 @@ def test_encoder_gates_segment_index_on_a_committed_delta_that_has_one():
             TranscriptionFinal(text="hyp", disposition=Disposition.UNSTABLE, segment_index=3)
         )
     )
-    assert unstable["disposition"] == "unstable" and "segment_index" not in unstable
+    assert unstable["disposition"] == "unstable"
+    assert "segment_index" not in unstable
     unnumbered = _frame(enc.frames(TranscriptionFinal(text="one")))
     assert "segment_index" not in unnumbered
     numbered = _frame(enc.frames(TranscriptionFinal(text="two", segment_index=1)))
@@ -476,21 +481,20 @@ async def test_ie115_stock_client_can_wait_for_the_greeting(tmp_path):
     from websockets.asyncio.client import unix_connect
 
     socket_path = tmp_path / "myna.sock"
-    async with serve_unix(FakeAdapter(), socket_path):
-        async with unix_connect(str(socket_path)) as ws:
-            greeting = json.loads(await ws.recv())  # before sending anything
-            assert greeting["type"] == w.SESSION_CREATED
-            assert "session" in greeting  # server defaults
-            await ws.send(json.dumps({"type": w.SESSION_UPDATE, "session": {"type": "realtime"}}))
-            updated = json.loads(await ws.recv())
-            assert updated["type"] == w.SESSION_UPDATED
-            await ws.send(b"\x00" * 3200)
-            await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT}))
-            while True:
-                frame = json.loads(await ws.recv())
-                assert frame["type"] != w.ERROR
-                if frame["type"] == w.TRANSCRIPTION_COMPLETED:
-                    break
+    async with serve_unix(FakeAdapter(), socket_path), unix_connect(str(socket_path)) as ws:
+        greeting = json.loads(await ws.recv())  # before sending anything
+        assert greeting["type"] == w.SESSION_CREATED
+        assert "session" in greeting  # server defaults
+        await ws.send(json.dumps({"type": w.SESSION_UPDATE, "session": {"type": "realtime"}}))
+        updated = json.loads(await ws.recv())
+        assert updated["type"] == w.SESSION_UPDATED
+        await ws.send(b"\x00" * 3200)
+        await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT}))
+        while True:
+            frame = json.loads(await ws.recv())
+            assert frame["type"] != w.ERROR
+            if frame["type"] == w.TRANSCRIPTION_COMPLETED:
+                break
 
 
 async def test_ie115_rejects_a_model_this_server_does_not_serve(tmp_path):
@@ -502,25 +506,24 @@ async def test_ie115_rejects_a_model_this_server_does_not_serve(tmp_path):
     from websockets.asyncio.client import unix_connect
 
     socket_path = tmp_path / "myna.sock"
-    async with serve_unix(FakeAdapter(), socket_path):  # serves only "fake"
-        async with unix_connect(str(socket_path)) as ws:
-            json.loads(await ws.recv())  # the greeting
-            await ws.send(
-                json.dumps(
-                    {
-                        "type": w.SESSION_UPDATE,
-                        "session": {
-                            "type": "realtime",
-                            "audio": {"input": {"transcription": {"model": "whisper-large"}}},
-                        },
-                    }
-                )
+    async with serve_unix(FakeAdapter(), socket_path), unix_connect(str(socket_path)) as ws:
+        json.loads(await ws.recv())  # the greeting
+        await ws.send(
+            json.dumps(
+                {
+                    "type": w.SESSION_UPDATE,
+                    "session": {
+                        "type": "realtime",
+                        "audio": {"input": {"transcription": {"model": "whisper-large"}}},
+                    },
+                }
             )
-            reply = json.loads(await ws.recv())
-            assert reply["type"] == w.ERROR
-            assert reply["error"]["type"] == "invalid_request_error"
-            assert reply["error"]["code"] == "invalid_parameter"
-            assert "whisper-large" in reply["error"]["message"]
+        )
+        reply = json.loads(await ws.recv())
+        assert reply["type"] == w.ERROR
+        assert reply["error"]["type"] == "invalid_request_error"
+        assert reply["error"]["code"] == "invalid_parameter"
+        assert "whisper-large" in reply["error"]["message"]
 
 
 async def test_ie115_rejects_keywords_with_too_many_entries(tmp_path):
@@ -565,23 +568,22 @@ async def test_ie115_serves_a_correctly_named_model(tmp_path):
     from websockets.asyncio.client import unix_connect
 
     socket_path = tmp_path / "myna.sock"
-    async with serve_unix(FakeAdapter(), socket_path):
-        async with unix_connect(str(socket_path)) as ws:
-            json.loads(await ws.recv())  # the greeting
-            await ws.send(
-                json.dumps(
-                    {
-                        "type": w.SESSION_UPDATE,
-                        "session": {
-                            "type": "realtime",
-                            "audio": {"input": {"transcription": {"model": "fake"}}},
-                        },
-                    }
-                )
+    async with serve_unix(FakeAdapter(), socket_path), unix_connect(str(socket_path)) as ws:
+        json.loads(await ws.recv())  # the greeting
+        await ws.send(
+            json.dumps(
+                {
+                    "type": w.SESSION_UPDATE,
+                    "session": {
+                        "type": "realtime",
+                        "audio": {"input": {"transcription": {"model": "fake"}}},
+                    },
+                }
             )
-            updated = json.loads(await ws.recv())
-            assert updated["type"] == w.SESSION_UPDATED
-            assert updated["session"]["audio"]["input"]["transcription"]["model"] == "fake"
+        )
+        updated = json.loads(await ws.recv())
+        assert updated["type"] == w.SESSION_UPDATED
+        assert updated["session"]["audio"]["input"]["transcription"]["model"] == "fake"
 
 
 async def test_ie115_connection_persists_across_commits(tmp_path):
@@ -593,25 +595,24 @@ async def test_ie115_connection_persists_across_commits(tmp_path):
     from websockets.asyncio.client import unix_connect
 
     socket_path = tmp_path / "myna.sock"
-    async with serve_unix(FakeAdapter(), socket_path):
-        async with unix_connect(str(socket_path)) as ws:
-            await ws.send(json.dumps({"type": w.SESSION_UPDATE, "session": {"type": "realtime"}}))
-            transcripts, items = [], []
-            for _ in range(2):
-                await ws.send(b"\x00" * 3200)  # ~100 ms of PCM
-                await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT}))
-                deltas = []
-                while True:
-                    frame = json.loads(await ws.recv())
-                    assert frame["type"] != w.ERROR
-                    if frame["type"] == w.TRANSCRIPTION_DELTA:
-                        deltas.append(frame)
-                    if frame["type"] == w.TRANSCRIPTION_COMPLETED:
-                        transcripts.append(frame["transcript"])
-                        items.append(frame["item_id"])
-                        # every delta of the utterance shares the completed's item
-                        assert all(d["item_id"] == frame["item_id"] for d in deltas)
-                        break
+    async with serve_unix(FakeAdapter(), socket_path), unix_connect(str(socket_path)) as ws:
+        await ws.send(json.dumps({"type": w.SESSION_UPDATE, "session": {"type": "realtime"}}))
+        transcripts, items = [], []
+        for _ in range(2):
+            await ws.send(b"\x00" * 3200)  # ~100 ms of PCM
+            await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT}))
+            deltas = []
+            while True:
+                frame = json.loads(await ws.recv())
+                assert frame["type"] != w.ERROR
+                if frame["type"] == w.TRANSCRIPTION_DELTA:
+                    deltas.append(frame)
+                if frame["type"] == w.TRANSCRIPTION_COMPLETED:
+                    transcripts.append(frame["transcript"])
+                    items.append(frame["item_id"])
+                    # every delta of the utterance shares the completed's item
+                    assert all(d["item_id"] == frame["item_id"] for d in deltas)
+                    break
     assert transcripts == ["The quick brown fox jumps over the lazy dog."] * 2
     assert items[0] != items[1]  # one conversation item per utterance
 
@@ -639,9 +640,8 @@ async def _greeting_transcription(adapter, socket_path) -> dict:
 
     from websockets.asyncio.client import unix_connect
 
-    async with serve_unix(adapter, socket_path):
-        async with unix_connect(str(socket_path)) as ws:
-            greeting = json.loads(await ws.recv())
+    async with serve_unix(adapter, socket_path), unix_connect(str(socket_path)) as ws:
+        greeting = json.loads(await ws.recv())
     assert greeting["type"] == w.SESSION_CREATED
     return greeting["session"]["audio"]["input"]["transcription"]
 
@@ -663,21 +663,20 @@ async def _ie115_update_reply(adapter, socket_path, transcription: dict) -> dict
 
     from websockets.asyncio.client import unix_connect
 
-    async with serve_unix(adapter, socket_path):
-        async with unix_connect(str(socket_path)) as ws:
-            json.loads(await ws.recv())  # the greeting
-            await ws.send(
-                json.dumps(
-                    {
-                        "type": w.SESSION_UPDATE,
-                        "session": {
-                            "type": "transcription",
-                            "audio": {"input": {"transcription": transcription}},
-                        },
-                    }
-                )
+    async with serve_unix(adapter, socket_path), unix_connect(str(socket_path)) as ws:
+        json.loads(await ws.recv())  # the greeting
+        await ws.send(
+            json.dumps(
+                {
+                    "type": w.SESSION_UPDATE,
+                    "session": {
+                        "type": "transcription",
+                        "audio": {"input": {"transcription": transcription}},
+                    },
+                }
             )
-            return json.loads(await ws.recv())
+        )
+        return json.loads(await ws.recv())
 
 
 async def test_ie115_hands_the_adapter_the_keywords_it_echoes(tmp_path):
@@ -695,28 +694,31 @@ async def test_ie115_hands_the_adapter_the_keywords_it_echoes(tmp_path):
             await super().run_session(config, audio, emit)
 
     socket_path = tmp_path / "myna.sock"
-    async with serve_unix(Recording(keywords=True), socket_path):
-        async with unix_connect(str(socket_path)) as ws:
-            json.loads(await ws.recv())  # the greeting
-            transcription = {"keywords": [" kernel ", "", "Siobhan"]}
-            await ws.send(
-                json.dumps(
-                    {
-                        "type": w.SESSION_UPDATE,
-                        "session": {
-                            "type": "realtime",
-                            "audio": {"input": {"transcription": transcription}},
-                        },
-                    }
-                )
+    async with (
+        serve_unix(Recording(keywords=True), socket_path),
+        unix_connect(str(socket_path)) as ws,
+    ):
+        json.loads(await ws.recv())  # the greeting
+        transcription = {"keywords": [" kernel ", "", "Siobhan"]}
+        await ws.send(
+            json.dumps(
+                {
+                    "type": w.SESSION_UPDATE,
+                    "session": {
+                        "type": "realtime",
+                        "audio": {"input": {"transcription": transcription}},
+                    },
+                }
             )
-            assert json.loads(await ws.recv())["type"] == w.SESSION_UPDATED
-            await ws.send(b"\x00" * 3200)
-            await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT}))
-            while json.loads(await ws.recv())["type"] != w.TRANSCRIPTION_COMPLETED:
-                pass
+        )
+        assert json.loads(await ws.recv())["type"] == w.SESSION_UPDATED
+        await ws.send(b"\x00" * 3200)
+        await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT}))
+        while json.loads(await ws.recv())["type"] != w.TRANSCRIPTION_COMPLETED:
+            pass
 
-    assert seen and set(seen) == {("kernel", "Siobhan")}
+    assert seen
+    assert set(seen) == {("kernel", "Siobhan")}
 
 
 async def test_ie115_refuses_keywords_the_backend_does_not_take(tmp_path):

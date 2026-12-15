@@ -16,7 +16,7 @@ from myna.testbed.keyword_acoustic import (
     tdt_log_likelihood,
 )
 
-PIECES = ["<blank>", "生", "耕", "申", "根", "签", "证", "，", "센", "서", "울", " ok"]
+PIECES = ["<blank>", "生", "耕", "申", "根", "签", "证", "\uff0c", "센", "서", "울", " ok"]
 ID = {p: i for i, p in enumerate(PIECES)}
 
 
@@ -103,7 +103,7 @@ def test_a_run_already_spelling_the_keyword_is_left_alone():
 
 
 def test_a_run_never_crosses_punctuation():
-    lp = frames({"生": 0.6, "申": 0.5}, {"，": 0.9}, {"耕": 0.6, "根": 0.5})
+    lp = frames({"生": 0.6, "申": 0.5}, {"\uff0c": 0.9}, {"耕": 0.6, "根": 0.5})
     assert CtcKeywords(["申根"], encode).corrections(tokens_of(lp), lp) == []
 
 

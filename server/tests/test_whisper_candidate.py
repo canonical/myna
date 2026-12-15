@@ -1,4 +1,5 @@
 """Candidate metadata for the faster-whisper adapter (no model/extra needed).
+from typing import ClassVar
 
 Constructing the adapter and reading ``.candidate`` does not import
 faster_whisper, so this runs in the default offline suite. It guards the
@@ -9,6 +10,7 @@ weights from a local CTranslate2 model-component directory (T15).
 import asyncio
 import sys
 import threading
+from typing import ClassVar
 
 import pytest
 from hypothesis import assume, given
@@ -137,12 +139,12 @@ def test_a_deferral_is_not_a_request_and_is_left_to_ctranslate2(monkeypatch, def
 class _RecordingWhisperModel:
     """faster_whisper.WhisperModel, recording where it was asked to load."""
 
-    loads: list[tuple[str, str]] = []
-    sources: list[tuple[str, str | None]] = []
+    loads: ClassVar[list[tuple[str, str]]] = []
+    sources: ClassVar[list[tuple[str, str | None]]] = []
     fails_on: tuple[str, ...] = ()
     decode_fails_on: tuple[str, ...] = ()
     cuda_decodes_before_failing: int | None = None
-    decodes: list[str] = []
+    decodes: ClassVar[list[str]] = []
 
     def __init__(self, model_size, *, device, compute_type, download_root):
         self.loads.append((device, compute_type))

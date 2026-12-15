@@ -302,7 +302,7 @@ def _record_encodes(model: Any) -> None:
             _RECORDING.last = (features, out)
         return out
 
-    recording._myna_records = True  # type: ignore[attr-defined]
+    recording.__dict__["_myna_records"] = True
     model.encode = recording
 
 
@@ -424,7 +424,7 @@ class FasterWhisperAdapter:
         streaming: bool = False,  # T020: Enable streaming mode
         stream_cadence_s: float = STREAM_CADENCE_S,
         stream_window_cap_s: float = STREAM_WINDOW_CAP_S,
-        stream_beam_size: int = STREAM_BEAM_SIZE,  # 5 ≈ batch quality, 1 ≈ 5× cheaper
+        stream_beam_size: int = STREAM_BEAM_SIZE,  # 5 ≈ batch quality, 1 ≈ 5x cheaper
         # Per-model batch decode policy - see batch_decode_options for why
         # the large weights want False/True here and the small ones True/False.
         batch_condition_on_previous_text: bool = True,
@@ -924,18 +924,6 @@ class FasterWhisperAdapter:
         # as a hole and re-decode the region twice for nothing.
         trust_words = False
 
-        def accounted(offset: float) -> list[tuple[float, float]]:
-            """What the last decode accounts for, in region seconds: an
-            aligned word only its onset, a segment-level time its whole span
-            (see streaming.coverage)."""
-            spans: list[tuple[float, float]] = []
-            for _segment, pairs, _origin in region:
-                if pairs and (pairs[0][1] is None or not trust_words):
-                    spans.append((pairs[0][0].start - offset, pairs[-1][0].end - offset))
-                else:
-                    spans.extend((w.start - offset, w.start - offset) for w, _ in pairs)
-            return spans
-
         def decode(samples: NDArray[np.float32], offset: float) -> Hypothesis:
             nonlocal decoded, processed, trust_words
             first = round(offset * WHISPER_RATE)
@@ -945,7 +933,7 @@ class FasterWhisperAdapter:
             word_timestamps = trust_words or corrector is not None
             end = offset + len(samples) / WHISPER_RATE
             words = decode_once(samples, offset, word_timestamps, offset, end)
-            gap = untranscribed_gap(samples, accounted(offset))
+            gap = untranscribed_gap(samples, _accounted(region, offset, trust_words))
             if gap >= UNTRANSCRIBED_GAP_S:
                 # Whisper skips a sentence in a long region on some inputs, and
                 # says nothing about it: the text reads cleanly and the audio it
@@ -964,7 +952,10 @@ class FasterWhisperAdapter:
                         offset,
                         end,
                     )
-                    rank = (untranscribed_gap(samples, accounted(offset)), -len(padded))
+                    rank = (
+                        untranscribed_gap(samples, _accounted(region, offset, trust_words)),
+                        -len(padded),
+                    )
                     if rank < best_rank:
                         best, best_rank = (padded, list(region)), rank
                     if best_rank[0] < UNTRANSCRIBED_GAP_S:
@@ -1047,3 +1038,18 @@ def _prompt_tokens(model: Any, prompt: str) -> list[int]:
 def _text_tokens(model: Any, text: str) -> list[int]:
     ids: list[int] = model.hf_tokenizer.encode(text, add_special_tokens=False).ids
     return ids
+
+
+def _accounted(
+    region: list[tuple[Any, list[tuple[Word, Any]], float]], offset: float, trust_words: bool
+) -> list[tuple[float, float]]:
+    """What the last decode accounts for, in region seconds: an
+    aligned word only its onset, a segment-level time its whole span
+    (see streaming.coverage)."""
+    spans: list[tuple[float, float]] = []
+    for _segment, pairs, _origin in region:
+        if pairs and (pairs[0][1] is None or not trust_words):
+            spans.append((pairs[0][0].start - offset, pairs[-1][0].end - offset))
+        else:
+            spans.extend((w.start - offset, w.start - offset) for w, _ in pairs)
+    return spans

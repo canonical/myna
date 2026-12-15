@@ -108,9 +108,12 @@ def phrases(conf: str) -> list[str]:
         line = raw.strip()
         if line.startswith("["):
             section = line.strip("[]")
-        elif section not in ("meta", "examples", "literal") and "=" in line:
-            if not line.startswith("#"):
-                found.append(line.split("=", 1)[0].strip())
+        elif (
+            section not in ("meta", "examples", "literal")
+            and "=" in line
+            and not line.startswith("#")
+        ):
+            found.append(line.split("=", 1)[0].strip())
     return sorted(set(found), key=lambda p: (-len(p), p))
 
 
@@ -232,7 +235,7 @@ def die_with_parent() -> None:
 
 
 def start_provider(binary: str, models: Path, sock: Path) -> subprocess.Popen:
-    proc = subprocess.Popen(
+    proc = subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [binary, "--socket", str(sock), "--models", str(models)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

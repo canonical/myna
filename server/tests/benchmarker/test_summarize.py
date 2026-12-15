@@ -77,7 +77,7 @@ def test_load_latest_leaves_warmup_rows_out_of_every_aggregate(tmp_path):
 def test_a_file_written_before_repeats_still_summarises(tmp_path):
     path = tmp_path / "results.jsonl"
     old = [{k: v for k, v in record().items() if k not in ("repeat", "phase")}]
-    write_jsonl(path, old + [{**old[0], "cold": True}])
+    write_jsonl(path, [*old, {**old[0], "cold": True}])
     records, _ = _load_latest(path)
     summary = _summarize(records)
     assert summary[UNKNOWN]["clips"] == 1
@@ -135,8 +135,11 @@ def test_cold_rows_stay_out_of_the_whisper_normalised_scores():
 def test_the_table_labels_both_normalisers(capsys):
     print_overall(_summarize([record(wer_whisper_norm_edits=1, ref_words_whisper_norm=4)]))
     out = capsys.readouterr().out
-    assert "WERw%" in out and "CERw%" in out and "25.00" in out
-    assert "Whisper" in out and "EnglishTextNormalizer" in out
+    assert "WERw%" in out
+    assert "CERw%" in out
+    assert "25.00" in out
+    assert "Whisper" in out
+    assert "EnglishTextNormalizer" in out
 
 
 def test_an_unscored_label_ranks_below_a_scored_one():
@@ -253,8 +256,11 @@ def test_overall_table_shows_memory_columns_once_peaks_are_attached(capsys):
     summary[("thinkpad", UNKNOWN[1])]["peak_vram_mb"] = 1200.0
     print_overall_of(summary)
     out = capsys.readouterr().out
-    assert "RSS MB" in out and "VRAM MB" in out and "800.0" in out
-    assert "machine" in out and "thinkpad" in out
+    assert "RSS MB" in out
+    assert "VRAM MB" in out
+    assert "800.0" in out
+    assert "machine" in out
+    assert "thinkpad" in out
 
 
 def test_overall_table_of_an_empty_summary_still_prints_a_header(capsys):
@@ -271,7 +277,8 @@ def test_by_category_table_micro_averages_within_each_cell(capsys):
         ]
     )
     out = capsys.readouterr().out
-    assert "quiet" in out and "noise" in out
+    assert "quiet" in out
+    assert "noise" in out
     assert "25.0" in out  # 2 edits / 8 words
     assert "0.0" in out
 
@@ -318,7 +325,8 @@ def test_cmd_summarize_merges_the_resources_sidecar_next_to_the_results(tmp_path
     )
     cmd_summarize(Args(path))
     out = capsys.readouterr().out
-    assert "640.5" in out and "2048.0" in out
+    assert "640.5" in out
+    assert "2048.0" in out
 
 
 def test_cmd_summarize_shows_energy_and_throttling_from_the_sidecar(tmp_path, capsys):
@@ -339,8 +347,10 @@ def test_cmd_summarize_shows_energy_and_throttling_from_the_sidecar(tmp_path, ca
     )
     cmd_summarize(Args(path))
     out = capsys.readouterr().out
-    assert "J/aud s" in out and "3.250" in out
-    assert "throttle" in out and " gpu" in out
+    assert "J/aud s" in out
+    assert "3.250" in out
+    assert "throttle" in out
+    assert " gpu" in out
 
 
 @pytest.mark.parametrize(
@@ -498,7 +508,8 @@ def test_repeat_cv_is_the_spread_of_a_clips_repeated_latencies():
 def test_the_table_states_rtfx_is_at_batch_size_one(capsys):
     print_overall(_summarize([record()]))
     out = capsys.readouterr().out
-    assert "RTFx" in out and "batch size 1" in out
+    assert "RTFx" in out
+    assert "batch size 1" in out
 
 
 # ─── clip samples ───────────────────────────────────────────────────────────
@@ -861,6 +872,8 @@ def test_overall_table_shows_keyword_columns_only_when_scored(capsys):
         _summarize([record(**_kw(in_reference=4, recalled=3, recalled_cased=2, absent=5))])
     )
     out = capsys.readouterr().out
-    assert "KW rec%" in out and "KW Aa%" in out and "KW FH%" in out
+    assert "KW rec%" in out
+    assert "KW Aa%" in out
+    assert "KW FH%" in out
     row = next(ln for ln in out.splitlines() if record()["label"] in ln)
     assert row.split()[-3:] == ["75.00", "50.00", "0.00"]

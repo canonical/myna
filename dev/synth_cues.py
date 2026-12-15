@@ -540,9 +540,24 @@ def write(path: Path, x: Signal) -> None:
             w.setsampwidth(2)
             w.setframerate(RATE)
             w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
-        subprocess.run(
-            ["ffmpeg", "-v", "error", "-y", "-i", pcm, "-c:a", "libvorbis"]
-            + ["-q:a", "6", "-map_metadata", "-1", "-fflags", "+bitexact", path],
+        subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            [  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
+                "ffmpeg",
+                "-v",
+                "error",
+                "-y",
+                "-i",
+                pcm,
+                "-c:a",
+                "libvorbis",
+                "-q:a",
+                "6",
+                "-map_metadata",
+                "-1",
+                "-fflags",
+                "+bitexact",
+                path,
+            ],
             check=True,
         )
 

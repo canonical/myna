@@ -95,11 +95,11 @@ class _TrackedBuffer(bytearray):
     def _note(self) -> None:
         self._high_water[0] = max(self._high_water[0], len(self))
 
-    def extend(self, data) -> None:  # type: ignore[override]
+    def extend(self, data) -> None:
         super().extend(data)
         self._note()
 
-    def __iadd__(self, data):  # type: ignore[override]
+    def __iadd__(self, data):
         result = super().__iadd__(data)
         self._note()
         return result
@@ -111,7 +111,7 @@ def retained(monkeypatch) -> list[int]:
     high_water = [0]
     base = loop_module.RollingWindow
 
-    class _Spy(base):  # type: ignore[misc, valid-type]
+    class _Spy(base):
         def __init__(self, *args, **kwargs) -> None:
             super().__init__(*args, **kwargs)
             self._buf = _TrackedBuffer(high_water)
@@ -492,7 +492,7 @@ async def test_chunked_partials_start_at_the_decode_floor_without_a_leading_spac
 
     assert [d.window_seconds for d in telemetry.samples if d.kind == "partial"] == [0.3, 0.6, 0.9]
     assert _committed(events) == ["a"]
-    assert [e.text for e in events if isinstance(e, TranscriptionFinal)][0] == "a"
+    assert next(e.text for e in events if isinstance(e, TranscriptionFinal)) == "a"
 
 
 @pytest.mark.asyncio
@@ -512,7 +512,8 @@ async def test_chunked_partials_go_to_the_display_decode_and_commits_do_not():
     assert len(committed.inputs) == 1
     assert _committed(events) == ["a"]
     unstable = [e.text for e in events if isinstance(e, TranscriptionFinal)][:-1]
-    assert unstable and set(unstable) == {"shown"}
+    assert unstable
+    assert set(unstable) == {"shown"}
 
 
 @pytest.mark.asyncio
@@ -719,7 +720,8 @@ async def test_a_pause_cut_keeps_its_overlap_unless_verified_silent(silent):
 
     assert len(decoder.inputs) == 2, decoder.inputs
     (first, n), (second, _) = decoder.inputs
-    assert first == 0 and n == 31 * RATE
+    assert first == 0
+    assert n == 31 * RATE
     assert second == (n if silent else n - RATE)
 
 
@@ -830,7 +832,8 @@ async def test_deferred_batch_does_not_cut_at_a_pause_before_thirty_seconds():
 
     assert len(decoder.inputs) == 2, decoder.inputs
     first, n = decoder.inputs[0]
-    assert first == 0 and 41 * RATE <= n <= 42 * RATE
+    assert first == 0
+    assert 41 * RATE <= n <= 42 * RATE
 
 
 @pytest.mark.asyncio
@@ -872,7 +875,8 @@ async def test_one_window_bounds_cut_at_the_first_pause_past_their_arm_point():
 
     assert len(decoder.inputs) == 2, decoder.inputs
     first, n = decoder.inputs[0]
-    assert first == 0 and 22 * RATE <= n <= 23 * RATE
+    assert first == 0
+    assert 22 * RATE <= n <= 23 * RATE
 
 
 # ---------------------------------------------------------------------------

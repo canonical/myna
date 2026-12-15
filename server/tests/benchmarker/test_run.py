@@ -18,11 +18,12 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 from _records import record
 
-from myna.benchmarker import _bench, _run
+from myna.benchmarker import _bench, _plan, _run, _snap_target, _sweep
 from myna.benchmarker._summarize import SCHEMA_VERSION
 
 _ARTEFACTS = Path(tempfile.mkdtemp(prefix="myna-bench-tests-"))
@@ -35,19 +36,11 @@ PARAKEET_SNAP = str(_ARTEFACTS / "myna-parakeet.snap")
 FUNASR_SNAP = str(_ARTEFACTS / "myna-funasr.snap")
 
 from myna.benchmarker._pace import MAX, REALTIME
-from myna.benchmarker._run import (
-    BATCH,
-    STREAMING,
-    SnapTarget,
-    TargetUnavailable,
-    Variant,
-    _chown_to_invoker,
-    _JsonlWriter,
-    _resolve_user_home,
-    _sweep_one,
-    cmd_run,
-    wait_for_socket,
-)
+from myna.benchmarker._run import cmd_run
+from myna.benchmarker._snap_artifacts import TargetUnavailable, wait_for_socket
+from myna.benchmarker._snap_target import SnapTarget
+from myna.benchmarker._sweep import _chown_to_invoker, _JsonlWriter, _resolve_user_home, _sweep_one
+from myna.benchmarker._sweep_config import BATCH, STREAMING, Variant
 from myna.testbed.corpus import sha256_file
 
 
@@ -139,7 +132,7 @@ def synthetic_machine(monkeypatch):
 @pytest.fixture
 def fake_run(monkeypatch):
     fake = FakeRun()
-    monkeypatch.setattr(_run.subprocess, "run", fake)
+    monkeypatch.setattr(subprocess, "run", fake)
     return fake
 
 
@@ -221,12 +214,12 @@ def test_target_overrides_win_over_the_defaults(tmp_path):
             "files": [str(tmp_path / "myna-whisper.snap")],
             "cli": "myna-whisper.ctl",
             "service": "myna-whisper.daemon",
-            "socket": "/tmp/custom.sock",
+            "socket": "/nonexistent/custom.sock",
         },
         ROOT,
     )
     assert (target.cli, target.service) == ("myna-whisper.ctl", "myna-whisper.daemon")
-    assert target.socket == Path("/tmp/custom.sock")
+    assert target.socket == Path("/nonexistent/custom.sock")
 
 
 def test_a_target_with_no_source_at_all_is_rejected():
@@ -256,7 +249,7 @@ def _store_download(fake_run, into: Path):
 
 def test_a_channel_target_downloads_what_a_user_installs(tmp_path, fake_run, monkeypatch):
     into = tmp_path / "store" / "myna-whisper"
-    monkeypatch.setattr(_run.subprocess, "run", _store_download(fake_run, into))
+    monkeypatch.setattr(subprocess, "run", _store_download(fake_run, into))
     target = SnapTarget(
         {"snap": "myna-whisper", "channel": "latest/edge", "components": ["model-tiny"]}, tmp_path
     )
@@ -276,9 +269,9 @@ def test_a_channel_target_downloads_what_a_user_installs(tmp_path, fake_run, mon
 def test_a_channel_target_installs_signed_not_dangerous(tmp_path, fake_run, monkeypatch):
     """The assertions make it the store's snap: snap-id, declaration, auto-connections."""
     into = tmp_path / "store" / "myna-whisper"
-    monkeypatch.setattr(_run.subprocess, "run", _store_download(fake_run, into))
+    monkeypatch.setattr(subprocess, "run", _store_download(fake_run, into))
     target = SnapTarget({"snap": "myna-whisper", "channel": "latest/edge"}, tmp_path)
-    monkeypatch.setattr(_run, "_run", fake_run)
+    monkeypatch.setattr(_snap_target, "_run", fake_run)
     target.start()
     assert fake_run.ran("snap", "ack", str(into / "myna-whisper_9.assert"))
     assert fake_run.ran("snap", "ack", str(into / "myna-whisper+model-tiny_9.assert"))
@@ -291,7 +284,7 @@ def test_two_packed_revisions_are_ambiguous_rather_than_arbitrary(tmp_path):
     benchmarks a build nobody asked for."""
     (tmp_path / "myna-whisper_0.1.0_amd64.snap").write_bytes(b"")
     (tmp_path / "myna-whisper_0.2.0_amd64.snap").write_bytes(b"")
-    with pytest.raises(TargetUnavailable, match="exactly one .snap"):
+    with pytest.raises(TargetUnavailable, match=r"exactly one .snap"):
         SnapTarget({"snap": "myna-whisper", "files": ["myna-whisper_*.snap"]}, tmp_path)
 
 
@@ -299,7 +292,7 @@ def test_a_snap_outside_the_purge_allowlist_is_refused():
     """This runner removes what it benchmarks, so an unrecognised name is not
     a target to attempt - it is a `snap remove --purge` aimed at a stranger."""
     with pytest.raises(SystemExit, match="not in the purge allowlist"):
-        SnapTarget({"snap": "firefox", "files": ["/tmp/firefox.snap"]}, ROOT)
+        SnapTarget({"snap": "firefox", "files": ["/nonexistent/firefox.snap"]}, ROOT)
 
 
 ROOT = Path("/")
@@ -322,7 +315,7 @@ def test_purge_removes_the_snap(fake_run):
 
 def test_models_are_read_from_the_snap_cli(monkeypatch):
     monkeypatch.setattr(
-        _run.subprocess,
+        subprocess,
         "run",
         lambda cmd, **kw: subprocess.CompletedProcess(
             cmd, 0, stdout=json.dumps({"models": [{"name": "tiny"}, {"name": "base"}]})
@@ -333,7 +326,7 @@ def test_models_are_read_from_the_snap_cli(monkeypatch):
 
 def test_models_are_filtered_to_the_configured_allowlist(monkeypatch):
     monkeypatch.setattr(
-        _run.subprocess,
+        subprocess,
         "run",
         lambda cmd, **kw: subprocess.CompletedProcess(
             cmd, 0, stdout=json.dumps({"models": [{"name": "tiny"}, {"name": "base"}]})
@@ -344,7 +337,7 @@ def test_models_are_filtered_to_the_configured_allowlist(monkeypatch):
 
 def test_an_allowlisted_model_the_engine_does_not_offer_is_a_config_error(monkeypatch):
     monkeypatch.setattr(
-        _run.subprocess,
+        subprocess,
         "run",
         lambda cmd, **kw: subprocess.CompletedProcess(
             cmd, 0, stdout=json.dumps({"models": [{"name": "tiny"}]})
@@ -356,29 +349,27 @@ def test_an_allowlisted_model_the_engine_does_not_offer_is_a_config_error(monkey
 
 def test_models_is_empty_when_the_cli_cannot_answer(monkeypatch):
     monkeypatch.setattr(
-        _run.subprocess, "run", lambda cmd, **kw: (_ for _ in ()).throw(FileNotFoundError())
+        subprocess, "run", lambda cmd, **kw: (_ for _ in ()).throw(FileNotFoundError())
     )
     assert target_for().models() == []
 
 
 def test_models_is_empty_when_the_cli_returns_junk(monkeypatch):
     monkeypatch.setattr(
-        _run.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout="{{")
+        subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout="{{")
     )
     assert target_for().models() == []
 
 
 @pytest.mark.parametrize(("rc", "expected"), [(0, True), (1, False)])
 def test_streaming_support_is_probed_with_a_config_get(monkeypatch, rc, expected):
-    monkeypatch.setattr(
-        _run.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, rc)
-    )
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, rc))
     assert target_for().supports_streaming() is expected
 
 
 def test_pid_is_none_when_systemctl_is_absent(monkeypatch):
     monkeypatch.setattr(
-        _run.subprocess, "run", lambda cmd, **kw: (_ for _ in ()).throw(FileNotFoundError())
+        subprocess, "run", lambda cmd, **kw: (_ for _ in ()).throw(FileNotFoundError())
     )
     assert target_for().pid is None
 
@@ -429,8 +420,8 @@ def test_a_target_with_no_selectable_engine_fails_loudly(fake_run):
 def test_selecting_an_engine_fails_loudly_when_the_socket_never_appears(
     fake_run, monkeypatch, tmp_path
 ):
-    monkeypatch.setattr(_run, "_run", fake_run)
-    monkeypatch.setattr(_run, "wait_for_socket", lambda path, **kw: False)
+    monkeypatch.setattr(_snap_target, "_run", fake_run)
+    monkeypatch.setattr(_snap_target, "wait_for_socket", lambda path, **kw: False)
     with pytest.raises(SystemExit, match="did not appear"):
         target_for(socket=str(tmp_path / "never.sock")).select_engine()
 
@@ -438,7 +429,7 @@ def test_selecting_an_engine_fails_loudly_when_the_socket_never_appears(
 def test_start_installs_and_connects_but_selects_nothing(fake_run, monkeypatch):
     """Selection is an axis, so it is a separate step: start leaves the snap
     installed and stopped, and select_engine is called once per engine."""
-    monkeypatch.setattr(_run, "_run", fake_run)
+    monkeypatch.setattr(_snap_target, "_run", fake_run)
 
     target = target_for()
     target.start()
@@ -536,8 +527,8 @@ def test_a_file_that_vanished_is_recorded_without_a_hash(tmp_path, fake_run):
 def test_selecting_an_engine_starts_the_service_and_reads_back_what_took(
     fake_run, monkeypatch, capsys
 ):
-    monkeypatch.setattr(_run, "_run", fake_run)
-    monkeypatch.setattr(_run, "wait_for_socket", lambda path, **kw: True)
+    monkeypatch.setattr(_snap_target, "_run", fake_run)
+    monkeypatch.setattr(_snap_target, "wait_for_socket", lambda path, **kw: True)
     fake_run.reply("show-engine", stdout=json.dumps({"name": "cpu"}))
 
     target = target_for()
@@ -550,8 +541,8 @@ def test_selecting_an_engine_starts_the_service_and_reads_back_what_took(
 
 def test_a_named_engine_is_selected_instead_of_auto_detection(fake_run, monkeypatch):
     """The only way to measure the engine the machine would not have chosen."""
-    monkeypatch.setattr(_run, "_run", fake_run)
-    monkeypatch.setattr(_run, "wait_for_socket", lambda path, **kw: True)
+    monkeypatch.setattr(_snap_target, "_run", fake_run)
+    monkeypatch.setattr(_snap_target, "wait_for_socket", lambda path, **kw: True)
     fake_run.reply("show-engine", stdout=json.dumps({"name": "cpu"}))
 
     target_for().select_engine("cpu")
@@ -562,15 +553,15 @@ def test_a_named_engine_is_selected_instead_of_auto_detection(fake_run, monkeypa
 
 def test_a_named_engine_that_will_not_activate_is_never_quietly_swapped(fake_run, monkeypatch):
     """Falling back would publish a CPU number under a GPU label."""
-    monkeypatch.setattr(_run, "_run", fake_run)
+    monkeypatch.setattr(_snap_target, "_run", fake_run)
     fake_run.reply("use-engine", rc=1)
-    with pytest.raises(SystemExit, match="nvidia-gpu.* could not be selected"):
+    with pytest.raises(SystemExit, match=r"nvidia-gpu.* could not be selected"):
         target_for()._select_engine("nvidia-gpu")
 
 
 def test_switching_to_streaming_clears_a_previous_variant_suffix(fake_run, monkeypatch):
-    monkeypatch.setattr(_run, "_run", fake_run)
-    monkeypatch.setattr(_run, "wait_for_socket", lambda path, **kw: True)
+    monkeypatch.setattr(_snap_target, "_run", fake_run)
+    monkeypatch.setattr(_snap_target, "wait_for_socket", lambda path, **kw: True)
     target = target_for()
     target.config_suffix = "arm3s"
 
@@ -584,8 +575,8 @@ def test_switching_to_streaming_clears_a_previous_variant_suffix(fake_run, monke
 def test_a_batch_config_variant_sets_the_toggle_false_and_still_applies(fake_run, monkeypatch):
     """The quantization axis is a batch-mode knob; before configs carried their
     own modes it could not be swept at all."""
-    monkeypatch.setattr(_run, "_run", fake_run)
-    monkeypatch.setattr(_run, "wait_for_socket", lambda path, **kw: True)
+    monkeypatch.setattr(_snap_target, "_run", fake_run)
+    monkeypatch.setattr(_snap_target, "wait_for_socket", lambda path, **kw: True)
     target = target_for()
 
     target.apply(
@@ -594,15 +585,16 @@ def test_a_batch_config_variant_sets_the_toggle_false_and_still_applies(fake_run
         togglable=True,
     )
 
-    assert target.streaming is False and target.config_suffix == "int8"
+    assert target.streaming is False
+    assert target.config_suffix == "int8"
     assert fake_run.ran("set", "streaming=false", "compute-type=int8")
 
 
 def test_a_batch_only_snap_is_never_told_about_streaming(fake_run, monkeypatch):
     """Setting the key on a snap that does not have one fails, and would take
     the whole target down over a no-op."""
-    monkeypatch.setattr(_run, "_run", fake_run)
-    monkeypatch.setattr(_run, "wait_for_socket", lambda path, **kw: True)
+    monkeypatch.setattr(_snap_target, "_run", fake_run)
+    monkeypatch.setattr(_snap_target, "wait_for_socket", lambda path, **kw: True)
 
     target_for().apply(mode=BATCH, variant=None, togglable=False)
 
@@ -610,8 +602,8 @@ def test_a_batch_only_snap_is_never_told_about_streaming(fake_run, monkeypatch):
 
 
 def test_a_model_switch_that_loses_the_socket_is_fatal(fake_run, monkeypatch):
-    monkeypatch.setattr(_run, "_run", fake_run)
-    monkeypatch.setattr(_run, "wait_for_socket", lambda path, **kw: False)
+    monkeypatch.setattr(_snap_target, "_run", fake_run)
+    monkeypatch.setattr(_snap_target, "wait_for_socket", lambda path, **kw: False)
     with pytest.raises(SystemExit, match="did not return after switching to tiny"):
         target_for().use_model("tiny")
 
@@ -624,8 +616,8 @@ def test_a_model_switch_that_loses_the_socket_is_fatal(fake_run, monkeypatch):
     ],
 )
 def test_a_mode_switch_that_loses_the_socket_is_fatal(fake_run, monkeypatch, variant, message):
-    monkeypatch.setattr(_run, "_run", fake_run)
-    monkeypatch.setattr(_run, "wait_for_socket", lambda path, **kw: False)
+    monkeypatch.setattr(_snap_target, "_run", fake_run)
+    monkeypatch.setattr(_snap_target, "wait_for_socket", lambda path, **kw: False)
     with pytest.raises(SystemExit, match=message):
         target_for().apply(mode=STREAMING, variant=variant, togglable=True)
 
@@ -659,7 +651,7 @@ def test_a_target_runs_only_the_languages_it_names():
 class FakeTarget:
     def __init__(self, pid=None, streaming=False, apply_error=None):
         self.snap = "myna-whisper"
-        self.socket = Path("/tmp/myna-whisper.sock")
+        self.socket = Path("/nonexistent/myna-whisper.sock")
         self.streaming = streaming
         self.pid = pid
         self.label = f"myna-whisper/cpu/tiny/{'streaming' if streaming else 'batch'}"
@@ -846,7 +838,7 @@ TRACE = [
 class FakeSampler:
     """Stands in for the telemetry child: records its span, replays TRACE."""
 
-    spans: list[str] = []
+    spans: ClassVar[list[str]] = []
     error: str | None = None
 
     def __init__(self, pid):
@@ -863,7 +855,7 @@ class FakeSampler:
 @pytest.fixture
 def fake_sampler(monkeypatch):
     FakeSampler.spans = []
-    monkeypatch.setattr(_run, "TelemetrySampler", FakeSampler)
+    monkeypatch.setattr(_sweep, "TelemetrySampler", FakeSampler)
     return FakeSampler
 
 
@@ -907,10 +899,12 @@ def test_the_cell_trace_and_its_verdict_are_written_to_the_sidecar(
     assert all(s["schema_version"] == SCHEMA_VERSION for s in (*samples, cell))
     assert cell["kind"] == "cell"
     assert cell["snap"] == "myna-whisper"
-    assert cell["peak_rss_mb"] == 1200.0 and cell["peak_vram_mb"] == 800.0
+    assert cell["peak_rss_mb"] == 1200.0
+    assert cell["peak_vram_mb"] == 800.0
     # 30 J of RAPL + 80 J of GPU over the cold and the warm row's 10 s of audio.
     assert cell["audio_seconds"] == 10.0
-    assert cell["energy_j"] == 110.0 and cell["j_per_audio_s"] == 11.0
+    assert cell["energy_j"] == 110.0
+    assert cell["j_per_audio_s"] == 11.0
     assert cell["throttled"] == {"cpu": None, "gpu": True}
     assert cell["gpu_throttle_reasons"] == ["sw_power_cap"]
     assert cell["telemetry_error"] is None
@@ -933,7 +927,7 @@ def test_a_failed_sampler_is_named_in_the_cell_row(tmp_path, monkeypatch, capsys
             self.error = "telemetry sampler exited 1 before the cell ended"
             return []
 
-    monkeypatch.setattr(_run, "TelemetrySampler", Dead)
+    monkeypatch.setattr(_sweep, "TelemetrySampler", Dead)
     resources = tmp_path / "resources.jsonl"
     sweep(tmp_path, FakeTarget(pid=4242), sample_resources=True, resources_path=resources)
     (cell,) = read_sidecar(resources)
@@ -955,7 +949,8 @@ def test_the_trace_is_written_even_when_the_target_crashed(tmp_path, monkeypatch
     sweep(tmp_path, FakeTarget(pid=4242), sample_resources=True, resources_path=resources)
 
     cell = read_sidecar(resources)[-1]
-    assert cell["kind"] == "cell" and cell["j_per_audio_s"] is None
+    assert cell["kind"] == "cell"
+    assert cell["j_per_audio_s"] is None
 
 
 def test_no_sidecar_is_written_when_the_service_has_no_pid(tmp_path, monkeypatch):
@@ -1022,7 +1017,7 @@ def test_run_refuses_without_root_before_touching_any_snap(tmp_path, monkeypatch
     config = write_config(tmp_path / "bench.yaml", manifest=str(manifest))
     monkeypatch.setattr(_run.os, "geteuid", lambda: 1000)
     monkeypatch.setattr(
-        _run.subprocess, "run", lambda *a, **kw: pytest.fail("ran a snap command as non-root")
+        subprocess, "run", lambda *a, **kw: pytest.fail("ran a snap command as non-root")
     )
 
     with pytest.raises(SystemExit, match="needs root"):
@@ -1149,7 +1144,7 @@ def stub_target(monkeypatch):
     class Stub(SnapTarget):
         started = 0
         stopped = 0
-        events: list[str] = []
+        events: ClassVar[list[str]] = []
 
         def hash_files(self):
             type(self).events.append("hash")
@@ -1185,6 +1180,7 @@ def stub_target(monkeypatch):
     Stub.started = Stub.stopped = 0
     Stub.events = []
     monkeypatch.setattr(_run, "SnapTarget", Stub)
+    monkeypatch.setattr(_plan, "SnapTarget", Stub)
     return Stub
 
 
@@ -1200,7 +1196,8 @@ def test_a_sweep_writes_the_machine_header_then_one_record_per_target(
     lines = [json.loads(ln) for ln in out.read_text(encoding="utf-8").splitlines()]
     assert lines[0]["type"] == "machine"
     assert lines[1]["label"] == "myna-whisper/cpu/tiny/batch"
-    assert stub_target.started == 1 and stub_target.stopped == 1
+    assert stub_target.started == 1
+    assert stub_target.stopped == 1
     assert "MATRIX" in capsys.readouterr().out
 
 
@@ -1321,7 +1318,9 @@ def test_every_cell_streams_its_events_to_the_sidecar(tmp_path, corpus, stub_tar
     cmd_run(RunArgs(config, out=out))
 
     sinks = {id(call["events_fp"]) for call in calls}
-    assert len(calls) == 2 and len(sinks) == 1 and calls[0]["events_fp"] is not None
+    assert len(calls) == 2
+    assert len(sinks) == 1
+    assert calls[0]["events_fp"] is not None
 
 
 def test_keep_results_appends_to_the_existing_file(

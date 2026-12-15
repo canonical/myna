@@ -14,7 +14,7 @@ pytestmark = pytest.mark.repo_tree
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "dev"))
 
-import accuracy  # noqa: E402
+import accuracy
 
 STATUS = "engine: cpu\nservices:\n    server: active\nmodel:\n    name: tiny\n"
 
@@ -78,7 +78,8 @@ def test_the_worst_clips_come_worst_first_and_skip_the_cold_one(tmp_path):
     worst = accuracy.worst_clips(results, "myna-fake/cpu/tiny/batch", "en")
 
     assert [line.split()[0] for line in worst] == ["b", "c", "d"]
-    assert "heard 'heard b'" in worst[0] and "expected 'said b'" in worst[0]
+    assert "heard 'heard b'" in worst[0]
+    assert "expected 'said b'" in worst[0]
 
 
 def test_a_breach_names_the_row_the_language_and_exits_one(tmp_path, monkeypatch, capsys):
@@ -191,10 +192,13 @@ def test_the_bench_is_given_the_corpus_the_sockets_the_locales_and_the_gate(tmp_
     )
     socket = tmp_path / "var/myna-fake/common/share/provider/myna.sock"
     label = "myna-fake/cpu/tiny/streaming"
-    bench = lambda category: (  # noqa: E731
-        f"bench --socket {socket} --manifest {out}/corpus-en_us-cmn_hans_cn/manifest.json "
-        f"--category {category} --label {label} --out {out}/accuracy.jsonl --streaming"
-    )
+
+    def bench(category):
+        return (
+            f"bench --socket {socket} --manifest {out}/corpus-en_us-cmn_hans_cn/manifest.json "
+            f"--category {category} --label {label} --out {out}/accuracy.jsonl --streaming"
+        )
+
     assert rest[:2] == [bench("cmn_hans_cn"), bench("en_us")], "in the ceilings' order"
     assert (
         rest[2]
@@ -209,7 +213,8 @@ def test_a_batch_backend_is_benched_without_the_streaming_flag(tmp_path, monkeyp
     _run(tmp_path, monkeypatch, "myna-fake: {tiny: {en: 5}}\n")
 
     bench = [c for c in _calls(tmp_path) if c.startswith("bench ")]
-    assert len(bench) == 1 and "--streaming" not in bench[0]
+    assert len(bench) == 1
+    assert "--streaming" not in bench[0]
     assert "--label myna-fake/cpu/tiny/batch" in bench[0]
 
 
@@ -245,7 +250,8 @@ def test_only_scores_the_snaps_asked_for(tmp_path, monkeypatch, capsys):
     )
 
     bench = [c for c in _calls(tmp_path) if c.startswith("bench ")]
-    assert len(bench) == 1 and "--category de_de" in bench[0]
+    assert len(bench) == 1
+    assert "--category de_de" in bench[0]
     assert "myna-fake" not in capsys.readouterr().out
 
 

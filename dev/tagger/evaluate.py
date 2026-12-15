@@ -47,7 +47,7 @@ def serve(binary: str, model: Path, tau: float, root: Path, template: Path):
     manifest["tau"] = tau
     (comp / "myna-text-model.json").write_text(json.dumps(manifest))
     sock = root / "text.sock"
-    proc = subprocess.Popen(
+    proc = subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [binary, "--socket", str(sock), "--models", str(root)], stdout=subprocess.DEVNULL
     )
     for _ in range(200):

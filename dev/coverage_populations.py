@@ -195,7 +195,7 @@ def rust_dead_functions(merged_xml: Path) -> dict[str, list[str]]:
     is a dead branch, not a dead function, and the line counts already show it.
     """
     hits: dict[tuple[str, str], int] = {}
-    for cls in ET.parse(merged_xml).getroot().iter("class"):
+    for cls in ET.parse(merged_xml).getroot().iter("class"):  # noqa: S314 - locally generated coverage XML
         filename = cls.get("filename")
         if not filename:
             continue
@@ -296,7 +296,7 @@ def run_statics() -> list[Static]:
             results.append(Static(label, cmd, f"`{binary}` not installed", "skipped"))
             continue
         try:
-            proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=300)
+            proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=300)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         except (OSError, subprocess.SubprocessError) as exc:
             results.append(Static(label, cmd, str(exc), "skipped"))
             continue
@@ -569,7 +569,7 @@ def sources_newer_than(when: float) -> int:
     """
     try:
         listing = subprocess.run(
-            ["git", "ls-files", "-z", "--", "*.rs", "*.py"],
+            ["git", "ls-files", "-z", "--", "*.rs", "*.py"],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
             cwd=REPO_ROOT,
             capture_output=True,
             text=True,

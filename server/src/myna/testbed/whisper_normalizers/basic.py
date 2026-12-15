@@ -95,6 +95,4 @@ class BasicTextNormalizer:
         s = re.sub(r"\(([^)]+?)\)", "", s)  # remove words between parenthesis
         s = self.clean(s).lower()
 
-        s = re.sub(r"\s+", " ", s)  # replace any successive whitespace characters with a space
-
-        return s
+        return re.sub(r"\s+", " ", s)  # replace any successive whitespace characters with a space

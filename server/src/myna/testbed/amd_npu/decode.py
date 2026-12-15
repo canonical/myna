@@ -48,10 +48,29 @@ NO_SPEECH_THRESHOLD = 0.6
 
 # openai/whisper's tokenizer.non_speech_tokens: symbols and music notes a
 # transcript never needs, suppressed with and without a leading space.
-_NON_SPEECH_SYMBOLS = (
-    list('"#()*+/:;<=>@[\\]^_`{|}~「」『』')
-    + "<< >> <<< >>> -- --- -( -[ (' (\" (( )) ((( ))) [[ ]] {{ }} ♪♪ ♪♪♪".split()
-)
+_NON_SPEECH_SYMBOLS = [
+    *list('"#()*+/:;<=>@[\\]^_`{|}~「」『』'),
+    "<<",
+    ">>",
+    "<<<",
+    ">>>",
+    "--",
+    "---",
+    "-(",
+    "-[",
+    "('",
+    '("',
+    "((",
+    "))",
+    "(((",
+    ")))",
+    "[[",
+    "]]",
+    "{{",
+    "}}",
+    "♪♪",
+    "♪♪♪",
+]
 _MUSIC = "♩♪♫♬♭♮♯"
 
 

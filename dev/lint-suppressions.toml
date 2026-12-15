@@ -512,3 +512,364 @@ why = "pre-existing long function; kept intact in lint-enablement pass"
 path = "client/myna-text/src/commands/table.rs"
 lint = "clippy::too_many_lines"
 why = "pre-existing long function; kept intact in lint-enablement pass"
+
+# Audit actual Python comments in source and development tooling. Ruff families
+# match individual codes; all type-ignore codes are guarded, including blankets.
+[python]
+paths = ["server", "dev"]
+lints = ["E", "W", "F", "I", "UP", "B", "C", "S", "SIM", "RET", "PT", "RUF", "T", "type:*"]
+
+[[python.approved]]
+path = "dev/accuracy.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/adapter_coverage.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/coverage_lib.py"
+lint = "S314"
+why = "Only locally generated coverage reports are parsed; no remote XML input."
+
+[[python.approved]]
+path = "dev/coverage_populations.py"
+lint = "S314"
+why = "Only locally generated coverage reports are parsed; no remote XML input."
+
+[[python.approved]]
+path = "dev/coverage_populations.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/coverage_populations.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "dev/fetch_funasr_model.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/patch_cov.py"
+lint = "S314"
+why = "Only locally generated coverage reports are parsed; no remote XML input."
+
+[[python.approved]]
+path = "dev/patch_cov.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/patch_cov.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "dev/plugin_eval.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/plugin_eval_record.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/plugin_eval_synth.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/plugin_eval_synth.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "dev/repair_eval.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/snap-inputs.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/snap-inputs.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "dev/synth_cues.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/synth_cues.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "dev/tagger/evaluate.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/tagger/gen.py"
+lint = "S311"
+why = "Seeded randomness generates reproducible evaluation audio, ordering or test cases, not secrets."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/_audio.py"
+lint = "S311"
+why = "Seeded randomness generates reproducible evaluation audio, ordering or test cases, not secrets."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/_schedule.py"
+lint = "S311"
+why = "Seeded randomness generates reproducible evaluation audio, ordering or test cases, not secrets."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/_snap_artifacts.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/_snap_artifacts.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/_snap_target.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/_snap_target.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/_telemetry.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/_telemetry.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/corpus_chinese.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/corpus_chinese.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/corpus_english.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/corpus_english.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/guard.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/guard.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/machine.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/benchmarker/test_plan.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/benchmarker/test_plan.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/tests/test_deb_versions.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_deb_versions.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/tests/test_dictation_lib.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_dictation_lib.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/tests/test_e2e_backends.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_e2e_dictation_lib.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_e2e_dictation_lib.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/tests/test_e2e_runner.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_e2e_runner.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/tests/test_e2e_tools.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_metrics.py"
+lint = "S311"
+why = "Seeded randomness generates reproducible evaluation audio, ordering or test cases, not secrets."
+
+[[python.approved]]
+path = "server/tests/test_plugin_eval.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_release_notes.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_release_notes.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/tests/test_snap_packaging.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_snap_packaging.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/tests/test_snapshot_changelog.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_snapshot_changelog.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/tests/test_tagger_gen.py"
+lint = "S311"
+why = "Seeded randomness generates reproducible evaluation audio, ordering or test cases, not secrets."
+
+[[python.approved]]
+path = "server/tests/test_version.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_version.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "dev/indicconformer/export_indicconformer_onnx.py"
+lint = "S310"
+why = "Download URLs are fixed HTTPS model or snap-store endpoints."
+
+[[python.approved]]
+path = "dev/nemotron/export_nemotron_onnx.py"
+lint = "S310"
+why = "Download URLs are fixed HTTPS model or snap-store endpoints."
+
+[[python.approved]]
+path = "dev/parakeet/export_parakeet_onnx.py"
+lint = "S310"
+why = "Download URLs are fixed HTTPS model or snap-store endpoints."
+
+[[python.approved]]
+path = "dev/parakeet/fetch_parakeet_onnx.py"
+lint = "S310"
+why = "Download URLs are fixed HTTPS model or snap-store endpoints."
+
+[[python.approved]]
+path = "dev/prime-snap-cache.py"
+lint = "S310"
+why = "Download URLs are fixed HTTPS model or snap-store endpoints."
+
+[[python.approved]]
+path = "dev/stage-models.py"
+lint = "S310"
+why = "Download URLs are fixed HTTPS model or snap-store endpoints."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/_summarize.py"
+lint = "type:literal-required"
+why = "LATENCY_STATISTICS maps validated names to Summary TypedDict keys; dynamic indexing is deliberate."
+
+[[python.approved]]
+path = "server/src/myna/benchmarker/corpus_english.py"
+lint = "S310"
+why = "Requests use the fixed HTTPS LibriSpeech download endpoint and headers, not user-selected schemes."
+
+[[python.approved]]
+path = "server/src/myna/testbed/harness.py"
+lint = "type:union-attr"
+why = "The event discriminator is checked for transcription.done before accessing its text."
+
+[[python.approved]]
+path = "server/src/myna/testbed/parakeet.py"
+lint = "type:attr-defined"
+why = "ONNX Runtime sessions provide get_providers but ship no usable type annotations."
+
+[[python.approved]]
+path = "dev/charlie_evals.py"
+lint = "E402"
+why = "The standalone developer CLI inserts server/src into sys.path before importing Myna."
+
+[[python.approved]]
+path = "server/src/myna/testbed/whisper_normalizers/english.py"
+lint = "C901"
+why = "Frozen OpenAI v20250625 number grammar is kept in upstream order to preserve normalization semantics."

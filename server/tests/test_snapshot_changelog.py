@@ -39,8 +39,12 @@ myna-config (0.2.0-0ubuntu1) stonking; urgency=medium
 
 
 def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(repo), *args], env=GIT_ENV, check=True, capture_output=True, text=True
+    return subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["git", "-C", str(repo), *args],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
+        env=GIT_ENV,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout.strip()
 
 
@@ -63,8 +67,8 @@ def repo(tmp_path: Path) -> Path:
 
 
 def _changelog(repo: Path, version: str = "0.2.0+git2.abc-0ubuntu1~ppa1") -> str:
-    return subprocess.run(
-        ["python3", str(SCRIPT), str(repo), version, "resolute"],
+    return subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["python3", str(SCRIPT), str(repo), version, "resolute"],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         env=GIT_ENV,
         check=True,
         capture_output=True,
@@ -148,8 +152,8 @@ def test_the_result_parses_as_a_debian_changelog(repo: Path, tmp_path: Path) -> 
     _commit(repo, "client/myna-config/src/b.rs", "fix(config): turn the extension on")
     path = tmp_path / "changelog"
     path.write_text(_changelog(repo), encoding="utf-8")
-    fields = subprocess.run(
-        ["dpkg-parsechangelog", "-l", str(path), "-S", "Version"],
+    fields = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["dpkg-parsechangelog", "-l", str(path), "-S", "Version"],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         check=True,
         capture_output=True,
         text=True,

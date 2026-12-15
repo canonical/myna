@@ -17,8 +17,8 @@ pytestmark = pytest.mark.repo_tree
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "dev"))
 
-import plugin_eval  # noqa: E402
-import plugin_eval_record  # noqa: E402
+import plugin_eval
+import plugin_eval_record
 
 EVAL = REPO_ROOT / "text-snap/evals/punctuation/spoken-punctuation-en-GB.md"
 
@@ -66,7 +66,8 @@ def test_itn_cases_are_scored_apart_from_the_step_cases():
         {"id": "05", "itn": True, "exact": False, "dist": 2, "golden_len": 10},
     ]
     step, numbers = plugin_eval.split_itn(rows)
-    assert [r["id"] for r in step] == ["01"] and [r["id"] for r in numbers] == ["05"]
+    assert [r["id"] for r in step] == ["01"]
+    assert [r["id"] for r in numbers] == ["05"]
     assert plugin_eval.summarize(step)["cer"] == 0
     assert plugin_eval.summarize(numbers)["cer"] == 0.2
     assert plugin_eval.summarize(rows)["exact"] == 1
@@ -86,8 +87,10 @@ def test_dropping_a_group_also_leaves_the_default_list(tmp_path):
     )
     out = plugin_eval.drop_group(tmp_path / "m", "quotes", tmp_path / "out")
     text = (out / "p/commands/en.conf").read_text()
-    assert "[quotes]" not in text and "open quote" not in text
-    assert "default = layout" in text and "quotes" not in text
+    assert "[quotes]" not in text
+    assert "open quote" not in text
+    assert "default = layout" in text
+    assert "quotes" not in text
     assert "new line" in text
 
 
@@ -148,7 +151,7 @@ def test_a_killed_eval_takes_its_text_provider_with_it(tmp_path: Path, sig: int)
     provider = tmp_path / "provider"
     provider.write_text(f'#!/bin/sh\necho $$ > {pidfile}\ntouch "$2"\nexec sleep 60\n')
     provider.chmod(provider.stat().st_mode | stat.S_IXUSR)
-    harness = subprocess.Popen(
+    harness = subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [
             sys.executable,
             "-c",

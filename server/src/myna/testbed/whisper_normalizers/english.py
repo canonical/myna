@@ -189,7 +189,7 @@ class EnglishNumberNormalizer:
         )
         self.literal_words = {"one", "ones"}
 
-    def process_words(self, words: list[str]) -> Iterator[str]:
+    def process_words(self, words: list[str]) -> Iterator[str]:  # noqa: C901 - frozen upstream number grammar
         prefix: str | None = None
         value: str | int | None = None
         skip = False
@@ -217,7 +217,8 @@ class EnglishNumberNormalizer:
             if skip:
                 skip = False
                 continue
-            assert current is not None  # only the padding is None
+            if not (current is not None):
+                raise AssertionError("Invariant failed: current is not None")
 
             next_is_numeric = next is not None and re.match(r"^\d+(\.\d+)?$", next)
             has_prefix = current[0] in self.prefixes
@@ -225,7 +226,8 @@ class EnglishNumberNormalizer:
             if re.match(r"^\d+(\.\d+)?$", current_without_prefix):
                 # arabic numbers (potentially with signs and fractions)
                 f = to_fraction(current_without_prefix)
-                assert f is not None
+                if not (f is not None):
+                    raise AssertionError("Invariant failed: f is not None")
                 if value is not None:
                     if isinstance(value, str) and value.endswith("."):
                         # concatenate decimals / ip address components
@@ -235,10 +237,7 @@ class EnglishNumberNormalizer:
                         yield output(value)
 
                 prefix = current[0] if has_prefix else prefix
-                if f.denominator == 1:
-                    value = f.numerator  # store integers as int
-                else:
-                    value = current_without_prefix
+                value = f.numerator if f.denominator == 1 else current_without_prefix
             elif current not in self.words:
                 # non-numeric words
                 if value is not None:
@@ -253,7 +252,8 @@ class EnglishNumberNormalizer:
                     value = ones
                 elif isinstance(value, str) or prev in self.ones:
                     if prev in self.tens and ones < 10:  # replace the last zero with the digit
-                        assert str(value)[-1] == "0"
+                        if not (str(value)[-1] == "0"):
+                            raise AssertionError('Invariant failed: str(value)[-1] == "0"')
                         value = str(value)[:-1] + str(ones)
                     else:
                         value = str(value) + str(ones)
@@ -274,7 +274,8 @@ class EnglishNumberNormalizer:
                     yield output(str(ones) + suffix)
                 elif isinstance(value, str) or prev in self.ones:
                     if prev in self.tens and ones < 10:
-                        assert str(value)[-1] == "0"
+                        if not (str(value)[-1] == "0"):
+                            raise AssertionError('Invariant failed: str(value)[-1] == "0"')
                         yield output(str(value)[:-1] + str(ones) + suffix)
                     else:
                         yield output(str(value) + str(ones) + suffix)
@@ -437,9 +438,7 @@ class EnglishNumberNormalizer:
         s = re.sub(r"([0-9])([a-z])", r"\1 \2", s)
 
         # but remove spaces which could be a suffix
-        s = re.sub(r"([0-9])\s+(st|nd|rd|th|s)\b", r"\1\2", s)
-
-        return s
+        return re.sub(r"([0-9])\s+(st|nd|rd|th|s)\b", r"\1\2", s)
 
     def postprocess(self, s: str) -> str:
         def combine_cents(m: Match[str]) -> str:
@@ -462,16 +461,12 @@ class EnglishNumberNormalizer:
         s = re.sub(r"[€£$]0.([0-9]{1,2})\b", extract_cents, s)
 
         # write "one(s)" instead of "1(s)", just for the readability
-        s = re.sub(r"\b1(s?)\b", r"one\1", s)
-
-        return s
+        return re.sub(r"\b1(s?)\b", r"one\1", s)
 
     def __call__(self, s: str) -> str:
         s = self.preprocess(s)
         s = " ".join(word for word in self.process_words(s.split()) if word is not None)
-        s = self.postprocess(s)
-
-        return s
+        return self.postprocess(s)
 
 
 class EnglishSpellingNormalizer:
@@ -572,6 +567,4 @@ class EnglishTextNormalizer:
         s = re.sub(r"[.$¢€£]([^0-9])", r" \1", s)
         s = re.sub(r"([^0-9])%", r"\1 ", s)
 
-        s = re.sub(r"\s+", " ", s)  # replace any successive whitespaces with a space
-
-        return s
+        return re.sub(r"\s+", " ", s)  # replace any successive whitespaces with a space

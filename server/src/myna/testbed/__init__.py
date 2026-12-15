@@ -41,6 +41,7 @@ from myna.testbed.metrics import (
 from myna.testbed.sources import WavFileSource
 
 __all__ = [
+    "NORMALIZER_VERSION",
     "Adapter",
     "Candidate",
     "Clip",
@@ -51,7 +52,6 @@ __all__ = [
     "Harness",
     "KeywordScore",
     "Metrics",
-    "NORMALIZER_VERSION",
     "ResultRecord",
     "ScriptStep",
     "StreamingTelemetry",

@@ -48,7 +48,7 @@ def main() -> int:
     # One-time import: modelscope is NOT a server runtime dep — this script is
     # a dev/build-time tool only.
     try:
-        from modelscope.hub.snapshot_download import snapshot_download  # type: ignore
+        from modelscope.hub.snapshot_download import snapshot_download
     except ImportError:
         print("modelscope not installed. Installing...", file=sys.stderr)
         import subprocess
@@ -57,11 +57,11 @@ def main() -> int:
         package = "modelscope>=1.34"
         installer = ["uv", "pip", "install", "--quiet", package]
         try:
-            subprocess.check_call(installer, stdout=sys.stderr)
+            subprocess.check_call(installer, stdout=sys.stderr)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         except (FileNotFoundError, subprocess.CalledProcessError):
             pip = [sys.executable, "-m", "pip", "install", "--break-system-packages", package]
-            subprocess.check_call(pip, stdout=sys.stderr)
-        from modelscope.hub.snapshot_download import snapshot_download  # type: ignore
+            subprocess.check_call(pip, stdout=sys.stderr)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        from modelscope.hub.snapshot_download import snapshot_download
 
     print(f"⬇️  Downloading {MODELSCOPE_REPO}@{REVISION} from ModelScope...")
     snapshot_dir = snapshot_download(

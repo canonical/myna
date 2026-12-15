@@ -51,7 +51,7 @@ def test_round_robin_stops_at_n_mid_row():
 def test_decode_audio_pipes_the_bytes_through_ffmpeg_at_16k_mono(monkeypatch):
     seen = {}
 
-    def run(cmd, input=None, **kwargs):  # noqa: A002
+    def run(cmd, input=None, **kwargs):
         seen["cmd"] = cmd
         seen["input"] = input
         return subprocess.CompletedProcess(cmd, 0, stdout=tone(0.1).tobytes())
@@ -61,7 +61,8 @@ def test_decode_audio_pipes_the_bytes_through_ffmpeg_at_16k_mono(monkeypatch):
 
     assert seen["input"] == b"fake-flac"
     assert seen["cmd"][0] == "ffmpeg"
-    assert "-ar" in seen["cmd"] and str(RATE) in seen["cmd"]
+    assert "-ar" in seen["cmd"]
+    assert str(RATE) in seen["cmd"]
     assert seen["cmd"][seen["cmd"].index("-ac") + 1] == "1"
     assert len(samples) == int(0.1 * RATE)
 
@@ -130,7 +131,8 @@ def test_build_writes_the_attribution_notice(tmp_path, tarball):
     out = tmp_path / "corpus"
     build(out, tarball, 1, subset="dev-clean", select="balanced")
     notice = (out / "NOTICE").read_text(encoding="utf-8")
-    assert "CC-BY-4.0" in notice and "Panayotov" in notice
+    assert "CC-BY-4.0" in notice
+    assert "Panayotov" in notice
 
 
 @pytest.mark.usefixtures("stub_decode")
@@ -317,7 +319,8 @@ def test_a_short_cache_is_refetched_rather_than_trusted(tmp_path, monkeypatch, c
 
     assert dest.read_bytes() == b"x" * 100
     out = capsys.readouterr().out
-    assert "expected" in out and "earlier download did not finish" in out
+    assert "expected" in out
+    assert "earlier download did not finish" in out
 
 
 def test_an_unverifiable_cache_is_used_but_flagged(tmp_path, monkeypatch, capsys):
@@ -370,9 +373,8 @@ def test_a_truncated_body_is_not_promoted_to_the_cache(tmp_path, monkeypatch):
 def test_a_file_that_is_not_an_archive_at_all_says_so(tmp_path):
     junk = tmp_path / "junk.tar.gz"
     junk.write_bytes(b"this is not a tarball")
-    with pytest.raises(SystemExit, match="not a complete archive"):
-        with open_split(junk):
-            pass
+    with pytest.raises(SystemExit, match="not a complete archive"), open_split(junk):
+        pass
 
 
 # ─── keyword tier ────────────────────────────────────────────────────────────

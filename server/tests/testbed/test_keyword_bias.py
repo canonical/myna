@@ -128,7 +128,8 @@ def test_a_prefix_is_not_complete():
 def test_extending_a_match_is_reported():
     bias = _bias("Siobhan")
     state, extended = bias.advance(_walk(bias, " Si"), ID["ob"])
-    assert extended and state == _walk(bias, " Si", "ob")
+    assert extended
+    assert state == _walk(bias, " Si", "ob")
 
 
 def test_a_token_off_the_path_breaks_the_match_back_to_the_root():

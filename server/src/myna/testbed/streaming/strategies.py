@@ -82,7 +82,7 @@ _CUT_QUIET_RATIO = 0.25
 # Scripts written without spaces between words (CJK ideographs, kana,
 # fullwidth forms): a decoder that cannot segment words emits one token per
 # character, and region joins add no space beside them.
-UNSPACED_CHARS = "\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef"
+UNSPACED_CHARS = "\u3000-ヿ㐀-䶿一-鿿豈-\ufaff\uff00-\uffef"
 
 
 @dataclass(frozen=True)

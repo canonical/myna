@@ -89,7 +89,11 @@ async def test_unload_trims_the_heap_after_the_adapter_releases():
     stub = StubService()
     life = LifecycleService(stub)
     seen = []
-    with mock.patch.object(lifecycle, "_malloc_trim", lambda: seen.append(stub.unloaded)):
+
+    def record_trim():
+        seen.append(stub.unloaded)
+
+    with mock.patch.object(lifecycle, "_malloc_trim", record_trim):
         await life.unload()
     assert seen == [1]
 
@@ -104,9 +108,13 @@ async def test_a_long_session_trims_the_heap_while_it_runs():
 
     life = LifecycleService(LongService())
     seen = []
+
+    def record_trim():
+        seen.append(life.busy)
+
     with (
         mock.patch.object(lifecycle, "TRIM_INTERVAL_S", 0.05),
-        mock.patch.object(lifecycle, "_malloc_trim", lambda: seen.append(life.busy)),
+        mock.patch.object(lifecycle, "_malloc_trim", record_trim),
     ):
         await _run_one(life)
         count = len(seen)

@@ -226,11 +226,13 @@ async def test_completed_reports_the_audio_duration_as_usage(stock_frames):
 
 async def test_a_rejected_model_is_an_openai_error_event(tmp_path):
     socket_path = tmp_path / "myna.sock"
-    async with serve_unix(FakeAdapter(), socket_path):
-        async with unix_connect(str(socket_path), ping_interval=None) as ws:
-            as_openai_server_event(json.loads(await ws.recv()))
-            await ws.send(json.dumps(stock_session_update("gpt-4o-transcribe")))
-            error = as_openai_server_event(json.loads(await ws.recv()))
+    async with (
+        serve_unix(FakeAdapter(), socket_path),
+        unix_connect(str(socket_path), ping_interval=None) as ws,
+    ):
+        as_openai_server_event(json.loads(await ws.recv()))
+        await ws.send(json.dumps(stock_session_update("gpt-4o-transcribe")))
+        error = as_openai_server_event(json.loads(await ws.recv()))
     assert error.type == "error"
     assert error.error.type == "invalid_request_error"
     assert "gpt-4o-transcribe" in error.error.message
@@ -268,9 +270,11 @@ async def test_a_model_with_an_engine_is_a_stock_openai_model_string(tmp_path, a
 
 async def test_the_greeting_offers_the_default_engine(tmp_path):
     socket_path = tmp_path / "myna.sock"
-    async with serve_unix(_pool_of_two_engines(), socket_path):
-        async with unix_connect(str(socket_path), ping_interval=None) as ws:
-            greeting = json.loads(await ws.recv())
+    async with (
+        serve_unix(_pool_of_two_engines(), socket_path),
+        unix_connect(str(socket_path), ping_interval=None) as ws,
+    ):
+        greeting = json.loads(await ws.recv())
     assert greeting["session"]["audio"]["input"]["transcription"]["model"] == "fake@gpu"
 
 
@@ -278,11 +282,13 @@ async def test_an_engine_this_machine_lacks_is_a_rejected_model(tmp_path):
     from myna.server.pool import ModelPool
 
     socket_path = tmp_path / "myna.sock"
-    async with serve_unix(ModelPool([(FakeAdapter(), "cpu", None)], default="cpu"), socket_path):
-        async with unix_connect(str(socket_path), ping_interval=None) as ws:
-            as_openai_server_event(json.loads(await ws.recv()))
-            await ws.send(json.dumps(stock_session_update("fake@gpu")))
-            error = as_openai_server_event(json.loads(await ws.recv()))
+    async with (
+        serve_unix(ModelPool([(FakeAdapter(), "cpu", None)], default="cpu"), socket_path),
+        unix_connect(str(socket_path), ping_interval=None) as ws,
+    ):
+        as_openai_server_event(json.loads(await ws.recv()))
+        await ws.send(json.dumps(stock_session_update("fake@gpu")))
+        error = as_openai_server_event(json.loads(await ws.recv()))
     assert error.type == "error"
     assert "fake@gpu" in error.error.message
 
@@ -322,15 +328,15 @@ async def test_keywords_round_trips_as_a_stock_openai_field(tmp_path):
     receiving it back on ``session.updated``, parses every frame as a valid
     OpenAI event with no schema violation."""
     socket_path = tmp_path / "myna.sock"
-    async with serve_unix(FakeAdapter(keywords=True), socket_path):
-        async with unix_connect(str(socket_path), ping_interval=None) as ws:
-            as_openai_server_event(json.loads(await ws.recv()))  # greeting
-            await ws.send(
-                json.dumps(
-                    stock_session_update("fake", language="en", keywords=["kernel", "Siobhan"])
-                )
-            )
-            updated = json.loads(await ws.recv())
+    async with (
+        serve_unix(FakeAdapter(keywords=True), socket_path),
+        unix_connect(str(socket_path), ping_interval=None) as ws,
+    ):
+        as_openai_server_event(json.loads(await ws.recv()))  # greeting
+        await ws.send(
+            json.dumps(stock_session_update("fake", language="en", keywords=["kernel", "Siobhan"]))
+        )
+        updated = json.loads(await ws.recv())
     event = as_openai_server_event(updated)  # raises on a schema violation
     assert event.type == w.SESSION_UPDATED
     transcription = updated["session"]["audio"]["input"]["transcription"]
@@ -341,13 +347,15 @@ async def test_a_rejected_keywords_is_an_openai_error_event(tmp_path):
     """The entry-count limit closes the connection the same way a rejected
     model does: a valid OpenAI ``error``, not a hang or a silent truncation."""
     socket_path = tmp_path / "myna.sock"
-    async with serve_unix(FakeAdapter(), socket_path):
-        async with unix_connect(str(socket_path), ping_interval=None) as ws:
-            as_openai_server_event(json.loads(await ws.recv()))
-            await ws.send(
-                json.dumps(stock_session_update("fake", keywords=[f"word{i}" for i in range(101)]))
-            )
-            error = as_openai_server_event(json.loads(await ws.recv()))
+    async with (
+        serve_unix(FakeAdapter(), socket_path),
+        unix_connect(str(socket_path), ping_interval=None) as ws,
+    ):
+        as_openai_server_event(json.loads(await ws.recv()))
+        await ws.send(
+            json.dumps(stock_session_update("fake", keywords=[f"word{i}" for i in range(101)]))
+        )
+        error = as_openai_server_event(json.loads(await ws.recv()))
     assert error.type == "error"
     assert error.error.type == "invalid_request_error"
 
@@ -378,16 +386,17 @@ async def test_a_malformed_append_is_an_openai_error_not_a_hang(tmp_path):
     on a ``completed`` that cannot come."""
     socket_path = tmp_path / "myna.sock"
     frames: list[dict[str, Any]] = []
-    async with serve_unix(FakeAdapter(), socket_path):
-        async with unix_connect(str(socket_path), ping_interval=None) as ws:
-            await ws.recv()
-            await ws.send(json.dumps(stock_session_update("fake")))
-            await ws.recv()
-            await ws.send(json.dumps({"type": "input_audio_buffer.append", "audio": 12345}))
-            await ws.send(json.dumps({"type": "input_audio_buffer.commit"}))
-            with pytest.raises(ConnectionClosed):
-                while True:  # everything the client sees, ending in the close
-                    frames.append(json.loads(await asyncio.wait_for(ws.recv(), timeout=5)))
+    async with (
+        serve_unix(FakeAdapter(), socket_path),
+        unix_connect(str(socket_path), ping_interval=None) as ws,
+    ):
+        await ws.recv()
+        await ws.send(json.dumps(stock_session_update("fake")))
+        await ws.recv()
+        await ws.send(json.dumps({"type": "input_audio_buffer.append", "audio": 12345}))
+        await ws.send(json.dumps({"type": "input_audio_buffer.commit"}))
+        with pytest.raises(ConnectionClosed):
+            await _receive_until_closed(ws, frames)
     [error] = [f for f in frames if f["type"] == w.ERROR]
     assert as_openai_server_event(error).error.type == "invalid_request_error"
     # the commit was never read, so nothing acknowledged the item the adapter
@@ -535,3 +544,8 @@ async def test_a_stock_24k_client_reaches_the_adapter_at_16k(tmp_path):
     assert updated.session.audio.input.format.rate == 24_000
     completed = as_openai_server_event(frames[-1])
     assert completed.usage.seconds == pytest.approx(1.0)
+
+
+async def _receive_until_closed(ws, frames):
+    while True:
+        frames.append(json.loads(await asyncio.wait_for(ws.recv(), timeout=5)))

@@ -51,7 +51,7 @@ def cmd_make(args: argparse.Namespace) -> None:
         )
         try:
             duration, rate, channels = read_wav_meta(wav)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             print(f"  skipping {wav.name}: {exc}")
             skipped.append(wav.name)
             continue

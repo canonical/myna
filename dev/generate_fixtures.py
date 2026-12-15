@@ -30,13 +30,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server" / "src"
 # The house WAV format and the seeded noise mixer belong to the benchmarker:
 # the synthetic tier and the recorded LibriSpeech tier have to write byte-identical
 # audio, or their corpus ids drift apart for no reason anyone can see.
-from myna.benchmarker._audio import (  # noqa: E402
+from myna.benchmarker._audio import (
     NOISE_SEED,
     NOISE_SNR_DB,
     mix_noise,
     write_wav,
 )
-from myna.testbed.corpus import stamp_corpus  # noqa: E402
+from myna.testbed.corpus import stamp_corpus
 
 TARGET_RATE = 16_000
 

@@ -125,7 +125,8 @@ def test_a_whole_split_reports_progress_as_it_decodes(tmp_path, monkeypatch, cap
     tsv, fleurs_tar = fleurs_files(tmp_path)
     build_fleurs(tmp_path / "fl", tsv, fleurs_tar, "fr_fr")
     out = capsys.readouterr().out
-    assert "2 utterances decoded" in out and "2 clips decoded" in out
+    assert "2 utterances decoded" in out
+    assert "2 clips decoded" in out
 
 
 def test_librispeech_other_is_the_accent_category(tmp_path):
@@ -168,7 +169,9 @@ def test_librispeech_writes_the_attribution_notice(tmp_path):
     tar = librispeech_tar(tmp_path / "t.tar.gz", "test-clean", UTTERANCES)
     build_librispeech(tmp_path / "out", tar, "test-clean")
     notice = (tmp_path / "out" / "NOTICE").read_text(encoding="utf-8")
-    assert "Panayotov" in notice and "CC-BY-4.0" in notice and "test-clean" in notice
+    assert "Panayotov" in notice
+    assert "CC-BY-4.0" in notice
+    assert "test-clean" in notice
 
 
 # ─── FLEURS: one language's whole test split ─────────────────────────────────
@@ -269,7 +272,8 @@ def test_fleurs_manifest_names_licence_pinned_source_split_and_corpus_id(tmp_pat
     assert manifest["reference"] == "raw_transcription"
     assert manifest["corpus_id"] == verify_corpus(manifest_path)
     notice = (tmp_path / "out" / "NOTICE").read_text(encoding="utf-8")
-    assert "Conneau" in notice and "fr_fr" in notice
+    assert "Conneau" in notice
+    assert "fr_fr" in notice
 
 
 # ─── cmd_preset ──────────────────────────────────────────────────────────────
@@ -607,13 +611,13 @@ def test_fleurs_keywords_refuses_a_set_whose_reference_drifted(tmp_path):
     drifted = keyword_set(
         tmp_path, clips={"111.wav": {"text": "Autre.", "keywords": ["x"], "distractors": []}}
     )
-    with pytest.raises(SystemExit, match="111.wav"):
+    with pytest.raises(SystemExit, match=r"111.wav"):
         build_fleurs_keywords(tmp_path / "out", tsv, tar, "fr_fr", drifted)
 
 
 def test_fleurs_keywords_refuses_a_set_naming_a_clip_the_split_lacks(tmp_path):
     tsv, tar = fleurs_files(tmp_path)
-    with pytest.raises(SystemExit, match="999.wav"):
+    with pytest.raises(SystemExit, match=r"999.wav"):
         build_fleurs_keywords(
             tmp_path / "out", tsv, tar, "fr_fr", keyword_set(tmp_path, ordinary=["999.wav"])
         )

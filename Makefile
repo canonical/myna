@@ -123,7 +123,8 @@ fmt-server: ## Format the Python tree in place (ruff format: server, dev/, tests
 	$(WS) py-fmt
 
 .PHONY: lint-suppressions
-lint-suppressions: ## Audit guarded Rust lint suppressions against dev/lint-suppressions.toml
+lint-suppressions: ## Test and audit guarded Rust/Python lint suppressions
+	python3 -I -m unittest discover -s dev -p test_lint_suppressions.py
 	python3 ./dev/lint_suppressions.py
 
 .PHONY: lint-client

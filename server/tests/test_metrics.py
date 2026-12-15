@@ -24,14 +24,14 @@ def test_normalize_strips_punctuation_and_case_but_keeps_contractions():
 
 def test_normalize_folds_unicode_width_and_quotes():
     # fullwidth letters -> ascii (NFKC), smart quotes treated as edge punctuation
-    assert normalize("‘Ｈello’") == "hello"
+    assert normalize("\u2018Ｈello\u2019") == "hello"
 
 
 def test_normalize_folds_typographic_apostrophes_inside_words():
     # FLEURS fr references use U+2019 for elisions; ASCII hypotheses must not
     # split "l'accident" into two words against them.
-    assert normalize("L’accident") == normalize("L'accident") == "l'accident"
-    assert normalize("L‘accident") == "l'accident"  # common curly-quote typo
+    assert normalize("L\u2019accident") == normalize("L'accident") == "l'accident"
+    assert normalize("L\u2018accident") == "l'accident"  # common curly-quote typo
     assert normalize("Lʼaccident") == "l'accident"  # modifier letter apostrophe
 
 
@@ -46,7 +46,7 @@ def test_wer_counts_a_changed_vowel_sign():
 
 
 def test_wer_zero_between_typographic_and_ascii_apostrophe():
-    er = word_error_rate("L’accident", "L'accident")
+    er = word_error_rate("L\u2019accident", "L'accident")
     assert er.rate == 0.0
     assert (er.substitutions, er.deletions, er.insertions) == (0, 0, 0)
 
@@ -60,7 +60,8 @@ def test_wer_is_zero_for_identical_after_normalization():
 def test_wer_counts_one_substitution():
     er = word_error_rate("the quick brown fox", "the quick green fox")
     assert er.substitutions == 1
-    assert er.deletions == 0 and er.insertions == 0
+    assert er.deletions == 0
+    assert er.insertions == 0
     assert er.rate == 1 / 4
 
 
@@ -166,7 +167,7 @@ def _mutate(tokens: list[str], vocabulary: list[str], edits: int, rng: random.Ra
 
 
 @pytest.mark.parametrize(
-    "budget,seed,ref_len,edits,alphabet",
+    ("budget", "seed", "ref_len", "edits", "alphabet"),
     [
         pytest.param(1, 1, 40, 8, "word", id="word-tiny-budget"),
         pytest.param(1, 2, 40, 8, "char", id="char-tiny-budget"),
@@ -188,7 +189,7 @@ def test_checkpointed_matches_oracle_on_mutated_sequences(
     at character granularity). Deterministic and fast; the exhaustive
     version lives in the evidence directory (see the module docstring)."""
     monkeypatch.setattr(metrics_mod, "_DIRECT_CELL_BUDGET", budget)
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311 - reproducible evaluation randomness, not secrets
     vocabulary = [f"w{i}" for i in range(12)] if alphabet == "word" else list("abcde ")
     reference = [rng.choice(vocabulary) for _ in range(ref_len)]
     hypothesis = _mutate(reference, vocabulary, edits, rng)
@@ -210,7 +211,7 @@ def test_checkpointed_matches_oracle_on_fully_independent_short_sequences(monkey
     20 fixed seeds, not a property test: fast and reproducible, with the
     full randomized sweep in the evidence directory."""
     monkeypatch.setattr(metrics_mod, "_DIRECT_CELL_BUDGET", 1)
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311 - reproducible evaluation randomness, not secrets
     alphabet = list("abc")
     reference = [rng.choice(alphabet) for _ in range(rng.randint(0, 12))]
     hypothesis = [rng.choice(alphabet) for _ in range(rng.randint(0, 12))]
@@ -251,16 +252,80 @@ def test_checkpointed_matches_original_on_existing_cases_regardless_of_budget(
 # Short, common-length words (not "word123"-style tokens), so word_count=900
 # lands on the same ~3.5-4k character scale a5-rss actually measured
 # (3539 x ~3640) rather than an inflated one.
-_REALISTIC_VOCABULARY = (
-    "the a is of and to in that it for was on with he as you do at this but "
-    "his by from they we say her she or an will my one all would there their "
-    "what so up out if about who get which go me when make can like time no "
-    "just him know take people into year your good some could them see other"
-).split()
+_REALISTIC_VOCABULARY = [
+    "the",
+    "a",
+    "is",
+    "of",
+    "and",
+    "to",
+    "in",
+    "that",
+    "it",
+    "for",
+    "was",
+    "on",
+    "with",
+    "he",
+    "as",
+    "you",
+    "do",
+    "at",
+    "this",
+    "but",
+    "his",
+    "by",
+    "from",
+    "they",
+    "we",
+    "say",
+    "her",
+    "she",
+    "or",
+    "an",
+    "will",
+    "my",
+    "one",
+    "all",
+    "would",
+    "there",
+    "their",
+    "what",
+    "so",
+    "up",
+    "out",
+    "if",
+    "about",
+    "who",
+    "get",
+    "which",
+    "go",
+    "me",
+    "when",
+    "make",
+    "can",
+    "like",
+    "time",
+    "no",
+    "just",
+    "him",
+    "know",
+    "take",
+    "people",
+    "into",
+    "year",
+    "your",
+    "good",
+    "some",
+    "could",
+    "them",
+    "see",
+    "other",
+]
 
 
 def _long_form_pair(word_count: int, error_rate: float, seed: int) -> tuple[str, str]:
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311 - reproducible evaluation randomness, not secrets
     reference = [rng.choice(_REALISTIC_VOCABULARY) for _ in range(word_count)]
     hypothesis = _mutate(reference, _REALISTIC_VOCABULARY, int(word_count * error_rate), rng)
     return " ".join(reference), " ".join(hypothesis)
@@ -361,7 +426,7 @@ def test_keyword_phrases_match_as_whole_token_runs():
 
 def test_keyword_in_unspaced_script_matches_inside_a_run():
     score = keyword_score(
-        "有了申根签证，你就不必", "有了生耕签证你就不必申根", ["申根", "签证你", "沧龙"]
+        "有了申根签证\uff0c你就不必", "有了生耕签证你就不必申根", ["申根", "签证你", "沧龙"]
     )
     assert (score.in_reference, score.recalled, score.absent, score.false_hits) == (2, 2, 1, 0)
 

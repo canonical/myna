@@ -32,7 +32,7 @@ def write_wav(path, seconds: float = 0.25, rate: int = RATE, channels: int = 1) 
 
 
 class MakeArgs:
-    def __init__(self, dir, out=None, language="en", category="quiet"):  # noqa: A002
+    def __init__(self, dir, out=None, language="en", category="quiet"):
         self.dir = str(dir)
         self.out = str(out) if out else None
         self.language = language
@@ -118,11 +118,11 @@ def test_make_on_a_missing_directory_exits(tmp_path):
 
 
 def test_make_with_no_wavs_exits(tmp_path):
-    with pytest.raises(SystemExit, match="no \\*.wav files found"):
+    with pytest.raises(SystemExit, match=r"no \*.wav files found"):
         cmd_make(MakeArgs(tmp_path))
 
 
 def test_make_with_no_usable_clips_explains_the_sidecar_convention(tmp_path):
     write_wav(tmp_path / "orphan.wav")
-    with pytest.raises(SystemExit, match="matching .txt sidecar"):
+    with pytest.raises(SystemExit, match=r"matching .txt sidecar"):
         cmd_make(MakeArgs(tmp_path))

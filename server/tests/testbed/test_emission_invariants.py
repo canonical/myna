@@ -1,6 +1,6 @@
 """Emission-invariant harness (feature 008, T008).
 
-Assertions I1–I7 from specs/008-progressive-emission/contracts/emission-semantics.md,
+Assertions I1-I7 from specs/008-progressive-emission/contracts/emission-semantics.md,
 plus loop-level tests over `run_streaming_loop` with a scripted decode (no
 model loads). Reused by every backend story (whisper, parakeet)
 — the checker functions take any recorded event list.
@@ -31,7 +31,7 @@ FORMAT = AudioFormat(sample_rate_hz=16_000, channels=1, sample_width_bytes=2)
 
 
 # ---------------------------------------------------------------------------
-# Invariant checkers (I1–I5, I7) — reusable across backends
+# Invariant checkers (I1-I5, I7) — reusable across backends
 # ---------------------------------------------------------------------------
 
 
@@ -156,7 +156,7 @@ async def run_loop(seconds, cadence=1.0, cap=30.0):
 async def test_redecode_loop_commits_progressively_and_completes():
     """I1/I2/I3/I5 over a 10 s session: ≥1 commit before end, unstable seen,
     done == concatenation."""
-    events, transcript = await run_loop(seconds=10)
+    events, _transcript = await run_loop(seconds=10)
     committed = _committed(events)
     assert len(committed) >= 2, "expected progressive commits mid-session"
     assert _unstable(events), "expected unstable hypotheses during the session"
@@ -170,7 +170,7 @@ async def test_redecode_loop_bounded_window_completes():
     """I6: a 5 s cap over 12 s of audio keeps the window bounded; commits
     land and nothing is lost (the force path itself is unit-tested on the
     strategy)."""
-    events, transcript = await run_loop(seconds=12, cap=5.0)
+    events, _transcript = await run_loop(seconds=12, cap=5.0)
     assert len(_committed(events)) >= 1
     assert_append_only_and_complete(events)
 
@@ -531,9 +531,11 @@ def test_window_fill_stops_at_the_cap():
     w = RollingWindow(window_cap_seconds=5.0, overlap_seconds=0.0)
     taken = w.fill(_indexed_pcm(0, 6 * RATE))
     assert taken == 5 * RATE * 2
-    assert w.full and w.retained == 5 * RATE
+    assert w.full
+    assert w.retained == 5 * RATE
     assert w.fill(b"\x00\x00") == 0
-    assert w.end == 5.0 and w.window_seconds == 5.0
+    assert w.end == 5.0
+    assert w.window_seconds == 5.0
 
 
 def test_window_is_not_full_below_the_cap():
@@ -544,7 +546,7 @@ def test_window_is_not_full_below_the_cap():
 
 def test_window_refuses_half_samples():
     w = RollingWindow(window_cap_seconds=5.0, overlap_seconds=0.0)
-    with pytest.raises(ValueError, match="^PCM must hold whole 16-bit samples$"):
+    with pytest.raises(ValueError, match=r"^PCM must hold whole 16-bit samples$"):
         w.fill(b"\x00\x00\x00")
     assert w.received == 0
 
@@ -554,7 +556,8 @@ def test_window_retire_keeps_the_overlap():
     w.fill(_indexed_pcm(0, 5 * RATE))
     w.retire(4 * RATE)
     assert w.processed_through == 4 * RATE
-    assert w.retained_start == 3 * RATE and w.start == 3.0
+    assert w.retained_start == 3 * RATE
+    assert w.start == 3.0
     assert w.window_seconds == 2.0
     assert len(w.samples()) == 2 * RATE
     assert _first_index(w) == 3 * RATE
@@ -565,16 +568,19 @@ def test_window_retire_is_monotonic_and_bounded_by_received():
     w.fill(_indexed_pcm(0, 5 * RATE))
     w.retire(4 * RATE)
     w.retire(2 * RATE)
-    assert w.processed_through == 4 * RATE and w.retained_start == 3 * RATE
+    assert w.processed_through == 4 * RATE
+    assert w.retained_start == 3 * RATE
     w.retire(9 * RATE)
-    assert w.processed_through == 5 * RATE and w.retained_start == 4 * RATE
+    assert w.processed_through == 5 * RATE
+    assert w.retained_start == 4 * RATE
 
 
 def test_window_retire_within_the_overlap_drops_nothing():
     w = RollingWindow(window_cap_seconds=5.0, overlap_seconds=1.0)
     w.fill(_indexed_pcm(0, 2 * RATE))
     w.retire(RATE // 2)
-    assert w.retained_start == 0 and w.retained == 2 * RATE
+    assert w.retained_start == 0
+    assert w.retained == 2 * RATE
 
 
 def test_window_samples_clamp_to_what_is_retained():
@@ -612,7 +618,8 @@ def test_window_samples_are_normalised_float32():
 
 def test_window_accepts_the_smallest_configuration():
     w = RollingWindow(window_cap_seconds=5.0, overlap_seconds=0.0)
-    assert w.cap == 5 * RATE and w.overlap == 0
+    assert w.cap == 5 * RATE
+    assert w.overlap == 0
 
 
 # ---------------------------------------------------------------------------

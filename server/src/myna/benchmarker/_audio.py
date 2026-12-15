@@ -26,7 +26,7 @@ def mix_noise(
     """Add seeded Gaussian noise at the given signal-to-noise ratio."""
     rms = math.sqrt(sum(s * s for s in samples) / len(samples))
     sigma = rms / (10.0 ** (snr_db / 20.0))
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311 - reproducible evaluation randomness, not secrets
     noisy = array("h", bytes(2 * len(samples)))
     for i, s in enumerate(samples):
         noisy[i] = max(-32768, min(32767, int(s + rng.gauss(0.0, sigma))))

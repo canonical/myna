@@ -218,9 +218,12 @@ def test_a_gpu_line_parses_into_named_fields():
 def test_a_gpu_line_keeps_missing_readings_unknown():
     parsed = parse_gpu_line("1, [N/A], 405, N/A, [N/A], 0, [N/A], [N/A], [Not Supported]", True)
     assert parsed is not None
-    assert parsed["sm_mhz"] is None and parsed["power_w"] is None
-    assert parsed["temp_c"] is None and parsed["throttle"] is None
-    assert parsed["power_limit_w"] is None and parsed["thermal_margin_c"] is None
+    assert parsed["sm_mhz"] is None
+    assert parsed["power_w"] is None
+    assert parsed["temp_c"] is None
+    assert parsed["throttle"] is None
+    assert parsed["power_limit_w"] is None
+    assert parsed["thermal_margin_c"] is None
 
 
 @pytest.mark.parametrize(
@@ -305,7 +308,8 @@ def test_the_loop_samples_two_gpus_and_the_tree_vram(tmp_path, fake_nvidia):
     samples = run_loop(tmp_path, fake_sysfs(tmp_path), ticks=4)
     last = samples[-1]
     assert [g["index"] for g in last["gpus"]] == [0, 1]
-    assert last["gpus"][0]["power_w"] == 55.2 and last["gpus"][1]["power_w"] is None
+    assert last["gpus"][0]["power_w"] == 55.2
+    assert last["gpus"][1]["power_w"] is None
     assert last["gpus"][0]["power_limit_w"] == 60.0
     assert last["gpus"][0]["thermal_margin_c"] == 26.0
     assert last["vram_mb"] == 700.0
@@ -345,7 +349,8 @@ def test_a_tree_whose_memory_cannot_be_read_has_unknown_rss(monkeypatch):
 
     monkeypatch.setattr(psutil.Process, "memory_info", denied)
     rss, pids = _telemetry._tree(os.getpid())
-    assert rss is None and os.getpid() in pids
+    assert rss is None
+    assert os.getpid() in pids
 
 
 def test_the_loop_stops_when_its_parent_is_gone(tmp_path, no_nvidia, monkeypatch):
@@ -417,9 +422,11 @@ def test_energy_adds_rapl_and_every_gpu_integrated_over_time():
     assert cell["energy_j"] == 380.0
     assert cell["j_per_audio_s"] == 38.0
     assert cell["energy_sources"] == ["rapl", "nvidia"]
-    assert cell["peak_rss_mb"] == 300.0 and cell["peak_vram_mb"] == 900.0
+    assert cell["peak_rss_mb"] == 300.0
+    assert cell["peak_vram_mb"] == 900.0
     assert cell["telemetry_seconds"] == 3.0
-    assert cell["max_cpu_temp_c"] == 63.0 and cell["max_gpu_temp_c"] == 50.0
+    assert cell["max_cpu_temp_c"] == 63.0
+    assert cell["max_gpu_temp_c"] == 50.0
 
 
 def test_a_gpu_missing_any_power_reading_makes_all_energy_unknown():
@@ -432,14 +439,17 @@ def test_a_gpu_missing_any_power_reading_makes_all_energy_unknown():
     ]
     cell = summarise(trace, audio_seconds=10.0)
     assert cell["gpu_energy_j_by_index"] == {"0": 80.0, "1": None}
-    assert cell["gpu_energy_j"] is None and cell["cpu_energy_j"] == 50.0
-    assert cell["energy_j"] is None and cell["j_per_audio_s"] is None
+    assert cell["gpu_energy_j"] is None
+    assert cell["cpu_energy_j"] == 50.0
+    assert cell["energy_j"] is None
+    assert cell["j_per_audio_s"] is None
     assert cell["energy_sources"] == []
 
 
 def test_rapl_alone_is_the_total_on_a_machine_without_gpus():
     cell = summarise([sample(0.0, cpu_j=1.0), sample(2.0, cpu_j=11.0)], audio_seconds=5.0)
-    assert cell["energy_j"] == 10.0 and cell["j_per_audio_s"] == 2.0
+    assert cell["energy_j"] == 10.0
+    assert cell["j_per_audio_s"] == 2.0
     assert cell["energy_sources"] == ["rapl"]
 
 
@@ -452,7 +462,8 @@ def test_gpu_energy_is_held_back_to_the_first_tick():
         sample(3.0, cpu_j=15.0, gpus=[gpu(0, 30.0)]),
     ]
     cell = summarise(trace, audio_seconds=1.0)
-    assert cell["gpu_energy_j"] == 50.0 and cell["energy_j"] == 65.0
+    assert cell["gpu_energy_j"] == 50.0
+    assert cell["energy_j"] == 65.0
 
 
 def test_gpu_throttling_is_flagged_with_its_reasons():
@@ -481,7 +492,8 @@ def test_caps_reported_by_an_unloaded_gpu_are_not_throttling(util):
         sample(1.0, gpus=[gpu(0, 60.0, throttle=0x0, util=52.0)]),
     ]
     cell = summarise(trace, audio_seconds=1.0)
-    assert cell["throttled"]["gpu"] is False and cell["gpu_throttle_reasons"] == []
+    assert cell["throttled"]["gpu"] is False
+    assert cell["gpu_throttle_reasons"] == []
 
 
 @pytest.mark.parametrize(
@@ -604,7 +616,8 @@ def test_the_sampler_process_traces_two_gpus_niced(tmp_path, fake_nvidia):
 
 def test_stopping_a_sampler_that_never_started_is_empty():
     sampler = TelemetrySampler(os.getpid())
-    assert sampler.stop() == [] and sampler.error is None
+    assert sampler.stop() == []
+    assert sampler.error is None
 
 
 def fake_child(sampler, code):

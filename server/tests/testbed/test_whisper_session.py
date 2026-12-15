@@ -298,7 +298,8 @@ def test_english_only_checkpoints_advertise_english_only():
 def test_streaming_switches_the_advertised_strategy():
     assert FasterWhisperAdapter("tiny").candidate.streaming_strategy == "commit-on-finalize"
     streaming = FasterWhisperAdapter("tiny", streaming=True)
-    assert streaming.streaming and streaming.candidate.streaming_strategy == "local-agreement"
+    assert streaming.streaming
+    assert streaming.candidate.streaming_strategy == "local-agreement"
 
 
 async def test_unload_releases_the_model_and_is_idempotent():
@@ -516,7 +517,7 @@ def retained(monkeypatch) -> list[int]:
     high_water = [0]
     base = loop_module.RollingWindow
 
-    class _Spy(base):  # type: ignore[misc, valid-type]
+    class _Spy(base):
         def fill(self, pcm):
             taken = super().fill(pcm)
             high_water[0] = max(high_water[0], len(self._buf))
@@ -544,7 +545,8 @@ async def test_batch_presents_nothing_until_the_audio_has_ended():
     _, events = await _run_positional([(130.0, True)])
 
     shown = [(ended, e) for ended, e in events if not isinstance(e, TranscriptionProgress)]
-    assert shown and all(ended for ended, _ in shown)
+    assert shown
+    assert all(ended for ended, _ in shown)
     assert all(e.snippet is None for _, e in events if isinstance(e, TranscriptionProgress))
     terminal = [e for _, e in events if isinstance(e, (TranscriptionDone, TranscriptionError))]
     assert terminal == [events[-1][1]]
@@ -594,7 +596,8 @@ async def test_batch_speech_across_pause_cuts_resumes_at_each_cut():
     assert not any(c.get("word_timestamps") for c in model.calls)
     text = "".join(e.text for _, e in events if isinstance(e, TranscriptionFinal))
     assert text.split() == _labels(plan)
-    assert "  " not in text and not text.startswith(" ")
+    assert "  " not in text
+    assert not text.startswith(" ")
 
 
 async def test_batch_forced_cuts_keep_every_word_once_with_absolute_timestamps():
@@ -756,7 +759,8 @@ async def test_batch_warns_of_speech_the_ladder_could_not_recover():
     _, events = await _run_positional(plan, model=_Stubborn, timestamp_granularity="word")
 
     warnings = [e.warning for _, e in events if isinstance(e, TranscriptionProgress) and e.warning]
-    assert warnings and warnings[0].startswith("About 3 s of the speech")
+    assert warnings
+    assert warnings[0].startswith("About 3 s of the speech")
     assert not [e for _, e in events if isinstance(e, TranscriptionError)]
 
 
@@ -841,7 +845,8 @@ async def test_batch_times_a_word_the_decoder_overran_inside_its_region():
     _, events = await _run_positional(plan, model=_Overrun, timestamp_granularity="word")
 
     ends = [c.end for _, e in events if isinstance(e, TranscriptionFinal) for c in e.segments]
-    assert ends and max(ends) <= 70.0
+    assert ends
+    assert max(ends) <= 70.0
 
 
 async def test_batch_does_not_re_decode_a_region_it_transcribed():
@@ -1138,7 +1143,8 @@ async def test_streaming_agrees_on_raw_words_and_corrects_only_what_it_commits(m
     committed = [f.text for f in finals(events) if f.disposition is Disposition.COMMITTED]
     assert any("Calico" in text for text in unstable)  # the live view is the raw pass
     assert "".join(committed) == events[-1].text
-    assert "Kaliko" in events[-1].text and "Calico" not in events[-1].text
+    assert "Kaliko" in events[-1].text
+    assert "Calico" not in events[-1].text
     assert 1 <= len(calls) <= len(committed)  # at most once per commit, not per pass
 
 
@@ -1236,7 +1242,8 @@ async def test_keyword_alignment_leaves_the_coverage_check_as_without_keywords(m
 
     await run_session(adapter, audio_seconds=2.0, keywords=("Kaliko",))
 
-    assert seen and all(span[0] != span[1] for spans in seen for span in spans)
+    assert seen
+    assert all(span[0] != span[1] for spans in seen for span in spans)
 
 
 async def test_the_language_it_detected_rides_the_finals_and_done():

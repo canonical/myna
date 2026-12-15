@@ -81,7 +81,7 @@ class Backend:
 
 def _capture(cmd: list[str]) -> str | None:
     try:
-        done = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
     except (OSError, subprocess.TimeoutExpired):
         return None
     return done.stdout if done.returncode == 0 else None
@@ -144,7 +144,7 @@ def main() -> int:
     languages = sorted({lang for _, ceilings in plan for lang in ceilings})
     locales = ",".join(LOCALES[lang] for lang in languages)
     corpus = args.out / f"corpus-{locales.replace(',', '-')}"
-    subprocess.run(
+    subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [*bench, "download-corpus", "--preset", f"fleurs-smoke:{locales}", "--out", str(corpus)],
         check=True,
         stdout=subprocess.DEVNULL,
@@ -171,7 +171,7 @@ def main() -> int:
             ]
             if backend.streaming:
                 cmd.append("--streaming")
-            done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            done = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
             if done.returncode:
                 print(f"  {language}: {(done.stderr or done.stdout).strip()}", file=sys.stderr)
         elapsed = time.monotonic() - began
@@ -179,9 +179,17 @@ def main() -> int:
     gate_file = args.out / "ceilings.yaml"
     gate_file.write_text(yaml.safe_dump(gate), encoding="utf-8")
 
-    summary = subprocess.run(
-        [*bench, "summarize", "--in", str(results), "--no-ci", "--by-category", "--gate"]
-        + [str(gate_file)],
+    summary = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        [
+            *bench,
+            "summarize",
+            "--in",
+            str(results),
+            "--no-ci",
+            "--by-category",
+            "--gate",
+            str(gate_file),
+        ],
         capture_output=True,
         text=True,
         check=False,

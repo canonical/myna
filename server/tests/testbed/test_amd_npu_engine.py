@@ -70,7 +70,8 @@ class FakeShim:
     def _engine(handle, err, err_len):
         """The handle mnw_create made and the caller's error buffer."""
         assert handle.value == 0x1234
-        assert isinstance(err, ctypes.Array) and err_len == len(err) == 512
+        assert isinstance(err, ctypes.Array)
+        assert err_len == len(err) == 512
 
     def mnw_encode(self, handle, mel, n, err, err_len):
         self._engine(handle, err, err_len)
@@ -148,7 +149,9 @@ def test_the_engine_passes_bf16_bits_and_returns_logits(runtime):
 
     n = N_MELS * N_FRAMES
     assert shim.calls[2:] == [("encode", n, 0xBFC0, 0x3F80), ("step", 7), ("reset",)]
-    assert logits.shape == (51872,) and logits[7] == 1.0 and logits.sum() == 1.0
+    assert logits.shape == (51872,)
+    assert logits[7] == 1.0
+    assert logits.sum() == 1.0
 
 
 def test_the_engine_refuses_a_mel_of_the_wrong_shape(runtime):

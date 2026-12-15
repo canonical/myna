@@ -19,7 +19,7 @@ pytestmark = pytest.mark.repo_tree
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "dev"))
 
-import gjs_coverage  # noqa: E402
+import gjs_coverage
 
 
 def run_record(

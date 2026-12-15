@@ -30,8 +30,12 @@ GIT_ENV = {
 
 
 def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(repo), *args], env=GIT_ENV, check=True, capture_output=True, text=True
+    return subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["git", "-C", str(repo), *args],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
+        env=GIT_ENV,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout.strip()
 
 
@@ -52,7 +56,7 @@ def repo(tmp_path: Path) -> Path:
 
 
 def _version(repo: Path, *paths: str) -> str:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [str(repo / "dev" / "version.sh"), *paths],
         cwd="/",
         env=GIT_ENV,
@@ -115,7 +119,7 @@ def test_without_paths_dirty_is_not_reported(repo: Path) -> None:
 
 
 def _strict(repo: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [str(repo / "dev" / "version.sh")],
         cwd="/",
         env={**GIT_ENV, "MYNA_VERSION_STRICT": "1"},
@@ -134,7 +138,8 @@ def test_strict_refuses_a_shallow_clone(
     _git(repo, "clone", "-q", "--depth", "1", f"file://{repo}", str(shallow))
     result = _strict(shallow)
     assert result.returncode == 1, result.stdout
-    assert result.stderr.count("\n") == 1 and "fetch-depth: 0" in result.stderr, result.stderr
+    assert result.stderr.count("\n") == 1
+    assert "fetch-depth: 0" in result.stderr
 
 
 def test_strict_takes_a_counted_version_or_a_repo_without_tags(repo: Path) -> None:

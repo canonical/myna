@@ -33,7 +33,8 @@ def test_a_known_language_is_fed_without_detection():
 
     assert engine.fed[-1] == [d.SOT, EN, d.TRANSCRIBE, d.NO_TIMESTAMPS, *text]
     assert len(engine.fed) == 2  # the encode, then one decode
-    assert window.tokens == tuple(text) and window.language == EN
+    assert window.tokens == tuple(text)
+    assert window.language == EN
     assert tok.decode(window.tokens) == " Hello there."
 
 
@@ -117,7 +118,8 @@ def test_an_unsure_decode_is_retried_and_the_likelier_one_kept():
 
     runs = [seq for seq in engine.fed if d.NO_TIMESTAMPS in seq]
     assert len(runs) == 2
-    assert window.avg_logprob < -0.5 and not window.silent
+    assert window.avg_logprob < -0.5
+    assert not window.silent
 
 
 def test_a_confident_decode_is_not_retried():
@@ -139,7 +141,8 @@ def test_no_speech_with_an_unsure_decode_is_silent_and_not_retried():
 
     window = _decoder(tok).decode(engine, MEL, language=EN)
 
-    assert window.silent and window.no_speech_prob > d.NO_SPEECH_THRESHOLD
+    assert window.silent
+    assert window.no_speech_prob > d.NO_SPEECH_THRESHOLD
     assert len([seq for seq in engine.fed if d.NO_TIMESTAMPS in seq]) == 1
 
 
@@ -164,8 +167,10 @@ def test_non_speech_is_openais_list():
     " '" by name; a symbol the BPE splits is left alone."""
     tok = tokenizer()
     suppressed = tok.non_speech()
-    assert len(tok.encode("-(")) > 1 and tok.encode("-(")[0] not in suppressed
-    assert len(tok.encode("♪")) > 1 and tok.encode("♪")[0] in suppressed
+    assert len(tok.encode("-(")) > 1
+    assert tok.encode("-(")[0] not in suppressed
+    assert len(tok.encode("♪")) > 1
+    assert tok.encode("♪")[0] in suppressed
     for symbol in (" -", " '", " #", "#", " ♪"):
         assert tok.encode(symbol)[0] in suppressed, symbol
 
@@ -207,7 +212,8 @@ def test_when_every_temperature_fails_the_unlooped_result_wins():
 
     window = _decoder(tok).decode(engine, MEL, language=EN)
 
-    assert window.temperature == 0.2 and window.tokens == tuple(_ids(tok, " a b"))
+    assert window.temperature == 0.2
+    assert window.tokens == tuple(_ids(tok, " a b"))
 
 
 def test_sampling_is_random_but_seeded():

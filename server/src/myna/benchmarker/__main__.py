@@ -427,7 +427,7 @@ def main() -> None:
 
         cmd_run(args)
     elif args.command == "plan":
-        from myna.benchmarker._run import cmd_plan
+        from myna.benchmarker._plan import cmd_plan
 
         cmd_plan(args)
     elif args.command == "bench":

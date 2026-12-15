@@ -15,8 +15,8 @@ pytestmark = pytest.mark.repo_tree
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "dev"))
 
-import charlie_evals  # noqa: E402
-from myna.testbed import load_manifest  # noqa: E402
+import charlie_evals
+from myna.testbed import load_manifest
 
 GOLDEN = "Myna is a speech to text application."
 

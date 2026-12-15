@@ -32,7 +32,8 @@ FORMAT = AudioFormat(sample_rate_hz=RATE, channels=1, sample_width_bytes=2)
 @pytest.fixture(scope="module")
 def dirs() -> tuple[Path, Path]:
     model, runtime = os.environ.get("MYNA_NPU_MODEL"), os.environ.get("MYNA_NPU_RUNTIME")
-    assert model and runtime, "MYNA_NPU_TESTS=1 needs MYNA_NPU_MODEL and MYNA_NPU_RUNTIME"
+    assert model
+    assert runtime
     return Path(model), Path(runtime)
 
 
@@ -70,7 +71,8 @@ def test_the_amdxdna_queries_answer_on_this_machine():
     info = npu_probe.query_npu(node)
     assert info.firmware >= (1, 1, 0, 0)
     assert info.columns >= 8
-    assert info.driver is not None and info.driver >= (0, 6)
+    assert info.driver is not None
+    assert info.driver >= (0, 6)
 
 
 def test_a_reset_decoder_replays_the_same_window(dirs):

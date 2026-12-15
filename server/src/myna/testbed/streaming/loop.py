@@ -323,9 +323,59 @@ def _join_natural(words: list[Word]) -> str:
 # they are mid-sentence, so a region decoded on its own must not capitalise
 # them. Names are left alone, as is any language but English.
 _SENTENCE_OPENERS = frozenset(
-    "a an and as at because but by for from he her his how i if in is it its my no not of on "
-    "or our she so than that the their then there these they this those to we what when where "
-    "which while who why with you your".split()
+    [
+        "a",
+        "an",
+        "and",
+        "as",
+        "at",
+        "because",
+        "but",
+        "by",
+        "for",
+        "from",
+        "he",
+        "her",
+        "his",
+        "how",
+        "i",
+        "if",
+        "in",
+        "is",
+        "it",
+        "its",
+        "my",
+        "no",
+        "not",
+        "of",
+        "on",
+        "or",
+        "our",
+        "she",
+        "so",
+        "than",
+        "that",
+        "the",
+        "their",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "to",
+        "we",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "who",
+        "why",
+        "with",
+        "you",
+        "your",
+    ]
 )
 
 
@@ -562,108 +612,178 @@ async def _run(
     # perf T03: additive, outside the commit/alignment logic below -- with
     # telemetry=None (every production call today) this is one branch per
     # decode and costs nothing.
-    session_t0 = time.perf_counter() if telemetry is not None else 0.0
+    return await _StreamingRun(
+        audio,
+        emit,
+        run_decode,
+        strategy,
+        cadence_seconds,
+        window_cap_seconds,
+        overlap_seconds,
+        partial_cadence_seconds,
+        partial_tail_seconds,
+        telemetry,
+        on_commit,
+        silence_cut_overlap,
+        min_utterance_seconds,
+        partial_budget,
+        run_display,
+        timestamp_granularity,
+        collected_segments,
+        decide_seams,
+    ).run()
 
-    async def timed_decode(samples: NDArray[np.float32], offset: float, kind: str) -> Hypothesis:
-        run = run_display if kind == "partial" and run_display is not None else run_decode
+
+class _StreamingRun:
+    """Per-session state shared by commit, cut, partial and cadence paths."""
+
+    def __init__(
+        self,
+        audio: AsyncIterator[PcmChunk],
+        emit: EventSink,
+        run_decode: Callable[[NDArray[np.float32], float], Awaitable[Hypothesis]],
+        strategy: LocalAgreement | SilenceCut,
+        cadence_seconds: float,
+        window_cap_seconds: float,
+        overlap_seconds: float,
+        partial_cadence_seconds: float | None,
+        partial_tail_seconds: float | None,
+        telemetry: StreamingTelemetry | None = None,
+        on_commit: Callable[[str, list[Word]], Awaitable[None]] | None = None,
+        silence_cut_overlap: bool = True,
+        min_utterance_seconds: float = MIN_DECODE_S,
+        partial_budget: float | None = None,
+        run_display: Callable[[NDArray[np.float32], float], Awaitable[Hypothesis]] | None = None,
+        timestamp_granularity: str | None = None,
+        collected_segments: list[Segment] | None = None,
+        decide_seams: bool = False,
+    ) -> None:
+        self.audio = audio
+        self.emit = emit
+        self.run_decode = run_decode
+        self.strategy = strategy
+        self.cadence_seconds = cadence_seconds
+        self.window_cap_seconds = window_cap_seconds
+        self.overlap_seconds = overlap_seconds
+        self.partial_cadence_seconds = partial_cadence_seconds
+        self.partial_tail_seconds = partial_tail_seconds
+        self.telemetry = telemetry
+        self.on_commit = on_commit
+        self.silence_cut_overlap = silence_cut_overlap
+        self.min_utterance_seconds = min_utterance_seconds
+        self.partial_budget = partial_budget
+        self.run_display = run_display
+        self.timestamp_granularity = timestamp_granularity
+        self.collected_segments = collected_segments
+        self.decide_seams = decide_seams
+        self.session_t0 = time.perf_counter() if self.telemetry is not None else 0.0
+        self.budget = PARTIAL_BUDGET if self.partial_budget is None else self.partial_budget
+        self.window = RollingWindow(self.window_cap_seconds, self.overlap_seconds)
+        self.committed: list[str] = []
+        self.committed_through = 0.0  # text-commit watermark, word-timestamp seconds
+        self.committed_word_texts: list[str] = []  # dedupe history, bounded to _OVERLAP_LOOKBACK
+        self.segment_index = 0
+        self.last_hyp: Hypothesis | None = None
+        self.last_unstable = ""
+        self.last_decode_end = 0.0
+        self.last_partial_wall = 0.0  # what the next tick is expected to cost
+        self.seam: tuple[str, str] | None = None
+        self.seam_audio: tuple[NDArray[np.float32], int, int] | None = None
+        self.silent_remainder = (
+            isinstance(self.strategy, SilenceCut)
+            and self.window.processed_through > 0
+            and self.window.retained_start >= self.window.processed_through
+            and not self.strategy.heard_since_cut
+        )
+
+    async def timed_decode(
+        self, samples: NDArray[np.float32], offset: float, kind: str
+    ) -> Hypothesis:
+        run = (
+            self.run_display
+            if kind == "partial" and self.run_display is not None
+            else self.run_decode
+        )
         with _frame(f"decode:{kind}"):
-            if telemetry is None:
+            if self.telemetry is None:
                 return await run(samples, offset)
             t0 = time.perf_counter()
             hyp = await run(samples, offset)
-            telemetry.record(kind, len(samples) / RATE, time.perf_counter() - t0)
+            self.telemetry.record(kind, len(samples) / RATE, time.perf_counter() - t0)
             return hyp
 
-    budget = PARTIAL_BUDGET if partial_budget is None else partial_budget
-    window = RollingWindow(window_cap_seconds, overlap_seconds)
-    committed: list[str] = []
-    committed_through = 0.0  # text-commit watermark, word-timestamp seconds
-    committed_word_texts: list[str] = []  # dedupe history, bounded to _OVERLAP_LOOKBACK
-    segment_index = 0
-    last_hyp: Hypothesis | None = None
-    last_unstable = ""
-    last_decode_end = 0.0
-    last_partial_wall = 0.0  # what the next tick is expected to cost
-    # The last committed word and the mark withheld from it at a cut, until
-    # a decode that heard past the cut decides it.
-    seam: tuple[str, str] | None = None
-    # The audio before the last cut and where it starts and ends (samples),
-    # for the decode that decides the seam.
-    seam_audio: tuple[NDArray[np.float32], int, int] | None = None
-
-    async def emit_committed(text: str, words: list[Word]) -> None:
-        nonlocal segment_index
-        segs = words_to_segments(words, text, timestamp_granularity)
-        if collected_segments is not None and segs:
-            collected_segments.extend(segs)
-        if on_commit is not None:
-            await on_commit(text, words)
+    async def emit_committed(self, text: str, words: list[Word]) -> None:
+        segs = words_to_segments(words, text, self.timestamp_granularity)
+        if self.collected_segments is not None and segs:
+            self.collected_segments.extend(segs)
+        if self.on_commit is not None:
+            await self.on_commit(text, words)
         else:
-            await emit(
+            await self.emit(
                 TranscriptionFinal(
                     text=text,
                     segments=segs,
                     disposition=Disposition.COMMITTED,
-                    segment_index=segment_index,
+                    segment_index=self.segment_index,
                 )
             )
-        committed.append(text)
-        committed_word_texts.extend(_norm(w.text) for w in words)
-        del committed_word_texts[:-_OVERLAP_LOOKBACK]
-        segment_index += 1
+        self.committed.append(text)
+        self.committed_word_texts.extend(_norm(w.text) for w in words)
+        del self.committed_word_texts[:-_OVERLAP_LOOKBACK]
+        self.segment_index += 1
 
-    async def emit_unstable(text: str) -> None:
-        nonlocal last_unstable
-        if text and text != last_unstable:
-            await emit(TranscriptionFinal(text=text, disposition=Disposition.UNSTABLE))
-            last_unstable = text
+    async def emit_unstable(self, text: str) -> None:
+        if text and text != self.last_unstable:
+            await self.emit(TranscriptionFinal(text=text, disposition=Disposition.UNSTABLE))
+            self.last_unstable = text
 
-    def fresh_words(words: list[Word]) -> list[Word]:
+    def fresh_words(self, words: list[Word]) -> list[Word]:
         """Overlap dedupe (I2) — see module-level [`_drop_committed`]. A window
         holding no already-processed audio has nothing to deduplicate."""
-        if window.retained_start >= window.processed_through:
+        if self.window.retained_start >= self.window.processed_through:
             return words
-        return _drop_committed(words, committed_word_texts, committed_through)
+        return _drop_committed(words, self.committed_word_texts, self.committed_through)
 
-    async def seam_decode(fresh: list[Word]) -> list[Word]:
+    async def seam_decode(self, fresh: list[Word]) -> list[Word]:
         """Decode the audio either side of the last cut: what came before it,
         kept at the cut, and this region up to a little past its first words."""
-        if seam_audio is None:
+        if self.seam_audio is None:
             return []
-        before, start, cut = seam_audio
+        before, start, cut = self.seam_audio
         through = to_samples(fresh[min(len(fresh), SEAM_WORDS) - 1].end + 0.3)
-        after = window.samples(first=cut, end=through)
-        hyp = await timed_decode(np.concatenate([before, after]), start / RATE, "seam")
+        after = self.window.samples(first=cut, end=through)
+        hyp = await self.timed_decode(np.concatenate([before, after]), start / RATE, "seam")
         return list(hyp.words)
 
-    async def commit(words: tuple[Word, ...] | list[Word], *, at_cut: bool = False) -> bool:
+    async def commit(self, words: tuple[Word, ...] | list[Word], *, at_cut: bool = False) -> bool:
         """Commit what ``words`` adds. At a cut the last word's mark waits for
         the next commit, which decides it from a decode across the cut."""
-        nonlocal seam
-        fresh = fresh_words(list(words))
+        fresh = self.fresh_words(list(words))
         mark = ""
-        if fresh and seam is not None:
-            assert seam_audio is not None
-            heard = await seam_decode(fresh)
-            mark, fresh = _join_seam(seam, fresh, heard, seam_audio[2] / RATE)
-            seam = None
+        if fresh and self.seam is not None:
+            if not (self.seam_audio is not None):
+                raise AssertionError("Invariant failed: seam_audio is not None")
+            heard = await self.seam_decode(fresh)
+            mark, fresh = _join_seam(self.seam, fresh, heard, self.seam_audio[2] / RATE)
+            self.seam = None
         else:
-            fresh = _continue_sentence(fresh, committed)
-        if fresh and at_cut and decide_seams:
-            fresh, seam = _withhold(fresh)
+            fresh = _continue_sentence(fresh, self.committed)
+        if fresh and at_cut and self.decide_seams:
+            fresh, self.seam = _withhold(fresh)
         text = mark + _join_natural(fresh)
         if text:
-            await emit_committed(_utterance_edge(text, not committed), fresh)
+            await self.emit_committed(_utterance_edge(text, not self.committed), fresh)
         return bool(text)
 
-    async def close_seam() -> None:
+    async def close_seam(
+        self,
+    ) -> None:
         """No decode heard past the last cut: its own mark stands."""
-        nonlocal seam
-        if seam is not None and seam[1]:
-            await emit_committed(seam[1], [])
-        seam = None
+        if self.seam is not None and self.seam[1]:
+            await self.emit_committed(self.seam[1], [])
+        self.seam = None
 
-    async def cut_region(cut: int, *, forced: bool, keep_overlap: bool) -> None:
+    async def cut_region(self, cut: int, *, forced: bool, keep_overlap: bool) -> None:
         """Decode [start, cut) once, commit it and retire it (chunked).
 
         A cut that keeps overlap holds back the words the next region decodes
@@ -672,152 +792,168 @@ async def _run(
         watermark at the last word it committed, so the next region can still
         commit a word this decode missed: the VAD can cut at a gap too short
         to be silence to the decoder. A cut without overlap commits all."""
-        nonlocal committed_through, last_unstable, last_partial_wall, seam_audio
-        hyp = await timed_decode(window.samples(end=cut), window.start, "commit")
-        if decide_seams:
-            context = max(window.retained_start, cut - to_samples(SEAM_CONTEXT_S))
-            seam_audio = (window.samples(first=context, end=cut), context, cut)
+        hyp = await self.timed_decode(self.window.samples(end=cut), self.window.start, "commit")
+        if self.decide_seams:
+            context = max(self.window.retained_start, cut - to_samples(SEAM_CONTEXT_S))
+            self.seam_audio = (self.window.samples(first=context, end=cut), context, cut)
         if not keep_overlap:
-            await commit(hyp.words, at_cut=True)
-            committed_through = max(committed_through, cut / RATE)
+            await self.commit(hyp.words, at_cut=True)
+            self.committed_through = max(self.committed_through, cut / RATE)
         else:
-            held = window.overlap if forced else to_samples(TAIL_GUARD_S)
-            retain_from = max(window.retained_start, cut - held)
+            held = self.window.overlap if forced else to_samples(TAIL_GUARD_S)
+            retain_from = max(self.window.retained_start, cut - held)
             decision = boundary_commit(hyp, cut / RATE, retain_from / RATE)
             if decision is not None:
-                await commit(decision.commit_words, at_cut=True)
-                committed_through = max(committed_through, decision.commit_end)
-        window.retire(cut, keep_overlap=keep_overlap)
-        last_unstable = ""  # I4: the commit resolves the epoch
-        last_partial_wall = 0.0  # the window shrank; its cost estimate is stale
+                await self.commit(decision.commit_words, at_cut=True)
+                self.committed_through = max(self.committed_through, decision.commit_end)
+        self.window.retire(cut, keep_overlap=keep_overlap)
+        self.last_unstable = ""  # I4: the commit resolves the epoch
+        self.last_partial_wall = 0.0  # the window shrank; its cost estimate is stale
 
-    async def force_boundary() -> None:
+    async def force_boundary(
+        self,
+    ) -> None:
         """The window is full and audio is still waiting: final-process the
         whole window, then retire it keeping only the overlap."""
-        nonlocal committed_through, last_hyp, last_unstable
-        cut = window.received
-        if isinstance(strategy, SilenceCut):
-            strategy.mark_cut(cut / RATE)
-            await cut_region(cut, forced=True, keep_overlap=True)
+        cut = self.window.received
+        if isinstance(self.strategy, SilenceCut):
+            self.strategy.mark_cut(cut / RATE)
+            await self.cut_region(cut, forced=True, keep_overlap=True)
             return
-        hyp = await timed_decode(window.samples(), window.start, "commit")
-        decision = strategy.boundary_commit(hyp, cut / RATE, (cut - window.overlap) / RATE)
+        hyp = await self.timed_decode(self.window.samples(), self.window.start, "commit")
+        decision = self.strategy.boundary_commit(
+            hyp, cut / RATE, (cut - self.window.overlap) / RATE
+        )
         if decision is not None:
-            if await commit(decision.commit_words):
-                last_unstable = ""
-            committed_through = max(committed_through, decision.commit_end)
-        last_hyp = None
-        window.retire(cut)
+            if await self.commit(decision.commit_words):
+                self.last_unstable = ""
+            self.committed_through = max(self.committed_through, decision.commit_end)
+        self.last_hyp = None
+        self.window.retire(cut)
 
-    async for chunk in audio:
+    async def fill(self, chunk: PcmChunk) -> bool:
         pending = memoryview(chunk.data)
         cut_taken = False
         while True:
-            pending = pending[window.fill(pending) :]
-            if isinstance(strategy, SilenceCut):
+            pending = pending[self.window.fill(pending) :]
+            if isinstance(self.strategy, SilenceCut):
                 while True:
-                    unscanned = strategy.unscanned_offset(window.start)
-                    cut = strategy.observe(
-                        window.samples(first=window.retained_start + unscanned),
-                        window.start,
-                        window.end,
+                    unscanned = self.strategy.unscanned_offset(self.window.start)
+                    cut = self.strategy.observe(
+                        self.window.samples(first=self.window.retained_start + unscanned),
+                        self.window.start,
+                        self.window.end,
                         offset=unscanned,
                     )
-                    if cut is None or cut.at - window.start < MIN_DECODE_S:
+                    if cut is None or cut.at - self.window.start < MIN_DECODE_S:
                         break
-                    if to_samples(cut.at) <= window.processed_through:
+                    if to_samples(cut.at) <= self.window.processed_through:
                         break  # a force cut no longer than the overlap
                     # Retiring without overlap is only safe where the cut is
                     # verified silence; anything else keeps the overlap that
                     # lets a word straddling the cut survive it.
-                    await cut_region(
+                    await self.cut_region(
                         to_samples(cut.at),
                         forced=cut.forced,
-                        keep_overlap=cut.forced or silence_cut_overlap or not cut.silent,
+                        keep_overlap=cut.forced or self.silence_cut_overlap or not cut.silent,
                     )
                     cut_taken = True
             if not pending:
                 break
-            await force_boundary()
+            await self.force_boundary()
             cut_taken = True
 
-        if isinstance(strategy, SilenceCut):
-            if cut_taken:
+        return cut_taken
+
+    async def run(self) -> str:
+
+        async for chunk in self.audio:
+            cut_taken = await self.fill(chunk)
+
+            if isinstance(self.strategy, SilenceCut):
+                if cut_taken:
+                    continue
+                spacing = self.partial_cadence_seconds or self.cadence_seconds
+                if self.partial_cadence_seconds and self.budget > 0:
+                    spacing = max(
+                        spacing, self.last_partial_wall / self.budget
+                    )  # see PARTIAL_BUDGET
+                if self.window.end - self.last_decode_end >= spacing:
+                    self.last_decode_end = self.window.end
+                    if self.partial_cadence_seconds and self.window.window_seconds >= MIN_DECODE_S:
+                        tick_t0 = time.perf_counter()
+                        words = await _chunked_partial(
+                            self.window,
+                            functools.partial(self.timed_decode, kind="partial"),
+                            self.fresh_words,
+                            self.partial_tail_seconds,
+                        )
+                        self.last_partial_wall = time.perf_counter() - tick_t0
+                        mark = ""
+                        if words and self.seam is not None:
+                            mark, shown = _join_seam(self.seam, words, [], 0.0)
+                        else:
+                            shown = _continue_sentence(words, self.committed) if words else []
+                        joined = mark + _join_natural(shown)
+                        text = _utterance_edge(joined, not self.committed) if shown else ""
+                        if text:
+                            await self.emit_unstable(text)
+                        else:
+                            await self.emit(TranscriptionProgress())
+                    else:
+                        await self.emit(TranscriptionProgress())  # liveness on quiet ticks
                 continue
-            spacing = partial_cadence_seconds or cadence_seconds
-            if partial_cadence_seconds and budget > 0:
-                spacing = max(spacing, last_partial_wall / budget)  # see PARTIAL_BUDGET
-            if window.end - last_decode_end >= spacing:
-                last_decode_end = window.end
-                if partial_cadence_seconds and window.window_seconds >= MIN_DECODE_S:
-                    tick_t0 = time.perf_counter()
-                    words = await _chunked_partial(
-                        window,
-                        functools.partial(timed_decode, kind="partial"),
-                        fresh_words,
-                        partial_tail_seconds,
-                    )
-                    last_partial_wall = time.perf_counter() - tick_t0
-                    mark = ""
-                    if words and seam is not None:
-                        mark, shown = _join_seam(seam, words, [], 0.0)
-                    else:
-                        shown = _continue_sentence(words, committed) if words else []
-                    joined = mark + _join_natural(shown)
-                    text = _utterance_edge(joined, not committed) if shown else ""
-                    if text:
-                        await emit_unstable(text)
-                    else:
-                        await emit(TranscriptionProgress())
-                else:
-                    await emit(TranscriptionProgress())  # liveness on quiet ticks
-            continue
 
-        # tick on cadence
-        if window.end - last_decode_end < cadence_seconds:
-            continue
-        last_decode_end = window.end
-        hyp = await timed_decode(window.samples(), window.start, "tick")
-        decision = strategy.commit_rule(last_hyp, hyp, window.end)
-        last_hyp = hyp
-        produced = False
-        if decision is not None and decision.commit_end > committed_through:
-            if await commit(decision.commit_words):
-                last_unstable = ""  # I4: commit clears unstable
-                produced = True
-            # Retire the agreed audio even when every word was a duplicate.
-            committed_through = decision.commit_end
-            window.retire(to_samples(decision.commit_end))
-        before = last_unstable
-        # Unstable display text = the *uncommitted remainder* of the current
-        # hypothesis (same overlap dedupe as commits) — never restates text a
-        # previous commit already emitted, and keeps its natural leading space
-        # so in-field preedit renders correctly after committed text.
-        unstable_tail = _utterance_edge(_join_natural(fresh_words(hyp.words)), not committed)
-        await emit_unstable(unstable_tail)
-        produced = produced or last_unstable != before
-        if not produced:
-            await emit(TranscriptionProgress())  # liveness on quiet ticks
+            # tick on cadence
+            if self.window.end - self.last_decode_end < self.cadence_seconds:
+                continue
+            self.last_decode_end = self.window.end
+            hyp = await self.timed_decode(self.window.samples(), self.window.start, "tick")
+            decision = self.strategy.commit_rule(self.last_hyp, hyp, self.window.end)
+            self.last_hyp = hyp
+            produced = False
+            if decision is not None and decision.commit_end > self.committed_through:
+                if await self.commit(decision.commit_words):
+                    self.last_unstable = ""  # I4: commit clears unstable
+                    produced = True
+                # Retire the agreed audio even when every word was a duplicate.
+                self.committed_through = decision.commit_end
+                self.window.retire(to_samples(decision.commit_end))
+            before = self.last_unstable
+            # Unstable display text = the *uncommitted remainder* of the current
+            # hypothesis (same overlap dedupe as commits) — never restates text a
+            # previous commit already emitted, and keeps its natural leading space
+            # so in-field preedit renders correctly after committed text.
+            unstable_tail = _utterance_edge(
+                _join_natural(self.fresh_words(hyp.words)), not self.committed
+            )
+            await self.emit_unstable(unstable_tail)
+            produced = produced or self.last_unstable != before
+            if not produced:
+                await self.emit(TranscriptionProgress())  # liveness on quiet ticks
 
-    # I5: resolve the tail. MIN_DECODE_S skips an utterance too short to be
-    # worth a decode, never the remainder a cut left behind - unless that
-    # remainder carries no overlap and the VAD heard nothing in it: whisper
-    # and SenseVoice hallucinate on a region of pure silence.
-    silent_remainder = (
-        isinstance(strategy, SilenceCut)
-        and window.processed_through > 0
-        and window.retained_start >= window.processed_through
-        and not strategy.heard_since_cut
-    )
-    if (
-        window.received > window.processed_through
-        and not silent_remainder
-        and (window.processed_through or window.window_seconds >= min_utterance_seconds)
-    ):
-        hyp = await timed_decode(window.samples(), window.start, "commit")
-        await commit(hyp.words)
-    await close_seam()
-    if telemetry is not None:
-        telemetry.audio_seconds_ingested = window.end
-        telemetry.session_seconds = time.perf_counter() - session_t0
-    return "".join(committed)
+        # I5: resolve the tail. MIN_DECODE_S skips an utterance too short to be
+        # worth a decode, never the remainder a cut left behind - unless that
+        # remainder carries no overlap and the VAD heard nothing in it: whisper
+        # and SenseVoice hallucinate on a region of pure silence.
+        self.silent_remainder = (
+            isinstance(self.strategy, SilenceCut)
+            and self.window.processed_through > 0
+            and self.window.retained_start >= self.window.processed_through
+            and not self.strategy.heard_since_cut
+        )
+        if (
+            self.window.received > self.window.processed_through
+            and not self.silent_remainder
+            and (
+                self.window.processed_through
+                or self.window.window_seconds >= self.min_utterance_seconds
+            )
+        ):
+            hyp = await self.timed_decode(self.window.samples(), self.window.start, "commit")
+            await self.commit(hyp.words)
+        await self.close_seam()
+        if self.telemetry is not None:
+            self.telemetry.audio_seconds_ingested = self.window.end
+            self.telemetry.session_seconds = time.perf_counter() - self.session_t0
+        return "".join(self.committed)

@@ -82,7 +82,8 @@ def test_manifest_roundtrip_and_categories(tmp_path):
     clips = load_manifest(make_manifest(tmp_path))
     assert len(clips) == 1
     clip = clips[0]
-    assert clip.path.is_absolute() and clip.path.exists()
+    assert clip.path.is_absolute()
+    assert clip.path.exists()
     assert clip.text == "reference text"
     assert by_category(clips)["quiet"] == clips
 
@@ -133,7 +134,8 @@ async def test_harness_records_when_each_chunk_was_sent(tmp_path):
     assert [round(c.audio_end, 3) for c in record.feed] == [0.1, 0.2, 0.3, 0.4, 0.5]
     sent = [c.t for c in record.feed]
     assert sent == sorted(sent)
-    assert 0 <= sent[0] and sent[-1] <= record.audio_end_t
+    assert sent[0] >= 0
+    assert sent[-1] <= record.audio_end_t
 
 
 # --- checks against the generated corpus, skipped if not generated ---

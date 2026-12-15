@@ -20,7 +20,7 @@ TOOLS = Path(__file__).resolve().parents[2] / "e2e-tests" / "tools"
 
 @pytest.mark.parametrize("script", sorted(TOOLS.glob("test_*.py")), ids=lambda p: p.stem)
 def test_the_tools_tests_pass(script: Path) -> None:
-    done = subprocess.run(
+    done = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [sys.executable, "-I", str(script)], capture_output=True, text=True, check=False
     )
     assert done.returncode == 0, done.stdout + done.stderr

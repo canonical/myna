@@ -59,7 +59,8 @@ def test_audio_is_zero_padded_to_thirty_seconds_before_the_stft(monkeypatch):
 
 def test_a_window_is_128_mels_by_3000_frames_of_bf16(whisper):
     mel = log_mel(_tone(440, 2))
-    assert mel.shape == (N_MELS, N_FRAMES) and mel.dtype == np.uint16
+    assert mel.shape == (N_MELS, N_FRAMES)
+    assert mel.dtype == np.uint16
 
 
 def test_silence_sits_on_the_floor(whisper):

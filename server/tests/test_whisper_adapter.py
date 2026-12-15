@@ -56,7 +56,8 @@ async def test_whisper_tiny_transcribes_fixture_clip(adapter):
     # commit-on-finalize: every final must come after all audio was sent
     audio_end = record.audio_end_t
     finals = [te for te in record.events if te.event.type == "transcription.final"]
-    assert finals and all(te.t >= audio_end for te in finals)
+    assert finals
+    assert all(te.t >= audio_end for te in finals)
     assert record.transcript == " ".join(te.event.text for te in finals)
 
     # loose accuracy floor for tiny + synthetic speech

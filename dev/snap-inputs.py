@@ -99,8 +99,8 @@ def main() -> int:
         paths += ["client/rust-toolchain.toml", "dev/stage-onnxruntime.sh", "server/uv.lock"]
     else:
         paths += ["server/src", "server/pyproject.toml", "server/uv.lock", *MODEL_SCRIPTS[snap]]
-    listing = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files", "-s", "--", *paths],
+    listing = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["git", "-C", str(ROOT), "ls-files", "-s", "--", *paths],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         check=True,
         capture_output=True,
         text=True,

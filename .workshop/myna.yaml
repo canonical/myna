@@ -229,6 +229,11 @@ actions:
     uv run pytest --cov=myna --cov-branch --cov-context=test \
       --cov-report=html:htmlcov --cov-report=term-missing \
       --cov-report=xml:coverage-tests.cobertura.xml "$@"
+    # The suppression gate is standalone dev code, not part of myna's package.
+    uv run pytest ../dev/test_lint_suppressions.py --cov=lint_suppressions \
+      --cov-append --cov-branch --cov-context=test \
+      --cov-report=html:htmlcov --cov-report=term-missing \
+      --cov-report=xml:coverage-tests.cobertura.xml
     cp -f .coverage .coverage.tests
 
   # GJS extension coverage (feature 006): the pure-GJS contract suites under

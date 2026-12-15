@@ -102,8 +102,8 @@ def test_normalize_keywords_enforces_entry_count():
 
     ok = tuple(f"word{i}" for i in range(KEYWORDS_MAX_ENTRIES))
     assert normalize_keywords(ok) == ok
-    with pytest.raises(ValueError):
-        normalize_keywords(ok + ("one_too_many",))
+    with pytest.raises(ValueError, match="keywords, at most"):
+        normalize_keywords((*ok, "one_too_many"))
 
 
 def test_normalize_keywords_enforces_entry_length():
@@ -111,5 +111,5 @@ def test_normalize_keywords_enforces_entry_length():
 
     ok = "a" * KEYWORDS_MAX_ENTRY_CHARS
     assert normalize_keywords((ok,)) == (ok,)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"exceeds .* characters"):
         normalize_keywords((ok + "a",))

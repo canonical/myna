@@ -53,7 +53,7 @@ def refresh():
             "Snap-Device-Architecture": ARCH,
         },
     )
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 - trusted HTTPS model/store endpoint
         return json.load(r)["results"]
 
 
@@ -84,7 +84,7 @@ def ensure(cache, label, rev, dl):
             shutil.copyfile(src, part)
         else:
             print(f"== {label} r{rev}: downloading {dl['size'] >> 20} MiB", file=sys.stderr)
-            with urllib.request.urlopen(dl["url"], timeout=120) as r, open(part, "wb") as f:
+            with urllib.request.urlopen(dl["url"], timeout=120) as r, open(part, "wb") as f:  # noqa: S310 - trusted HTTPS model/store endpoint
                 shutil.copyfileobj(r, f, 1 << 20)
         if sha3(part) != name:
             os.unlink(part)

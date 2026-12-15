@@ -172,5 +172,5 @@ def test_identical_systems_have_no_difference_at_all():
 
 
 def test_the_paired_test_refuses_disjoint_clips():
-    with pytest.raises(ValueError, match="^no clip was measured by both systems$"):
+    with pytest.raises(ValueError, match=r"^no clip was measured by both systems$"):
         paired({"c1": clip()}, {"c2": clip()}, resamples=QUICK, seed=0)

@@ -158,7 +158,8 @@ async def test_a_session_loads_says_ready_and_commits_one_final():
     assert phases[:2] == [PHASE_PREPARING, PHASE_READY]
     finals = [e for e in events if isinstance(e, TranscriptionFinal)]
     assert [f.text for f in finals] == ["Hello world."]
-    assert finals[0].disposition == Disposition.COMMITTED and finals[0].segments == ()
+    assert finals[0].disposition == Disposition.COMMITTED
+    assert finals[0].segments == ()
     assert _text(events) == "Hello world."
     assert h.loads == [
         (amd_npu.Path("/c/amd-npu-runtime"), amd_npu.Path("/c/model-large-v3-turbo-npu"))
@@ -175,7 +176,8 @@ async def test_an_unknown_language_fails_the_session():
     h = Harness()
     events = await h.run(language="tlh")
     assert isinstance(events[-1], TranscriptionError)
-    assert events[-1].code == "inference_failed" and "'tlh'" in events[-1].message
+    assert events[-1].code == "inference_failed"
+    assert "'tlh'" in events[-1].message
 
 
 async def test_the_detected_language_carries_to_the_next_region():
@@ -346,7 +348,8 @@ async def test_unload_destroys_the_engine_and_the_next_session_reloads():
 
     assert first.closed == 1
     await h.run(language="en")
-    assert len(h.loads) == 2 and h.engine is not first
+    assert len(h.loads) == 2
+    assert h.engine is not first
 
 
 OLD_FIRMWARE = (
@@ -362,7 +365,8 @@ async def test_the_first_load_checks_the_device_then_the_engine_it_serves_on():
     assert _text(await h.run(language="en")) == "Hello world."
 
     assert h.device_checks == 1
-    assert h.known_checks == h.engines and len(h.loads) == 1
+    assert h.known_checks == h.engines
+    assert len(h.loads) == 1
     assert h.engine.closed == 0
 
 
@@ -375,7 +379,8 @@ async def test_an_unusable_npu_fails_every_session_with_its_reason_and_never_loa
             message=f"no usable AMD NPU (firmware 1.0.0.166): {OLD_FIRMWARE}",
         )
         assert not any(isinstance(e, TranscriptionDone) for e in events)
-    assert h.loads == [] and h.device_checks == 1
+    assert h.loads == []
+    assert h.device_checks == 1
 
 
 async def test_an_engine_that_answers_garbage_is_closed_and_refused_for_good():
@@ -385,9 +390,11 @@ async def test_an_engine_that_answers_garbage_is_closed_and_refused_for_good():
     assert events[-1] == TranscriptionError(
         code="inference_failed", message=f"no usable AMD NPU (firmware 1.1.2.64): {GARBAGE}"
     )
-    assert h.engine.encoded == [] and h.engine.closed == 1
+    assert h.engine.encoded == []
+    assert h.engine.closed == 1
     await h.run(language="en")
-    assert len(h.loads) == 1 and h.device_checks == 1
+    assert len(h.loads) == 1
+    assert h.device_checks == 1
 
 
 async def test_an_engine_failing_the_known_answer_is_checked_again_next_session():
@@ -400,7 +407,8 @@ async def test_an_engine_failing_the_known_answer_is_checked_again_next_session(
     assert h.engine.closed == 1
     h.engine_kwargs = {}
     assert _text(await h.run(language="en")) == "Hello world."
-    assert h.known_checks == h.engines and len(h.engines) == 2
+    assert h.known_checks == h.engines
+    assert len(h.engines) == 2
 
 
 async def test_a_reload_after_an_idle_unload_is_not_checked_again():
@@ -408,7 +416,9 @@ async def test_a_reload_after_an_idle_unload_is_not_checked_again():
     await h.run(language="en")
     await h.adapter.unload()
     await h.run(language="en")
-    assert len(h.loads) == 2 and len(h.known_checks) == 1 and h.device_checks == 1
+    assert len(h.loads) == 2
+    assert len(h.known_checks) == 1
+    assert h.device_checks == 1
 
 
 async def test_verify_checks_then_frees_its_engine_and_the_first_session_loads_afresh(caplog):
@@ -416,13 +426,16 @@ async def test_verify_checks_then_frees_its_engine_and_the_first_session_loads_a
     h = Harness()
     await h.adapter.verify()
 
-    assert h.known_checks == h.engines and len(h.loads) == 1
+    assert h.known_checks == h.engines
+    assert len(h.loads) == 1
     assert h.engine.closed == 1
     assert [r.getMessage() for r in caplog.records] == ["the AMD NPU passed its checks"]
     assert h.adapter.capabilities().runtime["fastflowlm"] == "v-test"
     assert _text(await h.run(language="en")) == "Hello world."
-    assert len(h.loads) == 2 and h.engine.closed == 0
-    assert len(h.known_checks) == 1 and h.device_checks == 1
+    assert len(h.loads) == 2
+    assert h.engine.closed == 0
+    assert len(h.known_checks) == 1
+    assert h.device_checks == 1
 
 
 async def test_verify_passes_even_when_closing_its_checked_engine_fails(caplog):
@@ -454,7 +467,8 @@ async def test_a_session_during_verify_waits_for_it_then_loads_its_own_engine():
     await verifying
     assert _text(await session) == "Hello world."
     checked, serving = h.engines
-    assert checked.closed == 1 and serving.closed == 0
+    assert checked.closed == 1
+    assert serving.closed == 0
     assert h.known_checks == [checked]
 
 
@@ -464,7 +478,8 @@ async def test_verify_after_a_session_leaves_its_engine_alone(caplog):
     await h.run(language="en")
     await h.adapter.verify()
 
-    assert len(h.loads) == 1 and h.engine.closed == 0
+    assert len(h.loads) == 1
+    assert h.engine.closed == 0
     assert [r.getMessage() for r in caplog.records] == ["the AMD NPU passed its checks"]
 
 
@@ -525,12 +540,15 @@ async def test_capabilities_are_honest(monkeypatch):
     monkeypatch.setitem(sys.modules, "tokenizers", types.SimpleNamespace(__version__="9.9"))
     h = Harness()
     caps = h.adapter.capabilities()
-    assert caps.input_formats == (WHISPER_FORMAT,) and caps.runtime["tokenizers"] == "9.9"
+    assert caps.input_formats == (WHISPER_FORMAT,)
+    assert caps.runtime["tokenizers"] == "9.9"
     assert (caps.translation, caps.streaming, caps.punctuation) == (False, False, True)
     assert caps.keywords is True
     assert caps.timestamps is True
-    assert caps.languages == ("*",) and caps.models == ("whisper-model-large-v3-turbo-npu",)
-    assert caps.runtime["device"] == "npu" and "fastflowlm" not in caps.runtime
+    assert caps.languages == ("*",)
+    assert caps.models == ("whisper-model-large-v3-turbo-npu",)
+    assert caps.runtime["device"] == "npu"
+    assert "fastflowlm" not in caps.runtime
     await h.run(language="en")
     assert h.adapter.capabilities().runtime["fastflowlm"] == "v-test"
     assert h.adapter.streaming is False
@@ -557,7 +575,8 @@ async def test_a_slow_load_keeps_the_client_informed(monkeypatch):
 async def test_concurrent_sessions_take_turns_on_the_npu():
     h = Harness()
     await asyncio.gather(h.run(language="en"), h.run(language="en"))
-    assert len(h.loads) == 1 and len(h.engine.encoded) == 2
+    assert len(h.loads) == 1
+    assert len(h.engine.encoded) == 2
 
 
 def test_silero_strips_what_faster_whispers_vad_calls_silence(monkeypatch):
@@ -583,9 +602,11 @@ def test_silero_strips_what_faster_whispers_vad_calls_silence(monkeypatch):
 
     audio = np.arange(8, dtype=np.float32)
     speech = amd_npu._silero_speech(audio)
-    assert speech.tolist() == [1.0, 2.0, 5.0] and speech.dtype == np.float32
+    assert speech.tolist() == [1.0, 2.0, 5.0]
+    assert speech.dtype == np.float32
     silence = amd_npu._silero_speech(np.zeros(8, np.float32))
-    assert silence.size == 0 and silence.dtype == np.float32
+    assert silence.size == 0
+    assert silence.dtype == np.float32
     assert calls == ["defaults", "defaults"]
 
 

@@ -165,12 +165,69 @@ src = ["src", "../dev"]
 line-length = 100
 
 [tool.ruff.lint]
+# Speech fixtures and language hints intentionally contain these homoglyphs.
+allowed-confusables = ["ʼ", "α", "γ", "ι", "ν", "ο", "υ", "а", "б", "г", "е", "о", "с", "у", "і", "ヿ", "㐀", "䶿", "一", "鿿", "豈", "Ｈ"]
 # F401/F841 (unused imports/names) are the dead-code statics of FR-006;
 # E/W/I keep style and import hygiene mechanical (FR-010).
-select = ["E", "W", "F", "I", "UP", "B"]
+select = ["E", "W", "F", "I", "UP", "B", "C90", "S", "SIM", "RET", "PT", "RUF", "T20"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["E501", "E402"]  # importorskip precedes gated imports
+"tests/**" = ["E501", "E402", "S101"]  # assertions and importorskip in tests
+
+
+# User-facing CLI and benchmark progress output is intentional.
+"../dev/accuracy.py" = ["T201"]
+"../dev/adapter_coverage.py" = ["T201"]
+"../dev/capabilities.py" = ["T201"]
+"../dev/charlie_evals.py" = ["T201"]
+"../dev/check-smoke.py" = ["T201"]
+"../dev/coverage_populations.py" = ["T201"]
+"../dev/fetch_funasr_model.py" = ["T201"]
+"../dev/generate_fixtures.py" = ["T201"]
+"../dev/gjs_coverage.py" = ["T201"]
+"../dev/indicconformer/export_indicconformer_onnx.py" = ["T201"]
+"../dev/lint_suppressions.py" = ["T201"]
+"../dev/nemotron/export_nemotron_onnx.py" = ["T201"]
+"../dev/parakeet/export_parakeet_onnx.py" = ["T201"]
+"../dev/parakeet/fetch_parakeet_onnx.py" = ["T201"]
+"../dev/patch_cov.py" = ["T201"]
+"../dev/plugin_eval.py" = ["T201"]
+"../dev/plugin_eval_record.py" = ["T201"]
+"../dev/plugin_eval_synth.py" = ["T201"]
+"../dev/prime-snap-cache.py" = ["T201"]
+"../dev/repair_eval.py" = ["T201"]
+"../dev/smoke-diarization.py" = ["T201"]
+"../dev/smoke-text.py" = ["T201"]
+"../dev/smoke-voice.py" = ["T201"]
+"../dev/snap-inputs.py" = ["T201"]
+"../dev/stage-models.py" = ["T201"]
+"../dev/sync-components.py" = ["T201"]
+"../dev/tagger/evaluate.py" = ["T201"]
+"../dev/tagger/export.py" = ["T201"]
+"../dev/tagger/gen.py" = ["T201"]
+"../dev/tagger/sources.py" = ["T201"]
+"../dev/tagger/train.py" = ["T201"]
+"../dev/test_lint_suppressions.py" = ["S101"]
+"../dev/transcribe.py" = ["T201"]
+"src/myna/benchmarker/_bench.py" = ["T201"]
+"src/myna/benchmarker/_corpus.py" = ["T201"]
+"src/myna/benchmarker/_parquet.py" = ["T201"]
+"src/myna/benchmarker/_plan.py" = ["T201"]
+"src/myna/benchmarker/_run.py" = ["T201"]
+"src/myna/benchmarker/_snap_target.py" = ["T201"]
+"src/myna/benchmarker/_summarize.py" = ["T201"]
+"src/myna/benchmarker/_sweep.py" = ["T201"]
+"src/myna/benchmarker/_telemetry.py" = ["T201"]
+"src/myna/benchmarker/corpus_chinese.py" = ["T201"]
+"src/myna/benchmarker/corpus_english.py" = ["T201"]
+"src/myna/benchmarker/corpus_publication.py" = ["T201"]
+"src/myna/benchmarker/guard.py" = ["T201"]
+"src/myna/server/cuda_probe.py" = ["T201"]
+"src/myna/server/npu_probe.py" = ["T201"]
+
+[tool.ruff.lint.mccabe]
+# Reject high-complexity orchestration; simple leaf routines need no splitting.
+max-complexity = 20
 
 [tool.mypy]
 # Strict over the whole package. The optional model runtimes ship no types

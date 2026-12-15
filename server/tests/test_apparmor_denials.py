@@ -12,7 +12,7 @@ pytestmark = pytest.mark.repo_tree
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tests" / "lib"))
 
-import apparmor_denials as ad  # noqa: E402
+import apparmor_denials as ad
 
 KERNEL = (
     "Oct 16 21:31:11.648432 framework kernel: audit: type=1400 audit(1792182671.646:82798): "

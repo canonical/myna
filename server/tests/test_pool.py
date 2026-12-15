@@ -96,7 +96,7 @@ def test_several_pairs_list_the_default_first():
     ],
 )
 def test_routes_a_request_to_its_pair(asked, pair):
-    pool, cpu, gpu = both()
+    pool, _cpu, _gpu = both()
 
     service = pool.route(asked)
 
@@ -173,7 +173,7 @@ async def test_each_pair_ages_on_its_own_clock(monkeypatch):
 
 
 async def test_the_pool_is_busy_while_any_pair_is(monkeypatch):
-    pool, cpu, gpu = both()
+    pool, _cpu, gpu = both()
     gpu.gate = asyncio.Event()
 
     task = asyncio.ensure_future(run(pool.route("base@gpu")))
@@ -186,7 +186,7 @@ async def test_the_pool_is_busy_while_any_pair_is(monkeypatch):
 
 
 async def test_exit_waits_for_every_pair():
-    pool, cpu, gpu = both()
+    pool, _cpu, gpu = both()
     gpu.gate = asyncio.Event()
     stop = asyncio.Event()
     task = asyncio.ensure_future(run(pool.route("base@gpu")))
@@ -282,7 +282,7 @@ async def test_a_pair_that_fits_loads_and_nothing_unloads():
 
 
 async def test_an_idle_pair_unloads_to_make_room():
-    pool, cpu, gpu, host = sized(ram=int(2.5 * GB), vram=8 * GB)
+    pool, cpu, gpu, _host = sized(ram=int(2.5 * GB), vram=8 * GB)
     sink = Sink()
     await run_into(pool.route("base@cpu"), sink)  # leaves 1.0 GB RAM
 
@@ -294,7 +294,7 @@ async def test_an_idle_pair_unloads_to_make_room():
 
 
 async def test_a_pair_that_cannot_fit_is_refused_not_swapped():
-    pool, cpu, gpu, host = sized(ram=8 * GB, vram=2 * GB)
+    pool, cpu, gpu, _host = sized(ram=8 * GB, vram=2 * GB)
     cpu.gate = asyncio.Event()
     pool.route("base@cpu").life.mark_loaded()
     busy = asyncio.ensure_future(run(pool.route("base@cpu")))
@@ -316,7 +316,7 @@ async def test_a_pair_that_cannot_fit_is_refused_not_swapped():
 
 
 async def test_video_memory_no_idle_pair_holds_is_still_refused():
-    pool, cpu, gpu, host = sized(ram=8 * GB, vram=2 * GB)
+    pool, cpu, gpu, _host = sized(ram=8 * GB, vram=2 * GB)
     sink = Sink()
     await run_into(pool.route("base@cpu"), sink)
 
@@ -328,7 +328,7 @@ async def test_video_memory_no_idle_pair_holds_is_still_refused():
 
 
 async def test_a_loaded_pair_is_not_asked_again():
-    pool, cpu, gpu, host = sized(ram=8 * GB, vram=8 * GB)
+    pool, cpu, _gpu, host = sized(ram=8 * GB, vram=8 * GB)
     await run(pool.route("base@cpu"))
     host.ram = 0  # the copy is already paid for
 
@@ -350,7 +350,7 @@ async def test_a_pool_of_one_pair_never_refuses():
 
 
 async def test_two_loads_do_not_race_for_the_same_memory():
-    pool, cpu, gpu, host = sized(ram=8 * GB, vram=8 * GB)
+    pool, _cpu, gpu, host = sized(ram=8 * GB, vram=8 * GB)
     release = asyncio.Event()
 
     class Slow(Freeing):
@@ -391,7 +391,7 @@ async def test_each_pair_gets_its_own_idle_monitor():
 
 
 async def test_exit_watches_the_pool_as_one():
-    pool, cpu, gpu = both()
+    pool, _cpu, _gpu = both()
     stop = asyncio.Event()
     await run(pool.route("base@cpu"))
 
@@ -423,7 +423,7 @@ def test_several_pairs_report_their_cost_and_what_is_free():
 
 
 async def test_a_loaded_pair_says_so():
-    pool, cpu, gpu, host = sized(ram=8 * GB, vram=8 * GB)
+    pool, _cpu, _gpu, _host = sized(ram=8 * GB, vram=8 * GB)
     await run(pool.route("base@cpu"))
 
     memory = pool.capabilities().memory
@@ -473,7 +473,8 @@ async def test_a_session_reaches_its_adapter_whole_and_its_events_the_client(lon
     config, audio, sink = SessionConfig(), _audio(), Sink()
 
     await pool.route("base@gpu").run_session(config, audio, sink)
-    assert echo.seen[0] is config and echo.seen[1] is audio
+    assert echo.seen[0] is config
+    assert echo.seen[1] is audio
     assert sink.events == ["heard"]
 
     sink2 = Sink()

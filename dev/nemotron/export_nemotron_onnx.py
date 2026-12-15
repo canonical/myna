@@ -125,7 +125,7 @@ def fetch_checkpoint(c: Checkpoint, root: Path) -> Path:
     url = f"https://huggingface.co/{c.repo}/resolve/{c.revision}/{c.file}"
     have = path.stat().st_size if path.exists() else 0
     req = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
-    with urllib.request.urlopen(req, timeout=60) as resp, path.open("ab") as out:
+    with urllib.request.urlopen(req, timeout=60) as resp, path.open("ab") as out:  # noqa: S310 - trusted HTTPS model/store endpoint
         while block := resp.read(1 << 20):
             out.write(block)
             print(f"\r{c.file}: {(have + out.tell()) / 1e6:.0f} MB", end="", file=sys.stderr)

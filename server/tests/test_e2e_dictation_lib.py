@@ -40,8 +40,8 @@ echo "rc=$?"
 
 
 def run(tmp_path: Path, *states: str) -> tuple[int, int, int, str]:
-    out = subprocess.run(
-        ["bash", "-c", DRIVER, "driver", str(tmp_path), str(LIB), " ".join(states)],
+    out = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["bash", "-c", DRIVER, "driver", str(tmp_path), str(LIB), " ".join(states)],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         capture_output=True,
         text=True,
         check=False,

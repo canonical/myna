@@ -124,8 +124,8 @@ def fetch_checkpoint(c: Checkpoint, root: Path) -> Path:
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
     have = path.stat().st_size if path.exists() else 0
-    req = urllib.request.Request(c.url, headers={"Range": f"bytes={have}-"} if have else {})
-    with urllib.request.urlopen(req, timeout=60) as resp, path.open("ab") as out:
+    req = urllib.request.Request(c.url, headers={"Range": f"bytes={have}-"} if have else {})  # noqa: S310 - trusted HTTPS model/store endpoint
+    with urllib.request.urlopen(req, timeout=60) as resp, path.open("ab") as out:  # noqa: S310 - trusted HTTPS model/store endpoint
         while block := resp.read(1 << 20):
             out.write(block)
             print(f"\r{path.name}: {(have + out.tell()) / 1e6:.0f} MB", end="", file=sys.stderr)
@@ -172,7 +172,8 @@ def monolingual(src: Path, language: str) -> Any:
         .read_text(encoding="utf-8")
         .splitlines()
     ]
-    assert len(vocab) == size, (len(vocab), size)
+    if not (len(vocab) == size):
+        raise AssertionError((len(vocab), size))
 
     for split in ("train_ds", "test_ds"):
         cfg.pop(split, None)

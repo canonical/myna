@@ -59,7 +59,7 @@ def parse_cobertura(xml_path: Path) -> LineHits:
     """Parse a Cobertura XML export into per-line hit counts."""
     if not xml_path.exists():
         raise FileNotFoundError(f"coverage export missing: {xml_path}")
-    root = ET.parse(xml_path).getroot()
+    root = ET.parse(xml_path).getroot()  # noqa: S314 - locally generated coverage XML
     files: dict[str, dict[int, int]] = {}
     for cls in root.iter("class"):
         filename = cls.get("filename")

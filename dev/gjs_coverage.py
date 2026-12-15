@@ -179,29 +179,10 @@ def main() -> int:
     # never appear - an honest "counted for what ran".
     raw = args.raw.resolve() if args.raw else None
 
-    def real_source(rec: Record) -> Path | None:
-        src = Path(rec.source).resolve()
-        if raw is not None and src.is_relative_to(raw):
-            rel = src.relative_to(raw)
-            parts = rel.parts[1:]  # drop the per-run dir
-            if not parts:
-                return None
-            cand = root / Path(*parts)
-        else:
-            cand = src
-        if not cand.is_relative_to(root):
-            return None
-        if not cand.is_file():
-            return None
-        # Count the shipped modules, not the test files themselves.
-        if cand.relative_to(root).parts and cand.relative_to(root).parts[0] == "test":
-            return None
-        return cand
-
     # A module imported by several suites is recorded once per run.
     merged: dict[Path, Record] = {}
     for rec in records:
-        rs = real_source(rec)
+        rs = _real_source(rec, raw, root)
         if rs is None:
             continue
         if rs in merged:
@@ -306,6 +287,26 @@ def main() -> int:
                 fh.write("end_of_record\n")
 
     return 0
+
+
+def _real_source(rec: Record, raw: Path | None, root: Path) -> Path | None:
+    src = Path(rec.source).resolve()
+    if raw is not None and src.is_relative_to(raw):
+        rel = src.relative_to(raw)
+        parts = rel.parts[1:]  # drop the per-run dir
+        if not parts:
+            return None
+        cand = root / Path(*parts)
+    else:
+        cand = src
+    if not cand.is_relative_to(root):
+        return None
+    if not cand.is_file():
+        return None
+    # Count the shipped modules, not the test files themselves.
+    if cand.relative_to(root).parts and cand.relative_to(root).parts[0] == "test":
+        return None
+    return cand
 
 
 if __name__ == "__main__":

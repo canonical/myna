@@ -35,8 +35,8 @@ def _report(tmp_path: Path, since: int, entries: list[dict[str, object]] | None,
     fake = bin_dir / "journalctl"
     fake.write_text(f"#!/bin/sh\necho \"$*\" > {tmp_path}/args\ncat <<'EOF'\n{journal}\nEOF\n")
     fake.chmod(0o755)
-    done = subprocess.run(
-        ["bash", "-c", f'. "{LIB}"; heard_report {since}'],
+    done = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["bash", "-c", f'. "{LIB}"; heard_report {since}'],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         capture_output=True,
         text=True,
         check=False,

@@ -1,13 +1,16 @@
 """The IndicConformer adapter's own logic, without ONNX Runtime or a model:
+from typing import ClassVar
 the log-mel, both greedy decoders, word grouping and the session's events.
 The real graphs are checked against NeMo by
 ``dev/indicconformer/parity.py`` (git show ee25a97a:dev/indicconformer/parity.py)."""
+
+from typing import ClassVar
 
 import pytest
 
 np = pytest.importorskip("numpy", reason="adapter extras not installed")
 
-from myna.core import (  # noqa: E402
+from myna.core import (
     PHASE_PREPARING,
     PHASE_READY,
     AudioFormat,
@@ -18,8 +21,8 @@ from myna.core import (  # noqa: E402
     TranscriptionError,
     TranscriptionFinal,
 )
-from myna.testbed import indicconformer  # noqa: E402
-from myna.testbed.indicconformer import (  # noqa: E402
+from myna.testbed import indicconformer
+from myna.testbed.indicconformer import (
     FORMAT,
     IndicConformerAdapter,
     MelSpec,
@@ -28,7 +31,7 @@ from myna.testbed.indicconformer import (  # noqa: E402
     log_mel,
     to_words,
 )
-from myna.testbed.streaming.strategies import Word  # noqa: E402
+from myna.testbed.streaming.strategies import Word
 
 N_FFT, HOP = 16, 4
 
@@ -88,12 +91,14 @@ def test_mel_takes_its_settings_from_the_config():
 def test_mel_of_less_than_a_hop_is_all_zeros():
     mel, valid = log_mel(np.ones(3, np.float32), spec())
     assert valid == 0
-    assert mel.shape == (3, 1) and not mel.any()
+    assert mel.shape == (3, 1)
+    assert not mel.any()
 
 
 def test_mel_of_one_valid_frame_is_finite():
     mel, valid = log_mel(np.ones(HOP, np.float32), spec())
-    assert valid == 1 and np.isfinite(mel).all()
+    assert valid == 1
+    assert np.isfinite(mel).all()
 
 
 BLANK = 4
@@ -207,9 +212,9 @@ class FakeOrt:
         intra_op_num_threads = 0
         inter_op_num_threads = 0
 
-    def InferenceSession(self, path, opts, providers):  # noqa: N802
+    def InferenceSession(self, path, opts, providers):
         class Input:
-            shape = [2, "batch", 640]
+            shape: ClassVar[list[object]] = [2, "batch", 640]
 
         session = FakeSession(path, opts, providers, inputs=[None, None, None, Input()])
         self.sessions.append(session)
@@ -316,7 +321,7 @@ def adapter(monkeypatch):
     model = LoadedModel()
 
     async def load():
-        a._model = model  # type: ignore[assignment]
+        a._model = model
         return model
 
     monkeypatch.setattr(a, "_load_model", load)
@@ -398,19 +403,21 @@ def test_capabilities_name_the_model_dirs_language():
     caps = a.capabilities()
     assert caps.languages == ("hi",)
     assert caps.models == ("indicconformer-large-hi",)
-    assert not caps.punctuation and not caps.streaming
+    assert not caps.punctuation
+    assert not caps.streaming
     assert caps.timestamps is True
     assert a.candidate.engine == "onnxruntime-cpu-ctc"
     assert a.candidate.streaming_strategy == "commit-on-finalize"
     streaming = IndicConformerAdapter("/m/indicconformer-large-hi", streaming=True, decoder="rnnt")
-    assert streaming.streaming and streaming.capabilities().streaming
+    assert streaming.streaming
+    assert streaming.capabilities().streaming
     assert streaming.candidate.engine == "onnxruntime-cpu-rnnt"
     assert streaming.candidate.streaming_strategy == "chunked-commit"
 
 
 def test_an_unknown_decoder_is_refused():
     with pytest.raises(ValueError, match="rnnt or ctc"):
-        IndicConformerAdapter("/m", decoder="beam")  # type: ignore[arg-type]
+        IndicConformerAdapter("/m", decoder="beam")
 
 
 async def test_unload_forgets_the_model(adapter):

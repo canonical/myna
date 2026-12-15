@@ -281,7 +281,7 @@ async def _transcribe(socket: Path, case) -> Outcome:
                 audio_format=source.format, language=case.language, keywords=keywords
             ),
         )
-    except Exception as exc:  # noqa: BLE001 - any failure is the backend's verdict
+    except Exception as exc:
         return Outcome(error=f"{type(exc).__name__}: {exc}")
     for timed in record.events:
         if timed.event.type == "transcription.error":
@@ -297,7 +297,7 @@ async def _served(socket: Path) -> str:
 
     try:
         caps = await WsUnixClient(socket).capabilities()
-    except Exception as exc:  # noqa: BLE001 - reported, and the cases will say more
+    except Exception as exc:
         return f"no answer ({type(exc).__name__}: {exc})"
     models = ", ".join(getattr(m, "id", str(m)) for m in caps.models) or "no model listed"
     return f"{models}; vocabulary {'taken' if caps.keywords else 'not taken'}"

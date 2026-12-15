@@ -23,6 +23,8 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 # Architecture
 
+The snap sweep is separated by responsibility: `_sweep_config` validates YAML and config points, `_snap_artifacts` reads packed artifacts and probes tools, `_snap_target` owns the install/configure/purge lifecycle, `_sweep` records individual cells and telemetry, `_plan` predicts the read-only matrix, and `_run` orchestrates execution and failure isolation. Tests patch the module owning a dependency, not a former import through `_run`.
+
 ## Workflows
 
 Local sweep:

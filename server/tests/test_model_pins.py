@@ -98,7 +98,8 @@ def test_parakeet_pins_agree() -> None:
         r'^rev="murmure-model ([0-9.]+)"$', _text("parakeet-snap/dev/download-models.sh"), re.M
     )
     py = re.search(r'^RELEASE = "([0-9.]+)"$', _text("dev/parakeet/fetch_parakeet_onnx.py"), re.M)
-    assert bash and py
+    assert bash
+    assert py
     assert bash.group(1) == py.group(1), (
         "parakeet-snap/dev/download-models.sh stamps a different murmure-model "
         "release than dev/parakeet/fetch_parakeet_onnx.py downloads - the stamp would "
@@ -117,7 +118,10 @@ def test_parakeet_export_pins_agree() -> None:
     revision = re.search(r'^REVISION = "([0-9a-f]{40})"$', tool, re.M)
     recipe = re.search(r"^RECIPE = ([0-9]+)$", tool, re.M)
     stamp = re.search(r'^export_rev="(.+)"$', _text("parakeet-snap/dev/download-models.sh"), re.M)
-    assert repo and revision and recipe and stamp
+    assert repo
+    assert revision
+    assert recipe
+    assert stamp
     assert stamp.group(1) == f"{repo.group(1)}@{revision.group(1)} recipe {recipe.group(1)}", (
         "parakeet-snap/dev/download-models.sh expects a different export than "
         "dev/parakeet/export_parakeet_onnx.py writes - it would re-export forever, or "
@@ -172,7 +176,8 @@ def test_nemotron_pins_agree() -> None:
     script = _text("nemotron-snap/dev/download-models.sh")
     right = re.search(r"^RIGHT_CONTEXT = ([0-9]+)$", tool, re.M)
     recipe = re.search(r"^RECIPE = ([0-9]+)$", tool, re.M)
-    assert right and recipe
+    assert right
+    assert recipe
     assert re.search(rf"^right_context={right.group(1)}$", script, re.M)
     assert re.search(rf"^recipe={recipe.group(1)}$", script, re.M)
     staged = dict(re.findall(r"^\s+\[([\w.]+)\]=(\S+@[0-9a-f]{40})$", script, re.M))
@@ -207,7 +212,10 @@ def test_indicconformer_pins_agree() -> None:
     model = re.search(r"^model=(\w+)$", script, re.M)
     url = re.search(r"^url=(\S+)$", script, re.M)
     sha256 = re.search(r"^sha256=([0-9a-f]{64})$", script, re.M)
-    assert recipe and model and url and sha256
+    assert recipe
+    assert model
+    assert url
+    assert sha256
     assert re.search(rf"^recipe={recipe.group(1)}$", script, re.M)
     base = re.search(r'^BASE = "([^"]+)"$', tool, re.M)
     assert base

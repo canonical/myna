@@ -263,7 +263,7 @@ async def test_a_failed_runtime_re_read_keeps_the_first_answer(tmp_path, monkeyp
 
 async def test_a_sweep_against_a_dead_socket_still_records_the_failures(tmp_path):
     out = Collector()
-    with pytest.raises(OSError):
+    with pytest.raises(FileNotFoundError):
         await run_clips(
             socket=tmp_path / "absent.sock",
             clips=[make_clip(tmp_path)],
@@ -392,7 +392,8 @@ async def test_the_progress_table_names_every_clip(tmp_path, socket, capsys):
         out_fp=out,
     )
     printed = capsys.readouterr().out
-    assert "clip-0" in printed and "clip-1" in printed
+    assert "clip-0" in printed
+    assert "clip-1" in printed
     assert "micro-averaged WER" in printed
     assert "audio streamed" in printed
 
@@ -580,7 +581,8 @@ async def test_run_clips_stamps_the_pace_it_fed_at(tmp_path, socket):
             realtime=realtime,
         )
         rows[realtime] = out.records[0]
-    assert rows[False]["pace"] == "max" and rows[True]["pace"] == "realtime"
+    assert rows[False]["pace"] == "max"
+    assert rows[True]["pace"] == "realtime"
 
 
 async def test_a_realtime_run_marks_its_label_so_it_never_shares_a_max_row(tmp_path, socket):

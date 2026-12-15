@@ -179,10 +179,8 @@ def _cgroup_memory_limit_bytes() -> int | None:
             except OSError:
                 continue
             if text != "max":
-                try:
+                with contextlib.suppress(ValueError):
                     limits.append(int(text))
-                except ValueError:
-                    pass
         p = p.parent
     return min(limits) if limits else None
 

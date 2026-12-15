@@ -16,6 +16,8 @@ cell ends, and exits on SIGTERM or when its parent is gone.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import itertools
 import json
 import os
 import re
@@ -187,7 +189,10 @@ class RaplMeter:
         for i, ((_, span), before, after) in enumerate(
             zip(self._zones, self._last, now, strict=True)
         ):
-            assert before is not None and after is not None
+            if not (before is not None):
+                raise AssertionError("Invariant failed: before is not None")
+            if not (after is not None):
+                raise AssertionError("Invariant failed: after is not None")
             delta = after - before
             self._total_uj += delta if delta >= 0 else delta + span
             self._last[i] = after
@@ -235,8 +240,8 @@ def throttle_names(mask: int | None) -> list[str]:
 def supported(field: str) -> bool:
     """Whether this driver's nvidia-smi accepts ``--query-gpu=field``."""
     try:
-        probe = subprocess.run(
-            ["nvidia-smi", f"--query-gpu={field}", "--format=csv,noheader"],
+        probe = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            ["nvidia-smi", f"--query-gpu={field}", "--format=csv,noheader"],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
             capture_output=True,
             timeout=10,
             check=False,
@@ -316,8 +321,8 @@ class VramReader:
 
 
 def _smi(query: str, interval: float) -> subprocess.Popen[str]:
-    return subprocess.Popen(
-        ["nvidia-smi", query, "--format=csv,noheader,nounits", "-lms", str(int(interval * 1000))],
+    return subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["nvidia-smi", query, "--format=csv,noheader,nounits", "-lms", str(int(interval * 1000))],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         text=True,
@@ -341,10 +346,8 @@ def _tree(pid: int) -> tuple[float | None, set[int]]:
         return None, set()
     rss = []
     for proc in procs:
-        try:
+        with contextlib.suppress(psutil.Error):
             rss.append(proc.memory_info().rss)
-        except psutil.Error:
-            pass
     return (round(sum(rss) / 1e6, 1) if rss else None), {p.pid for p in procs}
 
 
@@ -469,7 +472,7 @@ class TelemetrySampler:
         # The child imports this package from wherever the parent did: the
         # source tree, or the directory shiv unpacked the zipapp into.
         env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
-        self._proc = subprocess.Popen(self.command(), env=env, stdout=subprocess.DEVNULL)
+        self._proc = subprocess.Popen(self.command(), env=env, stdout=subprocess.DEVNULL)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
 
     def stop(self) -> list[Sample]:
         """End the trace and return it; the temporary file is removed.
@@ -525,7 +528,7 @@ def _gpu_energy_j(samples: list[Sample]) -> dict[str, float | None]:
         if len(points) < 2 or len(read) < len(points):
             energy[str(index)] = None
             continue
-        spans = zip(read, read[1:], strict=False)
+        spans = itertools.pairwise(read)
         joules = sum((p0 + p1) / 2 * (t1 - t0) for (t0, p0), (t1, p1) in spans)
         (first_t, first_p), (last_t, last_p) = read[0], read[-1]
         joules += first_p * (first_t - samples[0]["t"]) + last_p * (samples[-1]["t"] - last_t)

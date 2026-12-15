@@ -15,8 +15,10 @@ def test_a_snap_model_component_costs_what_the_adapters_own_id_does():
 def test_a_whisper_copy_on_a_card_holds_video_memory_and_one_on_the_cpu_none():
     cpu = pair_cost("whisper", "whisper-base", "cpu")
     gpu = pair_cost("whisper", "whisper-base", "gpu")
-    assert cpu.vram == 0 and 0 < cpu.ram < GB
-    assert gpu.vram > 0 and gpu.ram > cpu.ram
+    assert cpu.vram == 0
+    assert 0 < cpu.ram < GB
+    assert gpu.vram > 0
+    assert gpu.ram > cpu.ram
     assert pair_cost("whisper", "whisper-large-v3", "gpu").ram == 0
     assert (
         pair_cost("whisper", "whisper-large-v3", "gpu").vram
@@ -25,7 +27,7 @@ def test_a_whisper_copy_on_a_card_holds_video_memory_and_one_on_the_cpu_none():
 
 
 @pytest.mark.parametrize(
-    "model,engine",
+    ("model", "engine"),
     [("whisper-large-v3", "cpu"), ("whisper-tiny", "gpu"), ("whisper-base", "tpu")],
 )
 def test_a_whisper_pair_nobody_measured_has_no_cost(model, engine):
@@ -35,7 +37,8 @@ def test_a_whisper_pair_nobody_measured_has_no_cost(model, engine):
 def test_parakeet_on_a_card_holds_video_memory_whatever_the_precision():
     for model in ("parakeet-fp32", "parakeet-int8", "parakeet"):
         cost = pair_cost("parakeet", model, "gpu")
-        assert cost.vram > 0 and cost.ram > 0
+        assert cost.vram > 0
+        assert cost.ram > 0
 
 
 def test_parakeet_on_the_cpu_is_measured_only_for_the_quantised_copy():

@@ -766,7 +766,8 @@ def test_an_ie115_commit_is_acknowledged_at_receipt_while_a_region_decodes(scena
                 committed = await next_frame(ws, ACK_BOUND)
                 assert committed["type"] == w.INPUT_AUDIO_COMMITTED
                 # still inside the forced cut's decode, nothing transcribed yet
-                assert adapter.decodes == [(0.0, 60.0)] and not adapter.ended.is_set()
+                assert adapter.decodes == [(0.0, 60.0)]
+                assert not adapter.ended.is_set()
                 adapter.release.set()
                 completed = await terminal(ws)
                 assert completed["type"] == w.TRANSCRIPTION_COMPLETED

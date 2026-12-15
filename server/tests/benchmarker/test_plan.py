@@ -30,17 +30,14 @@ import subprocess
 import pytest
 import yaml
 
-from myna.benchmarker import _run
-from myna.benchmarker._run import (
-    BATCH,
+from myna.benchmarker import _snap_target
+from myna.benchmarker._plan import cmd_plan
+from myna.benchmarker._snap_artifacts import (
     _engine_manifests,
     _snap_yaml_command,
-    cmd_plan,
     engine_blocked_here,
-    load_config,
-    parse_variants,
-    variants_for,
 )
+from myna.benchmarker._sweep_config import BATCH, load_config, parse_variants, variants_for
 
 
 @pytest.fixture
@@ -88,7 +85,7 @@ def snaps(tmp_path, monkeypatch):
             (tmp_path / f"{snap}+{component}.comp").write_bytes(b"")
         return tmp_path
 
-    monkeypatch.setattr(_run, "snap_metadata", lambda f: metadata.get(str(f), {}))
+    monkeypatch.setattr(_snap_target, "snap_metadata", lambda f: metadata.get(str(f), {}))
     return make
 
 
@@ -283,7 +280,8 @@ def test_the_models_allowlist_narrows_the_planned_rows(tmp_path, snaps, capsys):
     )
     cmd_plan(PlanArgs(config))
     out = capsys.readouterr().out
-    assert "/tiny/" in out and "/base/" not in out
+    assert "/tiny/" in out
+    assert "/base/" not in out
 
 
 def test_an_unpacked_target_is_reported_and_the_rest_still_planned(tmp_path, snaps, capsys):
@@ -301,7 +299,8 @@ def test_an_unpacked_target_is_reported_and_the_rest_still_planned(tmp_path, sna
     cmd_plan(PlanArgs(config))  # not packed is a state of the tree, not a config error
 
     out = capsys.readouterr().out
-    assert "SKIPPED" in out and "pack it first" in out
+    assert "SKIPPED" in out
+    assert "pack it first" in out
     assert "myna-whisper/cpu/tiny/batch" in out
 
 
@@ -338,8 +337,8 @@ def make_packed_snap(tmp_path, snap="myna-whisper", engines=(("cpu", ["tiny"], {
             encoding="utf-8",
         )
     packed = tmp_path / f"{snap}_0.1.0_amd64.snap"
-    subprocess.run(
-        ["mksquashfs", str(stage), str(packed), "-noappend", "-quiet", "-no-progress"],
+    subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["mksquashfs", str(stage), str(packed), "-noappend", "-quiet", "-no-progress"],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         check=True,
         capture_output=True,
     )
@@ -503,7 +502,8 @@ def test_a_gpu_only_target_is_skipped_on_a_machine_with_no_gpu(tmp_path, snaps, 
     )
     cmd_plan(PlanArgs(config))
     out = capsys.readouterr().out
-    assert "SKIPPED" in out and "no engine it ships can run here" in out
+    assert "SKIPPED" in out
+    assert "no engine it ships can run here" in out
     assert "at most 0 will run here." in out
 
 

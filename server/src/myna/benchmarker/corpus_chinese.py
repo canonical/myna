@@ -42,7 +42,7 @@ LICENSE = "CC-BY-4.0"
 # some rows space-separate CJK chars, some don't. Chinese CER is conventionally
 # space-free, and SenseVoice emits Chinese unspaced - so drop spaces adjacent
 # to CJK chars, keep latin word spacing intact.
-_CJK = "\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+_CJK = "㐀-䶿一-鿿豈-\ufaff"
 _CJK_SPACE_RE = re.compile(rf"(?<=[{_CJK}])\s+|\s+(?=[{_CJK}])")
 
 
@@ -127,8 +127,8 @@ def cmd_download_zh(args: argparse.Namespace) -> None:
             # channel count actually differs.
             samples, sample_rate = sf.read(BytesIO(data), dtype="float32", always_2d=True)
             if sample_rate != RATE or info.channels != 1:
-                ffmpeg = subprocess.run(
-                    [
+                ffmpeg = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+                    [  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
                         "ffmpeg",
                         "-loglevel",
                         "error",

@@ -98,7 +98,8 @@ async def test_metrics_populated(run_fake):
     assert m.time_to_ready is not None
     assert m.time_to_first_snippet is not None
     assert m.time_to_first_event <= m.time_to_ready <= m.time_to_first_snippet
-    assert m.rtf is not None and m.rtf >= 0
+    assert m.rtf is not None
+    assert m.rtf >= 0
 
 
 async def test_finals_are_never_retracted(run_fake):

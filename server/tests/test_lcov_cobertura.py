@@ -17,9 +17,9 @@ pytestmark = pytest.mark.repo_tree
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "dev"))
 
-import coverage_lib  # noqa: E402
-import lcov_cobertura  # noqa: E402
-import patch_cov  # noqa: E402
+import coverage_lib
+import lcov_cobertura
+import patch_cov
 
 LCOV = """\
 SF:/project/client/myna-settings/src/app.rs

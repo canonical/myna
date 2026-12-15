@@ -72,7 +72,8 @@ for init in list(m.graph.initializer):
                 )
                 done = True
         break
-assert done, "word embedding not found"
+if not (done):
+    raise AssertionError("word embedding not found")
 onnx.checker.check_model(m)
 final = os.path.join(out, "tagger.onnx")
 onnx.save(m, final)
@@ -83,4 +84,5 @@ for f in ("tokenizer.json", "vocab.txt", "tokenizer_config.json", "special_token
         shutil.copy(os.path.join(ckpt, f), out)
 for f in sorted(os.listdir(out)):
     p = os.path.join(out, f)
-    print(hashlib.sha256(open(p, "rb").read()).hexdigest(), os.path.getsize(p), f)
+    with open(p, "rb") as source:
+        print(hashlib.sha256(source.read()).hexdigest(), os.path.getsize(p), f)

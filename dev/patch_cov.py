@@ -42,7 +42,7 @@ def e2e_exports(tree: str) -> list[Path]:
     """The e2e exports stamped with tree; any other is reported and skipped."""
     fresh = []
     for xml in sorted(REPO_ROOT.glob(E2E_EXPORTS)):
-        built = ET.parse(xml).getroot().get("client_tree", "")
+        built = ET.parse(xml).getroot().get("client_tree", "")  # noqa: S314 - locally generated coverage XML
         if built == tree:
             fresh.append(xml)
         else:
@@ -72,8 +72,8 @@ HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 def changed_lines(base: str) -> dict[str, set[int]]:
     """Added/changed lines per file (repo-root-relative) vs the merge base."""
-    proc = subprocess.run(
-        ["git", "diff", "--unified=0", f"{base}...HEAD"],
+    proc = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["git", "diff", "--unified=0", f"{base}...HEAD"],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
@@ -110,7 +110,10 @@ def main() -> int:
         print("run the cov/py-cov/exercise actions first", file=sys.stderr)
         return 1
     tree = subprocess.run(
-        ["git", "rev-parse", "HEAD:client"], cwd=REPO_ROOT, capture_output=True, text=True
+        ["git", "rev-parse", "HEAD:client"],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
     ).stdout.strip()
     exports = REQUIRED_EXPORTS + e2e_exports(tree)
 
@@ -152,8 +155,11 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     html = out_dir / "patch-coverage.html"
     with tempfile.NamedTemporaryFile("w", suffix=".diff", delete=False) as tf:
-        subprocess.run(
-            ["git", "diff", f"{args.base}...HEAD"], cwd=REPO_ROOT, stdout=tf, check=False
+        subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            ["git", "diff", f"{args.base}...HEAD"],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
+            cwd=REPO_ROOT,
+            stdout=tf,
+            check=False,
         )
         diff_path = tf.name
     # diff-cover lives next to the interpreter when run via the server venv.
@@ -161,7 +167,7 @@ def main() -> int:
     if not diff_cover.exists():
         diff_cover = Path("diff-cover")
     try:
-        subprocess.run(
+        subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
             [
                 str(diff_cover),
                 *(str(x) for x in exports),

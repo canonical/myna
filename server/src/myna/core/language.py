@@ -44,11 +44,12 @@ class LanguageReport:
 
     async def __call__(self, event: TranscriptionEvent) -> None:
         language = self.language
-        if language is not None:
-            if isinstance(event, TranscriptionDone) and event.language is None:
-                event = dataclasses.replace(event, language=language)
-            elif isinstance(event, TranscriptionFinal) and event.language is None:
-                event = dataclasses.replace(event, language=language)
+        if (
+            language is not None
+            and isinstance(event, (TranscriptionDone, TranscriptionFinal))
+            and event.language is None
+        ):
+            event = dataclasses.replace(event, language=language)
         await self._emit(event)
 
 

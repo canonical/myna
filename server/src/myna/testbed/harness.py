@@ -53,7 +53,7 @@ class Metrics:
     ``time_to_first_snippet`` is streaming responsiveness (first unstable
     liveness text). ``finalize_latency`` is the gap between end-of-audio and the
     terminal event — the "time from key release to committed text" number UD129
-    cares about (target: 1–2 s on reference hardware). ``rtf`` (real-time
+    cares about (target: 1-2 s on reference hardware). ``rtf`` (real-time
     factor) is decode time over audio duration; only meaningful in batch mode
     (real-time pacing floors it at ~1.0).
     """
@@ -150,9 +150,8 @@ def compute_metrics(
                 if first_committed is None:
                     first_committed = te.t
                 committed_segments += 1
-            elif disposition == "unstable":
-                if first_unstable is None:
-                    first_unstable = te.t
+            elif disposition == "unstable" and first_unstable is None:
+                first_unstable = te.t
         if kind in ("transcription.done", "transcription.error"):
             terminal = te.t
 

@@ -95,7 +95,8 @@ def test_resubmitting_replaces_that_machines_rows_only(tmp_path, capsys):
 
     rows = read_jsonl(board)
     framework = [r for r in rows if machine_of(r) == "framework"]
-    assert len(framework) == 1 and framework[0]["wer_edits"] == 1
+    assert len(framework) == 1
+    assert framework[0]["wer_edits"] == 1
     assert len([r for r in rows if machine_of(r) == "thinkpad"]) == 1
     assert "replaced 2 earlier record(s)" in capsys.readouterr().out
 

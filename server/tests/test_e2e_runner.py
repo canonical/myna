@@ -7,6 +7,7 @@ these cover what it decides before and after a suite, not the suites.
 from __future__ import annotations
 
 import datetime
+import itertools
 import os
 import re
 import shutil
@@ -66,7 +67,7 @@ def rig(tmp_path: Path) -> Path:
     shutil.copy(REPO / "client/myna-config/data/snap-channels", channels)
     (tmp_path / "client/data/glib-2.0/schemas/a.gschema.xml").write_text("")
     (tmp_path / "myna-config").write_text("")
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)  # noqa: S603, S607 - trusted local argv; approval in lint-suppressions.toml
     _suite(tmp_path, "plain")
     return tmp_path
 
@@ -80,7 +81,7 @@ def _run(rig: Path, *args: str, script: str = "run-suite.sh", **env: str) -> tup
     summary = rig / "summary"
     summary.write_text("")
     keep = {k: v for k, v in os.environ.items() if not k.startswith("E2E_")}
-    done = subprocess.run(
+    done = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [str(rig / "e2e-tests" / script), *args],
         capture_output=True,
         text=True,
@@ -291,7 +292,7 @@ def test_a_store_that_stays_down_is_given_a_minute_between_tries(rig: Path) -> N
     calls = log.read_text().splitlines()
     tries = [i for i, c in enumerate(calls) if "snap refresh --channel" in c]
     assert len(tries) == 4
-    for before, after in zip(tries, tries[1:], strict=False):
+    for before, after in itertools.pairwise(tries):
         assert any("snap wait system" in c for c in calls[before:after]), "snapd idle between"
 
 
@@ -343,7 +344,7 @@ def test_a_suite_skipped_for_a_missing_input_does_not_make_a_second_suite_share(
     rig: Path,
 ) -> None:
     _suite(rig, "needy", "# requires: E2E_NEEDED")
-    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    rc, _out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
     assert rc != 0
     assert not [c for c in _copies(calls) if "-prep-" in c], calls
 

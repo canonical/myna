@@ -14,14 +14,14 @@ class _FakeCuda:
     def __init__(self, *, init=0, devices=1, version=13000):
         self._init, self._devices, self._version = init, devices, version
 
-    def cuInit(self, flags):  # noqa: N802 - the driver API's name
+    def cuInit(self, flags):
         return self._init if flags == 0 else 1  # CUDA_ERROR_INVALID_VALUE
 
-    def cuDeviceGetCount(self, count):  # noqa: N802
+    def cuDeviceGetCount(self, count):
         count._obj.value = self._devices
         return 0
 
-    def cuDriverGetVersion(self, version):  # noqa: N802
+    def cuDriverGetVersion(self, version):
         if self._version is None:
             return 1
         version._obj.value = self._version

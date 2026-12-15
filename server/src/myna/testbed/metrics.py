@@ -67,7 +67,7 @@ _WS = re.compile(r"\s+")
 # possessive apostrophe. Folded to ASCII "'" so they get the same intra-word
 # handling below, regardless of which side (or transcript vendor) wrote which
 # one. Left as-is by NFKC.
-_TYPOGRAPHIC_APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'"})
+_TYPOGRAPHIC_APOSTROPHES = str.maketrans({"\u2019": "'", "\u2018": "'", "ʼ": "'"})
 
 
 def _mark_or_space(match: re.Match[str]) -> str:

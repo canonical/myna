@@ -23,8 +23,8 @@ if shutil.which("dpkg") is None:
 
 
 def _revision(base: str, release: str = "", tag: str = "", n: str = "") -> str:
-    return subprocess.run(
-        [
+    return subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        [  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
             "sh",
             "-c",
             '. "$1"; deb_revision "$2" "$3" "$4" "$5"',
@@ -42,7 +42,7 @@ def _revision(base: str, release: str = "", tag: str = "", n: str = "") -> str:
 
 
 def _lt(a: str, b: str) -> bool:
-    return subprocess.run(["dpkg", "--compare-versions", a, "lt", b]).returncode == 0
+    return subprocess.run(["dpkg", "--compare-versions", a, "lt", b]).returncode == 0  # noqa: S603, S607 - trusted local argv; approval in lint-suppressions.toml
 
 
 def test_revision_forms() -> None:
@@ -83,4 +83,5 @@ def test_older_series_sort_below_newer_ones() -> None:
     versions = [
         f"0.3.3+git1.abc-{_revision('0ubuntu1', r, 'edge', '1')}" for r in ("24.04", "26.04", "")
     ]
-    assert _lt(versions[0], versions[1]) and _lt(versions[1], versions[2])
+    assert _lt(versions[0], versions[1])
+    assert _lt(versions[1], versions[2])

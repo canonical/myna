@@ -13,6 +13,7 @@ import logging
 import os
 import sys
 from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 
@@ -126,7 +127,8 @@ def test_tokens_to_words_groups_subwords_with_natural_spacing():
     # Punctuation attaches to its word (whisper word-text parity: " world!").
     assert [w.text for w in words] == [" Hello", " world!"]
     # Word spans run token-start to next-token-start; the last gets one frame.
-    assert words[0].start == 0.0 and words[0].end == 0.16
+    assert words[0].start == 0.0
+    assert words[0].end == 0.16
     assert words[-1].end == 0.32 + 0.08
 
 
@@ -232,7 +234,7 @@ def test_streaming_cut_constants_must_be_positive():
 
 @pytest.mark.parametrize("force", [0.8, 1.0, 1.3])
 def test_a_force_cut_must_leave_a_decode_past_the_overlap(force):
-    with pytest.raises(ValueError, match="stream_force_cut_s must be > 1.3"):
+    with pytest.raises(ValueError, match=r"stream_force_cut_s must be > 1.3"):
         ParakeetAdapter(stream_force_cut_s=force)
 
 
@@ -245,10 +247,17 @@ async def test_cli_refuses_a_force_cut_within_the_overlap_before_serving(tmp_pat
     from myna.server.cli import serve
 
     args = build_parser().parse_args(
-        ["--socket", str(tmp_path / "s.sock"), "--adapter", "parakeet", "--streaming"]
-        + ["--stream-force-cut-s", "1.0"]
+        [
+            "--socket",
+            str(tmp_path / "s.sock"),
+            "--adapter",
+            "parakeet",
+            "--streaming",
+            "--stream-force-cut-s",
+            "1.0",
+        ]
     )
-    with pytest.raises(SystemExit, match="stream_force_cut_s must be > 1.3"):
+    with pytest.raises(SystemExit, match=r"stream_force_cut_s must be > 1.3"):
         await asyncio.wait_for(serve(args), timeout=10.0)
     assert not (tmp_path / "s.sock").exists()
 
@@ -257,7 +266,7 @@ def test_cli_wires_streaming_cut_constants():
     args = build_parser().parse_args(
         [
             "--socket",
-            "/tmp/s.sock",
+            "/nonexistent/s.sock",
             "--adapter",
             "parakeet",
             "--streaming",
@@ -572,7 +581,8 @@ def test_retry_that_does_not_help_keeps_the_original_decode():
     tokens, timestamps = model._transcribe_guarded(_speech(2.3))
 
     assert len(model.calls) == 2, "exactly one retry, never a loop"
-    assert tokens == [" solitary"] and timestamps == [1.2]
+    assert tokens == [" solitary"]
+    assert timestamps == [1.2]
 
 
 def test_a_partial_collapse_is_retried_even_though_the_region_looks_plausible():
@@ -783,12 +793,12 @@ def test_partial_dials_are_validated():
 
 
 def test_cli_wires_partial_dials_including_an_explicit_zero():
-    base = ["--socket", "/tmp/s.sock", "--adapter", "parakeet", "--streaming"]
+    base = ["--socket", "/nonexistent/s.sock", "--adapter", "parakeet", "--streaming"]
     adapter = build_adapter(build_parser().parse_args(base))
     assert adapter._stream_partial_cadence_s == PARTIAL_CADENCE_S
     assert adapter._stream_partial_tail_s == 0.0, "the tick decodes the whole window by default"
 
-    off = build_adapter(build_parser().parse_args(base + ["--stream-partial-cadence-s", "0"]))
+    off = build_adapter(build_parser().parse_args([*base, "--stream-partial-cadence-s", "0"]))
     assert off._stream_partial_cadence_s == 0.0, "an explicit 0 must survive the default"
 
 
@@ -830,7 +840,7 @@ def test_model_files_refuses_a_dir_with_no_decoder_joint(tmp_path):
 
 @pytest.mark.parametrize(
     ("joint", "encoder"),
-    ((FP32_JOINT_FILE, FP32_ENCODER_FILE), (INT8_JOINT_FILE, INT8_ENCODER_FILE)),
+    [(FP32_JOINT_FILE, FP32_ENCODER_FILE), (INT8_JOINT_FILE, INT8_ENCODER_FILE)],
 )
 def test_model_files_refuses_a_joint_without_its_encoder(tmp_path, joint, encoder):
     _touch(tmp_path, joint)
@@ -996,7 +1006,7 @@ class _SmallGpuSession(_FakeSession):
     """A session on a GPU with too little memory for a long window: CUDA
     runs fail the way ORT's arena does (T1000, 4 GB), CPU runs work."""
 
-    runs: list[tuple[str, str]] = []
+    runs: ClassVar[list[tuple[str, str]]] = []
 
     def run(self, outputs, feeds, run_options=None):
         on = "cuda" if CUDA_PROVIDER in self.requested_providers else "cpu"
@@ -1030,7 +1040,8 @@ def test_a_gpu_that_runs_out_of_memory_mid_session_finishes_on_the_cpu(tmp_path,
     """A 4 GB card loads the fp32 encoder, then fails 35 s into a long
     dictation: the window is decoded on the CPU, and so is every later one."""
     model, decoded = _small_gpu_model(tmp_path, monkeypatch)
-    assert model.device == "cuda" and not model.gpu_unavailable
+    assert model.device == "cuda"
+    assert not model.gpu_unavailable
 
     assert model.transcribe(np.zeros(16000, dtype=np.float32)) == (["x"], [0.0])
 
@@ -1214,10 +1225,12 @@ def test_cuda_decode_step_feeds_the_current_inputs_and_fills_the_buffers():
         assert fed["targets"][0, 0] == token
         assert fed["encoder_outputs"][0, 0, 0] == frame
         assert logits is buffers.logits
-        assert logits[token] == 100.0 and logits[token - 1] == frame
+        assert logits[token] == 100.0
+        assert logits[token - 1] == frame
         # The caller decides whether to adopt the new state; the step must not.
         assert np.all(buffers.state_in[0] == 0.0)
-        assert np.all(buffers.state_out[0] == 1.0) and np.all(buffers.state_out[1] == -1.0)
+        assert np.all(buffers.state_out[0] == 1.0)
+        assert np.all(buffers.state_out[1] == -1.0)
 
 
 def test_adapter_refuses_an_unknown_device():
@@ -1226,12 +1239,12 @@ def test_adapter_refuses_an_unknown_device():
 
 
 def test_cli_wires_the_device_and_the_candidate_names_it():
-    base = ["--socket", "/tmp/s.sock", "--adapter", "parakeet"]
+    base = ["--socket", "/nonexistent/s.sock", "--adapter", "parakeet"]
     cpu = build_adapter(build_parser().parse_args(base))
     assert cpu._device == "cpu"
     assert cpu.candidate.engine == "onnxruntime-cpu"
 
-    cuda = build_adapter(build_parser().parse_args(base + ["--device", "cuda"]))
+    cuda = build_adapter(build_parser().parse_args([*base, "--device", "cuda"]))
     assert cuda._device == "cuda"
     assert cuda.candidate.engine == "onnxruntime-cuda"
 
@@ -1478,7 +1491,8 @@ def test_guarded_retries_decode_with_the_same_bias():
     model.transcribe = transcribe
     bias = object()
     model.transcribe_words(_speech(1.5), bias=bias)
-    assert len(seen) == 1 + len(_RETRY_PADS) and all(b is bias for b in seen)
+    assert len(seen) == 1 + len(_RETRY_PADS)
+    assert all(b is bias for b in seen)
 
 
 def test_the_parakeet_adapter_advertises_keywords():
@@ -1500,7 +1514,8 @@ async def _session_biases(adapter, keywords):
 @pytest.mark.parametrize("streaming", [False, True])
 async def test_a_session_without_keywords_decodes_unbiased(streaming):
     biases = await _session_biases(ParakeetAdapter(streaming=streaming), ())
-    assert biases and all(b is None for b in biases)
+    assert biases
+    assert all(b is None for b in biases)
 
 
 @pytest.mark.parametrize("streaming", [False, True])

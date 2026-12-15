@@ -153,7 +153,7 @@ def test_cli_app_is_named_after_the_adapter(snap) -> None:
 
 def test_pins_the_shared_modelctl_release(snap) -> None:
     """Every cli part pulls the same modelctl release tarball."""
-    snap_dir, name, recipe = snap
+    _snap_dir, name, recipe = snap
     cli = (recipe.get("parts") or {}).get("cli") or {}
     sources = cli.get("source") or []
     urls = [s[f"on {arch}"] for s in sources for arch in ("amd64", "arm64") if f"on {arch}" in s]
@@ -179,7 +179,7 @@ def test_no_lspci_leftover(snap) -> None:
     Staging pciutils is dead weight that looks load-bearing; the friendly
     device names it provided come from the pci.ids database, not the binary.
     """
-    snap_dir, name, recipe = snap
+    _snap_dir, name, recipe = snap
     parts = recipe.get("parts") or {}
     staged = {pkg for part in parts.values() for pkg in _packages(part.get("stage-packages"))}
     assert "pciutils" not in staged, (
@@ -427,7 +427,7 @@ case " $* " in *" --stderr "*) cat >&2 ;; *) cat >/dev/null ;; esac
     for tool, body in fakes.items():
         (bin_dir / tool).write_text(body, encoding="utf-8")
         (bin_dir / tool).chmod(0o755)
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [str(REPO_ROOT / snap_dir / "snap" / "hooks" / hook)],
         env={
             "PATH": f"{bin_dir}:/usr/bin:/bin",
@@ -511,7 +511,7 @@ case " $* " in *" --stderr "*) cat >&2 ;; *) cat >/dev/null ;; esac
         (bin_dir / tool).chmod(0o755)
     # the snap's python has PyYAML
     _fake_python(bin_dir, gpu=gpu, npu=npu, npu_present=npu_present)
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [str(root / "snap" / "hooks" / "install")],
         env={
             "PATH": f"{bin_dir}:/usr/bin:/bin",
@@ -1093,9 +1093,8 @@ def test_ships_the_license_text(snap_dir: str) -> None:
     recipe = _recipe(snap_dir)
     part = (recipe.get("parts") or {}).get("licenses")
     assert part, f"{snap_dir}: no `licenses` part"
-    assert part.get("plugin") == "dump" and part.get("source") == "licenses", (
-        f"{snap_dir}: the licenses part must dump the staged licenses/ directory"
-    )
+    assert part.get("plugin") == "dump", f"{snap_dir}: licenses must use the dump plugin"
+    assert part.get("source") == "licenses", f"{snap_dir}: licenses must use staged licenses/"
     assert part.get("organize") == {"*": f"usr/share/doc/{recipe['name']}/"}, (
         f"{snap_dir}: licenses must land under usr/share/doc/{recipe['name']}/"
     )
@@ -1109,12 +1108,13 @@ def test_every_snap_carries_the_trees_notices(tmp_path: Path) -> None:
     """Third-party code in the tree (the HUD's icons, Whisper's normalisers)
     ships in the snaps, so its notices do, ahead of the snap's own."""
     (tmp_path / "NOTICE").write_text("the snap's models\n", encoding="utf-8")
-    subprocess.run(
+    subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [REPO_ROOT / "dev" / "stage-licenses.sh", tmp_path], check=True, capture_output=True
     )
     staged = (tmp_path / "licenses" / "NOTICE").read_text(encoding="utf-8")
     tree = (REPO_ROOT / "NOTICE").read_text(encoding="utf-8")
-    assert staged.startswith(tree) and staged.endswith("the snap's models\n"), staged
+    assert staged.startswith(tree)
+    assert staged.endswith("the snap's models\n")
 
 
 @pytest.mark.parametrize("snap_dir", ALL_SNAPS)
@@ -1345,7 +1345,7 @@ def _stage_npu_model(tmp_path: Path, source: Path) -> Path:
     (tree / "dev").mkdir()
     shutil.copy(WHISPER / "dev" / "download-models.sh", tree / "whisper-snap" / "dev")
     shutil.copy(REPO_ROOT / "dev" / "model-pin.sh", tree / "dev")
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [str(tree / "whisper-snap" / "dev" / "download-models.sh"), NPU_MODEL],
         env={"PATH": "/usr/bin:/bin", "MYNA_MODEL_SRC": str(source)},
         capture_output=True,
@@ -1427,7 +1427,7 @@ def test_the_npu_runtime_inputs_are_pinned_by_sha256() -> None:
     assert pins["SDK_ASSET"].endswith("-linux-x86_64.tar.zst")
     manifest = _npu_manifest()
     assert all(re.fullmatch(r"[0-9a-f]{64}", sha) for sha in manifest.values())
-    assert NPU_ENGINE_SOURCES <= set(manifest), "the engine libraries are built from source"
+    assert set(manifest) >= NPU_ENGINE_SOURCES, "the engine libraries are built from source"
     assert not [p for p in manifest if p.endswith((".so", ".dll", ".a"))], (
         "AMD's prebuilt engine libraries are not shipped (D10)"
     )
@@ -1459,16 +1459,16 @@ def test_pin_sh_reproduces_the_pins(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     git = ["git", "-C", str(checkout), "-c", "user.name=t", "-c", "user.email=t@t"]
-    subprocess.run([*git, "init", "-q"], check=True)
-    subprocess.run([*git, "add", "-A"], check=True)
-    subprocess.run([*git, "commit", "-qm", "pins", "--no-gpg-sign"], check=True)
-    commit = subprocess.run(
+    subprocess.run([*git, "init", "-q"], check=True)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+    subprocess.run([*git, "add", "-A"], check=True)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+    subprocess.run([*git, "commit", "-qm", "pins", "--no-gpg-sign"], check=True)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+    commit = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
     ).stdout.strip()
     component = tmp_path / "component"
     shutil.copytree(NPU_RUNTIME, component, ignore=shutil.ignore_patterns("shim"))
 
-    subprocess.run([str(component / "pin.sh"), str(checkout)], check=True, capture_output=True)
+    subprocess.run([str(component / "pin.sh"), str(checkout)], check=True, capture_output=True)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
 
     import hashlib
 
@@ -1505,7 +1505,7 @@ def test_a_runtime_input_off_its_sha256_stops_the_build(tmp_path: Path) -> None:
     for path in _npu_manifest():
         (mirror / path).parent.mkdir(parents=True, exist_ok=True)
         (mirror / path).write_text("not the pinned bytes", encoding="utf-8")
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [str(NPU_RUNTIME / "assemble.sh"), str(tmp_path / "out"), "/dev/null"],
         env={
             "PATH": "/usr/bin:/bin",
@@ -1559,8 +1559,8 @@ def _shared_object(path: Path, symbol: str) -> None:
 
     src = path.with_suffix(".c")
     src.write_text(f"int {symbol}(void) {{ return 0; }}\n", encoding="utf-8")
-    subprocess.run(
-        ["g++", "-shared", "-fPIC", "-x", "c", str(src), "-o", str(path), "-Wl,-rpath,$ORIGIN"],
+    subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["g++", "-shared", "-fPIC", "-x", "c", str(src), "-o", str(path), "-Wl,-rpath,$ORIGIN"],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         check=True,
     )
 
@@ -1618,8 +1618,9 @@ def test_assembly_builds_the_engines_and_ships_the_pinned_bytes(tmp_path: Path) 
         (sdk / "licenses" / name).write_text(name, encoding="utf-8")
     asset = tmp_path / "sdk" / "asset.tar.zst"
     asset.parent.mkdir()
-    subprocess.run(
-        ["tar", "-C", str(sdk.parent), "-I", "zstd -q", "-cf", str(asset), sdk.name], check=True
+    subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["tar", "-C", str(sdk.parent), "-I", "zstd -q", "-cf", str(asset), sdk.name],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
+        check=True,
     )
     pins_env = (component / "pins.env").read_text(encoding="utf-8")
     pins_env = re.sub(r"^SDK_ASSET=.*$", "SDK_ASSET=asset.tar.zst", pins_env, flags=re.M)
@@ -1640,7 +1641,7 @@ def test_assembly_builds_the_engines_and_ships_the_pinned_bytes(tmp_path: Path) 
     _shared_object(gomp, "omp")
 
     out = tmp_path / "out"
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [str(component / "assemble.sh"), str(out), str(gomp)],
         env={
             **os.environ,
@@ -1655,8 +1656,11 @@ def test_assembly_builds_the_engines_and_ships_the_pinned_bytes(tmp_path: Path) 
     assert result.returncode == 0, result.stderr
 
     for lib in units.values():
-        runpath = subprocess.run(
-            ["objdump", "-p", str(out / "lib" / lib)], check=True, capture_output=True, text=True
+        runpath = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            ["objdump", "-p", str(out / "lib" / lib)],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
+            check=True,
+            capture_output=True,
+            text=True,
         ).stdout
         assert re.search(r"RUNPATH\s+\$ORIGIN\n", runpath), f"{lib}: {runpath}"
     shipped = {
@@ -1890,7 +1894,7 @@ def test_ci_publishes_every_snap() -> None:
     "snap", [e["snap"] for e in _publish_matrix()["include"] if e.get("reuse")]
 )
 def test_a_reusable_snap_names_its_inputs(snap: str) -> None:
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [sys.executable, "-I", str(REPO_ROOT / "dev/snap-inputs.py"), snap],
         capture_output=True,
         text=True,

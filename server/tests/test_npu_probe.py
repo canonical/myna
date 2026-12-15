@@ -47,7 +47,8 @@ def _machine(tmp_path, *, devices=(("1022", "17f0", "accel0"),), flags=AVX512):
 
 def _npu(version=(1, 1, 2, 64), *, cols=8, driver=(0, 6), error=None):
     def query(path):
-        assert path.parent.name == "accel" and path.name.startswith("accel"), path
+        assert path.parent.name == "accel"
+        assert path.name.startswith("accel")
         if error is not None:
             raise OSError(error, os.strerror(error), str(path))
         return npu_probe.NpuInfo(firmware=version, columns=cols, driver=driver)
@@ -81,7 +82,8 @@ def test_a_machine_without_a_driven_xdna2_npu_says_why(tmp_path, devices, reason
 def test_another_vendors_npu_beside_it_is_ignored(tmp_path):
     machine = _machine(tmp_path, devices=(("8086", "643e", "accel0"), ("1022", "17f0", "accel1")))
     reason, node, _ = npu_probe.device_unusable_because(machine, _npu())
-    assert reason is None and node.name == "accel1"
+    assert reason is None
+    assert node.name == "accel1"
 
 
 def test_a_cpu_without_avx512_is_refused(tmp_path):
@@ -147,7 +149,8 @@ def test_every_npu_must_pass_not_just_the_first(tmp_path):
         return npu_probe.NpuInfo((1, 0, 0, 1) if old else (1, 1, 2, 64), 8, (0, 6))
 
     reason, node, _ = npu_probe.device_unusable_because(machine, query)
-    assert "older than 1.1" in reason and node.name == "accel1"
+    assert "older than 1.1" in reason
+    assert node.name == "accel1"
 
 
 def test_the_checks_come_before_the_firmware_query_can_matter(tmp_path):
@@ -174,7 +177,9 @@ def test_without_sysfs_the_accel_nodes_are_tried(tmp_path):
 
     reason, node, firmware = npu_probe.device_unusable_because(machine, _npu((1, 1, 0, 0)))
 
-    assert reason is None and node.name == "accel0" and firmware == "1.1.0.0"
+    assert reason is None
+    assert node.name == "accel0"
+    assert firmware == "1.1.0.0"
     nothing = npu_probe.Machine(
         sys=tmp_path / "nosys", dev=tmp_path / "nodev", cpuinfo=machine.cpuinfo
     )
@@ -240,7 +245,8 @@ def test_the_device_verdict_is_this_machines(tmp_path, monkeypatch):
 
     monkeypatch.setattr(npu_probe, "query_npu", _npu((1, 0, 0, 166)))
     reason, firmware = npu_probe.device_verdict()
-    assert firmware == "1.0.0.166" and reason.startswith("the NPU firmware 1.0.0.166 is older")
+    assert firmware == "1.0.0.166"
+    assert reason.startswith("the NPU firmware 1.0.0.166 is older")
 
 
 @pytest.mark.parametrize(
@@ -323,7 +329,7 @@ def test_the_command_exits_by_the_verdict(tmp_path, monkeypatch, capsys):
 
     def known(model, runtime):
         calls.append((model, runtime))
-        return None
+        return
 
     monkeypatch.setattr(npu_probe, "known_answer_unusable_because", known)
 

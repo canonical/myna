@@ -28,7 +28,7 @@ def dispatched(monkeypatch):
 
     for module, attr, name in [
         ("myna.benchmarker._run", "cmd_run", "run"),
-        ("myna.benchmarker._run", "cmd_plan", "plan"),
+        ("myna.benchmarker._plan", "cmd_plan", "plan"),
         ("myna.benchmarker._bench", "cmd_bench", "bench"),
         ("myna.benchmarker.corpus_english", "cmd_download", "download-corpus"),
         ("myna.benchmarker.corpus_publication", "cmd_preset", "download-corpus --preset"),
@@ -244,7 +244,9 @@ def test_compare_takes_two_labels_and_a_results_file(monkeypatch, dispatched):
 
 
 def test_bench_defaults_to_a_warm_batch_fed_sweep(monkeypatch, dispatched):
-    run_cli(monkeypatch, "bench", "--socket", "/tmp/s", "--manifest", "m.json", "--label", "x")
+    run_cli(
+        monkeypatch, "bench", "--socket", "/nonexistent/s", "--manifest", "m.json", "--label", "x"
+    )
     args = dispatched["args"]
     assert args.streaming is False
     assert args.cold is False

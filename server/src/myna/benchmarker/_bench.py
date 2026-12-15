@@ -264,7 +264,7 @@ async def run_clips(
         caps = await WsUnixClient(socket).capabilities()
         served_models = list(caps.models)
         served_runtime = caps.runtime
-    except Exception as exc:  # noqa: BLE001 - discovery is advisory
+    except Exception as exc:
         print(f"(capabilities query failed: {type(exc).__name__}: {exc})")
 
     run_started = datetime.now(UTC).isoformat()
@@ -389,10 +389,7 @@ async def run_clips(
 
     # The library versions are only reported once the server has loaded them,
     # so the runtime is read again now that the clips have run a session.
-    try:
-        served_runtime = (await WsUnixClient(socket).capabilities()).runtime
-    except Exception as exc:  # noqa: BLE001 - discovery is advisory
-        print(f"(runtime re-query failed: {type(exc).__name__}: {exc})")
+    served_runtime = await _served_runtime(socket, served_runtime)
     scored = sum(1 for line in lines if line["phase"] != WARMUP) - len(failed)
     # Back-patch usability_fail and clips_scored now that we know the final values.
     for line in lines:
@@ -423,16 +420,7 @@ async def run_clips(
         )
     if kw_absent:
         print(f"keyword false hits : {kw_false / kw_absent * 100:.2f}%  ({kw_false}/{kw_absent})")
-    if readys:
-        # The first clip carries the cold-load cost; report it distinctly.
-        print(
-            f"time to ready      : first={readys[0]:.3f}s"
-            f"  median={sorted(readys)[len(readys) // 2]:.3f}s"
-            + ("  (cold sample)" if cold else "")
-        )
-    if finals:
-        median_final = sorted(finals)[len(finals) // 2]
-        print(f"median finalize    : {median_final:.3f}s  (end-of-audio -> committed text)")
+    _print_latencies(readys, finals, cold)
     print(f"audio streamed     : {tot_audio:.1f}s total")
     hungry = [ln for ln in lines if ln["pace_starved"]]
     if hungry:
@@ -511,7 +499,7 @@ def cmd_bench(args: argparse.Namespace) -> None:
     fp = _JsonlFile(out)
     events = EventsFile(events_path_for(out))
     try:
-        overran, scored = asyncio.run(
+        overran, _scored = asyncio.run(
             run_clips(
                 socket=Path(args.socket),
                 clips=clips,
@@ -537,3 +525,26 @@ def cmd_bench(args: argparse.Namespace) -> None:
     if overran:
         # Exit 2, distinct from 1: the backend worked, it was just too slow.
         raise SystemExit(2)
+
+
+def _print_latencies(readys: list[float], finals: list[float], cold: bool) -> None:
+    if readys:
+        # The first clip carries the cold-load cost; report it distinctly.
+        print(
+            f"time to ready      : first={readys[0]:.3f}s"
+            f"  median={sorted(readys)[len(readys) // 2]:.3f}s"
+            + ("  (cold sample)" if cold else "")
+        )
+    if finals:
+        median_final = sorted(finals)[len(finals) // 2]
+        print(f"median finalize    : {median_final:.3f}s  (end-of-audio -> committed text)")
+
+
+async def _served_runtime(
+    socket: Path, served_runtime: dict[str, str] | None
+) -> dict[str, str] | None:
+    try:
+        served_runtime = (await WsUnixClient(socket).capabilities()).runtime
+    except Exception as exc:
+        print(f"(runtime re-query failed: {type(exc).__name__}: {exc})")
+    return served_runtime

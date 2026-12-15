@@ -36,32 +36,31 @@ async def _run_ie115_over_socket(
     tmp_path.mkdir(parents=True, exist_ok=True)
     sock = tmp_path / "stt.sock"
     frames: list[dict[str, Any]] = []
-    async with serve_unix(service, sock):
-        async with unix_connect(str(sock)) as ws:
-            cfg = SessionConfig(
-                audio_format=AudioFormat(sample_rate_hz=RATE),
-                timestamp_granularity=granularity,
+    async with serve_unix(service, sock), unix_connect(str(sock)) as ws:
+        cfg = SessionConfig(
+            audio_format=AudioFormat(sample_rate_hz=RATE),
+            timestamp_granularity=granularity,
+        )
+        await ws.send(
+            json.dumps(
+                {
+                    "type": w.SESSION_UPDATE,
+                    "session": w.session_config_to_ie115(cfg),
+                }
             )
-            await ws.send(
-                json.dumps(
-                    {
-                        "type": w.SESSION_UPDATE,
-                        "session": w.session_config_to_ie115(cfg),
-                    }
-                )
-            )
-            # Send audio in 4 chunks so streaming paths step.
-            step = len(PCM_2S) // 4
-            for i in range(0, len(PCM_2S), step):
-                await ws.send(PCM_2S[i : i + step])
-            await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT}))
-            async for raw in ws:
-                if not isinstance(raw, str):
-                    continue
-                frame = json.loads(raw)
-                frames.append(frame)
-                if frame.get("type") in (w.TRANSCRIPTION_COMPLETED, w.ERROR):
-                    break
+        )
+        # Send audio in 4 chunks so streaming paths step.
+        step = len(PCM_2S) // 4
+        for i in range(0, len(PCM_2S), step):
+            await ws.send(PCM_2S[i : i + step])
+        await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT}))
+        async for raw in ws:
+            if not isinstance(raw, str):
+                continue
+            frame = json.loads(raw)
+            frames.append(frame)
+            if frame.get("type") in (w.TRANSCRIPTION_COMPLETED, w.ERROR):
+                break
     return frames
 
 
@@ -198,7 +197,7 @@ class _FakeNemotronModel:
 @pytest.mark.parametrize("streaming", [False, True])
 async def test_parakeet_timed_words_over_ie115(tmp_path: Path, streaming: bool) -> None:
     adapter = ParakeetAdapter(streaming=streaming)
-    adapter._model = _FakeParakeetModel()  # type: ignore[assignment]
+    adapter._model = _FakeParakeetModel()
 
     frames_off = await _run_ie115_over_socket(adapter, tmp_path / "off", granularity=None)
     for f in frames_off:
@@ -207,7 +206,8 @@ async def test_parakeet_timed_words_over_ie115(tmp_path: Path, streaming: bool) 
     frames_on = await _run_ie115_over_socket(adapter, tmp_path / "on", granularity="word")
     deltas = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_DELTA]
     done = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_COMPLETED]
-    assert deltas and done
+    assert deltas
+    assert done
     assert any(d.get("segments") for d in deltas)
     _assert_monotonic_inside(done[0]["segments"], DURATION_S)
 
@@ -225,7 +225,8 @@ async def test_whisper_timed_words_over_ie115(tmp_path: Path, streaming: bool) -
     frames_on = await _run_ie115_over_socket(adapter, tmp_path / "on", granularity="word")
     deltas = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_DELTA]
     done = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_COMPLETED]
-    assert deltas and done
+    assert deltas
+    assert done
     assert any(d.get("segments") for d in deltas)
     _assert_monotonic_inside(done[0]["segments"], DURATION_S)
 
@@ -234,17 +235,18 @@ async def test_whisper_timed_words_over_ie115(tmp_path: Path, streaming: bool) -
 @pytest.mark.parametrize("streaming", [False, True])
 async def test_nemotron_timed_words_over_ie115(tmp_path: Path, streaming: bool) -> None:
     adapter_off = NemotronAdapter(streaming=streaming)
-    adapter_off._model = _FakeNemotronModel()  # type: ignore[assignment]
+    adapter_off._model = _FakeNemotronModel()
     frames_off = await _run_ie115_over_socket(adapter_off, tmp_path / "off", granularity=None)
     for f in frames_off:
         assert "segments" not in f, f"dictation frame must omit segments: {f}"
 
     adapter_on = NemotronAdapter(streaming=streaming)
-    adapter_on._model = _FakeNemotronModel()  # type: ignore[assignment]
+    adapter_on._model = _FakeNemotronModel()
     frames_on = await _run_ie115_over_socket(adapter_on, tmp_path / "on", granularity="word")
     deltas = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_DELTA]
     done = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_COMPLETED]
-    assert deltas and done
+    assert deltas
+    assert done
     assert any(d.get("segments") for d in deltas)
     _assert_monotonic_inside(done[0]["segments"], DURATION_S)
 
@@ -274,7 +276,7 @@ class _FakeIndicModel:
 @pytest.mark.parametrize("streaming", [False, True])
 async def test_indicconformer_timed_words_over_ie115(tmp_path: Path, streaming: bool) -> None:
     adapter = IndicConformerAdapter(streaming=streaming)
-    adapter._model = _FakeIndicModel()  # type: ignore[assignment]
+    adapter._model = _FakeIndicModel()
 
     frames_off = await _run_ie115_over_socket(adapter, tmp_path / "off", granularity=None)
     for f in frames_off:
@@ -283,7 +285,8 @@ async def test_indicconformer_timed_words_over_ie115(tmp_path: Path, streaming: 
     frames_on = await _run_ie115_over_socket(adapter, tmp_path / "on", granularity="word")
     deltas = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_DELTA]
     done = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_COMPLETED]
-    assert deltas and done
+    assert deltas
+    assert done
     assert any(d.get("segments") for d in deltas)
     _assert_monotonic_inside(done[0]["segments"], DURATION_S)
 
@@ -314,6 +317,7 @@ async def test_funasr_timed_words_over_ie115(
     frames_on = await _run_ie115_over_socket(adapter, tmp_path / "on", granularity="word")
     deltas = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_DELTA]
     done = [f for f in frames_on if f.get("type") == w.TRANSCRIPTION_COMPLETED]
-    assert deltas and done
+    assert deltas
+    assert done
     assert any(d.get("segments") for d in deltas)
     _assert_monotonic_inside(done[0]["segments"], DURATION_S)

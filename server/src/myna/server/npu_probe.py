@@ -190,7 +190,8 @@ def device_unusable_because(
         first = first or (node, version)
         if (reason := _unsupported(info)) is not None:
             return reason, node, version
-    assert first is not None
+    if not (first is not None):
+        raise AssertionError("Invariant failed: first is not None")
     return None, *first
 
 

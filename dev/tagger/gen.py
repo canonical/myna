@@ -36,6 +36,7 @@ import random
 import re
 from collections import Counter
 from pathlib import Path
+from typing import ClassVar
 
 KEEP, DELETE, STRIP, CAP = 0, 1, 2, 3
 HOLD = 6
@@ -455,7 +456,7 @@ class Gen:
             ] + list(span)
         pre_tags = [KEEP] * len(prefix)
         if style == "comma" and prefix and prefix[-1][-1].isalnum() and self.rng.random() < 0.2:
-            prefix = prefix[:-1] + [prefix[-1] + ","]
+            prefix = [*prefix[:-1], prefix[-1] + ","]
             pre_tags[-1] = STRIP
         toks = prefix + rep + et + fixed + suffix
         k = len(prefix) + len(rep) + len(et)
@@ -522,7 +523,7 @@ class Gen:
         m = self.rng.randint(1, min(4, len(other) - 1))
         frag = [self.strip_end(w) for w in other[:m]]
         et = self.rng.choice(
-            RESTART_ET + ["you know what", "never mind", "hold on", "let me think"]
+            [*RESTART_ET, "you know what", "never mind", "hold on", "let me think"]
         ).split()
         if et:
             frag[-1] += ","
@@ -552,7 +553,7 @@ class Gen:
         alt = self.alternative(a, i, length)
         if alt is None:
             return None
-        rep = alt[:-1] + [alt[-1] + ","]
+        rep = [*alt[:-1], alt[-1] + ","]
         cmd[-1] += ","
         toks = a[:i] + rep + cmd + a[i:]
         return toks, [KEEP] * i + [DELETE] * (len(rep) + len(cmd)) + [KEEP] * (len(a) - i)
@@ -574,7 +575,7 @@ class Gen:
             wrong = list(head)
         else:
             neg = self.rng.choice([NEG_CONTR.get(aux.lower(), aux + " not"), aux + " not"])
-            wrong = head[:-1] + [neg]
+            wrong = [*head[:-1], neg]
         rest = t[a + 1 :]
         wrong[-1] += ","
         fixed = self.lower_first(head)
@@ -651,7 +652,7 @@ class Gen:
                 "many",
             ]
         )
-        toks = t[:i] + [w + ("," if self.rng.random() < 0.3 else ""), w] + t[i:]
+        toks = [*t[:i], w + ("," if self.rng.random() < 0.3 else ""), w, *t[i:]]
         if i == 0:
             toks[0] = self.cap(toks[0])
             if not self.proper(toks[2]):
@@ -659,7 +660,7 @@ class Gen:
         return toks, [KEEP] * len(toks)
 
     # ---- composition ---------------------------------------------------
-    UNITS = [
+    UNITS: ClassVar[list[object]] = [
         ("clean", 0.21), ("keep_template", 0.08), ("cue_pair", 0.08), ("pair", 0.04),
         ("reduplication", 0.03), ("substitution", 0.17), ("resay", 0.07), ("restart", 0.06),
         ("false_start", 0.05), ("explicit", 0.03), ("filler", 0.10), ("polarity", 0.05),
@@ -727,7 +728,7 @@ def main() -> None:
         (dev if is_dev(key) else train).add(turns)
     print("sentences", len(train.sents), len(dev.sents), "held-out runs", len(grams))
     for name, pool, n, seed in (("train", train, args.train, 1), ("dev", dev, args.dev, 2)):
-        g = Gen(pool, random.Random(seed))
+        g = Gen(pool, random.Random(seed))  # noqa: S311 - reproducible evaluation randomness, not secrets
         dropped = 0
         with open(os.path.join(args.out_dir, f"{name}.jsonl"), "w") as f:
             written = 0

@@ -155,7 +155,7 @@ TranscriptionEvent = (
     TranscriptionProgress | TranscriptionFinal | TranscriptionDone | TranscriptionError
 )
 
-_EVENT_TYPES: dict[str, type] = {
+_EVENT_TYPES: dict[str, type[TranscriptionEvent]] = {
     cls.type: cls
     for cls in (
         TranscriptionProgress,
@@ -179,4 +179,4 @@ def event_from_wire(wire: dict[str, Any]) -> TranscriptionEvent | None:
     data = dict(wire.get("data") or {})
     if "segments" in data:
         data["segments"] = tuple(Segment(**s) for s in data["segments"])
-    return cls(**data)  # type: ignore[no-any-return]
+    return cls(**data)

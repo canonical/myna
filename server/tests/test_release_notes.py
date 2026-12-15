@@ -26,7 +26,7 @@ GIT_ENV = {
 
 def test_a_tag_that_is_not_a_release_is_not_the_last_release(tmp_path: Path) -> None:
     def git(*args: str) -> None:
-        subprocess.run(["git", "-C", str(tmp_path), *args], env=GIT_ENV, check=True)
+        subprocess.run(["git", "-C", str(tmp_path), *args], env=GIT_ENV, check=True)  # noqa: S603, S607 - trusted local argv; approval in lint-suppressions.toml
 
     (tmp_path / "dev").mkdir()
     shutil.copy(SCRIPT, tmp_path / "dev")
@@ -37,7 +37,7 @@ def test_a_tag_that_is_not_a_release_is_not_the_last_release(tmp_path: Path) -> 
     git("commit", "-q", "--allow-empty", "-m", "fix(config): turn the extension on")
     git("tag", "-a", "keep/before-rebase", "-m", "not a release")
 
-    notes = subprocess.run(
+    notes = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [str(tmp_path / "dev" / "release-notes.sh")],
         env=GIT_ENV,
         check=True,

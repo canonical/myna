@@ -108,7 +108,7 @@ def _channel(
     output, summary = tmp_path / "output", tmp_path / "summary"
     output.write_text("")
     summary.write_text("")
-    done = subprocess.run(
+    done = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [str(SCRIPT)],
         capture_output=True,
         text=True,

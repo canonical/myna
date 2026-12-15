@@ -452,7 +452,8 @@ class Stream:
         n_frames = int(lengths[0])
         frames = encoded[:, :, :n_frames]
         if self.prompt is not None:
-            assert self.model.prompt is not None
+            if not (self.model.prompt is not None):
+                raise AssertionError("Invariant failed: self.model.prompt is not None")
             (frames,) = self.model.prompt.run(
                 ["outputs"], {"encoder_outputs": frames, "prompt": self.prompt}
             )

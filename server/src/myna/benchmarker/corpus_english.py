@@ -147,8 +147,8 @@ def download(url: str, dest: Path) -> Path:
 
 def decode_audio(data: bytes) -> array[int]:
     """Decode any audio ffmpeg reads (FLAC, float WAV) to 16 kHz mono S16LE samples."""
-    pcm = subprocess.run(
-        [
+    pcm = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        [  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
             "ffmpeg",
             "-loglevel",
             "error",
@@ -194,7 +194,8 @@ def open_split(tar_path: Path) -> contextlib.AbstractContextManager[tarfile.TarF
 
 def _read_member(tar: tarfile.TarFile, member: tarfile.TarInfo) -> bytes:
     stream = tar.extractfile(member)
-    assert stream is not None
+    if not (stream is not None):
+        raise AssertionError("Invariant failed: stream is not None")
     return stream.read()
 
 
@@ -614,7 +615,7 @@ def require_ffmpeg() -> None:
     the download was wasted.
     """
     try:
-        subprocess.run(["ffmpeg", "-version"], capture_output=True, check=True)
+        subprocess.run(["ffmpeg", "-version"], capture_output=True, check=True)  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
     except (OSError, subprocess.SubprocessError) as err:
         raise SystemExit("ffmpeg is required for FLAC decode: sudo apt install ffmpeg") from err
 

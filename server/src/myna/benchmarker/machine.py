@@ -235,7 +235,7 @@ def _ram_gb() -> float | None:
         import psutil
 
         return round(psutil.virtual_memory().total / 1e9, 1)
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
 
 
@@ -274,7 +274,7 @@ def _smt() -> Smt:
 
 def _capture(cmd: list[str], timeout: float = 10) -> str | None:
     try:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
             cmd, capture_output=True, text=True, timeout=timeout, check=True
         ).stdout
     except (OSError, subprocess.SubprocessError):

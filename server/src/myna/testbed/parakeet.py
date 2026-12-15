@@ -35,7 +35,7 @@ time-to-first-word from 17.7 s to ~2.1 s at the shipped 2.0 s cadence (perf
 T04, 2026-08-29: the original 0.5 s cadence reached 0.6 s but ran the encoder
 at up to 82.6% duty cycle and could fall behind real time entirely on
 pause-free audio — see ``PARTIAL_CADENCE_S``). All emission invariants
-(I1–I7) are enforced by the shared ``streaming.loop``.
+(I1-I7) are enforced by the shared ``streaming.loop``.
 
 Requires the ``parakeet`` extra: ``uv sync --extra parakeet``. Weights are
 murmure's ``parakeet-tdt-0.6b-v3-int8`` bundle, staged by
@@ -237,13 +237,13 @@ def _require_cuda(session: object, name: str) -> None:
         )
 
 
-# TDT frame duration: 10 ms feature window × 8 encoder subsampling.
+# TDT frame duration: 10 ms feature window x 8 encoder subsampling.
 FRAME_S = 0.08
 MAX_TOKENS_PER_STEP = 10  # RNNT multi-token-per-frame guard (murmure parity)
 # Keywords scored against the audio (`_toward_keywords`): tuned on the
 # frozen set's tune half, 2.5 and 3 add false hits on the ordinary slice.
 ACOUSTIC_MARGIN_PER_LETTER = 2.0
-# For a word that sounds like the keyword (`sounds_like`). On synthetic /ˈmaɪnə/
+# For a word that sounds like the keyword (`sounds_like`). On synthetic /'mainə/
 # "Myna" heard as "miner" or "mina" scored -1 to -4.9 per letter, a spoken
 # "miner" or "minor" -3.4 to -9: past 4 the second kind starts to win.
 SOUND_MARGIN_PER_LETTER = 4.0
@@ -423,11 +423,11 @@ def _load_vocab(model_dir: str) -> tuple[list[str], int]:
             parts = line.rstrip("\n").split(" ")
             if len(parts) < 2:
                 continue
-            token, idx = parts[0], int(parts[1])
+            piece, idx = parts[0], int(parts[1])
             while len(vocab) <= idx:
                 vocab.append("")
-            vocab[idx] = token.replace("▁", " ")
-            if token == "<blk>":
+            vocab[idx] = piece.replace("▁", " ")
+            if piece == "<blk>":
                 blank_idx = idx
     if blank_idx < 0:
         raise ValueError("vocab.txt has no <blk> token")
@@ -822,7 +822,8 @@ class _ParakeetOnnx:
                             t += 1
                             emitted_at_frame = 0
                 if broken:
-                    assert rewind is not None  # only a provisional match breaks
+                    if not (rewind is not None):
+                        raise AssertionError("Invariant failed: rewind is not None")
                     t, emitted_at_frame = rewind.t, rewind.emitted_at_frame
                     prev_token, state = rewind.prev_token, rewind.state
                     del tokens[rewind.n_tokens :], timestamps[rewind.n_tokens :]
@@ -903,7 +904,8 @@ class _ParakeetOnnx:
         for first, end, keyword in sorted(chosen, reverse=True):
             text = "".join(tokens[first:end])
             match = _EDGES.fullmatch(text)
-            assert match is not None
+            if not (match is not None):
+                raise AssertionError("Invariant failed: match is not None")
             if keyword.islower() and _letters(text)[:1].isupper():
                 keyword = keyword[0].upper() + keyword[1:]
             tokens[first:end] = [match.group(1) + keyword + match.group(3)]
@@ -1467,7 +1469,7 @@ class ParakeetAdapter:
         each finalized chunk is decoded once and committed wholesale. Between
         cuts the loop re-decodes the uncommitted window for unstable display
         text, so the screen is not blank until the first cut; it never touches
-        the committed transcript. The shared loop enforces I1–I7 and returns
+        the committed transcript. The shared loop enforces I1-I7 and returns
         exactly the concatenation of committed text for the terminal done."""
         from myna.testbed.streaming.loop import run_streaming_loop
         from myna.testbed.streaming.strategies import SilenceCut

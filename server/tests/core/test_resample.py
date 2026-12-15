@@ -154,6 +154,7 @@ def odd_partition(pcm: bytes) -> list[bytes]:
         size = ODD_CUTS[i % len(ODD_CUTS)]
         pieces.append(pcm[at : at + size])
         at += size
+    return None
 
 
 @pytest.mark.parametrize("src_hz", [16_000, 24_000])
@@ -200,12 +201,13 @@ def test_full_scale_input_clips_instead_of_wrapping():
         sign = 1 if i % 2 == 0 else -1
         assert (np.sign(interior) == sign).all(), f"plateau {i} changed sign"
         assert np.abs(interior).min() > 20_000
-    assert (out == 32767).any() and (out == -32768).any()  # both overshoots clipped
+    assert (out == 32767).any()
+    assert (out == -32768).any()
 
 
 @pytest.mark.parametrize("bad", [(0, 16_000), (16_000, 0), (-1, 16_000)])
 def test_rejects_a_rate_that_is_not_positive(bad):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="sample rates must be positive"):
         Resampler(*bad)
 
 

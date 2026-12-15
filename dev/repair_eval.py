@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from plugin_eval import Case, Provider, parse  # noqa: E402
+from plugin_eval import Case, Provider, parse
 
 CUE = re.compile(
     r"(?<=[,.?!])\s+(?:(?:oh|uh|er|no|sorry|wait|actually|correction|i mean|or rather"
@@ -34,7 +34,7 @@ REACH = 6  # how far back a repair looks for the word it starts again from
 
 
 def words(text: str) -> list[str]:
-    return re.findall(r"[^\W_]+(?:'[^\W_]+)*", text.lower().replace("’", "'"))
+    return re.findall(r"[^\W_]+(?:'[^\W_]+)*", text.lower().replace("\u2019", "'"))
 
 
 def common(a: list[str], b: list[str]) -> int:
@@ -89,7 +89,7 @@ def cue_rule(text: str, anchored: bool = False) -> str:
 
 def retraction(binary: str) -> Callable[[str], str]:
     def run(text: str) -> str:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
             [binary], input=text + "\n", capture_output=True, text=True, check=True
         )
         return done.stdout.rstrip("\n")

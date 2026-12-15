@@ -59,7 +59,7 @@ def plan_clips[T](clips: list[T], schedule: Schedule, *, cold: bool = False) -> 
         if schedule.repeats > 1:
             # A str seed is hashed with SHA-512, so the order does not depend
             # on PYTHONHASHSEED or the interpreter that replays it.
-            random.Random(f"{schedule.seed}/{repeat}").shuffle(order)
+            random.Random(f"{schedule.seed}/{repeat}").shuffle(order)  # noqa: S311 - reproducible evaluation randomness, not secrets
         plan += [Planned(clip, repeat, MEASURED) for clip in order]
     return plan
 

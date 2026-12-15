@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when a guarded Rust lint is suppressed without an issue (#123) or an
+"""Fail when a guarded Rust or Python lint is suppressed without an issue (#123) or an
 approved entry in dev/lint-suppressions.toml.
 
 Modeled on warty-whisperer's tools/checks/lint-suppressions (CHK-10).
@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import dataclasses
 import fnmatch
+import io
 import re
 import sys
+import tokenize
 import tomllib
 from pathlib import Path
 
@@ -113,6 +115,43 @@ def parse_rust(text: str) -> list[Suppression]:
     return found
 
 
+def parse_python(text: str) -> list[Suppression]:
+    """Audit actual comment tokens, never strings containing suppression examples.
+
+    Ruff codes may be guarded by family (S) or individually (S310). Type-ignore
+    codes use the type: namespace so they cannot collide with Ruff rules.
+    """
+    found: list[Suppression] = []
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type != tokenize.COMMENT:
+            continue
+        comment = token.string
+        noqa = re.search(
+            r"#\s*(?:ruff:\s*)?noqa\b(?:\s*:\s*([A-Z]+\d+(?:\s*,\s*[A-Z]+\d+)*))?", comment
+        )
+        ignore = re.search(r"#\s*type:\s*ignore\b(?:\[([^\]]+)\])?", comment)
+        if noqa:
+            codes = tuple(c.strip() for c in noqa[1].split(",")) if noqa[1] else ("*",)
+            found.append(Suppression(token.start[0], codes, comment[noqa.end() :]))
+        if ignore:
+            codes = (
+                tuple(f"type:{c.strip()}" for c in ignore[1].split(","))
+                if ignore[1]
+                else ("type:*",)
+            )
+            found.append(Suppression(token.start[0], codes, comment[ignore.end() :]))
+    return found
+
+
+def _guarded(lint: str, selected: set[str]) -> bool:
+    return any(
+        lint == guard
+        or (guard == "type:*" and lint.startswith("type:"))
+        or (guard.isalpha() and lint.startswith(guard) and lint[len(guard) :].isdigit())
+        for guard in selected
+    )
+
+
 def glob_match(pattern: str, path: str) -> bool:
     """Match a POSIX path against a glob supporting **."""
     if "**" not in pattern:
@@ -133,7 +172,18 @@ def unapproved(
     approved = approved or set()
     bad: list[tuple[Suppression, list[str]]] = []
     for s in found:
-        hit = sorted(selected) if "*" in s.lints else [lint for lint in s.lints if lint in selected]
+        hit: list[str] = []
+        for lint in s.lints:
+            if lint in {"*", "type:*"}:
+                hit.extend(
+                    sorted(
+                        guard
+                        for guard in selected
+                        if guard.startswith("type:") == (lint == "type:*")
+                    )
+                )
+            elif _guarded(lint, selected):
+                hit.append(lint)
         if not hit:
             continue
         if ISSUE.search(s.reason):
@@ -167,6 +217,26 @@ def check_repo(root: Path, config_path: Path) -> list[str]:
                 f"{rel}:{s.line}: suppressing {', '.join(lints)} needs an issue (#123) "
                 f"in reason or an approved entry in {cfg_rel}"
             )
+    section = config.get("python", {})
+    selected = set(section.get("lints", []))
+    for directory in section.get("paths", ["server", "dev"]):
+        for path in sorted((root / directory).rglob("*.py")):
+            rel = path.relative_to(root).as_posix()
+            if any(part in {".venv", "venv", "mutants", "__pycache__"} for part in path.parts):
+                continue
+            if any(glob_match(g, rel) for g in section.get("exempt", [])):
+                continue
+            approved = {
+                a["lint"] for a in section.get("approved", []) if glob_match(a["path"], rel)
+            }
+            for s, lints in unapproved(
+                parse_python(path.read_text(encoding="utf-8")), selected, approved
+            ):
+                cfg_rel = config_path.relative_to(root).as_posix()
+                problems.append(
+                    f"{rel}:{s.line}: suppressing {', '.join(lints)} needs an issue (#123) "
+                    f"in comment or an approved entry in {cfg_rel}"
+                )
     return problems
 
 
@@ -179,7 +249,7 @@ def main() -> int:
     if problems:
         print(f"lint-suppressions: {len(problems)} unapproved suppression(s)", file=sys.stderr)
         return 1
-    print("lint-suppressions: all guarded Rust suppressions approved")
+    print("lint-suppressions: all guarded Rust and Python suppressions approved")
     return 0
 
 

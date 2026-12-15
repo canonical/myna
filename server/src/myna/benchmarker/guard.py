@@ -223,8 +223,8 @@ def check_competing_service(profile: Profile) -> list[Violation]:
     if profile.competing_snap is None or profile.competing_service is None:
         return []
     try:
-        out = subprocess.run(
-            ["snap", "services", profile.competing_snap],
+        out = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            ["snap", "services", profile.competing_snap],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
             capture_output=True,
             text=True,
             timeout=5,
