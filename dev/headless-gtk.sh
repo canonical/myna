@@ -92,8 +92,23 @@ if [ "${1:-}" = --shards ]; then
             >"$work/log.$shard" 2>"$work/stderr.$shard" || rc=$?
         awk -v prefix="[$backend $label shard $shard/$shards] " \
             '{print prefix $0}' "$work/stderr.$shard" "$work/log.$shard"
-        sed -nE 's/^test (.*) \.\.\. (ok|FAILED|ignored).*$/\1/p' \
-            "$work/log.$shard" | LC_ALL=C sort >"$work/results.$shard"
+        # Native toolkit diagnostics can write to stdout too, between
+        # libtest's name and verdict. Serial tests let us pair a pending
+        # name with its standalone verdict without accepting missing tests.
+        awk '
+            /^test .* \.\.\. / {
+                name = $0
+                sub(/^test /, "", name)
+                sub(/ \.\.\. .*/, "", name)
+                if ($0 ~ / \.\.\. (ok|FAILED|ignored)(,.*)?$/) {
+                    print name; name = ""
+                }
+                next
+            }
+            /^(ok|FAILED|ignored)(,.*)?$/ && name != "" {
+                print name; name = ""
+            }
+        ' "$work/log.$shard" | LC_ALL=C sort >"$work/results.$shard"
         if ! diff -u "$work/expected.$shard" "$work/results.$shard" || \
             grep -qE 'skipped: set MYNA_(CONFIG|HUD)_GTK_TESTS' "$work/log.$shard" "$work/stderr.$shard"; then
             rc=1
