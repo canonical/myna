@@ -686,15 +686,7 @@ pub(crate) mod tests {
         crate::ui::on_gtk_thread(|| {
             let window = NarrowWindow::large_text();
             let (_ui, page) = waiting_page();
-            // The shot shows the waiting row, which sits below the fold.
-            let mut inside = Vec::new();
-            all(page.upcast_ref(), &mut inside);
-            for scrolled in inside
-                .iter()
-                .filter_map(|w| w.downcast_ref::<gtk::ScrolledWindow>())
-            {
-                scrolled.vadjustment().set_value(330.0);
-            }
+            window.shoot_scrolled("plugins waiting scrolled 360 px 200 percent", &page, 330.0);
             let found = window.problems(
                 "plugins waiting 360 px 200 percent",
                 &page,

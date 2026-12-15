@@ -1542,6 +1542,27 @@ pub(crate) mod tests {
     }
 
     impl NarrowWindow {
+        /// A picture of `placed`, scrolled down `by` pixels, when
+        /// `MYNA_NARROW_SHOTS` asks for pictures.
+        pub(crate) fn shoot_scrolled(&self, name: &str, placed: &impl IsA<gtk::Widget>, by: f64) {
+            let Some(dir) = shots_dir() else { return };
+            self.window.set_child(Some(placed));
+            settle_layout(&self.window);
+            let mut inside = Vec::new();
+            all(placed.upcast_ref(), &mut inside);
+            for scrolled in inside
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::ScrolledWindow>())
+            {
+                scrolled.vadjustment().set_value(by);
+            }
+            settle_layout(&self.window);
+            save_shot(&self.window, &dir.join(format!("{}.png", file_name(name))));
+            self.window.set_child(gtk::Widget::NONE);
+        }
+    }
+
+    impl NarrowWindow {
         /// What is wrong with `placed` in this window: wider than the
         /// window, or a word broken or cut off.
         pub(crate) fn problems(
