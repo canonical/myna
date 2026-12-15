@@ -16,7 +16,8 @@ import System from 'system';
 
 import {computePlacement, placementChanged} from '../place.js';
 import {initialState, planRestart} from '../respawn.js';
-import {resolveHudLaunch, SNAP_APP, SNAP_LAUNCHER} from '../resolve.js';
+import {HUD_DESKTOP_ID, resolveHudLaunch, SNAP_APP, SNAP_LAUNCHER} from '../resolve.js';
+import {LaunchGuard} from '../launchGuard.js';
 
 let failures = 0;
 function check(name, cond) {
@@ -40,6 +41,56 @@ function eq(name, a, b) {
     });
     eq('the host launches `snap run myna.hud` on a snap system',
         launch.argv, [SNAP_LAUNCHER, 'run', SNAP_APP]);
+}
+
+// --- The launch a confined Shell will attempt ----------------------------
+
+{
+    // On Core Desktop the Shell is a snap app, so `snap run` dies in
+    // snap-confine's setns; the host hands the launch to snapd's privileged
+    // launcher instead (resolve.js only orders the choice).
+    const launch = resolveHudLaunch({
+        getenv: name => name === 'SNAP_NAME' ? 'ubuntu-desktop-session' : null,
+        isExecutable: p => p === SNAP_LAUNCHER,
+        privileged: true,
+    });
+    eq('a confined Shell launches through the privileged launcher',
+        launch.source, 'privileged');
+    eq('...and makes a D-Bus call instead of a spawn', launch.argv, null);
+
+    // A renderer left running from an earlier session is still addressed
+    // through the same entry; the host reuses it by name.
+    check('the renderer desktop entry is the snap-generated one',
+        HUD_DESKTOP_ID === 'myna_hud.desktop');
+}
+
+// --- The privileged launch's watchdog (host.js _spawnPrivileged) ---------
+// The guard is armed before the reuse decision. NameHasOwner can say
+// "owned" while the renderer exits before the name watcher's first report;
+// that report is the watcher's initial "no owner" and is ignored, so only
+// an owner the watcher actually saw may disarm the guard. Otherwise the
+// deadline must relaunch (the stuck-supervision race).
+{
+    const guard = new LaunchGuard();
+    guard.arm();
+    guard.initialNoOwner();
+    check('the initial no-owner report keeps the launch guard armed', guard.armed);
+    check('...so the deadline still counts the launch as failed', guard.expired());
+    check('...and the arm is consumed', !guard.armed);
+
+    guard.arm();
+    guard.owned();
+    check('an observed owner disarms the launch guard', !guard.armed);
+    check('...so the deadline does not count it', !guard.expired());
+
+    guard.arm();
+    guard.initialNoOwner();
+    check('a reused renderer that vanished before the watch is still a failed launch',
+        guard.expired());
+
+    guard.arm();
+    guard.cancel();
+    check('teardown cancels the arm so a stale deadline cannot count', !guard.expired());
 }
 
 // --- Placement the host will apply for a typical bottom bar ---------------
