@@ -96,6 +96,8 @@ pub(crate) struct Snapd {
     pub(crate) history: Rc<RefCell<Vec<ChangeInProgress>>>,
     /// The changes the user aborted, by id.
     pub(crate) aborted: Rc<RefCell<Vec<String>>>,
+    /// How the next abort is refused, such as a dismissed polkit prompt.
+    pub(crate) abort_refused: Rc<RefCell<Option<SystemConfiguratorError>>>,
 }
 
 impl Snapd {
@@ -149,6 +151,18 @@ impl SystemConfigurator for Snapd {
             return Err("cannot communicate with server".to_owned());
         }
         Ok(self.history.borrow().clone())
+    }
+
+    async fn abort_change(
+        &self,
+        change_id: &str,
+        _cancellation: CancellationToken,
+    ) -> Result<(), SystemConfiguratorError> {
+        if let Some(refused) = self.abort_refused.borrow_mut().take() {
+            return Err(refused);
+        }
+        self.aborted.borrow_mut().push(change_id.to_owned());
+        Ok(())
     }
 
     async fn user_daemons_enabled(&self, _cancellation: CancellationToken) -> Result<bool, String> {
@@ -396,6 +410,17 @@ impl Rig {
         button.is_visible() && button.is_sensitive() && button.can_target()
     }
 
+    /// Whether Cancel is offered.
+    pub(crate) fn can_cancel(&self) -> bool {
+        let button = self.ui.components_page().cancel_button();
+        button.is_visible() && button.is_sensitive() && button.can_target()
+    }
+
+    /// Press Cancel.
+    pub(crate) fn cancel(&self) {
+        self.ui.components_page().cancel_button().emit_clicked();
+    }
+
     /// Put `frame` where snapd's changes read, wait `wait_ms`, and read the
     /// page, logging and shooting it as `name`.
     pub(crate) fn at(
@@ -414,11 +439,12 @@ impl Rig {
         settle(Duration::from_millis(wait_ms));
         let point = shown(&self.ui);
         eprintln!(
-            "{name}: {:?} spinning={} bar={:?} install={}",
+            "{name}: {:?} spinning={} bar={:?} install={} cancel={}",
             point.text,
             point.spinning,
             point.bar,
-            self.can_install()
+            self.can_install(),
+            self.can_cancel()
         );
         shoot(&self.ui, *shots, name);
         *shots += 1;

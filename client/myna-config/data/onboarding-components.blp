@@ -112,6 +112,14 @@ template $OnboardingComponents: Adw.Bin {
             ]
           }
         }
+
+        // While an install runs: stops it, and the page offers it again.
+        Gtk.Button cancel_button {
+          visible: false;
+          halign: center;
+          margin-top: 12;
+          label: _("Cancel");
+        }
       };
     };
   };

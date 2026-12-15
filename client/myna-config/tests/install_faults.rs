@@ -220,6 +220,131 @@ fn settings_restarted_mid_install(end: &str, report: &str, words: &[&str]) {
     rig.ui.window().close();
 }
 
+/// The page after the user stopped an install: snapd undid it, nothing
+/// failed, and Install is offered again.
+fn assert_offered_again(rig: &Rig, point: &Shown) {
+    let text = point.text.to_lowercase();
+    assert!(!point.spinning, "still spinning: {text:?}");
+    assert!(point.bar.is_none(), "a bar stays: {:?}", point.bar);
+    assert!(rig.can_install(), "Install is not offered again");
+    assert!(!rig.can_cancel(), "Cancel stays with nothing to stop");
+    assert!(
+        !text.contains("failed"),
+        "a cancel reads as a failure: {text:?}"
+    );
+    assert!(!text.contains("cancelling"), "still cancelling: {text:?}");
+}
+
+/// The user presses Cancel at `fraction` of the model, or with the download
+/// quiet (`None`): snapd is asked to abort, the page says it is cancelling,
+/// and once snapd has undone the install the offer is back and works.
+fn cancelled_while(fraction: Option<f64>, name: &str) {
+    let rig = open(Vec::new());
+    let mut shots = 0;
+    rig.install();
+    // The prompt is open and no change exists: nothing to stop yet.
+    let asking = rig.look(&mut shots, &format!("{name}: before the change"), 100);
+    assert!(asking.spinning, "{:?}", asking.text);
+    assert!(!rig.can_cancel(), "Cancel offered before any change runs");
+    let frame = match fraction {
+        Some(fraction) => downloading(pct(fraction)),
+        None => change(("Done", SNAP, SNAP), Some(("Doing", 1, 1))),
+    };
+    let running = rig.at(&mut shots, &format!("{name}: running"), frame, 100);
+    if fraction.is_none() {
+        rig.look(&mut shots, &format!("{name}: stuck"), 3000);
+    }
+    assert!(rig.can_cancel(), "no Cancel while {:?}", running.text);
+
+    rig.cancel();
+    let cancelling = rig.look(&mut shots, &format!("{name}: cancelling"), 200);
+    assert_eq!(*rig.snapd.aborted.borrow(), ["3184"], "snapd was not asked");
+    assert!(
+        cancelling.text.to_lowercase().contains("cancelling") && cancelling.spinning,
+        "{:?}",
+        cancelling.text
+    );
+    assert!(!rig.can_cancel(), "Cancel offered twice");
+
+    // snapd undoes the change, and the set-up reports it.
+    rig.snapd.change.borrow_mut().clear();
+    rig.snapd.end(Some(snap_failure(UNDONE)));
+    let after = rig.look(&mut shots, &format!("{name}: offered again"), 250);
+    assert_offered_again(&rig, &after);
+
+    rig.install();
+    let again = rig.at(
+        &mut shots,
+        &format!("{name}: retry"),
+        downloading(pct(0.1)),
+        100,
+    );
+    assert_eq!(rig.snapd.set_ups.get(), 2, "Install did not start a run");
+    assert!(
+        again.spinning && !again.text.contains("ancel"),
+        "{:?}",
+        again.text
+    );
+    rig.snapd.end(None);
+    settle(Duration::from_millis(100));
+    rig.ui.window().close();
+}
+
+/// A dismissed polkit prompt stops nothing: the install goes on, says so
+/// by showing its position again, and Cancel can be tried again.
+fn cancel_prompt_dismissed() {
+    let rig = open(Vec::new());
+    let mut shots = 0;
+    rig.install();
+    rig.at(&mut shots, "dismissed: 30 %", downloading(pct(0.3)), 100);
+    *rig.snapd.abort_refused.borrow_mut() = Some(
+        myna_config::ports::SystemConfiguratorError::snapd_authorization_denied(
+            "POST /v2/changes/3184 (abort)".to_owned(),
+            403,
+            "cancelled".to_owned(),
+        ),
+    );
+    rig.cancel();
+    let after = rig.at(
+        &mut shots,
+        "dismissed: still going",
+        downloading(pct(0.31)),
+        120,
+    );
+    assert!(rig.snapd.aborted.borrow().is_empty());
+    assert!(
+        after.spinning && after.text.contains('%'),
+        "{:?}",
+        after.text
+    );
+    assert!(
+        !after.text.to_lowercase().contains("cancelling"),
+        "{:?}",
+        after.text
+    );
+    assert!(rig.can_cancel(), "Cancel is gone after a dismissed prompt");
+    rig.snapd.end(None);
+    settle(Duration::from_millis(100));
+    rig.ui.window().close();
+}
+
+/// Settings reopened over an install it did not start: Cancel stops it too.
+fn cancelled_after_a_restart() {
+    let rig = open(downloading(pct(0.4)));
+    let mut shots = 0;
+    let following = rig.look(&mut shots, "restart cancel: following", 500);
+    assert!(following.spinning, "{:?}", following.text);
+    assert!(rig.can_cancel(), "no Cancel on a followed install");
+    rig.cancel();
+    rig.look(&mut shots, "restart cancel: cancelling", 200);
+    assert_eq!(*rig.snapd.aborted.borrow(), ["3184"]);
+    *rig.snapd.ended.borrow_mut() = Some(undone(SUMMARY));
+    rig.snapd.change.borrow_mut().clear();
+    let after = rig.look(&mut shots, "restart cancel: offered again", 400);
+    assert_offered_again(&rig, &after);
+    rig.ui.window().close();
+}
+
 const SUMMARY: &str = "Install \"myna-parakeet\" snap from \"latest/edge/main\" channel";
 
 /// Settings is opened after snapd ended the install as `earlier`, with
@@ -320,6 +445,22 @@ fn a_stalled_or_failing_install_says_so_and_offers_a_way_on() {
         (
             "Settings restarted, the install then fails",
             Box::new(|| settings_restarted_mid_install("fails", DROPPED, &["internet connection"])),
+        ),
+        (
+            "Cancel while the download moves",
+            Box::new(|| cancelled_while(Some(0.4), "cancel moving")),
+        ),
+        (
+            "Cancel while the download is stuck",
+            Box::new(|| cancelled_while(None, "cancel stuck")),
+        ),
+        (
+            "Cancel with the polkit prompt dismissed",
+            Box::new(cancel_prompt_dismissed),
+        ),
+        (
+            "Cancel an install Settings only follows",
+            Box::new(cancelled_after_a_restart),
         ),
         (
             "Settings opened after the install failed",

@@ -1314,3 +1314,64 @@ fn an_unreadable_change_reaches_the_follower_as_text() {
         "{read:?}"
     );
 }
+
+#[test]
+fn aborting_a_change_posts_the_abort_action_as_the_user() {
+    let fake = answering(
+        "POST /v2/changes/3184 ",
+        sync_result(
+            r#"{"id":"3184","kind":"install-snap","ready":false,"status":"Abort","summary":"Install"}"#,
+        ),
+    );
+    let client = fake.client();
+    block_on(client.abort_change("3184", CancellationToken::new())).unwrap();
+    let calls = fake.calls.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1);
+    assert!(
+        calls[0].starts_with("POST /v2/changes/3184 HTTP/1.1\r\n"),
+        "{}",
+        calls[0]
+    );
+    assert!(
+        calls[0].contains("X-Allow-Interaction: true"),
+        "polkit may prompt"
+    );
+    assert!(calls[0].ends_with(r#"{"action":"abort"}"#), "{}", calls[0]);
+}
+
+#[test]
+fn a_dismissed_prompt_refuses_the_abort_and_a_bad_id_never_reaches_snapd() {
+    let denied = r#"{"type":"error","status-code":403,"result":{"message":"access denied","kind":"login-required"}}"#;
+    let fake = answering(
+        "POST /v2/changes/3184 ",
+        http_body(403, "Forbidden", denied),
+    );
+    let error = block_on(fake.client().abort_change("3184", CancellationToken::new())).unwrap_err();
+    assert!(
+        matches!(error, SnapdError::AuthorizationDenied { .. }),
+        "{error:?}"
+    );
+
+    let fake = FakeSnapd::start(Vec::new());
+    let error = block_on(
+        fake.client()
+            .abort_change("3184/../x", CancellationToken::new()),
+    )
+    .unwrap_err();
+    assert!(matches!(error, SnapdError::Protocol { .. }), "{error:?}");
+    assert!(fake.calls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_history_lists_finished_changes_too() {
+    let fake = answering(
+        "GET /v2/changes?select=all ",
+        sync_result(
+            r#"[{"id":"1","kind":"install-snap","ready":true,"status":"Error","summary":"Install \"myna\" snap","err":"boom"}]"#,
+        ),
+    );
+    let changes = block_on(fake.client().all_changes(CancellationToken::new())).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert!(changes[0].ready());
+    assert_eq!(changes[0].err(), Some("boom"));
+}

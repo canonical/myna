@@ -130,6 +130,9 @@ pub struct OnboardingUi {
     /// snapd's changes since the wizard opened have been read for a failed
     /// install.
     history_read: Cell<bool>,
+    /// The user asked to stop the install under way: the page says so until
+    /// it ends, and its end is not a failure.
+    cancelling: Cell<bool>,
     spinner_timer: RefCell<Option<glib::SourceId>>,
     /// The last line logged, so a poll repeats none.
     logged: RefCell<String>,
@@ -250,6 +253,7 @@ impl OnboardingUi {
             setup_failed: Cell::new(false),
             install_failure: RefCell::default(),
             history_read: Cell::new(false),
+            cancelling: Cell::new(false),
             spinner_timer: RefCell::default(),
             logged: RefCell::default(),
             assessing: Cell::new(false),
@@ -279,6 +283,15 @@ impl OnboardingUi {
             move |_| {
                 if let Some(ui) = ui.upgrade() {
                     ui.install_all();
+                }
+            }
+        });
+
+        components_page.cancel_button().connect_clicked({
+            let ui = Rc::downgrade(&ui);
+            move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    ui.cancel_install();
                 }
             }
         });
@@ -526,6 +539,7 @@ impl OnboardingUi {
             };
             ui.running.set(false);
             ui.run_step.set(None);
+            let cancelled = ui.cancelling.replace(false);
             match failure {
                 None => {
                     ui.log("install: done");
@@ -535,6 +549,7 @@ impl OnboardingUi {
                     }
                 }
                 Some((_, SystemConfiguratorError::Cancelled)) => {}
+                Some(_) if cancelled => ui.log("install: stopped as asked"),
                 Some((id, error)) => ui.announce_failure(install_failed(id), &error),
             }
             ui.render();
@@ -656,6 +671,7 @@ impl OnboardingUi {
                 return;
             };
             ui.epoch.set(ui.epoch.get() + 1);
+            let cancelled = ui.cancelling.replace(false);
             // Not the user's action here, so a failure only puts Install back.
             match outcome {
                 Ok(()) => {
@@ -666,7 +682,73 @@ impl OnboardingUi {
                 Err(failure) => {
                     ui.log(&format!("install: change {change_id} ended: {failure:?}"));
                     ui.installs.borrow_mut().remove(&id);
-                    ui.note_failed_follow(id, &failure);
+                    if !cancelled {
+                        ui.note_failed_follow(id, &failure);
+                    }
+                }
+            }
+            ui.render();
+        });
+    }
+
+    /// Stop the install under way: ask snapd to abort its change, which
+    /// undoes what it did. snapd asks polkit for the same action as the
+    /// install, so a prompt may come; a dismissed one leaves the install
+    /// going. The install's end then puts the offer back.
+    fn cancel_install(self: &Rc<Self>) {
+        let Some(offer) = self.offer() else {
+            return;
+        };
+        if self.cancelling.replace(true) {
+            return;
+        }
+        let snaps: Vec<&'static str> = self
+            .installs
+            .borrow()
+            .iter()
+            .filter(|(_, install)| matches!(install, Install::Running(_)))
+            .filter_map(|(id, _)| installs(*id, &offer).map(|(snap, _)| snap))
+            .collect();
+        self.log("install: stopping it as asked");
+        self.render();
+        let ui = Rc::downgrade(self);
+        let configurator = self.configurator.clone();
+        glib::spawn_future_local(async move {
+            let changes = configurator
+                .changes_in_progress(CancellationToken::new())
+                .await;
+            let change = changes.as_deref().ok().and_then(|changes| {
+                snaps
+                    .iter()
+                    .find_map(|snap| pending_install(changes, snap))
+                    .map(|change| change.id().to_owned())
+            });
+            let outcome = match &change {
+                Some(change) => {
+                    configurator
+                        .abort_change(change, CancellationToken::new())
+                        .await
+                }
+                None => Err(SystemConfiguratorError::Cancelled),
+            };
+            let Some(ui) = ui.upgrade() else {
+                return;
+            };
+            match outcome {
+                Ok(()) => ui.log("install: snapd is undoing it"),
+                // No change to stop, or the prompt dismissed: it goes on.
+                Err(SystemConfiguratorError::Cancelled)
+                | Err(SystemConfiguratorError::AuthorizationDenied { .. }) => {
+                    ui.cancelling.set(false);
+                    ui.log("install: not stopped");
+                }
+                Err(error) => {
+                    ui.cancelling.set(false);
+                    ui.toast_report(
+                        gettextrs::gettext("Could not cancel the install"),
+                        crate::backend_ui::system_failure_summary(&error),
+                        crate::backend_ui::system_error_details(&error),
+                    );
                 }
             }
             ui.render();
@@ -1014,14 +1096,28 @@ impl OnboardingUi {
                 let bytes = model
                     .and_then(|offer| installs(id, &offer))
                     .map_or(0, |(_, bytes)| bytes);
+                let text = if self.cancelling.get() {
+                    gettextrs::gettext("Cancelling the install…")
+                } else {
+                    step_text(id, progress, bytes)
+                };
                 Some((
                     component_step_name(id),
-                    step_text(id, progress, bytes),
+                    text,
                     Some(f64::from(progress.percent) / 100.0),
                 ))
             }
             _ => None,
         };
+        // Only an install snapd runs can be stopped: not the prompt before
+        // it, nor the steps after it.
+        page.show_cancel(
+            !self.cancelling.get()
+                && !setting_up
+                && progress.is_some_and(|(id, _)| {
+                    matches!(self.installs.borrow().get(&id), Some(Install::Running(_)))
+                }),
+        );
         let input_method = input_method_blocker(components).filter(|_| !self.busy.get());
         let size = match model.filter(|_| offer) {
             Some(model) => match remaining_download(components, &model) {

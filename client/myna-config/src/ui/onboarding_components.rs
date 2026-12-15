@@ -27,6 +27,8 @@ mod imp {
         pub status_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub status_progress: TemplateChild<gtk::ProgressBar>,
+        #[template_child]
+        pub cancel_button: TemplateChild<gtk::Button>,
     }
 
     #[glib::object_subclass]
@@ -129,6 +131,15 @@ impl OnboardingComponents {
 
     pub fn status_label(&self) -> gtk::Label {
         self.imp().status_label.get()
+    }
+
+    /// Stops the install under way.
+    pub fn cancel_button(&self) -> gtk::Button {
+        self.imp().cancel_button.get()
+    }
+
+    pub fn show_cancel(&self, shown: bool) {
+        self.imp().cancel_button.set_visible(shown);
     }
 
     pub fn status_progress(&self) -> gtk::ProgressBar {
