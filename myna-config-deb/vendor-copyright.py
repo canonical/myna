@@ -16,6 +16,9 @@ COMMON = {
     "GPL-3.0-only": "GPL-3",
     "MPL-2.0": "MPL-2.0",
     "CC0-1.0": "CC0-1.0",
+    # r-efi (rand's getrandom, target-specific) ships no licence file; the
+    # full LGPL-2.1 text Debian carries covers "or later".
+    "LGPL-2.1-or-later": "LGPL-2.1",
 }
 # License file names to look for, per licence atom, when the text has to be
 # embedded. First match wins.
@@ -25,6 +28,9 @@ FILES = {
     "Unlicense": ["UNLICENSE", "LICENSE-UNLICENSE", "LICENSE"],
     "Unicode-3.0": ["LICENSE-UNICODE", "LICENSE"],
     "Zlib": ["LICENSE-ZLIB", "LICENSE-ZLIB.md", "LICENSE"],
+    # zerocopy and zerocopy-derive name BSD-2-Clause first and ship the text
+    # as LICENSE-BSD, not LICENSE.
+    "BSD-2-Clause": ["LICENSE-BSD", "LICENSE"],
     "BSD-3-Clause": ["LICENSE-BSD", "LICENSE"],
     "ISC": ["LICENSE-ISC", "LICENSE"],
     "0BSD": ["LICENSE-0BSD", "LICENSE"],

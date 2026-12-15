@@ -724,6 +724,43 @@ mod tests {
         );
     }
 
+    /// A share with no socket means the backend is not running. A provider
+    /// that runs without its model still owns its socket (#124), so a
+    /// missing socket is never read as missing weights: that news arrives on
+    /// the session as `model_not_installed`.
+    #[test]
+    fn one_silent_model_reads_as_not_running() {
+        let dir = tmpdir();
+        share(&dir, "provider", &env("myna-parakeet"));
+        let err = resolve(&dir).expect_err("not serving");
+        assert!(matches!(&err, ResolveError::NotConnected(_)));
+        assert_eq!(err.headline(), "Model not running");
+        let named = resolve_for(&dir, Some("myna-parakeet")).expect_err("not serving");
+        assert_eq!(named.headline(), "This setup's model is not connected");
+    }
+
+    /// A model that is not connected at all is still "not connected": there
+    /// is nothing to install, only something to connect.
+    #[test]
+    fn a_model_with_no_share_stays_not_connected() {
+        let dir = tmpdir();
+        share(&dir, "provider", &env("myna-parakeet"));
+        let err = resolve_for(&dir, Some("myna-funasr")).expect_err("absent");
+        assert!(matches!(&err, ResolveError::Absent(name) if name == "myna-funasr"));
+        assert_eq!(err.headline(), "This setup's model is not connected");
+    }
+
+    /// A connection this process cannot see yet is a restart, not a model to
+    /// install.
+    #[test]
+    fn a_missed_connection_asks_for_a_restart() {
+        let dir = tmpdir();
+        std::fs::create_dir_all(dir.join("provider")).expect("mount point");
+        let err = resolve_with(&dir, None, |_| false).expect_err("nothing to connect to");
+        assert!(err.needs_restart());
+        assert_eq!(err.headline(), "Model connected. Retry shortly");
+    }
+
     #[test]
     fn malformed_provider_env_is_skipped_and_counted() {
         let dir = tmpdir();

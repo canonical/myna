@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 16:44+0000\n"
+"POT-Creation-Date: 2026-12-15 00:05+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -91,8 +91,8 @@ msgstr ""
 msgid "In use"
 msgstr ""
 
-#: data/main-window.blp:9 src/app.rs:85 src/diagnostics.rs:716
-#: data/com.canonical.Myna.Config.metainfo.xml:8
+#: data/main-window.blp:9 src/app.rs:85 src/confined/mod.rs:102
+#: src/diagnostics.rs:716 data/com.canonical.Myna.Config.metainfo.xml:8
 #: data/com.canonical.Myna.Config.desktop:3
 msgid "Myna Settings"
 msgstr ""
@@ -148,8 +148,8 @@ msgid "Press a shortcut…"
 msgstr ""
 
 #: data/myna-page.blp:57 data/onboarding-shortcut.blp:142
-#: src/shortcut_ui.rs:502 src/graphs_ui.rs:720 src/graphs_ui.rs:803
-#: src/plugins_ui.rs:431
+#: src/shortcut_ui.rs:502 src/confined/model_card.rs:957 src/graphs_ui.rs:720
+#: src/graphs_ui.rs:803 src/plugins_ui.rs:431
 msgid "Cancel"
 msgstr ""
 
@@ -218,15 +218,17 @@ msgstr ""
 msgid "Copy the full failure details to the clipboard"
 msgstr ""
 
-#: data/status-page.blp:8 src/app.rs:152 src/app.rs:406
+#: data/status-page.blp:8 src/app.rs:152 src/app.rs:412 src/confined/mod.rs:133
+#: src/confined/mod.rs:247
 msgid "Loading Myna Settings"
 msgstr ""
 
-#: data/status-page.blp:9 src/app.rs:153 src/app.rs:407
+#: data/status-page.blp:9 src/app.rs:153 src/app.rs:413 src/confined/mod.rs:134
+#: src/confined/mod.rs:248
 msgid "Reading the installed settings schema…"
 msgstr ""
 
-#: src/app.rs:93
+#: src/app.rs:93 src/confined/mod.rs:110
 msgid "translator-credits"
 msgstr ""
 
@@ -248,31 +250,31 @@ msgstr ""
 msgid "Diagnostics appear once Myna finds your models."
 msgstr ""
 
-#: src/app.rs:411
+#: src/app.rs:417 src/confined/mod.rs:252
 msgid "No Myna Settings"
 msgstr ""
 
-#: src/app.rs:412
+#: src/app.rs:418 src/confined/mod.rs:253
 msgid "The installed schema does not declare any settings."
 msgstr ""
 
-#: src/app.rs:432
+#: src/app.rs:438
 msgid "Myna Settings Unavailable"
 msgstr ""
 
-#: src/app.rs:433
+#: src/app.rs:439
 msgid "Myna Settings could not start."
 msgstr ""
 
-#: src/app.rs:893
+#: src/app.rs:921
 msgid "Could not save the setting"
 msgstr ""
 
-#: src/app.rs:922
+#: src/app.rs:950
 msgid "Preview"
 msgstr ""
 
-#: src/app.rs:927
+#: src/app.rs:955
 msgid "Preview sound style"
 msgstr ""
 
@@ -463,6 +465,7 @@ msgstr ""
 
 #. TRANSLATORS: a column heading of a table in a step's settings.
 #: src/backend_ui/catalog.rs:268 src/list_editor_ui.rs:150
+#: src/confined/model_card.rs:267 src/confined/model_card.rs:958
 #: src/step_list_view.rs:187 src/plugins_ui.rs:201 src/plugins_ui.rs:280
 #: src/plugins_ui.rs:306 src/plugins_ui.rs:432 po/task-labels.rs:23
 msgid "Remove"
@@ -1158,6 +1161,143 @@ msgstr ""
 msgid "Could not preview sounds"
 msgstr ""
 
+#: src/confined/mod.rs:197
+msgid "Install the speech model from the card at the top of this page."
+msgstr ""
+
+#: src/confined/mod.rs:266
+msgid "Set in your desktop's keyboard settings."
+msgstr ""
+
+#: src/confined/model_card.rs:143 src/confined/model_card.rs:521
+msgid "Speech model"
+msgstr ""
+
+#: src/confined/model_card.rs:154
+msgid "The speech model could not be installed."
+msgstr ""
+
+#: src/confined/model_card.rs:166
+msgid "Myna Settings does not recognize the speech model's state."
+msgstr ""
+
+#: src/confined/model_card.rs:185
+msgid "Checking the speech model…"
+msgstr ""
+
+#: src/confined/model_card.rs:194
+msgid "The speech model is not running"
+msgstr ""
+
+#: src/confined/model_card.rs:196
+msgid "Connect a speech model, or open Myna in App Center to install one."
+msgstr ""
+
+#: src/confined/model_card.rs:198 src/confined/model_card.rs:276
+#: src/confined/model_card.rs:285 src/confined/model_card.rs:294
+msgid "Retry"
+msgstr ""
+
+#: src/confined/model_card.rs:200
+msgid "Open in App Center"
+msgstr ""
+
+#: src/confined/model_card.rs:205
+msgid "Speech model not installed"
+msgstr ""
+
+#: src/confined/model_card.rs:207
+msgid ""
+"Myna needs a speech model to transcribe speech. Downloading it takes about "
+"700 MB and only happens once."
+msgstr ""
+
+#: src/confined/model_card.rs:209
+msgid "Download"
+msgstr ""
+
+#: src/confined/model_card.rs:216
+msgid "Downloading the speech model…"
+msgstr ""
+
+#: src/confined/model_card.rs:218
+msgid "About 700 MB. You can close this window; the download continues."
+msgstr ""
+
+#: src/confined/model_card.rs:227
+msgid "Installing the speech model…"
+msgstr ""
+
+#: src/confined/model_card.rs:228
+msgid "The download is done; Myna is installing it."
+msgstr ""
+
+#: src/confined/model_card.rs:236
+msgid "Removing the speech model…"
+msgstr ""
+
+#: src/confined/model_card.rs:238
+msgid ""
+"Myna is removing the model. Dictation will not work until it is installed "
+"again."
+msgstr ""
+
+#: src/confined/model_card.rs:249
+msgid "Waiting to install the speech model…"
+msgstr ""
+
+#: src/confined/model_card.rs:252
+msgid "Waiting to remove the speech model…"
+msgstr ""
+
+#: src/confined/model_card.rs:256
+msgid "The system may ask you to authenticate. This can take a minute."
+msgstr ""
+
+#: src/confined/model_card.rs:274
+msgid "Could not install the speech model"
+msgstr ""
+
+#: src/confined/model_card.rs:283
+msgid "Could not remove the speech model"
+msgstr ""
+
+#: src/confined/model_card.rs:292
+msgid "Could not read the speech model's state"
+msgstr ""
+
+#. TRANSLATORS: {name} is the speech model's name and {size} its size on
+#. disk, such as "812 MB".
+#: src/confined/model_card.rs:311
+msgid "{name} · {size} on disk"
+msgstr ""
+
+#: src/confined/model_card.rs:576
+msgid "Myna is set up."
+msgstr ""
+
+#: src/confined/model_card.rs:876
+msgid "Could not open App Center."
+msgstr ""
+
+#: src/confined/model_card.rs:907
+msgid "The speech model is not available yet. Try again in a moment."
+msgstr ""
+
+#: src/confined/model_card.rs:952
+msgid "Remove the speech model?"
+msgstr ""
+
+#: src/confined/model_card.rs:954
+msgid "Dictation will not work until you download the model again."
+msgstr ""
+
+#: src/confined/model_card.rs:1039
+msgid ""
+"The speech model service did not confirm the request. Check the state and "
+"try again."
+msgstr ""
+
 #: src/diagnostics.rs:259
 msgid "Paste the diagnostics report from your clipboard here."
 msgstr ""
@@ -1803,6 +1943,26 @@ msgstr ""
 #. TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper".
 #: src/model_family.rs:308
 msgid "Installing {model}…"
+msgstr ""
+
+#: src/ports.rs:478
+msgid "The speech model is not running."
+msgstr ""
+
+#: src/ports.rs:479
+msgid "The speech model refused the request."
+msgstr ""
+
+#: src/ports.rs:481
+msgid "Myna Settings does not understand the speech model's answer."
+msgstr ""
+
+#: src/ports.rs:483
+msgid "The speech model did not answer in time."
+msgstr ""
+
+#: src/ports.rs:484
+msgid "The request was cancelled."
 msgstr ""
 
 #: src/presentation.rs:47

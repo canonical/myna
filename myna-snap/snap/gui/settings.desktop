@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Myna
+GenericName=Dictation
+Comment=Dictation settings and the speech model
+Exec=myna.settings
+Icon=${SNAP}/meta/gui/myna.svg
+Terminal=false
+StartupNotify=true
+StartupWMClass=com.canonical.Myna.Settings
+Categories=Utility;
+Actions=Toggle;
+
+[Desktop Action Toggle]
+Name=Start or Stop Dictation
+Exec=myna.toggle

@@ -20,8 +20,14 @@ name = "command-runner-fixture"
 path = "src/bin/command_runner_fixture.rs"
 test = false
 
+[features]
+# The myna snap's confined Settings app: no snapd, no pkexec, no snap CLI.
+# Model management goes through the provider's model RPC.
+confined = []
+
 [dependencies]
 async-trait.workspace = true
+futures-util.workspace = true
 gio.workspace = true
 gettext-rs = { version = "0.7", features = ["gettext-system"] }
 libc = "0.2"
@@ -34,6 +40,10 @@ myna-platform = { path = "../myna-platform" }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 thiserror.workspace = true
+# The provider RPC's socket and timeouts run on a worker of their own, so a
+# wedged backend never blocks the GTK main context.
+tokio.workspace = true
+tokio-tungstenite.workspace = true
 # The HUD host's watch on the session's display, which dies with the session.
 x11rb = "0.13"
 

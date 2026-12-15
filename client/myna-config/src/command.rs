@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::future::poll_fn;
+use std::future::{poll_fn, Future};
 use std::io;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -202,7 +202,12 @@ pub struct CancellationToken {
 #[derive(Debug, Default)]
 struct CancellationState {
     cancelled: AtomicBool,
-    wakers: Mutex<Vec<Waker>>,
+    /// One entry per outstanding [`Cancelled`] future (or process watch),
+    /// keyed so a dropped future unregisters exactly its own waker. An
+    /// executor polls a task's future repeatedly, so an unkeyed list would
+    /// keep a waker for every provider RPC poll for the life of the window.
+    wakers: Mutex<BTreeMap<u64, Waker>>,
+    next_waker: std::sync::atomic::AtomicU64,
 }
 
 impl CancellationToken {
@@ -219,7 +224,7 @@ impl CancellationToken {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner),
             );
-            for waker in wakers {
+            for waker in wakers.into_values() {
                 waker.wake();
             }
         }
@@ -236,23 +241,69 @@ impl CancellationToken {
         self.inner.cancelled.store(false, Ordering::SeqCst);
     }
 
-    fn poll_cancelled(&self, waker: &Waker) -> bool {
-        if self.is_cancelled() {
-            return true;
+    /// A future that completes once the token is cancelled, for callers
+    /// awaiting on an executor that is not GLib's, such as the tokio worker
+    /// behind the provider RPC. Its registration is removed when the future
+    /// is dropped, so a request that completes without a cancellation leaves
+    /// nothing behind.
+    pub fn cancelled(&self) -> Cancelled<'_> {
+        Cancelled {
+            token: self,
+            registration: None,
         }
+    }
+}
 
-        let mut wakers = self
+/// [`CancellationToken::cancelled`]'s future. It owns one registration ID and
+/// removes it on drop, which also covers a request whose reply arrived or
+/// whose timeout fired before the token did.
+pub struct Cancelled<'a> {
+    token: &'a CancellationToken,
+    registration: Option<u64>,
+}
+
+impl Future for Cancelled<'_> {
+    type Output = ();
+
+    fn poll(self: std::pin::Pin<&mut Self>, context: &mut std::task::Context<'_>) -> Poll<()> {
+        // Only references and an id: no self-referential state to pin.
+        let this = self.get_mut();
+        if this.token.is_cancelled() {
+            this.registration = None;
+            return Poll::Ready(());
+        }
+        let mut wakers = this
+            .token
             .inner
             .wakers
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if self.is_cancelled() {
-            return true;
+        if this.token.is_cancelled() {
+            drop(wakers);
+            this.registration = None;
+            return Poll::Ready(());
         }
-        if !wakers.iter().any(|registered| registered.will_wake(waker)) {
-            wakers.push(waker.clone());
+        match this.registration {
+            Some(id) => {
+                wakers.insert(id, context.waker().clone());
+            }
+            None => {
+                let id = this.token.inner.next_waker.fetch_add(1, Ordering::Relaxed);
+                wakers.insert(id, context.waker().clone());
+                this.registration = Some(id);
+            }
         }
-        false
+        Poll::Pending
+    }
+}
+
+impl Drop for Cancelled<'_> {
+    fn drop(&mut self) {
+        if let Some(id) = self.registration.take() {
+            if let Ok(mut wakers) = self.token.inner.wakers.lock() {
+                wakers.remove(&id);
+            }
+        }
     }
 }
 
@@ -341,10 +392,13 @@ async fn run_process(
 
     let mut communication = subprocess.communicate_future(None);
     let mut timeout = request.timeout.map(glib::timeout_future);
+    // Its registration is dropped with the future at the end of the run.
+    let watched = cancellation.clone();
+    let mut cancelled = std::pin::pin!(watched.cancelled());
     let mut stoppable = true;
     let completed = loop {
         let next = poll_fn(|context| {
-            if stoppable && cancellation.poll_cancelled(context.waker()) {
+            if stoppable && cancelled.as_mut().poll(context).is_ready() {
                 return Poll::Ready(ProcessResult::Cancelled);
             }
             if let Poll::Ready(result) = communication.as_mut().poll(context) {
@@ -545,6 +599,66 @@ mod tests {
 
         assert_eq!(output.exit_status(), Some(0));
         assert!(!token.is_cancelled());
+    }
+
+    /// A tokio worker cannot poll the token directly, so `cancelled()` is the
+    /// future it selects on; it must wake when the token is cancelled.
+    #[test]
+    fn a_cancellation_future_completes_when_the_token_is_cancelled() {
+        let token = CancellationToken::new();
+        cancel_soon(&token);
+        glib::MainContext::new().block_on(async {
+            token.cancelled().await;
+            assert!(token.is_cancelled());
+        });
+    }
+
+    fn waker_count(token: &CancellationToken) -> usize {
+        token
+            .inner
+            .wakers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len()
+    }
+
+    /// The provider RPC creates one of these per request. A waker left in the
+    /// token after the reply arrived would accumulate for the life of the
+    /// window, so the future unregisters on drop.
+    #[test]
+    fn a_finished_cancellation_future_leaves_no_waker_behind() {
+        let token = CancellationToken::new();
+        assert_eq!(waker_count(&token), 0);
+        {
+            let mut future = Box::pin(token.cancelled());
+            let mut context = std::task::Context::from_waker(Waker::noop());
+            assert!(poll_once(&mut future, &mut context).is_pending());
+            assert_eq!(waker_count(&token), 1);
+            // Polling again updates the same registration.
+            assert!(poll_once(&mut future, &mut context).is_pending());
+            assert_eq!(waker_count(&token), 1);
+        }
+        assert_eq!(waker_count(&token), 0);
+    }
+
+    #[test]
+    fn cancelling_completes_the_future_and_clears_its_registration() {
+        let token = CancellationToken::new();
+        let mut future = Box::pin(token.cancelled());
+        let mut context = std::task::Context::from_waker(Waker::noop());
+        assert!(poll_once(&mut future, &mut context).is_pending());
+        assert_eq!(waker_count(&token), 1);
+        token.cancel();
+        assert!(poll_once(&mut future, &mut context).is_ready());
+        assert_eq!(waker_count(&token), 0);
+    }
+
+    /// Poll a future once with an arbitrary waker.
+    fn poll_once<F: Future + Unpin>(
+        future: &mut F,
+        context: &mut std::task::Context<'_>,
+    ) -> Poll<F::Output> {
+        std::pin::Pin::new(future).poll(context)
     }
 
     #[test]
