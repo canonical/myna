@@ -18,13 +18,14 @@
 #      from the system default (which is made silent here, with a control)
 #
 # Choices Settings offers that this suite does not pick, and where each is
-# proved: Steps (Tidy up speech, Numbers, Translate) in processing and
-# step-settings; the Dictation and Record Shortcuts and the File and Read
-# aloud outputs in triggers and read-aloud; a file setup's File output and
-# its model in setups and transcribe; a captions setup's app, its Captions
-# on screen and File outputs and its Translate step in setups and
-# captions-overlay. Not proved on a build: Runs on CPU or GPU (no GPU in the
-# VM; server tests only), a file setup's steps (unit tests only).
+# proved: Steps, the three outputs at once, a file setup's steps and Whisper,
+# and a captions setup on Whisper (choices-steps); the Dictation and Record
+# Shortcuts and the File and Read aloud outputs (triggers, read-aloud); Steps'
+# install and removal (processing, step-settings); a file setup's File output
+# and its model (setups, transcribe); a captions setup's app, its Captions on
+# screen and File outputs and its Translate step (setups, captions-overlay).
+# Not proved on a build: Runs on CPU or GPU (no GPU in the VM; task
+# e2e-runs-on-gpu-pick-needs-a-gpu-vm).
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
