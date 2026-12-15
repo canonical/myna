@@ -126,7 +126,7 @@ fn refresh_page(ui: &Rc<ProcessingUi>, advanced: &Advanced) {
     let models = ui.models.borrow().clone();
 
     let graphs = adw::PreferencesGroup::builder()
-        .title(gettextrs::gettext("Your setups"))
+        .title(gettextrs::gettext("Your Setups"))
         .build();
     if kind == Kind::Dictation {
         graphs.set_description(Some(&graphs_view::dictation_list_note()));
@@ -1955,6 +1955,19 @@ mod tests {
                 .count();
             assert!(cards_of(&ui, Kind::Dictation).len() > 1);
             assert_eq!(said, 1);
+        });
+    }
+
+    #[test]
+    fn the_list_heading_is_in_title_case_like_its_siblings() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) = installed(&Graphs::shipped());
+            open(&ui, Kind::Dictation);
+            let advanced = ui.advanced.borrow();
+            let page = advanced.iter().find(|a| a.kind == Kind::Dictation).unwrap();
+            let groups = page.groups.borrow();
+            let heading = groups[0].title();
+            assert_eq!(heading, "Your Setups");
         });
     }
 
