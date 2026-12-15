@@ -62,9 +62,10 @@ help: ## List targets, grouped as in this file
 ##@ Gates (one per CI job; `preflight` is all of them)
 
 .PHONY: preflight
-preflight: check ## Everything CI blocks a merge on: check, then every suite once, the patch gate among them
-# coverage-gate runs the suites of test-client and test-server, instrumented,
-# so they are not run plain as well. test-noble comes after it, not beside it:
+preflight: check test-client-hermetic ## Everything CI blocks a merge on: check, then the suites, the patch gate among them
+# coverage-gate runs the gated, GTK and Python suites, instrumented, so they
+# are not run plain as well. The hermetic one is: `dev_lab` code and its tests
+# are left out of coverage builds, and it fails in a minute. test-noble comes after it, not beside it:
 # a narrow-window test there still fails on a busy machine.
 	$(MAKE) -j2 coverage-gate test-extension
 	$(MAKE) test-noble
