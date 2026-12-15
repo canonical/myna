@@ -165,7 +165,11 @@ impl OnboardingUi {
             Rc::new(PkexecSystemConfigurator::new(runner)),
             crate::platform::Platform::current().components(),
             open_settings(),
-            || myna_core::locale::preferred_languages(&myna_core::locale::SystemLocale::default()),
+            || {
+                myna_core::locale::preferred_languages(
+                    &myna_settings::locale::SystemLocale::default(),
+                )
+            },
             Opener::FirstRun,
         )
     }

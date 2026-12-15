@@ -12,11 +12,11 @@ use async_trait::async_trait;
 use gettextrs::gettext;
 use myna_core::activity::Kind;
 use myna_core::graphs::Graph;
-use myna_core::history::{self, Entry, Outcome as Ending};
 use myna_core::text::{self, Implementation, Outcome, Step, Tongue};
 use myna_core::text_wire::{Call, StepProgress};
 use myna_platform::clipboard::Clipboard;
 use myna_platform::speech::Speaker;
+use myna_settings::history::{self, Entry, Outcome as Ending};
 
 use super::check;
 use super::deliver;
@@ -353,7 +353,7 @@ fn preferring(graph: &Graph, catalog: &Catalog) -> Vec<Implementation> {
 
 /// The runnable steps.
 fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Planned> {
-    let input = myna_core::language::dictated(language);
+    let input = myna_settings::language::dictated(language);
     let on = graph.steps.iter().filter(|step| step.on);
     let implementations = preferring(graph, catalog);
     let outcomes = text::solve(&steps(graph), &input, &implementations);
@@ -380,7 +380,7 @@ fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Planned
 /// whose text is already what they make have nothing to do and are not
 /// failures.
 fn wanted(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> usize {
-    let input = myna_core::language::dictated(language);
+    let input = myna_settings::language::dictated(language);
     let implementations = preferring(graph, catalog);
     text::solve(&steps(graph), &input, &implementations)
         .iter()
@@ -412,7 +412,7 @@ async fn warm(graph: &Graph, language: Option<&str>, found: &Catalog) {
 /// The steps that would run on `language` but for a model not installed:
 /// each step's task and the component that is to be installed.
 fn missing(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<(String, String)> {
-    let input = myna_core::language::dictated(language);
+    let input = myna_settings::language::dictated(language);
     let on = graph.steps.iter().filter(|step| step.on);
     let implementations = preferring(graph, catalog);
     let outcomes = text::solve(&steps(graph), &input, &implementations);
@@ -465,7 +465,7 @@ fn spoken_language(graph: &Graph, dictated: Option<&str>, impls: &[Implementatio
     let said = Some(graph.language.as_str())
         .filter(|l| !l.is_empty())
         .or(dictated);
-    let input = myna_core::language::dictated(said);
+    let input = myna_settings::language::dictated(said);
     text::output(&steps(graph), &input, impls).language
 }
 
@@ -533,7 +533,8 @@ impl Pipeline {
         let catalog = self.catalog.borrow().clone();
         if record {
             crate::hold::append(&mut self.record.heard, &text);
-            self.record.language = myna_core::language::dictated(language.as_deref()).to_string();
+            self.record.language =
+                myna_settings::language::dictated(language.as_deref()).to_string();
         }
         let mut text = text;
         let planned = plan(graph, language.as_deref(), &catalog);

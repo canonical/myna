@@ -10,7 +10,7 @@ use crate::domain::{
 use crate::ports::{
     ClientSettings, ClientSettingsCallback, ClientSettingsError, ClientSettingsSubscription,
 };
-use myna_core::settings::SCHEMA_ID;
+use myna_settings::settings::SCHEMA_ID;
 
 #[derive(Debug)]
 pub struct GioClientSettings {
@@ -102,7 +102,7 @@ impl ClientSettings for GioClientSettings {
         let mut keys = self.schema.list_keys();
         keys.retain(|key| {
             holds(&self.schema.key(key).value_type())
-                && !myna_core::graphs::KEYS.contains(&key.as_str())
+                && !myna_settings::graphs::KEYS.contains(&key.as_str())
         });
         keys.sort();
         keys.iter().map(|key| self.metadata(key)).collect()
@@ -165,7 +165,7 @@ impl ClientSettings for GioClientSettings {
         let settings = self.settings.clone();
         let schema = self.schema.clone();
         let handler = settings.connect_changed(None, move |settings, key| {
-            if !schema.has_key(key) || myna_core::graphs::KEYS.contains(&key) {
+            if !schema.has_key(key) || myna_settings::graphs::KEYS.contains(&key) {
                 return;
             }
             let schema_key = schema.key(key);
@@ -295,7 +295,7 @@ fn integer_variant(value: i64, kind: &glib::VariantTy) -> Option<glib::Variant> 
 }
 
 fn private_keyfile_path() -> Result<PathBuf, ClientSettingsError> {
-    myna_core::settings::store_path().ok_or_else(|| ClientSettingsError::StoreUnavailable {
+    myna_settings::settings::store_path().ok_or_else(|| ClientSettingsError::StoreUnavailable {
         message: "neither SNAP_USER_COMMON nor HOME is set".into(),
     })
 }

@@ -4,8 +4,8 @@
 )]
 
 //! Behaviour that depends on the process environment, which a shared test
-//! process cannot set: socket activation (`LISTEN_PID`, `LISTEN_FDS`, fd 3)
-//! and the session locale. The parent starts this binary again per case.
+//! process cannot set: socket activation (`LISTEN_PID`, `LISTEN_FDS`, fd 3).
+//! The parent starts this binary again per case.
 
 use std::env;
 use std::error::Error;
@@ -14,7 +14,7 @@ use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use myna_core::{language, socket};
+use myna_core::socket;
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -24,7 +24,6 @@ fn main() -> Outcome {
     match args.get(1).map(String::as_str) {
         Some("child-activated") => activated_child(path),
         Some("child-direct") => direct_child(path),
-        Some("child-locale") => locale_child(),
         _ => parent(),
     }
 }
@@ -76,18 +75,6 @@ fn parent() -> Outcome {
     .arg(dir.join("wrong-pid.sock"));
     run(sh, "a socket meant for another process is not adopted")?;
 
-    for (language_names, expected) in [("fr_FR:de", "fr"), ("pt_BR", "pt"), ("C", "en")] {
-        let mut child = Command::new(exe()?);
-        child
-            .arg("child-locale")
-            .env_remove("LC_ALL")
-            .env_remove("LC_MESSAGES")
-            .env_remove("LANG")
-            .env("LANGUAGE", language_names)
-            .env("EXPECT", expected);
-        run(child, &format!("session language {language_names}"))?;
-    }
-
     drop(fs::remove_dir_all(&dir));
     Ok(())
 }
@@ -117,13 +104,5 @@ fn direct_child(path: &str) -> Outcome {
     }
     drop(bound);
     assert!(!Path::new(path).exists());
-    Ok(())
-}
-
-fn locale_child() -> Outcome {
-    let expected = env::var("EXPECT")?;
-    assert_eq!(language::spoken(None), expected);
-    assert_eq!(language::spoken(Some("de")), "de");
-    assert_eq!(language::spoken(Some("")), expected);
     Ok(())
 }

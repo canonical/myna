@@ -2,7 +2,7 @@
 //! Dictation tab, apart from the settings: the switch that keeps a record,
 //! how long, then what was recorded, newest first, each dictation to copy and,
 //! opened, what was heard and what each step did. The record is the daemon's
-//! (`myna_core::history`), followed as it grows.
+//! (`myna_settings::history`), followed as it grows.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -13,7 +13,7 @@ use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::history::{self, Entry, Outcome};
+use myna_settings::history::{self, Entry, Outcome};
 
 use crate::processing_ui::ProcessingUi;
 
@@ -504,7 +504,7 @@ mod tests {
     use super::*;
     use crate::processing_ui::tests::{all, installed};
     use myna_core::graphs::Graphs;
-    use myna_core::history::Step;
+    use myna_settings::history::Step;
 
     fn built(entry: &Entry) -> adw::ExpanderRow {
         let (ui, _page) = installed(&Graphs::shipped());

@@ -56,12 +56,12 @@ impl BackendUi {
         self.store
             .borrow()
             .as_ref()
-            .and_then(myna_core::graphs::speech_model_in)
+            .and_then(myna_settings::graphs::speech_model_in)
     }
 
     fn set_myna_model(&self, snap: &str) {
         if let Some(store) = self.store.borrow().as_ref() {
-            if let Err(e) = myna_core::graphs::set_speech_model_in(store, snap) {
+            if let Err(e) = myna_settings::graphs::set_speech_model_in(store, snap) {
                 glib::g_warning!(crate::LOG_DOMAIN, "speech model not stored: {e}");
             }
         }
@@ -659,7 +659,7 @@ mod tests {
             };
             let models = ["myna-nemotron", "myna-parakeet", "myna-whisper"];
             ConnectionSnapshot::new(models.map(backend).to_vec(), active)
-                .prefer(myna_core::graphs::speech_model_in(&self.store).as_deref())
+                .prefer(myna_settings::graphs::speech_model_in(&self.store).as_deref())
         }
     }
 
@@ -930,7 +930,7 @@ mod tests {
             setup.source = myna_core::graphs::Source::File;
             graphs.graphs.push(setup);
             let pages = handle();
-            graphs.write(&pages).unwrap();
+            myna_settings::graphs::write(&graphs, &pages).unwrap();
             let (ui, machine) = side_by_side_over(pages.clone(), handle());
             let processing = crate::processing_ui::ProcessingUi::install(
                 &adw::NavigationView::new(),
@@ -948,7 +948,7 @@ mod tests {
 
             let stored = handle();
             assert_eq!(
-                myna_core::graphs::Graphs::read(&stored)
+                myna_settings::graphs::read(&stored)
                     .graph("files")
                     .and_then(|g| g.model.snap.clone())
                     .as_deref(),
@@ -956,7 +956,7 @@ mod tests {
                 "the setup keeps its model"
             );
             assert_eq!(
-                myna_core::graphs::speech_model_in(&stored).as_deref(),
+                myna_settings::graphs::speech_model_in(&stored).as_deref(),
                 Some("myna-parakeet")
             );
         });

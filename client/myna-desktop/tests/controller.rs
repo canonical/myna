@@ -1147,7 +1147,7 @@ async fn a_session_that_never_reached_the_model_publishes_nothing() {
 /// dictation ended.
 struct Shout(bool, Endings);
 
-type Endings = Arc<Mutex<Vec<(myna_core::history::Outcome, String)>>>;
+type Endings = Arc<Mutex<Vec<(myna_settings::history::Outcome, String)>>>;
 
 #[async_trait::async_trait]
 impl myna_desktop::process::pipeline::Processor for Shout {
@@ -1158,13 +1158,13 @@ impl myna_desktop::process::pipeline::Processor for Shout {
         text.to_uppercase()
     }
     fn passed(&mut self, text: &str) {
-        let passed = myna_core::history::Outcome::Typed;
+        let passed = myna_settings::history::Outcome::Typed;
         self.1
             .lock()
             .unwrap()
             .push((passed, format!("passed {text}")));
     }
-    async fn finished(&mut self, ending: myna_core::history::Outcome, unprocessed: &str) {
+    async fn finished(&mut self, ending: myna_settings::history::Outcome, unprocessed: &str) {
         self.1.lock().unwrap().push((ending, unprocessed.into()));
     }
 }
@@ -1333,7 +1333,7 @@ fn held_text_is_typed_after_a_failure_and_dropped_on_a_cancel() {
 
 #[test]
 fn a_held_dictation_ends_once_with_what_it_never_typed() {
-    use myna_core::history::Outcome;
+    use myna_settings::history::Outcome;
     let endings = Endings::default();
     let done = SessionOutcome::Completed {
         transcript: String::new(),
@@ -1371,14 +1371,14 @@ impl myna_desktop::process::pipeline::Processor for Given {
     async fn process(&mut self, text: String) -> String {
         text
     }
-    async fn finished(&mut self, ending: myna_core::history::Outcome, unprocessed: &str) {
+    async fn finished(&mut self, ending: myna_settings::history::Outcome, unprocessed: &str) {
         self.1.lock().unwrap().push((ending, unprocessed.into()));
     }
 }
 
 #[test]
 fn a_cancel_types_nothing_records_a_cancel_and_says_so() {
-    use myna_core::history::Outcome;
+    use myna_settings::history::Outcome;
     let cancel = Arc::new(myna_desktop::activity::Cancel::default());
     cancel.set();
     let endings = Endings::default();
@@ -1440,10 +1440,10 @@ impl myna_desktop::process::pipeline::Processor for SavesOnly {
         false
     }
     fn passed(&mut self, text: &str) {
-        let passed = myna_core::history::Outcome::Typed;
+        let passed = myna_settings::history::Outcome::Typed;
         self.0.lock().unwrap().push((passed, text.into()));
     }
-    async fn finished(&mut self, ending: myna_core::history::Outcome, _unprocessed: &str) {
+    async fn finished(&mut self, ending: myna_settings::history::Outcome, _unprocessed: &str) {
         self.0.lock().unwrap().push((ending, "end".into()));
     }
 }
@@ -1467,7 +1467,7 @@ fn saves_only(injector: MockInjector) -> (Endings, DesktopController) {
 
 #[tokio::test]
 async fn focus_moving_does_not_end_a_dictation_that_only_saves() {
-    use myna_core::history::Outcome;
+    use myna_settings::history::Outcome;
     let injector = MockInjector::new().with_focus_event(myna_desktop::FocusEvent::FocusOut);
     let inject_log = injector.log();
     let (endings, mut controller) = saves_only(injector);
@@ -1485,7 +1485,7 @@ async fn focus_moving_does_not_end_a_dictation_that_only_saves() {
 
 #[tokio::test]
 async fn a_closed_field_does_not_cancel_a_dictation_that_only_saves() {
-    use myna_core::history::Outcome;
+    use myna_settings::history::Outcome;
     let injector = MockInjector::new().with_focus_event(myna_desktop::FocusEvent::TargetGone);
     let (endings, mut controller) = saves_only(injector);
     controller.run().await;

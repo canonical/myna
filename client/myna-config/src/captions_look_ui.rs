@@ -14,11 +14,11 @@ use gtk4::{gdk, glib, pango};
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::captions_look::{
+use myna_platform::captions::Surface;
+use myna_settings::captions_look::{
     DEFAULT_FONT, KEY_FADE, KEY_FONT, KEY_OPACITY, KEY_TINT, Rgb, SHELL_OPACITY, SHELL_TINT,
     WINDOW_OPACITY, WINDOW_TINT,
 };
-use myna_platform::captions::Surface;
 
 use crate::processing_ui::ProcessingUi;
 
@@ -616,7 +616,7 @@ mod tests {
             );
             let schema = gio::SettingsSchemaSource::from_directory(&dir, None, false)
                 .unwrap()
-                .lookup(myna_core::settings::SCHEMA_ID, true)
+                .lookup(myna_settings::settings::SCHEMA_ID, true)
                 .unwrap();
             let old = gio::Settings::new_full(
                 &schema,

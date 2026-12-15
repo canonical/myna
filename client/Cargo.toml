@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["myna-core", "myna-platform", "myna-freedesktop", "myna-audio", "myna-orchestrator", "myna-cli", "myna-desktop", "myna-hud", "myna-captions", "myna-config", "myna-text", "myna-piper"]
+members = ["myna-core", "myna-settings", "myna-platform", "myna-freedesktop", "myna-audio", "myna-orchestrator", "myna-cli", "myna-desktop", "myna-hud", "myna-captions", "myna-config", "myna-text", "myna-piper"]
 
 [workspace.package]
 # Not the release version: the binaries report dev/version.sh's.
@@ -29,12 +29,12 @@ async-trait = "0.1"
 # libpipewire-0.3; the -sys crate needs libclang for bindgen at build time.
 # v0_3_44 enables PW_KEY_TARGET_OBJECT for node selection by name.
 pipewire = { version = "0.10", features = ["v0_3_44"] }
-# GSettings, for the client settings store (`myna_core::Settings`). Binds the
-# system glib/gio via pkg-config, which is why libglib2.0-dev is a build
-# dependency everywhere the workspace is built. Kept at the gtk-rs release the
-# GTK4 crates pin, so there is one glib in the tree. That release is 0.21
-# (gtk4 0.10, libadwaita 0.8), not 0.22: 0.22 needs Rust 1.92 and the
-# myna-config deb builds on noble, whose newest toolchain is rustc-1.91.
+# GSettings, for the client settings store (`myna_settings::Settings`). Binds
+# the system glib/gio via pkg-config for crates that depend on `myna-settings`
+# or GTK. Kept at the gtk-rs release the GTK4 crates pin, so there is one glib
+# in the tree. That release is 0.21 (gtk4 0.10, libadwaita 0.8), not 0.22:
+# 0.22 needs Rust 1.92 and the myna-config deb builds on noble, whose newest
+# toolchain is rustc-1.91.
 gio = "0.21"
 
 # Line tables keep file:line in backtraces and panics; full debug info is

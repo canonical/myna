@@ -158,7 +158,7 @@ mod tests {
         let record = std::env::temp_dir()
             .join(format!("myna-tape-{}", std::process::id()))
             .join("history.jsonl");
-        let name = myna_core::history::save_audio(&record, 0, &format(), &pcm).unwrap();
-        myna_core::history::audio_dir(&record).join(name)
+        let name = myna_settings::history::save_audio(&record, 0, &format(), &pcm).unwrap();
+        myna_settings::history::audio_dir(&record).join(name)
     }
 }

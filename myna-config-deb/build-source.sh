@@ -1,8 +1,8 @@
 #!/bin/sh
 # Stage the myna-config Debian source package from the committed tree.
 #
-# The deb builds a five-crate workspace (myna-core, myna-platform,
-# myna-freedesktop, myna-audio, myna-config) cut out of
+# The deb builds a six-crate workspace (myna-core, myna-settings,
+# myna-platform, myna-freedesktop, myna-audio, myna-config) cut out of
 # client/, with its crates.io dependencies vendored into the orig tarball so
 # the build runs offline. Output, under target/deb/<series>/ by default, so
 # one series' staging never wipes another's packages:
@@ -61,7 +61,7 @@ stage="$out/myna-config-$upstream"
 
 rm -rf "$out"
 mkdir -p "$stage"
-git -C "$root" archive HEAD client/Cargo.toml client/Cargo.lock client/build-support client/data client/myna-core client/myna-platform client/myna-freedesktop client/myna-audio client/myna-config \
+git -C "$root" archive HEAD client/Cargo.toml client/Cargo.lock client/build-support client/data client/myna-core client/myna-settings client/myna-platform client/myna-freedesktop client/myna-audio client/myna-config \
     | tar -x -C "$stage" --strip-components=1
 # The binaries report the version build-support/version.rs finds staged here.
 echo "$upstream" > "$stage/.version"
@@ -79,7 +79,7 @@ rm "$stage/myna-config/tests/snap_packaging.rs" "$stage/myna-config/tests/client
     "$stage/myna-config/tests/tree_build_translations.rs" \
     "$stage/myna-core/tests/layering.rs"
 
-members='members = ["myna-core", "myna-platform", "myna-freedesktop", "myna-audio", "myna-config"]'
+members='members = ["myna-core", "myna-settings", "myna-platform", "myna-freedesktop", "myna-audio", "myna-config"]'
 if [ "$(grep -c '^members = ' "$stage/Cargo.toml")" != 1 ]; then
     echo "error: expected exactly one workspace members line in client/Cargo.toml" >&2
     exit 1

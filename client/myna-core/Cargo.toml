@@ -12,7 +12,6 @@ serde_json.workspace = true
 bytes.workspace = true
 thiserror.workspace = true
 futures-util.workspace = true
-gio.workspace = true
 # Patterns an option's `validate` and `visible_if` declare.
 regex = "1"
 
@@ -20,8 +19,8 @@ regex = "1"
 proc-macro2 = { version = "1", features = ["span-locations"] }
 syn = { version = "2", features = ["full", "visit"] }
 
-# Each case runs in a child process of its own: socket activation and the
-# session locale are process-wide, read once.
+# Each case runs in a child process of its own: socket activation is
+# process-wide, read once.
 [[test]]
 name = "process_env"
 harness = false

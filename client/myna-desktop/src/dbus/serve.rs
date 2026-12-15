@@ -112,7 +112,7 @@ struct ServedState {
     caption_status: String,
     /// Whether the shell tells a screen reader their finished sentences.
     captions_announce: bool,
-    /// How they look, as JSON (`myna_core::captions_look::Look::to_wire`).
+    /// How they look, as JSON (`myna_settings::captions_look::Look::to_wire`).
     captions_look: String,
 }
 
@@ -125,9 +125,9 @@ impl ServedState {
             // snapshot, and a blank would make it render the wrong meter for
             // that window. The daemon is the only settings reader (see
             // `dbus::hud_style`), so this read is also the only one.
-            hud_style: myna_core::Settings::load()
+            hud_style: myna_settings::Settings::load()
                 .hud_style
-                .unwrap_or_else(|| myna_core::settings::DEFAULT_HUD_STYLE.to_string()),
+                .unwrap_or_else(|| myna_settings::settings::DEFAULT_HUD_STYLE.to_string()),
             input_offset: f64::NAN,
             input_noise_floor: f64::NAN,
             input_speech_level: f64::NAN,
@@ -239,7 +239,7 @@ fn preview_sounds(
     nick: &str,
     preview: Option<&Previewer>,
 ) -> Result<(), PreviewError> {
-    let set = myna_core::SoundSet::from_nick(nick)
+    let set = myna_settings::SoundSet::from_nick(nick)
         .ok_or_else(|| PreviewError::UnknownSoundSet(format!("no sound set {nick:?}")))?;
     if ![wire_state::IDLE, wire_state::NOTICE, wire_state::ERROR].contains(&state) {
         return Err(PreviewError::Busy(format!("dictation is {state}")));
@@ -728,10 +728,10 @@ impl DictationObject {
 
     #[zbus(property)]
     async fn set_active_chain(&self, id: String) -> zbus::fdo::Result<()> {
-        let store = myna_core::settings::Store::open()
+        let store = myna_settings::settings::Store::open()
             .ok_or_else(|| zbus::fdo::Error::Failed("no settings schema".into()))?;
         let id = Some(id).filter(|id| !id.is_empty());
-        myna_core::graphs::activate_in(store.gio(), id.as_deref())
+        myna_settings::graphs::activate_in(store.gio(), id.as_deref())
             .map_err(zbus::fdo::Error::InvalidArgs)
     }
 }
@@ -1169,7 +1169,7 @@ mod tests {
     use crate::sound::player::Player;
 
     fn player() -> Player {
-        Player::spawn_with_output(Live::new(myna_core::SoundSet::Myna), |_| Ok(()))
+        Player::spawn_with_output(Live::new(myna_settings::SoundSet::Myna), |_| Ok(()))
             .expect("player thread")
     }
 
@@ -1245,7 +1245,7 @@ mod tests {
     #[test]
     fn a_preview_plays_between_sessions() {
         for state in [wire_state::IDLE, wire_state::NOTICE, wire_state::ERROR] {
-            for set in myna_core::SoundSet::ALL {
+            for set in myna_settings::SoundSet::ALL {
                 let player = player();
                 let result = preview_sounds(state, set.nick(), Some(&player.previewer()));
                 assert!(result.is_ok(), "{state} {set:?}: {result:?}");
@@ -1291,7 +1291,7 @@ mod tests {
         // The output never returns, so the first preview holds the player.
         let (_hold, held) = std::sync::mpsc::channel::<()>();
         let held = std::sync::Mutex::new(held);
-        let busy = Player::spawn_with_output(Live::new(myna_core::SoundSet::Myna), move |_| {
+        let busy = Player::spawn_with_output(Live::new(myna_settings::SoundSet::Myna), move |_| {
             let _received = held.lock().unwrap().recv();
             Ok(())
         })

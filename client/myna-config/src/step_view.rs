@@ -183,7 +183,8 @@ pub fn hearing(
     setting: Option<&str>,
     world: &World,
 ) -> Hearing {
-    let fixed = |language: Option<&str>| Hearing::from(&myna_core::language::dictated(language));
+    let fixed =
+        |language: Option<&str>| Hearing::from(&myna_settings::language::dictated(language));
     if kind != myna_core::graphs::Kind::Captions {
         return fixed(setting);
     }
@@ -202,7 +203,7 @@ pub fn hearing(
     }
     let tongues = languages
         .iter()
-        .map(|l| myna_core::language::dictated(Some(l)))
+        .map(|l| myna_settings::language::dictated(Some(l)))
         .collect();
     Hearing::heard(tongues, world)
 }

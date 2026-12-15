@@ -12,7 +12,7 @@ use adw::prelude::AnimationExt;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, pango};
-use myna_core::captions_look::{DEFAULT_FONT, Look, Rgb, WINDOW_OPACITY, WINDOW_TINT};
+use myna_settings::captions_look::{DEFAULT_FONT, Look, Rgb, WINDOW_OPACITY, WINDOW_TINT};
 
 /// A shadow behind the words: colour, offset and blur.
 pub(crate) type Shadow = (gdk::RGBA, f32, f32, f32);

@@ -1,0 +1,22 @@
+[package]
+name = "myna-settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "GSettings/GIO settings store, history, captions look, and locale adapters for Myna"
+
+[dependencies]
+myna-core = { path = "../myna-core" }
+gio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# Each case runs in a child process of its own: the session locale is
+# process-wide, read once.
+[[test]]
+name = "process_env"
+harness = false
+
+[lints]
+workspace = true

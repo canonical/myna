@@ -22,6 +22,7 @@ test-support = []
 
 [dependencies]
 myna-core = { path = "../myna-core" }
+myna-settings = { path = "../myna-settings" }
 myna-platform = { path = "../myna-platform" }
 myna-audio = { path = "../myna-audio" }
 myna-orchestrator = { path = "../myna-orchestrator" }

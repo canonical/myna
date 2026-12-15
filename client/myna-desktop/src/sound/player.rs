@@ -11,7 +11,7 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use myna_audio::playback::{self, Clip};
-use myna_core::SoundSet;
+use myna_settings::SoundSet;
 
 use super::quiet::{Quiet, TAIL};
 use super::{Chime, Cue};

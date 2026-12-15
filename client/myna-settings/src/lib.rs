@@ -1,0 +1,16 @@
+//! GSettings/GIO persistence and session-locale adapters for Myna.
+//!
+//! Holds the GLib/GIO-backed settings store ([`settings`]), dictation history
+//! persistence ([`history`]), captions appearance persistence
+//! ([`captions_look`]), `GSettings` graph-store helpers ([`graphs`]), and
+//! session locale/language readers ([`locale`], [`language`]). Pure domain
+//! types and wire codecs stay in `myna-core` without GLib/GIO.
+
+pub mod captions_look;
+pub mod graphs;
+pub mod history;
+pub mod language;
+pub mod locale;
+pub mod settings;
+
+pub use settings::{Settings, SettingsWatch, SoundSet};

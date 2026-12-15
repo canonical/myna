@@ -14,8 +14,8 @@ use std::rc::Rc;
 use gio::prelude::*;
 use gtk::glib;
 use gtk::prelude::*;
-use myna_core::captions_look::Look;
 use myna_core::diarization::resolved_speaker_name;
+use myna_settings::captions_look::Look;
 
 const APP_ID: &str = "com.canonical.Myna.Captions";
 const BUS_NAME: &str = "com.canonical.Myna.Dictation";

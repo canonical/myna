@@ -6,8 +6,8 @@ use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
-use myna_core::settings::KEY_STREAMING_MODE;
 use myna_core::{StreamingMode, effective_mode};
+use myna_settings::settings::KEY_STREAMING_MODE;
 
 use crate::domain::{ClientSettingMetadata, ClientSettingValue, SettingRange};
 use crate::ports::{ClientSettings, ClientSettingsError, ClientSettingsSubscription};
@@ -57,7 +57,7 @@ pub struct ListLimits {
 /// The vocabulary is clamped to these before every session; the editor
 /// refuses past them so nothing the user typed is dropped unseen.
 fn list_limits(key: &str) -> Option<ListLimits> {
-    (key == myna_core::settings::KEY_VOCABULARY).then_some(ListLimits {
+    (key == myna_settings::settings::KEY_VOCABULARY).then_some(ListLimits {
         entries: myna_core::KEYWORDS_MAX_ENTRIES,
         entry_chars: myna_core::KEYWORDS_MAX_ENTRY_CHARS,
     })
@@ -161,7 +161,7 @@ pub fn widget_plan(metadata: &ClientSettingMetadata) -> WidgetPlan {
         },
         writable: metadata.writable(),
         placement: match metadata.key().as_str() {
-            myna_core::settings::KEY_LANGUAGE => Placement::ActiveModel,
+            myna_settings::settings::KEY_LANGUAGE => Placement::ActiveModel,
             _ => Placement::Dictation,
         },
     }
@@ -170,12 +170,12 @@ pub fn widget_plan(metadata: &ClientSettingMetadata) -> WidgetPlan {
 /// The Dictation group's order; any other key follows, in the adapter's order.
 const DICTATION_ORDER: [&str; 6] = [
     KEY_STREAMING_MODE,
-    myna_core::settings::KEY_HUD_STYLE,
-    myna_core::settings::KEY_SOUNDS,
-    myna_core::settings::KEY_SOUND_SET,
-    myna_core::settings::KEY_SILENCE_TIMEOUT,
+    myna_settings::settings::KEY_HUD_STYLE,
+    myna_settings::settings::KEY_SOUNDS,
+    myna_settings::settings::KEY_SOUND_SET,
+    myna_settings::settings::KEY_SILENCE_TIMEOUT,
     // Last: a row that opens a page of its own.
-    myna_core::settings::KEY_VOCABULARY,
+    myna_settings::settings::KEY_VOCABULARY,
 ];
 
 fn display_rank(key: &str) -> usize {

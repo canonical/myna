@@ -5,7 +5,7 @@
 //! alone reads, so the extension (which cannot read the confined store) is
 //! told over the channel it already follows, as `HudStyle` is.
 
-use myna_core::captions_look::Look;
+use myna_settings::captions_look::Look;
 use tokio::sync::watch;
 
 use crate::dbus::{PropertyValue, SharedBus};

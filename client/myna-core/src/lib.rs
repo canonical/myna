@@ -19,7 +19,6 @@
 pub mod activity;
 pub mod audio;
 pub mod capabilities;
-pub mod captions_look;
 pub mod capture;
 pub mod command_output;
 pub mod control;
@@ -30,7 +29,6 @@ pub mod events;
 pub mod features;
 pub mod graph_store;
 pub mod graphs;
-pub mod history;
 pub mod join;
 pub mod language;
 pub mod locale;
@@ -38,7 +36,6 @@ pub mod mode;
 pub mod protocol;
 pub mod retraction;
 pub mod session;
-pub mod settings;
 pub mod socket;
 pub mod step_options;
 pub mod table_diff;
@@ -65,4 +62,3 @@ pub use protocol::PROTOCOL_VERSION;
 pub use session::{
     KEYWORDS_MAX_ENTRIES, KEYWORDS_MAX_ENTRY_CHARS, SessionConfig, normalize_keywords,
 };
-pub use settings::{Settings, SettingsWatch, SoundSet};

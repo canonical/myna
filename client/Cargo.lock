@@ -1501,6 +1501,7 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "myna-core",
+ "myna-settings",
  "serde",
  "serde_json",
 ]
@@ -1535,6 +1536,7 @@ dependencies = [
  "myna-core",
  "myna-freedesktop",
  "myna-platform",
+ "myna-settings",
  "serde",
  "serde_json",
  "sha2",
@@ -1548,7 +1550,6 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "futures-util",
- "gio",
  "proc-macro2",
  "regex",
  "serde",
@@ -1570,6 +1571,7 @@ dependencies = [
  "myna-desktop",
  "myna-orchestrator",
  "myna-platform",
+ "myna-settings",
  "serde",
  "serde_json",
  "thiserror",
@@ -1645,6 +1647,16 @@ dependencies = [
  "myna-platform",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "myna-settings"
+version = "0.0.0"
+dependencies = [
+ "gio",
+ "myna-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

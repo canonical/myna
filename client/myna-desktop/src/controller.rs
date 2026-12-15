@@ -27,11 +27,11 @@ use crate::indicator::{Indicator, IndicatorState, InputLevels};
 use crate::live::Live;
 use crate::process::pipeline::{Processor, Unprocessed};
 use async_trait::async_trait;
-use myna_core::history;
 use myna_orchestrator::{
     BackendError, OrchestratorEvent, SessionOutcome, StopHandle, TextSink, Trigger, TriggerEdge,
 };
 use myna_platform::text_input::{FocusEvent, InjectError, Injector, Support, Target};
+use myna_settings::history;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DictationState {

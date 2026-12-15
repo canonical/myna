@@ -107,7 +107,7 @@ fn enumerates_the_real_schema_and_its_metadata() {
     // The graph keys are no rows: graphs have their own page.
     let expected: Vec<_> = expected
         .into_iter()
-        .filter(|key| !myna_core::graphs::KEYS.contains(&key.as_str()))
+        .filter(|key| !myna_settings::graphs::KEYS.contains(&key.as_str()))
         .collect();
     let settings = adapter.list().unwrap();
     assert_eq!(settings.len(), expected.len());

@@ -387,7 +387,7 @@ pub fn seed_spoken_language(
     settings: &dyn crate::ports::ClientSettings,
     language: &str,
 ) -> Result<bool, crate::ports::ClientSettingsError> {
-    use myna_core::settings::KEY_LANGUAGE;
+    use myna_settings::settings::KEY_LANGUAGE;
     if settings.has_user_value(KEY_LANGUAGE)? {
         return Ok(false);
     }
@@ -1649,7 +1649,7 @@ mod tests {
     fn a_spoken_language_the_user_chose_is_kept() {
         use crate::domain::ClientSettingValue;
         use crate::ports::{ClientSettings, ClientSettingsError};
-        use myna_core::settings::KEY_LANGUAGE;
+        use myna_settings::settings::KEY_LANGUAGE;
         #[derive(Default)]
         struct Store(std::cell::RefCell<Option<ClientSettingValue>>);
         impl ClientSettings for Store {

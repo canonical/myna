@@ -38,7 +38,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          pattern='^(myna-config-deb/|client/(myna-config|myna-core|myna-platform|myna-freedesktop|myna-audio|data|build-support)/|client/Cargo\.(toml|lock)$|extensions/myna-shell/|dev/(version|stage-extension|check-shell-version)\.sh$|\.github/actions/sbuild-chroot/|\.github/workflows/deb\.yml$)'
+          pattern='^(myna-config-deb/|client/(myna-config|myna-core|myna-settings|myna-platform|myna-freedesktop|myna-audio|data|build-support)/|client/Cargo\.(toml|lock)$|extensions/myna-shell/|dev/(version|stage-extension|check-shell-version)\.sh$|\.github/actions/sbuild-chroot/|\.github/workflows/deb\.yml$)'
           if [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
             ! git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE "$pattern"; then
             echo "deb=false" >> "$GITHUB_OUTPUT"

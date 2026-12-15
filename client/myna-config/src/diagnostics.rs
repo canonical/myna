@@ -102,7 +102,7 @@ pub struct SetupUse {
 }
 
 impl Uses {
-    pub fn from_settings(settings: &myna_core::Settings) -> Self {
+    pub fn from_settings(settings: &myna_settings::Settings) -> Self {
         Self {
             vocabulary: !settings.vocabulary.is_empty(),
             setups: settings
@@ -2327,13 +2327,13 @@ mod tests {
         graph.name = "Therapy notes for Siobhan".into();
         graph.speaker_labels = true;
         graph.model.snap = Some("myna-parakeet".into());
-        let settings = myna_core::Settings {
+        let settings = myna_settings::Settings {
             vocabulary: vec!["Oyelaran".into()],
             processing: myna_core::graphs::Graphs {
                 graphs: vec![graph],
                 active: None,
             },
-            ..myna_core::Settings::default()
+            ..myna_settings::Settings::default()
         };
         let uses = Uses::from_settings(&settings);
         assert!(uses.vocabulary);

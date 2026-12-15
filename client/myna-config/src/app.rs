@@ -944,7 +944,7 @@ fn ready_page(
 /// session would be silent too.
 fn attach_sound_preview(bindings: &BTreeMap<String, RowBinding>, overlay: &adw::ToastOverlay) {
     let Some(RowBinding::Choice { row, choices, .. }) =
-        bindings.get(myna_core::settings::KEY_SOUND_SET)
+        bindings.get(myna_settings::settings::KEY_SOUND_SET)
     else {
         return;
     };
@@ -958,7 +958,7 @@ fn attach_sound_preview(bindings: &BTreeMap<String, RowBinding>, overlay: &adw::
         "Preview sound style",
     ))]);
     if let Some(RowBinding::Switch { row: sounds, .. }) =
-        bindings.get(myna_core::settings::KEY_SOUNDS)
+        bindings.get(myna_settings::settings::KEY_SOUNDS)
     {
         sounds
             .bind_property("active", &button, "sensitive")

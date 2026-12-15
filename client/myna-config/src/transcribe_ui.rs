@@ -17,7 +17,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use myna_core::activity::{Activity, Announcement, Kind};
-use myna_core::graphs::{Graphs, OUTPUT_DIR};
+use myna_core::graphs::OUTPUT_DIR;
 
 use crate::transcribe::{self, FileResult};
 
@@ -329,7 +329,7 @@ impl Job {
             let settings = crate::adapters::client_settings::GioClientSettings::open();
             settings
                 .ok()
-                .map(|s| Graphs::read(s.gio()))
+                .map(|s| myna_settings::graphs::read(s.gio()))
                 .and_then(|g| transcribe::setup_for(&g).map(|g| g.id.clone()))
         });
         let progress = {

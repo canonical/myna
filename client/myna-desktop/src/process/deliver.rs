@@ -6,9 +6,9 @@ use std::path::Path;
 
 use gettextrs::gettext;
 use myna_core::graphs::{self, Graph, Sink};
-use myna_core::history::Delivered;
 use myna_platform::clipboard::{Clipboard, ClipboardError};
 use myna_platform::speech::{SpeakError, Speaker};
+use myna_settings::history::Delivered;
 
 /// What the outputs did with a dictation, and what to tell the user of the
 /// first that failed.

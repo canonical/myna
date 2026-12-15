@@ -221,20 +221,6 @@ pub fn resolve_spoken<S: AsRef<str>>(stored: Option<&str>, names: &[S]) -> Strin
         .unwrap_or_else(|| "en".to_owned())
 }
 
-/// `resolve_spoken` against the running session's locale, which the daemon
-/// and Settings both read the same way gettext does (`LANGUAGE`, `LC_ALL`,
-/// `LC_MESSAGES`, `LANG`).
-pub fn spoken(stored: Option<&str>) -> String {
-    resolve_spoken(stored, &system_language_names())
-}
-
-fn system_language_names() -> Vec<String> {
-    gio::glib::language_names()
-        .into_iter()
-        .map(String::from)
-        .collect()
-}
-
 /// The type of text dictated in `language`, for routing it through text
 /// steps. Speech models write Chinese in whichever script they like, so its
 /// script is `mixed` until something converts it.
@@ -244,12 +230,6 @@ pub fn dictated_in<S: AsRef<str>>(language: Option<&str>, names: &[S]) -> crate:
         tongue.script = Some("mixed".into());
     }
     tongue
-}
-
-/// `dictated_in` against the running session's locale: unset reads as the
-/// desktop's language.
-pub fn dictated(language: Option<&str>) -> crate::text::Tongue {
-    dictated_in(language, &system_language_names())
 }
 
 /// Locale language codes the model cards spell otherwise: glibc's Bokmål
@@ -387,8 +367,8 @@ mod tests {
 
     #[test]
     fn dictated_chinese_is_of_mixed_script_and_unset_is_english() {
-        assert_eq!(dictated(Some("zh")).to_string(), "zh-mixed");
-        assert_eq!(dictated(Some("zh-Hant")).to_string(), "zh-Hant");
+        assert_eq!(dictated_in(Some("zh"), &["C"]).to_string(), "zh-mixed");
+        assert_eq!(dictated_in(Some("zh-Hant"), &["C"]).to_string(), "zh-Hant");
         assert_eq!(dictated_in(None, &["C"]).to_string(), "en");
     }
 

@@ -27,7 +27,7 @@ fn dictation_in(nav: &adw::NavigationView) -> Box<dyn std::any::Any> {
     )
     .unwrap();
     let store = settings.gio().clone();
-    Graphs::shipped().write(&store).unwrap();
+    myna_settings::graphs::write(&Graphs::shipped(), &store).unwrap();
     let controller = crate::myna_settings::MynaSettingsController::load(Rc::new(settings));
     let writer = crate::myna_settings::PersistenceWriter::spawn(
         crate::adapters::client_settings::GioClientSettings::open,

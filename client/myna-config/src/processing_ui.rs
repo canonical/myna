@@ -235,7 +235,7 @@ impl ProcessingUi {
                 }
             });
         }
-        myna_core::graphs::on_change_event(&ui.settings, {
+        myna_settings::graphs::on_change_event(&ui.settings, {
             let ui = Rc::downgrade(&ui);
             move |_| {
                 if let Some(ui) = ui.upgrade() {
@@ -703,12 +703,12 @@ impl ProcessingUi {
     }
 
     pub fn processing(&self) -> Graphs {
-        Graphs::read(&self.settings)
+        myna_settings::graphs::read(&self.settings)
     }
 
     /// Store `processing`; the views follow once the store has it.
     pub fn write(&self, processing: &Graphs) {
-        if let Err(e) = processing.write(&self.settings) {
+        if let Err(e) = myna_settings::graphs::write(processing, &self.settings) {
             glib::g_warning!(crate::LOG_DOMAIN, "graphs not saved: {e}");
             self.overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
                 "Could not save the change",
@@ -718,13 +718,13 @@ impl ProcessingUi {
 
     /// The type of the dictated text, as the daemon reads it.
     pub fn dictated(&self) -> Tongue {
-        let language = self.settings.string(myna_core::settings::KEY_LANGUAGE);
-        myna_core::language::dictated(Some(language.as_str()).filter(|l| !l.is_empty()))
+        let language = self.settings.string(myna_settings::settings::KEY_LANGUAGE);
+        myna_settings::language::dictated(Some(language.as_str()).filter(|l| !l.is_empty()))
     }
 
     /// What `graph`'s steps read: what its speech model hears, for captions.
     pub fn hearing(&self, graph: &Graph, world: &World) -> step_view::Hearing {
-        let setting = self.settings.string(myna_core::settings::KEY_LANGUAGE);
+        let setting = self.settings.string(myna_settings::settings::KEY_LANGUAGE);
         let snap = crate::graphs_ui::model_snap(self, graph, &[]);
         step_view::hearing(
             graph.kind,
@@ -1063,7 +1063,7 @@ impl ProcessingUi {
                     if ui.processing().active.as_deref() == Some(id.as_str()) {
                         return;
                     }
-                    if let Err(e) = myna_core::graphs::activate_in(&ui.settings, Some(&id)) {
+                    if let Err(e) = myna_settings::graphs::activate_in(&ui.settings, Some(&id)) {
                         glib::g_warning!(crate::LOG_DOMAIN, "setup not picked: {e}");
                         return;
                     }
@@ -1466,14 +1466,14 @@ pub(crate) mod tests {
     /// The shipped schema over a memory store, holding `graphs`.
     pub(crate) fn store(graphs: &Graphs) -> gio::Settings {
         let settings = store_over(&gio::functions::memory_settings_backend_new());
-        graphs.write(&settings).unwrap();
+        myna_settings::graphs::write(graphs, &settings).unwrap();
         settings
     }
 
     /// The shipped schema over `backend`.
     pub(crate) fn store_over(backend: &gio::SettingsBackend) -> gio::Settings {
         let schema = schema_source()
-            .lookup(myna_core::settings::SCHEMA_ID, true)
+            .lookup(myna_settings::settings::SCHEMA_ID, true)
             .unwrap();
         gio::Settings::new_full(&schema, Some(backend), None)
     }

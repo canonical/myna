@@ -111,9 +111,9 @@ impl Step {
             Some(_) => (piece.input.as_str(), piece.output.as_str()),
             None => (piece.output.as_str(), ""),
         };
-        crate::join::append(&mut self.input, &piece.input);
-        crate::join::append(&mut self.output, passed);
-        crate::join::append(&mut self.rejected, rejected);
+        myna_core::join::append(&mut self.input, &piece.input);
+        myna_core::join::append(&mut self.output, passed);
+        myna_core::join::append(&mut self.rejected, rejected);
         self.ms += piece.ms;
         self.pieces += 1;
         self.used += u32::from(piece.skipped.is_none());
@@ -216,7 +216,7 @@ pub fn audio_path(path: &Path, entry: &Entry) -> Option<PathBuf> {
 pub fn save_audio(
     path: &Path,
     time: u64,
-    format: &crate::audio::AudioFormat,
+    format: &myna_core::audio::AudioFormat,
     pcm: &[u8],
 ) -> std::io::Result<String> {
     use std::os::unix::fs::DirBuilderExt;
@@ -250,7 +250,7 @@ pub fn save_audio(
 }
 
 /// The 44-byte RIFF header of `len` bytes of integer PCM in `format`.
-fn wav_header(format: &crate::audio::AudioFormat, len: usize) -> Vec<u8> {
+fn wav_header(format: &myna_core::audio::AudioFormat, len: usize) -> Vec<u8> {
     let len = u32::try_from(len).unwrap_or(u32::MAX - 36);
     let block = u16::from(format.channels) * u16::from(format.sample_width_bytes);
     let mut h = Vec::with_capacity(44);
@@ -446,7 +446,7 @@ mod tests {
     /// and goes when its line expires or the record is cleared.
     #[test]
     fn a_recording_is_a_private_wav_that_goes_with_its_line() {
-        use crate::audio::AudioFormat;
+        use myna_core::audio::AudioFormat;
         let dir = std::env::temp_dir().join(format!("myna-audio-{}", std::process::id()));
         drop(std::fs::remove_dir_all(&dir));
         let path = dir.join("history.jsonl");

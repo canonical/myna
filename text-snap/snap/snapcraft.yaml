@@ -95,7 +95,6 @@ parts:
       - rustup
       - gcc
       - pkg-config
-      - libglib2.0-dev # gio-sys, for myna-core; not linked by myna-text
     override-build: |
       # client/rust-toolchain.toml's pin, as in myna-snap's client part.
       channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)

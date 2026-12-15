@@ -13,6 +13,8 @@
 //! 4. No production module outside the designated platform/diagnostics roots
 //!    reads `XDG_CURRENT_DESKTOP`, `WAYLAND_DISPLAY`, `DISPLAY`, or
 //!    `XDG_SESSION_TYPE`.
+//! 5. `myna-core/src/` stays free of GLib/GIO and GUI toolkits (`gio`, `glib`,
+//!    `gtk4`, `gtk`, `libadwaita`, `adw`).
 
 use std::path::{Path, PathBuf};
 
@@ -213,6 +215,30 @@ fn orchestrator_fsm_is_pure_sans_io() {
     assert!(
         hits.is_empty(),
         "myna-orchestrator/src/fsm.rs must stay sans-I/O: {hits:?}"
+    );
+}
+
+#[test]
+fn core_crate_never_imports_gio_glib_or_toolkits() {
+    let dir = client_dir().join("myna-core/src");
+    let mut files = Vec::new();
+    rust_files_under(&dir, &mut files).unwrap();
+    assert_ne!(files, <[PathBuf; 0]>::default());
+    let forbidden = ["gio", "glib", "gtk4", "gtk", "libadwaita", "adw"];
+    let mut violations = Vec::new();
+    for file in files {
+        let source = std::fs::read_to_string(&file).unwrap();
+        for (line, name) in forbidden_paths(&source, &forbidden).unwrap() {
+            violations.push(format!(
+                "{}:{line}: forbidden import `{name}`",
+                file.display()
+            ));
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "myna-core/src/ must remain free of GLib/GIO and GUI toolkits:\n{}",
+        violations.join("\n")
     );
 }
 

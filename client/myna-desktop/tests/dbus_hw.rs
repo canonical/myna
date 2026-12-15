@@ -472,12 +472,12 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
         .expect("properties proxy");
     let interface = zbus::names::InterfaceName::try_from("com.canonical.Myna.Dictation").unwrap();
 
-    let store = myna_core::settings::Store::open().expect("the schema is installed");
+    let store = myna_settings::settings::Store::open().expect("the schema is installed");
     let saved = Graphs {
         graphs: vec![Graph::new("mine", "Mine", vec![])],
         active: None,
     };
-    saved.write(store.gio()).expect("a graph is saved");
+    myna_settings::graphs::write(&saved, store.gio()).expect("a graph is saved");
 
     let refused = properties
         .set(interface.clone(), "ActiveChain", "nope".into())
@@ -492,7 +492,7 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
         .await
         .expect("a saved graph is taken");
     assert_eq!(
-        myna_core::Settings::load().processing.active.as_deref(),
+        myna_settings::Settings::load().processing.active.as_deref(),
         Some("mine"),
         "written to the store, the source of truth"
     );

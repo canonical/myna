@@ -199,7 +199,7 @@ impl BackendUi {
         *ui.store.borrow_mut() = store;
         drop(window.set(Rc::downgrade(&ui)));
         ui.read_preferred_languages(|| {
-            myna_core::locale::preferred_languages(&myna_core::locale::SystemLocale::default())
+            myna_core::locale::preferred_languages(&myna_settings::locale::SystemLocale::default())
         });
         ui
     }
@@ -489,7 +489,7 @@ impl BackendUi {
                 move || {
                     read.unwrap_or_else(|| {
                         myna_core::locale::preferred_languages(
-                            &myna_core::locale::SystemLocale::default(),
+                            &myna_settings::locale::SystemLocale::default(),
                         )
                     })
                 },
@@ -777,7 +777,7 @@ fn host_facts() -> HostFacts {
         daemon: crate::machine::daemon_process(),
         daemon_report: crate::machine::daemon_report(),
         desktop,
-        uses: crate::diagnostics::Uses::from_settings(&myna_core::Settings::load()),
+        uses: crate::diagnostics::Uses::from_settings(&myna_settings::Settings::load()),
         feeding: UnixSocketSnapdClient::new()
             .content_connections_blocking()
             .ok()

@@ -1166,7 +1166,7 @@ pub(crate) mod tests {
             let backend =
                 gio::functions::keyfile_settings_backend_new(file.to_str().unwrap(), "/", None);
             let settings = crate::processing_ui::tests::store_over(&backend);
-            Graphs::shipped().write(&settings).unwrap();
+            myna_settings::graphs::write(&Graphs::shipped(), &settings).unwrap();
             let page = adw::PreferencesPage::new();
             let nav = adw::NavigationView::new();
             nav.add(&adw::NavigationPage::new(&page, "home"));

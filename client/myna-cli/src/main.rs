@@ -491,18 +491,81 @@ async fn clip_mode(
     (mode.mode, mode.to_string())
 }
 
+/// Path to the `GLib` keyfile settings store, matching `myna_settings::settings::store_path`
+/// without pulling GLib/GIO into `myna-cli`.
+fn settings_store_path_from(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let config_dir = if env("GSETTINGS_BACKEND").as_deref() == Some(std::ffi::OsStr::new("keyfile"))
+    {
+        env("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .or_else(|| env("HOME").map(|home| PathBuf::from(home).join(".config")))?
+    } else {
+        env("SNAP_USER_COMMON")
+            .map(PathBuf::from)
+            .or_else(|| env("HOME").map(|home| PathBuf::from(home).join("snap/myna/common")))?
+            .join(".config")
+    };
+    Some(config_dir.join("glib-2.0/settings/keyfile"))
+}
+
+/// Read `streaming-mode` from `[com/canonical/myna/dictation]` in a `GLib`
+/// keyfile settings store.
+fn parse_keyfile_streaming_mode(contents: &str) -> Option<myna_core::StreamingMode> {
+    let mut in_group = false;
+    for raw in contents.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(group) = line
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+        {
+            in_group = group == "com/canonical/myna/dictation";
+            continue;
+        }
+        if !in_group {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim() != "streaming-mode" {
+            continue;
+        }
+        let raw_value = value.trim();
+        let unquoted = raw_value
+            .strip_prefix('\'')
+            .and_then(|s| s.strip_suffix('\''))
+            .or_else(|| {
+                raw_value
+                    .strip_prefix('"')
+                    .and_then(|s| s.strip_suffix('"'))
+            })
+            .unwrap_or(raw_value);
+        return match unquoted {
+            "streaming" => Some(myna_core::StreamingMode::Streaming),
+            "batch" => Some(myna_core::StreamingMode::Batch),
+            _ => None,
+        };
+    }
+    None
+}
+
+fn stored_streaming_mode() -> Option<myna_core::StreamingMode> {
+    let path = settings_store_path_from(|name| std::env::var_os(name))?;
+    let contents = std::fs::read_to_string(path).ok()?;
+    parse_keyfile_streaming_mode(&contents)
+}
+
 /// Batch clip mode: run each clip in sequence and exit — no trigger needed.
 async fn dictate_clips<B: BackendClient>(backend: B, args: &Args) -> ExitCode {
     let n = args.clips.len();
     let plural = if n == 1 { "" } else { "s" };
     println!("dictating {n} clip{plural} to {}", args.socket.display());
 
-    let (mode, reason) = clip_mode(
-        args.mode,
-        || myna_core::Settings::load().streaming_mode,
-        &args.socket,
-    )
-    .await;
+    let (mode, reason) = clip_mode(args.mode, stored_streaming_mode, &args.socket).await;
     println!("mode: {reason}");
     let mut streaming_sink = UnstableFilter {
         inner: StdoutSink,
@@ -746,5 +809,77 @@ mod tests {
             detail == "/nonexistent/share: no model is connected",
             "{err}"
         );
+    }
+
+    #[test]
+    fn settings_store_path_matches_keyfile_and_snap_env_rules() {
+        let env = |pairs: &[(&str, &str)]| {
+            let map: std::collections::HashMap<String, std::ffi::OsString> = pairs
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), std::ffi::OsString::from(v)))
+                .collect();
+            move |k: &str| map.get(k).cloned()
+        };
+
+        assert_eq!(
+            settings_store_path_from(env(&[
+                ("GSETTINGS_BACKEND", "keyfile"),
+                ("XDG_CONFIG_HOME", "/custom/cfg"),
+                ("HOME", "/home/ada"),
+            ])),
+            Some(PathBuf::from("/custom/cfg/glib-2.0/settings/keyfile"))
+        );
+        assert_eq!(
+            settings_store_path_from(env(&[
+                ("GSETTINGS_BACKEND", "keyfile"),
+                ("XDG_CONFIG_HOME", "relative/cfg"),
+                ("HOME", "/home/ada"),
+            ])),
+            Some(PathBuf::from("/home/ada/.config/glib-2.0/settings/keyfile"))
+        );
+        assert_eq!(
+            settings_store_path_from(env(&[
+                ("SNAP_USER_COMMON", "/snap/common"),
+                ("HOME", "/home/ada"),
+            ])),
+            Some(PathBuf::from(
+                "/snap/common/.config/glib-2.0/settings/keyfile"
+            ))
+        );
+        assert_eq!(
+            settings_store_path_from(env(&[("HOME", "/home/ada")])),
+            Some(PathBuf::from(
+                "/home/ada/snap/myna/common/.config/glib-2.0/settings/keyfile"
+            ))
+        );
+        assert_eq!(settings_store_path_from(env(&[])), None);
+    }
+
+    #[test]
+    fn keyfile_streaming_mode_parses_gvariant_strings_in_dictation_group() {
+        use myna_core::StreamingMode::{Batch, Streaming};
+
+        let single = "\
+# comment
+[other/group]
+streaming-mode='batch'
+
+[com/canonical/myna/dictation]
+language='en'
+streaming-mode='streaming'
+";
+        assert_eq!(parse_keyfile_streaming_mode(single), Some(Streaming));
+
+        let double = "[com/canonical/myna/dictation]\nstreaming-mode = \"batch\"\n";
+        assert_eq!(parse_keyfile_streaming_mode(double), Some(Batch));
+
+        let unknown = "[com/canonical/myna/dictation]\nstreaming-mode='auto'\n";
+        assert_eq!(parse_keyfile_streaming_mode(unknown), None);
+
+        let missing = "[com/canonical/myna/dictation]\nlanguage='fr'\n";
+        assert_eq!(parse_keyfile_streaming_mode(missing), None);
+
+        let wrong_group = "[com/canonical/myna/other]\nstreaming-mode='batch'\n";
+        assert_eq!(parse_keyfile_streaming_mode(wrong_group), None);
     }
 }

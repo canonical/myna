@@ -47,7 +47,6 @@ use std::time::Duration;
 use futures_util::future::{BoxFuture, FutureExt};
 
 use myna_audio::{CaptureSource, PipeWireBackend};
-use myna_core::SoundSet;
 use myna_core::{AudioFormat, SessionConfig};
 use myna_desktop::controller::{ChannelSink, SessionRun};
 use myna_desktop::dbus::serve::{ServeError, ZbusBus};
@@ -73,6 +72,7 @@ use myna_orchestrator::backend::share::{BackendSocket, ResolveError};
 use myna_orchestrator::{
     BackendError, OrchestratorEvent, StdinTrigger, StopHandle, WsUnixIe115Backend, run_dictation,
 };
+use myna_settings::SoundSet;
 use tokio::sync::mpsc;
 
 const USAGE: &str = "\
@@ -162,7 +162,7 @@ struct Resolved {
 impl Resolved {
     /// `backend_streams` is the backend's `Capabilities.streaming`, `None`
     /// until a press has asked it.
-    fn new(args: &Args, settings: &myna_core::Settings, backend_streams: Option<bool>) -> Self {
+    fn new(args: &Args, settings: &myna_settings::Settings, backend_streams: Option<bool>) -> Self {
         let activation = args.activation.unwrap_or_default();
         let mode = ModeInputs {
             choice: settings.streaming_mode,
@@ -265,7 +265,7 @@ struct LiveSettings {
     speech_model: Live<Option<String>>,
     /// The caption overlay's switch and look, published to the shell that draws it.
     captions_announce: Arc<tokio::sync::watch::Sender<bool>>,
-    captions_look: Arc<tokio::sync::watch::Sender<myna_core::captions_look::Look>>,
+    captions_look: Arc<tokio::sync::watch::Sender<myna_settings::captions_look::Look>>,
 }
 
 impl LiveSettings {
@@ -284,7 +284,7 @@ impl LiveSettings {
             // with no schema installed keeps it, which is the same answer
             // `Settings::load` gives there.
             hud_style: Arc::new(tokio::sync::watch::Sender::new(
-                myna_core::settings::DEFAULT_HUD_STYLE.to_string(),
+                myna_settings::settings::DEFAULT_HUD_STYLE.to_string(),
             )),
             graph: Arc::new(tokio::sync::watch::Sender::new(resolved.graph.clone())),
             processing: Arc::new(std::sync::Mutex::new(resolved.processing.clone())),
@@ -294,7 +294,7 @@ impl LiveSettings {
             speech_model: Live::new(resolved.speech_model.clone()),
             captions_announce: Arc::new(tokio::sync::watch::Sender::new(false)),
             captions_look: Arc::new(tokio::sync::watch::Sender::new(
-                myna_core::captions_look::Look::default(),
+                myna_settings::captions_look::Look::default(),
             )),
         }
     }
@@ -348,8 +348,8 @@ impl LiveSettings {
     /// Subscribe to the settings store, writing every change through these
     /// cells. The returned watch must outlive the controller - dropping it
     /// ends the subscription.
-    fn follow(&self, args: &Args, bus: Option<SharedBus>) -> Option<myna_core::SettingsWatch> {
-        let watch = myna_core::settings::watch({
+    fn follow(&self, args: &Args, bus: Option<SharedBus>) -> Option<myna_settings::SettingsWatch> {
+        let watch = myna_settings::settings::watch({
             let (args, live) = (args.clone(), self.clone());
             move |settings| live.settings_changed(&args, &settings)
         });
@@ -359,7 +359,7 @@ impl LiveSettings {
             // made in that window is applied instead of waiting for the next
             // one - a daemon started at login races anything the session
             // autostarts alongside it.
-            self.settings_changed(args, &myna_core::Settings::load());
+            self.settings_changed(args, &myna_settings::Settings::load());
         } else {
             // Not a failure: the same missing schema that makes `Settings::load`
             // read defaults. Said out loud because "my change did nothing" is
@@ -367,7 +367,7 @@ impl LiveSettings {
             myna_core::info_log!(
                 "settings",
                 "no {} schema installed - settings are startup-only",
-                myna_core::settings::SCHEMA_ID
+                myna_settings::settings::SCHEMA_ID
             );
         }
         // Started after the initial read above, so the HUD is told the real
@@ -386,7 +386,7 @@ impl LiveSettings {
         watch
     }
 
-    fn settings_changed(&self, args: &Args, settings: &myna_core::Settings) {
+    fn settings_changed(&self, args: &Args, settings: &myna_settings::Settings) {
         let mut mode = self
             .mode
             .lock()
@@ -433,11 +433,11 @@ impl LiveSettings {
     /// on purpose: the schema constrains it on the way in and the renderer
     /// falls back on anything it does not know, so a daemon that "corrected" a
     /// newer nick would be the thing stopping a newer HUD from honouring it.
-    fn carry_hud_style(&self, settings: &myna_core::Settings) {
+    fn carry_hud_style(&self, settings: &myna_settings::Settings) {
         let nick = settings
             .hud_style
             .clone()
-            .unwrap_or_else(|| myna_core::settings::DEFAULT_HUD_STYLE.to_string());
+            .unwrap_or_else(|| myna_settings::settings::DEFAULT_HUD_STYLE.to_string());
         if *self.hud_style.borrow() == nick {
             return;
         }
@@ -1612,13 +1612,13 @@ fn print_status(args: &Args) -> ExitCode {
         _ => None,
     };
 
-    let store = myna_core::settings::Store::open();
-    let settings = myna_core::Settings::load();
+    let store = myna_settings::settings::Store::open();
+    let settings = myna_settings::Settings::load();
     let resolved = Resolved::new(args, &settings, backend_streams);
 
     println!(
         "settings   {} ({})",
-        myna_core::settings::SCHEMA_ID,
+        myna_settings::settings::SCHEMA_ID,
         match store {
             Some(_) => "schema installed",
             // The daemon reads defaults in this state, so say so here rather
@@ -1834,7 +1834,7 @@ fn main() -> ExitCode {
 
     // Everything resolvable, resolved once: flags, then the user's settings,
     // then the built-in.
-    let settings = myna_core::Settings::load();
+    let settings = myna_settings::Settings::load();
     let resolved = Resolved::new(&args, &settings, None);
     myna_core::info_log!(
         "settings",
@@ -2201,17 +2201,17 @@ mod tests {
     }
 
     /// Settings as they read on a machine where nobody set anything.
-    fn unset() -> myna_core::Settings {
-        myna_core::Settings::default()
+    fn unset() -> myna_settings::Settings {
+        myna_settings::Settings::default()
     }
 
-    fn resolved(args: &Args, settings: &myna_core::Settings) -> Resolved {
+    fn resolved(args: &Args, settings: &myna_settings::Settings) -> Resolved {
         Resolved::new(args, settings, None)
     }
 
     fn resolved_with(
         args: &Args,
-        settings: &myna_core::Settings,
+        settings: &myna_settings::Settings,
         backend_streams: Option<bool>,
     ) -> Resolved {
         Resolved::new(args, settings, backend_streams)
@@ -2233,7 +2233,7 @@ mod tests {
     /// from settings into `Resolved` and then into the live cell.
     #[test]
     fn vocabulary_flows_from_settings_into_resolved_and_live() {
-        let settings = myna_core::Settings {
+        let settings = myna_settings::Settings {
             vocabulary: vec!["kernel".into(), "Siobhan".into()],
             ..Default::default()
         };
@@ -2250,7 +2250,7 @@ mod tests {
     fn a_vocabulary_change_reaches_the_live_cell() {
         let live = LiveSettings::new(&resolved(&Args::default(), &unset()), Live::default());
         assert_eq!(live.vocabulary.get(), <[String; 0]>::default());
-        let changed = myna_core::Settings {
+        let changed = myna_settings::Settings {
             vocabulary: vec!["Siobhan".into()],
             ..Default::default()
         };
@@ -2261,7 +2261,7 @@ mod tests {
     #[test]
     fn a_press_runs_the_setup_the_poke_named() {
         let poke = ControlTrigger::new().poke();
-        let settings = myna_core::Settings {
+        let settings = myna_settings::Settings {
             processing: myna_core::graphs::Graphs::shipped(),
             ..Default::default()
         };
@@ -2288,7 +2288,7 @@ mod tests {
             activation: Some(Activation::Stdin),
             ..Default::default()
         };
-        let settings = myna_core::Settings {
+        let settings = myna_settings::Settings {
             language: Some("en".into()),
             ..Default::default()
         };
@@ -2318,7 +2318,7 @@ mod tests {
             activation: Some(Activation::Control),
             ..Default::default()
         };
-        let settings = myna_core::Settings {
+        let settings = myna_settings::Settings {
             silence_timeout: 45,
             ..Default::default()
         };
@@ -2333,7 +2333,7 @@ mod tests {
     fn a_sounds_change_reaches_the_live_cell() {
         let live = LiveSettings::new(&resolved(&Args::default(), &unset()), Live::default());
         assert!(live.sounds.get(), "sounds are on out of the box");
-        let off = myna_core::Settings {
+        let off = myna_settings::Settings {
             sounds: false,
             ..Default::default()
         };
@@ -2347,7 +2347,7 @@ mod tests {
     fn a_sound_set_change_reaches_the_players_cell() {
         let player_reads = Live::new(SoundSet::Myna);
         let live = LiveSettings::new(&resolved(&Args::default(), &unset()), player_reads.clone());
-        let hum = myna_core::Settings {
+        let hum = myna_settings::Settings {
             sound_set: SoundSet::Hum,
             ..Default::default()
         };
@@ -2367,10 +2367,10 @@ mod tests {
         assert_eq!(
             live.auto_stop.get(),
             AutoStop::toggle(Duration::from_secs(
-                myna_core::settings::DEFAULT_SILENCE_TIMEOUT_SECS.into()
+                myna_settings::settings::DEFAULT_SILENCE_TIMEOUT_SECS.into()
             ))
         );
-        let changed = myna_core::Settings {
+        let changed = myna_settings::Settings {
             silence_timeout: 5,
             ..Default::default()
         };
@@ -2502,7 +2502,7 @@ mod tests {
 
     #[test]
     fn a_choice_beats_the_backend_and_a_flag_beats_both() {
-        let batch = myna_core::Settings {
+        let batch = myna_settings::Settings {
             streaming_mode: Some(myna_core::StreamingMode::Batch),
             ..Default::default()
         };
@@ -2535,7 +2535,7 @@ mod tests {
         live.backend_learned(a.preedit, Some(false));
         assert!(!live.preedit.get());
 
-        let streaming = myna_core::Settings {
+        let streaming = myna_settings::Settings {
             streaming_mode: Some(myna_core::StreamingMode::Streaming),
             ..Default::default()
         };
@@ -2670,7 +2670,7 @@ mod tests {
         own.model.snap = Some("myna-whisper".into());
         let plain = myna_core::graphs::Graph::new("d", "D", Vec::new());
         assert_eq!(live.model_for(Some(&plain)), None);
-        let settings = myna_core::Settings {
+        let settings = myna_settings::Settings {
             speech_model: Some("myna-parakeet".into()),
             ..unset()
         };
@@ -2729,7 +2729,7 @@ mod tests {
             "test setup: readiness should start warm"
         );
 
-        let resolved = Resolved::new(&args, &myna_core::Settings::default(), None);
+        let resolved = Resolved::new(&args, &myna_settings::Settings::default(), None);
         let mut factory = make_session(
             &args,
             &LiveSettings::new(&resolved, Live::default()),

@@ -25,8 +25,8 @@ use std::path::PathBuf;
 use gio::glib;
 use gio::prelude::{SettingsExt, SettingsExtManual};
 
-use crate::StreamingMode;
-use crate::graphs::Graphs;
+use myna_core::StreamingMode;
+use myna_core::graphs::Graphs;
 
 /// The schema every myna client settings key lives under.
 pub const SCHEMA_ID: &str = "com.canonical.Myna.Dictation";
@@ -119,7 +119,7 @@ pub const DEFAULT_SILENCE_TIMEOUT_SECS: u32 = 30;
 
 /// The user's local dictionary: names and jargon a backend biases
 /// recognition toward (GitHub issue #1). Raw as stored; every session runs
-/// it through [`crate::session::normalize_keywords`] as it opens, so a
+/// it through [`myna_core::session::normalize_keywords`] as it opens, so a
 /// setting that has drifted past the server's limits never fails a session.
 pub const KEY_VOCABULARY: &str = "vocabulary";
 
@@ -128,7 +128,7 @@ pub const KEY_VOCABULARY: &str = "vocabulary";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     /// The user's explicit choice, `None` when the key holds no user value.
-    /// Unset is not "streaming": [`crate::effective_mode`] turns it into the
+    /// Unset is not "streaming": [`myna_core::effective_mode`] turns it into the
     /// backend's default.
     pub streaming_mode: Option<StreamingMode>,
     /// `None` where the key is empty - "unset" and "" are the same intent, and
@@ -215,15 +215,15 @@ impl Settings {
                 .and_then(SoundSet::from_nick)
                 .unwrap_or(default.sound_set),
             vocabulary: store.strings(KEY_VOCABULARY).unwrap_or(default.vocabulary),
-            processing: Graphs::read(&store.settings),
+            processing: crate::graphs::read(&store.settings),
             enabled_captions: store
-                .strings(crate::graphs::KEY_ENABLED_CAPTIONS)
+                .strings(myna_core::graphs::KEY_ENABLED_CAPTIONS)
                 .unwrap_or(default.enabled_captions),
             captions_announce: store
-                .flag(crate::graphs::KEY_CAPTIONS_ANNOUNCE)
+                .flag(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE)
                 .unwrap_or(default.captions_announce),
             captions_look: crate::captions_look::Look::from_store(store),
-            speech_model: store.text(crate::graphs::KEY_SPEECH_MODEL),
+            speech_model: store.text(myna_core::graphs::KEY_SPEECH_MODEL),
             processing_history: store
                 .flag(crate::history::KEY_PROCESSING_HISTORY)
                 .unwrap_or(default.processing_history),
@@ -418,7 +418,7 @@ impl Drop for SettingsWatch {
         self.context.invoke(move || main_loop.quit());
         if let Some(thread) = self.thread.take() {
             if thread.join().is_err() {
-                crate::dbg_log!("settings", "watcher thread panicked");
+                myna_core::dbg_log!("settings", "watcher thread panicked");
             }
         }
     }
@@ -468,24 +468,30 @@ fn watch_with(
                     .with_thread_default(move || {
                         let Some(store) = open() else {
                             if ready_tx.send(false).is_err() {
-                                crate::dbg_log!("settings", "watcher caller dropped before ready");
+                                myna_core::dbg_log!(
+                                    "settings",
+                                    "watcher caller dropped before ready"
+                                );
                             }
                             return;
                         };
                         // Once per change event, so keys written together (a
                         // graph edit) are read once, whole.
                         crate::graphs::on_change_event(&store.settings, move |settings| {
-                            crate::dbg_log!("settings", "changed");
+                            myna_core::dbg_log!("settings", "changed");
                             on_change(Settings::from_store(&Store::from_settings(settings)));
                         });
                         if ready_tx.send(true).is_err() {
-                            crate::dbg_log!("settings", "watcher caller dropped before loop");
+                            myna_core::dbg_log!("settings", "watcher caller dropped before loop");
                         }
                         main_loop.run();
                     })
                     .is_err()
                 {
-                    crate::dbg_log!("settings", "failed to acquire thread-default main context");
+                    myna_core::dbg_log!(
+                        "settings",
+                        "failed to acquire thread-default main context"
+                    );
                 }
             }
         })
@@ -620,7 +626,7 @@ mod tests {
             .expect("the key has a default");
         assert_eq!(
             default.str().and_then(mode_from_nick),
-            Some(crate::effective_mode(None, None).mode)
+            Some(myna_core::effective_mode(None, None).mode)
         );
     }
 
@@ -873,7 +879,7 @@ mod tests {
     /// unset store reads as the ready-made setups, Just my words active.
     #[test]
     fn graphs_round_trip_through_the_store() {
-        use crate::graphs::{Graph, GraphStep};
+        use myna_core::graphs::{Graph, GraphStep};
         let store = test_store();
         assert_eq!(Settings::from_store(&store).processing, Graphs::shipped());
         let processing = Graphs {
@@ -890,7 +896,7 @@ mod tests {
             )],
             active: Some("c1".into()),
         };
-        processing.write(&store.settings).unwrap();
+        crate::graphs::write(&processing, &store.settings).unwrap();
         assert_eq!(Settings::from_store(&store).processing, processing);
     }
 
@@ -898,13 +904,14 @@ mod tests {
     /// reads as none.
     #[test]
     fn only_a_saved_graph_can_be_active() {
-        use crate::graphs::{Graph, activate_in};
+        use crate::graphs::activate_in;
+        use myna_core::graphs::Graph;
         let store = test_store();
         let saved = Graphs {
             graphs: vec![Graph::new("c1", "A", vec![])],
             active: None,
         };
-        saved.write(&store.settings).unwrap();
+        crate::graphs::write(&saved, &store.settings).unwrap();
         assert!(activate_in(&store.settings, Some("nope")).is_err());
         activate_in(&store.settings, Some("c1")).unwrap();
         assert_eq!(
@@ -915,7 +922,7 @@ mod tests {
         assert_eq!(Settings::from_store(&store).processing.active, None);
         store
             .settings
-            .set_string(crate::graphs::KEY_ACTIVE_DICTATION_GRAPH, "gone")
+            .set_string(myna_core::graphs::KEY_ACTIVE_DICTATION_GRAPH, "gone")
             .unwrap();
         assert_eq!(Settings::from_store(&store).processing.active(), None);
     }
@@ -931,7 +938,7 @@ mod tests {
         );
         store
             .settings
-            .set_strv(crate::graphs::KEY_ENABLED_CAPTIONS, ["talk", "radio"])
+            .set_strv(myna_core::graphs::KEY_ENABLED_CAPTIONS, ["talk", "radio"])
             .unwrap();
         assert_eq!(
             Settings::from_store(&store).enabled_captions,
@@ -946,7 +953,7 @@ mod tests {
         assert!(!Settings::from_store(&store).captions_announce);
         store
             .settings
-            .set_boolean(crate::graphs::KEY_CAPTIONS_ANNOUNCE, true)
+            .set_boolean(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE, true)
             .unwrap();
         assert!(Settings::from_store(&store).captions_announce);
     }
@@ -990,7 +997,7 @@ mod tests {
         assert_eq!(Settings::from_store(&store).speech_model, None);
         store
             .settings
-            .set_string(crate::graphs::KEY_SPEECH_MODEL, "myna-parakeet")
+            .set_string(myna_core::graphs::KEY_SPEECH_MODEL, "myna-parakeet")
             .unwrap();
         assert_eq!(
             Settings::from_store(&store).speech_model.as_deref(),
