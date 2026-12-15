@@ -206,8 +206,8 @@ region. `myna --preedit` / `myna --no-preedit` force it either way.
 
 **Env knobs**: `MYNA_BACKEND_SOCKET`, `MYNA_LANGUAGE`,
 `MYNA_ACTIVATION=control|portal` (the launcher maps it to `--control` /
-`--portal`; the e2e suites use `control` so the portal dialog cannot take
-focus from the UI under test).
+`--portal`; the classic e2e suites use `control` so the portal dialog cannot
+take focus from the UI under test).
 
 ## Apps
 

@@ -514,10 +514,14 @@ stdin because that snap has a private `/tmp`. `hears` reads the daemon's
 `real-model.sh` (nightly) then swaps the fake for myna-parakeet with its
 int8 model and checks that a synthesized clip (`tools/speech-clip.py`,
 espeak-ng on the host: a Core guest has none) reaches the field. The lane
-sets `MYNA_ACTIVATION=control` on the myna user service before every
-restart: it drives dictation through the control socket, and the portal
-path would open the desktop's shortcut dialog on first bind and take the
-focus (the portal itself is covered by the hermetic myna-desktop test).
+leaves activation at the portal default, so it exercises the
+GlobalShortcuts portal against a real confined session: login is quiet,
+and the smoke's first Toggle opens the desktop's "Add Keyboard Shortcuts"
+dialog, which the host accepts with the dialog's Alt+A Add mnemonic over
+QMP (`vm.sh key alt a`; the in-VM side waits for the shortcuts provider's
+`BindShortcuts` call) before waiting for the confirmed marker and
+`Activation=portal`. The marker then lets the real-model lane's daemon
+restart restore the binding quietly without another dialog.
 `real-model.sh` reopens the field after the backend swap, since the
 daemon restart can take its focus.
 Launch GUI apps there with an absolute `WAYLAND_DISPLAY`: `snap run`

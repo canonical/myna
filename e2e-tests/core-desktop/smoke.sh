@@ -46,6 +46,11 @@ check daemon bash /tmp/in-vm.sh daemon
 start=$(vm ssh date +%s)
 check mic bash /tmp/in-vm.sh mic /tmp/zh-sentence.wav
 check field bash /tmp/in-vm.sh field
+# The first Toggle opens the portal's first-use "Add Keyboard Shortcuts"
+# dialog; accept it through its Add mnemonic, as a user would click Add.
+check portal-request bash /tmp/in-vm.sh portal request
+vm key alt a || failed=1
+check portal-bound bash /tmp/in-vm.sh portal bound
 check dictation bash /tmp/in-vm.sh dictate
 check hears bash /tmp/in-vm.sh hears
 check hud bash /tmp/in-vm.sh hud

@@ -39,17 +39,6 @@ cleanup_notification() {
     disabled_extensions set "$previously_disabled"
 }
 
-control_activation() {
-    # This lane drives dictation through the control socket; the portal
-    # path would open the desktop's shortcut dialog on first bind and take
-    # focus from the UI under test. The portal itself is covered by the
-    # hermetic myna-desktop test.
-    mkdir -p "$HOME/.config/systemd/user/snap.myna.myna.service.d"
-    printf "%s\n" "[Service]" "Environment=MYNA_ACTIVATION=control" \
-        > "$HOME/.config/systemd/user/snap.myna.myna.service.d/activation.conf"
-    systemctl --user daemon-reload
-}
-
 case $1 in
 install)
     sudo snap install --dangerous "/tmp/$2"
@@ -73,7 +62,6 @@ connections)
     snap connections myna
     ;;
 daemon)
-    control_activation
     systemctl --user restart snap.myna.myna.service
     for _ in $(seq 30); do
         # Not grep -q: it quits at the match, and pipefail then reports
@@ -83,6 +71,59 @@ daemon)
     done
     journalctl --user -u snap.myna.myna.service -b --no-pager | tail -n 20
     exit 1
+    ;;
+portal)
+    case ${2:-} in
+    request)
+        # The first Toggle asks the portal to bind the shortcut, which opens
+        # the desktop's confirmation dialog. Wait for the provider's
+        # BindShortcuts call, then leave the dialog up for the host to accept
+        # it like a user would.
+        log=$(mktemp)
+        dbus-monitor --session "interface='org.gnome.Settings.GlobalShortcutsProvider'" \
+            >"$log" 2>&1 &
+        mon=$!
+        snap run myna.toggle
+        ok=0
+        for _ in $(seq 30); do
+            if grep -q 'member=BindShortcuts' "$log"; then ok=1; break; fi
+            sleep 0.5
+        done
+        [ "$ok" = 0 ] || sleep 1
+        kill "$mon" 2>/dev/null || true
+        wait "$mon" 2>/dev/null || true
+        cat "$log"
+        rm -f "$log"
+        [ "$ok" = 1 ]
+        ;;
+    bound)
+        # The host accepted the dialog; wait for the daemon to persist the
+        # confirmed marker and publish the portal activation, with the field
+        # having its focus back.
+        marker=$HOME/snap/myna/common/.config/myna-desktop/portal-shortcut
+        act=
+        for _ in $(seq 30); do
+            act=$(busctl --user get-property com.canonical.Myna.Dictation \
+                /com/canonical/Myna/Dictation com.canonical.Myna.Dictation \
+                Activation 2>/dev/null || true)
+            if [ -f "$marker" ] \
+                && [ "$act" = 's "portal"' ] \
+                && grep -q '"focus": "plain"' "$fields" \
+                && grep -q '"active": true' "$fields"; then
+                echo "$act"; cat "$marker"; exit 0
+            fi
+            sleep 1
+        done
+        echo "activation: $act"
+        cat "$fields" 2>/dev/null || true
+        ls -la "$marker" 2>&1 || true
+        exit 1
+        ;;
+    *)
+        echo "usage: in-vm.sh portal request|bound" >&2
+        exit 2
+        ;;
+    esac
     ;;
 field)
     rm -f "$fields"
@@ -203,7 +244,6 @@ parakeet)
     fi
     sudo snap disconnect myna:backend myna-fake-backend:provider 2>/dev/null || true
     sudo snap connect myna:backend myna-parakeet:provider
-    control_activation
     systemctl --user restart snap.myna.myna.service
     for _ in $(seq 60); do
         [ -S /var/snap/myna-parakeet/common/share/provider/myna.sock ] \
