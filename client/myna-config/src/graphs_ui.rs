@@ -847,11 +847,11 @@ fn turn_on_button(
     index: Option<usize>,
     popover: &gtk::Popover,
 ) -> gtk::Button {
-    let button = gtk::Button::builder()
-        .label(gettextrs::gettext("Turn On"))
-        .css_classes(["flat", "turn-on"])
-        .halign(gtk::Align::Start)
-        .build();
+    let button = menu_item(
+        &gettextrs::gettext("Turn On Copying"),
+        "system-run-symbolic",
+        false,
+    );
     button.connect_clicked({
         let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
         move |button| {
@@ -927,6 +927,9 @@ fn sink_menu_with(
         let note = match (&sink, clipboard) {
             (Sink::Speak, _) => Some(graphs_view::speak_note()),
             (Sink::Clipboard, Err(why)) => Some(graphs_view::clipboard_why(why)),
+            (Sink::Captions, _) if graph.kind != Kind::Captions => {
+                Some(graphs_view::captions_sink_note())
+            }
             _ => None,
         };
         let item = menu_item_noted(
@@ -1027,15 +1030,15 @@ fn sink_menu_with(
         });
         list.append(&remove);
     }
-    list.append(&popover_note(&if graph.kind == Kind::File {
-        gettextrs::gettext("A file's text can be copied or saved to a file.")
-    } else if graph.kind == Kind::Captions {
-        gettextrs::gettext("Captions can show on the screen or be saved to a file.")
-    } else {
-        gettextrs::gettext(
-            "Typing into the app, saving to a file, copying and reading aloud work today; the others come later.",
-        )
-    }));
+    match graph.kind {
+        Kind::File => list.append(&popover_note(&gettextrs::gettext(
+            "A file's text can be copied or saved to a file.",
+        ))),
+        Kind::Captions => list.append(&popover_note(&gettextrs::gettext(
+            "Captions can show on the screen or be saved to a file.",
+        ))),
+        Kind::Dictation => {}
+    }
     list
 }
 
@@ -2290,16 +2293,28 @@ mod tests {
     }
 
     #[test]
+    fn the_dictation_menu_has_no_note_that_talks_of_later() {
+        crate::ui::on_gtk_thread(|| {
+            let shown = dictation_sink_menu(Err(graphs_view::ClipboardWhy::Extension));
+            assert!(!shown.iter().any(|t| t.contains("come later")), "{shown:?}");
+            assert!(!shown.iter().any(|t| t == "Turn On"), "{shown:?}");
+        });
+    }
+
+    #[test]
     fn a_greyed_clipboard_row_offers_to_turn_its_owner_on() {
         use graphs_view::ClipboardWhy::{Desktop, Extension, StatusSurface};
         crate::ui::on_gtk_thread(|| {
             for why in [Extension, StatusSurface] {
                 let shown = dictation_sink_menu(Err(why));
-                assert!(shown.iter().any(|t| t == "Turn On"), "{why:?}: {shown:?}");
+                assert!(
+                    shown.iter().any(|t| t == "Turn On Copying"),
+                    "{why:?}: {shown:?}"
+                );
             }
             for clipboard in [Ok(()), Err(Desktop)] {
                 let shown = dictation_sink_menu(clipboard);
-                assert!(!shown.iter().any(|t| t == "Turn On"), "{shown:?}");
+                assert!(!shown.iter().any(|t| t == "Turn On Copying"), "{shown:?}");
             }
         });
     }

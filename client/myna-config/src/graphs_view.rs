@@ -157,6 +157,11 @@ pub fn clipboard_why(why: ClipboardWhy) -> String {
     }
 }
 
+/// Under the Captions on screen row of a setup that is not a Captions one.
+pub fn captions_sink_note() -> String {
+    gettextrs::gettext("For Captions setups")
+}
+
 /// What starts `graph`: its own trigger, else its kind's; none for a
 /// file graph, which runs when a file is given.
 pub fn trigger_of(graph: &Graph) -> Option<Trigger> {
