@@ -246,9 +246,11 @@ gate and the measured constraints are in
 Settings are the snap's private keyfile, the same one the daemon reads
 (`GSETTINGS_BACKEND=keyfile`, `XDG_CONFIG_HOME=$SNAP_USER_COMMON/.config`),
 so every change applies to the next utterance with no restart. The shortcut
-row is read-only in this build: the binding is the daemon-owned portal
-(#123), and a confined app cannot read or write the desktop's keyboard
-settings.
+row is the daemon-owned portal (#123): it shows whether the shortcut is bound
+and its **Set Up Shortcut** button asks the daemon to open the desktop's
+confirmation dialog. Dictation stays gated until the model is ready and the
+shortcut is bound; the confined app never reads or writes the desktop's
+keyboard settings directly.
 
 ```
 snap run myna.settings        # or launch "Myna" from the app grid
@@ -422,4 +424,5 @@ Notes:
 - `myna.settings` is the Dictation page and the model card only: onboarding,
   backend switching, the Plugins page, file transcription, live captions and
   the deb's Diagnostics page wait for the snapd-backed model hub (#122). The
-  shortcut is read-only until the daemon-owned portal (#123) lands.
+  shortcut is bound through the daemon-owned portal (#123) from the shortcut
+  row.

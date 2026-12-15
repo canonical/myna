@@ -50,7 +50,8 @@ What the confined app deliberately does **not** do in v1: onboarding, backend
 switching, connecting snaps, the Plugins page, file transcription, live
 captions and the deb's Diagnostics page. Those need the snapd-backed model
 hub (#122) and stay in the deb until that integration lands. The dictation
-shortcut is the daemon-owned portal (#123) and is shown read-only.
+shortcut is the daemon-owned portal (#123): the row shows its state and asks
+the daemon to bind it, and dictation waits for setup to complete.
 
 Measured constraints from the provider experiment (snapd 2.76.3) that the
 card is built around:

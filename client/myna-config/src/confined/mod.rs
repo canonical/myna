@@ -9,8 +9,8 @@
 //! builds cannot drift on the settings they edit.
 //!
 //! The desktop is generic: the confined app cannot reach the host's
-//! keyboard-shortcut store, and the shortcut is the daemon's portal (#123),
-//! shown read-only here.
+//! keyboard-shortcut store. The shortcut is the daemon's portal (#123); the
+//! shortcut row asks the daemon to bind it during setup and shows its state.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -33,8 +33,10 @@ use crate::ui;
 use crate::{APP_ID, ICON_NAME};
 
 mod model_card;
+mod shortcut_setup;
 
 use model_card::ModelCard;
+use shortcut_setup::ShortcutSetup;
 
 const USAGE: &str = "\
 Usage: myna-settings [OPTION]
@@ -190,7 +192,8 @@ fn build_window(application: &adw::Application) {
     let cancelled = cancellation.clone();
     window.connect_destroy(move |_| cancelled.cancel());
     let card: Rc<RefCell<Option<Rc<ModelCard>>>> = Rc::new(RefCell::new(None));
-    install_window_actions(&window, &overlay, &card);
+    let shortcut: Rc<RefCell<Option<Rc<ShortcutSetup>>>> = Rc::new(RefCell::new(None));
+    install_window_actions(&window, &overlay, &card, &shortcut);
 
     glib::idle_add_local_once(glib::clone!(
         #[weak]
@@ -201,6 +204,8 @@ fn build_window(application: &adw::Application) {
         window,
         #[strong]
         card,
+        #[strong]
+        shortcut,
         move || {
             let page = match GioClientSettings::open() {
                 Ok(settings) => {
@@ -214,7 +219,7 @@ fn build_window(application: &adw::Application) {
                         cancellation,
                     );
                     *card.borrow_mut() = Some(model.clone());
-                    settings_page(controller, writer, &overlay, &model)
+                    settings_page(controller, writer, &overlay, &model, &shortcut)
                 }
                 Err(error) => app::error_page(&error.to_string()),
             };
@@ -230,15 +235,27 @@ fn install_window_actions(
     window: &ui::MainWindow,
     overlay: &adw::ToastOverlay,
     card: &Rc<RefCell<Option<Rc<ModelCard>>>>,
+    shortcut: &Rc<RefCell<Option<Rc<ShortcutSetup>>>>,
 ) {
     let setup = gio::SimpleAction::new("setup", None);
     let toast_overlay = overlay.clone();
     let setup_card = card.clone();
-    setup.connect_activate(move |_, _| match setup_card.borrow().as_ref() {
-        Some(card) => card.activate_primary(),
-        None => toast_overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
-            "Install the speech model from the card at the top of this page.",
-        ))),
+    let setup_shortcut = shortcut.clone();
+    setup.connect_activate(move |_, _| {
+        let handled = setup_card
+            .borrow()
+            .as_ref()
+            .is_some_and(|card| card.activate_primary());
+        if handled {
+            return;
+        }
+        if let Some(shortcut) = setup_shortcut.borrow().as_ref() {
+            if shortcut.needs_setup() {
+                shortcut.request();
+                return;
+            }
+        }
+        toast_overlay.add_toast(adw::Toast::new(&gettextrs::gettext("Myna is set up.")));
     });
     window.add_action(&setup);
 
@@ -262,11 +279,12 @@ fn settings_page(
     writer: PersistenceWriter,
     overlay: &adw::ToastOverlay,
     model: &Rc<ModelCard>,
+    shortcut: &Rc<RefCell<Option<Rc<ShortcutSetup>>>>,
 ) -> adw::NavigationPage {
     match controller.state() {
         PageState::Ready(rows) => {
             let page = ui::MynaPage::new();
-            read_only_shortcut(&page);
+            *shortcut.borrow_mut() = Some(ShortcutSetup::install(&page, overlay));
             // The model card leads the page: while the model is absent it is
             // the only thing that matters.
             let preferences = page.preferences_page();
@@ -298,17 +316,6 @@ fn settings_page(
         ),
         PageState::Error(message) => app::error_page(&message),
     }
-}
-
-/// The shortcut is the daemon's portal (#123): this build cannot read or
-/// write the host's keyboard settings, so the row says where it is set and
-/// offers no control.
-fn read_only_shortcut(page: &ui::MynaPage) {
-    page.shortcut_row()
-        .set_subtitle(&crate::markup::escape_markup(&gettextrs::gettext(
-            "Set in your desktop's keyboard settings.",
-        )));
-    page.shortcut_button().set_visible(false);
 }
 
 #[cfg(test)]

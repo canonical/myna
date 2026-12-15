@@ -545,7 +545,7 @@ impl ModelCard {
 
     /// What the menu's "Set Up Dictation…" does: start the model's download
     /// when one is offered, and say so when there is nothing to do.
-    pub(crate) fn activate_primary(self: &Rc<Self>) {
+    pub(crate) fn activate_primary(self: &Rc<Self>) -> bool {
         let key = self
             .rows
             .borrow()
@@ -562,7 +562,7 @@ impl ModelCard {
             .map(|(key, _)| key.clone());
         if let Some(key) = key {
             self.primary_clicked(&key);
-            return;
+            return true;
         }
         let no_provider = self
             .no_provider
@@ -571,9 +571,9 @@ impl ModelCard {
             .is_some_and(|row| row.state == CardState::NotRunning);
         if no_provider {
             self.primary_clicked("");
-            return;
+            return true;
         }
-        self.toast(&gettextrs::gettext("Myna is set up."));
+        false
     }
 
     fn start_polling(self: &Rc<Self>) {

@@ -27,6 +27,7 @@ src/list_editor_ui.rs
 src/sound_preview.rs
 src/confined/mod.rs
 src/confined/model_card.rs
+src/confined/shortcut_setup.rs
 src/diagnostics.rs
 src/myna_settings.rs
 src/model_family.rs
