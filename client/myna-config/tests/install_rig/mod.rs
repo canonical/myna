@@ -94,6 +94,8 @@ pub(crate) struct Snapd {
     pub(crate) ended: Rc<RefCell<Option<ChangeInProgress>>>,
     /// Every change snapd remembers, finished ones too, oldest first.
     pub(crate) history: Rc<RefCell<Vec<ChangeInProgress>>>,
+    /// How long snapd takes to answer a read of its changes.
+    pub(crate) read_takes: Rc<Cell<Duration>>,
     /// The changes the user aborted, by id.
     pub(crate) aborted: Rc<RefCell<Vec<String>>>,
     /// How the next abort is refused, such as a dismissed polkit prompt.
@@ -139,6 +141,9 @@ impl SystemConfigurator for Snapd {
     ) -> Result<Vec<ChangeInProgress>, String> {
         if self.away.get() {
             return Err("cannot communicate with server: dial unix /run/snapd.socket: connect: no such file or directory".to_owned());
+        }
+        if !self.read_takes.get().is_zero() {
+            glib::timeout_future(self.read_takes.get()).await;
         }
         Ok(self.change.borrow().clone())
     }

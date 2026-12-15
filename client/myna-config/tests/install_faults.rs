@@ -290,6 +290,41 @@ fn cancelled_while(fraction: Option<f64>, name: &str) {
     rig.ui.window().close();
 }
 
+/// The button and the run both read snapd's changes after Cancel: the change
+/// is aborted by one of them only, since each abort may raise a prompt, and a
+/// dismissed one can be asked again.
+fn cancelled_while_the_run_reads() {
+    let rig = open(Vec::new());
+    let mut shots = 0;
+    rig.install();
+    rig.at(&mut shots, "both read: 40 %", downloading(pct(0.4)), 100);
+    rig.snapd.read_takes.set(Duration::from_millis(40));
+    settle(Duration::from_millis(100));
+
+    // Dismissed: one prompt, and Cancel can be pressed again.
+    let refused = myna_config::ports::SystemConfiguratorError::snapd_authorization_denied(
+        "POST /v2/changes/3184 (abort)".to_owned(),
+        403,
+        "cancelled".to_owned(),
+    );
+    *rig.snapd.abort_refused.borrow_mut() = Some(refused);
+    rig.cancel();
+    settle(Duration::from_millis(300));
+    assert!(rig.snapd.aborted.borrow().is_empty(), "asked again at once");
+    assert!(rig.can_cancel(), "Cancel is gone after a dismissed prompt");
+
+    rig.cancel();
+    settle(Duration::from_millis(300));
+    assert_eq!(*rig.snapd.aborted.borrow(), ["3184"], "not asked just once");
+
+    rig.snapd.read_takes.set(Duration::ZERO);
+    rig.snapd.change.borrow_mut().clear();
+    rig.snapd.end(Some(snap_failure(UNDONE)));
+    let after = rig.look(&mut shots, "both read: offered again", 250);
+    assert_offered_again(&rig, &after);
+    rig.ui.window().close();
+}
+
 /// Cancel pressed while the helper is between two snapd changes finds none
 /// to abort: it stands until the helper's next change, which is aborted the
 /// moment it appears, so the helper's next command never downloads on.
@@ -531,6 +566,10 @@ fn a_stalled_or_failing_install_says_so_and_offers_a_way_on() {
         (
             "Cancel between two snapd changes",
             Box::new(cancelled_between_two_changes),
+        ),
+        (
+            "Cancel while the run reads the same change",
+            Box::new(cancelled_while_the_run_reads),
         ),
         (
             "Back while a model installs",

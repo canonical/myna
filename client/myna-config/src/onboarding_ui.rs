@@ -133,7 +133,9 @@ pub struct OnboardingUi {
     /// The user asked to stop the install under way: the page says so until
     /// it ends, and its end is not a failure.
     cancelling: Cell<bool>,
-    /// The snapd changes Cancel has asked to abort, this run.
+    /// The snapd changes Cancel has asked to abort, this run. Cancel and the
+    /// run both look for them: whoever adds one asks snapd, since each ask
+    /// may raise a prompt.
     stopped: RefCell<std::collections::BTreeSet<String>>,
     spinner_timer: RefCell<Option<glib::SourceId>>,
     /// The last line logged, so a poll repeats none.
@@ -727,41 +729,20 @@ impl OnboardingUi {
                     .find_map(|snap| pending_install(changes, snap))
                     .map(|change| change.id().to_owned())
             });
-            let outcome = match &change {
-                Some(change) => {
-                    if let Some(ui) = ui.upgrade() {
-                        ui.stopped.borrow_mut().insert(change.clone());
-                    }
-                    configurator
-                        .abort_change(change, CancellationToken::new())
-                        .await
-                }
-                None => Err(SystemConfiguratorError::Cancelled),
-            };
+            if let Some(change) = change {
+                stop_change(&ui, configurator.as_ref(), &change).await;
+                return;
+            }
             let Some(ui) = ui.upgrade() else {
                 return;
             };
-            match outcome {
-                Ok(()) => ui.log("install: snapd is undoing it"),
+            if ui.running.get() {
                 // Between two of the helper's changes: it starts the next
                 // one by itself, which the run stops as it appears.
-                Err(SystemConfiguratorError::Cancelled) if change.is_none() && ui.running.get() => {
-                    ui.log("install: no change to stop yet, the next one is");
-                }
-                // No change to stop, or the prompt dismissed: it goes on.
-                Err(SystemConfiguratorError::Cancelled)
-                | Err(SystemConfiguratorError::AuthorizationDenied { .. }) => {
-                    ui.cancelling.set(false);
-                    ui.log("install: not stopped");
-                }
-                Err(error) => {
-                    ui.cancelling.set(false);
-                    ui.toast_report(
-                        gettextrs::gettext("Could not cancel the install"),
-                        crate::backend_ui::system_failure_summary(&error),
-                        crate::backend_ui::system_error_details(&error),
-                    );
-                }
+                ui.log("install: no change to stop yet, the next one is");
+            } else {
+                ui.cancelling.set(false);
+                ui.log("install: not stopped");
             }
             ui.render();
         });
@@ -1414,6 +1395,46 @@ fn purpose_of(id: ComponentId) -> Option<Purpose> {
     }
 }
 
+/// Ask snapd to abort `change`, unless it was asked already or Cancel no
+/// longer stands. Refused, the install goes on and Cancel can be pressed
+/// again.
+async fn stop_change(
+    ui: &std::rc::Weak<OnboardingUi>,
+    configurator: &dyn SystemConfigurator,
+    change: &str,
+) {
+    let claimed = ui
+        .upgrade()
+        .is_some_and(|ui| ui.cancelling.get() && ui.stopped.borrow_mut().insert(change.to_owned()));
+    if !claimed {
+        return;
+    }
+    let outcome = configurator
+        .abort_change(change, CancellationToken::new())
+        .await;
+    let Some(ui) = ui.upgrade() else {
+        return;
+    };
+    if outcome.is_err() {
+        ui.stopped.borrow_mut().remove(change);
+        ui.cancelling.set(false);
+    }
+    match outcome {
+        Ok(()) => ui.log(&format!("install: snapd is undoing change {change}")),
+        // The prompt dismissed.
+        Err(
+            SystemConfiguratorError::Cancelled
+            | SystemConfiguratorError::AuthorizationDenied { .. },
+        ) => ui.log(&format!("install: change {change} not stopped")),
+        Err(error) => ui.toast_report(
+            gettextrs::gettext("Could not cancel the install"),
+            crate::backend_ui::system_failure_summary(&error),
+            crate::backend_ui::system_error_details(&error),
+        ),
+    }
+    ui.render();
+}
+
 /// `steps` as one privileged set-up, one prompt: the flag, the snaps and the
 /// model's connect (`onboarding::set_up_plan`). snapd's changes are read
 /// meanwhile, so the line under the button names the snap installing and its
@@ -1486,7 +1507,7 @@ async fn set_up_step(
                 // Cancel stands until the run ends: the helper starts its
                 // next command by itself, and its change is stopped as it
                 // appears.
-                if ui.cancelling.get() && ui.stopped.borrow_mut().insert(change.id().to_owned()) {
+                if ui.cancelling.get() {
                     to_stop.push(change.id().to_owned());
                 }
                 let progress = trackers
@@ -1502,18 +1523,7 @@ async fn set_up_step(
         }
         drop(ui);
         for change in to_stop {
-            let stopping = configurator
-                .abort_change(&change, CancellationToken::new())
-                .await;
-            if let Some(ui) = wizard.upgrade() {
-                match stopping {
-                    Ok(()) => ui.log(&format!("install: stopped change {change} as it started")),
-                    Err(error) => {
-                        ui.cancelling.set(false);
-                        ui.log(&format!("install: change {change} not stopped: {error}"));
-                    }
-                }
-            }
+            stop_change(&wizard, configurator.as_ref(), &change).await;
         }
         glib::timeout_future(interval).await;
     };
