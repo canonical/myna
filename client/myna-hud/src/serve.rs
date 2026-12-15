@@ -293,7 +293,7 @@ fn spawn_publish_loop(connection: zbus::Connection, shared: Shared) {
                     // starting a second runtime.
                     async_io::Timer::after(period).await;
                     if let Err(e) = publish_once(&connection, &shared).await {
-                        eprintln!("myna-hud --serve-dbus: publish failed: {e}");
+                        myna_core::info_log!("hud-serve", "publish failed: {e}");
                     }
                 }
             },

@@ -1028,8 +1028,9 @@ async fn connect_session() -> zbus::Result<Connection> {
             let Some(address) = sanitized_session_address() else {
                 return Err(zbus::Error::Handshake(msg));
             };
-            eprintln!(
-                "note: DBUS_SESSION_BUS_ADDRESS carries a stale guid (survived logout, \
+            myna_core::info_log!(
+                "dbus",
+                "DBUS_SESSION_BUS_ADDRESS carries a stale guid (survived logout, \
                  e.g. tmux/screen); retrying at the socket path without it"
             );
             zbus::conn::Builder::address(address.as_str())?

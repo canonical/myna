@@ -1,3 +1,9 @@
+#![expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "CLI testbed prints dictation output, corpus results, and errors"
+)]
+
 //! `myna-testbed` - drives backend sessions from WAV clips, a corpus or the
 //! microphone. It wires the three boundary mocks to the wire-agnostic FSM and
 //! runs push-to-talk against a real backend:

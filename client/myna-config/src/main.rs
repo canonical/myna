@@ -4,6 +4,11 @@ use gtk4 as gtk;
 use myna_config::apply_plan::PlanKind;
 use myna_config::{Command, USAGE, parse_args};
 
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "CLI entrypoint prints --help, --version, and argument errors"
+)]
 fn main() -> glib::ExitCode {
     let mut raw_args = std::env::args();
     let _program = raw_args.next();

@@ -232,13 +232,13 @@ impl X11Host {
                     return glib::ControlFlow::Break;
                 };
                 if condition.intersects(glib::IOCondition::HUP | glib::IOCondition::ERR) {
-                    eprintln!("myna-hud: x11 host: lost the X connection");
+                    myna_core::info_log!("hud-x11", "lost the X connection");
                     return glib::ControlFlow::Break;
                 }
                 match host.pump() {
                     Ok(()) => glib::ControlFlow::Continue,
                     Err(e) => {
-                        eprintln!("myna-hud: x11 host: {e}");
+                        myna_core::info_log!("hud-x11", "{e}");
                         glib::ControlFlow::Break
                     }
                 }
@@ -291,7 +291,7 @@ impl X11Host {
     /// Log a failed step; the HUD keeps rendering wherever the window is.
     fn report(&self, result: XResult<()>) {
         if let Err(e) = result.and_then(|()| self.pump()) {
-            eprintln!("myna-hud: x11 host: {e}");
+            myna_core::info_log!("hud-x11", "{e}");
         }
     }
 

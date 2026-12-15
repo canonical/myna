@@ -32,7 +32,7 @@ struct Supervisor {
 type Shared = Rc<RefCell<Supervisor>>;
 
 fn log(message: &str) {
-    eprintln!("myna-hud-host: {message}");
+    myna_core::info_log!("hud-host", "{message}");
 }
 
 fn now_ms(sup: &Supervisor) -> u64 {

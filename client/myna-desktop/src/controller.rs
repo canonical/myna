@@ -1059,7 +1059,7 @@ impl Headline for InjectError {
 /// stderr with it and is kept as the last error for Settings Diagnostics.
 async fn report_failure(indicator: &mut dyn Indicator, headline: impl Into<String>, detail: &str) {
     let headline = headline.into();
-    eprintln!("myna-desktop: {headline} ({detail})");
+    myna_core::info_log!("controller", "{headline} ({detail})");
     indicator.set_last_error(&headline, detail).await;
     indicator
         .set_state(IndicatorState::critical(headline))

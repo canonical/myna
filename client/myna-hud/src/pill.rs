@@ -551,12 +551,12 @@ impl Pill {
         self.ribbon.connect_realize(move |area| {
             area.make_current();
             if let Some(error) = area.error() {
-                eprintln!("myna-hud: GL context failed: {error}");
+                myna_core::info_log!("hud-gl", "GL context failed: {error}");
                 return;
             }
             match RibbonRenderer::realize() {
                 Ok(built) => *renderer.borrow_mut() = Some(built),
-                Err(e) => eprintln!("myna-hud: ribbon shader failed to build: {e}"),
+                Err(e) => myna_core::info_log!("hud-gl", "ribbon shader failed to build: {e}"),
             }
         });
 

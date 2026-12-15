@@ -217,7 +217,7 @@ impl Escape {
                 let press = Arc::clone(&self.on_press);
                 match self.keys.grab(Key::Escape, Box::new(move || press())) {
                     Ok(grab) => *held = Some(grab),
-                    Err(e) => eprintln!("myna-hud: Escape not taken: {e}"),
+                    Err(e) => myna_core::info_log!("hud-keys", "Escape not taken: {e}"),
                 }
             }
             (false, true) => *held = None,
@@ -237,7 +237,7 @@ pub fn report_press() {
         .get_or_init(|| zbus::blocking::Connection::session().ok())
         .as_ref()
     else {
-        eprintln!("myna-hud: no session bus for Escape");
+        myna_core::info_log!("hud-keys", "no session bus for Escape");
         return;
     };
     let call = || -> zbus::Result<()> {
@@ -250,7 +250,7 @@ pub fn report_press() {
         daemon.call::<_, _, ()>("Escape", &())
     };
     if let Err(e) = call() {
-        eprintln!("myna-hud: Escape not reported: {e}");
+        myna_core::info_log!("hud-keys", "Escape not reported: {e}");
     }
 }
 

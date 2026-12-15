@@ -1112,7 +1112,7 @@ pub(crate) fn file_granted(
             });
         }
         Err(e) => {
-            eprintln!("myna-config: file output {picked:?} not granted: {e}");
+            myna_core::info_log!("config", "file output {picked:?} not granted: {e}");
             // TRANSLATORS: {file} is a file's name; it was not added as an output.
             let said = gettextrs::gettext("Not added: Myna cannot save to {file}");
             let file = picked.file_name().unwrap_or_default().to_string_lossy();

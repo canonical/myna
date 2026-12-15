@@ -587,10 +587,10 @@ fn start_publish(shared: Rc<crate::serve::Shared>, publisher: &Rc<RefCell<Publis
             match crate::serve::serve(shared).await {
                 Ok(connection) => {
                     std::mem::forget(connection); // held for process lifetime
-                    eprintln!("myna-hud: publishing com.canonical.Myna.Dictation");
+                    myna_core::info_log!("hud-lab", "publishing com.canonical.Myna.Dictation");
                 }
                 Err(e) => {
-                    eprintln!("myna-hud: {e}");
+                    myna_core::info_log!("hud-lab", "{e}");
                 }
             }
         });

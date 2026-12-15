@@ -33,6 +33,10 @@ fn start() -> Instant {
     *START.get_or_init(Instant::now)
 }
 
+#[expect(
+    clippy::print_stderr,
+    reason = "central operational and debug log sink for myna binaries"
+)]
 fn emit(stage: &str, msg: &str) {
     let t = start().elapsed().as_secs_f64();
     eprintln!("[myna +{t:7.3}s] {stage}: {msg}");

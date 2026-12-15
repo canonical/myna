@@ -47,6 +47,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Args> {
     })
 }
 
+#[expect(
+    clippy::print_stderr,
+    reason = "CLI entrypoint prints usage and fatal startup errors to stderr"
+)]
 fn main() -> ExitCode {
     let Some(args) = parse(std::env::args().skip(1)) else {
         eprintln!("{USAGE}");

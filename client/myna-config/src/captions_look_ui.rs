@@ -263,7 +263,7 @@ impl Appearance {
         id.remove();
         let percent = self.opacity.value().round() as i32;
         if let Err(e) = self.settings.set_int(KEY_OPACITY, percent) {
-            eprintln!("myna-config: cannot store the captions opacity: {e}");
+            myna_core::info_log!("config", "cannot store the captions opacity: {e}");
         }
     }
 
@@ -276,7 +276,7 @@ impl Appearance {
                 };
                 if let Some(desc) = button.font_desc() {
                     if let Err(e) = this.settings.set_string(KEY_FONT, &desc.to_string()) {
-                        eprintln!("myna-config: cannot store the captions font: {e}");
+                        myna_core::info_log!("config", "cannot store the captions font: {e}");
                     }
                 }
             }
@@ -291,7 +291,7 @@ impl Appearance {
                 let channel = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
                 let hex = Rgb(channel(c.red()), channel(c.green()), channel(c.blue())).hex();
                 if let Err(e) = this.settings.set_string(KEY_TINT, &hex) {
-                    eprintln!("myna-config: cannot store the captions tint: {e}");
+                    myna_core::info_log!("config", "cannot store the captions tint: {e}");
                 }
             }
         });
@@ -310,7 +310,10 @@ impl Appearance {
                         this.pending.take();
                         let percent = this.opacity.value().round() as i32;
                         if let Err(e) = this.settings.set_int(KEY_OPACITY, percent) {
-                            eprintln!("myna-config: cannot store the captions opacity: {e}");
+                            myna_core::info_log!(
+                                "config",
+                                "cannot store the captions opacity: {e}"
+                            );
                         }
                     }
                 });
@@ -325,7 +328,7 @@ impl Appearance {
                         return;
                     };
                     if let Err(e) = this.settings.set_boolean(KEY_FADE, switch.is_active()) {
-                        eprintln!("myna-config: cannot store the captions fade: {e}");
+                        myna_core::info_log!("config", "cannot store the captions fade: {e}");
                     }
                 }
             });

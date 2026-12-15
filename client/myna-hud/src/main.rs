@@ -46,6 +46,10 @@ enum Mode {
     ServeDbus,
 }
 
+#[expect(
+    clippy::print_stderr,
+    reason = "CLI entrypoint prints argument and session-compatibility errors to stderr"
+)]
 fn main() -> glib::ExitCode {
     let mode = match parse_mode() {
         Ok(mode) => mode,
@@ -136,6 +140,10 @@ fn main() -> glib::ExitCode {
     }
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "CLI entrypoint prints --help and --version to stdout"
+)]
 fn parse_mode() -> Result<Mode, String> {
     let mut mode = Mode::Hosted(None);
     let mut arguments = std::env::args().skip(1);
@@ -222,7 +230,7 @@ fn activate_hosted(app: &adw::Application, host: Option<host::Kind>, profile: Pr
     hud.set_escape_hint(escape.can_hint(profile));
     if let Some(host) = host {
         if let Err(e) = host.install(&hud) {
-            eprintln!("myna-hud: --host {}: {e}", host.name());
+            myna_core::info_log!("hud", "--host {}: {e}", host.name());
             return false;
         }
     }

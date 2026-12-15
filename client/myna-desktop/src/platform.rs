@@ -25,7 +25,7 @@ impl Platform {
     /// profile is reported and read as the generic one.
     pub fn select(env: &SessionEnv) -> Self {
         let profile = Profile::select(env).unwrap_or_else(|error| {
-            eprintln!("myna-desktop: {error}");
+            myna_core::info_log!("platform", "{error}");
             Profile::Generic
         });
         Self { profile }

@@ -1,3 +1,8 @@
+#![expect(
+    clippy::print_stdout,
+    reason = "harness=false child probe prints test result line to stdout"
+)]
+
 //! Behaviour that depends on the process environment, which a shared test
 //! process cannot set: socket activation (`LISTEN_PID`, `LISTEN_FDS`, fd 3)
 //! and the session locale. The parent starts this binary again per case.

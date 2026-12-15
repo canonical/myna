@@ -1,3 +1,9 @@
+#![expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "CLI entrypoint for --help, --status, --bind-shortcut, --stdin, and fatal startup errors"
+)]
+
 //! `myna-desktop` — the push-to-talk dictation app (plan T21/T22).
 //!
 //! Composes activation, the IBus text injector, and an activity indicator over a
@@ -1051,7 +1057,7 @@ impl Sounds {
     fn spawn(resolved: &Resolved) -> Self {
         let set = Live::new(resolved.sound_set);
         let player = Player::spawn(set.clone())
-            .inspect_err(|e| eprintln!("myna-desktop: no sound player ({e}); cues are off"))
+            .inspect_err(|e| myna_core::info_log!("sound", "no sound player ({e}); cues are off"))
             .ok();
         Self { player, set }
     }

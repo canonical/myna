@@ -565,6 +565,10 @@ const PKEXEC_ENVIRONMENT_REFUSED: &str = "This incident has been reported.";
 
 /// The executor's store errors, into this process's log: the evidence
 /// stays even when its retry succeeded.
+#[expect(
+    clippy::print_stderr,
+    reason = "re-emits STORE_ERROR_PREFIX lines verbatim to stderr for journal evidence"
+)]
 fn log_store_errors(stderr: &str) {
     for line in stderr
         .lines()

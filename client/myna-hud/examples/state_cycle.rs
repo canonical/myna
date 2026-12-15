@@ -7,6 +7,8 @@
 //
 //   xvfb-run -a cargo run -p myna-hud --example state_cycle
 
+#![expect(clippy::print_stdout, reason = "dev example binary")]
+
 use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;

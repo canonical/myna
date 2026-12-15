@@ -1,5 +1,7 @@
 #![expect(
     clippy::indexing_slicing,
+    clippy::print_stdout,
+    clippy::print_stderr,
     clippy::unwrap_used,
     reason = "test-only command-runner fixture binary"
 )]

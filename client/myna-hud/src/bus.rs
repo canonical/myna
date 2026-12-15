@@ -58,11 +58,11 @@ pub fn spawn(sender: async_channel::Sender<BusEvent>) {
         .name("myna-hud-dbus".into())
         .spawn(move || {
             if let Err(e) = run(sender) {
-                eprintln!("myna-hud: D-Bus worker stopped: {e}");
+                myna_core::info_log!("hud-dbus", "D-Bus worker stopped: {e}");
             }
         })
     {
-        eprintln!("myna-hud: cannot spawn D-Bus worker: {e}");
+        myna_core::info_log!("hud-dbus", "cannot spawn D-Bus worker: {e}");
     }
 }
 

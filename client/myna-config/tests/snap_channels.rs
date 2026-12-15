@@ -1,3 +1,8 @@
+#![expect(
+    clippy::print_stdout,
+    reason = "integration test includes build/snap_channels.rs which emits cargo directives"
+)]
+
 // Not `#[path]`: a path through tests/ falls under cargo-llvm-cov's default
 // ignore and the module vanishes from coverage.
 mod snap_channels {

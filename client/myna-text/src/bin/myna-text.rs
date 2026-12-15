@@ -14,6 +14,10 @@ use myna_text::{KINDS, models, share};
 const USAGE: &str =
     "usage: myna-text --socket PATH [--models DIR]... [--catalog DIR] [--share-provider]";
 
+#[expect(
+    clippy::print_stderr,
+    reason = "CLI entrypoint prints usage and fatal startup errors to stderr"
+)]
 fn main() -> ExitCode {
     let (mut socket, mut roots, mut shared, mut bad) = (None, Vec::new(), false, false);
     let mut catalog = None;

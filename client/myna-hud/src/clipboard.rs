@@ -263,11 +263,11 @@ pub mod hosted {
             .name("myna-hud-clipboard-bus".into())
             .spawn(|| {
                 if let Err(e) = run() {
-                    eprintln!("myna-hud: clipboard requests stopped: {e}");
+                    myna_core::info_log!("hud-clipboard", "clipboard requests stopped: {e}");
                 }
             })
         {
-            eprintln!("myna-hud: failed to spawn clipboard thread: {e}");
+            myna_core::info_log!("hud-clipboard", "failed to spawn clipboard thread: {e}");
         }
     }
 
@@ -308,7 +308,7 @@ pub mod hosted {
                 }),
             };
             if let Err(e) = &result {
-                eprintln!("myna-hud: clipboard: {e}");
+                myna_core::info_log!("hud-clipboard", "{e}");
             }
             drop(daemon.call::<_, _, ()>("ClipboardOwned", &(id.as_str(), result.is_ok())));
         }

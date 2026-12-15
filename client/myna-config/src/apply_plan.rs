@@ -120,6 +120,11 @@ pub fn decode_results(stdout: &str) -> Result<Vec<CommandResult>, String> {
 
 /// Executor entry point: validate, run each operation in order, stop at the
 /// first failure, and print the results as JSON on stdout.
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "pkexec executor protocol: JSON results on stdout, diagnostics and STORE_ERROR_PREFIX lines on stderr"
+)]
 pub fn run_plan(kind: PlanKind, json: &str) -> PlanExit {
     let plan: Vec<PlanOperation> = match serde_json::from_str(json) {
         Ok(plan) => plan,
@@ -157,6 +162,10 @@ pub fn run_plan(kind: PlanKind, json: &str) -> PlanExit {
 /// A Myna snap's install the store answered with an error that may not
 /// recur runs once more. Each store error goes to stderr, which the caller
 /// logs as evidence of the store's availability.
+#[expect(
+    clippy::print_stderr,
+    reason = "emits STORE_ERROR_PREFIX lines parsed by system_configurator::log_store_errors"
+)]
 fn run_operation(
     operation: &PlanOperation,
     execute: impl Fn(&PlanOperation) -> PlanResult,

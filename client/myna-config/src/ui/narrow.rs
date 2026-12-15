@@ -60,7 +60,7 @@ fn process(root: &gtk::Widget) {
     SWEEPS.fetch_add(1, Ordering::Relaxed);
     NANOS.fetch_add(nanos, Ordering::Relaxed);
     if std::env::var_os("MYNA_NARROW_STATS").is_some() {
-        eprintln!("NARROWSWEEP {} us", nanos / 1000);
+        myna_core::info_log!("narrow", "NARROWSWEEP {} us", nanos / 1000);
     }
 }
 

@@ -215,7 +215,7 @@ fn activate(app: &adw::Application) {
                 let made = match made {
                     Ok(made) => made,
                     Err(e) => {
-                        eprintln!("myna-captions: cannot reach the session bus: {e}");
+                        myna_core::info_log!("captions", "cannot reach the session bus: {e}");
                         return;
                     }
                 };

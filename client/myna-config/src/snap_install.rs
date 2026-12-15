@@ -112,6 +112,10 @@ pub enum ChangeFailure {
 /// Install `snap` and follow its change to the end. `report` hears each new
 /// download percentage, measured against at least `expected_bytes`, which
 /// never goes down, and none while no download runs.
+#[expect(
+    clippy::print_stderr,
+    reason = "emits STORE_ERROR_PREFIX lines verbatim to stderr for journal evidence"
+)]
 pub async fn install(
     configurator: &dyn SystemConfigurator,
     snap: &str,

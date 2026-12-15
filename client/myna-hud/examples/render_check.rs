@@ -1,6 +1,8 @@
 #![expect(
-    clippy::indexing_slicing,
     clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::print_stderr,
+    clippy::print_stdout,
     reason = "example binary"
 )]
 // examples/render_check.rs — the HUD render check (feature 004, T121/T133).

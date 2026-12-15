@@ -1,3 +1,5 @@
+#![expect(clippy::print_stdout, reason = "dev example binary")]
+
 //! Each line of stdin with its spoken retractions taken out, for
 //! `dev/repair_eval.py`.
 

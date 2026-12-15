@@ -18,7 +18,7 @@ impl Platform {
     /// profile is reported and read as the generic one.
     pub fn select(env: &SessionEnv) -> Self {
         let profile = Profile::select(env).unwrap_or_else(|error| {
-            eprintln!("myna-hud: {error}");
+            myna_core::info_log!("hud-platform", "{error}");
             Profile::Generic
         });
         Self {

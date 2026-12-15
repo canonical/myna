@@ -23,6 +23,11 @@ pub struct StdoutSink;
 
 #[async_trait]
 impl TextSink for StdoutSink {
+    #[expect(
+        clippy::print_stdout,
+        clippy::print_stderr,
+        reason = "StdoutSink renders human-readable CLI dictation events to stdout and stderr"
+    )]
     async fn emit(&mut self, event: OrchestratorEvent) {
         match event {
             OrchestratorEvent::Loading => println!("⏳ loading model…"),
