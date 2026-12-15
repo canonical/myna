@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 12:36+0000\n"
+"POT-Creation-Date: 2026-12-15 13:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -106,7 +106,7 @@ msgid "Log Out"
 msgstr ""
 
 #: data/main-window.blp:51 data/onboarding-window.blp:7
-#: src/onboarding_ui.rs:1675 src/shortcut_ui.rs:592 src/graphs_view.rs:90
+#: src/onboarding_ui.rs:1682 src/shortcut_ui.rs:592 src/graphs_view.rs:90
 msgid "Dictation"
 msgstr ""
 
@@ -153,7 +153,7 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: data/onboarding-components.blp:18 src/onboarding_ui.rs:1676
+#: data/onboarding-components.blp:18 src/onboarding_ui.rs:1683
 msgid "Install components"
 msgstr ""
 
@@ -171,7 +171,7 @@ msgstr ""
 msgid "Installing…"
 msgstr ""
 
-#: data/onboarding-shortcut.blp:18 src/onboarding_ui.rs:1677
+#: data/onboarding-shortcut.blp:18 src/onboarding_ui.rs:1684
 msgid "How to dictate"
 msgstr ""
 
@@ -193,7 +193,7 @@ msgstr ""
 msgid "Dictation runs locally, with no data leaving your computer."
 msgstr ""
 
-#: data/onboarding-window.blp:24 src/onboarding_ui.rs:1020
+#: data/onboarding-window.blp:24 src/onboarding_ui.rs:1027
 msgid "Next"
 msgstr ""
 
@@ -531,7 +531,7 @@ msgstr ""
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:173 src/processing_ui.rs:1400
+#: src/backend_ui/diagnostics.rs:173 src/processing_ui.rs:1401
 msgid "Could not open the web browser"
 msgstr ""
 
@@ -890,7 +890,7 @@ msgstr ""
 msgid "Could not cancel the install"
 msgstr ""
 
-#: src/onboarding_ui.rs:906 src/onboarding_ui.rs:913 src/onboarding_ui.rs:1204
+#: src/onboarding_ui.rs:906 src/onboarding_ui.rs:913 src/onboarding_ui.rs:1211
 msgid "Could not set up Dictation"
 msgstr ""
 
@@ -898,142 +898,142 @@ msgstr ""
 msgid "The system is busy installing software. Try again in a moment."
 msgstr ""
 
-#: src/onboarding_ui.rs:1022
+#: src/onboarding_ui.rs:1029
 msgid "Continue to the next onboarding step."
 msgstr ""
 
-#: src/onboarding_ui.rs:1025
+#: src/onboarding_ui.rs:1032
 msgid "Done"
 msgstr ""
 
-#: src/onboarding_ui.rs:1027
+#: src/onboarding_ui.rs:1034
 msgid "Close Myna Settings."
 msgstr ""
 
-#: src/onboarding_ui.rs:1100
+#: src/onboarding_ui.rs:1107
 msgid "Cancelling the install…"
 msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "4.2 GB".
-#: src/onboarding_ui.rs:1126
+#: src/onboarding_ui.rs:1133
 msgid "Up to {size}"
 msgstr ""
 
-#: src/onboarding_ui.rs:1143 src/diagnostics.rs:1017
+#: src/onboarding_ui.rs:1150 src/diagnostics.rs:1017
 msgid ""
 "Another input method is in use, and Dictation types through IBus. Choose "
 "IBus in the system settings."
 msgstr ""
 
-#: src/onboarding_ui.rs:1147
+#: src/onboarding_ui.rs:1154
 msgid ""
 "The input method IBus is not installed. Install the “ibus” package, then log "
 "out and back in."
 msgstr ""
 
-#: src/onboarding_ui.rs:1152
+#: src/onboarding_ui.rs:1159
 msgid "Dictation is not set up yet. Select Next to try again."
 msgstr ""
 
-#: src/onboarding_ui.rs:1154
+#: src/onboarding_ui.rs:1161
 msgid "Setup status unavailable. The log has the details."
 msgstr ""
 
-#: src/onboarding_ui.rs:1267
+#: src/onboarding_ui.rs:1274
 msgid "Enabling user daemons support"
 msgstr ""
 
-#: src/onboarding_ui.rs:1268
+#: src/onboarding_ui.rs:1275
 msgid "Installing Dictation app"
 msgstr ""
 
-#: src/onboarding_ui.rs:1269
+#: src/onboarding_ui.rs:1276
 msgid "Installing speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui.rs:1270
+#: src/onboarding_ui.rs:1277
 msgid "Setting up the input method"
 msgstr ""
 
-#: src/onboarding_ui.rs:1271
+#: src/onboarding_ui.rs:1278
 msgid "Setting up the dictation indicator"
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
-#: src/onboarding_ui.rs:1282
+#: src/onboarding_ui.rs:1289
 msgid "{step} ({percent}%)"
 msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "740 MB".
-#: src/onboarding_ui.rs:1290
+#: src/onboarding_ui.rs:1297
 msgid "Downloading speech-to-text model, {size}"
 msgstr ""
 
-#: src/onboarding_ui.rs:1295
+#: src/onboarding_ui.rs:1302
 msgid "Waiting for the store to send the speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui.rs:1298
+#: src/onboarding_ui.rs:1305
 msgid "Waiting for the store to send the Dictation app"
 msgstr ""
 
-#: src/onboarding_ui.rs:1301
+#: src/onboarding_ui.rs:1308
 msgid ""
 "Still waiting for the store. Check your internet connection: the install "
 "resumes when it answers."
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model".
-#: src/onboarding_ui.rs:1305
+#: src/onboarding_ui.rs:1312
 msgid "{step}: the snap service is not answering"
 msgstr ""
 
-#: src/onboarding_ui.rs:1316
+#: src/onboarding_ui.rs:1323
 msgid "Could not let Myna run in the background"
 msgstr ""
 
-#: src/onboarding_ui.rs:1317
+#: src/onboarding_ui.rs:1324
 msgid "Installing the Dictation app failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1318
+#: src/onboarding_ui.rs:1325
 msgid "Installing the speech-to-text model failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1319
+#: src/onboarding_ui.rs:1326
 msgid "Setting up the input method failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1321
+#: src/onboarding_ui.rs:1328
 msgid "Setting up the dictation indicator failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1368
+#: src/onboarding_ui.rs:1375
 msgid "Log out from your desktop's menu."
 msgstr ""
 
-#: src/onboarding_ui.rs:1375
+#: src/onboarding_ui.rs:1382
 msgid "Could not ask the desktop to log out."
 msgstr ""
 
 #. TRANSLATORS: a download size in megabytes, such as "776 MB"; the space is a no-break space.
-#: src/onboarding_ui.rs:1621
+#: src/onboarding_ui.rs:1628
 msgid "{megabytes} MB"
 msgstr ""
 
-#: src/onboarding_ui.rs:1629
+#: src/onboarding_ui.rs:1636
 msgid "Checking the installation"
 msgstr ""
 
-#: src/onboarding_ui.rs:1634
+#: src/onboarding_ui.rs:1641
 msgid "Waiting for other software changes to finish"
 msgstr ""
 
-#: src/onboarding_ui.rs:1636
+#: src/onboarding_ui.rs:1643
 msgid "Setting up speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui.rs:1637
+#: src/onboarding_ui.rs:1644
 msgid "Starting dictation"
 msgstr ""
 
@@ -2057,7 +2057,7 @@ msgid "No speech model"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
-#: src/graphs_ui.rs:266 src/processing_ui.rs:1137
+#: src/graphs_ui.rs:266 src/processing_ui.rs:1138
 msgid "Delete {setup}"
 msgstr ""
 
@@ -2436,7 +2436,7 @@ msgstr ""
 msgid "No setups yet"
 msgstr ""
 
-#: src/graphs_view.rs:35 src/processing_ui.rs:1371
+#: src/graphs_view.rs:35 src/processing_ui.rs:1372
 msgid "Nothing"
 msgstr ""
 
@@ -2572,7 +2572,7 @@ msgstr ""
 msgid "no steps"
 msgstr ""
 
-#: src/graphs_view.rs:347 src/processing_ui.rs:1015
+#: src/graphs_view.rs:347 src/processing_ui.rs:1016
 msgid "In use."
 msgstr ""
 
@@ -2744,60 +2744,60 @@ msgid "{setup} copy"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:940 src/processing_ui.rs:1382
+#: src/processing_ui.rs:940 src/processing_ui.rs:1383
 msgid "{steps} (needs a download)"
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:1023
+#: src/processing_ui.rs:1024
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:1032
+#: src/processing_ui.rs:1033
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:1057
+#: src/processing_ui.rs:1058
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:1063
+#: src/processing_ui.rs:1064
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:1105
+#: src/processing_ui.rs:1106
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:1165
+#: src/processing_ui.rs:1166
 msgid "Deleted {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:1168 src/step_options_ui.rs:201
+#: src/processing_ui.rs:1169 src/step_options_ui.rs:201
 msgid "Undo"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
-#: src/processing_ui.rs:1196
+#: src/processing_ui.rs:1197
 msgid "Reset {setup} to how it shipped"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader; {setup} is a setup's name.
-#: src/processing_ui.rs:1210
+#: src/processing_ui.rs:1211
 msgid "{setup} reset"
 msgstr ""
 
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:1255
+#: src/processing_ui.rs:1256
 msgid "Use {setup}"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1386
+#: src/processing_ui.rs:1387
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
