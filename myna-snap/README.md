@@ -152,11 +152,13 @@ custom shortcut, calling `ToggleSetup` with the setup's id: it starts, and
 stops, a dictation with that setup whichever one the dictation shortcut
 runs. The dictation shortcut still stops any running dictation.
 
-The GlobalShortcuts portal was the packaged default until 2026-10 and is gone:
-stacked and duplicate consent dialogs, consent and retry races, an app id that
-drifted between `myna_myna` and `.`, grants that survived `snap remove
---purge`, grabs that needed a re-login, and no GlobalShortcuts at all on
-Noble. Hold-to-talk, the one thing only the portal offered, is not planned.
+The snap-managed GlobalShortcuts path was the packaged default until 2026-10
+and was withdrawn: stacked and duplicate consent dialogs, consent and retry
+races, an app id that drifted between `myna_myna` and `.`, grants that
+survived `snap remove --purge`, grabs that needed a re-login, and no
+GlobalShortcuts at all on Noble. The daemon-owned portal (#123) replaces it,
+with the control socket as the fallback where the portal is unavailable.
+Hold-to-talk, the one thing only the portal offered, is not planned.
 
 `myna --stdin` drives from the terminal (debug; injects back into the
 terminal). `--control` and `--stdin` are mutually exclusive.

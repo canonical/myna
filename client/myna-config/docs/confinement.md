@@ -22,8 +22,11 @@ model, and it does not need any of the blocked surfaces:
 
 - It never runs `snap`, `snapctl`, `pkexec` or `apt`, and never opens
   `/run/snapd.socket`. The confined binary links the deb's adapters, but its
-  composition root constructs none of them; the feature keeps the model
-  management it needs and refuses the privileged plan flags by name.
+  composition root constructs only `GioClientSettings` (the snap-private
+  keyfile) and `ProviderRpc` (the provider's model socket). It constructs
+  none of the snapd, `snap` or `pkexec` adapters, and refuses the privileged
+  plan flags by name. The deb stays unconfined and keeps constructing them
+  for snap management.
 - Settings stay on the snap-private keyfile
   (`GSETTINGS_BACKEND=keyfile`, `XDG_CONFIG_HOME=$SNAP_USER_COMMON/.config`,
   schema `com.canonical.Myna.Dictation`). No schema key changed.

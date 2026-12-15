@@ -652,7 +652,7 @@ pub(crate) fn build_settings_rows(
         match plan.kind {
             WidgetKind::List => {
                 let editor = crate::list_editor_ui::ListEditor::new(
-                    group.clone(),
+                    placed.clone(),
                     &plan,
                     setting.value().as_list().unwrap_or_default(),
                     overlay.clone(),
