@@ -9,7 +9,7 @@
 #   1. a model picked on one dictation setup names it on that setup only:
 #      B runs Whisper, A follows Myna's Parakeet, and each types with its own
 #   2. with the shell extension installed and off, the clipboard output is
-#      greyed with Turn On; the button enables it, and copying works
+#      greyed with Turn On Copying; the button enables it, and copying works
 #      (where the session mode turns Ubuntu's copy on, as on stonking, ours
 #      runs over it from the login and no Turn On is needed)
 #   3. a file setup whose one output is the clipboard: a transcribed
@@ -150,12 +150,12 @@ else
     step 2 "the extension is off: the clipboard output offers Turn On"
     shot --monitor "choices-clipboard-$REL" \
         waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to Nothing" \
-        "click:Add an output to Nothing" wait:2 shot:$S/03b-add-output.png dump "waitfor:Copy to the clipboard" "waitfor:Turn On" shot:$S/04-turn-on.png \
+        "click:Add an output to Nothing" wait:2 shot:$S/03b-add-output.png dump "waitfor:Copy to the clipboard" "waitfor:Turn On Copying" shot:$S/04-turn-on.png \
         || { echo "the greyed clipboard row did not offer Turn On" >&2; FAILED=1; }
     shot --monitor "choices-clipboard-turn-on-$REL" \
         waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to Nothing" \
-        "click:Add an output to Nothing" "waitfor:Turn On" \
-        "popclick:Turn On@$BTN" wait:4 shot:$S/05a-after-click.png "$(poll "$EXTENSION_INFO | grep -q \"'state': <1.0>\"")" \
+        "click:Add an output to Nothing" "waitfor:Turn On Copying" \
+        "popclick:Turn On Copying@$BTN" wait:4 shot:$S/05a-after-click.png "$(poll "$EXTENSION_INFO | grep -q \"'state': <1.0>\"")" \
         wait:2 shot:$S/05-turned-on.png \
         || { echo "Turn On did not start the extension" >&2; FAILED=1; }
     echo "extension state after Turn On: $(extension_state)"
@@ -164,7 +164,7 @@ else
 fi
 shot --monitor "choices-clipboard-pick-$REL" \
     waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to Nothing" \
-    "click:Add an output to Nothing" "waitfor:Copy to the clipboard" "gone:Turn On" shot:$S/06-live.png \
+    "click:Add an output to Nothing" "waitfor:Copy to the clipboard" "gone:Turn On Copying" shot:$S/06-live.png \
     "popclick:Copy to the clipboard@$BTN" "$(poll "grep -q '\"sink\":{\"kind\":\"clipboard\"}' $STORE")" \
     || { echo "the clipboard output could not be chosen after Turn On" >&2; FAILED=1; }
 store_state pick
