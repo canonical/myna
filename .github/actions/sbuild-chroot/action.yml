@@ -35,8 +35,16 @@ runs:
         mirror=http://archive.ubuntu.com/ubuntu
         [ "$ARCH" = amd64 ] || mirror=http://ports.ubuntu.com/ubuntu-ports
         mkdir -p ~/.cache/sbuild
-        mmdebstrap --variant=buildd --mode=unshare \
-          "$SERIES" ~/.cache/sbuild/"$SERIES-$ARCH.tar" \
-          "deb $mirror $SERIES main universe" \
-          "deb $mirror $SERIES-updates main universe" \
-          "deb $mirror $SERIES-security main universe"
+        # A package replaced minutes ago is a 404 on the archive servers that
+        # lag: start over with a fresh index. Nothing is built or tested here,
+        # so a retry hides no failure of ours.
+        for try in 1 2 3 4; do
+          mmdebstrap --variant=buildd --mode=unshare \
+            "$SERIES" ~/.cache/sbuild/"$SERIES-$ARCH.tar" \
+            "deb $mirror $SERIES main universe" \
+            "deb $mirror $SERIES-updates main universe" \
+            "deb $mirror $SERIES-security main universe" && exit 0
+          echo "::warning::the $SERIES chroot failed on try $try"
+          sleep 60
+        done
+        exit 1
