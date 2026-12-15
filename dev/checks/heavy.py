@@ -62,7 +62,8 @@ class HeavyLock:
                 raise OSError("lock must be a regular file")
         except OSError as error:
             raise ValueError(
-                f"cannot open heavy-build lock {self.path}: {error}; set MYNA_HEAVY_LOCK to a shared writable file"
+                f"cannot open heavy-build lock {self.path}: {error}; "
+                "set MYNA_HEAVY_LOCK to a shared writable file"
             ) from error
         self.fd = fd
         self.owned = True
@@ -97,9 +98,7 @@ def main(argv: list[str]) -> int:
     path = Path(os.environ.get("MYNA_HEAVY_LOCK", DEFAULT_LOCK)).absolute()
     try:
         with HeavyLock(path) as lock:
-            env = dict(
-                os.environ, MYNA_HEAVY_LOCK=str(path), MYNA_HEAVY_LOCK_FD=str(lock.fd)
-            )
+            env = dict(os.environ, MYNA_HEAVY_LOCK=str(path), MYNA_HEAVY_LOCK_FD=str(lock.fd))
             os.execvpe(command[0], command, env)
     except (ValueError, OSError) as error:
         print(f"heavy: {error}", file=sys.stderr)

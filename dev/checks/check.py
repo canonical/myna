@@ -67,17 +67,14 @@ def select(files: list[str] | None, only: str | None) -> list[str]:
 
 def changed_files(root: Path, mode: str, base: str) -> list[str]:
     def git(*args: str) -> list[str]:
-        result = subprocess.run(
-            ["git", *args], cwd=root, capture_output=True, check=False
-        )
+        result = subprocess.run(["git", *args], cwd=root, capture_output=True, check=False)
         if result.returncode:
             raise ValueError(
-                f"cannot compare with {base!r}: {result.stderr.decode(errors='replace').strip()}; fetch the ref or pass --base <ref>"
+                f"cannot compare with {base!r}: {result.stderr.decode(errors='replace').strip()}; "
+                "fetch the ref or pass --base <ref>"
             )
         return [
-            item.decode(errors="surrogateescape")
-            for item in result.stdout.split(b"\0")
-            if item
+            item.decode(errors="surrogateescape") for item in result.stdout.split(b"\0") if item
         ]
 
     options = ("--name-only", "-z", "--no-renames")
@@ -94,7 +91,8 @@ def changed_files(root: Path, mode: str, base: str) -> list[str]:
     )
     if merge.returncode:
         raise ValueError(
-            f"cannot compare with {base!r}: {merge.stderr.strip()}; fetch the ref or pass --base <ref>"
+            f"cannot compare with {base!r}: {merge.stderr.strip()}; "
+            "fetch the ref or pass --base <ref>"
         )
     return sorted(
         set(
@@ -111,9 +109,7 @@ def main(argv: list[str]) -> int:
         modes.add_argument(f"--{mode}", dest="mode", action="store_const", const=mode)
     parser.set_defaults(mode="all")
     parser.add_argument("--base", default="origin/main")
-    parser.add_argument(
-        "--only", help="comma-separated Make gate names; overrides path filtering"
-    )
+    parser.add_argument("--only", help="comma-separated Make gate names; overrides path filtering")
     parser.add_argument(
         "--list", action="store_true", help="list selected gates without running them"
     )

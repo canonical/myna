@@ -21,17 +21,13 @@ class ChecksTests(unittest.TestCase):
         self.assertNotIn("lint-shell", check.select(["dev/a.py"], None))
         self.assertNotIn("lint-client-deps", check.select(["client/a.rs"], None))
         self.assertIn("lint-client-deps", check.select(["client/Cargo.lock"], None))
-        self.assertIn(
-            "lint-workflows", check.select([".github/workflows/ci.yml"], None)
-        )
+        self.assertIn("lint-workflows", check.select([".github/workflows/ci.yml"], None))
         self.assertIn("lint-client", check.select(["client/a.rs"], None))
         self.assertNotIn("lint-server", check.select(["client/a.rs"], None))
         self.assertIn("lint-server", check.select(["dev/a.py"], None))
         self.assertIn("lint-shell", check.select(["fake-snap/dev/prepare.sh"], None))
         self.assertEqual(check.select(["Makefile"], None), list(check.CHECKS))
-        self.assertEqual(
-            check.select(["new-component/code.c"], None), list(check.CHECKS)
-        )
+        self.assertEqual(check.select(["new-component/code.c"], None), list(check.CHECKS))
         self.assertEqual(
             check.select([], "lint-server,lint-client"), ["lint-server", "lint-client"]
         )
@@ -43,9 +39,7 @@ class ChecksTests(unittest.TestCase):
             root = Path(tmp)
 
             def git(*args):
-                return subprocess.run(
-                    ["git", *args], cwd=root, check=True, capture_output=True
-                )
+                return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
 
             git("init", "-q")
             git("config", "user.email", "test@example.org")
