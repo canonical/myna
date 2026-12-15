@@ -74,7 +74,38 @@ pub enum ComponentsStatus<'a> {
 impl OnboardingComponents {
     pub fn new() -> Self {
         super::register_resources();
-        glib::Object::builder().build()
+        let page: Self = glib::Object::builder().build();
+        page.keep_bottom_in_view();
+        page
+    }
+
+    /// A page scrolled to its end stays there as the status line grows to
+    /// more lines, so Cancel does not slip below the Next bar: "Still
+    /// waiting for the store" is four lines at large text. A page the
+    /// reader has not scrolled down is left alone.
+    fn keep_bottom_in_view(&self) {
+        let Some(scroller) = self.child().and_downcast::<gtk::ScrolledWindow>() else {
+            return;
+        };
+        let adjustment = scroller.vadjustment();
+        let at_end = std::rc::Rc::new(std::cell::Cell::new(false));
+        adjustment.connect_value_changed({
+            let at_end = at_end.clone();
+            move |adjustment| {
+                let (upper, page) = (adjustment.upper(), adjustment.page_size());
+                at_end.set(upper > page && adjustment.value() >= upper - page - 1.0);
+            }
+        });
+        // After this layout pass: a value set during it is not drawn until
+        // the next one.
+        adjustment.connect_changed(move |adjustment| {
+            if at_end.get() {
+                let adjustment = adjustment.clone();
+                glib::idle_add_local_once(move || {
+                    adjustment.set_value(adjustment.upper() - adjustment.page_size());
+                });
+            }
+        });
     }
 
     /// The line under the title.
