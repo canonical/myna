@@ -711,6 +711,10 @@ mod tests {
             cannot_run_on("myna-funasr", "en-US").as_deref(),
             Some("Cannot run on English")
         );
+        assert_eq!(
+            cannot_run_on("myna-funasr", "de").as_deref(),
+            Some("Cannot run on Deutsch")
+        );
         assert_eq!(cannot_run_on("myna-funasr", "zh"), None);
         assert_eq!(cannot_run_on("myna-funasr", "ja"), None);
         assert_eq!(cannot_run_on("myna-parakeet", "en"), None);

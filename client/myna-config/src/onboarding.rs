@@ -1618,10 +1618,12 @@ mod tests {
         assert_eq!(spoken(&["cy_GB", "en"]).as_deref(), Some("cy"));
         // glibc's Norwegian Bokmål is Whisper's "no".
         assert_eq!(spoken(&["nb_NO"]).as_deref(), Some("no"));
-        // Parakeet and FunASR detect the language themselves, and an
-        // IndicConformer model serves only its own.
+        // FunASR is told the Chinese, Japanese or Korean it serves.
+        assert_eq!(spoken(&["zh_CN"]).as_deref(), Some("zh"));
+        assert_eq!(spoken(&["ja_JP"]).as_deref(), Some("ja"));
+        // Parakeet detects the language itself, and an IndicConformer
+        // model serves only its own.
         assert_eq!(spoken(&["en_US"]), None);
-        assert_eq!(spoken(&["zh_CN"]), None);
         assert_eq!(spoken(&["hi_IN"]), None);
         // Whisper is the fallback for a language it cannot transcribe either.
         assert_eq!(model_offer(&["xh_ZA"], false).family, ModelFamily::Whisper);

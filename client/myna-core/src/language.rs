@@ -52,10 +52,11 @@ impl ModelFamily {
     }
 
     /// Whether the backend decodes in the spoken-language setting. Parakeet
-    /// and SenseVoice detect the language themselves and ignore it; the
-    /// multilingual Nemotron takes it as its language prompt.
+    /// detects the language itself and ignores it; SenseVoice is told it
+    /// when it has it (a short window left to detect is often taken for
+    /// English); the multilingual Nemotron takes it as its language prompt.
     pub fn takes_spoken_language(self) -> bool {
-        matches!(self, Self::Whisper | Self::Nemotron)
+        matches!(self, Self::Whisper | Self::FunAsr | Self::Nemotron)
     }
 
     /// The `streaming` value the family's snap installs with.
@@ -442,12 +443,12 @@ mod tests {
     }
 
     #[test]
-    fn whisper_and_nemotron_take_the_spoken_language() {
+    fn whisper_funasr_and_nemotron_take_the_spoken_language() {
         let takers: Vec<ModelFamily> = ModelFamily::ALL
             .into_iter()
             .filter(|family| family.takes_spoken_language())
             .collect();
-        assert_eq!(takers, [Whisper, Nemotron]);
+        assert_eq!(takers, [Whisper, FunAsr, Nemotron]);
     }
 
     #[test]
