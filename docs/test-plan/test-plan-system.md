@@ -81,12 +81,12 @@ report (T12 is still open on the engineering side).
 |---|---|---|---|---|---|
 | **Whisper** (faster-whisper) | MIT | Multilingual (`*`) on non-`.en` checkpoints; English-only on `.en` checkpoints | Batch + streaming (local-agreement) | `whisper-snap` | CPU and NVIDIA GPU engines both shipped |
 | **Parakeet** (TDT 0.6B v3) | CC-BY-4.0 | 25 European languages: bg, hr, cs, da, nl, en, et, fi, fr, de, el, hu, it, lv, lt, mt, pl, pt, ro, sk, sl, es, sv, ru, uk | Batch + streaming (commits at pauses; streaming is the default) | `parakeet-snap` | CPU and NVIDIA GPU engines both shipped |
-| **FunASR** (SenseVoice-Small) | Apache-2.0 | 5 languages: zh, en, yue, ja, ko | Batch only | `funasr-snap` | CPU only in this shipped build |
+| **FunASR** (SenseVoice-Small) | Apache-2.0 | 4 languages: zh, yue, ja, ko | Batch only | `funasr-snap` | CPU only in this shipped build |
 
 **Expected failure modes** (not bugs — record as "expected" if observed):
 
 - Any model given a language outside its supported set (e.g. Arabic,
-  Hindi, or Mandarin on Parakeet; anything but zh/en/yue/ja/ko on FunASR):
+  Hindi, or Mandarin on Parakeet; anything but zh/yue/ja/ko on FunASR):
   expect garbled, empty, or misrecognized-as-a-different-language output.
 
 ---
@@ -374,7 +374,7 @@ issue to note and move past.
 
 ---
 
-### TC-07 — Unsupported-language probe: language outside FunASR's 5-language list
+### TC-07 — Unsupported-language probe: language outside FunASR's 4-language list
 
 **Description**: Confirms behavior when FunASR (SenseVoice) is given a
 language it was never trained to support, using the Estonian sentence in

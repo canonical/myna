@@ -415,7 +415,7 @@ with no LastError, the field's text scored against the whole sentence by charact
 that model's server journal, no AppArmor denial, and the indicator: the HUD
 registered and up on every desktop (GNOME's from the deb's shell extension
 after a fresh login), its pill mapped while listening, finalizing (the server
-held with SIGSTOP) and in error on Xfce and Plasma. FunASR also hears a
+held with SIGSTOP) and in error on Xfce and Plasma. FunASR is dictated only a
 synthesized Chinese sentence. When a dictation typed nothing, `backends`
 and `past-dictations` print `heard_report` (`tools/dictation-lib.sh`): the
 record's entries since the press (what the model heard, what was typed)

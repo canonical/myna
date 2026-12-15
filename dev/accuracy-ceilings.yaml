@@ -15,8 +15,8 @@
 #   myna-funasr sensevoice, cpu streaming:         zh 7.8  ja 15.0-15.5  ko 9.6
 #   myna-nemotron nemotron-en, cpu streaming:      en 7.1
 #   myna-parakeet int8, cpu streaming:             en 4.7  de 3.3  fr 8.2  es 3.4  it 4.0  ru 5.7
-# FLEURS English through funasr is not a promise (client/myna-core/src/language.rs)
-# and half the clips came back empty, so it is not gated.
+# FunASR is not offered English (client/myna-core/src/language.rs), so it is
+# not gated.
 myna-whisper:
   small: {en: 8, zh: 18.5, ja: 17, ko: 8.5, hi: 55.5}
 myna-funasr:

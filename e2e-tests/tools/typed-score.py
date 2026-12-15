@@ -9,8 +9,8 @@ backend and language.
 The limits are twice the worst near-miss seen on the CI guests of main's E2E
 runs of 2026-12-13/14, starved ones included: a word the guest mangled or
 split ("rowpox", "laz y") passes, nothing, a hallucination and the wrong
-language fail. FunASR's English is espeak-ng's garble by design (see
-backends.sh), so its limit only separates it from nothing and from Chinese.
+language fail. FunASR is scored on Chinese only: Myna does not offer it
+English.
 """
 
 import re
@@ -20,7 +20,6 @@ LIMITS = {
     ("myna-parakeet", "en"): 0.25,
     ("myna-nemotron", "en"): 0.25,
     ("myna-whisper", "en"): 0.25,
-    ("myna-funasr", "en"): 0.8,
     ("myna-funasr", "zh"): 0.3,
 }
 
