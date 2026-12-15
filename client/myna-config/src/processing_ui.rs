@@ -434,10 +434,20 @@ impl ProcessingUi {
         label.add_css_class("caption");
         label.add_css_class("dim-label");
         label.set_xalign(1.0);
-        // One line while the row has room, as "Installing..." is, and
-        // wrapping only when it is narrowed below that.
+        // One line while the row is wide, as "Installing..." is; wrapping
+        // only when it is narrow. A row starts narrow, as in
+        // `stack_when_narrow`, and GTK's natural-wrap-mode is not honoured
+        // alike on every release, so the width decides.
         label.set_wrap(true);
-        label.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
+        label.add_tick_callback(|label, _| {
+            let width = label
+                .ancestor(adw::PreferencesRow::static_type())
+                .map_or(0, |row| row.width());
+            if width > 0 {
+                label.set_wrap(width < crate::ui::narrow::NARROW_ROW);
+            }
+            glib::ControlFlow::Continue
+        });
         label.upcast()
     }
 
