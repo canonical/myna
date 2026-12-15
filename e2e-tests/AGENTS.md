@@ -199,8 +199,8 @@ The parakeet install hook only selects the engine and installs no component:
 the `components-only` provisioning stage installs
 `myna-parakeet+model-parakeet-int8` explicitly, and `run-suite.sh`'s
 per-snapshot setup installs the component from the snap's tracking channel
-whenever the snapshot has myna-parakeet and no `E2E_PARAKEET_SNAP` sideload
-replaces it.
+for a suite not headed `# myna: store`, whenever the snapshot has
+myna-parakeet and no `E2E_PARAKEET_SNAP` sideload replaces it.
 `E2E_RUN_SUFFIX=-x` names the VM copy `<vm>-run-x` (default `-PID`), so concurrent runs on one host never delete each other's copy.
 
 That setup (the tree's myna, the channel refresh, the backend sideloads)

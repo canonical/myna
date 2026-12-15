@@ -230,13 +230,24 @@ def test_the_scripts_hooks_source_are_staged_where_they_look(snap) -> None:
 def test_install_hook_activates_an_engine(snap) -> None:
     """A snap with no active engine has a daemon that exits 1 on every start.
 
-    Either form is fine: `--auto` where there is a real choice, or an explicit
-    name where the snap ships exactly one engine (auto would demand hardware
-    scoring to answer a question with one possible answer).
+    Either form is fine: `modelctl use-engine` where the hook may install
+    components, or the select-only cache write for a snap seeded without them.
     """
     snap_dir, name, _ = snap
-    hook = _hook_text(snap_dir, "install")
-    assert "use-engine" in hook, (
+    commands = _commands(_hook_text(snap_dir, "install"))
+    if snap_dir in SEED_WITHOUT_COMPONENTS:
+        assert "snapctl set cache.active-engine=cpu" in commands, (
+            f"{name}: the install hook does not select an engine, so a fresh "
+            "install has no active engine and `show-engine`/`status` fail"
+        )
+        assert not any(c.startswith("modelctl use-engine") for c in commands), (
+            f"{name}: the install hook runs use-engine, which installs components"
+        )
+        assert not any(c.startswith("modelctl use-model") for c in commands), (
+            f"{name}: the install hook runs use-model, which installs components"
+        )
+        return
+    assert any(c.startswith("modelctl use-engine") for c in commands), (
         f"{name}: the install hook never runs `modelctl use-engine`, so a fresh "
         "install has no active engine and `show-engine`/`status` fail"
     )
@@ -273,8 +284,9 @@ MULTI_ENGINE_SNAPS = sorted(d for d in INFERENCE_SNAPS if len(_engines(d)) > 1)
 RESELECT_HOOK = "connect-plug-hardware-observe"
 
 # The image seeds this snap without its model component; the server installs
-# +model-parakeet-int8 on first run. Every modelctl use-engine/use-model path
-# ends in InstallMissingComponents, so a hook that ran one during seeding would
+# +model-parakeet-int8 on user request through the model RPC/polkit, not at
+# startup. Every modelctl use-engine/use-model path ends in
+# InstallMissingComponents, so a hook that ran one during seeding would
 # download the model (and, with --auto on a GPU, the fp32 model and CUDA
 # runtime). Its hooks must select the engine by writing the cache key instead.
 SEED_WITHOUT_COMPONENTS = {"parakeet-snap"}
@@ -305,7 +317,8 @@ def test_install_without_hardware_observe_falls_back_to_cpu(snap_dir: str) -> No
 
 def test_the_seeded_snap_hooks_install_no_components() -> None:
     """The image seeds myna-parakeet without a model component, and its server
-    installs +model-parakeet-int8 on first run.
+    installs +model-parakeet-int8 on user request through the model RPC/polkit,
+    not at startup.
 
     modelctl's use-engine and use-model both end in InstallMissingComponents;
     from a hook that queues the components into the seed change. `--auto` on a
@@ -673,7 +686,6 @@ def test_install_keeps_the_gpu_engine_off_a_driver_it_cannot_use(
         return
     assert any(c.startswith("modelctl use-engine cpu --assume-yes --no-restart") for c in ran), ran
     assert not any("--auto" in c for c in ran), ran
-    assert not any("--auto" in c for c in ran), ran
 
 
 @pytest.mark.parametrize("snap_dir", MULTI_ENGINE_SNAPS)
@@ -724,7 +736,8 @@ def test_the_hooks_that_probe_the_driver_may_listen(snap_dir: str, hook: str) ->
     working RTX 4080, and 0.2.3 put fresh installs there on the cpu engine."""
     if snap_dir in SEED_WITHOUT_COMPONENTS:
         # The hooks no longer probe (they must not select an engine that would
-        # install components); the user-run CLI still does.
+        # install components); they keep the app's plugs for the select-only
+        # path once modelctl can select without installing components.
         plugs = set(
             ((_recipe(snap_dir).get("apps") or {}).get("parakeet") or {}).get("plugs") or []
         )

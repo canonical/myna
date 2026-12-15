@@ -355,11 +355,12 @@ setup_copy() {
     fi
     # The parakeet install hook selects the engine but installs no component:
     # the image seeds the snap without +model-parakeet-int8 and the server
-    # installs it on first run. The suites need the model before the daemon
-    # starts, so install it from the channel the snap tracks, as the test's
-    # own setup step. A sideloaded parakeet replaces it below and needs
-    # E2E_PARAKEET_COMP for the component.
-    if [ -z "${E2E_PARAKEET_SNAP:-}" ] \
+    # installs it on user request through the model RPC/polkit, not at
+    # startup. The suites need the model before the daemon starts, so install
+    # it from the channel the snap tracks, as the test's own setup step. A
+    # sideloaded parakeet replaces it below and needs E2E_PARAKEET_COMP for
+    # the component.
+    if [ -z "${E2E_PARAKEET_SNAP:-}" ] && [ -z "$store" ] \
         && lxc exec "$vm" -- snap list myna-parakeet >/dev/null 2>&1; then
         lxc exec "$vm" -- snap install myna-parakeet+model-parakeet-int8
     fi

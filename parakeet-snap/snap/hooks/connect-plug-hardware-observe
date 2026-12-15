@@ -18,11 +18,12 @@ fi
 # `--auto` would select nvidia-gpu on a GPU machine and download the fp32
 # model and CUDA runtime, and even `use-engine cpu` would download the int8
 # model. The image seeds this snap without a model component and the server
-# installs +model-parakeet-int8 on first run, so selecting an engine here would
-# undo that design.
+# installs +model-parakeet-int8 on user request through the model RPC/polkit,
+# not at startup, so selecting an engine here would undo that design.
 #
-# The install hook has already written cache.active-engine=cpu (select-only).
-# Once modelctl grows --no-install-components this hook can re-select --auto
-# with it; until then, engine selection is left to the user and the first-run
-# flow.
-echo "engine selection left to the first-run flow (modelctl cannot select without installing components yet)"
+# The install hook writes cache.active-engine=cpu (select-only). Snapd can
+# auto-connect hardware-observe before install hooks run, so this hook cannot
+# rely on that key being there; it leaves selection alone either way. Once
+# modelctl grows --no-install-components this hook can re-select --auto with
+# it; until then, engine selection is left to the user.
+echo "engine selection left to the user (modelctl cannot select without installing components yet)"

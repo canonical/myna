@@ -138,10 +138,11 @@ stage components-only '
     sudo snap set system experimental.user-daemons=true
     sudo snap install --edge myna
     # The parakeet install hook only selects the engine: it does not install
-    # the model, which the first-run flow does on a seeded image. The suites
-    # need it before the daemon starts, so the fixture installs it explicitly.
-    # The second command is a no-op while the edge revision hook still
-    # installs the model, and guarantees it once the hook stops doing so.
+    # the model, which the server installs on user request through the model
+    # RPC/polkit, not at startup. The suites need it before the daemon starts,
+    # so the fixture installs it explicitly. The second command is a no-op
+    # while the edge revision hook still installs the model, and guarantees it
+    # once the hook stops doing so.
     sudo snap install --edge myna-parakeet
     sudo snap install myna-parakeet+model-parakeet-int8'
 # What Settings runs to make IBus KWin's input method; Xfce and GNOME have one.

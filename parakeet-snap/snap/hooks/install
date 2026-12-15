@@ -45,8 +45,9 @@ modelctl set --package stream-partial-tail-seconds="0"
 # install/seed change. `--auto` on a GPU machine would download the 2.5 GB
 # fp32 model and the 1.5 GB CUDA runtime while the image seeds; even the cpu
 # path would download the 812 MB int8 model. The image seeds this snap without
-# a model component, and the server installs +model-parakeet-int8 on first run,
-# so write the cache key `use-engine` would write instead. cpu runs everywhere
-# this snap installs; a GPU user selects nvidia-gpu once its components are
-# installed (modelctl is gaining --no-install-components for the hooks).
+# a model component, and the server installs +model-parakeet-int8 on user
+# request through the model RPC/polkit, not at startup, so write the cache key
+# `use-engine` would write instead. cpu runs everywhere this snap installs; a
+# GPU user selects nvidia-gpu once its components are installed (modelctl is
+# gaining --no-install-components for the hooks).
 snapctl set cache.active-engine=cpu

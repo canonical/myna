@@ -11,10 +11,9 @@ vendor: Canonical Ltd
 # CUDA 13's cuBLAS, cuDNN and onnxruntime kernels start at Turing (7.5): a
 # Pascal card under a new driver failed at cublasCreate (#56). modelctl reads
 # the capability through the snap's nvidia-smi, which fails without a working
-# driver. It cannot read the driver's CUDA version, so the hooks check that
-# before `--auto` (myna.server.cuda_probe); on a GPU or driver CUDA 13 cannot
-# use after that, the server serves the fp32 graphs on the CPU and warns each
-# session.
+# driver. It cannot read the driver's CUDA version; the hooks select `cpu`
+# without probing, so on a GPU or driver that cannot use CUDA 13 the server
+# serves the fp32 graphs on the CPU and warns each session.
 #
 # The fp32 encoder peaks at 3.6 GB over a 302 s streamed dictation (RTX 4080).
 # A 4 GB card loads it and serves short dictations, then runs out of memory
