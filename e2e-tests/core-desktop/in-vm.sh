@@ -31,7 +31,9 @@ connections)
 daemon)
     systemctl --user restart snap.myna.myna.service
     for _ in $(seq 30); do
-        journalctl --user -u snap.myna.myna.service -b --no-pager | grep -q 'daemon ready' && exit 0
+        # Not grep -q: it quits at the match, and pipefail then reports
+        # journalctl's SIGPIPE as a failure once the journal is long enough.
+        journalctl --user -u snap.myna.myna.service -b --no-pager | grep 'daemon ready' >/dev/null && exit 0
         sleep 1
     done
     journalctl --user -u snap.myna.myna.service -b --no-pager | tail -n 20
@@ -61,7 +63,7 @@ dictate)
 hud)
     # The shell extension starts the renderer through snapd's privileged
     # launcher; snapd runs it in a transient scope of its own.
-    systemctl --user list-units --no-legend 'snap.myna.hud-*.scope' | grep -q running
+    systemctl --user list-units --no-legend 'snap.myna.hud-*.scope' | grep running
     ;;
 mic)
     # The classic suites' virtual microphone (e2e-tests/vm/provision.sh),
@@ -126,7 +128,7 @@ parakeet)
     systemctl --user restart snap.myna.myna.service
     for _ in $(seq 60); do
         [ -S /var/snap/myna-parakeet/common/share/provider/myna.sock ] \
-            && journalctl --user -u snap.myna.myna.service -b --no-pager | tail -n 20 | grep -q 'daemon ready' && exit 0
+            && journalctl --user -u snap.myna.myna.service -b --no-pager | tail -n 20 | grep 'daemon ready' >/dev/null && exit 0
         sleep 1
     done
     sudo journalctl -u snap.myna-parakeet.server -b --no-pager | tail -n 20
