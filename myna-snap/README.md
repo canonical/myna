@@ -153,6 +153,30 @@ opening one single-flight confirmation dialog per first use. If the portal is
 unavailable or the user cancels, the daemon leaves the control socket in place
 as the fallback.
 
+Once `BindShortcuts` answers 0, the daemon persists a private marker at
+`~/snap/myna/common/.config/myna-desktop/portal-shortcut` (directory 0700,
+file 0600, atomic; unpackaged: `$XDG_CONFIG_HOME/myna-desktop/portal-shortcut`,
+else `$XDG_STATE_HOME`, else `~/.config`). On later starts, if `ListShortcuts`
+comes back empty as `xdg-desktop-portal-gnome` 50.0 does on a new session even
+when dconf already holds the shortcut, the marker asks for one quiet
+`BindShortcuts` at startup. GNOME Settings answers that from the saved dconf
+entry with response 0 and no dialog, so Super+T works right after a daemon
+restart or reboot without waiting for a Toggle. If that startup request
+declines or fails, the marker is cleared and the daemon falls back to the
+control socket without retrying prompts. A cancelled bind never writes the
+marker; the marker is consumed before any `BindShortcuts` request and rewritten
+only on success, and a `ShortcutsChanged` signal dropping `dictate` clears it.
+
+On stop/restart the daemon closes a pending `Request` then its `Session`. On
+`xdg-desktop-portal-gnome` 50.0 that `Request.Close` is acknowledged with
+success but does **not** dismiss the visible GNOME Settings "Add Keyboard
+Shortcuts" dialog: the backend only marks its request canceled, and the
+`gnome-control-center-global-shortcuts-provider` dialog has no close/cancel D-Bus
+method, so the stale window stays until the user closes it (an upstream
+limitation; the daemon does not fake success). The restarted daemon starts
+quiet and never opens a second dialog by itself; clicking Add in the stale
+window still saves the binding in dconf, which the next bind adopts silently.
+
 The daemon also always listens on a control socket that `myna.toggle` pokes,
 slower by `snap run`'s startup. Myna Settings writes the custom shortcut
 (GNOME media-keys, Xfce xfconf or Plasma kglobalaccel) calling the daemon's
