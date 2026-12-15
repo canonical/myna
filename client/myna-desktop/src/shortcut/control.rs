@@ -79,13 +79,6 @@ struct Arrival {
     gap: Option<Duration>,
 }
 
-/// Whether a poke may start or stop dictation; installed for the portal path
-/// so setup gates everything (D-Bus, control socket and portal presses).
-type Gate = Arc<dyn Fn() -> bool + Send + Sync>;
-
-/// Called when a poke is refused by the gate.
-type BlockedListener = Arc<dyn Fn() + Send + Sync>;
-
 /// Pokes a [`ControlTrigger`]: what the served `Toggle` method holds.
 #[derive(Clone)]
 pub struct Poke {
@@ -94,8 +87,6 @@ pub struct Poke {
     /// Told of every poke, set once the backend exists ([`ControlTrigger::hear`]).
     activation: Arc<Mutex<Activation>>,
     requested: Requested,
-    gate: Arc<Mutex<Option<Gate>>>,
-    on_blocked: Arc<Mutex<Option<BlockedListener>>>,
 }
 
 /// The setup the latest poke named, none for the dictation shortcut's. A
@@ -125,36 +116,11 @@ impl Poke {
         self.poke_setup(None);
     }
 
-    /// Decide whether a poke may toggle dictation. The portal path installs a
-    /// gate that is false until setup (model and shortcut) is complete.
-    pub fn gate(&self, gate: impl Fn() -> bool + Send + Sync + 'static) {
-        *self.gate.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(gate));
-    }
-
-    /// Call `listener` when a poke is refused by the gate.
-    pub fn on_blocked(&self, listener: impl Fn() + Send + Sync + 'static) {
-        *self.on_blocked.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(listener));
-    }
-
     /// Never blocks: a full backlog drops the poke. Every poke is the user's
     /// activation, a repeat too, and the backend hears it at once: a held key
     /// may keep focus off the field while the controller is busy elsewhere.
     /// `setup` names the setup that should run if this poke starts a session.
     pub fn poke_setup(&self, setup: Option<String>) {
-        let gate = self.gate.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        if let Some(gate) = gate {
-            if !gate() {
-                let blocked = self
-                    .on_blocked
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clone();
-                if let Some(listener) = blocked {
-                    listener();
-                }
-                return;
-            }
-        }
         self.requested.set(setup);
         let activation = self
             .activation
@@ -184,8 +150,6 @@ impl ControlTrigger {
                 last: Arc::new(Mutex::new(None)),
                 activation: Arc::new(Mutex::new(Activation::none())),
                 requested: Requested::default(),
-                gate: Arc::new(Mutex::new(None)),
-                on_blocked: Arc::new(Mutex::new(None)),
             },
             rx,
             pressed: false,
@@ -370,28 +334,6 @@ mod tests {
         assert_eq!(requested.get().as_deref(), Some("mine"));
         poke.poke();
         assert_eq!(requested.get(), None);
-    }
-
-    #[test]
-    fn a_gate_refuses_a_poke_and_reports_it() {
-        let trigger = ControlTrigger::new();
-        let ready = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let seen = calls.clone();
-        let allowed = ready.clone();
-        trigger
-            .poke()
-            .gate(move || allowed.load(std::sync::atomic::Ordering::SeqCst));
-        trigger.poke().on_blocked(move || {
-            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        });
-        trigger.poke().poke();
-        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
-        assert_eq!(trigger.poke().requested().get(), None);
-        ready.store(true, std::sync::atomic::Ordering::SeqCst);
-        trigger.poke().poke_setup(Some("mine".into()));
-        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
-        assert_eq!(trigger.poke().requested().get().as_deref(), Some("mine"));
     }
 
     #[tokio::test]

@@ -75,31 +75,13 @@ daemon)
 portal)
     case ${2:-} in
     request)
-        # Before setup completes, Toggle is refused: it neither starts a
-        # dictation nor opens the shortcut dialog.
+        # Settings' explicit setup action asks for the portal bind without
+        # poking the dictation trigger. Wait for BindShortcuts, then leave
+        # the dialog up for the host to accept it like a user would.
         log=$(mktemp)
         dbus-monitor --session "interface='org.gnome.Settings.GlobalShortcutsProvider'" \
             >"$log" 2>&1 &
         mon=$!
-        sleep 1
-        snap run myna.toggle
-        sleep 1
-        if grep -q 'member=BindShortcuts' "$log"; then
-            echo "a Toggle before setup opened the shortcut dialog"
-            kill "$mon" 2>/dev/null || true
-            wait "$mon" 2>/dev/null || true
-            cat "$log"; rm -f "$log"; exit 1
-        fi
-        if journalctl --user -u snap.myna.myna.service -b --no-pager \
-            | tail -n 5 | grep -q 'starting utterance'; then
-            echo "a Toggle before setup started a dictation"
-            kill "$mon" 2>/dev/null || true
-            wait "$mon" 2>/dev/null || true
-            cat "$log"; rm -f "$log"; exit 1
-        fi
-        # Settings' explicit setup action asks for the portal bind without
-        # poking the dictation trigger. Wait for BindShortcuts, then leave
-        # the dialog up for the host to accept it like a user would.
         busctl --user call com.canonical.Myna.Dictation \
             /com/canonical/Myna/Dictation com.canonical.Myna.Dictation RequestShortcut
         ok=0

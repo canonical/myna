@@ -1,9 +1,11 @@
-//! Setup state: the model is ready and the portal owns the dictation shortcut.
+//! Setup state for Myna Settings: the model is ready and the portal owns the
+//! dictation shortcut.
 //!
-//! Dictation is gated on this state: a Toggle before setup completes must not
-//! start a session, and it never opens the portal dialog. The daemon derives
-//! the state from the provider's `models.list` RPC and the portal marker, so
-//! it cannot go stale when the model is removed or the shortcut is lost.
+//! The daemon derives the state from the provider's `models.list` RPC and the
+//! portal marker, so Settings cannot show a stale state when the model is
+//! removed or the shortcut is lost. Dictation is not gated on it: a desktop
+//! custom shortcut or `myna.toggle` already means the user has a working key,
+//! and a missing model is reported by the backend on the press.
 
 use std::path::Path;
 use std::time::Duration;

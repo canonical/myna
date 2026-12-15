@@ -36,7 +36,6 @@
 
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -1083,8 +1082,6 @@ struct Handles {
     /// The portal path's shortcut binding, requested explicitly by Myna
     /// Settings through `RequestShortcut`; Toggle never asks for a bind.
     binding: Binding,
-    /// Whether setup (model ready + shortcut bound) lets dictation start.
-    setup_ready: Arc<AtomicBool>,
     sounds: Sounds,
     /// What `ScanTextModels` notifies.
     rescan: Arc<tokio::sync::Notify>,
@@ -1107,23 +1104,11 @@ impl Handles {
             myna_desktop::activity::Tracker::new(myna_core::activity::Timing::default());
         let trigger = ControlTrigger::new();
         let binding = Binding::new();
-        let setup_ready = Arc::new(AtomicBool::new(resolved.activation != Activation::Portal));
-        if resolved.activation == Activation::Portal {
-            let ready = setup_ready.clone();
-            trigger.poke().gate(move || ready.load(Ordering::SeqCst));
-            trigger.poke().on_blocked(|| {
-                myna_core::info_log!(
-                    "trigger",
-                    "dictation blocked: finish Myna setup (speech model and keyboard shortcut) in Myna Settings"
-                );
-            });
-        }
         Self {
             activity: Arc::new(activity),
             activity_out: Some(activity_out),
             trigger,
             binding,
-            setup_ready,
             sounds: Sounds::spawn(resolved),
             rescan: Default::default(),
             clipboard: Default::default(),
@@ -1175,15 +1160,10 @@ impl PortalTask {
     }
 }
 
-/// Poll the model and portal state into the `Setup` property and the Toggle
-/// gate. Dictation is refused until both the model is ready and the shortcut
-/// is bound; the explicit setup action in Settings opens the dialog.
-fn spawn_setup_monitor(
-    backend: Option<BackendSocket>,
-    bus: Option<SharedBus>,
-    binding: Binding,
-    ready: Arc<AtomicBool>,
-) {
+/// Poll the model and portal state into the `Setup` property for Myna
+/// Settings. Dictation itself is not gated on it: the desktop's own shortcut
+/// or `myna.toggle` already means the user has a working key.
+fn spawn_setup_monitor(backend: Option<BackendSocket>, bus: Option<SharedBus>, binding: Binding) {
     tokio::spawn(async move {
         let mut last = String::new();
         loop {
@@ -1192,9 +1172,6 @@ fn spawn_setup_monitor(
                 None => false,
             };
             let status = binding.status();
-            let complete =
-                model_ready && status == myna_desktop::shortcut::portal::ShortcutStatus::Bound;
-            ready.store(complete, Ordering::SeqCst);
             let json = myna_desktop::setup::report_json(model_ready, status);
             if json != last {
                 last = json.clone();
@@ -1263,7 +1240,6 @@ async fn run_controller(
     let Handles {
         trigger,
         binding,
-        setup_ready,
         sounds,
         rescan,
         clipboard,
@@ -1405,12 +1381,7 @@ async fn run_controller(
         // Ctrl-D means "stop", so it is not retried.
         Activation::Stdin => builder.trigger(StdinTrigger::new()).build(),
         Activation::Portal => {
-            spawn_setup_monitor(
-                args.backend.clone(),
-                pump_bus.clone(),
-                binding.clone(),
-                setup_ready,
-            );
+            spawn_setup_monitor(args.backend.clone(), pump_bus.clone(), binding.clone());
             // Read by Myna Settings releases that also knew the portal; the
             // portal task flips this to `portal` once its session exists.
             portal = Some(portal_activation(&args, &pump_bus, &trigger, binding).await);
@@ -1622,7 +1593,7 @@ fn banner(args: &Args, resolved: &Resolved) {
                 "myna-desktop → {sock} — daemon ready; the desktop portal owns the dictation shortcut."
             );
             println!(
-                "  finish setup in Myna Settings to bind {}; dictation stays off until setup completes.",
+                "  set up the shortcut in Myna Settings to bind {}; dictation works without it via the control socket.",
                 myna_desktop::shortcut::portal::PREFERRED_TRIGGER
             );
             println!(
@@ -2989,12 +2960,10 @@ mod tests {
         panic!("the control socket never came up at {}", path.display());
     }
 
-    /// Toggle never asks for the portal binding: setup is explicit, and
-    /// dictation is gated until it completes.
+    /// Toggle never asks for the portal binding: setup is explicit.
     #[test]
     fn a_toggle_never_asks_for_the_portal_binding() {
         let handles = Handles::new(&resolved(&Args::default(), &unset()));
-        assert!(!handles.setup_ready.load(Ordering::SeqCst));
         handles.trigger.poke().poke();
         assert_eq!(
             handles.binding.phase(),

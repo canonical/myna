@@ -704,8 +704,8 @@ impl DictationObject {
     }
 
     /// `Setup`: whether the speech model is ready and the portal shortcut is
-    /// bound, as JSON (`myna_desktop::setup::SetupReport`). Dictation is gated
-    /// on `complete`; Settings reads the fields to show setup controls.
+    /// bound, as JSON (`myna_desktop::setup::SetupReport`); Settings reads the
+    /// fields to show setup controls. Dictation is not gated on it.
     #[zbus(property)]
     async fn setup(&self) -> String {
         self.served

@@ -46,9 +46,8 @@ check daemon bash /tmp/in-vm.sh daemon
 start=$(vm ssh date +%s)
 check mic bash /tmp/in-vm.sh mic /tmp/zh-sentence.wav
 check field bash /tmp/in-vm.sh field
-# Before setup completes, a Toggle is gated. Then the explicit setup request
-# opens the "Add Keyboard Shortcuts" dialog; accept it through its Add
-# mnemonic, as a user would click Add.
+# The explicit setup request opens the "Add Keyboard Shortcuts" dialog;
+# accept it through its Add mnemonic, as a user would click Add.
 check portal-request bash /tmp/in-vm.sh portal request
 vm key alt a || failed=1
 check portal-bound bash /tmp/in-vm.sh portal bound

@@ -147,13 +147,14 @@ portal (`--portal`): it owns the dictation shortcut on the session desktop and
 shows its confirmation/rebinding dialog. Binding is explicit setup: at startup
 the daemon quietly opens a session and calls `ListShortcuts` to reattach a
 shortcut confirmed in an earlier session without a dialog where the portal
-supports it. Otherwise dictation stays gated until setup completes in Myna
-Settings: the speech model is ready and the shortcut is bound. Settings calls
+supports it. Otherwise the shortcut is bound from Myna Settings through
 `com.canonical.Myna.Dictation.RequestShortcut`, which asks the portal task to
 bind `dictate` (preferred `<Super>t`) and opens one single-flight confirmation
-dialog. `Toggle` (D-Bus or the control socket) never opens the dialog, and is
-refused while setup is incomplete. If the portal is unavailable or the user
-cancels, the daemon leaves the control socket in place as the fallback.
+dialog. `Toggle` (D-Bus or the control socket) never opens the dialog; a
+desktop custom shortcut or `myna.toggle` already means the user has a working
+key, and a missing model is reported by the backend. If the portal is
+unavailable or the user cancels, the daemon leaves the control socket in place
+as the fallback.
 
 Once `BindShortcuts` answers 0, the daemon persists a private marker at
 `~/snap/myna/common/.config/myna-desktop/portal-shortcut` (directory 0700,
