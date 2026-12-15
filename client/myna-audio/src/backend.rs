@@ -277,15 +277,22 @@ fn levels(chunk: &PcmChunk) -> (f32, f32, bool) {
     let mut clipped = false;
     for sample in chunk.data.chunks_exact(2) {
         let &[lo, hi] = sample else { continue };
-        let v = i16::from_le_bytes([lo, hi]) as i32;
+        let v = i32::from(i16::from_le_bytes([lo, hi]));
         let mag = v.abs();
         peak = peak.max(mag);
-        clipped |= mag >= i16::MAX as i32;
-        sum_sq += (v as f64) * (v as f64);
+        clipped |= mag >= i32::from(i16::MAX);
+        let vf = f64::from(v);
+        sum_sq += vf * vf;
     }
-    let n = (chunk.data.len() / 2) as f64;
-    let rms = ((sum_sq / n).sqrt() / 32768.0) as f32;
-    (rms, peak as f32 / 32768.0, clipped)
+    #[expect(
+        clippy::as_conversions,
+        reason = "PCM sample count and RMS/peak converted to float levels"
+    )]
+    let (rms, peak_norm) = {
+        let n = (chunk.data.len() / 2) as f64;
+        (((sum_sq / n).sqrt() / 32768.0) as f32, peak as f32 / 32768.0)
+    };
+    (rms, peak_norm, clipped)
 }
 
 /// The chunk's samples summed (linear full scale) and counted; S16LE only,
@@ -320,9 +327,15 @@ impl OffsetMedian {
         if count == 0 {
             return;
         }
-        let mean = sum / count as f64;
-        // An S16 mean lies in [-1, 32767/32768]: bins 0 to 2000.
-        let bin = ((mean + 1.0) * 1000.0).round() as usize;
+        #[expect(
+            clippy::as_conversions,
+            reason = "sample count to f64 mean and mean in [-1, 1] to histogram bin"
+        )]
+        let bin = {
+            let mean = sum / count as f64;
+            // An S16 mean lies in [-1, 32767/32768]: bins 0 to 2000.
+            ((mean + 1.0) * 1000.0).round() as usize
+        };
         if let (Some(weight), Some(bin_sum)) = (self.weights.get_mut(bin), self.sums.get_mut(bin)) {
             *weight += count;
             *bin_sum += sum;
@@ -336,7 +349,12 @@ impl OffsetMedian {
         for (&weight, &sum) in self.weights.iter().zip(&self.sums) {
             seen += weight;
             if weight > 0 && seen >= half {
-                return (sum / weight as f64) as f32;
+                #[expect(
+                    clippy::as_conversions,
+                    reason = "weighted DC offset mean to f32"
+                )]
+                let median = (sum / weight as f64) as f32;
+                return median;
             }
         }
         0.0
@@ -348,11 +366,11 @@ fn sample_sum(chunk: &PcmChunk) -> (f64, u64) {
         return (0.0, 0);
     }
     let samples = chunk.data.chunks_exact(2);
-    let count = samples.len() as u64;
+    let count = u64::try_from(samples.len()).unwrap_or(u64::MAX);
     let sum = samples
         .filter_map(|s| {
             let &[lo, hi] = s else { return None };
-            Some(i16::from_le_bytes([lo, hi]) as f64 / 32768.0)
+            Some(f64::from(i16::from_le_bytes([lo, hi])) / 32768.0)
         })
         .sum();
     (sum, count)
@@ -366,9 +384,13 @@ fn frame_levels(chunk: &PcmChunk, filter: &mut HighPass) -> Vec<(f32, Duration)>
     if chunk.format.sample_width_bytes != 2 {
         return Vec::new();
     }
-    let channels = (chunk.format.channels as usize).max(1);
+    let channels = usize::from(chunk.format.channels).max(1);
     let frame_bytes = channels * 2;
-    let per_frame = (chunk.format.sample_rate_hz as f64 * VOICE_FRAME.as_secs_f64()) as usize;
+    #[expect(
+        clippy::as_conversions,
+        reason = "frame duration in seconds to integer sample count"
+    )]
+    let per_frame = (f64::from(chunk.format.sample_rate_hz) * VOICE_FRAME.as_secs_f64()) as usize;
     let bytes = (per_frame * frame_bytes).max(frame_bytes);
     chunk
         .data
@@ -380,17 +402,22 @@ fn frame_levels(chunk: &PcmChunk, filter: &mut HighPass) -> Vec<(f32, Duration)>
                 .enumerate()
                 .filter_map(|(i, s)| {
                     let &[lo, hi] = s else { return None };
-                    let v = i16::from_le_bytes([lo, hi]) as f32 / 32768.0;
-                    let v = filter.filter(i % channels, v) as f64;
+                    let v = f32::from(i16::from_le_bytes([lo, hi])) / 32768.0;
+                    let v = f64::from(filter.filter(i % channels, v));
                     Some(v * v)
                 })
                 .sum();
-            let n = (frame.len() / 2) as f64;
-            let rms = (sum_sq / n).sqrt() as f32;
-            let duration = Duration::from_secs_f64(
-                frame.len() as f64 / chunk.format.bytes_per_second().max(1) as f64,
-            );
-            (rms, duration)
+            #[expect(
+                clippy::as_conversions,
+                reason = "frame byte count to f64 RMS and duration"
+            )]
+            let (rms, secs) = {
+                let n = (frame.len() / 2) as f64;
+                let rms = (sum_sq / n).sqrt() as f32;
+                let secs = frame.len() as f64 / f64::from(chunk.format.bytes_per_second().max(1));
+                (rms, secs)
+            };
+            (rms, Duration::from_secs_f64(secs))
         })
         .collect()
 }
@@ -428,6 +455,10 @@ mod tests {
     }
 
     /// `seconds` of mono 16 kHz audio, sample `n` of which is `f(n / 16 kHz)`.
+    #[expect(
+        clippy::as_conversions,
+        reason = "test PCM signal generator converts time and amplitude"
+    )]
     fn s16_signal(seconds: f32, mut f: impl FnMut(f32) -> f32) -> PcmChunk {
         let count = (seconds * 16_000.0) as usize;
         let mut data = Vec::with_capacity(count * 2);
@@ -490,9 +521,12 @@ mod tests {
         let mut noise = 1u32;
         let room = move |t: f32| {
             noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            -0.219
-                + 0.008 * (2.0 * std::f32::consts::PI * 15.0 * t).sin()
-                + 0.001 * (noise as f32 / u32::MAX as f32 - 0.5)
+            #[expect(
+                clippy::as_conversions,
+                reason = "test PRNG u32 normalized to 0.0..=1.0 f32"
+            )]
+            let jitter = noise as f32 / u32::MAX as f32 - 0.5;
+            -0.219 + 0.008 * (2.0 * std::f32::consts::PI * 15.0 * t).sin() + 0.001 * jitter
         };
         let mut voice = VoiceTracker::default();
         for (rms, frame) in frame_levels(&s16_signal(60.0, room), &mut voice_filter()) {
@@ -523,8 +557,12 @@ mod tests {
         // Left sits on an offset, right carries a tone: interleaved through
         // one shared state the offset would leak in as a 8 kHz square wave.
         let mut data = Vec::new();
-        for n in 0..1600 {
-            let right = (tone(1_000.0, 0.1)(n as f32 / 16_000.0) * 32768.0) as i16;
+        for n in 0..1600_u16 {
+            #[expect(
+                clippy::as_conversions,
+                reason = "test stereo tone amplitude to i16 PCM"
+            )]
+            let right = (tone(1_000.0, 0.1)(f32::from(n) / 16_000.0) * 32768.0) as i16;
             data.extend_from_slice(&(-7168i16).to_le_bytes());
             data.extend_from_slice(&right.to_le_bytes());
         }
@@ -546,7 +584,9 @@ mod tests {
     fn the_sample_sum_is_signed_and_counts_every_sample() {
         let (sum, count) = sample_sum(&s16_chunk(-7168, 1600));
         assert_eq!(count, 1600);
-        assert!((sum / count as f64 + 0.21875).abs() < 1e-9, "{sum}");
+        #[expect(clippy::as_conversions, reason = "test sample count to f64")]
+        let mean = sum / count as f64;
+        assert!((mean + 0.21875).abs() < 1e-9, "{sum}");
         assert!(sample_sum(&s16_signal(0.1, tone(1_000.0, 0.1))).0.abs() < 0.01);
     }
 

@@ -1496,13 +1496,17 @@ async fn stop_is_prompt() {
 /// Raw interleaved stereo S16LE with independent content per channel, so what
 /// survives the graph's downmix says which channels reached the consumer. A
 /// frequency of 0 Hz is a silent channel.
+#[expect(
+    clippy::as_conversions,
+    reason = "test stereo sine-wave synthesis converts frame index and amplitude"
+)]
 fn write_stereo_probe(path: &std::path::Path, left_hz: f64, right_hz: f64, seconds: f64) {
-    let frames = (PROBE_RATE as f64 * seconds) as usize;
+    let frames = (f64::from(PROBE_RATE) * seconds) as usize;
     let mut pcm = Vec::with_capacity(frames * 4);
     for n in 0..frames {
-        let t = n as f64 / PROBE_RATE as f64;
+        let t = n as f64 / f64::from(PROBE_RATE);
         for hz in [left_hz, right_hz] {
-            let sample = ((std::f64::consts::TAU * hz * t).sin() * 0.5 * i16::MAX as f64) as i16;
+            let sample = ((std::f64::consts::TAU * hz * t).sin() * 0.5 * f64::from(i16::MAX)) as i16;
             pcm.extend_from_slice(&sample.to_le_bytes());
         }
     }
@@ -1557,20 +1561,21 @@ async fn mono_capture_of_a_stereo_source_mixes_in_the_right_channel() {
 
     // Drop the first half second: the graph is still linking, and pw-play may
     // not have reached the sink yet.
+    let half_second = usize::try_from(fmt.sample_rate_hz).unwrap() / 2;
     let samples: Vec<i16> = chunks
         .iter()
         .flat_map(|c| c.data.chunks_exact(2))
         .map(|b| i16::from_le_bytes([b[0], b[1]]))
-        .skip(fmt.sample_rate_hz as usize / 2)
+        .skip(half_second)
         .collect();
     assert!(
-        samples.len() > fmt.sample_rate_hz as usize / 2,
+        samples.len() > half_second,
         "enough audio to analyse, got {} samples",
         samples.len()
     );
     let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
     assert!(
-        peak > i16::MAX as u16 / 10,
+        peak > i16::MAX.unsigned_abs() / 10,
         "the right channel reached the consumer (peak {peak} of {})",
         i16::MAX
     );
@@ -1807,7 +1812,11 @@ async fn capture_hears_the_stream_that_plays_whichever_of_an_apps_streams() {
     let sink = NullSink::spawn("myna-test-tabs-sink");
     let app = "myna-test-tabs";
     let silent_pcm = scratch_dir("tabs-silent").join("silence.raw");
-    std::fs::write(&silent_pcm, vec![0u8; PROBE_RATE as usize * 4 * 20]).expect("write silence");
+    std::fs::write(
+        &silent_pcm,
+        vec![0u8; usize::try_from(PROBE_RATE).unwrap() * 4 * 20],
+    )
+    .expect("write silence");
     let silent = Killed(
         Command::new("pw-cat")
             .args(["--playback", "--raw", "--format", "s16", "--channels", "2"])

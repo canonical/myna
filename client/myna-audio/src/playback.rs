@@ -66,7 +66,9 @@ impl Clip {
             .map_err(|e| PlaybackError(format!("not an Ogg Vorbis stream: {e}")))?;
         let rate = reader.ident_hdr.audio_sample_rate;
         let channels = u32::from(reader.ident_hdr.audio_channels);
-        let limit = (u64::from(rate) * MAX_CLIP.as_secs() * u64::from(channels)) as usize;
+        let limit =
+            usize::try_from(u64::from(rate) * MAX_CLIP.as_secs() * u64::from(channels))
+                .unwrap_or(usize::MAX);
         let mut samples = Vec::new();
         while samples.len() < limit {
             match reader.read_dec_packet_itl() {
@@ -79,7 +81,9 @@ impl Clip {
                     // The last page's granule position is the true length;
                     // the final packet decodes to a whole block past it.
                     if let Some(frames) = reader.get_last_absgp() {
-                        samples.truncate((frames * u64::from(channels)) as usize);
+                        samples.truncate(
+                            usize::try_from(frames * u64::from(channels)).unwrap_or(usize::MAX),
+                        );
                     }
                     break;
                 }
@@ -124,18 +128,20 @@ impl Clip {
     }
 
     pub fn duration(&self) -> Duration {
-        let frames = self.samples.len() as u64 / u64::from(self.channels);
+        let frames =
+            u64::try_from(self.samples.len()).unwrap_or(u64::MAX) / u64::from(self.channels);
         Duration::from_micros(frames * 1_000_000 / u64::from(self.rate))
     }
 
     fn frame_bytes(&self) -> usize {
-        SAMPLE_BYTES * self.channels as usize
+        SAMPLE_BYTES * usize::try_from(self.channels).unwrap_or(usize::MAX)
     }
 
     /// Copy the next frames into `out`, whole frames only, returning how many
     /// bytes were written.
     fn fill(&self, cursor: &mut usize, out: &mut [u8]) -> usize {
-        let room = out.len() / self.frame_bytes() * self.channels as usize;
+        let room =
+            out.len() / self.frame_bytes() * usize::try_from(self.channels).unwrap_or(usize::MAX);
         let take = room.min(self.samples.len() - *cursor);
         for (slot, sample) in out.chunks_exact_mut(SAMPLE_BYTES).zip(
             self.samples
@@ -263,8 +269,8 @@ fn play_as(
                         let written = data.data().map_or(0, |out| clip.fill(cursor, out));
                         let chunk = data.chunk_mut();
                         *chunk.offset_mut() = 0;
-                        *chunk.stride_mut() = clip.frame_bytes() as i32;
-                        *chunk.size_mut() = written as u32;
+                        *chunk.stride_mut() = i32::try_from(clip.frame_bytes()).unwrap_or(i32::MAX);
+                        *chunk.size_mut() = u32::try_from(written).unwrap_or(u32::MAX);
                     }
                 }
                 if *cursor == clip.samples.len() {
@@ -389,7 +395,7 @@ mod tests {
         let clip = Clip {
             rate: 8,
             channels: 2,
-            samples: (0..10).map(|n| n as f32).collect(),
+            samples: (0..10_u16).map(f32::from).collect(),
         };
         let mut cursor = 0;
         let mut out = [0u8; 12];

@@ -116,8 +116,12 @@ impl CaptureBackend for ScriptedBackend {
 
 /// Whole-frame zeroed PCM of `duration` in `format`.
 fn silence(format: &AudioFormat, duration: Duration) -> Bytes {
-    let frame = (format.channels as usize * format.sample_width_bytes as usize).max(1);
-    let mut n = (format.bytes_per_second().max(1) as f64 * duration.as_secs_f64()) as usize;
+    let frame = (usize::from(format.channels) * usize::from(format.sample_width_bytes)).max(1);
+    #[expect(
+        clippy::as_conversions,
+        reason = "duration in seconds to PCM byte length"
+    )]
+    let mut n = (f64::from(format.bytes_per_second().max(1)) * duration.as_secs_f64()) as usize;
     n -= n % frame;
     Bytes::from(vec![0u8; n])
 }

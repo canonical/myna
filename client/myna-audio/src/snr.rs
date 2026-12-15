@@ -52,11 +52,19 @@ impl SnrEstimator {
     pub(crate) fn new(sample_rate_hz: u32, channels: usize) -> Self {
         let channels = channels.max(1);
         let rate = f64::from(sample_rate_hz.max(1));
+        #[expect(
+            clippy::as_conversions,
+            reason = "frame and minimum-window durations in seconds to sample counts"
+        )]
+        let (frame_samples, min_samples) = (
+            ((rate * FRAME.as_secs_f64()) as usize * channels).max(channels),
+            (rate * MIN_SECONDS) as u64 * u64::try_from(channels).unwrap_or(u64::MAX),
+        );
         Self {
             filter: HighPass::new(sample_rate_hz, channels, HIGH_PASS_HZ),
             channels,
-            frame_samples: ((rate * FRAME.as_secs_f64()) as usize * channels).max(channels),
-            min_samples: (rate * MIN_SECONDS) as u64 * channels as u64,
+            frame_samples,
+            min_samples,
             heard: Wada::default(),
         }
     }
@@ -121,12 +129,23 @@ impl Wada {
         if self.sum_abs <= 0.0 {
             return None;
         }
-        let n = self.count as f64;
-        Some(snr_for(((self.sum_abs / n).ln() - self.sum_ln / n) as f32))
+        #[expect(
+            clippy::as_conversions,
+            reason = "WADA sample count to f64 and log-ratio statistic to f32"
+        )]
+        let g = {
+            let n = self.count as f64;
+            ((self.sum_abs / n).ln() - self.sum_ln / n) as f32
+        };
+        Some(snr_for(g))
     }
 }
 
 /// Linear interpolation of the table, clamped at both ends.
+#[expect(
+    clippy::as_conversions,
+    reason = "small WADA lookup table index (0..=70) to f32 dB offset"
+)]
 fn snr_for(g: f32) -> f32 {
     let i = WADA_G.partition_point(|&t| t < g);
     if i == 0 {
@@ -153,6 +172,10 @@ mod tests {
     struct Rng(u64);
 
     impl Rng {
+        #[expect(
+            clippy::as_conversions,
+            reason = "test xorshift64* 53-bit mantissa normalized to (0, 1) f64"
+        )]
         fn uniform(&mut self) -> f64 {
             self.0 ^= self.0 >> 12;
             self.0 ^= self.0 << 25;
@@ -181,6 +204,10 @@ mod tests {
     }
 
     /// Gamma(0.4) "speech" at unit RMS plus white noise at `snr_db`.
+    #[expect(
+        clippy::as_conversions,
+        reason = "test synthetic speech length to usize/f64"
+    )]
     fn mixture(seconds: f64, snr_db: f64, seed: u64) -> Vec<f64> {
         let mut rng = Rng(seed);
         let n = (seconds * f64::from(RATE)) as usize;
@@ -202,7 +229,9 @@ mod tests {
         let data: Vec<u8> = samples
             .iter()
             .flat_map(|s| {
-                ((s * gain * 32768.0).round().clamp(-32768.0, 32767.0) as i16).to_le_bytes()
+                #[expect(clippy::as_conversions, reason = "test f64 sample clamped to i16")]
+                let sample = (s * gain * 32768.0).round().clamp(-32768.0, 32767.0) as i16;
+                sample.to_le_bytes()
             })
             .collect();
         PcmChunk::new(Bytes::from(data), AudioFormat::default())
@@ -221,7 +250,9 @@ mod tests {
         for (snr, seed) in [(0.0, 1), (10.0, 2), (20.0, 3), (30.0, 4)] {
             let mut wada = Wada::default();
             for s in mixture(4.0, snr, seed) {
-                wada.add(s as f32);
+                #[expect(clippy::as_conversions, reason = "test f64 mixture to f32 WADA input")]
+                let sample = s as f32;
+                wada.add(sample);
             }
             let got = wada.snr_db().unwrap();
             assert!(
@@ -275,7 +306,9 @@ mod tests {
             .collect();
         let white: Vec<f64> = speech.iter().map(|_| rng.gauss()).collect();
         let at_unit_power = |noise: &[f64]| {
-            let rms = (noise.iter().map(|b| b * b).sum::<f64>() / noise.len() as f64).sqrt();
+            #[expect(clippy::as_conversions, reason = "test noise length to f64 for RMS")]
+            let len = noise.len() as f64;
+            let rms = (noise.iter().map(|b| b * b).sum::<f64>() / len).sqrt();
             let mixed: Vec<f64> = speech.iter().zip(noise).map(|(s, b)| s + b / rms).collect();
             estimate(&[chunk(&mixed, 0.05)]).unwrap()
         };
@@ -291,8 +324,9 @@ mod tests {
     fn digital_silence_is_left_out() {
         let signal = mixture(2.0, 10.0, 7);
         let alone = estimate(&[chunk(&signal, 0.05)]).unwrap();
+        let rate = usize::try_from(RATE).unwrap();
         let after_a_switch =
-            estimate(&[chunk(&vec![0.0; RATE as usize], 1.0), chunk(&signal, 0.05)]).unwrap();
+            estimate(&[chunk(&vec![0.0; rate], 1.0), chunk(&signal, 0.05)]).unwrap();
         assert!(
             (alone - after_a_switch).abs() < 0.5,
             "{alone} vs {after_a_switch}"
@@ -303,7 +337,7 @@ mod tests {
     /// a frame at a time, not sample by sample.
     #[test]
     fn a_frame_with_any_sound_counts_whole() {
-        let sparse: Vec<f64> = (0..RATE as usize / 2)
+        let sparse: Vec<f64> = (0..usize::try_from(RATE).unwrap() / 2)
             .map(|n| if n % 320 == 0 { 0.1 } else { 0.0 })
             .collect();
         assert!(estimate(&[chunk(&sparse, 1.0)]).is_some());
@@ -329,7 +363,10 @@ mod tests {
     fn nothing_is_claimed_before_half_a_second_of_audio() {
         let signal = mixture(0.4, 10.0, 8);
         assert_eq!(estimate(&[chunk(&signal, 0.05)]), None);
-        assert_eq!(estimate(&[chunk(&vec![0.0; RATE as usize * 3], 1.0)]), None);
+        assert_eq!(
+            estimate(&[chunk(&vec![0.0; usize::try_from(RATE).unwrap() * 3], 1.0)]),
+            None
+        );
         assert!(estimate(&[chunk(&mixture(0.6, 10.0, 8), 0.05)]).is_some());
     }
 

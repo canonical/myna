@@ -162,7 +162,8 @@ async fn buffer_holds_all_audio_and_never_drops() {
     assert_eq!(chunks.len(), 10, "all 10 captured chunks survive");
     for (i, chunk) in chunks.iter().enumerate() {
         assert_eq!(
-            chunk.data[0], i as u8,
+            chunk.data[0],
+            u8::try_from(i).unwrap(),
             "chunks arrive in capture order, none lost"
         );
     }

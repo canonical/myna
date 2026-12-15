@@ -111,8 +111,13 @@ impl AudioSource for CaptureSource {
 
     fn capture(self: Box<Self>) -> CaptureStream {
         let frame_bytes =
-            (self.format.channels as usize * self.format.sample_width_bytes as usize).max(1);
-        let bps = self.format.bytes_per_second().max(1) as f64;
+            (usize::from(self.format.channels) * usize::from(self.format.sample_width_bytes))
+                .max(1);
+        let bps = f64::from(self.format.bytes_per_second().max(1));
+        #[expect(
+            clippy::as_conversions,
+            reason = "chunk duration in seconds to PCM byte length"
+        )]
         let mut chunk_bytes = (bps * self.chunk.as_secs_f64()) as usize;
         chunk_bytes -= chunk_bytes % frame_bytes;
         chunk_bytes = chunk_bytes.max(frame_bytes);
@@ -120,6 +125,10 @@ impl AudioSource for CaptureSource {
         // bound* — generous enough that normal dictation (incl. a slow cold
         // load) never trips it, but finite so a service that can't keep up
         // faults instead of growing without bound (see `crate::ring`).
+        #[expect(
+            clippy::as_conversions,
+            reason = "ring depth in seconds to PCM byte capacity"
+        )]
         let max_bytes = ((bps * self.ring_depth.as_secs_f64()) as usize).max(chunk_bytes);
 
         let ring = Ring::new(max_bytes, self.format);

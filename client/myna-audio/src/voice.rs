@@ -126,6 +126,10 @@ pub(crate) struct HighPass {
 
 impl HighPass {
     pub(crate) fn new(sample_rate_hz: u32, channels: usize, cutoff_hz: f32) -> Self {
+        #[expect(
+            clippy::as_conversions,
+            reason = "sample rate Hz to f32 for high-pass filter pole"
+        )]
         let pole = (-2.0 * std::f32::consts::PI * cutoff_hz / sample_rate_hz.max(1) as f32).exp();
         Self {
             pole,
@@ -151,7 +155,7 @@ mod tests {
     use super::*;
 
     fn feed(tracker: &mut VoiceTracker, rms: f32, duration: Duration) {
-        let frames = (duration.as_millis() / FRAME.as_millis()) as usize;
+        let frames = usize::try_from(duration.as_millis() / FRAME.as_millis()).unwrap();
         for _ in 0..frames {
             tracker.observe(rms, FRAME);
         }

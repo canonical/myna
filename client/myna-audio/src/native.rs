@@ -47,6 +47,10 @@ use crate::backend::{CaptureBackend, CaptureSpec, Producer, TargetKind};
 
 /// Width of `spa_audio_info_raw`'s channel-position array, which
 /// [`AudioInfoRaw::set_position`] takes whole regardless of the channel count.
+#[expect(
+    clippy::as_conversions,
+    reason = "SPA_AUDIO_MAX_CHANNELS C u32 constant to Rust array length"
+)]
 const MAX_CHANNELS: usize = pipewire::spa::sys::SPA_AUDIO_MAX_CHANNELS as usize;
 
 /// How often the loop thread drains the realtime ring and checks the
@@ -227,7 +231,7 @@ struct Continuity {
 impl Continuity {
     fn new(rate: u32) -> Self {
         Self {
-            rate: rate as f64,
+            rate: f64::from(rate),
             domain: None,
             last_ticks: None,
             owed: 0.0,
@@ -260,6 +264,7 @@ impl Continuity {
     /// after it, so it takes two in a row to count. An empty delivery is no
     /// cycle at all.
     fn measure(&mut self, frames: u64) -> bool {
+        #[expect(clippy::as_conversions, reason = "frame count to f64 cycle length")]
         let frames = frames as f64;
         if frames == 0.0 {
             return false;
@@ -298,7 +303,12 @@ impl Continuity {
         // split cycle) produced nothing over this interval. Its frames still
         // arrived, so they still count.
         let expected = if ticks > last && denom != 0 {
-            (ticks - last) as f64 * num as f64 * self.rate / denom as f64
+            #[expect(
+                clippy::as_conversions,
+                reason = "PipeWire stream clock tick delta to f64 frames"
+            )]
+            let delta = (ticks - last) as f64;
+            delta * f64::from(num) * self.rate / f64::from(denom)
         } else {
             0.0
         };
@@ -306,7 +316,9 @@ impl Continuity {
             self.cycle = expected;
         }
         let tolerance = LOSS_TOLERANCE.as_secs_f64() * self.rate;
-        self.owed = (self.owed + expected - frames as f64).max(-self.cycle.max(tolerance));
+        #[expect(clippy::as_conversions, reason = "delivered frame count to f64")]
+        let frames_f64 = frames as f64;
+        self.owed = (self.owed + expected - frames_f64).max(-self.cycle.max(tolerance));
         if self.owed <= tolerance {
             self.unrepaid = None;
             return None;
@@ -318,7 +330,7 @@ impl Continuity {
                 None
             }
             Some(arrived) => {
-                *arrived += frames as f64;
+                *arrived += frames_f64;
                 (*arrived >= LOSS_CONFIRM.as_secs_f64() * self.rate)
                     .then(|| Duration::from_secs_f64(self.owed / self.rate))
             }
@@ -471,7 +483,7 @@ impl Mix {
             Mix::Passthrough { frame_bytes } => *frame_bytes,
             Mix::Select { in_channels, .. } => in_channels * 2,
         };
-        (samples.len() / frame_bytes) as u64
+        u64::try_from(samples.len() / frame_bytes).unwrap_or(u64::MAX)
     }
 }
 
@@ -517,7 +529,7 @@ impl DataPath {
                 buckets,
             } => match self
                 .ring
-                .write_chunk_uninit(frames as usize * buckets.len() * 2)
+                .write_chunk_uninit(usize::try_from(frames).unwrap_or(usize::MAX) * buckets.len() * 2)
             {
                 Ok(chunk) => {
                     chunk.fill_from_iter(downmix_s16(samples, *in_channels, buckets));
@@ -578,8 +590,8 @@ fn realtime_process(mut path: DataPath) -> impl FnMut(&Stream, &mut ()) + Send +
             let Some(data) = buffer.datas_mut().first_mut() else {
                 continue;
             };
-            let size = data.chunk().size() as usize;
-            let offset = data.chunk().offset() as usize;
+            let size = usize::try_from(data.chunk().size()).unwrap_or(usize::MAX);
+            let offset = usize::try_from(data.chunk().offset()).unwrap_or(usize::MAX);
             let Some(samples) = data.data() else {
                 continue;
             };
@@ -751,7 +763,11 @@ fn mix_into(mixed: &mut Vec<u8>, more: &[u8]) {
 /// The realtime ring for `format`, every page touched here so the data thread
 /// never takes a page fault on first write.
 fn realtime_ring(format: myna_core::AudioFormat) -> (rtrb::Producer<u8>, rtrb::Consumer<u8>) {
-    let capacity = (format.bytes_per_second() as f64 * REALTIME_BUFFER.as_secs_f64()) as usize;
+    #[expect(
+        clippy::as_conversions,
+        reason = "realtime ring buffer duration in seconds to byte capacity"
+    )]
+    let capacity = (f64::from(format.bytes_per_second()) * REALTIME_BUFFER.as_secs_f64()) as usize;
     let (mut tx, mut rx) = rtrb::RingBuffer::new(capacity.max(1));
     if let Ok(chunk) = tx.write_chunk_uninit(tx.slots()) {
         chunk.fill_from_iter(std::iter::repeat(0));
@@ -1271,8 +1287,8 @@ fn open_leg(
         Arc::clone(&shared),
         Mix::new(
             selection.as_deref(),
-            stream_channels as usize,
-            ctx.format.channels as usize,
+            usize::try_from(stream_channels).unwrap_or(usize::MAX),
+            usize::from(ctx.format.channels),
         ),
         ctx.format.sample_rate_hz,
     );
@@ -1370,8 +1386,8 @@ fn final_ending(why: Option<Ending>, loss: Option<Loss>) -> Option<Ending> {
 /// to the negotiated count (T025); otherwise the negotiated count itself.
 fn stream_channels(selection: Option<&[u8]>, negotiated: u8) -> u32 {
     match selection {
-        Some(indices) => indices.iter().max().map_or(1, |&max| max as u32 + 1),
-        None => negotiated as u32,
+        Some(indices) => indices.iter().max().map_or(1, |&max| u32::from(max) + 1),
+        None => u32::from(negotiated),
     }
 }
 
@@ -1421,7 +1437,7 @@ fn channel_buckets(selected: &[u8], out_channels: usize) -> Vec<Vec<usize>> {
     let mut buckets = vec![Vec::new(); out_channels];
     for (n, &ch) in selected.iter().enumerate() {
         if let Some(bucket) = buckets.get_mut(n % out_channels) {
-            bucket.push(ch as usize);
+            bucket.push(usize::from(ch));
         }
     }
     buckets
@@ -1445,10 +1461,14 @@ fn downmix_s16<'a>(
                         return (sum, count);
                     };
                     let sample = i16::from_le_bytes([lo, hi]);
-                    (sum + sample as i32, count + 1)
+                    (sum + i32::from(sample), count + 1)
                 },
             );
-            let mixed = if count > 0 { (sum / count) as i16 } else { 0 };
+            let mixed = if count > 0 {
+                i16::try_from(sum / count).unwrap_or(0)
+            } else {
+                0
+            };
             mixed.to_le_bytes()
         })
     })
@@ -1671,8 +1691,10 @@ mod tests {
     ) -> Option<Duration> {
         let mut lost = None;
         let mut sent = 0;
-        while sent < (LOSS_CONFIRM.as_secs_f64() * 16_000.0) as u64 {
-            *ticks += frames * denom as u64 / (num as u64 * 16_000);
+        #[expect(clippy::as_conversions, reason = "test confirmation window to frame count")]
+        let confirm_frames = (LOSS_CONFIRM.as_secs_f64() * 16_000.0) as u64;
+        while sent < confirm_frames {
+            *ticks += frames * u64::from(denom) / (u64::from(num) * 16_000);
             lost = lost.or(c.delivered(*ticks, (num, denom), frames));
             sent += frames;
         }
@@ -1951,6 +1973,7 @@ mod tests {
         let mut c = Continuity::new(16_000);
         assert_eq!(c.delivered(0, same, 1_000), None);
         assert_eq!(c.delivered(1_000, same, 1_000), None, "a 1000-frame cycle");
+        #[expect(clippy::as_conversions, reason = "test tolerance window to frame count")]
         let tolerance = (LOSS_TOLERANCE.as_secs_f64() * 16_000.0) as u64;
         let mut ticks = 1_000 + 1_000 + 1_000 + tolerance;
         assert_eq!(c.delivered(ticks, same, 1_000), None);
@@ -2066,7 +2089,9 @@ mod tests {
             owed += 1024.0 * 16_000.0 / 44_100.0;
             let frames = owed.floor();
             owed -= frames;
-            assert_eq!(c.delivered(ticks, rate, frames as u64), None);
+            #[expect(clippy::as_conversions, reason = "test floored frame count to u64")]
+            let delivered = frames as u64;
+            assert_eq!(c.delivered(ticks, rate, delivered), None);
         }
         ticks += 2 * CYCLE;
         assert_eq!(c.delivered(ticks, rate, 372), None);

@@ -96,8 +96,9 @@ impl Ring {
                 // already-queued audio still drains before the fault, which is
                 // delivered once via the normal `fault` path in `next`.
                 inner.done = true;
+                #[expect(clippy::as_conversions, reason = "buffered byte count to f64 seconds")]
                 let secs =
-                    inner.peak_bytes as f64 / (inner.format.bytes_per_second().max(1) as f64);
+                    inner.peak_bytes as f64 / f64::from(inner.format.bytes_per_second().max(1));
                 let fault = CaptureError::Overloaded(secs);
                 inner.fault = Some(fault.clone());
                 self.notify.notify_one();
@@ -211,7 +212,7 @@ mod tests {
         r.push(chunk(0, 100));
         assert_eq!(r.next().await.unwrap().unwrap().data[0], 0);
         for i in 1..=1000u32 {
-            r.push(chunk((i % 250) as u8, 100));
+            r.push(chunk(u8::try_from(i % 250).unwrap(), 100));
         }
         r.finish(None);
         let mut count = 0usize;
