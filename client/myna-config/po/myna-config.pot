@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 13:54+0000\n"
+"POT-Creation-Date: 2026-12-15 17:02+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -106,12 +106,12 @@ msgid "Log Out"
 msgstr ""
 
 #: data/main-window.blp:51 data/onboarding-window.blp:7
-#: src/onboarding_ui.rs:1682 src/shortcut_ui.rs:592 src/graphs_view.rs:90
+#: src/onboarding_ui.rs:1724 src/shortcut_ui.rs:592 src/graphs_view.rs:91
 msgid "Dictation"
 msgstr ""
 
 #: data/main-window.blp:58 src/kind_tabs.rs:46 src/kind_tabs.rs:96
-#: src/graphs_view.rs:91
+#: src/graphs_view.rs:92
 msgid "Captions"
 msgstr ""
 
@@ -153,7 +153,7 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: data/onboarding-components.blp:18 src/onboarding_ui.rs:1683
+#: data/onboarding-components.blp:18 src/onboarding_ui.rs:1725
 msgid "Install components"
 msgstr ""
 
@@ -171,7 +171,7 @@ msgstr ""
 msgid "Installing…"
 msgstr ""
 
-#: data/onboarding-shortcut.blp:18 src/onboarding_ui.rs:1684
+#: data/onboarding-shortcut.blp:18 src/onboarding_ui.rs:1726
 msgid "How to dictate"
 msgstr ""
 
@@ -193,7 +193,7 @@ msgstr ""
 msgid "Dictation runs locally, with no data leaving your computer."
 msgstr ""
 
-#: data/onboarding-window.blp:24 src/onboarding_ui.rs:1027
+#: data/onboarding-window.blp:24 src/onboarding_ui.rs:1047
 msgid "Next"
 msgstr ""
 
@@ -230,7 +230,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app.rs:146 src/graphs_ui.rs:1629 src/processing_ui.rs:851
+#: src/app.rs:146 src/graphs_ui.rs:1650 src/processing_ui.rs:851
 msgid "Model Settings"
 msgstr ""
 
@@ -292,7 +292,7 @@ msgstr ""
 msgid "The model changed while it was being switched on. Try again."
 msgstr ""
 
-#: src/backend_ui/mod.rs:286 src/backend_ui/mod.rs:356 src/onboarding_ui.rs:785
+#: src/backend_ui/mod.rs:286 src/backend_ui/mod.rs:356 src/onboarding_ui.rs:797
 #: src/ui/status_page.rs:70 src/processing_ui.rs:677
 msgid "Details"
 msgstr ""
@@ -886,154 +886,154 @@ msgstr ""
 msgid "{failure}. {advice}"
 msgstr ""
 
-#: src/onboarding_ui.rs:748
+#: src/onboarding_ui.rs:760
 msgid "Could not cancel the install"
 msgstr ""
 
-#: src/onboarding_ui.rs:906 src/onboarding_ui.rs:913 src/onboarding_ui.rs:1211
+#: src/onboarding_ui.rs:918 src/onboarding_ui.rs:925 src/onboarding_ui.rs:1231
 msgid "Could not set up Dictation"
 msgstr ""
 
-#: src/onboarding_ui.rs:908
+#: src/onboarding_ui.rs:920
 msgid "The system is busy installing software. Try again in a moment."
 msgstr ""
 
-#: src/onboarding_ui.rs:1029
+#: src/onboarding_ui.rs:1049
 msgid "Continue to the next onboarding step."
 msgstr ""
 
-#: src/onboarding_ui.rs:1032
+#: src/onboarding_ui.rs:1052
 msgid "Done"
 msgstr ""
 
-#: src/onboarding_ui.rs:1034
+#: src/onboarding_ui.rs:1054
 msgid "Close Myna Settings."
 msgstr ""
 
-#: src/onboarding_ui.rs:1107
+#: src/onboarding_ui.rs:1127
 msgid "Cancelling the install…"
 msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "4.2 GB".
-#: src/onboarding_ui.rs:1133
+#: src/onboarding_ui.rs:1153
 msgid "Up to {size}"
 msgstr ""
 
-#: src/onboarding_ui.rs:1150 src/diagnostics.rs:1017
+#: src/onboarding_ui.rs:1170 src/diagnostics.rs:1017
 msgid ""
 "Another input method is in use, and Dictation types through IBus. Choose "
 "IBus in the system settings."
 msgstr ""
 
-#: src/onboarding_ui.rs:1154
+#: src/onboarding_ui.rs:1174
 msgid ""
 "The input method IBus is not installed. Install the “ibus” package, then log "
 "out and back in."
 msgstr ""
 
-#: src/onboarding_ui.rs:1159
+#: src/onboarding_ui.rs:1179
 msgid "Dictation is not set up yet. Select Next to try again."
 msgstr ""
 
-#: src/onboarding_ui.rs:1161
+#: src/onboarding_ui.rs:1181
 msgid "Setup status unavailable. The log has the details."
 msgstr ""
 
-#: src/onboarding_ui.rs:1274
+#: src/onboarding_ui.rs:1294
 msgid "Enabling user daemons support"
 msgstr ""
 
-#: src/onboarding_ui.rs:1275
+#: src/onboarding_ui.rs:1295
 msgid "Installing Dictation app"
 msgstr ""
 
-#: src/onboarding_ui.rs:1276
+#: src/onboarding_ui.rs:1296
 msgid "Installing speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui.rs:1277
+#: src/onboarding_ui.rs:1297
 msgid "Setting up the input method"
 msgstr ""
 
-#: src/onboarding_ui.rs:1278
+#: src/onboarding_ui.rs:1298
 msgid "Setting up the dictation indicator"
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
-#: src/onboarding_ui.rs:1289
+#: src/onboarding_ui.rs:1309
 msgid "{step} ({percent}%)"
 msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "740 MB".
-#: src/onboarding_ui.rs:1297
+#: src/onboarding_ui.rs:1317
 msgid "Downloading speech-to-text model, {size}"
 msgstr ""
 
-#: src/onboarding_ui.rs:1302
+#: src/onboarding_ui.rs:1322
 msgid "Waiting for the store to send the speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui.rs:1305
+#: src/onboarding_ui.rs:1325
 msgid "Waiting for the store to send the Dictation app"
 msgstr ""
 
-#: src/onboarding_ui.rs:1308
+#: src/onboarding_ui.rs:1328
 msgid ""
 "Still waiting for the store. Check your internet connection: the install "
 "resumes when it answers."
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model".
-#: src/onboarding_ui.rs:1312
+#: src/onboarding_ui.rs:1332
 msgid "{step}: the snap service is not answering"
 msgstr ""
 
-#: src/onboarding_ui.rs:1323
+#: src/onboarding_ui.rs:1343
 msgid "Could not let Myna run in the background"
 msgstr ""
 
-#: src/onboarding_ui.rs:1324
+#: src/onboarding_ui.rs:1344
 msgid "Installing the Dictation app failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1325
+#: src/onboarding_ui.rs:1345
 msgid "Installing the speech-to-text model failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1326
+#: src/onboarding_ui.rs:1346
 msgid "Setting up the input method failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1328
+#: src/onboarding_ui.rs:1348
 msgid "Setting up the dictation indicator failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1375
+#: src/onboarding_ui.rs:1395
 msgid "Log out from your desktop's menu."
 msgstr ""
 
-#: src/onboarding_ui.rs:1382
+#: src/onboarding_ui.rs:1402
 msgid "Could not ask the desktop to log out."
 msgstr ""
 
 #. TRANSLATORS: a download size in megabytes, such as "776 MB"; the space is a no-break space.
-#: src/onboarding_ui.rs:1628
+#: src/onboarding_ui.rs:1670
 msgid "{megabytes} MB"
 msgstr ""
 
-#: src/onboarding_ui.rs:1636
+#: src/onboarding_ui.rs:1678
 msgid "Checking the installation"
 msgstr ""
 
-#: src/onboarding_ui.rs:1641
+#: src/onboarding_ui.rs:1683
 msgid "Waiting for other software changes to finish"
 msgstr ""
 
-#: src/onboarding_ui.rs:1643
+#: src/onboarding_ui.rs:1685
 msgid "Setting up speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui.rs:1644
+#: src/onboarding_ui.rs:1686
 msgid "Starting dictation"
 msgstr ""
 
@@ -1476,7 +1476,7 @@ msgid "Process"
 msgstr ""
 
 #: src/diagnostics.rs:870 src/diagnostics.rs:1000 src/diagnostics.rs:1236
-#: src/graphs_ui.rs:1693
+#: src/graphs_ui.rs:1714
 msgid "not running"
 msgstr ""
 
@@ -1794,22 +1794,27 @@ msgstr[1] ""
 msgid "Best for {language}"
 msgstr ""
 
+#. TRANSLATORS: {language} is the language the step's text is in.
+#: src/model_family.rs:296 src/graph_edit.rs:376
+msgid "Cannot run on {language}"
+msgstr ""
+
 #. TRANSLATORS: Shown under "Manage Speech Models" when a model not installed would transcribe the user's language better. {language} is that language named in itself, such as "Deutsch" or "中文", inserted as-is in the nominative. If your grammar would inflect it, rephrase, e.g. "Dostępny jest lepszy model dla języka: {language}".
-#: src/model_family.rs:292
+#: src/model_family.rs:306
 msgid "A better model for {language} is available"
 msgstr ""
 
-#: src/model_family.rs:295
+#: src/model_family.rs:309
 msgid "A recommended model is available"
 msgstr ""
 
 #. TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper", and {percent} how much of its download has arrived, a number from 0 to 100.
-#: src/model_family.rs:305
+#: src/model_family.rs:319
 msgid "Installing {model} {percent}%"
 msgstr ""
 
 #. TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper".
-#: src/model_family.rs:308
+#: src/model_family.rs:322
 msgid "Installing {model}…"
 msgstr ""
 
@@ -2035,11 +2040,6 @@ msgstr ""
 msgid "Nothing to do: already {language}"
 msgstr ""
 
-#. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:376
-msgid "Cannot run on {language}"
-msgstr ""
-
 #: src/graphs_ui.rs:107
 msgid "Caption Setups"
 msgstr ""
@@ -2052,7 +2052,7 @@ msgstr ""
 msgid "Your Setups"
 msgstr ""
 
-#: src/graphs_ui.rs:183 src/graphs_ui.rs:1475
+#: src/graphs_ui.rs:183 src/graphs_ui.rs:1488
 msgid "No speech model"
 msgstr ""
 
@@ -2226,46 +2226,46 @@ msgstr ""
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui.rs:1441
+#: src/graphs_ui.rs:1454
 msgid "Back"
 msgstr ""
 
-#: src/graphs_ui.rs:1462
+#: src/graphs_ui.rs:1475
 msgid "Used by every setup that does not choose its own model"
 msgstr ""
 
 #. TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
-#: src/graphs_ui.rs:1477
+#: src/graphs_ui.rs:1490
 msgid "Same as everyone ({model})"
 msgstr ""
 
-#: src/graphs_ui.rs:1540
+#: src/graphs_ui.rs:1561
 msgid "Changing model…"
 msgstr ""
 
 #. TRANSLATORS: Under a speech model a captions setup cannot use: it writes only once the speaker pauses.
-#: src/graphs_ui.rs:1542
+#: src/graphs_ui.rs:1563
 msgid "Writes only after a pause"
 msgstr ""
 
-#: src/graphs_ui.rs:1582
+#: src/graphs_ui.rs:1603
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui.rs:1598
+#: src/graphs_ui.rs:1619
 msgid "Change the Shared Model"
 msgstr ""
 
-#: src/graphs_ui.rs:1698
+#: src/graphs_ui.rs:1719
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui.rs:1701
+#: src/graphs_ui.rs:1722
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui.rs:1707
+#: src/graphs_ui.rs:1728
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
@@ -2298,7 +2298,7 @@ msgstr ""
 msgid "Cannot run"
 msgstr ""
 
-#: src/captions_live.rs:139 src/graphs_view.rs:292 src/graphs_view.rs:368
+#: src/captions_live.rs:139 src/graphs_view.rs:293 src/graphs_view.rs:368
 msgid "Modified"
 msgstr ""
 
@@ -2436,134 +2436,134 @@ msgstr ""
 msgid "No setups yet"
 msgstr ""
 
-#: src/graphs_view.rs:35 src/processing_ui.rs:1372
-msgid "Nothing"
+#: src/graphs_view.rs:36
+msgid "As spoken"
 msgstr ""
 
-#: src/graphs_view.rs:36
+#: src/graphs_view.rs:37
 msgid "Clean and tidy"
 msgstr ""
 
 #. TRANSLATORS: the name of a processing step.
-#: src/graphs_view.rs:37 po/task-labels.rs:87
+#: src/graphs_view.rs:38 po/task-labels.rs:87
 msgid "Translate"
 msgstr ""
 
-#: src/graphs_view.rs:38
+#: src/graphs_view.rs:39
 msgid "Interpreter"
 msgstr ""
 
-#: src/graphs_view.rs:39
+#: src/graphs_view.rs:40
 msgid "Caption a video or call"
 msgstr ""
 
-#: src/graphs_view.rs:48
+#: src/graphs_view.rs:49
 msgid "Experimental · English only"
 msgstr ""
 
-#: src/graphs_view.rs:58
+#: src/graphs_view.rs:59
 msgid "Your words, unchanged"
 msgstr ""
 
-#: src/graphs_view.rs:59
+#: src/graphs_view.rs:60
 msgid "Words on screen for one app, such as Firefox"
 msgstr ""
 
-#: src/graphs_view.rs:60
+#: src/graphs_view.rs:61
 msgid "Drops “um”s and repeats, writes numbers as digits"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language typed, such as "Français".
-#: src/graphs_view.rs:69
+#: src/graphs_view.rs:70
 msgid "Types your words in {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language read aloud, such as "Français".
-#: src/graphs_view.rs:81
+#: src/graphs_view.rs:82
 msgid "Types what you say, reads it aloud in {language}"
 msgstr ""
 
-#: src/graphs_view.rs:92
+#: src/graphs_view.rs:93
 msgid "Files"
 msgstr ""
 
-#: src/graphs_view.rs:98 src/sources.rs:128 src/sources.rs:213
+#: src/graphs_view.rs:99 src/sources.rs:128 src/sources.rs:213
 msgid "Default microphone"
 msgstr ""
 
-#: src/graphs_view.rs:108
+#: src/graphs_view.rs:109
 msgid "Type into the app"
 msgstr ""
 
-#: src/graphs_view.rs:109
+#: src/graphs_view.rs:110
 msgid "Captions on screen"
 msgstr ""
 
-#: src/graphs_view.rs:110
+#: src/graphs_view.rs:111
 msgid "Copy to the clipboard"
 msgstr ""
 
-#: src/graphs_view.rs:112
+#: src/graphs_view.rs:113
 msgid "Read aloud"
 msgstr ""
 
-#: src/graphs_view.rs:118
+#: src/graphs_view.rs:119
 msgid "Spoken out loud, so people nearby can hear it"
 msgstr ""
 
-#: src/graphs_view.rs:150
+#: src/graphs_view.rs:151
 msgid "Not available on this desktop yet"
 msgstr ""
 
-#: src/graphs_view.rs:152
+#: src/graphs_view.rs:153
 msgid "Needs the Myna extension turned on in GNOME Shell"
 msgstr ""
 
-#: src/graphs_view.rs:155
+#: src/graphs_view.rs:156
 msgid "Needs Myna's status indicator, which is not running"
 msgstr ""
 
-#: src/graphs_view.rs:162
+#: src/graphs_view.rs:163
 msgid "For Captions setups"
 msgstr ""
 
-#: src/graphs_view.rs:179
+#: src/graphs_view.rs:180
 msgid "Shortcut"
 msgstr ""
 
-#: src/graphs_view.rs:181
+#: src/graphs_view.rs:182
 msgid "While on"
 msgstr ""
 
 #. TRANSLATORS: an output; {file} is a file's name, such as "notes.md".
-#: src/graphs_view.rs:193
+#: src/graphs_view.rs:194
 msgid "Save to {file}"
 msgstr ""
 
-#: src/graphs_view.rs:248
+#: src/graphs_view.rs:249
 msgid "Captions do not type or copy yet, so those outputs do nothing"
 msgstr ""
 
-#: src/graphs_view.rs:260
+#: src/graphs_view.rs:261
 msgid "Save to a text file"
 msgstr ""
 
 #. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
-#: src/graphs_view.rs:266
+#: src/graphs_view.rs:267
 msgid "Named after the recording, saved in {folder}"
 msgstr ""
 
-#: src/graphs_view.rs:307
+#: src/graphs_view.rs:308
 msgid "Nowhere"
 msgstr ""
 
 #. TRANSLATORS: a setup for files read aloud after its name; {kind},
 #. {model}, {steps} and {outputs} are as above, with no trigger or source.
-#: src/graphs_view.rs:319
+#: src/graphs_view.rs:320
 msgid "{kind}: {model}, then {steps}, then {outputs}."
 msgstr ""
 
-#: src/graphs_view.rs:326
+#: src/graphs_view.rs:327
 msgid ""
 "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}."
 msgstr ""
@@ -2794,6 +2794,10 @@ msgstr ""
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
 #: src/processing_ui.rs:1256
 msgid "Use {setup}"
+msgstr ""
+
+#: src/processing_ui.rs:1372
+msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
@@ -3425,8 +3429,8 @@ msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:83
 msgid ""
-"The id of the dictation graph dictated text goes through. Empty means Just "
-"my words while no graph has been saved, and none once one has."
+"The id of the dictation graph dictated text goes through. Empty means As "
+"spoken while no graph has been saved, and none once one has."
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:91
