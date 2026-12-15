@@ -62,6 +62,14 @@ connections)
     snap connections myna
     ;;
 daemon)
+    # The smoke drives dictation through the control socket; the portal
+    # path would open the desktop's shortcut dialog on first bind and take
+    # focus from the UI under test. The portal itself is covered by the
+    # hermetic myna-desktop test.
+    mkdir -p "$HOME/.config/systemd/user/snap.myna.myna.service.d"
+    printf "%s\n" "[Service]" "Environment=MYNA_ACTIVATION=control" \
+        > "$HOME/.config/systemd/user/snap.myna.myna.service.d/activation.conf"
+    systemctl --user daemon-reload
     systemctl --user restart snap.myna.myna.service
     for _ in $(seq 30); do
         # Not grep -q: it quits at the match, and pipefail then reports
