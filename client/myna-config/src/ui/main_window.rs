@@ -75,9 +75,10 @@ impl MainWindow {
         window
     }
 
-    /// Below this the four tab titles do not fit side by side, whatever
-    /// the text size: the tabs go into a menu in the header bar.
-    const COMPACT_TABS: &'static str = "max-width: 320sp";
+    /// Below this the four tab titles do not fit side by side (the bar needs
+    /// about 416 sp in English, more in longer translations): the tabs go
+    /// into a menu in a bar of their own.
+    const COMPACT_TABS: &'static str = "max-width: 440sp";
 
     /// The tabs as a menu button in a bar of its own under the pages, for a
     /// window too narrow for the tab bar. Libadwaita ellipsizes the bar's
