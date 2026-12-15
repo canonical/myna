@@ -665,10 +665,10 @@ pub(crate) mod tests {
     }
 
     /// Plugins while Writing Tools installs and Translation waits.
-    fn waiting_page() -> (Rc<ProcessingUi>, adw::PreferencesPage) {
+    fn waiting_page(running: &str) -> (Rc<ProcessingUi>, adw::PreferencesPage) {
         let (ui, _hub) = with_hub();
         open(&ui, None);
-        *ui.busy.borrow_mut() = Some("myna-text".into());
+        *ui.busy.borrow_mut() = Some(running.into());
         button_in_row(&ui, "Translation", "Install").emit_clicked();
         let page = ui.managing.borrow().clone().expect("open").content.clone();
         if let Some(toolbar) = page
@@ -685,8 +685,11 @@ pub(crate) mod tests {
         use crate::processing_ui::tests::NarrowWindow;
         crate::ui::on_gtk_thread(|| {
             let window = NarrowWindow::large_text();
-            let (_ui, page) = waiting_page();
+            let (_ui, page) = waiting_page("myna-text");
             window.shoot_scrolled("plugins waiting scrolled 360 px 200 percent", &page, 330.0);
+            let (_other, only) = waiting_page("myna-elsewhere");
+            let found = window.problems("only waiting", &only, only.upcast_ref());
+            assert!(found.is_empty(), "{found:#?}");
             let found = window.problems(
                 "plugins waiting 360 px 200 percent",
                 &page,
@@ -706,7 +709,7 @@ pub(crate) mod tests {
                 .default_height(1400)
                 .build();
             window.present();
-            let (_ui, page) = waiting_page();
+            let (_ui, page) = waiting_page("myna-text");
             window.set_child(Some(&page));
             settle_layout(&window);
             save_shot(&window, &dir.join("plugins-waiting-900.png"));
