@@ -84,6 +84,15 @@ ALLOWED: tuple[Allowed, ...] = (
         " modelctl's lscompute falls back to uname(2)",
     ),
     Allowed(
+        {
+            "subject": r"snap\.myna-whisper\.server",
+            "operation": "open",
+            "name": r"/sys/module/amdxdna/srcversion",
+        },
+        "the FastFlow SDK under the amd-npu engine reads the amdxdna driver's"
+        " srcversion; the NPU opens and transcribes without it",
+    ),
+    Allowed(
         {"operation": "open", "name": r"/proc/self/environ"},
         "Intel MKL, linked into CTranslate2, reads INTEL_ISA_DISABLE from its own"
         " environ and takes it as unset; snapd's base template lacks the rule",
