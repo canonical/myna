@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::io::BufRead;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use myna_desktop::dbus::{FakeBus, PropertyValue, SharedBus};
 use myna_desktop::shortcut::control::ControlTrigger;
@@ -737,6 +737,8 @@ async fn the_portal_binds_drives_and_falls_back() {
     );
 
     // The bind call fails: retry with backoff, and publish control meanwhile.
+    // Shutdown must wake the retry sleep, not wait it out: RETRY_START is one
+    // second, so a task that slept through it would take at least that long.
     fake.set_mode(Mode::ErrorBind);
     let fake_bus = FakeBus::new();
     let trigger = ControlTrigger::new();
@@ -745,7 +747,13 @@ async fn the_portal_binds_drives_and_falls_back() {
     assert!(wait_for_calls(&fake.lists, lists + 1).await);
     binding.request();
     assert!(wait_for_property(&fake_bus, "Activation", "control").await);
+    let started = Instant::now();
     stop_portal(&binding, served).await;
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(500),
+        "shutdown waited out the retry sleep: {elapsed:?}"
+    );
 
     // The initial session request is cancelled: stop without ever claiming
     // the portal path.

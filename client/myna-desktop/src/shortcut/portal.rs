@@ -284,12 +284,15 @@ async fn run_once(
         .await
         .map_err(Failure::failed)?;
     let session = create_session(&connection, &proxy, phase).await?;
-    let session_proxy = PortalSessionProxy::builder(&connection)
-        .path(session.as_str())
-        .map_err(Failure::failed)?
-        .build()
-        .await
-        .map_err(Failure::failed)?;
+    let session_proxy = match build_session_proxy(&connection, &session).await {
+        Ok(proxy) => proxy,
+        Err(error) => {
+            // The portal created this session before the proxy failed: close
+            // it through the raw method instead of leaking it.
+            close_session_path(&connection, &session).await;
+            return Err(Failure::failed(error));
+        }
+    };
     if binding.phase() == Phase::Shutdown {
         close_session(&session_proxy).await;
         return Err(Failure::Shutdown);
@@ -683,6 +686,35 @@ async fn shutdown_signalled(mut phase: watch::Receiver<Phase>) {
     match phase.wait_for(|phase| *phase == Phase::Shutdown).await {
         Ok(_) => myna_core::dbg_log!("trigger", "closing a portal request at shutdown"),
         Err(_) => myna_core::dbg_log!("trigger", "portal binding control dropped; stopping"),
+    }
+}
+
+async fn build_session_proxy<'c>(
+    connection: &'c Connection,
+    session: &'c OwnedObjectPath,
+) -> zbus::Result<PortalSessionProxy<'c>> {
+    PortalSessionProxy::builder(connection)
+        .path(session.as_str())?
+        .build()
+        .await
+}
+
+/// Close a session by its object path, without needing a typed proxy (cleanup
+/// when building `PortalSessionProxy` itself failed).
+async fn close_session_path(connection: &Connection, session: &OwnedObjectPath) {
+    let close = connection.call_method(
+        Some(PORTAL_NAME),
+        session.as_str(),
+        Some("org.freedesktop.portal.Session"),
+        "Close",
+        &(),
+    );
+    match tokio::time::timeout(CLOSE_TIMEOUT, close).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(error)) => {
+            myna_core::dbg_log!("trigger", "closing portal session failed: {error}")
+        }
+        Err(_) => myna_core::dbg_log!("trigger", "closing portal session timed out"),
     }
 }
 
