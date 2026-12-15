@@ -27,6 +27,16 @@ actions:
     # cargo does not rebuild when the system libraries under it change.
     export CARGO_TARGET_DIR=$HOME/target
     cd /project/client
-    MYNA_CONFIG_GTK_TESTS=1 \
-      dbus-run-session -- xvfb-run -a -s "-screen 0 1024x768x24" \
-      cargo test -p myna-config -- --test-threads=1
+    export MYNA_CONFIG_GTK_TESTS=1
+    /project/dev/headless-gtk.sh --x11 --shards 4 \
+      cargo test -p myna-config --lib -- & config=$!
+    # Noble cannot build myna-hud (its libadwaita floor is 1.6). Keep the
+    # Settings integration suites and doctests once, outside the lib shards.
+    rc=0
+    /project/dev/headless-gtk.sh --x11 \
+      cargo test -p myna-config --bins --test '*' \
+      -- --test-threads=1 || rc=1
+    /project/dev/headless-gtk.sh --x11 \
+      cargo test -p myna-config --doc -- --test-threads=1 || rc=1
+    wait "$config" || rc=1
+    [ "$rc" = 0 ] || exit "$rc"
