@@ -433,8 +433,18 @@ impl ProcessingUi {
         let label = gtk::Label::new(Some(&gettextrs::gettext("Waiting for the other install")));
         label.add_css_class("caption");
         label.add_css_class("dim-label");
-        label.set_wrap(true);
         label.set_xalign(1.0);
+        // One line while the row is wide, as "Installing..." is; wrapping
+        // only when the row is narrow.
+        label.add_tick_callback(|label, _| {
+            let width = label
+                .ancestor(adw::PreferencesRow::static_type())
+                .map_or(0, |row| row.width());
+            if width > 0 {
+                label.set_wrap(width < crate::ui::narrow::NARROW_ROW);
+            }
+            glib::ControlFlow::Continue
+        });
         label.upcast()
     }
 

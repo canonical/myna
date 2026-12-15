@@ -197,7 +197,7 @@ fn keep_whole(label: &gtk::Label) {
 }
 
 /// Below this a row has no room for its controls beside its text.
-const NARROW_ROW: i32 = 480;
+pub(crate) const NARROW_ROW: i32 = 480;
 
 /// The box holding a row's title and subtitle, found by its style class,
 /// the one place Settings reads libadwaita's row structure.
