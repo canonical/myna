@@ -34,8 +34,9 @@ else
 fi
 vm ssh bash /tmp/in-vm.sh mic-stop
 check mic-speech bash /tmp/in-vm.sh mic /tmp/clip.wav
-# The daemon restart above reopens the shortcut portal's dialog (#123),
-# which takes the focus: open the field again so it has it.
+# The daemon restart above can take the focus from the field (on a daemon
+# without control activation, its shortcut portal dialog): open the field
+# again so it has it.
 vm ssh systemctl --user stop myna-e2e-field 2>/dev/null
 check field-again bash /tmp/in-vm.sh field
 # Twice: the first press may only load the model (see dictation_await_recording).

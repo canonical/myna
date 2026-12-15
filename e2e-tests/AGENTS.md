@@ -513,9 +513,13 @@ stdin because that snap has a private `/tmp`. `hears` reads the daemon's
 `AudioPeak` with `busctl`.
 `real-model.sh` (nightly) then swaps the fake for myna-parakeet with its
 int8 model and checks that a synthesized clip (`tools/speech-clip.py`,
-espeak-ng on the host: a Core guest has none) reaches the field. Every
-daemon restart reopens the shortcut portal's dialog (myna#123), which
-takes the focus, so the field is reopened after the backend swap.
+espeak-ng on the host: a Core guest has none) reaches the field. The lane
+sets `MYNA_ACTIVATION=control` on the myna user service before every
+restart: it drives dictation through the control socket, and the portal
+path would open the desktop's shortcut dialog on first bind and take the
+focus (the portal itself is covered by the hermetic myna-desktop test).
+`real-model.sh` reopens the field after the backend swap, since the
+daemon restart can take its focus.
 Launch GUI apps there with an absolute `WAYLAND_DISPLAY`: `snap run`
 moves `XDG_RUNTIME_DIR`. AT-SPI is no driver here: the a11y registry
 refuses tree reads from other snaps. Denials are checked from the
