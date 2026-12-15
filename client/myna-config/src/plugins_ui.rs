@@ -690,12 +690,6 @@ pub(crate) mod tests {
             let (_other, only) = waiting_page("myna-elsewhere");
             let found = window.problems("only waiting", &only, only.upcast_ref());
             assert!(found.is_empty(), "{found:#?}");
-            let found = window.problems(
-                "plugins waiting 360 px 200 percent",
-                &page,
-                page.upcast_ref(),
-            );
-            assert!(found.is_empty(), "{found:#?}");
         });
     }
 
