@@ -927,7 +927,10 @@ impl ModelCard {
             }
             match result {
                 Ok(ModelDecision::Accepted) => {
-                    card.clear_operation(&state_key);
+                    // Keep the pending operation until a poll reports a
+                    // state past `started_from`: a poll that began before
+                    // the request can still land with the old state and
+                    // must not re-open Download while its follow-up runs.
                     card.refresh().await;
                 }
                 // The request went out and the provider may still accept it.
@@ -1003,7 +1006,9 @@ impl ModelCard {
             }
             match result {
                 Ok(ModelDecision::Accepted) => {
-                    card.clear_operation(&state_key);
+                    // As for an install: an older poll can still carry
+                    // `Ready` and must not re-open Remove before status
+                    // moves past it.
                     card.refresh().await;
                 }
                 Ok(ModelDecision::Unconfirmed) => {
@@ -1360,11 +1365,13 @@ mod tests {
                     == Some(CardState::Waiting {
                         operation: Operation::Install,
                     })
+                    && fake.installs.borrow().len() == 1
             });
 
             // The provider has not accepted yet: status still says absent.
+            let calls = fake.status_calls.get();
             card.refresh_now();
-            pump_until(|| fake.status_calls.get() > 1);
+            pump_until(|| fake.status_calls.get() > calls);
             assert_eq!(
                 card.state_of_key(&provider_key()),
                 Some(CardState::Waiting {
@@ -1384,6 +1391,80 @@ mod tests {
                 )
             });
             assert_eq!(fake.installs.borrow().len(), 1);
+        });
+    }
+
+    /// A status poll that started before the install was accepted still
+    /// carries the old `Absent`. Once it resolves after acceptance, it must
+    /// not drop the waiting row or re-open Download while the follow-up
+    /// poll runs.
+    #[test]
+    fn an_accepted_install_survives_an_older_absent_poll() {
+        crate::ui::on_gtk_thread(|| {
+            let fake = Rc::new(FakeProvider::default());
+            fake.set_status(provider_status(ModelState::Absent, "Parakeet", None));
+            // A long tick keeps the background poll out of the scenario; the
+            // test drives each refresh explicitly.
+            let card = test_card_with_tick(
+                fake.clone(),
+                Tick {
+                    busy: Duration::from_secs(60),
+                    idle: Duration::from_secs(60),
+                },
+            );
+            pump_until(|| card.state_of_key(&provider_key()) == Some(CardState::Absent));
+
+            // The next status poll snapshots Absent and waits on our gate.
+            let (release, gate) = tokio::sync::oneshot::channel();
+            *fake.status_gate.borrow_mut() = Some(gate);
+            let calls_before = fake.status_calls.get();
+            card.refresh_now();
+            pump_until(|| {
+                fake.status_calls.get() == calls_before + 1 && fake.status_gate.borrow().is_none()
+            });
+
+            // The provider accepts but does not advance its status yet.
+            *fake.on_install.borrow_mut() = None;
+            card.primary_clicked(&provider_key());
+            assert_eq!(
+                card.state_of_key(&provider_key()),
+                Some(CardState::Waiting {
+                    operation: Operation::Install,
+                })
+            );
+            pump_until(|| fake.installs.borrow().len() == 1 && card.refresh_again.get());
+            assert!(card.pending(&provider_key()));
+
+            // The pre-install poll resolves after acceptance with the stale
+            // Absent; the follow-up poll still sees Absent too. Neither may
+            // clear the waiting row.
+            release.send(()).expect("release the stale poll");
+            pump_until(|| fake.status_calls.get() >= calls_before + 2);
+            assert_eq!(
+                card.state_of_key(&provider_key()),
+                Some(CardState::Waiting {
+                    operation: Operation::Install,
+                }),
+                "an older Absent poll re-opened Download after acceptance"
+            );
+            assert!(card.pending(&provider_key()));
+            card.download(&provider_key());
+            assert_eq!(fake.installs.borrow().len(), 1);
+
+            // Once the provider reports the accepted state, the row moves on.
+            fake.set_status(provider_status(
+                ModelState::Ready,
+                "Parakeet",
+                Some(812_000_000),
+            ));
+            card.refresh_now();
+            pump_until(|| {
+                matches!(
+                    card.state_of_key(&provider_key()),
+                    Some(CardState::Ready { .. })
+                )
+            });
+            assert!(!card.pending(&provider_key()));
         });
     }
 
@@ -1528,18 +1609,19 @@ mod tests {
     }
 
     fn test_card(fake: Rc<FakeProvider>) -> Rc<ModelCard> {
-        let overlay = adw::ToastOverlay::new();
-        let window = gtk::Window::new();
-        ModelCard::with_tick(
+        test_card_with_tick(
             fake,
-            &overlay,
-            &window,
-            CancellationToken::new(),
             Tick {
                 busy: Duration::from_millis(10),
                 idle: Duration::from_millis(10),
             },
         )
+    }
+
+    fn test_card_with_tick(fake: Rc<FakeProvider>, tick: Tick) -> Rc<ModelCard> {
+        let overlay = adw::ToastOverlay::new();
+        let window = gtk::Window::new();
+        ModelCard::with_tick(fake, &overlay, &window, CancellationToken::new(), tick)
     }
 
     fn pump_until(condition: impl Fn() -> bool) {
@@ -1569,6 +1651,9 @@ mod tests {
         refuse_removes: Cell<bool>,
         status_failures: Cell<u32>,
         status_calls: Cell<u32>,
+        /// One status poll that snapshots its answer and waits for release,
+        /// so a test can resolve it after an operation changes the state.
+        status_gate: StdRefCell<Option<tokio::sync::oneshot::Receiver<()>>>,
     }
 
     impl Default for FakeProvider {
@@ -1594,6 +1679,7 @@ mod tests {
                 refuse_removes: Cell::new(false),
                 status_failures: Cell::new(0),
                 status_calls: Cell::new(0),
+                status_gate: StdRefCell::new(None),
             }
         }
     }
@@ -1624,10 +1710,14 @@ mod tests {
                 self.status_failures.set(self.status_failures.get() - 1);
                 return Err(ModelProviderError::Timeout);
             }
-            self.status
-                .borrow()
-                .clone()
-                .ok_or(ModelProviderError::Unreachable)
+            let snapshot = self.status.borrow().clone();
+            let gate = self.status_gate.borrow_mut().take();
+            if let Some(gate) = gate {
+                if gate.await.is_err() {
+                    return Err(ModelProviderError::Timeout);
+                }
+            }
+            snapshot.ok_or(ModelProviderError::Unreachable)
         }
 
         async fn install(

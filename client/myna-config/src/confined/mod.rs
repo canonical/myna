@@ -44,11 +44,50 @@ Dictation settings and the speech model, confined to the Myna snap.
   --version      print the version and exit
   -h, --help     print this help and exit";
 
+/// Parse this build's command line with its own program name and usage.
+/// Positional files are the deb's Open With transcription, and the
+/// privileged plan flags are refused by name rather than run.
+fn parse_args(args: impl IntoIterator<Item = String>) -> Result<crate::Command, String> {
+    let mut command = crate::Command::Launch;
+    let mut args = args.into_iter();
+    while let Some(argument) = args.next() {
+        let next = match argument.as_str() {
+            file if !file.starts_with('-') => {
+                return Err(format!(
+                    "myna-settings: file transcription is not part of this build: {file}\n\n{USAGE}"
+                ));
+            }
+            "--help" | "-h" => crate::Command::PrintHelp,
+            "--version" => crate::Command::PrintVersion,
+            flag @ (crate::apply_plan::APPLY_PLAN_FLAG | crate::apply_plan::SET_UP_FLAG) => {
+                let Some(plan) = args.next() else {
+                    return Err(format!(
+                        "myna-settings: {flag} requires a plan argument\n\n{USAGE}"
+                    ));
+                };
+                if flag == crate::apply_plan::SET_UP_FLAG {
+                    crate::Command::SetUp(plan)
+                } else {
+                    crate::Command::ApplyPlan(plan)
+                }
+            }
+            other => return Err(format!("myna-settings: unknown option {other}\n\n{USAGE}")),
+        };
+        if command != crate::Command::Launch {
+            return Err(format!(
+                "myna-settings: only one option may be specified\n\n{USAGE}"
+            ));
+        }
+        command = next;
+    }
+    Ok(command)
+}
+
 /// Run the confined app for a parsed command line. `--apply-plan` and
 /// `--set-up` are the deb's privileged executor and do not exist here.
 pub fn main(args: Vec<String>) -> glib::ExitCode {
-    match crate::parse_args(args) {
-        Ok(crate::Command::Launch | crate::Command::Open(_)) => run(),
+    match parse_args(args) {
+        Ok(crate::Command::Launch) => run(),
         Ok(crate::Command::PrintHelp) => {
             println!("{USAGE}");
             glib::ExitCode::SUCCESS
@@ -59,6 +98,10 @@ pub fn main(args: Vec<String>) -> glib::ExitCode {
         }
         Ok(crate::Command::ApplyPlan(_) | crate::Command::SetUp(_)) => {
             eprintln!("myna-settings: privileged plans are not part of this build");
+            glib::ExitCode::FAILURE
+        }
+        Ok(crate::Command::Open(_)) => {
+            eprintln!("myna-settings: file transcription is not part of this build");
             glib::ExitCode::FAILURE
         }
         Err(message) => {
@@ -270,11 +313,49 @@ fn read_only_shortcut(page: &ui::MynaPage) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     /// The snap's D-Bus slot, the desktop entry's `StartupWMClass` and this
     /// app's id are one name; the icon stays the Settings icon the deb ships.
     #[test]
     fn the_confined_app_owns_the_settings_name_and_keeps_the_settings_icon() {
-        assert_eq!(crate::APP_ID, "com.canonical.Myna.Settings");
-        assert_eq!(crate::ICON_NAME, "com.canonical.Myna.Config");
+        assert_eq!(APP_ID, "com.canonical.Myna.Settings");
+        assert_eq!(ICON_NAME, "com.canonical.Myna.Config");
+    }
+
+    #[test]
+    fn the_command_line_uses_the_confined_program_and_usage() {
+        assert_eq!(
+            parse_args(Vec::<String>::new()).unwrap(),
+            crate::Command::Launch
+        );
+        assert_eq!(
+            parse_args(["--help".to_string()]).unwrap(),
+            crate::Command::PrintHelp
+        );
+        assert_eq!(
+            parse_args(["--version".to_string()]).unwrap(),
+            crate::Command::PrintVersion
+        );
+        for args in [
+            vec!["--unknown".to_string()],
+            vec!["a.mp3".to_string()],
+            vec!["--apply-plan".to_string()],
+        ] {
+            let error = parse_args(args).unwrap_err();
+            assert!(error.starts_with("myna-settings: "), "{error}");
+            assert!(error.contains("Usage: myna-settings [OPTION]"), "{error}");
+            assert!(!error.contains("myna-config"), "{error}");
+        }
+        assert!(parse_args(["a.mp3".to_string()])
+            .unwrap_err()
+            .contains("transcription"));
+        assert_eq!(
+            parse_args(["--set-up".to_string(), "{}".to_string()]).unwrap(),
+            crate::Command::SetUp("{}".to_string())
+        );
+        assert!(parse_args(["--version".to_string(), "--help".to_string()])
+            .unwrap_err()
+            .contains("only one option"));
     }
 }
