@@ -416,6 +416,16 @@ impl Rig {
         button.is_visible() && button.is_sensitive() && button.can_target()
     }
 
+    /// Whether the header's Back arrow, Escape, Alt+Left and the swipe take
+    /// the wizard back from the visible page.
+    pub(crate) fn can_go_back(&self) -> bool {
+        self.ui
+            .window()
+            .navigation()
+            .visible_page()
+            .is_some_and(|page| adw::prelude::NavigationPageExt::can_pop(&page))
+    }
+
     /// Press Cancel.
     pub(crate) fn cancel(&self) {
         self.ui.components_page().cancel_button().emit_clicked();

@@ -290,6 +290,40 @@ fn cancelled_while(fraction: Option<f64>, name: &str) {
     rig.ui.window().close();
 }
 
+/// Back is held while a model installs, since going back would leave a
+/// download nobody sees: it is offered before Install, held for the run and
+/// back after Cancel, a failure and a success.
+fn back_is_held_while_installing() {
+    let rig = open(Vec::new());
+    let mut shots = 0;
+    assert!(rig.can_go_back(), "no Back before the install");
+
+    rig.install();
+    rig.at(&mut shots, "back: 40 %", downloading(pct(0.4)), 100);
+    assert!(!rig.can_go_back(), "Back offered while the model installs");
+
+    rig.cancel();
+    rig.snapd.change.borrow_mut().clear();
+    rig.snapd.end(Some(snap_failure(UNDONE)));
+    rig.look(&mut shots, "back: cancelled", 250);
+    assert!(rig.can_go_back(), "Back still held after Cancel");
+
+    rig.install();
+    rig.at(&mut shots, "back: again", downloading(pct(0.2)), 100);
+    assert!(!rig.can_go_back(), "Back offered during the second run");
+    rig.snapd.change.borrow_mut().clear();
+    rig.snapd.end(Some(snap_failure(DROPPED)));
+    rig.look(&mut shots, "back: failed", 250);
+    assert!(rig.can_go_back(), "Back still held after a failure");
+
+    rig.install();
+    rig.at(&mut shots, "back: third", downloading(pct(0.3)), 100);
+    assert!(!rig.can_go_back(), "Back offered during the third run");
+    rig.snapd.end(None);
+    settle(Duration::from_millis(300));
+    rig.ui.window().close();
+}
+
 /// A dismissed polkit prompt stops nothing: the install goes on, says so
 /// by showing its position again, and Cancel can be tried again.
 fn cancel_prompt_dismissed() {
@@ -453,6 +487,10 @@ fn a_stalled_or_failing_install_says_so_and_offers_a_way_on() {
         (
             "Cancel while the download is stuck",
             Box::new(|| cancelled_while(None, "cancel stuck")),
+        ),
+        (
+            "Back while a model installs",
+            Box::new(back_is_held_while_installing),
         ),
         (
             "Cancel with the polkit prompt dismissed",

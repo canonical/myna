@@ -1003,8 +1003,16 @@ impl OnboardingUi {
         // Before the spinner shows the arrow stays: hiding it for a
         // fraction of a second flashed it.
         let setting_up = step == Step::Components && self.busy.get() && self.setup_slow.get();
+        // A model downloading is stopped with Cancel, not left behind a Back
+        // that shows nothing of it.
+        let installing = self.running.get()
+            || self
+                .installs
+                .borrow()
+                .values()
+                .any(|install| matches!(install, Install::Running(_)));
         if let Some(page) = self.window.navigation().visible_page() {
-            page.set_can_pop(!setting_up);
+            page.set_can_pop(!setting_up && !(step == Step::Components && installing));
         }
 
         // An insensitive button drops the window's focus, and a screen reader
