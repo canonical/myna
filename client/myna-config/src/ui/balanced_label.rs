@@ -29,6 +29,7 @@ mod imp {
 
     use super::*;
 
+    #[derive(Debug)]
     pub struct BalancedLabel {
         pub label: gtk::Label,
     }

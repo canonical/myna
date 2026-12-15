@@ -303,6 +303,12 @@ pub struct Session {
     pub stats: Option<watch::Receiver<AudioStats>>,
 }
 
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session").finish_non_exhaustive()
+    }
+}
+
 /// A session with nothing to observe, so every existing factory - and every
 /// test that never looks at audio - keeps returning the bare pair.
 impl From<(SessionRun, StopHandle)> for Session {
@@ -335,6 +341,7 @@ where
 /// A [`TextSink`] that forwards every orchestrator event onto a channel — the
 /// adapter between `run_dictation` (which owns its sink) and the controller's
 /// select loop (which routes events to the injector/indicator).
+#[derive(Debug)]
 pub struct ChannelSink(pub mpsc::Sender<OrchestratorEvent>);
 
 #[async_trait]
@@ -443,6 +450,12 @@ pub struct DesktopController {
     retire: Option<watch::Receiver<bool>>,
 }
 
+impl std::fmt::Debug for DesktopController {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DesktopController").finish_non_exhaustive()
+    }
+}
+
 /// Why [`DesktopController::run`] returned. Either way no dictation is under
 /// way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -496,6 +509,13 @@ pub struct DesktopControllerBuilder {
     processor: Option<Box<dyn Processor>>,
     draft: Option<Box<dyn DraftView>>,
     retire: Option<watch::Receiver<bool>>,
+}
+
+impl std::fmt::Debug for DesktopControllerBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DesktopControllerBuilder")
+            .finish_non_exhaustive()
+    }
 }
 
 impl DesktopControllerBuilder {

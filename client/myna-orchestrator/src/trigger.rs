@@ -46,6 +46,7 @@ pub trait Trigger: Send {
 /// Reads stdin lines and toggles `Press`/`Release` per line — the two-Enter
 /// flow from `dev/dictate.py` (Enter to start, Enter to stop). EOF (`Ctrl-D`)
 /// ends the trigger.
+#[derive(Debug)]
 pub struct StdinTrigger {
     lines: tokio::io::Lines<BufReader<Stdin>>,
     pressed: bool,
@@ -85,6 +86,7 @@ impl Trigger for StdinTrigger {
 }
 
 /// A pre-scripted trigger for tests: yields a fixed sequence of edges.
+#[derive(Debug)]
 pub struct ScriptedTrigger {
     edges: std::collections::VecDeque<TriggerEdge>,
 }

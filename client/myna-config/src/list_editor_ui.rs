@@ -24,6 +24,12 @@ pub struct ListEditor {
     commit: Box<dyn Fn(Vec<String>)>,
 }
 
+impl std::fmt::Debug for ListEditor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ListEditor").finish_non_exhaustive()
+    }
+}
+
 impl ListEditor {
     /// Put the row that opens the editor in `owner`; activating it pushes the
     /// editor onto the navigation view the row sits in. `commit` receives the

@@ -738,6 +738,7 @@ impl DictationObject {
 
 /// The real session-bus [`Bus`]. Best-effort: a bus hiccup is logged, never
 /// fatal — dictation must not die because the indicator surface did (P15).
+#[derive(Debug)]
 pub struct ZbusBus {
     conn: Connection,
     served: Arc<Mutex<ServedState>>,

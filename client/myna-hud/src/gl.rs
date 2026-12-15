@@ -136,6 +136,7 @@ impl std::fmt::Display for ShaderError {
 impl std::error::Error for ShaderError {}
 
 /// The ribbon program and its quad, owned by a realized GL context.
+#[derive(Debug)]
 pub struct RibbonRenderer {
     program: gl::types::GLuint,
     vao: gl::types::GLuint,

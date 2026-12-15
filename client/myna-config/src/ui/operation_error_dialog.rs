@@ -9,7 +9,7 @@ mod imp {
     use super::*;
     use std::cell::RefCell;
 
-    #[derive(Default, CompositeTemplate)]
+    #[derive(Debug, Default, CompositeTemplate)]
     #[template(resource = "/com/canonical/Myna/Config/ui/operation-error-dialog.ui")]
     pub struct OperationErrorDialog {
         #[template_child]

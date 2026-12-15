@@ -36,6 +36,7 @@ const PREFIX: &str = "com.canonical.Myna.Toggle-";
 const REGISTER_PATIENCE: Duration = Duration::from_secs(3);
 const REGISTER_POLL: Duration = Duration::from_millis(100);
 
+#[derive(Debug)]
 pub struct KglobalaccelActivation {
     connection: gio::DBusConnection,
     /// Where entries are found, the user's own first: Myna writes there.

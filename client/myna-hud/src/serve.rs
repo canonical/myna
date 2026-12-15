@@ -48,7 +48,7 @@ impl Default for Controls {
 
 /// The shared state between the lab UI, the publish loop and the method
 /// handlers.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Shared {
     controls: Arc<Mutex<Controls>>,
     session: Arc<Mutex<Session>>,
@@ -160,6 +160,7 @@ impl Shared {
 }
 
 /// The served `com.canonical.Myna.Dictation` object.
+#[derive(Debug)]
 pub struct Dictation {
     shared: Shared,
     state: String,

@@ -54,6 +54,7 @@ const RETRY_MAX: Duration = Duration::from_secs(30);
 
 /// A [`Trigger`] that yields one edge per press, alternating
 /// `Press`/`Release`, and none for a held key's repeats.
+#[derive(Debug)]
 pub struct ControlTrigger {
     poke: Poke,
     rx: mpsc::Receiver<Arrival>,
@@ -80,7 +81,7 @@ struct Arrival {
 }
 
 /// Pokes a [`ControlTrigger`]: what the served `Toggle` method holds.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Poke {
     tx: mpsc::Sender<Arrival>,
     last: Arc<Mutex<Option<Instant>>>,
@@ -92,7 +93,7 @@ pub struct Poke {
 /// The setup the latest poke named, none for the dictation shortcut's. A
 /// press reads it as the session starts; the poke that stops a session
 /// overwrites it only after that read.
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Requested(Arc<Mutex<Option<String>>>);
 
 impl Requested {

@@ -171,6 +171,7 @@ pub fn can_announce(settings: &gio::Settings) -> bool {
 
 /// The real launcher: detached through GIO, so the window outlives
 /// Settings and is not its child.
+#[derive(Debug)]
 pub struct GioLauncher;
 
 impl Launch for GioLauncher {

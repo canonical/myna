@@ -52,6 +52,13 @@ pub struct PkexecSystemConfigurator {
     executor: PathBuf,
 }
 
+impl std::fmt::Debug for PkexecSystemConfigurator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PkexecSystemConfigurator")
+            .finish_non_exhaustive()
+    }
+}
+
 impl PkexecSystemConfigurator {
     pub fn new(runner: Arc<dyn CommandRunner>) -> Self {
         Self::with_snapd_client(runner, Arc::new(UnixSocketSnapdClient::new()))

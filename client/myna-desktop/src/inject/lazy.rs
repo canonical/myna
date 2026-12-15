@@ -40,6 +40,12 @@ pub struct LazyInjector {
     activation: Arc<Mutex<Activation>>,
 }
 
+impl std::fmt::Debug for LazyInjector {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LazyInjector").finish_non_exhaustive()
+    }
+}
+
 impl LazyInjector {
     /// Wrap a connection factory. Nothing is connected until the first
     /// [`Injector::acquire`].
@@ -114,6 +120,7 @@ impl Injector for LazyInjector {
 
 /// The shipped factory: a fresh [`IbusInjector`](super::ibus::IbusInjector)
 /// per connect.
+#[derive(Debug)]
 pub struct IbusConnect;
 
 #[async_trait]

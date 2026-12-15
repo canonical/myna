@@ -111,7 +111,7 @@ pub struct Caption {
 }
 
 /// What the captions are, published as the `Captions` property.
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Board {
     captions: Arc<watch::Sender<Vec<Caption>>>,
 }

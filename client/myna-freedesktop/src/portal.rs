@@ -92,6 +92,12 @@ pub struct PortalAppearance {
     _updates: gio::SignalSubscription,
 }
 
+impl std::fmt::Debug for PortalAppearance {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PortalAppearance").finish_non_exhaustive()
+    }
+}
+
 impl PortalAppearance {
     /// The portal on `connection` over `fallback`, or `fallback` alone when
     /// no portal answers the namespace.

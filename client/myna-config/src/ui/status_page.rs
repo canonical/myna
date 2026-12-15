@@ -8,7 +8,7 @@ use libadwaita::prelude::*;
 mod imp {
     use super::*;
 
-    #[derive(Default, CompositeTemplate)]
+    #[derive(Debug, Default, CompositeTemplate)]
     #[template(resource = "/com/canonical/Myna/Config/ui/status-page.ui")]
     pub struct StatusPage {
         #[template_child]

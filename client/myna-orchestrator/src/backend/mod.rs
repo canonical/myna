@@ -134,7 +134,7 @@ impl From<WireError> for BackendError {
 /// The audio/control side of an open session. Cheap to clone (it is a channel
 /// sender), so the FSM can hand a clone to an audio-pump task while it consumes
 /// events elsewhere.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct BackendSink {
     tx: mpsc::Sender<Outbound>,
     abort: Arc<watch::Sender<bool>>,
@@ -158,6 +158,7 @@ impl BackendSink {
 /// The event side of an open session: transcript events flow down until a
 /// terminal event ([`TranscriptionEvent::is_terminal`]) or the connection
 /// closes (then `None`). Dropping it cancels the transport task feeding it.
+#[derive(Debug)]
 pub struct BackendEvents {
     rx: mpsc::Receiver<Result<TranscriptionEvent, BackendError>>,
     activity: Option<watch::Receiver<()>>,
@@ -257,6 +258,7 @@ pub(crate) fn channels(
 
 /// A live session: the two halves plus the protocol version the backend
 /// acknowledged in `session.created` (`None` from a pre-versioning peer).
+#[derive(Debug)]
 pub struct BackendHandle {
     pub sink: BackendSink,
     pub events: BackendEvents,

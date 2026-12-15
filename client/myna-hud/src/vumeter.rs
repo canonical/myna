@@ -87,6 +87,7 @@ pub fn intensity_to_active_segments(intensity: f64, segment_count: usize) -> usi
 
 /// Conventional segmented-VU colour zone for a segment's normalized place.
 /// Port of `vumeter.js`'s `segmentColor`.
+#[derive(Debug)]
 pub enum SegmentColor {
     Green,
     Yellow,

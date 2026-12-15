@@ -6,6 +6,7 @@ use tokio::task::JoinHandle;
 
 /// A spawned task that is aborted when its guard drops, so an owner that is
 /// itself cancelled never leaves the task running detached.
+#[derive(Debug)]
 pub(crate) struct TaskGuard(JoinHandle<()>);
 
 impl TaskGuard {

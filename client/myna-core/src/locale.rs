@@ -76,6 +76,12 @@ pub struct SystemLocale {
     accounts_bus: Box<dyn Fn() -> Option<gio::DBusConnection>>,
 }
 
+impl std::fmt::Debug for SystemLocale {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SystemLocale").finish_non_exhaustive()
+    }
+}
+
 impl Default for SystemLocale {
     fn default() -> Self {
         Self {

@@ -18,6 +18,12 @@ pub struct Opencc {
     opencc: Option<OpenCC>,
 }
 
+impl std::fmt::Debug for Opencc {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Opencc").finish_non_exhaustive()
+    }
+}
+
 pub fn build(_: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
     let targets = manifest
         .capability

@@ -113,6 +113,7 @@ impl Clipboard for NoClipboard {
 }
 
 /// Types what was heard.
+#[derive(Debug)]
 pub struct Unprocessed;
 
 #[async_trait]
@@ -168,6 +169,12 @@ pub struct Pipeline {
     tape: Option<crate::tape::Tape>,
     /// The speech model's snap and engine that served this press.
     served: Option<Live<Option<(String, String)>>>,
+}
+
+impl std::fmt::Debug for Pipeline {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Pipeline").finish_non_exhaustive()
+    }
 }
 
 impl Pipeline {

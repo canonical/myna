@@ -21,6 +21,12 @@ struct Reel {
 #[derive(Clone, Default)]
 pub struct Tape(Arc<Mutex<Reel>>);
 
+impl std::fmt::Debug for Tape {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tape").finish_non_exhaustive()
+    }
+}
+
 impl Tape {
     fn reel(&self) -> std::sync::MutexGuard<'_, Reel> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
@@ -73,6 +79,7 @@ impl Tape {
 }
 
 /// An [`AudioSource`] whose audio also goes onto a [`Tape`].
+#[derive(Debug)]
 pub struct Taped<S> {
     inner: S,
     tape: Tape,

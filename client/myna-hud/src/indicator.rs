@@ -12,7 +12,7 @@ use crate::states::{DictationState, Severity};
 use crate::vumeter;
 
 /// A level push and when it arrived — the VU decays by *arrival age* (R16a).
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 struct LevelSample {
     rms: f64,
     peak: f64,
@@ -20,6 +20,7 @@ struct LevelSample {
 }
 
 /// One frame's worth of indicator state.
+#[derive(Debug)]
 pub struct Frame {
     /// What to draw, per [`crate::hud_logic::indicator_state`].
     pub state: IndicatorState,
@@ -27,7 +28,7 @@ pub struct Frame {
     pub state_ms: f64,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Indicator {
     level: Cell<Option<LevelSample>>,
     key: Cell<Option<DictationState>>,

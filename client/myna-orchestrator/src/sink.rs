@@ -18,7 +18,7 @@ pub trait TextSink: Send {
 /// Prints a human-readable dictation session to stdout, mirroring the feedback
 /// in `dev/dictate.py` (loading indicator, committed segments, final line,
 /// errors).
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct StdoutSink;
 
 #[async_trait]
@@ -65,7 +65,7 @@ impl TextSink for StdoutSink {
 }
 
 /// Captures every event for assertions in tests.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct CollectingSink {
     pub events: Vec<OrchestratorEvent>,
 }

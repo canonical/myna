@@ -77,6 +77,13 @@ pub struct DictationServiceBuilder {
     on_draft_changed: Option<DraftCallback>,
 }
 
+impl std::fmt::Debug for DictationServiceBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DictationServiceBuilder")
+            .finish_non_exhaustive()
+    }
+}
+
 impl DictationServiceBuilder {
     /// Called with `(state, status_message)` on every transition, on
     /// name-appeared (reflecting the current State), and with `("idle", "")`
@@ -168,6 +175,12 @@ pub struct DictationService {
     last_state: Option<(String, String)>,
     /// The last `hud-style` nick emitted, for the same reason.
     last_hud_style: Option<String>,
+}
+
+impl std::fmt::Debug for DictationService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DictationService").finish_non_exhaustive()
+    }
 }
 
 impl DictationService {

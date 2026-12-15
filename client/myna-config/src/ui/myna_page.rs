@@ -7,7 +7,7 @@ use libadwaita as adw;
 mod imp {
     use super::*;
 
-    #[derive(Default, CompositeTemplate)]
+    #[derive(Debug, Default, CompositeTemplate)]
     #[template(resource = "/com/canonical/Myna/Config/ui/myna-page.ui")]
     pub struct MynaPage {
         #[template_child]

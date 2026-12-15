@@ -88,6 +88,7 @@ impl CaptureRole {
 }
 
 /// What to capture. The adapter passes this through from its builder.
+#[derive(Debug)]
 pub struct CaptureSpec {
     /// Produce EXACTLY this; the backend owns any conversion (§7).
     pub format: AudioFormat,
@@ -130,6 +131,12 @@ pub struct Producer {
     voice_filter: HighPass,
     snr: SnrEstimator,
     offset: OffsetMedian,
+}
+
+impl std::fmt::Debug for Producer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Producer").finish_non_exhaustive()
+    }
 }
 
 impl Producer {

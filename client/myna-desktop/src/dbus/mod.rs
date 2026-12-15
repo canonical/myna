@@ -96,6 +96,12 @@ pub struct DictationService {
     bus: SharedBus,
 }
 
+impl std::fmt::Debug for DictationService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DictationService").finish_non_exhaustive()
+    }
+}
+
 impl DictationService {
     /// Wrap a [`Bus`] implementation as the served object.
     pub fn new<B: Bus + 'static>(bus: B) -> Self {
@@ -117,6 +123,12 @@ impl DictationService {
 #[derive(Clone, Default)]
 pub struct FakeBus {
     inner: Arc<Mutex<FakeBusInner>>,
+}
+
+impl std::fmt::Debug for FakeBus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FakeBus").finish_non_exhaustive()
+    }
 }
 
 #[derive(Default)]

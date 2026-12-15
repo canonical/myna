@@ -28,6 +28,7 @@ use x11rb::rust_connection::RustConnection;
 const KEYSYM_ESCAPE: u32 = 0xff1b;
 
 /// Takes keys with `XGrabKey` on the root window of the X display.
+#[derive(Debug)]
 pub struct X11SessionKeys {
     display: Option<String>,
 }
@@ -190,6 +191,12 @@ pub struct Escape {
     keys: Box<dyn SessionKeys>,
     held: RefCell<Option<Subscription>>,
     on_press: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl std::fmt::Debug for Escape {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Escape").finish_non_exhaustive()
+    }
 }
 
 impl Escape {

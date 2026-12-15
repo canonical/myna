@@ -91,6 +91,7 @@ const OWN: [&str; 4] = ["myna-dictate", "myna-captions", "myna-cue", "myna-speec
 /// a [`watch`] channel on every change, including a node starting or stopping
 /// to run. Dropping the handle stops the thread. Read-only: no audio is
 /// captured and nothing is persisted.
+#[derive(Debug)]
 pub struct AudioNodes {
     nodes: watch::Receiver<Vec<AudioNode>>,
     _quit: mpsc::Sender<()>,

@@ -83,6 +83,7 @@ pub trait Phonemize: Send + Sync {
 }
 
 /// The `espeak-ng` program.
+#[derive(Debug)]
 pub struct Espeak(pub PathBuf);
 
 impl Phonemize for Espeak {

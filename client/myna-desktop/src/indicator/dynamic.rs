@@ -23,6 +23,7 @@ use std::sync::Arc;
 /// to date and the server prunes vanished unique names via
 /// `NameOwnerChanged`, so a crashed HUD is handled without an explicit
 /// `UnregisterClient`.
+#[derive(Debug)]
 pub struct DynamicIndicator<N = NotifyIndicator> {
     dbus: DbusIndicator,
     notify: N,

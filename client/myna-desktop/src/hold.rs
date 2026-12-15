@@ -74,6 +74,7 @@ pub trait DraftView: Send {
 }
 
 /// Held text is seen only once it is typed.
+#[derive(Debug)]
 pub struct NoDraftView;
 
 #[async_trait]
@@ -86,6 +87,12 @@ impl DraftView for NoDraftView {
 pub struct BusDraftView {
     bus: SharedBus,
     shown: (String, String),
+}
+
+impl std::fmt::Debug for BusDraftView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BusDraftView").finish_non_exhaustive()
+    }
 }
 
 impl BusDraftView {

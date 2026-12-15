@@ -145,6 +145,7 @@ impl MockField {
 
 /// A hermetic [`Injector`] driven by a script. Clone the [`InjectorLog`] handle
 /// (`.log()`) *before* moving the mock into the controller to read it afterward.
+#[derive(Debug)]
 pub struct MockInjector {
     acquire: AcquireOutcome,
     /// Focus lost as each target's focus stream is polled.

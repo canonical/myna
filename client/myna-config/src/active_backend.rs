@@ -301,6 +301,12 @@ pub struct SnapdWait<'a> {
     pub cancellation: CancellationToken,
 }
 
+impl<'a> std::fmt::Debug for SnapdWait<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SnapdWait").finish_non_exhaustive()
+    }
+}
+
 /// What setting up is doing, as it starts doing it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetupStage {
@@ -517,6 +523,13 @@ impl SwitchRequest {
 pub struct ActiveBackendController {
     inner: RefCell<ControllerState>,
     coordinator: OperationCoordinator,
+}
+
+impl std::fmt::Debug for ActiveBackendController {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ActiveBackendController")
+            .finish_non_exhaustive()
+    }
 }
 
 struct ControllerState {

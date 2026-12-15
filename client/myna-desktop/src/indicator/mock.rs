@@ -15,7 +15,7 @@ use super::{Indicator, IndicatorState, InputLevels};
 
 /// A hermetic [`Indicator`] that records every state it is shown. Clone the log
 /// handle (`.log()`) before moving the mock into the controller.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct MockIndicator {
     log: Arc<Mutex<Vec<IndicatorState>>>,
     last_errors: Arc<Mutex<Vec<(String, String)>>>,

@@ -16,6 +16,7 @@ use myna_core::{AudioFormat, CaptureError};
 use crate::backend::{CaptureBackend, CaptureSpec, Producer};
 
 /// One scripted capture action.
+#[derive(Debug)]
 pub enum Step {
     /// Push zeroed PCM of this duration in the negotiated format.
     Silence(Duration),
@@ -30,6 +31,7 @@ pub enum Step {
 }
 
 /// A scripted [`CaptureBackend`].
+#[derive(Debug)]
 pub struct ScriptedBackend {
     steps: Vec<Step>,
     unavailable: Option<String>,

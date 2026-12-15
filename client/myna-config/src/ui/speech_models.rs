@@ -8,7 +8,7 @@ use libadwaita as adw;
 mod imp {
     use super::*;
 
-    #[derive(Default)]
+    #[derive(Debug, Default)]
     pub struct SpeechModels {
         pub rows: std::cell::RefCell<Vec<adw::ActionRow>>,
     }

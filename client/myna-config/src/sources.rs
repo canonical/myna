@@ -15,6 +15,7 @@ pub trait SourceCatalog {
 }
 
 /// The live PipeWire registry.
+#[derive(Debug)]
 pub struct PipeWireCatalog(AudioNodes);
 
 impl PipeWireCatalog {

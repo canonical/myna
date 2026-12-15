@@ -280,6 +280,12 @@ pub struct Tagger {
     loaded: Option<Loaded>,
 }
 
+impl std::fmt::Debug for Tagger {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tagger").finish_non_exhaustive()
+    }
+}
+
 pub fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
     for file in ["tagger.onnx", "tokenizer.json"] {
         if !dir.join(file).is_file() {

@@ -11,6 +11,7 @@ use myna_platform::logout::{Logout, LogoutError};
 const CALL_TIMEOUT_MS: i32 = 5_000;
 
 /// One D-Bus method that opens a session manager's logout.
+#[derive(Debug)]
 pub struct SessionLogout {
     service: &'static str,
     path: &'static str,

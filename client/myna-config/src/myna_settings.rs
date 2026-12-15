@@ -398,6 +398,13 @@ pub struct PersistenceWriter {
     inner: Arc<PersistenceWriterInner>,
 }
 
+impl std::fmt::Debug for PersistenceWriter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PersistenceWriter").finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug)]
 pub struct PersistenceJob {
     completion: mpsc::Receiver<PersistenceResult>,
 }
@@ -477,6 +484,13 @@ pub struct MynaSettingsController {
     observers: RefCell<Vec<Observer>>,
     backend_streams: Cell<Option<bool>>,
     _subscription: RefCell<Option<Box<dyn ClientSettingsSubscription>>>,
+}
+
+impl std::fmt::Debug for MynaSettingsController {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MynaSettingsController")
+            .finish_non_exhaustive()
+    }
 }
 
 impl MynaSettingsController {

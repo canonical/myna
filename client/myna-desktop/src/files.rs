@@ -31,6 +31,7 @@ use crate::controller::{Session, SessionFactory};
 use crate::process::pipeline::Processor;
 
 /// One file to transcribe.
+#[derive(Debug)]
 pub struct FileJob {
     /// The setup whose model and steps run it, of any kind.
     pub setup: String,
@@ -82,6 +83,12 @@ pub struct FileJobs {
     jobs: Mutex<Jobs>,
     announce: Mutex<Option<mpsc::UnboundedSender<FileResult>>>,
     queued: tokio::sync::Notify,
+}
+
+impl std::fmt::Debug for FileJobs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileJobs").finish_non_exhaustive()
+    }
 }
 
 impl FileJobs {
@@ -404,6 +411,7 @@ pub fn own(grant: &str) -> Output {
 
 /// PCM from a socket pair or pipe: 16 kHz mono S16LE, as fast as the session takes it.
 /// The end of the pipe is the end of the audio.
+#[derive(Debug)]
 pub struct PcmPipe {
     pipe: UnixStream,
     tee: Option<Arc<Mutex<Vec<u8>>>>,

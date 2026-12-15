@@ -15,6 +15,7 @@ use gio::glib::{MainContext, MainLoop};
 use gio::prelude::*;
 
 /// A session bus that lives as long as the test.
+#[derive(Debug)]
 pub struct Bus(std::process::Child, std::path::PathBuf);
 
 impl Drop for Bus {

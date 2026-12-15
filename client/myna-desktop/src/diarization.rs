@@ -15,6 +15,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 /// Wraps an [`AudioSource`] and non-blockingly tees each PCM chunk's bytes to
 /// a live diarization session without ever stalling speech capture.
+#[derive(Debug)]
 pub struct TeeAudioSource<S> {
     inner: S,
     tee: mpsc::Sender<Vec<u8>>,
@@ -168,6 +169,7 @@ pub async fn run_offline(socket_path: &Path, pcm: &[u8]) -> Result<Vec<SpeakerTu
 }
 
 /// Handle to a live streaming diarization session (`DiarizationMode::Live`).
+#[derive(Debug)]
 pub struct LiveDiarizer {
     pub audio_tx: mpsc::Sender<Vec<u8>>,
     pub turns_rx: mpsc::Receiver<Vec<SpeakerTurn>>,

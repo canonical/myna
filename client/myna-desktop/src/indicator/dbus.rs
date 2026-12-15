@@ -96,6 +96,12 @@ pub struct DbusIndicator {
     activity: Option<Arc<crate::activity::Tracker>>,
 }
 
+impl std::fmt::Debug for DbusIndicator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DbusIndicator").finish_non_exhaustive()
+    }
+}
+
 impl DbusIndicator {
     /// Publish over `bus`, splitting `recording`/`loading` per `readiness`.
     pub fn new(bus: SharedBus, readiness: Readiness) -> Self {

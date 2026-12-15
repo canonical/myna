@@ -7,7 +7,7 @@ use libadwaita as adw;
 mod imp {
     use super::*;
 
-    #[derive(Default, CompositeTemplate)]
+    #[derive(Debug, Default, CompositeTemplate)]
     #[template(resource = "/com/canonical/Myna/Config/ui/onboarding-window.ui")]
     pub struct OnboardingWindow {
         #[template_child]

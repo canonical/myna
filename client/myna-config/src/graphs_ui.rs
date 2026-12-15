@@ -22,6 +22,7 @@ use crate::step_view;
 use crate::ui::ChipFlow;
 
 /// An open Advanced page and the groups a refresh refills.
+#[derive(Debug)]
 pub struct Advanced {
     kind: Kind,
     page: adw::NavigationPage,

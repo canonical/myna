@@ -872,7 +872,7 @@ fn graph_has_source(
 
 /// Native PipeWire capture backend. Construct with [`PipeWireBackend::new`];
 /// use through `CaptureSource::builder(fmt).backend(Box::new(...))`.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct PipeWireBackend {
     /// Daemon remote to connect to (`remote.name`, may be an absolute socket
     /// path). `None` = the session default. Advanced/testing seam — e.g. the

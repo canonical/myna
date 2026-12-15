@@ -93,6 +93,7 @@ const STATE_OUT_OF_DATE: i64 = 4;
 /// `ExtensionState.ERROR`.
 const STATE_ERROR: i64 = 3;
 
+#[derive(Debug)]
 pub struct GnomeComponents {
     connection: Option<gio::DBusConnection>,
     data_dirs: Vec<PathBuf>,

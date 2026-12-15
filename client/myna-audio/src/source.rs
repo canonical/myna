@@ -53,6 +53,12 @@ pub struct CaptureSource {
     health_rx: watch::Receiver<CaptureHealth>,
 }
 
+impl std::fmt::Debug for CaptureSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CaptureSource").finish_non_exhaustive()
+    }
+}
+
 impl CaptureSource {
     /// Start building a source that produces exactly `format` — set by the
     /// dictation service from the STT service's advertised capabilities (§7);
@@ -173,6 +179,13 @@ pub struct CaptureSourceBuilder {
     role: CaptureRole,
     channels: Option<Vec<u8>>,
     backend: Option<Box<dyn CaptureBackend>>,
+}
+
+impl std::fmt::Debug for CaptureSourceBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CaptureSourceBuilder")
+            .finish_non_exhaustive()
+    }
 }
 
 impl CaptureSourceBuilder {

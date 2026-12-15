@@ -246,6 +246,7 @@ impl Settings {
 /// Deliberately not `Send`: `gio::Settings` is a GObject bound to the thread
 /// that made it. Read it where you need it (both binaries do so once, at
 /// startup) rather than passing it around.
+#[derive(Debug)]
 pub struct Store {
     settings: gio::Settings,
 }
@@ -400,6 +401,7 @@ pub fn store_path() -> Option<PathBuf> {
 /// name and the right to restart it.
 ///
 /// Dropping this stops the watch and joins its thread.
+#[derive(Debug)]
 pub struct SettingsWatch {
     context: glib::MainContext,
     main_loop: glib::MainLoop,

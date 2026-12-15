@@ -29,6 +29,12 @@ pub struct Server {
     cache: Mutex<Cache>,
 }
 
+impl std::fmt::Debug for Server {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Server").finish_non_exhaustive()
+    }
+}
+
 impl Server {
     pub fn new(roots: Vec<PathBuf>, phonemizer: Box<dyn Phonemize>, loader: Box<dyn Load>) -> Self {
         Self {

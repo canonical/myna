@@ -25,6 +25,7 @@ const KEYBINDING_SCHEMAS: [&str; 5] = [
 /// Stands for "no relocatable path" in a conflict's holder.
 const NO_PATH: &str = "-";
 
+#[derive(Debug)]
 pub struct GnomeActivation {
     source: gio::SettingsSchemaSource,
     backend: Option<gio::SettingsBackend>,

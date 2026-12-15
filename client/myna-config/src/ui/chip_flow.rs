@@ -29,7 +29,7 @@ pub(super) fn wrap(widths: &[i32], width: i32, gap: i32) -> Vec<(i32, usize)> {
 mod imp {
     use super::*;
 
-    #[derive(Default)]
+    #[derive(Debug, Default)]
     pub struct ChipFlow;
 
     #[glib::object_subclass]

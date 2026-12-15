@@ -109,6 +109,7 @@ const RADIUS: f32 = 14.0;
 mod imp {
     use super::*;
 
+    #[derive(Debug)]
     pub struct Caption {
         pub text: RefCell<String>,
         pub stable: Cell<usize>,

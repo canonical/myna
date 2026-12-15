@@ -16,6 +16,7 @@
 
 use myna_platform::{Profile, SessionEnv};
 
+#[derive(Debug)]
 pub struct Platform {
     profile: Profile,
 }

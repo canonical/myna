@@ -60,6 +60,13 @@ fn main() -> glib::ExitCode {
     };
 
     let platform = Platform::current();
+    #[cfg_attr(
+        not(dev_lab),
+        expect(
+            clippy::infallible_destructuring_match,
+            reason = "Mode has additional Lab and ServeDbus variants under dev_lab"
+        )
+    )]
     let host = match mode {
         Mode::Hosted(host) => host,
         #[cfg(dev_lab)]

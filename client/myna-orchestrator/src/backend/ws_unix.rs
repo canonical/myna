@@ -30,6 +30,7 @@ const EVENT_CAPACITY: usize = 64;
 const WS_URL: &str = "ws://localhost/";
 
 /// Connects to a `myna-server` (or inference snap) listening on a Unix socket.
+#[derive(Debug)]
 pub struct WsUnixBackend {
     socket_path: std::path::PathBuf,
 }

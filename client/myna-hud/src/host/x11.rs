@@ -107,6 +107,7 @@ impl<E: Error + 'static> From<E> for HostError {
 }
 
 /// The host. Lives as long as the HUD window, which owns it.
+#[derive(Debug)]
 pub struct X11Host {
     conn: RustConnection,
     atoms: Atoms,

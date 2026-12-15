@@ -25,7 +25,7 @@ use myna_platform::appearance::{
 use super::xfce::xfconf::Xfconf;
 
 /// What GTK, and xfconf where the desktop has it, say.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct GtkAppearance {
     xfconf: Option<Xfconf>,
 }

@@ -42,6 +42,12 @@ pub struct Platform {
     appearance: OnceCell<Rc<dyn Appearance>>,
 }
 
+impl std::fmt::Debug for Platform {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Platform").finish_non_exhaustive()
+    }
+}
+
 impl Platform {
     /// The backends `profile` names.
     pub fn for_profile(profile: Profile) -> Self {

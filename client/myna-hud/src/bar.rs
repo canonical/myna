@@ -41,7 +41,7 @@ mod imp {
     use gtk::subclass::prelude::*;
     use gtk::subclass::widget::WidgetImpl;
 
-    #[derive(Default)]
+    #[derive(Debug, Default)]
     pub struct BarView {
         pub(super) indicator: Indicator,
     }

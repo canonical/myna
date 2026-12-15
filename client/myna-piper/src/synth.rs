@@ -31,6 +31,12 @@ pub struct Cache {
     loaded: BTreeMap<PathBuf, Box<dyn Synth>>,
 }
 
+impl std::fmt::Debug for Cache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Cache").finish_non_exhaustive()
+    }
+}
+
 impl Cache {
     pub fn new(loader: Box<dyn Load>) -> Self {
         Self {
@@ -78,6 +84,7 @@ fn loading(path: &Path, e: impl std::fmt::Display) -> Failure {
 }
 
 /// Loads voices on ONNX Runtime, `threads` per voice.
+#[derive(Debug)]
 pub struct Onnx {
     pub threads: usize,
 }

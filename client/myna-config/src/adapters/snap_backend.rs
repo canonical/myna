@@ -25,6 +25,13 @@ pub struct SnapBackendRepository {
     preferred: Option<Box<dyn Fn() -> Option<String>>>,
 }
 
+impl std::fmt::Debug for SnapBackendRepository {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SnapBackendRepository")
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Default)]
 struct ModelctlCache {
     generation: u64,

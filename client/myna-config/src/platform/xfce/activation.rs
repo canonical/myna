@@ -19,6 +19,7 @@ pub const CHANNEL: &str = "xfce4-keyboard-shortcuts";
 const COMMANDS: &str = "/commands";
 const WINDOW_MANAGER: &str = "/xfwm4";
 
+#[derive(Debug)]
 pub struct XfconfActivation {
     xfconf: Xfconf,
     /// Where desktop entries name the commands that hold keys; none reads

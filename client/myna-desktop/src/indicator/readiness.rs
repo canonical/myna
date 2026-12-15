@@ -49,6 +49,7 @@ impl Readiness {
 /// A [`TextSink`] wrapper that tracks `Loading`/`Ready` into a [`Readiness`],
 /// forwarding every event to the real sink unchanged. Wired per session by the
 /// daemon's session factory; invisible to the controller.
+#[derive(Debug)]
 pub struct ReadinessTee<S: TextSink> {
     inner: S,
     readiness: Readiness,

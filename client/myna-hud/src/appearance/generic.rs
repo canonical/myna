@@ -30,6 +30,7 @@ use super::probe::{
     probe_gtk_enable_animations, probe_gtk_reduced_motion, probe_high_contrast,
 };
 
+#[derive(Debug)]
 pub struct GtkAppearance {
     accent_widget: glib::WeakRef<gtk::Widget>,
 }

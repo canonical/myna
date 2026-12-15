@@ -97,6 +97,12 @@ pub struct Provider {
     models: Mutex<Vec<Arc<Entry>>>,
 }
 
+impl std::fmt::Debug for Provider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Provider").finish_non_exhaustive()
+    }
+}
+
 impl Provider {
     pub fn new(find: Find, catalog: Catalog) -> Self {
         Self {

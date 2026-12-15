@@ -8,7 +8,7 @@ use libadwaita as adw;
 mod imp {
     use super::*;
 
-    #[derive(Default, CompositeTemplate)]
+    #[derive(Debug, Default, CompositeTemplate)]
     #[template(resource = "/com/canonical/Myna/Config/ui/install-control.ui")]
     pub struct InstallControl {
         #[template_child]
@@ -59,7 +59,7 @@ glib::wrapper! {
 }
 
 /// A spinner and how far the install or enable has come.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct RowProgress {
     pub container: gtk::Box,
     pub spinner: gtk::Spinner,

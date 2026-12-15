@@ -98,6 +98,12 @@ pub struct ProcessingUi {
     model_summary: RefCell<Vec<(String, bool, bool)>>,
 }
 
+impl std::fmt::Debug for ProcessingUi {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProcessingUi").finish_non_exhaustive()
+    }
+}
+
 /// Shows Model Settings: the page's title and the widget it opens from.
 type OpenModel = Box<dyn Fn(&str, &gtk::Widget)>;
 

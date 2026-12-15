@@ -42,6 +42,7 @@ pub enum FakeStep {
 }
 
 /// A scripted, model-free [`BackendClient`].
+#[derive(Debug)]
 pub struct FakeBackend {
     script: Vec<FakeStep>,
     heard: Option<Arc<std::sync::Mutex<Vec<u8>>>>,

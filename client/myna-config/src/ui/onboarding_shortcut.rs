@@ -8,7 +8,7 @@ use libadwaita as adw;
 mod imp {
     use super::*;
 
-    #[derive(Default, CompositeTemplate)]
+    #[derive(Debug, Default, CompositeTemplate)]
     #[template(resource = "/com/canonical/Myna/Config/ui/onboarding-shortcut.ui")]
     pub struct OnboardingShortcut {
         #[template_child]

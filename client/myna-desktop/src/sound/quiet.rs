@@ -30,7 +30,7 @@ enum Spell {
     Fading(Instant),
 }
 
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Quiet(Arc<Mutex<Spell>>);
 
 impl Quiet {
@@ -70,6 +70,7 @@ impl Quiet {
     }
 }
 
+#[derive(Debug)]
 pub struct Muted<S> {
     inner: S,
     quiet: Quiet,

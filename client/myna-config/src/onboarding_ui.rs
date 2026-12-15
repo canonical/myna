@@ -70,7 +70,7 @@ enum Install {
 }
 
 /// Where the wizard was opened from, which decides what Done does.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub enum Opener<'a> {
     /// First run: Done opens the settings window.
     FirstRun,
@@ -142,6 +142,12 @@ pub struct OnboardingUi {
     beat_length: Cell<Duration>,
     beat: RefCell<Option<glib::SourceId>>,
     daemon_start_timeout: Cell<Duration>,
+}
+
+impl std::fmt::Debug for OnboardingUi {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OnboardingUi").finish_non_exhaustive()
+    }
 }
 
 impl OnboardingUi {

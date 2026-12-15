@@ -84,6 +84,7 @@ const TRANSCRIPTION_COMPLETED: &str = "conversation.item.input_audio_transcripti
 const ERROR: &str = "error";
 
 /// Connects to an IE115-speaking server on a Unix socket.
+#[derive(Debug)]
 pub struct WsUnixIe115Backend {
     socket_path: std::path::PathBuf,
 }

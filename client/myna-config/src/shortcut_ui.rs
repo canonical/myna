@@ -30,7 +30,7 @@ const DICTATION_PATH: &str = "/com/canonical/Myna/Dictation";
 type Describe = Box<dyn Fn(&ShortcutState, Option<&str>)>;
 
 /// How a surface draws the key and words its button.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Surface {
     /// Onboarding's step: large key caps and a button that names the
     /// shortcut.
@@ -43,6 +43,7 @@ pub enum Surface {
 /// shows "idle" (the caps and the button) or "capture". `refusal` is a room
 /// showing a placeholder or its label; without one the surface's `describe`
 /// shows the refusal.
+#[derive(Debug)]
 pub struct InPlace {
     pub stack: gtk::Stack,
     pub field: gtk::Label,
@@ -86,6 +87,12 @@ pub struct ShortcutControl {
     failed: Cell<bool>,
     default_pending: Cell<bool>,
     changed: RefCell<Option<Box<dyn Fn()>>>,
+}
+
+impl std::fmt::Debug for ShortcutControl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ShortcutControl").finish_non_exhaustive()
+    }
 }
 
 impl ShortcutControl {

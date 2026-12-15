@@ -13,7 +13,7 @@ use crate::platform::host::{Host, HostComponents, IBUS, IbusSetup, command_faile
 
 pub type XfceComponents = HostComponents<ImConfig>;
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct ImConfig;
 
 #[async_trait(?Send)]

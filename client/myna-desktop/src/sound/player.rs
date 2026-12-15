@@ -60,6 +60,7 @@ enum Job {
     Preview(SoundSet),
 }
 
+#[derive(Debug)]
 pub struct Player {
     jobs: mpsc::SyncSender<Job>,
     quiet: Quiet,
@@ -163,7 +164,7 @@ impl Chime for Player {
 }
 
 /// Plays a whole set, start, stop and error, on the daemon's player.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Previewer {
     jobs: mpsc::SyncSender<Job>,
     previewing: Arc<AtomicBool>,

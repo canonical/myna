@@ -80,6 +80,12 @@ pub struct Chiming<I> {
     phase: Phase,
 }
 
+impl<I> std::fmt::Debug for Chiming<I> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Chiming").finish_non_exhaustive()
+    }
+}
+
 impl<I: Indicator> Chiming<I> {
     pub fn new(inner: I, chime: impl Chime + 'static, enabled: Live<bool>) -> Self {
         Self {

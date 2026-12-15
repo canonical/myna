@@ -144,6 +144,12 @@ pub struct Pill {
     accent_override_css: RefCell<Option<gtk::CssProvider>>,
 }
 
+impl std::fmt::Debug for Pill {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Pill").finish_non_exhaustive()
+    }
+}
+
 impl Pill {
     /// Build the pill and wire its clock, renderer and preference tracking.
     pub fn new(profile: Profile) -> Rc<Self> {

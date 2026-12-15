@@ -73,6 +73,12 @@ pub struct HudWindow {
     host: RefCell<Option<Rc<dyn Host>>>,
 }
 
+impl std::fmt::Debug for HudWindow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HudWindow").finish_non_exhaustive()
+    }
+}
+
 impl HudWindow {
     /// Build the overlay window around a fresh pill.
     pub fn new(app: &adw::Application, profile: Profile) -> Rc<Self> {

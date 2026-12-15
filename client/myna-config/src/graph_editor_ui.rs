@@ -43,6 +43,12 @@ pub struct Editor {
     renaming: Rc<std::cell::Cell<bool>>,
 }
 
+impl std::fmt::Debug for Editor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Editor").finish_non_exhaustive()
+    }
+}
+
 /// Push the editor of graph `id`.
 #[expect(
     clippy::too_many_lines,

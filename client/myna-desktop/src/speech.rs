@@ -55,6 +55,12 @@ pub struct VoiceSpeech {
     queued: Arc<AtomicUsize>,
 }
 
+impl std::fmt::Debug for VoiceSpeech {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VoiceSpeech").finish_non_exhaustive()
+    }
+}
+
 /// One text taken: counted until its playback is over, however it ends.
 struct Queued(Arc<AtomicUsize>);
 

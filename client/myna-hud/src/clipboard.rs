@@ -73,6 +73,7 @@ fn latin1(text: &str) -> Vec<u8> {
 
 /// Owns CLIPBOARD on a connection of its own, serving the text until
 /// another client takes the selection.
+#[derive(Debug)]
 pub struct X11Clipboard {
     conn: Arc<RustConnection>,
     window: Window,

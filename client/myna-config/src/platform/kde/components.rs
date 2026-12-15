@@ -13,7 +13,7 @@ use crate::platform::host::{Host, HostComponents, IbusSetup, command_failed as f
 
 pub type KdeComponents = HostComponents<KwinInputMethod>;
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct KwinInputMethod;
 
 #[async_trait(?Send)]

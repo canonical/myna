@@ -51,6 +51,12 @@ pub struct Policy {
     last_ms: Option<u64>,
 }
 
+impl std::fmt::Debug for Policy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Policy").finish_non_exhaustive()
+    }
+}
+
 impl Policy {
     pub fn new(timing: Timing) -> Self {
         Self {
@@ -229,7 +235,7 @@ pub enum Out {
 /// Whether the user gave the dictation under way up. Shared with whatever
 /// has to stop what it is doing: the controller, which owns the microphone,
 /// and the pipeline, which owns the steps and the outputs.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Cancel {
     set: AtomicBool,
     wake: Notify,
@@ -286,6 +292,12 @@ pub struct Tracker {
     skip: Notify,
     cancel: Arc<Cancel>,
     epoch: Instant,
+}
+
+impl std::fmt::Debug for Tracker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tracker").finish_non_exhaustive()
+    }
 }
 
 fn wall_ms() -> i64 {

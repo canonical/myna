@@ -132,6 +132,12 @@ pub struct BackendUi {
     nvidia_gpu: bool,
 }
 
+impl std::fmt::Debug for BackendUi {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BackendUi").finish_non_exhaustive()
+    }
+}
+
 /// A group Model Settings shows while the active backend's family `takes` it.
 #[derive(Clone)]
 pub(crate) struct FollowsModel {
@@ -149,6 +155,7 @@ impl FollowsModel {
 }
 
 /// General's GSettings rows that follow the connected backend.
+#[derive(Debug)]
 pub struct GeneralSettings {
     pub spoken_language: adw::PreferencesGroup,
     pub controller: Rc<crate::myna_settings::MynaSettingsController>,

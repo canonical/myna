@@ -115,6 +115,12 @@ pub struct NotifyIndicator {
     hold_ms_for: fn(&str) -> u64,
 }
 
+impl std::fmt::Debug for NotifyIndicator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NotifyIndicator").finish_non_exhaustive()
+    }
+}
+
 impl Default for NotifyIndicator {
     fn default() -> Self {
         Self::with(Arc::new(SessionToasts::default()), hold_ms_for)

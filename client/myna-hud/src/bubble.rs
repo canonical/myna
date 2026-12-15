@@ -36,6 +36,7 @@ const FILL: f64 = 47.0 / 255.0;
 /// The corner radius of the tail's square.
 const TAIL_RADIUS: f64 = 3.0;
 
+#[derive(Debug)]
 pub struct DraftBubble {
     root: gtk::Box,
     label: gtk::Label,

@@ -45,6 +45,12 @@ pub struct HostComponents<S> {
     ibus: S,
 }
 
+impl<S> std::fmt::Debug for HostComponents<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostComponents").finish_non_exhaustive()
+    }
+}
+
 impl<S: IbusSetup> HostComponents<S> {
     pub fn new(runner: Arc<dyn CommandRunner>) -> Self {
         Self::with_host(Host::current(), runner)

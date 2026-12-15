@@ -23,6 +23,7 @@ pub use myna_core::capture::{AudioSource, CaptureError, CaptureStream, StopHandl
 /// at capture rate (mimicking a live mic for lab-style runs); disabled, it
 /// streams as fast as the consumer accepts (fast tests). Mirrors the Python
 /// `WavFileSource`.
+#[derive(Debug)]
 pub struct WavFileSource {
     format: AudioFormat,
     data: Bytes,

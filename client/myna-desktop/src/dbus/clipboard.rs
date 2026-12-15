@@ -34,6 +34,12 @@ pub struct Broker {
     within: Duration,
 }
 
+impl std::fmt::Debug for Broker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Broker").finish_non_exhaustive()
+    }
+}
+
 impl Default for Broker {
     fn default() -> Self {
         Self::within(WITHIN)

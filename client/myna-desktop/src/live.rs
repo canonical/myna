@@ -21,6 +21,7 @@ use std::sync::{Arc, RwLock};
 ///
 /// Cloning shares the cell; the daemon hands a clone to the controller and
 /// keeps one for the settings watch to write through.
+#[derive(Debug)]
 pub struct Live<T>(Arc<RwLock<T>>);
 
 impl<T> Live<T> {

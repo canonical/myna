@@ -18,13 +18,14 @@ const NOT_FOUND: [&str; 2] = [
     "org.xfce.Xfconf.Error.ChannelNotFound",
 ];
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Xfconf {
     connection: gio::DBusConnection,
     channel: String,
 }
 
 /// Ends the watch when dropped.
+#[derive(Debug)]
 pub struct Subscription(
     #[expect(
         dead_code,

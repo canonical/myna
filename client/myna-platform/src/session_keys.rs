@@ -51,6 +51,7 @@ pub trait SessionKeys {
 }
 
 /// The backend of a desktop that cannot take a key.
+#[derive(Debug)]
 pub struct NoSessionKeys;
 
 impl SessionKeys for NoSessionKeys {
