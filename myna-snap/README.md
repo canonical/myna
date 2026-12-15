@@ -299,9 +299,6 @@ gdbus introspect --session --dest com.canonical.Myna.Dictation \
 On Ubuntu Core Desktop, connect the notification service explicitly:
 `sudo snap connect myna:notifications ubuntu-desktop-session:dbus-freedesktop-notifications`.
 On Ubuntu Classic, the `desktop` plug reaches the unconfined service.
-If Core Desktop still reports an AppArmor denial for
-`GetConnectionUnixProcessID` on `/`, its snapd D-Bus slot policy must also
-allow that lookup for the confined notification service.
 
 The IBus injector finds the daemon's address file under your *real* home
 even though snapd redirects `$HOME` (feature-005 discovery fix); the
