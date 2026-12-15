@@ -103,9 +103,17 @@ case $CMD in
         fi
         tmp=$(mktemp -d "$RUN_DIR/image.XXXXXX")
         trap 'rm -rf "$tmp"' EXIT
-        "$ORAS" pull "$REF" -o "$tmp" || { echo "== no image $REF" >&2; exit 1; }
-        lxc import "$tmp/vm.tar.zst" ${E2E_POOL:+-s "$E2E_POOL"}
-        rm "$tmp/vm.tar.zst"
+        manifest=$("$ORAS" manifest fetch "$REF") || { echo "== no image $REF" >&2; exit 1; }
+        vm_digest=$(jq -r --arg t "$MEDIA_VM" '.layers[] | select(.mediaType == $t) | .digest' <<< "$manifest")
+        cache_digest=$(jq -r --arg t "$MEDIA_CACHE" '.layers[] | select(.mediaType == $t) | .digest' <<< "$manifest")
+        [ -n "$vm_digest" ] && [ -n "$cache_digest" ] || { echo "== $REF lacks a layer" >&2; exit 1; }
+        # The VM streams into the import as it arrives (downloading it to
+        # disk first, then importing, took the sum of the two), and the
+        # snapd cache comes beside it.
+        "$ORAS" blob fetch --output "$tmp/snapd-cache.tar" "${REF%:*}@$cache_digest" >/dev/null &
+        cache_pid=$!
+        "$ORAS" blob fetch --output - "${REF%:*}@$vm_digest" | lxc import - ${E2E_POOL:+-s "$E2E_POOL"}
+        wait "$cache_pid"
         mkdir -p "$SNAPD_CACHE"
         tar -C "$SNAPD_CACHE" -xf "$tmp/snapd-cache.tar"
         snapshots "$VM" | grep -qx rig || { echo "$REF has no rig snapshot" >&2; lxc delete --force "$VM"; exit 1; }
