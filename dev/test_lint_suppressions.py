@@ -106,6 +106,12 @@ class TestPythonSuppressions(unittest.TestCase):
             ("# flake8: noqa", ("*",)),
             ("# RUFF: noqa: S101", ("S101",)),
             ("# noqa: E501, s101", ("E501", "S101")),
+            # Ruff needs no comma between codes, nor anything at all.
+            ("# noqa: E501 S101", ("E501", "S101")),
+            ("# noqa:E501\tS101", ("E501", "S101")),
+            ("# noqa: E501S101", ("E501", "S101")),
+            ("# noqa: E501,, S101", ("E501", "S101")),
+            ("# ruff: noqa: E501 S101", ("E501", "S101")),
         ):
             with self.subTest(comment=comment):
                 found = ls.parse_python(comment + "\n")

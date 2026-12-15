@@ -128,12 +128,12 @@ def parse_python(text: str) -> list[Suppression]:
         comment = token.string
         noqa = re.search(
             r"#\s*(?i:(?:(?:ruff|flake8):\s*)?noqa)\b"
-            r"(?:\s*:\s*([A-Za-z]+\d+(?:\s*,\s*[A-Za-z]+\d+)*))?",
+            r"(?:\s*:\s*([A-Za-z]+\d+(?:[\s,]*[A-Z]+\d+|\s*,\s*[A-Za-z]+\d+)*))?",
             comment,
         )
         ignore = re.search(r"#\s*type:\s*ignore\b(?:\[([^\]]+)\])?", comment)
         if noqa:
-            codes = tuple(c.strip().upper() for c in noqa[1].split(",")) if noqa[1] else ("*",)
+            codes = tuple(re.findall(r"[A-Z]+\d+", noqa[1].upper())) if noqa[1] else ("*",)
             found.append(Suppression(token.start[0], codes, comment[noqa.end() :]))
         if ignore:
             codes = (
