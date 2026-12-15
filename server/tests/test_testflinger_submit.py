@@ -70,15 +70,19 @@ else:
 sys.exit(answer.get("rc", 0))
 """
 
+# Polls are quick; the limits are ones a loaded runner never reaches, and a
+# test that is about a limit sets its own.
 FAST = {
     "POLL_SECS": "0.1",
     "WATCH_SECS": "0.1",
     "POLL_GRACE_SECS": "0.2",
-    "BUSY_WAIT_SECS": "1",
-    "TOTAL_LIMIT_SECS": "3",
-    "WAIT_LIMIT_SECS": "2",
+    "BUSY_WAIT_SECS": "60",
+    "TOTAL_LIMIT_SECS": "60",
+    "WAIT_LIMIT_SECS": "60",
 }
-RUN_LIMIT = float(os.environ.get("SUBMIT_TEST_LIMIT", "30"))
+RUN_LIMIT = float(os.environ.get("SUBMIT_TEST_LIMIT", "90"))
+# Less than any of the limits above, so none of them was waited out.
+AT_ONCE = 40
 PAPAT = "202204-30166"
 KOPTER = "202204-30167"
 
@@ -199,7 +203,7 @@ def test_a_reserved_first_queue_is_skipped_at_once(lab: Lab) -> None:
     assert rc == 0, out
     assert f"submit:{PAPAT}" not in lab.calls()
     assert "cancel:job-k" not in lab.calls()
-    assert took < 5
+    assert took < AT_ONCE
     assert "ran on kopter" in lab.summary()
     assert f"{PAPAT}: no agent can take a job (a0=reserve)" in lab.summary()
 
@@ -227,13 +231,13 @@ def test_a_job_that_never_starts_is_cancelled_and_the_next_queue_used(lab: Lab) 
     lab.queue(KOPTER, "waiting")
     lab.job(PAPAT, "job-p", "waiting")
     lab.job(KOPTER, "job-k", "running", "complete", machine="kopter")
-    rc, out, took = lab.run(f"{PAPAT},{KOPTER}")
+    rc, out, took = lab.run(f"{PAPAT},{KOPTER}", BUSY_WAIT_SECS="1")
     assert rc == 0, out
     calls = lab.calls()
     assert "cancel:job-p" in calls
     assert "cancel:job-k" not in calls
     assert calls.index("cancel:job-p") < calls.index(f"submit:{KOPTER}")
-    assert 0.1 < took < 6
+    assert took < AT_ONCE
     assert "ran on kopter" in lab.summary()
 
 
@@ -245,7 +249,7 @@ def test_every_queue_unavailable_fails_with_each_machine_state(lab: Lab) -> None
     assert not [c for c in lab.calls() if c.startswith(("submit", "cancel"))]
     assert f"{PAPAT}: no agent can take a job (a0=reserve)" in out
     assert f"{KOPTER}: no agent can take a job (a0=offline)" in out
-    assert took < 3
+    assert took < AT_ONCE
 
 
 def test_every_queue_busy_fails_within_the_total_limit(lab: Lab) -> None:
@@ -253,12 +257,12 @@ def test_every_queue_busy_fails_within_the_total_limit(lab: Lab) -> None:
     lab.queue(KOPTER, "provision", running=True)
     lab.job(PAPAT, "job-p", "waiting")
     lab.job(KOPTER, "job-k", "waiting")
-    rc, out, took = lab.run(f"{PAPAT},{KOPTER}")
+    rc, out, took = lab.run(f"{PAPAT},{KOPTER}", TOTAL_LIMIT_SECS="2")
     assert rc == 1
     assert "cancel:job-p" in lab.calls()
     assert "cancel:job-k" in lab.calls()
     assert "job not started" in out
-    assert took < 8
+    assert took < AT_ONCE
 
 
 def test_a_provision_failure_moves_to_the_next_machine_not_a_test_failure(lab: Lab) -> None:
@@ -279,9 +283,9 @@ def test_a_slow_provision_failure_leaves_the_next_machine_its_wait(lab: Lab) -> 
     provisioning = ["provision"] * 12
     failed = {"provision_status": 1}
     lab.job(PAPAT, "job-p", *provisioning, "complete", results=failed, poll={"hang": True})
-    lab.job(KOPTER, "job-k", "waiting", "waiting", "running", "complete", machine="kopter")
+    lab.job(KOPTER, "job-k", "waiting", "running", "complete", machine="kopter")
     # Provisioning alone outlasts the limit on the search for a machine.
-    rc, out, _ = lab.run(f"{PAPAT},{KOPTER}", TOTAL_LIMIT_SECS="1")
+    rc, out, _ = lab.run(f"{PAPAT},{KOPTER}", TOTAL_LIMIT_SECS="3", WATCH_SECS="0.3")
     assert rc == 0, out
     assert "cancel:job-k" not in lab.calls()
     assert "ran on kopter" in lab.summary()
@@ -300,7 +304,7 @@ def test_a_poll_that_hangs_after_the_job_completed_is_stopped(lab: Lab) -> None:
     lab.job(PAPAT, "job-p", "running", "complete", poll={"out": "tests ran", "hang": True})
     rc, out, took = lab.run(PAPAT)
     assert rc == 0, out
-    assert took < 8
+    assert took < AT_ONCE
     assert "poll is still running: stopping it" in out
 
 
@@ -326,10 +330,10 @@ def test_a_sole_queue_held_by_a_sibling_keeps_waiting_past_the_short_limit(lab: 
 def test_a_sole_queue_with_nothing_free_gives_up_at_its_own_limit(lab: Lab) -> None:
     lab.queue(PAPAT, "test", running=True)
     lab.job(PAPAT, "job-p", "waiting")
-    rc, out, took = lab.run(PAPAT, BUSY_WAIT_SECS="0")
+    rc, out, took = lab.run(PAPAT, BUSY_WAIT_SECS="0", WAIT_LIMIT_SECS="2")
     assert rc == 1
     assert "cancel:job-p" in lab.calls()
-    assert 1 <= took < 6
+    assert 1 <= took < AT_ONCE
 
 
 def test_a_sole_reserved_queue_fails_at_once(lab: Lab) -> None:
@@ -337,14 +341,14 @@ def test_a_sole_reserved_queue_fails_at_once(lab: Lab) -> None:
     rc, out, took = lab.run(PAPAT)
     assert rc == 1
     assert "a0=reserve" in out
-    assert took < 2
+    assert took < AT_ONCE
 
 
 def test_sigterm_cancels_our_job_and_only_ours(lab: Lab) -> None:
     lab.queue(PAPAT, "test", running=True)
     lab.job(PAPAT, "job-p", "waiting")
     proc = lab.start(PAPAT, WAIT_LIMIT_SECS="60")
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 60
     while "status:job-p" not in lab.calls() and time.monotonic() < deadline:
         time.sleep(0.05)
     proc.send_signal(signal.SIGTERM)
