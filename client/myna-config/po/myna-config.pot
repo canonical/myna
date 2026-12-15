@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 16:44+0000\n"
+"POT-Creation-Date: 2026-12-15 01:35+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -106,7 +106,7 @@ msgid "Log Out"
 msgstr ""
 
 #: data/main-window.blp:51 data/onboarding-window.blp:7
-#: src/onboarding_ui.rs:1538 src/shortcut_ui.rs:592 src/graphs_view.rs:90
+#: src/onboarding_ui.rs:1675 src/shortcut_ui.rs:592 src/graphs_view.rs:90
 msgid "Dictation"
 msgstr ""
 
@@ -147,13 +147,13 @@ msgstr ""
 msgid "Press a shortcut…"
 msgstr ""
 
-#: data/myna-page.blp:57 data/onboarding-shortcut.blp:142
-#: src/shortcut_ui.rs:502 src/graphs_ui.rs:720 src/graphs_ui.rs:803
-#: src/plugins_ui.rs:431
+#: data/myna-page.blp:57 data/onboarding-components.blp:121
+#: data/onboarding-shortcut.blp:142 src/shortcut_ui.rs:502 src/graphs_ui.rs:720
+#: src/graphs_ui.rs:803 src/plugins_ui.rs:431
 msgid "Cancel"
 msgstr ""
 
-#: data/onboarding-components.blp:18 src/onboarding_ui.rs:1539
+#: data/onboarding-components.blp:18 src/onboarding_ui.rs:1676
 msgid "Install components"
 msgstr ""
 
@@ -171,7 +171,7 @@ msgstr ""
 msgid "Installing…"
 msgstr ""
 
-#: data/onboarding-shortcut.blp:18 src/onboarding_ui.rs:1540
+#: data/onboarding-shortcut.blp:18 src/onboarding_ui.rs:1677
 msgid "How to dictate"
 msgstr ""
 
@@ -193,7 +193,7 @@ msgstr ""
 msgid "Dictation runs locally, with no data leaving your computer."
 msgstr ""
 
-#: data/onboarding-window.blp:24 src/onboarding_ui.rs:895
+#: data/onboarding-window.blp:24 src/onboarding_ui.rs:1018
 msgid "Next"
 msgstr ""
 
@@ -292,7 +292,7 @@ msgstr ""
 msgid "The model changed while it was being switched on. Try again."
 msgstr ""
 
-#: src/backend_ui/mod.rs:286 src/backend_ui/mod.rs:356 src/onboarding_ui.rs:660
+#: src/backend_ui/mod.rs:286 src/backend_ui/mod.rs:356 src/onboarding_ui.rs:783
 #: src/ui/status_page.rs:70 src/processing_ui.rs:607
 msgid "Details"
 msgstr ""
@@ -886,146 +886,154 @@ msgstr ""
 msgid "{failure}. {advice}"
 msgstr ""
 
-#: src/onboarding_ui.rs:781 src/onboarding_ui.rs:788 src/onboarding_ui.rs:1067
+#: src/onboarding_ui.rs:746
+msgid "Could not cancel the install"
+msgstr ""
+
+#: src/onboarding_ui.rs:904 src/onboarding_ui.rs:911 src/onboarding_ui.rs:1204
 msgid "Could not set up Dictation"
 msgstr ""
 
-#: src/onboarding_ui.rs:783
+#: src/onboarding_ui.rs:906
 msgid "The system is busy installing software. Try again in a moment."
 msgstr ""
 
-#: src/onboarding_ui.rs:897
+#: src/onboarding_ui.rs:1020
 msgid "Continue to the next onboarding step."
 msgstr ""
 
-#: src/onboarding_ui.rs:900
+#: src/onboarding_ui.rs:1023
 msgid "Done"
 msgstr ""
 
-#: src/onboarding_ui.rs:902
+#: src/onboarding_ui.rs:1025
 msgid "Close Myna Settings."
 msgstr ""
 
+#: src/onboarding_ui.rs:1098
+msgid "Cancelling the install…"
+msgstr ""
+
 #. TRANSLATORS: {size} is a download size, such as "4.2 GB".
-#: src/onboarding_ui.rs:989
+#: src/onboarding_ui.rs:1126
 msgid "Up to {size}"
 msgstr ""
 
-#: src/onboarding_ui.rs:1006 src/diagnostics.rs:1017
+#: src/onboarding_ui.rs:1143 src/diagnostics.rs:1017
 msgid ""
 "Another input method is in use, and Dictation types through IBus. Choose "
 "IBus in the system settings."
 msgstr ""
 
-#: src/onboarding_ui.rs:1010
+#: src/onboarding_ui.rs:1147
 msgid ""
 "The input method IBus is not installed. Install the “ibus” package, then log "
 "out and back in."
 msgstr ""
 
-#: src/onboarding_ui.rs:1015
+#: src/onboarding_ui.rs:1152
 msgid "Dictation is not set up yet. Select Next to try again."
 msgstr ""
 
-#: src/onboarding_ui.rs:1017
+#: src/onboarding_ui.rs:1154
 msgid "Setup status unavailable. The log has the details."
 msgstr ""
 
-#: src/onboarding_ui.rs:1130
+#: src/onboarding_ui.rs:1267
 msgid "Enabling user daemons support"
 msgstr ""
 
-#: src/onboarding_ui.rs:1131
+#: src/onboarding_ui.rs:1268
 msgid "Installing Dictation app"
 msgstr ""
 
-#: src/onboarding_ui.rs:1132
+#: src/onboarding_ui.rs:1269
 msgid "Installing speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui.rs:1133
+#: src/onboarding_ui.rs:1270
 msgid "Setting up the input method"
 msgstr ""
 
-#: src/onboarding_ui.rs:1134
+#: src/onboarding_ui.rs:1271
 msgid "Setting up the dictation indicator"
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
-#: src/onboarding_ui.rs:1145
+#: src/onboarding_ui.rs:1282
 msgid "{step} ({percent}%)"
 msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "740 MB".
-#: src/onboarding_ui.rs:1153
+#: src/onboarding_ui.rs:1290
 msgid "Downloading speech-to-text model, {size}"
 msgstr ""
 
-#: src/onboarding_ui.rs:1158
+#: src/onboarding_ui.rs:1295
 msgid "Waiting for the store to send the speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui.rs:1161
+#: src/onboarding_ui.rs:1298
 msgid "Waiting for the store to send the Dictation app"
 msgstr ""
 
-#: src/onboarding_ui.rs:1164
+#: src/onboarding_ui.rs:1301
 msgid ""
 "Still waiting for the store. Check your internet connection: the install "
 "resumes when it answers."
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model".
-#: src/onboarding_ui.rs:1168
+#: src/onboarding_ui.rs:1305
 msgid "{step}: the snap service is not answering"
 msgstr ""
 
-#: src/onboarding_ui.rs:1179
+#: src/onboarding_ui.rs:1316
 msgid "Could not let Myna run in the background"
 msgstr ""
 
-#: src/onboarding_ui.rs:1180
+#: src/onboarding_ui.rs:1317
 msgid "Installing the Dictation app failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1181
+#: src/onboarding_ui.rs:1318
 msgid "Installing the speech-to-text model failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1182
+#: src/onboarding_ui.rs:1319
 msgid "Setting up the input method failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1184
+#: src/onboarding_ui.rs:1321
 msgid "Setting up the dictation indicator failed"
 msgstr ""
 
-#: src/onboarding_ui.rs:1231
+#: src/onboarding_ui.rs:1368
 msgid "Log out from your desktop's menu."
 msgstr ""
 
-#: src/onboarding_ui.rs:1238
+#: src/onboarding_ui.rs:1375
 msgid "Could not ask the desktop to log out."
 msgstr ""
 
 #. TRANSLATORS: a download size in megabytes, such as "776 MB"; the space is a no-break space.
-#: src/onboarding_ui.rs:1484
+#: src/onboarding_ui.rs:1621
 msgid "{megabytes} MB"
 msgstr ""
 
-#: src/onboarding_ui.rs:1492
+#: src/onboarding_ui.rs:1629
 msgid "Checking the installation"
 msgstr ""
 
-#: src/onboarding_ui.rs:1497
+#: src/onboarding_ui.rs:1634
 msgid "Waiting for other software changes to finish"
 msgstr ""
 
-#: src/onboarding_ui.rs:1499
+#: src/onboarding_ui.rs:1636
 msgid "Setting up speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui.rs:1500
+#: src/onboarding_ui.rs:1637
 msgid "Starting dictation"
 msgstr ""
 
