@@ -1134,19 +1134,45 @@ async fn publish_activation(bus: &Option<SharedBus>, value: &str) {
     }
 }
 
+/// The portal task and the handle that stops it (and closes a pending dialog).
+struct PortalTask {
+    binding: myna_desktop::shortcut::portal::Binding,
+    handle: tokio::task::JoinHandle<()>,
+}
+
+impl PortalTask {
+    async fn stop(self) {
+        self.binding.shutdown();
+        match tokio::time::timeout(PORTAL_STOP_TIMEOUT, self.handle).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => myna_core::dbg_log!("trigger", "portal task ended badly: {error}"),
+            Err(_) => {
+                myna_core::dbg_log!("trigger", "portal task did not close its request in time")
+            }
+        }
+    }
+}
+
 /// The portal path's two sources: the control socket stays bound as the
-/// fallback, and the portal task registers the shortcut as soon as it can.
+/// fallback, and the portal task binds the shortcut lazily on first use. Any
+/// Toggle (D-Bus or control socket) asks for the binding; the portal task
+/// itself is quiet at startup unless it can reattach a confirmed shortcut.
 async fn portal_activation(
     args: &Args,
     pump_bus: &Option<SharedBus>,
     trigger: &ControlTrigger,
-) -> tokio::task::JoinHandle<()> {
+) -> PortalTask {
     publish_activation(pump_bus, "control").await;
     tokio::spawn(listen(control_path(args), trigger.poke()));
-    tokio::spawn(myna_desktop::shortcut::portal::serve(
+    let binding = myna_desktop::shortcut::portal::Binding::new();
+    let request = binding.clone();
+    trigger.poke().on_use(move || request.request());
+    let handle = tokio::spawn(myna_desktop::shortcut::portal::serve(
         trigger.poke(),
         pump_bus.clone(),
-    ))
+        binding.clone(),
+    ));
+    PortalTask { binding, handle }
 }
 
 /// The fallback path: only the control socket, poked by a desktop shortcut.
@@ -1316,6 +1342,7 @@ async fn run_controller(
         None => builder,
     };
 
+    let mut portal = None;
     let mut controller = match resolved.activation {
         // Debug only, and the one trigger whose end is a real user intent:
         // Ctrl-D means "stop", so it is not retried.
@@ -1323,7 +1350,7 @@ async fn run_controller(
         Activation::Portal => {
             // Read by Myna Settings releases that also knew the portal; the
             // portal task flips this to `portal` once its session exists.
-            drop(portal_activation(&args, &pump_bus, &trigger).await);
+            portal = Some(portal_activation(&args, &pump_bus, &trigger).await);
             builder.trigger(trigger).build()
         }
         Activation::Control => {
@@ -1336,7 +1363,7 @@ async fn run_controller(
     // A served bus that dies takes the daemon with it (`ZbusBus::lost`):
     // non-zero, so `Restart=on-failure` starts a fresh one on the new bus.
     let bus_lost = bus_lost.unwrap_or_else(|| futures_util::future::pending().boxed());
-    tokio::select! {
+    let end = tokio::select! {
         end = controller.run() => match end {
             RunEnd::TriggerClosed => {
                 println!("bye");
@@ -1368,6 +1395,39 @@ async fn run_controller(
             );
             ExitCode::FAILURE
         }
+        () = shutdown_signal() => {
+            eprintln!("termination signal received; exiting");
+            ExitCode::SUCCESS
+        }
+    };
+    if let Some(portal) = portal {
+        portal.stop().await;
+    }
+    end
+}
+
+/// Resolve on SIGTERM (systemd stop/restart) or SIGINT (a foreground daemon).
+async fn shutdown_signal() {
+    use tokio::signal::unix::{signal, SignalKind};
+    let mut terminate = match signal(SignalKind::terminate()) {
+        Ok(signal) => signal,
+        Err(error) => {
+            myna_core::dbg_log!("desktop", "cannot watch SIGTERM: {error}");
+            futures_util::future::pending::<()>().await;
+            return;
+        }
+    };
+    let mut interrupt = match signal(SignalKind::interrupt()) {
+        Ok(signal) => signal,
+        Err(error) => {
+            myna_core::dbg_log!("desktop", "cannot watch SIGINT: {error}");
+            futures_util::future::pending::<()>().await;
+            return;
+        }
+    };
+    tokio::select! {
+        _ = terminate.recv() => {}
+        _ = interrupt.recv() => {}
     }
 }
 
@@ -1459,6 +1519,9 @@ fn to_json(property: &str, value: &impl serde::Serialize) -> String {
 /// How long the notice of a press that needs a restart shows before it.
 const RESTART_GRACE: Duration = Duration::from_secs(3);
 
+/// How long shutdown waits for the portal task to close a pending request.
+const PORTAL_STOP_TIMEOUT: Duration = Duration::from_secs(4);
+
 fn banner(args: &Args, resolved: &Resolved) {
     let sock = args
         .backend
@@ -1474,7 +1537,7 @@ fn banner(args: &Args, resolved: &Resolved) {
                 "myna-desktop → {sock} — daemon ready; the desktop portal owns the dictation shortcut."
             );
             println!(
-                "  the portal asks for {} on first run; rebind it in the desktop's shortcut dialog.",
+                "  the portal asks for {} on first dictation; rebind it in the desktop's shortcut dialog.",
                 myna_desktop::shortcut::portal::PREFERRED_TRIGGER
             );
             println!(
@@ -2854,15 +2917,30 @@ mod tests {
         args.control = Some(portal_path.clone());
         let mut trigger = ControlTrigger::new();
         let portal = portal_activation(&args, &Some(bus), &trigger).await;
-        portal.abort();
         assert_eq!(
             fake.property("Activation"),
             Some(PropertyValue::Str("control".into()))
+        );
+        assert_eq!(
+            portal.binding.phase(),
+            myna_desktop::shortcut::portal::Phase::Idle,
+            "startup must not ask for the portal binding"
         );
         wait_for_toggle(&portal_path).await;
         assert_eq!(
             tokio::time::timeout(Duration::from_secs(1), trigger.next_edge()).await,
             Ok(Some(myna_desktop::shortcut::TriggerEdge::Press))
+        );
+        assert_eq!(
+            portal.binding.phase(),
+            myna_desktop::shortcut::portal::Phase::Requested,
+            "the first dictation attempt asks the portal to bind"
+        );
+        let binding = portal.binding.clone();
+        portal.stop().await;
+        assert_eq!(
+            binding.phase(),
+            myna_desktop::shortcut::portal::Phase::Shutdown
         );
         drop(std::fs::remove_file(&portal_path));
 
