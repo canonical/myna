@@ -342,9 +342,9 @@ addresses, Emoji and Spoken punctuation in one setup, Translate to Spanish
 and German, three outputs at once (type, clipboard, a granted file), a file
 setup on Whisper with steps (to a text file, then to the clipboard), and a
 captions setup on Whisper with Translate. The speech model writes some
-numbers and addresses itself, so what Numbers and Addresses did is a `NOTE:`
+numbers and addresses itself, so what Numbers and Addresses did is a `note:`
 line, the record of past dictations being the proof that each step ran. A
-`NOTE:` is a known product gap with a task id (a chunk committed at the stop
+`note:` is a known product gap with a task id (a chunk committed at the stop
 and not typed; Whisper captions that show nothing until the video pauses) that
 the suite reports without failing; the clip ends with filler sentences so no
 assertion depends on the last chunks. Add a step to Settings' menus here.
