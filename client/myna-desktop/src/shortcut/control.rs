@@ -1,14 +1,14 @@
 //! `ControlTrigger` — activation by pokes, each one a toggle: first = `Press`
 //! (start), next = `Release` (stop).
 //!
-//! Two things poke it. The desktop custom shortcut calls the daemon's
-//! `com.canonical.Myna.Dictation.Toggle` over D-Bus ([`Poke`]), and
-//! `myna-desktop --toggle` (`/snap/bin/myna.toggle`) connects to a Unix control
-//! socket ([`listen`]), which shortcuts older Myna Settings wrote still run.
-//! Both feed one channel, so they share one press/release parity, and a held
-//! key's repeats, from either, toggle nothing ([`REPEAT_QUIET`]); every poke
-//! still tells the text input backend the activation continues
-//! ([`ControlTrigger::hear`]).
+//! Three things poke it. The desktop's `GlobalShortcuts` portal delivers a
+//! press ([`super::portal`]), the daemon's `com.canonical.Myna.Dictation.Toggle`
+//! method is called over D-Bus ([`Poke`]), and `myna-desktop --toggle`
+//! (`/snap/bin/myna.toggle`) connects to a Unix control socket ([`listen`]),
+//! which shortcuts older Myna Settings wrote still run. All feed one channel,
+//! so they share one press/release parity, and a held key's repeats, from any
+//! of them, toggle nothing ([`REPEAT_QUIET`]); every poke still tells the text
+//! input backend the activation continues ([`ControlTrigger::hear`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -79,6 +79,9 @@ struct Arrival {
     gap: Option<Duration>,
 }
 
+/// A callback told about every poke, for the portal's lazy first-use bind.
+type PokeListener = Arc<dyn Fn() + Send + Sync>;
+
 /// Pokes a [`ControlTrigger`]: what the served `Toggle` method holds.
 #[derive(Clone)]
 pub struct Poke {
@@ -87,6 +90,8 @@ pub struct Poke {
     /// Told of every poke, set once the backend exists ([`ControlTrigger::hear`]).
     activation: Arc<Mutex<Activation>>,
     requested: Requested,
+    /// Told of every poke too, for the portal's lazy first-use bind.
+    on_use: Arc<Mutex<Option<PokeListener>>>,
 }
 
 /// The setup the latest poke named, none for the dictation shortcut's. A
@@ -116,12 +121,27 @@ impl Poke {
         self.poke_setup(None);
     }
 
+    /// Call `listener` on every poke, including the portal's own presses.
+    /// The daemon uses it to ask for the portal shortcut on first use; it is
+    /// idempotent there, so a later portal press changes nothing.
+    pub fn on_use(&self, listener: impl Fn() + Send + Sync + 'static) {
+        *self.on_use.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(listener));
+    }
+
     /// Never blocks: a full backlog drops the poke. Every poke is the user's
     /// activation, a repeat too, and the backend hears it at once: a held key
     /// may keep focus off the field while the controller is busy elsewhere.
     /// `setup` names the setup that should run if this poke starts a session.
     pub fn poke_setup(&self, setup: Option<String>) {
         self.requested.set(setup);
+        let listener = self
+            .on_use
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let Some(listener) = listener {
+            listener();
+        }
         let activation = self
             .activation
             .lock()
@@ -150,6 +170,7 @@ impl ControlTrigger {
                 last: Arc::new(Mutex::new(None)),
                 activation: Arc::new(Mutex::new(Activation::none())),
                 requested: Requested::default(),
+                on_use: Arc::new(Mutex::new(None)),
             },
             rx,
             pressed: false,
@@ -334,6 +355,19 @@ mod tests {
         assert_eq!(requested.get().as_deref(), Some("mine"));
         poke.poke();
         assert_eq!(requested.get(), None);
+    }
+
+    #[test]
+    fn every_poke_tells_the_listener() {
+        let trigger = ControlTrigger::new();
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = calls.clone();
+        trigger.poke().on_use(move || {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        });
+        trigger.poke().poke();
+        trigger.poke().poke_setup(Some("mine".into()));
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
     }
 
     #[tokio::test]

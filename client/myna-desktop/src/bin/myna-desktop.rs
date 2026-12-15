@@ -7,9 +7,11 @@
 //! ## Activation
 //!
 //! Dictation must inject into *another* app, so activation must not depend on
-//! terminal focus. `myna-desktop` listens on a control socket and a GNOME
-//! custom shortcut bound to `myna-desktop --toggle` pokes it. Run
-//! `myna-desktop --install-shortcut '<Super>t'` once to bind it.
+//! terminal focus. The daemon registers its shortcut with the desktop's
+//! `org.freedesktop.portal.GlobalShortcuts` portal and listens on a control
+//! socket; either path pokes the same trigger. The portal's own dialog is the
+//! rebinding UI. `--install-shortcut '<Super>t'` remains the manual fallback
+//! for desktops without the portal.
 //!
 //! It is press-to-toggle: tap to start, tap again to stop. `--stdin` is
 //! terminal debug (injects back into the terminal). The indicator is either
@@ -17,7 +19,6 @@
 //!
 //! ```text
 //!   myna-server --adapter whisper --socket /tmp/myna.sock &
-//!   myna-desktop --install-shortcut '<Super>t'           # once
 //!   myna-desktop --socket /tmp/myna.sock --language en   # the daemon
 //!   # focus a text field, tap the shortcut, speak, tap again → text is injected
 //! ```
@@ -56,6 +57,7 @@ use myna_desktop::inject::Injector as _;
 use myna_desktop::platform::Platform;
 use myna_desktop::process::{pipeline::Pipeline, providers};
 use myna_desktop::shortcut::control::{default_socket_path, listen, send_toggle, ControlTrigger};
+use myna_desktop::shortcut::portal::Binding;
 use myna_desktop::sound::{
     player::{Player, Previewer},
     quiet::Quiet,
@@ -75,7 +77,7 @@ myna-desktop — push-to-talk dictation (T21/T22)
 USAGE:
     myna-desktop --socket <path> [options]      # run the dictation daemon
     myna-desktop --toggle                       # start/stop the running daemon
-    myna-desktop --install-shortcut <accel>     # bind a GNOME shortcut to --toggle
+    myna-desktop --install-shortcut <accel>     # fallback: bind a desktop shortcut to --toggle
 
 Focus a text field, tap the shortcut to start, speak, tap again to stop. The
 committed transcript is injected via IBus into that field.
@@ -96,11 +98,13 @@ OPTIONS:
     --status           print what this daemon has resolved, what the running one
                        is doing, and whether the backend is reachable, then exit
     --toggle           poke the running daemon over the control socket
-    --install-shortcut bind a GNOME custom keybinding to --toggle (e.g.
-                       '<Super>t'), then exit
+    --install-shortcut FALLBACK: bind a desktop custom keybinding to --toggle
+                       (e.g. '<Super>t'), then exit. The portal is preferred.
 
-ACTIVATION (default: the control socket):
-    --control          the control socket (poke it with --toggle)
+ACTIVATION (default: the GlobalShortcuts portal, with the control socket as
+its fallback):
+    --portal           register the shortcut with the desktop portal
+    --control          the control socket only (poke it with --toggle)
     --stdin            DEBUG: drive from the terminal (injects into the terminal)
 
 OVERRIDES (for debugging; the daemon resolves all three by itself):
@@ -116,8 +120,12 @@ OVERRIDES (for debugging; the daemon resolves all three by itself):
 /// How a press reaches the daemon.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Activation {
-    /// Control socket + a desktop custom shortcut bound to `--toggle`.
+    /// The desktop portal owns the shortcut; the control socket stays bound
+    /// as the fallback and for `--toggle`.
     #[default]
+    Portal,
+    /// Control socket only, poked by a desktop custom shortcut bound to
+    /// `--toggle` (the `--install-shortcut` fallback).
     Control,
     /// DEBUG: Enter on stdin; injects back into the launching terminal.
     Stdin,
@@ -127,8 +135,8 @@ enum Activation {
 ///
 /// A command-line flag wins, then the user's settings value, then the
 /// built-in - the backend's own mode for preedit. Activation is an argv-only
-/// debugging override: it was a settings key once, and not worth a
-/// user-facing knob.
+/// override: the portal is the default, `--control` selects the fallback
+/// path, and `--stdin` is debug-only.
 #[derive(Debug, PartialEq)]
 struct Resolved {
     activation: Activation,
@@ -203,7 +211,9 @@ impl ModeInputs {
 /// debug stdin trigger keeps the key as the whole authority.
 fn resolve_auto_stop(activation: Activation, silence_secs: u32) -> AutoStop {
     match activation {
-        Activation::Control => AutoStop::toggle(Duration::from_secs(u64::from(silence_secs))),
+        Activation::Portal | Activation::Control => {
+            AutoStop::toggle(Duration::from_secs(u64::from(silence_secs)))
+        }
         Activation::Stdin => AutoStop::off(),
     }
 }
@@ -565,6 +575,7 @@ fn parse_args_from(
             "--install-shortcut" => {
                 a.install_shortcut = Some(next(&mut it, "--install-shortcut")?);
             }
+            "--portal" => set_activation(&mut a, Activation::Portal)?,
             "--control" => set_activation(&mut a, Activation::Control)?,
             "--stdin" => set_activation(&mut a, Activation::Stdin)?,
             "--preedit" => a.preedit = Some(true),
@@ -654,7 +665,9 @@ fn toggle_hint_for(activation: Activation) -> Vec<String> {
              opens no control socket."
                 .into(),
         ],
-        Activation::Control => vec!["(is `myna-desktop --socket <path>` running?)".into()],
+        Activation::Portal | Activation::Control => {
+            vec!["(is `myna-desktop --socket <path>` running?)".into()]
+        }
     }
 }
 
@@ -1066,6 +1079,11 @@ impl Sounds {
 /// player.
 struct Handles {
     trigger: ControlTrigger,
+    /// The portal path's first-use binding. Created and wired to `trigger`
+    /// here, before D-Bus serving or the control listener can deliver a
+    /// Toggle, so an early Toggle cannot toggle without asking the portal to
+    /// bind.
+    binding: Binding,
     sounds: Sounds,
     /// What `ScanTextModels` notifies.
     rescan: Arc<tokio::sync::Notify>,
@@ -1086,10 +1104,17 @@ impl Handles {
     fn new(resolved: &Resolved) -> Self {
         let (activity, activity_out) =
             myna_desktop::activity::Tracker::new(myna_core::activity::Timing::default());
+        let trigger = ControlTrigger::new();
+        let binding = Binding::new();
+        if resolved.activation == Activation::Portal {
+            let request = binding.clone();
+            trigger.poke().on_use(move || request.request());
+        }
         Self {
             activity: Arc::new(activity),
             activity_out: Some(activity_out),
-            trigger: ControlTrigger::new(),
+            trigger,
+            binding,
             sounds: Sounds::spawn(resolved),
             rescan: Default::default(),
             clipboard: Default::default(),
@@ -1109,6 +1134,65 @@ fn with_sounds(
         Some(chime) => Box::new(Chiming::new(indicator, chime, live.sounds.clone())),
         None => Box::new(indicator),
     }
+}
+
+/// Publish how the key reaches the daemon. Old Myna Settings releases read
+/// this to decide whether they must install a desktop shortcut themselves.
+async fn publish_activation(bus: &Option<SharedBus>, value: &str) {
+    if let Some(bus) = bus {
+        bus.lock()
+            .await
+            .set_property("Activation", PropertyValue::Str(value.to_owned()))
+            .await;
+    }
+}
+
+/// The portal task and the handle that stops it (and closes a pending dialog).
+struct PortalTask {
+    binding: Binding,
+    handle: tokio::task::JoinHandle<()>,
+}
+
+impl PortalTask {
+    async fn stop(self) {
+        self.binding.shutdown();
+        match tokio::time::timeout(PORTAL_STOP_TIMEOUT, self.handle).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => myna_core::dbg_log!("trigger", "portal task ended badly: {error}"),
+            Err(_) => {
+                myna_core::dbg_log!("trigger", "portal task did not close its request in time")
+            }
+        }
+    }
+}
+
+/// The portal path's two sources: the control socket stays bound as the
+/// fallback, and the portal task binds the shortcut lazily on first use. Any
+/// Toggle (D-Bus or control socket) asks for the binding through the
+/// `Poke::on_use` callback installed in [`Handles::new`]; the portal task
+/// itself is quiet at startup unless it can reattach a confirmed shortcut.
+async fn portal_activation(
+    args: &Args,
+    pump_bus: &Option<SharedBus>,
+    trigger: &ControlTrigger,
+    binding: Binding,
+) -> PortalTask {
+    publish_activation(pump_bus, "control").await;
+    // The Toggle callback is already installed, so a Toggle reaching the
+    // socket or the bus from here on asks the portal task to bind.
+    tokio::spawn(listen(control_path(args), trigger.poke()));
+    let handle = tokio::spawn(myna_desktop::shortcut::portal::serve(
+        trigger.poke(),
+        pump_bus.clone(),
+        binding.clone(),
+    ));
+    PortalTask { binding, handle }
+}
+
+/// The fallback path: only the control socket, poked by a desktop shortcut.
+async fn control_activation(args: &Args, pump_bus: &Option<SharedBus>, trigger: &ControlTrigger) {
+    publish_activation(pump_bus, "control").await;
+    tokio::spawn(listen(control_path(args), trigger.poke()));
 }
 
 /// Build and run the controller with the given indicator (tokio side).
@@ -1137,6 +1221,7 @@ async fn run_controller(
 ) -> ExitCode {
     let Handles {
         trigger,
+        binding,
         sounds,
         rescan,
         clipboard,
@@ -1272,19 +1357,19 @@ async fn run_controller(
         None => builder,
     };
 
+    let mut portal = None;
     let mut controller = match resolved.activation {
         // Debug only, and the one trigger whose end is a real user intent:
         // Ctrl-D means "stop", so it is not retried.
         Activation::Stdin => builder.trigger(StdinTrigger::new()).build(),
+        Activation::Portal => {
+            // Read by Myna Settings releases that also knew the portal; the
+            // portal task flips this to `portal` once its session exists.
+            portal = Some(portal_activation(&args, &pump_bus, &trigger, binding).await);
+            builder.trigger(trigger).build()
+        }
         Activation::Control => {
-            // Read by Myna Settings releases that also knew the portal.
-            if let Some(bus) = &pump_bus {
-                bus.lock()
-                    .await
-                    .set_property("Activation", PropertyValue::Str("control".into()))
-                    .await;
-            }
-            tokio::spawn(listen(control_path(&args), trigger.poke()));
+            control_activation(&args, &pump_bus, &trigger).await;
             builder.trigger(trigger).build()
         }
     };
@@ -1293,8 +1378,28 @@ async fn run_controller(
     // A served bus that dies takes the daemon with it (`ZbusBus::lost`):
     // non-zero, so `Restart=on-failure` starts a fresh one on the new bus.
     let bus_lost = bus_lost.unwrap_or_else(|| futures_util::future::pending().boxed());
-    tokio::select! {
-        end = controller.run() => match end {
+    finish_controller(
+        controller.run(),
+        &restart,
+        bus_lost,
+        shutdown_signal(),
+        &mut portal,
+    )
+    .await
+}
+
+/// Wait for the controller to end or for one of the daemon's exit conditions,
+/// then stop the portal task on every path so a pending dialog is closed
+/// before the process exits.
+async fn finish_controller(
+    run: impl std::future::Future<Output = RunEnd>,
+    restart: &Arc<tokio::sync::Notify>,
+    bus_lost: BoxFuture<'static, ()>,
+    shutdown: impl std::future::Future<Output = ()>,
+    portal: &mut Option<PortalTask>,
+) -> ExitCode {
+    let end = tokio::select! {
+        end = run => match end {
             RunEnd::TriggerClosed => {
                 println!("bye");
                 ExitCode::SUCCESS
@@ -1325,6 +1430,39 @@ async fn run_controller(
             );
             ExitCode::FAILURE
         }
+        () = shutdown => {
+            eprintln!("termination signal received; exiting");
+            ExitCode::SUCCESS
+        }
+    };
+    if let Some(portal) = portal.take() {
+        portal.stop().await;
+    }
+    end
+}
+
+/// Resolve on SIGTERM (systemd stop/restart) or SIGINT (a foreground daemon).
+async fn shutdown_signal() {
+    use tokio::signal::unix::{signal, SignalKind};
+    let mut terminate = match signal(SignalKind::terminate()) {
+        Ok(signal) => signal,
+        Err(error) => {
+            myna_core::dbg_log!("desktop", "cannot watch SIGTERM: {error}");
+            futures_util::future::pending::<()>().await;
+            return;
+        }
+    };
+    let mut interrupt = match signal(SignalKind::interrupt()) {
+        Ok(signal) => signal,
+        Err(error) => {
+            myna_core::dbg_log!("desktop", "cannot watch SIGINT: {error}");
+            futures_util::future::pending::<()>().await;
+            return;
+        }
+    };
+    tokio::select! {
+        _ = terminate.recv() => {}
+        _ = interrupt.recv() => {}
     }
 }
 
@@ -1416,6 +1554,11 @@ fn to_json(property: &str, value: &impl serde::Serialize) -> String {
 /// How long the notice of a press that needs a restart shows before it.
 const RESTART_GRACE: Duration = Duration::from_secs(3);
 
+/// How long shutdown waits for the portal task to close a pending request
+/// and its session. Each Close is bounded by portal.rs's 2 s CLOSE_TIMEOUT, so
+/// 6 s covers both in sequence plus publishing the control fallback.
+const PORTAL_STOP_TIMEOUT: Duration = Duration::from_secs(6);
+
 fn banner(args: &Args, resolved: &Resolved) {
     let sock = args
         .backend
@@ -1426,6 +1569,19 @@ fn banner(args: &Args, resolved: &Resolved) {
         Activation::Stdin => println!(
             "myna-desktop → {sock} — DEBUG stdin: Enter to start/stop (injects into THIS terminal)"
         ),
+        Activation::Portal => {
+            println!(
+                "myna-desktop → {sock} — daemon ready; the desktop portal owns the dictation shortcut."
+            );
+            println!(
+                "  the portal asks for {} on first dictation; rebind it in the desktop's shortcut dialog.",
+                myna_desktop::shortcut::portal::PREFERRED_TRIGGER
+            );
+            println!(
+                "  fallback: `myna-desktop --control --install-shortcut '<Super>t'`, or bind `{}`",
+                toggle_command()
+            );
+        }
         Activation::Control => {
             println!(
                 "myna-desktop → {sock} — daemon ready; tap your dictation shortcut to start/stop."
@@ -1460,8 +1616,9 @@ fn toggle_command() -> String {
     format!("{} --toggle", exe_path())
 }
 
-/// `--install-shortcut <accel>`: bind a GNOME custom keybinding to the
-/// toggle, appending to any existing custom keybindings (never clobbering).
+/// `--install-shortcut <accel>`: FALLBACK for desktops without the
+/// GlobalShortcuts portal. Binds a GNOME custom keybinding to the toggle,
+/// appending to any existing custom keybindings (never clobbering).
 ///
 /// Through dconf, which needs no schema: the snap cannot see the host's, and
 /// gio there writes a keyfile. dconf reads `$XDG_CONFIG_HOME/dconf/user`
@@ -1943,6 +2100,7 @@ async fn run_headless_dbus(args: Args, resolved: Resolved, mut handles: Handles)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use myna_desktop::Trigger;
 
     #[test]
     fn a_setup_records_from_the_microphone_it_picked() {
@@ -2173,6 +2331,14 @@ mod tests {
         assert_eq!(a.activation, None);
     }
 
+    #[test]
+    fn activation_flags_choose_the_path() {
+        let portal = parse_args_from(args(&["--socket", "/tmp/x.sock", "--portal"])).unwrap();
+        assert_eq!(portal.activation, Some(Activation::Portal));
+        let control = parse_args_from(args(&["--socket", "/tmp/x.sock", "--control"])).unwrap();
+        assert_eq!(control.activation, Some(Activation::Control));
+    }
+
     /// Settings as they read on a machine where nobody set anything.
     fn unset() -> myna_core::Settings {
         myna_core::Settings::default()
@@ -2191,15 +2357,23 @@ mod tests {
     }
 
     #[test]
-    fn activation_defaults_to_the_control_socket() {
+    fn activation_defaults_to_the_portal() {
         let a = Args::default();
-        assert_eq!(resolved(&a, &unset()).activation, Activation::Control);
+        assert_eq!(resolved(&a, &unset()).activation, Activation::Portal);
         // An explicit flag always wins over the default.
         let forced = Args {
             activation: Some(Activation::Stdin),
             ..Default::default()
         };
         assert_eq!(resolved(&forced, &unset()).activation, Activation::Stdin);
+        let fallback = Args {
+            activation: Some(Activation::Control),
+            ..Default::default()
+        };
+        assert_eq!(
+            resolved(&fallback, &unset()).activation,
+            Activation::Control
+        );
     }
 
     /// Unlike `language`, vocabulary has no argv override - it flows straight
@@ -2275,11 +2449,11 @@ mod tests {
     }
 
     /// Only a toggle activation gets the policy: the debug stdin trigger is
-    /// a hold in disguise.
+    /// a hold in disguise. The portal and control socket both toggle.
     #[test]
     fn auto_stop_follows_the_activation_shape() {
         assert_eq!(
-            resolve_auto_stop(Activation::Control, 30),
+            resolve_auto_stop(Activation::Portal, 30),
             AutoStop::toggle(Duration::from_secs(30))
         );
         assert_eq!(
@@ -2288,7 +2462,7 @@ mod tests {
         );
         assert_eq!(resolve_auto_stop(Activation::Stdin, 30), AutoStop::off());
         let a = Args {
-            activation: Some(Activation::Control),
+            activation: Some(Activation::Portal),
             ..Default::default()
         };
         let settings = myna_core::Settings {
@@ -2729,5 +2903,179 @@ mod tests {
     fn control_toggle_hint_asks_whether_the_daemon_is_running() {
         let hint = toggle_hint_for(Activation::Control).join(" ");
         assert!(hint.contains("--socket"), "{hint}");
+    }
+
+    #[test]
+    fn the_portal_toggle_hint_asks_whether_the_daemon_is_running() {
+        let hint = toggle_hint_for(Activation::Portal).join(" ");
+        assert!(hint.contains("--socket"), "{hint}");
+    }
+
+    #[test]
+    fn the_banner_names_the_portal_shortcut() {
+        let args = Args::default();
+        let resolved = resolved(&args, &unset());
+        banner(&args, &resolved);
+    }
+
+    #[tokio::test]
+    async fn activation_is_published_to_the_bus() {
+        let fake = myna_desktop::dbus::FakeBus::new();
+        let bus: SharedBus = Arc::new(tokio::sync::Mutex::new(fake.clone()));
+        publish_activation(&Some(bus), "portal").await;
+        assert_eq!(
+            fake.property("Activation"),
+            Some(PropertyValue::Str("portal".into()))
+        );
+        publish_activation(&None, "control").await;
+    }
+
+    async fn wait_for_toggle(path: &std::path::Path) {
+        for _ in 0..200 {
+            if send_toggle(path).await.is_ok() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("the control socket never came up at {}", path.display());
+    }
+
+    /// The portal binding is wired to `Toggle` in `Handles::new`, before
+    /// D-Bus serving or the control socket starts: a Toggle that arrives
+    /// during startup must still ask the portal to bind.
+    #[test]
+    fn an_early_toggle_asks_for_the_portal_binding() {
+        let handles = Handles::new(&resolved(&Args::default(), &unset()));
+        assert_eq!(
+            handles.binding.phase(),
+            myna_desktop::shortcut::portal::Phase::Idle
+        );
+        // What the served Toggle method does before the controller runs.
+        handles.trigger.poke().poke();
+        assert_eq!(
+            handles.binding.phase(),
+            myna_desktop::shortcut::portal::Phase::Requested
+        );
+    }
+
+    #[test]
+    fn control_activation_leaves_the_portal_binding_alone() {
+        let args = Args {
+            activation: Some(Activation::Control),
+            ..Default::default()
+        };
+        let handles = Handles::new(&resolved(&args, &unset()));
+        handles.trigger.poke().poke();
+        assert_eq!(
+            handles.binding.phase(),
+            myna_desktop::shortcut::portal::Phase::Idle
+        );
+    }
+
+    /// Both external ways out (SIGTERM/SIGINT and a lost session bus) must
+    /// stop the portal task so a pending dialog is closed before exit.
+    #[tokio::test]
+    async fn external_exit_stops_the_portal_task() {
+        for bus_loss in [false, true] {
+            let binding = Binding::new();
+            let mut portal = Some(PortalTask {
+                binding: binding.clone(),
+                handle: tokio::spawn(async {}),
+            });
+            let restart = Arc::new(tokio::sync::Notify::new());
+            let (bus_lost, shutdown): (BoxFuture<'static, ()>, BoxFuture<'static, ()>) = if bus_loss
+            {
+                (
+                    Box::pin(futures_util::future::ready(())),
+                    Box::pin(futures_util::future::pending()),
+                )
+            } else {
+                (
+                    Box::pin(futures_util::future::pending()),
+                    Box::pin(futures_util::future::ready(())),
+                )
+            };
+            let end = finish_controller(
+                futures_util::future::pending::<RunEnd>(),
+                &restart,
+                bus_lost,
+                shutdown,
+                &mut portal,
+            )
+            .await;
+            assert_eq!(
+                end,
+                if bus_loss {
+                    ExitCode::FAILURE
+                } else {
+                    ExitCode::SUCCESS
+                }
+            );
+            assert_eq!(
+                binding.phase(),
+                myna_desktop::shortcut::portal::Phase::Shutdown,
+                "bus_loss={bus_loss} did not stop the portal task"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn both_activation_paths_keep_the_control_socket() {
+        let fake = myna_desktop::dbus::FakeBus::new();
+        let bus: SharedBus = Arc::new(tokio::sync::Mutex::new(fake.clone()));
+
+        let mut args = Args::default();
+        let portal_path = std::env::temp_dir().join(format!(
+            "myna-portal-activation-{}.sock",
+            std::process::id()
+        ));
+        drop(std::fs::remove_file(&portal_path));
+        args.control = Some(portal_path.clone());
+        let mut trigger = ControlTrigger::new();
+        let binding = Binding::new();
+        let request = binding.clone();
+        trigger.poke().on_use(move || request.request());
+        let portal = portal_activation(&args, &Some(bus), &trigger, binding).await;
+        assert_eq!(
+            fake.property("Activation"),
+            Some(PropertyValue::Str("control".into()))
+        );
+        assert_eq!(
+            portal.binding.phase(),
+            myna_desktop::shortcut::portal::Phase::Idle,
+            "startup must not ask for the portal binding"
+        );
+        wait_for_toggle(&portal_path).await;
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(1), trigger.next_edge()).await,
+            Ok(Some(myna_desktop::shortcut::TriggerEdge::Press))
+        );
+        assert_eq!(
+            portal.binding.phase(),
+            myna_desktop::shortcut::portal::Phase::Requested,
+            "the first dictation attempt asks the portal to bind"
+        );
+        let binding = portal.binding.clone();
+        portal.stop().await;
+        assert_eq!(
+            binding.phase(),
+            myna_desktop::shortcut::portal::Phase::Shutdown
+        );
+        drop(std::fs::remove_file(&portal_path));
+
+        let control_path = std::env::temp_dir().join(format!(
+            "myna-control-activation-{}.sock",
+            std::process::id()
+        ));
+        drop(std::fs::remove_file(&control_path));
+        args.control = Some(control_path.clone());
+        let mut trigger = ControlTrigger::new();
+        control_activation(&args, &None, &trigger).await;
+        wait_for_toggle(&control_path).await;
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(1), trigger.next_edge()).await,
+            Ok(Some(myna_desktop::shortcut::TriggerEdge::Press))
+        );
+        drop(std::fs::remove_file(&control_path));
     }
 }

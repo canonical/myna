@@ -7,6 +7,17 @@ wayland=/run/user/1000/wayland-0
 fields=$HOME/snap/myna-e2e-driver/common/fields.json
 session=ubuntu-desktop-session
 
+control_activation() {
+    # This lane drives dictation through the control socket; the portal
+    # path would open the desktop's shortcut dialog on first bind and take
+    # focus from the UI under test. The portal itself is covered by the
+    # hermetic myna-desktop test.
+    mkdir -p "$HOME/.config/systemd/user/snap.myna.myna.service.d"
+    printf "%s\n" "[Service]" "Environment=MYNA_ACTIVATION=control" \
+        > "$HOME/.config/systemd/user/snap.myna.myna.service.d/activation.conf"
+    systemctl --user daemon-reload
+}
+
 case $1 in
 install)
     sudo snap install --dangerous "/tmp/$2"
@@ -29,6 +40,7 @@ connections)
     snap connections myna
     ;;
 daemon)
+    control_activation
     systemctl --user restart snap.myna.myna.service
     for _ in $(seq 30); do
         journalctl --user -u snap.myna.myna.service -b --no-pager | grep -q 'daemon ready' && exit 0
@@ -123,6 +135,7 @@ parakeet)
     fi
     sudo snap disconnect myna:backend myna-fake-backend:provider 2>/dev/null || true
     sudo snap connect myna:backend myna-parakeet:provider
+    control_activation
     systemctl --user restart snap.myna.myna.service
     for _ in $(seq 60); do
         [ -S /var/snap/myna-parakeet/common/share/provider/myna.sock ] \

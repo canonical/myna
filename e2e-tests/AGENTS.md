@@ -346,8 +346,10 @@ on the image's Parakeet and a vocabulary word, then reads the Diagnostics
 report (`savetext:` of `shot-driver.py`): myna and Parakeet named with
 revision and channel, what Parakeet says it does, the missing speaker
 identification as a warning (the images carry none), a timing warning
-exactly when Parakeet does not say it times words, and no setup name,
-vocabulary word or home path in the text.
+exactly when Parakeet does not say it times words, a channel warning naming
+every Myna snap that follows another channel than the one Settings installs
+from (read with `snap info`: `snap list` ellipsizes a long Tracking column to
+`latest/edge/…`), and no setup name, vocabulary word or home path in the text.
 
 The `soak` suite (`# requires: E2E_SOAK`, so no CI shard runs it) dictates
 for `E2E_SOAK_MINUTES` (default 20) through the real daemon on the tree's
@@ -485,9 +487,13 @@ stdin because that snap has a private `/tmp`. `hears` reads the daemon's
 `AudioPeak` with `busctl`.
 `real-model.sh` (nightly) then swaps the fake for myna-parakeet with its
 int8 model and checks that a synthesized clip (`tools/speech-clip.py`,
-espeak-ng on the host: a Core guest has none) reaches the field. Every
-daemon restart reopens the shortcut portal's dialog (myna#123), which
-takes the focus, so the field is reopened after the backend swap.
+espeak-ng on the host: a Core guest has none) reaches the field. The lane
+sets `MYNA_ACTIVATION=control` on the myna user service before every
+restart: it drives dictation through the control socket, and the portal
+path would open the desktop's shortcut dialog on first bind and take the
+focus (the portal itself is covered by the hermetic myna-desktop test).
+`real-model.sh` reopens the field after the backend swap, since the
+daemon restart can take its focus.
 Launch GUI apps there with an absolute `WAYLAND_DISPLAY`: `snap run`
 moves `XDG_RUNTIME_DIR`. AT-SPI is no driver here: the a11y registry
 refuses tree reads from other snaps. Denials are checked from the
