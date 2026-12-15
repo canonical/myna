@@ -398,6 +398,7 @@ mod tests {
         let system = SystemLocale {
             accounts_bus: Box::new(move || Some(bus.clone())),
         };
+        assert!(format!("{system:?}").contains("SystemLocale"));
         assert_eq!(system.account_language().as_deref(), Some("ko_KR.UTF-8"));
 
         let without_bus = SystemLocale {

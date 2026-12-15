@@ -446,6 +446,7 @@ pub(crate) mod tests {
     fn progress_comes_before_the_reply_only_when_it_was_asked_for() {
         let find = Box::new(|| vec![Box::new(Chatty) as Box<dyn Model>]);
         let provider = Provider::new(find, Catalog::default());
+        assert!(format!("{provider:?}").contains("Provider"));
         let run = |progress: &str| {
             format!(
                 r#"{{"op":"run","model":"chatty","task":"text.shout","text":"hi","deadline_ms":100{progress}}}"#

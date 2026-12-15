@@ -367,11 +367,13 @@ impl PersistenceRequest {
 
 type PersistenceResult = Result<PersistenceCompletion, ClientSettingsError>;
 
+#[derive(Debug)]
 struct PersistenceWork {
     request: PersistenceRequest,
     completion: mpsc::SyncSender<PersistenceResult>,
 }
 
+#[derive(Debug)]
 struct PersistenceWriterInner {
     sender: Mutex<Option<mpsc::Sender<PersistenceWork>>>,
     worker: Mutex<Option<std::thread::JoinHandle<()>>>,
@@ -393,15 +395,9 @@ impl Drop for PersistenceWriterInner {
     }
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct PersistenceWriter {
     inner: Arc<PersistenceWriterInner>,
-}
-
-impl std::fmt::Debug for PersistenceWriter {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PersistenceWriter").finish_non_exhaustive()
-    }
 }
 
 #[derive(Debug)]

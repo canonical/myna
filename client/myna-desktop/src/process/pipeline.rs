@@ -1307,6 +1307,7 @@ mod tests {
             let found = std::sync::Arc::clone(&found);
             move || found.lock().unwrap().clone()
         });
+        assert!(format!("{pipeline:?}").contains("Pipeline"));
         let requests = std::sync::Arc::new(tokio::sync::Notify::new());
         pipeline.rescan_on(std::sync::Arc::clone(&requests));
         let mut catalog = pipeline.catalog();

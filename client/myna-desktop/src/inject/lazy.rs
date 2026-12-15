@@ -197,6 +197,7 @@ mod tests {
     async fn the_activation_handle_reaches_the_connected_backend() {
         let logs = Arc::new(Mutex::new(None));
         let mut injector = LazyInjector::new(Logged(Arc::clone(&logs)));
+        assert!(format!("{injector:?}").contains("LazyInjector"));
         let activation = injector.activation();
         let signal = async {
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;

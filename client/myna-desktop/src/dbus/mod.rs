@@ -120,18 +120,12 @@ impl DictationService {
 /// order) and keeps the latest snapshot of each property. A permanent fixture
 /// (like `indicator::mock::MockIndicator`) — clone it *before* handing it to
 /// the publisher; all clones share the recording.
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct FakeBus {
     inner: Arc<Mutex<FakeBusInner>>,
 }
 
-impl std::fmt::Debug for FakeBus {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FakeBus").finish_non_exhaustive()
-    }
-}
-
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct FakeBusInner {
     sets: Vec<(String, PropertyValue)>,
     properties: HashMap<String, PropertyValue>,

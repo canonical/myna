@@ -400,6 +400,7 @@ mod tests {
     #[test]
     fn a_desktop_myna_does_not_know_needs_nothing_from_it() {
         let platform = Platform::for_profile(Profile::Generic);
+        assert!(format!("{platform:?}").contains("Platform"));
         assert_eq!(platform.profile(), Profile::Generic);
         assert!(platform.activation().is_none());
         assert!(platform.components().required().is_empty());

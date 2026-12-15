@@ -327,6 +327,7 @@ mod tests {
     async fn each_finished_sentence_is_spoken_in_its_language_by_the_chosen_voice() {
         let voice = Arc::new(Voice::default());
         let mut reader = Reader::new(reading(), Arc::clone(&voice) as _);
+        assert!(format!("{reader:?}").contains("Reader"));
         reader.feed("Hola a todos. Como esta", Some("es"));
         assert_eq!(said(&voice, 1).await, ["Hola a todos."]);
         reader.feed(" usted?\n", Some("es"));

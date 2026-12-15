@@ -116,6 +116,7 @@ pub struct CaptureSpec {
 /// non-empty push, `Faulted` on overload or a fatal finish, `Ended` on a clean
 /// one. Dropping it without [`Producer::finish`] is a backend fault, so a lost
 /// producer never leaves the consumer waiting forever.
+#[derive(Debug)]
 pub struct Producer {
     ring: Arc<Ring>,
     stats: watch::Sender<AudioStats>,
@@ -131,12 +132,6 @@ pub struct Producer {
     voice_filter: HighPass,
     snr: SnrEstimator,
     offset: OffsetMedian,
-}
-
-impl std::fmt::Debug for Producer {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Producer").finish_non_exhaustive()
-    }
 }
 
 impl Producer {
@@ -303,6 +298,7 @@ const OFFSET_BINS: usize = 2001;
 /// one as -20 dBFS of offset. Bins 0.001 of full scale wide keep a long
 /// session's memory fixed, and each bin sums its means so a steady offset
 /// reads exactly.
+#[derive(Debug)]
 struct OffsetMedian {
     weights: Vec<u64>,
     sums: Vec<f64>,

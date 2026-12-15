@@ -262,3 +262,18 @@ impl CaptureSourceBuilder {
         }
     }
 }
+
+#[cfg(test)]
+mod debug_tests {
+    use super::*;
+    use crate::fake::ScriptedBackend;
+
+    #[test]
+    fn builder_and_source_implement_debug() {
+        let builder = CaptureSource::builder(AudioFormat::default())
+            .backend(Box::new(ScriptedBackend::new(Vec::new())));
+        assert!(format!("{builder:?}").contains("CaptureSourceBuilder"));
+        let source = builder.build();
+        assert!(format!("{source:?}").contains("CaptureSource"));
+    }
+}

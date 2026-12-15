@@ -86,6 +86,11 @@ mod tests {
     #[test]
     fn a_character_with_two_readings_follows_its_word_and_regions_get_their_words() {
         let to = ["zh-Hans", "zh-Hant", "zh-Hant-TW"];
+        let opencc = Opencc {
+            capability: manifest(&to).capability,
+            opencc: None,
+        };
+        assert!(format!("{opencc:?}").contains("Opencc"));
         let mut model = build(Path::new("."), manifest(&to)).unwrap();
         let mut convert = |text: &str, to: &str| {
             let params = Params::from([("to".into(), to.into())]);

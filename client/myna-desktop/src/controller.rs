@@ -1492,6 +1492,8 @@ mod tests {
 
     #[test]
     fn every_legal_transition_is_accepted() {
+        let builder = DesktopController::builder();
+        assert!(format!("{builder:?}").contains("DesktopControllerBuilder"));
         for (from, to) in legal_edges() {
             assert!(from.can_transition(to), "expected {from:?} → {to:?} legal");
         }

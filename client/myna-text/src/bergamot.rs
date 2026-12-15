@@ -20,6 +20,7 @@ use crate::provider::{Model, Params, Refused};
 /// What a warm-up translates: the first sentence is the slow one.
 const WARM_TEXT: &str = "Hello.";
 
+#[derive(Debug)]
 struct Worker {
     child: Child,
     stdin: ChildStdin,
@@ -110,6 +111,7 @@ impl Drop for Worker {
     }
 }
 
+#[derive(Debug)]
 pub struct Bergamot {
     capability: Capability,
     argv: Vec<OsString>,
@@ -117,12 +119,6 @@ pub struct Bergamot {
     /// many calls give up on it; dropped after a failure once ready, as a
     /// late answer would meet the next line.
     worker: Option<Worker>,
-}
-
-impl std::fmt::Debug for Bergamot {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Bergamot").finish_non_exhaustive()
-    }
 }
 
 /// The translator `myna-bergamot` on `PATH` (`$SNAP/bin` in the snap), or

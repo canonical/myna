@@ -10,7 +10,7 @@ use myna_core::{AudioFormat, AudioSource, CaptureHealthStream, CaptureStream};
 /// The longest stretch kept: past it the rest of the press is not recorded.
 pub const MAX_SECONDS: u32 = 30 * 60;
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Reel {
     format: Option<AudioFormat>,
     pcm: Vec<u8>,
@@ -18,14 +18,8 @@ struct Reel {
 
 /// The press's audio, shared by the session that fills it and the pipeline
 /// that records it. Each press starts it afresh or leaves it empty.
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Tape(Arc<Mutex<Reel>>);
-
-impl std::fmt::Debug for Tape {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Tape").finish_non_exhaustive()
-    }
-}
 
 impl Tape {
     fn reel(&self) -> std::sync::MutexGuard<'_, Reel> {

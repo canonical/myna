@@ -37,6 +37,7 @@ pub enum Ending {
     Skipped,
 }
 
+#[derive(Debug)]
 struct Current {
     phase: Phase,
     since_ms: u64,
@@ -45,16 +46,11 @@ struct Current {
     said_at_ms: u64,
 }
 
+#[derive(Debug)]
 pub struct Policy {
     timing: Timing,
     current: Option<Current>,
     last_ms: Option<u64>,
-}
-
-impl std::fmt::Debug for Policy {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Policy").finish_non_exhaustive()
-    }
 }
 
 impl Policy {

@@ -284,6 +284,8 @@ mod tests {
         let fake = FakeBus::new();
         let service = crate::dbus::DictationService::new(fake.clone());
         let mut indicator = DbusIndicator::new(service.bus(), Readiness::default());
+        assert!(format!("{service:?}").contains("DictationService"));
+        assert!(format!("{indicator:?}").contains("DbusIndicator"));
 
         indicator.set_audio_drops(3).await;
 
@@ -300,6 +302,7 @@ mod tests {
         let service = crate::dbus::DictationService::new(fake.clone());
         let (tracker, mut rx) =
             crate::activity::Tracker::new(myna_core::activity::Timing::default());
+        assert!(format!("{tracker:?}").contains("Tracker"));
         let readiness = Readiness::default();
         readiness.note_ready();
         let mut indicator =

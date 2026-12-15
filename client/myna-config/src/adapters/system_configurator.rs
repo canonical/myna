@@ -877,6 +877,7 @@ mod tests {
             stderr: "Error executing command as another user: Request dismissed".to_owned(),
         })]);
         let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
+        assert!(format!("{adapter:?}").contains("PkexecSystemConfigurator"));
 
         let error = block_on(adapter.apply_backend_config(&preview(), CancellationToken::new()))
             .unwrap_err();

@@ -21,23 +21,19 @@ use tokio::sync::{mpsc, oneshot};
 /// whether the desktop holds it.
 const WITHIN: Duration = Duration::from_secs(2);
 
+#[derive(Debug)]
 struct Slot {
     text: Option<String>,
     taken: Option<oneshot::Sender<()>>,
     done: Option<oneshot::Sender<bool>>,
 }
 
+#[derive(Debug)]
 pub struct Broker {
     next: AtomicU64,
     requests: Mutex<HashMap<String, Slot>>,
     announce: Mutex<Option<mpsc::UnboundedSender<String>>>,
     within: Duration,
-}
-
-impl std::fmt::Debug for Broker {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Broker").finish_non_exhaustive()
-    }
 }
 
 impl Default for Broker {

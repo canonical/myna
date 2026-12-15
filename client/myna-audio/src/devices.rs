@@ -32,6 +32,7 @@ pub struct InputDevice {
 /// no polling. Dropping the handle stops the listener and releases the thread.
 ///
 /// Read-only: no audio is captured, nothing is persisted.
+#[derive(Debug)]
 pub struct InputDevices {
     /// Latest snapshot; updated as devices appear/disappear.
     devices: watch::Receiver<Vec<InputDevice>>,
@@ -39,12 +40,7 @@ pub struct InputDevices {
     _quit: QuitOnDrop,
 }
 
-impl std::fmt::Debug for InputDevices {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("InputDevices").finish_non_exhaustive()
-    }
-}
-
+#[derive(Debug)]
 struct QuitOnDrop(Option<mpsc::Sender<()>>);
 impl Drop for QuitOnDrop {
     fn drop(&mut self) {

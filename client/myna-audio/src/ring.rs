@@ -28,11 +28,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use myna_core::{AudioFormat, CaptureError, PcmChunk};
 use tokio::sync::Notify;
 
+#[derive(Debug)]
 pub(crate) struct Ring {
     inner: Mutex<Inner>,
     notify: Notify,
 }
 
+#[derive(Debug)]
 struct Inner {
     queue: VecDeque<PcmChunk>,
     queued_bytes: usize,

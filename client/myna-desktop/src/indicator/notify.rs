@@ -303,10 +303,9 @@ mod tests {
 
     fn rig() -> (NotifyIndicator, Arc<FakeToasts>) {
         let server = Arc::new(FakeToasts::default());
-        (
-            NotifyIndicator::with(Arc::clone(&server) as _, |_| 0),
-            server,
-        )
+        let indicator = NotifyIndicator::with(Arc::clone(&server) as _, |_| 0);
+        assert!(format!("{indicator:?}").contains("NotifyIndicator"));
+        (indicator, server)
     }
 
     fn calls(server: &FakeToasts) -> Vec<String> {

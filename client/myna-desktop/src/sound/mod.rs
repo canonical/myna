@@ -237,6 +237,7 @@ mod tests {
         let drops = Drops::default();
         let seen = Arc::clone(&drops.0);
         let mut chiming = Chiming::new(drops, Heard::default(), Live::new(true));
+        assert!(format!("{chiming:?}").contains("Chiming"));
         chiming.set_audio_drops(7).await;
         assert_eq!(*seen.lock().unwrap(), [7]);
     }

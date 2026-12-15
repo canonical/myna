@@ -58,7 +58,7 @@ pub struct FileResult {
     pub speakers: Option<SpeakerTranscript>,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Jobs {
     /// Submitted, not yet started by a press.
     queued: Option<FileJob>,
@@ -78,17 +78,11 @@ struct Jobs {
 }
 
 /// The one file job, from `TranscribeFile` to its result.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct FileJobs {
     jobs: Mutex<Jobs>,
     announce: Mutex<Option<mpsc::UnboundedSender<FileResult>>>,
     queued: tokio::sync::Notify,
-}
-
-impl std::fmt::Debug for FileJobs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FileJobs").finish_non_exhaustive()
-    }
 }
 
 impl FileJobs {

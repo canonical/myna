@@ -450,18 +450,12 @@ fn glib_error_kind(error: &glib::Error) -> io::ErrorKind {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct FakeCommandRunner {
     inner: Arc<Mutex<FakeState>>,
 }
 
-impl std::fmt::Debug for FakeCommandRunner {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FakeCommandRunner").finish_non_exhaustive()
-    }
-}
-
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct FakeState {
     calls: Vec<CommandRequest>,
     outcomes: VecDeque<Result<CommandOutput, CommandError>>,

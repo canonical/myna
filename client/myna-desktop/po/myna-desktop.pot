@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 18:17+0000\n"
+"POT-Creation-Date: 2026-12-15 18:30+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22,11 +22,11 @@ msgstr ""
 msgid "Loading model…"
 msgstr ""
 
-#: src/indicator/mod.rs:82 src/activity.rs:343
+#: src/indicator/mod.rs:82 src/activity.rs:339
 msgid "Listening"
 msgstr ""
 
-#: src/indicator/mod.rs:83 src/activity.rs:160 src/activity.rs:344
+#: src/indicator/mod.rs:83 src/activity.rs:156 src/activity.rs:340
 msgid "Transcribing"
 msgstr ""
 
@@ -169,114 +169,114 @@ msgstr ""
 msgid "No speech found"
 msgstr ""
 
-#: src/activity.rs:141
+#: src/activity.rs:137
 #, rust-format
 msgid "{n} hour"
 msgid_plural "{n} hours"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/activity.rs:144
+#: src/activity.rs:140
 #, rust-format
 msgid "{n} minute"
 msgid_plural "{n} minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/activity.rs:147
+#: src/activity.rs:143
 #, rust-format
 msgid "{n} second"
 msgid_plural "{n} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/activity.rs:158
+#: src/activity.rs:154
 #, rust-format
 msgid "Running {name}"
 msgstr ""
 
-#: src/activity.rs:159
+#: src/activity.rs:155
 #, rust-format
 msgid "Delivering to {name}"
 msgstr ""
 
-#: src/activity.rs:167 src/activity.rs:185
+#: src/activity.rs:163 src/activity.rs:181
 msgid "Press Escape to skip it."
 msgstr ""
 
-#: src/activity.rs:170
+#: src/activity.rs:166
 msgid "Press Escape twice to cancel."
 msgstr ""
 
-#: src/activity.rs:184 src/activity.rs:199
+#: src/activity.rs:180 src/activity.rs:195
 #, rust-format
 msgid "Still running {name}"
 msgstr ""
 
-#: src/activity.rs:188 src/activity.rs:200
+#: src/activity.rs:184 src/activity.rs:196
 #, rust-format
 msgid "Still delivering to {name}"
 msgstr ""
 
-#: src/activity.rs:201
+#: src/activity.rs:197
 msgid "Still transcribing"
 msgstr ""
 
-#: src/activity.rs:209
+#: src/activity.rs:205
 #, rust-format
 msgid "{n} percent"
 msgstr ""
 
-#: src/activity.rs:217
+#: src/activity.rs:213
 #, rust-format
 msgid "{name} finished"
 msgstr ""
 
-#: src/activity.rs:218
+#: src/activity.rs:214
 #, rust-format
 msgid "{name} did not finish"
 msgstr ""
 
-#: src/activity.rs:219
+#: src/activity.rs:215
 #, rust-format
 msgid "{name} skipped"
 msgstr ""
 
-#: src/activity.rs:220
+#: src/activity.rs:216
 #, rust-format
 msgid "Delivered to {name}"
 msgstr ""
 
-#: src/activity.rs:221
+#: src/activity.rs:217
 #, rust-format
 msgid "Could not deliver to {name}"
 msgstr ""
 
-#: src/activity.rs:223
+#: src/activity.rs:219
 msgid "Transcribing finished"
 msgstr ""
 
-#: src/activity.rs:565
+#: src/activity.rs:561
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:336
+#: src/files.rs:330
 msgid "Speakers were not labelled: the speech model gives no word timings"
 msgstr ""
 
-#: src/files.rs:340
+#: src/files.rs:334
 msgid "Identifying speakers"
 msgstr ""
 
-#: src/files.rs:355
+#: src/files.rs:349
 msgid "Speakers were not labelled: speaker identification failed"
 msgstr ""
 
-#: src/files.rs:365
+#: src/files.rs:359
 msgid "Speakers were not labelled: speaker identification is not installed"
 msgstr ""
 
-#: src/files.rs:381 src/captions.rs:932
+#: src/files.rs:375 src/captions.rs:932
 #, rust-format
 msgid "This setup needs {model}, which is not connected."
 msgstr ""

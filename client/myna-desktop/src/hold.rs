@@ -195,6 +195,10 @@ mod tests {
             settled("One. Two. Red, scratch that. Four"),
             "One. Two.".len()
         );
+        let draft_view = BusDraftView::new(
+            crate::dbus::DictationService::new(crate::dbus::FakeBus::new()).bus(),
+        );
+        assert!(format!("{draft_view:?}").contains("BusDraftView"));
         assert_eq!(settled("一。二。三"), "一。".len());
     }
 }

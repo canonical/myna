@@ -443,6 +443,7 @@ mod tests {
     async fn a_faster_read_is_asked_for_and_the_normal_pace_sends_no_speed() {
         let provider = provider("speed", "myna-piper", SPOKEN);
         let speech = VoiceSpeech::playing(Some(provider.dir.clone()), recorder().0);
+        assert!(format!("{speech:?}").contains("VoiceSpeech"));
         speech.speak("Hi.", Some("en"), None).await.unwrap();
         speech.speak_at("Hi.", Some("en"), None, 1.0).await.unwrap();
         speech
