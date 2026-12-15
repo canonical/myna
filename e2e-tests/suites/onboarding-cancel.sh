@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: bare
-# shard: 3
+# desktops: kde
+# shard: 2
 # version skew: expected
 # Cancel in onboarding's model install really stops snapd, read from snapd and
 # the disk and never from Settings: every change of the model ends Undone (or
@@ -12,8 +13,10 @@
 # link. Cases: Cancel between two changes (a `snap` wrapper holds the helper
 # for a while before the model's install, so there is no change to abort), at
 # the model's change before its first byte, and mid-download of the component.
-# Closing the wizard and killing Settings mid-download are observed and
-# written down, not asserted: the install is a root helper that outlives both.
+# Closing the wizard and killing Settings mid-download leave the install going
+# (a root helper that outlives both): E2E_CANCEL_OBSERVE=1 writes down how, with
+# nothing asserted. What snapd does is the same on every desktop, so one that
+# has the shard time runs it.
 # At the end the network is let go and Install works again to Done.
 #
 # What snapd keeps on purpose is named in out/cancel-*.txt: the .comp.partial
@@ -82,9 +85,9 @@ assert_stopped() {
     local name=$1 base=$2
     assert_state "$name: the helper and its change are gone" "$STATE wait-idle 120"
     on "$STATE dump $name-after" || true
-    assert_state "$name: the model is not installed, no change is unfinished, nothing of it in snaps/" \
+    assert_state "$name: the model is not installed, no change is unfinished, only a .partial may stay" \
         "$STATE nothing-left"
-    assert_state "$name: every change of the model ended Undone" "$STATE undone $(printf '%q' "$base")"
+    assert_state "$name: every change of the model ended Undone or Error" "$STATE undone $(printf '%q' "$base")"
     assert_state "$name: no new change and no byte on the disk for 45 s" "$STATE quiet 45"
     on "$STATE dump $name-quiet" || true
     # Whatever this case left running does not leak into the next one.
@@ -142,9 +145,11 @@ leave_case() {
     echo "OBSERVED $name: $(on "$STATE running" | tr -d '\r' | head -3 | tr '\n' ';') | newest change: $(on "$STATE top-id" | tr -d '\r') (was $base) | bytes (snaps cache): $(on "$STATE sizes" | tr -d '\r')"
     on "$STATE reset" || echo "NOTE: $name: the machine could not be reset"
 }
-leave_case closed "click:Close@$BTN"
-# shellcheck disable=SC2016 # expands in the shot's shell
-leave_case killed 'sh:pkill -KILL -u $USER -x myna-config'
+if [ -n "${E2E_CANCEL_OBSERVE:-}" ]; then
+    leave_case closed "click:Close@$BTN"
+    # shellcheck disable=SC2016 # expands in the shot's shell
+    leave_case killed 'sh:pkill -KILL -u $USER -x myna-config'
+fi
 
 if [ -z "${E2E_CANCEL_CASES:-}" ]; then
     # Install again after the Cancels, on a whole network (snapd downloads
