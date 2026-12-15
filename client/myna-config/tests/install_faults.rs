@@ -16,8 +16,8 @@ use gtk4::prelude::*;
 
 mod install_rig;
 use install_rig::{
-    change, downloading, failed, gated, open, open_after, settle, snap_failure, succeeded, undone,
-    Rig, Shown, MODEL, SNAP,
+    change, downloading, failed, gated, numbered, open, open_after, settle, snap_failure,
+    succeeded, undone, Rig, Shown, MODEL, SNAP,
 };
 
 /// A store 503 on an assertions fetch, as CI logged it on 2026-11-12.
@@ -290,6 +290,46 @@ fn cancelled_while(fraction: Option<f64>, name: &str) {
     rig.ui.window().close();
 }
 
+/// Cancel pressed while the helper is between two snapd changes finds none
+/// to abort: it stands until the helper's next change, which is aborted the
+/// moment it appears, so the helper's next command never downloads on.
+fn cancelled_between_two_changes() {
+    let rig = open(Vec::new());
+    let mut shots = 0;
+    rig.install();
+    rig.at(&mut shots, "between: 40 %", downloading(pct(0.4)), 100);
+    // The change ended; the helper has not started its next one yet.
+    rig.snapd.change.borrow_mut().clear();
+    rig.look(&mut shots, "between: gap", 100);
+    rig.cancel();
+    let waiting = rig.look(&mut shots, "between: cancelling", 200);
+    assert!(
+        rig.snapd.aborted.borrow().is_empty(),
+        "nothing to abort yet"
+    );
+    assert!(
+        waiting.text.to_lowercase().contains("cancelling"),
+        "Cancel was dropped: {:?}",
+        waiting.text
+    );
+
+    // The helper's next command starts a change of its own.
+    *rig.snapd.change.borrow_mut() = numbered("3190", ("Doing", 1, SNAP), None);
+    rig.look(&mut shots, "between: the next change", 300);
+    assert_eq!(
+        *rig.snapd.aborted.borrow(),
+        ["3190"],
+        "the next change was not stopped"
+    );
+
+    rig.snapd.change.borrow_mut().clear();
+    rig.snapd.end(Some(snap_failure(UNDONE)));
+    let after = rig.look(&mut shots, "between: offered again", 250);
+    assert_offered_again(&rig, &after);
+    assert_eq!(*rig.snapd.aborted.borrow(), ["3190"], "aborted twice");
+    rig.ui.window().close();
+}
+
 /// Back is held while a model installs, since going back would leave a
 /// download nobody sees: it is offered before Install, held for the run and
 /// back after Cancel, a failure and a success.
@@ -487,6 +527,10 @@ fn a_stalled_or_failing_install_says_so_and_offers_a_way_on() {
         (
             "Cancel while the download is stuck",
             Box::new(|| cancelled_while(None, "cancel stuck")),
+        ),
+        (
+            "Cancel between two snapd changes",
+            Box::new(cancelled_between_two_changes),
         ),
         (
             "Back while a model installs",

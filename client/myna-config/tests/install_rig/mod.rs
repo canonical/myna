@@ -232,6 +232,15 @@ pub(crate) fn change(
     snap: (&str, u64, u64),
     model: Option<(&str, u64, u64)>,
 ) -> Vec<ChangeInProgress> {
+    numbered("3184", snap, model)
+}
+
+/// [`change`] under another id: snapd's next change for the snap.
+pub(crate) fn numbered(
+    id: &str,
+    snap: (&str, u64, u64),
+    model: Option<(&str, u64, u64)>,
+) -> Vec<ChangeInProgress> {
     let task = |kind: &str, status: &str, label: &str, done: u64, total: u64| {
         serde_json::json!({"kind": kind, "status": status,
             "progress": {"label": label, "done": done, "total": total}})
@@ -253,7 +262,7 @@ pub(crate) fn change(
         tasks.push(task("download-component", status, label, done, total));
     }
     parse_changes(serde_json::json!([{
-        "id": "3184", "kind": "install-snap", "ready": false, "status": "Doing",
+        "id": id, "kind": "install-snap", "ready": false, "status": "Doing",
         "summary": "Install \"myna-parakeet\" snap from \"latest/edge/main\" channel",
         "tasks": tasks}]))
     .unwrap()

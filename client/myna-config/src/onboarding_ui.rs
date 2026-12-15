@@ -133,6 +133,8 @@ pub struct OnboardingUi {
     /// The user asked to stop the install under way: the page says so until
     /// it ends, and its end is not a failure.
     cancelling: Cell<bool>,
+    /// The snapd changes Cancel has asked to abort, this run.
+    stopped: RefCell<std::collections::BTreeSet<String>>,
     spinner_timer: RefCell<Option<glib::SourceId>>,
     /// The last line logged, so a poll repeats none.
     logged: RefCell<String>,
@@ -254,6 +256,7 @@ impl OnboardingUi {
             install_failure: RefCell::default(),
             history_read: Cell::new(false),
             cancelling: Cell::new(false),
+            stopped: RefCell::default(),
             spinner_timer: RefCell::default(),
             logged: RefCell::default(),
             assessing: Cell::new(false),
@@ -500,6 +503,7 @@ impl OnboardingUi {
             return;
         }
         self.running.set(true);
+        self.stopped.borrow_mut().clear();
         self.install_failure.take();
         self.log("install: installing every missing component");
         self.render();
@@ -725,6 +729,9 @@ impl OnboardingUi {
             });
             let outcome = match &change {
                 Some(change) => {
+                    if let Some(ui) = ui.upgrade() {
+                        ui.stopped.borrow_mut().insert(change.clone());
+                    }
                     configurator
                         .abort_change(change, CancellationToken::new())
                         .await
@@ -736,6 +743,11 @@ impl OnboardingUi {
             };
             match outcome {
                 Ok(()) => ui.log("install: snapd is undoing it"),
+                // Between two of the helper's changes: it starts the next
+                // one by itself, which the run stops as it appears.
+                Err(SystemConfiguratorError::Cancelled) if change.is_none() && ui.running.get() => {
+                    ui.log("install: no change to stop yet, the next one is");
+                }
                 // No change to stop, or the prompt dismissed: it goes on.
                 Err(SystemConfiguratorError::Cancelled)
                 | Err(SystemConfiguratorError::AuthorizationDenied { .. }) => {
@@ -1440,6 +1452,7 @@ async fn set_up_step(
         }
     });
     let mut trackers: BTreeMap<ComponentId, Tracker> = BTreeMap::new();
+    let wizard = ui.clone();
     let outcome = loop {
         if let Some(outcome) = finished.take() {
             break outcome;
@@ -1464,11 +1477,18 @@ async fn set_up_step(
                 }
             }
         }
+        let mut to_stop = Vec::new();
         if let Ok(changes) = read {
             for (id, snap, expected) in &snaps {
                 let Some(change) = pending_install(&changes, snap) else {
                     continue;
                 };
+                // Cancel stands until the run ends: the helper starts its
+                // next command by itself, and its change is stopped as it
+                // appears.
+                if ui.cancelling.get() && ui.stopped.borrow_mut().insert(change.id().to_owned()) {
+                    to_stop.push(change.id().to_owned());
+                }
                 let progress = trackers
                     .entry(*id)
                     .or_insert_with(|| Tracker::new(*expected, stall))
@@ -1481,6 +1501,20 @@ async fn set_up_step(
             }
         }
         drop(ui);
+        for change in to_stop {
+            let stopping = configurator
+                .abort_change(&change, CancellationToken::new())
+                .await;
+            if let Some(ui) = wizard.upgrade() {
+                match stopping {
+                    Ok(()) => ui.log(&format!("install: stopped change {change} as it started")),
+                    Err(error) => {
+                        ui.cancelling.set(false);
+                        ui.log(&format!("install: change {change} not stopped: {error}"));
+                    }
+                }
+            }
+        }
         glib::timeout_future(interval).await;
     };
 
