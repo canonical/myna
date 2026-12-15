@@ -31,8 +31,39 @@ RUNTIME_DIR=$(mktemp -d /tmp/myna-rt.XXXXXX)
 chmod 700 "$RUNTIME_DIR"
 echo "nested-session: XDG_RUNTIME_DIR=$RUNTIME_DIR" >&2
 
+session=
 cleanup() {
-    [ "${NESTED_KEEP:-}" = 1 ] || rm -rf "$RUNTIME_DIR"
+    local rc=$? unmount
+    # dbus-run-session waits for the command, not its activated services.
+    # All of them inherit a private process group, so stop that group before
+    # removing the runtime dir. Never signal the caller's desktop services.
+    trap - EXIT
+    set +e
+    if [ -n "$session" ]; then
+        kill -TERM -- "-$session" 2>/dev/null
+        for _ in {1..10}; do
+            kill -0 -- "-$session" 2>/dev/null || break
+            sleep 0.1
+        done
+        kill -KILL -- "-$session" 2>/dev/null
+        wait "$session" 2>/dev/null
+    fi
+    if [ "${NESTED_KEEP:-}" != 1 ]; then
+        # xdg-document-portal may leave its FUSE mount after the bus exits.
+        # Unmount only our private doc path, never the host's portal mount.
+        if mountpoint -q "$RUNTIME_DIR/doc"; then
+            unmount=$(command -v fusermount3 || command -v fusermount)
+            [ -z "$unmount" ] || "$unmount" -uz "$RUNTIME_DIR/doc"
+        fi
+        # Allow an in-flight portal exit to finish releasing the directory.
+        for _ in {1..10}; do
+            rm -rf "$RUNTIME_DIR" 2>/dev/null
+            [ ! -e "$RUNTIME_DIR" ] && break
+            sleep 0.1
+        done
+        [ ! -e "$RUNTIME_DIR" ] || echo "nested-session: could not remove $RUNTIME_DIR" >&2
+    fi
+    exit "$rc"
 }
 trap cleanup EXIT
 
@@ -50,6 +81,11 @@ fi
 
 # The host's display and bus addresses must not leak in: the nested command
 # would talk to the real compositor, or reach the real session bus directly.
-env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u AT_SPI_BUS_ADDRESS \
+# Job control is off: the asynchronous child is not a process-group leader,
+# so setsid makes its PID the session/group ID without forking a wrapper.
+set +m
+setsid env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u AT_SPI_BUS_ADDRESS \
     XDG_RUNTIME_DIR="$RUNTIME_DIR" \
-    dbus-run-session -- "$@"
+    dbus-run-session -- "$@" <&0 &
+session=$!
+wait "$session"
