@@ -31,6 +31,7 @@ case "$*" in
         n=$(cat "$FAKE_REFRESH_COUNT" 2>/dev/null || echo 0)
         echo $((n + 1)) > "$FAKE_REFRESH_COUNT"
         [ "$n" -ge "${FAKE_REFRESH_FAILS:-99}" ] || { echo "error: $FAKE_REFRESH_ERR" >&2; exit 1; } ;;
+    *"ls /var/lib/snapd/cache"*) printf '%s\n' ${FAKE_CACHE_NAMES:-} ;;
     query*) echo '[{"name": "rig"}, {"name": "bare"}]' ;;
     *cloud-init*) echo done ;;
     # snap list truncates a branch channel; snap info does not.
@@ -97,6 +98,21 @@ def _run(rig: Path, *args: str, script: str = "run-suite.sh", **env: str) -> tup
 
 def _suites(rig: Path, *names: str, **env: str) -> tuple[int, str, str]:
     return _run(rig, "--release", "noble", "--binary", str(rig / "myna-config"), *names, **env)
+
+
+def test_the_dictation_stage_is_provisioned_for_the_first_suite_that_starts_from_it(
+    rig: Path,
+) -> None:
+    _suite(rig, "plain")
+    _executable(rig / "dev/timed.sh", f'#!/bin/sh\necho "$*" >> {rig}/provisioned\n')
+    (rig / "e2e-tests/suites/dict.sh").write_text(
+        "#!/usr/bin/env bash\n# snapshot: dictation\n# shard: 1\nexit 0\n"
+    )
+    _suites(rig, "plain")
+    log = rig / "provisioned"
+    assert "provision.sh" not in log.read_text() if log.exists() else True
+    _suites(rig, "dict")
+    assert "vm/provision.sh --release noble" in log.read_text()
 
 
 def test_a_suite_skipped_for_a_missing_input_fails_the_run(rig: Path) -> None:
@@ -479,14 +495,20 @@ def _blob(rig: Path, cache: str, age_days: int = 0) -> Path:
     return blob
 
 
-def test_the_backends_fetched_by_an_earlier_copy_are_seeded_and_kept(rig: Path) -> None:
+def test_the_backends_fetched_by_an_earlier_copy_are_seeded_and_the_new_ones_kept(
+    rig: Path,
+) -> None:
     _blob(rig, "backend-cache")
-    rc, out, calls = _lxc_calls(rig, E2E_BACKEND_CHANNEL="latest/edge/main")
+    rc, out, calls = _lxc_calls(
+        rig, E2E_BACKEND_CHANNEL="latest/edge/main", FAKE_CACHE_NAMES="blob fresh"
+    )
     assert rc == 0, out
     seeded = next(i for i, c in enumerate(calls) if "file push" in c and "e2e-blobs" in c)
     refreshed = next(i for i, c in enumerate(calls) if "snap refresh --channel" in c)
-    saved = next(i for i, c in enumerate(calls) if "file pull -r" in c and "snapd/cache" in c)
-    assert seeded < refreshed < saved, calls
+    saved = [i for i, c in enumerate(calls) if "file pull" in c and "snapd/cache/" in c]
+    assert seeded < refreshed < saved[0], calls
+    # Only the blob the host lacks comes back, not the whole cache.
+    assert len(saved) == 1 and calls[saved[0]].split()[2].endswith("snapd/cache/fresh"), calls
 
 
 def test_a_backend_blob_older_than_three_days_is_dropped_and_a_newer_one_kept(rig: Path) -> None:
