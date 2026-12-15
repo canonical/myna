@@ -1369,7 +1369,7 @@ pub(crate) fn summary(
         })
         .collect();
     let what = if steps.is_empty() {
-        gettextrs::gettext("Nothing")
+        gettextrs::gettext("No steps")
     } else {
         steps.join(" → ")
     };
@@ -1441,6 +1441,15 @@ pub(crate) mod tests {
             text.set_widget_name("graph-name");
             assert_eq!(explicit_name(text.upcast_ref()), Some("graph-name".into()));
         });
+    }
+
+    /// A setup with no steps says "No steps" on the Transcribe page, not the
+    /// name of a setup.
+    #[test]
+    fn an_empty_step_list_reads_as_no_steps() {
+        let words = myna_core::graphs::presets().remove(0);
+        let line = summary(&words, &[], &World::default(), &Tongue::parse("en"));
+        assert_eq!(line, "No steps");
     }
 
     use myna_core::graphs::{Graph, Graphs, Kind, Trigger};

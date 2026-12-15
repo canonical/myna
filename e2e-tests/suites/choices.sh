@@ -127,13 +127,13 @@ assert_on "Whisper is connected beside Parakeet" "$(connected "$WHISPER") && $(c
 assert_on "nothing moved Myna's own model to Whisper" "! grep -q \"^speech-model='myna-whisper'\" $STORE"
 assert_on "exactly one setup names Whisper" \
     "[ \$(grep -o '\"snap\":\"myna-whisper\"' $STORE | wc -l) = 1 ]"
-assert_on "the setup that was picked on is Nothing" \
+assert_on "the setup that was picked on is As spoken" \
     "grep -o '\"id\":\"just-my-words\"[^]]*' $STORE | grep -q 'myna-whisper'"
 assert_on "Clean and tidy names no model" \
     "! grep -o '\"id\":\"clean-and-tidy\"[^]]*' $STORE | grep -q '\"model\":{\"snap\"'"
 assert_soon "the daemon is back and idle" "$LIB && dictation_state_is idle"
 before=$(on "$WHISPER_RUNS" 2>/dev/null | head -1)
-assert_on "Nothing (Whisper) is the active setup" "$EDIT set active-dictation-graph \"'just-my-words'\""
+assert_on "As spoken (Whisper) is the active setup" "$EDIT set active-dictation-graph \"'just-my-words'\""
 dictate
 assert_words "setup B types its words" b
 assert_on "Whisper transcribed B's dictation" "[ \$($WHISPER_RUNS) -gt ${before:-0} ]"
@@ -149,12 +149,12 @@ if [ -n "$MODE_ON" ]; then
 else
     step 2 "the extension is off: the clipboard output offers Turn On"
     shot --monitor "choices-clipboard-$REL" \
-        waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to Nothing" \
-        "click:Add an output to Nothing" wait:2 shot:$S/03b-add-output.png dump "waitfor:Copy to the clipboard" "waitfor:Turn On Copying" shot:$S/04-turn-on.png \
+        waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to As spoken" \
+        "click:Add an output to As spoken" wait:2 shot:$S/03b-add-output.png dump "waitfor:Copy to the clipboard" "waitfor:Turn On Copying" shot:$S/04-turn-on.png \
         || { echo "the greyed clipboard row did not offer Turn On" >&2; FAILED=1; }
     shot --monitor "choices-clipboard-turn-on-$REL" \
-        waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to Nothing" \
-        "click:Add an output to Nothing" "waitfor:Turn On Copying" \
+        waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to As spoken" \
+        "click:Add an output to As spoken" "waitfor:Turn On Copying" \
         "popclick:Turn On Copying@$BTN" wait:4 shot:$S/05a-after-click.png "$(poll "$EXTENSION_INFO | grep -q \"'state': <1.0>\"")" \
         wait:2 shot:$S/05-turned-on.png \
         || { echo "Turn On did not start the extension" >&2; FAILED=1; }
@@ -163,13 +163,13 @@ else
     assert_on "the extension is listed as enabled" "gsettings get org.gnome.shell enabled-extensions | grep -q myna-shell"
 fi
 shot --monitor "choices-clipboard-pick-$REL" \
-    waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to Nothing" \
-    "click:Add an output to Nothing" "waitfor:Copy to the clipboard" "gone:Turn On Copying" shot:$S/06-live.png \
+    waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to As spoken" \
+    "click:Add an output to As spoken" "waitfor:Copy to the clipboard" "gone:Turn On Copying" shot:$S/06-live.png \
     "popclick:Copy to the clipboard@$BTN" "$(poll "grep -q '\"sink\":{\"kind\":\"clipboard\"}' $STORE")" \
     || { echo "the clipboard output could not be chosen after Turn On" >&2; FAILED=1; }
 store_state pick
 assert_on "the clipboard output is stored" "grep -q '\"sink\":{\"kind\":\"clipboard\"}' $STORE"
-assert_on "Nothing, which has the output, is the active setup" "$EDIT set active-dictation-graph \"'just-my-words'\""
+assert_on "As spoken, which has the output, is the active setup" "$EDIT set active-dictation-graph \"'just-my-words'\""
 dictate
 assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
 assert_words "the clipboard holds the dictation" clipboard

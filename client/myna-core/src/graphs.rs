@@ -10,7 +10,7 @@
 //! renaming it keeps the active pointer.
 //!
 //! With `graphs` unset, the ready-made setups ([`presets`]) stand in, with
-//! Just my words active until the user picks another: an upgrade keeps
+//! As spoken active until the user picks another: an upgrade keeps
 //! typing what was said, as before setups existed.
 
 use std::collections::BTreeMap;
@@ -316,7 +316,7 @@ pub fn presets() -> Vec<Graph> {
         ..Graph::new(id, name, steps)
     };
     vec![
-        preset(DEFAULT_PRESET, "Nothing", vec![]),
+        preset(DEFAULT_PRESET, "As spoken", vec![]),
         preset(
             "clean-and-tidy",
             "Clean and tidy",
@@ -365,7 +365,7 @@ pub struct Graphs {
 }
 
 impl Graphs {
-    /// The ready-made setups, Just my words active: what an install that
+    /// The ready-made setups, As spoken active: what an install that
     /// never saved a graph runs.
     pub fn shipped() -> Self {
         Self {

@@ -25,14 +25,15 @@ pub fn name(graph: &Graph) -> String {
 
 /// Names ready-made setups shipped under before, still stored by setups
 /// saved then: shown under today's name, not as the user's own.
-const SHIPPED_BEFORE: [(&str, &str); 2] = [
+const SHIPPED_BEFORE: [(&str, &str); 3] = [
     ("just-my-words", "Just my words"),
+    ("just-my-words", "Nothing"),
     ("another-language", "Write it in another language"),
 ];
 
 fn preset_name(preset: Option<&str>) -> Option<String> {
     Some(match preset? {
-        "just-my-words" => gettextrs::gettext("Nothing"),
+        "just-my-words" => gettextrs::gettext("As spoken"),
         "clean-and-tidy" => gettextrs::gettext("Clean and tidy"),
         "another-language" => gettextrs::gettext("Translate"),
         "interpreter" => gettextrs::gettext("Interpreter"),
@@ -326,7 +327,6 @@ pub fn path(graph: &Graph, model: &str, steps: &str, active: bool) -> String {
             "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}.",
         )
     };
-    // An empty list is not "Nothing": that is also a setup's name.
     let steps = if graph.steps.is_empty() {
         gettextrs::gettext("no steps")
     } else {
@@ -716,7 +716,7 @@ mod tests {
         assert!(at("Type into the app") < at("In use."));
         assert!(!path(&tidy, "Parakeet", "x", false).contains("In use."));
         let words = presets().remove(0);
-        assert!(path(&words, "Parakeet", "Nothing", false).contains("then no steps, then"));
+        assert!(path(&words, "Parakeet", "As spoken", false).contains("then no steps, then"));
     }
 
     /// The status says what the graph does now, in words.
@@ -760,9 +760,11 @@ mod tests {
     #[test]
     fn an_old_shipped_name_reads_as_today_s() {
         let mut words = presets().remove(0);
-        assert_eq!(name(&words), "Nothing");
-        words.name = "Just my words".into();
-        assert_eq!(name(&words), "Nothing");
+        assert_eq!(name(&words), "As spoken");
+        for was in ["Just my words", "Nothing"] {
+            words.name = was.into();
+            assert_eq!(name(&words), "As spoken", "stored as {was:?}");
+        }
         words.name = "Mine".into();
         assert_eq!(name(&words), "Mine");
         assert!(caveat(&presets().remove(1)).is_some());

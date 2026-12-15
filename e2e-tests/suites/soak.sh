@@ -103,7 +103,7 @@ assert_on "the tree's myna-text is installed" "sudo snap install --dangerous /ro
 assert_on "myna-text is connected" "sudo snap connect myna:backend myna-text:provider"
 assert_on "Parakeet stays connected" "snap connections myna | grep -q 'myna:backend.*myna-parakeet:provider'"
 assert_on "the dictation language is English" "snap run myna.config set language en"
-assert_on "precondition: no setup was saved yet (an install runs Just my words)" \
+assert_on "precondition: no setup was saved yet (an install runs As spoken)" \
     "! grep -q '^graphs=' $STORE && ! grep -q '^active-dictation-graph=' $STORE"
 # The ready-made Clean and tidy, as picking it in Settings saves it.
 assert_on "Clean and tidy is the active setup and the history is kept" \
