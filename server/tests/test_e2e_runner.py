@@ -233,6 +233,13 @@ def test_a_sideloaded_parakeet_does_not_also_install_the_store_model(rig: Path) 
     ), calls
 
 
+def test_a_suite_on_the_stores_myna_does_not_install_the_parakeet_model(rig: Path) -> None:
+    _suite(rig, "upgrade", "# myna: store")
+    rc, out, calls = _lxc_calls(rig, "upgrade", E2E_BACKEND_CHANNEL="latest/edge/main")
+    assert rc == 0, out
+    assert not _parakeet_model_installs(calls), calls
+
+
 def test_a_suite_on_the_stores_myna_is_not_set_up(rig: Path) -> None:
     _suite(rig, "other")
     _suite(rig, "upgrade", "# myna: store")
@@ -247,6 +254,10 @@ def test_a_suite_on_the_stores_myna_is_not_set_up(rig: Path) -> None:
         "myna-e2e-noble/rig",
     ], sources
     assert _parakeet_refreshes(calls) == 1
+    # The one install is in the shared set-up copy; upgrade's copy gets none.
+    installs = _parakeet_model_installs(calls)
+    assert len(installs) == 1, calls
+    assert installs[0].startswith("exec myna-e2e-noble-prep-t-rig -- snap install "), calls
 
 
 def _refresh(rig: Path, err: str, fails: int) -> tuple[int, str, int]:

@@ -49,9 +49,9 @@ apps:
       # `show-engine`, `use-engine --auto` and `status`.
       - hardware-observe
       - opengl
-      # The driver check before engine selection (myna.server.cuda_probe):
-      # cuInit listen()s on a socket, which seccomp allows only with this
-      # plug, and fails with CUDA error 304 without it.
+      # The driver check (myna.server.cuda_probe) uses cuInit, which listen()s
+      # on a socket; seccomp allows listen() only with this plug and fails with
+      # CUDA error 304 without it.
       - network-bind
 
   server:
