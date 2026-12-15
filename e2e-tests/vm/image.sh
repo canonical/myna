@@ -106,7 +106,7 @@ case $CMD in
         manifest=$("$ORAS" manifest fetch "$REF") || { echo "== no image $REF" >&2; exit 1; }
         vm_digest=$(jq -r --arg t "$MEDIA_VM" '.layers[] | select(.mediaType == $t) | .digest' <<< "$manifest")
         cache_digest=$(jq -r --arg t "$MEDIA_CACHE" '.layers[] | select(.mediaType == $t) | .digest' <<< "$manifest")
-        [ -n "$vm_digest" ] && [ -n "$cache_digest" ] || { echo "== $REF lacks a layer" >&2; exit 1; }
+        if [ -z "$vm_digest" ] || [ -z "$cache_digest" ]; then echo "== $REF lacks a layer" >&2; exit 1; fi
         # The VM streams into the import as it arrives (downloading it to
         # disk first, then importing, took the sum of the two), and the
         # snapd cache comes beside it.
