@@ -213,9 +213,9 @@ def test_a_sideloaded_parakeet_does_not_also_install_the_store_model(rig: Path) 
     rc, out, calls = _lxc_calls(rig, E2E_PARAKEET_SNAP=str(snap))
     assert rc == 0, out
     assert not _parakeet_model_installs(calls), calls
-    assert any(
-        c.endswith("snap install --dangerous /root/myna-parakeet.snap") for c in calls
-    ), calls
+    assert any(c.endswith("snap install --dangerous /root/myna-parakeet.snap") for c in calls), (
+        calls
+    )
 
 
 def test_a_suite_on_the_stores_myna_does_not_install_the_parakeet_model(rig: Path) -> None:
