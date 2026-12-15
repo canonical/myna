@@ -248,8 +248,7 @@ Settings are the snap's private keyfile, the same one the daemon reads
 so every change applies to the next utterance with no restart. The shortcut
 row is the daemon-owned portal (#123): it shows whether the shortcut is bound
 and its **Set Up Shortcut** button asks the daemon to open the desktop's
-confirmation dialog. Dictation stays gated until the model is ready and the
-shortcut is bound; the confined app never reads or writes the desktop's
+confirmation dialog. The confined app never reads or writes the desktop's
 keyboard settings directly.
 
 ```

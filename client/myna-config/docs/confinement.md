@@ -51,7 +51,7 @@ switching, connecting snaps, the Plugins page, file transcription, live
 captions and the deb's Diagnostics page. Those need the snapd-backed model
 hub (#122) and stay in the deb until that integration lands. The dictation
 shortcut is the daemon-owned portal (#123): the row shows its state and asks
-the daemon to bind it, and dictation waits for setup to complete.
+the daemon to bind it.
 
 Measured constraints from the provider experiment (snapd 2.76.3) that the
 card is built around:
