@@ -201,7 +201,19 @@ refresh_backends() {
         refresh_one "$vm" "$channel" "$s"
     done
     wait_snapd_idle "$vm"
-    SNAPD_CACHE=$BACKEND_CACHE snapd_cache_save "$vm"
+    backend_cache_save "$vm"
+}
+# What the refresh fetched that the host does not hold yet: pulling the whole
+# cache back (1 GB seeded from the store-inputs job) took 46 s for nothing.
+backend_cache_save() {
+    local name new=0
+    mkdir -p "$BACKEND_CACHE"
+    for name in $(lxc exec "$1" -- ls /var/lib/snapd/cache </dev/null); do
+        [ ! -e "$BACKEND_CACHE/$name" ] || continue
+        lxc file pull "$1/var/lib/snapd/cache/$name" "$BACKEND_CACHE/$name"
+        new=$((new + 1))
+    done
+    echo "== snapd cache: $new new blobs saved, $(find "$BACKEND_CACHE" -type f | wc -l) in all"
 }
 # Kept across local runs, which mostly test the same revisions; a blob
 # three days old is likely superseded.
