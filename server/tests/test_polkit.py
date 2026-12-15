@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from jeepney import HeaderFields, MessageType
 
-from myna.core import transport_ws
 from myna.core.transport_ws import PeerCredentials
 from myna.server import polkit
 
@@ -282,11 +282,14 @@ def test_authorize_uses_the_captured_start_time_without_reading_proc(
 ) -> None:
     connection = RecordingConnection((True, False, False))
     authorizer = polkit.PolkitAuthorizer(connect=connect_one(connection))
+    original_read_text = Path.read_text
 
-    def fail_start_time(pid: int) -> int | None:
-        raise AssertionError("authorization must not re-read /proc")
+    def fail_proc_read(self: Path, *args: object, **kwargs: object) -> str:
+        if str(self).startswith("/proc/"):
+            raise AssertionError("authorization must not re-read /proc")
+        return original_read_text(self, **kwargs)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(transport_ws, "start_time", fail_start_time)
+    monkeypatch.setattr(Path, "read_text", fail_proc_read)
     peer = PeerCredentials(pid=999_999_999, uid=1000, gid=1000, start_time=4242)
 
     result = asyncio.run(authorizer.authorize(peer, polkit.INSTALL_ACTION))
@@ -388,3 +391,259 @@ def test_check_authorization_rejects_a_dbus_error_reply() -> None:
                 cancellation_id="cid-1",
             )
         )
+
+
+class CancelRaisingConnection(BlockingConnection):
+    async def cancel(self, cancellation_id: str) -> None:
+        self.events.append("cancel")
+        self.cancelled.append(cancellation_id)
+        raise RuntimeError("cancel failed")
+
+
+async def test_cancel_raising_still_closes_and_returns_cancelled() -> None:
+    connection = CancelRaisingConnection()
+    authorizer = polkit.PolkitAuthorizer(
+        timeout_s=0.01,
+        cancel_grace_s=0.1,
+        connect=connect_one(connection),
+    )
+
+    result = await authorizer.authorize(PEER, polkit.INSTALL_ACTION)
+
+    assert result.code == "cancelled"
+    assert connection.cancelled == [connection.checks[0]["cancellation_id"]]
+    assert connection.events == ["open", "check", "cancel", "close"]
+    assert connection.closed
+
+
+class CancellationResistantConnection(RecordingConnection):
+    def __init__(self) -> None:
+        super().__init__((True, False, False))
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def check(self, **kwargs: object) -> tuple[bool, bool, bool]:
+        self.events.append("check")
+        self.checks.append(kwargs)
+        self.started.set()
+        try:
+            await self.release.wait()
+        except asyncio.CancelledError:
+            await self.release.wait()
+        return self.result
+
+
+async def test_cancellation_resistant_check_is_bounded_and_still_cancelled() -> None:
+    connection = CancellationResistantConnection()
+    authorizer = polkit.PolkitAuthorizer(
+        timeout_s=0.01,
+        cancel_grace_s=0.05,
+        connect=connect_one(connection),
+    )
+    started = time.monotonic()
+
+    result = await authorizer.authorize(PEER, polkit.INSTALL_ACTION)
+    elapsed = time.monotonic() - started
+    connection.release.set()
+    await asyncio.sleep(0)
+
+    assert result.code == "cancelled"
+    assert elapsed < 0.5, "a cancellation-resistant check must not hang cleanup"
+    assert connection.cancelled == [connection.checks[0]["cancellation_id"]]
+    assert connection.events == ["open", "check", "cancel", "close"]
+    assert connection.closed
+
+
+class CancelBlockingConnection(RecordingConnection):
+    def __init__(self) -> None:
+        super().__init__((True, False, False))
+        self.started = asyncio.Event()
+        self.cancel_started = asyncio.Event()
+        self.allow_cancel = asyncio.Event()
+
+    async def check(self, **kwargs: object) -> tuple[bool, bool, bool]:
+        self.events.append("check")
+        self.checks.append(kwargs)
+        self.started.set()
+        await asyncio.Event().wait()
+        return self.result
+
+    async def cancel(self, cancellation_id: str) -> None:
+        self.events.append("cancel")
+        self.cancelled.append(cancellation_id)
+        self.cancel_started.set()
+        await self.allow_cancel.wait()
+
+
+async def test_repeated_cancellation_still_completes_cancel_and_close() -> None:
+    connection = CancelBlockingConnection()
+    authorizer = polkit.PolkitAuthorizer(
+        timeout_s=10.0,
+        cancel_grace_s=0.5,
+        connect=connect_one(connection),
+    )
+    task = asyncio.create_task(authorizer.authorize(PEER, polkit.INSTALL_ACTION))
+    await connection.started.wait()
+    task.cancel()
+    await connection.cancel_started.wait()
+    task.cancel()
+    await asyncio.sleep(0.01)
+    connection.allow_cancel.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert connection.cancelled == [connection.checks[0]["cancellation_id"]]
+    assert connection.events == ["open", "check", "cancel", "close"]
+    assert connection.closed
+
+
+class HangingCloseConnection(RecordingConnection):
+    def __init__(self) -> None:
+        super().__init__((True, False, False))
+        self.close_started = asyncio.Event()
+
+    async def cancel(self, cancellation_id: str) -> None:
+        self.events.append("cancel")
+        self.cancelled.append(cancellation_id)
+
+
+class HangingCloseContext:
+    def __init__(self, connection: RecordingConnection) -> None:
+        self.connection = connection
+
+    async def __aenter__(self) -> RecordingConnection:
+        return self.connection
+
+    async def __aexit__(self, *exc: object) -> bool:
+        if isinstance(self.connection, HangingCloseConnection):
+            self.connection.close_started.set()
+        await asyncio.Event().wait()
+        return False
+
+
+async def test_connection_cleanup_timeout_is_bounded() -> None:
+    connection = HangingCloseConnection()
+    authorizer = polkit.PolkitAuthorizer(
+        timeout_s=1.0,
+        cancel_grace_s=0.05,
+        connect=lambda: HangingCloseContext(connection),
+    )
+    started = time.monotonic()
+
+    result = await authorizer.authorize(PEER, polkit.INSTALL_ACTION)
+    elapsed = time.monotonic() - started
+
+    assert result.allowed
+    assert connection.close_started.is_set()
+    assert elapsed < 0.5, "a hanging router close must not hang authorization"
+
+
+class CloseRaisingContext:
+    def __init__(self, connection: RecordingConnection) -> None:
+        self.connection = connection
+
+    async def __aenter__(self) -> RecordingConnection:
+        self.connection.events.append("open")
+        return self.connection
+
+    async def __aexit__(self, *exc: object) -> bool:
+        self.connection.events.append("close")
+        raise RuntimeError("router cleanup failed")
+
+
+async def test_connection_close_error_does_not_mask_the_verdict() -> None:
+    connection = RecordingConnection((True, False, False))
+    authorizer = polkit.PolkitAuthorizer(connect=lambda: CloseRaisingContext(connection))
+
+    result = await authorizer.authorize(PEER, polkit.INSTALL_ACTION)
+
+    assert result.allowed
+    assert connection.events == ["open", "check", "close"]
+
+
+def test_synchronous_connect_exception_fails_closed_as_unavailable() -> None:
+    def broken_connect() -> ConnectionContext:
+        raise OSError("no system bus")
+
+    authorizer = polkit.PolkitAuthorizer(connect=broken_connect)
+
+    result = asyncio.run(authorizer.authorize(PEER, polkit.INSTALL_ACTION))
+
+    assert not result.allowed
+    assert result.code == "authorization_unavailable"
+
+
+class SlowConnectContext:
+    def __init__(self, connection: RecordingConnection, delay: float) -> None:
+        self.connection = connection
+        self.delay = delay
+
+    async def __aenter__(self) -> RecordingConnection:
+        await asyncio.sleep(self.delay)
+        return self.connection
+
+    async def __aexit__(self, *exc: object) -> bool:
+        self.connection.closed = True
+        return False
+
+
+async def test_connect_and_check_share_one_overall_deadline() -> None:
+    connection = BlockingConnection()
+    authorizer = polkit.PolkitAuthorizer(
+        timeout_s=0.4,
+        cancel_grace_s=0.05,
+        connect=lambda: SlowConnectContext(connection, 0.35),
+    )
+    started = time.monotonic()
+
+    result = await authorizer.authorize(PEER, polkit.INSTALL_ACTION)
+    elapsed = time.monotonic() - started
+
+    assert result.code == "cancelled"
+    assert len(connection.checks) == 1
+    assert elapsed < 0.6, "check must not receive a second full timeout"
+    assert connection.closed
+
+
+def test_default_open_authority_closes_connection_when_router_cleanup_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import jeepney.io.asyncio as jeepney_asyncio
+
+    class FakeConnection:
+        def __init__(self) -> None:
+            self.closed = False
+
+        async def close(self) -> None:
+            self.closed = True
+
+    class FakeRouter:
+        def __init__(self) -> None:
+            self.exited = False
+
+        async def __aexit__(self, *exc: object) -> bool:
+            self.exited = True
+            raise RuntimeError("receiver task failed")
+
+    class FakeManager:
+        def __init__(self) -> None:
+            self.conn = FakeConnection()
+            self.router = FakeRouter()
+
+        async def __aenter__(self) -> FakeRouter:
+            return self.router
+
+        async def __aexit__(self, *exc: object) -> bool:
+            raise AssertionError("authorizer should call the entered router")
+
+    manager = FakeManager()
+    monkeypatch.setattr(jeepney_asyncio, "open_dbus_router", lambda **kwargs: manager)
+
+    async def use() -> None:
+        async with polkit._open_authority() as connection:
+            assert isinstance(connection, polkit._JeepneyConnection)
+
+    asyncio.run(use())
+
+    assert manager.router.exited
+    assert manager.conn.closed, "connection must close even if router cleanup raises"

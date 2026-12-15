@@ -189,11 +189,13 @@ Idempotency:
 - The same model is already `downloading`/`installing`: `model.accepted` with
   the current state; no second change and no new prompt.
 - A different model is downloading/installing/removing, this model is being
-  removed, or another authorization/request from the same peer process is in
-  flight: `provider.error` with `busy`. There is no queue. A concurrent request
-  from the same peer (same captured pid/uid/start-time snapshot, even on
-  another connection or for another model) is rejected before prompting so
-  polkit admin prompts do not stack.
+  removed, another authorization/operation is already in flight globally, or
+  another request from the same peer process is in flight: `provider.error`
+  with `busy`. There is no queue. At most one authorization prompt/operation
+  runs at a time across all peers and connections, and the same peer
+  (captured pid/uid/start-time snapshot, even on another connection) also has
+  its own reservation; a concurrent request is rejected before prompting so
+  polkit admin prompts never stack.
 
 ### `models.remove`
 
@@ -219,10 +221,11 @@ failed removal leaves the component installed and the state stays `error` with
 there, but the operation did fail; this is the one case where an installed
 component does not report `ready`). The model is already `absent`:
 `model.accepted` with `state: "absent"`, no polkit prompt, no snapd change and
-no state-file write. A removal while an install (of any model) is running, a
-concurrent request from the same peer is in flight, or a repeat removal of a
-model already being removed, is `busy` or the accepted repeat respectively,
-exactly as for install. Removing the model the server has loaded does not unload the
+no state-file write. A removal while an install (of any model) is running, any
+other authorization/operation is in flight globally or from the same peer, or
+a repeat removal of a model already being removed, is `busy` or the accepted
+repeat respectively, exactly as for install. Removing the model the server
+has loaded does not unload the
 in-memory copy; the next load after an unload or restart reports
 `model_not_installed` until it is reinstalled. The Settings UI should not
 offer removal during dictation.
@@ -255,7 +258,7 @@ when it names the request's model.
 | `unsupported_rpc_version` | The requested `rpc_version` is not served. |
 | `unknown_request` | The `type` is not a model-management request. |
 | `unknown_model` | The id is not a model component of this snap (includes snap names, paths and other components). |
-| `busy` | Another model operation is in progress, or another authorization/request from this peer is in flight. |
+| `busy` | Another model operation is in progress, or another authorization/request is in flight globally or from this peer. |
 | `unauthorized` | polkit denied the user. |
 | `cancelled` | The user dismissed the polkit prompt, it timed out, or the client disconnected/cancelled during authorization. |
 | `authorization_required` | Interaction is needed but was not allowed (reserved; v1 asks with interaction). |
@@ -309,19 +312,21 @@ Flow for `models.install`/`models.remove`:
    authorization. The credentials and start time are frozen in an immutable
    peer snapshot passed through to authorization; a later `/proc` change
    cannot alter the subject. The request cannot name a pid or uid; any such
-   field is ignored. Missing credentials or a missing start time fail closed
-   with `authorization_unavailable`.
+   field is ignored. For privileged requests, missing credentials or a missing
+   start time fail closed with `authorization_unavailable`; the unprivileged
+   install-when-ready/remove-when-absent no-ops return `model.accepted` before
+   authorization and do not need credentials.
 2. It validates the model id and checks the unprivileged idempotent/no-op
    cases: install when already `ready` and remove when already `absent` return
    `model.accepted` without prompting, without writing the state file, and
    with `models.status` unchanged. A repeat of the same already-running
    operation returns its current state with no new prompt.
-3. Before prompting, it reserves a per-peer slot keyed by the captured
-   `(pid, uid, start_time)` snapshot. A concurrent request from the same peer
-   (including another model or another connection) gets `provider.error`
-   `busy` immediately; there is no queue and no stacked auth prompt. The
-   reservation is cleared on every result, error, timeout, cancellation and
-   disconnect path.
+3. Before prompting, it reserves both a global single authorization/operation
+   slot and a per-peer slot keyed by the captured `(pid, uid, start_time)`
+   snapshot. A concurrent request from any peer (including another model or
+   another connection) gets `provider.error` `busy` immediately; there is no
+   queue and no stacked auth prompt. Both reservations are cleared on every
+   result, error, timeout, cancellation and disconnect path.
 4. It calls `org.freedesktop.PolicyKit1.Authority.CheckAuthorization` on a
    dedicated per-request async D-Bus connection to the system bus, on the
    server's event loop (never the default executor shared with model loading).
@@ -337,14 +342,18 @@ Flow for `models.install`/`models.remove`:
    denials fail closed and start nothing. State is written only after
    successful authorization, so while a prompt is pending `models.status`
    still reports `absent` or `ready` and the state file is untouched.
-6. On the server's authorization timeout (`PolkitAuthorizer.timeout_s`,
-   default 120 s), the server sends
+6. One overall `PolkitAuthorizer.timeout_s` deadline (default 120 s) covers
+   both connecting and `CheckAuthorization`. On timeout the server cancels
+   the pending check with a bounded wait, sends
    `CancelCheckAuthorization(cancellation_id)` on the same D-Bus connection
    (polkit scopes the cancellation id by the caller's unique bus name), waits
    for its reply for a short bounded grace (default 1 s), closes the
-   connection, and returns `cancelled`. If the request task is cancelled or
-   the server shuts down, it performs the same cancel-and-close cleanup and
-   re-raises the cancellation.
+   connection with the same bounded grace, and returns `cancelled`. If the
+   request task is cancelled or the server shuts down, it performs the same
+   cancel-and-close cleanup shielded from repeated cancellation and re-raises
+   the cancellation. Server shutdown cancels in-flight control connection
+   handlers and pending authorizations before waiting for connection handlers
+   to exit.
 
 The server runs as root and performs `snapctl install|remove +<component>`
 after the check. That is the delegation: snapd sees a root caller, so the
@@ -385,10 +394,10 @@ Residual risks, stated rather than hidden:
 
 - Any process in an active session that can connect to the provider socket can
   send `models.install`/`models.remove` and raise the polkit admin prompt;
-  authorization still requires admin authentication, and per-peer
-  reservations keep one process from stacking prompts, but prompts from
-  distinct processes are not globally serialized. The prompt identifies the
-  action and model detail but does not name the requesting application or
+  authorization still requires admin authentication. A global single
+  authorization/operation reservation plus the per-peer reservation ensure
+  prompts cannot stack across processes or connections. The prompt identifies
+  the action and model detail but does not name the requesting application or
   process, so a user cannot tell which app asked.
 - A process running inside the `myna-parakeet` snap (the server itself, or a
   user's `snap run --shell myna-parakeet.parakeet`) shares the snap's identity

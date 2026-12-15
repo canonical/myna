@@ -22,7 +22,7 @@ import asyncio
 import contextlib
 import logging
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -189,15 +189,65 @@ class _JeepneyConnection:
 async def _open_authority() -> AsyncIterator[PolkitConnection]:
     from jeepney.io.asyncio import open_dbus_router
 
-    async with open_dbus_router(bus="SYSTEM") as router:
+    router_cm = open_dbus_router(bus="SYSTEM")
+    router: Any = None
+    try:
+        router = await router_cm.__aenter__()
         yield _JeepneyConnection(router)
+    finally:
+        try:
+            if router is not None:
+                await router.__aexit__(None, None, None)
+        except Exception as exc:
+            # jeepney's DBusRouter.__aexit__ re-raises a receiver-task failure
+            # before open_dbus_router.__aexit__ can close the connection.
+            log.warning("closing the polkit D-Bus router failed: %s", exc)
+        finally:
+            conn = getattr(router_cm, "conn", None)
+            if conn is not None:
+                try:
+                    await conn.close()
+                except Exception as exc:
+                    log.warning("closing the polkit D-Bus connection failed: %s", exc)
+
+
+def _consume_task(task: asyncio.Future[Any]) -> None:
+    """Retrieve a finished task's result so asyncio does not warn on leaks."""
+    if not task.done():
+        task.add_done_callback(_consume_done)
+        return
+    _consume_done(task)
+
+
+def _consume_done(task: asyncio.Future[Any]) -> None:
+    if task.cancelled():
+        return
+    with contextlib.suppress(Exception):
+        task.exception()
+
+
+async def _wait_until(task: asyncio.Future[Any], deadline: float) -> bool:
+    """Wait for ``task`` until ``deadline`` without cancelling it on timeout.
+
+    Unlike ``asyncio.wait_for``, a timeout leaves the task running for the
+    caller's bounded cancellation cleanup; cancellation of this waiter also
+    leaves the task running.
+    """
+    remaining = deadline - asyncio.get_running_loop().time()
+    if remaining <= 0:
+        return task.done()
+    done, _ = await asyncio.wait({task}, timeout=remaining)
+    return task in done
 
 
 class PolkitAuthorizer:
     """Ask polkitd about a peer process over a per-request async D-Bus connection.
 
     ``connect`` is injectable for tests; by default each check opens a fresh
-    asyncio jeepney router to the system bus.
+    asyncio jeepney router to the system bus. One overall ``timeout_s`` deadline
+    covers both connecting and CheckAuthorization. ``cancel_grace_s`` bounds
+    each cancellation/close cleanup step; cleanup runs shielded from repeated
+    task cancellation so it still completes before cancellation is re-raised.
     """
 
     def __init__(
@@ -211,6 +261,16 @@ class PolkitAuthorizer:
         self._cancel_grace_s = cancel_grace_s
         self._connect: Connect = connect or _open_authority
 
+    @staticmethod
+    def _unavailable(action: str, exc: object | None = None) -> Authorization:
+        if exc is not None:
+            log.warning("polkit check for %s failed: %s", action, exc)
+        return Authorization(
+            False,
+            "authorization_unavailable",
+            "polkit is not available",
+        )
+
     async def authorize(
         self,
         peer: PeerCredentials,
@@ -223,30 +283,47 @@ class PolkitAuthorizer:
                 "authorization_unavailable",
                 "the requesting process start time is unavailable",
             )
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self._timeout_s
         cancellation_id = uuid.uuid4().hex
-        connection_manager = self._connect()
+        connection_manager: AbstractAsyncContextManager[PolkitConnection] | None = None
         connection: PolkitConnection | None = None
+        check_task: asyncio.Future[Any] | None = None
+        # _connect() itself can fail synchronously (e.g. bad config or a
+        # missing D-Bus module); that is still an unavailable polkit, not
+        # an internal RPC failure.
         try:
-            try:
-                connection = await asyncio.wait_for(
-                    connection_manager.__aenter__(),
-                    timeout=self._timeout_s,
-                )
-            except TimeoutError:
-                log.warning("polkit connection for %s timed out", action)
-                return Authorization(
-                    False,
-                    "authorization_unavailable",
-                    "polkit is not available",
-                )
-            except Exception as exc:
-                # No polkit, no system bus, no jeepney: deny rather than guess.
-                log.warning("polkit check for %s failed: %s", action, exc)
-                return Authorization(
-                    False,
-                    "authorization_unavailable",
-                    "polkit is not available",
-                )
+            connection_manager = self._connect()
+        except Exception as exc:
+            return self._unavailable(action, exc)
+        try:
+            connect_task = asyncio.ensure_future(connection_manager.__aenter__())
+        except Exception as exc:
+            return self._unavailable(action, exc)
+        try:
+            connected_in_time = await _wait_until(connect_task, deadline)
+        except asyncio.CancelledError as exc:
+            await self._run_cleanup(
+                self._cleanup(pending_tasks=(connect_task,)),
+                "connect cancellation",
+            )
+            raise exc
+        if not connected_in_time:
+            await self._run_cleanup(
+                self._cleanup(pending_tasks=(connect_task,)),
+                "connect timeout",
+            )
+            log.warning("polkit connection for %s timed out", action)
+            return self._unavailable(action)
+        if connect_task.cancelled():
+            return self._unavailable(action)
+        connect_error = connect_task.exception()
+        if connect_error is not None:
+            # No polkit, no system bus, no jeepney: deny rather than guess.
+            return self._unavailable(action, connect_error)
+        connection = connect_task.result()
+
+        try:
             check_task = asyncio.ensure_future(
                 connection.check(
                     pid=peer.pid,
@@ -258,58 +335,173 @@ class PolkitAuthorizer:
                     cancellation_id=cancellation_id,
                 )
             )
-            try:
-                authorized, challenge, dismissed = await asyncio.wait_for(
-                    check_task,
-                    timeout=self._timeout_s,
-                )
-            except TimeoutError:
-                await self._cancel_prompt(connection, cancellation_id)
-                return Authorization(
-                    False,
-                    "cancelled",
-                    "the authorization prompt timed out",
-                )
-            except asyncio.CancelledError:
-                check_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await check_task
-                with contextlib.suppress(asyncio.CancelledError):
-                    await self._cancel_prompt(connection, cancellation_id)
-                raise
-            except Exception as exc:
-                log.warning("polkit check for %s failed: %s", action, exc)
-                return Authorization(
-                    False,
-                    "authorization_unavailable",
-                    "polkit is not available",
-                )
-        finally:
-            if connection is not None:
-                with contextlib.suppress(Exception):
-                    await connection_manager.__aexit__(None, None, None)
+        except Exception as exc:
+            await self._run_cleanup(
+                self._cleanup(connection_manager=connection_manager),
+                "check start failure",
+            )
+            return self._unavailable(action, exc)
+
+        try:
+            checked_in_time = await _wait_until(check_task, deadline)
+        except asyncio.CancelledError as exc:
+            await self._run_cleanup(
+                self._cleanup(
+                    check_task=check_task,
+                    connection=connection,
+                    cancellation_id=cancellation_id,
+                    send_cancel=True,
+                    connection_manager=connection_manager,
+                ),
+                "cancelled authorization",
+            )
+            raise exc
+        if not checked_in_time:
+            await self._run_cleanup(
+                self._cleanup(
+                    check_task=check_task,
+                    connection=connection,
+                    cancellation_id=cancellation_id,
+                    send_cancel=True,
+                    connection_manager=connection_manager,
+                ),
+                "authorization timeout",
+            )
+            return Authorization(
+                False,
+                "cancelled",
+                "the authorization prompt timed out",
+            )
+
+        if check_task.cancelled():
+            await self._run_cleanup(
+                self._cleanup(connection_manager=connection_manager),
+                "cancelled check",
+            )
+            return self._unavailable(action)
+        check_error = check_task.exception()
+        if check_error is not None:
+            await self._run_cleanup(
+                self._cleanup(connection_manager=connection_manager),
+                "failed authorization",
+            )
+            return self._unavailable(action, check_error)
+        try:
+            authorized, challenge, dismissed = check_task.result()
+        except Exception as exc:
+            await self._run_cleanup(
+                self._cleanup(connection_manager=connection_manager),
+                "failed authorization",
+            )
+            return self._unavailable(action, exc)
+        await self._run_cleanup(
+            self._cleanup(connection_manager=connection_manager),
+            "authorization close",
+        )
         return _verdict(authorized, challenge, dismissed)
+
+    async def _run_cleanup(
+        self,
+        cleanup: Coroutine[Any, Any, None],
+        label: str,
+    ) -> None:
+        """Run cleanup to completion even if the request is cancelled again.
+
+        The cleanup runs in its own task and this waiter keeps waiting through
+        repeated CancelledError deliveries. Each cleanup step is separately
+        bounded by ``cancel_grace_s``. If a cancellation arrived while waiting,
+        it is re-raised only after cleanup finishes.
+        """
+        task = asyncio.ensure_future(cleanup)
+        cancelled: asyncio.CancelledError | None = None
+        while not task.done():
+            try:
+                await asyncio.wait({task})
+            except asyncio.CancelledError as exc:
+                if cancelled is None:
+                    cancelled = exc
+        try:
+            task.result()
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:
+            log.warning("polkit %s cleanup failed: %s", label, exc)
+        if cancelled is not None:
+            raise cancelled
+
+    async def _wait_step(self, task: asyncio.Future[Any], label: str) -> bool:
+        done, _ = await asyncio.wait({task}, timeout=self._cancel_grace_s)
+        if task in done:
+            return True
+        task.cancel()
+        _consume_task(task)
+        log.warning(
+            "polkit %s did not finish within %.1f s",
+            label,
+            self._cancel_grace_s,
+        )
+        return False
+
+    async def _settle_task(self, task: asyncio.Future[Any], label: str) -> None:
+        if not task.done():
+            task.cancel()
+        if await self._wait_step(task, label):
+            _consume_task(task)
+
+    async def _cleanup(
+        self,
+        *,
+        check_task: asyncio.Future[Any] | None = None,
+        pending_tasks: tuple[asyncio.Future[Any], ...] = (),
+        connection: PolkitConnection | None = None,
+        cancellation_id: str | None = None,
+        send_cancel: bool = False,
+        connection_manager: AbstractAsyncContextManager[PolkitConnection] | None = None,
+    ) -> None:
+        for task in (check_task, *pending_tasks):
+            if task is not None:
+                await self._settle_task(task, "authorization task")
+        if send_cancel and connection is not None and cancellation_id is not None:
+            await self._cancel_prompt(connection, cancellation_id)
+        if connection_manager is not None:
+            await self._close_connection(connection_manager)
 
     async def _cancel_prompt(
         self,
         connection: PolkitConnection,
         cancellation_id: str,
     ) -> None:
-        """Best-effort CancelCheckAuthorization on the same connection."""
-        try:
-            await asyncio.wait_for(
-                connection.cancel(cancellation_id),
-                timeout=self._cancel_grace_s,
-            )
-        except TimeoutError:
-            log.warning(
-                "polkit CancelCheckAuthorization did not finish within %.1f s",
-                self._cancel_grace_s,
-            )
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
+        """Best-effort bounded CancelCheckAuthorization on the same connection."""
+
+        async def send_cancel() -> None:
+            await connection.cancel(cancellation_id)
+
+        task = asyncio.ensure_future(send_cancel())
+        if not await self._wait_step(task, "CancelCheckAuthorization"):
+            return
+        if task.cancelled():
+            log.warning("polkit CancelCheckAuthorization was cancelled")
+            return
+        exc = task.exception()
+        if exc is not None:
             log.warning("could not cancel polkit authorization: %s", exc)
+
+    async def _close_connection(
+        self,
+        connection_manager: AbstractAsyncContextManager[PolkitConnection],
+    ) -> None:
+        async def close() -> None:
+            await connection_manager.__aexit__(None, None, None)
+
+        task = asyncio.ensure_future(close())
+        if not await self._wait_step(task, "connection close"):
+            return
+        if task.cancelled():
+            log.warning("closing the polkit connection was cancelled")
+            return
+        exc = task.exception()
+        if exc is not None:
+            log.warning("closing the polkit connection failed: %s", exc)
 
 
 def _verdict(authorized: bool, challenge: bool, dismissed: bool) -> Authorization:
