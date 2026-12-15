@@ -1,15 +1,14 @@
 """Behavioral tests for check dispatch and the inherited host lock."""
 
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import check
 import heavy
-
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -17,7 +16,14 @@ ROOT = Path(__file__).resolve().parents[2]
 class ChecksTests(unittest.TestCase):
     def test_selection(self):
         self.assertEqual(check.select([], None), [])
-        self.assertEqual(check.select(["docs/guide.md"], None), [])
+        self.assertEqual(check.select(["docs/guide.md", "client/README.md"], None), [])
+        self.assertEqual(check.select(None, None), list(check.CHECKS))
+        self.assertNotIn("lint-shell", check.select(["dev/a.py"], None))
+        self.assertNotIn("lint-client-deps", check.select(["client/a.rs"], None))
+        self.assertIn("lint-client-deps", check.select(["client/Cargo.lock"], None))
+        self.assertIn(
+            "lint-workflows", check.select([".github/workflows/ci.yml"], None)
+        )
         self.assertIn("lint-client", check.select(["client/a.rs"], None))
         self.assertNotIn("lint-server", check.select(["client/a.rs"], None))
         self.assertIn("lint-server", check.select(["dev/a.py"], None))
@@ -65,6 +71,7 @@ class ChecksTests(unittest.TestCase):
     def test_cli_reports_unknown_and_failed_gate(self):
         result = subprocess.run(
             [sys.executable, str(ROOT / "dev/checks/check.py"), "--only", "typo"],
+            check=False,
             capture_output=True,
             text=True,
         )
@@ -82,6 +89,7 @@ class ChecksTests(unittest.TestCase):
                     "--only",
                     "lint-server",
                 ],
+                check=False,
                 env=env,
                 capture_output=True,
                 text=True,
@@ -103,19 +111,19 @@ class ChecksTests(unittest.TestCase):
                     stderr=subprocess.PIPE,
                     text=True,
                 )
-                try:
-                    import select
+                import select
 
-                    self.assertFalse(select.select([child.stdout], [], [], 0.2)[0])
-                finally:
-                    # Release the parent lock before waiting for the child.
-                    pass
+                ready = select.select([child.stderr], [], [], 5)[0]
+                self.assertTrue(ready, "child did not report lock contention")
+                waiting = child.stderr.readline()
+                self.assertIn("waiting", waiting)
+                self.assertFalse(select.select([child.stdout], [], [], 0.1)[0])
             out, err = child.communicate(timeout=5)
             self.assertEqual(child.returncode, 0, err)
             self.assertEqual(out.strip(), "acquired")
-            self.assertIn("waiting", err)
             nested = subprocess.run(
                 command + command + [sys.executable, "-c", "print('nested')"],
+                check=False,
                 env=env,
                 capture_output=True,
                 text=True,
@@ -124,16 +132,47 @@ class ChecksTests(unittest.TestCase):
             self.assertEqual(nested.returncode, 0, nested.stderr)
             self.assertEqual(nested.stdout.strip(), "nested")
             failure = subprocess.run(
-                command + [sys.executable, "-c", "raise SystemExit(9)"], env=env
+                command + [sys.executable, "-c", "raise SystemExit(9)"],
+                check=False,
+                env=env,
             )
             self.assertEqual(failure.returncode, 9)
+            invalid_marker = subprocess.run(
+                command + [sys.executable, "-c", "print('marker')"],
+                check=False,
+                env=dict(env, MYNA_HEAVY_LOCK_FD="99999"),
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            self.assertEqual(invalid_marker.returncode, 0, invalid_marker.stderr)
+            self.assertEqual(invalid_marker.stdout.strip(), "marker")
+            self.assertEqual(lock.stat().st_mode & 0o777, 0o666)
             with heavy.HeavyLock(lock):
                 pass
+
+    def test_cli_all_and_staged_list(self):
+        command = [sys.executable, str(ROOT / "dev/checks/check.py")]
+        result = subprocess.run(
+            command + ["--all", "--list"], check=False, capture_output=True, text=True
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), list(check.CHECKS))
+        # Explicit selection works without a valid base, including in hooks.
+        result = subprocess.run(
+            command + ["--staged", "--base", "absent", "--only", "test-dev", "--list"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "test-dev")
 
     def test_lock_errors_are_actionable(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = subprocess.run(
                 [sys.executable, str(ROOT / "dev/checks/heavy.py"), "--", "true"],
+                check=False,
                 env=dict(os.environ, MYNA_HEAVY_LOCK=tmp),
                 capture_output=True,
                 text=True,

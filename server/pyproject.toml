@@ -177,7 +177,6 @@ select = ["E", "W", "F", "I", "UP", "B", "C90", "S", "SIM", "RET", "PT", "RUF", 
 
 # User-facing CLI and benchmark progress output is intentional.
 "../dev/accuracy.py" = ["T201"]
-"../dev/adapter_coverage.py" = ["T201"]
 "../dev/capabilities.py" = ["T201"]
 "../dev/charlie_evals.py" = ["T201"]
 "../dev/check-smoke.py" = ["T201"]

@@ -520,11 +520,6 @@ lint = "S603"
 why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
 
 [[python.approved]]
-path = "dev/adapter_coverage.py"
-lint = "S603"
-why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
-
-[[python.approved]]
 path = "dev/coverage_lib.py"
 lint = "S314"
 why = "Only locally generated coverage reports are parsed; no remote XML input."

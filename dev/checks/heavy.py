@@ -3,10 +3,9 @@
 
 import fcntl
 import os
-from pathlib import Path
 import stat
 import sys
-
+from pathlib import Path
 
 DEFAULT_LOCK = "/var/tmp/myna-heavy-build.lock"
 FD_ENV = "MYNA_HEAVY_LOCK_FD"
@@ -44,13 +43,18 @@ class HeavyLock:
         try:
             # Open existing files without O_CREAT for Linux protected_regular
             # in sticky directories. Creation is exclusive and symlinks fail.
-            flags = os.O_RDWR | os.O_NOFOLLOW
+            flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
             try:
                 fd = os.open(self.path, flags)
             except FileNotFoundError:
                 try:
-                    fd = os.open(self.path, flags | os.O_CREAT | os.O_EXCL, 0o666)
-                    os.fchmod(fd, 0o666)
+                    # This wrapper is single-threaded. Set permissions at
+                    # creation, not in a later chmod that races other users.
+                    mask = os.umask(0)
+                    try:
+                        fd = os.open(self.path, flags | os.O_CREAT | os.O_EXCL, 0o666)
+                    finally:
+                        os.umask(mask)
                 except FileExistsError:
                     fd = os.open(self.path, flags)
             if not stat.S_ISREG(os.fstat(fd).st_mode):

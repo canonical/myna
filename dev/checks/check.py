@@ -2,10 +2,9 @@
 """Path-filtered dispatch to Make's static gates, without a second CI interface."""
 
 import argparse
-from pathlib import Path
 import subprocess
 import sys
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECKS = {
@@ -29,7 +28,7 @@ CHECKS = {
 
 def select(files: list[str] | None, only: str | None) -> list[str]:
     if only is not None:
-        names = list(dict.fromkeys(only.split(",")))
+        names = list(dict.fromkeys(name.strip() for name in only.split(",")))
         unknown = [name for name in names if name not in CHECKS]
         if unknown:
             raise ValueError(f"unknown check(s): {', '.join(unknown)}; use --list")
@@ -38,6 +37,8 @@ def select(files: list[str] | None, only: str | None) -> list[str]:
         return list(CHECKS)
     selected = set()
     for path in files:
+        if path.endswith(".md") or path.startswith(("docs/", "specs/", ".kb/")):
+            continue
         if path == "Makefile" or path.startswith((".workshop/", "dev/checks/")):
             return list(CHECKS)
         matched = False
@@ -45,11 +46,20 @@ def select(files: list[str] | None, only: str | None) -> list[str]:
             if path.startswith(prefixes) or (
                 "-snap/" in path and name in {"lint-snaps", "lint-shell", "lint-server"}
             ):
-                selected.add(name)
                 matched = True
-        if not matched and not (
-            path.endswith(".md") or path.startswith(("docs/", "specs/", ".kb/"))
-        ):
+                if name == "lint-shell" and not (
+                    path.endswith(".sh")
+                    or "/hooks/" in path
+                    or "/scripts/" in path
+                    or "/engines/" in path
+                ):
+                    continue
+                if name == "lint-client-deps" and not (
+                    path.endswith(("Cargo.toml", "Cargo.lock", "deny.toml"))
+                ):
+                    continue
+                selected.add(name)
+        if not matched:
             # New components must not silently escape the gates.
             return list(CHECKS)
     return [name for name in CHECKS if name in selected]
@@ -76,7 +86,11 @@ def changed_files(root: Path, mode: str, base: str) -> list[str]:
     # Merge-base includes branch commits; diff against it also includes staged
     # and unstaged edits. No rename detection retains both affected paths.
     merge = subprocess.run(
-        ["git", "merge-base", base, "HEAD"], cwd=root, capture_output=True, text=True
+        ["git", "merge-base", base, "HEAD"],
+        cwd=root,
+        check=False,
+        capture_output=True,
+        text=True,
     )
     if merge.returncode:
         raise ValueError(
