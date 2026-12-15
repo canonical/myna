@@ -129,15 +129,18 @@ actions:
     # Both GTK backends: GTK's Wayland and X11 paths differ, and Wayland is
     # the one our users run.
     gtk_suite() {
-      local backend=$1 log rc=0 config hud
+      local backend=$1 log rc=0 config hud desktop
       log=$(mktemp)
       export MYNA_CONFIG_GTK_TESTS=1 MYNA_HUD_GTK_TESTS=1
       /project/dev/headless-gtk.sh "--$backend" --shards 4 \
         cargo test -p myna-config --lib -- & config=$!
       /project/dev/headless-gtk.sh "--$backend" --shards 4 \
         cargo test -p myna-hud --lib -- & hud=$!
+      /project/dev/headless-gtk.sh "--$backend" --shards 4 \
+        cargo test -p myna-desktop --lib -- & desktop=$!
       /project/dev/headless-gtk.sh "--$backend" \
-        cargo test --workspace --exclude myna-config --exclude myna-hud --lib \
+        cargo test --workspace --exclude myna-config --exclude myna-hud \
+        --exclude myna-desktop --lib \
         -- --test-threads=1 || rc=1
       /project/dev/headless-gtk.sh "--$backend" \
         cargo test --workspace \
@@ -153,6 +156,7 @@ actions:
       fi
       wait "$config" || rc=1
       wait "$hud" || rc=1
+      wait "$desktop" || rc=1
       rm -f "$log"
       return "$rc"
     }
@@ -195,16 +199,18 @@ actions:
     # Both backends at once: each has a display, a bus and a runtime directory
     # of its own, and GTK keeps the tests of one process to a single thread.
     gtk_suite() {
-      local log rc=0 config hud
+      local log rc=0 config hud desktop
       log=$(mktemp)
       export MYNA_CONFIG_GTK_TESTS=1 MYNA_HUD_GTK_TESTS=1
       /project/dev/headless-gtk.sh "--$1" --shards 4 \
         cargo llvm-cov --no-report -p myna-config --lib -- & config=$!
       /project/dev/headless-gtk.sh "--$1" --shards 4 \
         cargo llvm-cov --no-report -p myna-hud --lib -- & hud=$!
+      /project/dev/headless-gtk.sh "--$1" --shards 4 \
+        cargo llvm-cov --no-report -p myna-desktop --lib -- & desktop=$!
       /project/dev/headless-gtk.sh "--$1" \
         cargo llvm-cov --no-report --workspace \
-        --exclude myna-config --exclude myna-hud --lib \
+        --exclude myna-config --exclude myna-hud --exclude myna-desktop --lib \
         -- --test-threads=1 || rc=1
       /project/dev/headless-gtk.sh "--$1" \
         cargo llvm-cov --no-report --workspace \
@@ -222,6 +228,7 @@ actions:
       fi
       wait "$config" || rc=1
       wait "$hud" || rc=1
+      wait "$desktop" || rc=1
       rm -f "$log"
       return "$rc"
     }

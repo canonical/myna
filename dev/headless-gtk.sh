@@ -89,13 +89,13 @@ if [ "${1:-}" = --shards ]; then
         mapfile -t names <"$work/expected.$shard"
         "$here/headless-gtk.sh" "--$backend" "$@" \
             --exact "${names[@]}" --test-threads=1 --format pretty --show-output \
-            >"$work/log.$shard" 2>&1 || rc=$?
+            >"$work/log.$shard" 2>"$work/stderr.$shard" || rc=$?
         awk -v prefix="[$backend $label shard $shard/$shards] " \
-            '{print prefix $0}' "$work/log.$shard"
+            '{print prefix $0}' "$work/stderr.$shard" "$work/log.$shard"
         sed -nE 's/^test (.*) \.\.\. (ok|FAILED|ignored).*$/\1/p' \
             "$work/log.$shard" | LC_ALL=C sort >"$work/results.$shard"
         if ! diff -u "$work/expected.$shard" "$work/results.$shard" || \
-            grep -qE 'skipped: set MYNA_(CONFIG|HUD)_GTK_TESTS' "$work/log.$shard"; then
+            grep -qE 'skipped: set MYNA_(CONFIG|HUD)_GTK_TESTS' "$work/log.$shard" "$work/stderr.$shard"; then
             rc=1
         fi
         if [ "$rc" != 0 ]; then
