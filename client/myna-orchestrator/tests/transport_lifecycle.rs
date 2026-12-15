@@ -270,7 +270,7 @@ fn queued_bytes(fd: RawFd) -> usize {
     // SAFETY: FIONREAD writes one int through the pointer on a valid fd.
     let rc = unsafe { libc::ioctl(fd, libc::FIONREAD, &mut queued) };
     assert_eq!(rc, 0, "FIONREAD failed");
-    queued as usize
+    usize::try_from(queued).unwrap()
 }
 
 /// The send buffer a fresh Unix stream socket gets. A writer blocks once its
@@ -278,7 +278,7 @@ fn queued_bytes(fd: RawFd) -> usize {
 fn socket_send_buffer() -> usize {
     let (socket, _peer) = std::os::unix::net::UnixStream::pair().unwrap();
     let mut size: libc::c_int = 0;
-    let mut len = size_of::<libc::c_int>() as libc::socklen_t;
+    let mut len = libc::socklen_t::try_from(size_of::<libc::c_int>()).unwrap();
     #[expect(
         unsafe_code,
         reason = "query socket send buffer size via getsockopt(2)"
@@ -289,12 +289,12 @@ fn socket_send_buffer() -> usize {
             socket.as_raw_fd(),
             libc::SOL_SOCKET,
             libc::SO_SNDBUF,
-            (&mut size as *mut libc::c_int).cast(),
+            std::ptr::from_mut(&mut size).cast(),
             &mut len,
         )
     };
     assert_eq!(rc, 0, "SO_SNDBUF failed");
-    size as usize
+    usize::try_from(size).unwrap()
 }
 
 fn source(backend: ScriptedBackend) -> CaptureSource {
@@ -308,8 +308,9 @@ fn source(backend: ScriptedBackend) -> CaptureSource {
 /// client blocked inside its first audio write.
 fn congesting_mic() -> (CaptureSource, Arc<AtomicBool>) {
     let format = AudioFormat::default();
+    #[expect(clippy::as_conversions, reason = "test socket buffer size to f64 seconds")]
     let bytes = (4 * socket_send_buffer()) as f64;
-    let chunk = Duration::from_secs_f64(bytes / format.bytes_per_second() as f64);
+    let chunk = Duration::from_secs_f64(bytes / f64::from(format.bytes_per_second()));
     let backend = ScriptedBackend::new(vec![
         Step::Silence(chunk * 2),
         Step::Wait(Duration::from_secs(600)),

@@ -126,7 +126,10 @@ async fn fake_server_round_trip() {
     // Push a little silence, then signal end-of-audio. The fake adapter's
     // scripted `done` waits for end-of-audio, so this exercises the finish path.
     let fmt = AudioFormat::default();
-    let chunk = PcmChunk::new(vec![0u8; fmt.bytes_per_second() as usize / 10], fmt); // ~100 ms
+    let chunk = PcmChunk::new(
+        vec![0u8; usize::try_from(fmt.bytes_per_second()).unwrap() / 10],
+        fmt,
+    ); // ~100 ms
     let (audio, inputs) = mpsc::channel(4);
     let (_control, control) = mpsc::channel(1);
     let (outputs, mut shown) = mpsc::channel(64);

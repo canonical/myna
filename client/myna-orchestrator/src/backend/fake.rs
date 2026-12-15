@@ -242,21 +242,24 @@ mod tests {
     /// Minimal in-memory canonical PCM WAV of `seconds` of silence.
     fn silence_wav(seconds: f64) -> std::path::PathBuf {
         let fmt = AudioFormat::default();
-        let data = vec![0u8; (fmt.bytes_per_second() as f64 * seconds) as usize];
-        let block_align = (fmt.channels as u16) * (fmt.sample_width_bytes as u16);
+        #[expect(clippy::as_conversions, reason = "test silence duration to byte count")]
+        let len = (f64::from(fmt.bytes_per_second()) * seconds) as usize;
+        let data = vec![0u8; len];
+        let data_len = u32::try_from(data.len()).unwrap();
+        let block_align = u16::from(fmt.channels) * u16::from(fmt.sample_width_bytes);
         let mut out = Vec::new();
         out.extend_from_slice(b"RIFF");
-        out.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(36 + data_len).to_le_bytes());
         out.extend_from_slice(b"WAVEfmt ");
         out.extend_from_slice(&16u32.to_le_bytes());
         out.extend_from_slice(&1u16.to_le_bytes());
-        out.extend_from_slice(&(fmt.channels as u16).to_le_bytes());
+        out.extend_from_slice(&u16::from(fmt.channels).to_le_bytes());
         out.extend_from_slice(&fmt.sample_rate_hz.to_le_bytes());
         out.extend_from_slice(&fmt.bytes_per_second().to_le_bytes());
         out.extend_from_slice(&block_align.to_le_bytes());
-        out.extend_from_slice(&((fmt.sample_width_bytes as u16) * 8).to_le_bytes());
+        out.extend_from_slice(&(u16::from(fmt.sample_width_bytes) * 8).to_le_bytes());
         out.extend_from_slice(b"data");
-        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&data_len.to_le_bytes());
         out.extend_from_slice(&data);
         // Tests share this process; a clock reading is not a unique name.
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -397,7 +400,7 @@ mod tests {
         let fmt = AudioFormat::default();
         // ~1 s of audio (10 × 0.1 s), paced like a live mic. The default buffer
         // bound is generous, so nothing is dropped while `ready` lags.
-        let bytes_per_chunk = (fmt.bytes_per_second() as usize) / 10; // 0.1 s
+        let bytes_per_chunk = usize::try_from(fmt.bytes_per_second()).unwrap() / 10; // 0.1 s
         let total_bytes = bytes_per_chunk * 10;
         let mut steps = Vec::new();
         for _ in 0..10 {

@@ -270,7 +270,7 @@ fn decode_frame(value: &Value) -> Vec<TranscriptionEvent> {
             let segment_index = value
                 .get("segment_index")
                 .and_then(Value::as_u64)
-                .map(|n| n as u32);
+                .and_then(|n| u32::try_from(n).ok());
             vec![TranscriptionEvent::Final(TranscriptionFinal {
                 text,
                 segments: parse_segments(value),

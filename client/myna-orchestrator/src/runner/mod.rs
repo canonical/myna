@@ -155,7 +155,7 @@ async fn pump_capture<S: AudioSource>(
             item = stream.next(), if stream_open && pending.is_none() => match item {
                 Some(Ok(chunk)) => {
                     chunks += 1;
-                    bytes += chunk.data.len() as u64;
+                    bytes += u64::try_from(chunk.data.len()).unwrap_or(u64::MAX);
                     accepted = true;
                     pending = Some(OrchestratorInput::Audio(chunk));
                 }
@@ -257,23 +257,24 @@ mod tests {
 
     pub(super) fn wav_file(seconds_of_silence: usize) -> PathBuf {
         let fmt = AudioFormat::default();
-        let data = vec![0u8; fmt.bytes_per_second() as usize * seconds_of_silence];
+        let data = vec![0u8; usize::try_from(fmt.bytes_per_second()).unwrap() * seconds_of_silence];
+        let data_len = u32::try_from(data.len()).unwrap();
         let byte_rate = fmt.bytes_per_second();
-        let block_align = (fmt.channels as u16) * (fmt.sample_width_bytes as u16);
+        let block_align = u16::from(fmt.channels) * u16::from(fmt.sample_width_bytes);
         let mut out = Vec::new();
         out.extend_from_slice(b"RIFF");
-        out.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(36 + data_len).to_le_bytes());
         out.extend_from_slice(b"WAVE");
         out.extend_from_slice(b"fmt ");
         out.extend_from_slice(&16u32.to_le_bytes());
         out.extend_from_slice(&1u16.to_le_bytes());
-        out.extend_from_slice(&(fmt.channels as u16).to_le_bytes());
+        out.extend_from_slice(&u16::from(fmt.channels).to_le_bytes());
         out.extend_from_slice(&fmt.sample_rate_hz.to_le_bytes());
         out.extend_from_slice(&byte_rate.to_le_bytes());
         out.extend_from_slice(&block_align.to_le_bytes());
-        out.extend_from_slice(&((fmt.sample_width_bytes as u16) * 8).to_le_bytes());
+        out.extend_from_slice(&(u16::from(fmt.sample_width_bytes) * 8).to_le_bytes());
         out.extend_from_slice(b"data");
-        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&data_len.to_le_bytes());
         out.extend_from_slice(&data);
 
         // Tests share this process; a clock reading is not a unique name.

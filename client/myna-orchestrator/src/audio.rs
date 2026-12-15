@@ -100,10 +100,14 @@ impl AudioSource for WavFileSource {
     }
 
     fn capture(self: Box<Self>) -> CaptureStream {
-        let frame_bytes = (self.format.channels as usize)
-            .saturating_mul(self.format.sample_width_bytes as usize)
+        let frame_bytes = usize::from(self.format.channels)
+            .saturating_mul(usize::from(self.format.sample_width_bytes))
             .max(1);
-        let frames_per_chunk = ((self.format.sample_rate_hz as f64) * self.chunk_seconds)
+        #[expect(
+            clippy::as_conversions,
+            reason = "chunk duration in seconds to integer frame count"
+        )]
+        let frames_per_chunk = (f64::from(self.format.sample_rate_hz) * self.chunk_seconds)
             .round()
             .max(1.0) as usize;
         let bytes_per_chunk = frames_per_chunk
@@ -147,7 +151,7 @@ fn parse_wav(bytes: &[u8]) -> Result<(AudioFormat, Bytes), String> {
     let mut i = 12;
     while let Some(&[id0, id1, id2, id3, s0, s1, s2, s3]) = bytes.get(i..i + 8) {
         let id = [id0, id1, id2, id3];
-        let size = u32::from_le_bytes([s0, s1, s2, s3]) as usize;
+        let size = usize::try_from(u32::from_le_bytes([s0, s1, s2, s3])).unwrap_or(usize::MAX);
         let body = i + 8;
         let body_end = body.saturating_add(size).min(bytes.len());
         let chunk = bytes.get(body..body_end).unwrap_or_default();
@@ -165,8 +169,8 @@ fn parse_wav(bytes: &[u8]) -> Result<(AudioFormat, Bytes), String> {
                 let bits = u16::from_le_bytes([b0, b1]);
                 fmt = Some(AudioFormat {
                     sample_rate_hz: sample_rate,
-                    channels: channels.max(1) as u8,
-                    sample_width_bytes: (bits / 8).max(1) as u8,
+                    channels: u8::try_from(channels.max(1)).unwrap_or(u8::MAX),
+                    sample_width_bytes: u8::try_from((bits / 8).max(1)).unwrap_or(u8::MAX),
                 });
             }
             b"data" => data = Some(Bytes::copy_from_slice(chunk)),
@@ -191,21 +195,22 @@ mod tests {
     /// Build a minimal canonical PCM WAV (44-byte header + data) for tests.
     fn wav(format: AudioFormat, data: &[u8]) -> Vec<u8> {
         let byte_rate = format.bytes_per_second();
-        let block_align = (format.channels as u16) * (format.sample_width_bytes as u16);
+        let block_align = u16::from(format.channels) * u16::from(format.sample_width_bytes);
+        let data_len = u32::try_from(data.len()).unwrap();
         let mut out = Vec::new();
         out.extend_from_slice(b"RIFF");
-        out.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(36 + data_len).to_le_bytes());
         out.extend_from_slice(b"WAVE");
         out.extend_from_slice(b"fmt ");
         out.extend_from_slice(&16u32.to_le_bytes());
         out.extend_from_slice(&1u16.to_le_bytes()); // PCM
-        out.extend_from_slice(&(format.channels as u16).to_le_bytes());
+        out.extend_from_slice(&u16::from(format.channels).to_le_bytes());
         out.extend_from_slice(&format.sample_rate_hz.to_le_bytes());
         out.extend_from_slice(&byte_rate.to_le_bytes());
         out.extend_from_slice(&block_align.to_le_bytes());
-        out.extend_from_slice(&((format.sample_width_bytes as u16) * 8).to_le_bytes());
+        out.extend_from_slice(&(u16::from(format.sample_width_bytes) * 8).to_le_bytes());
         out.extend_from_slice(b"data");
-        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&data_len.to_le_bytes());
         out.extend_from_slice(data);
         out
     }
