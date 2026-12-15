@@ -992,6 +992,41 @@ fn the_authorization_prompt_may_outlast_a_request() {
     assert!(calls[1].starts_with("GET /v2/changes/9 "), "{calls:?}");
 }
 
+/// A stall after the answer can use up the polling budget before the first
+/// poll: the change is still asked about once.
+#[test]
+fn a_spent_polling_budget_still_asks_about_the_change_once() {
+    let fake = FakeSnapd::start(vec![
+        step(
+            "POST /v2/interfaces ",
+            http_body(202, "Accepted", CHANGE_9_ACCEPTED),
+            None,
+        ),
+        step(
+            "GET /v2/changes/9 ",
+            http_body(200, "OK", CHANGE_9_DONE),
+            None,
+        ),
+    ]);
+    let client =
+        UnixSocketSnapdClient::with_socket(fake.path.clone()).with_timeouts(SnapdTimeouts {
+            per_request: Duration::from_secs(60),
+            authorization: Duration::from_secs(60),
+            poll_interval: Duration::from_millis(20),
+            total: Duration::ZERO,
+        });
+
+    let outcome = block_on(client.apply_interface_action(
+        InterfaceAction::Disconnect {
+            backend_snap: "backend".into(),
+            backend_slot: "provider".into(),
+        },
+        CancellationToken::new(),
+    ));
+
+    assert!(matches!(outcome, Ok(SnapdOutcome::Async(_))), "{outcome:?}");
+}
+
 #[test]
 fn a_connect_prompt_may_outlast_a_request() {
     let fake = FakeSnapd::start(vec![step(
