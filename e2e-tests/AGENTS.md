@@ -259,7 +259,7 @@ link. Cases: between two changes (`tools/snap-gap.sh` stands in for `snap` and
 holds the model's install for 20 s), before the model's first byte,
 mid-download. Each asserts the helper and its change are gone, the model is
 not installed, every change of it ended Undone or Error, nothing of it is in
-`/var/lib/snapd/snaps` but snapd's resumable `.comp.partial` (named in the
+`/var/lib/snapd/snaps` but snapd's resumable `.partial` (named in the
 log, and frozen), and no new change or byte lands for 45 s. Closing the wizard
 and killing Settings are observed with `E2E_CANCEL_OBSERVE=1`, not asserted: the
 change carries on under the root helper (`OBSERVED` lines, `out/cancel-*.txt`).

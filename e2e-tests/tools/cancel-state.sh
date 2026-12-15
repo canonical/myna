@@ -21,12 +21,14 @@
 #   reset                abort what runs, wait for it, remove the model: the next
 #                        case starts from a clean machine whatever this one did
 #   nothing-left         FAIL when the model is installed, a change is
-#                        unfinished, or a .snap, .comp or other .partial of
-#                        it is under /var/lib/snapd/snaps; the model's
-#                        .comp.partial, snapd's resumable download, is named
+#                        unfinished, or a .snap or .comp of it, or a
+#                        .partial of anything else, is under
+#                        /var/lib/snapd/snaps; the model's own .partial,
+#                        snapd's resumable download, is named
 set -uo pipefail
 SNAPD="sudo curl -s --unix-socket /run/snapd.socket"
 MODEL_SNAP=${MODEL_SNAP:-myna-parakeet}
+SNAPS=${SNAPS_DIR:-/var/lib/snapd/snaps}
 OUT=${OUT_DIR:-$HOME/myna-shot/out}
 mkdir -p "$OUT"
 
@@ -171,13 +173,13 @@ nothing_left() {
     local bad=0 found
     if snap list "$MODEL_SNAP" >/dev/null 2>&1; then echo "$MODEL_SNAP is installed"; bad=1; fi
     if [ -n "$(running)" ]; then echo "a change is unfinished:"; running; bad=1; fi
-    # snapd keeps the bytes of an interrupted component download as a
-    # .comp.partial, to resume it: that is the one file of the model that
+    # snapd keeps the bytes of an interrupted download, of the snap or of its
+    # component, as a .partial to resume it: the one file of the model that
     # may stay, and `quiet` holds it to not growing.
-    found=$(sudo find /var/lib/snapd/snaps -maxdepth 1 -name "$MODEL_SNAP*" ! -name '*.comp.partial' 2>/dev/null)
-    found="$found$(sudo find /var/lib/snapd/snaps -maxdepth 1 -name '*.partial' ! -name "$MODEL_SNAP+*.comp.partial" 2>/dev/null)"
-    if [ -n "$found" ]; then echo "left in /var/lib/snapd/snaps: $found"; bad=1; fi
-    sudo find /var/lib/snapd/snaps -maxdepth 1 -name '*.partial' -printf 'kept by snapd to resume: %p, %s bytes\n'
+    found=$(sudo find "$SNAPS" -maxdepth 1 \( -name "$MODEL_SNAP*" -o -name '*.partial' \) \
+        ! -name "${MODEL_SNAP}_*.snap.partial" ! -name "$MODEL_SNAP+*.comp.partial" 2>/dev/null)
+    if [ -n "$found" ]; then echo "left in $SNAPS: $found"; bad=1; fi
+    sudo find "$SNAPS" -maxdepth 1 -name '*.partial' -printf 'kept by snapd to resume: %p, %s bytes\n'
     return $bad
 }
 
@@ -189,7 +191,7 @@ reset() {
     wait_idle 300 || true
     if snap list "$MODEL_SNAP" >/dev/null 2>&1; then sudo snap remove --purge "$MODEL_SNAP" >/dev/null 2>&1 || true; fi
     # The partial snapd kept would make the next case resume from its bytes.
-    sudo find /var/lib/snapd/snaps -maxdepth 1 -name "$MODEL_SNAP+*.comp.partial" -delete
+    sudo find "$SNAPS" -maxdepth 1 \( -name "${MODEL_SNAP}_*.snap.partial" -o -name "$MODEL_SNAP+*.comp.partial" \) -delete
     wait_idle 120
 }
 

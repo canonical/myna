@@ -12,14 +12,14 @@
 # so Cancel always meets a download under way: no retries, no race with a fast
 # link. Cases: Cancel between two changes (a `snap` wrapper holds the helper
 # for a while before the model's install, so there is no change to abort), at
-# the model's change before its first byte, and mid-download of the component.
+# the model's change before its first byte, and mid-download of the model.
 # Closing the wizard and killing Settings mid-download leave the install going
 # (a root helper that outlives both): E2E_CANCEL_OBSERVE=1 writes down how, with
 # nothing asserted. What snapd does is the same on every desktop, so one that
 # has the shard time runs it.
 # At the end the network is let go and Install works again to Done.
 #
-# What snapd keeps on purpose is named in out/cancel-*.txt: the .comp.partial
+# What snapd keeps on purpose is named in out/cancel-*.txt: the .partial
 # of an interrupted download, which it resumes from; nothing else of the model
 # may be under /var/lib/snapd/snaps.
 set -uo pipefail
