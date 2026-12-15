@@ -4,9 +4,9 @@
 //! controller consumes.
 //!
 //! The real portal is a user-facing dialog and cannot run hermetically; this
-//! exercises the wire contract (session token, request handles, the
-//! `BindShortcuts` payload, the signal dispatch, and the fallback paths)
-//! without it.
+//! exercises the wire contract (lazy first-use binding, quiet reattachment,
+//! session token, request handles, the `BindShortcuts` payload, the signal
+//! dispatch, cancellation/shutdown and the fallback paths) without it.
 
 #![expect(
     clippy::unwrap_used,
@@ -16,14 +16,17 @@
 
 use std::collections::HashMap;
 use std::io::BufRead;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use myna_desktop::dbus::{FakeBus, PropertyValue, SharedBus};
 use myna_desktop::shortcut::control::ControlTrigger;
-use myna_desktop::shortcut::portal::{self, DESCRIPTION, PREFERRED_TRIGGER, SHORTCUT_ID};
+use myna_desktop::shortcut::portal::{
+    self, Binding, Phase, DESCRIPTION, PREFERRED_TRIGGER, SHORTCUT_ID,
+};
 use myna_desktop::shortcut::{Trigger, TriggerEdge};
+use tokio::task::JoinHandle;
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
@@ -110,6 +113,58 @@ enum Mode {
     CancelBind,
     /// The bind call itself fails (not a user cancellation).
     ErrorBind,
+    /// The bind dialog stays open until the daemon closes its Request.
+    HoldBind,
+}
+
+/// The `org.freedesktop.portal.Request` object at a request path. The portal
+/// closes the pending dialog when the client calls `Close()`.
+#[derive(Clone)]
+struct FakeRequest {
+    connection: zbus::Connection,
+    path: String,
+    closes: Arc<AtomicUsize>,
+    respond_cancelled: bool,
+}
+
+#[zbus::interface(name = "org.freedesktop.portal.Request")]
+impl FakeRequest {
+    async fn close(&self) {
+        self.closes.fetch_add(1, Ordering::SeqCst);
+        if self.respond_cancelled {
+            emit(
+                &self.connection,
+                &self.path,
+                "org.freedesktop.portal.Request",
+                "Response",
+                &(2u32, HashMap::<String, Value<'_>>::new()),
+            )
+            .await;
+        }
+    }
+}
+
+/// The `org.freedesktop.portal.Session` object returned by `CreateSession`.
+#[derive(Clone)]
+struct FakeSession {
+    connection: zbus::Connection,
+    path: String,
+    closes: Arc<AtomicUsize>,
+}
+
+#[zbus::interface(name = "org.freedesktop.portal.Session")]
+impl FakeSession {
+    async fn close(&self) {
+        self.closes.fetch_add(1, Ordering::SeqCst);
+        emit(
+            &self.connection,
+            &self.path,
+            "org.freedesktop.portal.Session",
+            "Closed",
+            &(),
+        )
+        .await;
+    }
 }
 
 #[derive(Clone)]
@@ -119,14 +174,54 @@ struct FakePortal {
     seen: Arc<Mutex<Option<Seen>>>,
     mode: Arc<Mutex<Mode>>,
     /// How many sessions the daemon asked for and bindings it completed, so
-    /// a test can see a rebind after the old session ended.
+    /// a test can see laziness, a single dialog, or a rebind.
     creates: Arc<AtomicUsize>,
     binds: Arc<AtomicUsize>,
+    lists: Arc<AtomicUsize>,
+    request_closes: Arc<AtomicUsize>,
+    session_closes: Arc<AtomicUsize>,
+    /// What `ListShortcuts` reports as confirmed by an earlier session.
+    existing: Arc<AtomicBool>,
 }
 
 impl FakePortal {
     fn set_mode(&self, mode: Mode) {
         *self.mode.lock().unwrap() = mode;
+    }
+
+    fn set_existing(&self, existing: bool) {
+        self.existing.store(existing, Ordering::SeqCst);
+    }
+
+    async fn serve_request(&self, path: &str, respond_cancelled: bool) {
+        self.connection
+            .object_server()
+            .at(
+                path,
+                FakeRequest {
+                    connection: self.connection.clone(),
+                    path: path.to_owned(),
+                    closes: self.request_closes.clone(),
+                    respond_cancelled,
+                },
+            )
+            .await
+            .expect("serve a fake request object");
+    }
+
+    async fn serve_session(&self, path: &str) {
+        self.connection
+            .object_server()
+            .at(
+                path,
+                FakeSession {
+                    connection: self.connection.clone(),
+                    path: path.to_owned(),
+                    closes: self.session_closes.clone(),
+                },
+            )
+            .await
+            .expect("serve a fake session object");
     }
 }
 
@@ -157,6 +252,8 @@ impl FakePortal {
             .unwrap()
             .get_or_insert_with(Seen::default)
             .session = session.clone();
+        self.serve_request(&request, false).await;
+        self.serve_session(&session).await;
 
         let connection = self.connection.clone();
         let response_path = request.clone();
@@ -175,6 +272,46 @@ impl FakePortal {
                 "org.freedesktop.portal.Request",
                 "Response",
                 &(response, results),
+            )
+            .await;
+        });
+        OwnedObjectPath::try_from(request).expect("a request path")
+    }
+
+    async fn list_shortcuts(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        _session_handle: ObjectPath<'_>,
+        options: HashMap<String, OwnedValue>,
+    ) -> OwnedObjectPath {
+        self.lists.fetch_add(1, Ordering::SeqCst);
+        let mode = *self.mode.lock().unwrap();
+        let sender = sender(&header);
+        let handle_token = string_option(&options, "handle_token");
+        let request = if mode == Mode::WrongHandles {
+            wrong_path(&sender, &handle_token)
+        } else {
+            request_path(&sender, &handle_token)
+        };
+        self.serve_request(&request, false).await;
+        let existing = self.existing.load(Ordering::SeqCst);
+        let connection = self.connection.clone();
+        let response_path = request.clone();
+        self.runtime.spawn(async move {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            let mut results = HashMap::new();
+            if existing {
+                let mut props = HashMap::<String, Value<'_>>::new();
+                props.insert("description".into(), Value::from(DESCRIPTION));
+                let shortcuts = vec![(SHORTCUT_ID.to_string(), props)];
+                results.insert("shortcuts".to_owned(), Value::from(shortcuts));
+            }
+            emit(
+                &connection,
+                &response_path,
+                "org.freedesktop.portal.Request",
+                "Response",
+                &(0u32, results),
             )
             .await;
         });
@@ -208,6 +345,11 @@ impl FakePortal {
             session: session.clone(),
             shortcuts,
         });
+        self.serve_request(&request, true).await;
+        if mode == Mode::HoldBind {
+            // The desktop's dialog stays open until the client closes it.
+            return Ok(OwnedObjectPath::try_from(request).expect("a request path"));
+        }
 
         let connection = self.connection.clone();
         let response_path = request.clone();
@@ -376,8 +518,8 @@ async fn wait_for_property(fake: &FakeBus, name: &str, value: &str) -> bool {
     false
 }
 
-/// Wait for `count` calls of a fake portal entry point (CreateSession or
-/// BindShortcuts); a rebind is only visible through them.
+/// Wait for `count` calls of a fake portal entry point (CreateSession,
+/// ListShortcuts or BindShortcuts); a rebind is only visible through them.
 async fn wait_for_calls(counter: &AtomicUsize, count: usize) -> bool {
     for _ in 0..500 {
         if counter.load(Ordering::SeqCst) >= count {
@@ -386,6 +528,20 @@ async fn wait_for_calls(counter: &AtomicUsize, count: usize) -> bool {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     false
+}
+
+fn spawn_portal(trigger: &ControlTrigger, bus: Option<SharedBus>) -> (Binding, JoinHandle<()>) {
+    let binding = Binding::new();
+    let served = tokio::spawn(portal::serve(trigger.poke(), bus, binding.clone()));
+    (binding, served)
+}
+
+async fn stop_portal(binding: &Binding, served: JoinHandle<()>) {
+    binding.shutdown();
+    tokio::time::timeout(Duration::from_secs(5), served)
+        .await
+        .expect("the portal task stops on shutdown")
+        .expect("the portal task finishes cleanly");
 }
 
 /// Emit the next physical press after the trigger's repeat window. The test
@@ -433,6 +589,10 @@ async fn the_portal_binds_drives_and_falls_back() {
         mode: Arc::new(Mutex::new(Mode::Ok)),
         creates: Arc::new(AtomicUsize::new(0)),
         binds: Arc::new(AtomicUsize::new(0)),
+        lists: Arc::new(AtomicUsize::new(0)),
+        request_closes: Arc::new(AtomicUsize::new(0)),
+        session_closes: Arc::new(AtomicUsize::new(0)),
+        existing: Arc::new(AtomicBool::new(false)),
     };
     connection
         .object_server()
@@ -444,9 +604,79 @@ async fn the_portal_binds_drives_and_falls_back() {
         .await
         .expect("own the portal name");
 
-    // A current portal: one poke per physical press, no repeat toggles.
+    // Startup is quiet: it lists shortcuts on a session but never opens the
+    // confirmation dialog. The first dictation attempt (a Toggle on the same
+    // Poke the control socket and D-Bus method use) asks for the bind once.
+    let fake_bus = FakeBus::new();
     let mut trigger = ControlTrigger::new();
-    let served = tokio::spawn(portal::serve(trigger.poke(), None));
+    let binding = Binding::new();
+    let request = binding.clone();
+    trigger.poke().on_use(move || request.request());
+    let binds = fake.binds.load(Ordering::SeqCst);
+    let lists = fake.lists.load(Ordering::SeqCst);
+    let served = tokio::spawn(portal::serve(
+        trigger.poke(),
+        Some(shared(&fake_bus)),
+        binding.clone(),
+    ));
+    assert!(wait_for_calls(&fake.lists, lists + 1).await);
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(
+        fake.binds.load(Ordering::SeqCst),
+        binds,
+        "BindShortcuts ran before the user asked for dictation"
+    );
+    assert_eq!(binding.phase(), Phase::Idle);
+    assert_ne!(
+        fake_bus.property("Activation"),
+        Some(PropertyValue::Str("portal".into()))
+    );
+
+    trigger.poke().poke();
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), trigger.next_edge())
+            .await
+            .expect("the first dictation attempt reaches the trigger"),
+        Some(TriggerEdge::Press)
+    );
+    assert!(
+        wait_for_calls(&fake.binds, binds + 1).await,
+        "the first use did not ask the portal to bind"
+    );
+    assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
+    assert_eq!(binding.phase(), Phase::Requested);
+    // A repeat while the first bind is settling is not a second dialog.
+    binding.request();
+    binding.request();
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(fake.binds.load(Ordering::SeqCst), binds + 1);
+    let seen = fake.seen.lock().unwrap().clone().expect("BindShortcuts");
+    assert!(seen
+        .session
+        .starts_with("/org/freedesktop/portal/desktop/session/"));
+    assert_eq!(seen.shortcuts.len(), 1);
+    let (id, properties) = &seen.shortcuts[0];
+    assert_eq!(id, SHORTCUT_ID);
+    assert_eq!(string_option(properties, "description"), DESCRIPTION);
+    assert_eq!(
+        string_option(properties, "preferred_trigger"),
+        PREFERRED_TRIGGER
+    );
+    stop_portal(&binding, served).await;
+
+    // A current portal: one poke per physical press, no repeat toggles.
+    fake.set_mode(Mode::Ok);
+    let fake_bus = FakeBus::new();
+    let mut trigger = ControlTrigger::new();
+    let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
+    let lists = fake.lists.load(Ordering::SeqCst);
+    assert!(wait_for_calls(&fake.lists, lists + 1).await);
+    let binds = fake.binds.load(Ordering::SeqCst);
+    binding.request();
+    assert!(
+        wait_for_calls(&fake.binds, binds + 1).await,
+        "the first use did not trigger a bind"
+    );
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(10), trigger.next_edge())
             .await
@@ -462,26 +692,17 @@ async fn the_portal_binds_drives_and_falls_back() {
             .expect("the next press reaches the trigger"),
         Some(TriggerEdge::Release)
     );
-    let seen = fake.seen.lock().unwrap().clone().expect("BindShortcuts");
-    assert!(seen
-        .session
-        .starts_with("/org/freedesktop/portal/desktop/session/"));
-    assert_eq!(seen.shortcuts.len(), 1);
-    let (id, properties) = &seen.shortcuts[0];
-    assert_eq!(id, SHORTCUT_ID);
-    assert_eq!(string_option(properties, "description"), DESCRIPTION);
-    assert_eq!(
-        string_option(properties, "preferred_trigger"),
-        PREFERRED_TRIGGER
-    );
-    served.abort();
+    stop_portal(&binding, served).await;
 
     // An old portal returns handles that do not derive from the token; the
     // client must subscribe to the returned handle instead.
     fake.set_mode(Mode::WrongHandles);
     let fake_bus = FakeBus::new();
     let mut trigger = ControlTrigger::new();
-    let served = tokio::spawn(portal::serve(trigger.poke(), Some(shared(&fake_bus))));
+    let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
+    let lists = fake.lists.load(Ordering::SeqCst);
+    assert!(wait_for_calls(&fake.lists, lists + 1).await);
+    binding.request();
     assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(10), trigger.next_edge())
@@ -496,13 +717,16 @@ async fn the_portal_binds_drives_and_falls_back() {
             .expect("the wrong-handle release reaches the trigger"),
         Some(TriggerEdge::Release)
     );
-    served.abort();
+    stop_portal(&binding, served).await;
 
     // The user cancels the dialog: stop trying and fall back to control.
     fake.set_mode(Mode::CancelBind);
     let fake_bus = FakeBus::new();
     let trigger = ControlTrigger::new();
-    let served = tokio::spawn(portal::serve(trigger.poke(), Some(shared(&fake_bus))));
+    let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
+    let lists = fake.lists.load(Ordering::SeqCst);
+    assert!(wait_for_calls(&fake.lists, lists + 1).await);
+    binding.request();
     let ended = tokio::time::timeout(Duration::from_secs(10), served)
         .await
         .expect("a cancelled bind must fall back, not retry");
@@ -516,21 +740,161 @@ async fn the_portal_binds_drives_and_falls_back() {
     fake.set_mode(Mode::ErrorBind);
     let fake_bus = FakeBus::new();
     let trigger = ControlTrigger::new();
-    let served = tokio::spawn(portal::serve(trigger.poke(), Some(shared(&fake_bus))));
+    let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
+    let lists = fake.lists.load(Ordering::SeqCst);
+    assert!(wait_for_calls(&fake.lists, lists + 1).await);
+    binding.request();
     assert!(wait_for_property(&fake_bus, "Activation", "control").await);
-    served.abort();
+    stop_portal(&binding, served).await;
 
     // The initial session request is cancelled: stop without ever claiming
     // the portal path.
     fake.set_mode(Mode::CancelCreate);
     let fake_bus = FakeBus::new();
     let trigger = ControlTrigger::new();
-    let served = tokio::spawn(portal::serve(trigger.poke(), Some(shared(&fake_bus))));
+    let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
     let ended = tokio::time::timeout(Duration::from_secs(10), served)
         .await
         .expect("a cancelled session must stop trying");
     assert!(ended.is_ok(), "the portal task should finish cleanly");
     assert_eq!(fake_bus.property("Activation"), None);
+    assert_eq!(binding.phase(), Phase::Idle);
+
+    // One dialog per first-use request, and a pending dialog is closed on
+    // shutdown instead of being left for the next daemon to stack on.
+    fake.set_mode(Mode::HoldBind);
+    let fake_bus = FakeBus::new();
+    let trigger = ControlTrigger::new();
+    let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
+    let lists = fake.lists.load(Ordering::SeqCst);
+    let binds = fake.binds.load(Ordering::SeqCst);
+    let closes = fake.request_closes.load(Ordering::SeqCst);
+    let session_closes = fake.session_closes.load(Ordering::SeqCst);
+    assert!(wait_for_calls(&fake.lists, lists + 1).await);
+    binding.request();
+    assert!(wait_for_calls(&fake.binds, binds + 1).await);
+    for _ in 0..3 {
+        binding.request();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        fake.binds.load(Ordering::SeqCst),
+        binds + 1,
+        "a repeated first-use request opened another dialog"
+    );
+    assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
+    stop_portal(&binding, served).await;
+    assert_eq!(
+        fake.request_closes.load(Ordering::SeqCst),
+        closes + 1,
+        "shutdown did not close the pending portal Request"
+    );
+    assert_eq!(
+        fake.session_closes.load(Ordering::SeqCst),
+        session_closes + 1,
+        "shutdown did not close the portal session"
+    );
+
+    // A restarted daemon starts quiet again: no stacked bind merely because
+    // it started, even while the fake portal would hold another dialog open.
+    let fake_bus = FakeBus::new();
+    let trigger = ControlTrigger::new();
+    let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
+    let lists = fake.lists.load(Ordering::SeqCst);
+    let binds = fake.binds.load(Ordering::SeqCst);
+    let closes = fake.request_closes.load(Ordering::SeqCst);
+    assert!(wait_for_calls(&fake.lists, lists + 1).await);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        fake.binds.load(Ordering::SeqCst),
+        binds,
+        "the restarted daemon opened a bind dialog on startup"
+    );
+    assert_ne!(
+        fake_bus.property("Activation"),
+        Some(PropertyValue::Str("portal".into()))
+    );
+    binding.request();
+    assert!(wait_for_calls(&fake.binds, binds + 1).await);
+    binding.request();
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(
+        fake.binds.load(Ordering::SeqCst),
+        binds + 1,
+        "the restarted daemon stacked a second bind request"
+    );
+    stop_portal(&binding, served).await;
+    assert_eq!(fake.request_closes.load(Ordering::SeqCst), closes + 1);
+
+    // A shortcut confirmed in an earlier session is reattached quietly on a
+    // later daemon start, without BindShortcuts and without a dialog.
+    fake.set_mode(Mode::Ok);
+    fake.set_existing(true);
+    let fake_bus = FakeBus::new();
+    let mut trigger = ControlTrigger::new();
+    let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
+    let lists = fake.lists.load(Ordering::SeqCst);
+    let binds = fake.binds.load(Ordering::SeqCst);
+    let session_closes = fake.session_closes.load(Ordering::SeqCst);
+    assert!(wait_for_calls(&fake.lists, lists + 1).await);
+    assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
+    assert_eq!(
+        fake.binds.load(Ordering::SeqCst),
+        binds,
+        "an existing binding asked for BindShortcuts again"
+    );
+    let session = fake
+        .seen
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("a session")
+        .session;
+    emit(
+        &fake.connection,
+        "/org/freedesktop/portal/desktop",
+        "org.freedesktop.portal.GlobalShortcuts",
+        "Activated",
+        &(
+            ObjectPath::try_from(session.clone()).expect("a session path"),
+            SHORTCUT_ID,
+            1u64,
+            HashMap::<String, Value>::new(),
+        ),
+    )
+    .await;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), trigger.next_edge())
+            .await
+            .expect("an existing binding's press reaches the trigger"),
+        Some(TriggerEdge::Press)
+    );
+    emit(
+        &fake.connection,
+        "/org/freedesktop/portal/desktop",
+        "org.freedesktop.portal.GlobalShortcuts",
+        "Deactivated",
+        &(
+            ObjectPath::try_from(session).expect("a session path"),
+            SHORTCUT_ID,
+            2u64,
+            HashMap::<String, Value>::new(),
+        ),
+    )
+    .await;
+    press_again(&fake).await;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), trigger.next_edge())
+            .await
+            .expect("the next press on the reattached session reaches the trigger"),
+        Some(TriggerEdge::Release)
+    );
+    stop_portal(&binding, served).await;
+    assert_eq!(
+        fake.session_closes.load(Ordering::SeqCst),
+        session_closes + 1
+    );
+    fake.set_existing(false);
 
     // The portal closes the session while it stays on the bus, and the
     // daemon's own connection stays up: it must bind a fresh session instead
@@ -538,13 +902,13 @@ async fn the_portal_binds_drives_and_falls_back() {
     fake.set_mode(Mode::Ok);
     let fake_bus = FakeBus::new();
     let mut trigger = ControlTrigger::new();
+    let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
+    let lists = fake.lists.load(Ordering::SeqCst);
     let binds = fake.binds.load(Ordering::SeqCst);
-    let served = tokio::spawn(portal::serve(trigger.poke(), Some(shared(&fake_bus))));
+    assert!(wait_for_calls(&fake.lists, lists + 1).await);
+    binding.request();
+    assert!(wait_for_calls(&fake.binds, binds + 1).await);
     assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
-    assert!(
-        wait_for_calls(&fake.binds, binds + 1).await,
-        "the daemon did not bind its first session"
-    );
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(10), trigger.next_edge())
             .await
@@ -581,8 +945,7 @@ async fn the_portal_binds_drives_and_falls_back() {
         fake_bus.property("Activation"),
         Some(PropertyValue::Str("portal".into()))
     );
-    served.abort();
-    assert!(served.await.unwrap_err().is_cancelled());
+    stop_portal(&binding, served).await;
 
     // The portal leaves the bus while the daemon's connection stays up: the
     // session dies with its owner, and the daemon must notice, fall back to
@@ -591,8 +954,11 @@ async fn the_portal_binds_drives_and_falls_back() {
     fake.set_mode(Mode::Ok);
     let fake_bus = FakeBus::new();
     let mut trigger = ControlTrigger::new();
+    let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
+    let lists = fake.lists.load(Ordering::SeqCst);
     let binds = fake.binds.load(Ordering::SeqCst);
-    let served = tokio::spawn(portal::serve(trigger.poke(), Some(shared(&fake_bus))));
+    assert!(wait_for_calls(&fake.lists, lists + 1).await);
+    binding.request();
     assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
     assert!(
         wait_for_calls(&fake.binds, binds + 1).await,
@@ -628,6 +994,5 @@ async fn the_portal_binds_drives_and_falls_back() {
         Some(TriggerEdge::Release),
         "the rebound session did not drive the trigger"
     );
-    served.abort();
-    assert!(served.await.unwrap_err().is_cancelled());
+    stop_portal(&binding, served).await;
 }
