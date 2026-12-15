@@ -1737,7 +1737,10 @@ pub(super) mod tests {
                 .borrow_mut()
                 .push_back(Err(crate::ports::SystemConfiguratorError::Cancelled));
             click_install(&dialog, "FunASR");
-            settle(|| ui.model_installs.borrow().is_empty());
+            // "In use" comes from a probe of its own, which may answer later.
+            settle(|| {
+                ui.model_installs.borrow().is_empty() && offer_states(&dialog)[0].1 == "In use"
+            });
             assert_eq!(
                 offer_states(&dialog),
                 states(&[

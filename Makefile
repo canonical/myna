@@ -62,7 +62,12 @@ help: ## List targets, grouped as in this file
 ##@ Gates (one per CI job; `preflight` is all of them)
 
 .PHONY: preflight
-preflight: check test coverage-gate ## Everything CI blocks a merge on: check + test + the patch gate
+preflight: check ## Everything CI blocks a merge on: check, then every suite once, the patch gate among them
+# coverage-gate runs the suites of test-client and test-server, instrumented,
+# so they are not run plain as well. test-noble comes after it, not beside it:
+# a narrow-window test there still fails on a busy machine.
+	$(MAKE) -j2 coverage-gate test-extension
+	$(MAKE) test-noble
 
 .PHONY: check
 check: lint-client lint-suppressions lint-server lint-snaps lint-shell lint-workflows lint-client-deps i18n-check ## Static gates (CI `check` job)
@@ -88,7 +93,9 @@ coverage-gate: ## The patch gate alone over the measured suites (CI `coverage` j
 	$(WS) cov --no-reports; rust=$$?; \
 	wait $$py; python=$$?; \
 	[ $$rust = 0 ] && [ $$python = 0 ]
-	$(MAKE) exercise cov-patch
+# One after the other even under -j: cov-patch reads what exercise exports.
+	$(MAKE) exercise
+	$(MAKE) cov-patch
 
 .PHONY: spread
 spread: spread-build ## Confined e2e suite in a local KVM VM (CI `spread` job; needs prebuilt snaps)

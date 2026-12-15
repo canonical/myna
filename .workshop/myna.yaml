@@ -177,16 +177,35 @@ actions:
     # drive is measured; `ui-check` runs the same suite uninstrumented, and
     # explains the private bus.
     export GIO_USE_VFS=local
-    for backend in --x11 --wayland; do
+    # Both backends at once: each has a display, a bus and a runtime directory
+    # of its own, and GTK keeps the tests of one process to a single thread.
+    gtk_suite() {
+      local log rc=0
+      log=$(mktemp)
       MYNA_CONFIG_GTK_TESTS=1 MYNA_HUD_GTK_TESTS=1 \
-        /project/dev/headless-gtk.sh "$backend" \
+        /project/dev/headless-gtk.sh "--$1" \
         cargo llvm-cov --no-report --workspace --lib \
           --test appearance_conformance --test xfce_appearance --test window_size \
           --test draft_bubble \
           --test onboarding_progress --test install_faults \
           --test pill_icons \
-          --test x11_host_resize -- --test-threads=1
-    done
+          --test x11_host_resize -- --test-threads=1 --nocapture \
+        2>&1 | sed -u "s/^/[$1] /" | tee "$log"
+      [ "${PIPESTATUS[0]}" = 0 ] || rc=1
+      # As in `ui-check`: a test without its gate returns early and passes.
+      if grep -qE 'skipped: set MYNA_(CONFIG|HUD)_GTK_TESTS' "$log"; then
+        echo "cov: a GTK test skipped under the gate that sets its variable" >&2
+        rc=1
+      fi
+      rm -f "$log"
+      return "$rc"
+    }
+    gtk_suite x11 & x11=$!
+    gtk_suite wayland & wayland=$!
+    rc=0
+    wait "$x11" || rc=1
+    wait "$wayland" || rc=1
+    [ "$rc" = 0 ] || exit "$rc"
     # The indicators only paint on a display, which no test has: `ui-check`'s
     # render_check is their test, so measure it here too.
     dbus-run-session -- xvfb-run -a -s "-screen 0 800x600x24" \
