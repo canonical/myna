@@ -30,11 +30,20 @@ pub const METER_HEIGHT: i32 = 6;
 const BAR_THICKNESS: f64 = 6.0;
 
 /// Alpha of the dim track (the unfilled part), as GNOME Shell's `BarLevel`.
-const TRACK_ALPHA: f64 = 0.1;
+const TRACK_ALPHA: f32 = 0.1;
 
 /// The unfilled track: a neutral white groove. Tinting it with the accent
 /// made the fill harder to read.
-const TRACK_COLOR: gtk::gdk::RGBA = gtk::gdk::RGBA::new(1.0, 1.0, 1.0, TRACK_ALPHA as f32);
+const TRACK_COLOR: gtk::gdk::RGBA = gtk::gdk::RGBA::new(1.0, 1.0, 1.0, TRACK_ALPHA);
+
+fn to_f32(value: f64) -> f32 {
+    #[expect(
+        clippy::as_conversions,
+        reason = "HUD layout coordinates and alpha narrowed to graphene/GDK f32"
+    )]
+    let narrowed = value as f32;
+    narrowed
+}
 
 mod imp {
     use super::*;
@@ -61,8 +70,8 @@ mod imp {
         /// is the widget's CSS-resolved `color` (the accent).
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let widget = self.obj();
-            let w = widget.width() as f64;
-            let h = widget.height() as f64;
+            let w = f64::from(widget.width());
+            let h = f64::from(widget.height());
             if w <= 0.0 || h <= 0.0 {
                 return;
             }
@@ -74,12 +83,12 @@ mod imp {
 
             let bar_h = h.min(BAR_THICKNESS);
             let bar_y = (h - bar_h) / 2.0;
-            let radius = (bar_h / 2.0) as f32;
-            let bar_bounds = graphene::Rect::new(0.0, bar_y as f32, w as f32, bar_h as f32);
+            let radius = to_f32(bar_h / 2.0);
+            let bar_bounds = graphene::Rect::new(0.0, to_f32(bar_y), to_f32(w), to_f32(bar_h));
             let rounded = gsk::RoundedRect::from_rect(bar_bounds, radius);
 
             snapshot.push_rounded_clip(&rounded);
-            let track = graphene::Rect::new(0.0, bar_y as f32, w as f32, bar_h as f32);
+            let track = graphene::Rect::new(0.0, to_f32(bar_y), to_f32(w), to_f32(bar_h));
             snapshot.append_color(&TRACK_COLOR, &track);
 
             match frame.state.pulse {
@@ -100,14 +109,14 @@ mod imp {
                     let x0 = w * (centre - half).clamp(0.0, 1.0);
                     let x1 = w * (centre + half).clamp(0.0, 1.0);
                     let block = graphene::Rect::new(
-                        x0 as f32,
-                        bar_y as f32,
-                        (x1 - x0) as f32,
-                        bar_h as f32,
+                        to_f32(x0),
+                        to_f32(bar_y),
+                        to_f32(x1 - x0),
+                        to_f32(bar_h),
                     );
                     let block_rounded = gsk::RoundedRect::from_rect(block, radius);
                     snapshot.push_rounded_clip(&block_rounded);
-                    snapshot.append_color(&color.with_alpha(pulse.alpha as f32), &block);
+                    snapshot.append_color(&color.with_alpha(to_f32(pulse.alpha)), &block);
                     snapshot.pop();
                 }
                 // A plain level: fraction of the bar.
@@ -116,8 +125,8 @@ mod imp {
                     if fraction > 0.0 {
                         // Never narrower than the cap diameter, or a quiet
                         // moment draws a sliver with no rounded end.
-                        let fill_w = (w * fraction).max(bar_h) as f32;
-                        let fill = graphene::Rect::new(0.0, bar_y as f32, fill_w, bar_h as f32);
+                        let fill_w = to_f32((w * fraction).max(bar_h));
+                        let fill = graphene::Rect::new(0.0, to_f32(bar_y), fill_w, to_f32(bar_h));
                         let fill_rounded = gsk::RoundedRect::from_rect(fill, radius);
                         snapshot.push_rounded_clip(&fill_rounded);
                         snapshot.append_color(&color.with_alpha(1.0), &fill);

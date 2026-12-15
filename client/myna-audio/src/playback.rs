@@ -66,9 +66,8 @@ impl Clip {
             .map_err(|e| PlaybackError(format!("not an Ogg Vorbis stream: {e}")))?;
         let rate = reader.ident_hdr.audio_sample_rate;
         let channels = u32::from(reader.ident_hdr.audio_channels);
-        let limit =
-            usize::try_from(u64::from(rate) * MAX_CLIP.as_secs() * u64::from(channels))
-                .unwrap_or(usize::MAX);
+        let limit = usize::try_from(u64::from(rate) * MAX_CLIP.as_secs() * u64::from(channels))
+            .unwrap_or(usize::MAX);
         let mut samples = Vec::new();
         while samples.len() < limit {
             match reader.read_dec_packet_itl() {

@@ -217,10 +217,13 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
         .model(&states)
         .build();
     state_row.set_selected(
-        wire::ALL
-            .iter()
-            .position(|s| *s == wire::RECORDING)
-            .unwrap_or(0) as u32,
+        u32::try_from(
+            wire::ALL
+                .iter()
+                .position(|s| *s == wire::RECORDING)
+                .unwrap_or(0),
+        )
+        .unwrap_or(0),
     );
 
     let status_message_row = adw::EntryRow::new();
@@ -317,7 +320,7 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     accent_row.connect_selected_notify({
         let target = Rc::clone(&target);
         move |row| {
-            let idx = row.selected() as usize;
+            let idx = usize::try_from(row.selected()).unwrap_or(usize::MAX);
             let hex = accent_hexes.get(idx).cloned().flatten();
             target.borrow().set_accent_override(hex);
         }
@@ -393,7 +396,7 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
         let apply = apply.clone();
         let status_message_row = status_message_row.clone();
         move |row| {
-            let index = row.selected() as usize;
+            let index = usize::try_from(row.selected()).unwrap_or(usize::MAX);
             if let Some(state) = wire::ALL.get(index) {
                 let message = default_status_message(state);
                 {
@@ -541,10 +544,10 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
                 let current = target.borrow().current_wire_state();
                 if controls.borrow().state != current {
                     if let Some(pos) = wire::ALL.iter().position(|s| *s == current) {
-                        let cur_sel = state_row.selected() as usize;
+                        let cur_sel = usize::try_from(state_row.selected()).unwrap_or(usize::MAX);
                         if cur_sel != pos {
                             controls.borrow_mut().state = current.clone();
-                            state_row.set_selected(pos as u32);
+                            state_row.set_selected(u32::try_from(pos).unwrap_or(0));
                         } else {
                             controls.borrow_mut().state = current;
                         }
@@ -720,10 +723,18 @@ fn css_color_hex(variable: &str) -> Option<String> {
     if color.alpha() <= 0.0 {
         return None;
     }
+    let channel = |v: f32| {
+        #[expect(
+            clippy::as_conversions,
+            reason = "GTK RGBA channel in 0.0..=1.0 scaled to u8 hex byte"
+        )]
+        let byte = (v * 255.0).round() as u8;
+        byte
+    };
     Some(format!(
         "#{:02x}{:02x}{:02x}",
-        (color.red() * 255.0).round() as u8,
-        (color.green() * 255.0).round() as u8,
-        (color.blue() * 255.0).round() as u8
+        channel(color.red()),
+        channel(color.green()),
+        channel(color.blue())
     ))
 }

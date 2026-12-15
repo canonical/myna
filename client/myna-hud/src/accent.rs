@@ -84,13 +84,26 @@ fn hex_to_rgb255(hex: &str) -> (u32, u32, u32) {
     ((n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff)
 }
 
+fn to_channel(v: f64) -> u32 {
+    #[expect(
+        clippy::as_conversions,
+        reason = "colour channel in 0.0..=255.0 rounded to u32"
+    )]
+    let channel = v.round() as u32;
+    channel
+}
+
 fn rgb255_to_hex(r: u32, g: u32, b: u32) -> String {
-    let c = |v: u32| format!("{:02x}", (clamp01(v as f64 / 255.0) * 255.0).round() as u32);
+    let c = |v: u32| format!("{:02x}", to_channel(clamp01(f64::from(v) / 255.0) * 255.0));
     format!("#{}{}{}", c(r), c(g), c(b))
 }
 
 fn rgb_to_hsl(r: u32, g: u32, b: u32) -> (f64, f64, f64) {
-    let (rn, gn, bn) = (r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0);
+    let (rn, gn, bn) = (
+        f64::from(r) / 255.0,
+        f64::from(g) / 255.0,
+        f64::from(b) / 255.0,
+    );
     let max = rn.max(gn).max(bn);
     let min = rn.min(gn).min(bn);
     let l = (max + min) / 2.0;
@@ -135,7 +148,7 @@ fn hue2rgb(p: f64, q: f64, t: f64) -> f64 {
 
 fn hsl_to_rgb255(h: f64, s: f64, l: f64) -> (u32, u32, u32) {
     if s == 0.0 {
-        let v = (l * 255.0).round() as u32;
+        let v = to_channel(l * 255.0);
         return (v, v, v);
     }
     let q = if l < 0.5 {
@@ -144,9 +157,9 @@ fn hsl_to_rgb255(h: f64, s: f64, l: f64) -> (u32, u32, u32) {
         l + s - l * s
     };
     let p = 2.0 * l - q;
-    let r = (hue2rgb(p, q, h + 1.0 / 3.0) * 255.0).round() as u32;
-    let g = (hue2rgb(p, q, h) * 255.0).round() as u32;
-    let b = (hue2rgb(p, q, h - 1.0 / 3.0) * 255.0).round() as u32;
+    let r = to_channel(hue2rgb(p, q, h + 1.0 / 3.0) * 255.0);
+    let g = to_channel(hue2rgb(p, q, h) * 255.0);
+    let b = to_channel(hue2rgb(p, q, h - 1.0 / 3.0) * 255.0);
     (r, g, b)
 }
 
@@ -154,11 +167,8 @@ fn hsl_to_rgb255(h: f64, s: f64, l: f64) -> (u32, u32, u32) {
 /// tone).
 fn lighten(hex: &str, amount: f64) -> String {
     let (r, g, b) = hex_to_rgb255(hex);
-    rgb255_to_hex(
-        (r as f64 + (255.0 - r as f64) * amount).round() as u32,
-        (g as f64 + (255.0 - g as f64) * amount).round() as u32,
-        (b as f64 + (255.0 - b as f64) * amount).round() as u32,
-    )
+    let lift = |c: u32| to_channel(f64::from(c) + (255.0 - f64::from(c)) * amount);
+    rgb255_to_hex(lift(r), lift(g), lift(b))
 }
 
 /// True colour-wheel complement (hue rotated 180°), lightness pulled down
@@ -211,9 +221,9 @@ pub fn is_orange_hex(hex: &str) -> bool {
 /// made.
 pub fn resolve_theme_accent_palette(accent: Rgb) -> AccentPalette {
     let main_hex = rgb255_to_hex(
-        (accent.r * 255.0).round() as u32,
-        (accent.g * 255.0).round() as u32,
-        (accent.b * 255.0).round() as u32,
+        to_channel(accent.r * 255.0),
+        to_channel(accent.g * 255.0),
+        to_channel(accent.b * 255.0),
     );
     let is_orange = is_orange_hex(&main_hex);
     derive_palette(&main_hex, is_orange)

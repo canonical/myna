@@ -329,6 +329,10 @@ impl Pill {
                 if let Some(expires_at) = expires_at {
                     // Still within client's minimum for a `notice` — keep
                     // showing and schedule the idle for the remaining time.
+                    #[expect(
+                        clippy::as_conversions,
+                        reason = "non-negative remaining notice hold ms to u64 timer"
+                    )]
                     let remaining = (expires_at - now).max(0.0) as u64;
                     let this_weak = Rc::downgrade(self);
                     glib::timeout_add_local_once(

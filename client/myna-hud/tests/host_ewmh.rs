@@ -48,7 +48,7 @@ fn a_chosen_position_on_a_window_without_hints_names_nothing_else() {
 #[test]
 fn a_chosen_position_may_be_negative() {
     let hints = with_position(&[], Point { x: -5, y: 7 });
-    assert_eq!(hints[1] as i32, -5);
+    assert_eq!(i32::from_ne_bytes(hints[1].to_ne_bytes()), -5);
     assert_eq!(hints[2], 7);
 }
 

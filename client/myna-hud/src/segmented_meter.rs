@@ -67,25 +67,33 @@ mod imp {
         )]
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let widget = self.obj();
-            let w = widget.width() as f64;
-            let h = widget.height() as f64;
+            let w = f64::from(widget.width());
+            let h = f64::from(widget.height());
             if w <= 0.0 || h <= 0.0 {
                 return;
             }
 
             let frame = self.indicator.frame();
             let state = frame.state;
+            #[expect(clippy::as_conversions, reason = "segment count to f64 layout math")]
+            let bar_count_f64 = BAR_COUNT as f64;
             // Which segments are lit: a pulse is a moving cluster around the
             // pong centre; a plain level lights from the left.
             let level_count = intensity_to_active_segments(state.fraction, BAR_COUNT);
             let (pulse_centre, pulse_half) = match state.pulse {
                 Some(pulse) => {
-                    let count = (pulse.width * BAR_COUNT as f64).round().max(1.0) as usize;
                     let centre = crate::hud_logic::pulse_position(
                         frame.state_ms % pulse.period_ms.max(1.0),
                         pulse.period_ms,
                     );
-                    let centre_seg = (centre * BAR_COUNT as f64).round() as usize;
+                    #[expect(
+                        clippy::as_conversions,
+                        reason = "pulse width and centre fraction to segment indices"
+                    )]
+                    let (count, centre_seg) = (
+                        (pulse.width * bar_count_f64).round().max(1.0) as usize,
+                        (centre * bar_count_f64).round() as usize,
+                    );
                     (Some(centre_seg), count / 2)
                 }
                 None => (None, 0),
@@ -95,7 +103,7 @@ mod imp {
                 None => i < level_count,
             };
 
-            let gap = w / BAR_COUNT as f64;
+            let gap = w / bar_count_f64;
             let bar_width = gap * 0.55;
             // Resolve the gauge's zone colours from CSS once per frame (the
             // libadwaita accent variables via the @define-color aliases).
@@ -107,9 +115,16 @@ mod imp {
                 // Conventional VU: fixed-height segments light left-to-right;
                 // a slight taper (taller at the loud end) keeps the row vital.
                 let bar_h = h * (0.66 + 0.34 * position);
-                let x = (i as f64 * gap + (gap - bar_width) / 2.0) as f32;
-                let y = ((h - bar_h) / 2.0) as f32;
-                let bounds = graphene::Rect::new(x, y, bar_width as f32, bar_h as f32);
+                #[expect(
+                    clippy::as_conversions,
+                    reason = "segment index and dimensions narrowed to graphene f32"
+                )]
+                let bounds = graphene::Rect::new(
+                    (i as f64 * gap + (gap - bar_width) / 2.0) as f32,
+                    ((h - bar_h) / 2.0) as f32,
+                    bar_width as f32,
+                    bar_h as f32,
+                );
                 snapshot.append_color(&color, &bounds);
             }
         }
@@ -193,5 +208,9 @@ fn zone_color(style: &gtk::StyleContext, position: f64, alpha: f32) -> gtk::gdk:
 
 /// The normalized place (`(i+1)/BAR_COUNT`) of each segment, left to right.
 fn bar_positions() -> impl Iterator<Item = f64> {
+    #[expect(
+        clippy::as_conversions,
+        reason = "segment index to normalized f64 place"
+    )]
     (0..BAR_COUNT).map(move |i| (i + 1) as f64 / BAR_COUNT as f64)
 }

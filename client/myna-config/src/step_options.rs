@@ -300,7 +300,11 @@ fn trim_number(n: f64) -> String {
 
 fn digits(step: f64) -> u32 {
     let mut digits = 0_u32;
-    while digits < 4 && (step * 10f64.powi(i32::try_from(digits).unwrap_or(0))).fract().abs() > 1e-9
+    while digits < 4
+        && (step * 10f64.powi(i32::try_from(digits).unwrap_or(0)))
+            .fract()
+            .abs()
+            > 1e-9
     {
         digits += 1;
     }

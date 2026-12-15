@@ -60,8 +60,8 @@ impl Model for Slow {
         deadline: Instant,
         report: &mut dyn FnMut(StepProgress) -> bool,
     ) -> Result<String, Refused> {
-        let each = (self.seconds / u64::try_from(self.statuses.len().max(1)).unwrap_or(u64::MAX))
-            .max(1);
+        let each =
+            (self.seconds / u64::try_from(self.statuses.len().max(1)).unwrap_or(u64::MAX)).max(1);
         for second in 0..self.seconds {
             if Instant::now() >= deadline {
                 return Err(Refused("out of time".into()));

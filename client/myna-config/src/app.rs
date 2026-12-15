@@ -523,10 +523,7 @@ impl RowBinding {
             } => {
                 updating.set(true);
                 if let Some(value) = value.as_integer() {
-                    #[expect(
-                        clippy::as_conversions,
-                        reason = "GTK SpinRow value API takes f64"
-                    )]
+                    #[expect(clippy::as_conversions, reason = "GTK SpinRow value API takes f64")]
                     let value_f64 = value as f64;
                     row.set_value(value_f64);
                 }
@@ -688,8 +685,9 @@ fn ready_page(
                     let writer = writer.clone();
                     move |row| {
                         if !updating.get() {
-                            if let Some(value) =
-                                usize::try_from(row.selected()).ok().and_then(|i| choices.get(i))
+                            if let Some(value) = usize::try_from(row.selected())
+                                .ok()
+                                .and_then(|i| choices.get(i))
                             {
                                 if let Ok(request) =
                                     controller.set(&key, ClientSettingValue::Choice(value.clone()))

@@ -411,7 +411,9 @@ fn packed_uniforms_are_complete_and_uploadable() {
     for i in 0..MAX_STRANDS {
         let s = &style[i * 3..(i + 1) * 3];
         if s[2] > 0.5 {
-            tags.push(s[1] as i32);
+            #[expect(clippy::as_conversions, reason = "test GLSL f32 role tag back to i32")]
+            let tag = s[1] as i32;
+            tags.push(tag);
         }
     }
     assert_eq!(
@@ -454,6 +456,7 @@ fn shader_strand_y_reproduces_the_models_points() {
     for strand in &m.strands {
         let n = strand.points.len();
         for i in 0..n {
+            #[expect(clippy::as_conversions, reason = "test point index to f64 parameter")]
             let t = i as f64 / (n - 1) as f64;
             worst = worst.max((strand_y_mirror(t, strand, elapsed_ms) - strand.points[i].y).abs());
         }

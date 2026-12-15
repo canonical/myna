@@ -283,6 +283,10 @@ fn generate_wave_points(
     let count = point_count.max(2);
     let mut points = Vec::with_capacity(count);
     for i in 0..count {
+        #[expect(
+            clippy::as_conversions,
+            reason = "point index to normalized 0.0..=1.0 f64 coordinate"
+        )]
         let t = i as f64 / (count - 1) as f64;
         let angle = t * SPATIAL_FREQUENCY * std::f64::consts::PI * 2.0
             + phase_offset
@@ -369,9 +373,13 @@ pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
 
     if input.reduced_motion {
         let flat: Vec<Point> = (0..points)
-            .map(|i| Point {
-                x: i as f64 / (points - 1) as f64,
-                y: 0.0,
+            .map(|i| {
+                #[expect(
+                    clippy::as_conversions,
+                    reason = "point index to normalized 0.0..=1.0 f64 coordinate"
+                )]
+                let x = i as f64 / (points - 1) as f64;
+                Point { x, y: 0.0 }
             })
             .collect();
         return RibbonModel {
@@ -512,15 +520,20 @@ pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
     // slightly different scales — still all driven by the one shared
     // envelope, never independent state.
     for extra in 3..strands {
-        let scale = SECONDARY_AMPLITUDE_SCALE * (1.0 - (extra as f64 - 2.0) * 0.15);
+        #[expect(
+            clippy::as_conversions,
+            reason = "small strand index (3..=5) to f64 scaling factor"
+        )]
+        let extra_f64 = extra as f64;
+        let scale = SECONDARY_AMPLITUDE_SCALE * (1.0 - (extra_f64 - 2.0) * 0.15);
         layers.push(make_strand(
             StrandRole::Secondary,
             voice_amplitude * 0.2_f64.max(scale),
             input.elapsed_ms,
-            SECONDARY_PHASE + extra as f64 * 0.9,
-            SECONDARY_DELAY_MS * extra as f64,
+            SECONDARY_PHASE + extra_f64 * 0.9,
+            SECONDARY_DELAY_MS * extra_f64,
             points,
-            SECONDARY_ALPHA * 0.4_f64.max(1.0 - (extra as f64 - 2.0) * 0.2),
+            SECONDARY_ALPHA * 0.4_f64.max(1.0 - (extra_f64 - 2.0) * 0.2),
             1.0,
             false,
         ));

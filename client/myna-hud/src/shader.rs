@@ -367,9 +367,9 @@ pub fn hex_to_rgb(color: &str) -> Rgb {
     }
     let n = u32::from_str_radix(hex, 16).unwrap_or(0xffffff);
     Rgb {
-        r: ((n >> 16) & 0xff) as f64 / 255.0,
-        g: ((n >> 8) & 0xff) as f64 / 255.0,
-        b: (n & 0xff) as f64 / 255.0,
+        r: f64::from((n >> 16) & 0xff) / 255.0,
+        g: f64::from((n >> 8) & 0xff) / 255.0,
+        b: f64::from(n & 0xff) / 255.0,
     }
 }
 
@@ -614,7 +614,11 @@ pub fn pack_ribbon_uniforms(
     let resolved = resolve_ribbon_palette(model, palette);
     let mut values: BTreeMap<String, Vec<f32>> = BTreeMap::new();
 
-    let ins = |v: f64| v as f32;
+    let ins = |v: f64| {
+        #[expect(clippy::as_conversions, reason = "GLSL uniform upload requires f32")]
+        let narrowed = v as f32;
+        narrowed
+    };
     values.insert("uSize".into(), vec![ins(width), ins(height)]);
     values.insert("uElapsedMs".into(), vec![ins(model.elapsed_ms)]);
     values.insert("uActivity".into(), vec![ins(resolved.activity)]);
@@ -673,7 +677,7 @@ pub fn pack_ribbon_uniforms(
                 ins(s.delay_ms),
                 ins(s.speed_scale),
             ]);
-            style.extend_from_slice(&[ins(s.alpha), ins(role_tag(s.role) as f64), 1.0]);
+            style.extend_from_slice(&[ins(s.alpha), ins(f64::from(role_tag(s.role))), 1.0]);
         } else {
             geom.extend_from_slice(&[0.0; 4]);
             style.extend_from_slice(&[0.0; 3]);

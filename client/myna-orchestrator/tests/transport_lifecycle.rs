@@ -308,7 +308,10 @@ fn source(backend: ScriptedBackend) -> CaptureSource {
 /// client blocked inside its first audio write.
 fn congesting_mic() -> (CaptureSource, Arc<AtomicBool>) {
     let format = AudioFormat::default();
-    #[expect(clippy::as_conversions, reason = "test socket buffer size to f64 seconds")]
+    #[expect(
+        clippy::as_conversions,
+        reason = "test socket buffer size to f64 seconds"
+    )]
     let bytes = (4 * socket_send_buffer()) as f64;
     let chunk = Duration::from_secs_f64(bytes / f64::from(format.bytes_per_second()));
     let backend = ScriptedBackend::new(vec![

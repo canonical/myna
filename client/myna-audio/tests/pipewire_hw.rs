@@ -1506,7 +1506,8 @@ fn write_stereo_probe(path: &std::path::Path, left_hz: f64, right_hz: f64, secon
     for n in 0..frames {
         let t = n as f64 / f64::from(PROBE_RATE);
         for hz in [left_hz, right_hz] {
-            let sample = ((std::f64::consts::TAU * hz * t).sin() * 0.5 * f64::from(i16::MAX)) as i16;
+            let sample =
+                ((std::f64::consts::TAU * hz * t).sin() * 0.5 * f64::from(i16::MAX)) as i16;
             pcm.extend_from_slice(&sample.to_le_bytes());
         }
     }

@@ -256,7 +256,10 @@ mod tests {
             .collect();
         let gate = power.iter().cloned().fold(0.0, f64::max) * 0.01;
         let kept: Vec<f64> = power.into_iter().filter(|&p| p > gate).collect();
-        #[expect(clippy::as_conversions, reason = "test gated block count to f64 for LUFS")]
+        #[expect(
+            clippy::as_conversions,
+            reason = "test gated block count to f64 for LUFS"
+        )]
         let kept_len = kept.len() as f64;
         -0.691 + 10.0 * (kept.iter().sum::<f64>() / kept_len).log10()
     }

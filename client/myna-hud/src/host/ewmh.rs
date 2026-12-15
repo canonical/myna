@@ -31,8 +31,8 @@ pub fn with_position(normal_hints: &[u32], at: Point) -> Vec<u32> {
     let mut hints = padded(normal_hints, SIZE_HINTS_LEN);
     if let [flags, x, y, ..] = hints.as_mut_slice() {
         *flags |= US_POSITION | P_POSITION;
-        *x = at.x as u32;
-        *y = at.y as u32;
+        *x = u32::from_ne_bytes(at.x.to_ne_bytes());
+        *y = u32::from_ne_bytes(at.y.to_ne_bytes());
     }
     hints
 }

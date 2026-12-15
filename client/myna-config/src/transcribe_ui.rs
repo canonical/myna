@@ -347,10 +347,7 @@ impl Job {
         let outcome = match setup {
             Some(setup) => {
                 let watch_dyn = Rc::clone(&watch);
-                transcribe_file(
-                    file, &name, &setup, &stop, &skip, &progress, watch_dyn,
-                )
-                .await
+                transcribe_file(file, &name, &setup, &stop, &skip, &progress, watch_dyn).await
             }
             None => Err(gettext("There is no setup to run the file through.")),
         };

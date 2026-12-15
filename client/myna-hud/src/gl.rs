@@ -95,7 +95,8 @@ mod epoxy {
 /// A GL context must be current.
 #[expect(unsafe_code, reason = "OpenGL framebuffer readback via libepoxy FFI")]
 pub unsafe fn read_pixels(width: i32, height: i32) -> Vec<u8> {
-    let mut buffer = vec![0u8; (width * height * 4) as usize];
+    let mut buffer =
+        vec![0u8; usize::try_from(width.saturating_mul(height).saturating_mul(4)).unwrap_or(0)];
     // SAFETY: caller guarantees a GL context is current; buffer holds width * height * 4 RGBA8 bytes.
     unsafe {
         (epoxy::epoxy_glReadPixels)(
@@ -105,7 +106,7 @@ pub unsafe fn read_pixels(width: i32, height: i32) -> Vec<u8> {
             height,
             gl::RGBA,
             gl::UNSIGNED_BYTE,
-            buffer.as_mut_ptr() as *mut std::ffi::c_void,
+            buffer.as_mut_ptr().cast::<std::ffi::c_void>(),
         );
     }
     buffer
@@ -158,7 +159,7 @@ impl RibbonRenderer {
             String::new()
         } else {
             // SAFETY: ptr is non-null and points to a static NUL-terminated GL version string.
-            unsafe { CStr::from_ptr(ptr as *const c_char) }
+            unsafe { CStr::from_ptr(ptr.cast::<c_char>()) }
                 .to_string_lossy()
                 .into_owned()
         };
@@ -229,8 +230,8 @@ impl RibbonRenderer {
             (epoxy::epoxy_glBindBuffer)(gl::ARRAY_BUFFER, vbo);
             (epoxy::epoxy_glBufferData)(
                 gl::ARRAY_BUFFER,
-                size_of_val(&QUAD) as gl::types::GLsizeiptr,
-                QUAD.as_ptr() as *const std::ffi::c_void,
+                gl::types::GLsizeiptr::try_from(size_of_val(&QUAD)).unwrap_or(0),
+                QUAD.as_ptr().cast::<std::ffi::c_void>(),
                 gl::STATIC_DRAW,
             );
             (epoxy::epoxy_glEnableVertexAttribArray)(POSITION_LOCATION);
@@ -267,7 +268,7 @@ impl RibbonRenderer {
         reason = "batched OpenGL draw sequence on the active context"
     )]
     pub fn render(&self, model: &RibbonModel, palette: &RibbonPalette, width: i32, height: i32) {
-        let uniforms = pack_ribbon_uniforms(width as f64, height as f64, model, palette);
+        let uniforms = pack_ribbon_uniforms(f64::from(width), f64::from(height), model, palette);
 
         // SAFETY: called from GLArea::render with a current GL context; program/vao are valid until unrealize.
         unsafe {
@@ -298,7 +299,7 @@ impl RibbonRenderer {
                 // elements, glUniform4fv(loc, N, ptr) updates N consecutive
                 // vec4s of the array; passing N×M writes past the array end
                 // and silently corrupts the next uniforms in the program.
-                let count = spec.count as gl::types::GLsizei;
+                let count = gl::types::GLsizei::try_from(spec.count).unwrap_or(0);
                 match spec.components {
                     1 => (epoxy::epoxy_glUniform1fv)(location, count, values.as_ptr()),
                     2 => (epoxy::epoxy_glUniform2fv)(location, count, values.as_ptr()),
@@ -347,7 +348,7 @@ unsafe fn compile(kind: gl::types::GLenum, source: &str) -> Result<gl::types::GL
     let shader = (epoxy::epoxy_glCreateShader)(kind);
     let src = CString::new(source).map_err(|e| ShaderError(e.to_string()))?;
     let ptr: *const c_char = src.as_ptr();
-    let len: gl::types::GLint = source.len() as _;
+    let len = gl::types::GLint::try_from(source.len()).unwrap_or(gl::types::GLint::MAX);
     (epoxy::epoxy_glShaderSource)(shader, 1, &ptr, &len);
     (epoxy::epoxy_glCompileShader)(shader);
 
@@ -356,12 +357,12 @@ unsafe fn compile(kind: gl::types::GLenum, source: &str) -> Result<gl::types::GL
     if status == 0 {
         let mut length: gl::types::GLint = 0;
         (epoxy::epoxy_glGetShaderiv)(shader, gl::INFO_LOG_LENGTH, &mut length);
-        let mut buffer = vec![0u8; length.max(1) as usize];
+        let mut buffer = vec![0u8; usize::try_from(length.max(1)).unwrap_or(1)];
         (epoxy::epoxy_glGetShaderInfoLog)(
             shader,
-            buffer.len() as _,
+            gl::types::GLsizei::try_from(buffer.len()).unwrap_or(gl::types::GLsizei::MAX),
             std::ptr::null_mut(),
-            buffer.as_mut_ptr() as *mut c_char,
+            buffer.as_mut_ptr().cast::<c_char>(),
         );
         (epoxy::epoxy_glDeleteShader)(shader);
         let log = String::from_utf8_lossy(&buffer)
@@ -380,12 +381,12 @@ unsafe fn compile(kind: gl::types::GLenum, source: &str) -> Result<gl::types::GL
 unsafe fn program_log(program: gl::types::GLuint) -> String {
     let mut length: gl::types::GLint = 0;
     (epoxy::epoxy_glGetProgramiv)(program, gl::INFO_LOG_LENGTH, &mut length);
-    let mut buffer = vec![0u8; length.max(1) as usize];
+    let mut buffer = vec![0u8; usize::try_from(length.max(1)).unwrap_or(1)];
     (epoxy::epoxy_glGetProgramInfoLog)(
         program,
-        buffer.len() as _,
+        gl::types::GLsizei::try_from(buffer.len()).unwrap_or(gl::types::GLsizei::MAX),
         std::ptr::null_mut(),
-        buffer.as_mut_ptr() as *mut c_char,
+        buffer.as_mut_ptr().cast::<c_char>(),
     );
     String::from_utf8_lossy(&buffer)
         .trim_end_matches('\0')

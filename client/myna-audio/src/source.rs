@@ -110,9 +110,9 @@ impl AudioSource for CaptureSource {
     }
 
     fn capture(self: Box<Self>) -> CaptureStream {
-        let frame_bytes =
-            (usize::from(self.format.channels) * usize::from(self.format.sample_width_bytes))
-                .max(1);
+        let frame_bytes = (usize::from(self.format.channels)
+            * usize::from(self.format.sample_width_bytes))
+        .max(1);
         let bps = f64::from(self.format.bytes_per_second().max(1));
         #[expect(
             clippy::as_conversions,

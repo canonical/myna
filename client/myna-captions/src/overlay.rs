@@ -235,10 +235,7 @@ mod imp {
             // last line and older ones scroll up out of the clip.
             let line = widget.line_height();
             let visible = ((h - 2.0 * PAD_V) / line).floor().max(1.0) * line;
-            #[expect(
-                clippy::as_conversions,
-                reason = "Pango pixel height to graphene f32"
-            )]
+            #[expect(clippy::as_conversions, reason = "Pango pixel height to graphene f32")]
             let text_height = layout.pixel_size().1 as f32;
             let top = h - PAD_V - visible;
             snapshot.push_clip(&graphene::Rect::new(0.0, top, w, visible));
@@ -334,10 +331,7 @@ impl Caption {
     fn line_height(&self) -> f32 {
         let layout = self.create_pango_layout(Some("Ág"));
         layout.set_font_description(Some(&self.imp().style.borrow().font));
-        #[expect(
-            clippy::as_conversions,
-            reason = "Pango pixel height to graphene f32"
-        )]
+        #[expect(clippy::as_conversions, reason = "Pango pixel height to graphene f32")]
         let height = layout.pixel_size().1 as f32;
         height
     }

@@ -133,8 +133,8 @@ pub fn probe_css_accent(widget: &impl IsA<gtk::Widget>) -> Option<Rgb> {
         return None;
     }
     Some(Rgb::clamped(
-        color.red() as f64,
-        color.green() as f64,
-        color.blue() as f64,
+        f64::from(color.red()),
+        f64::from(color.green()),
+        f64::from(color.blue()),
     ))
 }

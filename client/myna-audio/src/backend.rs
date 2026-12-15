@@ -290,7 +290,10 @@ fn levels(chunk: &PcmChunk) -> (f32, f32, bool) {
     )]
     let (rms, peak_norm) = {
         let n = (chunk.data.len() / 2) as f64;
-        (((sum_sq / n).sqrt() / 32768.0) as f32, peak as f32 / 32768.0)
+        (
+            ((sum_sq / n).sqrt() / 32768.0) as f32,
+            peak as f32 / 32768.0,
+        )
     };
     (rms, peak_norm, clipped)
 }
@@ -349,10 +352,7 @@ impl OffsetMedian {
         for (&weight, &sum) in self.weights.iter().zip(&self.sums) {
             seen += weight;
             if weight > 0 && seen >= half {
-                #[expect(
-                    clippy::as_conversions,
-                    reason = "weighted DC offset mean to f32"
-                )]
+                #[expect(clippy::as_conversions, reason = "weighted DC offset mean to f32")]
                 let median = (sum / weight as f64) as f32;
                 return median;
             }

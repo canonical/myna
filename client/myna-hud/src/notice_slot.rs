@@ -18,6 +18,10 @@ use crate::states::Severity;
 /// ignoring the server's `idle` until it expires. `error` never
 /// auto-dismisses on either side.
 pub fn hold_ms_for(reason: &str) -> f64 {
+    #[expect(
+        clippy::as_conversions,
+        reason = "char count to f64 for notice hold ms"
+    )]
     let len = reason.chars().count() as f64;
     const PER_CHAR_MS: f64 = 60.0;
     const MIN_MS: f64 = 8000.0;

@@ -527,10 +527,9 @@ impl DataPath {
             Mix::Select {
                 in_channels,
                 buckets,
-            } => match self
-                .ring
-                .write_chunk_uninit(usize::try_from(frames).unwrap_or(usize::MAX) * buckets.len() * 2)
-            {
+            } => match self.ring.write_chunk_uninit(
+                usize::try_from(frames).unwrap_or(usize::MAX) * buckets.len() * 2,
+            ) {
                 Ok(chunk) => {
                     chunk.fill_from_iter(downmix_s16(samples, *in_channels, buckets));
                     true
@@ -1691,7 +1690,10 @@ mod tests {
     ) -> Option<Duration> {
         let mut lost = None;
         let mut sent = 0;
-        #[expect(clippy::as_conversions, reason = "test confirmation window to frame count")]
+        #[expect(
+            clippy::as_conversions,
+            reason = "test confirmation window to frame count"
+        )]
         let confirm_frames = (LOSS_CONFIRM.as_secs_f64() * 16_000.0) as u64;
         while sent < confirm_frames {
             *ticks += frames * u64::from(denom) / (u64::from(num) * 16_000);
@@ -1973,7 +1975,10 @@ mod tests {
         let mut c = Continuity::new(16_000);
         assert_eq!(c.delivered(0, same, 1_000), None);
         assert_eq!(c.delivered(1_000, same, 1_000), None, "a 1000-frame cycle");
-        #[expect(clippy::as_conversions, reason = "test tolerance window to frame count")]
+        #[expect(
+            clippy::as_conversions,
+            reason = "test tolerance window to frame count"
+        )]
         let tolerance = (LOSS_TOLERANCE.as_secs_f64() * 16_000.0) as u64;
         let mut ticks = 1_000 + 1_000 + 1_000 + tolerance;
         assert_eq!(c.delivered(ticks, same, 1_000), None);

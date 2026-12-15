@@ -74,7 +74,8 @@ impl Frame {
         ];
         let un = |c: u8| match a {
             0 => 0,
-            _ => ((c as u32 * 255 + a as u32 / 2) / a as u32).min(255) as u8,
+            _ => u8::try_from(((u32::from(c) * 255 + u32::from(a) / 2) / u32::from(a)).min(255))
+                .unwrap_or(255),
         };
         (un(r), un(g), un(b), a)
     }
@@ -88,12 +89,20 @@ fn render(widget: &gtk::Widget) -> Option<Frame> {
         return None;
     }
     let snapshot = gtk::Snapshot::new();
-    gtk::WidgetPaintable::new(Some(widget)).snapshot(&snapshot, width as f64, height as f64);
+    gtk::WidgetPaintable::new(Some(widget)).snapshot(
+        &snapshot,
+        f64::from(width),
+        f64::from(height),
+    );
     let node = snapshot.to_node()?;
     let renderer = widget.native()?.renderer()?;
+    #[expect(clippy::as_conversions, reason = "widget pixel size to graphene f32")]
     let bounds = graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
     let texture = renderer.render_texture(node, Some(&bounds));
-    let (width, height) = (texture.width() as usize, texture.height() as usize);
+    let (width, height) = (
+        usize::try_from(texture.width()).unwrap_or(0),
+        usize::try_from(texture.height()).unwrap_or(0),
+    );
     let mut pixels = vec![0; width * height * 4];
     texture.download(&mut pixels, width * 4);
     Some(Frame {
@@ -116,6 +125,7 @@ fn check_bar(frame: &Frame, problems: &mut Vec<String>) {
         .map(|x| frame.rgba(x, row).3 > 200)
         .collect();
     let fill = lit.iter().take_while(|&&on| on).count();
+    #[expect(clippy::as_conversions, reason = "pixel fill ratio to f64 fraction")]
     let fraction = fill as f64 / frame.width as f64;
     println!(
         "render-check: bar {}x{} fill {fill}px = {:.0}%",
@@ -153,8 +163,16 @@ fn check_bar(frame: &Frame, problems: &mut Vec<String>) {
 /// one green, the unlit ones dim.
 fn check_meter(frame: &Frame, problems: &mut Vec<String>) {
     let row = frame.height / 2;
+    #[expect(
+        clippy::as_conversions,
+        reason = "segment width and centre pixel index"
+    )]
     let gap = frame.width as f64 / BAR_COUNT as f64;
-    let centre = |i: usize| ((i as f64 + 0.5) * gap) as usize;
+    let centre = |i: usize| {
+        #[expect(clippy::as_conversions, reason = "segment index to centre pixel x")]
+        let x = ((i as f64 + 0.5) * gap) as usize;
+        x
+    };
     let alpha: Vec<u8> = (0..BAR_COUNT)
         .map(|i| frame.rgba(centre(i), row).3)
         .collect();
@@ -192,6 +210,7 @@ fn check_ribbon(frame: &Frame, problems: &mut Vec<String>) {
     };
     let columns: Vec<usize> = (0..frame.width).map(column).collect();
     let covered: usize = columns.iter().sum();
+    #[expect(clippy::as_conversions, reason = "pixel coverage count to f64 ratio")]
     let coverage = covered as f64 / (frame.width * frame.height) as f64;
     let varies = columns.iter().min() != columns.iter().max();
     println!(
@@ -279,8 +298,8 @@ fn problem_state_faults(pill: &Pill) -> Vec<String> {
     }
     let centre = first_label(root)
         .and_then(|label| label.compute_bounds(root))
-        .map(|b| (b.y() + b.height() / 2.0) as f64);
-    let middle = root.height() as f64 / 2.0;
+        .map(|b| f64::from(b.y() + b.height() / 2.0));
+    let middle = f64::from(root.height()) / 2.0;
     match centre {
         Some(y) if (y - middle).abs() <= 2.0 => {}
         _ => faults.push(format!(
@@ -484,5 +503,5 @@ fn main() {
         });
     });
 
-    std::process::exit(app.run().get() as i32);
+    std::process::exit(i32::from(app.run().get()));
 }

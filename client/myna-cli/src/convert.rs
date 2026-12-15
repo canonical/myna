@@ -188,7 +188,8 @@ mod tests {
             clippy::as_conversions,
             reason = "test zero-crossing count and sample length to f64"
         )]
-        let (expected, crossings_f64) = (2.0 * 440.0 * body.len() as f64 / 16_000.0, crossings as f64);
+        let (expected, crossings_f64) =
+            (2.0 * 440.0 * body.len() as f64 / 16_000.0, crossings as f64);
         assert!(
             (crossings_f64 - expected).abs() <= 2.0,
             "{crossings} vs {expected}"

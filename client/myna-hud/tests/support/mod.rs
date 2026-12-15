@@ -118,7 +118,7 @@ pub(crate) struct Hud(pub Child);
 impl Hud {
     /// SIGTERM, as its supervisor stops it, and how it exited.
     pub(crate) fn terminate(&mut self) -> ExitStatus {
-        let pid = self.0.id() as libc::pid_t;
+        let pid = libc::pid_t::try_from(self.0.id()).expect("child pid fits in pid_t");
         #[expect(unsafe_code, reason = "send SIGTERM to spawned test HUD process")]
         // SAFETY: kill(2) on our own unreaped child pid has no memory effects.
         let rc = unsafe { libc::kill(pid, libc::SIGTERM) };

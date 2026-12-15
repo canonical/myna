@@ -651,7 +651,10 @@ fn percent(hundredths: u32) -> String {
 }
 
 fn ghz(khz: u64) -> String {
-    #[expect(clippy::as_conversions, reason = "CPU frequency kHz to f64 GHz display")]
+    #[expect(
+        clippy::as_conversions,
+        reason = "CPU frequency kHz to f64 GHz display"
+    )]
     let ghz = khz as f64 / 1_000_000.0;
     format!("{ghz:.2} GHz")
 }

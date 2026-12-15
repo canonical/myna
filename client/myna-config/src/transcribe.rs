@@ -101,7 +101,10 @@ pub fn fraction(bytes: u64, seconds: f64) -> f64 {
 
 /// `m:ss` or `h:mm:ss` of `seconds`.
 pub fn clock(seconds: f64) -> String {
-    #[expect(clippy::as_conversions, reason = "non-negative seconds to whole u64 for clock")]
+    #[expect(
+        clippy::as_conversions,
+        reason = "non-negative seconds to whole u64 for clock"
+    )]
     let total = seconds.max(0.0) as u64;
     let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
     if h > 0 {

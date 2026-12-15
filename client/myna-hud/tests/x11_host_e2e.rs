@@ -246,7 +246,7 @@ fn set_panel(conn: &RustConnection, atoms: &Atoms, root: Window, panel: Window, 
         0,
         0,
         0,
-        SCREEN.width as u32 - 1,
+        u32::try_from(SCREEN.width).unwrap() - 1,
     ];
     conn.change_property32(
         PropMode::REPLACE,
@@ -257,7 +257,12 @@ fn set_panel(conn: &RustConnection, atoms: &Atoms, root: Window, panel: Window, 
     )
     .unwrap();
     // The window manager republishes the work area when struts change.
-    let area = [0, 0, SCREEN.width as u32, SCREEN.height as u32 - height];
+    let area = [
+        0,
+        0,
+        u32::try_from(SCREEN.width).unwrap(),
+        u32::try_from(SCREEN.height).unwrap() - height,
+    ];
     conn.change_property32(
         PropMode::REPLACE,
         root,
@@ -326,7 +331,7 @@ fn the_hud_hosts_itself_on_x11() {
         dock,
         root,
         362,
-        SCREEN.height as i16 + 10,
+        i16::try_from(SCREEN.height).unwrap() + 10,
         300,
         49,
         0,

@@ -82,7 +82,12 @@ pub fn levels_to_intensity(rms: f64, peak: f64, age_ms: f64) -> f64 {
 /// Port of `vumeter.js`'s `intensityToActiveSegments`.
 pub fn intensity_to_active_segments(intensity: f64, segment_count: usize) -> usize {
     let count = segment_count.max(1);
-    ((clamp01(intensity) * count as f64).ceil() as usize).min(count)
+    #[expect(
+        clippy::as_conversions,
+        reason = "normalized intensity multiplied by segment count rounded up to active bars"
+    )]
+    let active = (clamp01(intensity) * count as f64).ceil() as usize;
+    active.min(count)
 }
 
 /// Conventional segmented-VU colour zone for a segment's normalized place.

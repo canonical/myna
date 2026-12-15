@@ -137,7 +137,7 @@ impl X11Host {
         // Before the first map, and GDK keeps it: it only ever raises it from
         // input events, which an input-less window never gets.
         x11.set_user_time(0);
-        let xid = x11.xid() as Window;
+        let xid = Window::try_from(x11.xid()).unwrap_or(0);
 
         let (conn, screen) = x11rb::connect(Some(display.name().as_str()))?;
         let root = conn
@@ -159,7 +159,8 @@ impl X11Host {
         });
         host.claim().map_err(HostError::X)?;
         host.watch(&surface);
-        hud.set_host(Rc::clone(&host) as Rc<dyn Host>);
+        let host_dyn = Rc::clone(&host);
+        hud.set_host(host_dyn);
         Ok(host)
     }
 

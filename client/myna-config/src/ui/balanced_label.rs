@@ -151,7 +151,10 @@ mod tests {
         let width = balanced_width(11, 80, |width| height(PARAGRAPH, width));
         assert_eq!(height(PARAGRAPH, width), 2);
         assert_eq!(height(PARAGRAPH, width - 1), 3);
-        assert!(width <= i32::try_from(PARAGRAPH.len()).unwrap() / 2 + 11, "{width}");
+        assert!(
+            width <= i32::try_from(PARAGRAPH.len()).unwrap() / 2 + 11,
+            "{width}"
+        );
     }
 
     #[test]
