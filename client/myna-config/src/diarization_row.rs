@@ -148,6 +148,47 @@ mod tests {
         ui.requested.borrow_mut().pop()
     }
 
+    #[test]
+    fn a_press_while_another_install_runs_waits_and_the_row_says_so() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) =
+                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+            stands(&ui, false, false);
+            *ui.busy.borrow_mut() = Some("myna-text".into());
+            assert_eq!(pressed(&ui), None, "not started meanwhile");
+            assert!(ui.queued_for(SNAP));
+            let waiting = row(&ui).expect("the row stays");
+            assert_eq!(
+                crate::processing_ui::tests::waiting_notes(waiting.upcast_ref()),
+                1
+            );
+        });
+    }
+
+    #[test]
+    fn a_stopped_service_waits_for_the_running_install_before_it_restarts() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) =
+                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+            stands(&ui, true, true);
+            *ui.diarizing.borrow_mut() = Some(false);
+            *ui.busy.borrow_mut() = Some("myna-text".into());
+            assert_eq!(pressed(&ui), None);
+            assert!(ui.queued_for(SNAP));
+            let waiting = row(&ui).expect("the row stays");
+            assert_eq!(
+                crate::processing_ui::tests::waiting_notes(waiting.upcast_ref()),
+                1,
+                "waiting, not the service's own start spinner"
+            );
+            assert_eq!(
+                ui.finished(),
+                Some((SNAP.to_owned(), Action::Restart)),
+                "it runs after the install"
+            );
+        });
+    }
+
     /// What the privileged step runs for the row's Install, from the same
     /// plan the configurator builds.
     #[test]

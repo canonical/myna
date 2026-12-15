@@ -257,6 +257,26 @@ mod tests {
     }
 
     #[test]
+    fn a_voice_fix_waits_its_turn_and_the_row_says_so() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) =
+                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+            *ui.busy.borrow_mut() = Some("myna-text".into());
+            let (_, asked) = missing(&ui, &interpreter());
+            assert_eq!(asked, None, "not started meanwhile");
+            assert!(ui.queued_for(voices::SNAP), "the press is kept");
+            let row = row(&ui, &interpreter()).expect("the row stays");
+            assert_eq!(
+                crate::processing_ui::tests::waiting_notes(row.upcast_ref()),
+                1
+            );
+            let mut inside = Vec::new();
+            crate::processing_ui::tests::all(row.upcast_ref(), &mut inside);
+            assert!(!inside.iter().any(|w| w.is::<gtk::Button>()), "no button");
+        });
+    }
+
+    #[test]
     fn with_no_voice_the_row_says_why_and_offers_the_fix() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _page) =

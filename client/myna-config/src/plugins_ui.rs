@@ -685,19 +685,19 @@ pub(crate) mod tests {
         use crate::processing_ui::tests::NarrowWindow;
         crate::ui::on_gtk_thread(|| {
             let window = NarrowWindow::large_text();
-            let (_ui, page) = waiting_page("myna-text");
-            window.shoot_scrolled("plugins waiting scrolled 360 px 200 percent", &page, 330.0);
             let (_other, only) = waiting_page("myna-elsewhere");
             let found = window.problems("only waiting", &only, only.upcast_ref());
             assert!(found.is_empty(), "{found:#?}");
+            // Last: this page, with the running meter, grows the window.
+            let (_ui, page) = waiting_page("myna-text");
+            window.shoot_scrolled("plugins waiting scrolled 360 px 200 percent", &page, 330.0);
         });
     }
 
     #[test]
-    fn a_waiting_row_is_shot_at_900_px() {
-        use crate::processing_ui::tests::{save_shot, settle_layout, shots_dir};
+    fn a_waiting_note_is_one_line_in_a_wide_row_and_shot_at_900_px() {
+        use crate::processing_ui::tests::{all, save_shot, settle_layout, shots_dir};
         crate::ui::on_gtk_thread(|| {
-            let Some(dir) = shots_dir() else { return };
             let window = gtk::Window::builder()
                 .default_width(900)
                 .default_height(1400)
@@ -706,8 +706,106 @@ pub(crate) mod tests {
             let (_ui, page) = waiting_page("myna-text");
             window.set_child(Some(&page));
             settle_layout(&window);
-            save_shot(&window, &dir.join("plugins-waiting-900.png"));
+            let mut inside = Vec::new();
+            all(page.upcast_ref(), &mut inside);
+            let note = inside
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                .find(|l| l.label() == "Waiting for the other install")
+                .expect("the waiting note");
+            assert_eq!(
+                note.layout().line_count(),
+                1,
+                "one line while the row is wide"
+            );
+            if let Some(dir) = shots_dir() {
+                save_shot(&window, &dir.join("plugins-waiting-900.png"));
+            }
             window.destroy();
+        });
+    }
+
+    fn text_install_failed() -> Result<(), crate::ports::SystemConfiguratorError> {
+        Err(crate::ports::SystemConfiguratorError::snapd_execution(
+            "POST /v2/snaps/myna-text (install components)",
+            Some(500),
+            "boom",
+        ))
+    }
+
+    #[test]
+    fn a_failed_change_still_runs_the_one_queued_behind_it() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            *ui.busy.borrow_mut() = Some("myna-text".into());
+            ui.change_addon("myna-translation", Action::Install(Vec::new()));
+            assert!(ui.queued_for("myna-translation"));
+            ui.concluded(
+                "myna-text",
+                "Could not install {addon}",
+                text_install_failed(),
+            );
+            assert!(ui.busy.borrow().is_none(), "the failed change is over");
+            assert!(!ui.queued_for("myna-translation"), "the queue is drained");
+            assert_eq!(
+                *ui.requested.borrow(),
+                [("myna-translation".to_owned(), Action::Install(Vec::new()))]
+            );
+        });
+    }
+
+    #[test]
+    fn a_cancelled_or_finished_change_runs_the_next_too() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            for outcome in [
+                Ok(()),
+                Err(crate::ports::SystemConfiguratorError::Cancelled),
+            ] {
+                ui.requested.borrow_mut().clear();
+                *ui.busy.borrow_mut() = Some("myna-text".into());
+                ui.change_addon("myna-translation", Action::Install(Vec::new()));
+                ui.concluded("myna-text", "Could not install {addon}", outcome);
+                assert_eq!(ui.requested.borrow().len(), 1);
+            }
+        });
+    }
+
+    #[test]
+    fn remove_and_restart_queue_behind_a_running_change_in_order() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            *ui.busy.borrow_mut() = Some("myna-text".into());
+            ui.change_addon("myna-translation", Action::Remove(None));
+            ui.change_addon("myna-diarization", Action::Restart);
+            assert!(ui.requested.borrow().is_empty(), "nothing starts meanwhile");
+            assert!(ui.queued_for("myna-translation") && ui.queued_for("myna-diarization"));
+            ui.concluded("myna-text", "Could not install {addon}", Ok(()));
+            ui.concluded("myna-translation", "Could not remove {addon}", Ok(()));
+            assert_eq!(
+                *ui.requested.borrow(),
+                [
+                    ("myna-translation".to_owned(), Action::Remove(None)),
+                    ("myna-diarization".to_owned(), Action::Restart),
+                ]
+            );
+        });
+    }
+
+    #[test]
+    fn a_voice_waits_its_turn_and_the_voices_row_says_so() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            open(&ui, None);
+            *ui.busy.borrow_mut() = Some("myna-text".into());
+            button_in_row(&ui, "Davefx (Español)", "Install").emit_clicked();
+            assert!(ui.requested.borrow().is_empty(), "not started meanwhile");
+            assert!(ui.queued_for(voices::SNAP));
+            let page = ui.managing.borrow().clone().expect("open");
+            assert!(
+                crate::processing_ui::tests::waiting_notes(page.content.upcast_ref()) >= 1,
+                "the voices row says it waits"
+            );
         });
     }
 

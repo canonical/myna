@@ -208,3 +208,40 @@ fn insert(ui: &Weak<ProcessingUi>, graph: &str, at: usize, step: GraphStep) {
     }
     crate::graph_editor_ui::edit(ui, graph, Edit::Add { at, step });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::processing_ui::tests::{all, installed, waiting_notes};
+    use myna_core::graphs::Graphs;
+
+    /// A step whose add-on is not installed offers Install; pressed while
+    /// another install runs it waits, and its row says so.
+    #[test]
+    fn a_step_to_install_waits_its_turn_and_the_row_says_so() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) = installed(&Graphs::shipped());
+            let graph = ui.processing().graphs[0].clone();
+            let world = ui.world();
+            let add = AddStep::new(&ui, &graph.id);
+            *ui.busy.borrow_mut() = Some("myna-translation".into());
+            add.fill(&ui, &graph, &world);
+            let mut inside = Vec::new();
+            all(add.content.upcast_ref(), &mut inside);
+            let press = inside
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Button>())
+                .find(|b| b.label().as_deref() == Some("Install"))
+                .expect("a step that needs its add-on");
+            assert!(press.is_sensitive());
+            press.emit_clicked();
+            assert!(ui.requested.borrow().is_empty(), "not started meanwhile");
+            assert_eq!(ui.queued.borrow().len(), 1, "the press is kept");
+            add.fill(&ui, &graph, &world);
+            assert!(
+                waiting_notes(add.content.upcast_ref()) >= 1,
+                "the row says it waits"
+            );
+        });
+    }
+}

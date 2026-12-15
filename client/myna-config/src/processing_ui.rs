@@ -68,7 +68,7 @@ pub struct ProcessingUi {
     pub(crate) busy: RefCell<Option<String>>,
     /// Changes asked for while `busy` ran, in the order asked: each starts
     /// when the one before it has ended, so no press is dropped.
-    queued: RefCell<std::collections::VecDeque<(String, Action)>>,
+    pub(crate) queued: RefCell<std::collections::VecDeque<(String, Action)>>,
     /// The percentage of the busy add-on's current download, and the
     /// labels showing it.
     progress: Cell<Option<u8>>,
@@ -434,18 +434,10 @@ impl ProcessingUi {
         label.add_css_class("caption");
         label.add_css_class("dim-label");
         label.set_xalign(1.0);
+        // One line while the row has room, as "Installing..." is, and
+        // wrapping only when it is narrowed below that.
         label.set_wrap(true);
-        // One line while the row is wide, as "Installing..." is; wrapping
-        // only when the row is narrow.
-        label.add_tick_callback(|label, _| {
-            let width = label
-                .ancestor(adw::PreferencesRow::static_type())
-                .map_or(0, |row| row.width());
-            if width > 0 {
-                label.set_wrap(width < crate::ui::narrow::NARROW_ROW);
-            }
-            glib::ControlFlow::Continue
-        });
+        label.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
         label.upcast()
     }
 
@@ -619,34 +611,45 @@ impl ProcessingUi {
                 ),
             };
             let Some(ui) = ui.upgrade() else { return };
-            let next = ui.finished();
-            match outcome {
-                Ok(()) | Err(SystemConfiguratorError::Cancelled) => {}
-                Err(error) => {
-                    glib::g_message!(crate::LOG_DOMAIN, "add-on {snap} failed: {error}");
-                    let addon = crate::addons::addon(&snap);
-                    let name = match addon {
-                        Some(addon) => gettextrs::gettext(&addon.name),
-                        None if snap == crate::voices::SNAP => gettextrs::gettext("Piper Voices"),
-                        None if snap == crate::diarization_row::SNAP => {
-                            gettextrs::gettext("Speaker identification")
-                        }
-                        None => snap.clone(),
-                    };
-                    ui.toast_report(
-                        heading.replace("{addon}", &name),
-                        crate::backend_ui::system_failure_summary(&error),
-                        crate::backend_ui::system_error_details(&error),
-                    );
-                }
-            }
-            ui.refresh();
-            ui.read_standings();
-            crate::text_models::scan();
-            if let Some((snap, action)) = next {
-                ui.change_addon(&snap, action);
-            }
+            ui.concluded(&snap, &heading, outcome);
         });
+    }
+
+    /// The running change ended with `outcome`: say so when it failed,
+    /// read what snapd and the daemon say now, and start the next change
+    /// asked for meanwhile, whether or not this one worked.
+    pub(crate) fn concluded(
+        self: &Rc<Self>,
+        snap: &str,
+        heading: &str,
+        outcome: Result<(), SystemConfiguratorError>,
+    ) {
+        let next = self.finished();
+        match outcome {
+            Ok(()) | Err(SystemConfiguratorError::Cancelled) => {}
+            Err(error) => {
+                glib::g_message!(crate::LOG_DOMAIN, "add-on {snap} failed: {error}");
+                let name = match crate::addons::addon(snap) {
+                    Some(addon) => gettextrs::gettext(&addon.name),
+                    None if snap == crate::voices::SNAP => gettextrs::gettext("Piper Voices"),
+                    None if snap == crate::diarization_row::SNAP => {
+                        gettextrs::gettext("Speaker identification")
+                    }
+                    None => snap.to_owned(),
+                };
+                self.toast_report(
+                    heading.replace("{addon}", &name),
+                    crate::backend_ui::system_failure_summary(&error),
+                    crate::backend_ui::system_error_details(&error),
+                );
+            }
+        }
+        self.refresh();
+        self.read_standings();
+        crate::text_models::scan();
+        if let Some((snap, action)) = next {
+            self.change_addon(&snap, action);
+        }
     }
 
     /// Read again what snapd and the daemon's providers say, for a change
@@ -1500,6 +1503,17 @@ pub(crate) mod tests {
         (ui, page)
     }
 
+    /// How many "Waiting for the other install" notes `root` shows.
+    pub(crate) fn waiting_notes(root: &gtk::Widget) -> usize {
+        let mut inside = Vec::new();
+        all(root, &mut inside);
+        inside
+            .iter()
+            .filter_map(|w| w.downcast_ref::<gtk::Label>())
+            .filter(|l| l.label() == "Waiting for the other install")
+            .count()
+    }
+
     pub(crate) fn all(root: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
         let mut child = root.first_child();
         while let Some(widget) = child {
@@ -1556,7 +1570,6 @@ pub(crate) mod tests {
         /// A picture of `placed`, scrolled down `by` pixels, when
         /// `MYNA_NARROW_SHOTS` asks for pictures.
         pub(crate) fn shoot_scrolled(&self, name: &str, placed: &impl IsA<gtk::Widget>, by: f64) {
-            let Some(dir) = shots_dir() else { return };
             self.window.set_child(Some(placed));
             settle_layout(&self.window);
             let mut inside = Vec::new();
@@ -1568,7 +1581,9 @@ pub(crate) mod tests {
                 scrolled.vadjustment().set_value(by);
             }
             settle_layout(&self.window);
-            save_shot(&self.window, &dir.join(format!("{}.png", file_name(name))));
+            if let Some(dir) = shots_dir() {
+                save_shot(&self.window, &dir.join(format!("{}.png", file_name(name))));
+            }
             self.window.set_child(gtk::Widget::NONE);
         }
     }
