@@ -29,7 +29,7 @@ from typing import Any
 from websockets.asyncio.server import ServerConnection
 from websockets.exceptions import ConnectionClosed
 
-from myna.core.transport_ws import PeerCredentials, peer_connected, peer_credentials
+from myna.core.transport_ws import PeerCredentials, peer_connected
 from myna.server import atomic
 from myna.server.polkit import (
     INSTALL_ACTION,
@@ -189,7 +189,9 @@ class ModelManager:
     """The catalog plus the one operation it allows at a time.
 
     Installs and removals are serialized: a second request for a different
-    model is ``busy``, and a repeat for the same model is idempotent. The
+    model is ``busy``, and a repeat for the same model is idempotent. One
+    authorization/request per peer process snapshot may be in flight at once;
+    the slot is reserved before prompting and cleared on every exit path. The
     component directory is the source of truth for ``installed``; the state
     file only remembers an operation's last state and error across restarts.
     """
@@ -222,6 +224,10 @@ class ModelManager:
         self._task: asyncio.Task[None] | None = None
         self._op_id: str | None = None
         self._op: str | None = None
+        # One in-flight authorization/request per peer process (pid, uid and
+        # the start-time snapshot captured at connection acceptance), reserved
+        # before prompting and cleared on every exit path.
+        self._reservations: dict[tuple[int, int, int], str] = {}
         self._load_state()
 
     def status(self, model_id: str | None = None) -> list[ModelStatus]:
@@ -238,28 +244,13 @@ class ModelManager:
         connected: Callable[[], bool] = _always_connected,
     ) -> dict[str, Any]:
         """Accept an install, authorize it, then run it in the background."""
-        if not connected():
-            raise ModelError("cancelled", "the requesting client disconnected")
-        model = self._lookup(model_id)
-        running = self._busy_state(model, repeat=_INSTALL)
-        if running is not None:
-            return self._accepted(model, running)
-        if self._is_installed(model):
-            self._set_state(model, READY, None)
-            return self._accepted(model, READY)
-        await self._authorize(peer, INSTALL_ACTION, model)
-        if not connected():
-            raise ModelError("cancelled", "the requesting client disconnected")
-        # A request may have started while polkit was prompting.
-        running = self._busy_state(model, repeat=_INSTALL)
-        if running is not None:
-            return self._accepted(model, running)
-        if self._is_installed(model):
-            self._set_state(model, READY, None)
-            return self._accepted(model, READY)
-        self._set_state(model, DOWNLOADING, None, op=_INSTALL)
-        self._start(model, self._install, _INSTALL)
-        return self._accepted(model, DOWNLOADING)
+        return await self._change(
+            model_id,
+            peer,
+            op=_INSTALL,
+            action=INSTALL_ACTION,
+            connected=connected,
+        )
 
     async def remove(
         self,
@@ -269,27 +260,91 @@ class ModelManager:
         connected: Callable[[], bool] = _always_connected,
     ) -> dict[str, Any]:
         """Accept a removal, authorize it, then run it in the background."""
+        return await self._change(
+            model_id,
+            peer,
+            op=_REMOVE,
+            action=REMOVE_ACTION,
+            connected=connected,
+        )
+
+    async def _change(
+        self,
+        model_id: str,
+        peer: PeerCredentials | None,
+        *,
+        op: str,
+        action: str,
+        connected: Callable[[], bool],
+    ) -> dict[str, Any]:
         if not connected():
             raise ModelError("cancelled", "the requesting client disconnected")
         model = self._lookup(model_id)
-        running = self._busy_state(model, repeat=_REMOVE)
+        running = self._busy_state(model, repeat=op)
         if running is not None:
+            # Idempotent repeat of the same running operation: report its
+            # current state without prompting again or waking the busy state.
             return self._accepted(model, running)
-        if not self._is_installed(model):
-            self._set_state(model, ABSENT, None)
+        peer_key = self._peer_key(peer)
+        if peer_key is not None and peer_key in self._reservations:
+            raise ModelError(
+                "busy",
+                f"another request from this client is already in progress "
+                f"({self._reservations[peer_key]})",
+                model_id=model.id,
+            )
+        # The no-op paths are unprivileged: report the accepted state without
+        # prompting and without writing the state file.
+        if op == _INSTALL and self._is_installed(model):
+            return self._accepted(model, READY)
+        if op == _REMOVE and not self._is_installed(model):
             return self._accepted(model, ABSENT)
-        await self._authorize(peer, REMOVE_ACTION, model)
-        if not connected():
-            raise ModelError("cancelled", "the requesting client disconnected")
-        running = self._busy_state(model, repeat=_REMOVE)
-        if running is not None:
-            return self._accepted(model, running)
-        if not self._is_installed(model):
-            self._set_state(model, ABSENT, None)
-            return self._accepted(model, ABSENT)
-        self._set_state(model, REMOVING, None, op=_REMOVE)
-        self._start(model, self._remove, _REMOVE)
-        return self._accepted(model, REMOVING)
+        if peer is None:
+            raise ModelError(
+                "authorization_unavailable",
+                "the requesting process could not be identified",
+                model_id=model.id,
+            )
+        if peer.start_time is None:
+            raise ModelError(
+                "authorization_unavailable",
+                "the requesting process start time is unavailable",
+                model_id=model.id,
+            )
+        assert peer_key is not None
+        # Reserve before prompting so another request from the same peer
+        # process (including another connection or model) gets busy instead
+        # of stacking a second polkit prompt.
+        self._reservations[peer_key] = f"{op} {model.id}"
+        try:
+            await self._authorize(peer, action, model)
+            if not connected():
+                raise ModelError("cancelled", "the requesting client disconnected")
+            # A request from another peer may have started while polkit was
+            # prompting; re-check before touching state.
+            running = self._busy_state(model, repeat=op)
+            if running is not None:
+                return self._accepted(model, running)
+            if op == _INSTALL and self._is_installed(model):
+                return self._accepted(model, READY)
+            if op == _REMOVE and not self._is_installed(model):
+                return self._accepted(model, ABSENT)
+            # State changes happen only after successful authorization.
+            if op == _INSTALL:
+                self._set_state(model, DOWNLOADING, None, op=_INSTALL)
+                self._start(model, self._install, _INSTALL)
+                return self._accepted(model, DOWNLOADING)
+            self._set_state(model, REMOVING, None, op=_REMOVE)
+            self._start(model, self._remove, _REMOVE)
+            return self._accepted(model, REMOVING)
+        finally:
+            self._reservations.pop(peer_key, None)
+
+    @staticmethod
+    def _peer_key(peer: PeerCredentials | None) -> tuple[int, int, int] | None:
+        if peer is None or peer.start_time is None:
+            return None
+        return (peer.pid, peer.uid, peer.start_time)
 
     async def wait_idle(self) -> None:
         """Wait for the current operation, if any (tests and shutdown)."""
@@ -358,6 +413,12 @@ class ModelManager:
             raise ModelError(
                 "authorization_unavailable",
                 "the requesting process could not be identified",
+                model_id=model.id,
+            )
+        if peer.start_time is None:
+            raise ModelError(
+                "authorization_unavailable",
+                "the requesting process start time is unavailable",
                 model_id=model.id,
             )
         result: Authorization = await self._authorizer.authorize(
@@ -627,9 +688,13 @@ class ModelRpc:
         request = message.get("type")
         return isinstance(request, str) and request in REQUEST_TYPES
 
-    async def serve(self, ws: ServerConnection, first: dict[str, Any]) -> None:
-        peer = peer_credentials(ws)
-
+    async def serve(
+        self,
+        ws: ServerConnection,
+        first: dict[str, Any],
+        *,
+        peer: PeerCredentials | None,
+    ) -> None:
         def connected() -> bool:
             return peer_connected(ws)
 

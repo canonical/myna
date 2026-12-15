@@ -10,20 +10,30 @@ production code.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import socket as socket_module
 import stat
+import struct
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from websockets.asyncio.client import unix_connect
+from websockets.asyncio.server import unix_serve
+from websockets.exceptions import ConnectionClosed
 from websockets.protocol import State
 
-from myna.core import serve_unix
-from myna.core.transport_ws import PeerCredentials, peer_connected
+from myna.core import serve_unix, transport_ws
+from myna.core.transport_ws import (
+    PeerCredentials,
+    _start_time_from_stat,
+    peer_connected,
+    peer_credentials,
+    start_time,
+)
 from myna.server.models import (
     ABSENT,
     DOWNLOADING,
@@ -39,7 +49,12 @@ from myna.server.models import (
 from myna.server.polkit import INSTALL_ACTION, REMOVE_ACTION, Authorization
 from myna.testbed.fake import FakeAdapter
 
-PEER = PeerCredentials(pid=os.getpid(), uid=os.getuid(), gid=os.getgid())
+PEER = PeerCredentials(
+    pid=os.getpid(),
+    uid=os.getuid(),
+    gid=os.getgid(),
+    start_time=start_time(os.getpid()),
+)
 
 CATALOG = (
     ModelComponent(
@@ -112,8 +127,8 @@ class FakeAuthorizer:
 class BlockingAuthorizer(FakeAuthorizer):
     """Holds authorization open so a test can disconnect the peer meanwhile."""
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, result: Authorization | None = None) -> None:
+        super().__init__(result)
         self.started = asyncio.Event()
         self.release = asyncio.Event()
 
@@ -126,6 +141,47 @@ class BlockingAuthorizer(FakeAuthorizer):
         self.calls.append((peer, action, details))
         self.started.set()
         await self.release.wait()
+        return self.result
+
+
+class SequenceAuthorizer(FakeAuthorizer):
+    """Returns (or raises) each configured outcome in order."""
+
+    def __init__(self, outcomes: list[Authorization | Exception]) -> None:
+        super().__init__()
+        self._outcomes = list(outcomes)
+
+    async def authorize(
+        self,
+        peer: PeerCredentials,
+        action: str,
+        details: dict[str, str] | None = None,
+    ) -> Authorization:
+        self.calls.append((peer, action, details))
+        outcome = self._outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+class BlockingFirstAuthorizer(FakeAuthorizer):
+    """Blocks only the first authorization; later ones return immediately."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def authorize(
+        self,
+        peer: PeerCredentials,
+        action: str,
+        details: dict[str, str] | None = None,
+    ) -> Authorization:
+        self.calls.append((peer, action, details))
+        if len(self.calls) == 1:
+            self.started.set()
+            await self.release.wait()
         return Authorization(True)
 
 
@@ -184,6 +240,112 @@ def status_of(manager: ModelManager, model_id: str = "model-base"):
     return next(status for status in manager.status() if status.component.id == model_id)
 
 
+def stat_line(start: int) -> str:
+    """A /proc/<pid>/stat line whose field 22 is ``start``."""
+    fields = ["S", *[str(n) for n in range(4, 22)], str(start)]
+    return f"123 (a process) {' '.join(fields)}"
+
+
+def test_start_time_of_this_process_is_positive() -> None:
+    assert start_time(os.getpid()) is not None
+
+
+def test_start_time_of_a_missing_process_is_none() -> None:
+    assert start_time(999_999_999) is None
+
+
+def test_start_time_is_field_22_after_the_last_parenthesis() -> None:
+    assert _start_time_from_stat(stat_line(4242)) == 4242
+
+
+def test_start_time_handles_a_process_name_with_a_parenthesis() -> None:
+    line = stat_line(4242).replace("(a process)", "(a ) process)")
+
+    assert _start_time_from_stat(line) == 4242
+
+
+def test_start_time_rejects_a_malformed_stat_line() -> None:
+    assert _start_time_from_stat("no parenthesis") is None
+    assert _start_time_from_stat("123 (short) S 1 2") is None
+    assert _start_time_from_stat(stat_line(4242).replace("4242", "nope")) is None
+
+
+def test_peer_credentials_snapshots_start_time_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = struct.pack("3i", 4321, 1000, 1000)
+
+    class CredentialSocket:
+        def getsockopt(self, level: int, option: int, length: int) -> bytes:
+            assert (level, option, length) == (
+                socket_module.SOL_SOCKET,
+                socket_module.SO_PEERCRED,
+                struct.calcsize("3i"),
+            )
+            return raw
+
+    sock = CredentialSocket()
+    ws = SimpleNamespace(
+        state=State.OPEN,
+        transport=SimpleNamespace(get_extra_info=lambda name: sock),
+    )
+    reads: list[int] = []
+
+    def fake_start_time(pid: int) -> int | None:
+        reads.append(pid)
+        return 4242
+
+    monkeypatch.setattr(transport_ws, "start_time", fake_start_time)
+
+    peer = peer_credentials(ws)
+
+    assert peer == PeerCredentials(pid=4321, uid=1000, gid=1000, start_time=4242)
+    assert reads == [4321]
+    # The frozen snapshot does not change if /proc would now report another
+    # value (pid reuse).
+    monkeypatch.setattr(transport_ws, "start_time", lambda pid: 9999)
+    assert peer is not None
+    assert peer.start_time == 4242
+
+
+def test_peer_credentials_keeps_a_missing_start_time_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw = struct.pack("3i", 4321, 1000, 1000)
+
+    class CredentialSocket:
+        def getsockopt(self, *args: object) -> bytes:
+            return raw
+
+    sock = CredentialSocket()
+    ws = SimpleNamespace(
+        state=State.OPEN,
+        transport=SimpleNamespace(get_extra_info=lambda name: sock),
+    )
+    monkeypatch.setattr(transport_ws, "start_time", lambda pid: None)
+
+    peer = peer_credentials(ws)
+
+    assert peer == PeerCredentials(pid=4321, uid=1000, gid=1000, start_time=None)
+
+
+class TransportSocketLike:
+    """Mirrors asyncio's TransportSocket: getsockopt/fileno, no recv."""
+
+    def __init__(self, sock: socket_module.socket) -> None:
+        self._sock = sock
+        self.family = sock.family
+        self.type = sock.type
+        self.proto = sock.proto
+
+    def fileno(self) -> int:
+        return self._sock.fileno()
+
+    def getsockopt(self, *args: object) -> bytes:
+        return self._sock.getsockopt(*args)
+
+    def close(self) -> None:
+        raise AssertionError("probing must not close the transport socket")
+
+
 def test_peer_connected_detects_eof_and_a_closed_websocket() -> None:
     left, right = socket_module.socketpair()
     try:
@@ -202,6 +364,72 @@ def test_peer_connected_detects_eof_and_a_closed_websocket() -> None:
     finally:
         left.close()
         right.close()
+
+
+def test_peer_connected_probes_a_transport_socket_wrapper_without_recv() -> None:
+    left, right = socket_module.socketpair()
+    try:
+        wrapper = TransportSocketLike(left)
+        assert not hasattr(wrapper, "recv")
+        transport = SimpleNamespace(get_extra_info=lambda name: wrapper)
+        ws = SimpleNamespace(state=State.OPEN, transport=transport)
+
+        assert peer_connected(ws) is True  # nothing waiting (EAGAIN)
+        right.send(b"x")
+        assert peer_connected(ws) is True  # pending data is not a disconnect
+        assert left.recv(1) == b"x"
+        assert peer_connected(ws) is True
+        right.close()
+        assert peer_connected(ws) is False  # EOF through the duplicated fd
+    finally:
+        left.close()
+        right.close()
+
+
+def test_peer_connected_checks_the_transport_closing_state() -> None:
+    sock = socket_module.socket(socket_module.AF_UNIX, socket_module.SOCK_STREAM)
+    try:
+        transport = SimpleNamespace(
+            get_extra_info=lambda name: TransportSocketLike(sock),
+            is_closing=lambda: True,
+        )
+        ws = SimpleNamespace(state=State.OPEN, transport=transport)
+
+        assert peer_connected(ws) is False
+    finally:
+        sock.close()
+
+
+@pytest.mark.parametrize("mode", ["abort", "close"])
+async def test_peer_connected_detects_a_real_closed_websocket(tmp_path: Path, mode: str) -> None:
+    socket_path = tmp_path / "ws.sock"
+    captured: asyncio.Future[object] = asyncio.get_running_loop().create_future()
+
+    async def handler(ws: object) -> None:
+        captured.set_result(ws)
+        with contextlib.suppress(ConnectionClosed):
+            async for _ in ws:  # type: ignore[attr-defined]
+                pass
+
+    async with unix_serve(handler, str(socket_path), ping_interval=None):
+        client = await unix_connect(str(socket_path), ping_interval=None)
+        ws = await captured
+        assert not hasattr(ws.transport.get_extra_info("socket"), "recv")
+        assert peer_connected(ws) is True
+
+        if mode == "abort":
+            client.transport.abort()
+        else:
+            await client.close()
+        for _ in range(100):
+            if not peer_connected(ws):
+                break
+            await asyncio.sleep(0.01)
+        else:
+            pytest.fail("peer_connected stayed true after the client closed")
+        assert peer_connected(ws) is False
+        if mode == "abort":
+            await client.wait_closed()
 
 
 def write_manifest(path: Path, components: list[dict[str, object]]) -> Path:
@@ -532,6 +760,7 @@ async def test_installing_an_already_installed_component_is_ready(
     assert accepted == {"id": "model-base", "state": READY, "installed": True}
     assert sandbox.calls() == []
     assert authorizer.calls == []
+    assert not sandbox.state.exists(), "the no-op path writes no state"
 
 
 async def test_a_second_model_is_busy_while_one_installs(
@@ -552,7 +781,8 @@ async def test_repeating_the_same_install_is_idempotent(
     sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("TEST_SNAPCTL_DELAY", "0.2")
-    mgr = manager(sandbox)
+    authorizer = FakeAuthorizer()
+    mgr = manager(sandbox, authorizer=authorizer)
 
     await mgr.install("model-base", PEER)
     accepted = await mgr.install("model-base", PEER)
@@ -560,6 +790,7 @@ async def test_repeating_the_same_install_is_idempotent(
     await mgr.wait_idle()
 
     assert sandbox.calls() == ["install +model-base"]
+    assert len(authorizer.calls) == 1, "an idempotent repeat prompts no one"
 
 
 async def test_remove_deletes_an_installed_component(sandbox: Sandbox) -> None:
@@ -578,18 +809,21 @@ async def test_remove_deletes_an_installed_component(sandbox: Sandbox) -> None:
 
 
 async def test_removing_an_absent_component_is_idempotent(sandbox: Sandbox) -> None:
-    mgr = manager(sandbox)
+    authorizer = FakeAuthorizer(Authorization(False, "unauthorized", "not allowed"))
+    mgr = manager(sandbox, authorizer=authorizer)
 
     accepted = await mgr.remove("model-base", PEER)
 
-    assert accepted["state"] == ABSENT
+    assert accepted == {"id": "model-base", "state": ABSENT, "installed": False}
     assert sandbox.calls() == []
+    assert authorizer.calls == []
+    assert not sandbox.state.exists()
 
 
-async def test_an_absent_remove_does_not_write_through_a_symlinked_temporary(
+async def test_an_absent_remove_writes_no_state_through_a_symlinked_temporary(
     sandbox: Sandbox,
 ) -> None:
-    """The absent fast path is unprivileged; its root state write must be safe."""
+    """The absent no-op is unprivileged: no prompt and no root state write."""
     target = sandbox.state.parent / "target"
     target.write_text("sentinel\n", encoding="utf-8")
     fixed_tmp = sandbox.state.with_name(sandbox.state.name + ".tmp")
@@ -603,8 +837,26 @@ async def test_an_absent_remove_does_not_write_through_a_symlinked_temporary(
     assert authorizer.calls == [], "an absent model needs no authorization"
     assert target.read_text(encoding="utf-8") == "sentinel\n"
     assert fixed_tmp.is_symlink(), "the old fixed temporary is not used"
+    assert not sandbox.state.exists(), "the no-op path writes no state file"
+
+
+async def test_an_install_state_write_does_not_follow_a_symlinked_temporary(
+    sandbox: Sandbox,
+) -> None:
+    target = sandbox.state.parent / "target"
+    target.write_text("sentinel\n", encoding="utf-8")
+    fixed_tmp = sandbox.state.with_name(sandbox.state.name + ".tmp")
+    fixed_tmp.symlink_to(target)
+    mgr = manager(sandbox)
+
+    accepted = await mgr.install("model-base", PEER)
+    await mgr.wait_idle()
+
+    assert accepted["state"] == DOWNLOADING
+    assert target.read_text(encoding="utf-8") == "sentinel\n"
+    assert fixed_tmp.is_symlink(), "the old fixed temporary is not used"
     state = json.loads(sandbox.state.read_text(encoding="utf-8"))
-    assert state["models"]["model-base"]["state"] == ABSENT
+    assert state["models"]["model-base"]["state"] == READY
     assert stat.S_IMODE(sandbox.state.stat().st_mode) == 0o600
 
 
@@ -631,6 +883,50 @@ async def test_a_denied_install_starts_nothing(sandbox: Sandbox) -> None:
     assert exc.value.code == "unauthorized"
     assert status_of(mgr).state == ABSENT
     assert sandbox.calls() == []
+    assert not sandbox.state.exists(), "a denial writes no state"
+
+
+async def test_an_install_writes_no_state_while_authorization_is_pending(
+    sandbox: Sandbox,
+) -> None:
+    authorizer = BlockingAuthorizer()
+    mgr = manager(sandbox, authorizer=authorizer)
+
+    task = asyncio.create_task(mgr.install("model-base", PEER))
+    await authorizer.started.wait()
+
+    assert status_of(mgr).state == ABSENT
+    assert not sandbox.state.exists()
+    assert sandbox.calls() == []
+    assert len(authorizer.calls) == 1
+
+    authorizer.release.set()
+    accepted = await task
+    assert accepted["state"] == DOWNLOADING
+    assert sandbox.state.exists(), "state is written after successful auth"
+    await mgr.wait_idle()
+
+
+async def test_a_remove_writes_no_state_while_authorization_is_pending(
+    sandbox: Sandbox,
+) -> None:
+    (sandbox.components / "model-base").mkdir()
+    authorizer = BlockingAuthorizer()
+    mgr = manager(sandbox, authorizer=authorizer)
+
+    task = asyncio.create_task(mgr.remove("model-base", PEER))
+    await authorizer.started.wait()
+
+    assert status_of(mgr).state == READY
+    assert not sandbox.state.exists()
+    assert sandbox.calls() == []
+    assert len(authorizer.calls) == 1
+
+    authorizer.release.set()
+    accepted = await task
+    assert accepted["state"] == REMOVING
+    assert sandbox.state.exists(), "state is written after successful auth"
+    await mgr.wait_idle()
 
 
 async def test_install_without_peer_credentials_fails_closed(sandbox: Sandbox) -> None:
@@ -641,6 +937,193 @@ async def test_install_without_peer_credentials_fails_closed(sandbox: Sandbox) -
 
     assert exc.value.code == "authorization_unavailable"
     assert sandbox.calls() == []
+
+
+async def test_install_without_a_start_time_snapshot_fails_closed(sandbox: Sandbox) -> None:
+    authorizer = FakeAuthorizer(Authorization(True))
+    mgr = manager(sandbox, authorizer=authorizer)
+    peer = PeerCredentials(pid=os.getpid(), uid=os.getuid(), gid=os.getgid(), start_time=None)
+
+    with pytest.raises(ModelError) as exc:
+        await mgr.install("model-base", peer)
+
+    assert exc.value.code == "authorization_unavailable"
+    assert authorizer.calls == []
+    assert sandbox.calls() == []
+    assert not sandbox.state.exists()
+
+
+async def test_only_one_authorization_in_flight_per_peer_across_models_and_connections(
+    sandbox: Sandbox,
+) -> None:
+    authorizer = BlockingAuthorizer()
+    mgr = manager(sandbox, authorizer=authorizer)
+    first_rpc = ModelRpc(mgr)
+    second_rpc = ModelRpc(mgr)
+
+    first = asyncio.create_task(
+        first_rpc.handle_message(
+            PEER,
+            {"type": "models.install", "rpc_version": "1", "id": "model-base"},
+        )
+    )
+    await authorizer.started.wait()
+
+    reply_other = await second_rpc.handle_message(
+        PEER,
+        {"type": "models.install", "rpc_version": "1", "id": "model-other"},
+    )
+    assert reply_other["type"] == "provider.error"
+    assert reply_other["code"] == "busy"
+    reply_repeat = await second_rpc.handle_message(
+        PEER,
+        {"type": "models.install", "rpc_version": "1", "id": "model-base"},
+    )
+    assert reply_repeat["type"] == "provider.error"
+    assert reply_repeat["code"] == "busy"
+    reply_remove = await second_rpc.handle_message(
+        PEER,
+        {"type": "models.remove", "rpc_version": "1", "id": "model-other"},
+    )
+    assert reply_remove["type"] == "provider.error"
+    assert reply_remove["code"] == "busy"
+    assert len(authorizer.calls) == 1, "only one polkit prompt"
+    assert sandbox.calls() == []
+    assert not sandbox.state.exists()
+    assert status_of(mgr).state == ABSENT
+
+    authorizer.release.set()
+    first_reply = await first
+    assert first_reply["type"] == "model.accepted"
+    assert first_reply["data"]["state"] == DOWNLOADING
+    await mgr.wait_idle()
+    assert sandbox.calls() == ["install +model-base"]
+
+
+def test_reservation_key_uses_the_captured_peer_snapshot() -> None:
+    key = ModelManager._peer_key(PEER)
+    assert key == (PEER.pid, PEER.uid, PEER.start_time)
+    assert (
+        ModelManager._peer_key(
+            PeerCredentials(
+                pid=PEER.pid, uid=PEER.uid, gid=PEER.gid, start_time=PEER.start_time + 1
+            )
+        )
+        != key
+    )
+    assert (
+        ModelManager._peer_key(
+            PeerCredentials(pid=PEER.pid, uid=PEER.uid, gid=PEER.gid, start_time=None)
+        )
+        is None
+    )
+    assert ModelManager._peer_key(None) is None
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected_code"),
+    [
+        (Authorization(False, "unauthorized", "not allowed"), "unauthorized"),
+        (Authorization(False, "cancelled", "dismissed"), "cancelled"),
+        (Authorization(False, "authorization_unavailable", "polkit"), "authorization_unavailable"),
+        (RuntimeError("authorizer failed"), "internal"),
+    ],
+)
+async def test_the_peer_reservation_is_cleared_on_every_rejection_or_error(
+    sandbox: Sandbox,
+    outcome: Authorization | Exception,
+    expected_code: str,
+) -> None:
+    authorizer = SequenceAuthorizer([outcome, Authorization(True)])
+    mgr = manager(sandbox, authorizer=authorizer)
+    rpc = ModelRpc(mgr)
+
+    first = await rpc.handle_message(
+        PEER,
+        {"type": "models.install", "rpc_version": "1", "id": "model-base"},
+    )
+    assert first["type"] == "provider.error"
+    assert first["code"] == expected_code
+
+    second = await rpc.handle_message(
+        PEER,
+        {"type": "models.install", "rpc_version": "1", "id": "model-base"},
+    )
+    assert second["type"] == "model.accepted", "the reservation was not left busy"
+    assert len(authorizer.calls) == 2
+    await mgr.wait_idle()
+
+
+async def test_busy_is_rechecked_after_authorization_and_clears_the_reservation(
+    sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TEST_SNAPCTL_DELAY", "0.5")
+    authorizer = BlockingFirstAuthorizer()
+    mgr = manager(sandbox, authorizer=authorizer)
+    rpc = ModelRpc(mgr)
+    other_peer = PeerCredentials(
+        pid=PEER.pid, uid=PEER.uid, gid=PEER.gid, start_time=PEER.start_time + 1
+    )
+
+    first = asyncio.create_task(
+        rpc.handle_message(
+            PEER,
+            {"type": "models.install", "rpc_version": "1", "id": "model-base"},
+        )
+    )
+    await authorizer.started.wait()
+    # A different peer snapshot is not blocked by the first peer's reservation
+    # and starts an operation while the first peer is still being prompted.
+    second = await rpc.handle_message(
+        other_peer,
+        {"type": "models.install", "rpc_version": "1", "id": "model-other"},
+    )
+    assert second["type"] == "model.accepted"
+    assert second["data"]["state"] == DOWNLOADING
+
+    authorizer.release.set()
+    reply = await first
+    assert reply["type"] == "provider.error"
+    assert reply["code"] == "busy"
+    assert len(authorizer.calls) == 2, "the first request prompted only once"
+
+    await mgr.wait_idle()
+    assert sandbox.calls() == ["install +model-other"]
+    retry = await rpc.handle_message(
+        PEER,
+        {"type": "models.install", "rpc_version": "1", "id": "model-base"},
+    )
+    assert retry["type"] == "model.accepted", "the busy path cleared the reservation"
+    assert len(authorizer.calls) == 3
+    await mgr.wait_idle()
+
+
+async def test_the_peer_reservation_is_cleared_when_the_request_is_cancelled(
+    sandbox: Sandbox,
+) -> None:
+    authorizer = BlockingAuthorizer()
+    mgr = manager(sandbox, authorizer=authorizer)
+    rpc = ModelRpc(mgr)
+
+    first = asyncio.create_task(
+        rpc.handle_message(
+            PEER,
+            {"type": "models.install", "rpc_version": "1", "id": "model-base"},
+        )
+    )
+    await authorizer.started.wait()
+    first.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+
+    authorizer.release.set()
+    second = await rpc.handle_message(
+        PEER,
+        {"type": "models.install", "rpc_version": "1", "id": "model-base"},
+    )
+    assert second["type"] == "model.accepted"
+    assert len(authorizer.calls) == 2
+    await mgr.wait_idle()
 
 
 async def test_an_install_does_not_start_if_the_peer_disconnects_while_authorizing(
@@ -670,6 +1153,16 @@ async def test_an_install_does_not_start_if_the_peer_disconnects_while_authorizi
     assert reply["code"] == "cancelled"
     assert sandbox.calls() == []
     assert status_of(mgr).state == ABSENT
+
+    # The reservation cleared on the cancelled path too.
+    reply = await rpc.handle_message(
+        PEER,
+        {"type": "models.install", "rpc_version": "1", "id": "model-base"},
+        connected=lambda: True,
+    )
+    assert reply["type"] == "model.accepted"
+    assert len(authorizer.calls) == 2
+    await mgr.wait_idle()
 
 
 async def test_a_remove_does_not_start_if_the_peer_disconnects_while_authorizing(
@@ -906,6 +1399,7 @@ async def test_the_provider_socket_serves_the_model_rpc(sandbox: Sandbox, tmp_pa
             assert authorizer.calls[0][0].pid == os.getpid()
             assert authorizer.calls[0][0].uid == os.getuid()
             assert authorizer.calls[0][0].gid == os.getgid()
+            assert authorizer.calls[0][0].start_time is not None
 
             # An out-of-band install while the server runs flips to ready.
             other = sandbox.components / "model-other"
@@ -916,3 +1410,38 @@ async def test_the_provider_socket_serves_the_model_rpc(sandbox: Sandbox, tmp_pa
             assert by_id["model-other"]["state"] == READY
 
     await mgr.wait_idle()
+
+
+async def test_the_start_time_snapshot_is_taken_before_the_greeting(
+    sandbox: Sandbox, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A later /proc change cannot alter the subject used for authorization."""
+    current = {"start_time": 111}
+    reads: list[int] = []
+
+    def fake_start_time(pid: int) -> int | None:
+        reads.append(pid)
+        return current["start_time"]
+
+    monkeypatch.setattr(transport_ws, "start_time", fake_start_time)
+    authorizer = FakeAuthorizer()
+    mgr = manager(sandbox, authorizer=authorizer)
+    socket_path = tmp_path / "provider.sock"
+
+    async with serve_unix(FakeAdapter(), socket_path, control=ModelRpc(mgr)):
+        async with unix_connect(str(socket_path), ping_interval=None) as ws:
+            greeting = json.loads(await ws.recv())
+            assert greeting["type"] == "session.created"
+            # The snapshot was taken at handler start, before the greeting.
+            assert reads == [os.getpid()]
+
+            # Simulate /proc changing between acceptance and authorization.
+            current["start_time"] = 999
+            await ws.send(
+                json.dumps({"type": "models.install", "rpc_version": "1", "id": "model-base"})
+            )
+            accepted = json.loads(await ws.recv())
+            assert accepted["type"] == "model.accepted"
+            assert authorizer.calls[0][0].start_time == 111
+            assert reads == [os.getpid()]
+            await mgr.wait_idle()
