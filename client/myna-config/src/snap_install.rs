@@ -33,6 +33,11 @@ pub fn components_request(snap: &str) -> String {
     format!("POST /v2/snaps/{snap} (install components)")
 }
 
+/// How a failure report names the request that aborts snapd's change.
+pub fn abort_request(change_id: &str) -> String {
+    format!("POST /v2/changes/{change_id} (abort)")
+}
+
 /// How every store error line starts in the journal.
 pub const STORE_ERROR_PREFIX: &str = "myna-config: store: ";
 

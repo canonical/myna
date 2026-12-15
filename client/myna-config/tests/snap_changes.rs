@@ -5,7 +5,8 @@
 )]
 
 use myna_config::snap_changes::{
-    apply_progress, parse_change, parse_changes, pending_install, ApplyProgress,
+    apply_progress, failed_install, parse_change, parse_changes, parse_history, pending_install,
+    ApplyProgress,
 };
 
 #[test]
@@ -277,4 +278,35 @@ fn a_held_change_snapd_has_finished_is_not_in_progress() {
     .unwrap();
 
     assert!(changes.is_empty(), "{changes:?}");
+}
+
+/// A wizard opened after an install failed finds it in snapd's history, but
+/// only while that was the snap's last install.
+#[test]
+fn a_failed_install_is_found_only_while_it_is_the_last() {
+    let install = |id: &str, snap: &str, status: &str| {
+        serde_json::json!({"id": id, "kind": "install-snap", "ready": true, "status": status,
+            "summary": format!("Install \"{snap}\" snap from \"latest/edge\" channel")})
+    };
+    let history = |changes: Vec<serde_json::Value>| parse_history(changes.into()).unwrap();
+    let failed = history(vec![
+        install("1", "myna-parakeet", "Done"),
+        install("2", "myna-parakeet", "Error"),
+        install("3", "myna", "Done"),
+    ]);
+    assert_eq!(
+        failed_install(&failed, "myna-parakeet").map(|c| c.id()),
+        Some("2")
+    );
+    assert!(failed_install(&failed, "myna").is_none());
+    assert!(failed_install(&failed, "myna-whisper").is_none());
+    let undone = history(vec![install("4", "myna-parakeet", "Undone")]);
+    assert!(failed_install(&undone, "myna-parakeet").is_some());
+    let retried = history(vec![
+        install("2", "myna-parakeet", "Error"),
+        install("5", "myna-parakeet", "Done"),
+    ]);
+    assert!(failed_install(&retried, "myna-parakeet").is_none());
+    let held = history(vec![install("6", "myna-parakeet", "Hold")]);
+    assert!(failed_install(&held, "myna-parakeet").is_none());
 }

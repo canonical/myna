@@ -19,7 +19,7 @@ use crate::ports::{
     SetUpPlan, SystemConfigurator, SystemConfiguratorError, SystemConfiguratorFailure,
 };
 use crate::snap_changes::ChangeInProgress;
-use crate::snap_install::{install_request, INSTALL_FLAG, STORE_ERROR_PREFIX};
+use crate::snap_install::{abort_request, install_request, INSTALL_FLAG, STORE_ERROR_PREFIX};
 
 /// Fixed plug reference the direct snapd adapter is willing to send. Any
 /// switch step whose typed target does not match these exact allowlists is
@@ -164,6 +164,27 @@ impl SystemConfigurator for PkexecSystemConfigurator {
             .changes_in_progress(cancellation)
             .await
             .map_err(|error| error.to_string())
+    }
+
+    async fn finished_changes(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<Vec<ChangeInProgress>, String> {
+        self.snapd
+            .all_changes(cancellation)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    async fn abort_change(
+        &self,
+        change_id: &str,
+        cancellation: CancellationToken,
+    ) -> Result<(), SystemConfiguratorError> {
+        self.snapd
+            .abort_change(change_id, cancellation)
+            .await
+            .map_err(|error| snapd_error_to_system_error(abort_request(change_id), error))
     }
 
     async fn user_daemons_enabled(&self, cancellation: CancellationToken) -> Result<bool, String> {

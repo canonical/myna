@@ -41,11 +41,14 @@ use crate::addons::{is_addon, is_addon_component};
 use crate::command::CancellationToken;
 use crate::diagnostics::InstalledSnap;
 use crate::domain::ContentConnections;
-use crate::snap_changes::{parse_change, parse_changes, ChangeInProgress};
+use crate::snap_changes::{parse_change, parse_changes, parse_history, ChangeInProgress};
 
 /// Every change snapd has not finished. Not `for=<snap>`: snapd cannot name
 /// the snap of the `snapctl-install` change a model download runs in.
 const CHANGES_IN_PROGRESS: &str = "/v2/changes?select=in-progress";
+
+/// Every change snapd remembers, finished ones too.
+const CHANGES_ALL: &str = "/v2/changes?select=all";
 
 /// Unlike `/v2/snaps/system/conf`, which answers a user 401, this lists the
 /// experimental flags to anyone.
@@ -59,6 +62,9 @@ const SNAPS: &str = "/v2/snaps";
 const CONTENT_CONNECTIONS: &str = "/v2/connections?select=all&interface=content";
 
 /// An install from the channel the deb was built to install from.
+/// What aborts a change: the only action snapd's change endpoint takes.
+const ABORT_BODY: &str = r#"{"action":"abort"}"#;
+
 fn install_body() -> String {
     serde_json::json!({ "action": "install", "channel": crate::snap_install::INSTALL_CHANNEL })
         .to_string()
@@ -399,6 +405,27 @@ pub trait SnapdClient {
         Ok(Vec::new())
     }
 
+    /// The changes snapd remembers, finished ones too, oldest first, read
+    /// as the user.
+    async fn all_changes(
+        &self,
+        _cancellation: CancellationToken,
+    ) -> Result<Vec<ChangeInProgress>, SnapdError> {
+        Ok(Vec::new())
+    }
+
+    /// Ask snapd to abort the unfinished change `change_id`: it undoes what
+    /// it did. snapd asks polkit for `manage`, as for the install itself.
+    async fn abort_change(
+        &self,
+        change_id: &str,
+        _cancellation: CancellationToken,
+    ) -> Result<(), SnapdError> {
+        Err(SnapdError::Transport {
+            message: format!("cannot abort change {change_id} here"),
+        })
+    }
+
     /// Whether `experimental.user-daemons` is on, read as the user.
     async fn user_daemons_enabled(
         &self,
@@ -545,6 +572,60 @@ impl SnapdClient for UnixSocketSnapdClient {
             blocking_changes_in_progress(&socket_path, timeouts, cancellation)
         });
         handle.await.map_err(worker_panicked)?
+    }
+
+    async fn all_changes(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<Vec<ChangeInProgress>, SnapdError> {
+        let socket_path = self.socket_path.clone();
+        let timeouts = self.timeouts;
+        let handle = gio::spawn_blocking(move || {
+            let result = blocking_get(
+                &socket_path,
+                timeouts,
+                CHANGES_ALL,
+                "the changes history",
+                &cancellation,
+            )?;
+            parse_history(result.json).map_err(|message| SnapdError::Protocol {
+                message: format!("could not parse the changes history: {message}"),
+                body: result.body,
+            })
+        });
+        handle.await.map_err(worker_panicked)?
+    }
+
+    async fn abort_change(
+        &self,
+        change_id: &str,
+        cancellation: CancellationToken,
+    ) -> Result<(), SnapdError> {
+        if !is_valid_change_id(change_id) {
+            return Err(SnapdError::Protocol {
+                message: format!("refusing to abort invalid change id: {change_id:?}"),
+                body: String::new(),
+            });
+        }
+        let (socket_path, timeouts) = (self.socket_path.clone(), self.timeouts);
+        let path = format!("/v2/changes/{change_id}");
+        let handle = gio::spawn_blocking(move || {
+            blocking_start(
+                &socket_path,
+                timeouts,
+                "POST",
+                &path,
+                ABORT_BODY,
+                &cancellation,
+            )
+        });
+        match handle.await.map_err(worker_panicked)?? {
+            Started::Sync => Ok(()),
+            Started::Change(_) => Err(SnapdError::Protocol {
+                message: "snapd answered an abort with a change".to_owned(),
+                body: String::new(),
+            }),
+        }
     }
 
     async fn user_daemons_enabled(

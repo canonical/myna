@@ -11,6 +11,7 @@ use crate::domain::{
     ClientSettingValue, CommandResult, ConnectionSnapshot,
 };
 use crate::snap_changes::{apply_progress, ApplyProgress, ChangeInProgress};
+use crate::snap_install::abort_request;
 
 pub type ClientSettingsCallback = Box<dyn Fn(ClientSetting) + 'static>;
 
@@ -81,6 +82,30 @@ pub trait SystemConfigurator {
         _cancellation: CancellationToken,
     ) -> Result<Vec<ChangeInProgress>, String> {
         Ok(Vec::new())
+    }
+
+    /// The changes snapd remembers, finished ones too, oldest first, read as
+    /// the user.
+    async fn finished_changes(
+        &self,
+        _cancellation: CancellationToken,
+    ) -> Result<Vec<ChangeInProgress>, String> {
+        Ok(Vec::new())
+    }
+
+    /// Abort snapd's unfinished change `change_id`, as the user: snapd raises
+    /// polkit's prompt itself, as for the install. The change is undone, and
+    /// what follows it sees it end as such.
+    async fn abort_change(
+        &self,
+        change_id: &str,
+        _cancellation: CancellationToken,
+    ) -> Result<(), SystemConfiguratorError> {
+        Err(SystemConfiguratorError::snapd_execution(
+            abort_request(change_id),
+            None,
+            "not supported here".to_owned(),
+        ))
     }
 
     /// Whether snapd's `experimental.user-daemons` flag is on, read as the

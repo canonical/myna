@@ -222,6 +222,26 @@ pub fn parse_changes(result: serde_json::Value) -> Result<Vec<ChangeInProgress>,
         .map_err(|error| error.to_string())
 }
 
+/// The `result` of a changes listing as it stands, finished changes too:
+/// `select=all`, oldest first.
+pub fn parse_history(result: serde_json::Value) -> Result<Vec<ChangeInProgress>, String> {
+    serde_json::from_value(result).map_err(|error| error.to_string())
+}
+
+/// The install of `snap` that failed last, when snapd's `history` ends there:
+/// the newest install of it ended as an error or was undone. One that
+/// finished well, or none, is no failure to report.
+pub fn failed_install<'a>(
+    history: &'a [ChangeInProgress],
+    snap: &str,
+) -> Option<&'a ChangeInProgress> {
+    history
+        .iter()
+        .rev()
+        .find(|change| change.kind == "install-snap" && names(&change.summary, &[snap]))
+        .filter(|change| change.ready && matches!(change.status(), "Error" | "Undone"))
+}
+
 /// What an apply on one backend is waiting on in snapd.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ApplyProgress {
