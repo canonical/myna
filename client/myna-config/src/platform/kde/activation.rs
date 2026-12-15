@@ -407,7 +407,7 @@ impl Activation for KglobalaccelActivation {
             None,
             gio::DBusSignalFlags::NONE,
             {
-                let changed = changed.clone();
+                let changed = std::rc::Rc::clone(&changed);
                 move |_| changed()
             },
         );

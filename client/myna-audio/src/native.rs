@@ -829,7 +829,7 @@ fn graph_has_source(
     let _listener = registry
         .add_listener_local()
         .global({
-            let found = found.clone();
+            let found = Rc::clone(&found);
             let target = target.map(str::to_string);
             move |global| {
                 use pipewire::types::ObjectType;
@@ -966,7 +966,7 @@ fn capture_session(
     let ending: Rc<RefCell<Option<Ending>>> = Rc::new(RefCell::new(None));
     let end = {
         let main_loop = main_loop.clone();
-        let ending = ending.clone();
+        let ending = Rc::clone(&ending);
         move |why: Ending| {
             ending.borrow_mut().get_or_insert(why);
             main_loop.quit();
@@ -979,12 +979,12 @@ fn capture_session(
     // Poll timer: drains the realtime ring, and observes stop, abort and the
     // phase deadlines in every phase, from discovery on (FR-012, SC-009).
     let timer = main_loop.loop_().add_timer({
-        let supervisor = supervisor.clone();
+        let supervisor = Rc::clone(&supervisor);
         let stop = spec.stop.clone();
         let end = end.clone();
-        let producer = producer.clone();
-        let mixer = mixer.clone();
-        let legs = legs.clone();
+        let producer = Rc::clone(producer);
+        let mixer = Rc::clone(&mixer);
+        let legs = Rc::clone(&legs);
         move |_| {
             let now = Instant::now();
             let dead: Vec<u32> = legs
@@ -1066,10 +1066,10 @@ fn capture_session(
     let open = {
         let (core, ctx, supervisor, mixer, legs, end) = (
             core.clone(),
-            ctx.clone(),
-            supervisor.clone(),
-            mixer.clone(),
-            legs.clone(),
+            Rc::clone(&ctx),
+            Rc::clone(&supervisor),
+            Rc::clone(&mixer),
+            Rc::clone(&legs),
             end.clone(),
         );
         let app = spec.kind == TargetKind::App;
@@ -1098,7 +1098,7 @@ fn capture_session(
             .add_listener_local()
             .global({
                 let open = open.clone();
-                let mixer = mixer.clone();
+                let mixer = Rc::clone(&mixer);
                 move |global| {
                     if global.type_ != ObjectType::Node || mixer.borrow().holds(global.id) {
                         return;
@@ -1119,8 +1119,8 @@ fn capture_session(
                 }
             })
             .global_remove({
-                let legs = legs.clone();
-                let mixer = mixer.clone();
+                let legs = Rc::clone(&legs);
+                let mixer = Rc::clone(&mixer);
                 move |id| close_leg(&legs, &mixer, id)
             })
             .register();
@@ -1232,9 +1232,9 @@ fn open_leg(
         .state_changed({
             let end = end.clone();
             let target = target.map(str::to_owned);
-            let supervisor = supervisor.clone();
-            let shared = shared.clone();
-            let dead = dead.clone();
+            let supervisor = Rc::clone(supervisor);
+            let shared = Arc::clone(&shared);
+            let dead = Rc::clone(&dead);
             move |_stream, _ud, _old, new| {
                 shared.epoch.fetch_add(1, Ordering::AcqRel);
                 if matches!(new, StreamState::Paused | StreamState::Streaming) {
@@ -1260,7 +1260,7 @@ fn open_leg(
     // listener mutably, and this one runs on the data thread.
     let path = DataPath::new(
         ring,
-        shared.clone(),
+        Arc::clone(&shared),
         Mix::new(
             selection.as_deref(),
             stream_channels as usize,
@@ -2119,7 +2119,11 @@ mod tests {
     fn data_path(capacity: usize, mix: Mix) -> (DataPath, rtrb::Consumer<u8>, Arc<Shared>) {
         let (tx, rx) = rtrb::RingBuffer::new(capacity);
         let shared = Arc::new(Shared::default());
-        (DataPath::new(tx, shared.clone(), mix, 16_000), rx, shared)
+        (
+            DataPath::new(tx, Arc::clone(&shared), mix, 16_000),
+            rx,
+            shared,
+        )
     }
 
     fn mono() -> Mix {
@@ -2131,7 +2135,10 @@ mod tests {
         let ring = crate::ring::Ring::new(1 << 20, fmt);
         let (stats, _) = tokio::sync::watch::channel(crate::AudioStats::default());
         let (health, _) = tokio::sync::watch::channel(myna_core::CaptureHealth::Opening);
-        (Producer::new(ring.clone(), stats, health, fmt, 2, 2), ring)
+        (
+            Producer::new(Arc::clone(&ring), stats, health, fmt, 2, 2),
+            ring,
+        )
     }
 
     #[test]

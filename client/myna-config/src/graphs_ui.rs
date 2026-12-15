@@ -723,7 +723,7 @@ fn record_shortcut(ui: &std::rc::Weak<ProcessingUi>, id: &str, over: &gtk::Widge
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     keys.connect_key_pressed({
-        let (ui, id, dialog) = (ui.clone(), id.to_owned(), dialog.downgrade());
+        let (ui, id, dialog) = (std::rc::Weak::clone(ui), id.to_owned(), dialog.downgrade());
         move |_, key, _, state| {
             let Some(dialog) = dialog.upgrade() else {
                 return glib::Propagation::Proceed;
@@ -853,7 +853,7 @@ fn turn_on_button(
         let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
         move |button| {
             button.set_sensitive(false);
-            let (ui, id, popover) = (ui.clone(), id.clone(), popover.clone());
+            let (ui, id, popover) = (std::rc::Weak::clone(&ui), id.clone(), popover.clone());
             glib::spawn_future_local(async move {
                 let components = crate::platform::Platform::current().components();
                 let done = crate::platform::enable_clipboard_host(components.as_ref()).await;
@@ -1069,7 +1069,7 @@ fn pick_file(
     if let Some(folder) = was.and_then(Path::parent).filter(|p| p.is_absolute()) {
         dialog.set_initial_folder(Some(&gio::File::for_path(folder)));
     }
-    let (ui, id) = (ui.clone(), id.to_owned());
+    let (ui, id) = (std::rc::Weak::clone(ui), id.to_owned());
     let window = strong.root().and_downcast::<gtk::Window>();
     let done = move |chosen: Result<gio::File, glib::Error>| {
         // A dismissed chooser is an error that says nothing.
@@ -1240,7 +1240,7 @@ pub(crate) fn source_chip_with(
     });
     refresh(true);
     popover.connect_show({
-        let refresh = refresh.clone();
+        let refresh = Rc::clone(&refresh);
         move |_| refresh(true)
     });
     // Devices and applications come and go, and the sound server may still
@@ -2414,7 +2414,7 @@ mod tests {
         let switched = Rc::default();
         let hub = Rc::new(Switches(Rc::clone(&switched), true));
         let weak: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
-            Rc::downgrade(&(hub.clone() as Rc<dyn crate::processing_ui::ModelHub>));
+            Rc::downgrade(&(Rc::clone(&hub) as Rc<dyn crate::processing_ui::ModelHub>));
         ui.set_model_hub(weak);
         (ui, hub, switched)
     }
@@ -2596,7 +2596,7 @@ mod tests {
             let (ui, _hub, _asked) = with_switches();
             let hub = Rc::new(Switches(Rc::default(), false));
             let weak: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
-                Rc::downgrade(&(hub.clone() as Rc<dyn crate::processing_ui::ModelHub>));
+                Rc::downgrade(&(Rc::clone(&hub) as Rc<dyn crate::processing_ui::ModelHub>));
             ui.set_model_hub(weak);
             let checked = |ui: &Rc<ProcessingUi>| -> Vec<String> {
                 let list = model_list(ui, "clean-and-tidy", None, &gtk::Popover::new());

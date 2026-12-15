@@ -158,7 +158,7 @@ impl X11Host {
         });
         host.claim().map_err(HostError::X)?;
         host.watch(&surface);
-        hud.set_host(host.clone());
+        hud.set_host(Rc::clone(&host) as Rc<dyn Host>);
         Ok(host)
     }
 

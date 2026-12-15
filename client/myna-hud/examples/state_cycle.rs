@@ -31,7 +31,7 @@ fn main() {
             wire::RECORDING,
         ];
         for (i, state) in steps.into_iter().enumerate() {
-            let hud = hud.clone();
+            let hud = std::rc::Rc::clone(&hud);
             gtk::glib::timeout_add_local_once(
                 std::time::Duration::from_millis(800 * (i as u64 + 1)),
                 move || {

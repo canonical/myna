@@ -31,9 +31,9 @@ struct Recorder {
 type Shared = Rc<RefCell<Recorder>>;
 
 fn service(recorder: &Shared) -> DictationService {
-    let s1 = recorder.clone();
-    let s2 = recorder.clone();
-    let s3 = recorder.clone();
+    let s1 = Rc::clone(recorder);
+    let s2 = Rc::clone(recorder);
+    let s3 = Rc::clone(recorder);
     DictationService::builder()
         .on_state_changed(move |state, status_message| {
             s1.borrow_mut().events.push(Event::State {
@@ -295,7 +295,7 @@ fn activity(text: &str) -> String {
 /// A service that records what it said and what it was doing.
 fn listening() -> (DictationService, Rc<RefCell<Vec<String>>>) {
     let log: Rc<RefCell<Vec<String>>> = Rc::default();
-    let (said, doing) = (log.clone(), log.clone());
+    let (said, doing) = (Rc::clone(&log), Rc::clone(&log));
     let mut svc = DictationService::builder()
         .on_announcement(move |a| said.borrow_mut().push(format!("say {}", a.text)))
         .on_activity_changed(move |a| {
@@ -393,7 +393,7 @@ type Drafts = Rc<RefCell<Vec<(String, String)>>>;
 
 fn drafting() -> (DictationService, Drafts) {
     let drafts: Drafts = Rc::default();
-    let seen = drafts.clone();
+    let seen = Rc::clone(&drafts);
     let mut svc = DictationService::builder()
         .on_draft_changed(move |text, tail| {
             seen.borrow_mut().push((text.to_owned(), tail.to_owned()));

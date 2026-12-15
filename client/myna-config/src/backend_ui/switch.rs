@@ -765,8 +765,8 @@ mod tests {
             store: snapd_store,
             plans: RefCell::default(),
         });
-        let controller = BackendController::new(machine.clone());
-        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), machine.clone());
+        let controller = BackendController::new(Rc::clone(&machine) as _);
+        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), Rc::clone(&machine) as _);
         *ui.store.borrow_mut() = Some(ui_store);
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);

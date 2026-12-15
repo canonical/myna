@@ -1380,7 +1380,7 @@ impl IbusInjector {
                 b.serve_at(
                     ENGINE_PATH,
                     EngineObject {
-                        state: state.clone(),
+                        state: Arc::clone(&state),
                     },
                 )
             })
@@ -1567,7 +1567,7 @@ impl Injector for IbusInjector {
         );
         Ok(Box::new(IbusTarget {
             conn: self.conn.clone(),
-            state: self.state.clone(),
+            state: Arc::clone(&self.state),
             lease,
             preedit_active: false,
             held: Vec::new(),

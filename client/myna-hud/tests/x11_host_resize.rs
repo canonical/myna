@@ -227,7 +227,7 @@ fn the_pill_is_never_laid_out_under_its_content() {
     let log = Arc::new(Mutex::new(Vec::new()));
     {
         let stderr = hud.0.stderr.take().unwrap();
-        let (criticals, log) = (criticals.clone(), log.clone());
+        let (criticals, log) = (Arc::clone(&criticals), Arc::clone(&log));
         std::thread::spawn(move || {
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
                 if line.contains("CRITICAL") {
@@ -358,7 +358,7 @@ impl DraftRig {
         let log = Arc::new(Mutex::new(Vec::new()));
         {
             let stderr = hud.0.stderr.take().unwrap();
-            let log = log.clone();
+            let log = Arc::clone(&log);
             std::thread::spawn(move || {
                 for line in BufReader::new(stderr).lines().map_while(Result::ok) {
                     log.lock().unwrap().push(line);

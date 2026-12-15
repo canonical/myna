@@ -119,7 +119,7 @@ impl PortalAppearance {
             return fallback;
         };
         let answers = Rc::new(RefCell::new(Answers::from_namespace(&settings)));
-        let updates = follow(connection, answers.clone(), || {});
+        let updates = follow(connection, Rc::clone(&answers), || {});
         Rc::new(Self {
             connection: connection.clone(),
             answers,
@@ -185,8 +185,8 @@ impl Appearance for PortalAppearance {
 
     fn watch(&self, changed: Box<dyn Fn(Freshness)>) -> Subscription {
         let changed: Rc<dyn Fn(Freshness)> = changed.into();
-        let portal = follow(&self.connection, self.answers.clone(), {
-            let changed = changed.clone();
+        let portal = follow(&self.connection, Rc::clone(&self.answers), {
+            let changed = Rc::clone(&changed);
             move || changed(Freshness::Current)
         });
         let fallback = self

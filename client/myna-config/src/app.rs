@@ -115,7 +115,7 @@ fn build_window(application: &adw::Application) {
         let runner = std::sync::Arc::new(crate::command::GioCommandRunner);
         let components = crate::onboarding_ui::assess_machine(
             &crate::adapters::snap_backend::SnapBackendRepository::new(
-                runner.clone(),
+                std::sync::Arc::clone(&runner) as _,
                 std::sync::Arc::new(crate::adapters::snapd_client::UnixSocketSnapdClient::new()),
             ),
             &crate::adapters::system_configurator::PkexecSystemConfigurator::new(runner),
@@ -193,7 +193,7 @@ pub(crate) fn build_settings_window(
                         MynaSettingsController::load(Rc::new(settings) as Rc<dyn ClientSettings>);
                     let spoken_language = crate::backend_ui::spoken_language_group();
                     let page =
-                        build_myna_page(controller.clone(), writer, &overlay, &spoken_language);
+                        build_myna_page(Rc::clone(&controller), writer, &overlay, &spoken_language);
                     let general = crate::backend_ui::GeneralSettings {
                         spoken_language,
                         controller,
@@ -482,7 +482,7 @@ impl Drop for RowBinding {
             cancel_source(source);
             if let Some(value) = commit.borrow_mut().flush() {
                 if let Ok(request) = controller.set(key, ClientSettingValue::Text(value)) {
-                    persist_request(writer.clone(), controller.clone(), request, None);
+                    persist_request(writer.clone(), Rc::clone(controller), request, None);
                 }
             }
         }
@@ -623,14 +623,19 @@ fn ready_page(
                     setting.value().as_list().unwrap_or_default(),
                     overlay.clone(),
                     Box::new({
-                        let controller = controller.clone();
+                        let controller = Rc::clone(&controller);
                         let key = plan.key.clone();
                         let writer = writer.clone();
                         move |values| {
                             if let Ok(request) =
                                 controller.set(&key, ClientSettingValue::List(values))
                             {
-                                persist_request(writer.clone(), controller.clone(), request, None);
+                                persist_request(
+                                    writer.clone(),
+                                    Rc::clone(&controller),
+                                    request,
+                                    None,
+                                );
                             }
                         }
                     }),
@@ -663,10 +668,10 @@ fn ready_page(
                 }
                 let updating = Rc::new(Cell::new(false));
                 row.connect_selected_notify({
-                    let controller = controller.clone();
+                    let controller = Rc::clone(&controller);
                     let key = plan.key.clone();
                     let choices = plan.choices.clone();
-                    let updating = updating.clone();
+                    let updating = Rc::clone(&updating);
                     let writer = writer.clone();
                     move |row| {
                         if !updating.get() {
@@ -676,7 +681,7 @@ fn ready_page(
                                 {
                                     persist_request(
                                         writer.clone(),
-                                        controller.clone(),
+                                        Rc::clone(&controller),
                                         request,
                                         None,
                                     );
@@ -709,9 +714,9 @@ fn ready_page(
                 describe(&row, &plan.description);
                 let updating = Rc::new(Cell::new(false));
                 row.connect_value_notify({
-                    let controller = controller.clone();
+                    let controller = Rc::clone(&controller);
                     let key = plan.key.clone();
-                    let updating = updating.clone();
+                    let updating = Rc::clone(&updating);
                     let writer = writer.clone();
                     move |row| {
                         if updating.get() {
@@ -721,7 +726,7 @@ fn ready_page(
                         if let Ok(request) =
                             controller.set(&key, ClientSettingValue::Integer(value))
                         {
-                            persist_request(writer.clone(), controller.clone(), request, None);
+                            persist_request(writer.clone(), Rc::clone(&controller), request, None);
                         }
                     }
                 });
@@ -744,9 +749,9 @@ fn ready_page(
                 describe(&row, &plan.description);
                 let updating = Rc::new(Cell::new(false));
                 row.connect_active_notify({
-                    let controller = controller.clone();
+                    let controller = Rc::clone(&controller);
                     let key = plan.key.clone();
-                    let updating = updating.clone();
+                    let updating = Rc::clone(&updating);
                     let writer = writer.clone();
                     move |row| {
                         if updating.get() {
@@ -755,7 +760,7 @@ fn ready_page(
                         if let Ok(request) =
                             controller.set(&key, ClientSettingValue::Boolean(row.is_active()))
                         {
-                            persist_request(writer.clone(), controller.clone(), request, None);
+                            persist_request(writer.clone(), Rc::clone(&controller), request, None);
                         }
                     }
                 });
@@ -783,11 +788,11 @@ fn ready_page(
                 )));
                 let source = Rc::new(RefCell::new(None));
                 row.connect_changed({
-                    let controller = controller.clone();
+                    let controller = Rc::clone(&controller);
                     let key = plan.key.clone();
-                    let updating = updating.clone();
-                    let commit = commit.clone();
-                    let source = source.clone();
+                    let updating = Rc::clone(&updating);
+                    let commit = Rc::clone(&commit);
+                    let source = Rc::clone(&source);
                     let writer = writer.clone();
                     move |changed_row| {
                         if updating.get() {
@@ -799,10 +804,10 @@ fn ready_page(
                         else {
                             return;
                         };
-                        let controller = controller.clone();
+                        let controller = Rc::clone(&controller);
                         let key = key.clone();
-                        let commit = commit.clone();
-                        let source_slot = source.clone();
+                        let commit = Rc::clone(&commit);
+                        let source_slot = Rc::clone(&source);
                         let writer = writer.clone();
                         let hold =
                             gio::Application::default().map(|application| application.hold());
@@ -823,11 +828,11 @@ fn ready_page(
                     }
                 });
                 row.connect_apply({
-                    let controller = controller.clone();
+                    let controller = Rc::clone(&controller);
                     let key = plan.key.clone();
-                    let updating = updating.clone();
-                    let commit = commit.clone();
-                    let source = source.clone();
+                    let updating = Rc::clone(&updating);
+                    let commit = Rc::clone(&commit);
+                    let source = Rc::clone(&source);
                     let writer = writer.clone();
                     move |row| {
                         if updating.get() {
@@ -839,7 +844,7 @@ fn ready_page(
                             return;
                         };
                         if let Ok(request) = controller.set(&key, ClientSettingValue::Text(value)) {
-                            persist_request(writer.clone(), controller.clone(), request, None);
+                            persist_request(writer.clone(), Rc::clone(&controller), request, None);
                         }
                     }
                 });
@@ -852,7 +857,7 @@ fn ready_page(
                         updating,
                         commit,
                         source,
-                        controller: controller.clone(),
+                        controller: Rc::clone(&controller),
                         writer: writer.clone(),
                     },
                 );
@@ -862,7 +867,7 @@ fn ready_page(
     }
     attach_sound_preview(&bindings.borrow(), overlay);
     page.connect_map({
-        let bindings = bindings.clone();
+        let bindings = Rc::clone(&bindings);
         move |_| {
             let _ = &bindings;
         }

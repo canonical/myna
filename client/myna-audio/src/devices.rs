@@ -131,7 +131,7 @@ fn run_registry(
     let known: Rc<RefCell<HashMap<u32, InputDevice>>> = Rc::new(RefCell::new(HashMap::new()));
     let publish = {
         let dev_tx = dev_tx.clone();
-        let known = known.clone();
+        let known = Rc::clone(&known);
         move || {
             let mut list: Vec<InputDevice> = known.borrow().values().cloned().collect();
             list.sort_by(|a, b| a.node_name.cmp(&b.node_name));
@@ -144,7 +144,7 @@ fn run_registry(
     let _listener = registry
         .add_listener_local()
         .global({
-            let known = known.clone();
+            let known = Rc::clone(&known);
             let publish = publish.clone();
             move |global| {
                 if global.type_ != ObjectType::Node {
@@ -158,7 +158,7 @@ fn run_registry(
             }
         })
         .global_remove({
-            let known = known.clone();
+            let known = Rc::clone(&known);
             let publish = publish.clone();
             move |id| {
                 if known.borrow_mut().remove(&id).is_some() {

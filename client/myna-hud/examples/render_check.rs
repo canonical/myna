@@ -352,8 +352,8 @@ fn check_fit(app: &adw::Application, then: impl FnOnce(Vec<String>) + 'static) {
     let one_line = |window: &gtk::ApplicationWindow| {
         window.width() > PILL_WIDTH && label_lines(window.upcast_ref()) == Some(1)
     };
-    let back = hud.clone();
-    when_window(hud.clone(), one_line, move |fits| {
+    let back = Rc::clone(&hud);
+    when_window(Rc::clone(&hud), one_line, move |fits| {
         let window = back.window();
         println!(
             "render-check: {HEADLINE:?} {}px, {:?} lines",
@@ -368,7 +368,7 @@ fn check_fit(app: &adw::Application, then: impl FnOnce(Vec<String>) + 'static) {
         }
         back.apply_descriptor(state_to_descriptor(Some(wire::RECORDING), "Listening"));
         let resting = |window: &gtk::ApplicationWindow| window.width() == PILL_WIDTH;
-        when_window(back.clone(), resting, move |rests| {
+        when_window(Rc::clone(&back), resting, move |rests| {
             if !rests {
                 problems.push(format!(
                     "fit: the overlay stays {}px after Listening",
@@ -429,7 +429,7 @@ fn main() {
 
         // Keep the level fresh, as the publisher does; a stale one decays.
         let (rms, peak) = envelope_to_levels(ENVELOPE);
-        let feed = pill.clone();
+        let feed = Rc::clone(&pill);
         glib::timeout_add_local(Duration::from_millis(50), move || {
             feed.push_level(rms, peak);
             glib::ControlFlow::Continue
@@ -462,7 +462,7 @@ fn main() {
                     }
                     check(&pill, HudStyle::Ribbon, &mut problems.borrow_mut());
                     let app = app.clone();
-                    check_problem_states(pill.clone(), move |states| {
+                    check_problem_states(Rc::clone(&pill), move |states| {
                         problems.borrow_mut().extend(states);
                         check_fit(&app.clone(), move |fit| {
                             let mut problems = problems.borrow_mut();

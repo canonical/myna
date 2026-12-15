@@ -76,7 +76,7 @@ impl Reader {
     /// Read `graph`'s sentences through `speaker`.
     pub fn new(graph: Graph, speaker: Arc<dyn Speaker>) -> Self {
         let shared = Arc::new(Shared::default());
-        let task = tokio::spawn(read(graph, speaker, shared.clone()));
+        let task = tokio::spawn(read(graph, speaker, Arc::clone(&shared)));
         Self {
             shared,
             buffer: String::new(),
@@ -276,7 +276,7 @@ mod tests {
             let takes = *self.takes.lock().unwrap();
             if let Some(takes) = takes {
                 self.busy.store(1, Ordering::SeqCst);
-                let busy = self.busy.clone();
+                let busy = Arc::clone(&self.busy);
                 tokio::spawn(async move {
                     tokio::time::sleep(takes).await;
                     busy.store(0, Ordering::SeqCst);
@@ -320,7 +320,7 @@ mod tests {
     #[tokio::test]
     async fn each_finished_sentence_is_spoken_in_its_language_by_the_chosen_voice() {
         let voice = Arc::new(Voice::default());
-        let mut reader = Reader::new(reading(), voice.clone());
+        let mut reader = Reader::new(reading(), Arc::clone(&voice) as _);
         reader.feed("Hola a todos. Como esta", Some("es"));
         assert_eq!(said(&voice, 1).await, ["Hola a todos."]);
         reader.feed(" usted?\n", Some("es"));
@@ -347,7 +347,7 @@ mod tests {
     async fn a_voice_that_trails_reads_faster_and_slows_when_it_has_caught_up() {
         let voice = Arc::new(Voice::default());
         *voice.takes.lock().unwrap() = Some(Duration::from_secs(4));
-        let mut reader = Reader::new(reading(), voice.clone());
+        let mut reader = Reader::new(reading(), Arc::clone(&voice) as _);
         reader.feed("One.\nTwo.\nThree.\nFour.\nFive.\nSix.\n", None);
         tokio::time::sleep(Duration::from_secs(40)).await;
         assert_eq!(voice.said.lock().unwrap().len(), 6, "none skipped");
@@ -367,7 +367,7 @@ mod tests {
     #[tokio::test]
     async fn dropping_the_reader_stops_it_and_lets_go_of_the_voice() {
         let voice = Arc::new(Voice::default());
-        let reader = Reader::new(reading(), voice.clone());
+        let reader = Reader::new(reading(), Arc::clone(&voice) as _);
         tokio::time::sleep(Duration::from_millis(20)).await;
         assert_eq!(Arc::strong_count(&voice), 2, "the reader holds the voice");
         drop(reader);
@@ -379,7 +379,7 @@ mod tests {
     async fn the_update_count_goes_up_by_one_for_each_change_of_the_problem() {
         let voice = Arc::new(Voice::default());
         *voice.refuse.lock().unwrap() = Some(SpeakError::NoVoice);
-        let mut reader = Reader::new(reading(), voice.clone());
+        let mut reader = Reader::new(reading(), Arc::clone(&voice) as _);
         let updates = reader.updates();
         assert_eq!(*updates.borrow(), 0);
         reader.feed("Hola.\n", Some("es"));
@@ -407,7 +407,7 @@ mod tests {
     #[tokio::test]
     async fn marks_with_no_words_are_not_spoken() {
         let voice = Arc::new(Voice::default());
-        let mut reader = Reader::new(reading(), voice.clone());
+        let mut reader = Reader::new(reading(), Arc::clone(&voice) as _);
         reader.feed("Hola.. Como esta? . ! Bien.\n", Some("es"));
         assert_eq!(said(&voice, 3).await, ["Hola..", "Como esta?", "Bien."]);
     }
@@ -415,7 +415,7 @@ mod tests {
     #[tokio::test]
     async fn a_line_without_a_stop_is_spoken_when_it_ends() {
         let voice = Arc::new(Voice::default());
-        let mut reader = Reader::new(reading(), voice.clone());
+        let mut reader = Reader::new(reading(), Arc::clone(&voice) as _);
         reader.feed("no stop here", None);
         tokio::time::sleep(Duration::from_millis(80)).await;
         assert!(voice.said.lock().unwrap().is_empty());
@@ -426,7 +426,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_voice_that_keeps_up_speaks_every_sentence_in_order() {
         let voice = Arc::new(Voice::default());
-        let mut reader = Reader::new(reading(), voice.clone());
+        let mut reader = Reader::new(reading(), Arc::clone(&voice) as _);
         for n in 1..=7 {
             voice.busy.store(1, Ordering::SeqCst);
             reader.feed(&format!("Sentence {n}.\n"), None);
@@ -442,7 +442,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_voice_that_falls_behind_stops_and_says_so_and_skips_nothing_before() {
         let voice = Arc::new(Voice::default());
-        let mut reader = Reader::new(reading(), voice.clone());
+        let mut reader = Reader::new(reading(), Arc::clone(&voice) as _);
         reader.feed("One.\n", None);
         assert_eq!(said(&voice, 1).await, ["One."]);
         voice.busy.store(1, Ordering::SeqCst);
@@ -459,7 +459,7 @@ mod tests {
     async fn a_voice_that_cannot_read_is_said_beside_the_captions() {
         let voice = Arc::new(Voice::default());
         *voice.refuse.lock().unwrap() = Some(SpeakError::NoVoice);
-        let mut reader = Reader::new(reading(), voice.clone());
+        let mut reader = Reader::new(reading(), Arc::clone(&voice) as _);
         reader.feed("Hola.\n", Some("es"));
         for _ in 0..200 {
             if reader.problem().is_some() {

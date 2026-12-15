@@ -55,7 +55,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     name.set_widget_name("graph-name");
     let renaming = Rc::new(std::cell::Cell::new(false));
     name.connect_changed({
-        let (ui, id, renaming) = (Rc::downgrade(ui), id.to_owned(), renaming.clone());
+        let (ui, id, renaming) = (Rc::downgrade(ui), id.to_owned(), Rc::clone(&renaming));
         move |entry| {
             let name = entry.text().to_string();
             if !name.trim().is_empty() {
@@ -471,7 +471,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
             .use_markup(false)
             .build();
         speakers.set_widget_name("speaker-labels");
-        let ui_ref = ui.clone();
+        let ui_ref = Rc::clone(ui);
         let id = graph.id.clone();
         speakers.connect_active_notify(move |row| {
             let active = row.is_active();

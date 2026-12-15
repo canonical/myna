@@ -164,7 +164,7 @@ pub(crate) fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::Pref
     group.add(&back);
 
     let id = appearance.settings.connect_changed(None, {
-        let appearance = appearance.clone();
+        let appearance = Rc::clone(&appearance);
         move |_, key| {
             if [KEY_FONT, KEY_OPACITY, KEY_TINT, KEY_FADE].contains(&key) {
                 appearance.refresh();
@@ -508,7 +508,7 @@ mod tests {
             let (_, opacity, ..) = controls(&group);
             let writes = Rc::new(Cell::new(0));
             ui.settings.connect_changed(Some(KEY_OPACITY), {
-                let writes = writes.clone();
+                let writes = Rc::clone(&writes);
                 move |_, _| writes.set(writes.get() + 1)
             });
             for value in (30..=90).rev() {

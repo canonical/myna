@@ -85,10 +85,10 @@ pub(crate) fn install(
         busy: Cell::new(false),
     });
     accept_drops(window, {
-        let transcriber = transcriber.clone();
+        let transcriber = Rc::clone(&transcriber);
         move |files| transcriber.submit(files)
     });
-    CURRENT.with(|c| *c.borrow_mut() = Some(transcriber.clone()));
+    CURRENT.with(|c| *c.borrow_mut() = Some(Rc::clone(&transcriber)));
     transcriber.take_pending();
     transcriber
 }
@@ -140,7 +140,7 @@ impl Transcriber {
     }
 
     fn submit_for(self: &Rc<Self>, files: Vec<(gio::File, Option<String>)>) {
-        let this = self.clone();
+        let this = Rc::clone(self);
         glib::MainContext::default().spawn_local(async move {
             let mut refused = 0;
             for (file, setup) in files {
@@ -167,7 +167,7 @@ impl Transcriber {
             return;
         };
         self.busy.set(true);
-        let this = self.clone();
+        let this = Rc::clone(self);
         glib::MainContext::default().spawn_local(async move {
             Job::run(&this.window, &file, setup).await;
             this.busy.set(false);
@@ -276,7 +276,7 @@ impl Job {
         let waiting: Rc<RefCell<Option<Activity>>> = Rc::default();
         let skip = Rc::new(Cell::new(false));
         cancel.connect_clicked({
-            let (stop, skip, waiting) = (stop.clone(), skip.clone(), waiting.clone());
+            let (stop, skip, waiting) = (Rc::clone(&stop), Rc::clone(&skip), Rc::clone(&waiting));
             let status = status.clone();
             move |b| {
                 if waiting.borrow().as_ref().is_some_and(|a| a.skippable) {
@@ -293,8 +293,8 @@ impl Job {
             let (bar, status, waiting, pulsing) = (
                 bar.clone(),
                 status.clone(),
-                waiting.clone(),
-                pulsing.clone(),
+                Rc::clone(&waiting),
+                Rc::clone(&pulsing),
             );
             move || {
                 if pulsing.get() || bar.fraction() == 0.0 {
@@ -310,7 +310,7 @@ impl Job {
         // the dialog speaks for its own file, asked of the dialog (a label
         // emits nothing).
         let watch = {
-            let (waiting, dialog) = (waiting.clone(), dialog.clone());
+            let (waiting, dialog) = (Rc::clone(&waiting), dialog.clone());
             Rc::new(
                 move |activity: Option<Activity>, said: Option<Announcement>| {
                     *waiting.borrow_mut() = activity;
@@ -329,8 +329,12 @@ impl Job {
                 .and_then(|g| transcribe::setup_for(&g).map(|g| g.id.clone()))
         });
         let progress = {
-            let (bar, status, stop, pulsing) =
-                (bar.clone(), status.clone(), stop.clone(), pulsing.clone());
+            let (bar, status, stop, pulsing) = (
+                bar.clone(),
+                status.clone(),
+                Rc::clone(&stop),
+                Rc::clone(&pulsing),
+            );
             move |fraction: f64, seconds: Option<f64>| {
                 pulsing.set(seconds.is_none());
                 show_progress(&bar, &status, stop.get(), fraction, seconds);
@@ -338,7 +342,16 @@ impl Job {
         };
         let outcome = match setup {
             Some(setup) => {
-                transcribe_file(file, &name, &setup, &stop, &skip, &progress, watch.clone()).await
+                transcribe_file(
+                    file,
+                    &name,
+                    &setup,
+                    &stop,
+                    &skip,
+                    &progress,
+                    Rc::clone(&watch) as _,
+                )
+                .await
             }
             None => Err(gettext("There is no setup to run the file through.")),
         };
@@ -365,7 +378,7 @@ impl Job {
             }
         });
         dialog.connect_closed({
-            let closed = closed.clone();
+            let closed = Rc::clone(&closed);
             move |_| closed.set(true)
         });
         while !closed.get() {
@@ -488,7 +501,7 @@ fn populate_speaker_renames(
         }
 
         let speaker_id = speaker.id;
-        let state_ref = state.clone();
+        let state_ref = Rc::clone(&state);
         let notice_ref = notice.clone();
         entry.connect_changed(move |row| {
             let new_name = row.text().to_string();
@@ -632,7 +645,7 @@ async fn transcribe_file(
     let last_seen =
         Cell::new(Announcement::parse(&read_property(&proxy, "Announcement")).map(|a| a.seq));
     proxy.connect_local("g-properties-changed", false, {
-        let watch = watch.clone();
+        let watch = Rc::clone(&watch);
         move |args| {
             let proxy = args.first()?.get::<gio::DBusProxy>().ok()?;
             let activity = Activity::parse(&read_property(&proxy, "Activity"));
@@ -958,7 +971,7 @@ fn escape_controller() -> gtk::EventControllerKey {
     controller.set_propagation_phase(gtk::PropagationPhase::Capture);
     let down = Rc::new(Cell::new(false));
     controller.connect_key_pressed({
-        let down = down.clone();
+        let down = Rc::clone(&down);
         move |_, key, _, _| {
             if key != gdk::Key::Escape {
                 return glib::Propagation::Proceed;
@@ -1254,7 +1267,7 @@ mod tests {
                 // Said only once the socket is full and a write waits.
                 let late = Rc::new(Cell::new(false));
                 glib::timeout_add_local_once(Duration::from_millis(500), {
-                    let late = late.clone();
+                    let late = Rc::clone(&late);
                     move || late.set(true)
                 });
                 let outcome = glib::MainContext::default().block_on(async {
@@ -1284,7 +1297,7 @@ mod tests {
             let source = gio::MemoryInputStream::from_bytes(&audio);
             let late = Rc::new(Cell::new(false));
             glib::timeout_add_local_once(Duration::from_millis(500), {
-                let late = late.clone();
+                let late = Rc::clone(&late);
                 move || late.set(true)
             });
             glib::MainContext::default().block_on(async {
@@ -1323,7 +1336,7 @@ mod tests {
             let source = gio::MemoryInputStream::from_bytes(&audio);
             let late = Rc::new(Cell::new(false));
             glib::timeout_add_local_once(Duration::from_millis(500), {
-                let late = late.clone();
+                let late = Rc::clone(&late);
                 move || late.set(true)
             });
             glib::MainContext::default().block_on(async {

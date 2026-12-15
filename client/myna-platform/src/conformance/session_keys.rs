@@ -31,7 +31,7 @@ const SETTLE: Duration = Duration::from_millis(150);
 
 fn counter() -> (Arc<AtomicUsize>, Box<dyn Fn() + Send + Sync>) {
     let count = Arc::new(AtomicUsize::new(0));
-    let seen = count.clone();
+    let seen = Arc::clone(&count);
     (
         count,
         Box::new(move || {

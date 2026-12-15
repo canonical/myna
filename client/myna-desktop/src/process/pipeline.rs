@@ -255,7 +255,10 @@ impl Pipeline {
     /// Ask the providers afresh each time `requests` is notified, as a press
     /// does but without warming anything.
     pub fn rescan_on(&self, requests: std::sync::Arc<tokio::sync::Notify>) {
-        let (sources, catalog) = (self.sources.clone(), self.catalog.clone());
+        let (sources, catalog) = (
+            std::sync::Arc::clone(&self.sources),
+            std::sync::Arc::clone(&self.catalog),
+        );
         tokio::spawn(async move {
             loop {
                 requests.notified().await;
@@ -590,7 +593,7 @@ impl Pipeline {
             return;
         }
         self.looked = Some(now);
-        let (sources, catalog) = ((self.sources)(), self.catalog.clone());
+        let (sources, catalog) = ((self.sources)(), std::sync::Arc::clone(&self.catalog));
         tokio::spawn(async move {
             publish(&catalog, providers::scan(&sources).await);
         });
@@ -638,7 +641,7 @@ impl Processor for Pipeline {
             activity.begin_dictation();
             activity.file(self.file.is_some());
         }
-        let (sources, catalog) = ((self.sources)(), self.catalog.clone());
+        let (sources, catalog) = ((self.sources)(), std::sync::Arc::clone(&self.catalog));
         let (graph, language) = self.started.clone();
         self.warming = Some(tokio::spawn(async move {
             let found = providers::scan(&sources).await;
@@ -1181,7 +1184,7 @@ mod tests {
         let socket = slow_provider("skip", 4000, vec![(3000, r#"{"text":"never"}"#.to_owned())]);
         let (tracker, _rx) = tracked();
         let mut slow = pipeline(Some(socket), vec![GraphStep::new("text.cleanup")]).await;
-        slow.activity = Some(tracker.clone());
+        slow.activity = Some(std::sync::Arc::clone(&tracker));
         let skipper = tokio::spawn(async move {
             while !tracker.skip() {
                 tokio::time::sleep(Duration::from_millis(20)).await;
@@ -1213,10 +1216,10 @@ mod tests {
             ],
         )
         .await;
-        slow.activity = Some(tracker.clone());
+        slow.activity = Some(std::sync::Arc::clone(&tracker));
         tracker.base(Some(Kind::Transcribing));
         let canceller = tokio::spawn({
-            let tracker = tracker.clone();
+            let tracker = std::sync::Arc::clone(&tracker);
             async move {
                 while !tracker.skip() {
                     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -1237,7 +1240,9 @@ mod tests {
         use myna_core::graphs::{Output, Sink};
         let (tracker, _rx) = tracked();
         let board = std::sync::Arc::new(Board(Default::default()));
-        let mut p = pipeline(None, Vec::new()).await.clipboard(board.clone());
+        let mut p = pipeline(None, Vec::new())
+            .await
+            .clipboard(std::sync::Arc::clone(&board) as _);
         let mut graph = Graph::new("s", "S", Vec::new());
         graph.outputs = vec![Output {
             sink: Sink::Clipboard,
@@ -1248,7 +1253,7 @@ mod tests {
         p.graph = tokio::sync::watch::channel(Some(graph)).1;
         p.record_to = Some(path.clone());
         p.history.set(Some(history::DEFAULT_KEEP_SECS));
-        p.activity = Some(tracker.clone());
+        p.activity = Some(std::sync::Arc::clone(&tracker));
         p.prepare();
         p.passed("Hello there.");
         tracker.cancel().set();
@@ -1288,11 +1293,11 @@ mod tests {
         let found: std::sync::Arc<std::sync::Mutex<Vec<Source>>> = Default::default();
         let (_, graph) = tokio::sync::watch::channel(None);
         let pipeline = Pipeline::new(graph, Live::new(None), Live::new(None), {
-            let found = found.clone();
+            let found = std::sync::Arc::clone(&found);
             move || found.lock().unwrap().clone()
         });
         let requests = std::sync::Arc::new(tokio::sync::Notify::new());
-        pipeline.rescan_on(requests.clone());
+        pipeline.rescan_on(std::sync::Arc::clone(&requests));
         let mut catalog = pipeline.catalog();
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(catalog.borrow_and_update().served.is_empty());
@@ -1459,7 +1464,7 @@ mod tests {
         let warmed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                let warmed = warmed.clone();
+                let warmed = std::sync::Arc::clone(&warmed);
                 tokio::spawn(async move {
                     let (read, mut write) = stream.into_split();
                     let mut line = String::new();
@@ -1504,7 +1509,11 @@ mod tests {
         let warmed = std::sync::Arc::new(AtomicBool::new(false));
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                let (warmed, warms, installed) = (warmed.clone(), warms.clone(), installed.clone());
+                let (warmed, warms, installed) = (
+                    std::sync::Arc::clone(&warmed),
+                    std::sync::Arc::clone(&warms),
+                    installed.clone(),
+                );
                 tokio::spawn(async move {
                     let (read, mut write) = stream.into_split();
                     let mut line = String::new();
@@ -1587,7 +1596,7 @@ mod tests {
         let mut p = in_japanese(cold_translator(
             "installed",
             Some(file.clone()),
-            warms.clone(),
+            std::sync::Arc::clone(&warms),
         ))
         .await;
         assert_eq!(p.process(HELLO.into()).await, HELLO, "not installed yet");
@@ -1610,7 +1619,12 @@ mod tests {
     #[tokio::test]
     async fn a_step_that_did_not_answer_has_its_models_warmed_again() {
         let warms = std::sync::Arc::<std::sync::atomic::AtomicUsize>::default();
-        let mut p = in_japanese(cold_translator("silent", None, warms.clone())).await;
+        let mut p = in_japanese(cold_translator(
+            "silent",
+            None,
+            std::sync::Arc::clone(&warms),
+        ))
+        .await;
         // Let the session's own warm-up end and forget it, as a provider
         // that restarted would have forgotten the model.
         p.loaded().await;
@@ -1662,7 +1676,11 @@ mod tests {
     async fn the_route_for_the_language_heard_is_warmed_when_it_is_heard() {
         let warms = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let translate = vec![GraphStep::new("text.translate").with("to", "en")];
-        let mut p = pipeline(Some(warm_counting("ja", warms.clone())), translate).await;
+        let mut p = pipeline(
+            Some(warm_counting("ja", std::sync::Arc::clone(&warms))),
+            translate,
+        )
+        .await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(
             warms.load(std::sync::atomic::Ordering::SeqCst),
@@ -1698,7 +1716,7 @@ mod tests {
         assert!(!p.holds());
         let named = std::sync::Arc::new(std::sync::Mutex::new(None::<Graph>));
         let mut p = std::mem::replace(&mut p, pipeline(None, Vec::new()).await).per_press({
-            let named = named.clone();
+            let named = std::sync::Arc::clone(&named);
             move || named.lock().unwrap().clone()
         });
         p.prepare();
@@ -1907,7 +1925,9 @@ mod tests {
                 steps: Vec::new(),
             },
         ];
-        let mut p = pipeline(None, Vec::new()).await.files(files.clone());
+        let mut p = pipeline(None, Vec::new())
+            .await
+            .files(std::sync::Arc::clone(&files));
         p.graph = tokio::sync::watch::channel(Some(graph)).1;
         p.record_to = None;
         p.prepare();
@@ -1976,7 +1996,9 @@ mod tests {
                 steps: Vec::new(),
             })
             .collect();
-        let mut p = pipeline(None, Vec::new()).await.files(files.clone());
+        let mut p = pipeline(None, Vec::new())
+            .await
+            .files(std::sync::Arc::clone(&files));
         if let Some(board) = board {
             p = p.clipboard(board);
         }
@@ -1998,8 +2020,12 @@ mod tests {
     async fn a_file_with_only_the_clipboard_is_copied_and_saves_no_text() {
         use myna_core::graphs::Sink;
         let board = std::sync::Arc::new(Board(Default::default()));
-        let (dir, talk, result) =
-            file_job(vec![Sink::Clipboard], Some(board.clone()), "clip").await;
+        let (dir, talk, result) = file_job(
+            vec![Sink::Clipboard],
+            Some(std::sync::Arc::clone(&board)),
+            "clip",
+        )
+        .await;
         assert_eq!(*board.0.lock().unwrap(), ["One."]);
         assert_eq!(std::fs::read_to_string(&talk).unwrap(), "");
         assert!(result.ok, "{result:?}");
@@ -2025,7 +2051,12 @@ mod tests {
         let (dir, notes, sink) = granted("both", "notes.md");
         let talk = dir.join("talk.txt");
         std::fs::write(&talk, "").unwrap();
-        let result = file_job_in(&talk, vec![Sink::Clipboard, sink], Some(board.clone())).await;
+        let result = file_job_in(
+            &talk,
+            vec![Sink::Clipboard, sink],
+            Some(std::sync::Arc::clone(&board)),
+        )
+        .await;
         assert_eq!(*board.0.lock().unwrap(), ["One."]);
         assert_eq!(std::fs::read_to_string(&notes).unwrap(), "One.\n");
         assert_eq!(std::fs::read_to_string(&talk).unwrap(), "");
@@ -2124,7 +2155,9 @@ mod tests {
     #[tokio::test]
     async fn a_new_dictation_hushes_the_reading() {
         let voice = std::sync::Arc::new(Voice(Default::default(), false, Default::default()));
-        let mut p = pipeline(None, Vec::new()).await.speaker(voice.clone());
+        let mut p = pipeline(None, Vec::new())
+            .await
+            .speaker(std::sync::Arc::clone(&voice) as _);
         let hushes = || voice.2.load(std::sync::atomic::Ordering::SeqCst);
         let before = hushes();
         p.prepare();
@@ -2135,7 +2168,9 @@ mod tests {
     async fn a_read_aloud_output_speaks_after_the_end_and_is_recorded() {
         use myna_core::graphs::{Output, Sink};
         let voice = std::sync::Arc::new(Voice(Default::default(), false, Default::default()));
-        let mut p = pipeline(None, Vec::new()).await.speaker(voice.clone());
+        let mut p = pipeline(None, Vec::new())
+            .await
+            .speaker(std::sync::Arc::clone(&voice) as _);
         let mut graph = Graph::new("s", "S", Vec::new());
         graph.outputs = vec![Output {
             sink: Sink::Speak,
@@ -2192,7 +2227,9 @@ mod tests {
     async fn a_clipboard_output_copies_after_the_end_and_types_nothing() {
         use myna_core::graphs::{Output, Sink};
         let board = std::sync::Arc::new(Board(Default::default()));
-        let mut p = pipeline(None, Vec::new()).await.clipboard(board.clone());
+        let mut p = pipeline(None, Vec::new())
+            .await
+            .clipboard(std::sync::Arc::clone(&board) as _);
         let mut graph = Graph::new("s", "S", Vec::new());
         graph.outputs = vec![Output {
             sink: Sink::Clipboard,

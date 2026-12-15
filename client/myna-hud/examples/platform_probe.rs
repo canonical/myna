@@ -78,7 +78,7 @@ fn main() {
         }
         let hold = app.hold();
         let subscription = appearance.watch(Box::new({
-            let appearance = appearance.clone();
+            let appearance = std::rc::Rc::clone(&appearance);
             move |freshness| println!("changed ({freshness:?}): {:?}", appearance.read())
         }));
         // Lives as long as the application.

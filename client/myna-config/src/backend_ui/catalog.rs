@@ -400,7 +400,7 @@ impl BackendUi {
     }
 
     fn install_callback(&self) -> InstallFamily {
-        let ui = self.this.clone();
+        let ui = std::rc::Weak::clone(&self.this);
         Rc::new(move |family| {
             if let Some(ui) = ui.upgrade() {
                 ui.install_family(family);
@@ -409,7 +409,7 @@ impl BackendUi {
     }
 
     fn remove_callback(&self) -> InstallFamily {
-        let ui = self.this.clone();
+        let ui = std::rc::Weak::clone(&self.this);
         Rc::new(move |family| {
             let Some(ui) = ui.upgrade() else { return };
             let ask = ui.ask_remove.borrow().clone();
@@ -561,7 +561,7 @@ impl BackendUi {
         }
         self.model_removals.borrow_mut().insert(family);
         self.render_installs();
-        let (ui, configurator) = (Rc::downgrade(self), self.configurator.clone());
+        let (ui, configurator) = (Rc::downgrade(self), Rc::clone(&self.configurator));
         let follow = crate::snap_install::Follow {
             interval: self.follow_interval.get(),
             sleep: &glib_sleep,
@@ -636,7 +636,7 @@ impl BackendUi {
     /// of snapd's changes with each discovery and each time the dialog opens.
     pub(super) fn follow_installs_elsewhere(self: &Rc<Self>) {
         let ui = Rc::downgrade(self);
-        let configurator = self.configurator.clone();
+        let configurator = Rc::clone(&self.configurator);
         glib::spawn_future_local(async move {
             let Ok(changes) = configurator
                 .changes_in_progress(CancellationToken::new())
@@ -706,7 +706,7 @@ impl BackendUi {
             cancellation: self.install_cancellation.clone(),
         };
         let report: Box<dyn Fn(Option<u8>)> = Box::new({
-            let ui = ui.clone();
+            let ui = std::rc::Weak::clone(&ui);
             move |percent| {
                 if let Some(ui) = ui.upgrade() {
                     ui.model_installs
@@ -716,7 +716,7 @@ impl BackendUi {
                 }
             }
         });
-        let outcome = run(self.configurator.clone(), follow, report);
+        let outcome = run(Rc::clone(&self.configurator), follow, report);
         glib::spawn_future_local(async move {
             let outcome = outcome.await;
             let Some(ui) = ui.upgrade() else {
@@ -1399,7 +1399,7 @@ pub(super) mod tests {
         });
         let snapd = Rc::new(InstallMachine::new(Rc::clone(&repository)));
         let controller = BackendController::new(repository);
-        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), snapd.clone());
+        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), Rc::clone(&snapd) as _);
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
             move |event| {
@@ -1492,7 +1492,7 @@ pub(super) mod tests {
             user_language: Some("en".into()),
         };
         let nothing: InstallFamily = Rc::new(|_| {});
-        let rows = offer_install(&list, &offer, false, nothing.clone(), nothing);
+        let rows = offer_install(&list, &offer, false, Rc::clone(&nothing), nothing);
         rows[0].control.show_in_use();
         rows[1].control.show_installed();
         rows[1].remove.set_visible(true);
@@ -1672,7 +1672,7 @@ pub(super) mod tests {
                 user_language: Some("en".into()),
             };
             let nothing: InstallFamily = Rc::new(|_| {});
-            let rows = offer_install(&list, &offer, false, nothing.clone(), nothing);
+            let rows = offer_install(&list, &offer, false, Rc::clone(&nothing), nothing);
             assert!(rows[0].remove.has_css_class("destructive-action"));
             assert!(!rows[0].remove.has_css_class("flat"));
         });
@@ -1860,7 +1860,7 @@ pub(super) mod tests {
             snapd.pending.borrow_mut().push("myna-whisper".to_owned());
             snapd.downloading.set(Some(23));
             let controller = BackendController::new(repository);
-            let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), snapd.clone());
+            let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), Rc::clone(&snapd) as _);
             ui.controller.observe({
                 let ui = Rc::downgrade(&ui);
                 move |event| {

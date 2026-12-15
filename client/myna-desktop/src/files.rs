@@ -544,7 +544,7 @@ mod tests {
         let (queued, _write) = job("files", "talk.txt");
         assert!(files.submit(queued));
         let mut taker = Taker {
-            files: files.clone(),
+            files: Arc::clone(&files),
             passed,
         };
         let mut session = session;
@@ -848,7 +848,7 @@ mod tests {
         files.set_pcm_tee(tee);
 
         let mut taker = Taker {
-            files: files.clone(),
+            files: Arc::clone(&files),
             passed: String::new(),
         };
         let mut session = |events: mpsc::Sender<OrchestratorEvent>| -> Session {
@@ -944,7 +944,7 @@ mod tests {
         assert!(files.submit(queued));
         files.set_pcm_tee(Arc::new(Mutex::new(vec![0u8; 3200])));
         let mut taker = Taker {
-            files: files.clone(),
+            files: Arc::clone(&files),
             passed: String::new(),
         };
         let mut session = move |events: mpsc::Sender<OrchestratorEvent>| -> Session {

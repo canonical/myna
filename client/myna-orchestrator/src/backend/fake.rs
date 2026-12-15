@@ -129,8 +129,8 @@ async fn pump(
     let finished = Arc::new(Notify::new());
     let aborted = Arc::new(AtomicBool::new(false));
 
-    let drain_finished = finished.clone();
-    let drain_aborted = aborted.clone();
+    let drain_finished = Arc::clone(&finished);
+    let drain_aborted = Arc::clone(&aborted);
     let drain = TaskGuard::spawn(async move {
         loop {
             tokio::select! {
@@ -280,10 +280,10 @@ mod tests {
             _config: SessionConfig,
         ) -> Result<BackendHandle, BackendError> {
             let (sink, mut outbox, events, ev_tx) = channels(OUTBOUND_CAPACITY, EVENT_CAPACITY);
-            let flag = self.audio_before_ready.clone();
+            let flag = Arc::clone(&self.audio_before_ready);
             tokio::spawn(async move {
                 let ready_emitted = Arc::new(AtomicBool::new(false));
-                let drain_ready = ready_emitted.clone();
+                let drain_ready = Arc::clone(&ready_emitted);
                 let drain = tokio::spawn(async move {
                     while let Some(o) = outbox.queue.recv().await {
                         match o {
@@ -323,7 +323,7 @@ mod tests {
         let source = WavFileSource::new(&path).unwrap().with_chunk_seconds(0.05);
         let audio_before_ready = Arc::new(AtomicBool::new(false));
         let backend = GateProbe {
-            audio_before_ready: audio_before_ready.clone(),
+            audio_before_ready: Arc::clone(&audio_before_ready),
         };
         let mut sink = CollectingSink::default();
 
@@ -358,7 +358,7 @@ mod tests {
         ) -> Result<BackendHandle, BackendError> {
             use std::sync::atomic::Ordering;
             let (sink, mut outbox, events, ev_tx) = channels(OUTBOUND_CAPACITY, EVENT_CAPACITY);
-            let received = self.received.clone();
+            let received = Arc::clone(&self.received);
             tokio::spawn(async move {
                 drop(ev_tx.send(Ok(loading())).await);
                 // The model "loads" for a beat while the client keeps capturing.
@@ -409,7 +409,7 @@ mod tests {
 
         let received = Arc::new(AtomicUsize::new(0));
         let backend = CountingLateReady {
-            received: received.clone(),
+            received: Arc::clone(&received),
         };
         let mut sink = CollectingSink::default();
 

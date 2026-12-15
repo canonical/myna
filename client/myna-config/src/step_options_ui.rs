@@ -97,7 +97,7 @@ pub(crate) fn open_with(
     ui.nav().push(&this.page);
     // Its widgets reach it only weakly; the page is what keeps it alive,
     // until the user leaves it.
-    let kept = RefCell::new(Some(this.clone()));
+    let kept = RefCell::new(Some(Rc::clone(&this)));
     this.page.connect_hidden(move |_| {
         kept.borrow_mut().take();
     });
@@ -219,7 +219,7 @@ impl StepSettings {
     fn once_focus_moved(self: &Rc<Self>, then: Rc<dyn Fn()>) -> Rc<dyn Fn()> {
         let this = Rc::downgrade(self);
         Rc::new(move || {
-            let (this, then) = (this.upgrade(), then.clone());
+            let (this, then) = (this.upgrade(), Rc::clone(&then));
             glib::idle_add_local_once(move || {
                 then();
                 drop(this);
@@ -736,7 +736,7 @@ impl StepSettings {
             expander.add_row(&filter_row);
             let shown: Rc<RefCell<Vec<(TableRowView, gtk::Widget)>>> = Rc::default();
             filter.connect_search_changed({
-                let (shown, heads) = (shown.clone(), heads.clone());
+                let (shown, heads) = (Rc::clone(&shown), Rc::clone(&heads));
                 move |filter| {
                     let query = filter.text();
                     for (view, widget) in shown.borrow().iter() {
@@ -879,7 +879,7 @@ impl StepSettings {
         changed: Rc<dyn Fn()>,
     ) -> Vec<Cell> {
         let mut made = Vec::new();
-        let left = self.once_focus_moved(changed.clone());
+        let left = self.once_focus_moved(Rc::clone(&changed));
         // The phrase column is as wide as its longest phrase, to a limit.
         let longest = table.rows.iter().map(|r| r.key.chars().count()).max();
         let phrase_width = i32::try_from(longest.unwrap_or(0).clamp(6, 24)).unwrap_or(6);
@@ -895,7 +895,7 @@ impl StepSettings {
                     pick.set_selected(u32::try_from(chosen.unwrap_or(0)).unwrap_or(0));
                     pick.set_valign(gtk::Align::Center);
                     pick.connect_selected_notify({
-                        let changed = changed.clone();
+                        let changed = Rc::clone(&changed);
                         move |_| changed()
                     });
                     let values = column.choices.iter().map(|(v, _)| v.clone()).collect();
@@ -907,7 +907,7 @@ impl StepSettings {
                     check.set_valign(gtk::Align::Center);
                     check.set_halign(gtk::Align::Start);
                     check.connect_toggled({
-                        let changed = changed.clone();
+                        let changed = Rc::clone(&changed);
                         move |_| changed()
                     });
                     Cell::Check(check)
@@ -927,8 +927,8 @@ impl StepSettings {
                         &text,
                         &column.label,
                         &name,
-                        changed.clone(),
-                        left.clone(),
+                        Rc::clone(&changed),
+                        Rc::clone(&left),
                     ))
                 }
                 Kind::Set
@@ -947,12 +947,12 @@ impl StepSettings {
                         .build();
                     entry.set_placeholder_text(Some(&column.label));
                     entry.connect_activate({
-                        let changed = changed.clone();
+                        let changed = Rc::clone(&changed);
                         move |_| changed()
                     });
                     let focus = gtk::EventControllerFocus::new();
                     focus.connect_leave({
-                        let left = left.clone();
+                        let left = Rc::clone(&left);
                         move |_| left()
                     });
                     entry.add_controller(focus);
@@ -1033,7 +1033,7 @@ impl StepSettings {
                 view.clone(),
                 table.clone(),
             );
-            let (shown, error) = (shown.clone(), error.clone());
+            let (shown, error) = (Rc::clone(&shown), error.clone());
             Rc::new(move || {
                 let Some(this) = this.upgrade() else { return };
                 let now: Vec<String> = shown.borrow().iter().map(Cell::value).collect();
@@ -1154,7 +1154,7 @@ impl StepSettings {
         add.set_widget_name(&format!("opt-{key}-new-add"));
         let commit: Rc<dyn Fn()> = {
             let (this, key, table) = (Rc::downgrade(self), key.to_owned(), table.clone());
-            let (shown, error) = (shown.clone(), error.clone());
+            let (shown, error) = (Rc::clone(&shown), error.clone());
             Rc::new(move || {
                 let Some(this) = this.upgrade() else { return };
                 let now: Vec<String> = shown.borrow().iter().map(Cell::value).collect();
@@ -1183,12 +1183,12 @@ impl StepSettings {
         *shown.borrow_mut() = self.cells(table, &blank, key, "new", nothing);
         if let Some(Cell::Entry(first)) = shown.borrow().first() {
             first.connect_activate({
-                let commit = commit.clone();
+                let commit = Rc::clone(&commit);
                 move |_| commit()
             });
         }
         add.connect_clicked({
-            let commit = commit.clone();
+            let commit = Rc::clone(&commit);
             move |_| commit()
         });
         add.set_halign(gtk::Align::End);
@@ -1370,7 +1370,7 @@ impl OutputCell {
         });
         let leave = gtk::EventControllerFocus::new();
         leave.connect_leave({
-            let (root, show) = (this.root.clone(), show.clone());
+            let (root, show) = (this.root.clone(), Rc::clone(&show));
             move |_| {
                 if root.visible_child_name().as_deref() == Some("edit") {
                     left();
@@ -1726,7 +1726,7 @@ pub(crate) mod tests {
             tasks: vec![task("text.demo", sample), task("text.plain", "[]")],
         }];
         let secrets = Rc::new(Memory::default());
-        let page = open_with(&ui, "g", 0, secrets.clone()).expect("a page");
+        let page = open_with(&ui, "g", 0, Rc::clone(&secrets) as _).expect("a page");
         (ui, page, secrets)
     }
 

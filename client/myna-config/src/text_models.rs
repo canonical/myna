@@ -72,7 +72,7 @@ pub async fn follow_property_on(
     let changed = std::rc::Rc::new(changed);
     changed(property_text(&proxy, property));
     proxy.connect_local("g-properties-changed", false, {
-        let changed = changed.clone();
+        let changed = std::rc::Rc::clone(&changed);
         move |values| {
             changed(property_text(&values.first()?.get().ok()?, property));
             None

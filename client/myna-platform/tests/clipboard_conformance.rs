@@ -60,7 +60,7 @@ impl Fixture for Desk {
     fn setup(&mut self, before: &str) -> Box<dyn Clipboard> {
         *self.held.lock().unwrap() = before.to_owned();
         Box::new(Memory {
-            held: self.held.clone(),
+            held: Arc::clone(&self.held),
             flaw: self.flaw,
         })
     }

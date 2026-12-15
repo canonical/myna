@@ -191,7 +191,7 @@ fn play_as(
     let outcome: Rc<RefCell<Option<Result<(), PlaybackError>>>> = Rc::default();
     let finish = {
         let main_loop = main_loop.clone();
-        let outcome = outcome.clone();
+        let outcome = Rc::clone(&outcome);
         move |result: Result<(), PlaybackError>| {
             outcome.borrow_mut().get_or_insert(result);
             main_loop.quit();

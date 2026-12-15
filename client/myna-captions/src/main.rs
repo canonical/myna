@@ -95,11 +95,14 @@ fn activate(app: &adw::Application) {
     type RenderSlot = Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>;
     let show: RenderSlot = Rc::default();
     let render = {
-        let (window, caption, look) = (window.clone(), caption.clone(), look.clone());
-        let (last, presence) = (last.clone(), presence.clone());
-        let (chip_bar, speaker_names, chip_key) =
-            (chip_bar.clone(), speaker_names.clone(), chip_key.clone());
-        let show_cell = show.clone();
+        let (window, caption, look) = (window.clone(), caption.clone(), Rc::clone(&look));
+        let (last, presence) = (Rc::clone(&last), Rc::clone(&presence));
+        let (chip_bar, speaker_names, chip_key) = (
+            chip_bar.clone(),
+            Rc::clone(&speaker_names),
+            Rc::clone(&chip_key),
+        );
+        let show_cell = Rc::clone(&show);
         Rc::new(move |json: &str| {
             if *last.borrow() != json {
                 last.replace(json.to_owned());
@@ -147,9 +150,9 @@ fn activate(app: &adw::Application) {
                             pop.set_child(Some(&entry));
                             chip.set_popover(Some(&pop));
                             let (names_ref, last_ref, show_ref, pop_ref) = (
-                                speaker_names.clone(),
-                                last.clone(),
-                                show_cell.clone(),
+                                Rc::clone(&speaker_names),
+                                Rc::clone(&last),
+                                Rc::clone(&show_cell),
                                 pop.clone(),
                             );
                             entry.connect_activate(move |e| {
@@ -180,10 +183,10 @@ fn activate(app: &adw::Application) {
             }
         })
     };
-    show.replace(Some(render.clone()));
+    show.replace(Some(Rc::clone(&render) as Rc<dyn Fn(&str)>));
     let show = render;
     glib::timeout_add_local(std::time::Duration::from_millis(250), {
-        let (show, last) = (show.clone(), last.clone());
+        let (show, last) = (Rc::clone(&show), Rc::clone(&last));
         move || {
             let json = last.borrow().clone();
             show(&json);
@@ -217,8 +220,8 @@ fn activate(app: &adw::Application) {
                     }
                 };
                 let read = {
-                    let (made, show) = (made.clone(), show.clone());
-                    let (caption, look) = (caption.clone(), look.clone());
+                    let (made, show) = (made.clone(), Rc::clone(&show));
+                    let (caption, look) = (caption.clone(), Rc::clone(&look));
                     move || {
                         // No owner is no daemon: nothing to show.
                         let json = made

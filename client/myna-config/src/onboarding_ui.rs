@@ -152,7 +152,7 @@ impl OnboardingUi {
             application,
             initial,
             Rc::new(SnapBackendRepository::new(
-                runner.clone(),
+                Arc::clone(&runner) as _,
                 Arc::new(UnixSocketSnapdClient::new()),
             )),
             Rc::new(PkexecSystemConfigurator::new(runner)),
@@ -342,7 +342,7 @@ impl OnboardingUi {
         // Closing also stops a setup still waiting on snapd, so nothing is
         // connected or restarted behind a closed wizard.
         window.connect_close_request({
-            let held = RefCell::new(Some(ui.clone()));
+            let held = RefCell::new(Some(Rc::clone(&ui)));
             move |_| {
                 if let Some(ui) = held.borrow_mut().take() {
                     ui.install_cancellation.cancel();
@@ -371,9 +371,9 @@ impl OnboardingUi {
         }
         let epoch = self.epoch.get();
         let ui = Rc::downgrade(self);
-        let repository = self.repository.clone();
-        let configurator = self.configurator.clone();
-        let desktop = self.desktop.clone();
+        let repository = Rc::clone(&self.repository);
+        let configurator = Rc::clone(&self.configurator);
+        let desktop = Rc::clone(&self.desktop);
         glib::spawn_future_local(async move {
             let reading =
                 read_machine(repository.as_ref(), configurator.as_ref(), desktop.as_ref()).await;
@@ -646,7 +646,7 @@ impl OnboardingUi {
             "install: following change {change_id} installing {snap}"
         ));
         let ui = Rc::downgrade(self);
-        let configurator = self.configurator.clone();
+        let configurator = Rc::clone(&self.configurator);
         let cancellation = self.install_cancellation.clone();
         let interval = self.follow_interval.get();
         let stall = self.stall.get();
@@ -712,7 +712,7 @@ impl OnboardingUi {
         self.log("install: stopping it as asked");
         self.render();
         let ui = Rc::downgrade(self);
-        let configurator = self.configurator.clone();
+        let configurator = Rc::clone(&self.configurator);
         glib::spawn_future_local(async move {
             let changes = configurator
                 .changes_in_progress(CancellationToken::new())
@@ -840,8 +840,8 @@ impl OnboardingUi {
             })));
         self.render();
         let ui = Rc::downgrade(self);
-        let repository = self.repository.clone();
-        let configurator = self.configurator.clone();
+        let repository = Rc::clone(&self.repository);
+        let configurator = Rc::clone(&self.configurator);
         let preferred = self.offer().map(|offer| offer.snap());
         let interval = self.poll_interval.get();
         let previous_owner = self.shortcut.owner();
@@ -856,7 +856,7 @@ impl OnboardingUi {
                 cancellation,
             };
             let report = {
-                let ui = ui.clone();
+                let ui = std::rc::Weak::clone(&ui);
                 move |stage: SetupStage| {
                     if let Some(ui) = ui.upgrade() {
                         ui.log(&format!("setup: {}", stage_log(&stage)));
@@ -967,7 +967,7 @@ impl OnboardingUi {
     }
 
     pub fn shortcut(&self) -> Rc<crate::shortcut_ui::ShortcutControl> {
-        self.shortcut.clone()
+        Rc::clone(&self.shortcut)
     }
 
     /// Done closes the wizard. On first run it opens the settings window
@@ -1333,7 +1333,7 @@ async fn desktop_step(
         return Err(SystemConfiguratorError::Cancelled);
     };
     let purpose = purpose_of(id);
-    let desktop = strong.desktop.clone();
+    let desktop = Rc::clone(&strong.desktop);
     let Some(component) = desktop
         .required()
         .into_iter()
@@ -1409,7 +1409,7 @@ async fn set_up_step(
     let plan = set_up_plan(steps, &offer);
     let installs_model = plan.connect.is_some();
     strong.log(&format!("set-up: {plan:?} under one prompt"));
-    let configurator = strong.configurator.clone();
+    let configurator = Rc::clone(&strong.configurator);
     let cancellation = strong.install_cancellation.clone();
     let interval = strong.follow_interval.get();
     let stall = strong.stall.get();
@@ -1417,8 +1417,8 @@ async fn set_up_step(
 
     let finished = Rc::new(RefCell::new(None));
     glib::spawn_future_local({
-        let configurator = configurator.clone();
-        let finished = finished.clone();
+        let configurator = Rc::clone(&configurator);
+        let finished = Rc::clone(&finished);
         async move {
             let outcome = configurator.set_up(&plan, CancellationToken::new()).await;
             finished.replace(Some(outcome));
@@ -1503,9 +1503,9 @@ async fn reread(ui: &std::rc::Weak<OnboardingUi>) {
         return;
     };
     let (repository, configurator, desktop) = (
-        strong.repository.clone(),
-        strong.configurator.clone(),
-        strong.desktop.clone(),
+        Rc::clone(&strong.repository),
+        Rc::clone(&strong.configurator),
+        Rc::clone(&strong.desktop),
     );
     drop(strong);
     let reading = read_machine(repository.as_ref(), configurator.as_ref(), desktop.as_ref()).await;

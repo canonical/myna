@@ -99,14 +99,14 @@ fn shell_enabling(known: Known, on_enable: OnEnable) -> (gio::DBusConnection, gi
         .unwrap()
         .lookup_interface("org.gnome.Shell.Extensions")
         .unwrap();
-    let properties = known.clone();
+    let properties = Rc::clone(&known);
     server
         .register_object("/org/gnome/Shell", &interface)
         .method_call(move |_, _, _, _, method, parameters, invocation| {
             let (uuid,) = parameters.get::<(String,)>().unwrap();
             if method == "EnableExtension" {
-                let known = known.clone();
-                let now = known.clone();
+                let known = Rc::clone(&known);
+                let now = Rc::clone(&known);
                 let later = move |state: f64, error: &'static str| {
                     MainContext::ref_thread_default().spawn_local(async move {
                         glib::timeout_future(Duration::from_millis(50)).await;

@@ -121,7 +121,7 @@ mod tests {
             .backend(Box::new(ScriptedBackend::new(steps)))
             .build();
         let heard = Arc::new(Mutex::new(Vec::new()));
-        let backend = FakeBackend::commit_drain().hearing(heard.clone());
+        let backend = FakeBackend::commit_drain().hearing(Arc::clone(&heard));
         let mut sink = CollectingSink::default();
         run_dictation(
             &backend,

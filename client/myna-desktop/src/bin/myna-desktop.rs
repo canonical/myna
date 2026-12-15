@@ -360,7 +360,7 @@ impl LiveSettings {
         // style once rather than the default and then a correction.
         if let Some(bus) = bus {
             tokio::spawn(myna_desktop::dbus::hud_style::run(
-                bus.clone(),
+                Arc::clone(&bus),
                 self.hud_style.subscribe(),
             ));
             tokio::spawn(myna_desktop::dbus::captions_view::run(
@@ -763,7 +763,7 @@ fn make_session(
             let fd = files.take_pcm()?;
             let tee = want_speakers.then(|| {
                 let buf = Arc::new(std::sync::Mutex::new(Vec::new()));
-                files.set_pcm_tee(buf.clone());
+                files.set_pcm_tee(Arc::clone(&buf));
                 buf
             });
             Some(myna_desktop::files::PcmPipe::with_tee(fd, tee))
@@ -853,7 +853,7 @@ struct CaptionBackend {
 
 impl myna_desktop::captions::CaptionSessions for CaptionBackend {
     fn speaker(&self) -> Option<Arc<dyn myna_platform::speech::Speaker>> {
-        Some(self.speaker.clone())
+        Some(Arc::clone(&self.speaker) as _)
     }
 
     fn processor(
@@ -1154,7 +1154,7 @@ async fn run_controller(
                 .unwrap_or_default(),
         )
         .with_requested(trigger.poke().requested())
-        .with_files(files.clone());
+        .with_files(Arc::clone(&files));
     // Held for the controller's whole life, and no longer: the subscription
     // exists to serve this controller, and dropping the handle stops it.
     let _settings_watch = live.follow(&args, pump_bus.clone());
@@ -1183,11 +1183,11 @@ async fn run_controller(
     let tape = myna_desktop::tape::Tape::default();
     let served = Live::new(None);
     let pipeline = pipeline
-        .clipboard(clipboard.clone())
-        .activity(activity.clone())
+        .clipboard(Arc::clone(&clipboard) as _)
+        .activity(Arc::clone(&activity))
         .tape(tape.clone())
         .served(served.clone())
-        .speaker(speaker.clone());
+        .speaker(Arc::clone(&speaker) as _);
     let pipeline = pipeline.per_press({
         let live = live.clone();
         move || live.press_graph()
@@ -1205,41 +1205,41 @@ async fn run_controller(
         },
     )
     .clipboard(clipboard)
-    .speaker(speaker.clone())
-    .files(files.clone())
-    .activity(activity.clone())
+    .speaker(Arc::clone(&speaker) as _)
+    .files(Arc::clone(&files))
+    .activity(Arc::clone(&activity))
     .per_press({
         let live = live.clone();
         move || live.file_graph()
     });
     tokio::spawn(myna_desktop::files::serve(
-        files.clone(),
+        Arc::clone(&files),
         make_session(
             &args,
             &live,
             Readiness::new(),
             None,
-            restart.clone(),
-            Some(files.clone()),
+            Arc::clone(&restart),
+            Some(Arc::clone(&files)),
             None,
         ),
         file_pipeline,
-        Some(activity.clone()),
+        Some(Arc::clone(&activity)),
     ));
     // Live captions: off until a captions graph is switched on, and only
     // where the bus can show them.
     if pump_bus.is_some() {
-        spawn_captions(&args, &live, captions, speaker.clone());
+        spawn_captions(&args, &live, captions, Arc::clone(&speaker));
     }
     if let Some(bus) = &pump_bus {
         tokio::spawn(publish_processing(
-            bus.clone(),
+            Arc::clone(bus),
             live.graph.subscribe(),
             pipeline.catalog(),
         ));
     }
     if let (Some(bus), Some(backend)) = (&pump_bus, args.backend.clone()) {
-        tokio::spawn(publish_engines(bus.clone(), backend));
+        tokio::spawn(publish_engines(Arc::clone(bus), backend));
     }
     let injector = LazyInjector::new(IbusConnect);
     // Every poke reaches the text input backend at once, a held key's repeats
@@ -1253,7 +1253,7 @@ async fn run_controller(
             &live,
             readiness,
             pump_bus.clone(),
-            restart.clone(),
+            Arc::clone(&restart),
             None,
             Some(PressRecord { tape, served }),
         ))
@@ -1261,7 +1261,7 @@ async fn run_controller(
         .auto_stop(live.auto_stop.clone())
         .processor(pipeline);
     let builder = match &pump_bus {
-        Some(bus) => builder.draft(BusDraftView::new(bus.clone())),
+        Some(bus) => builder.draft(BusDraftView::new(Arc::clone(bus))),
         None => builder,
     };
 
@@ -1868,10 +1868,10 @@ async fn run_headless_dbus(args: Args, resolved: Resolved, mut handles: Handles)
     let served = ZbusBus::serve_with(
         Some(handles.trigger.poke()),
         handles.sounds.previewer(),
-        Some(handles.rescan.clone()),
-        Some(handles.clipboard.clone()),
-        Some(handles.files.clone()),
-        Some(handles.activity.clone()),
+        Some(Arc::clone(&handles.rescan)),
+        Some(Arc::clone(&handles.clipboard)),
+        Some(Arc::clone(&handles.files)),
+        Some(Arc::clone(&handles.activity)),
         Some(handles.captions.clone()),
     );
     match served.await {
@@ -1881,9 +1881,9 @@ async fn run_headless_dbus(args: Args, resolved: Resolved, mut handles: Handles)
             let readiness = Readiness::new();
             let service = DictationService::new(bus);
             let dbus_indicator = DbusIndicator::new(service.bus(), readiness.clone())
-                .activity(handles.activity.clone());
+                .activity(Arc::clone(&handles.activity));
             if let Some(out) = handles.activity_out.take() {
-                myna_desktop::activity::publish(handles.activity.clone(), out, service.bus());
+                myna_desktop::activity::publish(Arc::clone(&handles.activity), out, service.bus());
             }
             let notify = NotifyIndicator::new();
             let indicator = DynamicIndicator::new(dbus_indicator, notify, clients);

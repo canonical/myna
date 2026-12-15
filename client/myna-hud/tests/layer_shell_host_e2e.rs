@@ -92,7 +92,7 @@ struct Log(Arc<Mutex<Vec<String>>>);
 
 impl Log {
     fn follow(&self, stderr: impl std::io::Read + Send + 'static) {
-        let lines = self.0.clone();
+        let lines = Arc::clone(&self.0);
         std::thread::spawn(move || {
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
                 lines.lock().unwrap().push(line);

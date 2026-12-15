@@ -110,7 +110,7 @@ impl Player {
         std::thread::Builder::new()
             .name("myna-sound".into())
             .spawn({
-                let previewing = previewing.clone();
+                let previewing = Arc::clone(&previewing);
                 move || {
                     for job in queue {
                         match job {
@@ -145,7 +145,7 @@ impl Player {
     pub fn previewer(&self) -> Previewer {
         Previewer {
             jobs: self.jobs.clone(),
-            previewing: self.previewing.clone(),
+            previewing: Arc::clone(&self.previewing),
         }
     }
 }
@@ -319,7 +319,7 @@ mod tests {
                 Ok(())
             },
             {
-                let pauses = pauses.clone();
+                let pauses = Arc::clone(&pauses);
                 move |gap| pauses.lock().unwrap().push(gap)
             },
         )

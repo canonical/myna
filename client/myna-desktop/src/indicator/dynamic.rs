@@ -90,7 +90,7 @@ mod tests {
         let toasts = notify.log();
         let clients = Arc::new(ClientRegistry::default());
         Rig {
-            indicator: DynamicIndicator::new(dbus, notify, clients.clone()),
+            indicator: DynamicIndicator::new(dbus, notify, Arc::clone(&clients)),
             clients,
             toasts,
         }

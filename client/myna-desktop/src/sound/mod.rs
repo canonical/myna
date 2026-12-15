@@ -229,7 +229,7 @@ mod tests {
     #[tokio::test]
     async fn audio_drops_reach_the_wrapped_indicator() {
         let drops = Drops::default();
-        let seen = drops.0.clone();
+        let seen = Arc::clone(&drops.0);
         let mut chiming = Chiming::new(drops, Heard::default(), Live::new(true));
         chiming.set_audio_drops(7).await;
         assert_eq!(*seen.lock().unwrap(), [7]);

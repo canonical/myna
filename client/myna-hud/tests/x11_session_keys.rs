@@ -154,7 +154,7 @@ fn escape_is_taken_whatever_the_lock_keys_say() {
     let xvfb = Headless::spawn("640x480x24").expect("Xvfb");
     let mut desk = Desk::new(&xvfb.display);
     let presses = Arc::new(AtomicUsize::new(0));
-    let counted = presses.clone();
+    let counted = Arc::clone(&presses);
     let _grab = X11SessionKeys::new(Some(&desk.display))
         .grab(
             Key::Escape,

@@ -58,7 +58,7 @@ fn a_change_of_theme_is_heard_until_the_watch_is_dropped() {
         let desktop = Xfconf::with_connection(connection.clone(), "xsettings");
         let heard = Rc::new(Cell::new(0));
         let subscription = appearance(&connection).watch(Box::new({
-            let heard = heard.clone();
+            let heard = Rc::clone(&heard);
             move |_| heard.set(heard.get() + 1)
         }));
         desktop.set(THEME, &"Greybird-dark".to_variant()).unwrap();

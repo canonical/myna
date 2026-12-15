@@ -118,7 +118,7 @@ impl AudioSource for CaptureSource {
 
         let ring = Ring::new(max_bytes, self.format);
         let producer = Producer::new(
-            ring.clone(),
+            Arc::clone(&ring),
             self.stats.clone(),
             self.health,
             self.format,

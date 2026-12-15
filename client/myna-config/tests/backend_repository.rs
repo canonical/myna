@@ -114,7 +114,7 @@ fn snapd_repository(
     let runner = FakeCommandRunner::default();
     let snapd = Arc::new(snapd);
     (
-        SnapBackendRepository::new(Arc::new(runner.clone()), snapd.clone()),
+        SnapBackendRepository::new(Arc::new(runner.clone()), Arc::clone(&snapd) as _),
         snapd,
         runner,
     )

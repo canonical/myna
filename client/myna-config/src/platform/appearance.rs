@@ -98,12 +98,12 @@ impl Appearance for GtkAppearance {
         let changed: std::rc::Rc<dyn Fn(Freshness)> = changed.into();
         let contrast = adw::is_initialized().then(|| {
             let manager = adw::StyleManager::default();
-            let changed = changed.clone();
+            let changed = std::rc::Rc::clone(&changed);
             let handle = manager.connect_high_contrast_notify(move |_| changed(Freshness::Current));
             (manager, handle)
         });
         let theme_watch = self.xfconf.as_ref().map(|xfconf| {
-            let changed = changed.clone();
+            let changed = std::rc::Rc::clone(&changed);
             xfconf.watch(move |property| {
                 if property == XFCONF_THEME {
                     changed(Freshness::Current);
@@ -114,8 +114,8 @@ impl Appearance for GtkAppearance {
         let handles: Vec<_> = settings
             .iter()
             .flat_map(|settings| {
-                let animations = changed.clone();
-                let theme = changed.clone();
+                let animations = std::rc::Rc::clone(&changed);
+                let theme = std::rc::Rc::clone(&changed);
                 [
                     settings.connect_gtk_enable_animations_notify(move |_| {
                         animations(Freshness::Current)

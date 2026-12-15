@@ -135,7 +135,7 @@ fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
                 Box::new(|| {
                     let (ui, page, settings) = crate::step_options_ui::tests::demo_page();
                     (
-                        Box::new((ui.clone(), settings)),
+                        Box::new((Rc::clone(&ui), settings)),
                         ui.nav().upcast(),
                         page.upcast(),
                     )

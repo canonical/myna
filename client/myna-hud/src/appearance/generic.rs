@@ -92,13 +92,13 @@ impl Appearance for GtkAppearance {
         let changed: Rc<dyn Fn(Freshness)> = Rc::from(changed);
         let manager = adw::StyleManager::default();
         let accent_handle = {
-            let cb = changed.clone();
+            let cb = Rc::clone(&changed);
             manager.connect_notify_local(Some(ADW_ACCENT_RGBA_PROPERTY), move |_, _| {
                 cb(Freshness::Current)
             })
         };
         let contrast_handle = manager.find_property("high-contrast").map(|_| {
-            let cb = changed.clone();
+            let cb = Rc::clone(&changed);
             manager
                 .connect_notify_local(Some("high-contrast"), move |_, _| cb(Freshness::NextFrame))
         });
@@ -115,7 +115,7 @@ impl Appearance for GtkAppearance {
                 names.push(GTK_REDUCED_MOTION_PROPERTY);
             }
             for name in names {
-                let cb = changed.clone();
+                let cb = Rc::clone(&changed);
                 handles.push(
                     settings.connect_notify_local(Some(name), move |_, _| cb(Freshness::NextFrame)),
                 );

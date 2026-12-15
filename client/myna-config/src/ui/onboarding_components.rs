@@ -90,7 +90,7 @@ impl OnboardingComponents {
         let adjustment = scroller.vadjustment();
         let at_end = std::rc::Rc::new(std::cell::Cell::new(false));
         adjustment.connect_value_changed({
-            let at_end = at_end.clone();
+            let at_end = std::rc::Rc::clone(&at_end);
             move |adjustment| {
                 let (upper, page) = (adjustment.upper(), adjustment.page_size());
                 at_end.set(upper > page && adjustment.value() >= upper - page - 1.0);

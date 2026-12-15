@@ -61,7 +61,7 @@ impl Fixture for Desk {
     fn setup(&mut self) -> Box<dyn Speaker> {
         self.heard.lock().unwrap().clear();
         Box::new(Memory {
-            heard: self.heard.clone(),
+            heard: Arc::clone(&self.heard),
             flaw: self.flaw,
         })
     }

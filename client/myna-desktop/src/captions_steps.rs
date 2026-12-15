@@ -376,8 +376,8 @@ impl Steps {
         tokio::spawn(run_worker(
             processor,
             queue,
-            shared.clone(),
-            wake.clone(),
+            Arc::clone(&shared),
+            Arc::clone(&wake),
             tick,
             !capitals,
         ));

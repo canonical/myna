@@ -291,7 +291,7 @@ pub async fn serve(
             let task = Task(tokio::spawn(follow(
                 graph.clone(),
                 nodes.clone(),
-                sessions.clone(),
+                Arc::clone(&sessions),
                 board.clone(),
                 timing,
             )));
@@ -1098,10 +1098,10 @@ mod tests {
                 return (run, stop).into();
             }
             self.live.fetch_add(1, Ordering::SeqCst);
-            let alive = Alive(self.live.clone());
+            let alive = Alive(Arc::clone(&self.live));
             let script = self.script.lock().unwrap().clone();
             let watch = stop.clone();
-            let fault = self.fault.clone();
+            let fault = Arc::clone(&self.fault);
             let on_stop = self.on_stop.lock().unwrap().clone();
             let pace = *self.pace.lock().unwrap();
             let (level, stats) = watch::channel(myna_audio::AudioStats::default());
@@ -1157,7 +1157,7 @@ mod tests {
         let task = Task(tokio::spawn(serve(
             wanted_rx,
             nodes_rx,
-            fake.clone(),
+            Arc::clone(&fake) as _,
             board.clone(),
             Timing::default(),
         )));
@@ -1860,7 +1860,7 @@ mod tests {
     async fn a_read_aloud_output_speaks_each_finished_caption_sentence() {
         let rig = rig(vec![app(7, "Firefox")], vec![reading_graph()]);
         let heard = Arc::new(Heard::default());
-        *rig.fake.speaker.lock().unwrap() = Some(heard.clone());
+        *rig.fake.speaker.lock().unwrap() = Some(Arc::clone(&heard) as _);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Ready,
             OrchestratorEvent::Language("en".into()),
@@ -1890,7 +1890,7 @@ mod tests {
         );
         let rig = rig(vec![app(7, "Firefox")], vec![graph]);
         let heard = Arc::new(Heard::default());
-        *rig.fake.speaker.lock().unwrap() = Some(heard.clone());
+        *rig.fake.speaker.lock().unwrap() = Some(Arc::clone(&heard) as _);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Ready,
             OrchestratorEvent::Language("en".into()),
@@ -1923,7 +1923,7 @@ mod tests {
         graph.voice = Some("es-one".into());
         let rig = rig(vec![app(7, "Firefox")], vec![graph]);
         let heard = Arc::new(Heard::default());
-        *rig.fake.speaker.lock().unwrap() = Some(heard.clone());
+        *rig.fake.speaker.lock().unwrap() = Some(Arc::clone(&heard) as _);
         *rig.fake.provider.lock().unwrap() = Some(translator("both", "es", Duration::ZERO));
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Language("en".into()),
@@ -1949,7 +1949,7 @@ mod tests {
     async fn a_sentence_the_drafts_agree_on_is_spoken_before_the_model_commits_it() {
         let rig = rig(vec![app(7, "Firefox")], vec![reading_graph()]);
         let heard = Arc::new(Heard::default());
-        *rig.fake.speaker.lock().unwrap() = Some(heard.clone());
+        *rig.fake.speaker.lock().unwrap() = Some(Arc::clone(&heard) as _);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Ready,
             OrchestratorEvent::Language("en".into()),
@@ -1975,7 +1975,7 @@ mod tests {
     async fn the_commit_after_an_early_reading_adds_only_what_is_new() {
         let rig = rig(vec![app(7, "Firefox")], vec![reading_graph()]);
         let heard = Arc::new(Heard::default());
-        *rig.fake.speaker.lock().unwrap() = Some(heard.clone());
+        *rig.fake.speaker.lock().unwrap() = Some(Arc::clone(&heard) as _);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Ready,
             OrchestratorEvent::Language("en".into()),
@@ -2169,7 +2169,7 @@ mod tests {
             )],
         );
         let heard = Arc::new(Heard::default());
-        *rig.fake.speaker.lock().unwrap() = Some(heard.clone());
+        *rig.fake.speaker.lock().unwrap() = Some(Arc::clone(&heard) as _);
         *rig.fake.script.lock().unwrap() = vec![
             OrchestratorEvent::Ready,
             OrchestratorEvent::Final("Hello there. Bye.".into()),

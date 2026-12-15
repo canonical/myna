@@ -224,7 +224,7 @@ impl BackendUi {
         let operation_coordinator = OperationCoordinator::new();
         diagnostics_nav.replace(std::slice::from_ref(&diagnostics_page));
         let ui = Rc::new_cyclic(|this| BackendUi {
-            this: this.clone(),
+            this: std::rc::Weak::clone(this),
             models_changed: RefCell::default(),
             preferred_languages: RefCell::new(None),
             controller,
@@ -404,7 +404,7 @@ impl BackendUi {
         setup.connect_activate({
             let ui = Rc::downgrade(self);
             let window = window.downgrade();
-            let gate = gate.clone();
+            let gate = Rc::clone(&gate);
             move |_, _| {
                 if let (Some(ui), Some(window)) = (ui.upgrade(), window.upgrade()) {
                     ui.open_setup(&gate, &window);
@@ -455,10 +455,10 @@ impl BackendUi {
             return;
         };
         gate.set_wizard_open(true);
-        let configurator = self.configurator.clone();
+        let configurator = Rc::clone(&self.configurator);
         let read = self.preferred_languages.borrow().clone();
         let ui = Rc::downgrade(self);
-        let gate = gate.clone();
+        let gate = Rc::clone(gate);
         let window = window.clone();
         glib::spawn_future_local(async move {
             let desktop = crate::platform::Platform::current().components();

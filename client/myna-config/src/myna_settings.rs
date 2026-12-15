@@ -687,17 +687,17 @@ impl MynaSettingsController {
             .row(key)
             .map(|row| row.value)
             .unwrap_or_else(|| ClientSettingValue::Text(String::new()));
-        let gate = self
-            .persistence_gates
-            .borrow_mut()
-            .entry(key.to_owned())
-            .or_insert_with(|| {
-                Arc::new(PersistenceGate {
-                    revision: AtomicU64::new(0),
-                    persisted: Mutex::new(initial),
-                })
-            })
-            .clone();
+        let gate = Arc::clone(
+            self.persistence_gates
+                .borrow_mut()
+                .entry(key.to_owned())
+                .or_insert_with(|| {
+                    Arc::new(PersistenceGate {
+                        revision: AtomicU64::new(0),
+                        persisted: Mutex::new(initial),
+                    })
+                }),
+        );
         let revision = gate.revision.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
         (revision, gate)
     }

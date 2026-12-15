@@ -61,7 +61,7 @@ struct Queued(Arc<AtomicUsize>);
 impl Queued {
     fn new(count: &Arc<AtomicUsize>) -> Self {
         count.fetch_add(1, Ordering::SeqCst);
-        Self(count.clone())
+        Self(Arc::clone(count))
     }
 }
 
@@ -264,7 +264,7 @@ impl Speaker for VoiceSpeech {
                 myna_core::info_log!("process", "read aloud cut short: {e}");
             }
         });
-        let (turn, play) = (self.turn.clone(), self.play.clone());
+        let (turn, play) = (Arc::clone(&self.turn), Arc::clone(&self.play));
         let queued = Queued::new(&self.queued);
         let accepted = tokio::time::Instant::now();
         tokio::spawn(async move {
@@ -283,7 +283,7 @@ impl Speaker for VoiceSpeech {
                         accepted.elapsed().as_millis()
                     );
                 }
-                let (play, stop) = (play.clone(), stop.clone());
+                let (play, stop) = (Arc::clone(&play), Arc::clone(&stop));
                 let played = tokio::task::spawn_blocking(move || play(rate, samples, stop)).await;
                 if let Ok(Err(e)) = played {
                     myna_core::info_log!("process", "read aloud not played: {e}");
@@ -307,7 +307,7 @@ mod tests {
 
     fn recorder() -> (Play, Played) {
         let played = Played::default();
-        let log = played.clone();
+        let log = Arc::clone(&played);
         let play: Play = Arc::new(move |rate, samples, _| {
             log.lock().unwrap().push((rate, samples));
             Ok(())
@@ -337,9 +337,9 @@ mod tests {
         .unwrap();
         let listener = UnixListener::bind(share.join("v.sock")).unwrap();
         let asked = Asked::default();
-        let log = asked.clone();
+        let log = Arc::clone(&asked);
         let speeds = Arc::<Mutex<Vec<Option<f32>>>>::default();
-        let seen = speeds.clone();
+        let seen = Arc::clone(&speeds);
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let mut stream = BufReader::new(stream);

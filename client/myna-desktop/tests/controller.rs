@@ -241,7 +241,7 @@ async fn focus_out_while_acquiring_commits_nothing() {
     let indicator = MockIndicator::new();
     let indicate_log = indicator.log();
 
-    let session_probe = probe.clone();
+    let session_probe = Arc::clone(&probe);
     let session = move |_events: mpsc::Sender<OrchestratorEvent>| -> (SessionRun, StopHandle) {
         *session_probe.lock().unwrap() += 1; // must never happen
         (
@@ -717,7 +717,7 @@ impl ProbeTrigger {
     }
 
     fn resynced(&self) -> Arc<std::sync::atomic::AtomicBool> {
-        self.resynced.clone()
+        Arc::clone(&self.resynced)
     }
 }
 
@@ -1295,7 +1295,7 @@ fn retraction_across_the_hold(events: Vec<OrchestratorEvent>, first_piece: &str)
                 transcript: String::new(),
             },
         ))
-        .processor(Retracts(pieces.clone()))
+        .processor(Retracts(Arc::clone(&pieces)))
         .build();
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -1338,9 +1338,9 @@ fn a_held_dictation_ends_once_with_what_it_never_typed() {
     let done = SessionOutcome::Completed {
         transcript: String::new(),
     };
-    held_dictation_ending(done, true, endings.clone());
-    held_dictation_ending(SessionOutcome::Aborted, true, endings.clone());
-    held_dictation_ending(SessionOutcome::Aborted, false, endings.clone());
+    held_dictation_ending(done, true, Arc::clone(&endings));
+    held_dictation_ending(SessionOutcome::Aborted, true, Arc::clone(&endings));
+    held_dictation_ending(SessionOutcome::Aborted, false, Arc::clone(&endings));
     // Without a graph, what streamed is reported as it went.
     assert_eq!(
         *endings.lock().unwrap(),
@@ -1366,7 +1366,7 @@ impl myna_desktop::process::pipeline::Processor for Given {
         true
     }
     fn cancel(&self) -> Option<Arc<myna_desktop::activity::Cancel>> {
-        Some(self.0.clone())
+        Some(Arc::clone(&self.0))
     }
     async fn process(&mut self, text: String) -> String {
         text
@@ -1401,7 +1401,7 @@ fn a_cancel_types_nothing_records_a_cancel_and_says_so() {
         .injector(injector)
         .indicator(indicator)
         .session(events_session(events, done))
-        .processor(Given(cancel, endings.clone()))
+        .processor(Given(cancel, Arc::clone(&endings)))
         .build();
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -1460,7 +1460,7 @@ fn saves_only(injector: MockInjector) -> (Endings, DesktopController) {
         .session(two_segment_focus_session(SessionOutcome::Completed {
             transcript: "first second".into(),
         }))
-        .processor(SavesOnly(endings.clone()))
+        .processor(SavesOnly(Arc::clone(&endings)))
         .build();
     (endings, controller)
 }
@@ -1531,7 +1531,7 @@ fn retiring(
     let injector = MockInjector::new();
     let log = injector.log();
     let session = move |tx: mpsc::Sender<OrchestratorEvent>| -> (SessionRun, StopHandle) {
-        let finish = finish.clone();
+        let finish = Arc::clone(&finish);
         let run: SessionRun = Box::pin(async move {
             finish.notified().await;
             drop(tx.send(OrchestratorEvent::Final("late".into())).await);
@@ -1556,7 +1556,7 @@ const A_MINUTE: Duration = Duration::from_secs(60);
 #[tokio::test(start_paused = true)]
 async fn a_dictation_under_way_is_typed_before_the_controller_retires() {
     let finish = Arc::new(Notify::new());
-    let (mut controller, edges, retire, log) = retiring(finish.clone());
+    let (mut controller, edges, retire, log) = retiring(Arc::clone(&finish));
     let run = tokio::spawn(async move { controller.run().await });
     edges.send(TriggerEdge::Press).unwrap();
     tokio::time::sleep(Duration::from_secs(1)).await;

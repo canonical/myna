@@ -135,7 +135,7 @@ impl SessionKeys for X11SessionKeys {
         let reader = std::thread::Builder::new()
             .name("myna-hud-escape".into())
             .spawn({
-                let (conn, stop) = (conn.clone(), stop.clone());
+                let (conn, stop) = (Arc::clone(&conn), Arc::clone(&stop));
                 move || {
                     let mut down = false;
                     while let Ok(event) = conn.wait_for_event() {
@@ -214,7 +214,7 @@ impl Escape {
         let mut held = self.held.borrow_mut();
         match (wanted, held.is_some()) {
             (true, false) if self.keys.capabilities().grab => {
-                let press = self.on_press.clone();
+                let press = Arc::clone(&self.on_press);
                 match self.keys.grab(Key::Escape, Box::new(move || press())) {
                     Ok(grab) => *held = Some(grab),
                     Err(e) => eprintln!("myna-hud: Escape not taken: {e}"),
@@ -274,7 +274,7 @@ mod tests {
 
         fn grab(&self, _: Key, _: Box<dyn Fn() + Send + Sync>) -> Result<Subscription, GrabError> {
             self.grabs.set(self.grabs.get() + 1);
-            let drops = self.drops.clone();
+            let drops = Rc::clone(&self.drops);
             Ok(Subscription::new(move || drops.set(drops.get() + 1)))
         }
     }
@@ -282,8 +282,8 @@ mod tests {
     fn escape(can: bool) -> (Escape, Rc<Cell<usize>>, Rc<Cell<usize>>) {
         let (grabs, drops) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
         let keys = Counting {
-            grabs: grabs.clone(),
-            drops: drops.clone(),
+            grabs: Rc::clone(&grabs),
+            drops: Rc::clone(&drops),
             can,
         };
         (Escape::new(Box::new(keys), Arc::new(|| {})), grabs, drops)

@@ -25,15 +25,15 @@ impl DaemonOwner {
         let owner = Rc::new(RefCell::new(None));
         let changed: Rc<dyn Fn()> = Rc::from(changed);
         let appeared = {
-            let owner = owner.clone();
-            let changed = changed.clone();
+            let owner = Rc::clone(&owner);
+            let changed = Rc::clone(&changed);
             move |_: gio::DBusConnection, _: &str, who: &str| {
                 owner.replace(Some(who.to_owned()));
                 changed();
             }
         };
         let vanished = {
-            let owner = owner.clone();
+            let owner = Rc::clone(&owner);
             move |_: gio::DBusConnection, _: &str| {
                 owner.replace(None);
                 changed();

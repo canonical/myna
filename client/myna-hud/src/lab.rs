@@ -144,7 +144,7 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
 
     // Start the serve loop if launching in publish mode.
     if publishing {
-        start_publish(shared.clone(), &publisher);
+        start_publish(Rc::clone(&shared), &publisher);
     }
 
     let controls = Rc::new(RefCell::new(Controls::default()));
@@ -311,7 +311,7 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     page.append(&display_group);
 
     accent_row.connect_selected_notify({
-        let target = target.clone();
+        let target = Rc::clone(&target);
         move |row| {
             let idx = row.selected() as usize;
             let hex = accent_hexes.get(idx).cloned().flatten();
@@ -320,9 +320,9 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     });
 
     hud_style_row.connect_selected_notify({
-        let target = target.clone();
-        let controls = controls.clone();
-        let shared = shared.clone();
+        let target = Rc::clone(&target);
+        let controls = Rc::clone(&controls);
+        let shared = Rc::clone(&shared);
         move |row| {
             let style = match row.selected() {
                 1 => Some(crate::hud_logic::HudStyle::Bar),
@@ -366,9 +366,9 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
 
     // ── Wiring ──────────────────────────────────────────────────────────
     let apply = {
-        let target = target.clone();
-        let controls = controls.clone();
-        let shared = shared.clone();
+        let target = Rc::clone(&target);
+        let controls = Rc::clone(&controls);
+        let shared = Rc::clone(&shared);
         move || {
             let controls = controls.borrow();
             // Publish the controls to the bus if we are serving.
@@ -385,7 +385,7 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     };
 
     state_row.connect_selected_notify({
-        let controls = controls.clone();
+        let controls = Rc::clone(&controls);
         let apply = apply.clone();
         let status_message_row = status_message_row.clone();
         move |row| {
@@ -406,7 +406,7 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     });
 
     status_message_row.connect_changed({
-        let controls = controls.clone();
+        let controls = Rc::clone(&controls);
         let apply = apply.clone();
         move |entry| {
             controls.borrow_mut().status_message = entry.text().to_string();
@@ -415,13 +415,13 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     });
 
     level.connect_value_changed({
-        let controls = controls.clone();
+        let controls = Rc::clone(&controls);
         move |scale| controls.borrow_mut().envelope = scale.value()
     });
 
     reduced_motion.connect_active_notify({
-        let target = target.clone();
-        let controls = controls.clone();
+        let target = Rc::clone(&target);
+        let controls = Rc::clone(&controls);
         move |switch| {
             let value = if switch.is_active() { Some(true) } else { None };
             controls.borrow_mut().reduced_motion = value;
@@ -430,8 +430,8 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     });
 
     high_contrast.connect_active_notify({
-        let target = target.clone();
-        let controls = controls.clone();
+        let target = Rc::clone(&target);
+        let controls = Rc::clone(&controls);
         move |switch| {
             let value = if switch.is_active() { Some(true) } else { None };
             controls.borrow_mut().high_contrast = value;
@@ -454,10 +454,10 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     // preview + bus publishing (on). This is a live swap of the `Target`.
     {
         let app = app.clone();
-        let target = target.clone();
-        let shared = shared.clone();
-        let publisher = publisher.clone();
-        let controls = controls.clone();
+        let target = Rc::clone(&target);
+        let shared = Rc::clone(&shared);
+        let publisher = Rc::clone(&publisher);
+        let controls = Rc::clone(&controls);
         let preview_frame = preview_frame.clone();
         let preview_holder = preview_holder.clone();
         let apply = apply.clone();
@@ -472,7 +472,7 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
                 publishing,
             );
             if publishing {
-                start_publish(shared.clone(), &publisher);
+                start_publish(Rc::clone(&shared), &publisher);
             } else {
                 stop_publish(&shared, &publisher);
             }

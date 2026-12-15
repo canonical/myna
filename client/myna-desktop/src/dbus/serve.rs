@@ -1178,7 +1178,7 @@ mod tests {
         let poke = trigger.poke();
         let pokes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         trigger.hear(myna_platform::text_input::Activation::new({
-            let pokes = pokes.clone();
+            let pokes = Arc::clone(&pokes);
             move || {
                 pokes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             }
@@ -1191,7 +1191,7 @@ mod tests {
             clients: Arc::default(),
             rescan: None,
             clipboard: None,
-            files: Some(files.clone()),
+            files: Some(Arc::clone(&files)),
             activity: None,
         };
         let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
@@ -1219,7 +1219,7 @@ mod tests {
         served.lock().unwrap().file_result =
             r#"{"name":"a.txt","ok":false,"message":"Not saved"}"#.into();
         let object = super::DictationObject {
-            served: served.clone(),
+            served: Arc::clone(&served),
             trigger: None,
             preview: None,
             clients: Arc::default(),

@@ -139,7 +139,7 @@ impl HudWindow {
         )]
         // SAFETY: SELF_KEY is private to this module and only ever stores Rc<HudWindow>.
         unsafe {
-            hud.window.set_data(SELF_KEY, hud.clone());
+            hud.window.set_data(SELF_KEY, Rc::clone(&hud));
         }
         hud.window.connect_destroy(|window| {
             #[expect(
@@ -200,7 +200,7 @@ impl HudWindow {
         let Some(generation) = self.draft.drain() else {
             return;
         };
-        let this = self.clone();
+        let this = Rc::clone(self);
         glib::timeout_add_local_once(Duration::from_millis(bubble::DRAIN_MS), move || {
             if this.draft.finish_drain(generation) {
                 this.fit_size();
@@ -283,7 +283,7 @@ impl HudWindow {
                 return; // already unmapped - nothing to fade
             }
             widget.add_css_class(FADE_HIDDEN_CLASS);
-            let this = self.clone();
+            let this = Rc::clone(self);
             glib::timeout_add_local_once(Duration::from_millis(FADE_MS), move || {
                 // A later, un-hidden descriptor may have arrived mid-fade.
                 if this.pending_hidden.get() {
@@ -305,7 +305,7 @@ impl HudWindow {
                     if let Some(surface) = self.window.surface() {
                         surface.request_layout();
                     }
-                    let this = self.clone();
+                    let this = Rc::clone(self);
                     glib::idle_add_local_once(move || {
                         if !this.pending_hidden.get() && !this.window.is_visible() {
                             host.before_map();

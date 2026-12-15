@@ -38,7 +38,7 @@ impl SessionKeys for Memory {
         on_press: Box<dyn Fn() + Send + Sync>,
     ) -> Result<Subscription, GrabError> {
         *self.held.lock().unwrap() = Some(Arc::from(on_press));
-        let (held, flaw) = (self.held.clone(), self.flaw);
+        let (held, flaw) = (Arc::clone(&self.held), self.flaw);
         Ok(Subscription::new(move || {
             if flaw != Flaw::KeepsTheKeyAfterDrop {
                 *held.lock().unwrap() = None;
@@ -85,7 +85,7 @@ impl Fixture for Desk {
             return Box::new(NoSessionKeys);
         }
         Box::new(Memory {
-            held: self.held.clone(),
+            held: Arc::clone(&self.held),
             flaw: self.flaw,
         })
     }

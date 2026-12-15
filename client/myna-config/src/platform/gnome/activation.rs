@@ -315,7 +315,7 @@ impl Activation for GnomeActivation {
         let handlers: Vec<_> = [&self.list, &self.entry]
             .into_iter()
             .map(|settings| {
-                let changed = changed.clone();
+                let changed = std::rc::Rc::clone(&changed);
                 (
                     settings.clone(),
                     settings.connect_changed(None, move |_, _| changed()),

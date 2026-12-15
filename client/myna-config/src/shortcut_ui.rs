@@ -154,7 +154,7 @@ impl ShortcutControl {
             control._watch.replace(Some(subscription));
         }
         button.connect_clicked({
-            let control = control.clone();
+            let control = Rc::clone(&control);
             move |_| control.activate()
         });
 
@@ -184,7 +184,7 @@ impl ShortcutControl {
                 return;
             };
             proxy.connect_local("g-properties-changed", false, {
-                let weak = weak.clone();
+                let weak = std::rc::Weak::clone(&weak);
                 move |_| {
                     if let Some(control) = weak.upgrade() {
                         control.refresh();
@@ -511,7 +511,7 @@ impl ShortcutControl {
         let closed = Rc::new(Cell::new(false));
         let then = Rc::new(then);
         alert.connect_response(None, {
-            let (answer, closed, then) = (answer.clone(), closed.clone(), then.clone());
+            let (answer, closed, then) = (Rc::clone(&answer), Rc::clone(&closed), Rc::clone(&then));
             move |_, response| {
                 let taken = control
                     .upgrade()

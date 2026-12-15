@@ -138,8 +138,8 @@ impl DbusIndicator {
     fn schedule_auto_hide(&mut self, status_message: String) {
         self.cancel_auto_hide();
         let ms = (self.hold_ms_for)(&status_message);
-        let bus = self.bus.clone();
-        let last = self.last.clone();
+        let bus = Arc::clone(&self.bus);
+        let last = Arc::clone(&self.last);
         let handle = tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
             // Only auto-dismiss if still the same transient state; otherwise

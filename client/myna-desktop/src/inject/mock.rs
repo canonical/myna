@@ -250,7 +250,7 @@ impl MockInjector {
 
     /// A shared handle to the call log — clone before handing the mock away.
     pub fn log(&self) -> Arc<Mutex<InjectorLog>> {
-        self.log.clone()
+        Arc::clone(&self.log)
     }
 
     fn detects_secure(&self) -> bool {
@@ -291,7 +291,7 @@ impl Injector for MockInjector {
                 capabilities: self.capabilities,
                 lose_on_focus_poll: self.focus.map(|event| (self.field(), event)),
                 lose_on_commit: self.focus_during_commit.map(|event| (self.field(), event)),
-                log: self.log.clone(),
+                log: Arc::clone(&self.log),
             })),
             AcquireOutcome::NoTarget => Err(InjectError::NoTarget),
             AcquireOutcome::Unavailable(msg) => Err(InjectError::Unavailable(msg)),
@@ -303,7 +303,7 @@ impl Injector for MockInjector {
     }
 
     fn activation(&self) -> Activation {
-        let log = self.log.clone();
+        let log = Arc::clone(&self.log);
         Activation::new(move || log.lock().unwrap().acquire_activations += 1)
     }
 }

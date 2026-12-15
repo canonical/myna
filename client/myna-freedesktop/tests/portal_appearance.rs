@@ -44,7 +44,7 @@ fn serve(namespace: &'static str) -> impl FnOnce(&str, std::sync::mpsc::Sender<(
             let store = Rc::new(RefCell::new(BTreeMap::<String, Variant>::new()));
             let node = gio::DBusNodeInfo::for_xml(XML).unwrap();
             for name in [INTERFACE, STAND_IN] {
-                let store = store.clone();
+                let store = Rc::clone(&store);
                 let emitter = connection.clone();
                 connection
                     .register_object(PATH, &node.lookup_interface(name).unwrap())
@@ -137,7 +137,7 @@ impl Appearance for Toolkit {
 
     fn watch(&self, changed: Box<dyn Fn(Freshness)>) -> Subscription {
         let changed: Rc<dyn Fn(Freshness)> = changed.into();
-        self.watchers.borrow_mut().push(changed.clone());
+        self.watchers.borrow_mut().push(Rc::clone(&changed));
         let watchers = Rc::downgrade(&self.watchers);
         Subscription::new(move || {
             if let Some(watchers) = watchers.upgrade() {
@@ -329,8 +329,8 @@ fn a_watch_hears_both_sides_as_each_reports_until_dropped() {
         let appearance = rig.open(toolkit.clone(), AccentFrom::Portal);
         let heard = Rc::new(RefCell::new(Vec::new()));
         let subscription = appearance.watch(Box::new({
-            let heard = heard.clone();
-            let appearance = appearance.clone();
+            let heard = Rc::clone(&heard);
+            let appearance = Rc::clone(&appearance);
             move |freshness| {
                 heard
                     .borrow_mut()

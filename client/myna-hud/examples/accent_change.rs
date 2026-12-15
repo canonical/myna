@@ -30,7 +30,7 @@ fn main() {
 
         // After the pill has settled, redefine the accent the way a theme
         // change would, and let the frame clock pick it up.
-        let hud_resync = hud.clone();
+        let hud_resync = std::rc::Rc::clone(&hud);
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(3500), move || {
             let provider = gtk::CssProvider::new();
             // Override the ribbon's computed colour, which is what a theme

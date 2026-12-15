@@ -30,23 +30,23 @@ impl MockIndicator {
 
     /// A shared handle to the recorded state sequence.
     pub fn log(&self) -> Arc<Mutex<Vec<IndicatorState>>> {
-        self.log.clone()
+        Arc::clone(&self.log)
     }
 
     /// A shared handle to every `(headline, detail)` recorded as the last
     /// error, in order.
     pub fn last_errors(&self) -> Arc<Mutex<Vec<(String, String)>>> {
-        self.last_errors.clone()
+        Arc::clone(&self.last_errors)
     }
 
     /// A shared handle to every session's published input levels, in order.
     pub fn input_levels(&self) -> Arc<Mutex<Vec<InputLevels>>> {
-        self.input_levels.clone()
+        Arc::clone(&self.input_levels)
     }
 
     /// A shared handle to every published backend warning, in order.
     pub fn backend_warnings(&self) -> Arc<Mutex<Vec<String>>> {
-        self.backend_warnings.clone()
+        Arc::clone(&self.backend_warnings)
     }
 }
 

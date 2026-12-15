@@ -102,20 +102,18 @@ impl Platform {
     /// settings portal's, and what GTK (and xfconf on Xfce) says where it
     /// states none.
     pub fn appearance(&self) -> Rc<dyn Appearance> {
-        self.appearance
-            .get_or_init(|| {
-                let gtk: Rc<dyn Appearance> = match self.profile {
-                    Profile::Xfce => Rc::new(match xfce::xfconf::Xfconf::session("xsettings") {
-                        Ok(xfconf) => appearance::GtkAppearance::with_xfconf(xfconf),
-                        Err(_) => appearance::GtkAppearance::default(),
-                    }),
-                    Profile::Gnome | Profile::Kde | Profile::Generic => {
-                        Rc::new(appearance::GtkAppearance::default())
-                    }
-                };
-                PortalAppearance::session(gtk, AccentFrom::Portal)
-            })
-            .clone()
+        Rc::clone(self.appearance.get_or_init(|| {
+            let gtk: Rc<dyn Appearance> = match self.profile {
+                Profile::Xfce => Rc::new(match xfce::xfconf::Xfconf::session("xsettings") {
+                    Ok(xfconf) => appearance::GtkAppearance::with_xfconf(xfconf),
+                    Err(_) => appearance::GtkAppearance::default(),
+                }),
+                Profile::Gnome | Profile::Kde | Profile::Generic => {
+                    Rc::new(appearance::GtkAppearance::default())
+                }
+            };
+            PortalAppearance::session(gtk, AccentFrom::Portal)
+        }))
     }
 
     /// The colour scheme libadwaita should take. On GNOME its settings portal
@@ -166,7 +164,7 @@ impl Platform {
 
     /// What this desktop needs outside Myna's own processes.
     pub fn components(&self) -> Rc<dyn Components> {
-        self.components.clone()
+        Rc::clone(&self.components)
     }
 
     /// What Diagnostics says of the desktop: gnome-shell's version and its own

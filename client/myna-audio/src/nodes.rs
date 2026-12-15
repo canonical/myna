@@ -182,7 +182,7 @@ fn run_registry(
     let known: Rc<RefCell<HashMap<u32, AudioNode>>> = Rc::default();
     let bound: Rc<RefCell<HashMap<u32, Bound>>> = Rc::default();
     let publish = {
-        let known = known.clone();
+        let known = Rc::clone(&known);
         move || {
             let mut list: Vec<AudioNode> = known.borrow().values().cloned().collect();
             list.sort_by_key(|n| n.serial);
@@ -195,10 +195,10 @@ fn run_registry(
     let _listener = registry
         .add_listener_local()
         .global({
-            let known = known.clone();
-            let bound = bound.clone();
+            let known = Rc::clone(&known);
+            let bound = Rc::clone(&bound);
             let publish = publish.clone();
-            let registry_slot = registry_slot.clone();
+            let registry_slot = Rc::clone(&registry_slot);
             move |global| {
                 if global.type_ != ObjectType::Node {
                     return;
@@ -222,7 +222,7 @@ fn run_registry(
                 let listener = proxy
                     .add_listener_local()
                     .info({
-                        let known = known.clone();
+                        let known = Rc::clone(&known);
                         let publish = publish.clone();
                         move |info| {
                             let running = matches!(info.state(), NodeState::Running);
@@ -253,8 +253,8 @@ fn run_registry(
             }
         })
         .global_remove({
-            let known = known.clone();
-            let bound = bound.clone();
+            let known = Rc::clone(&known);
+            let bound = Rc::clone(&bound);
             move |id| {
                 bound.borrow_mut().remove(&id);
                 if known.borrow_mut().remove(&id).is_some() {

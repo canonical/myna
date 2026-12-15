@@ -60,7 +60,7 @@ pub(super) fn test_ui_ports(
     };
     let operation_coordinator = OperationCoordinator::new();
     let ui = Rc::new_cyclic(|this| BackendUi {
-        this: this.clone(),
+        this: std::rc::Weak::clone(this),
         models_changed: RefCell::default(),
         preferred_languages: RefCell::new(None),
         controller,
@@ -210,7 +210,7 @@ pub(super) fn refocusable_ui() -> (Rc<BackendUi>, Rc<ChangingRepository>, adw::W
         machine: RefCell::new(PARAKEET_CONNECTED),
         reads: std::cell::Cell::new(0),
     });
-    let controller = BackendController::new(repository.clone());
+    let controller = BackendController::new(Rc::clone(&repository) as _);
     let snapd = Rc::new(InstallMachine::new(Rc::clone(&repository)));
     let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), snapd);
     ui.controller.observe({

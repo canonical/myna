@@ -640,7 +640,7 @@ mod tests {
         let controller = BackendController::detached();
         let events = Rc::new(RefCell::new(Vec::new()));
         {
-            let events = events.clone();
+            let events = Rc::clone(&events);
             controller.observe(move |event| events.borrow_mut().push(event.clone()));
         }
 
@@ -666,7 +666,7 @@ mod tests {
         let controller = BackendController::detached();
         let events = Rc::new(RefCell::new(Vec::new()));
         {
-            let events = events.clone();
+            let events = Rc::clone(&events);
             controller.observe(move |event| events.borrow_mut().push(event.clone()));
         }
 
@@ -769,7 +769,7 @@ mod tests {
         controller.complete_discovery(request, Ok(discovery_connected_parakeet()));
         let events = Rc::new(RefCell::new(Vec::new()));
         {
-            let events = events.clone();
+            let events = Rc::clone(&events);
             controller.observe(move |event| events.borrow_mut().push(event.clone()));
         }
 
@@ -789,7 +789,7 @@ mod tests {
         controller.complete_discovery(request, Ok(discovery_only_parakeet()));
         let events = Rc::new(RefCell::new(Vec::new()));
         {
-            let events = events.clone();
+            let events = Rc::clone(&events);
             controller.observe(move |event| events.borrow_mut().push(event.clone()));
         }
 
@@ -883,7 +883,7 @@ mod tests {
 
         let events = Rc::new(RefCell::new(Vec::new()));
         {
-            let events = events.clone();
+            let events = Rc::clone(&events);
             controller.observe(move |event| events.borrow_mut().push(event.clone()));
         }
 
@@ -953,7 +953,7 @@ mod tests {
     fn recorded(controller: &BackendController) -> Rc<RefCell<Vec<ControllerEvent>>> {
         let events = Rc::new(RefCell::new(Vec::new()));
         controller.observe({
-            let events = events.clone();
+            let events = Rc::clone(&events);
             move |event| events.borrow_mut().push(event.clone())
         });
         events

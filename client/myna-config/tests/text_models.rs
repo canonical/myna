@@ -78,7 +78,7 @@ fn the_daemons_models_are_followed_as_it_comes_and_changes() {
         let client = connect_to(&address);
         let seen = Rc::new(RefCell::new(Vec::new()));
         glib::MainContext::ref_thread_default().spawn_local({
-            let (client, seen) = (client.clone(), seen.clone());
+            let (client, seen) = (client.clone(), Rc::clone(&seen));
             async move {
                 follow_on(&client, move |served| {
                     seen.borrow_mut()

@@ -58,7 +58,7 @@ impl ScriptedBackend {
     /// Test probe: set once the capture task has exited — how tests observe
     /// that a stop/abort actually reached the backend.
     pub fn finished(&self) -> Arc<AtomicBool> {
-        self.finished.clone()
+        Arc::clone(&self.finished)
     }
 }
 

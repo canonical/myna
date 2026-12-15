@@ -176,7 +176,7 @@ mod tests {
         fn setup(&mut self, before: &str) -> Box<dyn Clipboard> {
             *self.0.lock().unwrap() = before.to_owned();
             let broker = Arc::new(Broker::default());
-            component(broker.clone(), self.0.clone(), true);
+            component(Arc::clone(&broker), Arc::clone(&self.0), true);
             Box::new(Shared(broker))
         }
 
@@ -214,7 +214,7 @@ mod tests {
             Err(ClipboardError::Unavailable(_))
         ));
         let broker = Arc::new(Broker::within(Duration::from_millis(200)));
-        component(broker.clone(), Arc::default(), false);
+        component(Arc::clone(&broker), Arc::default(), false);
         assert!(matches!(
             broker.set_text("Hi.").await,
             Err(ClipboardError::Refused(_))

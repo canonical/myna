@@ -112,7 +112,7 @@ fn main() -> glib::ExitCode {
     quit_on_signal();
 
     let failed = std::rc::Rc::new(std::cell::Cell::new(false));
-    let failed_in_activate = failed.clone();
+    let failed_in_activate = std::rc::Rc::clone(&failed);
     let profile = platform.profile;
     app.connect_activate(move |app| match mode {
         Mode::Hosted(host) => {
@@ -241,35 +241,35 @@ fn activate_hosted(app: &adw::Application, host: Option<host::Kind>, profile: Pr
 
     // The consumer's rules run on the main thread beside the widgets, so a
     // state change and its redraw can never interleave.
-    let hud_for_events = hud.clone();
+    let hud_for_events = std::rc::Rc::clone(&hud);
     glib::spawn_future_local(async move {
         let mut builder = DictationService::builder();
         // The draft is the host's to draw: GNOME's extension draws its own.
         if host.is_some() {
-            let hud = hud_for_events.clone();
+            let hud = std::rc::Rc::clone(&hud_for_events);
             builder = builder.on_draft_changed(move |text, tail| hud.set_draft(text, tail));
         }
         let mut service = builder
             .on_state_changed({
-                let hud = hud_for_events.clone();
+                let hud = std::rc::Rc::clone(&hud_for_events);
                 move |state, status_message| {
                     hud.apply_descriptor(state_to_descriptor(Some(state), status_message));
                 }
             })
             .on_level({
-                let hud = hud_for_events.clone();
+                let hud = std::rc::Rc::clone(&hud_for_events);
                 move |rms, peak| hud.push_level(rms, peak)
             })
             .on_activity_changed({
-                let hud = hud_for_events.clone();
-                let escape = escape.clone();
+                let hud = std::rc::Rc::clone(&hud_for_events);
+                let escape = std::rc::Rc::clone(&escape);
                 move |activity| {
                     escape.follow(activity.as_ref());
                     hud.set_activity(activity);
                 }
             })
             .on_announcement({
-                let hud = hud_for_events.clone();
+                let hud = std::rc::Rc::clone(&hud_for_events);
                 move |said| {
                     // GNOME's extension speaks for the desktop, and a
                     // file's own window for a file.
@@ -279,7 +279,7 @@ fn activate_hosted(app: &adw::Application, host: Option<host::Kind>, profile: Pr
                 }
             })
             .on_hud_style_changed({
-                let hud = hud_for_events.clone();
+                let hud = std::rc::Rc::clone(&hud_for_events);
                 move |nick| hud.set_hud_style(HudStyle::from_nick(nick))
             })
             .build();

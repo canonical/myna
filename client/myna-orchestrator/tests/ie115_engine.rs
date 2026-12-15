@@ -40,7 +40,7 @@ async fn model_sent(models: &[&str], engine: Option<&str>) -> Option<Value> {
     let server = tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
-            let (models, sent) = (models.clone(), sent.clone());
+            let (models, sent) = (models.clone(), std::sync::Arc::clone(&sent));
             // A connection each: the session's waits for its first frame
             // while the capabilities query is answered on another.
             tokio::spawn(async move {

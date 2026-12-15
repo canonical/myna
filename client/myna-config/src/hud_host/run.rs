@@ -200,8 +200,8 @@ pub fn run() -> i32 {
         main_loop: main_loop.clone(),
     }));
 
-    let owned = shared.clone();
-    let lost = shared.clone();
+    let owned = Rc::clone(&shared);
+    let lost = Rc::clone(&shared);
     let _watch = gio::bus_watch_name(
         gio::BusType::Session,
         DAEMON_BUS_NAME,
@@ -216,7 +216,7 @@ pub fn run() -> i32 {
     );
 
     for signal in [libc::SIGTERM, libc::SIGINT] {
-        let shared = shared.clone();
+        let shared = Rc::clone(&shared);
         glib::unix_signal_add_local(signal, move || {
             end(&shared);
             ControlFlow::Break
@@ -288,7 +288,7 @@ fn watch_display(shared: &Shared, display: Option<Display>) {
     let Some(display) = display else {
         return;
     };
-    let shared = shared.clone();
+    let shared = Rc::clone(shared);
     glib::source::unix_fd_add_local(
         display.fd(),
         glib::IOCondition::IN | glib::IOCondition::HUP | glib::IOCondition::ERR,

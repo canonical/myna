@@ -100,7 +100,7 @@ pub(crate) fn install_on(
         .title(title)
         .child(&page)
         .build()]);
-    ui.add_tab(nav, tab.clone());
+    ui.add_tab(nav, Rc::clone(&tab));
     tab.refresh(ui);
 }
 

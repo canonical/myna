@@ -547,7 +547,7 @@ impl Pill {
     }
 
     fn connect_renderer(self: &Rc<Self>) {
-        let renderer = self.renderer.clone();
+        let renderer = Rc::clone(&self.renderer);
         self.ribbon.connect_realize(move |area| {
             area.make_current();
             if let Some(error) = area.error() {
@@ -560,7 +560,7 @@ impl Pill {
             }
         });
 
-        let renderer_unrealize = self.renderer.clone();
+        let renderer_unrealize = Rc::clone(&self.renderer);
         self.ribbon.connect_unrealize(move |area| {
             area.make_current();
             if let Some(mut built) = renderer_unrealize.borrow_mut().take() {
@@ -568,8 +568,8 @@ impl Pill {
             }
         });
 
-        let renderer_render = self.renderer.clone();
-        let state = self.state.clone();
+        let renderer_render = Rc::clone(&self.renderer);
+        let state = Rc::clone(&self.state);
         self.ribbon.connect_render(move |area, _ctx| {
             let borrowed = renderer_render.borrow();
             let Some(renderer) = borrowed.as_ref() else {

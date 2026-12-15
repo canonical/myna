@@ -448,7 +448,7 @@ impl Tracker {
 
     /// The cancel of the dictation under way.
     pub fn cancel(&self) -> Arc<Cancel> {
-        self.cancel.clone()
+        Arc::clone(&self.cancel)
     }
 
     /// A dictation begins: nothing of the one before carries over.
@@ -1027,7 +1027,7 @@ mod tests {
         let tracker = Arc::new(tracker);
         processing(&tracker, Kind::Transcribing);
         tracker.begin_at(0, Kind::Step, "Ask AI");
-        let (skipped, cancelled) = (tracker.clone(), tracker.cancel());
+        let (skipped, cancelled) = (Arc::clone(&tracker), tracker.cancel());
         let step = tokio::spawn(async move { skipped.skipped().await });
         let waiter = tokio::spawn(async move { cancelled.wait().await });
         tokio::task::yield_now().await;

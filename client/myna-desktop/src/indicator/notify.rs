@@ -195,7 +195,7 @@ impl NotifyIndicator {
     fn schedule_auto_hide(&mut self, ms: u64) {
         self.abort_pending();
         let Some((id, _)) = self.live else { return };
-        let toasts = self.toasts.clone();
+        let toasts = Arc::clone(&self.toasts);
         self.pending_hide = Some(tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
             toasts.close(id).await;
@@ -297,7 +297,10 @@ mod tests {
 
     fn rig() -> (NotifyIndicator, Arc<FakeToasts>) {
         let server = Arc::new(FakeToasts::default());
-        (NotifyIndicator::with(server.clone(), |_| 0), server)
+        (
+            NotifyIndicator::with(Arc::clone(&server) as _, |_| 0),
+            server,
+        )
     }
 
     fn calls(server: &FakeToasts) -> Vec<String> {

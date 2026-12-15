@@ -1135,7 +1135,7 @@ fn stall_capture_loop(
     let taken = Arc::new(std::sync::Barrier::new(2));
     let holder = std::thread::spawn({
         let stats = stats.clone();
-        let taken = taken.clone();
+        let taken = Arc::clone(&taken);
         move || {
             let guard = stats.borrow();
             taken.wait();

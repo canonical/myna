@@ -91,7 +91,7 @@ fn serve(
         .lookup_interface(manager.interface)
         .unwrap();
     let calls: Rc<RefCell<Vec<Variant>>> = Rc::default();
-    let recorded = calls.clone();
+    let recorded = Rc::clone(&calls);
     server
         .register_object(manager.path, &interface)
         .method_call(move |_, _, _, _, _, parameters, invocation| {
