@@ -50,15 +50,17 @@ import json
 import logging
 import os
 import socket
+import struct
 import weakref
 from collections import deque
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 from websockets.asyncio.client import ClientConnection, unix_connect
 from websockets.asyncio.server import Server, ServerConnection, unix_serve
 from websockets.exceptions import ConnectionClosed
+from websockets.protocol import State
 
 from myna.core.audio import AudioFormat, PcmChunk, PcmFramer
 from myna.core.capabilities import (
@@ -125,6 +127,161 @@ _WS_MAX_QUEUE_FRAMES = 1
 _COALESCE_BYTES = 3200
 
 _log = logging.getLogger(__name__)
+
+
+def start_time(pid: int) -> int | None:
+    """Field 22 (starttime) of ``/proc/<pid>/stat``, or None when it is gone.
+
+    Polkit pairs the pid with this value so a reused pid cannot inherit an
+    authorization. The comm field is the only one that may contain ``)`` and
+    it is first, so the last ``)`` starts the fixed fields; polkit's
+    ``polkitunixprocess.c`` parses it the same way. Reading the start time is
+    racy (the process may exit or be replaced), but that only affects
+    expiring a permission after the process is gone, as snapd notes.
+    """
+    if pid <= 0:
+        return None
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    return _start_time_from_stat(stat)
+
+
+def _start_time_from_stat(stat: str) -> int | None:
+    close = stat.rfind(")")
+    if close < 0:
+        return None
+    fields = stat[close + 2 :].split()
+    if len(fields) < 20:
+        return None
+    try:
+        return int(fields[19])
+    except ValueError:
+        return None
+
+
+@dataclasses.dataclass(frozen=True)
+class PeerCredentials:
+    """The kernel's view of the process on the other end of the socket.
+
+    Read from SO_PEERCRED, never from the request: a peer cannot name another
+    process's credentials. ``start_time`` is captured with the credentials at
+    connection acceptance so later uses never re-read ``/proc``; it is
+    ``None`` when the process exited or the stat file was unavailable, and
+    privileged callers must fail closed.
+    """
+
+    pid: int
+    uid: int
+    gid: int
+    start_time: int | None
+
+
+def peer_credentials(ws: ServerConnection) -> PeerCredentials | None:
+    """The connecting process's pid/uid/gid/start-time, or ``None`` when unavailable.
+
+    The websockets transport keeps the accepted ``socket`` object, which still
+    has the peer credentials on a Unix socket. A platform without
+    SO_PEERCRED, or a transport that no longer exposes the socket, yields
+    ``None``; callers must fail closed for anything privileged. Called at the
+    start of the connection handler, before the greeting and first frame, so
+    the snapshot cannot change while the connection is open.
+    """
+    transport = getattr(ws, "transport", None)
+    sock = transport.get_extra_info("socket") if transport is not None else None
+    if sock is None or not hasattr(sock, "getsockopt"):
+        return None
+    try:
+        raw = sock.getsockopt(
+            socket.SOL_SOCKET,
+            socket.SO_PEERCRED,
+            struct.calcsize("3i"),
+        )
+        pid, uid, gid = struct.unpack("3i", raw)
+    except (AttributeError, OSError, struct.error, UnicodeDecodeError):
+        return None
+    try:
+        peer_start_time = start_time(pid)
+    except (OSError, UnicodeDecodeError, struct.error):
+        peer_start_time = None
+    return PeerCredentials(pid=pid, uid=uid, gid=gid, start_time=peer_start_time)
+
+
+def peer_connected(ws: ServerConnection) -> bool:
+    """Whether the peer still looks connected, without blocking or reading it.
+
+    Checked after a polkit prompt so an install/remove does not start for a
+    client that has gone away. A closed WebSocket state or an EOF/error from
+    ``MSG_PEEK`` is definitive. A WebSocket close frame that is already
+    buffered but not read yet looks like ordinary pending data, so an
+    authorization completing in that exact window can still start the work
+    and write its state; the next reply send then fails.
+
+    asyncio exposes the transport's socket as a ``TransportSocket`` wrapper
+    with ``getsockopt``/``fileno`` but no ``recv``. Duplicate the descriptor
+    around the non-blocking peek so probing never consumes or closes the
+    transport's own socket.
+    """
+    state = getattr(ws, "state", None)
+    if state is not None and state is not State.OPEN:
+        return False
+    transport = getattr(ws, "transport", None)
+    is_closing = getattr(transport, "is_closing", None)
+    if callable(is_closing) and is_closing():
+        return False
+    sock = transport.get_extra_info("socket") if transport is not None else None
+    dontwait = getattr(socket, "MSG_DONTWAIT", None)
+    if sock is None or dontwait is None:
+        # Nothing to probe; the WebSocket state is still the best signal.
+        return True
+    probe = sock
+    owned = False
+    try:
+        if not hasattr(sock, "recv"):
+            fileno = sock.fileno()
+            if fileno < 0:
+                return False
+            probe = socket.fromfd(
+                fileno,
+                getattr(sock, "family", socket.AF_UNIX),
+                getattr(sock, "type", socket.SOCK_STREAM),
+                getattr(sock, "proto", 0),
+            )
+            owned = True
+        data = probe.recv(1, socket.MSG_PEEK | dontwait)
+    except (BlockingIOError, InterruptedError):
+        return True  # no bytes waiting: connected
+    except OSError:
+        return False
+    finally:
+        if owned:
+            probe.close()
+    return bool(data)
+
+
+class ControlConnection(Protocol):
+    """A request/reply protocol served on the session socket.
+
+    The first frame selects it (the same shape-sniff ``capabilities.query``
+    and ``session.start`` use); ``serve`` owns the connection from then on and
+    returns when the client closes it. The model-management RPC in
+    ``myna.server.models`` is the first implementation.
+    """
+
+    versions: tuple[str, ...]
+
+    def handles(self, message: dict[str, Any]) -> bool: ...
+
+    async def serve(
+        self,
+        ws: ServerConnection,
+        first: dict[str, Any],
+        *,
+        peer: PeerCredentials | None,
+    ) -> None: ...
+
+    async def aclose(self) -> None: ...
 
 
 class _Boundary:
@@ -307,12 +464,16 @@ async def serve_unix(
     socket_path: Path | str | None = None,
     *,
     sock: socket.socket | None = None,
+    control: ControlConnection | None = None,
 ) -> AsyncIterator[Server]:
     """Serve ``service`` on a Unix socket; one WebSocket connection per
     session. Use as an async context manager. Either binds ``socket_path``
     atomically, or serves on a pre-bound ``sock`` (e.g. from
-    ``systemd_socket()``)."""
-    handler = _SessionHandler(service)
+    ``systemd_socket()``).
+
+    ``control`` adds a request/reply protocol (the model-management RPC) on
+    the same socket: its first frame selects it instead of a session."""
+    handler = _SessionHandler(service, control)
     owned_path: Path | None = None
     # ping_interval=None and max_queue: see the note at `_INGRESS_CAPACITY_BYTES`.
     if sock is None:
@@ -326,7 +487,10 @@ async def serve_unix(
             try:
                 yield server
             finally:
+                # Stop sessions and cancel pending control work before the
+                # server's close waits for connection handlers to finish.
                 handler.abort_sessions()
+                await handler.aclose()
     finally:
         if owned_path is not None:
             with contextlib.suppress(OSError):
@@ -360,8 +524,13 @@ async def _refuse(ws: ServerConnection, frames: list[dict[str, Any]]) -> None:
 
 
 class _SessionHandler:
-    def __init__(self, service: SttService) -> None:
+    def __init__(
+        self,
+        service: SttService,
+        control: ControlConnection | None = None,
+    ) -> None:
         self._service = service
+        self._control = control
         self._ingresses: weakref.WeakSet[_Ingress] = weakref.WeakSet()
 
     def abort_sessions(self) -> None:
@@ -369,6 +538,11 @@ class _SessionHandler:
         a backlog nobody will hear."""
         for ingress in self._ingresses:
             ingress.abort()
+
+    async def aclose(self) -> None:
+        """Server shutdown: stop a control protocol's background work."""
+        if self._control is not None:
+            await self._control.aclose()
 
     def _open_ingress(self, audio_format: AudioFormat) -> _Ingress:
         ingress = _Ingress(audio_format, _INGRESS_CAPACITY_BYTES)
@@ -396,27 +570,31 @@ class _SessionHandler:
         ``session.start`` -> internal ``myna.core`` wire; ``session.update`` ->
         IE115 dialect. Both dialects' clients skip the greeting as a control
         frame."""
+        # Snapshot the peer's kernel credentials and process start time at
+        # acceptance, before the greeting or any client-controlled frame: a
+        # later /proc change must not alter the subject used for authorization.
+        peer = peer_credentials(ws)
         caps = self._service.capabilities()
         default_model = caps.models[0] if caps.models else None
         # T027: advertise streaming mode on the greeting (additive; absent on
         # adapters that don't define `streaming` → old behavior).
         streaming = getattr(self._service, "streaming", None)
+        greeting: dict[str, Any] = {
+            "type": SESSION_CREATED,
+            "event_id": new_event_id(),
+            "protocol_version": PROTOCOL_VERSION,
+            "session": session_config_to_ie115(
+                ie115_session_defaults(),
+                model=default_model,
+                streaming=streaming,
+                keywords_supported=caps.keywords,
+            ),
+        }
+        # Additive: a client that does not speak the provider RPC ignores it.
+        if self._control is not None:
+            greeting["rpc_versions"] = list(self._control.versions)
         with contextlib.suppress(ConnectionClosed):
-            await ws.send(
-                json.dumps(
-                    {
-                        "type": SESSION_CREATED,
-                        "event_id": new_event_id(),
-                        "protocol_version": PROTOCOL_VERSION,
-                        "session": session_config_to_ie115(
-                            ie115_session_defaults(),
-                            model=default_model,
-                            streaming=streaming,
-                            keywords_supported=caps.keywords,
-                        ),
-                    }
-                )
-            )
+            await ws.send(json.dumps(greeting))
         try:
             opening = await ws.recv()
         except ConnectionClosed:
@@ -426,6 +604,11 @@ class _SessionHandler:
             with contextlib.suppress(ConnectionClosed):
                 await ws.send(json.dumps({"type": "capabilities", "data": wire}))
                 await _close(ws)
+            return
+
+        message = self._json_object(opening)
+        if self._control is not None and message is not None and self._control.handles(message):
+            await self._control.serve(ws, message, peer=peer)
             return
 
         update = self._parse_session_update(opening)
@@ -722,6 +905,17 @@ class _SessionHandler:
             await logged(
                 TranscriptionError(code="adapter_crash", message=f"{type(exc).__name__}: {exc}")
             )
+
+    @staticmethod
+    def _json_object(frame: str | bytes) -> dict[str, Any] | None:
+        """The frame as a JSON object, or None for bytes/invalid/non-object."""
+        if isinstance(frame, bytes):
+            return None
+        try:
+            message = json.loads(frame)
+        except (ValueError, TypeError):
+            return None
+        return message if isinstance(message, dict) else None
 
     @staticmethod
     def _is_capabilities_query(frame: str | bytes) -> bool:

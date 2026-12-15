@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<!--
+  The model-management RPC's actions. snapd's polkit interface installs this
+  file (meta/polkit/polkit.myna.policy) and checks every action id against the
+  plug's action-prefix, com.canonical.myna. The parakeet server asks polkitd
+  CheckAuthorization about the process on the other end of the provider
+  socket, so a confined app cannot install a model without the user's
+  authorization. See docs/model-install-rpc.md.
+-->
+<policyconfig>
+
+  <vendor>Canonical Ltd.</vendor>
+  <vendor_url>https://canonical.com/</vendor_url>
+  <icon_name>audio-input-microphone</icon_name>
+
+  <action id="com.canonical.myna.install-model">
+    <description>Download and install a Myna speech model</description>
+    <message>Authentication is required to download and install a speech model for Myna.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+
+  <action id="com.canonical.myna.remove-model">
+    <description>Remove an installed Myna speech model</description>
+    <message>Authentication is required to remove a speech model from Myna.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+
+</policyconfig>

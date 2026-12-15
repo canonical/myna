@@ -26,6 +26,7 @@ provider-share checks.
 from __future__ import annotations
 
 import ast
+import json
 import os
 import re
 import shutil
@@ -33,6 +34,7 @@ import subprocess
 import sys
 from collections.abc import Iterable
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 import yaml
@@ -949,6 +951,74 @@ def test_gpu_engines_reach_the_gpu(snap) -> None:
     assert "opengl" in (daemon.get("plugs") or []), (
         f"{name}: engines {gpu_engines} need a GPU but the daemon does not plug opengl"
     )
+
+
+def test_parakeet_engines_serve_without_a_model_component() -> None:
+    """A model is a component installed on request, so its absence is normal.
+
+    The server must start anyway and serve the model-management RPC; the
+    engine scripts therefore default MODEL_DIR to the component's path rather
+    than refusing to start, and pass the manifest that is the RPC's allowlist.
+    """
+    expected = {
+        "cpu": "model-parakeet-int8",
+        "nvidia-gpu": "model-parakeet-fp32",
+    }
+    for engine, component in expected.items():
+        script = (REPO_ROOT / "parakeet-snap" / "engines" / engine / "server").read_text(
+            encoding="utf-8"
+        )
+        assert f'MODEL_DIR="${{MODEL_DIR:-$SNAP_COMPONENTS/{component}}}"' in script
+        assert "--model-manifest" in script
+        assert "--model-component-dir" in script
+
+
+def test_parakeet_offers_its_model_components_on_request() -> None:
+    """The RPC's allowlist is the snap's own model components, nothing else."""
+    recipe = _recipe("parakeet-snap")
+    manifest = json.loads(
+        (REPO_ROOT / "parakeet-snap/models/model-components.json").read_text(encoding="utf-8")
+    )
+    declared = set(recipe.get("components") or {})
+    offered = {entry["id"] for entry in manifest["components"]}
+    assert manifest["version"] == 1
+    assert offered == declared - {"gpu-nvidia"}, (
+        "the RPC may install only the snap's model components; the GPU runtime "
+        "and anything not declared in snapcraft.yaml must not be offered"
+    )
+    for entry in manifest["components"]:
+        model = yaml.safe_load(
+            (REPO_ROOT / "parakeet-snap/models" / entry["model"] / "model.yaml").read_text(
+                encoding="utf-8"
+            )
+        )
+        assert entry["id"] in model["components"]
+        assert entry["model"] == model["name"]
+        assert (
+            re.match(r"[\d.]+", entry["size"]).group()
+            == re.match(r"[\d.]+", model["disk-size"]).group()
+        )
+
+
+def test_parakeet_authorizes_model_changes_through_snapds_polkit() -> None:
+    """The action file snapd installs is the one the server asks about."""
+    recipe = _recipe("parakeet-snap")
+    plug = (recipe.get("plugs") or {}).get("polkit")
+    assert plug == {"interface": "polkit", "action-prefix": "com.canonical.myna"}
+    _, daemon = _daemon_app(recipe)
+    assert "polkit" in (daemon.get("plugs") or []), (
+        "the server app must plug polkit, or its CheckAuthorization is denied"
+    )
+    policy = REPO_ROOT / "parakeet-snap/polkit/polkit.myna.policy"
+    assert policy.is_file(), "snapd's polkit backend installs meta/polkit/*.policy"
+    root = ElementTree.parse(policy).getroot()
+    assert root.tag == "policyconfig"
+    assert [action.get("id") for action in root.findall("action")] == [
+        "com.canonical.myna.install-model",
+        "com.canonical.myna.remove-model",
+    ]
+    part = (recipe.get("parts") or {})["polkit"]
+    assert part["organize"] == {"*": "meta/polkit/"}
 
 
 def test_whisper_quantization_describes_the_packaged_artifact() -> None:

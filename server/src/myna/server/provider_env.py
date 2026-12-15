@@ -7,9 +7,10 @@ signal; this file is static identity and outlives the server process.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Mapping
 from pathlib import Path
+
+from myna.server import atomic
 
 FILENAME = "provider.env"
 
@@ -28,10 +29,7 @@ def render(snap_name: str, instance_name: str, socket_name: str) -> str:
 
 def write(path: Path, content: str) -> None:
     """Replace ``path`` atomically, so a consumer never reads a partial file."""
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(content)
-    os.chmod(tmp, 0o644)
-    os.replace(tmp, path)
+    atomic.replace(path, content.encode("utf-8"), mode=0o644)
 
 
 def share(socket: Path, environ: Mapping[str, str]) -> Path:
