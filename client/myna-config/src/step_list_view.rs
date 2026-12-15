@@ -77,7 +77,11 @@ fn step_row(
             combo.set_widget_name(&format!("{scope}step-{index}-to"));
             let send = send();
             combo.connect_selected_notify(move |combo| {
-                if let Some(to) = targets.tags.get(combo.selected() as usize).cloned() {
+                if let Some(to) = usize::try_from(combo.selected())
+                    .ok()
+                    .and_then(|i| targets.tags.get(i))
+                    .cloned()
+                {
                     send(Edit::Target { step: index, to });
                 }
             });

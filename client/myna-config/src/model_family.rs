@@ -239,8 +239,12 @@ pub fn coverage_summary(coverage: &Coverage) -> Named {
 /// "25 languages".
 pub fn coverage_count(coverage: &Coverage) -> String {
     let count = coverage.languages.len();
-    gettextrs::ngettext("{count} language", "{count} languages", count as u32)
-        .replace("{count}", &count.to_string())
+    gettextrs::ngettext(
+        "{count} language",
+        "{count} languages",
+        u32::try_from(count).unwrap_or(u32::MAX),
+    )
+    .replace("{count}", &count.to_string())
 }
 
 /// How many columns the full list takes: one for a handful, three for many.

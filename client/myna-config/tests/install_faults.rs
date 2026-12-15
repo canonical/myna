@@ -29,6 +29,10 @@ const NO_SNAPD: &str = "error: cannot communicate with server: Post \"http://loc
 const UNDONE: &str = "error: change finished in status \"Undone\" with no error message";
 const NO_COMPONENT: &str = "error: cannot install \"myna-parakeet+model-parakeet-int8\": snap \"myna-parakeet\" has no component \"model-parakeet-int8\"";
 
+#[expect(
+    clippy::as_conversions,
+    reason = "test download fraction of MODEL bytes to u64"
+)]
 fn pct(fraction: f64) -> u64 {
     (MODEL as f64 * fraction) as u64
 }

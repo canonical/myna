@@ -562,12 +562,15 @@ fn build_row_widget(
             show_row_progress(combo.upcast_ref(), progress);
             if let ConfigValue::Text(current) = value {
                 if let Some(index) = choices.iter().position(|choice| choice == current) {
-                    combo.set_selected(index as u32);
+                    combo.set_selected(u32::try_from(index).unwrap_or(u32::MAX));
                 }
             }
             let choices = choices.to_vec();
             combo.connect_selected_notify(move |row| {
-                if let Some(choice) = choices.get(row.selected() as usize) {
+                if let Some(choice) = usize::try_from(row.selected())
+                    .ok()
+                    .and_then(|i| choices.get(i))
+                {
                     changed(ConfigValue::Text(choice.clone()));
                 }
             });
@@ -860,13 +863,11 @@ mod tests {
         });
     }
 
-    use crate::processing_ui::ModelHub;
-
     fn model_settings_from(own: Option<&str>) -> (Rc<BackendUi>, Vec<String>) {
         let ui = general_ui(PARAKEET_CONNECTED_WHISPER_INSTALLED);
         let (processing, _page) =
             crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
-        let hub: std::rc::Weak<dyn ModelHub> = Rc::downgrade(&ui) as std::rc::Weak<BackendUi>;
+        let hub = Rc::downgrade(&ui);
         processing.set_model_hub(hub);
         let mut graph = myna_core::graphs::Graph::new("mine", "Mine", Vec::new());
         graph.model.snap = own.map(str::to_owned);

@@ -346,14 +346,9 @@ impl Job {
         };
         let outcome = match setup {
             Some(setup) => {
+                let watch_dyn = Rc::clone(&watch);
                 transcribe_file(
-                    file,
-                    &name,
-                    &setup,
-                    &stop,
-                    &skip,
-                    &progress,
-                    Rc::clone(&watch) as _,
+                    file, &name, &setup, &stop, &skip, &progress, watch_dyn,
                 )
                 .await
             }
@@ -907,7 +902,7 @@ async fn feed(
         if chunk.is_empty() {
             return Ok(fed(total));
         }
-        let len = chunk.len() as u64;
+        let len = u64::try_from(chunk.len()).unwrap_or(u64::MAX);
         let write = sink.write_all_future(chunk, glib::Priority::DEFAULT);
         match unless(write, &give_up).await {
             None => continue,

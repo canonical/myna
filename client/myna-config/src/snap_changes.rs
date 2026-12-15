@@ -94,7 +94,7 @@ impl ChangeInProgress {
         downloads.any.then(|| {
             let percent = u128::from(downloads.done) * 100
                 / u128::from(downloads.total.max(expected_bytes).max(1));
-            percent.min(100) as u8
+            u8::try_from(percent.min(100)).unwrap_or(100)
         })
     }
 

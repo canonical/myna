@@ -160,10 +160,15 @@ fn rows() -> Vec<ClientSettingMetadata> {
     ]
 }
 
+fn load_controller(fake: &Rc<FakeSettings>) -> Rc<MynaSettingsController> {
+    let settings = Rc::clone(fake);
+    MynaSettingsController::load(settings)
+}
+
 #[test]
 fn load_builds_rows_only_from_adapter_metadata() {
     let fake = FakeSettings::with_rows(rows());
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
 
     let PageState::Ready(loaded) = controller.state() else {
         panic!("expected ready state");
@@ -222,7 +227,7 @@ fn dictation_rows_follow_the_designed_order_not_the_schema_order() {
 #[test]
 fn edit_saves_immediately_and_marks_only_that_row_pending() {
     let fake = FakeSettings::with_rows(rows());
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
     let events = Rc::new(RefCell::new(Vec::new()));
     controller.observe({
         let events = Rc::clone(&events);
@@ -271,7 +276,7 @@ fn failed_save_rolls_back_and_reports_actionable_error() {
     *fake.write_error.borrow_mut() = Some(ClientSettingsError::StoreUnavailable {
         message: "disk is read-only".into(),
     });
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
     let events = Rc::new(RefCell::new(Vec::new()));
     controller.observe({
         let events = Rc::clone(&events);
@@ -300,7 +305,7 @@ fn failed_save_rolls_back_and_reports_actionable_error() {
 #[test]
 fn external_change_updates_only_the_affected_row() {
     let fake = FakeSettings::with_rows(rows());
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
     let original_language = controller.row("language").unwrap();
 
     fake.external_change("streaming-mode", ClientSettingValue::Choice("batch".into()));
@@ -315,7 +320,7 @@ fn external_change_updates_only_the_affected_row() {
 #[test]
 fn matching_store_notification_does_not_clear_pending_before_completion() {
     let fake = FakeSettings::with_rows(rows());
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
     let request = controller
         .set("language", ClientSettingValue::Text("fr".into()))
         .unwrap();
@@ -331,7 +336,7 @@ fn matching_store_notification_does_not_clear_pending_before_completion() {
 #[test]
 fn delayed_local_notification_cannot_cancel_a_newer_save() {
     let fake = FakeSettings::with_rows(rows());
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
     let first = controller
         .set("language", ClientSettingValue::Text("fr".into()))
         .unwrap();
@@ -355,7 +360,7 @@ fn delayed_local_notification_cannot_cancel_a_newer_save() {
 #[test]
 fn stale_write_echo_reconciles_after_an_external_update() {
     let fake = FakeSettings::with_rows(rows());
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
     let request = controller
         .set("language", ClientSettingValue::Text("fr".into()))
         .unwrap();
@@ -402,7 +407,7 @@ fn read_only_rows_never_attempt_a_write() {
         SettingRange::Unrestricted,
         false,
     )]);
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
 
     assert!(matches!(
         controller.set("managed", ClientSettingValue::Text("changed".into())),
@@ -484,7 +489,7 @@ fn closing_before_debounce_flushes_the_latest_edit_once() {
 #[test]
 fn stale_persistence_completion_cannot_overwrite_a_newer_edit() {
     let fake = FakeSettings::with_rows(rows());
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
     let failures = Rc::new(RefCell::new(Vec::new()));
     controller.observe({
         let failures = Rc::clone(&failures);
@@ -520,7 +525,7 @@ fn stale_persistence_completion_cannot_overwrite_a_newer_edit() {
 #[test]
 fn failed_latest_save_rolls_back_past_a_superseded_optimistic_edit() {
     let fake = FakeSettings::with_rows(rows());
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
     let stale = controller
         .set("language", ClientSettingValue::Text("fr".into()))
         .unwrap();
@@ -641,7 +646,7 @@ fn shown_mode(controller: &MynaSettingsController) -> ClientSettingValue {
 #[test]
 fn with_no_choice_the_mode_shown_is_the_backends_default() {
     let fake = FakeSettings::with_rows(rows());
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
     let events = Rc::new(RefCell::new(Vec::new()));
     controller.observe({
         let events = Rc::clone(&events);
@@ -677,7 +682,7 @@ fn a_stored_choice_is_shown_whatever_the_backend() {
 #[test]
 fn choosing_writes_a_value_that_outlives_a_backend_switch() {
     let fake = FakeSettings::with_rows(rows());
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
     controller.set_backend_streams(Some(true));
 
     let request = controller.set("streaming-mode", batch()).unwrap();
@@ -706,7 +711,7 @@ fn a_reset_hands_the_mode_back_to_the_backend() {
         true,
     );
     let fake = FakeSettings::with_user_values(stored, &["streaming-mode"]);
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
     controller.set_backend_streams(Some(true));
     assert_eq!(shown_mode(&controller), batch());
 
@@ -722,7 +727,7 @@ fn a_failed_choice_falls_back_to_the_backends_default() {
     *fake.write_error.borrow_mut() = Some(ClientSettingsError::StoreUnavailable {
         message: "disk is read-only".into(),
     });
-    let controller = MynaSettingsController::load(Rc::clone(&fake) as _);
+    let controller = load_controller(&fake);
     controller.set_backend_streams(Some(false));
 
     let request = controller.set("streaming-mode", streaming()).unwrap();

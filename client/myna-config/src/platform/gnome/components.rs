@@ -181,7 +181,7 @@ impl GnomeComponents {
                     VariantTy::new(reply).expect("valid type"),
                 ),
                 gio::DBusCallFlags::NO_AUTO_START,
-                CALL_TIMEOUT.as_millis() as i32,
+                i32::try_from(CALL_TIMEOUT.as_millis()).unwrap_or(i32::MAX),
             )
             .await
     }
@@ -457,7 +457,12 @@ pub fn parse_info(info: &Variant, user_extensions_enabled: bool) -> Option<Exten
 
 fn raw_state(info: &Variant) -> Option<i64> {
     let state = VariantDict::new(Some(info)).lookup::<f64>("state").ok()??;
-    Some(state as i64)
+    #[expect(
+        clippy::as_conversions,
+        reason = "GNOME Shell D-Bus extension state enum is transmitted as f64"
+    )]
+    let state = state as i64;
+    Some(state)
 }
 
 /// What gnome-shell says about `uuid`, for Diagnostics. Synchronous, like the
@@ -476,7 +481,7 @@ pub fn extension_report(uuid: &str) -> ExtensionReport {
                     VariantTy::new("(a{sv})").expect("valid type"),
                 ),
                 gio::DBusCallFlags::NO_AUTO_START,
-                CALL_TIMEOUT.as_millis() as i32,
+                i32::try_from(CALL_TIMEOUT.as_millis()).unwrap_or(i32::MAX),
                 gio::Cancellable::NONE,
             )
         });
@@ -514,7 +519,7 @@ pub fn shell_version() -> Option<String> {
                     VariantTy::new("(v)").expect("valid type"),
                 ),
                 gio::DBusCallFlags::NO_AUTO_START,
-                CALL_TIMEOUT.as_millis() as i32,
+                i32::try_from(CALL_TIMEOUT.as_millis()).unwrap_or(i32::MAX),
                 gio::Cancellable::NONE,
             )
         })

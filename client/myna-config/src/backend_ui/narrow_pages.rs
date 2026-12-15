@@ -467,7 +467,7 @@ fn a_new_label_is_swept_before_the_main_loop_goes_idle() {
 
         // Work that is always ready at the priority of a redraw.
         let busy = glib::idle_add_local_full(
-            glib::Priority::from(gtk::gdk::PRIORITY_REDRAW as i32),
+            glib::Priority::from(i32::try_from(gtk::gdk::PRIORITY_REDRAW).unwrap()),
             || glib::ControlFlow::Continue,
         );
         let label = gtk::Label::builder()

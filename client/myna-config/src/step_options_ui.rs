@@ -420,7 +420,7 @@ impl StepSettings {
                     let (this, selected) = (Rc::downgrade(self), *selected);
                     let change = set_closure(row);
                     move |combo| {
-                        let at = combo.selected() as usize;
+                        let at = usize::try_from(combo.selected()).unwrap_or(usize::MAX);
                         if at != selected {
                             if let (Some(this), Some(value)) = (this.upgrade(), values.get(at)) {
                                 drop(this.change(change.1(value.clone())));
@@ -490,7 +490,11 @@ impl StepSettings {
                             return;
                         }
                         if let Some(this) = this.upgrade() {
-                            let text = format!("{:.*}", digits as usize, spin.value());
+                            let text = format!(
+                                "{:.*}",
+                                usize::try_from(digits).unwrap_or(0),
+                                spin.value()
+                            );
                             drop(this.change(change.1(text)));
                         }
                     }
@@ -1241,8 +1245,9 @@ impl Cell {
     fn value(&self) -> String {
         match self {
             Cell::Entry(w) => w.text().to_string(),
-            Cell::Pick(w, values) => values
-                .get(w.selected() as usize)
+            Cell::Pick(w, values) => usize::try_from(w.selected())
+                .ok()
+                .and_then(|i| values.get(i))
                 .cloned()
                 .unwrap_or_default(),
             Cell::Check(w) => w.is_active().to_string(),
@@ -1734,7 +1739,8 @@ pub(crate) mod tests {
             tasks: vec![task("text.demo", sample), task("text.plain", "[]")],
         }];
         let secrets = Rc::new(Memory::default());
-        let page = open_with(&ui, "g", 0, Rc::clone(&secrets) as _).expect("a page");
+        let secrets_dyn = Rc::clone(&secrets);
+        let page = open_with(&ui, "g", 0, secrets_dyn).expect("a page");
         (ui, page, secrets)
     }
 

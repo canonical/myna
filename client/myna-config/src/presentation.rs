@@ -63,7 +63,14 @@ impl Validation {
 
 fn numeric_value(value: &ConfigValue) -> Option<f64> {
     match value {
-        ConfigValue::Integer(value) => Some(*value as f64),
+        ConfigValue::Integer(value) => {
+            #[expect(
+                clippy::as_conversions,
+                reason = "integer config value to f64 for numeric range validation"
+            )]
+            let numeric = *value as f64;
+            Some(numeric)
+        }
         ConfigValue::Number(value) if value.is_finite() => Some(*value),
         ConfigValue::Null
         | ConfigValue::Boolean(_)

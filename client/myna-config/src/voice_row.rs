@@ -94,7 +94,11 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>, graph: &Graph) -> Option<adw::Preferenc
     let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
     let ids: Vec<Option<String>> = choices.into_iter().map(|(id, _)| id).collect();
     combo.connect_selected_notify(move |combo| {
-        let chosen = ids.get(combo.selected() as usize).cloned().flatten();
+        let chosen = usize::try_from(combo.selected())
+            .ok()
+            .and_then(|i| ids.get(i))
+            .cloned()
+            .flatten();
         if let Some(ui) = ui.upgrade() {
             graphs_ui::change(&ui, &id, |g| g.voice = chosen);
         }

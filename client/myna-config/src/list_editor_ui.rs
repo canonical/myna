@@ -140,7 +140,7 @@ impl ListEditor {
             &gettextrs::ngettext(
                 "{count} word or phrase",
                 "{count} words or phrases",
-                values.len() as u32,
+                u32::try_from(values.len()).unwrap_or(u32::MAX),
             )
             .replace("{count}", &values.len().to_string()),
         );

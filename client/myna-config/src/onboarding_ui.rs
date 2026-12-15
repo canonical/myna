@@ -154,11 +154,12 @@ impl OnboardingUi {
     /// Build and present the wizard against the real snapd and snap ports.
     pub fn present(application: &adw::Application, initial: Vec<Component>) -> Rc<Self> {
         let runner = Arc::new(GioCommandRunner);
+        let repo_runner = Arc::clone(&runner);
         Self::present_with_ports(
             application,
             initial,
             Rc::new(SnapBackendRepository::new(
-                Arc::clone(&runner) as _,
+                repo_runner,
                 Arc::new(UnixSocketSnapdClient::new()),
             )),
             Rc::new(PkexecSystemConfigurator::new(runner)),
@@ -1544,7 +1545,10 @@ pub async fn assess_machine(
 pub(crate) fn open_settings() -> Option<Rc<dyn ClientSettings>> {
     crate::adapters::client_settings::GioClientSettings::open()
         .ok()
-        .map(|settings| Rc::new(settings) as Rc<dyn ClientSettings>)
+        .map(|settings| {
+            let settings: Rc<dyn ClientSettings> = Rc::new(settings);
+            settings
+        })
 }
 
 /// What one read finds: the components and what it could not read.

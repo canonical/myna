@@ -690,8 +690,9 @@ fn backend_switches_reach_snapd_and_restart_only_the_user_service() {
             "",
             "",
         ))]));
+        let runner_dyn = Arc::clone(&runner);
         let adapter = PkexecSystemConfigurator::with_snapd_client(
-            Arc::clone(&runner) as _,
+            runner_dyn,
             Arc::new(fake.client()),
         );
         let plan = SwitchPlan::new(&snapshot, BackendIdentity::new(selected, "provider")).unwrap();

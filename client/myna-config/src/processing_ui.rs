@@ -1127,7 +1127,11 @@ impl ProcessingUi {
             let (ui, id) = (Rc::downgrade(self), graph.id.clone());
             move |dropdown| {
                 let Some(ui) = ui.upgrade() else { return };
-                let Some(to) = targets.tags.get(dropdown.selected() as usize).cloned() else {
+                let Some(to) = usize::try_from(dropdown.selected())
+                    .ok()
+                    .and_then(|i| targets.tags.get(i))
+                    .cloned()
+                else {
                     return;
                 };
                 let mut processing = ui.processing();
@@ -1672,10 +1676,10 @@ pub(crate) mod tests {
 
     /// A picture of `window` as it is drawn.
     pub(crate) fn save_shot(window: &impl IsA<gtk::Widget>, path: &std::path::Path) {
-        let (width, height) = (window.width() as f32, window.height() as f32);
+        let (width, height) = (f64::from(window.width()), f64::from(window.height()));
         let paintable = gtk::WidgetPaintable::new(Some(window));
         let snapshot = gtk::Snapshot::new();
-        paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
+        paintable.snapshot(&snapshot, width, height);
         let renderer = window.native().and_then(|native| native.renderer());
         if let (Some(node), Some(renderer)) = (snapshot.to_node(), renderer) {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();

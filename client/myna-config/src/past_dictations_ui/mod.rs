@@ -482,7 +482,10 @@ fn keep_for(settings: &gio::Settings) -> adw::ActionRow {
     unit.connect_selected_notify({
         let settings = settings.clone();
         move |unit| {
-            if let Some(name) = history::UNITS.get(unit.selected() as usize) {
+            if let Some(name) = usize::try_from(unit.selected())
+                .ok()
+                .and_then(|i| history::UNITS.get(i))
+            {
                 drop(settings.set_string(history::KEY_KEEP_UNIT, name));
             }
         }

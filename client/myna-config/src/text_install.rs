@@ -251,7 +251,7 @@ mod tests {
         ];
         let mut last = 0;
         for (index, changes) in frames.iter().enumerate() {
-            let now = start + std::time::Duration::from_secs(index as u64);
+            let now = start + std::time::Duration::from_secs(u64::try_from(index).unwrap());
             let shown = meter.read(Some(changes), "myna-text", now);
             let percent = shown.unwrap_or_else(|| panic!("frame {index}: no percentage"));
             assert!(

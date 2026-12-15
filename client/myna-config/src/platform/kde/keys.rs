@@ -14,7 +14,7 @@ const ALT: i32 = 0x0800_0000;
 const META: i32 = 0x1000_0000;
 const MODIFIERS: i32 = SHIFT | CONTROL | ALT | META;
 /// `Qt::KeyboardModifierMask`: the modifiers above and keypad and group switch.
-const MODIFIER_MASK: i32 = 0xfe00_0000_u32 as i32;
+const MODIFIER_MASK: i32 = i32::from_ne_bytes(0xfe00_0000_u32.to_ne_bytes());
 
 /// GTK's modifier names in the order an accelerator spells them.
 const MODIFIER_NAMES: [(&str, &str, i32); 4] = [
@@ -98,7 +98,7 @@ fn key_code(name: &str) -> Option<i32> {
         return None;
     }
     let character = key.to_unicode().filter(|c| !c.is_control())?;
-    single(character.to_uppercase()).map(|upper| upper as i32)
+    single(character.to_uppercase()).and_then(|upper| i32::try_from(u32::from(upper)).ok())
 }
 
 /// A case mapping's result when it is one character.
@@ -215,7 +215,7 @@ mod tests {
     #[test]
     fn codes_gtk_cannot_name_read_back_as_none() {
         // Keypad 1, a group-switch bit, Qt's Key_Calculator, a surrogate.
-        for code in [0x2000_0031, 0x4000_004a_u32 as i32, 0x0100_00cb, 0xd800] {
+        for code in [0x2000_0031, 0x4000_004a_i32, 0x0100_00cb, 0xd800] {
             assert_eq!(from_qt(code), None, "{code:#x}");
         }
     }

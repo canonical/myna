@@ -1546,10 +1546,9 @@ mod tests {
             "",
             "",
         ))]));
-        let adapter = PkexecSystemConfigurator::with_snapd_client(
-            Arc::clone(&runner) as _,
-            Arc::clone(&snapd) as _,
-        );
+        let runner_dyn = Arc::clone(&runner);
+        let snapd_dyn = Arc::clone(&snapd);
+        let adapter = PkexecSystemConfigurator::with_snapd_client(runner_dyn, snapd_dyn);
 
         let completed =
             block_on(adapter.execute_backend_switch(&switch_plan(), CancellationToken::new()))
@@ -1623,7 +1622,8 @@ mod tests {
             calls: Mutex::new(Vec::new()),
         });
         let runner = Arc::new(FakeCommandRunner::default());
-        let adapter = PkexecSystemConfigurator::with_snapd_client(runner, Arc::clone(&snapd) as _);
+        let snapd_dyn = Arc::clone(&snapd);
+        let adapter = PkexecSystemConfigurator::with_snapd_client(runner, snapd_dyn);
         let cancellation = CancellationToken::new();
         let cancel = cancellation.clone();
 
@@ -1650,10 +1650,9 @@ mod tests {
             stdout: String::new(),
             stderr: "restart failed".into(),
         })]));
-        let adapter = PkexecSystemConfigurator::with_snapd_client(
-            Arc::clone(&runner) as _,
-            Arc::clone(&snapd) as _,
-        );
+        let runner_dyn = Arc::clone(&runner);
+        let snapd_dyn = Arc::clone(&snapd);
+        let adapter = PkexecSystemConfigurator::with_snapd_client(runner_dyn, snapd_dyn);
 
         let failure =
             block_on(adapter.execute_backend_switch(&switch_plan(), CancellationToken::new()))
@@ -1688,9 +1687,10 @@ mod tests {
             ),
         ]);
         let snapd = Arc::new(ScriptedSnapd::default());
+        let snapd_dyn = Arc::clone(&snapd);
         let adapter = PkexecSystemConfigurator::with_snapd_client(
             Arc::new(FakeCommandRunner::default()),
-            Arc::clone(&snapd) as _,
+            snapd_dyn,
         );
 
         let failure =
@@ -1770,9 +1770,10 @@ mod tests {
 
         for (plan, expected) in plans {
             let snapd = Arc::new(ScriptedSnapd::default());
+            let snapd_dyn = Arc::clone(&snapd);
             let adapter = PkexecSystemConfigurator::with_snapd_client(
                 Arc::new(FakeCommandRunner::default()),
-                Arc::clone(&snapd) as _,
+                snapd_dyn,
             );
             let failure = block_on(adapter.execute_backend_switch(&plan, CancellationToken::new()))
                 .unwrap_err();

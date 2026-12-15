@@ -100,7 +100,7 @@ fn watch(widget: &gtk::Widget) {
     {
         return;
     }
-    let key = widget.as_ptr() as usize;
+    let key = widget.as_ptr().addr();
     WATCHED.with(|watched| {
         let mut watched = watched.borrow_mut();
         if watched
@@ -328,7 +328,7 @@ pub(crate) mod audit {
                 }
                 let text = layout.text();
                 for line in layout.lines_readonly() {
-                    let start = line.start_index() as usize;
+                    let start = usize::try_from(line.start_index()).unwrap();
                     let before = text.get(..start).and_then(|t| t.chars().last());
                     if before.is_some_and(|c| !c.is_whitespace() && c != '-') {
                         found.push(format!("breaks a word: {}", describe(label)));

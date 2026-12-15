@@ -1725,7 +1725,12 @@ mod tests {
             // SAFETY: libc::sigaction is plain C data where all-zeros is valid before populating fields.
             unsafe { std::mem::zeroed() }
         };
-        action.sa_sigaction = ignore_signal as extern "C" fn(libc::c_int) as usize;
+        #[expect(
+            clippy::as_conversions,
+            reason = "POSIX sigaction sa_sigaction field takes a function pointer as usize"
+        )]
+        let handler = ignore_signal as extern "C" fn(libc::c_int) as usize;
+        action.sa_sigaction = handler;
         action.sa_flags = libc::SA_RESTART;
         #[expect(unsafe_code, reason = "install SIGUSR1 no-op handler via sigaction(2)")]
         // SAFETY: installs a no-op handler, so SIGUSR1 to this test binary
@@ -1735,7 +1740,7 @@ mod tests {
         let (mut reader, mut writer) = UnixStream::pair().unwrap();
         #[expect(unsafe_code, reason = "identify test thread for pthread_kill(3)")]
         // SAFETY: pthread_self has no preconditions.
-        let me = unsafe { libc::pthread_self() } as usize;
+        let me = unsafe { libc::pthread_self() };
         let poker = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(100));
             #[expect(
@@ -1744,7 +1749,7 @@ mod tests {
             )]
             // SAFETY: `me` is the test thread, alive until it joins us.
             unsafe {
-                libc::pthread_kill(me as libc::pthread_t, libc::SIGUSR1)
+                libc::pthread_kill(me, libc::SIGUSR1)
             };
             std::thread::sleep(Duration::from_millis(100));
             writer.write_all(b"ok").unwrap();

@@ -49,8 +49,8 @@ pub(super) fn set_named(label: &gtk::Label, named: &Named) {
             continue;
         };
         let mut language = gtk::pango::AttrLanguage::new(&gtk::pango::Language::from_string(code));
-        language.set_start_index(range.start as u32);
-        language.set_end_index(range.end as u32);
+        language.set_start_index(u32::try_from(range.start).unwrap_or(u32::MAX));
+        language.set_end_index(u32::try_from(range.end).unwrap_or(u32::MAX));
         attributes.insert(language);
     }
     label.set_attributes(Some(&attributes));
@@ -135,7 +135,13 @@ fn languages_popover(coverage: &Coverage) -> gtk::Popover {
             );
         }
         let (column, row) = coverage_cell(index, count, columns);
-        names.attach(&label, column as i32, row as i32, 1, 1);
+        names.attach(
+            &label,
+            i32::try_from(column).unwrap_or(i32::MAX),
+            i32::try_from(row).unwrap_or(i32::MAX),
+            1,
+            1,
+        );
     }
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -1399,7 +1405,8 @@ pub(super) mod tests {
         });
         let snapd = Rc::new(InstallMachine::new(Rc::clone(&repository)));
         let controller = BackendController::new(repository);
-        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), Rc::clone(&snapd) as _);
+        let snapd_dyn = Rc::clone(&snapd);
+        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), snapd_dyn);
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
             move |event| {
@@ -1481,9 +1488,9 @@ pub(super) mod tests {
         width: i32,
         text_scale: f64,
     ) -> (gtk::Window, ui::SpeechModels, Vec<OfferedRow>) {
-        gtk::Settings::default()
-            .unwrap()
-            .set_gtk_xft_dpi((96.0 * text_scale * 1024.0) as i32);
+        #[expect(clippy::as_conversions, reason = "test Xft DPI f64 to GTK i32")]
+        let dpi = (96.0 * text_scale * 1024.0) as i32;
+        gtk::Settings::default().unwrap().set_gtk_xft_dpi(dpi);
         use myna_core::language::ModelFamily;
         let list = ui::SpeechModels::new();
         let offer = InstallOffer {
@@ -1575,6 +1582,7 @@ pub(super) mod tests {
                     rows[4].control.button(),
                 ];
                 let placed: Vec<(f32, f32)> = buttons.iter().map(|b| x_of(b, &list)).collect();
+                #[expect(clippy::as_conversions, reason = "test widget pixel width to f32")]
                 let right = list.width() as f32;
                 assert!(
                     placed.iter().all(|one| *one == placed[0]),
@@ -1629,7 +1637,7 @@ pub(super) mod tests {
                         if lines.peek().is_none() {
                             break;
                         }
-                        let end = (line.start_index() + line.length()) as usize;
+                        let end = usize::try_from(line.start_index() + line.length()).unwrap();
                         let before = text.get(..end).unwrap_or_default();
                         assert!(
                             before.ends_with(char::is_whitespace),
@@ -1863,7 +1871,8 @@ pub(super) mod tests {
             snapd.pending.borrow_mut().push("myna-whisper".to_owned());
             snapd.downloading.set(Some(23));
             let controller = BackendController::new(repository);
-            let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), Rc::clone(&snapd) as _);
+            let snapd_dyn = Rc::clone(&snapd);
+            let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), snapd_dyn);
             ui.controller.observe({
                 let ui = Rc::downgrade(&ui);
                 move |event| {

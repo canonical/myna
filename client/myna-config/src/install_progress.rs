@@ -95,7 +95,9 @@ impl Tracker {
         self.bytes = downloads.done;
         let percent = u128::from(downloads.done) * 100
             / u128::from(downloads.total.max(self.expected).max(1));
-        self.percent = self.percent.max(percent.min(100) as u8);
+        self.percent = self
+            .percent
+            .max(u8::try_from(percent.min(100)).unwrap_or(100));
         self.read = Some(now);
         let component = downloads.fetching_component;
         let quiet = now.saturating_duration_since(moved);
@@ -211,7 +213,10 @@ mod tests {
         .iter()
         .enumerate()
         {
-            let progress = tracker.observe(frame, start + Duration::from_secs(index as u64));
+            let progress = tracker.observe(
+                frame,
+                start + Duration::from_secs(u64::try_from(index).unwrap()),
+            );
             assert!(progress.percent >= last, "{index}");
             last = progress.percent;
         }

@@ -392,7 +392,7 @@ fn stopping_the_supervisor_stops_the_hud() {
     )]
     // SAFETY: signalling our own child by pid.
     unsafe {
-        libc::kill(host.id() as i32, libc::SIGTERM)
+        libc::kill(i32::try_from(host.id()).unwrap(), libc::SIGTERM)
     };
     let status = host.wait().unwrap();
     assert!(status.success(), "{status:?}");

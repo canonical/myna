@@ -386,9 +386,9 @@ pub(crate) fn open_after(running: Vec<ChangeInProgress>, history: Vec<ChangeInPr
         .ok()
         .and_then(|scale| scale.parse::<f64>().ok())
     {
-        gtk::Settings::default()
-            .unwrap()
-            .set_gtk_xft_dpi((96.0 * scale * 1024.0) as i32);
+        #[expect(clippy::as_conversions, reason = "test Xft DPI f64 to GTK i32")]
+        let dpi = (96.0 * scale * 1024.0) as i32;
+        gtk::Settings::default().unwrap().set_gtk_xft_dpi(dpi);
     }
     ui.set_poll_interval(TICK);
     settle(Duration::from_millis(100));

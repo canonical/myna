@@ -94,11 +94,14 @@ pub fn fraction(bytes: u64, seconds: f64) -> f64 {
     if seconds <= 0.0 {
         return 0.0;
     }
-    (bytes as f64 / (seconds * PCM_BYTES_PER_SECOND)).clamp(0.0, 1.0)
+    #[expect(clippy::as_conversions, reason = "byte count to f64 progress fraction")]
+    let ratio = bytes as f64 / (seconds * PCM_BYTES_PER_SECOND);
+    ratio.clamp(0.0, 1.0)
 }
 
 /// `m:ss` or `h:mm:ss` of `seconds`.
 pub fn clock(seconds: f64) -> String {
+    #[expect(clippy::as_conversions, reason = "non-negative seconds to whole u64 for clock")]
     let total = seconds.max(0.0) as u64;
     let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
     if h > 0 {

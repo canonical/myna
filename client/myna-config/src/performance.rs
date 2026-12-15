@@ -328,7 +328,7 @@ fn avg10(content: &str, line: &str) -> Option<u32> {
 /// a loaded core's clock, just not necessarily the requested one.
 pub fn spin_probe(cpu: u32) -> Option<u64> {
     let stop = Arc::new(AtomicBool::new(false));
-    let running_on = Arc::new(AtomicUsize::new(cpu as usize));
+    let running_on = Arc::new(AtomicUsize::new(usize::try_from(cpu).unwrap_or(0)));
     let spinner = {
         let stop = Arc::clone(&stop);
         let running_on = Arc::clone(&running_on);
@@ -380,7 +380,7 @@ fn pin_to(cpu: u32) {
     // SAFETY: `set` is a valid mutable cpu_set_t.
     unsafe { libc::CPU_ZERO(&mut set) };
     // SAFETY: `set` is a valid mutable cpu_set_t and `cpu` is a valid CPU index.
-    unsafe { libc::CPU_SET(cpu as usize, &mut set) };
+    unsafe { libc::CPU_SET(usize::try_from(cpu).unwrap_or(0), &mut set) };
     // SAFETY: sched_setaffinity reads exactly size_of::<cpu_set_t>() bytes from `set`.
     unsafe { libc::sched_setaffinity(0, size_of::<libc::cpu_set_t>(), &set) };
 }

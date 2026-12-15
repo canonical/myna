@@ -62,11 +62,12 @@ mod imp {
             if orientation == gtk::Orientation::Horizontal {
                 let min = children.iter().map(|c| c.measure(orientation, -1).0).max();
                 let natural: i32 = children.iter().map(|c| c.measure(orientation, -1).1).sum();
-                let gaps = GAP * (children.len() as i32 - 1).max(0);
+                let gaps = GAP * (i32::try_from(children.len()).unwrap_or(i32::MAX) - 1).max(0);
                 return (min.unwrap_or(0), natural + gaps, -1, -1);
             }
-            let height = self.lines(for_size).iter().map(|(_, h)| h).sum::<i32>()
-                + GAP * (self.lines(for_size).len() as i32 - 1).max(0);
+            let lines = self.lines(for_size);
+            let height = lines.iter().map(|(_, h)| h).sum::<i32>()
+                + GAP * (i32::try_from(lines.len()).unwrap_or(i32::MAX) - 1).max(0);
             (height, height, -1, -1)
         }
 

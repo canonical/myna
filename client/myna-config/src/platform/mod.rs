@@ -54,8 +54,10 @@ impl Platform {
         let (activation, components): (Option<Rc<dyn Activation>>, Rc<dyn Components>) =
             match profile {
                 Profile::Gnome => (
-                    gnome::activation::GnomeActivation::open()
-                        .map(|activation| Rc::new(activation) as Rc<dyn Activation>),
+                    gnome::activation::GnomeActivation::open().map(|activation| {
+                        let activation: Rc<dyn Activation> = Rc::new(activation);
+                        activation
+                    }),
                     Rc::new(gnome::components::GnomeComponents::new()),
                 ),
                 Profile::Xfce => (
@@ -227,7 +229,10 @@ fn opened(
     activation: Result<impl Activation + 'static, ActivationError>,
 ) -> Option<Rc<dyn Activation>> {
     activation
-        .map(|activation| Rc::new(activation) as Rc<dyn Activation>)
+        .map(|activation| {
+            let activation: Rc<dyn Activation> = Rc::new(activation);
+            activation
+        })
         .map_err(|error| gio::glib::g_warning!(crate::LOG_DOMAIN, "no desktop shortcuts: {error}"))
         .ok()
 }

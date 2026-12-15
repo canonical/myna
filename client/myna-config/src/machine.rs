@@ -246,6 +246,7 @@ fn process_memory(pid: u32, status: &str) -> Option<ProcessMemory> {
 
 pub fn bytes(value: u64) -> String {
     const UNITS: [&str; 4] = ["B", "MiB", "GiB", "TiB"];
+    #[expect(clippy::as_conversions, reason = "byte count to f64 for unit scaling")]
     let mut value = value as f64;
     let mut unit = 0;
     // Straight to MiB: nothing measured here is meaningfully sized in KiB.
@@ -298,7 +299,9 @@ pub enum InputReport {
 
 /// Whole dBFS of a linear full-scale level, -120 for silence.
 pub fn dbfs(level: f64) -> i32 {
-    (20.0 * level.abs().max(1e-6).log10()).round() as i32
+    #[expect(clippy::as_conversions, reason = "dBFS rounded to whole integer dB")]
+    let db = (20.0 * level.abs().max(1e-6).log10()).round() as i32;
+    db
 }
 
 /// The daemon's latest failure, kept after its HUD pill is gone.
@@ -383,9 +386,11 @@ fn parse_daemon_report(all: &gio::glib::Variant) -> DaemonReport {
                     offset_db: dbfs(offset),
                     floor_db: dbfs(floor),
                     speech_db: (speech > 0.0).then(|| dbfs(speech)),
-                    snr_db: level("InputSnr")
-                        .filter(|snr| snr.is_finite())
-                        .map(|snr| snr.round() as i32),
+                    snr_db: level("InputSnr").filter(|snr| snr.is_finite()).map(|snr| {
+                        #[expect(clippy::as_conversions, reason = "SNR dB rounded to integer")]
+                        let db = snr.round() as i32;
+                        db
+                    }),
                 })
             } else {
                 InputReport::NotYet

@@ -91,6 +91,10 @@ mod imp {
             let balanced = balanced_width(minimum, width, |width| {
                 self.label.measure(gtk::Orientation::Vertical, width).1
             });
+            #[expect(
+                clippy::as_conversions,
+                reason = "pixel width difference to graphene f32 centering offset"
+            )]
             let offset = gtk::graphene::Point::new((width - balanced) as f32 / 2.0, 0.0);
             self.label.allocate(
                 balanced,
@@ -131,7 +135,7 @@ mod tests {
         let mut lines = 1;
         let mut used = 0;
         for word in text.split(' ') {
-            let length = word.len() as i32;
+            let length = i32::try_from(word.len()).unwrap();
             if used > 0 && used + 1 + length > width {
                 lines += 1;
                 used = length;
@@ -147,7 +151,7 @@ mod tests {
         let width = balanced_width(11, 80, |width| height(PARAGRAPH, width));
         assert_eq!(height(PARAGRAPH, width), 2);
         assert_eq!(height(PARAGRAPH, width - 1), 3);
-        assert!(width <= PARAGRAPH.len() as i32 / 2 + 11, "{width}");
+        assert!(width <= i32::try_from(PARAGRAPH.len()).unwrap() / 2 + 11, "{width}");
     }
 
     #[test]
@@ -191,9 +195,11 @@ mod tests {
             let (short, long) = (lines.iter().min().unwrap(), lines.iter().max().unwrap());
             assert!(short * 10 >= long * 8, "{lines:?}");
             let bounds = balanced.text_label().compute_bounds(&balanced).unwrap();
-            assert!(bounds.width() < width as f32 - 8.0, "{bounds:?}");
+            #[expect(clippy::as_conversions, reason = "test pixel width to graphene f32")]
+            let width_f32 = width as f32;
+            assert!(bounds.width() < width_f32 - 8.0, "{bounds:?}");
             assert!(
-                (bounds.x() * 2.0 + bounds.width() - width as f32).abs() <= 1.0,
+                (bounds.x() * 2.0 + bounds.width() - width_f32).abs() <= 1.0,
                 "not centred: {bounds:?}"
             );
 

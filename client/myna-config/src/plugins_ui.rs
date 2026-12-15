@@ -491,7 +491,7 @@ pub(crate) mod tests {
         let hub = Rc::new(Hub {
             asked: Rc::default(),
         });
-        let weak: Weak<dyn ModelHub> = Rc::downgrade(&(Rc::clone(&hub) as Rc<dyn ModelHub>));
+        let weak = Rc::downgrade(&hub);
         ui.set_model_hub(weak);
         (ui, hub)
     }

@@ -2426,8 +2426,7 @@ mod tests {
         let (ui, _page) = installed(&graphs);
         let switched = Rc::default();
         let hub = Rc::new(Switches(Rc::clone(&switched), true));
-        let weak: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
-            Rc::downgrade(&(Rc::clone(&hub) as Rc<dyn crate::processing_ui::ModelHub>));
+        let weak = Rc::downgrade(&hub);
         ui.set_model_hub(weak);
         (ui, hub, switched)
     }
@@ -2608,8 +2607,7 @@ mod tests {
         crate::ui::on_gtk_thread(|| {
             let (ui, _hub, _asked) = with_switches();
             let hub = Rc::new(Switches(Rc::default(), false));
-            let weak: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
-                Rc::downgrade(&(Rc::clone(&hub) as Rc<dyn crate::processing_ui::ModelHub>));
+            let weak = Rc::downgrade(&hub);
             ui.set_model_hub(weak);
             let checked = |ui: &Rc<ProcessingUi>| -> Vec<String> {
                 let list = model_list(ui, "clean-and-tidy", None, &gtk::Popover::new());

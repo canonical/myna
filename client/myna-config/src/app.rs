@@ -113,9 +113,10 @@ fn build_window(application: &adw::Application) {
     let hold = application.hold();
     glib::spawn_future_local(async move {
         let runner = std::sync::Arc::new(crate::command::GioCommandRunner);
+        let repo_runner = std::sync::Arc::clone(&runner);
         let components = crate::onboarding_ui::assess_machine(
             &crate::adapters::snap_backend::SnapBackendRepository::new(
-                std::sync::Arc::clone(&runner) as _,
+                repo_runner,
                 std::sync::Arc::new(crate::adapters::snapd_client::UnixSocketSnapdClient::new()),
             ),
             &crate::adapters::system_configurator::PkexecSystemConfigurator::new(runner),
@@ -193,8 +194,8 @@ pub(crate) fn build_settings_window(
             let (myna_page, general_settings) = match GioClientSettings::open() {
                 Ok(settings) => {
                     let writer = PersistenceWriter::spawn(GioClientSettings::open);
-                    let controller =
-                        MynaSettingsController::load(Rc::new(settings) as Rc<dyn ClientSettings>);
+                    let settings: Rc<dyn ClientSettings> = Rc::new(settings);
+                    let controller = MynaSettingsController::load(settings);
                     let spoken_language = crate::backend_ui::spoken_language_group();
                     let page =
                         build_myna_page(Rc::clone(&controller), writer, &overlay, &spoken_language);
@@ -299,8 +300,7 @@ pub(crate) fn build_settings_window(
                 }
             });
             if let Some(processing) = &processing {
-                let hub: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
-                    Rc::downgrade(&ui) as std::rc::Weak<crate::backend_ui::BackendUi>;
+                let hub = Rc::downgrade(&ui);
                 processing.set_model_hub(hub);
                 ui.on_models_changed({
                     let processing = Rc::downgrade(processing);
@@ -510,7 +510,7 @@ impl RowBinding {
                 updating.set(true);
                 if let Some(value) = value.as_str() {
                     if let Some(index) = choices.iter().position(|choice| choice == value) {
-                        row.set_selected(index as u32);
+                        row.set_selected(u32::try_from(index).unwrap_or(u32::MAX));
                     }
                 }
                 row.set_sensitive(*writable);
@@ -523,7 +523,12 @@ impl RowBinding {
             } => {
                 updating.set(true);
                 if let Some(value) = value.as_integer() {
-                    row.set_value(value as f64);
+                    #[expect(
+                        clippy::as_conversions,
+                        reason = "GTK SpinRow value API takes f64"
+                    )]
+                    let value_f64 = value as f64;
+                    row.set_value(value_f64);
                 }
                 row.set_sensitive(*writable);
                 updating.set(false);
@@ -672,7 +677,7 @@ fn ready_page(
                     .and_then(ClientSettingValue::as_str)
                     .and_then(|value| plan.choices.iter().position(|choice| choice == value))
                 {
-                    row.set_selected(index as u32);
+                    row.set_selected(u32::try_from(index).unwrap_or(u32::MAX));
                 }
                 let updating = Rc::new(Cell::new(false));
                 row.connect_selected_notify({
@@ -683,7 +688,9 @@ fn ready_page(
                     let writer = writer.clone();
                     move |row| {
                         if !updating.get() {
-                            if let Some(value) = choices.get(row.selected() as usize) {
+                            if let Some(value) =
+                                usize::try_from(row.selected()).ok().and_then(|i| choices.get(i))
+                            {
                                 if let Ok(request) =
                                     controller.set(&key, ClientSettingValue::Choice(value.clone()))
                                 {
@@ -715,10 +722,19 @@ fn ready_page(
                     reason = "WidgetKind::Number plans are always constructed with bounds"
                 )]
                 let (minimum, maximum) = plan.bounds.expect("Number plans carry bounds");
-                let row = adw::SpinRow::with_range(minimum as f64, maximum as f64, 1.0);
+                #[expect(
+                    clippy::as_conversions,
+                    reason = "GTK SpinRow bounds and value APIs take f64"
+                )]
+                let (min_f64, max_f64, initial_f64) = (
+                    minimum as f64,
+                    maximum as f64,
+                    setting.value().as_integer().unwrap_or(minimum) as f64,
+                );
+                let row = adw::SpinRow::with_range(min_f64, max_f64, 1.0);
                 row.set_title(&plan.title);
                 row.set_sensitive(plan.writable);
-                row.set_value(setting.value().as_integer().unwrap_or(minimum) as f64);
+                row.set_value(initial_f64);
                 describe(&row, &plan.description);
                 let updating = Rc::new(Cell::new(false));
                 row.connect_value_notify({
@@ -730,6 +746,10 @@ fn ready_page(
                         if updating.get() {
                             return;
                         }
+                        #[expect(
+                            clippy::as_conversions,
+                            reason = "GTK SpinRow f64 rounded to integer setting"
+                        )]
                         let value = row.value().round() as i64;
                         if let Ok(request) =
                             controller.set(&key, ClientSettingValue::Integer(value))
@@ -952,10 +972,12 @@ fn attach_sound_preview(bindings: &BTreeMap<String, RowBinding>, overlay: &adw::
         let choices = choices.clone();
         let overlay = overlay.downgrade();
         move |_| {
-            let Some(set) = row
-                .upgrade()
-                .and_then(|row| choices.get(row.selected() as usize).cloned())
-            else {
+            let Some(set) = row.upgrade().and_then(|row| {
+                usize::try_from(row.selected())
+                    .ok()
+                    .and_then(|i| choices.get(i))
+                    .cloned()
+            }) else {
                 return;
             };
             let overlay = overlay.clone();

@@ -36,7 +36,7 @@ fn log(message: &str) {
 }
 
 fn now_ms(sup: &Supervisor) -> u64 {
-    sup.started.elapsed().as_millis() as u64
+    u64::try_from(sup.started.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 fn feed(shared: &Shared, event: Event) {

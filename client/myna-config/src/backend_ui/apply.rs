@@ -1037,9 +1037,10 @@ pub(super) mod tests {
     fn applying_ui_of_height(height: i32) -> (Rc<BackendUi>, Rc<ApplyMachine>, adw::Window) {
         ui::register_resources();
         let machine = Rc::new(ApplyMachine::new());
-        let controller = BackendController::new(Rc::clone(&machine) as _);
-        let TestUi { ui, view_stack } =
-            test_ui_ports(controller, Vec::new(), Rc::clone(&machine) as _);
+        let repo = Rc::clone(&machine);
+        let configurator = Rc::clone(&machine);
+        let controller = BackendController::new(repo);
+        let TestUi { ui, view_stack } = test_ui_ports(controller, Vec::new(), configurator);
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
             move |event| {

@@ -271,7 +271,7 @@ fn form_encode(value: &str) -> String {
     for byte in value.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                out.push(byte as char)
+                out.push(char::from(byte))
             }
             b' ' => out.push('+'),
             _ => out.push_str(&format!("%{byte:02X}")),
@@ -651,7 +651,9 @@ fn percent(hundredths: u32) -> String {
 }
 
 fn ghz(khz: u64) -> String {
-    format!("{:.2} GHz", khz as f64 / 1_000_000.0)
+    #[expect(clippy::as_conversions, reason = "CPU frequency kHz to f64 GHz display")]
+    let ghz = khz as f64 / 1_000_000.0;
+    format!("{ghz:.2} GHz")
 }
 
 fn classify_onboarding(input: &DiagnosticInput) -> OnboardingState {

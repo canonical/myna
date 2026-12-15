@@ -265,6 +265,10 @@ impl Appearance {
             return;
         };
         id.remove();
+        #[expect(
+            clippy::as_conversions,
+            reason = "GTK opacity slider f64 rounded to GSettings i32 percent"
+        )]
         let percent = self.opacity.value().round() as i32;
         if let Err(e) = self.settings.set_int(KEY_OPACITY, percent) {
             myna_core::info_log!("config", "cannot store the captions opacity: {e}");
@@ -292,7 +296,14 @@ impl Appearance {
                     return;
                 };
                 let c = button.rgba();
-                let channel = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+                let channel = |v: f32| {
+                    #[expect(
+                        clippy::as_conversions,
+                        reason = "GTK RGBA channel clamped to 0.0..=255.0 fits in u8"
+                    )]
+                    let byte = (v * 255.0).round().clamp(0.0, 255.0) as u8;
+                    byte
+                };
                 let hex = Rgb(channel(c.red()), channel(c.green()), channel(c.blue())).hex();
                 if let Err(e) = this.settings.set_string(KEY_TINT, &hex) {
                     myna_core::info_log!("config", "cannot store the captions tint: {e}");
@@ -312,6 +323,10 @@ impl Appearance {
                 let id = glib::timeout_add_local_once(WRITE_AFTER, move || {
                     if let Some(this) = later.upgrade() {
                         this.pending.take();
+                        #[expect(
+                            clippy::as_conversions,
+                            reason = "GTK opacity slider f64 rounded to GSettings i32 percent"
+                        )]
                         let percent = this.opacity.value().round() as i32;
                         if let Err(e) = this.settings.set_int(KEY_OPACITY, percent) {
                             myna_core::info_log!(

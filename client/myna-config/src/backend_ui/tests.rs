@@ -210,7 +210,8 @@ pub(super) fn refocusable_ui() -> (Rc<BackendUi>, Rc<ChangingRepository>, adw::W
         machine: RefCell::new(PARAKEET_CONNECTED),
         reads: std::cell::Cell::new(0),
     });
-    let controller = BackendController::new(Rc::clone(&repository) as _);
+    let repo = Rc::clone(&repository);
+    let controller = BackendController::new(repo);
     let snapd = Rc::new(InstallMachine::new(Rc::clone(&repository)));
     let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), snapd);
     ui.controller.observe({

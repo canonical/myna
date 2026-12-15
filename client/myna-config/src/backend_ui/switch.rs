@@ -765,8 +765,10 @@ mod tests {
             store: snapd_store,
             plans: RefCell::default(),
         });
-        let controller = BackendController::new(Rc::clone(&machine) as _);
-        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), Rc::clone(&machine) as _);
+        let repo = Rc::clone(&machine);
+        let configurator = Rc::clone(&machine);
+        let controller = BackendController::new(repo);
+        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), configurator);
         *ui.store.borrow_mut() = Some(ui_store);
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
@@ -927,7 +929,7 @@ mod tests {
                 &adw::ToastOverlay::new(),
                 pages,
             );
-            let hub: std::rc::Weak<dyn ModelHub> = Rc::downgrade(&ui) as _;
+            let hub = Rc::downgrade(&ui);
             processing.set_model_hub(hub);
 
             crate::graphs_ui::pick_model(&processing, "files", "myna-whisper", false);
