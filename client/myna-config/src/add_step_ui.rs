@@ -168,14 +168,13 @@ fn offer_row(ui: &Rc<ProcessingUi>, graph: &str, offer: &Offer, world: &World) -
         });
         return row;
     };
-    if ui.busy_with(&install.snap) {
-        row.add_suffix(&ui.meter());
+    if ui.working_on(&install.snap) {
+        row.add_suffix(&ui.status_for(&install.snap));
         return row;
     }
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
         .valign(gtk::Align::Center)
-        .sensitive(!ui.busy())
         .build();
     // TRANSLATORS: {step} is a processing step, such as "Translate".
     let name = gettextrs::gettext("Install {step}").replace("{step}", &label);

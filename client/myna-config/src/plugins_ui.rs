@@ -153,7 +153,7 @@ fn add_plugin(
     // TRANSLATORS: {steps} is a list of processing steps.
     let gives = gettextrs::gettext("Steps: {steps}").replace("{steps}", &steps(addon));
     let subtitle = format!("{about}\n{gives}");
-    let busy = ui.busy_with(&addon.snap);
+    let busy = ui.working_on(&addon.snap);
     let installed = ui.has_addon(&addon.snap);
     let mut downloads: Vec<(String, Download)> = if installed && !busy {
         addons::downloads(&addon.snap, &ui.served.borrow())
@@ -190,7 +190,7 @@ fn add_plugin(
     };
     group.add(&row);
     if busy {
-        add_suffix(ui.meter().upcast_ref());
+        add_suffix(&ui.status_for(&addon.snap));
         return;
     }
     if !installed {
@@ -200,7 +200,6 @@ fn add_plugin(
     let remove = gtk::Button::builder()
         .label(gettextrs::gettext("Remove"))
         .valign(gtk::Align::Center)
-        .sensitive(!ui.busy())
         .build();
     remove.add_css_class("destructive-action");
     // TRANSLATORS: {name} is what is removed, such as "Translation".
@@ -221,7 +220,6 @@ fn add_plugin(
         let remove = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
             .valign(gtk::Align::Center)
-            .sensitive(!ui.busy())
             .build();
         remove.add_css_class("flat");
         let what = gettextrs::gettext("Remove {name}").replace("{name}", &title);
@@ -247,7 +245,7 @@ fn add_voices(ui: &Rc<ProcessingUi>, group: &adw::PreferencesGroup) {
         .get(voices::SNAP)
         .copied()
         .unwrap_or_default();
-    let busy = ui.busy_with(voices::SNAP);
+    let busy = ui.working_on(voices::SNAP);
     let unconnected = standing.installed && !standing.connected;
     let name = gettextrs::gettext("Piper Voices");
     let mut about = gettextrs::gettext("Reads text aloud for the setups that speak, offline.");
@@ -265,7 +263,7 @@ fn add_voices(ui: &Rc<ProcessingUi>, group: &adw::PreferencesGroup) {
         .build();
     group.add(&row);
     if busy {
-        row.add_suffix(&ui.meter());
+        row.add_suffix(&ui.status_for(voices::SNAP));
     } else if unconnected {
         let connect = button(
             ui,
@@ -328,7 +326,6 @@ fn button(ui: &Rc<ProcessingUi>, label: &str, action: Action) -> gtk::Button {
     let button = gtk::Button::builder()
         .label(label)
         .valign(gtk::Align::Center)
-        .sensitive(!ui.busy())
         .build();
     button.connect_clicked({
         let ui = Rc::downgrade(ui);
@@ -356,7 +353,6 @@ fn install_button(ui: &Rc<ProcessingUi>, addon: &'static Addon, name: &str) -> g
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
         .valign(gtk::Align::Center)
-        .sensitive(!ui.busy())
         .build();
     // TRANSLATORS: {name} is a plugin, such as "Translation".
     let what = gettextrs::gettext("Install {name}").replace("{name}", name);
@@ -635,6 +631,36 @@ pub(crate) mod tests {
                 .map(|a| (a.snap.clone(), Action::Install(Vec::new())))
                 .collect();
             assert_eq!(asked, wanted);
+        });
+    }
+
+    #[test]
+    fn an_install_pressed_during_another_waits_its_turn_and_says_so() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            open(&ui, None);
+            *ui.busy.borrow_mut() = Some("myna-text".into());
+            let press = button_in_row(&ui, "Translation", "Install");
+            assert!(press.is_sensitive(), "the press is not refused");
+            press.emit_clicked();
+            assert!(ui.requested.borrow().is_empty(), "not started meanwhile");
+            assert!(ui.queued_for("myna-translation"), "the press is kept");
+            let mut seen = Vec::new();
+            for w in widgets(&ui) {
+                if let Ok(label) = w.downcast::<gtk::Label>() {
+                    seen.push(label.label().to_string());
+                }
+            }
+            assert!(
+                seen.iter().any(|t| t == "Waiting for the other install"),
+                "the row says it waits: {seen:?}"
+            );
+            let next = ui.finished();
+            assert_eq!(
+                next,
+                Some(("myna-translation".to_owned(), Action::Install(Vec::new())))
+            );
+            assert!(!ui.queued_for("myna-translation"));
         });
     }
 

@@ -321,13 +321,12 @@ pub(crate) fn install_widget(
     setup: Option<&str>,
     install: Install,
 ) -> gtk::Widget {
-    if ui.busy_with(&install.snap) {
-        return ui.meter().upcast();
+    if ui.working_on(&install.snap) {
+        return ui.status_for(&install.snap);
     }
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
         .valign(gtk::Align::Center)
-        .sensitive(!ui.busy())
         .build();
     // TRANSLATORS: {step} is a processing step, such as "Translate".
     let name = match setup {

@@ -65,7 +65,10 @@ pub struct ProcessingUi {
     /// Each curated provider snap's standing, as snapd last said.
     pub(crate) standings: RefCell<BTreeMap<String, Standing>>,
     /// The add-on being installed or removed; one at a time.
-    busy: RefCell<Option<String>>,
+    pub(crate) busy: RefCell<Option<String>>,
+    /// Changes asked for while `busy` ran, in the order asked: each starts
+    /// when the one before it has ended, so no press is dropped.
+    queued: RefCell<std::collections::VecDeque<(String, Action)>>,
     /// The percentage of the busy add-on's current download, and the
     /// labels showing it.
     progress: Cell<Option<u8>>,
@@ -173,6 +176,7 @@ impl ProcessingUi {
             editors: RefCell::default(),
             standings: RefCell::default(),
             busy: RefCell::default(),
+            queued: RefCell::default(),
             progress: Cell::default(),
             meters: RefCell::default(),
             managing: RefCell::default(),
@@ -407,6 +411,39 @@ impl ProcessingUi {
         self.busy.borrow().as_deref() == Some(snap)
     }
 
+    /// Whether a change to `snap` waits for the one running.
+    pub fn queued_for(&self, snap: &str) -> bool {
+        self.queued
+            .borrow()
+            .iter()
+            .any(|(queued, _)| queued == snap)
+    }
+
+    /// Whether `snap`'s row shows progress rather than its buttons: its
+    /// change runs or waits.
+    pub fn working_on(&self, snap: &str) -> bool {
+        self.busy_with(snap) || self.queued_for(snap)
+    }
+
+    /// What `snap`'s row shows while a change to it runs or waits.
+    pub fn status_for(&self, snap: &str) -> gtk::Widget {
+        if self.busy_with(snap) {
+            return self.meter().upcast();
+        }
+        let label = gtk::Label::new(Some(&gettextrs::gettext("Waiting for the other install")));
+        label.add_css_class("caption");
+        label.add_css_class("dim-label");
+        label.set_wrap(true);
+        label.set_xalign(1.0);
+        label.upcast()
+    }
+
+    /// The running change ended: the next asked for, if any.
+    pub(crate) fn finished(&self) -> Option<(String, Action)> {
+        *self.busy.borrow_mut() = None;
+        self.queued.borrow_mut().pop_front()
+    }
+
     /// What an install under way shows: how much of its current download
     /// has arrived, while one runs, and a spinner.
     pub fn meter(&self) -> gtk::Box {
@@ -469,9 +506,14 @@ impl ProcessingUi {
     }
 
     /// Install or remove part of the add-on `snap`. One prompt; a
-    /// dismissed one changes nothing and says nothing.
+    /// dismissed one changes nothing and says nothing. Asked while another
+    /// change runs, it waits its turn.
     pub fn change_addon(self: &Rc<Self>, snap: &str, action: Action) {
         if self.busy() {
+            self.queued
+                .borrow_mut()
+                .push_back((snap.to_owned(), action));
+            self.refresh();
             return;
         }
         #[cfg(test)]
@@ -566,7 +608,7 @@ impl ProcessingUi {
                 ),
             };
             let Some(ui) = ui.upgrade() else { return };
-            *ui.busy.borrow_mut() = None;
+            let next = ui.finished();
             match outcome {
                 Ok(()) | Err(SystemConfiguratorError::Cancelled) => {}
                 Err(error) => {
@@ -590,6 +632,9 @@ impl ProcessingUi {
             ui.refresh();
             ui.read_standings();
             crate::text_models::scan();
+            if let Some((snap, action)) = next {
+                ui.change_addon(&snap, action);
+            }
         });
     }
 

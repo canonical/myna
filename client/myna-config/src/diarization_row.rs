@@ -80,11 +80,11 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>) -> Option<adw::ActionRow> {
         .use_markup(false)
         .build();
     row.set_widget_name("diarization");
-    if ui.busy_with(SNAP) {
-        let progress: gtk::Widget = if trouble == Trouble::NotRunning {
+    if ui.working_on(SNAP) {
+        let progress: gtk::Widget = if trouble == Trouble::NotRunning && ui.busy_with(SNAP) {
             starting().upcast()
         } else {
-            ui.meter().upcast()
+            ui.status_for(SNAP)
         };
         crate::ui::narrow::stack_when_narrow(&row, &[progress], |_| {});
         return Some(row);
@@ -93,7 +93,6 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>) -> Option<adw::ActionRow> {
         let button = gtk::Button::builder()
             .label(gettextrs::gettext("Restart"))
             .valign(gtk::Align::Center)
-            .sensitive(!ui.busy())
             .build();
         crate::processing_ui::describe(button.upcast_ref(), &subtitle);
         button.connect_clicked({
@@ -110,7 +109,6 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>) -> Option<adw::ActionRow> {
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
         .valign(gtk::Align::Center)
-        .sensitive(!ui.busy())
         .build();
     crate::processing_ui::describe(button.upcast_ref(), &subtitle);
     button.connect_clicked({

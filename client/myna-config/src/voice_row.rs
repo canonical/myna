@@ -139,8 +139,8 @@ fn missing_row(ui: &Rc<ProcessingUi>, graph: &Graph, title: &str) -> adw::Action
         .build();
     row.set_widget_name("voice");
     crate::step_list_view::nest(&row);
-    if ui.busy_with(voices::SNAP) {
-        row.add_suffix(&ui.meter());
+    if ui.working_on(voices::SNAP) {
+        row.add_suffix(&ui.status_for(voices::SNAP));
         return row;
     }
     let Some((label, components)) = fix else {
@@ -149,7 +149,6 @@ fn missing_row(ui: &Rc<ProcessingUi>, graph: &Graph, title: &str) -> adw::Action
     let button = gtk::Button::builder()
         .label(&label)
         .valign(gtk::Align::Center)
-        .sensitive(!ui.busy())
         .build();
     crate::processing_ui::describe(button.upcast_ref(), &subtitle);
     button.connect_clicked({
