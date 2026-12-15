@@ -132,6 +132,10 @@ fn build_window(application: &adw::Application) {
 }
 
 /// The settings window; `waiting` says what a log out would still finish.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 pub(crate) fn build_settings_window(
     application: &adw::Application,
     waiting: Option<crate::onboarding::Waiting>,
@@ -569,6 +573,10 @@ fn describe(row: &impl IsA<gtk::Widget>, description: &str) {
     row.update_property(&[gtk::accessible::Property::Description(description)]);
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 fn ready_page(
     controller: Rc<MynaSettingsController>,
     writer: PersistenceWriter,

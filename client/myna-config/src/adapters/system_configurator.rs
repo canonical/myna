@@ -326,6 +326,10 @@ fn interface_request(request: &CommandRequest) -> String {
     clippy::result_large_err,
     reason = "SystemConfiguratorFailure is a cold error-path type returned to the UI"
 )]
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 fn validate_switch_plan(plan: &SwitchPlan) -> Result<Vec<SwitchStep>, SystemConfiguratorFailure> {
     let Some(last_operation) = plan.operations().last() else {
         return Ok(Vec::new());
@@ -584,6 +588,10 @@ fn log_store_errors(stderr: &str) {
 #[expect(
     clippy::result_large_err,
     reason = "SystemConfiguratorFailure is a cold error-path type returned to the UI"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
 )]
 async fn execute_plan(
     runner: &dyn CommandRunner,

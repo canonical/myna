@@ -97,6 +97,7 @@ fn cardinals(conn: &RustConnection, window: Window, property: u32) -> Vec<u32> {
 
 /// A window manager that maps and configures as asked and reports what it
 /// saw. Runs until the process ends.
+#[expect(clippy::too_many_lines, reason = "integration test scenario")]
 fn window_manager(display: &str, atoms: Atoms) -> Receiver<Seen> {
     let (conn, screen) = x11rb::connect(Some(display)).expect("wm connection");
     let root = conn.setup().roots[screen].root;
@@ -292,6 +293,7 @@ fn root_position(conn: &RustConnection, root: Window, window: Window) -> Point {
 }
 
 #[test]
+#[expect(clippy::too_many_lines, reason = "integration test scenario")]
 fn the_hud_hosts_itself_on_x11() {
     let bus = PrivateBus::spawn().expect("dbus-daemon (the workshop installs it)");
     let headless = Headless::spawn(&format!("{}x{}x24", SCREEN.width, SCREEN.height))

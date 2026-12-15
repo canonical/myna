@@ -229,6 +229,10 @@ pub async fn serve(
 }
 
 /// Run the queued job, if there is one, to its result.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+)]
 pub async fn run_queued(
     files: &FileJobs,
     session: &mut dyn SessionFactory,
@@ -806,6 +810,10 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+    )]
     async fn two_voice_file_transcribes_with_speaker_labels_and_one_voice_omits_them() {
         use myna_core::diarization::SpeakerTurn;
 

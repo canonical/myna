@@ -151,6 +151,7 @@ fn key_of(sequence: &Variant) -> Result<i32, String> {
 }
 
 /// Serve kglobalaccel on the bus at `address` until it goes.
+#[expect(clippy::too_many_lines, reason = "integration test scenario")]
 pub(crate) fn serve(address: &str, ready: std::sync::mpsc::Sender<()>, state: Arc<Mutex<State>>) {
     super::serve_as(address, "org.kde.kglobalaccel", ready, |connection| {
         let interface = gio::DBusNodeInfo::for_xml(XML)

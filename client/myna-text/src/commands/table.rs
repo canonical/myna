@@ -189,6 +189,10 @@ fn uncomment(value: &str) -> &str {
     at.and_then(|at| value.get(..at)).unwrap_or(value).trim()
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; kept intact in lint-enablement pass"
+)]
 pub(crate) fn parse(source: &str) -> Result<Table, Error> {
     let mut table = Table {
         status: Status::Draft,

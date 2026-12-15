@@ -360,6 +360,10 @@ struct Follow {
     speaker_turns: Vec<SpeakerTurn>,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+)]
 async fn follow(
     graph: Graph,
     nodes: watch::Receiver<Vec<AudioNode>>,
@@ -589,6 +593,10 @@ impl Follow {
     }
 
     /// One backend session on `target`, until it ends or its source goes.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+    )]
     async fn session(&mut self, target: Target, answers: &mut watch::Receiver<u64>) -> End {
         self.items += 1;
         if std::mem::take(&mut self.stale) {

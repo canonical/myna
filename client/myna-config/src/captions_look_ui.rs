@@ -56,6 +56,10 @@ struct Appearance {
 }
 
 /// The group, or `None` where the store cannot hold the look.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 pub(crate) fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::PreferencesGroup> {
     let settings = ui.settings.clone();
     if !available(&settings) {

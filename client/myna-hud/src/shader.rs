@@ -910,6 +910,10 @@ pub struct ShaderSource {
 
 /// Build the fragment shader. The body alone — wrap with
 /// [`standalone_shader`] for a complete, compilable ES 3.00 fragment.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-hud-long-functions"
+)]
 pub fn build_ribbon_shader() -> ShaderSource {
     let strand_uniforms =
         "uniform vec4 uStrandGeom[MYNA_MAX_STRANDS];\nuniform vec3 uStrandStyle[MYNA_MAX_STRANDS];";

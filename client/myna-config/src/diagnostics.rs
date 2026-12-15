@@ -707,6 +707,10 @@ pub fn diagnostic_connection_label(connection: DiagnosticConnection) -> String {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 fn render_body(
     input: &DiagnosticInput,
     onboarding: OnboardingState,

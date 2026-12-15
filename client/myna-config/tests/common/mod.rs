@@ -50,6 +50,7 @@ const NOT_FOUND: &str = "org.xfce.Xfconf.Error.PropertyNotFound";
 type Store = Rc<RefCell<BTreeMap<String, Variant>>>;
 
 /// Serve xfconf's methods on the bus at `address` until it goes.
+#[expect(clippy::too_many_lines, reason = "integration test scenario")]
 pub(crate) fn serve(address: &str, ready: std::sync::mpsc::Sender<()>) {
     serve_as(address, "org.xfce.Xfconf", ready, |connection| {
         let store = Store::default();

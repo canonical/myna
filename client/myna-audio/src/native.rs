@@ -943,6 +943,10 @@ fn run_capture(spec: CaptureSpec, producer: Producer, remote: Option<String>) {
 
 /// Build loop + stream, connect, then run until stop/abort/fault. Returns the
 /// terminal fault, `None` for a clean end.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; kept intact in lint-enablement pass"
+)]
 fn capture_session(
     spec: &CaptureSpec,
     producer: &Rc<RefCell<Option<Producer>>>,
@@ -1194,6 +1198,10 @@ fn close_leg(legs: &RefCell<Vec<(u32, Leg)>>, mixer: &RefCell<Mixer>, id: u32) {
 #[expect(
     clippy::too_many_arguments,
     reason = "PipeWire stream setup wires core, context, mixer, and shared handles"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; kept intact in lint-enablement pass"
 )]
 fn open_leg(
     core: &pipewire::core::CoreRc,

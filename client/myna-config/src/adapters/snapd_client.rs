@@ -1339,6 +1339,10 @@ fn remaining(
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 fn read_response(
     stream: &mut UnixStream,
     cancellation: &CancellationToken,
@@ -1584,6 +1588,10 @@ struct Headers {
     chunked: bool,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 fn parse_headers(text: &str) -> Result<Headers, SnapdError> {
     let mut lines = text.split("\r\n");
     let status_line = lines.next().ok_or_else(|| SnapdError::Protocol {

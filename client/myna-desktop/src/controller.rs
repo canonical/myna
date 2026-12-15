@@ -618,6 +618,10 @@ impl DesktopController {
     }
 
     /// Run exactly one Press→(Release|terminal|focus-loss) utterance.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+    )]
     async fn run_one_utterance(&mut self) {
         advance(&mut self.state, DictationState::Starting);
         myna_core::info_log!("ctrl", "press: starting utterance");

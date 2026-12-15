@@ -101,6 +101,10 @@ where
 /// transcribe. The fault is latched from whichever side reports it first,
 /// health or the stream's `Err`, and neither is waited for once the other has
 /// spoken: both are terminal, and the stream is not polled again after it ends.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; kept intact in lint-enablement pass"
+)]
 async fn pump_capture<S: AudioSource>(
     source: S,
     audio: mpsc::Sender<OrchestratorInput>,

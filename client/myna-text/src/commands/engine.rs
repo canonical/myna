@@ -295,6 +295,10 @@ pub(super) fn apply(table: &Table, groups: &[String], text: &str) -> String {
     apply_marked(table, groups, &marked)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; kept intact in lint-enablement pass"
+)]
 fn apply_marked(table: &Table, groups: &[String], text: &str) -> String {
     let toks = tokens(text, table.spaces);
     let commands = commands(table, groups);

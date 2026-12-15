@@ -198,6 +198,10 @@ fn output_dir() -> std::path::PathBuf {
 struct Job;
 
 impl Job {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+    )]
     async fn run(window: &adw::ApplicationWindow, file: &gio::File, chosen: Option<String>) {
         let name = file
             .basename()

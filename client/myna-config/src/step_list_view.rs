@@ -29,6 +29,10 @@ pub(crate) fn rows(
 }
 
 /// A step's row: a combo of its targets when it has one, else a plain row.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 fn step_row(
     ui: &Rc<ProcessingUi>,
     id: &str,

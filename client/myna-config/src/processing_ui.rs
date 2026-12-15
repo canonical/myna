@@ -148,6 +148,10 @@ pub trait ModelHub {
 impl ProcessingUi {
     /// Add the setups to the Dictation tab's `page`, pushing their
     /// subpages on `nav`; following `settings` and the daemon.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+    )]
     pub fn install(
         nav: &adw::NavigationView,
         page: &adw::PreferencesPage,
@@ -912,6 +916,10 @@ impl ProcessingUi {
         crate::graph_editor_ui::open(self, &id);
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+    )]
     fn refresh(self: &Rc<Self>) {
         let tabs = self.tabs.borrow().clone();
         for tab in tabs {

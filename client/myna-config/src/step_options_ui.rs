@@ -367,6 +367,10 @@ impl StepSettings {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+    )]
     fn widget(self: &Rc<Self>, row: &Row) -> gtk::Widget {
         let name = format!("opt-{}", row.key);
         let help = crate::markup::escape_markup(&row.help);
@@ -967,6 +971,10 @@ impl StepSettings {
         made
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+    )]
     fn table_line(
         self: &Rc<Self>,
         key: &str,

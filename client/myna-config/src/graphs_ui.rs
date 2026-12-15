@@ -182,6 +182,10 @@ pub(crate) fn model_name(snap: Option<&str>) -> String {
 }
 
 /// One graph: icon, name, status and switch over its chips.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gtk::Box {
     let world = ui.world();
     let lines = step_view::lines(graph, &ui.dictated(), &world);
@@ -892,6 +896,10 @@ pub(crate) fn sink_menu(
     sink_menu_with(ui, graph, index, popover, clipboard)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 fn sink_menu_with(
     ui: &Rc<ProcessingUi>,
     graph: &Graph,
@@ -1396,6 +1404,10 @@ fn wrap_radio(radio: &gtk::CheckButton) {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 fn model_menu(
     ui: &Rc<ProcessingUi>,
     id: &str,

@@ -742,6 +742,10 @@ impl Processor for Pipeline {
 
     /// One entry for the whole dictation, however many pieces it was typed
     /// in, with or without a graph.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+    )]
     async fn finished(&mut self, ending: Ending, unprocessed: &str) {
         let ending = if self.cancel().is_some_and(|c| c.is_set()) {
             Ending::Cancelled

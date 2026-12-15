@@ -134,6 +134,10 @@ pub fn present_serving(app: &adw::Application, profile: Profile) {
     build_lab(app, profile, true);
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-hud-long-functions"
+)]
 fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     let shared = Rc::new(crate::serve::Shared::default());
 

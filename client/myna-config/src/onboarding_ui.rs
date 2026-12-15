@@ -171,6 +171,10 @@ impl OnboardingUi {
         clippy::too_many_arguments,
         reason = "dependency-injection entry point wiring onboarding ports and callbacks"
     )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+    )]
     pub fn present_with_ports(
         application: &adw::Application,
         initial: Vec<Component>,

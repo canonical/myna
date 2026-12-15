@@ -68,6 +68,10 @@ fn follow_look(caption: &overlay::Caption, last: &RefCell<Option<Look>>, wire: &
     last.replace(Some(now));
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; kept intact in lint-enablement pass"
+)]
 fn activate(app: &adw::Application) {
     if let Some(window) = app.active_window() {
         window.present();

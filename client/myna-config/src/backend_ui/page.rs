@@ -287,6 +287,10 @@ fn model_status_page(title: &str, description: &str, icon: &str) -> adw::Navigat
 }
 
 /// Fills `page_widget` with `page`'s groups, replacing what it showed.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 fn populate_backend_page(page_widget: &ui::BackendPage, page: &BackendPage, ui: &Rc<BackendUi>) {
     let mut groups = Vec::new();
     let title = display_title_for(page.identity().snap_name());
@@ -479,6 +483,10 @@ fn group_description(group: crate::presentation::PresentationGroup) -> String {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 fn build_row_widget(
     row: &PresentationRow,
     ui: &Rc<BackendUi>,

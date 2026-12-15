@@ -258,6 +258,10 @@ pub fn prepare_change(
     ApplyPreview::new(identity, vec![change])
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 pub async fn execute_backend_apply(
     preview: &ApplyPreview,
     configurator: &dyn SystemConfigurator,

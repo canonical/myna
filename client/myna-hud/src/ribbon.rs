@@ -359,6 +359,10 @@ fn make_strand(
 /// audio-reactivity and applies a slow, gentle pulse instead (motion
 /// "pauses" but never looks frozen-dead).
 ///
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-hud-long-functions"
+)]
 pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
     let points = input.point_count.max(2);
     let strands = input.strand_count.max(1);

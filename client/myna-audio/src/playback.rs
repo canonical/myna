@@ -169,6 +169,10 @@ pub fn play_on(clip: &Clip, remote: Option<&str>) -> Result<(), PlaybackError> {
 }
 
 /// [`play_on`] as the stream `name`, in media role `role`.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; kept intact in lint-enablement pass"
+)]
 fn play_as(
     clip: &Clip,
     remote: Option<&str>,

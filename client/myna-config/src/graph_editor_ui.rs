@@ -44,6 +44,10 @@ pub struct Editor {
 }
 
 /// Push the editor of graph `id`.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     let Some(graph) = ui.processing().graph(id).cloned() else {
         return;
@@ -422,6 +426,10 @@ fn runs_on_rows(
 }
 
 /// Input, speech model and outputs, as stored.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
 fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
     let mut shown = editor.shown.borrow_mut();
     let mut put = |group: &adw::PreferencesGroup, row: adw::PreferencesRow| {

@@ -140,6 +140,10 @@ struct Bound {
     _listener: NodeListener,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; kept intact in lint-enablement pass"
+)]
 fn run_registry(
     tx: watch::Sender<Vec<AudioNode>>,
     quit_rx: mpsc::Receiver<()>,

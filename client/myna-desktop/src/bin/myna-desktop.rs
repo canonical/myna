@@ -694,6 +694,10 @@ struct PressRecord {
 /// NOTE (T21 follow-up): negotiate `input_format` from server capabilities
 /// (capabilities.query) rather than assuming the default; the shipped adapters
 /// accept the default 16 kHz s16le mono, so the MVP uses it directly.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+)]
 fn make_session(
     args: &Args,
     live: &LiveSettings,
@@ -1132,6 +1136,10 @@ fn with_sounds(
 /// it), retry the control socket forever ([`listen`]), resolve the backend
 /// per Press ([`no_backend`]) - and let each of them report itself on the
 /// indicator instead.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+)]
 async fn run_controller(
     args: Args,
     resolved: Resolved,
@@ -1558,6 +1566,10 @@ fn gvariant_string(text: &str) -> String {
 /// The composition is what this prints: not just the value in force, but where
 /// it came from, because "I set that and nothing happened" is the question
 /// being asked most of the time.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+)]
 fn print_status(args: &Args) -> ExitCode {
     let rt = match cli_runtime() {
         Ok(rt) => rt,
