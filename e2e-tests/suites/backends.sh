@@ -163,8 +163,10 @@ assert_on "the dictation language is English" "snap run myna.config set language
 dict journal_mark
 assert_on "the daemon is restarted on the new connections" \
     "$LIB && systemctl --user restart snap.myna.myna.service && wait_until 90 dictation_state_is idle"
-assert_dict "the daemon logs at the debug tier" 'daemon_debug on'
+# Before the restart daemon_debug makes: on GNOME the extension starts the HUD
+# with the daemon, and it can register before a mark set afterwards.
 dict journal_mark
+assert_dict "the daemon logs at the debug tier" 'daemon_debug on'
 if [ -n "$HOSTED" ]; then
     assert_dict "the HUD host runs the HUD" 'hud_host_start'
     assert_dict "as the session's kind of host ($HOSTED)" "hud_host_kind_is $HOSTED"
