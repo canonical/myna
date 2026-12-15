@@ -45,10 +45,12 @@ BRANCH := $(shell git branch --show-current)
 # same actions CI runs, so green here is green there.
 # Each gate reports its wall time (dev/timed.sh), in CI on the job's page.
 TIMED := "$(CURDIR)/dev/timed.sh"
+# One at a time on this host: what fills the machine, snap builds and VMs. Not
+# the suites, which run side by side and beside another checkout's.
 HEAVY := python3 "$(CURDIR)/dev/checks/heavy.py" --
-WS := $(HEAVY) $(TIMED) workshop run myna
-WS_SHELL := $(HEAVY) $(TIMED) workshop run myna-shell
-WS_NOBLE := $(HEAVY) $(TIMED) workshop run myna-noble
+WS := $(TIMED) workshop run myna
+WS_SHELL := $(TIMED) workshop run myna-shell
+WS_NOBLE := $(TIMED) workshop run myna-noble
 
 .PHONY: help
 help: ## List targets, grouped as in this file
@@ -280,7 +282,7 @@ mutate-server: ## mutmut over the Python package, scoped by MUTATE (mutant name 
 
 .PHONY: build-client
 build-client: ## Build the Rust client workspace (release, on the host)
-	cd client && $(HEAVY) cargo build --release
+	cd client && cargo build --release
 
 # Myna Settings ships as a deb (myna-config-deb/README.md), not in the snap.
 # The staged source and the built packages land in target/deb/<series>/, the

@@ -29,17 +29,16 @@ overrides filtering; bad names or Git refs fail with an actionable diagnostic.
 A hook can invoke `make check CHECK_ARGS='--staged'`; no hook is installed by
 this repository.
 
-Heavy Workshop actions, release builds, snap builds and Make's E2E/spread
-commands acquire one host-wide `flock`, including on CI. The lock covers snap
+Snap and deb builds and Make's E2E/spread commands fill the machine, and acquire
+one host-wide `flock`, including on CI. The Workshop suites do not: they run side
+by side, and beside those of another checkout. The lock covers snap
 fetch, preparation and packing together, and E2E provision plus suites together.
 The inherited descriptor makes nested builds reentrant and keeps the lock
 alive in child processes if their parent dies. Do not delete the lock file:
 replacing its inode defeats mutual exclusion.
 
 Gate timing starts after lock acquisition, excluding host contention from the
-reported execution time. `coverage-gate` holds one shared lock around its
-parallel Python and Rust suites: both inherit the descriptor, so they overlap
-without admitting unrelated heavy builds.
+reported execution time.
 
 The default is `/var/tmp/myna-heavy-build.lock` (disk-backed, shared across
 users and worktrees). Set `MYNA_HEAVY_LOCK` consistently for **all** builders on
@@ -47,7 +46,6 @@ a host if a different shared writable location is needed. The parent directory
 must already exist. Direct tool invocations must opt into the same wrapper:
 
 ```shell
-python3 dev/checks/heavy.py -- cargo build --release
 python3 dev/checks/heavy.py -- e2e-tests/run-suite.sh
 ```
 

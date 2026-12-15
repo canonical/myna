@@ -242,7 +242,7 @@ class MakeWiringTests(unittest.TestCase):
         path.write_text("#!/bin/bash\nset -eu\n" + body)
         path.chmod(0o755)
 
-    def test_coverage_suites_share_lock_and_overlap(self):
+    def test_coverage_suites_overlap(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             workshop = root / "workshop"
@@ -276,43 +276,43 @@ exit 1
                         root,
                         "coverage-gate",
                         "MAKE=true",
-                        f"WS={shlex.quote(sys.executable)} "
-                        f"{shlex.quote(str(ROOT / 'dev/checks/heavy.py'))} -- "
-                        f"{workshop} run myna",
+                        f"WS={workshop} run myna",
                     )
                     if failing:
                         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                     else:
                         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_timing_starts_inside_lock_and_has_clean_label(self):
+    def test_only_what_fills_the_machine_takes_the_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             timed = root / "timed"
             self.script(
                 timed,
                 """
-[ -n "${MYNA_HEAVY_LOCK_FD:-}" ] || exit 8
+[ -n "${MYNA_HEAVY_LOCK_FD:-}" ] && echo locked || echo unlocked
 printf '%s\\n' "$*"
 """,
             )
             self.script(root / "myna-config-deb/build-source.sh", 'printf ".\\n"\n')
-            for target, extra, label in (
-                ("fmt-client", [], "workshop run myna fmt"),
-                ("lint-shell", [], "workshop run myna shell-lint"),
-                ("test-extension", [], "workshop run myna-shell gjs-test"),
+            for target, extra, label, lock in (
+                ("fmt-client", [], "workshop run myna fmt", "unlocked"),
+                ("lint-shell", [], "workshop run myna shell-lint", "unlocked"),
+                ("test-extension", [], "workshop run myna-shell gjs-test", "unlocked"),
                 (
                     "build-deb",
                     [],
                     "sbuild --build-dir=.",
+                    "locked",
                 ),
-                ("test-noble", [], "workshop run myna-noble"),
-                ("spread", ["-o", "spread-build"], ".cache/spread/spread"),
-                ("spread-example", ["-o", "spread-build"], ".cache/spread/spread"),
+                ("test-noble", [], "workshop run myna-noble", "unlocked"),
+                ("spread", ["-o", "spread-build"], ".cache/spread/spread", "locked"),
+                ("spread-example", ["-o", "spread-build"], ".cache/spread/spread", "locked"),
             ):
                 with self.subTest(target=target):
                     result = self.run_make(root, target, f"TIMED={timed}", *extra)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(result.stdout.splitlines()[-2], lock)
                     self.assertTrue(result.stdout.splitlines()[-1].startswith(label), result.stdout)
 
     def test_e2e_preserves_quoted_arguments(self):
