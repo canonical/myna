@@ -13,6 +13,7 @@
 # /dev/kvm is writable, else TCG. SSH_PORT (default 2223) is forwarded.
 set -euo pipefail
 
+here_vm=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 out=$(cd "$1" && pwd)
 cmd=$2
 shift 2
@@ -27,6 +28,25 @@ ssh_vm() {
 }
 
 running() { [ -s "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; }
+
+# wait_for SECONDS WHAT REMOTE-COMMAND: poll the command over SSH until it
+# succeeds. A failed probe (the guest busy in its first boot, sshd not yet
+# or briefly not answering) is retried, never taken as the verdict; only the
+# deadline is. On failure say what was awaited, with the last probe's error
+# and the serial console's tail.
+wait_for() {
+    local deadline=$((SECONDS + $1)) what=$2 err=$out/ssh-probe.err
+    shift 2
+    until timeout 30 "$here_vm" "$out" ssh "$@" 2>"$err" >/dev/null; do
+        running || { echo "QEMU exited waiting for $what; serial tail:" >&2; tail -n 30 "$out/serial.log" >&2; return 1; }
+        if [ $SECONDS -ge "$deadline" ]; then
+            echo "no $what after $(( $1 / 60 )) min; last probe: $(tail -n 2 "$err" | tr '\n' ' ')" >&2
+            tail -n 30 "$out/serial.log" >&2
+            return 1
+        fi
+        sleep 5
+    done
+}
 
 qmp_cmd() {
     python3 -I - "$qmp" "$@" <<'PY'
@@ -66,18 +86,9 @@ up)
         -qmp "unix:$qmp,server=on,wait=off" \
         -serial "file:$out/serial.log" \
         -daemonize -pidfile "$pidfile"
-    for _ in $(seq 180); do
-        ssh_vm true 2>/dev/null && break
-        running || { echo "QEMU exited; serial tail:" >&2; tail -n 20 "$out/serial.log" >&2; exit 1; }
-        sleep 5
-    done
-    ssh_vm true || { echo "no SSH after 15 min" >&2; exit 1; }
-    for _ in $(seq 120); do
-        ssh_vm 'systemctl is-active --quiet snapd.seeded && pgrep -u lab -x gnome-shell >/dev/null' && break
-        sleep 5
-    done
-    ssh_vm 'systemctl is-active --quiet snapd.seeded' || { echo "seeding did not finish" >&2; exit 1; }
-    ssh_vm 'pgrep -u lab -x gnome-shell >/dev/null' || { echo "no GNOME session" >&2; exit 1; }
+    wait_for 900 "SSH" true || exit 1
+    wait_for 600 "finished snap seeding" 'systemctl is-active --quiet snapd.seeded' || exit 1
+    wait_for 300 "GNOME session" 'pgrep -u lab -x gnome-shell >/dev/null' || exit 1
     # An idle session locks, and then no text field has focus.
     ssh_vm 'snap run --shell ubuntu-desktop-session.gnome-shell -c "gsettings set org.gnome.desktop.session idle-delay 0; gsettings set org.gnome.desktop.screensaver lock-enabled false"' >/dev/null 2>&1 \
         || echo "warning: could not turn off the idle lock" >&2
