@@ -1,7 +1,7 @@
 # parakeet-snap - Parakeet TDT ONNX inference snap
 
 NVIDIA Parakeet TDT 0.6B v3 (25 languages, punctuation) served via onnxruntime,
-no torch. Two engines, picked by hardware at install:
+no torch. Two engines, selected with `modelctl`:
 
 - `cpu` - an int8 export. Roughly 812 MB installed (46 MB snap + 766 MB model
   component).
@@ -86,12 +86,10 @@ Needs an NVIDIA driver of 580 or later (CUDA 13) and a Turing or newer GPU
 with more than 4 GB of memory. modelctl matches the engine on the GPU's compute
 capability (7.5 or newer) and memory (5G or more), both read through
 `nvidia-smi`; a 4 GB card runs out of memory partway through a long dictation.
-The install and hardware-observe hooks ask the driver for its CUDA version
-first (`python3 -m myna.server.cuda_probe 13.0`), selecting `cpu` when any of
-these falls short. When the CUDA provider cannot load or
-start later (a driver removed or downgraded since), the server runs the fp32
-graphs on the CPU, slower, and tells the user each session; `use-engine cpu`
-switches to the faster int8 graphs for good.
+The hooks select `cpu` without probing hardware. When the CUDA provider cannot
+load or start later (a driver removed or downgraded since), the server runs
+the fp32 graphs on the CPU, slower, and tells the user each session;
+`use-engine cpu` switches to the faster int8 graphs for good.
 
 ```bash
 sudo snap install --dangerous \
@@ -104,8 +102,9 @@ sudo snap connect myna-parakeet:opengl
 sudo myna-parakeet.parakeet use-engine --auto --assume-yes
 ```
 
-A sideload does not auto-connect `hardware-observe`, so the install hook
-selects `cpu`; `use-engine --auto` re-scores once it is connected.
+The install hook selects `cpu` without probing hardware; after connecting
+`hardware-observe`, `use-engine --auto` scores the machine and selects
+`nvidia-gpu` where it is usable.
 
 One model, `parakeet-tdt-0.6b-v3-fp32` (default and only option).
 

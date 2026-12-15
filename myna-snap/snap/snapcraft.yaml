@@ -178,6 +178,15 @@ apps:
     plugs:
       - backend
       - desktop
+      # `--status` reads the daemon's properties over the session bus. The
+      # same-snap dbus rule in the base template permits the call, but only
+      # once the profile can open the bus socket, which comes from the
+      # dbus-session-strict abstraction in `desktop` and `desktop-legacy`.
+      # The daemon needs `desktop-legacy` for IBus anyway, so the image
+      # connects it; riding that existing connection keeps status working
+      # even where `desktop` is not connected. It does not widen the
+      # daemon's profile: the daemon already declares the same plug.
+      - desktop-legacy
 
   # Query/change the persisted settings
   config:
