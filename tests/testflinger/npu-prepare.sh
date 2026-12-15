@@ -17,7 +17,7 @@ snap refresh snapd
 
 # The OEM image boots its own -oem kernel after the reboot, though the HWE one
 # is newer. Name the HWE kernel as the GRUB default, whatever the image set.
-KVER=$(basename "$(ls -v /boot/vmlinuz-*-generic | tail -1)" | sed 's/^vmlinuz-//')
+KVER=$(find /boot -maxdepth 1 -name 'vmlinuz-*-generic' -printf '%f\n' | sed 's/^vmlinuz-//' | sort -V | tail -1)
 UUID=$(grep -o "gnulinux-advanced-[0-9a-f-]*" /boot/grub/grub.cfg | head -1)
 ENTRY=$(grep -o "gnulinux-$KVER-advanced-[0-9a-f-]*" /boot/grub/grub.cfg | head -1)
 { [ -n "$UUID" ] && [ -n "$ENTRY" ]; } || { echo "no grub entry for $KVER" >&2; exit 1; }
