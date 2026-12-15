@@ -512,6 +512,12 @@ for SUITE in "${SUITES[@]}"; do
         continue
     fi
     ran=$((ran + 1))
+    # The dictation stage holds the tree's fake backend, so the published
+    # image lacks it and CI (E2E_PROVISION=0) leaves it to the first suite
+    # that starts from it: a shard with none never pays its 50 s.
+    if [ "$SNAP" = dictation ] && ! snapshots "$VM" | grep -qx dictation; then
+        "$REPO/dev/timed.sh" "$HERE/vm/provision.sh" --release "$REL" --desktop "$E2E_DESKTOP"
+    fi
     snapshots "$VM" | grep -qx "$SNAP" \
         || { echo "$VM lacks snapshot $SNAP; run vm/provision.sh --release $REL --desktop $E2E_DESKTOP" >&2; exit 1; }
     ARTIFACTS=$RUN_DIR/artifacts/$TAG-$SUITE
