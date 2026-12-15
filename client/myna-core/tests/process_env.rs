@@ -18,7 +18,7 @@ fn main() -> Outcome {
     let path = args.get(2).map(String::as_str).unwrap_or_default();
     match args.get(1).map(String::as_str) {
         Some("child-activated") => activated_child(path),
-        Some("child-wrong-pid") => wrong_pid_child(path),
+        Some("child-direct") => direct_child(path),
         Some("child-locale") => locale_child(),
         _ => parent(),
     }
@@ -55,13 +55,20 @@ fn parent() -> Outcome {
         "a socket passed by systemd is adopted and never unlinked",
     )?;
 
+    let mut child = Command::new(exe()?);
+    child.arg("child-direct").arg(dir.join("direct.sock"));
+    for name in ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"] {
+        child.env_remove(name);
+    }
+    run(child, "listen binds directly when not socket-activated")?;
+
     let mut sh = Command::new("sh");
     sh.args([
         "-c",
-        r#"LISTEN_PID=1 LISTEN_FDS=1 exec "$0" child-wrong-pid "$1""#,
+        r#"LISTEN_PID=1 LISTEN_FDS=1 exec "$0" child-direct "$1""#,
         &exe()?,
     ])
-    .arg(dir.join("direct.sock"));
+    .arg(dir.join("wrong-pid.sock"));
     run(sh, "a socket meant for another process is not adopted")?;
 
     for (language_names, expected) in [("fr_FR:de", "fr"), ("pt_BR", "pt"), ("C", "en")] {
@@ -94,15 +101,15 @@ fn activated_child(path: &str) -> Outcome {
     Ok(())
 }
 
-fn wrong_pid_child(path: &str) -> Outcome {
+fn direct_child(path: &str) -> Outcome {
     #[expect(unsafe_code, reason = "single-threaded process environment probe")]
     // SAFETY: this harness-free child process has not started any threads.
     let bound = unsafe { socket::listen(Path::new(path)) }?;
     assert!(!bound.is_systemd_activated());
-    assert!(
-        env::var_os("LISTEN_FDS").is_none(),
-        "LISTEN_FDS left for children"
-    );
+    assert!(bound.to_string().contains(path));
+    for name in ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"] {
+        assert!(env::var_os(name).is_none(), "{name} left for children");
+    }
     drop(bound);
     assert!(!Path::new(path).exists());
     Ok(())

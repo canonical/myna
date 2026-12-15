@@ -318,17 +318,6 @@ mod tests {
     }
 
     #[test]
-    fn listen_falls_back_to_direct_bind_when_not_activated() {
-        let dir = temp_dir("listen");
-        let path = dir.join("direct.sock");
-        let bound = bind(&path).expect("direct bind");
-        assert!(!bound.is_systemd_activated());
-        assert!(bound.to_string().contains("direct.sock"));
-        drop(bound);
-        drop(fs::remove_dir_all(&dir));
-    }
-
-    #[test]
     fn dropping_the_guard_leaves_a_file_that_replaced_the_socket() {
         let dir = temp_dir("replaced");
         let path = dir.join("svc.sock");
