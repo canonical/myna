@@ -127,7 +127,8 @@ def parse_python(text: str) -> list[Suppression]:
             continue
         comment = token.string
         noqa = re.search(
-            r"#\s*(?:ruff:\s*)?noqa\b(?:\s*:\s*([A-Z]+\d+(?:\s*,\s*[A-Z]+\d+)*))?", comment
+            r"#\s*(?:ruff:\s*)?(?i:noqa)\b(?:\s*:\s*([A-Z]+\d+(?:\s*,\s*[A-Z]+\d+)*))?",
+            comment,
         )
         ignore = re.search(r"#\s*type:\s*ignore\b(?:\[([^\]]+)\])?", comment)
         if noqa:
@@ -219,6 +220,16 @@ def check_repo(root: Path, config_path: Path) -> list[str]:
             )
     section = config.get("python", {})
     selected = set(section.get("lints", []))
+    approved_entries = []
+    for entry in section.get("approved", []):
+        why = entry.get("why", "")
+        if not isinstance(why, str) or not why.strip():
+            problems.append(
+                f"{config_path.relative_to(root)}: Python approval for "
+                f"{entry['path']} ({entry['lint']}) needs a nonempty rationale (why)"
+            )
+        else:
+            approved_entries.append(entry)
     for directory in section.get("paths", ["server", "dev"]):
         for path in sorted((root / directory).rglob("*.py")):
             rel = path.relative_to(root).as_posix()
@@ -226,9 +237,7 @@ def check_repo(root: Path, config_path: Path) -> list[str]:
                 continue
             if any(glob_match(g, rel) for g in section.get("exempt", [])):
                 continue
-            approved = {
-                a["lint"] for a in section.get("approved", []) if glob_match(a["path"], rel)
-            }
+            approved = {a["lint"] for a in approved_entries if glob_match(a["path"], rel)}
             for s, lints in unapproved(
                 parse_python(path.read_text(encoding="utf-8")), selected, approved
             ):

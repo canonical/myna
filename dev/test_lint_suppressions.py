@@ -96,6 +96,33 @@ class TestPythonSuppressions(unittest.TestCase):
         assert found[2].lints == ("*",)
         assert found[3].lints == ("type:*",)
 
+    def test_noqa_keyword_is_case_insensitive_like_ruff(self) -> None:
+        found = ls.parse_python("assert True  # NOQA: S101\n# ruff: NoQa: S603\n")
+        assert [s.lints for s in found] == [("S101",), ("S603",)]
+        assert len(ls.unapproved(found, {"S"})) == 2
+
+    def test_python_approval_requires_a_nonempty_rationale(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "dev").mkdir()
+            cfg = root / "dev/lint-suppressions.toml"
+            for rationale in ("", 'why = ""\n', 'why = "  "\n'):
+                with self.subTest(rationale=rationale):
+                    cfg.write_text(
+                        '[python]\nlints = ["S"]\n'
+                        '[[python.approved]]\npath = "dev/ok.py"\n'
+                        'lint = "S603"\n' + rationale
+                    )
+                    problems = ls.check_repo(root, cfg)
+                    assert len(problems) == 1
+                    assert "rationale" in problems[0]
+            cfg.write_text(
+                '[python]\nlints = ["S"]\n'
+                '[[python.approved]]\npath = "dev/ok.py"\n'
+                'lint = "S603"\nwhy = "Fixed argv, no shell"\n'
+            )
+            assert ls.check_repo(root, cfg) == []
+
     def test_family_and_blanket_suppressions_require_approval(self) -> None:
         found = ls.parse_python(
             "assert True  # noqa: S101 - see #42\n"
