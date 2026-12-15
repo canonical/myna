@@ -202,6 +202,8 @@ for QUEUE in "${QUEUE_LIST[@]}"; do
         NOTES+=("$QUEUE: provisioning failed (status $PSTATUS), job $JOB")
         FINISHED=
         JOB=
+        # An install can take an hour to fail; the limit is on the search.
+        START=$SECONDS
         continue
     fi
     RAN=$QUEUE

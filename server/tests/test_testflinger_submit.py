@@ -273,6 +273,20 @@ def test_a_provision_failure_moves_to_the_next_machine_not_a_test_failure(lab: L
     assert "ran on kopter" in lab.summary()
 
 
+def test_a_slow_provision_failure_leaves_the_next_machine_its_wait(lab: Lab) -> None:
+    lab.queue(PAPAT, "waiting")
+    lab.queue(KOPTER, "waiting")
+    provisioning = ["provision"] * 12
+    failed = {"provision_status": 1}
+    lab.job(PAPAT, "job-p", *provisioning, "complete", results=failed, poll={"hang": True})
+    lab.job(KOPTER, "job-k", "waiting", "waiting", "running", "complete", machine="kopter")
+    # Provisioning alone outlasts the limit on the search for a machine.
+    rc, out, _ = lab.run(f"{PAPAT},{KOPTER}", TOTAL_LIMIT_SECS="1")
+    assert rc == 0, out
+    assert "cancel:job-k" not in lab.calls()
+    assert "ran on kopter" in lab.summary()
+
+
 def test_a_provision_failure_on_the_last_machine_fails_the_run(lab: Lab) -> None:
     lab.queue(PAPAT, "waiting")
     lab.job(PAPAT, "job-p", "running", "complete", results={"provision_status": 1})
