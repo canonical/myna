@@ -92,6 +92,10 @@ pub(crate) struct Snapd {
     pub(crate) set_ups: Rc<Cell<usize>>,
     /// The change a wizard following one started elsewhere finds finished.
     pub(crate) ended: Rc<RefCell<Option<ChangeInProgress>>>,
+    /// Every change snapd remembers, finished ones too, oldest first.
+    pub(crate) history: Rc<RefCell<Vec<ChangeInProgress>>>,
+    /// The changes the user aborted, by id.
+    pub(crate) aborted: Rc<RefCell<Vec<String>>>,
 }
 
 impl Snapd {
@@ -135,6 +139,16 @@ impl SystemConfigurator for Snapd {
             return Err("cannot communicate with server: dial unix /run/snapd.socket: connect: no such file or directory".to_owned());
         }
         Ok(self.change.borrow().clone())
+    }
+
+    async fn finished_changes(
+        &self,
+        _cancellation: CancellationToken,
+    ) -> Result<Vec<ChangeInProgress>, String> {
+        if self.away.get() {
+            return Err("cannot communicate with server".to_owned());
+        }
+        Ok(self.history.borrow().clone())
     }
 
     async fn user_daemons_enabled(&self, _cancellation: CancellationToken) -> Result<bool, String> {
@@ -308,6 +322,12 @@ pub(crate) fn gated() -> bool {
 /// `running` as the changes snapd already lists. MYNA_PROGRESS_WIDTH and
 /// MYNA_PROGRESS_TEXT set the window's width and the text scale for shots.
 pub(crate) fn open(running: Vec<ChangeInProgress>) -> Rig {
+    open_after(running, Vec::new())
+}
+
+/// Like [`open`], over a snapd that remembers `history`: its changes,
+/// finished ones too, oldest first.
+pub(crate) fn open_after(running: Vec<ChangeInProgress>, history: Vec<ChangeInProgress>) -> Rig {
     gtk::init().expect("display");
     adw::init().expect("libadwaita");
     // One process runs several wizards in turn; each is its own application.
@@ -319,6 +339,7 @@ pub(crate) fn open(running: Vec<ChangeInProgress>) -> Rig {
     application.register(gio::Cancellable::NONE).unwrap();
     let snapd = Snapd::default();
     *snapd.change.borrow_mut() = running;
+    *snapd.history.borrow_mut() = history;
     let machine = Machine {
         user_daemons: true,
         ..Machine::new(
@@ -410,6 +431,22 @@ pub(crate) fn failed(summary: &str, err: &str) -> ChangeInProgress {
     parse_change(serde_json::json!({
         "id": "3185", "kind": "install-snap", "ready": true, "status": "Error",
         "summary": summary, "err": err, "tasks": []}))
+    .unwrap()
+}
+
+/// A change snapd undid, as `snap changes` lists it: no error message.
+pub(crate) fn undone(summary: &str) -> ChangeInProgress {
+    parse_change(serde_json::json!({
+        "id": "3185", "kind": "install-snap", "ready": true, "status": "Undone",
+        "summary": summary, "tasks": []}))
+    .unwrap()
+}
+
+/// A change snapd finished well.
+pub(crate) fn succeeded(summary: &str) -> ChangeInProgress {
+    parse_change(serde_json::json!({
+        "id": "3186", "kind": "install-snap", "ready": true, "status": "Done",
+        "summary": summary, "tasks": []}))
     .unwrap()
 }
 

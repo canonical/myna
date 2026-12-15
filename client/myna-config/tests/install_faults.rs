@@ -16,7 +16,8 @@ use gtk4::prelude::*;
 
 mod install_rig;
 use install_rig::{
-    change, downloading, failed, gated, open, settle, snap_failure, Rig, Shown, MODEL, SNAP,
+    change, downloading, failed, gated, open, open_after, settle, snap_failure, succeeded, undone,
+    Rig, Shown, MODEL, SNAP,
 };
 
 /// A store 503 on an assertions fetch, as CI logged it on 2026-11-12.
@@ -219,6 +220,56 @@ fn settings_restarted_mid_install(end: &str, report: &str, words: &[&str]) {
     rig.ui.window().close();
 }
 
+const SUMMARY: &str = "Install \"myna-parakeet\" snap from \"latest/edge/main\" channel";
+
+/// Settings is opened after snapd ended the install as `earlier`, with
+/// nothing running: the page says what failed, not the first offer.
+fn reopened_after(
+    name: &str,
+    earlier: Vec<myna_config::snap_changes::ChangeInProgress>,
+    words: &[&str],
+) {
+    let rig = open_after(Vec::new(), earlier);
+    let mut shots = 0;
+    let first = rig.look(&mut shots, &format!("{name}: reopened"), 300);
+    assert_failed_and_retryable(&rig, &first, words);
+    // The way on works: Install starts a run, and the failure is gone.
+    rig.install();
+    let again = rig.at(
+        &mut shots,
+        &format!("{name}: retry"),
+        downloading(pct(0.1)),
+        150,
+    );
+    assert_eq!(rig.snapd.set_ups.get(), 1, "Install did not start a run");
+    assert!(again.spinning, "{:?}", again.text);
+    assert!(
+        !again.text.to_lowercase().contains("failed"),
+        "{:?}",
+        again.text
+    );
+    rig.snapd.end(None);
+    settle(Duration::from_millis(100));
+    rig.ui.window().close();
+}
+
+/// The last install worked, or none ever ran: nothing to report.
+fn reopened_with_nothing_to_report(
+    name: &str,
+    history: Vec<myna_config::snap_changes::ChangeInProgress>,
+) {
+    let rig = open_after(Vec::new(), history);
+    let mut shots = 0;
+    let first = rig.look(&mut shots, &format!("{name}: reopened"), 300);
+    assert!(
+        !first.text.to_lowercase().contains("failed"),
+        "{name}: {:?}",
+        first.text
+    );
+    assert!(rig.can_install(), "{name}: Install is not offered");
+    rig.ui.window().close();
+}
+
 #[test]
 fn a_stalled_or_failing_install_says_so_and_offers_a_way_on() {
     if !gated() {
@@ -269,6 +320,33 @@ fn a_stalled_or_failing_install_says_so_and_offers_a_way_on() {
         (
             "Settings restarted, the install then fails",
             Box::new(|| settings_restarted_mid_install("fails", DROPPED, &["internet connection"])),
+        ),
+        (
+            "Settings opened after the install failed",
+            Box::new(|| {
+                reopened_after(
+                    "failed before",
+                    vec![failed(SUMMARY, DROPPED)],
+                    &["internet connection"],
+                );
+            }),
+        ),
+        (
+            "Settings opened after the install was undone",
+            Box::new(|| reopened_after("undone before", vec![undone(SUMMARY)], &["undid"])),
+        ),
+        (
+            "Settings opened after a failure and a later success elsewhere",
+            Box::new(|| {
+                reopened_with_nothing_to_report(
+                    "worked since",
+                    vec![failed(SUMMARY, DROPPED), succeeded(SUMMARY)],
+                );
+            }),
+        ),
+        (
+            "Settings opened over a snapd with no history",
+            Box::new(|| reopened_with_nothing_to_report("no history", Vec::new())),
         ),
     ];
     let mut red = Vec::new();

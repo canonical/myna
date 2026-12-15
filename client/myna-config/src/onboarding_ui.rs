@@ -35,7 +35,7 @@ use crate::ports::{
     BackendRepository, ClientSettings, SystemConfigurator, SystemConfiguratorError,
 };
 use crate::shortcut_ui::set_class;
-use crate::snap_changes::{pending_install, ApplyProgress};
+use crate::snap_changes::{failed_install, pending_install, ApplyProgress};
 use crate::snap_install::{follow_change_observed, ChangeFailure, Follow};
 use crate::ui;
 use myna_platform::components::{Components, Purpose};
@@ -127,6 +127,9 @@ pub struct OnboardingUi {
     /// do, kept under the button until the next try or until nothing is
     /// missing.
     install_failure: RefCell<Option<String>>,
+    /// snapd's changes since the wizard opened have been read for a failed
+    /// install.
+    history_read: Cell<bool>,
     spinner_timer: RefCell<Option<glib::SourceId>>,
     /// The last line logged, so a poll repeats none.
     logged: RefCell<String>,
@@ -246,6 +249,7 @@ impl OnboardingUi {
             setup_slow: Cell::new(false),
             setup_failed: Cell::new(false),
             install_failure: RefCell::default(),
+            history_read: Cell::new(false),
             spinner_timer: RefCell::default(),
             logged: RefCell::default(),
             assessing: Cell::new(false),
@@ -564,13 +568,52 @@ impl OnboardingUi {
         else {
             return;
         };
+        let mut idle = Vec::new();
         for (id, snap, expected) in missing {
             if self.installs.borrow().contains_key(&id) {
                 continue;
             }
-            if let Some(change) = pending_install(&changes, snap) {
-                self.follow_elsewhere(id, snap, change.id().to_owned(), expected);
+            match pending_install(&changes, snap) {
+                Some(change) => self.follow_elsewhere(id, snap, change.id().to_owned(), expected),
+                None => idle.push((id, snap)),
             }
+        }
+        self.recall_failed_installs(&idle).await;
+    }
+
+    /// A row missing with nothing running for it: when snapd's last install
+    /// of its snap failed, say so and what to do, as the wizard that saw it
+    /// fail did. Read once per wizard, since the history is the long list.
+    async fn recall_failed_installs(&self, idle: &[(ComponentId, &'static str)]) {
+        if idle.is_empty()
+            || self.install_failure.borrow().is_some()
+            || self.history_read.replace(true)
+        {
+            return;
+        }
+        let Ok(history) = self
+            .configurator
+            .finished_changes(CancellationToken::new())
+            .await
+        else {
+            self.history_read.set(false);
+            return;
+        };
+        for (id, snap) in idle {
+            let Some(change) = failed_install(&history, snap) else {
+                continue;
+            };
+            self.log(&format!(
+                "install: change {} ended {}",
+                change.id(),
+                change.status()
+            ));
+            let report = change.err().map_or_else(
+                || format!("snapd ended the change as {}", change.status()),
+                str::to_owned,
+            );
+            self.note_failed_follow(*id, &ChangeFailure::Failed(report));
+            return;
         }
     }
 
