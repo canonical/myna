@@ -190,10 +190,11 @@ class ModelManager:
 
     Installs and removals are serialized: a second request for a different
     model is ``busy``, and a repeat for the same model is idempotent. One
-    authorization/request per peer process snapshot may be in flight at once;
-    the slot is reserved before prompting and cleared on every exit path. The
-    component directory is the source of truth for ``installed``; the state
-    file only remembers an operation's last state and error across restarts.
+    authorization/operation may be in flight globally across all peers and
+    connections, with a per-peer reservation on top of it; both slots are
+    reserved before prompting and cleared on every exit path. The component
+    directory is the source of truth for ``installed``; the state file only
+    remembers an operation's last state and error across restarts.
     """
 
     def __init__(
@@ -228,6 +229,12 @@ class ModelManager:
         # the start-time snapshot captured at connection acceptance), reserved
         # before prompting and cleared on every exit path.
         self._reservations: dict[tuple[int, int, int], str] = {}
+        # One authorization/operation globally: no second peer or connection
+        # can prompt while any authorization is pending.
+        self._global_reservation: str | None = None
+        # In-flight install/remove request tasks (authorization included), so
+        # shutdown can cancel them and run their cleanup promptly.
+        self._active_changes: set[asyncio.Task[Any]] = set()
         self._load_state()
 
     def status(self, model_id: str | None = None) -> list[ModelStatus]:
@@ -244,7 +251,7 @@ class ModelManager:
         connected: Callable[[], bool] = _always_connected,
     ) -> dict[str, Any]:
         """Accept an install, authorize it, then run it in the background."""
-        return await self._change(
+        return await self._run_change(
             model_id,
             peer,
             op=_INSTALL,
@@ -260,13 +267,38 @@ class ModelManager:
         connected: Callable[[], bool] = _always_connected,
     ) -> dict[str, Any]:
         """Accept a removal, authorize it, then run it in the background."""
-        return await self._change(
+        return await self._run_change(
             model_id,
             peer,
             op=_REMOVE,
             action=REMOVE_ACTION,
             connected=connected,
         )
+
+    async def _run_change(
+        self,
+        model_id: str,
+        peer: PeerCredentials | None,
+        *,
+        op: str,
+        action: str,
+        connected: Callable[[], bool],
+    ) -> dict[str, Any]:
+        change = asyncio.create_task(
+            self._change(
+                model_id,
+                peer,
+                op=op,
+                action=action,
+                connected=connected,
+            ),
+            name=f"model-request-{op}-{model_id}",
+        )
+        self._active_changes.add(change)
+        try:
+            return await change
+        finally:
+            self._active_changes.discard(change)
 
     async def _change(
         self,
@@ -293,6 +325,13 @@ class ModelManager:
                 f"({self._reservations[peer_key]})",
                 model_id=model.id,
             )
+        if self._global_reservation is not None:
+            raise ModelError(
+                "busy",
+                f"another authorization or model operation is already in progress "
+                f"({self._global_reservation})",
+                model_id=model.id,
+            )
         # The no-op paths are unprivileged: report the accepted state without
         # prompting and without writing the state file.
         if op == _INSTALL and self._is_installed(model):
@@ -312,16 +351,16 @@ class ModelManager:
                 model_id=model.id,
             )
         assert peer_key is not None
-        # Reserve before prompting so another request from the same peer
-        # process (including another connection or model) gets busy instead
-        # of stacking a second polkit prompt.
-        self._reservations[peer_key] = f"{op} {model.id}"
+        reservation = f"{op} {model.id}"
+        # Reserve globally and per peer before prompting so no other
+        # request (same or distinct peer/model) can stack a polkit prompt.
+        self._reservations[peer_key] = reservation
+        self._global_reservation = reservation
         try:
             await self._authorize(peer, action, model)
             if not connected():
                 raise ModelError("cancelled", "the requesting client disconnected")
-            # A request from another peer may have started while polkit was
-            # prompting; re-check before touching state.
+            # Re-check after authorization in case state changed meanwhile.
             running = self._busy_state(model, repeat=op)
             if running is not None:
                 return self._accepted(model, running)
@@ -339,6 +378,8 @@ class ModelManager:
             return self._accepted(model, REMOVING)
         finally:
             self._reservations.pop(peer_key, None)
+            if self._global_reservation == reservation:
+                self._global_reservation = None
 
     @staticmethod
     def _peer_key(peer: PeerCredentials | None) -> tuple[int, int, int] | None:
@@ -353,9 +394,19 @@ class ModelManager:
             await asyncio.shield(task)
 
     async def aclose(self) -> None:
+        """Cancel pending requests (authorization included) and background work."""
+        current = asyncio.current_task()
+        changes = [
+            change for change in self._active_changes if change is not current and not change.done()
+        ]
+        for change in changes:
+            change.cancel()
         task = self._task
         if task is not None and not task.done():
             task.cancel()
+        if changes:
+            await asyncio.gather(*changes, return_exceptions=True)
+        if task is not None and not task.done():
             with contextlib.suppress(asyncio.CancelledError):
                 await task
 
@@ -683,6 +734,7 @@ class ModelRpc:
 
     def __init__(self, manager: ModelManager) -> None:
         self._manager = manager
+        self._closing = False
 
     def handles(self, message: dict[str, Any]) -> bool:
         request = message.get("type")
@@ -700,7 +752,12 @@ class ModelRpc:
 
         message = first
         while True:
-            reply = await self.handle_message(peer, message, connected=connected)
+            try:
+                reply = await self.handle_message(peer, message, connected=connected)
+            except asyncio.CancelledError:
+                if self._closing:
+                    return
+                raise
             with contextlib.suppress(ConnectionClosed):
                 await ws.send(json.dumps(reply))
             # Read until a request this protocol handles. A malformed or
@@ -766,11 +823,21 @@ class ModelRpc:
                         ]
                     },
                 }
-            if request == "models.install":
-                data = await self._manager.install(_request_id(message), peer, connected=connected)
-                return {"type": "model.accepted", "rpc_version": RPC_VERSION, "data": data}
-            if request == "models.remove":
-                data = await self._manager.remove(_request_id(message), peer, connected=connected)
+            if request in ("models.install", "models.remove"):
+                model_id = _request_id(message)
+                try:
+                    if request == "models.install":
+                        data = await self._manager.install(model_id, peer, connected=connected)
+                    else:
+                        data = await self._manager.remove(model_id, peer, connected=connected)
+                except asyncio.CancelledError:
+                    if self._closing:
+                        return _error(
+                            "cancelled",
+                            "the server is shutting down",
+                            model_id=model_id,
+                        )
+                    raise
                 return {"type": "model.accepted", "rpc_version": RPC_VERSION, "data": data}
             return _error("unknown_request", f"unknown request type {request!r}")
         except ModelError as exc:
@@ -780,6 +847,8 @@ class ModelRpc:
             return _error("internal", "the server failed to handle the request")
 
     async def aclose(self) -> None:
+        """Cancel pending control requests (authorization included) and wait."""
+        self._closing = True
         await self._manager.aclose()
 
 

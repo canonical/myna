@@ -143,7 +143,7 @@ def start_time(pid: int) -> int | None:
         return None
     try:
         stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return None
     return _start_time_from_stat(stat)
 
@@ -199,9 +199,13 @@ def peer_credentials(ws: ServerConnection) -> PeerCredentials | None:
             struct.calcsize("3i"),
         )
         pid, uid, gid = struct.unpack("3i", raw)
-    except (AttributeError, OSError):
+    except (AttributeError, OSError, struct.error, UnicodeDecodeError):
         return None
-    return PeerCredentials(pid=pid, uid=uid, gid=gid, start_time=start_time(pid))
+    try:
+        peer_start_time = start_time(pid)
+    except (OSError, UnicodeDecodeError, struct.error):
+        peer_start_time = None
+    return PeerCredentials(pid=pid, uid=uid, gid=gid, start_time=peer_start_time)
 
 
 def peer_connected(ws: ServerConnection) -> bool:
@@ -211,8 +215,8 @@ def peer_connected(ws: ServerConnection) -> bool:
     client that has gone away. A closed WebSocket state or an EOF/error from
     ``MSG_PEEK`` is definitive. A WebSocket close frame that is already
     buffered but not read yet looks like ordinary pending data, so an
-    authorization completing in that exact window can still start the work;
-    the next send then fails and no further state change is made.
+    authorization completing in that exact window can still start the work
+    and write its state; the next reply send then fails.
 
     asyncio exposes the transport's socket as a ``TransportSocket`` wrapper
     with ``getsockopt``/``fileno`` but no ``recv``. Duplicate the descriptor
@@ -483,9 +487,11 @@ async def serve_unix(
             try:
                 yield server
             finally:
+                # Stop sessions and cancel pending control work before the
+                # server's close waits for connection handlers to finish.
                 handler.abort_sessions()
+                await handler.aclose()
     finally:
-        await handler.aclose()
         if owned_path is not None:
             with contextlib.suppress(OSError):
                 owned_path.unlink()
