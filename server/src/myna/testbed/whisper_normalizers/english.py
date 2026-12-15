@@ -217,7 +217,7 @@ class EnglishNumberNormalizer:
             if skip:
                 skip = False
                 continue
-            if not (current is not None):
+            if current is None:
                 raise AssertionError("Invariant failed: current is not None")
 
             next_is_numeric = next is not None and re.match(r"^\d+(\.\d+)?$", next)
@@ -226,7 +226,7 @@ class EnglishNumberNormalizer:
             if re.match(r"^\d+(\.\d+)?$", current_without_prefix):
                 # arabic numbers (potentially with signs and fractions)
                 f = to_fraction(current_without_prefix)
-                if not (f is not None):
+                if f is None:
                     raise AssertionError("Invariant failed: f is not None")
                 if value is not None:
                     if isinstance(value, str) and value.endswith("."):
@@ -252,7 +252,7 @@ class EnglishNumberNormalizer:
                     value = ones
                 elif isinstance(value, str) or prev in self.ones:
                     if prev in self.tens and ones < 10:  # replace the last zero with the digit
-                        if not (str(value)[-1] == "0"):
+                        if str(value)[-1] != "0":
                             raise AssertionError('Invariant failed: str(value)[-1] == "0"')
                         value = str(value)[:-1] + str(ones)
                     else:
@@ -274,7 +274,7 @@ class EnglishNumberNormalizer:
                     yield output(str(ones) + suffix)
                 elif isinstance(value, str) or prev in self.ones:
                     if prev in self.tens and ones < 10:
-                        if not (str(value)[-1] == "0"):
+                        if str(value)[-1] != "0":
                             raise AssertionError('Invariant failed: str(value)[-1] == "0"')
                         yield output(str(value)[:-1] + str(ones) + suffix)
                     else:

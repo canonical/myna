@@ -101,6 +101,17 @@ class TestPythonSuppressions(unittest.TestCase):
         assert [s.lints for s in found] == [("S101",), ("S603",)]
         assert len(ls.unapproved(found, {"S"})) == 2
 
+    def test_ruff_directive_variants_cannot_bypass_audit(self) -> None:
+        for comment, codes in (
+            ("# flake8: noqa", ("*",)),
+            ("# RUFF: noqa: S101", ("S101",)),
+            ("# noqa: E501, s101", ("E501", "S101")),
+        ):
+            with self.subTest(comment=comment):
+                found = ls.parse_python(comment + "\n")
+                assert [s.lints for s in found] == [codes]
+                assert len(ls.unapproved(found, {"S"})) == 1
+
     def test_python_approval_requires_a_nonempty_rationale(self) -> None:
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

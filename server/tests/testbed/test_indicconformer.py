@@ -1,5 +1,4 @@
 """The IndicConformer adapter's own logic, without ONNX Runtime or a model:
-from typing import ClassVar
 the log-mel, both greedy decoders, word grouping and the session's events.
 The real graphs are checked against NeMo by
 ``dev/indicconformer/parity.py`` (git show ee25a97a:dev/indicconformer/parity.py)."""

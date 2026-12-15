@@ -4,7 +4,6 @@ chunk, so the adapter never learns what rate the wire carried."""
 
 from __future__ import annotations
 
-import itertools
 import logging
 import tracemalloc
 
@@ -148,13 +147,11 @@ ODD_CUTS = (1, 2, 3, 1001, 1002, 3199, 3201, 4000)
 def odd_partition(pcm: bytes) -> list[bytes]:
     """``pcm`` cut at odd and even offsets alike, many cuts mid-sample."""
     pieces, at = [], 0
-    for i in itertools.count():
-        if at >= len(pcm):
-            return pieces
-        size = ODD_CUTS[i % len(ODD_CUTS)]
+    while at < len(pcm):
+        size = ODD_CUTS[len(pieces) % len(ODD_CUTS)]
         pieces.append(pcm[at : at + size])
         at += size
-    return None
+    return pieces
 
 
 @pytest.mark.parametrize("src_hz", [16_000, 24_000])

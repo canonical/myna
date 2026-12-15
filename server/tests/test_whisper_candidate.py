@@ -1,5 +1,4 @@
 """Candidate metadata for the faster-whisper adapter (no model/extra needed).
-from typing import ClassVar
 
 Constructing the adapter and reading ``.candidate`` does not import
 faster_whisper, so this runs in the default offline suite. It guards the

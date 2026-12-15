@@ -1,5 +1,4 @@
 """The Nemotron adapter's own logic, without ONNX Runtime or a model:
-from typing import ClassVar
 incremental mel, chunk stepping with pad-and-drop, greedy RNN-T, the text,
 and the session's events. The real graphs are checked against NeMo by
 ``dev/nemotron/parity.py`` (git show ee25a97a:dev/nemotron/parity.py), and the adapter end to end against that."""
