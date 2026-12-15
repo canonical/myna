@@ -30,7 +30,8 @@ class HeavyLock:
         if inherited:
             try:
                 fd = int(inherited)
-                if os.path.samestat(os.fstat(fd), self.path.stat()):
+                st = self.path.lstat()
+                if stat.S_ISREG(st.st_mode) and os.path.samestat(os.fstat(fd), st):
                     # A fabricated environment marker is not a held lock.
                     # flock on a genuinely inherited open description is
                     # reentrant; otherwise acquire it before proceeding.

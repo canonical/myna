@@ -1,6 +1,7 @@
 """Behavioral tests for check dispatch and the inherited host lock."""
 
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,7 @@ class ChecksTests(unittest.TestCase):
         self.assertEqual(check.select(["docs/guide.md", "client/README.md"], None), [])
         self.assertEqual(check.select(None, None), list(check.CHECKS))
         self.assertNotIn("lint-shell", check.select(["dev/a.py"], None))
-        self.assertNotIn("lint-client-deps", check.select(["client/a.rs"], None))
+        self.assertIn("lint-client-deps", check.select(["client/a.rs"], None))
         self.assertIn("lint-client-deps", check.select(["client/Cargo.lock"], None))
         self.assertIn("lint-workflows", check.select([".github/workflows/ci.yml"], None))
         self.assertIn("lint-client", check.select(["client/a.rs"], None))
@@ -33,6 +34,16 @@ class ChecksTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "unknown check.*typo"):
             check.select(None, "typo")
+
+    def test_ci_input_selection(self):
+        for gate, path in (
+            ("lint-client", "diarization-snap/src/main.rs"),
+            ("lint-shell", "client/myna-config/build/probe.sh"),
+            ("lint-shell", "server/native/engine/build.sh"),
+            ("lint-client-deps", "client/myna-config/src/main.rs"),
+        ):
+            with self.subTest(path=path):
+                self.assertIn(gate, check.select([path], None))
 
     def test_git_changes_include_old_new_deleted_and_untracked(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -162,6 +173,35 @@ class ChecksTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "test-dev")
 
+    def test_inherited_lock_rejects_symlink_and_nonregular_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            regular = root / "regular"
+            regular.touch()
+            symlink = root / "symlink"
+            symlink.symlink_to(regular)
+            fifo = root / "fifo"
+            os.mkfifo(fifo)
+            for path in (symlink, fifo):
+                with self.subTest(path=path):
+                    fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+                    try:
+                        result = subprocess.run(
+                            [sys.executable, str(ROOT / "dev/checks/heavy.py"), "--", "true"],
+                            env=dict(
+                                os.environ, MYNA_HEAVY_LOCK=str(path), MYNA_HEAVY_LOCK_FD=str(fd)
+                            ),
+                            pass_fds=(fd,),
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                            timeout=5,
+                        )
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        self.assertIn("cannot open heavy-build lock", result.stderr)
+                    finally:
+                        os.close(fd)
+
     def test_lock_errors_are_actionable(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = subprocess.run(
@@ -174,6 +214,126 @@ class ChecksTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn("MYNA_HEAVY_LOCK", result.stderr)
             self.assertIn("cannot open", result.stderr)
+
+
+class MakeWiringTests(unittest.TestCase):
+    def run_make(self, root, target, *variables):
+        return subprocess.run(
+            [
+                "make",
+                "--no-print-directory",
+                "-f",
+                str(ROOT / "Makefile"),
+                target,
+                f"HEAVY={shlex.quote(sys.executable)} "
+                f"{shlex.quote(str(ROOT / 'dev/checks/heavy.py'))} --",
+                *variables,
+            ],
+            cwd=root,
+            env=dict(os.environ, MYNA_HEAVY_LOCK=str(root / "lock")),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+
+    def script(self, path, body):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/bash\nset -eu\n" + body)
+        path.chmod(0o755)
+
+    def test_coverage_suites_share_lock_and_overlap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workshop = root / "workshop"
+            self.script(
+                workshop,
+                """
+name=$3
+other=cov
+[ "$name" != cov ] || other=py-cov
+touch "$name.started"
+for ((i=0; i<100; i++)); do
+    if [ -f "$other.started" ]; then
+        [ ! -f "$name.fail" ] || exit 7
+        exit 0
+    fi
+    sleep .02
+done
+echo "suites did not overlap" >&2
+exit 1
+""",
+            )
+            for failing in (None, "cov", "py-cov"):
+                with self.subTest(failing=failing):
+                    for marker in root.glob("*.started"):
+                        marker.unlink()
+                    for marker in root.glob("*.fail"):
+                        marker.unlink()
+                    if failing:
+                        (root / f"{failing}.fail").touch()
+                    result = self.run_make(
+                        root,
+                        "coverage-gate",
+                        "MAKE=true",
+                        f"WS={shlex.quote(sys.executable)} "
+                        f"{shlex.quote(str(ROOT / 'dev/checks/heavy.py'))} -- "
+                        f"{workshop} run myna",
+                    )
+                    if failing:
+                        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_timing_starts_inside_lock_and_has_clean_label(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            timed = root / "timed"
+            self.script(
+                timed,
+                """
+[ -n "${MYNA_HEAVY_LOCK_FD:-}" ] || exit 8
+printf '%s\\n' "$*"
+""",
+            )
+            self.script(root / "myna-config-deb/build-source.sh", 'printf ".\\n"\n')
+            for target, extra, label in (
+                ("fmt-client", [], "workshop run myna fmt"),
+                ("lint-shell", [], "workshop run myna shell-lint"),
+                ("test-extension", [], "workshop run myna-shell gjs-test"),
+                (
+                    "build-deb",
+                    [],
+                    "sbuild --build-dir=.",
+                ),
+                ("test-noble", [], "workshop run myna-noble"),
+                ("spread", ["-o", "spread-build"], ".cache/spread/spread"),
+                ("spread-example", ["-o", "spread-build"], ".cache/spread/spread"),
+            ):
+                with self.subTest(target=target):
+                    result = self.run_make(root, target, f"TIMED={timed}", *extra)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertTrue(result.stdout.splitlines()[-1].startswith(label), result.stdout)
+
+    def test_e2e_preserves_quoted_arguments(self):
+        with tempfile.TemporaryDirectory(prefix="myna 'quoted ") as tmp:
+            root = Path(tmp)
+            timed = root / "timed"
+            self.script(timed, 'exec "$@"\n')
+            self.script(root / "e2e-tests/vm/provision.sh", 'printf "provision:%s\\n" "$@"\n')
+            self.script(root / "e2e-tests/run-suite.sh", 'printf "suite:%s\\n" "$@"\n')
+            result = self.run_make(
+                root,
+                "e2e",
+                f"TIMED={shlex.quote(str(timed))}",
+                "E2E_RELEASE=noble",
+                "E2E_DESKTOP=gnome",
+                "E2E_ARGS=--option 'two words'",
+                'SUITES="suite name"',
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("suite:two words\n", result.stdout)
+            self.assertIn("suite:suite name\n", result.stdout)
 
 
 if __name__ == "__main__":

@@ -44,11 +44,11 @@ BRANCH := $(shell git branch --show-current)
 # Workshop environment (.workshop/myna.yaml, .workshop/myna-shell.yaml): the
 # same actions CI runs, so green here is green there.
 # Each gate reports its wall time (dev/timed.sh), in CI on the job's page.
-TIMED := $(CURDIR)/dev/timed.sh
-HEAVY := python3 $(CURDIR)/dev/checks/heavy.py --
-WS := $(TIMED) $(HEAVY) workshop run myna
-WS_SHELL := $(TIMED) $(HEAVY) workshop run myna-shell
-WS_NOBLE := $(TIMED) $(HEAVY) workshop run myna-noble
+TIMED := "$(CURDIR)/dev/timed.sh"
+HEAVY := python3 "$(CURDIR)/dev/checks/heavy.py" --
+WS := $(HEAVY) $(TIMED) workshop run myna
+WS_SHELL := $(HEAVY) $(TIMED) workshop run myna-shell
+WS_NOBLE := $(HEAVY) $(TIMED) workshop run myna-noble
 
 .PHONY: help
 help: ## List targets, grouped as in this file
@@ -103,7 +103,7 @@ coverage-gate: ## The patch gate alone over the measured suites (CI `coverage` j
 
 .PHONY: spread
 spread: spread-build ## Confined e2e suite in a local KVM VM (CI `spread` job; needs prebuilt snaps)
-	$(TIMED) $(HEAVY) .cache/spread/spread $(SPREAD_FLAGS) qemu:ubuntu-24.04-64:tests/spread/
+	$(HEAVY) $(TIMED) .cache/spread/spread $(SPREAD_FLAGS) qemu:ubuntu-24.04-64:tests/spread/
 
 # Every snap in one go. Kept serial even under `make -j`: the per-snap builds
 # each want the whole machine (snapcraft's build VM/container, multi-GB model
@@ -291,7 +291,7 @@ build-deb-source: ## Stage the myna-config Debian source (orig tarball + tree) i
 
 .PHONY: build-deb
 build-deb: ## Build the myna-config deb into target/deb/<series> in a clean chroot (sbuild; extra flags via SBUILD_ARGS)
-	stage=$$(./myna-config-deb/build-source.sh) && cd "$$stage" && $(TIMED) $(HEAVY) sbuild --build-dir="$$(dirname "$$stage")" $(SBUILD_ARGS)
+	stage=$$(./myna-config-deb/build-source.sh) && cd "$$stage" && $(HEAVY) $(TIMED) sbuild --build-dir="$$(dirname "$$stage")" $(SBUILD_ARGS)
 
 # The host venv, for editors and the in-tree bench scripts. The workshop has
 # its own (shadowing this one with a mount), so nothing under `test` or
@@ -533,7 +533,7 @@ E2E_ARGS ?=
 
 .PHONY: e2e
 e2e: ## Settings and dictation suites in an LXD desktop VM (E2E_RELEASE=noble, E2E_DESKTOP=gnome|xubuntu, SUITES=all, E2E_VM_MEMORY=6GiB)
-	$(HEAVY) bash -ec '$(TIMED) e2e-tests/vm/provision.sh --release $(E2E_RELEASE) --desktop $(E2E_DESKTOP); e2e-tests/run-suite.sh --release $(E2E_RELEASE) --desktop $(E2E_DESKTOP) $(E2E_ARGS) $(SUITES)'
+	$(HEAVY) bash -ec '"$$1" e2e-tests/vm/provision.sh --release "$$2" --desktop "$$3"; e2e-tests/run-suite.sh --release "$$2" --desktop "$$3" "$${@:4}"' -- $(TIMED) "$(E2E_RELEASE)" "$(E2E_DESKTOP)" $(E2E_ARGS) $(SUITES)
 
 .PHONY: e2e-refresh e2e-matrix
 e2e-refresh: ## Update every provisioned e2e VM (apt, snaps, stages replayed beside, swapped last), leave them stopped (E2E_JOBS=5)
@@ -610,7 +610,7 @@ spread-build: spread-image ## Build spread at the pinned commit (input to every 
 # for an account outside /etc/passwd), user-daemon-session (real snaps, the
 # user daemon's session).
 spread-%: spread-build ## Run one suite: spread-<dir under tests/spread>, e.g. spread-confined-e2e
-	$(TIMED) $(HEAVY) .cache/spread/spread $(SPREAD_FLAGS) qemu:ubuntu-24.04-64:tests/spread/$*
+	$(HEAVY) $(TIMED) .cache/spread/spread $(SPREAD_FLAGS) qemu:ubuntu-24.04-64:tests/spread/$*
 
 ##@ Remote CI (GitHub Actions, current branch)
 

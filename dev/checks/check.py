@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CHECKS = {
     "test-dev": ("dev/",),
-    "lint-client": ("client/",),
+    "lint-client": ("client/", "diarization-snap/"),
     "lint-suppressions": ("client/", "dev/", "server/", "tests/", "e2e-tests/"),
     "lint-server": (
         "server/",
@@ -19,7 +19,15 @@ CHECKS = {
         "e2e-tests/tools/",
     ),
     "lint-snaps": ("client/myna-config/", "dev/"),
-    "lint-shell": ("dev/", "e2e-tests/", "tests/", "extensions/", "myna-config-deb/"),
+    "lint-shell": (
+        "client/",
+        "server/",
+        "dev/",
+        "e2e-tests/",
+        "tests/",
+        "extensions/",
+        "myna-config-deb/",
+    ),
     "lint-workflows": (".github/workflows/",),
     "lint-client-deps": ("client/",),
     "i18n-check": ("client/", "dev/i18n.sh"),
@@ -52,10 +60,6 @@ def select(files: list[str] | None, only: str | None) -> list[str]:
                     or "/hooks/" in path
                     or "/scripts/" in path
                     or "/engines/" in path
-                ):
-                    continue
-                if name == "lint-client-deps" and not (
-                    path.endswith(("Cargo.toml", "Cargo.lock", "deny.toml"))
                 ):
                     continue
                 selected.add(name)
