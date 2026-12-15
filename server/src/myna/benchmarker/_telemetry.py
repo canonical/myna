@@ -189,9 +189,9 @@ class RaplMeter:
         for i, ((_, span), before, after) in enumerate(
             zip(self._zones, self._last, now, strict=True)
         ):
-            if not (before is not None):
+            if before is None:
                 raise AssertionError("Invariant failed: before is not None")
-            if not (after is not None):
+            if after is None:
                 raise AssertionError("Invariant failed: after is not None")
             delta = after - before
             self._total_uj += delta if delta >= 0 else delta + span

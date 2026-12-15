@@ -172,7 +172,7 @@ def monolingual(src: Path, language: str) -> Any:
         .read_text(encoding="utf-8")
         .splitlines()
     ]
-    if not (len(vocab) == size):
+    if len(vocab) != size:
         raise AssertionError((len(vocab), size))
 
     for split in ("train_ds", "test_ds"):

@@ -207,7 +207,7 @@ def build_librispeech(
             if not (member.isfile() and name.startswith(prefix)):
                 continue
             stream = tar.extractfile(member)
-            if not (stream is not None):
+            if stream is None:
                 raise AssertionError("Invariant failed: stream is not None")
             if name.endswith(".trans.txt"):
                 for line in stream.read().decode().splitlines():
@@ -293,7 +293,7 @@ def _fleurs_entries(
             if not (member.isfile() and filename in reference):
                 continue
             stream = tar.extractfile(member)
-            if not (stream is not None):
+            if stream is None:
                 raise AssertionError("Invariant failed: stream is not None")
             clip_id = f"fleurs-{locale}-{Path(filename).stem}"
             samples = corpus_english.decode_audio(stream.read())

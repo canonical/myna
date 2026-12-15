@@ -200,7 +200,7 @@ class ModelPool:
     async def make_room(self, entry: PooledPair) -> None:
         """Unload idle copies, longest idle first, until ``entry`` fits.
         Raises ``OutOfMemory`` when it does not fit and nothing idle is left."""
-        if not (entry.cost is not None):
+        if entry.cost is None:
             raise AssertionError("Invariant failed: entry.cost is not None")
         while (short := shortfall(entry.cost, self._memory)) is not None:
             idle = [

@@ -822,7 +822,7 @@ class _ParakeetOnnx:
                             t += 1
                             emitted_at_frame = 0
                 if broken:
-                    if not (rewind is not None):
+                    if rewind is None:
                         raise AssertionError("Invariant failed: rewind is not None")
                     t, emitted_at_frame = rewind.t, rewind.emitted_at_frame
                     prev_token, state = rewind.prev_token, rewind.state
@@ -904,7 +904,7 @@ class _ParakeetOnnx:
         for first, end, keyword in sorted(chosen, reverse=True):
             text = "".join(tokens[first:end])
             match = _EDGES.fullmatch(text)
-            if not (match is not None):
+            if match is None:
                 raise AssertionError("Invariant failed: match is not None")
             if keyword.islower() and _letters(text)[:1].isupper():
                 keyword = keyword[0].upper() + keyword[1:]

@@ -194,7 +194,7 @@ def open_split(tar_path: Path) -> contextlib.AbstractContextManager[tarfile.TarF
 
 def _read_member(tar: tarfile.TarFile, member: tarfile.TarInfo) -> bytes:
     stream = tar.extractfile(member)
-    if not (stream is not None):
+    if stream is None:
         raise AssertionError("Invariant failed: stream is not None")
     return stream.read()
 

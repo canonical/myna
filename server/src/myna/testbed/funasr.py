@@ -277,7 +277,7 @@ class FunasrAdapter:
             rng.standard_normal(int(FUNASR_RATE * _WARMUP_SECONDS)) * _WARMUP_AMPLITUDE
         ).astype(np.float32)
         model = self._model
-        if not (model is not None):
+        if model is None:
             raise AssertionError("Invariant failed: model is not None")
         await asyncio.to_thread(model, synth)
         # SenseVoice output includes noise/empty tags; discard.
@@ -517,7 +517,7 @@ class FunasrAdapter:
         the mean peak probability of its text tokens, None when the model
         does not expose its logits."""
         model = self._model
-        if not (model is not None):
+        if model is None:
             raise AssertionError("Invariant failed: model is not None")
         if keywords or hasattr(model, "infer"):
             return self._decode_toward(model, samples, keywords, language)

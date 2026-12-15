@@ -72,7 +72,7 @@ for init in list(m.graph.initializer):
                 )
                 done = True
         break
-if not (done):
+if not done:
     raise AssertionError("word embedding not found")
 onnx.checker.check_model(m)
 final = os.path.join(out, "tagger.onnx")

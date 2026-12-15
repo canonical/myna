@@ -689,12 +689,6 @@ class _StreamingRun:
         self.last_partial_wall = 0.0  # what the next tick is expected to cost
         self.seam: tuple[str, str] | None = None
         self.seam_audio: tuple[NDArray[np.float32], int, int] | None = None
-        self.silent_remainder = (
-            isinstance(self.strategy, SilenceCut)
-            and self.window.processed_through > 0
-            and self.window.retained_start >= self.window.processed_through
-            and not self.strategy.heard_since_cut
-        )
 
     async def timed_decode(
         self, samples: NDArray[np.float32], offset: float, kind: str
@@ -761,7 +755,7 @@ class _StreamingRun:
         fresh = self.fresh_words(list(words))
         mark = ""
         if fresh and self.seam is not None:
-            if not (self.seam_audio is not None):
+            if self.seam_audio is None:
                 raise AssertionError("Invariant failed: seam_audio is not None")
             heard = await self.seam_decode(fresh)
             mark, fresh = _join_seam(self.seam, fresh, heard, self.seam_audio[2] / RATE)
@@ -775,9 +769,7 @@ class _StreamingRun:
             await self.emit_committed(_utterance_edge(text, not self.committed), fresh)
         return bool(text)
 
-    async def close_seam(
-        self,
-    ) -> None:
+    async def close_seam(self) -> None:
         """No decode heard past the last cut: its own mark stands."""
         if self.seam is not None and self.seam[1]:
             await self.emit_committed(self.seam[1], [])
@@ -810,9 +802,7 @@ class _StreamingRun:
         self.last_unstable = ""  # I4: the commit resolves the epoch
         self.last_partial_wall = 0.0  # the window shrank; its cost estimate is stale
 
-    async def force_boundary(
-        self,
-    ) -> None:
+    async def force_boundary(self) -> None:
         """The window is full and audio is still waiting: final-process the
         whole window, then retire it keeping only the overlap."""
         cut = self.window.received
@@ -866,7 +856,6 @@ class _StreamingRun:
         return cut_taken
 
     async def run(self) -> str:
-
         async for chunk in self.audio:
             cut_taken = await self.fill(chunk)
 
@@ -936,7 +925,7 @@ class _StreamingRun:
         # worth a decode, never the remainder a cut left behind - unless that
         # remainder carries no overlap and the VAD heard nothing in it: whisper
         # and SenseVoice hallucinate on a region of pure silence.
-        self.silent_remainder = (
+        silent_remainder = (
             isinstance(self.strategy, SilenceCut)
             and self.window.processed_through > 0
             and self.window.retained_start >= self.window.processed_through
@@ -944,7 +933,7 @@ class _StreamingRun:
         )
         if (
             self.window.received > self.window.processed_through
-            and not self.silent_remainder
+            and not silent_remainder
             and (
                 self.window.processed_through
                 or self.window.window_seconds >= self.min_utterance_seconds

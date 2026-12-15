@@ -463,7 +463,7 @@ def scored_near_misses(
         if editable is not None and not (editable.start <= first and end <= editable.stop):
             continue
         match = _EDGES.fullmatch("".join(words[first:end]))
-        if not (match is not None):
+        if match is None:
             raise AssertionError("Invariant failed: match is not None")
         written = keyword
         if keyword.islower() and match.group(2) and match.group(2)[0].isupper():
