@@ -7,6 +7,38 @@ wayland=/run/user/1000/wayland-0
 fields=$HOME/snap/myna-e2e-driver/common/fields.json
 session=ubuntu-desktop-session
 
+disabled_extensions() {
+    snap run --shell "$session.gnome-shell" \
+        -c "exec gsettings $1 org.gnome.shell disabled-extensions \"\$@\"" bash "${@:2}"
+}
+
+hud_unregistered() {
+    journalctl --user -u snap.myna.myna.service -I --no-pager -o cat |
+        awk '/dbus: (RegisterClient|UnregisterClient|pruned vanished client) / { last = $0 }
+             END { exit !(last ~ / -> 0 client\(s\)$/) }'
+}
+
+notification_accepted() {
+    # A reply belongs to the call with the same caller and serial.
+    awk '
+        /^method call / { calls[substr($4, 8), substr($7, 8)] = 1; reply = 0 }
+        /^method return / { reply = ((substr($6, 13), substr($8, 14)) in calls) }
+        /^(signal|error) / { reply = 0 }
+        reply && /^[[:space:]]+uint32 [1-9][0-9]*$/ { accepted = 1; exit }
+        END { exit !accepted }
+    ' "$1"
+}
+
+cleanup_notification() {
+    if [ -n "${monitor:-}" ]; then
+        kill "$monitor" 2>/dev/null || true
+        wait "$monitor" 2>/dev/null || true
+    fi
+    cat "$log"
+    rm -f "$log"
+    disabled_extensions set "$previously_disabled"
+}
+
 case $1 in
 install)
     sudo snap install --dangerous "/tmp/$2"
@@ -20,6 +52,7 @@ connections)
     for c in "myna:backend myna-fake-backend:provider" \
              "myna:pipewire pipewire:pipewire" \
              "myna:desktop $session:desktop" \
+             "myna:notifications $session:dbus-freedesktop-notifications" \
              "myna:wayland $session:wayland" \
              "$session:dbus-myna-dictation-client myna:dictation" \
              "$session:dbus-myna-hud-client myna:hud"; do
@@ -64,6 +97,39 @@ hud)
     # The shell extension starts the renderer through snapd's privileged
     # launcher; snapd runs it in a transient scope of its own.
     systemctl --user list-units --no-legend 'snap.myna.hud-*.scope' | grep running
+    ;;
+notification)
+    systemctl --user stop myna-e2e-field
+    previously_disabled=$(disabled_extensions get)
+    case "$previously_disabled" in
+        '@as []'|'[]') disabled="['myna-shell@canonical.com']" ;;
+        '['*']') disabled="${previously_disabled%]}, 'myna-shell@canonical.com']" ;;
+        *) echo "Unexpected disabled-extensions value: $previously_disabled" >&2; exit 1 ;;
+    esac
+    log=$(mktemp)
+    trap 'cleanup_notification' EXIT
+    # A registered HUD suppresses the notification fallback.
+    disabled_extensions set "$disabled"
+    dbus-monitor --session \
+        "type='method_call',destination='org.freedesktop.Notifications',interface='org.freedesktop.Notifications',member='Notify',arg0='Myna',arg4='No text field focused'" \
+        "type='method_return',sender='org.freedesktop.Notifications'" >"$log" 2>&1 &
+    monitor=$!
+    dictation=(com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation)
+    for _ in $(seq 30); do
+        if grep -q 'member=NameAcquired' "$log" && hud_unregistered &&
+            [ "$(busctl --user get-property "${dictation[@]}" State)" = 's "idle"' ]; then
+            snap run myna.toggle
+            for _ in $(seq 30); do
+                notification_accepted "$log" && exit 0
+                sleep 0.5
+            done
+            echo 'No successful Notify reply for "No text field focused"' >&2
+            exit 1
+        fi
+        sleep 1
+    done
+    echo 'D-Bus monitor, HUD teardown or idle dictation not ready' >&2
+    exit 1
     ;;
 mic)
     # The classic suites' virtual microphone (e2e-tests/vm/provision.sh),
