@@ -5,8 +5,8 @@
 # requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP
 # Every step, output and model Settings offers that no other suite picks,
 # picked on the installed snap and deb in a real GNOME session, on the real
-# models, and what it does seen in the typed text, the clipboard, the file
-# (a person's "I picked it and nothing happened").
+# models, and what it does seen in the typed text, the clipboard or the
+# file (a person's "I picked it and nothing happened").
 #
 #   1. a dictation with no steps hears the clip as said (the control for 2)
 #   2. a dictation setup of Tidy up speech, Numbers as digits, Email and web
@@ -50,9 +50,7 @@ ES_WORDS='arrugas|ojos|diablo|cartas|frente'
 EN_WORDS='wrinkles|devil|letters|brow'
 
 # What the steps see: one sentence each, with a pause between.
-# The last three are filler: the daemon commits the last two chunks within a
-# millisecond of the stop, and one of them is sometimes not typed (task
-# dictation-drops-a-chunk-committed-at-stop), so no step's words go there.
+# The last three are filler: no step's words go in the last chunks.
 SAID=(
     'Write to john at example dot com.'
     'Or write to mary at example dot org.'
@@ -139,12 +137,11 @@ dictate() {
         python3 -I myna-shot/typed-check.py pieces < myna-shot/out/journal-$1.txt > myna-shot/out/pieces-$1.json"
     lost_piece "$1"
 }
-# lost_piece DESCRIPTION: a note, not a failure, when a chunk the daemon
-# committed is not in the field (task dictation-drops-a-chunk-committed-at-stop).
+# lost_piece DESCRIPTION: fails when a chunk the daemon committed is not in
+# the field.
 lost_piece() {
-    on "python3 -I myna-shot/typed-check.py joined myna-shot/out/pieces-$1.json myna-shot/out/typed.txt" >/dev/null 2>&1 \
-        && echo "PASS: $1: every chunk the daemon committed is in the field" \
-        || echo "note: $1: a chunk the daemon committed is not in the field (task dictation-drops-a-chunk-committed-at-stop)"
+    assert_on "$1: every chunk the daemon committed is in the field" \
+        "python3 -I myna-shot/typed-check.py joined myna-shot/out/pieces-$1.json myna-shot/out/typed.txt"
 }
 typed_has() { assert_on "$1" "grep -qiE '$2' myna-shot/out/typed.txt"; }
 typed_lacks() { assert_on "$1" "! grep -qiE '$2' myna-shot/out/typed.txt"; }
@@ -212,13 +209,7 @@ typed_has "Emoji turned its words into the picture" '👍'
 on "grep -qE 'half past 4|3\\.5 out of 10' myna-shot/out/typed.txt" >/dev/null 2>&1 \
     && echo "PASS: Numbers as digits wrote figures" || echo "note: no figure in the text, the speech model may have written the words it was given"
 typed_lacks "Spoken punctuation took the line break out of the words" 'new line'
-# A note until the fix of task text-steps-lose-line-breaks-after-spoken-punctuation
-# (auto/land-1215h) is on main: Emoji after it rewrites the chunk.
-if [ "$(on 'wc -l < myna-shot/out/typed.txt' 2>/dev/null)" -ge 2 ] 2>/dev/null; then
-    echo "PASS: and typed a line break"
-else
-    echo "note: no line break typed (task text-steps-lose-line-breaks-after-spoken-punctuation)"
-fi
+assert_on "and typed a line break" "[ \"\$(wc -l < myna-shot/out/typed.txt)\" -ge 2 ]"
 typed_lacks "Tidy up speech dropped the repeated word" 'on on'
 on "grep -q 'on on' myna-shot/out/typed-control.txt" >/dev/null 2>&1 \
     || echo "note: the control did not hear the repeat, so Tidy up speech had none to drop"

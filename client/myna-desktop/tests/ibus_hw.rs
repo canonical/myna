@@ -1197,6 +1197,74 @@ async fn focus_lost_right_before_completion_reports_focus_lost_not_hidden() {
     field.close().await;
 }
 
+/// A dictation whose steps hold text ends in one commit with everything not
+/// yet typed: mutter keeps only the last of two commits it gets within one
+/// dispatch (mutter#5087), which lost the first chunk when the settled
+/// sentences and the rest went a few ms apart.
+#[tokio::test]
+async fn the_stop_sends_one_commit_holding_all_the_text() {
+    skip_unless_ibus!();
+    let _serial = exclusive().await;
+    let (mut field, injector) = session(0, 0).await;
+
+    let session = move |tx: tokio::sync::mpsc::Sender<myna_orchestrator::OrchestratorEvent>| {
+        let stop = myna_orchestrator::StopHandle::default();
+        let stopped = stop.clone();
+        let run: myna_desktop::SessionRun = Box::pin(async move {
+            while !stopped.is_stopped() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            for event in [
+                myna_orchestrator::OrchestratorEvent::Final("One. Two. Three.".into()),
+                myna_orchestrator::OrchestratorEvent::Transcribing,
+                myna_orchestrator::OrchestratorEvent::Final(" Four. Five.".into()),
+                myna_orchestrator::OrchestratorEvent::Transcribing,
+            ] {
+                drop(tx.send(event).await);
+            }
+            Ok(myna_orchestrator::SessionOutcome::Completed {
+                transcript: String::new(),
+            })
+        });
+        (run, stop)
+    };
+    let mut controller = myna_desktop::DesktopController::builder()
+        .trigger(myna_orchestrator::ScriptedTrigger::new([
+            myna_desktop::TriggerEdge::Press,
+            myna_desktop::TriggerEdge::Release,
+        ]))
+        .injector(injector)
+        .indicator(myna_desktop::indicator::mock::MockIndicator::new())
+        .session(session)
+        .processor(Holds)
+        .build();
+    controller.run().await;
+
+    assert_eq!(
+        field.next().await,
+        Seen::Commit("One. Two. Three. Four. Five.".into())
+    );
+    assert_eq!(
+        field.next_within(Duration::from_millis(200)).await,
+        None,
+        "the stop sent a second commit"
+    );
+    field.close().await;
+}
+
+/// Steps that hold the text and change nothing.
+struct Holds;
+
+#[async_trait::async_trait]
+impl myna_desktop::process::pipeline::Processor for Holds {
+    fn holds(&self) -> bool {
+        true
+    }
+    async fn process(&mut self, text: String) -> String {
+        text
+    }
+}
+
 /// Without an activation the same calls may be an application moving focus
 /// between fields that share its context, so they end the dictation and
 /// nothing written meanwhile lands.

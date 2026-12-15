@@ -343,10 +343,9 @@ and German, three outputs at once (type, clipboard, a granted file), and a file
 setup on Whisper with steps (to a text file, then to the clipboard). The speech
 model writes some numbers and addresses itself, so what Numbers and Addresses did is a `note:`
 line, the record of past dictations being the proof that each step ran. A
-`note:` is a known product gap with a task id (a chunk committed at the stop
-and not typed) that the
-suite reports without failing; the clip ends with filler sentences so no
-assertion depends on the last chunks. Add a step to Settings' menus here.
+`note:` is something the speech model may have done itself; a chunk the daemon
+committed and the field lacks, or a missing line break, fails the suite. Add a
+step to Settings' menus here.
 
 The `diagnostics-drift` suite (`# requires: E2E_MYNA_SNAP`, since only the
 tree's daemon publishes `Features`) stores a Files setup that labels speakers
