@@ -6,11 +6,15 @@
 lints = [
     "unsafe_code",
     "clippy::unwrap_used",
+    "clippy::expect_used",
     "clippy::panic",
     "clippy::map_err_ignore",
     "clippy::let_underscore_must_use",
     "clippy::disallowed_methods",
     "clippy::unused_result_ok",
+    "clippy::too_many_lines",
+    "clippy::print_stdout",
+    "clippy::print_stderr",
     "dead_code",
 ]
 
@@ -23,7 +27,7 @@ exempt = [
     "client/myna-platform/src/conformance/**",
     "client/myna-config/src/bin/command_runner_fixture.rs",
     "client/build-support/version.rs",
-    "client/myna-config/build.rs",
+    "client/*/build.rs",
     "client/myna-config/build/**",
 ]
 
@@ -117,3 +121,394 @@ why = "cfg_attr(test, expect(dead_code)) because unit tests stub run_change"
 path = "client/myna-config/src/secret_store.rs"
 lint = "dead_code"
 why = "cfg_attr(test, expect(dead_code)) because unit tests use in-memory SecretStore"
+
+# Approved stdout/stderr interfaces (CLI binaries, log sink, executor protocol, StdoutSink).
+
+[[rust.approved]]
+path = "client/myna-cli/src/main.rs"
+lint = "clippy::print_stderr"
+why = "CLI testbed prints dictation output, corpus results, and errors"
+
+[[rust.approved]]
+path = "client/myna-cli/src/main.rs"
+lint = "clippy::print_stdout"
+why = "CLI testbed prints dictation output, corpus results, and errors"
+
+[[rust.approved]]
+path = "client/myna-config/src/adapters/system_configurator.rs"
+lint = "clippy::print_stderr"
+why = "re-emits STORE_ERROR_PREFIX lines verbatim to stderr for journal evidence"
+
+[[rust.approved]]
+path = "client/myna-config/src/apply_plan.rs"
+lint = "clippy::print_stderr"
+why = "pkexec executor protocol: JSON results on stdout, diagnostics and STORE_ERROR_PREFIX lines on stderr; emits STORE_ERROR_PREFIX lines parsed by system_configurator::log_store_errors"
+
+[[rust.approved]]
+path = "client/myna-config/src/apply_plan.rs"
+lint = "clippy::print_stdout"
+why = "pkexec executor protocol: JSON results on stdout, diagnostics and STORE_ERROR_PREFIX lines on stderr"
+
+[[rust.approved]]
+path = "client/myna-config/src/main.rs"
+lint = "clippy::print_stderr"
+why = "CLI entrypoint prints --help, --version, and argument errors"
+
+[[rust.approved]]
+path = "client/myna-config/src/main.rs"
+lint = "clippy::print_stdout"
+why = "CLI entrypoint prints --help, --version, and argument errors"
+
+[[rust.approved]]
+path = "client/myna-config/src/snap_install.rs"
+lint = "clippy::print_stderr"
+why = "emits STORE_ERROR_PREFIX lines verbatim to stderr for journal evidence"
+
+[[rust.approved]]
+path = "client/myna-core/src/debug.rs"
+lint = "clippy::print_stderr"
+why = "central operational and debug log sink for myna binaries"
+
+[[rust.approved]]
+path = "client/myna-desktop/src/bin/myna-desktop.rs"
+lint = "clippy::print_stderr"
+why = "CLI entrypoint for --help, --status, --bind-shortcut, --stdin, and fatal startup errors"
+
+[[rust.approved]]
+path = "client/myna-desktop/src/bin/myna-desktop.rs"
+lint = "clippy::print_stdout"
+why = "CLI entrypoint for --help, --status, --bind-shortcut, --stdin, and fatal startup errors"
+
+[[rust.approved]]
+path = "client/myna-hud/src/main.rs"
+lint = "clippy::print_stderr"
+why = "CLI entrypoint prints argument and session-compatibility errors to stderr"
+
+[[rust.approved]]
+path = "client/myna-hud/src/main.rs"
+lint = "clippy::print_stdout"
+why = "CLI entrypoint prints --help and --version to stdout"
+
+[[rust.approved]]
+path = "client/myna-orchestrator/src/sink.rs"
+lint = "clippy::print_stderr"
+why = "StdoutSink renders human-readable CLI dictation events to stdout and stderr"
+
+[[rust.approved]]
+path = "client/myna-orchestrator/src/sink.rs"
+lint = "clippy::print_stdout"
+why = "StdoutSink renders human-readable CLI dictation events to stdout and stderr"
+
+[[rust.approved]]
+path = "client/myna-piper/src/bin/myna-piper.rs"
+lint = "clippy::print_stderr"
+why = "CLI entrypoint prints usage and fatal startup errors to stderr"
+
+[[rust.approved]]
+path = "client/myna-text/src/bin/myna-text.rs"
+lint = "clippy::print_stderr"
+why = "CLI entrypoint prints usage and fatal startup errors to stderr"
+
+# Approved audited expect() invariants (static assets, infallible Serialize, builder contracts).
+
+[[rust.approved]]
+path = "client/myna-audio/src/native.rs"
+lint = "clippy::expect_used"
+why = "in-memory SPA pod serialization of fixed AudioInfoRaw is infallible; PodSerializer just produced a valid SPA pod header"
+
+[[rust.approved]]
+path = "client/myna-audio/src/playback.rs"
+lint = "clippy::expect_used"
+why = "in-memory SPA pod serialization of fixed AudioInfoRaw is infallible; PodSerializer just produced a valid SPA pod header"
+
+[[rust.approved]]
+path = "client/myna-audio/src/ring.rs"
+lint = "clippy::expect_used"
+why = "audio ring mutex poison means a mid-push/pop panic; propagate honestly"
+
+[[rust.approved]]
+path = "client/myna-audio/src/source.rs"
+lint = "clippy::expect_used"
+why = "builder contract: missing backend is a caller wiring bug"
+
+[[rust.approved]]
+path = "client/myna-config/src/adapters/client_settings.rs"
+lint = "clippy::expect_used"
+why = "GSettings schema keys are non-empty; GSettings schema keys and schema-derived values are valid"
+
+[[rust.approved]]
+path = "client/myna-config/src/addons.rs"
+lint = "clippy::expect_used"
+why = "embedded data/addons.json is static and validated by unit tests"
+
+[[rust.approved]]
+path = "client/myna-config/src/app.rs"
+lint = "clippy::expect_used"
+why = "WidgetKind::Number plans are always constructed with bounds"
+
+[[rust.approved]]
+path = "client/myna-config/src/platform/gnome/activation.rs"
+lint = "clippy::expect_used"
+why = "CUSTOM_KEYBINDING schema presence is verified in open()"
+
+[[rust.approved]]
+path = "client/myna-config/src/platform/gnome/components.rs"
+lint = "clippy::expect_used"
+why = "callers pass static D-Bus reply signature literals; static D-Bus signature literal"
+
+[[rust.approved]]
+path = "client/myna-config/src/platform/xfce/components.rs"
+lint = "clippy::expect_used"
+why = "loop over ['-n', '-w'] only reaches here after setting last"
+
+[[rust.approved]]
+path = "client/myna-config/src/step_view.rs"
+lint = "clippy::expect_used"
+why = "Hearing is always constructed with at least one Tongue"
+
+[[rust.approved]]
+path = "client/myna-config/src/transcribe.rs"
+lint = "clippy::expect_used"
+why = "unbounded (2..) iterator searches for an unused filename suffix"
+
+[[rust.approved]]
+path = "client/myna-config/src/ui/mod.rs"
+lint = "clippy::expect_used"
+why = "embedded myna-config.gresource is compiled into the binary by build.rs"
+
+[[rust.approved]]
+path = "client/myna-core/src/activity.rs"
+lint = "clippy::expect_used"
+why = "embedded data/activity.json is static and validated by unit tests"
+
+[[rust.approved]]
+path = "client/myna-core/src/events.rs"
+lint = "clippy::expect_used"
+why = "derived Serialize on TranscriptionEvent payloads cannot fail"
+
+[[rust.approved]]
+path = "client/myna-core/src/graph_store.rs"
+lint = "clippy::expect_used"
+why = "derived Serialize on Document cannot fail"
+
+[[rust.approved]]
+path = "client/myna-core/src/graphs.rs"
+lint = "clippy::expect_used"
+why = "derived Serialize on Document cannot fail"
+
+[[rust.approved]]
+path = "client/myna-core/src/session.rs"
+lint = "clippy::expect_used"
+why = "derived Serialize on SessionConfig cannot fail"
+
+[[rust.approved]]
+path = "client/myna-desktop/src/activity.rs"
+lint = "clippy::expect_used"
+why = "derived Serialize on Activity cannot fail; derived Serialize on Announcement cannot fail"
+
+[[rust.approved]]
+path = "client/myna-desktop/src/bin/myna-desktop.rs"
+lint = "clippy::expect_used"
+why = "main validates args.backend.is_some() before starting the daemon; caps is populated whenever provider is Ok"
+
+[[rust.approved]]
+path = "client/myna-desktop/src/controller.rs"
+lint = "clippy::expect_used"
+why = "builder contract: missing boundary is a caller wiring bug"
+
+[[rust.approved]]
+path = "client/myna-desktop/src/inject/ibus.rs"
+lint = "clippy::expect_used"
+why = "StructureBuilder with non-empty static fields never fails"
+
+[[rust.approved]]
+path = "client/myna-desktop/src/process/wire.rs"
+lint = "clippy::expect_used"
+why = "derived Serialize on Call cannot fail"
+
+[[rust.approved]]
+path = "client/myna-freedesktop/src/bus.rs"
+lint = "clippy::expect_used"
+why = "callers pass static D-Bus reply signature literals"
+
+[[rust.approved]]
+path = "client/myna-hud/src/bus.rs"
+lint = "clippy::expect_used"
+why = "HUD property-watcher thread spawn failure is unrecoverable for live updates"
+
+[[rust.approved]]
+path = "client/myna-hud/src/pill.rs"
+lint = "clippy::expect_used"
+why = "embedded myna-hud.gresource is compiled into the binary by build.rs"
+
+[[rust.approved]]
+path = "client/myna-orchestrator/src/backend/transport.rs"
+lint = "clippy::expect_used"
+why = "select! arm guard checks failed.is_some(); select! arm guard checks idle.is_some()"
+
+[[rust.approved]]
+path = "client/myna-orchestrator/src/backend/ws_unix.rs"
+lint = "clippy::expect_used"
+why = "derived Serialize on ClientControl cannot fail"
+
+[[rust.approved]]
+path = "client/myna-orchestrator/src/driver.rs"
+lint = "clippy::expect_used"
+why = "loop exits only on a terminal session, which always has an outcome"
+
+[[rust.approved]]
+path = "client/myna-platform/src/activation.rs"
+lint = "clippy::expect_used"
+why = "Accelerator::parse validates chord() on construction"
+
+[[rust.approved]]
+path = "client/myna-text/src/provider.rs"
+lint = "clippy::expect_used"
+why = "derived Serialize on Capabilities cannot fail; derived Serialize on Reply cannot fail"
+
+# Pre-existing >100-line functions tracked for burn-down.
+
+[[rust.approved]]
+path = "client/myna-audio/src/native.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; kept intact in lint-enablement pass"
+
+[[rust.approved]]
+path = "client/myna-audio/src/nodes.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; kept intact in lint-enablement pass"
+
+[[rust.approved]]
+path = "client/myna-audio/src/playback.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; kept intact in lint-enablement pass"
+
+[[rust.approved]]
+path = "client/myna-captions/src/main.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; kept intact in lint-enablement pass"
+
+[[rust.approved]]
+path = "client/myna-config/src/adapters/snapd_client.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/adapters/system_configurator.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/app.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/backend_apply.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/backend_ui/page.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/captions_look_ui.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/diagnostics.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/graph_editor_ui.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/graphs_ui.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/onboarding_ui.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/processing_ui.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/step_list_view.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/step_options_ui.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-config/src/transcribe_ui.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+
+[[rust.approved]]
+path = "client/myna-desktop/src/bin/myna-desktop.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+
+[[rust.approved]]
+path = "client/myna-desktop/src/captions.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+
+[[rust.approved]]
+path = "client/myna-desktop/src/controller.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+
+[[rust.approved]]
+path = "client/myna-desktop/src/files.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+
+[[rust.approved]]
+path = "client/myna-desktop/src/process/pipeline.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+
+[[rust.approved]]
+path = "client/myna-hud/src/lab.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-hud-long-functions"
+
+[[rust.approved]]
+path = "client/myna-hud/src/ribbon.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-hud-long-functions"
+
+[[rust.approved]]
+path = "client/myna-hud/src/shader.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; tracked for burn-down in split-hud-long-functions"
+
+[[rust.approved]]
+path = "client/myna-orchestrator/src/runner/mod.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; kept intact in lint-enablement pass"
+
+[[rust.approved]]
+path = "client/myna-text/src/commands/engine.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; kept intact in lint-enablement pass"
+
+[[rust.approved]]
+path = "client/myna-text/src/commands/table.rs"
+lint = "clippy::too_many_lines"
+why = "pre-existing long function; kept intact in lint-enablement pass"

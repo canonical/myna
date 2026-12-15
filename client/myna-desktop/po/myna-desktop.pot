@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 05:45+0000\n"
+"POT-Creation-Date: 2026-12-15 18:17+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22,11 +22,11 @@ msgstr ""
 msgid "Loading model…"
 msgstr ""
 
-#: src/indicator/mod.rs:82 src/activity.rs:331
+#: src/indicator/mod.rs:82 src/activity.rs:343
 msgid "Listening"
 msgstr ""
 
-#: src/indicator/mod.rs:83 src/activity.rs:154 src/activity.rs:332
+#: src/indicator/mod.rs:83 src/activity.rs:160 src/activity.rs:344
 msgid "Transcribing"
 msgstr ""
 
@@ -35,39 +35,38 @@ msgid "Finishing"
 msgstr ""
 
 #: src/indicator/mod.rs:88
-#, c-format
 msgid "Error: %s"
 msgstr ""
 
-#: src/indicator/notify.rs:130
+#: src/indicator/notify.rs:136
 msgid "🎤 Dictation: listening"
 msgstr ""
 
-#: src/indicator/notify.rs:131
+#: src/indicator/notify.rs:137
 msgid "Speak now. Press your shortcut again to stop."
 msgstr ""
 
-#: src/indicator/notify.rs:134
+#: src/indicator/notify.rs:140
 msgid "💬 Dictation: transcribing"
 msgstr ""
 
-#: src/indicator/notify.rs:135
+#: src/indicator/notify.rs:141
 msgid "Converting speech to text…"
 msgstr ""
 
-#: src/indicator/notify.rs:138
+#: src/indicator/notify.rs:144
 msgid "⏳ Dictation: finishing"
 msgstr ""
 
-#: src/indicator/notify.rs:139
+#: src/indicator/notify.rs:145
 msgid "Inserting the final text…"
 msgstr ""
 
-#: src/indicator/notify.rs:142
+#: src/indicator/notify.rs:148
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: src/controller.rs:188 src/controller.rs:1043
+#: src/controller.rs:188 src/controller.rs:1067
 msgid "Focus lost"
 msgstr ""
 
@@ -79,27 +78,27 @@ msgstr ""
 msgid "Background noise is high"
 msgstr ""
 
-#: src/controller.rs:911
+#: src/controller.rs:935
 msgid "Text field closed"
 msgstr ""
 
-#: src/controller.rs:919
+#: src/controller.rs:943
 msgid "Dictation cancelled"
 msgstr ""
 
-#: src/controller.rs:1041
+#: src/controller.rs:1065
 msgid "Password field skipped"
 msgstr ""
 
-#: src/controller.rs:1042
+#: src/controller.rs:1066
 msgid "No text field focused"
 msgstr ""
 
-#: src/controller.rs:1044
+#: src/controller.rs:1068
 msgid "Typing unavailable"
 msgstr ""
 
-#: src/controller.rs:1045
+#: src/controller.rs:1069
 msgid "Typing failed"
 msgstr ""
 
@@ -130,138 +129,155 @@ msgstr ""
 
 #. TRANSLATORS: {file} is a file's name; Settings chooses it again.
 #: src/process/deliver.rs:208
+#, rust-format
 msgid "Not saved: Myna cannot reach {file}. Choose the file again"
 msgstr ""
 
 #. TRANSLATORS: {file} is a file's name.
 #: src/process/deliver.rs:212
+#, rust-format
 msgid "Not saved: Myna was never given {file}. Choose the file again"
 msgstr ""
 
-#: src/process/pipeline.rs:704
+#: src/process/pipeline.rs:714
+#, rust-format
 msgid ""
 "{step} needs {component} installed, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:712
+#: src/process/pipeline.rs:722
 msgid "A step cannot run here, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:716
+#: src/process/pipeline.rs:726
 msgid "A step is not answering, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline.rs:760
+#: src/process/pipeline.rs:774
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline.rs:771
+#: src/process/pipeline.rs:785
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline.rs:819
+#: src/process/pipeline.rs:833
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline.rs:821
+#: src/process/pipeline.rs:835
 msgid "No speech found"
 msgstr ""
 
-#: src/activity.rs:135
+#: src/activity.rs:141
+#, rust-format
 msgid "{n} hour"
 msgid_plural "{n} hours"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/activity.rs:138
+#: src/activity.rs:144
+#, rust-format
 msgid "{n} minute"
 msgid_plural "{n} minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/activity.rs:141
+#: src/activity.rs:147
+#, rust-format
 msgid "{n} second"
 msgid_plural "{n} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/activity.rs:152
+#: src/activity.rs:158
+#, rust-format
 msgid "Running {name}"
 msgstr ""
 
-#: src/activity.rs:153
+#: src/activity.rs:159
+#, rust-format
 msgid "Delivering to {name}"
 msgstr ""
 
-#: src/activity.rs:161 src/activity.rs:179
+#: src/activity.rs:167 src/activity.rs:185
 msgid "Press Escape to skip it."
 msgstr ""
 
-#: src/activity.rs:164
+#: src/activity.rs:170
 msgid "Press Escape twice to cancel."
 msgstr ""
 
-#: src/activity.rs:178 src/activity.rs:193
+#: src/activity.rs:184 src/activity.rs:199
+#, rust-format
 msgid "Still running {name}"
 msgstr ""
 
-#: src/activity.rs:182 src/activity.rs:194
+#: src/activity.rs:188 src/activity.rs:200
+#, rust-format
 msgid "Still delivering to {name}"
 msgstr ""
 
-#: src/activity.rs:195
+#: src/activity.rs:201
 msgid "Still transcribing"
 msgstr ""
 
-#: src/activity.rs:203
+#: src/activity.rs:209
+#, rust-format
 msgid "{n} percent"
 msgstr ""
 
-#: src/activity.rs:211
+#: src/activity.rs:217
+#, rust-format
 msgid "{name} finished"
 msgstr ""
 
-#: src/activity.rs:212
+#: src/activity.rs:218
+#, rust-format
 msgid "{name} did not finish"
 msgstr ""
 
-#: src/activity.rs:213
+#: src/activity.rs:219
+#, rust-format
 msgid "{name} skipped"
 msgstr ""
 
-#: src/activity.rs:214
+#: src/activity.rs:220
+#, rust-format
 msgid "Delivered to {name}"
 msgstr ""
 
-#: src/activity.rs:215
+#: src/activity.rs:221
+#, rust-format
 msgid "Could not deliver to {name}"
 msgstr ""
 
-#: src/activity.rs:217
+#: src/activity.rs:223
 msgid "Transcribing finished"
 msgstr ""
 
-#: src/activity.rs:553
+#: src/activity.rs:565
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:325
+#: src/files.rs:336
 msgid "Speakers were not labelled: the speech model gives no word timings"
 msgstr ""
 
-#: src/files.rs:329
+#: src/files.rs:340
 msgid "Identifying speakers"
 msgstr ""
 
-#: src/files.rs:344
+#: src/files.rs:355
 msgid "Speakers were not labelled: speaker identification failed"
 msgstr ""
 
-#: src/files.rs:354
+#: src/files.rs:365
 msgid "Speakers were not labelled: speaker identification is not installed"
 msgstr ""
 
-#: src/files.rs:370 src/captions.rs:924
+#: src/files.rs:381 src/captions.rs:932
+#, rust-format
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
@@ -273,10 +289,11 @@ msgstr ""
 msgid "A file is not something captions can follow."
 msgstr ""
 
-#: src/captions.rs:526
+#: src/captions.rs:530
+#, rust-format
 msgid "Waiting for {source} to play."
 msgstr ""
 
-#: src/captions_speech.rs:222
+#: src/captions_speech.rs:228
 msgid "Read aloud stopped: the voice cannot keep up with the captions"
 msgstr ""
