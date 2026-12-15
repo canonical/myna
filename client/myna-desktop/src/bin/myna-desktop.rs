@@ -57,6 +57,7 @@ use myna_desktop::inject::Injector as _;
 use myna_desktop::platform::Platform;
 use myna_desktop::process::{pipeline::Pipeline, providers};
 use myna_desktop::shortcut::control::{default_socket_path, listen, send_toggle, ControlTrigger};
+use myna_desktop::shortcut::portal::Binding;
 use myna_desktop::sound::{
     player::{Player, Previewer},
     quiet::Quiet,
@@ -1078,6 +1079,11 @@ impl Sounds {
 /// player.
 struct Handles {
     trigger: ControlTrigger,
+    /// The portal path's first-use binding. Created and wired to `trigger`
+    /// here, before D-Bus serving or the control listener can deliver a
+    /// Toggle, so an early Toggle cannot toggle without asking the portal to
+    /// bind.
+    binding: Binding,
     sounds: Sounds,
     /// What `ScanTextModels` notifies.
     rescan: Arc<tokio::sync::Notify>,
@@ -1098,10 +1104,17 @@ impl Handles {
     fn new(resolved: &Resolved) -> Self {
         let (activity, activity_out) =
             myna_desktop::activity::Tracker::new(myna_core::activity::Timing::default());
+        let trigger = ControlTrigger::new();
+        let binding = Binding::new();
+        if resolved.activation == Activation::Portal {
+            let request = binding.clone();
+            trigger.poke().on_use(move || request.request());
+        }
         Self {
             activity: Arc::new(activity),
             activity_out: Some(activity_out),
-            trigger: ControlTrigger::new(),
+            trigger,
+            binding,
             sounds: Sounds::spawn(resolved),
             rescan: Default::default(),
             clipboard: Default::default(),
@@ -1136,7 +1149,7 @@ async fn publish_activation(bus: &Option<SharedBus>, value: &str) {
 
 /// The portal task and the handle that stops it (and closes a pending dialog).
 struct PortalTask {
-    binding: myna_desktop::shortcut::portal::Binding,
+    binding: Binding,
     handle: tokio::task::JoinHandle<()>,
 }
 
@@ -1155,18 +1168,19 @@ impl PortalTask {
 
 /// The portal path's two sources: the control socket stays bound as the
 /// fallback, and the portal task binds the shortcut lazily on first use. Any
-/// Toggle (D-Bus or control socket) asks for the binding; the portal task
+/// Toggle (D-Bus or control socket) asks for the binding through the
+/// `Poke::on_use` callback installed in [`Handles::new`]; the portal task
 /// itself is quiet at startup unless it can reattach a confirmed shortcut.
 async fn portal_activation(
     args: &Args,
     pump_bus: &Option<SharedBus>,
     trigger: &ControlTrigger,
+    binding: Binding,
 ) -> PortalTask {
     publish_activation(pump_bus, "control").await;
+    // The Toggle callback is already installed, so a Toggle reaching the
+    // socket or the bus from here on asks the portal task to bind.
     tokio::spawn(listen(control_path(args), trigger.poke()));
-    let binding = myna_desktop::shortcut::portal::Binding::new();
-    let request = binding.clone();
-    trigger.poke().on_use(move || request.request());
     let handle = tokio::spawn(myna_desktop::shortcut::portal::serve(
         trigger.poke(),
         pump_bus.clone(),
@@ -1207,6 +1221,7 @@ async fn run_controller(
 ) -> ExitCode {
     let Handles {
         trigger,
+        binding,
         sounds,
         rescan,
         clipboard,
@@ -1350,7 +1365,7 @@ async fn run_controller(
         Activation::Portal => {
             // Read by Myna Settings releases that also knew the portal; the
             // portal task flips this to `portal` once its session exists.
-            portal = Some(portal_activation(&args, &pump_bus, &trigger).await);
+            portal = Some(portal_activation(&args, &pump_bus, &trigger, binding).await);
             builder.trigger(trigger).build()
         }
         Activation::Control => {
@@ -1363,8 +1378,28 @@ async fn run_controller(
     // A served bus that dies takes the daemon with it (`ZbusBus::lost`):
     // non-zero, so `Restart=on-failure` starts a fresh one on the new bus.
     let bus_lost = bus_lost.unwrap_or_else(|| futures_util::future::pending().boxed());
+    finish_controller(
+        controller.run(),
+        &restart,
+        bus_lost,
+        shutdown_signal(),
+        &mut portal,
+    )
+    .await
+}
+
+/// Wait for the controller to end or for one of the daemon's exit conditions,
+/// then stop the portal task on every path so a pending dialog is closed
+/// before the process exits.
+async fn finish_controller(
+    run: impl std::future::Future<Output = RunEnd>,
+    restart: &Arc<tokio::sync::Notify>,
+    bus_lost: BoxFuture<'static, ()>,
+    shutdown: impl std::future::Future<Output = ()>,
+    portal: &mut Option<PortalTask>,
+) -> ExitCode {
     let end = tokio::select! {
-        end = controller.run() => match end {
+        end = run => match end {
             RunEnd::TriggerClosed => {
                 println!("bye");
                 ExitCode::SUCCESS
@@ -1395,12 +1430,12 @@ async fn run_controller(
             );
             ExitCode::FAILURE
         }
-        () = shutdown_signal() => {
+        () = shutdown => {
             eprintln!("termination signal received; exiting");
             ExitCode::SUCCESS
         }
     };
-    if let Some(portal) = portal {
+    if let Some(portal) = portal.take() {
         portal.stop().await;
     }
     end
@@ -1519,8 +1554,10 @@ fn to_json(property: &str, value: &impl serde::Serialize) -> String {
 /// How long the notice of a press that needs a restart shows before it.
 const RESTART_GRACE: Duration = Duration::from_secs(3);
 
-/// How long shutdown waits for the portal task to close a pending request.
-const PORTAL_STOP_TIMEOUT: Duration = Duration::from_secs(4);
+/// How long shutdown waits for the portal task to close a pending request
+/// and its session. Each Close is bounded by portal.rs's 2 s CLOSE_TIMEOUT, so
+/// 6 s covers both in sequence plus publishing the control fallback.
+const PORTAL_STOP_TIMEOUT: Duration = Duration::from_secs(6);
 
 fn banner(args: &Args, resolved: &Resolved) {
     let sock = args
@@ -2903,6 +2940,85 @@ mod tests {
         panic!("the control socket never came up at {}", path.display());
     }
 
+    /// The portal binding is wired to `Toggle` in `Handles::new`, before
+    /// D-Bus serving or the control socket starts: a Toggle that arrives
+    /// during startup must still ask the portal to bind.
+    #[test]
+    fn an_early_toggle_asks_for_the_portal_binding() {
+        let handles = Handles::new(&resolved(&Args::default(), &unset()));
+        assert_eq!(
+            handles.binding.phase(),
+            myna_desktop::shortcut::portal::Phase::Idle
+        );
+        // What the served Toggle method does before the controller runs.
+        handles.trigger.poke().poke();
+        assert_eq!(
+            handles.binding.phase(),
+            myna_desktop::shortcut::portal::Phase::Requested
+        );
+    }
+
+    #[test]
+    fn control_activation_leaves_the_portal_binding_alone() {
+        let args = Args {
+            activation: Some(Activation::Control),
+            ..Default::default()
+        };
+        let handles = Handles::new(&resolved(&args, &unset()));
+        handles.trigger.poke().poke();
+        assert_eq!(
+            handles.binding.phase(),
+            myna_desktop::shortcut::portal::Phase::Idle
+        );
+    }
+
+    /// Both external ways out (SIGTERM/SIGINT and a lost session bus) must
+    /// stop the portal task so a pending dialog is closed before exit.
+    #[tokio::test]
+    async fn external_exit_stops_the_portal_task() {
+        for bus_loss in [false, true] {
+            let binding = Binding::new();
+            let mut portal = Some(PortalTask {
+                binding: binding.clone(),
+                handle: tokio::spawn(async {}),
+            });
+            let restart = Arc::new(tokio::sync::Notify::new());
+            let (bus_lost, shutdown): (BoxFuture<'static, ()>, BoxFuture<'static, ()>) = if bus_loss
+            {
+                (
+                    Box::pin(futures_util::future::ready(())),
+                    Box::pin(futures_util::future::pending()),
+                )
+            } else {
+                (
+                    Box::pin(futures_util::future::pending()),
+                    Box::pin(futures_util::future::ready(())),
+                )
+            };
+            let end = finish_controller(
+                futures_util::future::pending::<RunEnd>(),
+                &restart,
+                bus_lost,
+                shutdown,
+                &mut portal,
+            )
+            .await;
+            assert_eq!(
+                end,
+                if bus_loss {
+                    ExitCode::FAILURE
+                } else {
+                    ExitCode::SUCCESS
+                }
+            );
+            assert_eq!(
+                binding.phase(),
+                myna_desktop::shortcut::portal::Phase::Shutdown,
+                "bus_loss={bus_loss} did not stop the portal task"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn both_activation_paths_keep_the_control_socket() {
         let fake = myna_desktop::dbus::FakeBus::new();
@@ -2916,7 +3032,10 @@ mod tests {
         drop(std::fs::remove_file(&portal_path));
         args.control = Some(portal_path.clone());
         let mut trigger = ControlTrigger::new();
-        let portal = portal_activation(&args, &Some(bus), &trigger).await;
+        let binding = Binding::new();
+        let request = binding.clone();
+        trigger.poke().on_use(move || request.request());
+        let portal = portal_activation(&args, &Some(bus), &trigger, binding).await;
         assert_eq!(
             fake.property("Activation"),
             Some(PropertyValue::Str("control".into()))

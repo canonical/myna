@@ -199,6 +199,7 @@ def test_suites_from_one_snapshot_share_one_set_up_copy(rig: Path) -> None:
     assert _parakeet_refreshes(calls) == 1
     assert "snapshot myna-e2e-noble-prep-t-rig prepared" in calls
     assert calls[-1] == "delete --force myna-e2e-noble-prep-t-rig", calls[-3:]
+    assert sum("activation.conf" in c for c in calls) == 1, calls
 
 
 def test_a_lone_suite_from_a_snapshot_is_set_up_in_its_own_copy(rig: Path) -> None:
@@ -222,6 +223,16 @@ def test_a_suite_on_the_stores_myna_is_not_set_up(rig: Path) -> None:
         "myna-e2e-noble/rig",
     ], sources
     assert _parakeet_refreshes(calls) == 1
+
+
+def test_a_store_suite_gets_the_control_dropin_before_refreshing(rig: Path) -> None:
+    _suite(rig, "upgrade", "# myna: store", body='lxc exec "$VM" -- snap refresh myna')
+    rc, out, calls = _lxc_calls(rig, "upgrade")
+    assert rc == 0, out
+    dropin = next(i for i, c in enumerate(calls) if "activation.conf" in c)
+    refresh = next(i for i, c in enumerate(calls) if "snap refresh myna" in c)
+    assert dropin < refresh, calls
+    assert any("MYNA_ACTIVATION=control" in c for c in calls), calls
 
 
 def _refresh(rig: Path, err: str, fails: int) -> tuple[int, str, int]:
