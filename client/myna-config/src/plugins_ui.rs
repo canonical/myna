@@ -664,6 +664,55 @@ pub(crate) mod tests {
         });
     }
 
+    /// Plugins while Writing Tools installs and Translation waits.
+    fn waiting_page() -> (Rc<ProcessingUi>, adw::PreferencesPage) {
+        let (ui, _hub) = with_hub();
+        open(&ui, None);
+        *ui.busy.borrow_mut() = Some("myna-text".into());
+        button_in_row(&ui, "Translation", "Install").emit_clicked();
+        let page = ui.managing.borrow().clone().expect("open").content.clone();
+        if let Some(toolbar) = page
+            .ancestor(adw::ToolbarView::static_type())
+            .and_downcast::<adw::ToolbarView>()
+        {
+            toolbar.set_content(gtk::Widget::NONE);
+        }
+        (ui, page)
+    }
+
+    #[test]
+    fn a_waiting_row_fits_a_narrow_window_at_large_text() {
+        use crate::processing_ui::tests::NarrowWindow;
+        crate::ui::on_gtk_thread(|| {
+            let window = NarrowWindow::large_text();
+            let (_ui, page) = waiting_page();
+            let found = window.problems(
+                "plugins waiting 360 px 200 percent",
+                &page,
+                page.upcast_ref(),
+            );
+            assert!(found.is_empty(), "{found:#?}");
+        });
+    }
+
+    #[test]
+    fn a_waiting_row_is_shot_at_900_px() {
+        use crate::processing_ui::tests::{save_shot, settle_layout, shots_dir};
+        crate::ui::on_gtk_thread(|| {
+            let Some(dir) = shots_dir() else { return };
+            let window = gtk::Window::builder()
+                .default_width(900)
+                .default_height(1400)
+                .build();
+            window.present();
+            let (_ui, page) = waiting_page();
+            window.set_child(Some(&page));
+            settle_layout(&window);
+            save_shot(&window, &dir.join("plugins-waiting-900.png"));
+            window.destroy();
+        });
+    }
+
     #[test]
     fn an_installed_plugin_has_a_remove_button_that_removes_it() {
         crate::ui::on_gtk_thread(|| {
