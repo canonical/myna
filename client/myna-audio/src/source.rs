@@ -72,7 +72,7 @@ impl CaptureSource {
             kind: TargetKind::Name,
             role: CaptureRole::Dictation,
             channels: None,
-            backend: None,
+            backend: (),
         }
     }
 
@@ -183,7 +183,7 @@ impl Drop for ConsumerGuard {
 
 /// Builder for [`CaptureSource`]. A backend is required; everything else has
 /// the documented defaults.
-pub struct CaptureSourceBuilder {
+pub struct CaptureSourceBuilder<B = ()> {
     format: AudioFormat,
     ring_depth: Duration,
     chunk: Duration,
@@ -191,17 +191,17 @@ pub struct CaptureSourceBuilder {
     kind: TargetKind,
     role: CaptureRole,
     channels: Option<Vec<u8>>,
-    backend: Option<Box<dyn CaptureBackend>>,
+    backend: B,
 }
 
-impl std::fmt::Debug for CaptureSourceBuilder {
+impl<B> std::fmt::Debug for CaptureSourceBuilder<B> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CaptureSourceBuilder")
             .finish_non_exhaustive()
     }
 }
 
-impl CaptureSourceBuilder {
+impl<B> CaptureSourceBuilder<B> {
     /// Capture-buffer overload bound (§6). The buffer never silently drops; this
     /// is the finite limit past which a service that can't keep up faults
     /// ([`myna_core::CaptureError::Overloaded`]) rather than growing without
@@ -252,17 +252,24 @@ impl CaptureSourceBuilder {
 
     /// The capture backend (§5) — required.
     #[must_use]
-    pub fn backend(mut self, backend: Box<dyn CaptureBackend>) -> Self {
-        self.backend = Some(backend);
-        self
+    pub fn backend(
+        self,
+        backend: Box<dyn CaptureBackend>,
+    ) -> CaptureSourceBuilder<Box<dyn CaptureBackend>> {
+        CaptureSourceBuilder {
+            format: self.format,
+            ring_depth: self.ring_depth,
+            chunk: self.chunk,
+            target: self.target,
+            kind: self.kind,
+            role: self.role,
+            channels: self.channels,
+            backend,
+        }
     }
+}
 
-    /// # Panics
-    /// If no backend was set — a programming error, not a runtime condition.
-    #[expect(
-        clippy::expect_used,
-        reason = "builder contract: missing backend is a caller wiring bug"
-    )]
+impl CaptureSourceBuilder<Box<dyn CaptureBackend>> {
     pub fn build(self) -> CaptureSource {
         let (stats, _) = watch::channel(AudioStats::default());
         let (health, health_rx) = watch::channel(CaptureHealth::Opening);
@@ -274,7 +281,7 @@ impl CaptureSourceBuilder {
             kind: self.kind,
             role: self.role,
             channels: self.channels,
-            backend: self.backend.expect("CaptureSource requires a backend (§5)"),
+            backend: self.backend,
             stop: StopHandle::default(),
             stats,
             health,

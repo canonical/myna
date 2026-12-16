@@ -173,18 +173,9 @@ pub fn play_on(clip: &Clip, remote: Option<&str>) -> Result<(), PlaybackError> {
     play_as(clip, remote, "myna-cue", "Notification", Arc::default())
 }
 
-/// [`play_on`] as the stream `name`, in media role `role`.
-#[expect(
-    clippy::too_many_lines,
-    reason = "pre-existing long function; kept intact in lint-enablement pass"
-)]
-fn play_as(
-    clip: &Clip,
+fn connect_core(
     remote: Option<&str>,
-    name: &str,
-    role: &str,
-    stop: Arc<AtomicBool>,
-) -> Result<(), PlaybackError> {
+) -> Result<(MainLoopRc, ContextRc, pipewire::core::CoreRc), PlaybackError> {
     let main_loop =
         MainLoopRc::new(None).map_err(|e| PlaybackError(format!("no PipeWire loop: {e}")))?;
     let context = ContextRc::new(&main_loop, None)
@@ -196,6 +187,92 @@ fn play_as(
         None => context.connect_rc(None),
     }
     .map_err(|e| PlaybackError(format!("cannot connect to PipeWire: {e}")))?;
+    Ok((main_loop, context, core))
+}
+
+fn attach_stream_listener(
+    stream: &StreamRc,
+    clip: &Clip,
+    finish: &(impl Fn(Result<(), PlaybackError>) + Clone + 'static),
+) -> Result<pipewire::stream::StreamListener<usize>, PlaybackError> {
+    stream
+        .add_local_listener_with_user_data(0usize)
+        .state_changed({
+            let finish = finish.clone();
+            move |_stream, _cursor, _old, new| {
+                if let StreamState::Error(message) = new {
+                    finish(Err(PlaybackError(format!(
+                        "output stream error: {message}"
+                    ))));
+                }
+            }
+        })
+        .process({
+            let clip = clip.clone();
+            let mut flushed = false;
+            move |stream: &Stream, cursor: &mut usize| {
+                if flushed {
+                    return;
+                }
+                if let Some(mut buffer) = stream.dequeue_buffer() {
+                    if let Some(data) = buffer.datas_mut().first_mut() {
+                        let written = data.data().map_or(0, |out| clip.fill(cursor, out));
+                        let chunk = data.chunk_mut();
+                        *chunk.offset_mut() = 0;
+                        *chunk.stride_mut() = i32::try_from(clip.frame_bytes()).unwrap_or(i32::MAX);
+                        *chunk.size_mut() = u32::try_from(written).unwrap_or(u32::MAX);
+                    }
+                }
+                if *cursor == clip.samples.len() {
+                    flushed = true;
+                    if let Err(err) = stream.flush(true) {
+                        myna_core::dbg_log!("audio", "cue stream flush failed: {err}");
+                    }
+                }
+            }
+        })
+        .drained({
+            let finish = finish.clone();
+            move |_stream, _cursor| finish(Ok(()))
+        })
+        .register()
+        .map_err(|e| PlaybackError(format!("cannot listen to the output stream: {e}")))
+}
+
+fn build_format_pod(clip: &Clip) -> Vec<u8> {
+    let mut audio_info = AudioInfoRaw::new();
+    audio_info.set_format(AudioFormat::F32LE);
+    audio_info.set_rate(clip.rate);
+    audio_info.set_channels(clip.channels);
+    if let Some(position) = crate::native::channel_positions(None, clip.channels) {
+        audio_info.set_position(position);
+    }
+    #[expect(
+        clippy::expect_used,
+        reason = "in-memory SPA pod serialization of fixed AudioInfoRaw is infallible"
+    )]
+    PodSerializer::serialize(
+        std::io::Cursor::new(Vec::new()),
+        &Value::Object(Object {
+            type_: SpaTypes::ObjectParamFormat.as_raw(),
+            id: ParamType::EnumFormat.as_raw(),
+            properties: audio_info.into(),
+        }),
+    )
+    .expect("serializing audio format pod")
+    .0
+    .into_inner()
+}
+
+/// [`play_on`] as the stream `name`, in media role `role`.
+fn play_as(
+    clip: &Clip,
+    remote: Option<&str>,
+    name: &str,
+    role: &str,
+    stop: Arc<AtomicBool>,
+) -> Result<(), PlaybackError> {
+    let (main_loop, _context, core) = connect_core(remote)?;
 
     let outcome: Rc<RefCell<Option<Result<(), PlaybackError>>>> = Rc::default();
     let finish = {
@@ -243,72 +320,9 @@ fn play_as(
     };
     let stream = StreamRc::new(core, name, props)
         .map_err(|e| PlaybackError(format!("cannot create the output stream: {e}")))?;
+    let listener = attach_stream_listener(&stream, clip, &finish)?;
 
-    let listener = stream
-        .add_local_listener_with_user_data(0usize)
-        .state_changed({
-            let finish = finish.clone();
-            move |_stream, _cursor, _old, new| {
-                if let StreamState::Error(message) = new {
-                    finish(Err(PlaybackError(format!(
-                        "output stream error: {message}"
-                    ))));
-                }
-            }
-        })
-        .process({
-            let clip = clip.clone();
-            let mut flushed = false;
-            move |stream: &Stream, cursor: &mut usize| {
-                if flushed {
-                    return;
-                }
-                if let Some(mut buffer) = stream.dequeue_buffer() {
-                    if let Some(data) = buffer.datas_mut().first_mut() {
-                        let written = data.data().map_or(0, |out| clip.fill(cursor, out));
-                        let chunk = data.chunk_mut();
-                        *chunk.offset_mut() = 0;
-                        *chunk.stride_mut() = i32::try_from(clip.frame_bytes()).unwrap_or(i32::MAX);
-                        *chunk.size_mut() = u32::try_from(written).unwrap_or(u32::MAX);
-                    }
-                }
-                if *cursor == clip.samples.len() {
-                    flushed = true;
-                    if let Err(err) = stream.flush(true) {
-                        myna_core::dbg_log!("audio", "cue stream flush failed: {err}");
-                    }
-                }
-            }
-        })
-        .drained({
-            let finish = finish.clone();
-            move |_stream, _cursor| finish(Ok(()))
-        })
-        .register()
-        .map_err(|e| PlaybackError(format!("cannot listen to the output stream: {e}")))?;
-
-    let mut audio_info = AudioInfoRaw::new();
-    audio_info.set_format(AudioFormat::F32LE);
-    audio_info.set_rate(clip.rate);
-    audio_info.set_channels(clip.channels);
-    if let Some(position) = crate::native::channel_positions(None, clip.channels) {
-        audio_info.set_position(position);
-    }
-    #[expect(
-        clippy::expect_used,
-        reason = "in-memory SPA pod serialization of fixed AudioInfoRaw is infallible"
-    )]
-    let format = PodSerializer::serialize(
-        std::io::Cursor::new(Vec::new()),
-        &Value::Object(Object {
-            type_: SpaTypes::ObjectParamFormat.as_raw(),
-            id: ParamType::EnumFormat.as_raw(),
-            properties: audio_info.into(),
-        }),
-    )
-    .expect("serializing audio format pod")
-    .0
-    .into_inner();
+    let format = build_format_pod(clip);
     #[expect(
         clippy::expect_used,
         reason = "PodSerializer just produced a valid SPA pod header"

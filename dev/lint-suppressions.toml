@@ -222,11 +222,6 @@ lint = "clippy::expect_used"
 why = "audio ring mutex poison means a mid-push/pop panic; propagate honestly"
 
 [[rust.approved]]
-path = "client/myna-audio/src/source.rs"
-lint = "clippy::expect_used"
-why = "builder contract: missing backend is a caller wiring bug"
-
-[[rust.approved]]
 path = "client/myna-config/src/adapters/client_settings.rs"
 lint = "clippy::expect_used"
 why = "GSettings schema keys are non-empty; GSettings schema keys and schema-derived values are valid"
@@ -345,16 +340,6 @@ why = "derived Serialize on Capabilities cannot fail; derived Serialize on Reply
 
 [[rust.approved]]
 path = "client/myna-audio/src/native.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; kept intact in lint-enablement pass"
-
-[[rust.approved]]
-path = "client/myna-audio/src/nodes.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; kept intact in lint-enablement pass"
-
-[[rust.approved]]
-path = "client/myna-audio/src/playback.rs"
 lint = "clippy::too_many_lines"
 why = "pre-existing long function; kept intact in lint-enablement pass"
 

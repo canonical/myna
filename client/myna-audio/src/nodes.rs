@@ -141,10 +141,67 @@ struct Bound {
     _listener: NodeListener,
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "pre-existing long function; kept intact in lint-enablement pass"
-)]
+fn connect_registry()
+-> Result<(MainLoopRc, ContextRc, pipewire::core::CoreRc, RegistryRc), CaptureError> {
+    let err = |what: &str, e: &dyn std::fmt::Display| {
+        CaptureError::DeviceUnavailable(format!("cannot {what}: {e}"))
+    };
+    let main_loop = MainLoopRc::new(None).map_err(|e| err("create PipeWire loop", &e))?;
+    let context =
+        ContextRc::new(&main_loop, None).map_err(|e| err("create PipeWire context", &e))?;
+    let core = context
+        .connect_rc(None)
+        .map_err(|e| err("connect to PipeWire", &e))?;
+    let registry = core
+        .get_registry_rc()
+        .map_err(|e| err("get PipeWire registry", &e))?;
+    Ok((main_loop, context, core, registry))
+}
+
+fn bind_node_info(
+    registry_slot: &RefCell<Option<RegistryRc>>,
+    global: &pipewire::registry::GlobalObject<&pipewire::spa::utils::dict::DictRef>,
+    known: &Rc<RefCell<HashMap<u32, AudioNode>>>,
+    publish: &(impl Fn() + Clone + 'static),
+) -> Option<Bound> {
+    // Whether a node is running, and its media.name, are not
+    // in its registry properties, only in its info.
+    let proxy = registry_slot
+        .borrow()
+        .as_ref()?
+        .bind::<Node, _>(global)
+        .ok()?;
+    let id = global.id;
+    let listener = proxy
+        .add_listener_local()
+        .info({
+            let known = Rc::clone(known);
+            let publish = publish.clone();
+            move |info| {
+                let running = matches!(info.state(), NodeState::Running);
+                // An update without properties keeps the name.
+                let media = info.props().and_then(|p| p.get("media.name"));
+                let changed = known.borrow_mut().get_mut(&id).is_some_and(|n| {
+                    let mut changed = n.running != running;
+                    n.running = running;
+                    if let Some(media) = media.filter(|m| *m != n.media) {
+                        media.clone_into(&mut n.media);
+                        changed = true;
+                    }
+                    changed
+                });
+                if changed {
+                    publish();
+                }
+            }
+        })
+        .register();
+    Some(Bound {
+        _node: proxy,
+        _listener: listener,
+    })
+}
+
 #[expect(
     clippy::needless_pass_by_value,
     reason = "thread entry point takes ownership of moved channels"
@@ -154,31 +211,14 @@ fn run_registry(
     quit_rx: mpsc::Receiver<()>,
     ready_tx: mpsc::Sender<Result<(), CaptureError>>,
 ) {
-    let fail = |what: &str, e: &dyn std::fmt::Display| {
-        if ready_tx
-            .send(Err(CaptureError::DeviceUnavailable(format!(
-                "cannot {what}: {e}"
-            ))))
-            .is_err()
-        {
-            myna_core::dbg_log!("audio", "node watcher caller dropped before {what} error");
+    let (main_loop, _context, _core, registry) = match connect_registry() {
+        Ok(handles) => handles,
+        Err(err) => {
+            if ready_tx.send(Err(err)).is_err() {
+                myna_core::dbg_log!("audio", "node watcher caller dropped before connect error");
+            }
+            return;
         }
-    };
-    let main_loop = match MainLoopRc::new(None) {
-        Ok(l) => l,
-        Err(e) => return fail("create PipeWire loop", &e),
-    };
-    let context = match ContextRc::new(&main_loop, None) {
-        Ok(c) => c,
-        Err(e) => return fail("create PipeWire context", &e),
-    };
-    let core = match context.connect_rc(None) {
-        Ok(c) => c,
-        Err(e) => return fail("connect to PipeWire", &e),
-    };
-    let registry = match core.get_registry_rc() {
-        Ok(r) => r,
-        Err(e) => return fail("get PipeWire registry", &e),
     };
 
     // Registry id to node, so a removal (which carries only the id) drops the
@@ -218,47 +258,9 @@ fn run_registry(
                 };
                 known.borrow_mut().insert(global.id, node);
                 publish();
-                // Whether a node is running, and its media.name, are not
-                // in its registry properties, only in its info.
-                let Some(Ok(proxy)) = registry_slot
-                    .borrow()
-                    .as_ref()
-                    .map(|r| r.bind::<Node, _>(global))
-                else {
-                    return;
-                };
-                let id = global.id;
-                let listener = proxy
-                    .add_listener_local()
-                    .info({
-                        let known = Rc::clone(&known);
-                        let publish = publish.clone();
-                        move |info| {
-                            let running = matches!(info.state(), NodeState::Running);
-                            // An update without properties keeps the name.
-                            let media = info.props().and_then(|p| p.get("media.name"));
-                            let changed = known.borrow_mut().get_mut(&id).is_some_and(|n| {
-                                let mut changed = n.running != running;
-                                n.running = running;
-                                if let Some(media) = media.filter(|m| *m != n.media) {
-                                    media.clone_into(&mut n.media);
-                                    changed = true;
-                                }
-                                changed
-                            });
-                            if changed {
-                                publish();
-                            }
-                        }
-                    })
-                    .register();
-                bound.borrow_mut().insert(
-                    id,
-                    Bound {
-                        _node: proxy,
-                        _listener: listener,
-                    },
-                );
+                if let Some(entry) = bind_node_info(&registry_slot, global, &known, &publish) {
+                    bound.borrow_mut().insert(global.id, entry);
+                }
             }
         })
         .global_remove({
