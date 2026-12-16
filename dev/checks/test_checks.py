@@ -50,7 +50,12 @@ class ChecksTests(unittest.TestCase):
             root = Path(tmp)
 
             def git(*args):
-                return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+                return subprocess.run(  # noqa: S603 - trusted test fixture; approval in lint-suppressions.toml
+                    ["git", *args],  # noqa: S607 - resolved from PATH; approval in lint-suppressions.toml
+                    cwd=root,
+                    check=True,
+                    capture_output=True,
+                )
 
             git("init", "-q")
             git("config", "user.email", "test@example.org")
@@ -74,7 +79,7 @@ class ChecksTests(unittest.TestCase):
                 check.changed_files(root, "changed", "missing-ref")
 
     def test_cli_reports_unknown_and_failed_gate(self):
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 - invokes local check runner; approval in lint-suppressions.toml
             [sys.executable, str(ROOT / "dev/checks/check.py"), "--only", "typo"],
             check=False,
             capture_output=True,
@@ -87,7 +92,7 @@ class ChecksTests(unittest.TestCase):
             fake.write_text("#!/bin/sh\nexit 7\n")
             fake.chmod(0o755)
             env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"])
-            result = subprocess.run(
+            result = subprocess.run(  # noqa: S603 - invokes local check runner; approval in lint-suppressions.toml
                 [
                     sys.executable,
                     str(ROOT / "dev/checks/check.py"),
@@ -109,8 +114,8 @@ class ChecksTests(unittest.TestCase):
             env = dict(os.environ, MYNA_HEAVY_LOCK=str(lock))
             command = [sys.executable, str(ROOT / "dev/checks/heavy.py"), "--"]
             with heavy.HeavyLock(lock):
-                child = subprocess.Popen(
-                    command + [sys.executable, "-c", "print('acquired', flush=True)"],
+                child = subprocess.Popen(  # noqa: S603 - invokes local lock wrapper; approval in lint-suppressions.toml
+                    [*command, sys.executable, "-c", "print('acquired', flush=True)"],
                     env=env,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
@@ -126,8 +131,8 @@ class ChecksTests(unittest.TestCase):
             out, err = child.communicate(timeout=5)
             self.assertEqual(child.returncode, 0, err)
             self.assertEqual(out.strip(), "acquired")
-            nested = subprocess.run(
-                command + command + [sys.executable, "-c", "print('nested')"],
+            nested = subprocess.run(  # noqa: S603 - invokes local lock wrapper; approval in lint-suppressions.toml
+                [*command, *command, sys.executable, "-c", "print('nested')"],
                 check=False,
                 env=env,
                 capture_output=True,
@@ -136,14 +141,14 @@ class ChecksTests(unittest.TestCase):
             )
             self.assertEqual(nested.returncode, 0, nested.stderr)
             self.assertEqual(nested.stdout.strip(), "nested")
-            failure = subprocess.run(
-                command + [sys.executable, "-c", "raise SystemExit(9)"],
+            failure = subprocess.run(  # noqa: S603 - invokes local lock wrapper; approval in lint-suppressions.toml
+                [*command, sys.executable, "-c", "raise SystemExit(9)"],
                 check=False,
                 env=env,
             )
             self.assertEqual(failure.returncode, 9)
-            invalid_marker = subprocess.run(
-                command + [sys.executable, "-c", "print('marker')"],
+            invalid_marker = subprocess.run(  # noqa: S603 - invokes local lock wrapper; approval in lint-suppressions.toml
+                [*command, sys.executable, "-c", "print('marker')"],
                 check=False,
                 env=dict(env, MYNA_HEAVY_LOCK_FD="99999"),
                 capture_output=True,
@@ -158,14 +163,14 @@ class ChecksTests(unittest.TestCase):
 
     def test_cli_all_and_staged_list(self):
         command = [sys.executable, str(ROOT / "dev/checks/check.py")]
-        result = subprocess.run(
-            command + ["--all", "--list"], check=False, capture_output=True, text=True
+        result = subprocess.run(  # noqa: S603 - invokes local check runner; approval in lint-suppressions.toml
+            [*command, "--all", "--list"], check=False, capture_output=True, text=True
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), list(check.CHECKS))
         # Explicit selection works without a valid base, including in hooks.
-        result = subprocess.run(
-            command + ["--staged", "--base", "absent", "--only", "test-dev", "--list"],
+        result = subprocess.run(  # noqa: S603 - invokes local check runner; approval in lint-suppressions.toml
+            [*command, "--staged", "--base", "absent", "--only", "test-dev", "--list"],
             check=False,
             capture_output=True,
             text=True,
@@ -186,7 +191,7 @@ class ChecksTests(unittest.TestCase):
                 with self.subTest(path=path):
                     fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
                     try:
-                        result = subprocess.run(
+                        result = subprocess.run(  # noqa: S603 - invokes local lock wrapper; approval in lint-suppressions.toml
                             [sys.executable, str(ROOT / "dev/checks/heavy.py"), "--", "true"],
                             env=dict(
                                 os.environ, MYNA_HEAVY_LOCK=str(path), MYNA_HEAVY_LOCK_FD=str(fd)
@@ -204,7 +209,7 @@ class ChecksTests(unittest.TestCase):
 
     def test_lock_errors_are_actionable(self):
         with tempfile.TemporaryDirectory() as tmp:
-            result = subprocess.run(
+            result = subprocess.run(  # noqa: S603 - invokes local lock wrapper; approval in lint-suppressions.toml
                 [sys.executable, str(ROOT / "dev/checks/heavy.py"), "--", "true"],
                 check=False,
                 env=dict(os.environ, MYNA_HEAVY_LOCK=tmp),
@@ -218,8 +223,8 @@ class ChecksTests(unittest.TestCase):
 
 class MakeWiringTests(unittest.TestCase):
     def run_make(self, root, target, *variables):
-        return subprocess.run(
-            [
+        return subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            [  # noqa: S607 - resolved from PATH; approval in lint-suppressions.toml
                 "make",
                 "--no-print-directory",
                 "-f",

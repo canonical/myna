@@ -7,7 +7,7 @@ import stat
 import sys
 from pathlib import Path
 
-DEFAULT_LOCK = "/var/tmp/myna-heavy-build.lock"
+DEFAULT_LOCK = "/var/tmp/myna-heavy-build.lock"  # noqa: S108 - shared host lock inode; approval in lint-suppressions.toml
 FD_ENV = "MYNA_HEAVY_LOCK_FD"
 
 
@@ -100,7 +100,7 @@ def main(argv: list[str]) -> int:
     try:
         with HeavyLock(path) as lock:
             env = dict(os.environ, MYNA_HEAVY_LOCK=str(path), MYNA_HEAVY_LOCK_FD=str(lock.fd))
-            os.execvpe(command[0], command, env)
+            os.execvpe(command[0], command, env)  # noqa: S606 - wrapper execs operator argv; approval in lint-suppressions.toml
     except (ValueError, OSError) as error:
         print(f"heavy: {error}", file=sys.stderr)
         return 2

@@ -520,6 +520,36 @@ lint = "S603"
 why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
 
 [[python.approved]]
+path = "dev/checks/check.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local git and make without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/checks/check.py"
+lint = "S607"
+why = "git and make are deliberately resolved from the operator-controlled PATH."
+
+[[python.approved]]
+path = "dev/checks/heavy.py"
+lint = "S108"
+why = "Shared host-wide flock path in /var/tmp is opened with O_NOFOLLOW and verified as a regular file."
+
+[[python.approved]]
+path = "dev/checks/heavy.py"
+lint = "S606"
+why = "Wrapper intentionally execs the operator-provided command so the lock FD is inherited without a shell."
+
+[[python.approved]]
+path = "dev/checks/test_checks.py"
+lint = "S603"
+why = "Unit tests invoke local check/lock CLIs and test fixtures without a shell."
+
+[[python.approved]]
+path = "dev/checks/test_checks.py"
+lint = "S607"
+why = "Unit tests deliberately resolve git and make from PATH."
+
+[[python.approved]]
 path = "dev/coverage_lib.py"
 lint = "S314"
 why = "Only locally generated coverage reports are parsed; no remote XML input."

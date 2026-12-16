@@ -71,7 +71,12 @@ def select(files: list[str] | None, only: str | None) -> list[str]:
 
 def changed_files(root: Path, mode: str, base: str) -> list[str]:
     def git(*args: str) -> list[str]:
-        result = subprocess.run(["git", *args], cwd=root, capture_output=True, check=False)
+        result = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            ["git", *args],  # noqa: S607 - resolved from PATH; approval in lint-suppressions.toml
+            cwd=root,
+            capture_output=True,
+            check=False,
+        )
         if result.returncode:
             raise ValueError(
                 f"cannot compare with {base!r}: {result.stderr.decode(errors='replace').strip()}; "
@@ -86,8 +91,8 @@ def changed_files(root: Path, mode: str, base: str) -> list[str]:
         return git("diff", "--cached", *options)
     # Merge-base includes branch commits; diff against it also includes staged
     # and unstaged edits. No rename detection retains both affected paths.
-    merge = subprocess.run(
-        ["git", "merge-base", base, "HEAD"],
+    merge = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["git", "merge-base", base, "HEAD"],  # noqa: S607 - resolved from PATH; approval in lint-suppressions.toml
         cwd=root,
         check=False,
         capture_output=True,
@@ -134,8 +139,10 @@ def main(argv: list[str]) -> int:
     for name in names:
         print(f"check: {name}", flush=True)
         try:
-            rc = subprocess.run(
-                ["make", "--no-print-directory", name], cwd=ROOT, check=False
+            rc = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+                ["make", "--no-print-directory", name],  # noqa: S607 - resolved from PATH; approval in lint-suppressions.toml
+                cwd=ROOT,
+                check=False,
             ).returncode
         except OSError as error:
             print(f"check: cannot run {name}: {error}", file=sys.stderr)
