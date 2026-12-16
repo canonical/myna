@@ -1793,7 +1793,8 @@ pub(super) mod tests {
                 ),
             ));
             click_install(&dialog, "FunASR");
-            settle(|| !toasts(&ui).is_empty());
+            // "In use" comes from a probe of its own, which may answer later.
+            settle(|| !toasts(&ui).is_empty() && offer_states(&dialog)[0].1 == "In use");
             assert_eq!(toasts(&ui), ["Installing FunASR failed", "Details"]);
             assert_eq!(
                 offer_states(&dialog),
