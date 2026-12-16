@@ -134,10 +134,30 @@ pub fn present_serving(app: &adw::Application, profile: Profile) {
     build_lab(app, profile, true);
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "pre-existing long function; tracked for burn-down in split-hud-long-functions"
-)]
+#[derive(Clone)]
+struct LabState {
+    shared: Rc<crate::serve::Shared>,
+    publisher: Rc<RefCell<PublisherState>>,
+    controls: Rc<RefCell<Controls>>,
+    target: Rc<RefCell<Target>>,
+}
+
+impl LabState {
+    fn apply(&self) {
+        let controls = self.controls.borrow();
+        // Publish the controls to the bus if we are serving.
+        self.shared.set_controls(crate::serve::Controls {
+            state: controls.state.clone(),
+            status_message: controls.status_message.clone(),
+            envelope: controls.envelope,
+        });
+        self.target.borrow().apply_descriptor(state_to_descriptor(
+            Some(&controls.state),
+            &controls.status_message,
+        ));
+    }
+}
+
 fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     let shared = Rc::new(crate::serve::Shared::default());
 
@@ -151,14 +171,18 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
         start_publish(&shared, &publisher);
     }
 
-    let controls = Rc::new(RefCell::new(Controls::default()));
-    let target: Rc<RefCell<Target>> = Rc::new(RefCell::new(if publishing {
-        Target::Embedded(Pill::new(profile))
-    } else {
-        let hud = HudWindow::new(app, profile);
-        hud.window().present();
-        Target::Window(hud)
-    }));
+    let state = LabState {
+        shared,
+        publisher,
+        controls: Rc::new(RefCell::new(Controls::default())),
+        target: Rc::new(RefCell::new(if publishing {
+            Target::Embedded(Pill::new(profile))
+        } else {
+            let hud = HudWindow::new(app, profile);
+            hud.window().present();
+            Target::Window(hud)
+        })),
+    };
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
@@ -173,24 +197,47 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     page.set_margin_start(16);
     page.set_margin_end(16);
 
-    // ── Embedded HUD preview (shown only while publishing) ─────────────
-    // Placed directly below the publish row — it is "what the toggle is
-    // doing", not a separate section. Declared here but appended after the
-    // publish row.
+    build_publish_section(app, profile, publishing, &state, &page);
+    let state_row = build_model_section(&state, &page);
+    build_display_section(&state, &page);
+    build_dictation_target(&page);
+
+    // Composed by hand rather than with adw::ToolbarView, which would require
+    // a libadwaita 1.4 compile-time feature; the runtime matrix keeps this
+    // crate's adw feature floor at 1.0 (R26).
+    let shell = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    shell.append(&adw::HeaderBar::new());
+    shell.append(&page);
+    window.set_content(Some(&shell));
+
+    state.apply();
+    start_lab_timers(&state, &state_row);
+    window.present();
+}
+
+/// First control group: the publish toggle and its embedded preview, so the
+/// "am I driving the bus?" question is answered before the model inputs.
+fn build_publish_section(
+    app: &adw::Application,
+    profile: Profile,
+    publishing: bool,
+    state: &LabState,
+    page: &gtk::Box,
+) {
+    // Embedded HUD preview (shown only while publishing), placed directly
+    // below the publish row — it is "what the toggle is doing", not a
+    // separate section.
     let preview_frame = gtk::Frame::new(Some("Published to com.canonical.Myna.Dictation"));
     let preview_holder = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     preview_holder.set_halign(gtk::Align::Center);
     preview_holder.set_margin_top(8);
     preview_holder.set_margin_bottom(8);
     preview_frame.set_child(Some(&preview_holder));
-    sync_preview(&preview_holder, &target.borrow());
+    sync_preview(&preview_holder, &state.target.borrow());
     if !publishing {
         preview_frame.set_visible(false);
     }
 
-    // ── GNOME Shell ─────────────────────────────────────────────────────
-    // First control group: the publish toggle and its preview, so the
-    // "am I driving the bus?" question is answered before the model inputs.
     let publish_switch = gtk::Switch::builder()
         .valign(gtk::Align::Center)
         .active(publishing)
@@ -209,7 +256,47 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     page.append(&shell_group);
     page.append(&preview_frame);
 
-    // ── State ───────────────────────────────────────────────────────────
+    // The Publish toggle switches between external window (off) and embedded
+    // preview + bus publishing (on). This is a live swap of the `Target`.
+    let app = app.clone();
+    let state = state.clone();
+    publish_switch.connect_active_notify(move |switch| {
+        let publishing = switch.is_active();
+        swap_target(
+            &app,
+            profile,
+            &state.target,
+            &preview_holder,
+            &preview_frame,
+            publishing,
+        );
+        if publishing {
+            start_publish(&state.shared, &state.publisher);
+        } else {
+            stop_publish(&state.shared, &state.publisher);
+        }
+        // Re-sync reduced-motion, high-contrast, indicator style and
+        // accent onto the new target.
+        let (rm, hc, style) = {
+            let controls = state.controls.borrow();
+            (
+                controls.reduced_motion,
+                controls.high_contrast,
+                controls.hud_style,
+            )
+        };
+        let target = state.target.borrow();
+        target.set_reduced_motion_override(rm);
+        target.set_high_contrast_override(hc);
+        target.set_hud_style_override(style);
+        target.resync_accent();
+        drop(target);
+        state.apply();
+    });
+}
+
+/// Model inputs: wire state, status message, and audio level slider.
+fn build_model_section(state: &LabState, page: &gtk::Box) -> adw::ComboRow {
     let states = gtk::StringList::new(&wire::ALL);
     let state_row = adw::ComboRow::builder()
         .title("State")
@@ -230,7 +317,6 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     status_message_row.set_title("Status message");
     status_message_row.set_text(default_status_message(wire::RECORDING));
 
-    // ── Level ───────────────────────────────────────────────────────────
     let level = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.01);
     level.set_value(0.4);
     level.set_hexpand(true);
@@ -247,10 +333,45 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     model_group.add(&level_row);
     page.append(&model_group);
 
-    // ── Display ─────────────────────────────────────────────────────────
-    // Reduced-motion override (accessibility path, FR-022a), color scheme,
-    // high-contrast (FR-022) and accent — all lab-only overrides of desktop
-    // preferences, so legibility can be checked without changing the system.
+    state_row.connect_selected_notify({
+        let state = state.clone();
+        let status_message_row = status_message_row.clone();
+        move |row| {
+            let index = usize::try_from(row.selected()).unwrap_or(usize::MAX);
+            if let Some(wire_state) = wire::ALL.get(index) {
+                let message = default_status_message(wire_state);
+                {
+                    let mut controls = state.controls.borrow_mut();
+                    controls.state = (*wire_state).to_string();
+                    controls.status_message = message.to_string();
+                }
+                // set_text() synchronously emits `changed`, whose handler
+                // borrows `controls`; release the mutable borrow first.
+                status_message_row.set_text(message);
+            }
+            state.apply();
+        }
+    });
+
+    status_message_row.connect_changed({
+        let state = state.clone();
+        move |entry| {
+            state.controls.borrow_mut().status_message = entry.text().to_string();
+            state.apply();
+        }
+    });
+
+    level.connect_value_changed({
+        let controls = Rc::clone(&state.controls);
+        move |scale| controls.borrow_mut().envelope = scale.value()
+    });
+
+    state_row
+}
+
+/// Display overrides: reduced motion (FR-022a), high contrast (FR-022),
+/// color scheme, accent, and indicator style.
+fn build_display_section(state: &LabState, page: &gtk::Box) {
     let reduced_motion = gtk::Switch::builder()
         .valign(gtk::Align::Center)
         .active(false)
@@ -317,8 +438,28 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     display_group.add(&hud_style_row);
     page.append(&display_group);
 
+    wire_display_controls(
+        state,
+        &reduced_motion,
+        &high_contrast,
+        &color_scheme_row,
+        &accent_row,
+        accent_hexes,
+        &hud_style_row,
+    );
+}
+
+fn wire_display_controls(
+    state: &LabState,
+    reduced_motion: &gtk::Switch,
+    high_contrast: &gtk::Switch,
+    color_scheme_row: &adw::ComboRow,
+    accent_row: &adw::ComboRow,
+    accent_hexes: Vec<Option<String>>,
+    hud_style_row: &adw::ComboRow,
+) {
     accent_row.connect_selected_notify({
-        let target = Rc::clone(&target);
+        let target = Rc::clone(&state.target);
         move |row| {
             let idx = usize::try_from(row.selected()).unwrap_or(usize::MAX);
             let hex = accent_hexes.get(idx).cloned().flatten();
@@ -327,9 +468,9 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     });
 
     hud_style_row.connect_selected_notify({
-        let target = Rc::clone(&target);
-        let controls = Rc::clone(&controls);
-        let shared = Rc::clone(&shared);
+        let target = Rc::clone(&state.target);
+        let controls = Rc::clone(&state.controls);
+        let shared = Rc::clone(&state.shared);
         move |row| {
             let style = match row.selected() {
                 1 => Some(crate::hud_logic::HudStyle::Bar),
@@ -346,7 +487,38 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
         }
     });
 
-    // ── Dictation target (focus safety, FR-024) ─────────────────────────
+    reduced_motion.connect_active_notify({
+        let target = Rc::clone(&state.target);
+        let controls = Rc::clone(&state.controls);
+        move |switch| {
+            let value = if switch.is_active() { Some(true) } else { None };
+            controls.borrow_mut().reduced_motion = value;
+            target.borrow().set_reduced_motion_override(value);
+        }
+    });
+
+    high_contrast.connect_active_notify({
+        let target = Rc::clone(&state.target);
+        let controls = Rc::clone(&state.controls);
+        move |switch| {
+            let value = if switch.is_active() { Some(true) } else { None };
+            controls.borrow_mut().high_contrast = value;
+            target.borrow().set_high_contrast_override(value);
+        }
+    });
+
+    color_scheme_row.connect_selected_notify(|row| {
+        let scheme = match row.selected() {
+            1 => adw::ColorScheme::ForceLight,
+            2 => adw::ColorScheme::ForceDark,
+            _ => adw::ColorScheme::Default,
+        };
+        adw::StyleManager::default().set_color_scheme(scheme);
+    });
+}
+
+/// Dictation target for verifying focus safety (FR-024).
+fn build_dictation_target(page: &gtk::Box) {
     let dictation_target = gtk::TextView::new();
     dictation_target.set_wrap_mode(gtk::WrapMode::WordChar);
     dictation_target
@@ -362,139 +534,13 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
     target_label.add_css_class("heading");
     page.append(&target_label);
     page.append(&scroller);
+}
 
-    // Composed by hand rather than with adw::ToolbarView, which would require
-    // a libadwaita 1.4 compile-time feature; the runtime matrix keeps this
-    // crate's adw feature floor at 1.0 (R26).
-    let shell = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    shell.append(&adw::HeaderBar::new());
-    shell.append(&page);
-    window.set_content(Some(&shell));
-
-    // ── Wiring ──────────────────────────────────────────────────────────
-    let apply = {
-        let target = Rc::clone(&target);
-        let controls = Rc::clone(&controls);
-        let shared = Rc::clone(&shared);
-        move || {
-            let controls = controls.borrow();
-            // Publish the controls to the bus if we are serving.
-            shared.set_controls(crate::serve::Controls {
-                state: controls.state.clone(),
-                status_message: controls.status_message.clone(),
-                envelope: controls.envelope,
-            });
-            target.borrow().apply_descriptor(state_to_descriptor(
-                Some(&controls.state),
-                &controls.status_message,
-            ));
-        }
-    };
-
-    state_row.connect_selected_notify({
-        let controls = Rc::clone(&controls);
-        let apply = apply.clone();
-        let status_message_row = status_message_row.clone();
-        move |row| {
-            let index = usize::try_from(row.selected()).unwrap_or(usize::MAX);
-            if let Some(state) = wire::ALL.get(index) {
-                let message = default_status_message(state);
-                {
-                    let mut controls = controls.borrow_mut();
-                    controls.state = (*state).to_string();
-                    controls.status_message = message.to_string();
-                }
-                // set_text() synchronously emits `changed`, whose handler
-                // borrows `controls`; release the mutable borrow first.
-                status_message_row.set_text(message);
-            }
-            apply();
-        }
-    });
-
-    status_message_row.connect_changed({
-        let controls = Rc::clone(&controls);
-        let apply = apply.clone();
-        move |entry| {
-            controls.borrow_mut().status_message = entry.text().to_string();
-            apply();
-        }
-    });
-
-    level.connect_value_changed({
-        let controls = Rc::clone(&controls);
-        move |scale| controls.borrow_mut().envelope = scale.value()
-    });
-
-    reduced_motion.connect_active_notify({
-        let target = Rc::clone(&target);
-        let controls = Rc::clone(&controls);
-        move |switch| {
-            let value = if switch.is_active() { Some(true) } else { None };
-            controls.borrow_mut().reduced_motion = value;
-            target.borrow().set_reduced_motion_override(value);
-        }
-    });
-
-    high_contrast.connect_active_notify({
-        let target = Rc::clone(&target);
-        let controls = Rc::clone(&controls);
-        move |switch| {
-            let value = if switch.is_active() { Some(true) } else { None };
-            controls.borrow_mut().high_contrast = value;
-            target.borrow().set_high_contrast_override(value);
-        }
-    });
-
-    color_scheme_row.connect_selected_notify({
-        move |row| {
-            let scheme = match row.selected() {
-                1 => adw::ColorScheme::ForceLight,
-                2 => adw::ColorScheme::ForceDark,
-                _ => adw::ColorScheme::Default,
-            };
-            adw::StyleManager::default().set_color_scheme(scheme);
-        }
-    });
-
-    // The Publish toggle switches between external window (off) and embedded
-    // preview + bus publishing (on). This is a live swap of the `Target`.
-    {
-        let app = app.clone();
-        let target = Rc::clone(&target);
-        let shared = Rc::clone(&shared);
-        let publisher = Rc::clone(&publisher);
-        let controls = Rc::clone(&controls);
-        let preview_frame = preview_frame.clone();
-        let preview_holder = preview_holder.clone();
-        let apply = apply.clone();
-        publish_switch.connect_active_notify(move |switch| {
-            let publishing = switch.is_active();
-            swap_target(
-                &app,
-                profile,
-                &target,
-                &preview_holder,
-                &preview_frame,
-                publishing,
-            );
-            if publishing {
-                start_publish(&shared, &publisher);
-            } else {
-                stop_publish(&shared, &publisher);
-            }
-            // Re-sync reduced-motion, high-contrast, indicator style and
-            // accent onto the new target.
-            let rm = controls.borrow().reduced_motion;
-            target.borrow().set_reduced_motion_override(rm);
-            let hc = controls.borrow().high_contrast;
-            target.borrow().set_high_contrast_override(hc);
-            let style = controls.borrow().hud_style;
-            target.borrow().set_hud_style_override(style);
-            target.borrow().resync_accent();
-            apply();
-        });
-    }
+/// Start the lab's periodic level publisher (C4) and auto-dismiss state sync.
+fn start_lab_timers(state: &LabState, state_row: &adw::ComboRow) {
+    let target = Rc::clone(&state.target);
+    let controls = Rc::clone(&state.controls);
+    let shared = Rc::clone(&state.shared);
 
     // Publish levels at the contract's cadence (C4), driving both the local
     // target and the bus (if publishing).
@@ -524,8 +570,6 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
             }
         ),
     );
-
-    apply();
 
     // Keep lab combo in sync when HUD auto-dismisses locally (notifier-side
     // timeout). The HUD's NoticeSlot returns to idle after its dynamic hold
@@ -559,8 +603,6 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
             }
         ),
     );
-
-    window.present();
 }
 
 /// The publisher's live state: idle (no bus name) or serving (owns
