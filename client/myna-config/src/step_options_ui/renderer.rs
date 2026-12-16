@@ -19,8 +19,12 @@ impl StepSettings {
                 .map_or(Ok(()), |this| this.change(change.1(value)))
         });
         let widget = editor(row, apply);
-        widget.update_property(&[gtk::accessible::Property::Label(&row.title)]);
-        crate::processing_ui::describe(widget.upcast_ref(), &row.help);
+        if !row.title.is_empty() {
+            widget.update_property(&[gtk::accessible::Property::Label(&row.title)]);
+        }
+        if !row.help.is_empty() {
+            crate::processing_ui::describe(widget.upcast_ref(), &row.help);
+        }
         Some(widget)
     }
     /// The row's "Changed" in words and its Reset, at the end of `row`.

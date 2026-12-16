@@ -90,10 +90,20 @@ fn custom_editors_dispatch_only_registered_ids_and_use_standard_validation() {
           {"key":"template","type":"custom","widget":"demo.template",
            "label":"Template","help":"Edit the template","default":"ok default",
            "validate":{"pattern":"^ok","message":"Start with ok"}},
-          {"key":"future","type":"custom","widget":"missing.editor","label":"Future"}
+          {"key":"future","type":"custom","widget":"missing.editor","label":"Future"},
+          {"key":"group","type":"group","label":"Group","options":[
+            {"key":"nested","type":"custom","widget":"missing.editor","label":"Nested"}]}
         ]"#;
-        let (ui, omitted, secrets) = setup_with(sample, &[("future", "retained")]);
+        let (ui, omitted, secrets) = setup_with(
+            sample,
+            &[("future", "retained"), ("nested", "also retained")],
+        );
         assert!(!all_named(&omitted, "opt-template"));
+        assert!(!named(&omitted, "opt-reset-all").is_sensitive());
+        assert!(!omitted.view().searchable);
+        omitted.change(Change::ResetAll).unwrap();
+        assert_eq!(stored(&ui)["future"], "retained");
+        assert_eq!(stored(&ui)["nested"], "also retained");
         let mut editors = CustomEditors::new();
         editors.insert(
             "demo.template".into(),
@@ -116,6 +126,8 @@ fn custom_editors_dispatch_only_registered_ids_and_use_standard_validation() {
         );
         let page = open_with_editors(&ui, "g", 0, secrets, editors).unwrap();
         assert!(!all_named(&page, "opt-future"));
+        assert!(!all_named(&page, "opt-nested"));
+        assert!(!named(&page, "opt-reset-all").is_sensitive());
         let entry = named(&page, "opt-template")
             .downcast::<adw::EntryRow>()
             .unwrap();
@@ -128,10 +140,10 @@ fn custom_editors_dispatch_only_registered_ids_and_use_standard_validation() {
         entry.emit_by_name::<()>("apply", &[]);
         assert_eq!(stored(&ui)["template"], "ok changed");
         assert_eq!(stored(&ui)["future"], "retained");
-        page.change(Change::Reset {
-            key: "template".into(),
-        })
-        .unwrap();
+        page.change(Change::ResetAll).unwrap();
+        assert_eq!(stored(&ui)["future"], "retained");
+        assert_eq!(stored(&ui)["nested"], "also retained");
+        assert!(!named(&page, "opt-reset-all").is_sensitive());
         assert!(!stored(&ui).contains_key("template"));
         assert_eq!(
             named(&page, "opt-template")
@@ -140,6 +152,40 @@ fn custom_editors_dispatch_only_registered_ids_and_use_standard_validation() {
                 .text(),
             "ok default"
         );
+    });
+}
+
+#[test]
+fn custom_editors_keep_accessibility_metadata_without_descriptor_text() {
+    crate::ui::on_gtk_thread(|| {
+        let sample = r#"[{"key":"custom","type":"custom","widget":"demo","label":""}]"#;
+        let (ui, _, secrets) = setup_with(sample, &[]);
+        let description = gtk::Label::new(Some("Editor instructions"));
+        let mut editors = CustomEditors::new();
+        editors.insert(
+            "demo".into(),
+            Rc::new(move |_, _| {
+                let entry = gtk::Entry::new();
+                entry.update_relation(&[gtk::accessible::Relation::DescribedBy(&[
+                    description.upcast_ref()
+                ])]);
+                entry.upcast()
+            }),
+        );
+        let page = open_with_editors(&ui, "g", 0, secrets, editors).unwrap();
+        let entry = named(&page, "opt-custom");
+        assert!(gtk::test_accessible_has_relation(
+            &entry,
+            gtk::AccessibleRelation::DescribedBy
+        ));
+        assert!(!gtk::test_accessible_has_property(
+            &entry,
+            gtk::AccessibleProperty::Label
+        ));
+        assert!(!gtk::test_accessible_has_property(
+            &entry,
+            gtk::AccessibleProperty::Description
+        ));
     });
 }
 

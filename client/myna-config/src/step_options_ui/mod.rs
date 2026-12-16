@@ -12,7 +12,7 @@ use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_graphs::step_options::Invalid;
+use myna_graphs::step_options::{Invalid, Kind, OptionSpec};
 use myna_graphs::text_wire::Task;
 
 use crate::graph_edit::Edit;
@@ -77,10 +77,11 @@ pub(crate) fn open_with_editors(
     let graph = ui.processing().graph(id).cloned()?;
     let step = graph.steps.get(index)?;
     let world = ui.world();
-    let task = world
+    let mut task = world
         .task(&step.task)
         .filter(|t| !t.options.is_empty())?
         .clone();
+    omit_unregistered(&mut task.options, &custom);
     let title = world.label(&step.task);
 
     let search = gtk::SearchEntry::builder()
@@ -126,6 +127,17 @@ pub(crate) fn open_with_editors(
         kept.borrow_mut().take();
     });
     Some(this)
+}
+
+/// Keep unsupported editors out of the model as well as the rendered page,
+/// so search and Reset All only consider options the user can actually edit.
+fn omit_unregistered(options: &mut [OptionSpec], custom: &CustomEditors) {
+    for option in options {
+        if option.kind == Kind::Custom && !custom.contains_key(&option.widget) {
+            option.kind = Kind::Unknown;
+        }
+        omit_unregistered(&mut option.options, custom);
+    }
 }
 
 impl StepSettings {
