@@ -111,7 +111,10 @@ fn no_code_names_a_channel_of_its_own() {
                 stack.push(path);
                 continue;
             }
-            if path.extension().is_none_or(|ext| ext != "rs") {
+            // Extracted unit-test modules are not production channel choices.
+            if path.file_name().is_some_and(|name| name == "tests.rs")
+                || path.extension().is_none_or(|ext| ext != "rs")
+            {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();

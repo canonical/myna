@@ -18,6 +18,8 @@ use crate::ui;
 
 use super::{error_page, status_page};
 
+/// Rows placed with the active model go into `model_settings`, which the
+/// Model Settings shows.
 pub(crate) fn build_myna_page(
     controller: Rc<MynaSettingsController>,
     writer: PersistenceWriter,

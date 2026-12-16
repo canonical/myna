@@ -380,14 +380,15 @@ impl ProcessingUi {
     }
 
     /// Wire the snapd observer and system configurator ports from the
-    /// composition root.
+    /// composition root, then start the initial snapd refresh.
     pub(crate) fn set_ports(
-        &self,
+        self: &Rc<Self>,
         snapd: Arc<dyn SnapdObserver>,
         configurator: Rc<dyn SystemConfigurator>,
     ) {
         *self.snapd.borrow_mut() = Some(snapd);
         *self.configurator.borrow_mut() = Some(configurator);
+        self.read_standings();
     }
 
     /// Ask snapd where each curated provider snap stands, then show it.

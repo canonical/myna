@@ -512,8 +512,6 @@ pub(crate) fn install_appearance_policy(window: &gtk::Widget) {
     window.connect_destroy(move |_| drop(subscription.borrow_mut().take()));
 }
 
-/// Rows placed with the active model go into `model_settings`, which the
-/// Model Settings shows.
 pub(super) fn status_page(title: &str, description: &str, icon: &str) -> adw::NavigationPage {
     let page = ui::StatusPage::new();
     page.set_status(title, description, icon);
