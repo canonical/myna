@@ -231,7 +231,7 @@ mod tests {
     #[tokio::test]
     async fn construction_does_not_connect() {
         let (injector, attempts) = flaky(0);
-        assert!(!injector.inner.is_some());
+        assert!(injector.inner.is_none());
         assert_eq!(attempts.load(Ordering::SeqCst), 0);
     }
 
@@ -246,7 +246,7 @@ mod tests {
             injector.acquire().await,
             Err(InjectError::Unavailable(_))
         ));
-        assert!(!injector.inner.is_some());
+        assert!(injector.inner.is_none());
 
         injector.acquire().await.expect("second press connects");
         assert!(injector.inner.is_some());
@@ -333,10 +333,7 @@ mod tests {
             Err(InjectError::Unavailable(_))
         ));
         assert_eq!(attempts.load(Ordering::SeqCst), 1, "reconnected once");
-        assert!(
-            !injector.inner.is_some(),
-            "and dropped the dead replacement"
-        );
+        assert!(injector.inner.is_none(), "and dropped the dead replacement");
     }
 
     /// Without a held connection there is nothing stale to replace: a fresh
@@ -353,7 +350,7 @@ mod tests {
             Err(InjectError::Unavailable(_))
         ));
         assert_eq!(attempts.load(Ordering::SeqCst), 1);
-        assert!(!injector.inner.is_some());
+        assert!(injector.inner.is_none());
     }
 
     /// A connection held across utterances is reused: re-registering the `IBus`
@@ -387,6 +384,6 @@ mod tests {
     async fn capabilities_are_known_before_connecting() {
         let (injector, _) = flaky(0);
         assert!(injector.capabilities().preedit);
-        assert!(!injector.inner.is_some());
+        assert!(injector.inner.is_none());
     }
 }

@@ -145,6 +145,10 @@ pub fn elapsed_words(seconds: u64) -> String {
     parts.join(" ")
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "gettext() returns owned String at every call site"
+)]
 fn named(template: String, name: &str) -> String {
     template.replace("{name}", name)
 }

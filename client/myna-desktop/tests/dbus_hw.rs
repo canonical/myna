@@ -384,17 +384,22 @@ impl NotificationServer {
         clippy::too_many_arguments,
         reason = "matches org.freedesktop.Notifications.Notify D-Bus signature"
     )]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "matches org.freedesktop.Notifications.Notify D-Bus signature"
+    )]
     fn notify(
         &self,
         app_name: &str,
         replaces_id: u32,
-        _app_icon: &str,
+        app_icon: &str,
         summary: &str,
-        _body: &str,
-        _actions: Vec<String>,
+        body: &str,
+        actions: Vec<String>,
         hints: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
         expire_timeout: i32,
     ) -> u32 {
+        drop((app_icon, body, actions));
         let urgency = u8::try_from(&hints["urgency"]).unwrap();
         let transient = bool::try_from(&hints["transient"]).unwrap();
         self.0.lock().unwrap().push(format!(

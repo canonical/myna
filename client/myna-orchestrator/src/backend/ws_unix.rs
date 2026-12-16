@@ -298,7 +298,10 @@ mod tests {
             "transcription.progress",
             &serde_json::json!({ "phase": "loading" }),
         );
-        let done = wire("transcription.done", &serde_json::json!({ "text": "héllo" }));
+        let done = wire(
+            "transcription.done",
+            &serde_json::json!({ "text": "héllo" }),
+        );
         let error = wire(
             "transcription.error",
             &serde_json::json!({ "code": "busy", "message": "try later" }),

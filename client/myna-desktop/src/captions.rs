@@ -319,6 +319,10 @@ enum End {
 }
 
 /// Everything one graph's task keeps.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent captions stream tracking flags"
+)]
 struct Follow {
     graph: Graph,
     nodes: watch::Receiver<Vec<AudioNode>>,

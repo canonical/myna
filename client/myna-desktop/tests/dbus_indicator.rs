@@ -8,6 +8,10 @@ use myna_desktop::indicator::dbus::DbusIndicator;
 use myna_desktop::indicator::readiness::Readiness;
 use myna_desktop::indicator::{Indicator, IndicatorState};
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "test helper builds Option<PropertyValue> for assert_eq! against FakeBus::get"
+)]
 fn str_prop(value: &str) -> Option<PropertyValue> {
     Some(PropertyValue::Str(value.to_string()))
 }

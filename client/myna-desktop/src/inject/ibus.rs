@@ -112,7 +112,7 @@ struct ContentType {
 impl ContentType {
     /// `text` as this field may be given it: in a terminal a new line runs
     /// the command, so a processing step's line breaks become spaces there.
-    fn fold<'a>(self, text: &'a str) -> std::borrow::Cow<'a, str> {
+    fn fold(self, text: &str) -> std::borrow::Cow<'_, str> {
         if self.purpose == PURPOSE_TERMINAL && text.contains(char::is_control) {
             text.replace(char::is_control, " ").into()
         } else {
@@ -379,19 +379,16 @@ fn address_path(value: &str) -> PathBuf {
     let mut out: Vec<u8> = Vec::with_capacity(raw.len());
     let mut i = 0;
     while let Some(&current) = raw.get(i) {
-        match value
+        if let Some(byte) = value
             .get(i + 1..i + 3)
             .filter(|_| current == b'%')
             .and_then(|hex| u8::from_str_radix(hex, 16).ok())
         {
-            Some(byte) => {
-                out.push(byte);
-                i += 3;
-            }
-            None => {
-                out.push(current);
-                i += 1;
-            }
+            out.push(byte);
+            i += 3;
+        } else {
+            out.push(current);
+            i += 1;
         }
     }
     PathBuf::from(std::ffi::OsString::from_vec(out))
@@ -1199,13 +1196,17 @@ struct EngineObject {
 
 #[zbus::interface(name = "org.freedesktop.IBus.Engine", spawn = false)]
 impl EngineObject {
-    async fn focus_in(&self) {
+    fn focus_in(&self) {
         myna_core::dbg_log!("inject", "IBus FocusIn received");
         self.state.focus(FocusChange::In(None));
     }
 
     #[zbus(name = "FocusInId")]
-    async fn focus_in_id(&self, object_path: String, client: String) {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "matches org.freedesktop.IBus.Engine D-Bus signature"
+    )]
+    fn focus_in_id(&self, object_path: String, client: String) {
         myna_core::dbg_log!("inject", "IBus FocusInId {object_path} ({client})");
         self.state.focus(FocusChange::In(Some(Context {
             path: &object_path,
@@ -1213,13 +1214,17 @@ impl EngineObject {
         })));
     }
 
-    async fn focus_out(&self) {
+    fn focus_out(&self) {
         myna_core::dbg_log!("inject", "IBus FocusOut received");
         self.state.focus(FocusChange::Out(None));
     }
 
     #[zbus(name = "FocusOutId")]
-    async fn focus_out_id(&self, object_path: String) {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "matches org.freedesktop.IBus.Engine D-Bus signature"
+    )]
+    fn focus_out_id(&self, object_path: String) {
         myna_core::dbg_log!("inject", "IBus FocusOutId {object_path}");
         self.state.focus(FocusChange::Out(Some(&object_path)));
     }
@@ -1227,7 +1232,8 @@ impl EngineObject {
     /// Read-only, as in `ibus-engine-simple`: asks the daemon to name the input
     /// context in `FocusInId`/`FocusOutId`.
     #[zbus(property(emits_changed_signal = "const"))]
-    async fn focus_id(&self) -> bool {
+    #[expect(clippy::unused_self, reason = "zbus interface property requires &self")]
+    fn focus_id(&self) -> bool {
         true
     }
 
@@ -1236,14 +1242,19 @@ impl EngineObject {
     /// already before the cursor. The daemon re-sends the first focus as
     /// `FocusInId` only once it has read this.
     #[zbus(property(emits_changed_signal = "const"))]
-    async fn active_surrounding_text(&self) -> bool {
+    #[expect(clippy::unused_self, reason = "zbus interface property requires &self")]
+    fn active_surrounding_text(&self) -> bool {
         true
     }
 
     /// The field's text around the cursor. Only the character before the
     /// cursor (or the selection the next commit replaces) is kept, and the
     /// text is never logged.
-    async fn set_surrounding_text(&self, text: OwnedValue, cursor_pos: u32, anchor_pos: u32) {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "matches org.freedesktop.IBus.Engine D-Bus signature"
+    )]
+    fn set_surrounding_text(&self, text: OwnedValue, cursor_pos: u32, anchor_pos: u32) {
         let before = char_before(&text, cursor_pos.min(anchor_pos));
         self.state.surrounding(before);
     }
@@ -1252,7 +1263,7 @@ impl EngineObject {
     /// `Properties.Set`s it, and discards the error. Metadata only, so safe to
     /// debug-log.
     #[zbus(property)]
-    async fn set_content_type(&self, value: (u32, u32)) {
+    fn set_content_type(&self, value: (u32, u32)) {
         let content_type = ContentType {
             purpose: value.0,
             hints: value.1,
@@ -1270,21 +1281,42 @@ impl EngineObject {
     }
 
     /// Keys pass straight through — we synthesize no input (commit-only, FR-015).
-    async fn process_key_event(&self, _keyval: u32, _keycode: u32, _state: u32) -> bool {
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn process_key_event(&self, keyval: u32, keycode: u32, state: u32) -> bool {
+        let _ = (keyval, keycode, state);
         false
     }
 
-    async fn set_capabilities(&self, _caps: u32) {}
-    async fn set_cursor_location(&self, _x: i32, _y: i32, _w: i32, _h: i32) {}
-    async fn property_activate(&self, _name: String, _state: u32) {}
-    async fn enable(&self) {}
-    async fn disable(&self) {}
-    async fn reset(&self) {}
-    async fn page_up(&self) {}
-    async fn page_down(&self) {}
-    async fn cursor_up(&self) {}
-    async fn cursor_down(&self) {}
-    async fn candidate_clicked(&self, _index: u32, _button: u32, _state: u32) {}
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn set_capabilities(&self, caps: u32) {
+        let _ = caps;
+    }
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn set_cursor_location(&self, x: i32, y: i32, w: i32, h: i32) {
+        let _ = (x, y, w, h);
+    }
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn property_activate(&self, name: String, state: u32) {
+        drop((name, state));
+    }
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn enable(&self) {}
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn disable(&self) {}
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn reset(&self) {}
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn page_up(&self) {}
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn page_down(&self) {}
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn cursor_up(&self) {}
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn cursor_down(&self) {}
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn candidate_clicked(&self, index: u32, button: u32, state: u32) {
+        let _ = (index, button, state);
+    }
 }
 
 /// The character before char offset `pos` of a serialized `IBusText`.
@@ -1305,7 +1337,9 @@ struct FactoryObject;
 
 #[zbus::interface(name = "org.freedesktop.IBus.Factory")]
 impl FactoryObject {
-    async fn create_engine(&self, _name: String) -> zbus::zvariant::OwnedObjectPath {
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn create_engine(&self, name: String) -> zbus::zvariant::OwnedObjectPath {
+        drop(name);
         zbus::zvariant::ObjectPath::from_static_str_unchecked(ENGINE_PATH).into()
     }
 }
@@ -1318,6 +1352,10 @@ impl FactoryObject {
 /// replace does) is `Unavailable`, so `LazyInjector` drops this connection
 /// and opens a fresh one. Anything the daemon answered - an unknown engine,
 /// a refused component - says nothing about the socket and stays `Backend`.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used as zbus::Error map_err adapter"
+)]
 fn classify(member: &str, e: zbus::Error) -> InjectError {
     if matches!(e, zbus::Error::InputOutput(_)) {
         InjectError::Unavailable(format!("{member} failed: {e} (IBus connection lost)"))
@@ -2006,9 +2044,9 @@ mod tests {
     const FAKE: &str = "/org/freedesktop/IBus/InputContext_1";
 
     /// The two calls our own `SetGlobalEngine(prior)` delivers on release.
-    async fn restore_focus_calls(engine: &EngineObject) {
-        engine.focus_out().await;
-        engine.focus_in_id(FAKE.into(), "fake".into()).await;
+    fn restore_focus_calls(engine: &EngineObject) {
+        engine.focus_out();
+        engine.focus_in_id(FAKE.into(), "fake".into());
     }
 
     /// The daemon delivers `FocusIn` *during* the `SetGlobalEngine` round trip
@@ -2023,7 +2061,7 @@ mod tests {
         let lease = state.mint();
 
         // Happens inside `SetGlobalEngine`, before anyone awaits.
-        engine(&state).focus_in_id(FIELD.into(), "app".into()).await;
+        engine(&state).focus_in_id(FIELD.into(), "app".into());
 
         let started = tokio::time::Instant::now();
         assert!(
@@ -2057,7 +2095,7 @@ mod tests {
         );
         assert!(state.holds(lease));
 
-        engine(&state).focus_in_id(FIELD.into(), "app".into()).await;
+        engine(&state).focus_in_id(FIELD.into(), "app".into());
         assert!(!state.holds(lease));
     }
 
@@ -2069,7 +2107,7 @@ mod tests {
     async fn a_plain_focus_in_is_relayed_by_the_engine_object() {
         let state = engine_state();
         let lease = state.mint();
-        engine(&state).focus_in().await;
+        engine(&state).focus_in();
 
         let started = tokio::time::Instant::now();
         assert!(
@@ -2089,11 +2127,11 @@ mod tests {
     async fn the_engine_asks_the_daemon_to_identify_focus() {
         let engine = engine(&engine_state());
         assert!(
-            engine.focus_id().await,
+            engine.focus_id(),
             "FocusId=false leaves every focus unnamed"
         );
         assert!(
-            engine.active_surrounding_text().await,
+            engine.active_surrounding_text(),
             "ActiveSurroundingText=false leaves dictations unseparated"
         );
     }
@@ -2104,7 +2142,7 @@ mod tests {
     async fn focus_from_a_prior_session_does_not_carry_over() {
         let state = engine_state();
         let first = state.mint();
-        engine(&state).focus_in_id(FIELD.into(), "app".into()).await;
+        engine(&state).focus_in_id(FIELD.into(), "app".into());
         assert!(state.focus_arrived(first).await);
 
         let next = state.mint();
@@ -2116,8 +2154,8 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in_id(FIELD.into(), "app".into()).await;
-        engine.focus_in_id(FIELD.into(), "app".into()).await;
+        engine.focus_in_id(FIELD.into(), "app".into());
+        engine.focus_in_id(FIELD.into(), "app".into());
         assert!(state.holds(lease));
     }
 
@@ -2129,11 +2167,11 @@ mod tests {
             let state = engine_state();
             let lease = state.mint();
             let engine = engine(&state);
-            engine.focus_in_id(FIELD.into(), "app".into()).await;
-            engine.focus_in_id(path.into(), client.into()).await;
+            engine.focus_in_id(FIELD.into(), "app".into());
+            engine.focus_in_id(path.into(), client.into());
             assert!(!state.holds(lease), "{client} took focus from the lease");
 
-            engine.focus_in_id(FIELD.into(), "app".into()).await;
+            engine.focus_in_id(FIELD.into(), "app".into());
             assert!(!state.holds(lease), "a lost lease stays lost");
         }
     }
@@ -2148,18 +2186,18 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in().await;
+        engine.focus_in();
         assert!(state.focus_arrived(lease).await);
 
-        engine.focus_out_id(FAKE.into()).await;
+        engine.focus_out_id(FAKE.into());
         assert_eq!(standing_now(&state, lease), Some(Standing::Unsure));
-        engine.focus_in_id(FIELD.into(), APP.into()).await;
+        engine.focus_in_id(FIELD.into(), APP.into());
         assert!(state.holds(lease));
         assert_eq!(standing_now(&state, lease), Some(Standing::Held));
 
         // Bound to the field now: focus elsewhere ends it.
-        engine.focus_out_id(FIELD.into()).await;
-        engine.focus_in_id(OTHER.into(), APP.into()).await;
+        engine.focus_out_id(FIELD.into());
+        engine.focus_in_id(OTHER.into(), APP.into());
         assert!(!state.holds(lease));
     }
 
@@ -2171,12 +2209,12 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in().await;
-        engine.focus_in_id(FAKE.into(), "fake".into()).await;
+        engine.focus_in();
+        engine.focus_in_id(FAKE.into(), "fake".into());
         assert_eq!(standing_now(&state, lease), Some(Standing::Unsure));
 
-        tokio::time::sleep(FOCUS_BLIP_GRACE - TICK).await;
-        ungrab(&engine).await;
+        tokio::time::sleep(FOCUS_BLIP_GRACE.checked_sub(TICK).unwrap()).await;
+        ungrab(&engine);
         assert!(state.holds(lease));
         assert_eq!(standing_now(&state, lease), Some(Standing::Held));
     }
@@ -2189,14 +2227,14 @@ mod tests {
             let state = engine_state();
             let lease = state.mint();
             let engine = engine(&state);
-            engine.focus_in().await;
-            engine.focus_out().await;
-            engine.focus_in_id(FAKE.into(), "fake".into()).await;
-            engine.focus_out_id(FAKE.into()).await;
+            engine.focus_in();
+            engine.focus_out();
+            engine.focus_in_id(FAKE.into(), "fake".into());
+            engine.focus_out_id(FAKE.into());
             if named {
-                engine.focus_in_id(FIELD.into(), APP.into()).await;
+                engine.focus_in_id(FIELD.into(), APP.into());
             } else {
-                engine.focus_in().await;
+                engine.focus_in();
             }
             assert!(state.holds(lease), "named: {named}");
             assert_eq!(standing_now(&state, lease), Some(Standing::Held));
@@ -2210,15 +2248,15 @@ mod tests {
             let state = engine_state();
             let lease = state.mint();
             let engine = engine(&state);
-            engine.focus_in().await;
+            engine.focus_in();
             if named_fake {
-                engine.focus_in_id(FAKE.into(), "fake".into()).await;
+                engine.focus_in_id(FAKE.into(), "fake".into());
             } else {
-                engine.focus_out_id(FAKE.into()).await;
+                engine.focus_out_id(FAKE.into());
             }
             tokio::time::sleep(FOCUS_BLIP_GRACE + TICK).await;
             assert!(!state.holds(lease), "named fake: {named_fake}");
-            engine.focus_in_id(FIELD.into(), APP.into()).await;
+            engine.focus_in_id(FIELD.into(), APP.into());
             assert!(!state.holds(lease), "a lost lease stays lost");
         }
     }
@@ -2234,11 +2272,11 @@ mod tests {
             let state = engine_state();
             let lease = state.mint();
             let engine = engine(&state);
-            engine.focus_in().await;
+            engine.focus_in();
             if named_fake {
-                engine.focus_in_id(FAKE.into(), "fake".into()).await;
+                engine.focus_in_id(FAKE.into(), "fake".into());
             } else {
-                engine.focus_out_id(FAKE.into()).await;
+                engine.focus_out_id(FAKE.into());
             }
             let started = tokio::time::Instant::now();
             state.left_settled(lease).await;
@@ -2257,14 +2295,14 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in().await;
-        engine.focus_in_id(FAKE.into(), "fake".into()).await;
+        engine.focus_in();
+        engine.focus_in_id(FAKE.into(), "fake".into());
         let settled = tokio::spawn({
             let state = Arc::clone(&state);
             async move { state.left_settled(lease).await }
         });
         tokio::time::sleep(FOCUS_BLIP_GRACE / 2).await;
-        engine.focus_in_id(FIELD.into(), APP.into()).await;
+        engine.focus_in_id(FIELD.into(), APP.into());
         tokio::time::sleep(TICK).await;
         assert!(
             settled.is_finished(),
@@ -2280,10 +2318,10 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in_id(FAKE.into(), "fake".into()).await;
-        engine.focus_in().await;
-        engine.focus_in_id(OTHER.into(), APP.into()).await;
-        engine.focus_in_id(FIELD.into(), APP.into()).await;
+        engine.focus_in_id(FAKE.into(), "fake".into());
+        engine.focus_in();
+        engine.focus_in_id(OTHER.into(), APP.into());
+        engine.focus_in_id(FIELD.into(), APP.into());
         assert!(!state.holds(lease));
         assert!(!state.on_fake(lease));
     }
@@ -2297,13 +2335,13 @@ mod tests {
             let state = engine_state();
             let lease = state.mint();
             let engine = engine(&state);
-            engine.focus_in().await;
+            engine.focus_in();
             state.wrote(lease);
             if named_fake {
-                engine.focus_in_id(FAKE.into(), "fake".into()).await;
+                engine.focus_in_id(FAKE.into(), "fake".into());
             } else {
-                engine.focus_out_id(FIELD.into()).await;
-                engine.focus_in_id(OTHER.into(), APP.into()).await;
+                engine.focus_out_id(FIELD.into());
+                engine.focus_in_id(OTHER.into(), APP.into());
             }
             assert!(!state.holds(lease), "named fake: {named_fake}");
         }
@@ -2315,8 +2353,8 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in_id(FIELD.into(), "app".into()).await;
-        engine.focus_out_id(FIELD.into()).await;
+        engine.focus_in_id(FIELD.into(), "app".into());
+        engine.focus_out_id(FIELD.into());
         tokio::time::sleep(ACTIVATION_WINDOW + TICK).await;
         assert!(!state.holds(lease));
     }
@@ -2332,14 +2370,14 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_out().await;
+        engine.focus_out();
         assert!(state.holds(lease), "a pending lease survives it");
 
-        engine.focus_in_id(FIELD.into(), "app".into()).await;
+        engine.focus_in_id(FIELD.into(), "app".into());
         assert!(state.holds(lease), "the real focus still binds the lease");
         // Plain `FocusOut`, which is what the daemon sends our engine: the
         // identified form has its own case below.
-        engine.focus_out().await;
+        engine.focus_out();
         tokio::time::sleep(ACTIVATION_WINDOW + TICK).await;
         assert!(
             !state.holds(lease),
@@ -2357,18 +2395,18 @@ mod tests {
         let state = engine_state();
         let engine = engine(&state);
         let first = state.mint();
-        engine.focus_in_id(FIELD.into(), "app".into()).await;
+        engine.focus_in_id(FIELD.into(), "app".into());
         state.retire(first);
 
         let next = state.mint();
-        restore_focus_calls(&engine).await;
+        restore_focus_calls(&engine);
         assert!(
             state.holds(next),
             "our own restore must not end a fresh lease"
         );
 
-        engine.focus_in_id(OTHER.into(), "app".into()).await;
-        engine.focus_in_id(OTHER.into(), "app".into()).await;
+        engine.focus_in_id(OTHER.into(), "app".into());
+        engine.focus_in_id(OTHER.into(), "app".into());
         assert!(
             state.holds(next),
             "the lease must have bound the real context, not the fake one"
@@ -2383,11 +2421,11 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in().await;
-        engine.focus_in_id(FIELD.into(), "app".into()).await;
+        engine.focus_in();
+        engine.focus_in_id(FIELD.into(), "app".into());
         assert!(state.holds(lease));
 
-        engine.focus_in_id(OTHER.into(), "app".into()).await;
+        engine.focus_in_id(OTHER.into(), "app".into());
         assert!(!state.holds(lease));
     }
 
@@ -2399,14 +2437,14 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in().await;
+        engine.focus_in();
         state.wrote(lease);
 
-        grab(&engine).await;
+        grab(&engine);
         state.activated(Some(lease));
         tokio::time::sleep(EDGE_AFTER).await;
-        engine.focus_out_id(FAKE.into()).await;
-        engine.focus_in_id(FIELD.into(), APP.into()).await;
+        engine.focus_out_id(FAKE.into());
+        engine.focus_in_id(FIELD.into(), APP.into());
         tokio::time::sleep(FOCUS_BLIP_GRACE).await;
         assert!(state.holds(lease));
         assert_eq!(standing_now(&state, lease), Some(Standing::Held));
@@ -2436,7 +2474,7 @@ mod tests {
     async fn a_newer_lease_ends_the_older() {
         let state = engine_state();
         let older = state.mint();
-        engine(&state).focus_in_id(FIELD.into(), "app".into()).await;
+        engine(&state).focus_in_id(FIELD.into(), "app".into());
         let newer = state.mint();
         assert!(!state.holds(older));
         assert!(state.holds(newer));
@@ -2450,9 +2488,9 @@ mod tests {
         let state = engine_state();
         let engine = engine(&state);
         let first = state.mint();
-        engine.focus_in_id(FIELD.into(), "app".into()).await;
+        engine.focus_in_id(FIELD.into(), "app".into());
         state.retire(first);
-        restore_focus_calls(&engine).await;
+        restore_focus_calls(&engine);
         let next = state.mint();
         assert!(state.holds(next));
     }
@@ -2465,12 +2503,12 @@ mod tests {
         let engine = engine(&state);
 
         let held = state.mint();
-        engine.focus_in_id(FIELD.into(), "app".into()).await;
+        engine.focus_in_id(FIELD.into(), "app".into());
         assert_eq!(state.retire(held), Retired::Held);
 
         let lost = state.mint();
-        engine.focus_in_id(FIELD.into(), "app".into()).await;
-        engine.focus_out_id(FIELD.into()).await;
+        engine.focus_in_id(FIELD.into(), "app".into());
+        engine.focus_out_id(FIELD.into());
         tokio::time::sleep(ACTIVATION_WINDOW + TICK).await;
         assert_eq!(state.retire(lost), Retired::Lost);
 
@@ -2625,24 +2663,24 @@ mod tests {
     const TICK: Duration = Duration::from_millis(1);
 
     /// A lease focused on `FIELD`.
-    async fn focused() -> (Arc<EngineState>, EngineObject, u64) {
+    fn focused() -> (Arc<EngineState>, EngineObject, u64) {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in_id(FIELD.into(), APP.into()).await;
+        engine.focus_in_id(FIELD.into(), APP.into());
         (state, engine, lease)
     }
 
     /// The field out, then the daemon's fake context in (traced, 1.5.34).
-    async fn grab(engine: &EngineObject) {
-        engine.focus_out_id(FIELD.into()).await;
-        engine.focus_in_id(FAKE.into(), "fake".into()).await;
+    fn grab(engine: &EngineObject) {
+        engine.focus_out_id(FIELD.into());
+        engine.focus_in_id(FAKE.into(), "fake".into());
     }
 
     /// The fake context out, the field in: the key's release.
-    async fn ungrab(engine: &EngineObject) {
-        engine.focus_out_id(FAKE.into()).await;
-        engine.focus_in_id(FIELD.into(), APP.into()).await;
+    fn ungrab(engine: &EngineObject) {
+        engine.focus_out_id(FAKE.into());
+        engine.focus_in_id(FIELD.into(), APP.into());
     }
 
     fn standing_now(state: &EngineState, lease: u64) -> Option<Standing> {
@@ -2656,8 +2694,8 @@ mod tests {
     /// while, and the blip lasts as long.
     #[tokio::test(start_paused = true)]
     async fn repeats_keep_a_blip_open_past_the_grace() {
-        let (state, engine, lease) = focused().await;
-        grab(&engine).await;
+        let (state, engine, lease) = focused();
+        grab(&engine);
         state.activated(Some(lease));
         let held = tokio::time::Instant::now();
         while held.elapsed() < 3 * FOCUS_BLIP_GRACE {
@@ -2669,7 +2707,7 @@ mod tests {
             );
             state.activated(Some(lease));
         }
-        ungrab(&engine).await;
+        ungrab(&engine);
         assert!(state.holds(lease));
         assert_eq!(standing_now(&state, lease), Some(Standing::Held));
     }
@@ -2677,14 +2715,14 @@ mod tests {
     /// Once the repeats stop, focus has the grace from the last one.
     #[tokio::test(start_paused = true)]
     async fn a_blip_ends_a_grace_after_the_last_repeat() {
-        let (state, engine, lease) = focused().await;
-        grab(&engine).await;
+        let (state, engine, lease) = focused();
+        grab(&engine);
         state.activated(Some(lease));
         for _ in 0..30 {
             tokio::time::sleep(REPEAT).await;
             state.activated(Some(lease));
         }
-        tokio::time::sleep(FOCUS_BLIP_GRACE - TICK).await;
+        tokio::time::sleep(FOCUS_BLIP_GRACE.checked_sub(TICK).unwrap()).await;
         assert!(
             state.holds(lease),
             "ended before the grace from the last repeat"
@@ -2701,18 +2739,18 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_blip_around_an_activation_keeps_the_lease() {
         for released_first in [false, true] {
-            let (state, engine, lease) = focused().await;
+            let (state, engine, lease) = focused();
             let mut loss = state.loss(lease);
-            grab(&engine).await;
+            grab(&engine);
             tokio::time::sleep(EDGE_AFTER).await;
             if released_first {
-                ungrab(&engine).await;
+                ungrab(&engine);
                 assert_eq!(standing_now(&state, lease), Some(Standing::Unsure));
                 state.activated(Some(lease));
             } else {
                 state.activated(Some(lease));
                 assert_eq!(standing_now(&state, lease), None, "writes wait");
-                ungrab(&engine).await;
+                ungrab(&engine);
             }
             assert_eq!(standing_now(&state, lease), Some(Standing::Held));
             tokio::time::sleep(FOCUS_BLIP_GRACE * 2).await;
@@ -2724,15 +2762,15 @@ mod tests {
     /// An activation just before the `FocusOut` counts as well.
     #[tokio::test(start_paused = true)]
     async fn an_activation_just_before_the_focus_out_counts() {
-        let (state, engine, lease) = focused().await;
+        let (state, engine, lease) = focused();
         state.activated(Some(lease));
-        tokio::time::sleep(ACTIVATION_WINDOW - TICK).await;
-        grab(&engine).await;
-        ungrab(&engine).await;
+        tokio::time::sleep(ACTIVATION_WINDOW.checked_sub(TICK).unwrap()).await;
+        grab(&engine);
+        ungrab(&engine);
         assert_eq!(standing_now(&state, lease), Some(Standing::Held));
 
         tokio::time::sleep(ACTIVATION_WINDOW + TICK).await;
-        grab(&engine).await;
+        grab(&engine);
         assert_eq!(standing_now(&state, lease), Some(Standing::Unsure));
     }
 
@@ -2740,10 +2778,10 @@ mod tests {
     /// between fields that share one context: a loss once the window is over.
     #[tokio::test(start_paused = true)]
     async fn a_blip_without_an_activation_is_a_loss_when_the_window_ends() {
-        let (state, engine, lease) = focused().await;
-        grab(&engine).await;
-        ungrab(&engine).await;
-        tokio::time::sleep(ACTIVATION_WINDOW - TICK).await;
+        let (state, engine, lease) = focused();
+        grab(&engine);
+        ungrab(&engine);
+        tokio::time::sleep(ACTIVATION_WINDOW.checked_sub(TICK).unwrap()).await;
         assert_eq!(standing_now(&state, lease), Some(Standing::Unsure));
         tokio::time::sleep(TICK * 2).await;
         assert!(!state.holds(lease));
@@ -2754,15 +2792,15 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn focus_away_past_the_grace_ends_the_lease_even_after_an_activation() {
-        let (state, engine, lease) = focused().await;
-        grab(&engine).await;
+        let (state, engine, lease) = focused();
+        grab(&engine);
         state.activated(Some(lease));
-        tokio::time::sleep(FOCUS_BLIP_GRACE - TICK).await;
+        tokio::time::sleep(FOCUS_BLIP_GRACE.checked_sub(TICK).unwrap()).await;
         assert!(state.holds(lease), "ended before the grace ran out");
         tokio::time::sleep(TICK * 2).await;
         assert!(!state.holds(lease));
 
-        ungrab(&engine).await;
+        ungrab(&engine);
         assert!(!state.holds(lease), "focus back too late revived it");
     }
 
@@ -2777,8 +2815,8 @@ mod tests {
         ];
         for activated in [false, true] {
             for other in others {
-                let (state, engine, lease) = focused().await;
-                grab(&engine).await;
+                let (state, engine, lease) = focused();
+                grab(&engine);
                 if activated {
                     state.activated(Some(lease));
                 }
@@ -2791,26 +2829,26 @@ mod tests {
     /// Focus out again before the activation: it is not back any more.
     #[tokio::test(start_paused = true)]
     async fn focus_out_again_before_the_activation_is_still_away() {
-        let (state, engine, lease) = focused().await;
-        grab(&engine).await;
-        ungrab(&engine).await;
-        grab(&engine).await;
+        let (state, engine, lease) = focused();
+        grab(&engine);
+        ungrab(&engine);
+        grab(&engine);
         state.activated(Some(lease));
         assert_eq!(standing_now(&state, lease), None, "writes wait");
-        ungrab(&engine).await;
+        ungrab(&engine);
         assert_eq!(standing_now(&state, lease), Some(Standing::Held));
     }
 
     /// The grace of an earlier blip must not cut a later one short.
     #[tokio::test(start_paused = true)]
     async fn a_grace_ends_only_its_own_blip() {
-        let (state, engine, lease) = focused().await;
+        let (state, engine, lease) = focused();
         let half = FOCUS_BLIP_GRACE / 2;
-        grab(&engine).await;
+        grab(&engine);
         state.activated(Some(lease));
         tokio::time::sleep(half).await;
-        ungrab(&engine).await;
-        grab(&engine).await;
+        ungrab(&engine);
+        grab(&engine);
         state.activated(Some(lease));
         tokio::time::sleep(half + TICK).await;
         assert!(
@@ -2824,8 +2862,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn writes_hold_until_the_activation_then_wait_until_focus_is_back() {
         for back in [true, false] {
-            let (state, engine, lease) = focused().await;
-            grab(&engine).await;
+            let (state, engine, lease) = focused();
+            grab(&engine);
             assert_eq!(
                 state.standing(lease, false).now_or_never(),
                 Some(Standing::Unsure),
@@ -2840,13 +2878,13 @@ mod tests {
             tokio::time::sleep(FOCUS_BLIP_GRACE / 2).await;
             assert!(!waiting.is_finished(), "a write went out during the blip");
             if back {
-                ungrab(&engine).await;
+                ungrab(&engine);
             }
             tokio::time::sleep(FOCUS_BLIP_GRACE).await;
             let expected = if back { Standing::Held } else { Standing::Lost };
             assert_eq!(waiting.await.unwrap(), expected);
         }
-        let (state, _engine, lease) = focused().await;
+        let (state, _engine, lease) = focused();
         assert_eq!(
             state.standing(lease, true).now_or_never(),
             Some(Standing::Held)
@@ -2857,10 +2895,10 @@ mod tests {
     /// lease is waiting out.
     #[tokio::test(start_paused = true)]
     async fn a_superseded_lease_never_waits_on_the_newer_ones_blip() {
-        let (state, engine, older) = focused().await;
+        let (state, engine, older) = focused();
         let newer = state.mint();
-        engine.focus_in_id(FIELD.into(), APP.into()).await;
-        grab(&engine).await;
+        engine.focus_in_id(FIELD.into(), APP.into());
+        grab(&engine);
         state.activated(Some(older));
         assert_eq!(
             state.standing(older, true).now_or_never(),
@@ -2871,12 +2909,12 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn surrounding_text_from_elsewhere_during_a_blip_is_ignored() {
-        let (state, engine, lease) = focused().await;
+        let (state, engine, lease) = focused();
         state.surrounding(Some('a'));
-        grab(&engine).await;
+        grab(&engine);
         state.surrounding(Some('z'));
         state.activated(Some(lease));
-        ungrab(&engine).await;
+        ungrab(&engine);
         assert_eq!(state.before_cursor(lease), Some('a'));
     }
 
@@ -2888,13 +2926,13 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in_id(FAKE.into(), "fake".into()).await;
+        engine.focus_in_id(FAKE.into(), "fake".into());
         let arrived = tokio::spawn({
             let state = Arc::clone(&state);
             async move { state.focus_arrived(lease).await }
         });
         tokio::time::sleep(FOCUS_WAIT + Duration::from_millis(100)).await;
-        ungrab(&engine).await;
+        ungrab(&engine);
         assert!(arrived.await.unwrap(), "the field's focus was missed");
         assert!(state.holds(lease));
         assert_eq!(standing_now(&state, lease), Some(Standing::Held));
@@ -2908,15 +2946,15 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in_id(FAKE.into(), "fake".into()).await;
+        engine.focus_in_id(FAKE.into(), "fake".into());
         let arrived = tokio::spawn({
             let state = Arc::clone(&state);
             async move { state.focus_arrived(lease).await }
         });
-        tokio::time::sleep(FOCUS_WAIT - Duration::from_millis(3)).await;
-        engine.focus_out_id(FAKE.into()).await;
+        tokio::time::sleep(FOCUS_WAIT.checked_sub(Duration::from_millis(3)).unwrap()).await;
+        engine.focus_out_id(FAKE.into());
         tokio::time::sleep(Duration::from_millis(6)).await;
-        engine.focus_in_id(FIELD.into(), APP.into()).await;
+        engine.focus_in_id(FIELD.into(), APP.into());
         assert!(arrived.await.unwrap(), "ungrab in flight became Unfocused");
         assert!(state.holds(lease), "the field's own FocusInId killed it");
     }
@@ -2929,14 +2967,14 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in_id(FAKE.into(), "fake".into()).await;
+        engine.focus_in_id(FAKE.into(), "fake".into());
         activation_for(&state).signal();
-        ungrab(&engine).await;
+        ungrab(&engine);
         assert!(state.holds(lease));
 
         tokio::time::sleep(Duration::from_millis(50)).await;
-        grab(&engine).await;
-        ungrab(&engine).await;
+        grab(&engine);
+        ungrab(&engine);
         tokio::time::sleep(ACTIVATION_WINDOW + TICK).await;
         assert!(
             !state.holds(lease),
@@ -2952,7 +2990,7 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in_id(FAKE.into(), "fake".into()).await;
+        engine.focus_in_id(FAKE.into(), "fake".into());
         let arrived = tokio::spawn({
             let state = Arc::clone(&state);
             async move { state.focus_arrived(lease).await }
@@ -2963,7 +3001,7 @@ mod tests {
             tokio::time::sleep(REPEAT).await;
             activation.signal();
         }
-        ungrab(&engine).await;
+        ungrab(&engine);
         assert!(
             arrived.await.unwrap(),
             "the wait ended while the key was held"
@@ -2977,7 +3015,7 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in_id(FAKE.into(), "fake".into()).await;
+        engine.focus_in_id(FAKE.into(), "fake".into());
         let started = tokio::time::Instant::now();
         let arrived = tokio::spawn({
             let state = Arc::clone(&state);
@@ -3005,7 +3043,7 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in_id(FAKE.into(), "fake".into()).await;
+        engine.focus_in_id(FAKE.into(), "fake".into());
         let started = tokio::time::Instant::now();
         assert!(!state.focus_arrived(lease).await);
         let waited = started.elapsed();
@@ -3014,8 +3052,8 @@ mod tests {
 
         // Focus gone from the fake context again: the usual wait.
         let next = state.mint();
-        engine.focus_in_id(FAKE.into(), "fake".into()).await;
-        engine.focus_out().await;
+        engine.focus_in_id(FAKE.into(), "fake".into());
+        engine.focus_out();
         let started = tokio::time::Instant::now();
         assert!(!state.focus_arrived(next).await);
         assert!(started.elapsed() < FOCUS_BLIP_GRACE);
@@ -3043,11 +3081,11 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine.focus_in_id(FIELD.into(), "app".into()).await;
+        engine.focus_in_id(FIELD.into(), "app".into());
         let mut live = state.loss(lease);
         assert!(FutureExt::now_or_never(live.next()).is_none());
 
-        engine.focus_out_id(FIELD.into()).await;
+        engine.focus_out_id(FIELD.into());
         let mut late = state.loss(lease);
         assert_eq!(late.next().await, Some(FocusEvent::FocusOut));
         assert_eq!(live.next().await, Some(FocusEvent::FocusOut));
@@ -3143,34 +3181,26 @@ mod tests {
         let state = engine_state();
         let lease = state.mint();
         let engine = engine(&state);
-        engine
-            .set_surrounding_text(ibus_text("stale").try_into().unwrap(), 5, 5)
-            .await;
+        engine.set_surrounding_text(ibus_text("stale").try_into().unwrap(), 5, 5);
         assert_eq!(
             state.before_cursor(lease),
             None,
             "text before focus is another field's"
         );
 
-        engine.focus_in_id(FIELD.into(), "app".into()).await;
-        engine
-            .set_surrounding_text(ibus_text("Hi there. ").try_into().unwrap(), 9, 9)
-            .await;
+        engine.focus_in_id(FIELD.into(), "app".into());
+        engine.set_surrounding_text(ibus_text("Hi there. ").try_into().unwrap(), 9, 9);
         assert_eq!(state.before_cursor(lease), Some('.'));
-        engine
-            .set_surrounding_text(ibus_text("Hi there. ").try_into().unwrap(), 10, 10)
-            .await;
+        engine.set_surrounding_text(ibus_text("Hi there. ").try_into().unwrap(), 10, 10);
         assert_eq!(state.before_cursor(lease), Some(' '));
-        engine
-            .set_surrounding_text(ibus_text("Hi there. ").try_into().unwrap(), 8, 3)
-            .await;
+        engine.set_surrounding_text(ibus_text("Hi there. ").try_into().unwrap(), 8, 3);
         assert_eq!(
             state.before_cursor(lease),
             Some(' '),
             "a commit replaces the selection, so what precedes it counts"
         );
 
-        engine.focus_out_id(FIELD.into()).await;
+        engine.focus_out_id(FIELD.into());
         tokio::time::sleep(ACTIVATION_WINDOW + TICK).await;
         assert_eq!(
             state.before_cursor(lease),
@@ -3198,7 +3228,7 @@ mod tests {
         let engine = EngineObject {
             state: Arc::clone(&state),
         };
-        engine.set_content_type((8, 1 << 11)).await;
+        engine.set_content_type((8, 1 << 11));
         assert_eq!(
             state.content_type(),
             ContentType {
@@ -3206,7 +3236,7 @@ mod tests {
                 hints: 1 << 11
             }
         );
-        engine.set_content_type((0, 0)).await;
+        engine.set_content_type((0, 0));
         assert_eq!(state.content_type(), ContentType::default());
     }
 

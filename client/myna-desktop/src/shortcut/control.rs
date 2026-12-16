@@ -203,15 +203,14 @@ impl Trigger for ControlTrigger {
     async fn next_edge(&mut self) -> Option<TriggerEdge> {
         loop {
             if let Some(candidate) = self.candidate {
-                let next = match self.later.take() {
-                    Some(next) => Some(next),
-                    None => {
-                        let deadline = candidate.at + REPEAT_FOLLOW;
-                        tokio::time::timeout_at(deadline, self.rx.recv())
-                            .await
-                            .ok()
-                            .flatten()
-                    }
+                let next = if let Some(next) = self.later.take() {
+                    Some(next)
+                } else {
+                    let deadline = candidate.at + REPEAT_FOLLOW;
+                    tokio::time::timeout_at(deadline, self.rx.recv())
+                        .await
+                        .ok()
+                        .flatten()
                 };
                 self.candidate = None;
                 match next {
@@ -227,7 +226,7 @@ impl Trigger for ControlTrigger {
                 Some(arrival) => arrival,
                 None => self.rx.recv().await?,
             };
-            if !arrival.gap.is_some_and(|gap| gap < self.quiet) {
+            if arrival.gap.is_none_or(|gap| gap >= self.quiet) {
                 self.streaming = false;
                 return Some(self.toggle());
             }

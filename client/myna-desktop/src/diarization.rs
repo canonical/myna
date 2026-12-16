@@ -156,7 +156,6 @@ pub async fn run_offline(socket_path: &Path, pcm: &[u8]) -> Result<Vec<SpeakerTu
         if let Message::Text(txt) = msg {
             match serde_json::from_str::<ServerMessage>(&txt) {
                 Ok(ServerMessage::Done { turns }) => return Ok(turns),
-                Ok(ServerMessage::Turns { .. }) => {}
                 Ok(ServerMessage::Error { code, message }) => {
                     return Err(format!("diarization error ({code}): {message}"));
                 }

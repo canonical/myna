@@ -780,8 +780,8 @@ mod tests {
         assert_eq!(got, CHUNK + 100, "an odd trailing byte is not a sample");
     }
 
-    async fn spawn_mock_diarizer(
-        sock: PathBuf,
+    fn spawn_mock_diarizer(
+        sock: &std::path::Path,
         turns: Vec<myna_core::diarization::SpeakerTurn>,
     ) -> tokio::task::JoinHandle<()> {
         use futures_util::SinkExt;
@@ -790,7 +790,7 @@ mod tests {
         };
         use tokio_tungstenite::tungstenite::Message;
 
-        let listener = tokio::net::UnixListener::bind(&sock).unwrap();
+        let listener = tokio::net::UnixListener::bind(sock).unwrap();
         tokio::spawn(async move {
             let Ok((stream, _)) = listener.accept().await else {
                 return;
@@ -863,7 +863,7 @@ mod tests {
 
         // Case 1: two speakers.
         let srv = spawn_mock_diarizer(
-            sock.clone(),
+            &sock,
             vec![
                 SpeakerTurn {
                     start: 0.0,
@@ -876,8 +876,7 @@ mod tests {
                     speaker: 1,
                 },
             ],
-        )
-        .await;
+        );
 
         let files = Arc::new(FileJobs::default());
         files.set_backend_dir(Some(dir.clone()));
@@ -949,14 +948,13 @@ mod tests {
         // Case 2: one speaker -> no labels at all.
         drop(std::fs::remove_file(&sock));
         let srv2 = spawn_mock_diarizer(
-            sock.clone(),
+            &sock,
             vec![SpeakerTurn {
                 start: 0.0,
                 end: 2.0,
                 speaker: 0,
             }],
-        )
-        .await;
+        );
         let (queued2, _write2) = job("files", "solo.txt");
         assert!(files.submit(queued2));
         files.set_pcm_tee(Arc::new(Mutex::new(vec![0u8; 3200])));

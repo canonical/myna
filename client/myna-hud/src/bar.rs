@@ -112,12 +112,8 @@ mod imp {
                 let half = pulse.width / 2.0;
                 let x0 = w * (centre - half).clamp(0.0, 1.0);
                 let x1 = w * (centre + half).clamp(0.0, 1.0);
-                let block = graphene::Rect::new(
-                    to_f32(x0),
-                    to_f32(bar_y),
-                    to_f32(x1 - x0),
-                    to_f32(bar_h),
-                );
+                let block =
+                    graphene::Rect::new(to_f32(x0), to_f32(bar_y), to_f32(x1 - x0), to_f32(bar_h));
                 let block_rounded = gsk::RoundedRect::from_rect(block, radius);
                 snapshot.push_rounded_clip(&block_rounded);
                 snapshot.append_color(&color.with_alpha(to_f32(pulse.alpha)), &block);

@@ -84,9 +84,9 @@ pub async fn scan(sources: &[Source]) -> Catalog {
         }
         match wire::capabilities(&source.socket, CAPABILITIES_WITHIN).await {
             Ok(Capabilities { models, tasks, .. }) => {
-                models
-                    .iter()
-                    .for_each(|cap| catalog.add(&source.socket, cap));
+                for cap in &models {
+                    catalog.add(&source.socket, cap);
+                }
                 catalog.served.push(Served {
                     snap: source.snap.clone(),
                     models,

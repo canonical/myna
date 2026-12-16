@@ -132,15 +132,13 @@ fn conservative_edit(input: &str, answer: &str) -> Result<(), Rejected> {
                 .take_while(|&k| said(i, k).len() <= LONGEST_DROP + 1)
                 .filter(|&k| heard.get(k) == Some(kept_word))
             {
-                match droppable(&said(i, next)) {
-                    Err(w) => note(w, &mut why),
-                    Ok(()) => {
-                        let total = so_far + said(i, next).len();
-                        if let Some(cell) =
-                            fewest.get_mut(next + 1).and_then(|row| row.get_mut(j + 1))
-                        {
-                            *cell = Some(cell.map_or(total, |best| best.min(total)));
-                        }
+                if let Err(w) = droppable(&said(i, next)) {
+                    note(w, &mut why);
+                } else {
+                    let total = so_far + said(i, next).len();
+                    if let Some(cell) = fewest.get_mut(next + 1).and_then(|row| row.get_mut(j + 1))
+                    {
+                        *cell = Some(cell.map_or(total, |best| best.min(total)));
                     }
                 }
             }
@@ -152,12 +150,11 @@ fn conservative_edit(input: &str, answer: &str) -> Result<(), Rejected> {
             continue;
         };
         let rest = said(i, n);
-        match droppable(&rest) {
-            Err(w) => note(w, &mut why),
-            Ok(()) => {
-                let total = so_far + rest.len();
-                best = Some(best.map_or(total, |b| b.min(total)));
-            }
+        if let Err(w) = droppable(&rest) {
+            note(w, &mut why);
+        } else {
+            let total = so_far + rest.len();
+            best = Some(best.map_or(total, |b| b.min(total)));
         }
     }
     match best {

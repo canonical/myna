@@ -199,7 +199,7 @@ struct ModeInputs {
 }
 
 impl ModeInputs {
-    fn effective(&self) -> myna_core::EffectiveMode {
+    fn effective(self) -> myna_core::EffectiveMode {
         myna_core::effective_mode(self.choice, self.backend_streams)
     }
 }
@@ -532,11 +532,11 @@ impl LiveSettings {
     }
 
     fn apply_preedit(&self, preedit: bool, reason: &str) {
-        if self.preedit.get() != preedit {
+        if self.preedit.get() == preedit {
+            myna_core::dbg_log!("settings", "preedit stays {preedit} ({reason})");
+        } else {
             myna_core::info_log!("settings", "preedit -> {preedit} ({reason})");
             self.preedit.set(preedit);
-        } else {
-            myna_core::dbg_log!("settings", "preedit stays {preedit} ({reason})");
         }
     }
 }
@@ -1026,7 +1026,7 @@ fn spawn_captions(
     };
     let text_dir = match &socket {
         BackendSocket::Search(dir) => Some(dir.clone()),
-        _ => None,
+        BackendSocket::Fixed(_) => None,
     };
     let sessions = Arc::new(CaptionBackend {
         socket,
@@ -2566,7 +2566,7 @@ mod tests {
     /// A backend that answers `capabilities.query` the way `transport_ws.py`
     /// does: greeting first, then one reply. Any other opening frame (a
     /// session) is dropped.
-    async fn fake_backend(streaming: Option<bool>) -> (tempdir::Dir, PathBuf) {
+    fn fake_backend(streaming: Option<bool>) -> (tempdir::Dir, PathBuf) {
         use futures_util::{SinkExt, StreamExt};
         use tokio_tungstenite::tungstenite::Message;
 
@@ -2622,7 +2622,7 @@ mod tests {
     #[tokio::test]
     async fn a_press_asks_the_backend_whether_it_streams() {
         for streaming in [Some(true), Some(false), None] {
-            let (_dir, path) = fake_backend(streaming).await;
+            let (_dir, path) = fake_backend(streaming);
             assert_eq!(backend_streams(&path).await, streaming);
         }
     }
@@ -2632,7 +2632,7 @@ mod tests {
     /// itself then does.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_press_session_learns_the_backend_mode() {
-        let (_dir, path) = fake_backend(Some(false)).await;
+        let (_dir, path) = fake_backend(Some(false));
         let args = Args {
             backend: Some(BackendSocket::Fixed(path)),
             ..Default::default()

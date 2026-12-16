@@ -225,32 +225,29 @@ impl Indicator for NotifyIndicator {
             }
         );
         let is_error = matches!(&state, IndicatorState::Error { .. });
-        match toast_text(&state) {
-            Some(text) => {
-                // Plasma refuses an identical Notify in quick succession. An
-                // error is sent again: the user may have closed the toast.
-                if !is_error && self.live.as_ref().is_some_and(|(_, t)| *t == text) {
-                    return;
-                }
-                self.abort_pending();
-                let hold = (self.hold_ms_for)(&text.1);
-                // A refused replacement leaves the old toast up: keep its id.
-                if let Some(id) = self.show(&text, is_error).await {
-                    self.live = Some((id, text));
-                }
-                if is_notice {
-                    self.schedule_auto_hide(hold);
-                }
+        if let Some(text) = toast_text(&state) {
+            // Plasma refuses an identical Notify in quick succession. An
+            // error is sent again: the user may have closed the toast.
+            if !is_error && self.live.as_ref().is_some_and(|(_, t)| *t == text) {
+                return;
             }
-            None => {
-                // `Hidden` from server auto-dismiss of a notice — keep
-                // showing locally until our own timer completes.
-                if self.pending_hide.is_some() {
-                    return;
-                }
-                if let Some((id, _)) = self.live.take() {
-                    self.toasts.close(id).await;
-                }
+            self.abort_pending();
+            let hold = (self.hold_ms_for)(&text.1);
+            // A refused replacement leaves the old toast up: keep its id.
+            if let Some(id) = self.show(&text, is_error).await {
+                self.live = Some((id, text));
+            }
+            if is_notice {
+                self.schedule_auto_hide(hold);
+            }
+        } else {
+            // `Hidden` from server auto-dismiss of a notice — keep
+            // showing locally until our own timer completes.
+            if self.pending_hide.is_some() {
+                return;
+            }
+            if let Some((id, _)) = self.live.take() {
+                self.toasts.close(id).await;
             }
         }
     }

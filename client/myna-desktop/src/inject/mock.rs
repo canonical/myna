@@ -364,16 +364,13 @@ impl Target for MockTarget {
         let refusal = self.refusal();
         let mut log = self.log.lock().unwrap();
         log.order.push("commit");
-        match refusal {
-            Some(err) => {
-                log.refused.push(text.to_string());
-                Err(err)
-            }
-            None => {
-                log.commits.push(text.to_string());
-                self.field.shown.lock().unwrap().text.push_str(text);
-                Ok(())
-            }
+        if let Some(err) = refusal {
+            log.refused.push(text.to_string());
+            Err(err)
+        } else {
+            log.commits.push(text.to_string());
+            self.field.shown.lock().unwrap().text.push_str(text);
+            Ok(())
         }
     }
 

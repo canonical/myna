@@ -43,7 +43,7 @@ pub mod wire_state {
 /// total — the output is always one of the seven wire states, so no
 /// transcript text can ever cross into the payload through this path (C3).
 pub fn map_state(state: &IndicatorState, ready_seen: bool) -> &'static str {
-    use wire_state::*;
+    use wire_state::{ERROR, FINALIZING, IDLE, LOADING, NOTICE, RECORDING, TRANSCRIBING};
     match state {
         IndicatorState::Hidden => IDLE,
         IndicatorState::Recording if ready_seen => RECORDING,

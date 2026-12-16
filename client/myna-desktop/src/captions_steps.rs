@@ -207,6 +207,7 @@ fn alike(a: &str, b: &str) -> f64 {
     let (a, b) = (words(a), words(b));
     #[expect(
         clippy::as_conversions,
+        clippy::cast_precision_loss,
         reason = "word-set sizes to f64 for Jaccard similarity ratio"
     )]
     let (shared, all) = (

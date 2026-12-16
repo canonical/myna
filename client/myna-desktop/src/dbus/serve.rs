@@ -255,7 +255,7 @@ fn preview_sounds(
 #[zbus::interface(name = "com.canonical.Myna.Dictation")]
 impl DictationObject {
     /// `Toggle`: start dictation if idle, else stop it.
-    async fn toggle(&self) {
+    fn toggle(&self) {
         // A dictation still being processed cannot be followed by another:
         // say what runs, and how to end it.
         if self.activity.as_ref().is_some_and(|a| a.busy()) {
@@ -268,7 +268,7 @@ impl DictationObject {
 
     /// `SkipStep`: stop waiting for the step in progress; its text goes on
     /// as it was. False when no step is running.
-    async fn skip_step(&self) -> bool {
+    fn skip_step(&self) -> bool {
         self.activity.as_ref().is_some_and(|a| a.skip())
     }
 
@@ -276,7 +276,7 @@ impl DictationObject {
     /// being processed. One press skips the step that runs, a second within
     /// a short window cancels the dictation. The surface that grabbed the
     /// key only reports presses; what they mean is decided here, once.
-    async fn escape(&self) {
+    fn escape(&self) {
         if let Some(activity) = &self.activity {
             let meant = activity.escape();
             myna_core::dbg_log!("dbus", "Escape -> {meant:?}");
@@ -285,7 +285,7 @@ impl DictationObject {
 
     /// `ToggleSetup`: `Toggle`, running the dictation setup `id` instead of
     /// the one in use when it starts a session. A setup's own keys call it.
-    async fn toggle_setup(&self, id: &str) {
+    fn toggle_setup(&self, id: &str) {
         if let Some(trigger) = &self.trigger {
             trigger.poke_setup(Some(id.to_owned()));
         }
@@ -296,7 +296,7 @@ impl DictationObject {
     /// (no pill, no cues, no press), that saves its
     /// text to `name`, a file granted to the daemon; `FileResult` follows. Refused
     /// while a dictation or another file is under way.
-    async fn transcribe_file(
+    fn transcribe_file(
         &self,
         setup: &str,
         name: &str,
@@ -345,7 +345,7 @@ impl DictationObject {
     /// press does; `TextModels` follows once they have answered, if it
     /// changed. Myna Settings calls it so a provider installed or refreshed
     /// since shows without a dictation.
-    async fn scan_text_models(&self) {
+    fn scan_text_models(&self) {
         if let Some(rescan) = &self.rescan {
             rescan.notify_one();
         }
@@ -354,7 +354,7 @@ impl DictationObject {
     /// `PreviewSounds`: play the start, stop and error cues of the set named
     /// by its `sound-set` nick, whatever the setting holds. Returns once the
     /// preview is queued, not when it has played.
-    async fn preview_sounds(&self, set: &str) -> Result<(), PreviewError> {
+    fn preview_sounds(&self, set: &str) -> Result<(), PreviewError> {
         let state = self
             .served
             .lock()
@@ -368,7 +368,7 @@ impl DictationObject {
 
     /// `TakeClipboard`: the text of clipboard request `id`, for the one
     /// component that owns the clipboard. Only the first caller gets it.
-    async fn take_clipboard(&self, id: &str) -> zbus::fdo::Result<String> {
+    fn take_clipboard(&self, id: &str) -> zbus::fdo::Result<String> {
         self.clipboard
             .as_ref()
             .and_then(|broker| broker.take(id))
@@ -376,7 +376,7 @@ impl DictationObject {
     }
 
     /// `ClipboardOwned`: whether the desktop now holds request `id`'s text.
-    async fn clipboard_owned(&self, id: &str, ok: bool) {
+    fn clipboard_owned(&self, id: &str, ok: bool) {
         if let Some(broker) = &self.clipboard {
             broker.owned(id, ok);
         }
@@ -386,7 +386,11 @@ impl DictationObject {
     /// bus name is the identity; the call is idempotent and the server
     /// monitors `NameOwnerChanged` so a crashed client is pruned without an
     /// explicit `UnregisterClient`. Returns the current client count.
-    async fn register_client(&self, #[zbus(header)] header: Header<'_>) -> u32 {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "zbus #[zbus(header)] parameter is passed by value"
+    )]
+    fn register_client(&self, #[zbus(header)] header: Header<'_>) -> u32 {
         let sender = header.sender().map(ToString::to_string).unwrap_or_default();
         if sender.is_empty() {
             return u32::try_from(self.clients.len()).unwrap_or(u32::MAX);
@@ -397,7 +401,11 @@ impl DictationObject {
     }
 
     /// `UnregisterClient`: the HUD is going away. Idempotent.
-    async fn unregister_client(&self, #[zbus(header)] header: Header<'_>) -> u32 {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "zbus #[zbus(header)] parameter is passed by value"
+    )]
+    fn unregister_client(&self, #[zbus(header)] header: Header<'_>) -> u32 {
         let sender = header.sender().map(ToString::to_string).unwrap_or_default();
         if sender.is_empty() {
             return u32::try_from(self.clients.len()).unwrap_or(u32::MAX);
@@ -408,7 +416,7 @@ impl DictationObject {
     }
 
     #[zbus(property)]
-    async fn state(&self) -> String {
+    fn state(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -417,7 +425,7 @@ impl DictationObject {
     }
 
     #[zbus(property)]
-    async fn audio_rms(&self) -> f64 {
+    fn audio_rms(&self) -> f64 {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -425,7 +433,7 @@ impl DictationObject {
     }
 
     #[zbus(property)]
-    async fn audio_peak(&self) -> f64 {
+    fn audio_peak(&self) -> f64 {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -434,7 +442,7 @@ impl DictationObject {
 
     /// Chunks refused because the session was already over. Only ever a bug.
     #[zbus(property)]
-    async fn audio_dropped_not_active(&self) -> u64 {
+    fn audio_dropped_not_active(&self) -> u64 {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -444,7 +452,7 @@ impl DictationObject {
     /// `InputOffset`: the last session's median chunk mean, signed linear full
     /// scale (its DC offset); NaN until a session has ended.
     #[zbus(property)]
-    async fn input_offset(&self) -> f64 {
+    fn input_offset(&self) -> f64 {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -453,7 +461,7 @@ impl DictationObject {
 
     /// `InputNoiseFloor`: the quietest the last session's input got.
     #[zbus(property)]
-    async fn input_noise_floor(&self) -> f64 {
+    fn input_noise_floor(&self) -> f64 {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -463,7 +471,7 @@ impl DictationObject {
     /// `InputSpeechLevel`: the loudest sustained voice in the last session,
     /// 0 when none was heard.
     #[zbus(property)]
-    async fn input_speech_level(&self) -> f64 {
+    fn input_speech_level(&self) -> f64 {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -473,7 +481,7 @@ impl DictationObject {
     /// `InputSnr`: the last session's speech-band signal-to-noise ratio in
     /// dB; NaN until a session has ended, or when it had too little sound.
     #[zbus(property)]
-    async fn input_snr(&self) -> f64 {
+    fn input_snr(&self) -> f64 {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -481,7 +489,7 @@ impl DictationObject {
     }
 
     #[zbus(property)]
-    async fn status_message(&self) -> String {
+    fn status_message(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -491,7 +499,7 @@ impl DictationObject {
 
     /// `Activation`: how the key reaches the daemon, always `control` now.
     #[zbus(property)]
-    async fn activation(&self) -> String {
+    fn activation(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -502,7 +510,7 @@ impl DictationObject {
     /// `LastError`: the latest failure's headline, as `StatusMessage` showed
     /// it; empty until one happens, and never cleared.
     #[zbus(property)]
-    async fn last_error(&self) -> String {
+    fn last_error(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -513,7 +521,7 @@ impl DictationObject {
     /// `LastErrorDetail`: the untranslated cause behind `LastError`. May name
     /// paths; consumers redact before showing or exporting it.
     #[zbus(property)]
-    async fn last_error_detail(&self) -> String {
+    fn last_error_detail(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -524,7 +532,7 @@ impl DictationObject {
     /// `LastErrorTime`: when `LastError` was set, in microseconds since the
     /// epoch; 0 for never.
     #[zbus(property)]
-    async fn last_error_time(&self) -> i64 {
+    fn last_error_time(&self) -> i64 {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -535,7 +543,7 @@ impl DictationObject {
     /// last session that reached it, empty when it served as configured or
     /// before any session has.
     #[zbus(property)]
-    async fn backend_warning(&self) -> String {
+    fn backend_warning(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -548,7 +556,7 @@ impl DictationObject {
     /// see `dbus::hud_style` for why that reader was removed rather than
     /// repaired.
     #[zbus(property)]
-    async fn hud_style(&self) -> String {
+    fn hud_style(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -557,7 +565,7 @@ impl DictationObject {
     }
 
     #[zbus(property)]
-    async fn draft_text(&self) -> String {
+    fn draft_text(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -566,7 +574,7 @@ impl DictationObject {
     }
 
     #[zbus(property)]
-    async fn draft_tail(&self) -> String {
+    fn draft_tail(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -578,7 +586,7 @@ impl DictationObject {
     /// press, models not installed included: the JSON list of
     /// `myna_graphs::text_wire::Served`, one per provider.
     #[zbus(property)]
-    async fn text_models(&self) -> String {
+    fn text_models(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -589,7 +597,7 @@ impl DictationObject {
     /// `Voices`: the installed voices of the connected voice providers as
     /// of the last press: the JSON list of `myna_core::voice_wire::Voice`.
     #[zbus(property)]
-    async fn voices(&self) -> String {
+    fn voices(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -602,7 +610,7 @@ impl DictationObject {
     /// each costs in memory and what is free. A model with one engine, or no
     /// answer, is not listed.
     #[zbus(property)]
-    async fn model_engines(&self) -> String {
+    fn model_engines(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -616,7 +624,7 @@ impl DictationObject {
     /// `myna_graphs::features::Features`. Diagnostics names a model that lacks
     /// what a setup needs from it.
     #[zbus(property)]
-    async fn features(&self) -> String {
+    fn features(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -627,7 +635,7 @@ impl DictationObject {
     /// `ClipboardRequest`: the id of the latest request to put text on the
     /// clipboard. The text is fetched with `TakeClipboard`, never broadcast.
     #[zbus(property)]
-    async fn clipboard_request(&self) -> String {
+    fn clipboard_request(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -637,7 +645,7 @@ impl DictationObject {
 
     /// `FileResult`: how the latest file ended, as JSON `{name, ok, message}`.
     #[zbus(property)]
-    async fn file_result(&self) -> String {
+    fn file_result(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -649,7 +657,7 @@ impl DictationObject {
     /// (`{"captions": [{id, name, source, stream, status, message, text, stable}]}`); empty
     /// until one runs. A caption window follows it.
     #[zbus(property)]
-    async fn captions(&self) -> String {
+    fn captions(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -661,7 +669,7 @@ impl DictationObject {
     /// `Captions` but including the setups that have no Captions on screen, for
     /// Settings. The overlays follow `Captions`, which has only the others.
     #[zbus(property)]
-    async fn caption_status(&self) -> String {
+    fn caption_status(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -672,7 +680,7 @@ impl DictationObject {
     /// `CaptionsAnnounce`: whether the shell tells a screen reader each
     /// finished sentence, from the `captions-announce` setting.
     #[zbus(property)]
-    async fn captions_announce(&self) -> bool {
+    fn captions_announce(&self) -> bool {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -683,7 +691,7 @@ impl DictationObject {
     /// for the captions, as JSON (`{}` while none is set), from the
     /// `captions-font`, `captions-opacity` and `captions-tint` settings.
     #[zbus(property)]
-    async fn captions_look(&self) -> String {
+    fn captions_look(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -695,7 +703,7 @@ impl DictationObject {
     /// (`myna_core::activity::Activity`); empty when nothing is. A reader
     /// counts the elapsed time on its own clock.
     #[zbus(property)]
-    async fn activity(&self) -> String {
+    fn activity(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -706,7 +714,7 @@ impl DictationObject {
     /// `Announcement`: what a screen reader is to be told, as JSON
     /// (`myna_core::activity::Announcement`); a new `seq` is a new one.
     #[zbus(property)]
-    async fn announcement(&self) -> String {
+    fn announcement(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -718,7 +726,7 @@ impl DictationObject {
     /// writes the settings store, which stays the source of truth: the value
     /// follows once the daemon has read the change back.
     #[zbus(property)]
-    async fn active_chain(&self) -> String {
+    fn active_chain(&self) -> String {
         self.served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -727,7 +735,11 @@ impl DictationObject {
     }
 
     #[zbus(property)]
-    async fn set_active_chain(&self, id: String) -> zbus::fdo::Result<()> {
+    #[expect(
+        clippy::unused_self,
+        reason = "zbus interface property setter requires &self"
+    )]
+    fn set_active_chain(&self, id: String) -> zbus::fdo::Result<()> {
         let store = myna_settings::settings::Store::open()
             .ok_or_else(|| zbus::fdo::Error::Failed("no settings schema".into()))?;
         let id = Some(id).filter(|id| !id.is_empty());
@@ -1202,7 +1214,6 @@ mod tests {
         let fd = zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read));
         object
             .transcribe_file("files", "/run/user/1000/doc/ab/talk.txt", fd)
-            .await
             .unwrap();
         assert_eq!(files.setup().as_deref(), Some("files"));
         assert_eq!(poke.requested().get(), None, "no press was asked for");
@@ -1236,9 +1247,8 @@ mod tests {
         let fd = zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read));
         object
             .transcribe_file("files", "/run/user/1000/doc/ab/talk.txt", fd)
-            .await
             .unwrap();
-        assert_eq!(object.file_result().await, "");
+        assert_eq!(object.file_result(), "");
     }
 
     /// Between sessions every set previews, whatever is showing.

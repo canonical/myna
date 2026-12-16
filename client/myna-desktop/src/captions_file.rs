@@ -7,6 +7,10 @@ const SPACED: [char; 4] = ['.', '?', '!', '…'];
 const FULL_WIDTH: [char; 3] = ['。', '？', '！'];
 
 #[derive(Debug, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent sentence-boundary punctuation state flags"
+)]
 pub struct Lines {
     /// The current line has text.
     open: bool,

@@ -58,28 +58,17 @@ impl DictationState {
     /// Anything else is a controller bug — [`advance`] panics on it, and the
     /// legal/illegal tables are asserted in tests (T005).
     pub fn can_transition(self, to: DictationState) -> bool {
-        use DictationState::*;
+        use DictationState::{
+            Cancelled, Completed, Error, Finalizing, Idle, Recording, Starting, Transcribing,
+        };
         matches!(
             (self, to),
             (Idle, Starting)
-                | (Starting, Recording)
-                | (Starting, Cancelled)
-                | (Starting, Error)
-                | (Starting, Idle)
-                | (Recording, Transcribing)
-                | (Recording, Finalizing)
-                | (Recording, Cancelled)
-                | (Recording, Error)
-                | (Transcribing, Recording)
-                | (Transcribing, Finalizing)
-                | (Transcribing, Cancelled)
-                | (Transcribing, Error)
-                | (Finalizing, Completed)
-                | (Finalizing, Cancelled)
-                | (Finalizing, Error)
-                | (Completed, Idle)
-                | (Cancelled, Idle)
-                | (Error, Idle)
+                | (Starting, Recording | Cancelled | Error | Idle)
+                | (Recording, Transcribing | Finalizing | Cancelled | Error)
+                | (Transcribing, Recording | Finalizing | Cancelled | Error)
+                | (Finalizing, Completed | Cancelled | Error)
+                | (Completed | Cancelled | Error, Idle)
         )
     }
 }
@@ -638,7 +627,7 @@ impl DesktopController {
                 };
                 match edge {
                     Some(TriggerEdge::Press) => break,
-                    Some(TriggerEdge::Release) => continue,
+                    Some(TriggerEdge::Release) => {}
                     None => return RunEnd::TriggerClosed,
                 }
             }
@@ -650,6 +639,10 @@ impl DesktopController {
     #[expect(
         clippy::too_many_lines,
         reason = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
+    )]
+    #[expect(
+        clippy::similar_names,
+        reason = "stats (AudioStats) and state (DictationState) are distinct domain terms"
     )]
     async fn run_one_utterance(&mut self) {
         advance(&mut self.state, DictationState::Starting);
@@ -901,11 +894,7 @@ impl DesktopController {
         }
         let mut unprocessed = std::mem::take(&mut held.lost);
         let recorded = match (&outcome, ending) {
-            (Ok(SessionOutcome::Aborted), _) => {
-                crate::hold::append(&mut unprocessed, &utterance.buffer.pending);
-                history::Outcome::Cancelled
-            }
-            (_, Ending::Cancelled) => {
+            (Ok(SessionOutcome::Aborted), _) | (_, Ending::Cancelled) => {
                 crate::hold::append(&mut unprocessed, &utterance.buffer.pending);
                 history::Outcome::Cancelled
             }
@@ -1057,8 +1046,7 @@ impl DesktopController {
 /// would refuse every field such a backend sees. The one place to change it.
 fn dictates_into(detection: Support) -> bool {
     match detection {
-        Support::Supported => true,
-        Support::Unknown => true,
+        Support::Supported | Support::Unknown => true,
     }
 }
 
@@ -1302,6 +1290,10 @@ struct Utterance {
     warning: Option<PendingWarning>,
     /// How the model served this session: `None` until it is ready, then its
     /// latest warning's headline, if any. Unlike `warning`, never deduplicated.
+    #[expect(
+        clippy::option_option,
+        reason = "distinguishes not-ready (None), ready-clean (Some(None)), and ready-warned (Some(Some(_)))"
+    )]
     serving: Option<Option<String>>,
 }
 

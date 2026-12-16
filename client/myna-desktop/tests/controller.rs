@@ -189,8 +189,7 @@ async fn focus_out_protection_holds_for_every_utterance() {
     assert_eq!(log.acquires, 2, "both utterances ran");
     assert!(
         log.attempts() == 0,
-        "focus-out must suppress commits in EVERY utterance, got {:?}",
-        log
+        "focus-out must suppress commits in EVERY utterance, got {log:?}"
     );
     assert_eq!(controller.state(), DictationState::Idle);
 }
@@ -262,8 +261,7 @@ async fn focus_out_while_acquiring_commits_nothing() {
         let log = inject_log.lock().unwrap();
         assert!(
             log.attempts() == 0,
-            "a FocusOut during acquire must suppress every commit, got {:?}",
-            log
+            "a FocusOut during acquire must suppress every commit, got {log:?}"
         );
         assert_eq!(
             log.releases, 0,
@@ -945,7 +943,7 @@ async fn a_salvage_that_transcribed_nothing_still_reports_the_device() {
     // "No speech detected" would blame the user for a microphone that died.
     let (inject_log, states, _state) = salvaged_utterance("").await;
 
-    assert!(inject_log.lock().unwrap().attempts() == 0);
+    assert_eq!(inject_log.lock().unwrap().attempts(), 0);
     assert_eq!(
         states.last(),
         Some(&IndicatorState::critical("Some audio lost")),
@@ -1578,7 +1576,12 @@ async fn retiring_waits_out_the_idle_time_and_can_be_taken_back() {
     let (mut controller, _edges, retire, _log) = retiring(Arc::default());
     let run = tokio::spawn(async move { controller.run().await });
     retire.send(true).unwrap();
-    tokio::time::sleep(RETIRE_AFTER_IDLE - Duration::from_secs(1)).await;
+    tokio::time::sleep(
+        RETIRE_AFTER_IDLE
+            .checked_sub(Duration::from_secs(1))
+            .unwrap(),
+    )
+    .await;
     assert!(!run.is_finished(), "the last notice is still up");
     retire.send(false).unwrap();
     tokio::time::sleep(A_MINUTE).await;

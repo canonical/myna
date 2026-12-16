@@ -131,8 +131,8 @@ impl Player {
             })?;
         Ok(Self {
             jobs,
-            previewing,
             quiet,
+            previewing,
         })
     }
 
@@ -240,13 +240,17 @@ mod tests {
         let x: Vec<f64> = samples.iter().map(|&s| f64::from(s)).collect();
         let shelf = biquad(
             &x,
-            [1.53512485958697, -2.69169618940638, 1.19839281085285],
-            [-1.69065929318241, 0.73248077421585],
+            [
+                1.535_124_859_586_97,
+                -2.691_696_189_406_38,
+                1.198_392_810_852_85,
+            ],
+            [-1.690_659_293_182_41, 0.732_480_774_215_85],
         );
         let y = biquad(
             &shelf,
             [1.0, -2.0, 1.0],
-            [-1.99004745483398, 0.99007225036621],
+            [-1.990_047_454_833_98, 0.990_072_250_366_21],
         );
         let block = 2400_usize;
         let block_f64 = f64::from(u16::try_from(block).unwrap());
@@ -254,10 +258,11 @@ mod tests {
             .step_by(block / 2)
             .map(|i| y[i..i + block].iter().map(|v| v * v).sum::<f64>() / block_f64)
             .collect();
-        let gate = power.iter().cloned().fold(0.0, f64::max) * 0.01;
+        let gate = power.iter().copied().fold(0.0, f64::max) * 0.01;
         let kept: Vec<f64> = power.into_iter().filter(|&p| p > gate).collect();
         #[expect(
             clippy::as_conversions,
+            clippy::cast_precision_loss,
             reason = "test gated block count to f64 for LUFS"
         )]
         let kept_len = kept.len() as f64;
@@ -319,7 +324,7 @@ mod tests {
     fn recording_player(set: Live<SoundSet>) -> (Player, Heard, Arc<Mutex<Vec<Duration>>>) {
         let (played, heard) = mpsc::channel();
         let pauses = Arc::new(Mutex::new(Vec::new()));
-        let player = Player::spawn_with(
+        let sound_player = Player::spawn_with(
             set,
             move |clip| {
                 played.send(fingerprint(clip)).unwrap();
@@ -331,7 +336,7 @@ mod tests {
             },
         )
         .unwrap();
-        (player, heard, pauses)
+        (sound_player, heard, pauses)
     }
 
     fn next(heard: &Heard) -> (usize, Vec<f32>) {
@@ -397,7 +402,7 @@ mod tests {
     fn a_preview_during_a_preview_is_refused_until_it_ends() {
         let (gate, opened) = mpsc::channel::<()>();
         let (played, heard) = mpsc::channel();
-        let player = Player::spawn_with(
+        let sound_player = Player::spawn_with(
             Live::new(SoundSet::Myna),
             move |clip| {
                 opened.recv().unwrap();
@@ -407,7 +412,7 @@ mod tests {
             |_| {},
         )
         .unwrap();
-        let previewer = player.previewer();
+        let previewer = sound_player.previewer();
 
         assert_eq!(previewer.preview(SoundSet::Hum), Ok(()));
         assert_eq!(previewer.preview(SoundSet::Tine), Err(PreviewBusy));

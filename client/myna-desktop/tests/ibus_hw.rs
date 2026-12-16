@@ -765,7 +765,11 @@ async fn the_engine_leaves_the_keyboard_layout_to_the_user() {
 }
 
 fn long_text() -> String {
-    (1..=120).map(|i| format!("w{i:03} ")).collect()
+    use std::fmt::Write as _;
+    (1..=120).fold(String::new(), |mut out, i| {
+        write!(out, "w{i:03} ").expect("String write is infallible");
+        out
+    })
 }
 
 /// #73: an XIM client's long commit arrives in pieces a Windows application

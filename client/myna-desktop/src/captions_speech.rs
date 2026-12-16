@@ -46,7 +46,7 @@ const FASTEST: f32 = 1.5;
 /// waited `waited` for its turn: it rises evenly from the voice's own pace to
 /// [`FASTEST`] as the wait grows, and is back to its own once it has caught up.
 fn speed_for(waited: Duration) -> f32 {
-    let span = (CATCH_UP_FULL - CATCH_UP_FROM).as_secs_f32();
+    let span = CATCH_UP_FULL.saturating_sub(CATCH_UP_FROM).as_secs_f32();
     let into = waited.saturating_sub(CATCH_UP_FROM).as_secs_f32();
     1.0 + (FASTEST - 1.0) * (into / span).min(1.0)
 }

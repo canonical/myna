@@ -316,7 +316,9 @@ fn gradient_chain_covers_0_to_1() {
         "starts at 0"
     );
     assert!(
-        positions.iter().any(|(_, to)| (*to - 1.0).abs() < f64::EPSILON),
+        positions
+            .iter()
+            .any(|(_, to)| (*to - 1.0).abs() < f64::EPSILON),
         "ends at 1"
     );
     assert!(

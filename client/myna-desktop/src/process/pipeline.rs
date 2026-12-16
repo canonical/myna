@@ -614,9 +614,9 @@ impl Pipeline {
         });
     }
 
-    fn delivering(&self, to_do: bool, name: String) {
+    fn delivering(&self, to_do: bool, name: &str) {
         if let (Some(activity), true) = (&self.activity, to_do) {
-            activity.begin(Kind::Delivering, &name);
+            activity.begin(Kind::Delivering, name);
         }
     }
 
@@ -779,7 +779,7 @@ impl Processor for Pipeline {
         if ending != Ending::Cancelled {
             if let Some(graph) = &self.started.0 {
                 let mut report = deliver::save(graph, &entry.typed);
-                self.delivering(deliver::copies(graph, &entry.typed), gettext("Clipboard"));
+                self.delivering(deliver::copies(graph, &entry.typed), &gettext("Clipboard"));
                 let copied = match &self.clipboard {
                     Some(clipboard) => deliver::copy(clipboard.as_ref(), graph, &entry.typed).await,
                     None => deliver::copy(&NoClipboard, graph, &entry.typed).await,
@@ -790,7 +790,7 @@ impl Processor for Pipeline {
                 let catalog = self.catalog.borrow().clone();
                 let (heard, spoken_in) =
                     for_speaking(graph, self.started.1.as_deref(), &catalog, &entry.typed).await;
-                self.delivering(deliver::speaks(graph, &heard), gettext("Read aloud"));
+                self.delivering(deliver::speaks(graph, &heard), &gettext("Read aloud"));
                 let spoken =
                     deliver::speak(self.speaker.as_ref(), graph, Some(&spoken_in), &heard).await;
                 self.delivered(&spoken);

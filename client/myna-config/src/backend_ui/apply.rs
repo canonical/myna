@@ -908,15 +908,15 @@ pub(super) mod tests {
             let mut snapshot = crate::domain::BackendSnapshot::empty(
                 backend.clone().with_modelctl_app("myna-parakeet.modelctl"),
             );
-            let configuration = self
-                .configuration
-                .borrow()
-                .iter()
-                .fold(String::new(), |mut out, (key, value)| {
-                    use std::fmt::Write as _;
-                    writeln!(out, "{key}: {value}").unwrap();
-                    out
-                });
+            let configuration =
+                self.configuration
+                    .borrow()
+                    .iter()
+                    .fold(String::new(), |mut out, (key, value)| {
+                        use std::fmt::Write as _;
+                        writeln!(out, "{key}: {value}").unwrap();
+                        out
+                    });
             snapshot.set_modelctl_config(
                 crate::domain::parse_modelctl_config(&configuration).expect("modelctl parse"),
             );

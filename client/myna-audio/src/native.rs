@@ -1622,7 +1622,10 @@ mod tests {
         sup.linking(connected);
         assert_eq!(sup.tick(t0 + SILENCE_TIMEOUT, false), None);
         assert_eq!(
-            sup.tick((connected + SILENCE_TIMEOUT).checked_sub(MS).unwrap(), false),
+            sup.tick(
+                (connected + SILENCE_TIMEOUT).checked_sub(MS).unwrap(),
+                false
+            ),
             None
         );
         assert_eq!(
