@@ -257,10 +257,6 @@ pub async fn serve(
 }
 
 /// Run the queued job, if there is one, to its result.
-#[expect(
-    clippy::too_many_lines,
-    reason = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
-)]
 pub async fn run_queued(
     files: &FileJobs,
     session: &mut dyn SessionFactory,
@@ -339,65 +335,75 @@ pub async fn run_queued(
         });
         return;
     }
-    if let Some(tee) = files.take_pcm_tee() {
-        let pcm = std::mem::take(
-            &mut *tee
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
-        let dir = files.backend_dir();
-        let said = !text.trim().is_empty() && !pcm.is_empty();
-        let sock = said
-            .then(|| crate::diarization::discover_socket(dir.as_deref()))
-            .flatten();
-        if !said {
-            // No speech: nobody to label, and "No speech found" says so.
-        } else if words.is_empty() {
-            myna_core::info_log!(
-                "files",
-                "speakers not labelled: no word times from the model"
-            );
-            files.set_unlabelled(gettext(
-                "Speakers were not labelled: the speech model gives no word timings",
-            ));
-        } else if let Some(sock) = sock {
-            if let Some(activity) = activity {
-                activity.begin(Kind::Step, &gettext("Identifying speakers"));
-            }
-            match crate::diarization::run_offline(&sock, &pcm).await {
-                Ok(turns) if !turns.is_empty() => {
-                    let attributed = attribute_words(&words, &turns);
-                    let transcript = build_speaker_transcript(&attributed);
-                    text = transcript.render(&HashMap::new());
-                    if transcript.speakers.len() >= 2 {
-                        files.set_speakers(Some(transcript));
-                    }
-                }
-                Ok(_) => {}
-                Err(e) => {
-                    myna_core::info_log!("files", "offline diarization failed: {e}");
-                    files.set_unlabelled(gettext(
-                        "Speakers were not labelled: speaker identification failed",
-                    ));
-                }
-            }
-            if let Some(activity) = activity {
-                activity.end(crate::activity::Ending::Done);
-            }
-        } else {
-            myna_core::info_log!("files", "speakers not labelled: no diarization provider");
-            files.set_unlabelled(gettext(
-                "Speakers were not labelled: speaker identification is not installed",
-            ));
-        }
-        drop(pcm);
-    }
+    label_speakers(files, &words, &mut text, activity).await;
     if processor.holds() {
         processor.process(text.trim().to_owned()).await;
     } else {
         processor.passed(&text);
     }
     processor.finished(Ending::Typed, "").await;
+}
+
+async fn label_speakers(
+    files: &FileJobs,
+    words: &[Segment],
+    text: &mut String,
+    activity: Option<&Tracker>,
+) {
+    let Some(tee) = files.take_pcm_tee() else {
+        return;
+    };
+    let pcm = std::mem::take(
+        &mut *tee
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    );
+    let dir = files.backend_dir();
+    let said = !text.trim().is_empty() && !pcm.is_empty();
+    let sock = said
+        .then(|| crate::diarization::discover_socket(dir.as_deref()))
+        .flatten();
+    if !said {
+        // No speech: nobody to label, and "No speech found" says so.
+    } else if words.is_empty() {
+        myna_core::info_log!(
+            "files",
+            "speakers not labelled: no word times from the model"
+        );
+        files.set_unlabelled(gettext(
+            "Speakers were not labelled: the speech model gives no word timings",
+        ));
+    } else if let Some(sock) = sock {
+        if let Some(activity) = activity {
+            activity.begin(Kind::Step, &gettext("Identifying speakers"));
+        }
+        match crate::diarization::run_offline(&sock, &pcm).await {
+            Ok(turns) if !turns.is_empty() => {
+                let attributed = attribute_words(words, &turns);
+                let transcript = build_speaker_transcript(&attributed);
+                *text = transcript.render(&HashMap::new());
+                if transcript.speakers.len() >= 2 {
+                    files.set_speakers(Some(transcript));
+                }
+            }
+            Ok(_) => {}
+            Err(e) => {
+                myna_core::info_log!("files", "offline diarization failed: {e}");
+                files.set_unlabelled(gettext(
+                    "Speakers were not labelled: speaker identification failed",
+                ));
+            }
+        }
+        if let Some(activity) = activity {
+            activity.end(crate::activity::Ending::Done);
+        }
+    } else {
+        myna_core::info_log!("files", "speakers not labelled: no diarization provider");
+        files.set_unlabelled(gettext(
+            "Speakers were not labelled: speaker identification is not installed",
+        ));
+    }
+    drop(pcm);
 }
 
 /// What a session that never ran says to the person who gave the file.
@@ -842,11 +848,35 @@ mod tests {
         })
     }
 
+    fn two_sentence_diarized_session(events: mpsc::Sender<OrchestratorEvent>) -> Session {
+        let run: crate::controller::SessionRun = Box::pin(async move {
+            let word = |start, end, text: &str| Segment {
+                start,
+                end,
+                text: text.into(),
+                score: None,
+            };
+            events
+                .send(OrchestratorEvent::Segments(vec![
+                    word(0.1, 0.4, "Hello"),
+                    word(0.45, 0.8, "there."),
+                    word(1.1, 1.4, "Hi"),
+                    word(1.45, 1.8, "back."),
+                ]))
+                .await
+                .unwrap();
+            events
+                .send(OrchestratorEvent::Final("Hello there. Hi back.".into()))
+                .await
+                .unwrap();
+            Ok(SessionOutcome::Completed {
+                transcript: "Hello there. Hi back.".into(),
+            })
+        });
+        (run, myna_core::StopHandle::default()).into()
+    }
+
     #[tokio::test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
-    )]
     async fn two_voice_file_transcribes_with_speaker_labels_and_one_voice_omits_them() {
         use myna_core::diarization::SpeakerTurn;
 
@@ -884,54 +914,13 @@ mod tests {
         files.announce_on(tx);
         let (queued, _write) = job("files", "interview.txt");
         assert!(files.submit(queued));
-        let tee = Arc::new(Mutex::new(vec![0u8; 3200]));
-        files.set_pcm_tee(tee);
+        files.set_pcm_tee(Arc::new(Mutex::new(vec![0u8; 3200])));
 
         let mut taker = Taker {
             files: Arc::clone(&files),
             passed: String::new(),
         };
-        let mut session = |events: mpsc::Sender<OrchestratorEvent>| -> Session {
-            let run: crate::controller::SessionRun = Box::pin(async move {
-                events
-                    .send(OrchestratorEvent::Segments(vec![
-                        Segment {
-                            start: 0.1,
-                            end: 0.4,
-                            text: "Hello".into(),
-                            score: None,
-                        },
-                        Segment {
-                            start: 0.45,
-                            end: 0.8,
-                            text: "there.".into(),
-                            score: None,
-                        },
-                        Segment {
-                            start: 1.1,
-                            end: 1.4,
-                            text: "Hi".into(),
-                            score: None,
-                        },
-                        Segment {
-                            start: 1.45,
-                            end: 1.8,
-                            text: "back.".into(),
-                            score: None,
-                        },
-                    ]))
-                    .await
-                    .unwrap();
-                events
-                    .send(OrchestratorEvent::Final("Hello there. Hi back.".into()))
-                    .await
-                    .unwrap();
-                Ok(SessionOutcome::Completed {
-                    transcript: "Hello there. Hi back.".into(),
-                })
-            });
-            (run, myna_core::StopHandle::default()).into()
-        };
+        let mut session = two_sentence_diarized_session;
 
         run_queued(&files, &mut session, &mut taker, None).await;
         drop(srv.await);

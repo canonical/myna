@@ -8,8 +8,9 @@ src/indicator/notify.rs
 src/controller/mod.rs
 src/controller/state.rs
 src/process/deliver.rs
-src/process/pipeline.rs
+src/process/pipeline/mod.rs
 src/activity.rs
 src/files.rs
-src/captions.rs
+src/captions/mod.rs
+src/captions/follow.rs
 src/captions_speech.rs
