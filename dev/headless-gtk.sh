@@ -60,11 +60,18 @@ case ${1:-} in
 --wayland) backend=wayland; shift ;;
 esac
 if [ "${1:-}" = --shards ]; then
-    shards=${2:-}
+    if [ $# -lt 2 ]; then
+        echo 'headless-gtk: invalid shard count' >&2
+        exit 2
+    fi
+    shards=$2
     shift 2
     [[ $shards =~ ^[1-9][0-9]*$ ]] || { echo 'headless-gtk: invalid shard count' >&2; exit 2; }
-    [ "${*: -1}" = -- ] || { echo 'headless-gtk: sharded command must end with --' >&2; exit 2; }
-    label=${*% --}
+    if [ $# -lt 2 ] || [ "${*: -1}" != -- ]; then
+        echo 'headless-gtk: sharded command must end with --' >&2
+        exit 2
+    fi
+    label="${*:1:$#-1}"
     work=$(mktemp -d)
     pids=()
     trap 'rm -rf "$work"' EXIT
@@ -96,10 +103,12 @@ if [ "${1:-}" = --shards ]; then
         # libtest's name and verdict. Serial tests let us pair a pending
         # name with its standalone verdict without accepting missing tests.
         awk '
+            /^(successes|failures):$/ || /^test result: / { exit }
             /^test .* \.\.\. / {
                 name = $0
                 sub(/^test /, "", name)
                 sub(/ \.\.\. .*/, "", name)
+                sub(/ - should panic$/, "", name)
                 if ($0 ~ / \.\.\. (ok|FAILED|ignored)(,.*)?$/) {
                     print name; name = ""
                 }
