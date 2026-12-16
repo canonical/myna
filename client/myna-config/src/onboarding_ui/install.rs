@@ -339,7 +339,6 @@ impl OnboardingUi {
         });
         self.window.overlay().add_toast(toast);
     }
-
 }
 
 /// Hand an install's progress to its row.
@@ -522,4 +521,3 @@ async fn reread(ui: &std::rc::Weak<OnboardingUi>) {
         ui.take_reading(reading);
     }
 }
-

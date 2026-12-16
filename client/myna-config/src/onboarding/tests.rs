@@ -848,8 +848,7 @@ fn the_model_offer_is_the_family_best_for_the_first_language() {
 
 #[test]
 fn whisper_is_told_the_language_it_was_installed_for() {
-    let spoken =
-        |preferred: &[&str]| spoken_language(&model_offer(preferred, false), preferred);
+    let spoken = |preferred: &[&str]| spoken_language(&model_offer(preferred, false), preferred);
     assert_eq!(spoken(&["bn_IN"]).as_deref(), Some("bn"));
     assert_eq!(spoken(&["cy_GB", "en"]).as_deref(), Some("cy"));
     // glibc's Norwegian Bokmål is Whisper's "no".
@@ -872,10 +871,7 @@ fn a_spoken_language_the_user_chose_is_kept() {
     #[derive(Default)]
     struct Store(std::cell::RefCell<Option<ClientSettingValue>>);
     impl ClientSettings for Store {
-        fn list(
-            &self,
-        ) -> Result<Vec<crate::domain::ClientSettingMetadata>, ClientSettingsError>
-        {
+        fn list(&self) -> Result<Vec<crate::domain::ClientSettingMetadata>, ClientSettingsError> {
             Ok(Vec::new())
         }
         fn get(&self, _key: &str) -> Result<ClientSettingValue, ClientSettingsError> {

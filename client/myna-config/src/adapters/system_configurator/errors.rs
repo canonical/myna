@@ -305,4 +305,3 @@ fn primary_detail(stderr: &str, stdout: &str) -> String {
         "privileged command failed".to_owned()
     }
 }
-

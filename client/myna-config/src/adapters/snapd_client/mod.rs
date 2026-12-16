@@ -439,4 +439,3 @@ pub trait SnapdReads {
         Ok(std::collections::BTreeSet::default())
     }
 }
-

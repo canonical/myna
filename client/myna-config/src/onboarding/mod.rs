@@ -524,4 +524,3 @@ pub fn completes(before: &[Component], after: &[Component]) -> bool {
         .any(|component| !component.id.is_desktop() && !component.satisfied());
     other_missing && settled(after)
 }
-

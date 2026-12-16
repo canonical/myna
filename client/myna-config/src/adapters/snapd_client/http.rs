@@ -218,7 +218,13 @@ fn read_header_block(
                 body: String::new(),
             });
         }
-        let bytes = read_some(stream, scratch, ctx.start, ctx.deadline, ctx.timeout_context)?;
+        let bytes = read_some(
+            stream,
+            scratch,
+            ctx.start,
+            ctx.deadline,
+            ctx.timeout_context,
+        )?;
         if bytes == 0 {
             return Err(SnapdError::Protocol {
                 message: "snapd closed the connection before completing headers".to_owned(),
@@ -253,10 +259,17 @@ fn read_content_length_body(
         if ctx.cancellation.is_cancelled() {
             return Err(SnapdError::Cancelled);
         }
-        let bytes = read_some(stream, scratch, ctx.start, ctx.deadline, ctx.timeout_context)?;
+        let bytes = read_some(
+            stream,
+            scratch,
+            ctx.start,
+            ctx.deadline,
+            ctx.timeout_context,
+        )?;
         if bytes == 0 {
             return Err(SnapdError::Protocol {
-                message: "snapd closed the connection before Content-Length was satisfied".to_owned(),
+                message: "snapd closed the connection before Content-Length was satisfied"
+                    .to_owned(),
                 body: String::from_utf8_lossy(&body).into_owned(),
             });
         }
@@ -288,8 +301,13 @@ fn read_chunked_body(
                 if pending.len() >= MAX_CHUNK_BYTES {
                     return Err(SnapdError::ResponseTooLarge);
                 }
-                let bytes =
-                    read_some(stream, scratch, ctx.start, ctx.deadline, ctx.timeout_context)?;
+                let bytes = read_some(
+                    stream,
+                    scratch,
+                    ctx.start,
+                    ctx.deadline,
+                    ctx.timeout_context,
+                )?;
                 if bytes == 0 {
                     return Err(SnapdError::Protocol {
                         message: "snapd closed the connection during chunked transfer".to_owned(),
@@ -322,7 +340,13 @@ fn read_until_close_body(
         if ctx.cancellation.is_cancelled() {
             return Err(SnapdError::Cancelled);
         }
-        let bytes = read_some(stream, scratch, ctx.start, ctx.deadline, ctx.timeout_context)?;
+        let bytes = read_some(
+            stream,
+            scratch,
+            ctx.start,
+            ctx.deadline,
+            ctx.timeout_context,
+        )?;
         if bytes == 0 {
             return Ok(body);
         }
@@ -437,9 +461,7 @@ fn parse_headers(text: &str) -> Result<Headers, SnapdError> {
                 && existing != new_len
             {
                 return Err(SnapdError::Protocol {
-                    message: format!(
-                        "conflicting Content-Length headers: {existing} vs {new_len}"
-                    ),
+                    message: format!("conflicting Content-Length headers: {existing} vs {new_len}"),
                     body: line.to_owned(),
                 });
             }

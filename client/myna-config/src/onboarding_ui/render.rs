@@ -204,7 +204,6 @@ impl OnboardingUi {
     }
 }
 
-
 /// What a step of the button's run is called, as the line under the button
 /// says it beside the spinner, and as a screen reader hears it.
 fn component_step_name(id: ComponentId) -> String {

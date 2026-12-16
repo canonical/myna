@@ -691,7 +691,6 @@ impl OnboardingUi {
             self.logged.replace(line.to_owned());
         }
     }
-
 }
 
 impl Drop for OnboardingUi {
@@ -708,4 +707,3 @@ impl Drop for OnboardingUi {
         }
     }
 }
-

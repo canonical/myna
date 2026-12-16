@@ -17,7 +17,10 @@ pub enum WidgetKind {
     Choice,
     Text,
     /// A bounded integer: a spin row over the schema's inclusive range.
-    Number { minimum: i64, maximum: i64 },
+    Number {
+        minimum: i64,
+        maximum: i64,
+    },
     /// A boolean key.
     Switch,
     /// A string list: words added and removed one at a time.

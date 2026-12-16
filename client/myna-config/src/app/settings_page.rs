@@ -347,8 +347,7 @@ fn build_choice_row(
                 && let Some(value) = usize::try_from(row.selected())
                     .ok()
                     .and_then(|i| choices.get(i))
-                && let Ok(request) =
-                    controller.set(&key, ClientSettingValue::Choice(value.clone()))
+                && let Ok(request) = controller.set(&key, ClientSettingValue::Choice(value.clone()))
             {
                 persist_request(writer.clone(), Rc::clone(&controller), request, None);
             }
@@ -443,8 +442,7 @@ fn build_switch_row(
             if updating.get() {
                 return;
             }
-            if let Ok(request) =
-                controller.set(&key, ClientSettingValue::Boolean(row.is_active()))
+            if let Ok(request) = controller.set(&key, ClientSettingValue::Boolean(row.is_active()))
             {
                 persist_request(writer.clone(), Rc::clone(&controller), request, None);
             }
@@ -682,4 +680,3 @@ fn persist_request(
         drop(hold);
     });
 }
-

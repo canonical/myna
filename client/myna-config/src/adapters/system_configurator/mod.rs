@@ -20,8 +20,8 @@ use crate::ports::{
 use crate::snap_changes::ChangeInProgress;
 use crate::snap_install::{INSTALL_FLAG, abort_request, install_request};
 
-use self::errors::{execute_plan, map_command_error};
 pub(crate) use self::errors::snapd_error_to_system_error;
+use self::errors::{execute_plan, map_command_error};
 use self::switch_plan::{SwitchStep, validate_switch_plan};
 
 #[cfg(test)]
@@ -315,4 +315,3 @@ pub(super) fn snapd_request(method: &str, path: &str, what: &str) -> String {
 pub(super) fn interface_request(request: &CommandRequest) -> String {
     snapd_request("POST", INTERFACES, &request.arguments().join(" "))
 }
-

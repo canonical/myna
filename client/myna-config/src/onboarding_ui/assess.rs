@@ -149,4 +149,3 @@ pub(super) fn describe(components: &[Component]) -> String {
         .collect::<Vec<_>>()
         .join(", ")
 }
-

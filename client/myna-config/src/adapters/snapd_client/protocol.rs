@@ -443,7 +443,11 @@ pub(super) fn parse_envelope(body: &str) -> Result<Envelope, SnapdError> {
     }
 }
 
-pub(super) fn classify_error(status_code: u16, kind: Option<String>, message: String) -> SnapdError {
+pub(super) fn classify_error(
+    status_code: u16,
+    kind: Option<String>,
+    message: String,
+) -> SnapdError {
     if kind.as_deref() == Some("auth-cancelled") {
         return SnapdError::Cancelled;
     }

@@ -200,4 +200,3 @@ fn request_for_step(step: &SwitchStep) -> &CommandRequest {
         SwitchStep::Interface { request, .. } | SwitchStep::Restart { request } => request,
     }
 }
-

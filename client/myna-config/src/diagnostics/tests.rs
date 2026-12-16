@@ -2,9 +2,9 @@ use myna_graphs::features::{Features, SpeechFeatures};
 use myna_platform::components::{Blocker, ComponentStatus, Purpose};
 
 use super::redact::{scrub_home, scrub_user};
+use super::*;
 use crate::machine::{AudioDrops, InputLevels, LastError};
 use crate::onboarding::ExtensionCopy;
-use super::*;
 
 /// The channel this build installs from, which the fixtures follow.
 const ON: &str = crate::snap_install::INSTALL_CHANNEL;

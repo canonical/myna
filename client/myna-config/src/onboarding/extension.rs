@@ -155,4 +155,3 @@ pub enum ExtensionReport {
         error: Option<String>,
     },
 }
-

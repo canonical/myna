@@ -14,7 +14,6 @@ const SENSITIVE_KEY_SUBSTRINGS: &[&str] = &[
     "apikey",
 ];
 
-
 /// Redact a value from outside this crate: write the user's home as `~`,
 /// their login name in a path as `[user]`, and scrub `key=value` pairs whose
 /// key looks sensitive. Everything else
@@ -125,4 +124,3 @@ fn split_trailing_whitespace(token: &str) -> (&str, &str) {
     let trimmed = token.trim_end_matches(|c: char| c.is_whitespace());
     (trimmed, token.get(trimmed.len()..).unwrap_or_default())
 }
-

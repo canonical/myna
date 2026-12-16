@@ -232,9 +232,7 @@ fn standing(state: &State) -> u8 {
 /// show what the graph does once it is.
 pub fn lines(graph: &Graph, dictated: impl Into<Hearing>, world: &World) -> Vec<Line> {
     let hearing: Hearing = dictated.into();
-    let mut on_each = hearing
-        .iter()
-        .map(|tongue| lines_on(graph, tongue, world));
+    let mut on_each = hearing.iter().map(|tongue| lines_on(graph, tongue, world));
     let mut best = on_each.next().unwrap_or_default();
     for other in on_each {
         for (kept, line) in best.iter_mut().zip(other) {

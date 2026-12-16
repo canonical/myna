@@ -113,7 +113,8 @@ fn build_window(application: &adw::Application) {
     glib::spawn_future_local(async move {
         let runner: std::sync::Arc<dyn crate::command::CommandRunner> =
             std::sync::Arc::new(crate::command::GioCommandRunner);
-        let snapd = std::sync::Arc::new(crate::adapters::snapd_client::UnixSocketSnapdClient::new());
+        let snapd =
+            std::sync::Arc::new(crate::adapters::snapd_client::UnixSocketSnapdClient::new());
         let repository: Rc<dyn crate::ports::BackendRepository> =
             Rc::new(crate::adapters::snap_backend::SnapBackendRepository::new(
                 std::sync::Arc::clone(&runner),
@@ -255,13 +256,7 @@ fn populate_settings_window(
 
     let general = myna_page.clone().downcast::<ui::MynaPage>().ok();
     let processing = general.as_ref().and_then(|general| {
-        wire_processing_ui(
-            window,
-            general,
-            model_page,
-            &snapd_observer,
-            &configurator,
-        )
+        wire_processing_ui(window, general, model_page, &snapd_observer, &configurator)
     });
 
     let ui = wire_backend_ui(
@@ -371,11 +366,12 @@ fn wire_backend_ui(
     let backend_window: Rc<std::cell::OnceCell<std::rc::Weak<crate::backend_ui::BackendUi>>> =
         Rc::default();
     let repository: Rc<dyn crate::ports::BackendRepository> = Rc::new(
-        crate::adapters::snap_backend::SnapBackendRepository::new(runner, snapd_client)
-            .preferring({
+        crate::adapters::snap_backend::SnapBackendRepository::new(runner, snapd_client).preferring(
+            {
                 let backend_window = Rc::clone(&backend_window);
                 move || backend_window.get()?.upgrade()?.myna_model()
-            }),
+            },
+        ),
     );
     let ui = crate::backend_ui::BackendUi::install_with_ports(
         repository,

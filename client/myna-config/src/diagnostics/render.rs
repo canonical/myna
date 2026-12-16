@@ -82,11 +82,7 @@ fn render_machine(out: &mut String, input: &DiagnosticInput) {
             field(out, &gettextrs::gettext("CPU"), &machine.cpu);
             field(out, &gettextrs::gettext("Memory"), &machine.memory);
             if machine.gpus.is_empty() {
-                field(
-                    out,
-                    &gettextrs::gettext("GPU"),
-                    &gettextrs::gettext("none"),
-                );
+                field(out, &gettextrs::gettext("GPU"), &gettextrs::gettext("none"));
             }
             for gpu in &machine.gpus {
                 field(out, &gettextrs::gettext("GPU"), gpu);
@@ -625,4 +621,3 @@ fn memory_summary(memory: ProcessMemory) -> String {
         memory.pid
     )
 }
-

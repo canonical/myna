@@ -23,9 +23,7 @@ use crate::performance::PerformanceFacts;
 
 pub use self::redact::redact_text;
 use self::render::{align_fields, render_body};
-use self::warnings::{
-    classify_onboarding, drift_warnings, input_warnings, performance_warnings,
-};
+use self::warnings::{classify_onboarding, drift_warnings, input_warnings, performance_warnings};
 
 /// Maximum subprocess budget allowed for one backend discovery/diagnostics
 /// refresh path.
@@ -318,4 +316,3 @@ pub fn diagnostic_connection_label(connection: DiagnosticConnection) -> String {
         DiagnosticConnection::NotConnected => gettextrs::gettext("Not connected"),
     }
 }
-

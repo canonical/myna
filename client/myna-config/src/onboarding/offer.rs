@@ -110,4 +110,3 @@ pub fn family_offer(family: ModelFamily, nvidia_gpu: bool) -> ModelOffer {
         upper_bound: gpu.is_some(),
     }
 }
-

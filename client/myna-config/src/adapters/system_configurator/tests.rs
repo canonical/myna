@@ -46,8 +46,8 @@ fn a_dismissed_pkexec_prompt_is_a_cancellation() {
     let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
     assert!(format!("{adapter:?}").contains("PkexecSystemConfigurator"));
 
-    let error = block_on(adapter.apply_backend_config(&preview(), CancellationToken::new()))
-        .unwrap_err();
+    let error =
+        block_on(adapter.apply_backend_config(&preview(), CancellationToken::new())).unwrap_err();
 
     assert_eq!(error.completed(), []);
     assert_eq!(error.error(), &SystemConfiguratorError::Cancelled);
@@ -63,9 +63,8 @@ fn pkexec_exit_127_maps_to_authorization_denied() {
         })]);
         let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
 
-        let error =
-            block_on(adapter.apply_backend_config(&preview(), CancellationToken::new()))
-                .unwrap_err();
+        let error = block_on(adapter.apply_backend_config(&preview(), CancellationToken::new()))
+            .unwrap_err();
 
         assert!(matches!(
             error.error(),
@@ -94,8 +93,8 @@ fn a_pkexec_refusal_of_the_environment_is_an_execution_failure() {
     })]);
     let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
 
-    let error = block_on(adapter.apply_backend_config(&preview(), CancellationToken::new()))
-        .unwrap_err();
+    let error =
+        block_on(adapter.apply_backend_config(&preview(), CancellationToken::new())).unwrap_err();
 
     assert!(matches!(
         error.error(),
@@ -294,9 +293,8 @@ fn a_restart_pkexec_refused_is_the_restart_failing() {
     let runner = FakeCommandRunner::scripted([Ok(CommandOutput::new(Some(126), "", ""))]);
     let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
 
-    let failed = block_on(
-        adapter.restart_service(crate::diarization_row::SNAP, CancellationToken::new()),
-    );
+    let failed =
+        block_on(adapter.restart_service(crate::diarization_row::SNAP, CancellationToken::new()));
 
     assert!(failed.is_err());
 }
@@ -454,8 +452,8 @@ fn unreadable_executor_output_is_an_execution_failure_carrying_stderr() {
     })]);
     let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
 
-    let error = block_on(adapter.apply_backend_config(&preview(), CancellationToken::new()))
-        .unwrap_err();
+    let error =
+        block_on(adapter.apply_backend_config(&preview(), CancellationToken::new())).unwrap_err();
 
     assert_eq!(error.completed(), []);
     assert!(matches!(
@@ -605,8 +603,7 @@ fn modelctl_permission_error_is_an_execution_failure() {
 
 #[derive(Default)]
 struct ScriptedSnapd {
-    interface_outcomes:
-        Mutex<Vec<Result<crate::adapters::snapd_client::SnapdOutcome, SnapdError>>>,
+    interface_outcomes: Mutex<Vec<Result<crate::adapters::snapd_client::SnapdOutcome, SnapdError>>>,
     calls: Mutex<Vec<SnapdCall>>,
 }
 
@@ -718,8 +715,7 @@ fn backend_switch_runs_disconnect_then_connect_then_restart_via_snapd_client() {
     let adapter = PkexecSystemConfigurator::with_snapd_client(runner_dyn, snapd_dyn);
 
     let completed =
-        block_on(adapter.execute_backend_switch(&switch_plan(), CancellationToken::new()))
-            .unwrap();
+        block_on(adapter.execute_backend_switch(&switch_plan(), CancellationToken::new())).unwrap();
     assert_eq!(completed.len(), 3);
     let calls = snapd.calls.lock().unwrap().clone();
     assert!(
@@ -942,8 +938,8 @@ fn backend_switch_rejects_restart_before_connect_duplicate_restart_and_arbitrary
             Arc::new(FakeCommandRunner::default()),
             snapd_dyn,
         );
-        let failure = block_on(adapter.execute_backend_switch(&plan, CancellationToken::new()))
-            .unwrap_err();
+        let failure =
+            block_on(adapter.execute_backend_switch(&plan, CancellationToken::new())).unwrap_err();
         assert!(matches!(
             failure.error(),
             SystemConfiguratorError::Execution { message, .. } if message == expected
