@@ -51,10 +51,10 @@ cleanup() {
     if [ "${NESTED_KEEP:-}" != 1 ]; then
         # xdg-document-portal may leave its FUSE mount after the bus exits.
         # Unmount only our private doc path, never the host's portal mount.
-        if mountpoint -q "$RUNTIME_DIR/doc"; then
-            unmount=$(command -v fusermount3 || command -v fusermount)
-            [ -z "$unmount" ] || "$unmount" -uz "$RUNTIME_DIR/doc"
-        fi
+        # Do not probe with mountpoint/stat: a disconnected FUSE mount
+        # returns ENOTCONN there, falsely looking like an unmounted path.
+        unmount=$(command -v fusermount3 || command -v fusermount)
+        [ -z "$unmount" ] || "$unmount" -uz "$RUNTIME_DIR/doc" 2>/dev/null
         # Allow an in-flight portal exit to finish releasing the directory.
         for _ in {1..10}; do
             rm -rf "$RUNTIME_DIR" 2>/dev/null
