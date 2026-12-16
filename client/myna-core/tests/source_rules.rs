@@ -6,8 +6,8 @@
 //! - Dropping a `Result` from an operation whose failure matters:
 //!   `drop(x.<wait|join|send|try_send|send_blocking|write|write_all|flush|close|shutdown>(...))`.
 //!
-//! Test-only modules (`#[cfg(test)]`) and `tests/` directories are skipped so
-//! test harnesses stay readable while production code keeps every error cause.
+//! Test-only files (`#![cfg(test)]`) and modules (`#[cfg(test)]`) are skipped
+//! so test harnesses stay readable while production code keeps every error cause.
 
 use std::path::{Path, PathBuf};
 
@@ -94,6 +94,12 @@ struct DroppedErrors {
 }
 
 impl<'ast> Visit<'ast> for DroppedErrors {
+    fn visit_file(&mut self, node: &'ast syn::File) {
+        if !is_test_only(&node.attrs) {
+            visit::visit_file(self, node);
+        }
+    }
+
     fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
         if !is_test_only(&node.attrs) {
             visit::visit_item_mod(self, node);
@@ -184,6 +190,20 @@ fn no_production_error_is_thrown_away() {
         violations.is_empty(),
         "Propagate the error with `?`, wrap it with its cause, or log it in an explicit Err arm:\n{}",
         violations.join("\n")
+    );
+}
+
+#[test]
+fn ignores_cfg_test_files() {
+    let src = r#"
+#![cfg(test)]
+fn fake_provider(stream: &mut impl std::io::Write) {
+    drop(stream.write_all(b"reply"));
+}
+"#;
+    assert_eq!(
+        dropped_errors(src).unwrap(),
+        <[(usize, String); 0]>::default()
     );
 }
 
