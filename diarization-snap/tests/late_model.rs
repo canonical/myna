@@ -4,7 +4,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -16,14 +16,14 @@ struct Server {
 }
 
 impl Server {
-    fn spawn(name: &str) -> Self {
+    fn spawn(name: &str, model: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("myna-diar-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut child = Command::new(env!("CARGO_BIN_EXE_myna-diarization"))
             .arg("--socket")
             .arg(dir.join("diarization.sock"))
             .arg("--model")
-            .arg(dir.join("model.onnx"))
+            .arg(dir.join(model))
             .stderr(Stdio::piped())
             .spawn()
             .expect("spawn myna-diarization");
@@ -83,13 +83,28 @@ impl Drop for Server {
 
 #[test]
 fn waits_while_the_model_is_missing() {
-    let mut server = Server::spawn("wait");
+    // The model's parent directory does not exist either, so the server must
+    // wait for a file it cannot yet resolve at all.
+    let mut server = Server::spawn("wait", "absent/model.onnx");
     server.wait_for_model_wait();
+    // Stay silent past several 500 ms poll intervals: a server that logged
+    // once and then exited (or slept a single cycle) must not pass.
+    match server.lines.recv_timeout(Duration::from_millis(1500)) {
+        Err(RecvTimeoutError::Timeout) => {}
+        Ok(line) => panic!("logged while the model stayed missing: {line}"),
+        Err(RecvTimeoutError::Disconnected) => {
+            panic!("exited while the model stayed missing")
+        }
+    }
+    assert!(
+        server.child.try_wait().unwrap().is_none(),
+        "exited while the model stayed missing"
+    );
 }
 
 #[test]
 fn loads_once_the_model_appears() {
-    let mut server = Server::spawn("appear");
+    let mut server = Server::spawn("appear", "model.onnx");
     server.wait_for_model_wait();
     std::fs::write(server.dir.join("model.onnx"), b"not an onnx graph").unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
