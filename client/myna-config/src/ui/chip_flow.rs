@@ -26,6 +26,13 @@ pub(super) fn wrap(widths: &[i32], width: i32, gap: i32) -> Vec<(i32, usize)> {
     placed
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::wildcard_imports,
+        reason = "gtk-rs subclass imp module shares parent imports"
+    )
+)]
 mod imp {
     use super::*;
 

@@ -30,7 +30,7 @@ const WRITE_AFTER: Duration = Duration::from_millis(250);
 fn built_in(surface: Surface) -> (&'static str, u8, Rgb) {
     match surface {
         Surface::Shell => (DEFAULT_FONT, SHELL_OPACITY, SHELL_TINT),
-        _ => (DEFAULT_FONT, WINDOW_OPACITY, WINDOW_TINT),
+        Surface::Window => (DEFAULT_FONT, WINDOW_OPACITY, WINDOW_TINT),
     }
 }
 
@@ -267,6 +267,7 @@ impl Appearance {
         id.remove();
         #[expect(
             clippy::as_conversions,
+            clippy::cast_possible_truncation,
             reason = "GTK opacity slider f64 rounded to GSettings i32 percent"
         )]
         let percent = self.opacity.value().round() as i32;
@@ -299,6 +300,8 @@ impl Appearance {
                 let channel = |v: f32| {
                     #[expect(
                         clippy::as_conversions,
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
                         reason = "GTK RGBA channel clamped to 0.0..=255.0 fits in u8"
                     )]
                     let byte = (v * 255.0).round().clamp(0.0, 255.0) as u8;
@@ -325,6 +328,7 @@ impl Appearance {
                         this.pending.take();
                         #[expect(
                             clippy::as_conversions,
+                            clippy::cast_possible_truncation,
                             reason = "GTK opacity slider f64 rounded to GSettings i32 percent"
                         )]
                         let percent = this.opacity.value().round() as i32;

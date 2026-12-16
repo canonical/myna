@@ -752,8 +752,10 @@ impl OnboardingUi {
             match outcome {
                 Ok(()) => ui.log("install: snapd is undoing it"),
                 // No change to stop, or the prompt dismissed: it goes on.
-                Err(SystemConfiguratorError::Cancelled)
-                | Err(SystemConfiguratorError::AuthorizationDenied { .. }) => {
+                Err(
+                    SystemConfiguratorError::Cancelled
+                    | SystemConfiguratorError::AuthorizationDenied { .. },
+                ) => {
                     ui.cancelling.set(false);
                     ui.log("install: not stopped");
                 }
@@ -1075,11 +1077,10 @@ impl OnboardingUi {
         let view = install_view(components, progress.map(|(id, _)| id));
         let offer = view == InstallView::Offer;
         page.show_install_label(match view {
-            InstallView::Offer => "offer",
+            // Nothing to click when blocked: the line below says what to do.
+            InstallView::Offer | InstallView::Blocked => "offer",
             InstallView::Installing(_) => "installing",
             InstallView::Installed => "installed",
-            // Nothing to click: the line below says what to do.
-            InstallView::Blocked => "offer",
         });
         let button = page.install_button();
         button.set_visible(view != InstallView::Blocked);

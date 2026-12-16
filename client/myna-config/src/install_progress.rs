@@ -151,7 +151,12 @@ mod tests {
         let quiet = change(("Done", SNAP), Some(("Doing", 1, 1)));
         let first = tracker.observe(&quiet, start);
         assert_eq!(first.phase, Phase::Downloading { component: true });
-        let soon = tracker.observe(&quiet, start + STALL - Duration::from_secs(1));
+        let soon = tracker.observe(
+            &quiet,
+            (start + STALL)
+                .checked_sub(Duration::from_secs(1))
+                .unwrap(),
+        );
         assert_eq!(soon.phase, Phase::Downloading { component: true });
         let late = tracker.observe(&quiet, start + STALL);
         assert_eq!(late.phase, Phase::Waiting { component: true });
@@ -237,7 +242,12 @@ mod tests {
         let (mut tracker, start) = tracker();
         let quiet = change(("Done", SNAP), Some(("Doing", 1, 1)));
         tracker.observe(&quiet, start);
-        let before = tracker.observe(&quiet, start + STALL * STUCK_AFTER - Duration::from_secs(1));
+        let before = tracker.observe(
+            &quiet,
+            (start + STALL * STUCK_AFTER)
+                .checked_sub(Duration::from_secs(1))
+                .unwrap(),
+        );
         assert_eq!(before.phase, Phase::Waiting { component: true });
         let after = tracker.observe(&quiet, start + STALL * STUCK_AFTER);
         assert_eq!(after.phase, Phase::Stuck { component: true });
@@ -249,7 +259,11 @@ mod tests {
         let (mut tracker, start) = tracker();
         let moving = change(("Done", SNAP), Some(("Doing", MODEL / 2, MODEL)));
         let seen = tracker.observe(&moving, start);
-        let soon = tracker.unreadable(start + STALL - Duration::from_secs(1));
+        let soon = tracker.unreadable(
+            (start + STALL)
+                .checked_sub(Duration::from_secs(1))
+                .unwrap(),
+        );
         assert_eq!(soon, seen);
         let late = tracker.unreadable(start + STALL);
         assert_eq!(late.phase, Phase::Silent);

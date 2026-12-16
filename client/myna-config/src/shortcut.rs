@@ -119,9 +119,10 @@ pub enum DefaultKey {
 pub fn default_key(state: &ShortcutState, available: bool) -> DefaultKey {
     match state {
         ShortcutState::NotRunning => DefaultKey::Wait,
-        ShortcutState::Unsupported | ShortcutState::Bound(_) => DefaultKey::Leave,
         ShortcutState::Unbound if available => DefaultKey::Install,
-        ShortcutState::Unbound => DefaultKey::Leave,
+        ShortcutState::Unsupported | ShortcutState::Bound(_) | ShortcutState::Unbound => {
+            DefaultKey::Leave
+        }
     }
 }
 

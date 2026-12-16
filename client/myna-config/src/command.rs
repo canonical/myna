@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use gio::{SubprocessFlags, SubprocessLauncher, glib};
-use glib::translate::*;
+use glib::translate::from_glib;
 use thiserror::Error;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -412,6 +412,10 @@ enum ProcessResult {
     Cancelled,
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used as glib::Error map_err adapter"
+)]
 fn spawn_error(executable: &str, error: glib::Error) -> CommandError {
     let kind = glib_error_kind(&error);
     if kind == io::ErrorKind::NotFound {

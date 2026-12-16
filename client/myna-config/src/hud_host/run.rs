@@ -130,8 +130,8 @@ fn tell_daemon(shared: &Shared, method: &str) {
 }
 
 fn spawn(shared: &Shared) {
-    let argv = shared.borrow().argv.clone();
-    let args: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
+    let command = shared.borrow().argv.clone();
+    let args: Vec<&std::ffi::OsStr> = command.iter().map(std::ffi::OsStr::new).collect();
     match gio::Subprocess::newv(&args, gio::SubprocessFlags::NONE) {
         Ok(child) => {
             {
@@ -162,7 +162,7 @@ fn spawn(shared: &Shared) {
             });
         }
         Err(error) => {
-            let bin = argv.first().map_or("hud", String::as_str);
+            let bin = command.first().map_or("hud", String::as_str);
             log(&format!("cannot start {bin}: {error}"));
             let now = now_ms(&shared.borrow());
             feed(shared, Event::SpawnFailed { now_ms: now });

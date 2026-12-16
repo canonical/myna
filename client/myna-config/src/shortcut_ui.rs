@@ -99,6 +99,10 @@ impl ShortcutControl {
     /// Drive `keys` and `button` from the desktop shortcut, capturing a new
     /// key in `in_place`. `describe` sets the surface's own text. The
     /// button's handler owns the control, so it lives as long as the button.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public GTK attach API takes widget handles by value"
+    )]
     pub fn attach(
         keys: gtk::Box,
         button: gtk::Button,
@@ -158,7 +162,13 @@ impl ShortcutControl {
                     control.refresh();
                 }
             }));
-            control._watch.replace(Some(subscription));
+            #[expect(
+                clippy::used_underscore_binding,
+                reason = "_watch is held on ShortcutControl solely for its Drop impl"
+            )]
+            {
+                control._watch.replace(Some(subscription));
+            }
         }
         button.connect_clicked({
             let control = Rc::clone(&control);

@@ -338,8 +338,8 @@ pub fn spin_probe(cpu: u32) -> Option<u64> {
             let mut tick: u32 = 0;
             while !stop.load(Ordering::Relaxed) {
                 x = x
-                    .wrapping_mul(6364136223846793005)
-                    .wrapping_add(1442695040888963407);
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
                 tick = tick.wrapping_add(1);
                 if tick % 4096 == 0 {
                     if let Some(here) = current_cpu() {
@@ -382,7 +382,7 @@ fn pin_to(cpu: u32) {
     // SAFETY: `set` is a valid mutable cpu_set_t and `cpu` is a valid CPU index.
     unsafe { libc::CPU_SET(usize::try_from(cpu).unwrap_or(0), &mut set) };
     // SAFETY: sched_setaffinity reads exactly size_of::<cpu_set_t>() bytes from `set`.
-    unsafe { libc::sched_setaffinity(0, size_of::<libc::cpu_set_t>(), &set) };
+    unsafe { libc::sched_setaffinity(0, size_of::<libc::cpu_set_t>(), &raw const set) };
 }
 
 #[expect(unsafe_code, reason = "query current CPU via sched_getcpu(3)")]

@@ -523,7 +523,11 @@ impl RowBinding {
             } => {
                 updating.set(true);
                 if let Some(value) = value.as_integer() {
-                    #[expect(clippy::as_conversions, reason = "GTK SpinRow value API takes f64")]
+                    #[expect(
+                        clippy::as_conversions,
+                        clippy::cast_precision_loss,
+                        reason = "GTK SpinRow value API takes f64"
+                    )]
                     let value_f64 = value as f64;
                     row.set_value(value_f64);
                 }
@@ -578,6 +582,10 @@ fn describe(row: &impl IsA<gtk::Widget>, description: &str) {
 #[expect(
     clippy::too_many_lines,
     reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
+)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "GTK page builder receives owned controller and writer handles for signal closures"
 )]
 fn ready_page(
     controller: Rc<MynaSettingsController>,
@@ -722,6 +730,7 @@ fn ready_page(
                 let (minimum, maximum) = plan.bounds.expect("Number plans carry bounds");
                 #[expect(
                     clippy::as_conversions,
+                    clippy::cast_precision_loss,
                     reason = "GTK SpinRow bounds and value APIs take f64"
                 )]
                 let (min_f64, max_f64, initial_f64) = (
@@ -746,6 +755,7 @@ fn ready_page(
                         }
                         #[expect(
                             clippy::as_conversions,
+                            clippy::cast_possible_truncation,
                             reason = "GTK SpinRow f64 rounded to integer setting"
                         )]
                         let value = row.value().round() as i64;
@@ -1001,6 +1011,10 @@ fn cancel_source(source: &RefCell<Option<glib::SourceId>>) {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "async persistence helper takes owned PersistenceWriter handle"
+)]
 fn persist_request(
     writer: PersistenceWriter,
     controller: Rc<MynaSettingsController>,

@@ -988,6 +988,10 @@ fn a_switch_lost_to_discovery_or_cancellation_is_reported() {
 
 /// The model's install change as snapd lists it while it downloads the snap,
 /// after it has auto-connected `myna:backend`.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "test helper returns ChangesRead Result for FakeRepository queues"
+)]
 fn installing() -> ChangesRead {
     Ok(parse_changes(
         serde_json::from_str(include_str!("fixtures/snapd-changes-installing.json")).unwrap(),
@@ -995,6 +999,10 @@ fn installing() -> ChangesRead {
     .unwrap())
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "test helper returns ChangesRead Result for FakeRepository queues"
+)]
 fn change(summary: &str) -> ChangesRead {
     Ok(parse_changes(serde_json::json!([{ "summary": summary }])).unwrap())
 }

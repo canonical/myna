@@ -51,7 +51,11 @@ fn cargo_build_pipeline_has_an_explicit_sorted_blueprint_contract() {
     let mut on_disk: Vec<String> = fs::read_dir(root.join("data"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .filter(|name| name.ends_with(".blp"))
+        .filter(|name| {
+            Path::new(name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("blp"))
+        })
         .collect();
     on_disk.sort();
     let listed: Vec<&str> = BLUEPRINTS.iter().map(|(source, _)| *source).collect();

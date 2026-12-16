@@ -376,7 +376,7 @@ fn validate_switch_plan(plan: &SwitchPlan) -> Result<Vec<SwitchStep>, SystemConf
         .enumerate()
         .filter_map(|(index, step)| match step {
             SwitchStep::Restart { .. } => Some(index),
-            _ => None,
+            SwitchStep::Interface { .. } => None,
         })
         .collect::<Vec<_>>();
 
@@ -801,20 +801,15 @@ fn map_command_error(
             String::new(),
             format!("command not found: {missing}"),
         ),
-        CommandError::Spawn { message, .. } => SystemConfiguratorError::execution(
-            executable,
-            arguments.to_vec(),
-            None,
-            String::new(),
-            message,
-        ),
-        CommandError::InvalidUtf8 { message, .. } => SystemConfiguratorError::execution(
-            executable,
-            arguments.to_vec(),
-            None,
-            String::new(),
-            message,
-        ),
+        CommandError::Spawn { message, .. } | CommandError::InvalidUtf8 { message, .. } => {
+            SystemConfiguratorError::execution(
+                executable,
+                arguments.to_vec(),
+                None,
+                String::new(),
+                message,
+            )
+        }
         CommandError::FakeScriptExhausted => SystemConfiguratorError::execution(
             executable,
             arguments.to_vec(),

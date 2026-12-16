@@ -108,11 +108,10 @@ impl BackendUi {
             return;
         };
         match target {
-            DiagnosticsFocus::Copy => page.copy_button().grab_focus(),
             DiagnosticsFocus::Refresh if page.refresh_button().is_sensitive() => {
                 page.refresh_button().grab_focus()
             }
-            DiagnosticsFocus::Refresh => page.copy_button().grab_focus(),
+            DiagnosticsFocus::Copy | DiagnosticsFocus::Refresh => page.copy_button().grab_focus(),
             DiagnosticsFocus::Report => page.report_view().grab_focus(),
         };
     }

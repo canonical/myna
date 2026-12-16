@@ -16,6 +16,10 @@ use crate::processing_ui::{Action, ProcessingUi};
 use crate::step_view::{self, World};
 use crate::voices;
 
+#[expect(
+    clippy::struct_field_names,
+    reason = "root NavigationPage widget field is naturally named page"
+)]
 pub(crate) struct Page {
     page: adw::NavigationPage,
     content: adw::PreferencesPage,

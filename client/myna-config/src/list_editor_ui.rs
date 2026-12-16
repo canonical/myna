@@ -35,6 +35,10 @@ impl ListEditor {
     /// editor onto the navigation view the row sits in. `commit` receives the
     /// whole edited list; the editor shows it once it comes back through
     /// [`ListEditor::apply`].
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public GTK constructor takes PreferencesGroup widget handle by value"
+    )]
     pub fn new(
         owner: adw::PreferencesGroup,
         plan: &WidgetPlan,

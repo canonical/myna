@@ -129,13 +129,14 @@ impl Platform {
     /// fed in (Xfce's `Greybird-dark` would otherwise stay light).
     pub fn color_scheme(&self) -> adw::ColorScheme {
         match self.profile {
-            Profile::Gnome => adw::ColorScheme::Default,
             Profile::Xfce | Profile::Kde | Profile::Generic
                 if self.appearance().read().prefers_dark =>
             {
                 adw::ColorScheme::ForceDark
             }
-            Profile::Xfce | Profile::Kde | Profile::Generic => adw::ColorScheme::Default,
+            Profile::Gnome | Profile::Xfce | Profile::Kde | Profile::Generic => {
+                adw::ColorScheme::Default
+            }
         }
     }
 

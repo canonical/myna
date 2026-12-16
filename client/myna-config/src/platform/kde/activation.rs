@@ -73,6 +73,10 @@ impl KglobalaccelActivation {
         }
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "callers construct temporary Variant tuples inline"
+    )]
     fn call(
         &self,
         method: &str,

@@ -601,6 +601,10 @@ mod tests {
         gio::glib::MainContext::new().block_on(future)
     }
 
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "test helper builds Result values for FakeCommandRunner scripts"
+    )]
     fn ok(stdout: &str) -> Result<CommandOutput, CommandError> {
         Ok(CommandOutput::new(Some(0), stdout, ""))
     }
@@ -1141,7 +1145,9 @@ mod tests {
                     "value must be a non-negative whole number"
                 );
             }
-            other => panic!("expected validation error, got {other:?}"),
+            other @ PrepareApplyError::NoChanges => {
+                panic!("expected validation error, got {other:?}")
+            }
         }
     }
 

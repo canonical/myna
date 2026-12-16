@@ -31,6 +31,9 @@ const NO_COMPONENT: &str = "error: cannot install \"myna-parakeet+model-parakeet
 
 #[expect(
     clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
     reason = "test download fraction of MODEL bytes to u64"
 )]
 fn pct(fraction: f64) -> u64 {

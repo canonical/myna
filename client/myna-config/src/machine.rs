@@ -60,7 +60,10 @@ pub fn system_facts(shell: Option<String>, languages: Vec<String>) -> SystemFact
         os: os_name(&os_release).unwrap_or_else(|| "unknown".into()),
         kernel: std::fs::read_to_string("/proc/sys/kernel/osrelease")
             .map_or_else(|_| "unknown".into(), |kernel| kernel.trim().to_owned()),
-        desktop: desktop_summary(env("XDG_CURRENT_DESKTOP"), env("XDG_SESSION_TYPE")),
+        desktop: desktop_summary(
+            env("XDG_CURRENT_DESKTOP").as_deref(),
+            env("XDG_SESSION_TYPE").as_deref(),
+        ),
         shell,
         languages,
     }
@@ -77,11 +80,11 @@ fn os_name(os_release: &str) -> Option<String> {
     })
 }
 
-fn desktop_summary(desktop: Option<String>, session: Option<String>) -> String {
+fn desktop_summary(desktop: Option<&str>, session: Option<&str>) -> String {
     format!(
         "{}, {}",
-        desktop.as_deref().unwrap_or("unknown"),
-        session.as_deref().unwrap_or("unknown session")
+        desktop.unwrap_or("unknown"),
+        session.unwrap_or("unknown session")
     )
 }
 
@@ -245,7 +248,11 @@ fn process_memory(pid: u32, status: &str) -> Option<ProcessMemory> {
 
 pub fn bytes(value: u64) -> String {
     const UNITS: [&str; 4] = ["B", "MiB", "GiB", "TiB"];
-    #[expect(clippy::as_conversions, reason = "byte count to f64 for unit scaling")]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_precision_loss,
+        reason = "byte count to f64 for unit scaling"
+    )]
     let mut value = value as f64;
     let mut unit = 0;
     // Straight to MiB: nothing measured here is meaningfully sized in KiB.
@@ -298,7 +305,11 @@ pub enum InputReport {
 
 /// Whole dBFS of a linear full-scale level, -120 for silence.
 pub fn dbfs(level: f64) -> i32 {
-    #[expect(clippy::as_conversions, reason = "dBFS rounded to whole integer dB")]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "dBFS rounded to whole integer dB"
+    )]
     let db = (20.0 * level.abs().max(1e-6).log10()).round() as i32;
     db
 }
@@ -386,7 +397,11 @@ fn parse_daemon_report(all: &gio::glib::Variant) -> DaemonReport {
                     floor_db: dbfs(floor),
                     speech_db: (speech > 0.0).then(|| dbfs(speech)),
                     snr_db: level("InputSnr").filter(|snr| snr.is_finite()).map(|snr| {
-                        #[expect(clippy::as_conversions, reason = "SNR dB rounded to integer")]
+                        #[expect(
+                            clippy::as_conversions,
+                            clippy::cast_possible_truncation,
+                            reason = "SNR dB rounded to integer"
+                        )]
                         let db = snr.round() as i32;
                         db
                     }),
@@ -584,7 +599,7 @@ mod tests {
     #[test]
     fn the_desktop_names_its_session_type() {
         assert_eq!(
-            desktop_summary(Some("ubuntu:GNOME".into()), Some("wayland".into())),
+            desktop_summary(Some("ubuntu:GNOME"), Some("wayland")),
             "ubuntu:GNOME, wayland"
         );
         assert_eq!(desktop_summary(None, None), "unknown, unknown session");

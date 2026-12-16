@@ -766,7 +766,7 @@ mod tests {
         assert_eq!(
             offered(vec![], "en"),
             [
-                ("text.cleanup".into(), "".into()),
+                ("text.cleanup".into(), String::new()),
                 ("text.translate".into(), "de".into())
             ]
         );

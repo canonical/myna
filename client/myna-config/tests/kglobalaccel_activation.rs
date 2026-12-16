@@ -73,6 +73,10 @@ fn desktop() -> Desktop {
 }
 
 impl Desktop {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "test helper accepts owned Variant tuples inline"
+    )]
     fn call(&self, method: &str, parameters: Variant) {
         myna_freedesktop::bus::call(
             &self.connection,

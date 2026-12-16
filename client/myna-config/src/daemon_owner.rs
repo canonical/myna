@@ -40,27 +40,24 @@ impl DaemonOwner {
             }
         };
         let flags = gio::BusNameWatcherFlags::NONE;
-        let unwatch: Box<dyn FnOnce()> = match connection {
-            Some(connection) => {
-                let id = gio::bus_watch_name_on_connection(
-                    &connection,
-                    DICTATION_BUS,
-                    flags,
-                    appeared,
-                    vanished,
-                );
-                Box::new(move || gio::bus_unwatch_name(id))
-            }
-            None => {
-                let id = gio::bus_watch_name(
-                    gio::BusType::Session,
-                    DICTATION_BUS,
-                    flags,
-                    appeared,
-                    vanished,
-                );
-                Box::new(move || gio::bus_unwatch_name(id))
-            }
+        let unwatch: Box<dyn FnOnce()> = if let Some(connection) = connection {
+            let id = gio::bus_watch_name_on_connection(
+                &connection,
+                DICTATION_BUS,
+                flags,
+                appeared,
+                vanished,
+            );
+            Box::new(move || gio::bus_unwatch_name(id))
+        } else {
+            let id = gio::bus_watch_name(
+                gio::BusType::Session,
+                DICTATION_BUS,
+                flags,
+                appeared,
+                vanished,
+            );
+            Box::new(move || gio::bus_unwatch_name(id))
         };
         Self {
             owner,

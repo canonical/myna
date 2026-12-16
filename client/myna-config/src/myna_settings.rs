@@ -527,7 +527,13 @@ impl MynaSettingsController {
                 }
             })) {
                 Ok(subscription) => {
-                    *controller._subscription.borrow_mut() = Some(subscription);
+                    #[expect(
+                        clippy::used_underscore_binding,
+                        reason = "_subscription is held on the controller solely for its Drop impl"
+                    )]
+                    {
+                        *controller._subscription.borrow_mut() = Some(subscription);
+                    }
                 }
                 Err(error) => {
                     *controller.state.borrow_mut() = PageState::Error(error.to_string());
@@ -757,6 +763,10 @@ impl MynaSettingsController {
         });
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "internal event emitter clones into each observer"
+    )]
     fn emit(&self, event: SettingsEvent) {
         for observer in self.observers.borrow().iter() {
             observer(event.clone());

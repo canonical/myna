@@ -36,6 +36,10 @@ fn client_settings_are_typed_and_validated() {
     assert!(ClientSettingKey::new(" ").is_err());
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "test helper accepts json!() Values inline"
+)]
 fn snapshot_of(slots: Value) -> ConnectionSnapshot {
     let connections: ContentConnections =
         serde_json::from_value(json!({ "slots": slots })).expect("content connections");
@@ -44,6 +48,10 @@ fn snapshot_of(slots: Value) -> ConnectionSnapshot {
 
 /// A content slot with these attributes, connected to `myna:backend` or to
 /// nothing.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "test helper accepts json!() Values inline"
+)]
 fn slot(snap: &str, name: &str, attrs: Value, feeds_myna: bool) -> Value {
     let connections = if feeds_myna {
         json!([{ "snap": "myna", "plug": "backend" }])

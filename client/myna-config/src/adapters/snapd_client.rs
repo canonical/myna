@@ -158,6 +158,10 @@ pub enum SnapdError {
 
 /// A blocking snapd worker that panicked, with the panic's message when it
 /// has one.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used as join_error / panic payload map_err adapter"
+)]
 fn worker_panicked(payload: Box<dyn std::any::Any + Send>) -> SnapdError {
     let message = payload
         .downcast_ref::<&str>()
@@ -872,6 +876,10 @@ fn blocking_get(
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "blocking worker takes owned CancellationToken moved into spawn_blocking"
+)]
 fn blocking_change(
     socket_path: &Path,
     timeouts: SnapdTimeouts,
@@ -885,6 +893,10 @@ fn blocking_change(
     })
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "blocking worker takes owned CancellationToken moved into spawn_blocking"
+)]
 fn blocking_user_daemons_enabled(
     socket_path: &Path,
     timeouts: SnapdTimeouts,
@@ -908,6 +920,10 @@ fn user_daemons_feature(system_info: &serde_json::Value) -> bool {
         .unwrap_or(false)
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "blocking worker takes owned CancellationToken moved into spawn_blocking"
+)]
 fn blocking_changes_in_progress(
     socket_path: &Path,
     timeouts: SnapdTimeouts,
@@ -926,6 +942,10 @@ fn blocking_changes_in_progress(
     })
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "blocking worker takes owned CancellationToken moved into spawn_blocking"
+)]
 fn blocking_apply_interface_action(
     socket_path: &Path,
     timeouts: SnapdTimeouts,
@@ -997,6 +1017,10 @@ fn blocking_start(
 
 /// Send one privileged write and follow its change. The request may wait
 /// out the user's polkit prompt; the change then gets the total budget.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "blocking worker takes owned CancellationToken moved into spawn_blocking"
+)]
 fn blocking_write(
     socket_path: &Path,
     timeouts: SnapdTimeouts,
@@ -1196,7 +1220,7 @@ fn classify_error(status_code: u16, kind: Option<String>, message: String) -> Sn
     }
     let is_auth_kind = matches!(
         kind.as_deref(),
-        Some("login-required") | Some("interactive-required")
+        Some("login-required" | "interactive-required")
     );
     if status_code == 401 || status_code == 403 || is_auth_kind {
         SnapdError::AuthorizationDenied {
@@ -1307,12 +1331,16 @@ fn read_some(
             .set_read_timeout(Some(remaining(deadline, start, context)?))
             .map_err(|error| transport_err(error, start, context))?;
         match stream.read(scratch) {
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             other => return other.map_err(|error| transport_err(error, start, context)),
         }
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used as io::Result::map_err adapter"
+)]
 fn transport_err(error: io::Error, start: Instant, context: SnapdTimeoutContext) -> SnapdError {
     if error.kind() == io::ErrorKind::WouldBlock || error.kind() == io::ErrorKind::TimedOut {
         SnapdError::Timeout {
@@ -1738,7 +1766,8 @@ mod tests {
         #[expect(unsafe_code, reason = "install SIGUSR1 no-op handler via sigaction(2)")]
         // SAFETY: installs a no-op handler, so SIGUSR1 to this test binary
         // no longer terminates it; nothing else in the binary uses SIGUSR1.
-        let installed = unsafe { libc::sigaction(libc::SIGUSR1, &action, std::ptr::null_mut()) };
+        let installed =
+            unsafe { libc::sigaction(libc::SIGUSR1, &raw const action, std::ptr::null_mut()) };
         assert_eq!(installed, 0);
         let (mut reader, mut writer) = UnixStream::pair().unwrap();
         #[expect(unsafe_code, reason = "identify test thread for pthread_kill(3)")]

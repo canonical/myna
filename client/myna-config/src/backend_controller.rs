@@ -252,7 +252,7 @@ impl BackendController {
             .inner
             .borrow_mut()
             .begin_discovery(Instant::now(), false);
-        self.emit(vec![ControllerEvent::DiscoveryStarted]);
+        self.emit(&[ControllerEvent::DiscoveryStarted]);
         request
     }
 
@@ -272,6 +272,10 @@ impl BackendController {
         Some(inner.begin_discovery(now, true))
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public controller API takes DiscoveryRequest token by value"
+    )]
     pub fn complete_discovery(
         &self,
         request: DiscoveryRequest,
@@ -306,7 +310,7 @@ impl BackendController {
                 }
             }
         }
-        self.emit(events);
+        self.emit(&events);
         true
     }
 
@@ -330,10 +334,14 @@ impl BackendController {
                 entry.identity.clone(),
             )
         };
-        self.emit(vec![ControllerEvent::BackendChanged(identity)]);
+        self.emit(&[ControllerEvent::BackendChanged(identity)]);
         Some(request)
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public controller API takes SnapshotRequest token by value"
+    )]
     pub fn complete_snapshot(&self, request: SnapshotRequest, snapshot: BackendSnapshot) {
         let mut events = Vec::new();
         {
@@ -352,7 +360,7 @@ impl BackendController {
             entry.snapshot = Some(snapshot);
             events.push(ControllerEvent::BackendChanged(entry.identity.clone()));
         }
-        self.emit(events);
+        self.emit(&events);
     }
 
     pub fn apply_readback(&self, snap: &str, snapshot: BackendSnapshot) {
@@ -369,7 +377,7 @@ impl BackendController {
             entry.snapshot = Some(snapshot);
             events.push(ControllerEvent::BackendChanged(entry.identity.clone()));
         }
-        self.emit(events);
+        self.emit(&events);
     }
 
     /// Cancel every in-flight request (page/window disappearing).
@@ -398,12 +406,12 @@ impl BackendController {
         }
     }
 
-    fn emit(&self, events: Vec<ControllerEvent>) {
+    fn emit(&self, events: &[ControllerEvent]) {
         if events.is_empty() {
             return;
         }
         let observers = self.observers.borrow();
-        for event in &events {
+        for event in events {
             for observer in observers.iter() {
                 observer(event);
             }
@@ -506,7 +514,7 @@ fn apply_discovery(
 
     inner.order.clone_from(&discovered_names);
 
-    for (name, entry) in inner.pages.iter_mut() {
+    for (name, entry) in &mut inner.pages {
         let previous = entry.connection;
         entry.connection = if connected_names.contains(name) {
             ConnectionKind::Connected

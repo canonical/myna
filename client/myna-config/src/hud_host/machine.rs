@@ -73,6 +73,10 @@ enum Child {
 }
 
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent HUD host supervisor state flags"
+)]
 pub struct Machine {
     owned: bool,
     child: Child,

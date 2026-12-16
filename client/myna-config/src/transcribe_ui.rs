@@ -445,6 +445,10 @@ fn settle(
 /// one row per speaker (`Speaker 1..N`) with a short sample of their first
 /// words and an entry field that immediately rewrites the saved `.txt` and
 /// updates the clipboard. Never overwrites a file edited externally.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "clones transcript into SpeakerRenameState while iterating its speakers"
+)]
 fn populate_speaker_renames(
     container: &gtk::Box,
     transcript: myna_core::diarization::SpeakerTranscript,
@@ -475,7 +479,9 @@ fn populate_speaker_renames(
             .use_markup(false)
             .build();
         entry.set_widget_name(&format!("speaker-rename-{}", speaker.id));
-        if !speaker.sample.is_empty() {
+        if speaker.sample.is_empty() {
+            group.add(&entry);
+        } else {
             let sample = gtk::Label::builder()
                 .label(format!("“{}”", speaker.sample))
                 .ellipsize(gtk::pango::EllipsizeMode::End)
@@ -492,8 +498,6 @@ fn populate_speaker_renames(
             row_box.append(&entry);
             row_box.append(&sample);
             group.add(&row_box);
-        } else {
-            group.add(&entry);
         }
 
         let speaker_id = speaker.id;
@@ -1044,8 +1048,7 @@ mod tests {
             accept_drops(&window, |_| {});
             let controllers = window.observe_controllers();
             let target = (0..controllers.n_items())
-                .filter_map(|i| controllers.item(i)?.downcast::<gtk::DropTarget>().ok())
-                .next()
+                .find_map(|i| controllers.item(i)?.downcast::<gtk::DropTarget>().ok())
                 .expect("a drop target");
             let types = target.formats().map(|f| f.types()).unwrap_or_default();
             assert!(types.contains(&gdk::FileList::static_type()), "{types:?}");

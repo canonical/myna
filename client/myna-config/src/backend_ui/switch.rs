@@ -79,6 +79,10 @@ impl BackendUi {
         }
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "takes ownership of SwitchRequest token for async switch lifecycle"
+    )]
     fn run_backend_switch(
         self: &Rc<Self>,
         request: crate::active_backend::SwitchRequest,

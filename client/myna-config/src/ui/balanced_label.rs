@@ -24,6 +24,13 @@ pub(super) fn balanced_width(minimum: i32, full: i32, height_at: impl Fn(i32) ->
     high
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::wildcard_imports,
+        reason = "gtk-rs subclass imp module shares parent imports"
+    )
+)]
 mod imp {
     use std::sync::OnceLock;
 
@@ -93,6 +100,7 @@ mod imp {
             });
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_precision_loss,
                 reason = "pixel width difference to graphene f32 centering offset"
             )]
             let offset = gtk::graphene::Point::new((width - balanced) as f32 / 2.0, 0.0);
@@ -140,7 +148,7 @@ mod tests {
                 lines += 1;
                 used = length;
             } else {
-                used += if used > 0 { 1 } else { 0 } + length;
+                used += i32::from(used > 0) + length;
             }
         }
         lines
@@ -198,7 +206,11 @@ mod tests {
             let (short, long) = (lines.iter().min().unwrap(), lines.iter().max().unwrap());
             assert!(short * 10 >= long * 8, "{lines:?}");
             let bounds = balanced.text_label().compute_bounds(&balanced).unwrap();
-            #[expect(clippy::as_conversions, reason = "test pixel width to graphene f32")]
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_precision_loss,
+                reason = "test pixel width to graphene f32"
+            )]
             let width_f32 = width as f32;
             assert!(bounds.width() < width_f32 - 8.0, "{bounds:?}");
             assert!(

@@ -261,6 +261,10 @@ impl Targets {
 
 /// A step as any view shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent UI presentation flags for a graph step"
+)]
 pub struct ShownStep {
     pub title: String,
     pub state: State,

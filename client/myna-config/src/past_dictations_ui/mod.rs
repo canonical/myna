@@ -23,6 +23,10 @@ mod view;
 const FIRST: usize = 20;
 const MORE: usize = 20;
 
+#[expect(
+    clippy::struct_field_names,
+    reason = "root PreferencesGroup widget field is naturally named group"
+)]
 struct Group {
     group: adw::PreferencesGroup,
     clear: gtk::Button,

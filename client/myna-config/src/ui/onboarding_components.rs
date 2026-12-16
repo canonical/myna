@@ -5,6 +5,13 @@ use gtk::{CompositeTemplate, glib};
 use gtk4 as gtk;
 use libadwaita as adw;
 
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::wildcard_imports,
+        reason = "gtk-rs subclass imp module shares parent imports"
+    )
+)]
 mod imp {
     use super::*;
 
@@ -188,6 +195,10 @@ impl OnboardingComponents {
         self.imp().status_progress.get()
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public UI API takes ComponentsStatus by value"
+    )]
     pub fn show_status(&self, status: ComponentsStatus) {
         let imp = self.imp();
         let (text, busy, warning) = match status {

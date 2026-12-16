@@ -104,9 +104,8 @@ pub fn set_enabled(settings: &gio::Settings, id: &str, on: bool) -> Result<(), g
 pub fn status_line(graph: &Graph, on: bool, live: Option<&[Live]>) -> String {
     let gettext = gettextrs::gettext;
     let source = crate::graphs_view::source(&graph.source);
-    let mut said = match on {
-        false => gettext("Off"),
-        true => match live {
+    let mut said = if on {
+        match live {
             // Not running, or too old to say: claim nothing about listening.
             None => gettext("On · no word from Myna yet"),
             Some(all) => match all.iter().find(|l| l.id == graph.id) {
@@ -132,7 +131,9 @@ pub fn status_line(graph: &Graph, on: bool, live: Option<&[Live]>) -> String {
                     Standing::Unavailable => l.message.clone(),
                 },
             },
-        },
+        }
+    } else {
+        gettext("Off")
     };
     if graph.modified() {
         said.push_str(" · ");

@@ -230,6 +230,7 @@ impl Rig {
         log.iter().filter(|line| line.starts_with(prefix)).count()
     }
 
+    #[expect(clippy::unused_self, reason = "test rig helper method")]
     fn settle(&self) {
         std::thread::sleep(Duration::from_millis(700));
     }
@@ -260,6 +261,7 @@ impl Rig {
         self.start_host_on("3000", vars)
     }
 
+    #[expect(clippy::unused_self, reason = "test rig helper method")]
     fn running(&self, marker: &str) -> bool {
         Command::new("pgrep")
             .args(["-f", marker])

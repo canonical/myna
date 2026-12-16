@@ -318,6 +318,10 @@ struct ApplyNotice {
 }
 
 impl ApplyNotice {
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "convenience constructor returning Option<ApplyNotice> for apply_report"
+    )]
     fn failed(summary: String, details: String) -> Option<Self> {
         Some(Self {
             failed: true,
@@ -326,6 +330,10 @@ impl ApplyNotice {
         })
     }
 
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "convenience constructor returning Option<ApplyNotice> for apply_report"
+    )]
     fn unconfirmed(summary: String, details: String) -> Option<Self> {
         Some(Self {
             failed: false,
@@ -900,12 +908,15 @@ pub(super) mod tests {
             let mut snapshot = crate::domain::BackendSnapshot::empty(
                 backend.clone().with_modelctl_app("myna-parakeet.modelctl"),
             );
-            let configuration: String = self
+            let configuration = self
                 .configuration
                 .borrow()
                 .iter()
-                .map(|(key, value)| format!("{key}: {value}\n"))
-                .collect();
+                .fold(String::new(), |mut out, (key, value)| {
+                    use std::fmt::Write as _;
+                    writeln!(out, "{key}: {value}").unwrap();
+                    out
+                });
             snapshot.set_modelctl_config(
                 crate::domain::parse_modelctl_config(&configuration).expect("modelctl parse"),
             );

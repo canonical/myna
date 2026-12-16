@@ -70,6 +70,10 @@ pub fn text_name(file_name: &str, taken: impl Fn(&str) -> bool) -> String {
         clippy::expect_used,
         reason = "unbounded (2..) iterator searches for an unused filename suffix"
     )]
+    #[expect(
+        clippy::maybe_infinite_iter,
+        reason = "finite set of taken filenames guarantees termination"
+    )]
     (2..)
         .map(|n| format!("{stem} {n}.txt"))
         .find(|name| !taken(name))
@@ -94,7 +98,11 @@ pub fn fraction(bytes: u64, seconds: f64) -> f64 {
     if seconds <= 0.0 {
         return 0.0;
     }
-    #[expect(clippy::as_conversions, reason = "byte count to f64 progress fraction")]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_precision_loss,
+        reason = "byte count to f64 progress fraction"
+    )]
     let ratio = bytes as f64 / (seconds * PCM_BYTES_PER_SECOND);
     ratio.clamp(0.0, 1.0)
 }
@@ -103,6 +111,8 @@ pub fn fraction(bytes: u64, seconds: f64) -> f64 {
 pub fn clock(seconds: f64) -> String {
     #[expect(
         clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
         reason = "non-negative seconds to whole u64 for clock"
     )]
     let total = seconds.max(0.0) as u64;

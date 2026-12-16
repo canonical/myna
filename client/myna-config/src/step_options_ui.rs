@@ -163,6 +163,10 @@ impl StepSettings {
 
     /// Make `change`, store it and redraw. Refused with why when a value is
     /// not accepted; nothing is stored then.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "takes Change by value for concise call sites"
+    )]
     pub(crate) fn change(self: &Rc<Self>, change: Change) -> Result<(), Invalid> {
         let before = self.params();
         let applied = model::apply(&self.task, &self.language(), &before, change.clone())?;
@@ -640,7 +644,7 @@ impl StepSettings {
             body.append(&help);
         }
         if let Some(error) = &row.error {
-            self.rejected_label(&body, error);
+            Self::rejected_label(&body, error);
         }
         body.set_margin_top(10);
         body.set_margin_bottom(10);
@@ -674,7 +678,7 @@ impl StepSettings {
         list_row.upcast()
     }
 
-    fn rejected_label(&self, body: &gtk::Box, text: &str) {
+    fn rejected_label(body: &gtk::Box, text: &str) {
         let label = gtk::Label::builder()
             .label(text)
             .xalign(0.0)
@@ -882,6 +886,10 @@ impl StepSettings {
 
     /// A cell widget for each column of a row, `changed` called when the
     /// user has finished with one.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "clones Rc callback into focus and change signal handlers"
+    )]
     fn cells(
         self: &Rc<Self>,
         table: &TableBody,
@@ -2002,7 +2010,11 @@ pub(crate) mod tests {
                 add.downcast_ref::<adw::ActionRow>().unwrap().title(),
                 "Add Command"
             );
-            let many: String = (0..9).map(|i| format!("w{i} = x\n")).collect();
+            let many = (0..9).fold(String::new(), |mut out, i| {
+                use std::fmt::Write as _;
+                writeln!(out, "w{i} = x").unwrap();
+                out
+            });
             let (_, many_page, _) = setup_with(COMMANDS, &[("cmds", &many)]);
             let mut found = Vec::new();
             all(many_page.content.upcast_ref(), &mut found);

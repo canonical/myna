@@ -287,6 +287,10 @@ fn form_encode(value: &str) -> String {
 pub const REFRESH_DEBOUNCE: Duration = Duration::from_millis(250);
 
 /// Produce the diagnostics report for the given input.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "public API takes owned DiagnosticInput snapshot"
+)]
 pub fn present_diagnostics(input: DiagnosticInput) -> DiagnosticReport {
     let onboarding = classify_onboarding(&input);
     let mut warnings = input
@@ -656,6 +660,7 @@ fn percent(hundredths: u32) -> String {
 fn ghz(khz: u64) -> String {
     #[expect(
         clippy::as_conversions,
+        clippy::cast_precision_loss,
         reason = "CPU frequency kHz to f64 GHz display"
     )]
     let ghz = khz as f64 / 1_000_000.0;
@@ -1150,9 +1155,10 @@ fn clock_summary(class: &ClockClass) -> String {
 }
 
 fn power_summary(power: &crate::performance::PowerFacts) -> Option<String> {
-    let mains = match power.on_mains? {
-        true => gettextrs::gettext("mains"),
-        false => gettextrs::gettext("battery"),
+    let mains = if power.on_mains? {
+        gettextrs::gettext("mains")
+    } else {
+        gettextrs::gettext("battery")
     };
     Some(match &power.battery_status {
         Some(status) => format!(
@@ -1185,15 +1191,12 @@ fn align_fields(body: &str) -> (String, Vec<usize>) {
     let mut out = String::with_capacity(body.len());
     let mut hanging = Vec::new();
     for line in body.lines() {
-        match line.split_once(FIELD_SEPARATOR) {
-            Some((label, value)) => {
-                let _written = write!(out, "{label:<width$} {value}");
-                hanging.push(width + 1);
-            }
-            None => {
-                out.push_str(line);
-                hanging.push(line.chars().take_while(|c| *c == ' ').count());
-            }
+        if let Some((label, value)) = line.split_once(FIELD_SEPARATOR) {
+            let _written = write!(out, "{label:<width$} {value}");
+            hanging.push(width + 1);
+        } else {
+            out.push_str(line);
+            hanging.push(line.chars().take_while(|c| *c == ' ').count());
         }
         out.push('\n');
     }
@@ -1603,7 +1606,10 @@ mod tests {
     /// through the clipboard whole rather than losing its tail.
     #[test]
     fn an_oversized_report_is_not_put_in_the_url() {
-        let report: String = (0..2_000).map(|n| format!("line {n}\n")).collect();
+        let report = (0..2_000).fold(String::new(), |mut out, n| {
+            writeln!(out, "line {n}").unwrap();
+            out
+        });
         assert_eq!(issue_url(&report), None);
     }
 

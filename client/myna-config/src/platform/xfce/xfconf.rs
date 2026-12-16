@@ -129,6 +129,10 @@ impl Xfconf {
         Subscription(subscriptions)
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "callers construct temporary Variant tuples inline"
+    )]
     fn call(&self, method: &str, parameters: Variant, reply: &str) -> Result<Variant, glib::Error> {
         dbus::call(
             &self.connection,

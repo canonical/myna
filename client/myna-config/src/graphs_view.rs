@@ -351,10 +351,9 @@ pub fn status(graph: &Graph, on: bool) -> String {
             gettextrs::gettext("Press your shortcut and speak · types into the app you are in")
         }
         (Kind::Dictation, true) => gettextrs::gettext("Press your shortcut and speak"),
-        (Kind::Dictation, false) => gettextrs::gettext("Off"),
+        (Kind::Dictation, false) | (Kind::Captions, _) => gettextrs::gettext("Off"),
         // The card's drop zone says it; a file setup has no state to report.
         (Kind::File, _) => String::new(),
-        (Kind::Captions, _) => gettextrs::gettext("Off"),
     };
     if graph.modified() {
         if !said.is_empty() {
@@ -459,7 +458,11 @@ pub fn memory_in_use(root: &Path, snap: &str) -> Option<u64> {
 
 /// "2.1 GB", "52 MB".
 pub fn bytes(bytes: u64) -> String {
-    #[expect(clippy::as_conversions, reason = "byte count to f64 MB/GB display")]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_precision_loss,
+        reason = "byte count to f64 MB/GB display"
+    )]
     let mb = bytes as f64 / 1_000_000.0;
     if mb >= 1000.0 {
         // TRANSLATORS: gigabytes of memory in use.

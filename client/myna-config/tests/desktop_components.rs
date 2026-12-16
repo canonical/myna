@@ -133,6 +133,10 @@ fn status(session: &Session, id: &str) -> ComponentStatus {
     block_on(session.components(&FakeCommandRunner::default()).status(id))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "test helper builds Result values for FakeCommandRunner scripts"
+)]
 fn ok() -> Result<CommandOutput, CommandError> {
     Ok(CommandOutput::new(Some(0), "", ""))
 }

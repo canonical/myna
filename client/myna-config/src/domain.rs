@@ -800,6 +800,10 @@ pub struct StagedChange {
 }
 
 impl StagedChange {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public constructor compares original and proposed ConfigValue by value"
+    )]
     pub fn new(
         key: impl Into<String>,
         original: ConfigValue,
@@ -912,6 +916,10 @@ impl ParseError {
         }
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "used as serde_json::Error map_err adapter"
+    )]
     fn json(source: &'static str, error: serde_json::Error) -> Self {
         Self::new(source, error.to_string())
     }

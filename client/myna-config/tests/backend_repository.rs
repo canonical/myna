@@ -34,6 +34,10 @@ const UNUSUAL_INFO: &str = include_str!("fixtures/snap-info-unusual-app.txt");
 const MULTI_MODELS: &str = include_str!("fixtures/modelctl-list-models-multi.json");
 const MULTI_ENGINES: &str = include_str!("fixtures/modelctl-list-engines-multi.json");
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "test helper builds Result values for FakeCommandRunner scripts"
+)]
 fn ok(stdout: &str) -> Result<CommandOutput, CommandError> {
     Ok(CommandOutput::new(Some(0), stdout, ""))
 }
@@ -133,10 +137,10 @@ fn snapd_refused() -> SnapdError {
 fn installed_snap_inventory_reads_snapd_once_and_preserves_versions() {
     let (repository, snapd, runner) = snapd_repository(FakeSnapd::default());
 
-    let snaps =
+    let installed =
         block_on(repository.installed_snaps(CancellationToken::new())).expect("snap inventory");
 
-    let names: Vec<_> = snaps
+    let names: Vec<_> = installed
         .iter()
         .map(|snap| (snap.name.as_str(), snap.version.as_str()))
         .collect();

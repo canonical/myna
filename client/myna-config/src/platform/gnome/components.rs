@@ -259,7 +259,7 @@ impl GnomeComponents {
 
     /// List `uuid` for the next login as `EnableExtension` would: into
     /// `enabled-extensions`, out of `disabled-extensions`.
-    fn list_for_login(&self, settings: &gio::Settings, uuid: &str) -> Result<(), ComponentError> {
+    fn list_for_login(settings: &gio::Settings, uuid: &str) -> Result<(), ComponentError> {
         let write = |key: &str, edit: &dyn Fn(&mut Vec<String>)| {
             let mut listed: Vec<String> =
                 settings.strv(key).iter().map(ToString::to_string).collect();
@@ -358,7 +358,7 @@ impl GnomeComponents {
         if let (false, true, false, Some(settings)) =
             (scanned, on_disk.system, on_disk.user, &self.shell_settings)
         {
-            return self.list_for_login(settings, uuid);
+            return Self::list_for_login(settings, uuid);
         }
         let failed = |message: String| ComponentError::Failed {
             kind: StepKind::Call,
@@ -458,6 +458,7 @@ fn raw_state(info: &Variant) -> Option<i64> {
     let state = VariantDict::new(Some(info)).lookup::<f64>("state").ok()??;
     #[expect(
         clippy::as_conversions,
+        clippy::cast_possible_truncation,
         reason = "GNOME Shell D-Bus extension state enum is transmitted as f64"
     )]
     let state = state as i64;

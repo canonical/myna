@@ -406,14 +406,26 @@ fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).to_owned()).collect()
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used as Result::map_err adapter"
+)]
 fn parse_error(surface: BackendSurface, error: ParseError) -> BackendSurfaceError {
     BackendSurfaceError::new(surface, error.to_string(), "")
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used as Result::map_err adapter"
+)]
 fn snapd_error(surface: BackendSurface, error: SnapdError) -> BackendSurfaceError {
     BackendSurfaceError::new(surface, error.to_string(), "")
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used as Result::map_err adapter"
+)]
 fn command_error(
     surface: BackendSurface,
     executable: &str,

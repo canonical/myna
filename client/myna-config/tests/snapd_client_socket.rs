@@ -277,7 +277,7 @@ fn async_change_polling_completes_when_change_becomes_ready() {
             assert_eq!(report.change_id, "7");
             assert_eq!(report.status, "Done");
         }
-        _ => panic!("expected async outcome"),
+        SnapdOutcome::Sync => panic!("expected async outcome"),
     }
 }
 

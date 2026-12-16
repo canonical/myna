@@ -4,6 +4,13 @@ use gtk::{CompositeTemplate, glib};
 use gtk4 as gtk;
 use libadwaita as adw;
 
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::wildcard_imports,
+        reason = "gtk-rs subclass imp module shares parent imports"
+    )
+)]
 mod imp {
     use super::*;
 

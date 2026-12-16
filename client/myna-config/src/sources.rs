@@ -137,7 +137,7 @@ pub fn sections(kind: Kind, nodes: Option<&[AudioNode]>, stored: &Source) -> Vec
             NodeKind::Mic if kind == Kind::Captions => continue,
             NodeKind::Mic => Group::Microphones,
             NodeKind::App if kind == Kind::Captions => Group::Applications,
-            _ => continue,
+            NodeKind::App => continue,
         };
         add(
             &mut out,

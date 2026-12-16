@@ -301,7 +301,7 @@ pub struct SnapdWait<'a> {
     pub cancellation: CancellationToken,
 }
 
-impl<'a> std::fmt::Debug for SnapdWait<'a> {
+impl std::fmt::Debug for SnapdWait<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SnapdWait").finish_non_exhaustive()
     }
@@ -619,6 +619,10 @@ impl ActiveBackendController {
         }
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public controller API takes SwitchOutcome by value"
+    )]
     pub fn complete(&self, operation_token: u64, outcome: SwitchOutcome) -> bool {
         let mut inner = self.inner.borrow_mut();
         if inner

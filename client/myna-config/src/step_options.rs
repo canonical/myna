@@ -909,7 +909,7 @@ mod tests {
         );
         assert_eq!(items[1].help, "why");
         assert!(
-            matches!(&row(&page, "n").body, Body::Number { value, digits: 1, .. } if *value == 4.0)
+            matches!(&row(&page, "n").body, Body::Number { value, digits: 1, .. } if (*value - 4.0).abs() < f64::EPSILON)
         );
         assert!(matches!(
             &row(&page, "say").body,
@@ -1004,6 +1004,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "concise sequential test edit states (t, a..g)"
+    )]
     fn a_table_keeps_only_the_users_difference_from_the_shipped_rows() {
         let t = task(ALL);
         let edit = |values: &Values, edit: TableEdit| {
@@ -1372,7 +1376,13 @@ mod tests {
             "generic when absent"
         );
         assert!(!named.columns[0].command_output && named.columns[1].command_output);
-        let rows = |n: usize| (0..n).map(|i| format!("w{i} = x\n")).collect::<String>();
+        let rows = |n: usize| {
+            use std::fmt::Write as _;
+            (0..n).fold(String::new(), |mut out, i| {
+                writeln!(out, "w{i} = x").unwrap();
+                out
+            })
+        };
         assert!(
             !body(&spec(""), &rows(8)).searchable(),
             "eight is not past eight"

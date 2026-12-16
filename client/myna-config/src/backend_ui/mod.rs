@@ -340,12 +340,11 @@ impl BackendUi {
             snap: snap.to_owned(),
             shared,
         });
-        match snap {
-            Some(snap) => self.rebuild_backend_page(snap),
-            None => {
-                *self.shown_state.borrow_mut() = None;
-                self.sync_backend_tab();
-            }
+        if let Some(snap) = snap {
+            self.rebuild_backend_page(snap);
+        } else {
+            *self.shown_state.borrow_mut() = None;
+            self.sync_backend_tab();
         }
         if let Some(name) = self
             .shown_backend()

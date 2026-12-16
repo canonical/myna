@@ -220,6 +220,10 @@ pub(super) enum ModelInstall {
 pub(super) const FOLLOW_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// a remove button that hands it to `remove`.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UI helper clones Rc callbacks into per-row signal handlers"
+)]
 fn offer_install(
     list: &ui::SpeechModels,
     offer: &InstallOffer,
@@ -1335,17 +1339,16 @@ pub(super) mod tests {
                 );
             }
             let snap = change_id.trim_start_matches("change-");
-            let change = match self.downloading.get() {
-                Some(done) => serde_json::json!({"id": change_id, "kind": "install-snap",
+            let change = if let Some(done) = self.downloading.get() {
+                serde_json::json!({"id": change_id, "kind": "install-snap",
                     "ready": false, "status": "Doing", "summary": format!("Install \"{snap}\" snap"),
                     "tasks": [{"kind": "download-snap", "status": "Doing",
-                        "progress": {"label": snap, "done": done * DOWNLOAD_UNIT, "total": 100 * DOWNLOAD_UNIT}}]}),
-                None => {
-                    self.pending.borrow_mut().retain(|pending| pending != snap);
-                    *self.repository.machine.borrow_mut() = PARAKEET_CONNECTED_WHISPER_INSTALLED;
-                    serde_json::json!({"id": change_id, "kind": "install-snap",
-                        "ready": true, "status": "Done", "summary": format!("Install \"{snap}\" snap")})
-                }
+                        "progress": {"label": snap, "done": done * DOWNLOAD_UNIT, "total": 100 * DOWNLOAD_UNIT}}]})
+            } else {
+                self.pending.borrow_mut().retain(|pending| pending != snap);
+                *self.repository.machine.borrow_mut() = PARAKEET_CONNECTED_WHISPER_INSTALLED;
+                serde_json::json!({"id": change_id, "kind": "install-snap",
+                    "ready": true, "status": "Done", "summary": format!("Install \"{snap}\" snap")})
             };
             crate::snap_changes::parse_change(change)
         }
@@ -1492,7 +1495,11 @@ pub(super) mod tests {
         text_scale: f64,
     ) -> (gtk::Window, ui::SpeechModels, Vec<OfferedRow>) {
         use myna_core::language::ModelFamily;
-        #[expect(clippy::as_conversions, reason = "test Xft DPI f64 to GTK i32")]
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            reason = "test Xft DPI f64 to GTK i32"
+        )]
         let dpi = (96.0 * text_scale * 1024.0) as i32;
         gtk::Settings::default().unwrap().set_gtk_xft_dpi(dpi);
         let list = ui::SpeechModels::new();
@@ -1557,7 +1564,10 @@ pub(super) mod tests {
                         x
                     })
                     .collect();
-                assert!(xs.iter().all(|x| *x == xs[0]), "{width} px: {xs:?}");
+                assert!(
+                    xs.iter().all(|x| (*x - xs[0]).abs() < f32::EPSILON),
+                    "{width} px: {xs:?}"
+                );
                 window.destroy();
             }
             gtk::Settings::default().unwrap().set_gtk_xft_dpi(-1);
@@ -1585,7 +1595,11 @@ pub(super) mod tests {
                     rows[4].control.button(),
                 ];
                 let placed: Vec<(f32, f32)> = buttons.iter().map(|b| x_of(b, &list)).collect();
-                #[expect(clippy::as_conversions, reason = "test widget pixel width to f32")]
+                #[expect(
+                    clippy::as_conversions,
+                    clippy::cast_precision_loss,
+                    reason = "test widget pixel width to f32"
+                )]
                 let right = list.width() as f32;
                 assert!(
                     placed.iter().all(|one| *one == placed[0]),

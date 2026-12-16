@@ -141,7 +141,7 @@ impl Component {
         (self.id.required() && !self.satisfied()) || self.lacks_input_method()
     }
 
-    fn lacks_input_method(&self) -> bool {
+    fn lacks_input_method(self) -> bool {
         self.id == ComponentId::InputMethod
             && matches!(
                 self.state,

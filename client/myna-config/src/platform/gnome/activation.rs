@@ -144,6 +144,10 @@ fn setup_path(id: &str) -> String {
     format!("{SETUP_PATH}{id}/")
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used as glib::BoolError map_err adapter"
+)]
 fn refused(error: glib::BoolError) -> ActivationError {
     ActivationError::Refused(error.to_string())
 }

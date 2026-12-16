@@ -386,7 +386,7 @@ impl ProcessingUi {
             let installed = snapd.installed_snaps(token.clone()).await;
             let connections = snapd.content_connections(token.clone()).await;
             let network = match snapd.network_snaps(token).await {
-                Ok(snaps) => snaps,
+                Ok(names) => names,
                 Err(err) => {
                     glib::g_warning!(crate::LOG_DOMAIN, "failed to read network snaps: {err}");
                     std::collections::BTreeSet::new()

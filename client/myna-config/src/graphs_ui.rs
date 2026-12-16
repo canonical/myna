@@ -353,41 +353,38 @@ fn card(ui: &Rc<ProcessingUi>, graph: &Graph, models: &[String], on: bool) -> gt
             None => world.label(&step.task),
         })
         .collect();
-    let steps_chip: gtk::Widget = match graphs_view::steps_chip(&labels) {
-        Some(label) => {
-            // TRANSLATORS: the steps chip read aloud; {steps} lists them in order.
-            let frame = gettextrs::gettext("Steps: {steps}, choose what to do");
-            let category = graph
-                .steps
-                .iter()
-                .find_map(|step| crate::plugins::category_of_task(&step.task));
-            steps_menu(
-                ui,
-                &label,
-                &frame.replace("{steps}", &labels.join(", ")),
-                &graph.id,
-                category,
-            )
-        }
-        None => {
-            let add = chip(
-                &gettextrs::gettext("Add a step"),
-                Some("list-add-symbolic"),
-                "add",
-            );
-            // TRANSLATORS: the add-step chip read aloud; {setup} is the setup's name.
-            let frame = gettextrs::gettext("Add a step to {setup}");
-            name_button(&add, &frame.replace("{setup}", &name));
-            add.connect_clicked({
-                let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
-                move |_| {
-                    if let Some(ui) = ui.upgrade() {
-                        crate::graph_editor_ui::open_adding(&ui, &id);
-                    }
+    let steps_chip: gtk::Widget = if let Some(label) = graphs_view::steps_chip(&labels) {
+        // TRANSLATORS: the steps chip read aloud; {steps} lists them in order.
+        let frame = gettextrs::gettext("Steps: {steps}, choose what to do");
+        let category = graph
+            .steps
+            .iter()
+            .find_map(|step| crate::plugins::category_of_task(&step.task));
+        steps_menu(
+            ui,
+            &label,
+            &frame.replace("{steps}", &labels.join(", ")),
+            &graph.id,
+            category,
+        )
+    } else {
+        let add = chip(
+            &gettextrs::gettext("Add a step"),
+            Some("list-add-symbolic"),
+            "add",
+        );
+        // TRANSLATORS: the add-step chip read aloud; {setup} is the setup's name.
+        let frame = gettextrs::gettext("Add a step to {setup}");
+        name_button(&add, &frame.replace("{setup}", &name));
+        add.connect_clicked({
+            let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
+            move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    crate::graph_editor_ui::open_adding(&ui, &id);
                 }
-            });
-            add.upcast()
-        }
+            }
+        });
+        add.upcast()
     };
     flow.append(&steps_chip);
     flow.append(&arrow());
@@ -949,7 +946,7 @@ fn sink_menu_with(
                 Sink::Type | Sink::Speak => true,
                 Sink::Clipboard => clipboard.is_ok(),
                 Sink::Captions => graph.kind == Kind::Captions,
-                _ => false,
+                Sink::File { .. } => false,
             },
         );
         let (picked, closing) = (set(sink.clone()), popover.clone());

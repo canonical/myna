@@ -66,6 +66,7 @@ fn numeric_value(value: &ConfigValue) -> Option<f64> {
         ConfigValue::Integer(value) => {
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_precision_loss,
                 reason = "integer config value to f64 for numeric range validation"
             )]
             let numeric = *value as f64;
