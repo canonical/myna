@@ -45,6 +45,22 @@ Model-specific dependencies stay behind optional extras and must not leak into `
 
 Each inference family has its own `*-snap/` directory packaging `myna-server`, engines, and model/runtime components. `myna-snap/` packages the client product. `text-snap/` and `translation-snap/` package `myna-text`, each model declared once by its manifest under `models/<component>/` or `builtin/`.
 
+## Release targets
+
+Everything Myna builds is part of the product and ships for Ubuntu 27.04. Nothing is an experiment, and nothing is parked: no component is to be left out of a refactor, a wire format, Settings or CI. Charles (charles05@canonical.com) maintains every part.
+
+| Artifact | What it gives | Status |
+|---|---|---|
+| `myna-snap` | Dictation, live captions, file transcription | shipped |
+| `myna-config-deb` | Myna Settings | shipped |
+| `extensions/myna-shell` | The GNOME Shell indicator | shipped |
+| `whisper-snap`, `parakeet-snap`, `nemotron-snap`, `indicconformer-snap`, `funasr-snap` | Speech recognition | shipped |
+| `diarization-snap` | Who is speaking | shipped |
+| `piper-snap` | Reading aloud | shipped |
+| `text-snap`, `translation-snap` | Text models and translation | shipped |
+
+`shipped` is the commitment for 27.04, not the state of the store today. `fake-snap` is a test double and is never released.
+
 
 # Important
 
