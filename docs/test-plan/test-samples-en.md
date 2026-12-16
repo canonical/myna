@@ -133,10 +133,10 @@ a translation of the §5 pangram (a literal translation of an English pangram
 usually isn't itself a pangram in the target language). Targets a
 specific documented model limitation from `test-plan-system.md` §3.
 
-**7.1 — Estonian sentence, for TC-07 (language outside FunASR's 5-language
+**7.1 — Estonian sentence, for TC-07 (language outside FunASR's 4-language
 list), FunASR only**
 
-Estonian is **not** in FunASR (SenseVoice)'s supported list (zh, en, yue, ja,
+Estonian is **not** in FunASR (SenseVoice)'s supported list (zh, yue, ja,
 ko — see `test-plan-system.md` §3). Whisper's multilingual checkpoints and
 Parakeet both support Estonian, so **this probe is scoped to FunASR only** —
 running it against them would not demonstrate an out-of-vocabulary failure.

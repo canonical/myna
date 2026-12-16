@@ -294,11 +294,14 @@ pub(super) fn poll_change(
         });
     }
     let path = format!("/v2/changes/{change_id}");
+    // The first poll gets a whole request's time: a stall after snapd's
+    // answer must not report a timeout on a change nobody asked about.
+    let mut ask_until = deadline.max(Instant::now() + timeouts.per_request);
     loop {
         if cancellation.is_cancelled() {
             return Err(SnapdError::Cancelled);
         }
-        if Instant::now() >= deadline {
+        if Instant::now() >= ask_until {
             return Err(SnapdError::Timeout {
                 elapsed: start.elapsed(),
                 context: SnapdTimeoutContext::ChangePolling,
@@ -313,8 +316,9 @@ pub(super) fn poll_change(
             timeouts,
             cancellation,
             start,
-            deadline,
+            ask_until,
         )?;
+        ask_until = deadline;
         match parse_envelope(&response)? {
             Envelope::Sync { result_json } => {
                 let change: ChangeBody =

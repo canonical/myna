@@ -3,7 +3,10 @@
 # `accuracy`: the adapter smoke, then each backend's latency and accuracy on
 # the languages Myna recommends it for (noble), on one pinned machine per
 # platform: latency only compares on the same machine night to night, and
-# ceilings.yaml holds each one's ceilings by hostname. `continuity`:
+# ceilings.yaml holds each one's ceilings by hostname. A comma separated queue
+# list names alternatives, best first (arm64: papat, then its sibling kopter);
+# submit.sh moves on when one cannot take the job and the summary names the
+# machine that ran. `continuity`:
 # dictations through the daemon that must not lose audio, idle and under load
 # (resolute). Needs repository secrets TESTFLINGER_CLIENT_ID and
 # TESTFLINGER_SECRET_KEY; the lab runs only where TESTFLINGER_QUEUE is set,
@@ -21,6 +24,9 @@ on:
         description: Keep the NPU machines as the last run left them (script iteration)
         type: boolean
         default: false
+      platforms:
+        description: Run only these platforms, space separated (intel amd nvidia arm64 resolute krackan strix-halo); empty runs all
+        default: ""
 
 jobs:
   lab:
@@ -34,7 +40,7 @@ jobs:
           - {suite: accuracy, platform: intel, queue: 202102-28727}
           - {suite: accuracy, platform: amd, queue: 202104-28937}
           - {suite: accuracy, platform: nvidia, queue: 202202-29946}
-          - {suite: accuracy, platform: arm64, queue: 202204-30166}
+          - {suite: accuracy, platform: arm64, queue: "202204-30166,202204-30167"}
           - {suite: continuity, platform: resolute, queue: ""}
           - {suite: npu, platform: krackan, queue: 202502-36318}
           - {suite: npu, platform: strix-halo, queue: 202507-37016}
@@ -44,9 +50,18 @@ jobs:
       TESTFLINGER_CLIENT_ID: ${{ secrets.TESTFLINGER_CLIENT_ID }}
       TESTFLINGER_SECRET_KEY: ${{ secrets.TESTFLINGER_SECRET_KEY }}
     steps:
-      - uses: actions/checkout@v6
-      - run: sudo snap install testflinger-cli
-      - env:
+      - id: pick
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          case " ${PLATFORMS:-$PLATFORM} " in *" $PLATFORM "*) echo run=1 ;; *) echo run=0 ;; esac >> "$GITHUB_OUTPUT"
+      - if: steps.pick.outputs.run == '1'
+        uses: actions/checkout@v6
+      - if: steps.pick.outputs.run == '1'
+        run: sudo snap install testflinger-cli
+      - if: steps.pick.outputs.run == '1'
+        env:
           QUEUE: ${{ matrix.queue || vars.TESTFLINGER_CONTINUITY_QUEUE || vars.TESTFLINGER_QUEUE }}
           TESTFLINGER_SKIP_PROVISION: ${{ inputs.skip_provision && '1' || '' }}
           TESTFLINGER_IMAGE: >-
@@ -54,15 +69,15 @@ jobs:
             || matrix.platform == 'strix-halo' && vars.TESTFLINGER_NPU_IMAGE_STRIX_HALO || '' }}
         run: exec tests/testflinger/submit.sh "$QUEUE" ${{ matrix.suite }}
       - name: Cancel the job if the run was cut short
-        if: always()
+        if: always() && steps.pick.outputs.run == '1'
         run: |
           f=tests/testflinger/out/${{ matrix.suite }}/job-id
           [ ! -f "$f" ] || testflinger-cli cancel "$(cat "$f")" || true
       - name: Gate verdict
-        if: always()
+        if: always() && steps.pick.outputs.run == '1'
         run: >-
           sed -n '/^\(gate \|continuity: \)/,$p' tests/testflinger/out/${{ matrix.suite }}/artifacts/${{ matrix.suite }}.log >> "$GITHUB_STEP_SUMMARY" || true
-      - if: always()
+      - if: always() && steps.pick.outputs.run == '1'
         uses: actions/upload-artifact@v7
         with:
           name: testflinger-${{ matrix.suite }}-${{ matrix.platform }}

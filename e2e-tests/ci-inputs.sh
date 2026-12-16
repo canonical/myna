@@ -3,25 +3,29 @@
 # variables run-suite.sh reads, one VAR=PATH per line (e2e.yml appends them to
 # GITHUB_ENV; locally, `set -a; . <(e2e-tests/ci-inputs.sh ...)`):
 #
-#   e2e-tests/ci-inputs.sh CHANNEL OUT_DIR MYNA_TEXT_SNAP
+#   e2e-tests/ci-inputs.sh CHANNEL OUT_DIR [MYNA_TEXT_SNAP]
 #
 # From the store's CHANNEL: myna-funasr, myna-nemotron and myna-translation
 # with the components the suites sideload. OUT_DIR/zh holds what the Chinese
 # captions suites want: the translation snap, MYNA_TEXT_SNAP and zh.wav, the
 # first four FLEURS Mandarin clips of at least 5 s (CC-BY-4.0) end to end. A
-# zh.wav already there is kept.
+# zh.wav already there is kept, and so is every snap and component already in
+# OUT_DIR: e2e.yml fetches them once in the `store-inputs` job and the shards
+# take them from its artifact, then run this to print the variables. Without
+# MYNA_TEXT_SNAP the zh/ directory lacks myna-text.snap.
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 channel=$1
 mkdir -p "$2/zh"
 out=$(cd "$2" && pwd)
-text=$(realpath "$3")
+text=${3:+$(realpath "$3")}
 
 # store DIR SNAP COMPONENT...: DIR/SNAP.snap and DIR/SNAP+COMPONENT.comp.
 store() {
     local dir=$1 snap=$2 spec c f try
     shift 2
+    [ ! -s "$dir/$snap.snap" ] || return 0
     spec=$snap
     for c in "$@"; do spec=$spec+$c; done
     # The store drops a download now and then ("server closed idle
@@ -43,7 +47,7 @@ store() {
 store "$out" myna-funasr model-sensevoice
 store "$out" myna-nemotron model-nemotron-en
 store "$out/zh" myna-translation model-translate-en-es model-translate-zh-hans-en
-cp "$text" "$out/zh/myna-text.snap"
+[ -z "$text" ] || cp "$text" "$out/zh/myna-text.snap"
 
 if [ ! -s "$out/zh/zh.wav" ]; then
     corpus=$out/corpus

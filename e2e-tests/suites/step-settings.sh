@@ -167,4 +167,15 @@ typed_is "settings: a comma stands in its place" 'Hello, world'
 typed_not "settings: Yeah. is gone" 'yeah'
 typed_is "settings: the rest is typed" 'smiley, thanks'
 evidence settings
+
+step 7 "Convert Chinese characters: Simplified typed as Traditional"
+SCRIPT='{"id":"script","name":"Script","kind":"dictation","steps":[{"task":"text.script","on":true,"params":{"to":"zh-Hant-TW"}}],"outputs":[{"sink":{"kind":"type"}}]}'
+assert_on "the fake backend says Simplified Chinese" "sudo snap set myna-fake-backend transcript='软件'"
+assert_on "the dictation language is Chinese" "snap run myna.config set language zh"
+assert_on "a setup of Convert Chinese characters is in use" "$EDIT add '$SCRIPT' set active-dictation-graph \"'script'\""
+dictate script
+typed_is "script: the Traditional characters are typed" '軟體'
+typed_not "script: the Simplified ones are not" '软件'
+evidence script
+assert_on "the dictation language is English again" "snap run myna.config set language en"
 suite_status

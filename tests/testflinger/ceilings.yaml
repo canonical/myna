@@ -36,3 +36,11 @@ latency:
     myna-funasr/cpu/sensevoice/batch: {median: 1.1}
     myna-indicconformer/cpu/indicconformer-hi/batch: {median: 0.95}
     myna-indicconformer/cpu/indicconformer-hi/streaming@realtime: {median: 0.9}
+  # Machine 2 of the arm64 queues (202204-30167). One run, 2026-12-08 (job
+  # 04ebd4b3), at 1.5x; every row sits inside papat's ceilings.
+  kopter:
+    myna-parakeet/cpu/parakeet-tdt-0.6b-v3/batch: {median: 0.9, p95: 2.0}
+    myna-parakeet/cpu/parakeet-tdt-0.6b-v3/streaming@realtime: {median: 0.85, p95: 1.8}
+    myna-funasr/cpu/sensevoice/batch: {median: 0.9}
+    myna-indicconformer/cpu/indicconformer-hi/batch: {median: 0.9}
+    myna-indicconformer/cpu/indicconformer-hi/streaming@realtime: {median: 0.9}

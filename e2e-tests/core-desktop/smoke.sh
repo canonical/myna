@@ -2,8 +2,9 @@
 # The Core Desktop smoke: on a VM booted by `vm.sh OUT up`, install the
 # Myna snaps under test with the fake backend and the driver snap, play a
 # clip into a virtual microphone, dictate into the e2e field app, and
-# check what a user would see and that the daemon hears the clip. Artifacts
-# (journal, denials, connections, screenshot) go to OUT/artifacts.
+# check what a user would see and that the daemon hears the clip. With no
+# field or HUD, check that the notification service accepts the error toast.
+# Artifacts (journal, denials, connections, screenshot) go to OUT/artifacts.
 #
 #   smoke.sh OUT SNAP_DIR
 #
@@ -48,6 +49,7 @@ check field bash /tmp/in-vm.sh field
 check dictation bash /tmp/in-vm.sh dictate
 check hears bash /tmp/in-vm.sh hears
 check hud bash /tmp/in-vm.sh hud
+check notification bash /tmp/in-vm.sh notification
 vm put "$here/denials.allow"
 check denials bash /tmp/in-vm.sh denials "$start" /tmp/denials.allow
 

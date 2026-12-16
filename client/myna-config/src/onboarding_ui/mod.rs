@@ -129,6 +129,10 @@ pub struct OnboardingUi {
     /// The user asked to stop the install under way: the page says so until
     /// it ends, and its end is not a failure.
     cancelling: Cell<bool>,
+    /// The snapd changes Cancel has asked to abort, this run. Cancel and the
+    /// run both look for them: whoever adds one asks snapd, since each ask
+    /// may raise a prompt.
+    stopped: RefCell<std::collections::BTreeSet<String>>,
     spinner_timer: RefCell<Option<glib::SourceId>>,
     /// The last line logged, so a poll repeats none.
     logged: RefCell<String>,
@@ -238,6 +242,7 @@ impl OnboardingUi {
             install_failure: RefCell::default(),
             history_read: Cell::new(false),
             cancelling: Cell::new(false),
+            stopped: RefCell::default(),
             spinner_timer: RefCell::default(),
             logged: RefCell::default(),
             assessing: Cell::new(false),
@@ -651,10 +656,17 @@ impl OnboardingUi {
         if !self.keeps_settings {
             if let Some(application) = self.window.application().and_downcast::<adw::Application>()
             {
-                crate::app::build_settings_window(
-                    &application,
-                    Waiting::of(&self.components.borrow()),
-                );
+                // The wizard is gone before the window opens: a window
+                // mapped beside another is placed clear of it, which on
+                // Xfce left Settings low on the screen under the dock.
+                let waiting = Waiting::of(&self.components.borrow());
+                let held = application.hold();
+                self.window.close();
+                glib::idle_add_local_once(move || {
+                    crate::app::build_settings_window(&application, waiting);
+                    drop(held);
+                });
+                return;
             }
         }
         self.window.close();

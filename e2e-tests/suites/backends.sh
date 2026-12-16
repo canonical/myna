@@ -15,14 +15,14 @@
 #      (the deb's shell extension after a fresh login on GNOME; the HUD host
 #      on Xfce and Plasma), Keep a Record on
 #   1-4. Parakeet (what Myna starts on), then FunASR, Nemotron and Whisper
-#      in turn: the model is made the
+#      in turn (FunASR hears Chinese, see 2b; it is not offered English): the model is made the
 #      shared model through Settings (the keyfile names it), an English
 #      sentence is dictated, and the daemon's State went recording ->
 #      finalizing -> idle with no LastError, the field holds the words, the
 #      history entry names the model, that model's server logged the session,
 #      the kernel logged no AppArmor denial, the HUD is up and registered
 #      and (Xfce, Plasma) its pill was mapped while listening, no toast
-#   2b. FunASR also hears a Chinese sentence
+#   2b. FunASR hears a Chinese sentence
 #   5. the indicator through the states of a real model (Xfce, Plasma): the
 #      pill while finalizing (the server held still), and on the refused
 #      password field's error
@@ -163,8 +163,10 @@ assert_on "the dictation language is English" "snap run myna.config set language
 dict journal_mark
 assert_on "the daemon is restarted on the new connections" \
     "$LIB && systemctl --user restart snap.myna.myna.service && wait_until 90 dictation_state_is idle"
-assert_dict "the daemon logs at the debug tier" 'daemon_debug on'
+# Before the restart daemon_debug makes: on GNOME the extension starts the HUD
+# with the daemon, and it can register before a mark set afterwards.
 dict journal_mark
+assert_dict "the daemon logs at the debug tier" 'daemon_debug on'
 if [ -n "$HOSTED" ]; then
     assert_dict "the HUD host runs the HUD" 'hud_host_start'
     assert_dict "as the session's kind of host ($HOSTED)" "hud_host_kind_is $HOSTED"
@@ -186,11 +188,8 @@ dictate Parakeet myna-parakeet en.wav en "$SENTENCE"
 # the focused one selects the next (popclick), so the switches go down the list.
 step 2 "FunASR"
 switch FunASR myna-funasr "$CUR"; CUR=FunASR
-# SenseVoice is the model for Chinese, Japanese and Korean: espeak-ng's
-# English comes out garbled ("A quickick round f stump over melany no."), so
-# English only has to be nearer the sentence than nothing or Chinese is.
-dictate FunASR myna-funasr en.wav en "$SENTENCE"
-
+# SenseVoice is the model for Chinese, Japanese and Korean: Myna does not
+# offer it English, so 2b is its dictation.
 step 2b "FunASR hears Chinese"
 # tools/zh-sentence.wav: 今天天气很好，我们一起去公园散步。 as resolute's
 # espeak-ng 1.52 says it (-v cmn -s 120), one clip for every release:

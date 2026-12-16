@@ -215,7 +215,7 @@ impl ProcessingUi {
             ))
             .activatable(true)
             .build();
-        let arrow = gtk::Image::from_icon_name("go-next-symbolic");
+        let arrow = crate::ui::chevron();
         arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
         advanced.add_suffix(&arrow);
         advanced.connect_activated({
@@ -984,15 +984,12 @@ impl ProcessingUi {
             let row = self.row(&crate::graphs_view::name(graph), &line, &graph.id);
             row.1
                 .set_active(active.as_deref() == Some(graph.id.as_str()));
-            // Beside the name at normal size; wrapping under it when large
-            // text would squeeze the name to a letter a line.
+            // Beside the name while the row is wide, under it when large
+            // text or a narrow window would squeeze the name to a letter a
+            // line.
             let large = gtk::Settings::default()
                 .is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
-            let host = if large {
-                adw::ActionRow::new()
-            } else {
-                row.0.clone()
-            };
+            let host = adw::ActionRow::new();
             let shown = crate::graph_edit::steps(graph, &dictated, &world, |_| false);
             let target = shown
                 .into_iter()
@@ -1022,9 +1019,7 @@ impl ProcessingUi {
                     install,
                 );
             }
-            if large {
-                wrap_suffixes(&host, &row.0);
-            }
+            wrap_suffixes(&host, &row.0);
             // A pill beside the name at normal size; under the subtitle
             // when large text would squeeze the row.
             let mut pills = Vec::new();
@@ -1036,15 +1031,20 @@ impl ProcessingUi {
                     .set_subtitle(&format!("{line}\n{}", pills.join(" · ")));
             } else {
                 for pill in &pills {
-                    row.0.add_suffix(&caveat_pill(pill));
+                    // Breaks between its words when the row is narrower
+                    // than the name, the pill and the buttons side by side.
+                    let pill = caveat_pill(pill);
+                    pill.set_wrap(true);
+                    pill.set_wrap_mode(gtk::pango::WrapMode::Word);
+                    pill.set_justify(gtk::Justification::Center);
+                    row.0.add_suffix(&pill);
                 }
             }
             if graph.modified() {
                 self.mark_modified(&row.0, &row.1, graph);
             }
             self.add_delete(&row.0, graph);
-            row.0
-                .add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            row.0.add_suffix(&crate::ui::chevron());
             // Focus lands on the row, not its radio, so the row says which
             // setup is on: a screen reader hears no checked state otherwise.
             let on = active.as_deref() == Some(graph.id.as_str());
@@ -1410,7 +1410,7 @@ pub(crate) fn summary(
         })
         .collect();
     let what = if steps.is_empty() {
-        gettextrs::gettext("Nothing")
+        gettextrs::gettext("No steps")
     } else {
         steps.join(" → ")
     };
@@ -1482,6 +1482,15 @@ pub(crate) mod tests {
             text.set_widget_name("graph-name");
             assert_eq!(explicit_name(text.upcast_ref()), Some("graph-name".into()));
         });
+    }
+
+    /// A setup with no steps says "No steps" on the Transcribe page, not the
+    /// name of a setup.
+    #[test]
+    fn an_empty_step_list_reads_as_no_steps() {
+        let words = myna_graphs::graphs::presets().remove(0);
+        let line = summary(&words, &[], &World::default(), &Tongue::parse("en"));
+        assert_eq!(line, "No steps");
     }
 
     use myna_graphs::graphs::{Graph, Graphs, Kind, Trigger};
@@ -1885,7 +1894,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_rows_language_and_install_wrap_under_its_name_only_at_large_text() {
+    fn a_rows_language_and_install_are_in_a_flow_that_stacks_under_its_name_when_narrow() {
         crate::ui::on_gtk_thread(|| {
             let beside_name = |large: bool| {
                 let _window = large.then(NarrowWindow::large_text);
@@ -1907,7 +1916,7 @@ pub(crate) mod tests {
                 let wrapped = |w: &gtk::Widget| w.ancestor(gtk::FlowBox::static_type()).is_some();
                 (wrapped(picker), wrapped(install))
             };
-            assert_eq!(beside_name(false), (false, false));
+            assert_eq!(beside_name(false), (true, true));
             assert_eq!(beside_name(true), (true, true));
         });
     }
@@ -1939,7 +1948,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_caveat_pill_stays_on_one_line_and_moves_under_large_text() {
+    fn the_caveat_pill_breaks_between_words_to_let_the_row_narrow_and_moves_under_large_text() {
         crate::ui::on_gtk_thread(|| {
             let settings = gtk::Settings::default().unwrap();
             settings.set_gtk_xft_dpi(96 * 1024);
@@ -1952,7 +1961,10 @@ pub(crate) mod tests {
                 .filter_map(|w| w.downcast_ref::<gtk::Label>())
                 .find(|l| l.label() == "Experimental · English only")
                 .expect("the pill beside the name");
-            assert!(!pill.wraps());
+            // At its natural width it is one line; it may break between
+            // its words so a 360 px row fits.
+            assert!(pill.wraps());
+            assert!(min_width(pill) < 100, "the pill needs {}", min_width(pill));
             assert!(!row.subtitle().unwrap().contains("Experimental"));
 
             settings.set_gtk_xft_dpi(96 * 1024 * 2);

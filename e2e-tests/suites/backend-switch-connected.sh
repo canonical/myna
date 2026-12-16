@@ -59,7 +59,9 @@ assert_on "all four stay connected" 'test "$(snap connections myna | grep -c "my
 
 # And a dictation runs, with the model Myna now names.
 on 'mkdir -p myna-shot/out'
-lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" "$VM/home/ubuntu/myna-shot/speech.wav"
+# FunASR is not offered English: it hears the Chinese sentence.
+lxc file push --uid 1000 --gid 1000 "$REPO/e2e-tests/tools/zh-sentence.wav" "$VM/home/ubuntu/myna-shot/speech.wav"
+assert_on "the dictation language is Chinese" "snap run myna.config set language zh"
 assert_dict "the daemon is idle on the new model" "wait_until 60 dictation_state_is idle"
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 dict 'mic_start myna-shot/speech.wav'

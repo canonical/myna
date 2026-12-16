@@ -1089,7 +1089,7 @@ pub(super) mod tests {
                     (
                         "FunASR".to_owned(),
                         Some("Best for 日本語".to_owned()),
-                        Some("日本語, 中文 +3".to_owned())
+                        Some("日本語, 中文 +2".to_owned())
                     ),
                     (
                         "Parakeet".to_owned(),

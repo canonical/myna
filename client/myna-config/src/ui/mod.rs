@@ -47,6 +47,12 @@ pub fn register_resources() {
     });
 }
 
+/// The chevron at the end of a row that opens a page. Bundled: some icon
+/// themes (Xubuntu's) draw `go-next-symbolic` as an arrow.
+pub fn chevron() -> gtk::Image {
+    gtk::Image::from_icon_name("myna-go-next-symbolic")
+}
+
 /// GTK binds to the first thread that initializes it and libtest gives every
 /// test its own, so GTK tests share gtk's one test thread. Gated like the
 /// probes: `ui-check` and `cov` run them under Xvfb.
@@ -57,4 +63,24 @@ pub(crate) fn on_gtk_thread(test: impl FnOnce() + Send + std::panic::UnwindSafe 
         return;
     }
     gtk::test_synced(test);
+}
+
+#[cfg(test)]
+mod tests {
+    use gtk4::gio;
+
+    #[test]
+    fn the_row_chevron_is_ours_whatever_the_icon_theme_draws() {
+        super::on_gtk_thread(|| {
+            super::register_resources();
+            let image = super::chevron();
+            let name = image.icon_name().expect("an icon name");
+            assert_eq!(name, "myna-go-next-symbolic");
+            let path = format!("/com/canonical/Myna/Config/icons/scalable/actions/{name}.svg");
+            assert!(
+                gio::resources_lookup_data(&path, gio::ResourceLookupFlags::NONE).is_ok(),
+                "{path} is bundled"
+            );
+        });
+    }
 }

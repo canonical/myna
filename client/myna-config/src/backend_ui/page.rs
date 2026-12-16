@@ -757,7 +757,7 @@ mod tests {
     }
 
     #[test]
-    fn the_spoken_language_shows_on_the_model_tab_only_for_whisper() {
+    fn the_spoken_language_shows_on_the_model_tab_for_the_models_that_take_it() {
         on_gtk_thread(|| {
             let (ui, row, _window) = spoken_language_ui(WHISPER_CONNECTED_PARAKEET_INSTALLED);
             assert!(on_model_tab(&ui, &row), "missing with Whisper active");
@@ -771,6 +771,17 @@ mod tests {
 
             rediscover_as(&ui, NEITHER_CONNECTED);
             assert!(row.root().is_none(), "left on a page with nothing active");
+        });
+    }
+
+    #[test]
+    fn the_spoken_language_shows_with_funasr_active() {
+        on_gtk_thread(|| {
+            let (ui, row, _window) =
+                spoken_language_ui((&["myna-parakeet", "myna-funasr"], &["myna-funasr"]));
+            assert!(on_model_tab(&ui, &row), "missing with FunASR active");
+            rediscover_as(&ui, PARAKEET_CONNECTED_WHISPER_INSTALLED);
+            assert!(!on_model_tab(&ui, &row), "shown with Parakeet active");
         });
     }
 

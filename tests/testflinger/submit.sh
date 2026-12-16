@@ -6,11 +6,15 @@
 # TESTFLINGER_SECRET_KEY set. A failed or interrupted run cancels the job so
 # it does not hold the machine.
 #
-# Usage: submit.sh QUEUE accuracy|continuity|npu
+# Usage: submit.sh QUEUE[,QUEUE...] accuracy|continuity|npu
+# Several queues are alternatives, best first: a queue whose agents are all
+# reserved or offline is skipped at once, a busy one after BUSY_WAIT_SECS,
+# and a machine that fails to provision hands the job to the next. When none
+# can take it the run fails within TOTAL_LIMIT_SECS naming each one's state.
 # npu provisions TESTFLINGER_IMAGE, a noble OEM ISO URL.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-QUEUE=${1:?usage: submit.sh QUEUE SUITE}
+QUEUES=${1:?usage: submit.sh QUEUE[,QUEUE...] SUITE}
 SUITE=${2:?usage: submit.sh QUEUE SUITE}
 # Continuity needs resolute: noble's realtime portal cannot map a snap's
 # pids, so capture there is never realtime.
@@ -24,12 +28,15 @@ esac
 WORK=$(mktemp -d -p "$HERE")
 JOB=
 FINISHED=
-BG=
+SLEEPER=
+POLLER=
+NOTES=()
 cleanup() {
     trap - EXIT
-    # A cancelled GitHub run SIGTERMs this script: kill the waiter, then
+    # A cancelled GitHub run SIGTERMs this script: kill the waiters, then
     # cancel the job so it does not queue on for the next team to wait behind.
-    [ -z "$BG" ] || kill "$BG" 2>/dev/null || true
+    [ -z "$SLEEPER" ] || kill "$SLEEPER" 2>/dev/null || true
+    [ -z "$POLLER" ] || kill "$POLLER" 2>/dev/null || true
     if [ -n "$JOB" ] && [ -z "$FINISHED" ]; then
         echo "cancelling job $JOB"
         testflinger-cli cancel "$JOB" || true
@@ -40,43 +47,107 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 143' TERM INT HUP
 
-# Waiting longer than this with no agent free fails the run: the job then
-# has under 150 of the workflow's 240 minutes left, and the job's own
-# global_timeout (180) no longer fits anyway. A sibling suite on the same
-# machine can legitimately hold it for an hour.
-WAIT_LIMIT_MIN=${WAIT_LIMIT_MIN:-90}
-POLL_SECS=${POLL_SECS:-300}
+# Time limits, all in seconds and overridable so the tests take seconds.
+# A queue that is the only one for its suite waits up to WAIT_LIMIT_SECS with
+# no agent free: the job then has under 150 of the workflow's 240 minutes
+# left, and the job's own global_timeout (180) no longer fits anyway. A
+# sibling suite on the same machine can legitimately hold it for an hour.
+# With several queues the whole search for a machine is capped at
+# TOTAL_LIMIT_SECS, and a busy queue gets BUSY_WAIT_SECS before we move on.
+WAIT_LIMIT_SECS=${WAIT_LIMIT_SECS:-5400}
+BUSY_WAIT_SECS=${BUSY_WAIT_SECS:-600}
+TOTAL_LIMIT_SECS=${TOTAL_LIMIT_SECS:-900}
+POLL_SECS=${POLL_SECS:-30}
+# poll can hang for hours after the job ended: this long after the job is
+# complete or cancelled, it is stopped.
+WATCH_SECS=${WATCH_SECS:-20}
+POLL_GRACE_SECS=${POLL_GRACE_SECS:-60}
 
-pause() { sleep "$1" & BG=$!; wait "$BG"; }
+pause() { sleep "$1" & SLEEPER=$!; wait "$SLEEPER" || true; SLEEPER=; }
 
-# Prints the queue state and sets AVAILABLE, RUNNING and AHEAD.
-queue_state() {
+# Agent states of testflinger-cli: waiting is free; setup, provision,
+# firmware_update, test, allocate and cleanup are a job running (it ends);
+# reserve is a person holding the machine, offline and maintenance are down:
+# none of those three frees up on its own.
+# Sets FREE and BUSY, the counts, and STATES, "agent=state ..." for messages.
+agent_states() {
     local json
-    json=$(testflinger-cli queue-status "$QUEUE" --verbose --json) || return 1
-    AVAILABLE=$(jq '[.agents[] | select(.status == "waiting")] | length' <<<"$json")
-    RUNNING=$(jq -r '(.jobs_running[0] // empty) | "\(.job_id) since \(.created_at)"' <<<"$json")
-    AHEAD=$(jq --arg j "$JOB" '(.jobs_waiting | map(select(.job_id == $j))[0].created_at) as $mine
-        | [.jobs_waiting[] | select(.created_at < $mine)] | length' <<<"$json")
-    jq -r --arg a "$AHEAD" '"queue \(.queue): \(.agents | length) agents ("
-        + ([.agents[] | .status] | group_by(.) | map("\(length) \(.[0])") | join(", "))
-        + "), running: " + (.jobs_running[0] | if . then "\(.job_id) since \(.created_at)" else "none" end)
-        + ", \(.jobs_waiting | length) waiting, \($a) ahead of us"' <<<"$json"
+    json=$(testflinger-cli queue-status "$1" --verbose --json) || return 1
+    QJSON=$json
+    FREE=$(jq '[.agents[] | select(.status == "waiting")] | length' <<<"$json")
+    BUSY=$(jq '[.agents[] | select(.status | IN("setup", "provision", "firmware_update", "test", "allocate", "cleanup"))] | length' <<<"$json")
+    STATES=$(jq -r '[.agents[] | "\(.name)=\(.status)"] | join(" ") | if . == "" then "no agents" else . end' <<<"$json")
 }
 
+# Prints the queue state and sets AHEAD.
+queue_state() {
+    agent_states "$QUEUE" || return 1
+    RUNNING=$(jq -r '(.jobs_running[0] // empty) | "\(.job_id) since \(.created_at)"' <<<"$QJSON")
+    AHEAD=$(jq --arg j "$JOB" '(.jobs_waiting | map(select(.job_id == $j))[0].created_at) as $mine
+        | [.jobs_waiting[] | select(.created_at < $mine)] | length' <<<"$QJSON")
+    echo "queue $QUEUE: $STATES, running: ${RUNNING:-none}, $(jq '.jobs_waiting | length' <<<"$QJSON") waiting, $AHEAD ahead of us"
+}
+
+# Returns 0 once the job left the waiting state, 1 when this queue cannot
+# take it (the job is then cancelled), 2 when its status cannot be read.
 wait_for_start() {
-    local start=$SECONDS state bad=0 mins
+    local limit=$1 start=$SECONDS state bad=0 secs
     while :; do
         if state=$(testflinger-cli status "$JOB"); then bad=0; else state=unknown; bad=$((bad + 1)); fi
-        [ "$bad" -lt 5 ] || { echo "::error::cannot read the status of job $JOB"; return 1; }
+        [ "$bad" -lt 5 ] || { echo "::error::cannot read the status of job $JOB"; return 2; }
         case $state in waiting|unknown) ;; *) return 0 ;; esac
-        mins=$(((SECONDS - start) / 60))
-        echo "job $JOB: waiting ${mins} min"
-        if queue_state && [ "$AVAILABLE" = 0 ] && [ "$mins" -ge "$WAIT_LIMIT_MIN" ]; then
-            echo "::error::queue $QUEUE has no free agent after ${mins} min; running job: ${RUNNING:-none}. Not ours: ask its owner to clear it."
+        secs=$((SECONDS - start))
+        echo "job $JOB: waiting ${secs} s"
+        if queue_state; then
+            if [ "$FREE" = 0 ] && [ "$BUSY" = 0 ]; then
+                NOTES+=("$QUEUE: no agent can take a job ($STATES)")
+                cancel_job
+                return 1
+            fi
+            # With one queue, only a queue with nothing free gives up, since
+            # a free agent starts the job within seconds.
+            if [ "$secs" -ge "$limit" ] && { [ "$MULTI" = 1 ] || [ "$FREE" = 0 ]; }; then
+                NOTES+=("$QUEUE: job not started after ${secs} s ($STATES; running: ${RUNNING:-none})")
+                cancel_job
+                return 1
+            fi
+        elif [ "$secs" -ge "$limit" ]; then
+            NOTES+=("$QUEUE: job not started after ${secs} s (queue unreadable)")
+            cancel_job
             return 1
         fi
         pause "$POLL_SECS"
     done
+}
+
+cancel_job() {
+    echo "cancelling job $JOB"
+    testflinger-cli cancel "$JOB" || true
+    rm -f "$HERE/out/$SUITE/job-id"
+    JOB=
+}
+
+# poll prints the job's output until it ends, but can hang for hours after:
+# watch the state beside it and stop it once the job is over.
+poll_job() {
+    local state over=
+    testflinger-cli poll "$JOB" &
+    POLLER=$!
+    while kill -0 "$POLLER" 2>/dev/null; do
+        pause "$WATCH_SECS"
+        state=$(testflinger-cli status "$JOB" 2>/dev/null) || continue
+        case $state in
+            complete|cancelled)
+                [ -n "$over" ] || { over=1; pause "$POLL_GRACE_SECS"; }
+                if kill -0 "$POLLER" 2>/dev/null; then
+                    echo "job $JOB is $state but poll is still running: stopping it"
+                    kill "$POLLER" 2>/dev/null || true
+                fi
+                ;;
+        esac
+    done
+    wait "$POLLER" 2>/dev/null || true
+    POLLER=
 }
 
 COMMIT=$(git -C "$HERE" rev-parse HEAD)
@@ -89,24 +160,67 @@ if [ "$SUITE" = npu ]; then
     # saves the 14 minute install. A first run still needs the image.
     [ -z "${TESTFLINGER_SKIP_PROVISION:-}" ] || PROVISION="skip: true"
 fi
-sed -e "s/__QUEUE__/$QUEUE/" -e "s|__PROVISION__|$PROVISION|" -e "s/__SUITE__/$SUITE/g" \
-    -e "s/__COMMIT__/$COMMIT/" "$HERE/job.yaml" > "$WORK/job.yaml"
-JOB=$(testflinger-cli submit --quiet "$WORK/job.yaml")
-echo "job $JOB: $SUITE on $QUEUE ($DISTRO)"
-# The workflow cancels this job if the runner kills us before the trap runs.
+IFS=, read -r -a QUEUE_LIST <<<"$QUEUES"
+MULTI=0
+[ "${#QUEUE_LIST[@]}" -le 1 ] || MULTI=1
 mkdir -p "$HERE/out/$SUITE"
-echo "$JOB" > "$HERE/out/$SUITE/job-id"
-
-wait_for_start
-# poll exits 0 whatever the job did; the status is in the results.
-testflinger-cli poll "$JOB" &
-BG=$!
-wait "$BG"
-FINISHED=1
-mkdir -p "$HERE/out/$SUITE"
+START=$SECONDS
+RAN=
+for QUEUE in "${QUEUE_LIST[@]}"; do
+    if [ "$MULTI" = 1 ]; then
+        LIMIT=$((TOTAL_LIMIT_SECS - (SECONDS - START)))
+        [ "$LIMIT" -le "$BUSY_WAIT_SECS" ] || LIMIT=$BUSY_WAIT_SECS
+        [ "$LIMIT" -ge 0 ] || LIMIT=0
+    else
+        LIMIT=$WAIT_LIMIT_SECS
+    fi
+    # An unreadable queue is submitted to anyway: only a state we saw skips it.
+    if agent_states "$QUEUE"; then
+        echo "queue $QUEUE: $STATES"
+        if [ "$FREE" = 0 ] && [ "$BUSY" = 0 ]; then
+            NOTES+=("$QUEUE: no agent can take a job ($STATES)")
+            continue
+        fi
+    fi
+    sed -e "s/__QUEUE__/$QUEUE/" -e "s|__PROVISION__|$PROVISION|" -e "s/__SUITE__/$SUITE/g" \
+        -e "s/__COMMIT__/$COMMIT/" "$HERE/job.yaml" > "$WORK/job.yaml"
+    JOB=$(testflinger-cli submit --quiet "$WORK/job.yaml")
+    echo "job $JOB: $SUITE on $QUEUE ($DISTRO)"
+    # The workflow cancels this job if the runner kills us before the trap runs.
+    echo "$JOB" > "$HERE/out/$SUITE/job-id"
+    rc=0
+    wait_for_start "$LIMIT" || rc=$?
+    [ "$rc" != 2 ] || exit 1
+    [ "$rc" = 0 ] || continue
+    # poll exits 0 whatever the job did; the status is in the results.
+    poll_job
+    FINISHED=1
+    RESULTS=$(testflinger-cli results "$JOB" 2>/dev/null) || RESULTS='{}'
+    PSTATUS=$(jq -r '.provision_status // 0' <<<"$RESULTS")
+    if [ "$PSTATUS" != 0 ]; then
+        # The machine never ran our tests: another one may.
+        NOTES+=("$QUEUE: provisioning failed (status $PSTATUS), job $JOB")
+        FINISHED=
+        JOB=
+        # An install can take an hour to fail; the limit is on the search.
+        START=$SECONDS
+        continue
+    fi
+    RAN=$QUEUE
+    break
+done
+if [ -z "$RAN" ]; then
+    echo "::error::no queue could take the $SUITE job: $(IFS=';'; echo "${NOTES[*]}")"
+    exit 1
+fi
 if testflinger-cli artifacts --filename "$HERE/out/$SUITE/artifacts.tgz" "$JOB"; then
     tar -xzf "$HERE/out/$SUITE/artifacts.tgz" -C "$HERE/out/$SUITE" || true
 fi
-STATUS=$(testflinger-cli results "$JOB" | jq -r '.test_status // "none"')
+MACHINE=$(cat "$HERE/out/$SUITE/artifacts/machine" 2>/dev/null || echo unknown)
+LINE="$SUITE ran on $MACHINE (queue $RAN, job $JOB)"
+[ "${#NOTES[@]}" = 0 ] || LINE="$LINE after: $(IFS=';'; echo "${NOTES[*]}")"
+echo "$LINE"
+[ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$LINE" >> "$GITHUB_STEP_SUMMARY"
+STATUS=$(jq -r '.test_status // "none"' <<<"$RESULTS")
 echo "test_status: $STATUS"
 [ "$STATUS" = 0 ]

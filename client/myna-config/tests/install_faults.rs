@@ -16,8 +16,8 @@ use gtk4::prelude::*;
 
 mod install_rig;
 use install_rig::{
-    MODEL, Rig, SNAP, Shown, change, downloading, failed, gated, open, open_after, settle,
-    snap_failure, succeeded, undone,
+    change, downloading, failed, gated, numbered, open, open_after, settle, snap_failure,
+    succeeded, undone, Rig, Shown, MODEL, SNAP,
 };
 
 /// A store 503 on an assertions fetch, as CI logged it on 2026-11-12.
@@ -297,6 +297,115 @@ fn cancelled_while(fraction: Option<f64>, name: &str) {
     rig.ui.window().close();
 }
 
+/// The button and the run both read snapd's changes after Cancel: the change
+/// is aborted by one of them only, since each abort may raise a prompt, and a
+/// dismissed one can be asked again.
+fn cancelled_while_the_run_reads() {
+    let rig = open(Vec::new());
+    let mut shots = 0;
+    rig.install();
+    rig.at(&mut shots, "both read: 40 %", downloading(pct(0.4)), 100);
+    rig.snapd.read_takes.set(Duration::from_millis(40));
+    settle(Duration::from_millis(100));
+
+    // Dismissed: one prompt, and Cancel can be pressed again.
+    let refused = myna_config::ports::SystemConfiguratorError::snapd_authorization_denied(
+        "POST /v2/changes/3184 (abort)".to_owned(),
+        403,
+        "cancelled".to_owned(),
+    );
+    *rig.snapd.abort_refused.borrow_mut() = Some(refused);
+    rig.cancel();
+    settle(Duration::from_millis(300));
+    assert!(rig.snapd.aborted.borrow().is_empty(), "asked again at once");
+    assert!(rig.can_cancel(), "Cancel is gone after a dismissed prompt");
+
+    rig.cancel();
+    settle(Duration::from_millis(300));
+    assert_eq!(*rig.snapd.aborted.borrow(), ["3184"], "not asked just once");
+
+    rig.snapd.read_takes.set(Duration::ZERO);
+    rig.snapd.change.borrow_mut().clear();
+    rig.snapd.end(Some(snap_failure(UNDONE)));
+    let after = rig.look(&mut shots, "both read: offered again", 250);
+    assert_offered_again(&rig, &after);
+    rig.ui.window().close();
+}
+
+/// Cancel pressed while the helper is between two snapd changes finds none
+/// to abort: it stands until the helper's next change, which is aborted the
+/// moment it appears, so the helper's next command never downloads on.
+fn cancelled_between_two_changes() {
+    let rig = open(Vec::new());
+    let mut shots = 0;
+    rig.install();
+    rig.at(&mut shots, "between: 40 %", downloading(pct(0.4)), 100);
+    // The change ended; the helper has not started its next one yet.
+    rig.snapd.change.borrow_mut().clear();
+    rig.look(&mut shots, "between: gap", 100);
+    rig.cancel();
+    let waiting = rig.look(&mut shots, "between: cancelling", 200);
+    assert!(
+        rig.snapd.aborted.borrow().is_empty(),
+        "nothing to abort yet"
+    );
+    assert!(
+        waiting.text.to_lowercase().contains("cancelling"),
+        "Cancel was dropped: {:?}",
+        waiting.text
+    );
+
+    // The helper's next command starts a change of its own.
+    *rig.snapd.change.borrow_mut() = numbered("3190", ("Doing", 1, SNAP), None);
+    rig.look(&mut shots, "between: the next change", 300);
+    assert_eq!(
+        *rig.snapd.aborted.borrow(),
+        ["3190"],
+        "the next change was not stopped"
+    );
+
+    rig.snapd.change.borrow_mut().clear();
+    rig.snapd.end(Some(snap_failure(UNDONE)));
+    let after = rig.look(&mut shots, "between: offered again", 250);
+    assert_offered_again(&rig, &after);
+    assert_eq!(*rig.snapd.aborted.borrow(), ["3190"], "aborted twice");
+    rig.ui.window().close();
+}
+
+/// Back is held while a model installs, since going back would leave a
+/// download nobody sees: it is offered before Install, held for the run and
+/// back after Cancel, a failure and a success.
+fn back_is_held_while_installing() {
+    let rig = open(Vec::new());
+    let mut shots = 0;
+    assert!(rig.can_go_back(), "no Back before the install");
+
+    rig.install();
+    rig.at(&mut shots, "back: 40 %", downloading(pct(0.4)), 100);
+    assert!(!rig.can_go_back(), "Back offered while the model installs");
+
+    rig.cancel();
+    rig.snapd.change.borrow_mut().clear();
+    rig.snapd.end(Some(snap_failure(UNDONE)));
+    rig.look(&mut shots, "back: cancelled", 250);
+    assert!(rig.can_go_back(), "Back still held after Cancel");
+
+    rig.install();
+    rig.at(&mut shots, "back: again", downloading(pct(0.2)), 100);
+    assert!(!rig.can_go_back(), "Back offered during the second run");
+    rig.snapd.change.borrow_mut().clear();
+    rig.snapd.end(Some(snap_failure(DROPPED)));
+    rig.look(&mut shots, "back: failed", 250);
+    assert!(rig.can_go_back(), "Back still held after a failure");
+
+    rig.install();
+    rig.at(&mut shots, "back: third", downloading(pct(0.3)), 100);
+    assert!(!rig.can_go_back(), "Back offered during the third run");
+    rig.snapd.end(None);
+    settle(Duration::from_millis(300));
+    rig.ui.window().close();
+}
+
 /// A dismissed polkit prompt stops nothing: the install goes on, says so
 /// by showing its position again, and Cancel can be tried again.
 fn cancel_prompt_dismissed() {
@@ -461,6 +570,18 @@ fn a_stalled_or_failing_install_says_so_and_offers_a_way_on() {
         (
             "Cancel while the download is stuck",
             Box::new(|| cancelled_while(None, "cancel stuck")),
+        ),
+        (
+            "Cancel between two snapd changes",
+            Box::new(cancelled_between_two_changes),
+        ),
+        (
+            "Cancel while the run reads the same change",
+            Box::new(cancelled_while_the_run_reads),
+        ),
+        (
+            "Back while a model installs",
+            Box::new(back_is_held_while_installing),
         ),
         (
             "Cancel with the polkit prompt dismissed",

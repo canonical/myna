@@ -41,6 +41,8 @@ MODELS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /
 S=shots/past-dictations
 CURLY=$'\u201cpersonali[sz]ed\u201d'
 SHORT='the quick brown fox jumps over twenty three lazy dogs'
+# The model may mishear a word of it ("quick round fox"), never all of these.
+SHORT_HEARD='quick|brown|fox|lazy|dogs'
 QUOTE='deliver a quote personalized close quote class'
 READING=(
     'the morning train was late again, so we waited on the cold platform for nearly an hour.'
@@ -139,7 +141,7 @@ step 1 "Keep a Record off: nothing is written"
 assert_on "precondition: the record is off" "! grep -q '^processing-history=true' $STORE"
 dictate off short.wav
 evidence off
-assert_on "the dictation reached the field" "grep -qi 'quick brown fox' myna-shot/out/typed.txt"
+assert_on "the dictation reached the field" "grep -qiE '$SHORT_HEARD' myna-shot/out/typed.txt"
 assert_on "no history.jsonl" "! test -e $HISTORY"
 assert_on "no history-audio/" "! test -e $AUDIO"
 
@@ -154,7 +156,7 @@ assert_soon "an entry is recorded" "test -s $HISTORY"
 assert_on "one entry" "[ \$(wc -l < $HISTORY) = 1 ]"
 assert_on "the entry names the speech model myna-parakeet" "[ \"\$(tail -n1 $HISTORY | jq -r .model)\" = myna-parakeet ]"
 assert_on "the entry typed what the field holds" "[ \"\$($(last_typed))\" = \"\$(cat myna-shot/out/typed.txt)\" ]"
-assert_on "the entry heard the words said" "tail -n1 $HISTORY | jq -r .heard | grep -qi 'quick brown fox'"
+assert_on "the entry heard the words said" "tail -n1 $HISTORY | jq -r .heard | grep -qiE '$SHORT_HEARD'"
 assert_on "the entry went through the three steps" \
     "[ \"\$(tail -n1 $HISTORY | jq -r '[.steps[].task] | join(\" \")')\" = 'text.cleanup text.numbers text.punctuation' ]"
 assert_on "the entry names a WAV in history-audio/" \
@@ -177,10 +179,14 @@ a = array.array(\"h\"); a.frombytes(w.readframes(w.getnframes()))
 sys.exit(0 if max(map(abs, a)) > 1000 else 1)' $AUDIO/\$(tail -n1 $HISTORY | jq -r .audio)"
 
 step 3 "the page lists it: model, Copy Text, Play Recording, steps that changed nothing"
-DUMP=$(shot waitfor:Diagnostics "click:Past Dictations" "click:quick brown" "waitfor:Copy Text" "waitfor:Play Recording" \
+# The entry is titled with what was typed, misheard words and all.
+ENTRY=$(on "tail -n1 $HISTORY | jq -r .typed | cut -d' ' -f1-3")
+DUMP=$(shot waitfor:Diagnostics "click:Past Dictations" "click:$ENTRY" "waitfor:Copy Text" "waitfor:Play Recording" \
     shot:$S/03-entry.png dump 2>&1)
 printf '%s\n' "$DUMP" | lxc exec "$VM" --user 1000 -- sh -c 'cat > /home/ubuntu/myna-shot/out/past-dump.txt'
-dumped() { printf '%s\n' "$DUMP" | grep -qE "$1"; }
+# Not through a pipe: grep -q closes it at the first match, and under
+# pipefail the writer's SIGPIPE then fails a check that matched.
+dumped() { grep -qE "$1" <<<"$DUMP"; }
 check() { # description regex
     if dumped "$2"; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
 }

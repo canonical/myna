@@ -110,8 +110,14 @@ pub(super) async fn route_event(
     } = flags;
     // A non-Final event is a boundary: flush the buffered final burst as one
     // commit before handling it (so ordering with `done`/indicator holds).
-    if !matches!(event, OrchestratorEvent::Final(_)) {
-        let ready = if held.on {
+    // Once the stop is asked for, the boundaries wait: whatever is left goes
+    // in one commit when the session closes, as two commits a few ms apart
+    // lose the first (mutter#5087). A failure is the last word, so it
+    // flushes everything.
+    let stopping = *state == DictationState::Finalizing;
+    let failed = matches!(event, OrchestratorEvent::Error { .. });
+    if !matches!(event, OrchestratorEvent::Final(_)) && (!stopping || failed) {
+        let ready = if held.on && !failed {
             crate::hold::settled(&buffer.pending)
         } else {
             buffer.pending.len()

@@ -71,7 +71,7 @@ says() {
     local out
     out=$(shot waitfor:Diagnostics "tab:Transcribe" "$(open_with "$3")" \
         "waitfor:$3" wait:"${5:-8}" shot:"$S/$1.png" dump 2>&1)
-    if echo "$out" | grep -qE "$2"; then echo "PASS: $4"; else echo "FAIL: $4"; FAILED=1; echo "$out" | grep -E 'label|text' | head -20; fi
+    if grep -qE "$2" <<<"$out"; then echo "PASS: $4"; else echo "FAIL: $4"; FAILED=1; echo "$out" | grep -E 'label|text' | head -20; fi
 }
 daemon_idle() { assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"; }
 # typed_path_broken VERSION: Nautilus (Debian's version) opens a typed file

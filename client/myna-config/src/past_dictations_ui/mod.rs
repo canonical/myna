@@ -45,7 +45,7 @@ pub fn install(ui: &Rc<ProcessingUi>, settings: &adw::PreferencesPage) {
         .title(gettextrs::gettext("Past Dictations"))
         .activatable(true)
         .build();
-    let arrow = gtk::Image::from_icon_name("go-next-symbolic");
+    let arrow = crate::ui::chevron();
     arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
     row.add_suffix(&arrow);
     row.connect_activated({

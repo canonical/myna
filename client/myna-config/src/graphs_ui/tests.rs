@@ -210,6 +210,35 @@ fn cards_of(ui: &Rc<ProcessingUi>, kind: Kind) -> Vec<String> {
         .collect()
 }
 
+#[test]
+fn the_dictation_page_says_once_that_one_setup_is_always_on() {
+    crate::ui::on_gtk_thread(|| {
+        let (ui, _page) = installed(&Graphs::shipped());
+        open(&ui, Kind::Dictation);
+        let advanced = ui.advanced.borrow();
+        let page = advanced.iter().find(|a| a.kind == Kind::Dictation).unwrap();
+        let said = texts(page.content.upcast_ref())
+            .iter()
+            .filter(|t| t.contains("always on"))
+            .count();
+        assert!(cards_of(&ui, Kind::Dictation).len() > 1);
+        assert_eq!(said, 1);
+    });
+}
+
+#[test]
+fn the_list_heading_is_in_title_case_like_its_siblings() {
+    crate::ui::on_gtk_thread(|| {
+        let (ui, _page) = installed(&Graphs::shipped());
+        open(&ui, Kind::Dictation);
+        let advanced = ui.advanced.borrow();
+        let page = advanced.iter().find(|a| a.kind == Kind::Dictation).unwrap();
+        let groups = page.groups.borrow();
+        let heading = groups[0].title();
+        assert_eq!(heading, "Your Setups");
+    });
+}
+
 fn mixed() -> Graphs {
     let mut graphs = Graphs::shipped();
     for (name, kind) in [("Subs", Kind::Captions), ("Files", Kind::File)] {
@@ -547,16 +576,28 @@ fn dictation_sink_menu(clipboard: Result<(), graphs_view::ClipboardWhy>) -> Vec<
 }
 
 #[test]
+fn the_dictation_menu_has_no_note_that_talks_of_later() {
+    crate::ui::on_gtk_thread(|| {
+        let shown = dictation_sink_menu(Err(graphs_view::ClipboardWhy::Extension));
+        assert!(!shown.iter().any(|t| t.contains("come later")), "{shown:?}");
+        assert!(!shown.iter().any(|t| t == "Turn On"), "{shown:?}");
+    });
+}
+
+#[test]
 fn a_greyed_clipboard_row_offers_to_turn_its_owner_on() {
     use graphs_view::ClipboardWhy::{Desktop, Extension, StatusSurface};
     crate::ui::on_gtk_thread(|| {
         for why in [Extension, StatusSurface] {
             let shown = dictation_sink_menu(Err(why));
-            assert!(shown.iter().any(|t| t == "Turn On"), "{why:?}: {shown:?}");
+            assert!(
+                shown.iter().any(|t| t == "Turn On Copying"),
+                "{why:?}: {shown:?}"
+            );
         }
         for clipboard in [Ok(()), Err(Desktop)] {
             let shown = dictation_sink_menu(clipboard);
-            assert!(!shown.iter().any(|t| t == "Turn On"), "{shown:?}");
+            assert!(!shown.iter().any(|t| t == "Turn On Copying"), "{shown:?}");
         }
     });
 }
@@ -828,6 +869,66 @@ fn captions_grey_whisper_with_its_reason_and_dictation_picks_it() {
         let (rows, says) = shown("clean-and-tidy");
         assert_eq!(rows.last(), Some(&("myna-whisper".to_owned(), true)));
         assert_eq!(says, <[String; 0]>::default());
+    });
+}
+
+/// FunASR in use beside Parakeet.
+struct FunAsrInUse;
+
+impl crate::processing_ui::ModelHub for FunAsrInUse {
+    fn choices(&self) -> Vec<crate::processing_ui::ModelChoice> {
+        [("myna-funasr", true), ("myna-parakeet", false)]
+            .into_iter()
+            .map(|(snap, on)| crate::processing_ui::ModelChoice {
+                snap: snap.into(),
+                name: snap.into(),
+                connected: true,
+                in_use: on,
+                switching: false,
+                installing: None,
+                best: None,
+            })
+            .collect()
+    }
+    fn switch_to(&self, _snap: &str) {}
+    fn connect(&self, _snap: &str) {}
+    fn speech_models(
+        &self,
+        _ask: crate::backend_ui::AskRemove,
+    ) -> Option<crate::ui::SpeechModels> {
+        None
+    }
+    fn hint(&self) -> Option<String> {
+        None
+    }
+}
+
+#[test]
+fn the_model_menu_says_funasr_cannot_run_on_english_and_not_on_chinese() {
+    crate::ui::on_gtk_thread(|| {
+        let (ui, _hub, _asked) = with_switches();
+        let hub = Rc::new(FunAsrInUse);
+        let weak: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
+            Rc::downgrade(&(hub.clone() as Rc<dyn crate::processing_ui::ModelHub>));
+        ui.set_model_hub(weak);
+        let says = |language: &str, own: Option<&str>| -> Vec<String> {
+            ui.settings.set_string("language", language).unwrap();
+            let list = model_list(&ui, "clean-and-tidy", own, &gtk::Popover::new());
+            texts(list.upcast_ref())
+                .into_iter()
+                .filter(|t| t.starts_with("Cannot run on"))
+                .collect()
+        };
+        // Followed, it is the row of the model everyone uses.
+        assert_eq!(says("en", None), ["Cannot run on English"]);
+        // Pinned, its own row says it too.
+        assert_eq!(
+            says("en", Some("myna-funasr")),
+            ["Cannot run on English"; 2]
+        );
+        // Chinese is FunASR's; it is Parakeet's row that cannot run on it.
+        assert_eq!(says("zh", None), ["Cannot run on 中文"]);
+        assert_eq!(says("zh", Some("myna-funasr")), ["Cannot run on 中文"]);
     });
 }
 

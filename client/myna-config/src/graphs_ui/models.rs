@@ -79,6 +79,18 @@ pub(super) fn best_pill(text: &str) -> gtk::Label {
         .build()
 }
 
+/// Under a speech model that lacks the language dictated: why, in a line.
+fn unsuitable_note(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .halign(gtk::Align::Start)
+        .margin_start(28)
+        .wrap(true)
+        .xalign(0.0)
+        .css_classes(["dim-label", "caption"])
+        .build()
+}
+
 pub(super) fn wrap_radio(radio: &gtk::CheckButton) {
     if let Some(label) = radio.last_child().and_downcast::<gtk::Label>() {
         label.set_wrap(true);
@@ -280,6 +292,15 @@ fn menu_heading(
             line.append(&best_pill(best));
             describe(radio.upcast_ref(), best);
         }
+        let spoken = ui.dictated().language;
+        if let Some(note) = choices
+            .iter()
+            .find(|c| c.in_use)
+            .and_then(|c| crate::model_family::cannot_run_on(&c.snap, &spoken))
+        {
+            line.append(&unsuitable_note(&note));
+            describe(radio.upcast_ref(), &note);
+        }
         list.append(&line);
     }
     group
@@ -302,6 +323,7 @@ fn menu_models(
         captions,
         switching,
     } = context;
+    let spoken = ui.dictated().language;
     let following = !shared && own.is_none() && (!captions || shared_streams);
     for choice in choices {
         // Following the shared model, its own row would be the same choice
@@ -335,7 +357,7 @@ fn menu_models(
             (None, true) => Some(gettextrs::gettext("Changing model…")),
             // TRANSLATORS: Under a speech model a captions setup cannot use: it writes only once the speaker pauses.
             (None, false) if batch => Some(gettextrs::gettext("Writes only after a pause")),
-            (None, false) => None,
+            (None, false) => crate::model_family::cannot_run_on(&choice.snap, &spoken),
         };
         if let Some(state) = &state {
             line.append(

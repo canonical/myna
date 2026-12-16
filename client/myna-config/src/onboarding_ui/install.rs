@@ -45,6 +45,7 @@ impl OnboardingUi {
             return;
         }
         self.running.set(true);
+        self.stopped.borrow_mut().clear();
         self.install_failure.take();
         self.log("install: installing every missing component");
         self.render();
@@ -268,35 +269,20 @@ impl OnboardingUi {
                     .find_map(|snap| pending_install(changes, snap))
                     .map(|change| change.id().to_owned())
             });
-            let outcome = match &change {
-                Some(change) => {
-                    configurator
-                        .abort_change(change, CancellationToken::new())
-                        .await
-                }
-                None => Err(SystemConfiguratorError::Cancelled),
-            };
+            if let Some(change) = change {
+                stop_change(&ui, configurator.as_ref(), &change).await;
+                return;
+            }
             let Some(ui) = ui.upgrade() else {
                 return;
             };
-            match outcome {
-                Ok(()) => ui.log("install: snapd is undoing it"),
-                // No change to stop, or the prompt dismissed: it goes on.
-                Err(
-                    SystemConfiguratorError::Cancelled
-                    | SystemConfiguratorError::AuthorizationDenied { .. },
-                ) => {
-                    ui.cancelling.set(false);
-                    ui.log("install: not stopped");
-                }
-                Err(error) => {
-                    ui.cancelling.set(false);
-                    ui.toast_report(
-                        gettextrs::gettext("Could not cancel the install"),
-                        crate::backend_ui::system_failure_summary(&error),
-                        crate::backend_ui::system_error_details(&error),
-                    );
-                }
+            if ui.running.get() {
+                // Between two of the helper's changes: it starts the next
+                // one by itself, which the run stops as it appears.
+                ui.log("install: no change to stop yet, the next one is");
+            } else {
+                ui.cancelling.set(false);
+                ui.log("install: not stopped");
             }
             ui.render();
         });
@@ -395,6 +381,46 @@ fn purpose_of(id: ComponentId) -> Option<Purpose> {
     }
 }
 
+/// Ask snapd to abort `change`, unless it was asked already or Cancel no
+/// longer stands. Refused, the install goes on and Cancel can be pressed
+/// again.
+async fn stop_change(
+    ui: &std::rc::Weak<OnboardingUi>,
+    configurator: &dyn SystemConfigurator,
+    change: &str,
+) {
+    let claimed = ui
+        .upgrade()
+        .is_some_and(|ui| ui.cancelling.get() && ui.stopped.borrow_mut().insert(change.to_owned()));
+    if !claimed {
+        return;
+    }
+    let outcome = configurator
+        .abort_change(change, CancellationToken::new())
+        .await;
+    let Some(ui) = ui.upgrade() else {
+        return;
+    };
+    if outcome.is_err() {
+        ui.stopped.borrow_mut().remove(change);
+        ui.cancelling.set(false);
+    }
+    match outcome {
+        Ok(()) => ui.log(&format!("install: snapd is undoing change {change}")),
+        // The prompt dismissed.
+        Err(
+            SystemConfiguratorError::Cancelled
+            | SystemConfiguratorError::AuthorizationDenied { .. },
+        ) => ui.log(&format!("install: change {change} not stopped")),
+        Err(error) => ui.toast_report(
+            gettextrs::gettext("Could not cancel the install"),
+            crate::backend_ui::system_failure_summary(&error),
+            crate::backend_ui::system_error_details(&error),
+        ),
+    }
+    ui.render();
+}
+
 /// `steps` as one privileged set-up, one prompt: the flag, the snaps and the
 /// model's connect (`onboarding::set_up_plan`). snapd's changes are read
 /// meanwhile, so the line under the button names the snap installing and its
@@ -433,6 +459,7 @@ async fn set_up_step(
         }
     });
     let mut trackers: BTreeMap<ComponentId, Tracker> = BTreeMap::new();
+    let wizard = ui.clone();
     let outcome = loop {
         if let Some(outcome) = finished.take() {
             break outcome;
@@ -457,11 +484,18 @@ async fn set_up_step(
                 }
             }
         }
+        let mut to_stop = Vec::new();
         if let Ok(changes) = read {
             for (id, snap, expected) in &snaps {
                 let Some(change) = pending_install(&changes, snap) else {
                     continue;
                 };
+                // Cancel stands until the run ends: the helper starts its
+                // next command by itself, and its change is stopped as it
+                // appears.
+                if ui.cancelling.get() {
+                    to_stop.push(change.id().to_owned());
+                }
                 let progress = trackers
                     .entry(*id)
                     .or_insert_with(|| Tracker::new(*expected, stall))
@@ -474,6 +508,9 @@ async fn set_up_step(
             }
         }
         drop(ui);
+        for change in to_stop {
+            stop_change(&wizard, configurator.as_ref(), &change).await;
+        }
         glib::timeout_future(interval).await;
     };
 

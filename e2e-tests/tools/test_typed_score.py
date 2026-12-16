@@ -43,14 +43,6 @@ NEAR = {
         "A quick brown fox jump over the lazy dog",
     ],
 }
-FUNASR_EN = [
-    "A quick round a stumble over the rainy no.",
-    "A quickick round f jumped over thelay dog.",
-    "A quick round f st over melanly nog.",
-    "A weak round ox jumped over a rainy no.",
-    "A wick brown f stumble over the rainy no.",
-    "A quick round a st over thelay no.",
-]
 FUNASR_ZH = ["今天天气很好，我们一起去公园散步。", "今天天气很好，我们一起去公原散步。"]
 
 
@@ -61,10 +53,9 @@ class Score(unittest.TestCase):
                 with self.subTest(snap=snap, line=line):
                     self.assertEqual(ts.verdict(snap, "en", EN, line), None)
 
-    def test_garbled_funasr_english_passes(self):
-        for line in FUNASR_EN:
-            with self.subTest(line=line):
-                self.assertEqual(ts.verdict("myna-funasr", "en", EN, line), None)
+    def test_funasr_has_no_english_limit(self):
+        with self.assertRaises(KeyError):
+            ts.verdict("myna-funasr", "en", EN, EN)
 
     def test_chinese_passes(self):
         for line in FUNASR_ZH:
@@ -73,7 +64,6 @@ class Score(unittest.TestCase):
 
     def test_empty_fails_everywhere(self):
         for snap, lang, ref in [(s, "en", EN) for s in NEAR] + [
-            ("myna-funasr", "en", EN),
             ("myna-funasr", "zh", ZH),
         ]:
             for line in ["", "  \n", ".", "..."]:
@@ -96,7 +86,6 @@ class Score(unittest.TestCase):
     def test_wrong_language_fails(self):
         self.assertIn("error rate", ts.verdict("myna-parakeet", "en", EN, ZH))
         self.assertIn("error rate", ts.verdict("myna-funasr", "zh", ZH, "the quick brown fox"))
-        self.assertIn("error rate", ts.verdict("myna-funasr", "en", EN, ZH))
 
     def test_an_unknown_backend_is_an_error(self):
         with self.assertRaises(KeyError):

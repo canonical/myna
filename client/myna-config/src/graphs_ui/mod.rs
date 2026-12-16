@@ -138,8 +138,11 @@ fn refresh_page(ui: &Rc<ProcessingUi>, advanced: &Advanced) {
     let models = ui.models.borrow().clone();
 
     let graphs = adw::PreferencesGroup::builder()
-        .title(gettextrs::gettext("Your setups"))
+        .title(gettextrs::gettext("Your Setups"))
         .build();
+    if kind == Kind::Dictation {
+        graphs.set_description(Some(&graphs_view::dictation_list_note()));
+    }
     let add = crate::add_setup_ui::button(ui, kind);
     graphs.set_header_suffix(Some(&add));
     let cards = gtk::Box::new(gtk::Orientation::Vertical, 18);

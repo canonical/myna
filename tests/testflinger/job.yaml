@@ -47,6 +47,7 @@ test_data:
     # The sweep can be quiet for longer than output_timeout.
     (while sleep 300; do echo "heartbeat $(date -Is)"; done) &
     HB=$!
+    ssh -n $D hostname > artifacts/machine
     ssh -n $D 'sudo myna/tests/testflinger/__SUITE__.sh' 2>&1 | tee artifacts/__SUITE__.log
     rc=${PIPESTATUS[0]}
     kill $HB

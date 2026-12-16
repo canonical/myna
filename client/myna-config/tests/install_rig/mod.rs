@@ -95,6 +95,8 @@ pub(crate) struct Snapd {
     pub(crate) ended: Rc<RefCell<Option<ChangeInProgress>>>,
     /// Every change snapd remembers, finished ones too, oldest first.
     pub(crate) history: Rc<RefCell<Vec<ChangeInProgress>>>,
+    /// How long snapd takes to answer a read of its changes.
+    pub(crate) read_takes: Rc<Cell<Duration>>,
     /// The changes the user aborted, by id.
     pub(crate) aborted: Rc<RefCell<Vec<String>>>,
     /// How the next abort is refused, such as a dismissed polkit prompt.
@@ -140,6 +142,9 @@ impl SystemConfigurator for Snapd {
     ) -> Result<Vec<ChangeInProgress>, String> {
         if self.away.get() {
             return Err("cannot communicate with server: dial unix /run/snapd.socket: connect: no such file or directory".to_owned());
+        }
+        if !self.read_takes.get().is_zero() {
+            glib::timeout_future(self.read_takes.get()).await;
         }
         Ok(self.change.borrow().clone())
     }
@@ -233,6 +238,15 @@ pub(crate) fn change(
     snap: (&str, u64, u64),
     model: Option<(&str, u64, u64)>,
 ) -> Vec<ChangeInProgress> {
+    numbered("3184", snap, model)
+}
+
+/// [`change`] under another id: snapd's next change for the snap.
+pub(crate) fn numbered(
+    id: &str,
+    snap: (&str, u64, u64),
+    model: Option<(&str, u64, u64)>,
+) -> Vec<ChangeInProgress> {
     let task = |kind: &str, status: &str, label: &str, done: u64, total: u64| {
         serde_json::json!({"kind": kind, "status": status,
             "progress": {"label": label, "done": done, "total": total}})
@@ -254,7 +268,7 @@ pub(crate) fn change(
         tasks.push(task("download-component", status, label, done, total));
     }
     parse_changes(serde_json::json!([{
-        "id": "3184", "kind": "install-snap", "ready": false, "status": "Doing",
+        "id": id, "kind": "install-snap", "ready": false, "status": "Doing",
         "summary": "Install \"myna-parakeet\" snap from \"latest/edge/main\" channel",
         "tasks": tasks}]))
     .unwrap()
@@ -419,6 +433,16 @@ impl Rig {
     pub(crate) fn can_cancel(&self) -> bool {
         let button = self.ui.components_page().cancel_button();
         button.is_visible() && button.is_sensitive() && button.can_target()
+    }
+
+    /// Whether the header's Back arrow, Escape, Alt+Left and the swipe take
+    /// the wizard back from the visible page.
+    pub(crate) fn can_go_back(&self) -> bool {
+        self.ui
+            .window()
+            .navigation()
+            .visible_page()
+            .is_some_and(|page| adw::prelude::NavigationPageExt::can_pop(&page))
     }
 
     /// Press Cancel.

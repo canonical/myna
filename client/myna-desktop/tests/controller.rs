@@ -287,7 +287,7 @@ async fn a_commit_refused_mid_flight_suppresses_the_preedit_after_it() {
         .with_focus_event_during_commit(myna_desktop::FocusEvent::FocusOut);
     let inject_log = injector.log();
     let mut controller = build_preedit(
-        [TriggerEdge::Press, TriggerEdge::Release],
+        ReleaseLate(0, Duration::from_millis(100)),
         injector,
         MockIndicator::new(),
         events_session(
@@ -560,13 +560,13 @@ async fn acquire_failure_resyncs_trigger_so_the_very_next_poke_restarts() {
 /// Build a controller with the preedit opt-in switched on (the `build` helper
 /// covers the commit-only default).
 fn build_preedit(
-    edges: impl IntoIterator<Item = TriggerEdge>,
+    trigger: impl myna_orchestrator::Trigger + 'static,
     injector: MockInjector,
     indicator: MockIndicator,
     session: impl myna_desktop::SessionFactory + 'static,
 ) -> DesktopController {
     DesktopController::builder()
-        .trigger(ScriptedTrigger::new(edges))
+        .trigger(trigger)
         .injector(injector)
         .indicator(indicator)
         .session(session)
@@ -1141,6 +1141,27 @@ async fn a_session_that_never_reached_the_model_publishes_nothing() {
 
 // ── Held text: a graph processes it before it reaches the field ──────────────
 
+/// Presses, and releases after the delay: with one long enough the session's
+/// events all arrive while the key is held, as they do mid-dictation.
+struct ReleaseLate(u8, Duration);
+
+#[async_trait::async_trait]
+impl myna_orchestrator::Trigger for ReleaseLate {
+    async fn next_edge(&mut self) -> Option<TriggerEdge> {
+        self.0 += 1;
+        match self.0 {
+            1 => Some(TriggerEdge::Press),
+            2 => {
+                if !self.1.is_zero() {
+                    tokio::time::sleep(self.1).await;
+                }
+                Some(TriggerEdge::Release)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// Upper-cases what it is given, holds text while `.0`, and keeps how each
 /// dictation ended.
 struct Shout(bool, Endings);
@@ -1210,6 +1231,16 @@ fn held_dictation_ending(
     holds: bool,
     endings: Endings,
 ) -> (Vec<String>, Vec<(String, String)>) {
+    held_dictation_released(outcome, holds, endings, Duration::from_millis(100))
+}
+
+/// The dictation of [`held_dictation`], its key released after `released`.
+fn held_dictation_released(
+    outcome: SessionOutcome,
+    holds: bool,
+    endings: Endings,
+    released: Duration,
+) -> (Vec<String>, Vec<(String, String)>) {
     let injector = MockInjector::new();
     let inject_log = injector.log();
     let drafts = Drafts::default();
@@ -1220,10 +1251,7 @@ fn held_dictation_ending(
         OrchestratorEvent::Transcribing,
     ];
     let mut controller = DesktopController::builder()
-        .trigger(ScriptedTrigger::new([
-            TriggerEdge::Press,
-            TriggerEdge::Release,
-        ]))
+        .trigger(ReleaseLate(0, released))
         .injector(injector)
         .indicator(MockIndicator::new())
         .session(events_session(events, outcome))
@@ -1281,10 +1309,7 @@ fn retraction_across_the_hold(events: Vec<OrchestratorEvent>, first_piece: &str)
     let inject_log = injector.log();
     let pieces = Arc::new(Mutex::new(Vec::new()));
     let mut controller = DesktopController::builder()
-        .trigger(ScriptedTrigger::new([
-            TriggerEdge::Press,
-            TriggerEdge::Release,
-        ]))
+        .trigger(ReleaseLate(0, Duration::from_millis(100)))
         .injector(injector)
         .indicator(MockIndicator::new())
         .session(events_session(
@@ -1318,15 +1343,91 @@ fn retraction_across_the_hold(events: Vec<OrchestratorEvent>, first_piece: &str)
 
 #[test]
 fn held_text_is_typed_after_a_failure_and_dropped_on_a_cancel() {
-    let failed = SessionOutcome::Failed {
+    let failed = || SessionOutcome::Failed {
         code: "x".into(),
         failure: Failure::new("x", "y"),
     };
-    assert_eq!(held_dictation(failed, true).0, ["ONE. TWO.", " THREE. FO"]);
+    // Heard while the key was held: the settled sentences go as they settle.
+    assert_eq!(
+        held_dictation(failed(), true).0,
+        ["ONE. TWO.", " THREE. FO"]
+    );
     assert_eq!(
         held_dictation(SessionOutcome::Aborted, true).0,
         ["ONE. TWO."]
     );
+    // Heard after the stop: one commit with everything left, or none.
+    let stopped =
+        |outcome| held_dictation_released(outcome, true, Endings::default(), Duration::ZERO).0;
+    assert_eq!(stopped(failed()), ["ONE. TWO. THREE. FO"]);
+    assert!(stopped(SessionOutcome::Aborted).is_empty());
+}
+
+/// A dictation whose steps hold text, stopped by the release: what the
+/// session says before the stop, then after it, then it closes.
+fn stopped_held_dictation(
+    before: Vec<OrchestratorEvent>,
+    after: Vec<OrchestratorEvent>,
+) -> Vec<String> {
+    let injector = MockInjector::new();
+    let inject_log = injector.log();
+    let mut slot = Some((before, after));
+    let session = move |tx: mpsc::Sender<OrchestratorEvent>| {
+        let (before, after) = slot.take().expect("single-use");
+        let stop = StopHandle::default();
+        let stopped = stop.clone();
+        let run: SessionRun = Box::pin(async move {
+            for e in before {
+                drop(tx.send(e).await);
+            }
+            while !stopped.is_stopped() {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            for e in after {
+                drop(tx.send(e).await);
+            }
+            Ok(SessionOutcome::Completed {
+                transcript: String::new(),
+            })
+        });
+        (run, stop)
+    };
+    let mut controller = DesktopController::builder()
+        .trigger(ScriptedTrigger::new([
+            TriggerEdge::Press,
+            TriggerEdge::Release,
+        ]))
+        .injector(injector)
+        .indicator(MockIndicator::new())
+        .session(session)
+        .processor(Shout(true, Endings::default()))
+        .build();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(controller.run());
+    let commits = inject_log.lock().unwrap().commits.clone();
+    commits
+}
+
+/// Mutter keeps only the last of the commits it gets within one dispatch
+/// (mutter#5087): the stop must leave one commit for everything not yet
+/// typed, however the session's last events fall.
+#[test]
+fn the_stop_commits_everything_left_in_one_piece() {
+    let commits = stopped_held_dictation(
+        vec![
+            OrchestratorEvent::Final("One. Two. Three.".into()),
+            OrchestratorEvent::Unstable("Fo".into()),
+            OrchestratorEvent::Transcribing,
+        ],
+        vec![
+            OrchestratorEvent::Final(" Four. Five. Six.".into()),
+            OrchestratorEvent::Transcribing,
+        ],
+    );
+    assert_eq!(commits, ["ONE. TWO. THREE. FOUR. FIVE. SIX."]);
 }
 
 #[test]

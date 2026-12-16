@@ -21,11 +21,11 @@ pub(super) fn turn_on_button(
     index: Option<usize>,
     popover: &gtk::Popover,
 ) -> gtk::Button {
-    let button = gtk::Button::builder()
-        .label(gettextrs::gettext("Turn On"))
-        .css_classes(["flat", "turn-on"])
-        .halign(gtk::Align::Start)
-        .build();
+    let button = menu_item(
+        &gettextrs::gettext("Turn On Copying"),
+        "system-run-symbolic",
+        false,
+    );
     button.connect_clicked({
         let (ui, id, popover) = (Rc::downgrade(ui), graph.id.clone(), popover.clone());
         move |button| {
@@ -101,6 +101,9 @@ pub(super) fn sink_menu_with(
         let note = match (&sink, clipboard) {
             (Sink::Speak, _) => Some(graphs_view::speak_note()),
             (Sink::Clipboard, Err(why)) => Some(graphs_view::clipboard_why(why)),
+            (Sink::Captions, _) if graph.kind != Kind::Captions => {
+                Some(graphs_view::captions_sink_note())
+            }
             _ => None,
         };
         let item = menu_item_noted(
@@ -135,15 +138,15 @@ pub(super) fn sink_menu_with(
         }
     }
     append_file_choices(ui, graph, index, popover, current, &list);
-    list.append(&popover_note(&if graph.kind == Kind::File {
-        gettextrs::gettext("A file's text can be copied or saved to a file.")
-    } else if graph.kind == Kind::Captions {
-        gettextrs::gettext("Captions can show on the screen or be saved to a file.")
-    } else {
-        gettextrs::gettext(
-            "Typing into the app, saving to a file, copying and reading aloud work today; the others come later.",
-        )
-    }));
+    match graph.kind {
+        Kind::File => list.append(&popover_note(&gettextrs::gettext(
+            "A file's text can be copied or saved to a file.",
+        ))),
+        Kind::Captions => list.append(&popover_note(&gettextrs::gettext(
+            "Captions can show on the screen or be saved to a file.",
+        ))),
+        Kind::Dictation => {}
+    }
     list
 }
 

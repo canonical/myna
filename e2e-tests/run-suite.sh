@@ -201,7 +201,19 @@ refresh_backends() {
         refresh_one "$vm" "$channel" "$s"
     done
     wait_snapd_idle "$vm"
-    SNAPD_CACHE=$BACKEND_CACHE snapd_cache_save "$vm"
+    backend_cache_save "$vm"
+}
+# What the refresh fetched that the host does not hold yet: pulling the whole
+# cache back (1 GB seeded from the store-inputs job) took 46 s for nothing.
+backend_cache_save() {
+    local name new=0
+    mkdir -p "$BACKEND_CACHE"
+    for name in $(lxc exec "$1" -- ls /var/lib/snapd/cache </dev/null); do
+        [ ! -e "$BACKEND_CACHE/$name" ] || continue
+        lxc file pull "$1/var/lib/snapd/cache/$name" "$BACKEND_CACHE/$name"
+        new=$((new + 1))
+    done
+    echo "== snapd cache: $new new blobs saved, $(find "$BACKEND_CACHE" -type f | wc -l) in all"
 }
 # Kept across local runs, which mostly test the same revisions; a blob
 # three days old is likely superseded.
@@ -512,6 +524,12 @@ for SUITE in "${SUITES[@]}"; do
         continue
     fi
     ran=$((ran + 1))
+    # The dictation stage holds the tree's fake backend, so the published
+    # image lacks it and CI (E2E_PROVISION=0) leaves it to the first suite
+    # that starts from it: a shard with none never pays its 50 s.
+    if [ "$SNAP" = dictation ] && ! snapshots "$VM" | grep -qx dictation; then
+        "$REPO/dev/timed.sh" "$HERE/vm/provision.sh" --release "$REL" --desktop "$E2E_DESKTOP"
+    fi
     snapshots "$VM" | grep -qx "$SNAP" \
         || { echo "$VM lacks snapshot $SNAP; run vm/provision.sh --release $REL --desktop $E2E_DESKTOP" >&2; exit 1; }
     ARTIFACTS=$RUN_DIR/artifacts/$TAG-$SUITE

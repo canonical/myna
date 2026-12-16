@@ -249,6 +249,25 @@ CI runs it alone in a dispatched E2E run that `snaps.yml` starts after
 releasing a candidate to a branch. A sideloaded snap cannot test this: it
 keeps no store components and skips the old revision's refresh-mode.
 
+The `onboarding-cancel` suite (snapshot `bare`) proves Cancel in onboarding's
+model install against a real snapd, read with `tools/cancel-state.sh` from
+snapd's socket and the disk and never from Settings. The model's blob is
+withheld from the seeded snapd cache so the download is real, and once Myna
+itself is installed LXD limits the VM's ingress to 8 Mbit (`E2E_CANCEL_LIMIT`):
+Cancel always meets a download under way, with no retries and no race with the
+link. Cases: between two changes (`tools/snap-gap.sh` stands in for `snap` and
+holds the model's install for 20 s), before the model's first byte,
+mid-download. Each asserts the helper and its change are gone, the model is
+not installed, every change of it ended Undone or Error, nothing of it is in
+`/var/lib/snapd/snaps` but snapd's resumable `.partial` (named in the
+log, and frozen), and no new change or byte lands for 45 s. Closing the wizard
+and killing Settings are observed with `E2E_CANCEL_OBSERVE=1`, not asserted: the
+change carries on under the root helper (`OBSERVED` lines, `out/cancel-*.txt`).
+It runs on KDE only, whose shard 2 has the time: snapd is the same everywhere. It ends by letting the network go
+and installing again to Done. `E2E_CANCEL_CASES=early,middle` runs
+only those cases, to prove one red. Its shot runs take no `--monitor`: shot.sh
+would wait for the root helper to exit, which in a red run is the point.
+
 The `setups` suite is the one that runs the new features together on the
 real models: from `rig` (no fake backend) with the tree's snap and, through
 `E2E_MYNA_DEB=PATH` (`# requires:`), the tree's myna-config deb installed
@@ -334,6 +353,19 @@ setup editor's Name keeps focus and caret while typed in (`focused:` and
 file and keeps the caret, and live captions carry two speakers in the
 daemon's `Captions` property.
 
+The `choices-steps` suite (`# requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP`,
+snapshot `rig`, GNOME) picks what no other suite does, on the real models and
+the tree's myna-text, with espeak-ng clips played into the virtual microphone:
+no steps (the control), then Tidy up speech, Numbers as digits, Email and web
+addresses, Emoji and Spoken punctuation in one setup, Translate to Spanish
+and German, three outputs at once (type, clipboard, a granted file), and a file
+setup on Whisper with steps (to a text file, then to the clipboard). The speech
+model writes some numbers and addresses itself, so what Numbers and Addresses did is a `note:`
+line, the record of past dictations being the proof that each step ran. A
+`note:` is something the speech model may have done itself; a chunk the daemon
+committed and the field lacks, or a missing line break, fails the suite. Add a
+step to Settings' menus here.
+
 The `diagnostics-drift` suite (`# requires: E2E_MYNA_SNAP`, since only the
 tree's daemon publishes `Features`) stores a Files setup that labels speakers
 on the image's Parakeet and a vocabulary word, then reads the Diagnostics
@@ -402,7 +434,7 @@ with no LastError, the field's text scored against the whole sentence by charact
 that model's server journal, no AppArmor denial, and the indicator: the HUD
 registered and up on every desktop (GNOME's from the deb's shell extension
 after a fresh login), its pill mapped while listening, finalizing (the server
-held with SIGSTOP) and in error on Xfce and Plasma. FunASR also hears a
+held with SIGSTOP) and in error on Xfce and Plasma. FunASR is dictated only a
 synthesized Chinese sentence. When a dictation typed nothing, `backends`
 and `past-dictations` print `heard_report` (`tools/dictation-lib.sh`): the
 record's entries since the press (what the model heard, what was typed)

@@ -865,7 +865,13 @@ mod tests {
             });
 
             ModelHub::switch_to(ui.as_ref(), "myna-whisper");
-            settle(|| ui.active_backend.switching_to().is_none() && ui.myna_model().is_some());
+            // The store is written by the settings writer's own thread, so
+            // it can trail the model Settings has already shown.
+            settle(|| {
+                ui.active_backend.switching_to().is_none()
+                    && ui.myna_model().is_some()
+                    && myna_s(&ui).is_some()
+            });
 
             assert!(
                 machine.plans.borrow().is_empty(),

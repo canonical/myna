@@ -305,6 +305,45 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  # What the shards take from the store, fetched once: the Chinese captions
+  # inputs and the backends the suites sideload (ci-inputs.sh), and the
+  # parakeet and whisper the shards refresh to the channel (ci-blobs.sh),
+  # which land in each VM's snapd cache. Every shard used to fetch these
+  # itself (140 s) and download the refresh (up to 185 s) from the store.
+  # It runs beside the deb builds, which the shards wait for anyway.
+  store-inputs:
+    needs: [changes, backends]
+    if: needs.changes.outputs.run == 'true' && !inputs.upgrade_channel
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            e2e-tests
+            server
+            dev
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/cache@v6
+        with:
+          path: ci-inputs/zh/zh.wav
+          key: zh-wav-${{ hashFiles('e2e-tests/ci-inputs.sh') }}
+      - env:
+          CHANNEL: ${{ needs.backends.outputs.channel || 'latest/edge' }}
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
+          dev/timed.sh e2e-tests/ci-inputs.sh "$CHANNEL" ci-inputs >/dev/null
+      - if: needs.backends.outputs.channel != ''
+        env:
+          CHANNEL: ${{ needs.backends.outputs.channel }}
+        run: dev/timed.sh e2e-tests/ci-blobs.sh "$CHANNEL" ci-inputs/blobs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: store-inputs
+          path: ci-inputs/
+          compression-level: 0
+          retention-days: 3
+
   # The myna-config and myna-hud-host the suites push into the VMs, built once
   # on the GTK 4.14 floor in the myna-noble workshop (they run on every series
   # and desktop). Shards take them as an artifact and launch no workshop.
@@ -349,7 +388,7 @@ jobs:
   # each suite's copy, then the suites. 15 minutes is out of reach: GNOME's
   # suites alone are 100 minutes.
   e2e:
-    needs: [changes, fake-backend, myna-snap, text-snap, myna-deb, diarization-snap, config-binary, backends]
+    needs: [changes, fake-backend, myna-snap, text-snap, myna-deb, diarization-snap, config-binary, backends, store-inputs]
     # An upgrade run builds neither of the two it does not use; every other
     # need must have succeeded.
     if: >-
@@ -416,28 +455,32 @@ jobs:
       - run: lxc storage create e2e btrfs size=60GiB
       # The VM up to the dictation rig, provisioned by the E2E images workflow;
       # a miss is not an error, `make e2e` then provisions.
-      - name: Pull the provisioned VM
-        run: dev/timed.sh e2e-tests/vm/image.sh pull --release ${{ matrix.release }} --desktop ${{ matrix.desktop }} || true
+      # In the background: the store inputs below download beside it.
+      - name: Start pulling the provisioned VM
+        run: |
+          setsid nohup bash -c 'dev/timed.sh e2e-tests/vm/image.sh pull --release ${{ matrix.release }} --desktop ${{ matrix.desktop }} > image-pull.log 2>&1; echo $? > image-pull.rc' </dev/null >/dev/null 2>&1 &
         env:
           E2E_POOL: e2e
           GITHUB_TOKEN: ${{ github.token }}
       # Every input a suite `# requires:`: a suite skipped for want of one
-      # fails the run. The tree's snaps and deb, and from the store the
-      # backends' channel and what the Chinese captions suites translate with.
+      # fails the run. The tree's snaps and deb, and from the store (the
+      # store-inputs job) the backends' channel and what the Chinese captions
+      # suites translate with.
       - if: ${{ !inputs.upgrade_channel }}
-        uses: astral-sh/setup-uv@v6
-      - if: ${{ !inputs.upgrade_channel }}
-        uses: actions/cache@v6
+        uses: actions/download-artifact@v8
         with:
-          path: ci-inputs/zh/zh.wav
-          key: zh-wav-${{ hashFiles('e2e-tests/ci-inputs.sh') }}
+          name: store-inputs
+          path: ci-inputs
       - if: ${{ !inputs.upgrade_channel }}
-        name: Fetch the store inputs
+        name: Take the store inputs
         env:
           CHANNEL: ${{ needs.backends.outputs.channel || 'latest/edge' }}
         run: |
-          command -v ffmpeg >/dev/null || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
           e2e-tests/ci-inputs.sh "$CHANNEL" ci-inputs text-snap/myna-text_*_amd64.snap >> "$GITHUB_ENV"
+          if [ -d ci-inputs/blobs ]; then
+            mkdir -p e2e-tests/.run/backend-cache
+            mv ci-inputs/blobs/* e2e-tests/.run/backend-cache/
+          fi
           {
             echo "E2E_MYNA_DEB=$(ls "$PWD"/myna-deb/myna-config_*_amd64.deb)"
             echo "E2E_DIARIZATION_SNAP=$(ls "$PWD"/diarization-snap-built/myna-diarization_*_amd64.snap)"
@@ -475,12 +518,20 @@ jobs:
             echo "E2E_FAKE_SNAP=$(ls "$PWD"/fake-snap/myna-fake-backend_*_amd64.snap)"
             echo "E2E_TEXT_SNAP=$(ls "$PWD"/text-snap/myna-text_*_amd64.snap)"
           } >> "$GITHUB_ENV"
+      - name: The provisioned VM
+        id: image
+        run: |
+          for _ in $(seq 900); do [ -f image-pull.rc ] && break; sleep 2; done
+          cat image-pull.log
+          [ -f image-pull.rc ] || { echo "the image pull never finished"; exit 1; }
+          [ "$(cat image-pull.rc)" != 0 ] || echo "imported=1" >> "$GITHUB_OUTPUT"
       - run: |
           E2E_MYNA_SNAP=$(ls "$PWD"/myna-snap/myna_*_amd64.snap) \
             make e2e E2E_RELEASE=${{ matrix.release }} E2E_DESKTOP=${{ matrix.desktop }} \
               E2E_ARGS="--binary $PWD/config-binary/myna-config ${{ inputs.upgrade_channel && '' || format('--shard {0}', matrix.shard) }}" \
               ${{ inputs.upgrade_channel && 'SUITES=upgrade' || '' }}
         env:
+          E2E_PROVISION: ${{ steps.image.outputs.imported && '0' || '1' }}
           E2E_POOL: e2e
           E2E_UPGRADE_CHANNEL: ${{ inputs.upgrade_channel }}
           E2E_BACKEND_CHANNEL: ${{ needs.backends.outputs.channel }}

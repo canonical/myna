@@ -25,14 +25,15 @@ pub fn name(graph: &Graph) -> String {
 
 /// Names ready-made setups shipped under before, still stored by setups
 /// saved then: shown under today's name, not as the user's own.
-const SHIPPED_BEFORE: [(&str, &str); 2] = [
+const SHIPPED_BEFORE: [(&str, &str); 3] = [
     ("just-my-words", "Just my words"),
+    ("just-my-words", "Nothing"),
     ("another-language", "Write it in another language"),
 ];
 
 fn preset_name(preset: Option<&str>) -> Option<String> {
     Some(match preset? {
-        "just-my-words" => gettextrs::gettext("Nothing"),
+        "just-my-words" => gettextrs::gettext("As spoken"),
         "clean-and-tidy" => gettextrs::gettext("Clean and tidy"),
         "another-language" => gettextrs::gettext("Translate"),
         "interpreter" => gettextrs::gettext("Interpreter"),
@@ -155,6 +156,11 @@ pub fn clipboard_why(why: ClipboardWhy) -> String {
             gettextrs::gettext("Needs Myna's status indicator, which is not running")
         }
     }
+}
+
+/// Under the Captions on screen row of a setup that is not a Captions one.
+pub fn captions_sink_note() -> String {
+    gettextrs::gettext("For Captions setups")
 }
 
 /// What starts `graph`: its own trigger, else its kind's; none for a
@@ -321,7 +327,6 @@ pub fn path(graph: &Graph, model: &str, steps: &str, active: bool) -> String {
             "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}.",
         )
     };
-    // An empty list is not "Nothing": that is also a setup's name.
     let steps = if graph.steps.is_empty() {
         gettextrs::gettext("no steps")
     } else {
@@ -432,10 +437,12 @@ pub fn note(graph: &Graph) -> Option<String> {
     if graph.kind == Kind::Captions {
         return hidden_outputs_note(graph);
     }
-    match graph.kind {
-        Kind::Dictation => Some(gettextrs::gettext("One dictation setup is always on")),
-        Kind::Captions | Kind::File => None,
-    }
+    None
+}
+
+/// Said once under the Dictation page's list of setups, not on each card.
+pub fn dictation_list_note() -> String {
+    gettextrs::gettext("One dictation setup is always on")
 }
 
 /// Bytes of memory the services of `snap` use now, from their cgroups under
@@ -713,7 +720,7 @@ mod tests {
         assert!(at("Type into the app") < at("In use."));
         assert!(!path(&tidy, "Parakeet", "x", false).contains("In use."));
         let words = presets().remove(0);
-        assert!(path(&words, "Parakeet", "Nothing", false).contains("then no steps, then"));
+        assert!(path(&words, "Parakeet", "As spoken", false).contains("then no steps, then"));
     }
 
     /// The status says what the graph does now, in words.
@@ -725,7 +732,7 @@ mod tests {
         let mut changed = tidy;
         changed.steps.push(GraphStep::new("text.emoji"));
         assert!(status(&changed, false).ends_with("Modified"));
-        assert!(note(&changed).is_some());
+        assert_eq!(note(&changed), None);
     }
 
     #[test]
@@ -757,9 +764,11 @@ mod tests {
     #[test]
     fn an_old_shipped_name_reads_as_today_s() {
         let mut words = presets().remove(0);
-        assert_eq!(name(&words), "Nothing");
-        words.name = "Just my words".into();
-        assert_eq!(name(&words), "Nothing");
+        assert_eq!(name(&words), "As spoken");
+        for was in ["Just my words", "Nothing"] {
+            words.name = was.into();
+            assert_eq!(name(&words), "As spoken", "stored as {was:?}");
+        }
         words.name = "Mine".into();
         assert_eq!(name(&words), "Mine");
         assert!(caveat(&presets().remove(1)).is_some());

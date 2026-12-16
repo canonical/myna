@@ -277,6 +277,44 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
     });
 }
 
+/// The window at its narrowest, 360 px, at the usual text size: the tab bar
+/// libadwaita draws needs more than that unless the tabs went into a menu.
+#[test]
+fn the_window_fits_360_px_at_the_usual_text_size() {
+    on_gtk_thread(|| {
+        // Another test may have left the text scale unset, which makes
+        // every sp breakpoint zero.
+        let settings = gtk::Settings::default().unwrap();
+        let dpi = settings.gtk_xft_dpi();
+        settings.set_gtk_xft_dpi(96 * 1024);
+        ui::register_resources();
+        let app = adw::Application::builder()
+            .application_id("com.canonical.Myna.ConfigTest")
+            .build();
+        let window = ui::MainWindow::new(&app);
+        window.set_default_size(NARROW, 640);
+        let _alive = dictation_in(&window.general_nav());
+        let banner = window.version_banner();
+        banner.set_button_label(Some("Details"));
+        banner.set_title("Myna is out of date");
+        banner.set_revealed(true);
+        window.present();
+        wait_for_rows(&window);
+        crate::processing_ui::tests::settle_layout(&window);
+        let needs = crate::processing_ui::tests::min_width(&window.overlay());
+        let bar = crate::processing_ui::tests::min_width(&window.view_switcher_bar());
+        let bar_shown = window.view_switcher_bar().is_visible();
+        let allocated = window.width();
+        let wide = crate::processing_ui::tests::too_wide(window.overlay().upcast_ref(), NARROW);
+        window.destroy();
+        settings.set_gtk_xft_dpi(dpi);
+        assert!(
+            needs <= NARROW,
+            "the window's content needs {needs} px in a {allocated} px window; the tab bar needs {bar} (shown: {bar_shown}): {wide:#?}"
+        );
+    });
+}
+
 /// Whether `banner`, drawn in full, runs into the pages under it: it must be
 /// allocated the height its wrapped text needs, and end above the pages.
 fn overlap(

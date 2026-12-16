@@ -534,8 +534,8 @@ SUITES ?=
 E2E_ARGS ?=
 
 .PHONY: e2e
-e2e: ## Settings and dictation suites in an LXD desktop VM (E2E_RELEASE=noble, E2E_DESKTOP=gnome|xubuntu, SUITES=all, E2E_VM_MEMORY=6GiB)
-	$(HEAVY) bash -ec '"$$1" e2e-tests/vm/provision.sh --release "$$2" --desktop "$$3"; e2e-tests/run-suite.sh --release "$$2" --desktop "$$3" "$${@:4}"' -- $(TIMED) "$(E2E_RELEASE)" "$(E2E_DESKTOP)" $(E2E_ARGS) $(SUITES)
+e2e: ## Settings and dictation suites in an LXD desktop VM (E2E_RELEASE=noble, E2E_DESKTOP=gnome|xubuntu, SUITES=all, E2E_VM_MEMORY=6GiB, E2E_PROVISION=0 when the image is imported)
+	$(HEAVY) bash -ec '[ "$$4" = 0 ] || "$$1" e2e-tests/vm/provision.sh --release "$$2" --desktop "$$3"; e2e-tests/run-suite.sh --release "$$2" --desktop "$$3" "$${@:5}"' -- $(TIMED) "$(E2E_RELEASE)" "$(E2E_DESKTOP)" "$(E2E_PROVISION)" $(E2E_ARGS) $(SUITES)
 
 .PHONY: e2e-refresh e2e-matrix
 e2e-refresh: ## Update every provisioned e2e VM (apt, snaps, stages replayed beside, swapped last), leave them stopped (E2E_JOBS=5)
