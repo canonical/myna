@@ -45,3 +45,7 @@ Hexagonal. `ports.rs` declares the traits the application depends on (backend re
 - `docs/` - Decision records: confinement gate, onboarding flow, refresh budget, performance warnings.
 - `po/` - gettext template and translator instructions.
 - `tests/` - Contract tests per port and adapter. `snap_packaging.rs` covers the `myna.config` gsettings wrapper the snap ships, which is a shell script and not this application.
+
+# Documents
+
+- `docs/graph-storage.md` - Evaluate versioned-file storage for custom setups, the current persistence contract, and migration prerequisites.
