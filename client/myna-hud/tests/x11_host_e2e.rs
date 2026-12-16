@@ -95,20 +95,7 @@ fn cardinals(conn: &RustConnection, window: Window, property: u32) -> Vec<u32> {
         .unwrap_or_default()
 }
 
-/// A window manager that maps and configures as asked and reports what it
-/// saw. Runs until the process ends.
-#[expect(clippy::too_many_lines, reason = "integration test scenario")]
-fn window_manager(display: &str, atoms: Atoms) -> Receiver<Seen> {
-    let (conn, screen) = x11rb::connect(Some(display)).expect("wm connection");
-    let root = conn.setup().roots[screen].root;
-    conn.change_window_attributes(
-        root,
-        &ChangeWindowAttributesAux::new()
-            .event_mask(EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY),
-    )
-    .unwrap()
-    .check()
-    .expect("become the window manager");
+fn announce_ewmh_wm(conn: &RustConnection, root: Window, atoms: &Atoms) {
     // Announced as EWMH, as xfwm4 is: GDK puts the user time on its user
     // time window only for a manager that supports one.
     let check = conn.generate_id().unwrap();
@@ -149,6 +136,55 @@ fn window_manager(display: &str, atoms: Atoms) -> Receiver<Seen> {
         ],
     )
     .unwrap();
+}
+
+fn handle_map_request(conn: &RustConnection, atoms: &Atoms, window: Window) -> Seen {
+    let geometry = conn.get_geometry(window).unwrap().reply().unwrap();
+    let user_time_window = cardinals(conn, window, atoms._NET_WM_USER_TIME_WINDOW)
+        .first()
+        .copied()
+        .unwrap_or(window);
+    let seen = Seen::Map(AtMap {
+        window,
+        position: Point {
+            x: geometry.x.into(),
+            y: geometry.y.into(),
+        },
+        size: Size {
+            width: geometry.width.into(),
+            height: geometry.height.into(),
+        },
+        window_type: cardinals(conn, window, atoms._NET_WM_WINDOW_TYPE),
+        protocols: cardinals(conn, window, atoms.WM_PROTOCOLS),
+        user_time: cardinals(conn, user_time_window, atoms._NET_WM_USER_TIME),
+    });
+    // As xfwm4 does, place a window that names no position.
+    let hints = cardinals(conn, window, AtomEnum::WM_NORMAL_HINTS.into());
+    if hints.first().is_none_or(|flags| flags & 5 == 0) {
+        drop(conn.configure_window(window, &ConfigureWindowAux::new().x(0).y(0)));
+    }
+    // As xfwm4 does when it frames a client: it copies the input
+    // shape to its frame only on a ShapeNotify.
+    drop(conn.shape_select_input(window, true));
+    drop(conn.map_window(window));
+    drop(conn.flush());
+    seen
+}
+
+/// A window manager that maps and configures as asked and reports what it
+/// saw. Runs until the process ends.
+fn window_manager(display: &str, atoms: Atoms) -> Receiver<Seen> {
+    let (conn, screen) = x11rb::connect(Some(display)).expect("wm connection");
+    let root = conn.setup().roots[screen].root;
+    conn.change_window_attributes(
+        root,
+        &ChangeWindowAttributesAux::new()
+            .event_mask(EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY),
+    )
+    .unwrap()
+    .check()
+    .expect("become the window manager");
+    announce_ewmh_wm(&conn, root, &atoms);
     conn.sync().unwrap();
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
@@ -169,39 +205,7 @@ fn window_manager(display: &str, atoms: Atoms) -> Receiver<Seen> {
                     drop(conn.flush());
                     continue;
                 }
-                Event::MapRequest(e) => {
-                    let geometry = conn.get_geometry(e.window).unwrap().reply().unwrap();
-                    let user_time_window =
-                        cardinals(&conn, e.window, atoms._NET_WM_USER_TIME_WINDOW)
-                            .first()
-                            .copied()
-                            .unwrap_or(e.window);
-                    let seen = Seen::Map(AtMap {
-                        window: e.window,
-                        position: Point {
-                            x: geometry.x.into(),
-                            y: geometry.y.into(),
-                        },
-                        size: Size {
-                            width: geometry.width.into(),
-                            height: geometry.height.into(),
-                        },
-                        window_type: cardinals(&conn, e.window, atoms._NET_WM_WINDOW_TYPE),
-                        protocols: cardinals(&conn, e.window, atoms.WM_PROTOCOLS),
-                        user_time: cardinals(&conn, user_time_window, atoms._NET_WM_USER_TIME),
-                    });
-                    // As xfwm4 does, place a window that names no position.
-                    let hints = cardinals(&conn, e.window, AtomEnum::WM_NORMAL_HINTS.into());
-                    if hints.first().is_none_or(|flags| flags & 5 == 0) {
-                        drop(conn.configure_window(e.window, &ConfigureWindowAux::new().x(0).y(0)));
-                    }
-                    // As xfwm4 does when it frames a client: it copies the input
-                    // shape to its frame only on a ShapeNotify.
-                    drop(conn.shape_select_input(e.window, true));
-                    drop(conn.map_window(e.window));
-                    drop(conn.flush());
-                    seen
-                }
+                Event::MapRequest(e) => handle_map_request(&conn, &atoms, e.window),
                 Event::ShapeNotify(e) if e.shape_kind == SK::INPUT => {
                     Seen::InputShape(e.affected_window)
                 }
@@ -297,17 +301,7 @@ fn root_position(conn: &RustConnection, root: Window, window: Window) -> Point {
     }
 }
 
-#[test]
-#[expect(clippy::too_many_lines, reason = "integration test scenario")]
-fn the_hud_hosts_itself_on_x11() {
-    let bus = PrivateBus::spawn().expect("dbus-daemon (the workshop installs it)");
-    let headless = Headless::spawn(&format!("{}x{}x24", SCREEN.width, SCREEN.height))
-        .expect("Xvfb (the workshop installs it)");
-
-    let (conn, screen) = x11rb::connect(Some(&headless.display)).expect("connect to Xvfb");
-    let root = conn.setup().roots[screen].root;
-    let atoms = Atoms::new(&conn).unwrap().reply().unwrap();
-
+fn create_panel_and_dock(conn: &RustConnection, root: Window, atoms: &Atoms) -> (Window, Window) {
     let panel = conn.generate_id().unwrap();
     conn.create_window(
         0,
@@ -351,37 +345,20 @@ fn the_hud_hosts_itself_on_x11() {
     // Mapped before the window manager starts, so it is not asked.
     conn.map_window(dock).unwrap();
     conn.sync().unwrap();
-    let seen = window_manager(&headless.display, atoms);
-    conn.change_property32(
-        PropMode::REPLACE,
-        root,
-        atoms._NET_CLIENT_LIST,
-        AtomEnum::WINDOW,
-        &[panel, dock],
-    )
-    .unwrap();
-    set_panel(&conn, &atoms, root, panel, 40);
+    (panel, dock)
+}
 
-    let publisher = dictation::serve(&bus.address, "recording");
-
-    let mut hud = Hud(Command::new(env!("CARGO_BIN_EXE_myna-hud"))
-        .args(["--host", "x11"])
-        .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
-        .env("DISPLAY", &headless.display)
-        .env("GIO_USE_VFS", "local")
-        .env_remove("WAYLAND_DISPLAY")
-        .env("GDK_BACKEND", "x11")
-        .env_remove("GDK_SCALE")
-        .stdout(Stdio::null())
-        .spawn()
-        .expect("spawn myna-hud"));
-    let pid = hud.0.id();
-
-    // First map: everything a window manager decides on is already set.
-    let mut messages = Vec::new();
-    let first = next_map(&seen, &mut messages);
+fn assert_mapped_window_contract(
+    conn: &RustConnection,
+    root: Window,
+    atoms: &Atoms,
+    pid: u32,
+    first: &AtMap,
+    seen: &Receiver<Seen>,
+    messages: &mut Vec<Seen>,
+) {
     assert_eq!(
-        cardinals(&conn, first.window, atoms._NET_WM_PID),
+        cardinals(conn, first.window, atoms._NET_WM_PID),
         vec![pid],
         "the mapped window is not the HUD's"
     );
@@ -403,15 +380,15 @@ fn the_hud_hosts_itself_on_x11() {
     assert_eq!(first.position, target, "mapped away from bottom-centre");
     // Wherever the manager put it, it ends up there.
     wait_until("the mapped HUD is in place", || {
-        root_position(&conn, root, first.window) == target
+        root_position(conn, root, first.window) == target
     });
 
     // After the map: input refused, sticky asked for, skip hints, no input.
     wait_until("WM_HINTS refuse input", || {
-        let hints = cardinals(&conn, first.window, AtomEnum::WM_HINTS.into());
+        let hints = cardinals(conn, first.window, AtomEnum::WM_HINTS.into());
         hints.len() >= 2 && hints[0] & 1 == 1 && hints[1] == 0
     });
-    let state = cardinals(&conn, first.window, atoms._NET_WM_STATE);
+    let state = cardinals(conn, first.window, atoms._NET_WM_STATE);
     assert!(
         state.contains(&atoms._NET_WM_STATE_SKIP_TASKBAR),
         "{state:?}"
@@ -452,6 +429,49 @@ fn the_hud_hosts_itself_on_x11() {
             .map_state,
         MapState::VIEWABLE
     );
+}
+
+#[test]
+fn the_hud_hosts_itself_on_x11() {
+    let bus = PrivateBus::spawn().expect("dbus-daemon (the workshop installs it)");
+    let headless = Headless::spawn(&format!("{}x{}x24", SCREEN.width, SCREEN.height))
+        .expect("Xvfb (the workshop installs it)");
+
+    let (conn, screen) = x11rb::connect(Some(&headless.display)).expect("connect to Xvfb");
+    let root = conn.setup().roots[screen].root;
+    let atoms = Atoms::new(&conn).unwrap().reply().unwrap();
+
+    let (panel, dock) = create_panel_and_dock(&conn, root, &atoms);
+    let seen = window_manager(&headless.display, atoms);
+    conn.change_property32(
+        PropMode::REPLACE,
+        root,
+        atoms._NET_CLIENT_LIST,
+        AtomEnum::WINDOW,
+        &[panel, dock],
+    )
+    .unwrap();
+    set_panel(&conn, &atoms, root, panel, 40);
+
+    let publisher = dictation::serve(&bus.address, "recording");
+
+    let mut hud = Hud(Command::new(env!("CARGO_BIN_EXE_myna-hud"))
+        .args(["--host", "x11"])
+        .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+        .env("DISPLAY", &headless.display)
+        .env("GIO_USE_VFS", "local")
+        .env_remove("WAYLAND_DISPLAY")
+        .env("GDK_BACKEND", "x11")
+        .env_remove("GDK_SCALE")
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("spawn myna-hud"));
+    let pid = hud.0.id();
+
+    // First map: everything a window manager decides on is already set.
+    let mut messages = Vec::new();
+    let first = next_map(&seen, &mut messages);
+    assert_mapped_window_contract(&conn, root, &atoms, pid, &first, &seen, &mut messages);
 
     // A taller panel while mapped: the HUD follows the work area.
     set_panel(&conn, &atoms, root, panel, 100);

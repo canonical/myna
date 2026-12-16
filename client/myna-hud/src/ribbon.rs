@@ -365,10 +365,6 @@ fn make_strand(
 /// "pauses" but never looks frozen-dead).
 ///
 #[expect(
-    clippy::too_many_lines,
-    reason = "pre-existing long function; tracked for burn-down in split-hud-long-functions"
-)]
-#[expect(
     clippy::needless_pass_by_value,
     reason = "public API takes named-argument RibbonInput struct by value"
 )]
@@ -377,65 +373,103 @@ pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
     let strands = input.strand_count.max(1);
 
     if input.reduced_motion {
-        let flat: Vec<Point> = (0..points)
-            .map(|i| {
-                #[expect(
-                    clippy::as_conversions,
-                    clippy::cast_precision_loss,
-                    reason = "point index to normalized 0.0..=1.0 f64 coordinate"
-                )]
-                let x = i as f64 / (points - 1) as f64;
-                Point { x, y: 0.0 }
-            })
-            .collect();
-        return RibbonModel {
-            strands: vec![Strand {
-                role: StrandRole::Voice,
-                crest: vec![0.0; flat.len()],
-                points: flat,
-                alpha: 1.0,
-                amplitude: 0.0,
-                phase_offset: 0.0,
-                delay_ms: 0.0,
-                speed_scale: 0.0,
-            }],
-            dots: None,
-            convergence: None,
-            brightness_boost: 0.0,
-            tint: if input.severity_tint == Some(Severity::Recoverable) {
-                Some(RibbonTint::Amber)
-            } else {
-                None
-            },
-            elapsed_ms: input.elapsed_ms,
-        };
+        return reduced_motion_model(points, input.elapsed_ms, input.severity_tint);
     }
 
-    // --- Recoverable severity: freeze audio-reactivity, gentle pulse -----
+    // Recoverable severity: freeze audio-reactivity, gentle pulse.
     if input.severity_tint == Some(Severity::Recoverable) {
-        let pulse_phase = (input.elapsed_ms % RECOVERABLE_PULSE_MS) / RECOVERABLE_PULSE_MS;
-        let pulse = (pulse_phase * std::f64::consts::PI * 2.0).sin() / 2.0 + 0.5; // 0..1..0
-        let amplitude = IDLE_AMPLITUDE * (0.6 + 0.4 * pulse);
-        return RibbonModel {
-            strands: vec![make_strand(
-                StrandRole::Voice,
-                amplitude,
-                input.elapsed_ms,
-                VOICE_PHASE,
-                0.0,
-                points,
-                0.85,
-                BASE_SPEED_SCALE,
-                true,
-            )],
-            dots: None,
-            convergence: None,
-            brightness_boost: 0.0,
-            tint: Some(RibbonTint::Amber),
-            elapsed_ms: input.elapsed_ms,
-        };
+        return recoverable_model(points, input.elapsed_ms);
     }
 
+    let effects = compute_phase_effects(&input);
+    let voice_amplitude = IDLE_AMPLITUDE.max(shape_amplitude(effects.env));
+    let layers = build_strands(strands, points, voice_amplitude, input.elapsed_ms);
+
+    // `elapsed_ms` is echoed through so renderers can add their own
+    // time-based rendering-only effects without needing new geometry fields
+    // on the strands themselves — additive, doesn't change the strand
+    // contract RC24 tests already cover.
+    RibbonModel {
+        strands: layers,
+        dots: effects.dots,
+        convergence: effects.convergence,
+        brightness_boost: effects.brightness_boost,
+        tint: None,
+        elapsed_ms: input.elapsed_ms,
+    }
+}
+
+fn reduced_motion_model(
+    points: usize,
+    elapsed_ms: f64,
+    severity_tint: Option<Severity>,
+) -> RibbonModel {
+    let flat: Vec<Point> = (0..points)
+        .map(|i| {
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_precision_loss,
+                reason = "point index to normalized 0.0..=1.0 f64 coordinate"
+            )]
+            let x = i as f64 / (points - 1) as f64;
+            Point { x, y: 0.0 }
+        })
+        .collect();
+    RibbonModel {
+        strands: vec![Strand {
+            role: StrandRole::Voice,
+            crest: vec![0.0; flat.len()],
+            points: flat,
+            alpha: 1.0,
+            amplitude: 0.0,
+            phase_offset: 0.0,
+            delay_ms: 0.0,
+            speed_scale: 0.0,
+        }],
+        dots: None,
+        convergence: None,
+        brightness_boost: 0.0,
+        tint: if severity_tint == Some(Severity::Recoverable) {
+            Some(RibbonTint::Amber)
+        } else {
+            None
+        },
+        elapsed_ms,
+    }
+}
+
+fn recoverable_model(points: usize, elapsed_ms: f64) -> RibbonModel {
+    let pulse_phase = (elapsed_ms % RECOVERABLE_PULSE_MS) / RECOVERABLE_PULSE_MS;
+    let pulse = (pulse_phase * std::f64::consts::PI * 2.0).sin() / 2.0 + 0.5; // 0..1..0
+    let amplitude = IDLE_AMPLITUDE * (0.6 + 0.4 * pulse);
+    RibbonModel {
+        strands: vec![make_strand(
+            StrandRole::Voice,
+            amplitude,
+            elapsed_ms,
+            VOICE_PHASE,
+            0.0,
+            points,
+            0.85,
+            BASE_SPEED_SCALE,
+            true,
+        )],
+        dots: None,
+        convergence: None,
+        brightness_boost: 0.0,
+        tint: Some(RibbonTint::Amber),
+        elapsed_ms,
+    }
+}
+
+struct PhaseEffects {
+    env: f64,
+    brightness_boost: f64,
+    dots: Option<Vec<Dot>>,
+    convergence: Option<Convergence>,
+}
+
+fn compute_phase_effects(input: &RibbonInput) -> PhaseEffects {
     let mut env = clamp01(input.envelope);
     let mut brightness_boost = 0.0;
     let mut dots: Option<Vec<Dot>> = None;
@@ -478,15 +512,28 @@ pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
         }
         RibbonPhase::Flow => {
             // Steady-state: amplitude tracks the envelope (through
-            // shape_amplitude's response curve, below).
+            // shape_amplitude's response curve).
         }
     }
 
-    let voice_amplitude = IDLE_AMPLITUDE.max(shape_amplitude(env));
+    PhaseEffects {
+        env,
+        brightness_boost,
+        dots,
+        convergence,
+    }
+}
+
+fn build_strands(
+    strands: usize,
+    points: usize,
+    voice_amplitude: f64,
+    elapsed_ms: f64,
+) -> Vec<Strand> {
     let mut layers = vec![make_strand(
         StrandRole::Voice,
         voice_amplitude,
-        input.elapsed_ms,
+        elapsed_ms,
         VOICE_PHASE,
         0.0,
         points,
@@ -499,7 +546,7 @@ pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
         layers.push(make_strand(
             StrandRole::Secondary,
             voice_amplitude * SECONDARY_AMPLITUDE_SCALE,
-            input.elapsed_ms,
+            elapsed_ms,
             SECONDARY_PHASE,
             SECONDARY_DELAY_MS,
             points,
@@ -512,7 +559,7 @@ pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
         layers.push(make_strand(
             StrandRole::Base,
             BASE_AMPLITUDE,
-            input.elapsed_ms,
+            elapsed_ms,
             BASE_PHASE,
             0.0,
             points,
@@ -536,7 +583,7 @@ pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
         layers.push(make_strand(
             StrandRole::Secondary,
             voice_amplitude * 0.2_f64.max(scale),
-            input.elapsed_ms,
+            elapsed_ms,
             SECONDARY_PHASE + extra_f64 * 0.9,
             SECONDARY_DELAY_MS * extra_f64,
             points,
@@ -546,16 +593,5 @@ pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
         ));
     }
 
-    // `elapsed_ms` is echoed through so renderers can add their own
-    // time-based rendering-only effects without needing new geometry fields
-    // on the strands themselves — additive, doesn't change the strand
-    // contract RC24 tests already cover.
-    RibbonModel {
-        strands: layers,
-        dots,
-        convergence,
-        brightness_boost,
-        tint: None,
-        elapsed_ms: input.elapsed_ms,
-    }
+    layers
 }
