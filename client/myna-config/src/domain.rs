@@ -932,3 +932,35 @@ impl fmt::Display for ParseError {
 }
 
 impl std::error::Error for ParseError {}
+
+/// Reject any snap name that does not match the standard snap name grammar
+/// (`[a-z0-9][a-z0-9-]*[a-z0-9]`, no double hyphens, length 1..=40).
+pub fn is_valid_snap_name(name: &str) -> bool {
+    if name.is_empty() || name.len() > 40 {
+        return false;
+    }
+    let bytes = name.as_bytes();
+    if bytes
+        .first()
+        .is_none_or(|b| !b.is_ascii_lowercase() && !b.is_ascii_digit())
+    {
+        return false;
+    }
+    if bytes.last() == Some(&b'-') {
+        return false;
+    }
+    let mut prev_hyphen = false;
+    for &b in bytes {
+        match b {
+            b'a'..=b'z' | b'0'..=b'9' => prev_hyphen = false,
+            b'-' => {
+                if prev_hyphen {
+                    return false;
+                }
+                prev_hyphen = true;
+            }
+            _ => return false,
+        }
+    }
+    true
+}

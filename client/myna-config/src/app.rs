@@ -112,24 +112,50 @@ fn build_window(application: &adw::Application) {
     // no window and no held use count quits the moment `activate` returns.
     let hold = application.hold();
     glib::spawn_future_local(async move {
-        let runner = std::sync::Arc::new(crate::command::GioCommandRunner);
-        let repo_runner = std::sync::Arc::clone(&runner);
+        let runner: std::sync::Arc<dyn crate::command::CommandRunner> =
+            std::sync::Arc::new(crate::command::GioCommandRunner);
+        let snapd = std::sync::Arc::new(crate::adapters::snapd_client::UnixSocketSnapdClient::new());
+        let repository: Rc<dyn crate::ports::BackendRepository> =
+            Rc::new(crate::adapters::snap_backend::SnapBackendRepository::new(
+                std::sync::Arc::clone(&runner),
+                snapd,
+            ));
+        let configurator: Rc<dyn crate::ports::SystemConfigurator> =
+            Rc::new(crate::adapters::system_configurator::PkexecSystemConfigurator::new(runner));
+        let desktop = crate::platform::Platform::current().components();
         let components = crate::onboarding_ui::assess_machine(
-            &crate::adapters::snap_backend::SnapBackendRepository::new(
-                repo_runner,
-                std::sync::Arc::new(crate::adapters::snapd_client::UnixSocketSnapdClient::new()),
-            ),
-            &crate::adapters::system_configurator::PkexecSystemConfigurator::new(runner),
-            crate::platform::Platform::current().components().as_ref(),
+            repository.as_ref(),
+            configurator.as_ref(),
+            desktop.as_ref(),
         )
         .await;
         if needs_onboarding(&components) {
-            crate::onboarding_ui::OnboardingUi::present(&application, components);
+            crate::onboarding_ui::OnboardingUi::present_with_ports(
+                &application,
+                components,
+                repository,
+                configurator,
+                desktop,
+                open_client_settings(),
+                || {
+                    myna_core::locale::preferred_languages(
+                        &myna_settings::locale::SystemLocale::default(),
+                    )
+                },
+                crate::onboarding_ui::Opener::FirstRun,
+            );
         } else {
             build_settings_window(&application, crate::onboarding::Waiting::of(&components));
         }
         drop(hold);
     });
+}
+
+fn open_client_settings() -> Option<Rc<dyn ClientSettings>> {
+    GioClientSettings::open().ok().map(|settings| {
+        let settings: Rc<dyn ClientSettings> = Rc::new(settings);
+        settings
+    })
 }
 
 /// The settings window; `waiting` says what a log out would still finish.
@@ -171,7 +197,10 @@ pub(crate) fn build_settings_window(
     diagnostics_nav.replace(std::slice::from_ref(&diagnostics_page));
     install_appearance_policy(window.upcast_ref());
     window.present();
-    crate::transcribe_ui::install(window.upcast_ref(), &overlay);
+    let transcribe_store = GioClientSettings::open()
+        .ok()
+        .map(|settings| settings.gio().clone());
+    crate::transcribe_ui::install(window.upcast_ref(), &overlay, transcribe_store);
 
     glib::idle_add_local_once(glib::clone!(
         #[weak]
@@ -208,6 +237,19 @@ pub(crate) fn build_settings_window(
                 Err(error) => (error_page(&error.to_string()), None),
             };
             general_nav.replace(std::slice::from_ref(&myna_page));
+            let snapd_client =
+                std::sync::Arc::new(crate::adapters::snapd_client::UnixSocketSnapdClient::new());
+            let snapd_observer: std::sync::Arc<dyn crate::ports::SnapdObserver> =
+                std::sync::Arc::<crate::adapters::snapd_client::UnixSocketSnapdClient>::clone(
+                    &snapd_client,
+                );
+            let runner: std::sync::Arc<dyn crate::command::CommandRunner> =
+                std::sync::Arc::new(crate::command::GioCommandRunner);
+            let configurator: Rc<dyn crate::ports::SystemConfigurator> = Rc::new(
+                crate::adapters::system_configurator::PkexecSystemConfigurator::new(
+                    std::sync::Arc::clone(&runner),
+                ),
+            );
             let general = myna_page.clone().downcast::<ui::MynaPage>().ok();
             let processing =
                 GioClientSettings::open()
@@ -220,6 +262,8 @@ pub(crate) fn build_settings_window(
                             &overlay,
                             settings.gio().clone(),
                         );
+                        processing
+                            .set_ports(std::sync::Arc::clone(&snapd_observer), Rc::clone(&configurator));
                         crate::past_dictations_ui::install(
                             &processing,
                             &general.preferences_page(),
@@ -273,7 +317,21 @@ pub(crate) fn build_settings_window(
                 });
             }
 
-            let ui = crate::backend_ui::BackendUi::install(
+            let store = GioClientSettings::open()
+                .ok()
+                .map(|settings| settings.gio().clone());
+            let backend_window: Rc<std::cell::OnceCell<std::rc::Weak<crate::backend_ui::BackendUi>>> =
+                Rc::default();
+            let repository: Rc<dyn crate::ports::BackendRepository> = Rc::new(
+                crate::adapters::snap_backend::SnapBackendRepository::new(runner, snapd_client)
+                    .preferring({
+                        let backend_window = Rc::clone(&backend_window);
+                        move || backend_window.get()?.upgrade()?.myna_model()
+                    }),
+            );
+            let ui = crate::backend_ui::BackendUi::install_with_ports(
+                repository,
+                configurator,
                 &view_stack,
                 &backend_slot,
                 &diagnostics_nav,
@@ -281,6 +339,13 @@ pub(crate) fn build_settings_window(
                 general_settings,
                 diagnostics_page,
             );
+            ui.set_host_ports(store, snapd_observer, Rc::new(open_client_settings));
+            drop(backend_window.set(Rc::downgrade(&ui)));
+            ui.read_preferred_languages(|| {
+                myna_core::locale::preferred_languages(
+                    &myna_settings::locale::SystemLocale::default(),
+                )
+            });
             ui.install_window_actions(&window);
             ui.warn_version_skew_on(window.version_banner());
             model_page.connect_shown({

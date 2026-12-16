@@ -26,17 +26,14 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use crate::active_backend::ActiveBackendController;
-use crate::adapters::snap_backend::SnapBackendRepository;
-use crate::adapters::snapd_client::UnixSocketSnapdClient;
-use crate::adapters::system_configurator::PkexecSystemConfigurator;
 use crate::backend_controller::{BackendController, ControllerEvent, DiscoveryRequest};
-use crate::command::{CancellationToken, GioCommandRunner};
+use crate::command::CancellationToken;
 use crate::diagnostics::{InstalledSnap, REFRESH_DEBOUNCE};
 use crate::domain::{ActiveBackendState, ConnectionSnapshot};
 use crate::markup::escape_markup;
 use crate::operation_gate::OperationCoordinator;
 use crate::performance::PerformanceFacts;
-use crate::ports::{BackendRepository, SystemConfigurator};
+use crate::ports::{BackendRepository, ClientSettings, SnapdObserver, SystemConfigurator};
 use crate::ui;
 
 use self::apply::{PendingChange, abandon_all_apply_state, cancel_apply_state};
@@ -67,9 +64,16 @@ struct OpenedModel {
     shared: Option<String>,
 }
 
+type SettingsOpener = Rc<dyn Fn() -> Option<Rc<dyn ClientSettings>>>;
+
 pub struct BackendUi {
     /// Where Myna's model is kept; none in tests.
     store: RefCell<Option<gio::Settings>>,
+    /// Read-only snapd observer for Diagnostics' blocking host-facts read.
+    snapd: RefCell<Option<Arc<dyn SnapdObserver>>>,
+    /// Opens a `ClientSettings` port for the onboarding wizard when launched
+    /// from Settings.
+    open_settings: RefCell<Option<SettingsOpener>>,
     controller: Rc<BackendController>,
     configurator: Rc<dyn SystemConfigurator>,
     view_stack: adw::ViewStack,
@@ -162,46 +166,17 @@ pub struct GeneralSettings {
 }
 
 impl BackendUi {
-    pub fn install(
-        view_stack: &adw::ViewStack,
-        backend_slot: &adw::Bin,
-        diagnostics_nav: &adw::NavigationView,
-        overlay: &adw::ToastOverlay,
-        general_settings: Option<GeneralSettings>,
-        diagnostics_page: adw::NavigationPage,
-    ) -> Rc<Self> {
-        let store = crate::adapters::client_settings::GioClientSettings::open()
-            .ok()
-            .map(|settings| settings.gio().clone());
-        let window: Rc<std::cell::OnceCell<std::rc::Weak<Self>>> = Rc::default();
-        let repository: Rc<dyn BackendRepository> = Rc::new(
-            SnapBackendRepository::new(
-                Arc::new(GioCommandRunner),
-                Arc::new(UnixSocketSnapdClient::new()),
-            )
-            .preferring({
-                let window = Rc::clone(&window);
-                move || window.get()?.upgrade()?.myna_model()
-            }),
-        );
-        let configurator: Rc<dyn SystemConfigurator> =
-            Rc::new(PkexecSystemConfigurator::new(Arc::new(GioCommandRunner)));
-        let ui = Self::install_with_ports(
-            repository,
-            configurator,
-            view_stack,
-            backend_slot,
-            diagnostics_nav,
-            overlay,
-            general_settings,
-            diagnostics_page,
-        );
-        *ui.store.borrow_mut() = store;
-        drop(window.set(Rc::downgrade(&ui)));
-        ui.read_preferred_languages(|| {
-            myna_core::locale::preferred_languages(&myna_settings::locale::SystemLocale::default())
-        });
-        ui
+    /// Wire the host settings store, snapd observer, and settings factory from
+    /// the composition root.
+    pub(crate) fn set_host_ports(
+        &self,
+        store: Option<gio::Settings>,
+        snapd: Arc<dyn SnapdObserver>,
+        open_settings: SettingsOpener,
+    ) {
+        *self.store.borrow_mut() = store;
+        *self.snapd.borrow_mut() = Some(snapd);
+        *self.open_settings.borrow_mut() = Some(open_settings);
     }
 
     #[expect(
@@ -265,6 +240,8 @@ impl BackendUi {
             model_removals: RefCell::default(),
             model_installs: RefCell::default(),
             store: RefCell::default(),
+            snapd: RefCell::default(),
+            open_settings: RefCell::default(),
             install_cancellation: CancellationToken::new(),
             follow_interval: std::cell::Cell::new(FOLLOW_INTERVAL),
             nvidia_gpu: crate::machine::has_nvidia_gpu(),
@@ -478,13 +455,16 @@ impl BackendUi {
                 gate.set_wizard_open(false);
                 return;
             }
+            let open_settings = ui
+                .upgrade()
+                .and_then(|ui| ui.open_settings.borrow().clone());
             let wizard = crate::onboarding_ui::OnboardingUi::present_with_ports(
                 &application,
                 components,
                 repository,
                 configurator,
                 desktop,
-                crate::onboarding_ui::open_settings(),
+                open_settings.and_then(|open| open()),
                 move || {
                     read.unwrap_or_else(|| {
                         myna_core::locale::preferred_languages(
@@ -626,7 +606,8 @@ impl BackendUi {
             // the blocking pool alongside the snapd reads, not on this thread.
             let probe =
                 (!quiet).then(|| gio::spawn_blocking(crate::performance::performance_facts));
-            let host = (!quiet).then(|| gio::spawn_blocking(host_facts));
+            let observer = ui.upgrade().and_then(|ui| ui.snapd.borrow().clone());
+            let host = (!quiet).then(|| gio::spawn_blocking(move || host_facts(observer)));
             let inventory = repository.installed_snaps(inventory_token).await;
             let result = repository.refresh(token).await;
             let performance = match probe {
@@ -768,7 +749,7 @@ struct HostFacts {
 }
 
 /// Blocks on /proc and on the session bus: only for the blocking pool.
-fn host_facts() -> HostFacts {
+fn host_facts(snapd: Option<Arc<dyn SnapdObserver>>) -> HostFacts {
     let desktop = crate::platform::Platform::current().diagnostics();
     HostFacts {
         system: crate::machine::system_facts(desktop.shell.clone(), Vec::new()),
@@ -777,9 +758,11 @@ fn host_facts() -> HostFacts {
         daemon_report: crate::machine::daemon_report(),
         desktop,
         uses: crate::diagnostics::Uses::from_settings(&myna_settings::Settings::load()),
-        feeding: UnixSocketSnapdClient::new()
-            .content_connections_blocking()
-            .ok()
-            .map(|connections| connections.feeding_myna()),
+        feeding: snapd.and_then(|snapd| {
+            snapd
+                .content_connections_blocking()
+                .ok()
+                .map(|connections| connections.feeding_myna())
+        }),
     }
 }

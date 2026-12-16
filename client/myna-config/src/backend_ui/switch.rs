@@ -52,7 +52,7 @@ impl BackendUi {
     }
 
     /// Myna's model, as stored.
-    pub(super) fn myna_model(&self) -> Option<String> {
+    pub(crate) fn myna_model(&self) -> Option<String> {
         self.store
             .borrow()
             .as_ref()

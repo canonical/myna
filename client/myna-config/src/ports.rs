@@ -391,6 +391,30 @@ impl SystemConfiguratorError {
     }
 }
 
+/// Read-only view of snapd's installed snaps and content connections for UI
+/// modules that need provider standings or diagnostics without naming a
+/// concrete snapd adapter.
+#[async_trait(?Send)]
+pub trait SnapdObserver: Send + Sync {
+    async fn installed_snaps(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<Vec<InstalledSnap>, String>;
+
+    async fn content_connections(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<crate::domain::ContentConnections, String>;
+
+    async fn network_snaps(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<std::collections::BTreeSet<String>, String>;
+
+    /// Blocking read of content connections for the Diagnostics blocking pool.
+    fn content_connections_blocking(&self) -> Result<crate::domain::ContentConnections, String>;
+}
+
 /// A failed command whose message is its stderr, or `fallback` when it
 /// printed nothing.
 fn command_failure(

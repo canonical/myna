@@ -41,6 +41,8 @@ use crate::addons::{is_addon, is_addon_component};
 use crate::command::CancellationToken;
 use crate::diagnostics::InstalledSnap;
 use crate::domain::ContentConnections;
+pub use crate::domain::is_valid_snap_name;
+use crate::ports::SnapdObserver;
 use crate::snap_changes::{ChangeInProgress, parse_change, parse_changes, parse_history};
 
 /// Every change snapd has not finished. Not `for=<snap>`: snapd cannot name
@@ -297,8 +299,6 @@ struct Slot<'a> {
     slot: &'a str,
 }
 
-/// Reject any snap name that does not match the standard snap name grammar
-/// (`[a-z0-9][a-z0-9-]*[a-z0-9]`, no double hyphens, length 1..=40).
 /// snapd's plug/slot name grammar: `^[a-z](?:-?[a-z0-9])*$`.
 pub fn is_valid_slot_name(name: &str) -> bool {
     let bytes = name.as_bytes();
@@ -309,36 +309,6 @@ pub fn is_valid_slot_name(name: &str) -> bool {
         && bytes
             .iter()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
-}
-
-pub fn is_valid_snap_name(name: &str) -> bool {
-    if name.is_empty() || name.len() > 40 {
-        return false;
-    }
-    let bytes = name.as_bytes();
-    if bytes
-        .first()
-        .is_none_or(|b| !b.is_ascii_lowercase() && !b.is_ascii_digit())
-    {
-        return false;
-    }
-    if bytes.last() == Some(&b'-') {
-        return false;
-    }
-    let mut prev_hyphen = false;
-    for &b in bytes {
-        match b {
-            b'a'..=b'z' | b'0'..=b'9' => prev_hyphen = false,
-            b'-' => {
-                if prev_hyphen {
-                    return false;
-                }
-                prev_hyphen = true;
-            }
-            _ => return false,
-        }
-    }
-    true
 }
 
 /// Reject any change identifier that would introduce path segments,
@@ -816,6 +786,40 @@ impl SnapdReads for UnixSocketSnapdClient {
             .into_iter()
             .map(|c| c.plug.snap)
             .collect())
+    }
+}
+
+#[async_trait(?Send)]
+impl SnapdObserver for UnixSocketSnapdClient {
+    async fn installed_snaps(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<Vec<InstalledSnap>, String> {
+        SnapdReads::installed_snaps(self, cancellation)
+            .await
+            .map_err(|err| err.to_string())
+    }
+
+    async fn content_connections(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<ContentConnections, String> {
+        SnapdReads::content_connections(self, cancellation)
+            .await
+            .map_err(|err| err.to_string())
+    }
+
+    async fn network_snaps(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<std::collections::BTreeSet<String>, String> {
+        SnapdReads::network_snaps(self, cancellation)
+            .await
+            .map_err(|err| err.to_string())
+    }
+
+    fn content_connections_blocking(&self) -> Result<ContentConnections, String> {
+        Self::content_connections_blocking(self).map_err(|err| err.to_string())
     }
 }
 

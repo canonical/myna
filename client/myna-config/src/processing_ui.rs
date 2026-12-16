@@ -21,11 +21,9 @@ use myna_graphs::graphs::{Graph, Graphs, Kind};
 use myna_graphs::text::Tongue;
 use myna_graphs::text_wire::Served;
 
-use crate::adapters::snapd_client::{SnapdReads, UnixSocketSnapdClient};
-use crate::adapters::system_configurator::PkexecSystemConfigurator;
-use crate::command::{CancellationToken, GioCommandRunner};
+use crate::command::CancellationToken;
 use crate::markup::escape_markup;
-use crate::ports::{SystemConfigurator, SystemConfiguratorError};
+use crate::ports::{SnapdObserver, SystemConfigurator, SystemConfiguratorError};
 use crate::step_view::{self, State, World};
 use crate::text_install::{self, Standing};
 use crate::ui::installing_text;
@@ -96,6 +94,10 @@ pub struct ProcessingUi {
     /// Each model's name, whether in use and whether switching to, as the
     /// Advanced page last drew them.
     model_summary: RefCell<Vec<(String, bool, bool)>>,
+    /// Read-only snapd port wired by the composition root.
+    snapd: RefCell<Option<Arc<dyn SnapdObserver>>>,
+    /// Privileged configurator port wired by the composition root.
+    configurator: RefCell<Option<Rc<dyn SystemConfigurator>>>,
 }
 
 impl std::fmt::Debug for ProcessingUi {
@@ -200,6 +202,8 @@ impl ProcessingUi {
             live: RefCell::default(),
             sources: RefCell::default(),
             model_summary: RefCell::default(),
+            snapd: RefCell::default(),
+            configurator: RefCell::default(),
         });
         #[cfg(not(test))]
         Self::connect_sources(&ui);
@@ -375,14 +379,28 @@ impl ProcessingUi {
         }
     }
 
+    /// Wire the snapd observer and system configurator ports from the
+    /// composition root.
+    pub(crate) fn set_ports(
+        &self,
+        snapd: Arc<dyn SnapdObserver>,
+        configurator: Rc<dyn SystemConfigurator>,
+    ) {
+        *self.snapd.borrow_mut() = Some(snapd);
+        *self.configurator.borrow_mut() = Some(configurator);
+    }
+
     /// Ask snapd where each curated provider snap stands, then show it.
     pub fn read_standings(self: &Rc<Self>) {
         if cfg!(test) {
             return;
         }
+        let Some(snapd) = self.snapd.borrow().clone() else {
+            return;
+        };
         let ui = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let (snapd, token) = (UnixSocketSnapdClient::new(), CancellationToken::new());
+            let token = CancellationToken::new();
             let installed = snapd.installed_snaps(token.clone()).await;
             let connections = snapd.content_connections(token.clone()).await;
             let network = match snapd.network_snaps(token).await {
@@ -499,9 +517,11 @@ impl ProcessingUi {
     /// Follow snapd's download while `snap` installs, whether snapd was
     /// asked as the user or by the root set-up.
     fn watch_progress(self: &Rc<Self>, snap: String) {
+        let Some(configurator) = self.configurator.borrow().clone() else {
+            return;
+        };
         let ui = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let configurator = PkexecSystemConfigurator::new(Arc::new(GioCommandRunner));
             let mut meter = text_install::Meter::new();
             loop {
                 crate::backend_ui::glib_sleep(std::time::Duration::from_millis(500)).await;
@@ -554,6 +574,9 @@ impl ProcessingUi {
         )
     )]
     fn run_change(self: &Rc<Self>, snap: &str, action: Action) {
+        let Some(configurator) = self.configurator.borrow().clone() else {
+            return;
+        };
         *self.busy.borrow_mut() = Some(snap.to_owned());
         self.progress.set(None);
         if matches!(action, Action::Install(_)) {
@@ -568,7 +591,6 @@ impl ProcessingUi {
             .unwrap_or_default();
         let (ui, snap) = (Rc::downgrade(self), snap.to_owned());
         glib::spawn_future_local(async move {
-            let configurator = PkexecSystemConfigurator::new(Arc::new(GioCommandRunner));
             let follow = crate::snap_install::Follow {
                 interval: std::time::Duration::from_secs(1),
                 sleep: &crate::backend_ui::glib_sleep,
@@ -581,7 +603,7 @@ impl ProcessingUi {
             let (outcome, heading) = match &action {
                 Action::Install(components) => (
                     text_install::install(
-                        &configurator,
+                        configurator.as_ref(),
                         &snap,
                         components,
                         standing,
@@ -595,7 +617,7 @@ impl ProcessingUi {
                 Action::Restart => (
                     {
                         let outcome = text_install::restart(
-                            &configurator,
+                            configurator.as_ref(),
                             &snap,
                             follow.cancellation.clone(),
                         )
@@ -620,7 +642,7 @@ impl ProcessingUi {
                 ),
                 Action::Remove(component) => (
                     text_install::remove(
-                        &configurator,
+                        configurator.as_ref(),
                         &snap,
                         component.as_deref(),
                         &follow,

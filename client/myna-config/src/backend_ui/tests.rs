@@ -30,6 +30,7 @@ pub(super) fn test_ui_with(controller: Rc<BackendController>) -> TestUi {
     test_ui_full(controller, Vec::new())
 }
 
+#[cfg(test)]
 pub(super) fn test_ui_full(
     controller: Rc<BackendController>,
     follows_model: Vec<FollowsModel>,
@@ -37,7 +38,11 @@ pub(super) fn test_ui_full(
     test_ui_ports(
         controller,
         follows_model,
-        Rc::new(PkexecSystemConfigurator::new(Arc::new(GioCommandRunner))),
+        Rc::new(
+            crate::adapters::system_configurator::PkexecSystemConfigurator::new(Arc::new(
+                crate::command::GioCommandRunner,
+            )),
+        ),
     )
 }
 
@@ -65,6 +70,8 @@ pub(super) fn test_ui_ports(
         preferred_languages: RefCell::new(None),
         controller,
         configurator,
+        snapd: RefCell::default(),
+        open_settings: RefCell::default(),
         view_stack: view_stack.clone(),
         backend_slot,
         diagnostics_nav,

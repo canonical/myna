@@ -8,7 +8,6 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gtk::glib;
@@ -17,10 +16,7 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use crate::active_backend::{Settled, SetupError, SetupStage, SnapdWait, ensure_backend_active};
-use crate::adapters::snap_backend::SnapBackendRepository;
-use crate::adapters::snapd_client::UnixSocketSnapdClient;
-use crate::adapters::system_configurator::PkexecSystemConfigurator;
-use crate::command::{CancellationToken, GioCommandRunner};
+use crate::command::CancellationToken;
 use crate::domain::BackendSurfaceError;
 use crate::install_failure;
 use crate::install_progress::{Phase, Progress, STALL, Tracker};
@@ -151,29 +147,6 @@ impl std::fmt::Debug for OnboardingUi {
 }
 
 impl OnboardingUi {
-    /// Build and present the wizard against the real snapd and snap ports.
-    pub fn present(application: &adw::Application, initial: Vec<Component>) -> Rc<Self> {
-        let runner = Arc::new(GioCommandRunner);
-        let repo_runner = Arc::clone(&runner);
-        Self::present_with_ports(
-            application,
-            initial,
-            Rc::new(SnapBackendRepository::new(
-                repo_runner,
-                Arc::new(UnixSocketSnapdClient::new()),
-            )),
-            Rc::new(PkexecSystemConfigurator::new(runner)),
-            crate::platform::Platform::current().components(),
-            open_settings(),
-            || {
-                myna_core::locale::preferred_languages(
-                    &myna_settings::locale::SystemLocale::default(),
-                )
-            },
-            Opener::FirstRun,
-        )
-    }
-
     /// Opened from the settings window, the wizard is modal over it: its
     /// own operations cannot start while the wizard sets a backend up.
     /// `languages` runs off the main thread, since the system reader may
@@ -1544,16 +1517,6 @@ pub async fn assess_machine(
     let found = problem.unwrap_or_else(|| describe(&components));
     glib::g_message!(crate::LOG_DOMAIN, "onboarding assessment: {found}");
     components
-}
-
-/// The dictation settings store, as Myna Settings opens it.
-pub(crate) fn open_settings() -> Option<Rc<dyn ClientSettings>> {
-    crate::adapters::client_settings::GioClientSettings::open()
-        .ok()
-        .map(|settings| {
-            let settings: Rc<dyn ClientSettings> = Rc::new(settings);
-            settings
-        })
 }
 
 /// What one read finds: the components and what it could not read.

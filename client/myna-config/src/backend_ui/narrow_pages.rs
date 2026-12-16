@@ -19,6 +19,7 @@ fn plain(widget: impl IsA<gtk::Widget>) -> Page {
 
 /// The Dictation tab as the app builds it: the settings, then the setups
 /// and Past Dictations that join its page. Returns what keeps it alive.
+#[cfg(test)]
 fn dictation_in(nav: &adw::NavigationView) -> Box<dyn std::any::Any> {
     let backend = gio::functions::memory_settings_backend_new();
     let settings = crate::adapters::client_settings::GioClientSettings::open_with_backend(

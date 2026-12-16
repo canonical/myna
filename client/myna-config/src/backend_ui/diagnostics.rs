@@ -123,7 +123,8 @@ impl BackendUi {
     /// read afresh, since the user may never have opened Diagnostics, whose
     /// tab is otherwise the only reader of the backends.
     async fn report_text(self: &Rc<Self>) -> String {
-        if let Ok(host) = gio::spawn_blocking(host_facts).await {
+        let snapd = self.snapd.borrow().clone();
+        if let Ok(host) = gio::spawn_blocking(move || host_facts(snapd)).await {
             *self.host.borrow_mut() = Some(host);
         }
         if let Some(repository) = self.controller.repository().cloned() {

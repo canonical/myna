@@ -77,10 +77,12 @@ pub(crate) fn choose_for(from: &gtk::Widget, setup: Option<&str>) {
 pub(crate) fn install(
     window: &adw::ApplicationWindow,
     overlay: &adw::ToastOverlay,
+    store: Option<gio::Settings>,
 ) -> Rc<Transcriber> {
     let transcriber = Rc::new(Transcriber {
         window: window.clone(),
         overlay: overlay.clone(),
+        store,
         queue: RefCell::default(),
         busy: Cell::new(false),
     });
@@ -121,6 +123,7 @@ pub(crate) fn accept_drops(
 pub(crate) struct Transcriber {
     window: adw::ApplicationWindow,
     overlay: adw::ToastOverlay,
+    store: Option<gio::Settings>,
     queue: RefCell<VecDeque<(gio::File, Option<String>)>>,
     busy: Cell<bool>,
 }
@@ -169,7 +172,7 @@ impl Transcriber {
         self.busy.set(true);
         let this = Rc::clone(self);
         glib::MainContext::default().spawn_local(async move {
-            Job::run(&this.window, &file, setup).await;
+            Job::run(&this.window, &file, setup, this.store.as_ref()).await;
             this.busy.set(false);
             this.next();
         });
@@ -202,7 +205,12 @@ impl Job {
         clippy::too_many_lines,
         reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
     )]
-    async fn run(window: &adw::ApplicationWindow, file: &gio::File, chosen: Option<String>) {
+    async fn run(
+        window: &adw::ApplicationWindow,
+        file: &gio::File,
+        chosen: Option<String>,
+        store: Option<&gio::Settings>,
+    ) {
         let name = file
             .basename()
             .map(|b| b.to_string_lossy().into_owned())
@@ -326,10 +334,8 @@ impl Job {
         };
 
         let setup = chosen.or_else(|| {
-            let settings = crate::adapters::client_settings::GioClientSettings::open();
-            settings
-                .ok()
-                .map(|s| myna_settings::graphs::read(s.gio()))
+            store
+                .map(myna_settings::graphs::read)
                 .and_then(|g| transcribe::setup_for(&g).map(|g| g.id.clone()))
         });
         let progress = {

@@ -336,7 +336,7 @@ fn unexpected(args: &[&str]) -> String {
 }
 
 fn is_snap_name(name: &str) -> bool {
-    crate::adapters::snapd_client::is_valid_snap_name(name)
+    crate::domain::is_valid_snap_name(name)
 }
 
 fn is_modelctl_app(app: &str) -> bool {
