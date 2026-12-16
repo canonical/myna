@@ -14,7 +14,7 @@ use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::graphs::{self, Graph, Kind, Output, Sink, Source, Trigger};
+use myna_graphs::graphs::{self, Graph, Kind, Output, Sink, Source, Trigger};
 
 use crate::graphs_view;
 use crate::processing_ui::{ProcessingUi, describe, name_button};
@@ -1743,7 +1743,7 @@ fn sink_icon(sink: &Sink) -> &'static str {
 mod tests {
     use super::*;
     use crate::processing_ui::tests::{all, installed};
-    use myna_core::graphs::{GraphStep, Graphs};
+    use myna_graphs::graphs::{GraphStep, Graphs};
 
     fn card_of(graph: &Graph) -> gtk::Box {
         let (ui, _page) = installed(&Graphs::shipped());

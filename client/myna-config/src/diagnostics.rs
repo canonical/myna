@@ -19,7 +19,7 @@ use crate::onboarding::{ExtensionCopy, ExtensionReport, input_method_holds};
 use crate::performance::{
     ClockClass, ClockVerdict, PerformanceFacts, PressureWarning, assess_clock, assess_pressure,
 };
-use myna_core::features::{Features, SpeechFeatures};
+use myna_graphs::features::{Features, SpeechFeatures};
 use myna_platform::components::{Blocker, ComponentStatus, Purpose};
 
 /// Upper bound on subprocess spawns required to refresh a single backend
@@ -110,11 +110,11 @@ impl Uses {
                 .graphs
                 .iter()
                 .map(|graph| SetupUse {
-                    model: myna_core::graphs::model_snap(
+                    model: myna_graphs::graphs::model_snap(
                         graph.model.snap.clone(),
                         settings.speech_model.clone(),
                     ),
-                    dictation: graph.kind == myna_core::graphs::Kind::Dictation,
+                    dictation: graph.kind == myna_graphs::graphs::Kind::Dictation,
                     speaker_labels: graph.speaker_labels,
                 })
                 .collect(),
@@ -1084,7 +1084,7 @@ fn render_body(
 /// Text model, translation, voice and speaker identification providers Myna
 /// knows by name; any other snap is not reported.
 fn is_provider(name: &str) -> bool {
-    myna_core::text::CURATED
+    myna_graphs::text::CURATED
         .iter()
         .chain(&myna_core::voice_wire::CURATED)
         .chain(&myna_core::diarization::CURATED)
@@ -2323,13 +2323,13 @@ mod tests {
     /// their vocabulary and their setups' names never reach it.
     #[test]
     fn the_report_carries_no_vocabulary_or_setup_names() {
-        let mut graph = myna_core::graphs::Graphs::shipped().graphs.remove(0);
+        let mut graph = myna_graphs::graphs::Graphs::shipped().graphs.remove(0);
         graph.name = "Therapy notes for Siobhan".into();
         graph.speaker_labels = true;
         graph.model.snap = Some("myna-parakeet".into());
         let settings = myna_settings::Settings {
             vocabulary: vec!["Oyelaran".into()],
-            processing: myna_core::graphs::Graphs {
+            processing: myna_graphs::graphs::Graphs {
                 graphs: vec![graph],
                 active: None,
             },

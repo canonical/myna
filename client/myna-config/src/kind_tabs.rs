@@ -11,7 +11,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::graphs::{KEY_ENABLED_CAPTIONS, KEY_GRAPHS, Kind};
+use myna_graphs::graphs::{KEY_ENABLED_CAPTIONS, KEY_GRAPHS, Kind};
 use myna_platform::captions::Surface;
 
 use crate::processing_ui::{ProcessingUi, describe};
@@ -106,7 +106,7 @@ pub(crate) fn install_on(
 
 /// Which setup a file chosen or dropped on the tab runs through, as
 /// `transcribe::setup_for` picks it.
-fn files_note(graphs: &myna_core::graphs::Graphs) -> String {
+fn files_note(graphs: &myna_graphs::graphs::Graphs) -> String {
     match crate::transcribe::setup_for(graphs) {
         // TRANSLATORS: {setup} is a setup's name, such as "Meeting recordings".
         Some(graph) => gettextrs::gettext("A file given on this tab runs through {setup}.")
@@ -236,7 +236,7 @@ fn announce_group(ui: &Rc<ProcessingUi>) -> adw::PreferencesGroup {
         ))
         .build();
     ui.settings
-        .bind(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE, &row, "active")
+        .bind(myna_graphs::graphs::KEY_CAPTIONS_ANNOUNCE, &row, "active")
         .build();
     group.add(&row);
     group
@@ -376,7 +376,7 @@ impl Tab {
 mod tests {
     use super::*;
     use crate::processing_ui::tests::{NarrowWindow, all, installed};
-    use myna_core::graphs::{Graph, Graphs};
+    use myna_graphs::graphs::{Graph, Graphs};
 
     fn tab_of(graphs: &Graphs, kind: Kind) -> (Rc<ProcessingUi>, adw::NavigationView) {
         let (ui, _page) = installed(graphs);
@@ -516,7 +516,7 @@ mod tests {
                 .iter_mut()
                 .find(|g| g.id == "Subs")
                 .unwrap()
-                .source = myna_core::graphs::Source::App {
+                .source = myna_graphs::graphs::Source::App {
                 name: "Firefox".into(),
             };
             let (ui, nav) = tab_of(&graphs, Kind::Captions);
@@ -663,7 +663,7 @@ mod tests {
             assert!(texts(&nav).contains(&"Announce finished sentences".to_owned()));
             assert!(
                 !ui.settings
-                    .boolean(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE)
+                    .boolean(myna_graphs::graphs::KEY_CAPTIONS_ANNOUNCE)
             );
             let mut widgets = Vec::new();
             all(nav.visible_page().unwrap().upcast_ref(), &mut widgets);
@@ -674,7 +674,7 @@ mod tests {
             row.set_active(true);
             assert!(
                 ui.settings
-                    .boolean(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE)
+                    .boolean(myna_graphs::graphs::KEY_CAPTIONS_ANNOUNCE)
             );
 
             let (_ui, window) = tab_on(Surface::Window);
@@ -693,7 +693,7 @@ mod tests {
                 .iter_mut()
                 .find(|g| g.id == "Subs")
                 .unwrap()
-                .source = myna_core::graphs::Source::App {
+                .source = myna_graphs::graphs::Source::App {
                 name: "Firefox".into(),
             };
             let (ui, nav) = tab_of(&graphs, Kind::Captions);

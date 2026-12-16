@@ -8,8 +8,8 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
-use myna_core::graphs::{Graph, Sink};
 use myna_core::voice_wire::Voice;
+use myna_graphs::graphs::{Graph, Sink};
 
 use crate::graphs_ui;
 use crate::processing_ui::{Action, ProcessingUi};
@@ -170,7 +170,7 @@ fn missing_row(ui: &Rc<ProcessingUi>, graph: &Graph, title: &str) -> adw::Action
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::graphs::presets;
+    use myna_graphs::graphs::presets;
 
     fn voices() -> Vec<Voice> {
         parse(Some(
@@ -264,7 +264,7 @@ mod tests {
     fn a_voice_fix_waits_its_turn_and_the_row_says_so() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _page) =
-                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+                crate::processing_ui::tests::installed(&myna_graphs::graphs::Graphs::shipped());
             *ui.busy.borrow_mut() = Some("myna-text".into());
             let (_, asked) = missing(&ui, &interpreter());
             assert_eq!(asked, None, "not started meanwhile");
@@ -287,7 +287,7 @@ mod tests {
     fn with_no_voice_the_row_says_why_and_offers_the_fix() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _page) =
-                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+                crate::processing_ui::tests::installed(&myna_graphs::graphs::Graphs::shipped());
             let install =
                 |c: &str| Some((voices::SNAP.to_owned(), Action::Install(vec![c.into()])));
             assert_eq!(

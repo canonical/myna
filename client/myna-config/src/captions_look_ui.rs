@@ -371,7 +371,7 @@ impl Appearance {
 mod tests {
     use super::*;
     use crate::processing_ui::tests::{all, store};
-    use myna_core::graphs::Graphs;
+    use myna_graphs::graphs::Graphs;
 
     fn settings() -> gio::Settings {
         store(&Graphs::shipped())

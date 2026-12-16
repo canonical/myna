@@ -12,8 +12,6 @@ serde_json.workspace = true
 bytes.workspace = true
 thiserror.workspace = true
 futures-util.workspace = true
-# Patterns an option's `validate` and `visible_if` declare.
-regex = "1"
 
 [dev-dependencies]
 proc-macro2 = { version = "1", features = ["span-locations"] }

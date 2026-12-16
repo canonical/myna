@@ -576,7 +576,7 @@ impl DictationObject {
 
     /// `TextModels`: what the connected text providers serve as of the last
     /// press, models not installed included: the JSON list of
-    /// `myna_core::text_wire::Served`, one per provider.
+    /// `myna_graphs::text_wire::Served`, one per provider.
     #[zbus(property)]
     async fn text_models(&self) -> String {
         self.served
@@ -598,7 +598,7 @@ impl DictationObject {
     }
 
     /// `ModelEngines`: the connected speech models that offer a choice of
-    /// engine, as a JSON list of `myna_core::engines::ModelEngines` with what
+    /// engine, as a JSON list of `myna_graphs::engines::ModelEngines` with what
     /// each costs in memory and what is free. A model with one engine, or no
     /// answer, is not listed.
     #[zbus(property)]
@@ -613,7 +613,7 @@ impl DictationObject {
     /// `Features`: what every connected speech model says it does (word
     /// timings, vocabulary, the build that serves) and whether a speaker
     /// identification provider is connected, as the JSON of
-    /// `myna_core::features::Features`. Diagnostics names a model that lacks
+    /// `myna_graphs::features::Features`. Diagnostics names a model that lacks
     /// what a setup needs from it.
     #[zbus(property)]
     async fn features(&self) -> String {

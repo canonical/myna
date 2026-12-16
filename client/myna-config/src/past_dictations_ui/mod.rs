@@ -503,7 +503,7 @@ fn keep_for(settings: &gio::Settings) -> adw::ActionRow {
 mod tests {
     use super::*;
     use crate::processing_ui::tests::{all, installed};
-    use myna_core::graphs::Graphs;
+    use myna_graphs::graphs::Graphs;
     use myna_settings::history::Step;
 
     fn built(entry: &Entry) -> adw::ExpanderRow {

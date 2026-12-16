@@ -15,7 +15,9 @@ The client is a Rust workspace that turns activation events into bounded microph
 
 # Directory
 
-- `myna-core/` - Shared audio, event, settings, and wire types, plus the language-to-model recommendation.
+- `myna-core/` - Pure audio, event, wire, retraction, text-diff, socket, and language/locale types (zero GLib/GIO or regex dependencies).
+- `myna-graphs/` - Processing graphs, topology, step solver, text-provider wire, and declarative step options (depends on `myna-core`, zero GLib/GIO).
+- `myna-settings/` - GSettings/GIO persistence, dictation history, captions look, and session-locale adapters (depends on `myna-core` and `myna-graphs`).
 - `myna-platform/` - Desktop-neutral contracts (session and profile, text input, activation, appearance, components, status surface placement) and their conformance kit.
 - `myna-freedesktop/` - Backends over freedesktop.org services shared by the HUD and Myna Settings (the settings portal's appearance, bounded bus calls) and the private-bus test kit.
 - `myna-audio/` - Native PipeWire capture, device discovery and cue playback.

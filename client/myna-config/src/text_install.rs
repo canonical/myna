@@ -39,7 +39,7 @@ pub fn standings(
     connections: &ContentConnections,
     network: &BTreeSet<String>,
 ) -> BTreeMap<String, Standing> {
-    myna_core::text::CURATED
+    myna_graphs::text::CURATED
         .iter()
         .chain(&myna_core::voice_wire::CURATED)
         .chain(&myna_core::diarization::CURATED)

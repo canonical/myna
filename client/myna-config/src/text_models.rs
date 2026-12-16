@@ -4,7 +4,7 @@
 
 use gio::glib;
 use gio::prelude::*;
-use myna_core::text_wire::Served;
+use myna_graphs::text_wire::Served;
 
 const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";
 const DICTATION_PATH: &str = "/com/canonical/Myna/Dictation";

@@ -25,6 +25,7 @@ PACKED = [
     "myna-config-deb",
     "client/myna-config",
     "client/myna-core",
+    "client/myna-graphs",
     "client/myna-settings",
     "client/myna-platform",
     "client/myna-freedesktop",

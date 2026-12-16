@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::capabilities::Capabilities;
+use myna_core::capabilities::Capabilities;
 
 /// The connected speech models and the speaker identification provider.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

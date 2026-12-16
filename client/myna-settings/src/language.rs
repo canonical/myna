@@ -1,6 +1,7 @@
-//! Session-locale wrappers around `myna_core::language`.
+//! Session-locale wrappers around `myna_core::language` and `myna_graphs::text`.
 
-use myna_core::language::{dictated_in, resolve_spoken};
+use myna_core::language::resolve_spoken;
+use myna_graphs::text::dictated_in;
 
 /// `resolve_spoken` against the running session's locale, which the daemon
 /// and Settings both read the same way gettext does (`LANGUAGE`, `LC_ALL`,
@@ -18,7 +19,7 @@ fn system_language_names() -> Vec<String> {
 
 /// `dictated_in` against the running session's locale: unset reads as the
 /// desktop's language.
-pub fn dictated(language: Option<&str>) -> myna_core::text::Tongue {
+pub fn dictated(language: Option<&str>) -> myna_graphs::text::Tongue {
     dictated_in(language, &system_language_names())
 }
 

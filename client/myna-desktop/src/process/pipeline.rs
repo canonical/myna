@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use gettextrs::gettext;
 use myna_core::activity::Kind;
-use myna_core::graphs::Graph;
-use myna_core::text::{self, Implementation, Outcome, Step, Tongue};
-use myna_core::text_wire::{Call, StepProgress};
+use myna_graphs::graphs::Graph;
+use myna_graphs::text::{self, Implementation, Outcome, Step, Tongue};
+use myna_graphs::text_wire::{Call, StepProgress};
 use myna_platform::clipboard::Clipboard;
 use myna_platform::speech::Speaker;
 use myna_settings::history::{self, Entry, Outcome as Ending};
@@ -481,7 +481,7 @@ async fn for_speaking(
     let Some(own) = graph
         .outputs
         .iter()
-        .find(|o| o.sink == myna_core::graphs::Sink::Speak)
+        .find(|o| o.sink == myna_graphs::graphs::Sink::Speak)
         .filter(|o| o.steps.iter().any(|s| s.on))
     else {
         return (typed.to_owned(), language);
@@ -999,7 +999,7 @@ async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::graphs::GraphStep;
+    use myna_graphs::graphs::GraphStep;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::UnixListener;
 
@@ -1033,7 +1033,7 @@ mod tests {
     fn two_cleanup_models() -> Catalog {
         let mut catalog = Catalog::default();
         for id in ["a", "b"] {
-            let cap = myna_core::text_wire::Capability {
+            let cap = myna_graphs::text_wire::Capability {
                 id: id.into(),
                 task: "text.cleanup".into(),
                 class: "edit".into(),
@@ -1256,7 +1256,7 @@ mod tests {
 
     #[tokio::test]
     async fn escape_twice_before_the_end_delivers_nothing_and_records_a_cancel() {
-        use myna_core::graphs::{Output, Sink};
+        use myna_graphs::graphs::{Output, Sink};
         let (tracker, _rx) = tracked();
         let board = std::sync::Arc::new(Board(std::sync::Mutex::default()));
         let board_dyn = std::sync::Arc::clone(&board);
@@ -1321,7 +1321,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(
             catalog.borrow_and_update().served,
-            <[myna_core::text_wire::Served; 0]>::default()
+            <[myna_graphs::text_wire::Served; 0]>::default()
         );
 
         found.lock().unwrap().push(Source {
@@ -1887,19 +1887,19 @@ mod tests {
     }
 
     /// A scratch folder and an empty file in it, granted as Settings does.
-    fn granted(tag: &str, name: &str) -> (PathBuf, PathBuf, myna_core::graphs::Sink) {
+    fn granted(tag: &str, name: &str) -> (PathBuf, PathBuf, myna_graphs::graphs::Sink) {
         let dir = std::env::temp_dir().join(format!("myna-file-{tag}-{}", std::process::id()));
         drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
         std::fs::write(&path, "").unwrap();
-        let sink = myna_core::graphs::picked_file(&path, &path);
+        let sink = myna_graphs::graphs::picked_file(&path, &path);
         (dir, path, sink)
     }
 
     #[tokio::test]
     async fn a_file_output_saves_the_dictation_and_types_nothing() {
-        use myna_core::graphs::Output;
+        use myna_graphs::graphs::Output;
         let (dir, path, sink) = granted("saves", "d.txt");
         let mut p = pipeline(None, Vec::new()).await;
         let mut graph = Graph::new("s", "S", Vec::new());
@@ -1928,7 +1928,7 @@ mod tests {
     #[tokio::test]
     async fn a_file_job_types_nothing_saves_its_text_and_reports_back() {
         use crate::files::{FileJob, FileJobs};
-        use myna_core::graphs::{Output, Sink};
+        use myna_graphs::graphs::{Output, Sink};
         let (dir, talk, _) = granted("job", "talk.txt");
         let none = dir.join("none.txt");
         std::fs::write(&none, "").unwrap();
@@ -1991,7 +1991,7 @@ mod tests {
     /// A file job through `outputs`, with the clipboard `board`; the
     /// folder and the text file Settings granted, and the result announced.
     async fn file_job(
-        outputs: Vec<myna_core::graphs::Sink>,
+        outputs: Vec<myna_graphs::graphs::Sink>,
         board: Option<std::sync::Arc<Board>>,
         tag: &str,
     ) -> (PathBuf, PathBuf, crate::files::FileResult) {
@@ -2002,11 +2002,11 @@ mod tests {
 
     async fn file_job_in(
         text: &std::path::Path,
-        outputs: Vec<myna_core::graphs::Sink>,
+        outputs: Vec<myna_graphs::graphs::Sink>,
         board: Option<std::sync::Arc<Board>>,
     ) -> crate::files::FileResult {
         use crate::files::{FileJob, FileJobs};
-        use myna_core::graphs::Output;
+        use myna_graphs::graphs::Output;
         let files = std::sync::Arc::new(FileJobs::default());
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         files.announce_on(tx);
@@ -2040,7 +2040,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_file_with_only_the_clipboard_is_copied_and_saves_no_text() {
-        use myna_core::graphs::Sink;
+        use myna_graphs::graphs::Sink;
         let board = std::sync::Arc::new(Board(std::sync::Mutex::default()));
         let (dir, talk, result) = file_job(
             vec![Sink::Clipboard],
@@ -2057,7 +2057,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_clipboard_that_fails_saves_the_text_instead_and_says_both() {
-        use myna_core::graphs::Sink;
+        use myna_graphs::graphs::Sink;
         let (dir, talk, result) = file_job(vec![Sink::Clipboard], None, "lost").await;
         assert_eq!(std::fs::read_to_string(&talk).unwrap(), "One.\n");
         assert!(result.ok && !result.copied, "{result:?}");
@@ -2068,7 +2068,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_clipboard_and_a_file_both_get_the_text_and_no_other_file() {
-        use myna_core::graphs::Sink;
+        use myna_graphs::graphs::Sink;
         let board = std::sync::Arc::new(Board(std::sync::Mutex::default()));
         let (dir, notes, sink) = granted("both", "notes.md");
         let talk = dir.join("talk.txt");
@@ -2089,7 +2089,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_file_that_cannot_be_saved_anywhere_is_not_ok() {
-        use myna_core::graphs::Sink;
+        use myna_graphs::graphs::Sink;
         let (dir, talk, _) = granted("nowhere", "talk.txt");
         std::fs::remove_file(&talk).unwrap();
         // The granted text file is gone, so the job reports it.
@@ -2102,7 +2102,7 @@ mod tests {
 
     #[test]
     fn the_voice_follows_a_translation() {
-        use myna_core::graphs::GraphStep;
+        use myna_graphs::graphs::GraphStep;
         let pair = Implementation {
             task: "text.translate".into(),
             class: text::Class::Translate,
@@ -2128,7 +2128,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_read_aloud_output_without_steps_reads_what_was_typed() {
-        use myna_core::graphs::{Output, Sink};
+        use myna_graphs::graphs::{Output, Sink};
         let mut graph = Graph::new("s", "S", Vec::new());
         graph.outputs = vec![
             Output::default(),
@@ -2191,7 +2191,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_read_aloud_output_speaks_after_the_end_and_is_recorded() {
-        use myna_core::graphs::{Output, Sink};
+        use myna_graphs::graphs::{Output, Sink};
         let voice = std::sync::Arc::new(Voice(
             std::sync::Mutex::default(),
             false,
@@ -2257,7 +2257,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_clipboard_output_copies_after_the_end_and_types_nothing() {
-        use myna_core::graphs::{Output, Sink};
+        use myna_graphs::graphs::{Output, Sink};
         let board = std::sync::Arc::new(Board(std::sync::Mutex::default()));
         let board_dyn = std::sync::Arc::clone(&board);
         let mut p = pipeline(None, Vec::new()).await.clipboard(board_dyn);

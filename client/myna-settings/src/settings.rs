@@ -26,7 +26,7 @@ use gio::glib;
 use gio::prelude::{SettingsExt, SettingsExtManual};
 
 use myna_core::StreamingMode;
-use myna_core::graphs::Graphs;
+use myna_graphs::graphs::Graphs;
 
 /// The schema every myna client settings key lives under.
 pub const SCHEMA_ID: &str = "com.canonical.Myna.Dictation";
@@ -217,13 +217,13 @@ impl Settings {
             vocabulary: store.strings(KEY_VOCABULARY).unwrap_or(default.vocabulary),
             processing: crate::graphs::read(&store.settings),
             enabled_captions: store
-                .strings(myna_core::graphs::KEY_ENABLED_CAPTIONS)
+                .strings(myna_graphs::graphs::KEY_ENABLED_CAPTIONS)
                 .unwrap_or(default.enabled_captions),
             captions_announce: store
-                .flag(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE)
+                .flag(myna_graphs::graphs::KEY_CAPTIONS_ANNOUNCE)
                 .unwrap_or(default.captions_announce),
             captions_look: crate::captions_look::Look::from_store(store),
-            speech_model: store.text(myna_core::graphs::KEY_SPEECH_MODEL),
+            speech_model: store.text(myna_graphs::graphs::KEY_SPEECH_MODEL),
             processing_history: store
                 .flag(crate::history::KEY_PROCESSING_HISTORY)
                 .unwrap_or(default.processing_history),
@@ -879,7 +879,7 @@ mod tests {
     /// unset store reads as the ready-made setups, Just my words active.
     #[test]
     fn graphs_round_trip_through_the_store() {
-        use myna_core::graphs::{Graph, GraphStep};
+        use myna_graphs::graphs::{Graph, GraphStep};
         let store = test_store();
         assert_eq!(Settings::from_store(&store).processing, Graphs::shipped());
         let processing = Graphs {
@@ -905,7 +905,7 @@ mod tests {
     #[test]
     fn only_a_saved_graph_can_be_active() {
         use crate::graphs::activate_in;
-        use myna_core::graphs::Graph;
+        use myna_graphs::graphs::Graph;
         let store = test_store();
         let saved = Graphs {
             graphs: vec![Graph::new("c1", "A", vec![])],
@@ -922,7 +922,7 @@ mod tests {
         assert_eq!(Settings::from_store(&store).processing.active, None);
         store
             .settings
-            .set_string(myna_core::graphs::KEY_ACTIVE_DICTATION_GRAPH, "gone")
+            .set_string(myna_graphs::graphs::KEY_ACTIVE_DICTATION_GRAPH, "gone")
             .unwrap();
         assert_eq!(Settings::from_store(&store).processing.active(), None);
     }
@@ -938,7 +938,7 @@ mod tests {
         );
         store
             .settings
-            .set_strv(myna_core::graphs::KEY_ENABLED_CAPTIONS, ["talk", "radio"])
+            .set_strv(myna_graphs::graphs::KEY_ENABLED_CAPTIONS, ["talk", "radio"])
             .unwrap();
         assert_eq!(
             Settings::from_store(&store).enabled_captions,
@@ -953,7 +953,7 @@ mod tests {
         assert!(!Settings::from_store(&store).captions_announce);
         store
             .settings
-            .set_boolean(myna_core::graphs::KEY_CAPTIONS_ANNOUNCE, true)
+            .set_boolean(myna_graphs::graphs::KEY_CAPTIONS_ANNOUNCE, true)
             .unwrap();
         assert!(Settings::from_store(&store).captions_announce);
     }
@@ -997,7 +997,7 @@ mod tests {
         assert_eq!(Settings::from_store(&store).speech_model, None);
         store
             .settings
-            .set_string(myna_core::graphs::KEY_SPEECH_MODEL, "myna-parakeet")
+            .set_string(myna_graphs::graphs::KEY_SPEECH_MODEL, "myna-parakeet")
             .unwrap();
         assert_eq!(
             Settings::from_store(&store).speech_model.as_deref(),

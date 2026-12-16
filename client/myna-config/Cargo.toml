@@ -29,6 +29,7 @@ gtk4 = { version = "0.10", features = ["v4_14"] }
 libadwaita = { version = "0.8", features = ["v1_5"] }
 myna-audio = { path = "../myna-audio" }
 myna-core = { path = "../myna-core" }
+myna-graphs = { path = "../myna-graphs" }
 myna-settings = { path = "../myna-settings" }
 myna-freedesktop = { path = "../myna-freedesktop" }
 myna-platform = { path = "../myna-platform" }

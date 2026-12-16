@@ -17,8 +17,8 @@ use gettextrs::gettext;
 use myna_audio::{AudioNode, NodeKind, Resolved, Target, TargetKind, resolve};
 use myna_core::Segment;
 use myna_core::diarization::{CaptionSpeakerTurn, SpeakerTurn, align_caption_turns};
-use myna_core::graphs::{Graph, Graphs, Kind, Sink, Source};
 use myna_core::transcript::{Revisions, Transcript};
+use myna_graphs::graphs::{Graph, Graphs, Kind, Sink, Source};
 use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome};
 use myna_platform::speech::Speaker;
 use serde::Serialize;
@@ -940,7 +940,7 @@ fn failed(e: &BackendError) -> String {
 mod tests {
     use super::*;
     use myna_core::StopHandle;
-    use myna_core::graphs::Output;
+    use myna_graphs::graphs::Output;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -1816,7 +1816,7 @@ mod tests {
         graph.outputs.push(Output {
             sink: {
                 let file = home.join("meeting-notes.md");
-                myna_core::graphs::picked_file(&file, &file)
+                myna_graphs::graphs::picked_file(&file, &file)
             },
             steps: vec![],
         });
@@ -2128,7 +2128,7 @@ mod tests {
         assert_eq!(spoken_in(&graph, None), None);
         graph.language = "fr".into();
         assert_eq!(spoken_in(&graph, None).as_deref(), Some("fr"));
-        let mut step = myna_core::graphs::GraphStep::new("translate");
+        let mut step = myna_graphs::graphs::GraphStep::new("translate");
         step.params.insert("to".into(), "es".into());
         graph.steps.push(step);
         assert_eq!(spoken_in(&graph, Some("en")).as_deref(), Some("es"));
@@ -2499,7 +2499,7 @@ mod tests {
             },
         );
         graph.model.snap = Some("myna-parakeet".into());
-        graph.steps = vec![myna_core::graphs::GraphStep::new("text.translate").with("to", "es")];
+        graph.steps = vec![myna_graphs::graphs::GraphStep::new("text.translate").with("to", "es")];
         graph
     }
 
@@ -2707,7 +2707,7 @@ mod tests {
 
     fn to_english() -> Graph {
         let mut graph = spanish();
-        graph.steps = vec![myna_core::graphs::GraphStep::new("text.translate").with("to", "en")];
+        graph.steps = vec![myna_graphs::graphs::GraphStep::new("text.translate").with("to", "en")];
         graph
     }
 

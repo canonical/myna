@@ -5,7 +5,7 @@
 //! menu is built from [`sections`], and tests use a fake catalog.
 
 use myna_audio::{AudioNode, AudioNodes, NodeKind};
-use myna_core::graphs::{Kind, Source};
+use myna_graphs::graphs::{Kind, Source};
 
 /// Where the audio nodes come from: the real graph, or a fake in tests.
 pub trait SourceCatalog {

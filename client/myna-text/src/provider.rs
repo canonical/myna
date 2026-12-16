@@ -7,8 +7,8 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use myna_core::step_options::{self, TableRow};
-use myna_core::text_wire::{Call, Capabilities, Capability, PROTOCOL, Reply, StepProgress, Task};
+use myna_graphs::step_options::{self, TableRow};
+use myna_graphs::text_wire::{Call, Capabilities, Capability, PROTOCOL, Reply, StepProgress, Task};
 
 pub type Params = BTreeMap<String, String>;
 

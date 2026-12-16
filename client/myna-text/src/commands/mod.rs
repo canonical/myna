@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
 
-use myna_core::step_options::TableRow;
-use myna_core::text_wire::Capability;
+use myna_graphs::step_options::TableRow;
+use myna_graphs::text_wire::Capability;
 
 use crate::models::Manifest;
 use crate::provider::{Model, Params, Refused};
@@ -118,7 +118,7 @@ impl Model for Commands {
             return Ok(engine::apply(table, &groups, text));
         };
         let invalid = |_: &dyn std::fmt::Display| Refused("invalid setting".into());
-        let diff = myna_core::table_diff::parse(own).map_err(|e| invalid(&e))?;
+        let diff = myna_graphs::table_diff::parse(own).map_err(|e| invalid(&e))?;
         let mut table = table.clone();
         table.apply_diff(&diff).map_err(|e| invalid(&e))?;
         groups.push(table::CUSTOM.to_owned());
@@ -501,15 +501,15 @@ mod tests {
         };
         let models = dir.join("../../models");
         let tasks = std::fs::read_to_string(models.join("tasks.json")).unwrap();
-        let tasks: Vec<myna_core::text_wire::Task> = serde_json::from_str(&tasks).unwrap();
+        let tasks: Vec<myna_graphs::text_wire::Task> = serde_json::from_str(&tasks).unwrap();
         let option = |task: &str, key: &str| {
             let task = tasks.iter().find(|t| t.task == task).unwrap();
-            myna_core::step_options::find(&task.options, key)
+            myna_graphs::step_options::find(&task.options, key)
                 .unwrap()
                 .clone()
         };
         for task in &tasks {
-            for leaf in myna_core::step_options::leaves(&task.options) {
+            for leaf in myna_graphs::step_options::leaves(&task.options) {
                 assert_eq!(
                     leaf.check(&leaf.default_value()),
                     Ok(()),
@@ -556,8 +556,8 @@ mod tests {
     }
 
     fn regex_ok(pattern: &str, cell: &str) -> bool {
-        let o = myna_core::step_options::OptionSpec {
-            validate: Some(myna_core::step_options::Validate {
+        let o = myna_graphs::step_options::OptionSpec {
+            validate: Some(myna_graphs::step_options::Validate {
                 pattern: pattern.into(),
                 message: String::new(),
                 ..Default::default()

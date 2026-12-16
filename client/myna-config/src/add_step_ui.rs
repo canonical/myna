@@ -11,8 +11,8 @@ use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::graphs::{Graph, GraphStep};
-use myna_core::text_wire::Example;
+use myna_graphs::graphs::{Graph, GraphStep};
+use myna_graphs::text_wire::Example;
 
 use crate::graph_edit::{self, Edit};
 use crate::processing_ui::ProcessingUi;
@@ -213,7 +213,7 @@ fn insert(ui: &Weak<ProcessingUi>, graph: &str, at: usize, step: GraphStep) {
 mod tests {
     use super::*;
     use crate::processing_ui::tests::{all, installed, waiting_notes};
-    use myna_core::graphs::Graphs;
+    use myna_graphs::graphs::Graphs;
 
     /// A step whose add-on is not installed offers Install; pressed while
     /// another install runs it waits, and its row says so.

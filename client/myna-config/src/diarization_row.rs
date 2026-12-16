@@ -23,7 +23,7 @@ const COMPONENT: &str = "model-nemotron-3-diarization-int8";
 /// What the daemon's `Features` says of speaker identification: none while
 /// it is away, unreadable or too old to say.
 pub(crate) fn parse(json: Option<&str>) -> Option<bool> {
-    let features: myna_core::features::Features = serde_json::from_str(json?).ok()?;
+    let features: myna_graphs::features::Features = serde_json::from_str(json?).ok()?;
     Some(features.diarization)
 }
 
@@ -152,7 +152,7 @@ mod tests {
     fn a_press_while_another_install_runs_waits_and_the_row_says_so() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _page) =
-                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+                crate::processing_ui::tests::installed(&myna_graphs::graphs::Graphs::shipped());
             stands(&ui, false, false);
             *ui.busy.borrow_mut() = Some("myna-text".into());
             assert_eq!(pressed(&ui), None, "not started meanwhile");
@@ -169,7 +169,7 @@ mod tests {
     fn a_stopped_service_waits_for_the_running_install_before_it_restarts() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _page) =
-                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+                crate::processing_ui::tests::installed(&myna_graphs::graphs::Graphs::shipped());
             stands(&ui, true, true);
             *ui.diarizing.borrow_mut() = Some(false);
             *ui.busy.borrow_mut() = Some("myna-text".into());
@@ -220,7 +220,7 @@ mod tests {
     fn the_row_installs_the_snap_with_its_model_and_is_gone_once_there() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _page) =
-                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+                crate::processing_ui::tests::installed(&myna_graphs::graphs::Graphs::shipped());
             assert!(row(&ui).is_none(), "snapd has not said yet");
             stands(&ui, false, false);
             assert_eq!(
@@ -268,7 +268,7 @@ mod tests {
     fn the_row_says_not_running_with_the_fix_and_no_install_button() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _page) =
-                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+                crate::processing_ui::tests::installed(&myna_graphs::graphs::Graphs::shipped());
             stands(&ui, true, true);
             assert!(row(&ui).is_none(), "the daemon has not said");
             *ui.diarizing.borrow_mut() = Some(true);

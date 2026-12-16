@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use gettextrs::gettext;
-use myna_core::graphs::Graph;
+use myna_graphs::graphs::Graph;
 use myna_platform::speech::Speaker;
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
@@ -234,7 +234,7 @@ fn give_up(shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::graphs::{Output, Sink};
+    use myna_graphs::graphs::{Output, Sink};
     use myna_platform::speech::SpeakError;
     use std::sync::atomic::{AtomicUsize, Ordering};
 

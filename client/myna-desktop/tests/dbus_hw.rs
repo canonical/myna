@@ -451,8 +451,8 @@ async fn the_toast_is_replaced_in_place_and_closed_by_id() {
 #[tokio::test]
 async fn the_active_chain_is_set_through_the_store_and_announced() {
     use futures_util::StreamExt;
-    use myna_core::graphs::{Graph, Graphs};
     use myna_desktop::dbus::{Bus, OBJECT_PATH, PropertyValue};
+    use myna_graphs::graphs::{Graph, Graphs};
     use std::time::Duration;
 
     skip_unless_dbus!();

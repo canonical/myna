@@ -13,7 +13,7 @@ use gio::prelude::*;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
-use myna_core::graphs::{Graph, KEY_CAPTIONS_ANNOUNCE, KEY_ENABLED_CAPTIONS};
+use myna_graphs::graphs::{Graph, KEY_CAPTIONS_ANNOUNCE, KEY_ENABLED_CAPTIONS};
 use serde::Deserialize;
 
 use crate::processing_ui::ProcessingUi;
@@ -262,12 +262,12 @@ pub fn follow(changed: impl Fn(Option<Vec<Live>>) + 'static) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::graphs::Source;
+    use myna_graphs::graphs::Source;
     use std::cell::RefCell;
 
     fn caption(source: Source) -> Graph {
         let mut graph = Graph::new("cap", "Caption Firefox", vec![]);
-        graph.kind = myna_core::graphs::Kind::Captions;
+        graph.kind = myna_graphs::graphs::Kind::Captions;
         graph.source = source;
         graph
     }

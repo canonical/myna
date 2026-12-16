@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use myna_core::text_wire::Capability;
+use myna_graphs::text_wire::Capability;
 use opencc_jieba_rs::{OpenCC, OpenccConfig};
 
 use crate::models::Manifest;

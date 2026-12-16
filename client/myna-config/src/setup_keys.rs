@@ -5,7 +5,7 @@
 //! `ToggleSetup`. [`reconcile`] makes the desktop's match what the store
 //! says, whatever changed it.
 
-use myna_core::graphs::{Graphs, Kind, Trigger};
+use myna_graphs::graphs::{Graphs, Kind, Trigger};
 use myna_platform::activation::{Accelerator, Action, Activation};
 
 use crate::shortcut::{is_setup_id, setup_command};
@@ -131,7 +131,7 @@ pub fn reconcile(desktop: &dyn Activation, processing: &Graphs) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::graphs::Graph;
+    use myna_graphs::graphs::Graph;
 
     fn keys(text: &str) -> Accelerator {
         Accelerator::parse(text).unwrap()

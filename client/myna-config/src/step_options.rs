@@ -2,16 +2,16 @@
 //! every change a row can make, as edits of the step's `params`. The page
 //! (`step_options_ui`) draws a [`Page`] and sends back a [`Change`]; nothing
 //! here names a step or knows GTK. The schema is the provider's
-//! (`myna_core::step_options`), read as `tasks` are.
+//! (`myna_graphs::step_options`), read as `tasks` are.
 //!
 //! The state of an option is "as shipped" or "Changed": a value equal to the
 //! default is never stored, so a step Settings never opened has no params.
 
 use std::collections::BTreeMap;
 
-use myna_core::step_options::{self as schema, Invalid, Kind, OptionSpec};
-use myna_core::table_diff::{self, Diff, State};
-use myna_core::text_wire::Task;
+use myna_graphs::step_options::{self as schema, Invalid, Kind, OptionSpec};
+use myna_graphs::table_diff::{self, Diff, State};
+use myna_graphs::text_wire::Task;
 
 /// More options than this and the page offers a search.
 pub const SEARCH_PAST: usize = 8;
@@ -144,9 +144,9 @@ impl TableBody {
 /// How a part of a command's output that is not text reads: the glyph on
 /// its chip and the name it has as a tooltip and for assistive
 /// technology.
-pub fn part_chip(part: &myna_core::command_output::Part) -> Option<(String, String)> {
+pub fn part_chip(part: &myna_graphs::command_output::Part) -> Option<(String, String)> {
     use gettextrs::gettext;
-    use myna_core::command_output::Part;
+    use myna_graphs::command_output::Part;
     Some(match part {
         Part::Text(_) => return None,
         // TRANSLATORS: a chip standing for a line break a command types.
@@ -165,8 +165,8 @@ pub fn part_chip(part: &myna_core::command_output::Part) -> Option<(String, Stri
 
 /// What a command's output says about its neighbours, in words, one line:
 /// empty when it says nothing.
-pub fn mark_words(marks: myna_core::command_output::Marks) -> String {
-    use myna_core::command_output::Part;
+pub fn mark_words(marks: myna_graphs::command_output::Marks) -> String {
+    use myna_graphs::command_output::Part;
     let named = [
         (marks.before, Part::JoinPrevious),
         (marks.after, Part::JoinNext),
@@ -182,7 +182,7 @@ pub fn mark_words(marks: myna_core::command_output::Marks) -> String {
 
 /// A command's output said in words, for assistive technology.
 pub fn output_spoken(raw: &str) -> String {
-    use myna_core::command_output::{Part, parse_raw};
+    use myna_graphs::command_output::{Part, parse_raw};
     let Some(parts) = parse_raw(raw) else {
         return raw.to_owned();
     };
@@ -621,7 +621,7 @@ fn table_body(
                 key: c.key.clone(),
                 label: translated(&c.label),
                 kind: c.kind,
-                command_output: c.format == myna_core::command_output::FORMAT,
+                command_output: c.format == myna_graphs::command_output::FORMAT,
                 choices: c
                     .choices
                     .iter()
@@ -846,7 +846,7 @@ pub fn secret_keys(task: &Task) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::step_options::TableRow;
+    use myna_graphs::step_options::TableRow;
 
     fn task(options: &str) -> Task {
         Task {
@@ -1329,7 +1329,7 @@ mod tests {
             "No space before, New line, No space after, Capitalise next word"
         );
         assert_eq!(output_spoken("\u{201c}~"), "\u{201c}, No space after");
-        let marks = |raw: &str| myna_core::command_output::split_marks(raw).0;
+        let marks = |raw: &str| myna_graphs::command_output::split_marks(raw).0;
         assert_eq!(
             mark_words(marks("\u{21e0}x\u{21e7}")),
             "No space before \u{b7} Capitalise next word"

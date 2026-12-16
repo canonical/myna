@@ -2,8 +2,8 @@
 //! filled in with a choice that works, or from a ready-made setup.
 
 use myna_audio::{AudioNode, NodeKind};
-use myna_core::graphs::{Graph, Graphs, Kind, Output, Sink, Source};
 use myna_core::language::ModelFamily;
+use myna_graphs::graphs::{Graph, Graphs, Kind, Output, Sink, Source};
 
 /// The installed model a captions setup starts on: Nemotron when it is
 /// there, else the first that shows words as they are spoken. None when
@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn the_captions_preset_gets_a_model_that_streams_and_keeps_its_app() {
-        let shipped = myna_core::graphs::caption_presets().remove(0);
+        let shipped = myna_graphs::graphs::caption_presets().remove(0);
         let fitted = fit(shipped.clone(), &snaps(&["myna-nemotron"]));
         assert_eq!(fitted.source, shipped.source);
         assert_eq!(fitted.model.snap.as_deref(), Some("myna-nemotron"));
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn adding_a_ready_made_setup_that_is_gone_restores_it_under_its_id() {
         let mut processing = Graphs::default();
-        let shipped = myna_core::graphs::presets().remove(1);
+        let shipped = myna_graphs::graphs::presets().remove(1);
         let id = add_ready_made(
             &mut processing,
             shipped.clone(),
@@ -195,7 +195,7 @@ mod tests {
         let mut mine = processing.graph("clean-and-tidy").cloned().unwrap();
         mine.steps.clear();
         *processing.graph_mut("clean-and-tidy").unwrap() = mine.clone();
-        let shipped = myna_core::graphs::presets().remove(1);
+        let shipped = myna_graphs::graphs::presets().remove(1);
         let id = add_ready_made(
             &mut processing,
             shipped.clone(),

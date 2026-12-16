@@ -1,10 +1,10 @@
-//! The daemon's side of `myna-text-v1` (`myna_core::text_wire`): one call
+//! The daemon's side of `myna-text-v1` (`myna_graphs::text_wire`): one call
 //! per connection, bounded in time.
 
 use std::path::Path;
 use std::time::Duration;
 
-use myna_core::text_wire::{Call, Capabilities, PROTOCOL, Reply, StepProgress};
+use myna_graphs::text_wire::{Call, Capabilities, PROTOCOL, Reply, StepProgress};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 

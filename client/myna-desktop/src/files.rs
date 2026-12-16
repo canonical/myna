@@ -15,8 +15,8 @@ use futures_util::StreamExt;
 use gettextrs::gettext;
 use myna_core::activity::Kind;
 use myna_core::diarization::{SpeakerTranscript, attribute_words, build_speaker_transcript};
-use myna_core::graphs::{Graph, Output, Sink};
 use myna_core::{AudioFormat, CaptureHealth, CaptureHealthStream, PcmChunk, Segment};
+use myna_graphs::graphs::{Graph, Output, Sink};
 use myna_orchestrator::backend::share::ResolveError;
 use myna_orchestrator::{AudioSource, CaptureError, CaptureStream};
 use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome};
@@ -515,7 +515,7 @@ impl AudioSource for PcmPipe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::graphs::Graph;
+    use myna_graphs::graphs::Graph;
 
     fn job(setup: &str, name: &str) -> (FileJob, OwnedFd) {
         let (read, write) = rustix_pipe();

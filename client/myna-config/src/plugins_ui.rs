@@ -445,7 +445,7 @@ pub(crate) mod tests {
     use crate::processing_ui::{ModelChoice, ModelHub};
     use crate::text_install::Standing;
     use crate::voices;
-    use myna_core::graphs::Graphs;
+    use myna_graphs::graphs::Graphs;
 
     /// A hub whose Speech Models list is one row with a Remove button that
     /// asks, as the real rows do.
@@ -836,7 +836,7 @@ pub(crate) mod tests {
                 .iter()
                 .find(|m| m.install.is_some())
                 .expect("a downloadable model");
-            let mut model = myna_core::text_wire::Capability {
+            let mut model = myna_graphs::text_wire::Capability {
                 id: listed.id.clone(),
                 task: "text.translate".into(),
                 class: "translate".into(),
@@ -844,7 +844,7 @@ pub(crate) mod tests {
             };
             model.covers.insert("language".into(), vec!["en".into()]);
             model.covers.insert("to".into(), vec!["es".into()]);
-            *ui.served.borrow_mut() = vec![myna_core::text_wire::Served {
+            *ui.served.borrow_mut() = vec![myna_graphs::text_wire::Served {
                 snap: "myna-translation".into(),
                 models: vec![model],
                 tasks: Vec::new(),

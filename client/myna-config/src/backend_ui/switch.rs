@@ -759,7 +759,7 @@ mod tests {
     }
 
     fn side_by_side() -> (Rc<BackendUi>, Rc<SideBySide>) {
-        let store = crate::processing_ui::tests::store(&myna_core::graphs::Graphs::shipped());
+        let store = crate::processing_ui::tests::store(&myna_graphs::graphs::Graphs::shipped());
         side_by_side_over(store.clone(), store)
     }
 
@@ -924,10 +924,10 @@ mod tests {
                     ),
                 )
             };
-            let mut graphs = myna_core::graphs::Graphs::shipped();
-            let mut setup = myna_core::graphs::Graph::new("files", "Files", vec![]);
-            setup.kind = myna_core::graphs::Kind::File;
-            setup.source = myna_core::graphs::Source::File;
+            let mut graphs = myna_graphs::graphs::Graphs::shipped();
+            let mut setup = myna_graphs::graphs::Graph::new("files", "Files", vec![]);
+            setup.kind = myna_graphs::graphs::Kind::File;
+            setup.source = myna_graphs::graphs::Source::File;
             graphs.graphs.push(setup);
             let pages = handle();
             myna_settings::graphs::write(&graphs, &pages).unwrap();

@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use myna_core::graphs::{self, Graph, Kind, Sink, Source, Trigger};
+use myna_graphs::graphs::{self, Graph, Kind, Sink, Source, Trigger};
 
 use crate::step_view;
 
@@ -481,7 +481,7 @@ mod tests {
     }
 
     use super::*;
-    use myna_core::graphs::{GraphStep, presets};
+    use myna_graphs::graphs::{GraphStep, presets};
 
     fn with_outputs(sinks: &[Sink]) -> Graph {
         let mut graph = Graph::new("g", "G", vec![]);

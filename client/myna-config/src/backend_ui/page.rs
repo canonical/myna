@@ -866,10 +866,10 @@ mod tests {
     fn model_settings_from(own: Option<&str>) -> (Rc<BackendUi>, Vec<String>) {
         let ui = general_ui(PARAKEET_CONNECTED_WHISPER_INSTALLED);
         let (processing, _page) =
-            crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+            crate::processing_ui::tests::installed(&myna_graphs::graphs::Graphs::shipped());
         let hub = Rc::downgrade(&ui);
         processing.set_model_hub(hub);
-        let mut graph = myna_core::graphs::Graph::new("mine", "Mine", Vec::new());
+        let mut graph = myna_graphs::graphs::Graph::new("mine", "Mine", Vec::new());
         graph.model.snap = own.map(str::to_owned);
         let chip = crate::graphs_ui::model_chip_with(&processing, &graph, "Model", true);
         let popover = chip.popover().expect("the chip's popover");

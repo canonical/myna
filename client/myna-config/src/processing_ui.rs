@@ -17,9 +17,9 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use gio::prelude::SettingsExt;
-use myna_core::graphs::{Graph, Graphs, Kind};
-use myna_core::text::Tongue;
-use myna_core::text_wire::Served;
+use myna_graphs::graphs::{Graph, Graphs, Kind};
+use myna_graphs::text::Tongue;
+use myna_graphs::text_wire::Served;
 
 use crate::adapters::snapd_client::{SnapdReads, UnixSocketSnapdClient};
 use crate::adapters::system_configurator::PkexecSystemConfigurator;
@@ -54,7 +54,7 @@ pub struct ProcessingUi {
     pub(crate) served: RefCell<Vec<Served>>,
     /// The speech models that offer a choice of engine, as the daemon
     /// last published them.
-    pub(crate) engines: RefCell<Vec<myna_core::engines::ModelEngines>>,
+    pub(crate) engines: RefCell<Vec<myna_graphs::engines::ModelEngines>>,
     /// The installed voices, as the daemon publishes them.
     pub(crate) voices: RefCell<Vec<myna_core::voice_wire::Voice>>,
     /// Whether the daemon has a speaker identification provider answering;
@@ -901,7 +901,7 @@ impl ProcessingUi {
     /// Add the ready-made setup `preset` of `kind` and open it: back as
     /// shipped when it was deleted, a copy when it is still there.
     pub(crate) fn add_ready_made(self: &Rc<Self>, kind: Kind, preset: &str) {
-        let Some(shipped) = myna_core::graphs::ready_made(kind)
+        let Some(shipped) = myna_graphs::graphs::ready_made(kind)
             .into_iter()
             .find(|g| g.id == preset)
         else {
@@ -1461,7 +1461,7 @@ pub(crate) mod tests {
         });
     }
 
-    use myna_core::graphs::{Graph, Graphs, Kind, Trigger};
+    use myna_graphs::graphs::{Graph, Graphs, Kind, Trigger};
 
     /// The shipped schema over a memory store, holding `graphs`.
     pub(crate) fn store(graphs: &Graphs) -> gio::Settings {
@@ -2008,7 +2008,7 @@ pub(crate) mod tests {
                     graphs.graphs.push(other);
                 }
                 let mut call = Graph::new("call", "Call", vec![]);
-                call.source = myna_core::graphs::Source::App {
+                call.source = myna_graphs::graphs::Source::App {
                     name: "Meet".into(),
                 };
                 graphs.graphs.push(call);

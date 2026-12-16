@@ -16,7 +16,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use gettextrs::{gettext, ngettext};
 use myna_core::activity::{self, Activity, Announcement, Kind, Tap, Taps, Timing};
-use myna_core::text_wire::StepProgress;
+use myna_graphs::text_wire::StepProgress;
 use tokio::sync::{Notify, mpsc};
 
 /// One phase of a dictation, as it is named to the user.

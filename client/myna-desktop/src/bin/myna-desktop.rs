@@ -150,11 +150,11 @@ struct Resolved {
     history: Option<u64>,
     sound_set: SoundSet,
     /// The processing graph in use, if any.
-    graph: Option<myna_core::graphs::Graph>,
+    graph: Option<myna_graphs::graphs::Graph>,
     /// Every saved graph: a press may run one other than the one in use.
-    processing: myna_core::graphs::Graphs,
+    processing: myna_graphs::graphs::Graphs,
     /// The captions graphs switched on.
-    captions: Vec<myna_core::graphs::Graph>,
+    captions: Vec<myna_graphs::graphs::Graph>,
     /// The model a graph naming none of its own runs on.
     speech_model: Option<String>,
 }
@@ -252,15 +252,15 @@ struct LiveSettings {
     quiet: Quiet,
     hud_style: Arc<tokio::sync::watch::Sender<String>>,
     /// Read at each press, and published as `ActiveChain`.
-    graph: Arc<tokio::sync::watch::Sender<Option<myna_core::graphs::Graph>>>,
+    graph: Arc<tokio::sync::watch::Sender<Option<myna_graphs::graphs::Graph>>>,
     /// Every saved graph, for a press a setup's own keys started.
-    processing: Arc<std::sync::Mutex<myna_core::graphs::Graphs>>,
+    processing: Arc<std::sync::Mutex<myna_graphs::graphs::Graphs>>,
     /// The setup the latest poke named.
     requested: myna_desktop::shortcut::control::Requested,
     /// The file being transcribed, which names its own setup.
     files: Arc<myna_desktop::files::FileJobs>,
     /// The captions graphs switched on, as the caption runner follows them.
-    captions: Arc<tokio::sync::watch::Sender<Vec<myna_core::graphs::Graph>>>,
+    captions: Arc<tokio::sync::watch::Sender<Vec<myna_graphs::graphs::Graph>>>,
     /// Myna's model: what a graph naming none runs on, read per session.
     speech_model: Live<Option<String>>,
     /// The caption overlay's switch and look, published to the shell that draws it.
@@ -316,7 +316,7 @@ impl LiveSettings {
 
     /// The graph this press runs: the setup whose own keys started it, else
     /// the one in use. Read as the session starts.
-    fn press_graph(&self) -> Option<myna_core::graphs::Graph> {
+    fn press_graph(&self) -> Option<myna_graphs::graphs::Graph> {
         let requested = self.requested.get();
         let processing = self
             .processing
@@ -327,8 +327,8 @@ impl LiveSettings {
 
     /// The model snap `graph` runs on: its own, else Myna's, else none (the
     /// only one connected). Read per session, so a change applies at the next.
-    fn model_for(&self, graph: Option<&myna_core::graphs::Graph>) -> Option<String> {
-        myna_core::graphs::model_snap(
+    fn model_for(&self, graph: Option<&myna_graphs::graphs::Graph>) -> Option<String> {
+        myna_graphs::graphs::model_snap(
             graph.and_then(|g| g.model.snap.clone()),
             self.speech_model.get(),
         )
@@ -336,7 +336,7 @@ impl LiveSettings {
 
     /// The graph the file job under way runs: the setup it names, whatever
     /// its kind.
-    fn file_graph(&self) -> Option<myna_core::graphs::Graph> {
+    fn file_graph(&self) -> Option<myna_graphs::graphs::Graph> {
         let setup = self.files.setup()?;
         let processing = self
             .processing
@@ -685,9 +685,9 @@ fn toggle_hint_for(activation: Activation) -> Vec<String> {
 /// one the setup picked. None is the system default.
 fn press_microphone(
     over: Option<&str>,
-    graph: Option<&myna_core::graphs::Graph>,
+    graph: Option<&myna_graphs::graphs::Graph>,
 ) -> Option<String> {
-    use myna_core::graphs::Source;
+    use myna_graphs::graphs::Source;
     over.map(str::to_owned).or_else(|| {
         if let Source::Mic { node } = &graph?.source {
             Some(node.clone())
@@ -886,7 +886,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
 
     fn processor(
         &self,
-        graph: &myna_core::graphs::Graph,
+        graph: &myna_graphs::graphs::Graph,
     ) -> Box<dyn myna_desktop::process::pipeline::Processor> {
         let language = Some(graph.language.clone())
             .filter(|l| !l.is_empty())
@@ -906,12 +906,12 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
 
     fn start(
         &self,
-        graph: &myna_core::graphs::Graph,
+        graph: &myna_graphs::graphs::Graph,
         target: myna_audio::Target,
         events: mpsc::Sender<OrchestratorEvent>,
     ) -> Session {
         let wanted =
-            myna_core::graphs::model_snap(graph.model.snap.clone(), self.speech_model.get());
+            myna_graphs::graphs::model_snap(graph.model.snap.clone(), self.speech_model.get());
         let socket = match self.socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => provider.socket,
             Err(e) => return no_backend(e),
@@ -943,7 +943,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
 
     fn start_diarized(
         &self,
-        graph: &myna_core::graphs::Graph,
+        graph: &myna_graphs::graphs::Graph,
         target: myna_audio::Target,
         events: mpsc::Sender<OrchestratorEvent>,
         turns_tx: mpsc::Sender<Vec<myna_core::diarization::SpeakerTurn>>,
@@ -956,7 +956,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
             return self.start(graph, target, events);
         };
         let wanted =
-            myna_core::graphs::model_snap(graph.model.snap.clone(), self.speech_model.get());
+            myna_graphs::graphs::model_snap(graph.model.snap.clone(), self.speech_model.get());
         let socket = match self.socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => provider.socket,
             Err(e) => return no_backend(e),
@@ -1378,7 +1378,7 @@ fn property_json<T: serde::Serialize>(name: &str, value: &T) -> String {
 /// Publish `ActiveChain`, `TextModels` and `Voices` as each changes.
 async fn publish_processing(
     bus: SharedBus,
-    mut graph: tokio::sync::watch::Receiver<Option<myna_core::graphs::Graph>>,
+    mut graph: tokio::sync::watch::Receiver<Option<myna_graphs::graphs::Graph>>,
     mut catalog: tokio::sync::watch::Receiver<providers::Catalog>,
 ) {
     loop {
@@ -1989,7 +1989,7 @@ mod tests {
 
     #[test]
     fn a_setup_records_from_the_microphone_it_picked() {
-        use myna_core::graphs::{Graph, Source};
+        use myna_graphs::graphs::{Graph, Source};
         let mut picked = Graph::new("g", "G", vec![]);
         picked.source = Source::Mic {
             node: "usb-b".into(),
@@ -2262,7 +2262,7 @@ mod tests {
     fn a_press_runs_the_setup_the_poke_named() {
         let poke = ControlTrigger::new().poke();
         let settings = myna_settings::Settings {
-            processing: myna_core::graphs::Graphs::shipped(),
+            processing: myna_graphs::graphs::Graphs::shipped(),
             ..Default::default()
         };
         let live = LiveSettings::new(&resolved(&Args::default(), &settings), Live::default())
@@ -2270,14 +2270,14 @@ mod tests {
         let id = |live: &LiveSettings| live.press_graph().map(|c| c.id);
         assert_eq!(
             id(&live).as_deref(),
-            Some(myna_core::graphs::DEFAULT_PRESET)
+            Some(myna_graphs::graphs::DEFAULT_PRESET)
         );
         poke.poke_setup(Some("clean-and-tidy".into()));
         assert_eq!(id(&live).as_deref(), Some("clean-and-tidy"));
         poke.poke();
         assert_eq!(
             id(&live).as_deref(),
-            Some(myna_core::graphs::DEFAULT_PRESET)
+            Some(myna_graphs::graphs::DEFAULT_PRESET)
         );
     }
 
@@ -2666,9 +2666,9 @@ mod tests {
     fn a_graph_naming_no_model_follows_myna_s_model_live() {
         let args = Args::default();
         let live = LiveSettings::new(&resolved(&args, &unset()), Live::default());
-        let mut own = myna_core::graphs::Graph::new("files", "Files", Vec::new());
+        let mut own = myna_graphs::graphs::Graph::new("files", "Files", Vec::new());
         own.model.snap = Some("myna-whisper".into());
-        let plain = myna_core::graphs::Graph::new("d", "D", Vec::new());
+        let plain = myna_graphs::graphs::Graph::new("d", "D", Vec::new());
         assert_eq!(live.model_for(Some(&plain)), None);
         let settings = myna_settings::Settings {
             speech_model: Some("myna-parakeet".into()),

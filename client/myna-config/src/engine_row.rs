@@ -2,8 +2,8 @@
 //! lives in `graph_editor_ui.rs`.
 
 use myna_core::capabilities::PairMemory;
-use myna_core::engines::{ModelEngines, Short};
-use myna_core::graphs::Graph;
+use myna_graphs::engines::{ModelEngines, Short};
+use myna_graphs::graphs::Graph;
 
 use crate::graphs_view::{bytes, name};
 
@@ -107,7 +107,7 @@ pub fn warning(short: Short, engines: &ModelEngines) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::graphs::{Graph, Model};
+    use myna_graphs::graphs::{Graph, Model};
 
     const GB: u64 = 1 << 30;
 

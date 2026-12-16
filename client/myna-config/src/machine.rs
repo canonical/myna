@@ -331,7 +331,7 @@ pub struct DaemonReport {
     pub backend_warning: Option<String>,
     /// What each connected speech model says it does. `None` before the
     /// daemon's first scan, or from a daemon that predates the property.
-    pub features: Option<myna_core::features::Features>,
+    pub features: Option<myna_graphs::features::Features>,
 }
 
 const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";

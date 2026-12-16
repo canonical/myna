@@ -5,9 +5,9 @@
 
 use std::sync::LazyLock;
 
-use myna_core::graphs::Graphs;
-use myna_core::text::Tongue;
-use myna_core::text_wire::{Capability, Served, Task};
+use myna_graphs::graphs::Graphs;
+use myna_graphs::text::Tongue;
+use myna_graphs::text_wire::{Capability, Served, Task};
 use serde::Deserialize;
 
 use crate::step_view::{self, State, World};
@@ -69,7 +69,7 @@ pub fn model_label(id: &str) -> String {
 /// An add-on Settings installs and removes: a curated text model provider,
 /// voice snap or speaker identification snap.
 pub fn is_addon(snap: &str) -> bool {
-    myna_core::text::CURATED.contains(&snap)
+    myna_graphs::text::CURATED.contains(&snap)
         || myna_core::voice_wire::CURATED.contains(&snap)
         || myna_core::diarization::CURATED.contains(&snap)
 }
@@ -78,7 +78,7 @@ pub fn is_addon(snap: &str) -> bool {
 /// provider or speaker identification snap, `voice-` and a slug for a voice
 /// snap.
 pub fn is_addon_component(snap: &str, name: &str) -> bool {
-    let prefix = if myna_core::text::CURATED.contains(&snap)
+    let prefix = if myna_graphs::text::CURATED.contains(&snap)
         || myna_core::diarization::CURATED.contains(&snap)
     {
         "model-"
@@ -289,7 +289,7 @@ pub fn used_by(
         }
     }
     let (now, then) = (World::new(&merged(served)), World::new(&merged(&left)));
-    let breaks = |graph: &&myna_core::graphs::Graph| {
+    let breaks = |graph: &&myna_graphs::graphs::Graph| {
         let before = step_view::lines(graph, dictated, &now);
         let after = step_view::lines(graph, dictated, &then);
         let pairs = before.iter().zip(&after);
@@ -338,7 +338,7 @@ mod tests {
         );
         assert_eq!(model_label("myna-cleanup-en"), "myna-cleanup-en");
     }
-    use myna_core::graphs::{Graph, GraphStep};
+    use myna_graphs::graphs::{Graph, GraphStep};
 
     /// `snap` serving its whole catalog with the `installed` components in.
     fn serving(snap: &str, installed: &[&str]) -> Served {

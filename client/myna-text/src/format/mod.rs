@@ -9,7 +9,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use myna_core::text_wire::Capability;
+use myna_graphs::text_wire::Capability;
 
 use crate::models::Manifest;
 use crate::provider::{Model, Params, Refused};
@@ -203,7 +203,7 @@ mod tests {
         let Ok(json) = std::fs::read_to_string(&snap) else {
             return eprintln!("skipped: no {}", snap.display());
         };
-        let tasks: Vec<myna_core::text_wire::Task> = serde_json::from_str(&json).unwrap();
+        let tasks: Vec<myna_graphs::text_wire::Task> = serde_json::from_str(&json).unwrap();
         let mut checked = 0;
         for task in tasks {
             let Some(rule) = by_name(task.task.trim_start_matches("text.")) else {

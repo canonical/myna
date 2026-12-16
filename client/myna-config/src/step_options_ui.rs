@@ -12,9 +12,9 @@ use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::step_options::{Invalid, Kind};
-use myna_core::table_diff::State;
-use myna_core::text_wire::Task;
+use myna_graphs::step_options::{Invalid, Kind};
+use myna_graphs::table_diff::State;
+use myna_graphs::text_wire::Task;
 
 use crate::graph_edit::Edit;
 use crate::processing_ui::ProcessingUi;
@@ -543,9 +543,9 @@ impl StepSettings {
 
     fn params_value(&self, key: &str) -> String {
         let options = &self.task.options;
-        let spec = myna_core::step_options::find(options, key);
+        let spec = myna_graphs::step_options::find(options, key);
         let default = spec
-            .map(myna_core::step_options::OptionSpec::default_value)
+            .map(myna_graphs::step_options::OptionSpec::default_value)
             .unwrap_or_default();
         self.params().get(key).cloned().unwrap_or(default)
     }
@@ -1334,7 +1334,7 @@ struct OutputCell {
 impl OutputCell {
     /// `changed` stores what Enter finishes, `left` what leaving the cell does.
     fn new(raw: &str, label: &str, name: &str, changed: Rc<dyn Fn()>, left: Rc<dyn Fn()>) -> Self {
-        use myna_core::command_output as co;
+        use myna_graphs::command_output as co;
         let readable = co::readable(raw);
         let (marks, body) = match &readable {
             Some(line) => co::split_marks(line),
@@ -1413,12 +1413,12 @@ impl OutputCell {
                 return (text, true);
             }
             let on = |at: usize| switches.get(at).is_some_and(CheckButtonExt::is_active);
-            let marks = myna_core::command_output::Marks {
+            let marks = myna_graphs::command_output::Marks {
                 before: on(0),
                 after: on(1),
                 capital: on(2),
             };
-            (myna_core::command_output::join_marks(marks, &text), false)
+            (myna_graphs::command_output::join_marks(marks, &text), false)
         }
     }
 
@@ -1426,7 +1426,7 @@ impl OutputCell {
     fn value(&self) -> String {
         match self.parts()() {
             (text, true) => text,
-            (line, false) => myna_core::command_output::from_readable(&line),
+            (line, false) => myna_graphs::command_output::from_readable(&line),
         }
     }
 
@@ -1434,10 +1434,10 @@ impl OutputCell {
     /// `<name>-before`, `-after` and `-capital`.
     fn switches(
         name: &str,
-        marks: myna_core::command_output::Marks,
+        marks: myna_graphs::command_output::Marks,
         made: &mut Vec<gtk::CheckButton>,
     ) -> Vec<gtk::CheckButton> {
-        use myna_core::command_output::Part;
+        use myna_graphs::command_output::Part;
         let each = [
             ("before", marks.before, Part::JoinPrevious),
             ("after", marks.after, Part::JoinNext),
@@ -1459,7 +1459,7 @@ impl OutputCell {
     /// What is typed as the view shows it: the text and a chip for each
     /// line break, then the spacing in words.
     fn chips(line: &(String, bool), label: &str, owner: &gtk::Button) -> gtk::Widget {
-        use myna_core::command_output as co;
+        use myna_graphs::command_output as co;
         let (text, plain) = line;
         let flow = gtk::Box::builder()
             .spacing(4)
@@ -1534,7 +1534,7 @@ impl OutputCell {
     /// The buttons that put a line break into the line being edited, and
     /// the switches for the spacing, wrapped to the column's width.
     fn inserts(entry: &gtk::Entry, switches: &[gtk::CheckButton]) -> gtk::Widget {
-        use myna_core::command_output as co;
+        use myna_graphs::command_output as co;
         let bar = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .column_spacing(8)
@@ -1681,8 +1681,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::processing_ui::tests::{all, installed, pump, type_keys};
     use crate::secret_store::tests::Memory;
-    use myna_core::graphs::{Graph, GraphStep, Graphs};
-    use myna_core::text_wire::Served;
+    use myna_graphs::graphs::{Graph, GraphStep, Graphs};
+    use myna_graphs::text_wire::Served;
 
     const SAMPLE: &str = r#"[
       {"key":"on","type":"boolean","label":"On","default":true},

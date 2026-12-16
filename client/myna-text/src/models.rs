@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use myna_core::text_wire::Capability;
+use myna_graphs::text_wire::Capability;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 

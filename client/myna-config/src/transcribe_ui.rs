@@ -17,7 +17,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use myna_core::activity::{Activity, Announcement, Kind};
-use myna_core::graphs::OUTPUT_DIR;
+use myna_graphs::graphs::OUTPUT_DIR;
 
 use crate::transcribe::{self, FileResult};
 

@@ -2,7 +2,7 @@
 
 use gio::glib::{self, prelude::ObjectExt, value::ToValue};
 use gio::prelude::SettingsExt;
-use myna_core::graphs::{
+use myna_graphs::graphs::{
     DEFAULT_PRESET, Graphs, KEY_ACTIVE_DICTATION_GRAPH, KEY_CAPTIONS_ANNOUNCE,
     KEY_ENABLED_CAPTIONS, KEY_GRAPHS, KEY_SPEECH_MODEL,
 };

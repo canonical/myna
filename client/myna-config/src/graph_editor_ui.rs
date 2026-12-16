@@ -11,7 +11,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::graphs::{Graph, Kind, Sink};
+use myna_graphs::graphs::{Graph, Kind, Sink};
 
 use crate::add_step_ui::AddStep;
 use crate::engine_row;
@@ -618,7 +618,7 @@ pub(crate) mod tests {
     use crate::processing_ui::tests::{
         NARROW, NarrowWindow, all, installed, pump, settle, type_keys,
     };
-    use myna_core::graphs::Graphs;
+    use myna_graphs::graphs::Graphs;
 
     pub(crate) fn open_new(kind: Kind) -> (Rc<ProcessingUi>, gtk::Widget) {
         let (ui, _page) = installed(&Graphs::shipped());
@@ -825,7 +825,7 @@ pub(crate) mod tests {
             let (ui, page) = open_new(Kind::Captions);
             let id = ui.editor().unwrap().id.clone();
             graphs_ui::change(&ui, &id, |g| {
-                g.outputs.push(myna_core::graphs::Output {
+                g.outputs.push(myna_graphs::graphs::Output {
                     sink: Sink::Speak,
                     steps: Vec::new(),
                 });
@@ -856,7 +856,7 @@ pub(crate) mod tests {
             let (ui, page) = open_new(Kind::Captions);
             let id = ui.editor().unwrap().id.clone();
             graphs_ui::change(&ui, &id, |g| {
-                g.outputs.push(myna_core::graphs::Output {
+                g.outputs.push(myna_graphs::graphs::Output {
                     sink: Sink::Type,
                     steps: Vec::new(),
                 });
@@ -895,8 +895,8 @@ pub(crate) mod tests {
             let id = ui.editor().unwrap().id.clone();
             let mut processing = ui.processing();
             processing.graph_mut(&id).unwrap().outputs = vec![
-                myna_core::graphs::Output::default(),
-                myna_core::graphs::Output {
+                myna_graphs::graphs::Output::default(),
+                myna_graphs::graphs::Output {
                     sink: Sink::Clipboard,
                     steps: Vec::new(),
                 },
@@ -928,7 +928,7 @@ pub(crate) mod tests {
                 .graph_mut(&id)
                 .unwrap()
                 .outputs
-                .push(myna_core::graphs::Output {
+                .push(myna_graphs::graphs::Output {
                     sink: Sink::File {
                         path: "/tmp/notes.md".into(),
                         grant: None,
@@ -967,7 +967,7 @@ pub(crate) mod tests {
                 r#"[{"id":"en_US-norman-medium","language":"en-US","name":"Norman"}]"#,
             ));
             graphs_ui::change(&ui, &id, |g| {
-                g.outputs.push(myna_core::graphs::Output {
+                g.outputs.push(myna_graphs::graphs::Output {
                     sink: Sink::Speak,
                     steps: Vec::new(),
                 });
@@ -992,7 +992,7 @@ pub(crate) mod tests {
             ));
             graphs_ui::change(&ui, &id, |g| {
                 g.language = "es".into();
-                g.outputs.push(myna_core::graphs::Output {
+                g.outputs.push(myna_graphs::graphs::Output {
                     sink: Sink::Speak,
                     steps: Vec::new(),
                 });
@@ -1015,7 +1015,7 @@ pub(crate) mod tests {
             *ui.voices.borrow_mut() = crate::voice_row::parse(Some(
                 r#"[{"id":"en_US-norman-medium","language":"en-US","name":"Norman"}]"#,
             ));
-            let outputs = myna_core::graphs::presets().remove(3).outputs;
+            let outputs = myna_graphs::graphs::presets().remove(3).outputs;
             graphs_ui::change(&ui, &id, |g| g.outputs = outputs);
             refresh(&ui);
             let to = find_named(&page, "output-1-step-0-to")
@@ -1110,7 +1110,7 @@ pub(crate) mod tests {
             ui.add_graph(Kind::Captions);
             settle();
             assert!(ui.pushed(&first.page));
-            let step = myna_core::graphs::GraphStep::new("text.plain");
+            let step = myna_graphs::graphs::GraphStep::new("text.plain");
             edit(&Rc::downgrade(&ui), &first.id, Edit::Rename("Mail".into()));
             edit(&Rc::downgrade(&ui), &first.id, Edit::Add { at: 0, step });
             settle();
@@ -1146,7 +1146,7 @@ pub(crate) mod tests {
             settle();
             let name = find_named(second.page.upcast_ref(), "graph-name").expect("Name");
             assert!(name.grab_focus());
-            let step = myna_core::graphs::GraphStep::new("text.plain");
+            let step = myna_graphs::graphs::GraphStep::new("text.plain");
             edit(&Rc::downgrade(&ui), &first.id, Edit::Add { at: 0, step });
             settle();
             assert!(find_named(first.page.upcast_ref(), "step-0-on").is_some());

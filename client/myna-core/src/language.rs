@@ -221,17 +221,6 @@ pub fn resolve_spoken<S: AsRef<str>>(stored: Option<&str>, names: &[S]) -> Strin
         .unwrap_or_else(|| "en".to_owned())
 }
 
-/// The type of text dictated in `language`, for routing it through text
-/// steps. Speech models write Chinese in whichever script they like, so its
-/// script is `mixed` until something converts it.
-pub fn dictated_in<S: AsRef<str>>(language: Option<&str>, names: &[S]) -> crate::text::Tongue {
-    let mut tongue = crate::text::Tongue::parse(&resolve_spoken(language, names));
-    if ["zh", "yue", "cmn"].contains(&tongue.language.as_str()) && tongue.script.is_none() {
-        tongue.script = Some("mixed".into());
-    }
-    tongue
-}
-
 /// Locale language codes the model cards spell otherwise: glibc's Bokmål
 /// and Filipino, and the pre-1989 ISO codes some locale aliases still use.
 const ALIASES: &[(&str, &str)] = &[
@@ -365,13 +354,6 @@ mod tests {
     use super::*;
     use ModelFamily::Nemotron;
 
-    #[test]
-    fn dictated_chinese_is_of_mixed_script_and_unset_is_english() {
-        assert_eq!(dictated_in(Some("zh"), &["C"]).to_string(), "zh-mixed");
-        assert_eq!(dictated_in(Some("zh-Hant"), &["C"]).to_string(), "zh-Hant");
-        assert_eq!(dictated_in(None, &["C"]).to_string(), "en");
-    }
-
     /// The names `g_get_language_names()` lists for `locale`.
     fn names(locale: &str) -> Vec<String> {
         let bare = locale.split(['_', '.']).next().unwrap().to_owned();
@@ -388,16 +370,15 @@ mod tests {
 
     #[test]
     fn unset_spoken_language_is_the_desktops() {
-        for (locale, language, tongue) in [
-            ("fr_FR.UTF-8", "fr", "fr"),
-            ("fa_IR.UTF-8", "fa", "fa"),
-            ("zh_CN.UTF-8", "zh", "zh-mixed"),
-            ("en_GB.UTF-8", "en", "en"),
+        for (locale, language) in [
+            ("fr_FR.UTF-8", "fr"),
+            ("fa_IR.UTF-8", "fa"),
+            ("zh_CN.UTF-8", "zh"),
+            ("en_GB.UTF-8", "en"),
         ] {
             let names = names(locale);
             assert_eq!(resolve_spoken(None, &names), language, "{locale}");
             assert_eq!(resolve_spoken(Some(""), &names), language, "{locale}");
-            assert_eq!(dictated_in(None, &names).to_string(), tongue, "{locale}");
         }
     }
 
@@ -405,8 +386,6 @@ mod tests {
     fn a_stored_spoken_language_beats_the_desktops() {
         let names = names("fr_FR.UTF-8");
         assert_eq!(resolve_spoken(Some("de"), &names), "de");
-        assert_eq!(dictated_in(Some("zh"), &names).to_string(), "zh-mixed");
-        assert_eq!(dictated_in(Some("en"), &names).to_string(), "en");
     }
 
     #[test]

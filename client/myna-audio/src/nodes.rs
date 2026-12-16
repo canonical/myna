@@ -17,7 +17,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use myna_core::CaptureError;
-use myna_core::graphs::Source;
+use myna_graphs::graphs::Source;
 use pipewire::{
     context::ContextRc,
     main_loop::MainLoopRc,

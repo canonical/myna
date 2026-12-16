@@ -6,7 +6,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_core::graphs::{self, Kind};
+use myna_graphs::graphs::{self, Kind};
 
 use crate::graphs_ui::{menu_item_noted, popover_list};
 use crate::graphs_view;
@@ -89,7 +89,7 @@ fn menu(ui: &Rc<ProcessingUi>, kind: Kind, popover: &gtk::Popover) -> gtk::Box {
 mod tests {
     use super::*;
     use crate::processing_ui::tests::{all, installed};
-    use myna_core::graphs::Graphs;
+    use myna_graphs::graphs::Graphs;
 
     fn items(kind: Kind, graphs: &Graphs) -> (Rc<ProcessingUi>, Vec<gtk::Button>) {
         let (ui, _page) = installed(graphs);

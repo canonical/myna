@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use gettextrs::gettext;
 use myna_core::diarization::SpeakerTranscript;
-use myna_core::graphs::{self, Graphs, Kind};
+use myna_graphs::graphs::{self, Graphs, Kind};
 use serde::Deserialize;
 
 /// Bytes per second of what the daemon is given.
@@ -336,7 +336,7 @@ pub fn refusal(error: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::graphs::Graph;
+    use myna_graphs::graphs::Graph;
 
     #[test]
     fn audio_and_video_are_accepted_and_nothing_else() {

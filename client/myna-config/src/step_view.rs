@@ -5,9 +5,9 @@
 
 use std::collections::BTreeSet;
 
-use myna_core::graphs::{Graph, GraphStep};
-use myna_core::text::{self, Implementation, Outcome, Skip, Step, Tongue};
-use myna_core::text_wire::{Served, Task};
+use myna_graphs::graphs::{Graph, GraphStep};
+use myna_graphs::text::{self, Implementation, Outcome, Skip, Step, Tongue};
+use myna_graphs::text_wire::{Served, Task};
 
 /// Every model the providers serve or could serve, routed as the daemon
 /// routes them.
@@ -177,7 +177,7 @@ impl From<&Hearing> for Hearing {
 /// model may report; else the one language dictated. `own` is the setup's
 /// language, `setting` the spoken-language setting, `snap` the speech model.
 pub fn hearing(
-    kind: myna_core::graphs::Kind,
+    kind: myna_graphs::graphs::Kind,
     snap: Option<&str>,
     own: Option<&str>,
     setting: Option<&str>,
@@ -185,7 +185,7 @@ pub fn hearing(
 ) -> Hearing {
     let fixed =
         |language: Option<&str>| Hearing::from(&myna_settings::language::dictated(language));
-    if kind != myna_core::graphs::Kind::Captions {
+    if kind != myna_graphs::graphs::Kind::Captions {
         return fixed(setting);
     }
     if own.is_some() {
@@ -576,7 +576,7 @@ pub fn tongue_name(tag: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::text_wire::Capability;
+    use myna_graphs::text_wire::Capability;
 
     fn model(
         task: &str,
@@ -912,7 +912,7 @@ mod tests {
 
     fn captions(snap: &str) -> (Graph, Hearing) {
         let mut graph = graph(vec![GraphStep::new("text.translate").with("to", "es")]);
-        graph.kind = myna_core::graphs::Kind::Captions;
+        graph.kind = myna_graphs::graphs::Kind::Captions;
         let hearing = hearing(graph.kind, Some(snap), None, None, &laptop());
         (graph, hearing)
     }
@@ -961,7 +961,7 @@ mod tests {
         let own = hearing(graph.kind, Some("myna-funasr"), Some("es"), None, &laptop());
         assert_eq!(own.first().language, "es");
         let dictation = hearing(
-            myna_core::graphs::Kind::Dictation,
+            myna_graphs::graphs::Kind::Dictation,
             Some("myna-funasr"),
             None,
             None,

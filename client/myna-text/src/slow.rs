@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use myna_core::text_wire::{Capability, StepProgress};
+use myna_graphs::text_wire::{Capability, StepProgress};
 
 use crate::models::Manifest;
 use crate::provider::{Model, Params, Refused};

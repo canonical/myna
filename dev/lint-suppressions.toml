@@ -287,16 +287,6 @@ lint = "clippy::expect_used"
 why = "derived Serialize on TranscriptionEvent payloads cannot fail"
 
 [[rust.approved]]
-path = "client/myna-core/src/graph_store.rs"
-lint = "clippy::expect_used"
-why = "derived Serialize on Document cannot fail"
-
-[[rust.approved]]
-path = "client/myna-core/src/graphs.rs"
-lint = "clippy::expect_used"
-why = "derived Serialize on Document cannot fail"
-
-[[rust.approved]]
 path = "client/myna-core/src/session.rs"
 lint = "clippy::expect_used"
 why = "derived Serialize on SessionConfig cannot fail"
@@ -330,6 +320,16 @@ why = "derived Serialize on Call cannot fail"
 path = "client/myna-freedesktop/src/bus.rs"
 lint = "clippy::expect_used"
 why = "callers pass static D-Bus reply signature literals"
+
+[[rust.approved]]
+path = "client/myna-graphs/src/graph_store.rs"
+lint = "clippy::expect_used"
+why = "derived Serialize on Document cannot fail"
+
+[[rust.approved]]
+path = "client/myna-graphs/src/graphs.rs"
+lint = "clippy::expect_used"
+why = "derived Serialize on Document cannot fail"
 
 [[rust.approved]]
 path = "client/myna-hud/src/bus.rs"

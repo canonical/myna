@@ -398,7 +398,7 @@ mod tests {
     fn the_switches_line_up_with_and_without_settings() {
         crate::ui::on_gtk_thread(|| {
             let (ui, _page) =
-                crate::processing_ui::tests::installed(&myna_core::graphs::Graphs::shipped());
+                crate::processing_ui::tests::installed(&myna_graphs::graphs::Graphs::shipped());
             let step = |has_settings| ShownStep {
                 title: "Step".into(),
                 state: crate::step_view::State::Ready,

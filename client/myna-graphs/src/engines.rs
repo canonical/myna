@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::capabilities::{Capabilities, PairMemory, engines_offered, pair_for_engine};
+use myna_core::capabilities::{Capabilities, PairMemory, engines_offered, pair_for_engine};
 
 /// One backend snap's engines.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

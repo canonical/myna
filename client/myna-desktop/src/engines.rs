@@ -3,8 +3,8 @@
 //! published for Settings. Only a model with a choice of engines is listed
 //! among the engines; every one is listed among the features.
 
-use myna_core::engines::ModelEngines;
-use myna_core::features::{Features, SpeechFeatures};
+use myna_graphs::engines::ModelEngines;
+use myna_graphs::features::{Features, SpeechFeatures};
 use myna_orchestrator::backend::share::BackendSocket;
 use myna_orchestrator::query_capabilities;
 

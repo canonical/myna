@@ -1488,6 +1488,7 @@ dependencies = [
  "futures-util",
  "lewton",
  "myna-core",
+ "myna-graphs",
  "pipewire",
  "rtrb",
  "tokio",
@@ -1535,6 +1536,7 @@ dependencies = [
  "myna-audio",
  "myna-core",
  "myna-freedesktop",
+ "myna-graphs",
  "myna-platform",
  "myna-settings",
  "serde",
@@ -1551,7 +1553,6 @@ dependencies = [
  "bytes",
  "futures-util",
  "proc-macro2",
- "regex",
  "serde",
  "serde_json",
  "syn 2.0.118",
@@ -1569,6 +1570,7 @@ dependencies = [
  "myna-audio",
  "myna-core",
  "myna-desktop",
+ "myna-graphs",
  "myna-orchestrator",
  "myna-platform",
  "myna-settings",
@@ -1587,6 +1589,16 @@ dependencies = [
  "gio",
  "myna-freedesktop",
  "myna-platform",
+]
+
+[[package]]
+name = "myna-graphs"
+version = "0.0.0"
+dependencies = [
+ "myna-core",
+ "regex",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1655,6 +1667,7 @@ version = "0.0.0"
 dependencies = [
  "gio",
  "myna-core",
+ "myna-graphs",
  "serde",
  "serde_json",
 ]
@@ -1664,6 +1677,7 @@ name = "myna-text"
 version = "0.0.0"
 dependencies = [
  "myna-core",
+ "myna-graphs",
  "opencc-jieba-rs",
  "ort",
  "regex",

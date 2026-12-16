@@ -1,7 +1,7 @@
 //! What a model's answer must satisfy to be typed in place of its input,
 //! decided by the step's class, never by the model.
 
-use myna_core::text::Class;
+use myna_graphs::text::Class;
 
 /// The longest run of words an edit may drop at once.
 const LONGEST_DROP: usize = 6;

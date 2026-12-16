@@ -12,7 +12,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Instant;
 
-use myna_core::text_wire::Capability;
+use myna_graphs::text_wire::Capability;
 
 use crate::models::Manifest;
 use crate::provider::{Model, Params, Refused};

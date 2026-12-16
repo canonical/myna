@@ -83,6 +83,17 @@ impl fmt::Display for Tongue {
     }
 }
 
+/// The type of text dictated in `language`, for routing it through text
+/// steps. Speech models write Chinese in whichever script they like, so its
+/// script is `mixed` until something converts it.
+pub fn dictated_in<S: AsRef<str>>(language: Option<&str>, names: &[S]) -> Tongue {
+    let mut tongue = Tongue::parse(&myna_core::language::resolve_spoken(language, names));
+    if ["zh", "yue", "cmn"].contains(&tongue.language.as_str()) && tongue.script.is_none() {
+        tongue.script = Some("mixed".into());
+    }
+    tongue
+}
+
 /// One way to carry out a task: an installed model, a catalog entry, or a
 /// converter built into the client.
 #[derive(Clone, Debug, PartialEq)]
@@ -662,5 +673,27 @@ mod tests {
         let plan = solve_topology(&topology, &Tongue::parse("en"), &impls, step_of_node);
         assert_eq!(plan.keys().collect::<Vec<_>>(), ["b"]);
         assert_eq!(tasks(&plan["b"], &impls), ["en>en"]);
+    }
+
+    #[test]
+    fn dictated_chinese_is_of_mixed_script_and_unset_is_english() {
+        assert_eq!(dictated_in(Some("zh"), &["C"]).to_string(), "zh-mixed");
+        assert_eq!(dictated_in(Some("zh-Hant"), &["C"]).to_string(), "zh-Hant");
+        assert_eq!(dictated_in(None, &["C"]).to_string(), "en");
+    }
+
+    #[test]
+    fn dictated_in_falls_back_to_desktop_locale_and_stored_beats_desktop() {
+        for (names, tongue) in [
+            (&["fr_FR.UTF-8", "fr_FR", "fr", "C"][..], "fr"),
+            (&["fa_IR.UTF-8", "fa_IR", "fa", "C"][..], "fa"),
+            (&["zh_CN.UTF-8", "zh_CN", "zh", "C"][..], "zh-mixed"),
+            (&["en_GB.UTF-8", "en_GB", "en", "C"][..], "en"),
+        ] {
+            assert_eq!(dictated_in(None, names).to_string(), tongue);
+        }
+        let fr = &["fr_FR.UTF-8", "fr_FR", "fr", "C"];
+        assert_eq!(dictated_in(Some("zh"), fr).to_string(), "zh-mixed");
+        assert_eq!(dictated_in(Some("en"), fr).to_string(), "en");
     }
 }

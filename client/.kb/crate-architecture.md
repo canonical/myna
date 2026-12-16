@@ -12,7 +12,9 @@ Solid arrows are Cargo dependencies. Dashed arrows are runtime integration bound
 ```mermaid
 flowchart TB
     subgraph workspace["client/ Cargo workspace"]
-        core["myna-core<br/>contract types, wire codecs, settings"]
+        core["myna-core<br/>pure wire, audio, diff, locale"]
+        graphs["myna-graphs<br/>processing graphs, topology, solver, text_wire, step_options"]
+        settings["myna-settings<br/>GSettings/GIO store, history, session locale"]
         platform["myna-platform<br/>desktop-neutral contracts"]
         freedesktop["myna-freedesktop<br/>shared freedesktop.org backends"]
         audio["myna-audio<br/>PipeWire capture, devices and cues"]
@@ -23,28 +25,41 @@ flowchart TB
         captions["myna-captions<br/>live-captions GTK window"]
         config["myna-config<br/>Myna Settings + myna-hud-host"]
         text["myna-text<br/>text model provider"]
+        piper["myna-piper<br/>voice model provider"]
 
+        graphs --> core
+        settings --> core
+        settings --> graphs
         audio --> core
+        audio --> graphs
         orchestrator --> core
         cli --> core
         cli --> audio
         cli --> orchestrator
         desktop --> core
+        desktop --> graphs
+        desktop --> settings
         desktop --> audio
         desktop --> orchestrator
         desktop --> platform
         freedesktop --> platform
         hud --> freedesktop
         captions --> core
+        captions --> settings
         config --> core
+        config --> graphs
+        config --> settings
+        config --> audio
         config --> platform
         config --> freedesktop
         text --> core
+        text --> graphs
+        piper --> core
     end
 
     pipewire["PipeWire"] -.->|"capture and device discovery"| audio
     backend["Inference backend<br/>Unix socket"] <-.->|"session events and PCM"| orchestrator
-    gsettings[("GSettings")] -.->|"preferences"| core
+    gsettings[("GSettings")] -.->|"preferences"| settings
     shortcut["Custom shortcut<br/>D-Bus / control socket"] -.->|"activation"| desktop
     ibus["IBus"] <-.->|"focus and committed text"| desktop
     desktop -.->|"D-Bus state"| hud
@@ -53,6 +68,7 @@ flowchart TB
     config -.->|"myna-hud-host supervises --host x11 / layer-shell"| hud
     portal["Settings portal"] -.->|"appearance"| freedesktop
     desktop <-.->|"myna-text-v1"| text
+    desktop <-.->|"myna-voice-v1"| piper
 ```
 
-`myna-core` is the lowest internal layer and must not depend on higher crates. `myna-platform` sits beside it with no internal dependencies and no GTK/D-Bus/gio (`myna-core` links gio, so `myna-platform` does not depend on it). Desktop backends live in the crate of the process that runs them (`.kb/platform-layer.md`), except backends shared by the HUD and Settings, which live in `myna-freedesktop` (gio only, no toolkit, headless-testable). `myna-audio` and `myna-orchestrator` are peers over `myna-core`. `myna-text` is the text-model snaps' daemon and shares only `myna-core` wire types. `myna-hud` and `myna-captions` are separate processes consuming daemon state over D-Bus. `myna-config` ships outside the snap (in `myna-config-deb/`) and also provides `myna-hud-host` for Xfce and Plasma.
+`myna-core` is the lowest internal layer (pure protocol, audio, text-diff, retraction, socket, locale/language, and wire types; zero GLib/GIO, GTK, or regex dependencies) and must not depend on higher crates. `myna-graphs` sits directly above `myna-core` (processing graphs, topology, step solver, `text_wire`, and declarative `step_options`; zero GLib/GIO or GTK). `myna-settings` owns the GSettings/GIO persistence and session-locale adapters on top of `myna-core` and `myna-graphs`, keeping GLib/GIO out of pure wire, audio, CLI, and provider crates. `myna-platform` sits beside `myna-core` with no internal dependencies and no GTK/D-Bus/gio. Desktop backends live in the crate of the process that runs them (`.kb/platform-layer.md`), except backends shared by the HUD and Settings, which live in `myna-freedesktop` (gio only, no toolkit, headless-testable). `myna-audio` and `myna-orchestrator` are peers over `myna-core` (`myna-audio` also reads `myna-graphs` source descriptors). `myna-text` is the text-model snaps' daemon and depends only on `myna-core` and `myna-graphs` (zero GLib/GIO). `myna-piper` is the voice-model snap's daemon and depends only on `myna-core`. `myna-hud` and `myna-captions` are separate processes consuming daemon state over D-Bus. `myna-config` ships outside the snap (in `myna-config-deb/`) and also provides `myna-hud-host` for Xfce and Plasma.

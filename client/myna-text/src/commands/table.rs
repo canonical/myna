@@ -319,7 +319,7 @@ impl Table {
     /// gone from every group, a changed one replaces the shipped row in its
     /// group, a new one joins [`CUSTOM`] unless it names a group of this
     /// table. Nothing is changed if a row does not read.
-    pub(crate) fn apply_diff(&mut self, diff: &myna_core::table_diff::Diff) -> Result<(), Error> {
+    pub(crate) fn apply_diff(&mut self, diff: &myna_graphs::table_diff::Diff) -> Result<(), Error> {
         let mut table = self.clone();
         let take_away = |table: &mut Table, said: &[String]| {
             for group in &mut table.groups {
@@ -456,7 +456,7 @@ a, new line, b. = a\\nb.
 
     #[test]
     fn the_users_difference_goes_over_the_shipped_rows() {
-        use myna_core::table_diff::parse as diff;
+        use myna_graphs::table_diff::parse as diff;
         let mut table = parse(GOOD).unwrap();
         let text = "-open quote\nsmiley = 🙂\nbad group = x\n[layout]\nnewline = ~\\n~\n";
         table.apply_diff(&diff(text).unwrap()).unwrap();

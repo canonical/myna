@@ -4,8 +4,8 @@
 
 use std::collections::BTreeSet;
 
-use myna_core::graphs::{Graph, GraphStep, Graphs, Kind, Source};
-use myna_core::text::Tongue;
+use myna_graphs::graphs::{Graph, GraphStep, Graphs, Kind, Source};
+use myna_graphs::text::Tongue;
 
 use crate::addons::LanguageRequest;
 use crate::step_view::{self, Component, Line, Placement, State, World};
@@ -177,7 +177,7 @@ pub fn spoken_steps(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Show
     let Some(own) = graph
         .outputs
         .iter()
-        .find(|o| o.sink == myna_core::graphs::Sink::Speak)
+        .find(|o| o.sink == myna_graphs::graphs::Sink::Speak)
     else {
         return Vec::new();
     };
@@ -381,7 +381,7 @@ fn state_text(line: &Line) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::text_wire::{Capability, Served, Task};
+    use myna_graphs::text_wire::{Capability, Served, Task};
 
     fn two_graphs() -> Graphs {
         let graph = |id: &str| Graph::new(id, id, vec![GraphStep::new("a"), GraphStep::new("b")]);
@@ -486,7 +486,7 @@ mod tests {
     #[test]
     fn an_output_step_is_edited_where_it_stands_and_no_other() {
         let mut processing = Graphs {
-            graphs: vec![myna_core::graphs::presets().remove(3)],
+            graphs: vec![myna_graphs::graphs::presets().remove(3)],
             active: None,
         };
         let id = processing.graphs[0].id.clone();
@@ -535,7 +535,7 @@ mod tests {
 
     #[test]
     fn the_read_aloud_steps_are_shown_and_offer_what_they_lack() {
-        let mut graph = myna_core::graphs::presets().remove(3);
+        let mut graph = myna_graphs::graphs::presets().remove(3);
         let shown = spoken_steps(&graph, &Tongue::parse("en"), &world());
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].title, "Translate");
@@ -730,7 +730,7 @@ mod tests {
     }
 
     fn shipped(id: &str) -> Graph {
-        myna_core::graphs::ready_made(Kind::Captions)
+        myna_graphs::graphs::ready_made(Kind::Captions)
             .into_iter()
             .find(|g| g.id == id)
             .unwrap()

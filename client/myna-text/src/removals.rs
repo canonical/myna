@@ -1,14 +1,14 @@
 //! Words and phrases the user asked a cleanup step to scratch, for the
 //! ones a speech model keeps inventing ("Yeah." at the end of a Parakeet
 //! dictation). The rows come from the step's `remove` setting, a table of
-//! `pattern = where[<tab>regex]` lines (`myna_core::table_diff`): where is
+//! `pattern = where[<tab>regex]` lines (`myna_graphs::table_diff`): where is
 //! `anywhere` (the default), `end` or `start`; a row is plain text, matched
 //! without regard to case, unless its regex cell is `true`. Matching is the
 //! `regex` crate's, linear in the text, with the size limits Settings checks
 //! against.
 
-use myna_core::step_options::compile_user_regex;
-use myna_core::table_diff;
+use myna_graphs::step_options::compile_user_regex;
+use myna_graphs::table_diff;
 use regex::Regex;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

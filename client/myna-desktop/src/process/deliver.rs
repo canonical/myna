@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use gettextrs::gettext;
-use myna_core::graphs::{self, Graph, Sink};
+use myna_graphs::graphs::{self, Graph, Sink};
 use myna_platform::clipboard::{Clipboard, ClipboardError};
 use myna_platform::speech::{SpeakError, Speaker};
 use myna_settings::history::Delivered;
@@ -169,7 +169,7 @@ pub async fn speak_at(
     if text.trim().is_empty() || !graph.outputs.iter().any(|o| o.sink == Sink::Speak) {
         return report;
     }
-    let language = language.map(|l| myna_core::text::Tongue::parse(l).language);
+    let language = language.map(|l| myna_graphs::text::Tongue::parse(l).language);
     let voice = graph.voice.as_deref();
     let failure = match speaker
         .speak_at(text, language.as_deref(), voice, speed)
@@ -217,7 +217,7 @@ fn failure((name, grant): Target) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_core::graphs::Output;
+    use myna_graphs::graphs::Output;
     use std::path::PathBuf;
 
     fn setup(sinks: Vec<Sink>) -> Graph {

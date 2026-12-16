@@ -34,11 +34,11 @@ use myna_audio::{
     AudioNodes, CaptureRole, CaptureSource, InputDevices, NodeKind, PipeWireBackend, Resolved,
     group, resolve,
 };
-use myna_core::graphs::Source;
 use myna_core::{
     AudioFormat, AudioSource, CaptureError, CaptureHealth, CaptureHealthStream, CaptureStream,
     PcmChunk,
 };
+use myna_graphs::graphs::Source;
 
 /// A fresh scratch directory per call: tests in this binary run in parallel.
 fn scratch_dir(tag: &str) -> PathBuf {

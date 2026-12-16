@@ -6,7 +6,7 @@ use super::*;
 use crate::graph_editor_ui::tests::{open_new, pushed, tab, whole};
 use crate::processing_ui::tests::{NARROW, NarrowWindow, installed, schema_source, settle};
 use crate::version_skew::Skew;
-use myna_core::graphs::{Graphs, Kind};
+use myna_graphs::graphs::{Graphs, Kind};
 
 /// A page, what keeps it alive, and the widget to measure.
 type Page = (Box<dyn std::any::Any>, gtk::Widget, gtk::Widget);
@@ -154,7 +154,7 @@ fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
             ("Transcribe setup", Box::new(|| setup_editor(Kind::File))),
             (
                 "Nothing setup",
-                Box::new(|| preset_editor(myna_core::graphs::DEFAULT_PRESET)),
+                Box::new(|| preset_editor(myna_graphs::graphs::DEFAULT_PRESET)),
             ),
             (
                 "Clean and tidy setup",
