@@ -102,10 +102,6 @@ fn run(sender: &async_channel::Sender<BusEvent>) -> zbus::Result<()> {
     {
         let sender = sender.clone();
         let properties = properties.clone();
-        #[expect(
-            clippy::expect_used,
-            reason = "HUD property-watcher thread spawn failure is unrecoverable for live updates"
-        )]
         std::thread::Builder::new()
             .name("myna-hud-props".into())
             .spawn(move || {
@@ -126,8 +122,7 @@ fn run(sender: &async_channel::Sender<BusEvent>) -> zbus::Result<()> {
                         }
                     }
                 }
-            })
-            .expect("spawn properties worker");
+            })?;
     }
 
     for change in dbus.receive_name_owner_changed()? {
