@@ -97,6 +97,152 @@ fn only_a_full_track_risk_branch_channel_is_taken() {
     }
 }
 
+/// Returns the prefix of `text` before the first inline `#[cfg(test)]`
+/// module (`#[cfg(test)]` followed by `[pub(...)] mod <ident> {`).
+///
+/// Out-of-line module declarations (`#[cfg(test)] mod tests;`) and
+/// single-item `#[cfg(test)]` attributes (`use`, `fn`, etc.) do not
+/// truncate the file so production code that follows them is still scanned.
+fn production_code(text: &str) -> &str {
+    let mut offset = 0;
+    let lines: Vec<(usize, &str)> = text
+        .split_inclusive('\n')
+        .map(|line| {
+            let start = offset;
+            offset += line.len();
+            (start, line)
+        })
+        .collect();
+
+    for (index, &(start, line)) in lines.iter().enumerate() {
+        if line.trim() != "#[cfg(test)]" {
+            continue;
+        }
+        let mut bracket_depth = 0usize;
+        for &(_, next) in lines.get(index + 1..).unwrap_or(&[]) {
+            let trimmed = next.trim();
+            if bracket_depth > 0 {
+                bracket_depth = update_bracket_depth(bracket_depth, trimmed);
+                continue;
+            }
+            if trimmed.is_empty() || trimmed.starts_with("//") {
+                continue;
+            }
+            if trimmed.starts_with("#[") {
+                bracket_depth = update_bracket_depth(bracket_depth, trimmed);
+                continue;
+            }
+            if is_inline_mod_header(trimmed) {
+                return text.get(..start).unwrap_or(text);
+            }
+            break;
+        }
+    }
+    text
+}
+
+fn update_bracket_depth(mut depth: usize, line: &str) -> usize {
+    for byte in line.bytes() {
+        match byte {
+            b'[' => depth += 1,
+            b']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    depth
+}
+
+fn is_inline_mod_header(trimmed: &str) -> bool {
+    let rest = if let Some(after_pub) = trimmed.strip_prefix("pub(") {
+        let Some((_, after_vis)) = after_pub.split_once(')') else {
+            return false;
+        };
+        after_vis.trim_start()
+    } else if let Some(after_pub) = trimmed.strip_prefix("pub") {
+        if !after_pub.starts_with(char::is_whitespace) {
+            return false;
+        }
+        after_pub.trim_start()
+    } else {
+        trimmed
+    };
+
+    let Some(after_mod) = rest.strip_prefix("mod") else {
+        return false;
+    };
+    if !after_mod.starts_with(char::is_whitespace) {
+        return false;
+    }
+    let after_mod = after_mod.trim_start();
+    let after_ident = after_mod.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+    after_ident.len() < after_mod.len() && after_ident.trim_start().starts_with('{')
+}
+
+fn channel_offenders(text: &str) -> Vec<(usize, &str)> {
+    let mut offenders = Vec::new();
+    for (number, line) in production_code(text).lines().enumerate() {
+        let line = line.trim_start();
+        if line.starts_with("//") {
+            continue;
+        }
+        if ["latest/", "\"--edge\"", "\"edge\""]
+            .iter()
+            .any(|word| line.contains(word))
+        {
+            offenders.push((number + 1, line));
+        }
+    }
+    offenders
+}
+
+#[test]
+fn production_lines_after_out_of_line_cfg_test_are_scanned() {
+    let source = "\
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+use crate::adapters::snapd_client::SnapdError;
+
+#[cfg(test)]
+fn test_helper() {}
+
+fn set_up_arguments() -> &'static str {
+    \"--edge\"
+}
+";
+    assert_eq!(channel_offenders(source), vec![(11, "\"--edge\"")]);
+}
+
+#[test]
+fn inline_cfg_test_mod_is_skipped_while_preceding_production_code_is_scanned() {
+    let source = "\
+fn prod() -> &'static str {
+    \"latest/edge\"
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::unwrap_used,
+    reason = \"test\"
+)]
+pub(super) mod tests {
+    const CHANNEL: &str = \"latest/stable\";
+}
+";
+    assert_eq!(channel_offenders(source), vec![(2, "\"latest/edge\"")]);
+
+    let clean = "\
+fn prod() {}
+
+#[cfg(test)]
+mod tests {
+    const CHANNEL: &str = \"latest/edge\";
+}
+";
+    assert_eq!(channel_offenders(clean), <[(usize, &str); 0]>::default());
+}
+
 /// Every channel Settings asks for comes from data/snap-channels: no code
 /// outside the tests names one.
 #[test]
@@ -118,18 +264,8 @@ fn no_code_names_a_channel_of_its_own() {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();
-            let code = text.split("#[cfg(test)]").next().unwrap_or_default();
-            for (number, line) in code.lines().enumerate() {
-                let line = line.trim_start();
-                if line.starts_with("//") {
-                    continue;
-                }
-                if ["latest/", "\"--edge\"", "\"edge\""]
-                    .iter()
-                    .any(|word| line.contains(word))
-                {
-                    offenders.push(format!("{}:{}: {line}", path.display(), number + 1));
-                }
+            for (number, line) in channel_offenders(&text) {
+                offenders.push(format!("{}:{}: {line}", path.display(), number));
             }
         }
     }
