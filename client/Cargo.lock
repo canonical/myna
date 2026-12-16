@@ -1525,6 +1525,7 @@ name = "myna-config"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "gettext-rs",
  "gio",
  "glib-build-tools",
@@ -1539,6 +1540,8 @@ dependencies = [
  "serde_json",
  "sha2",
  "thiserror",
+ "tokio",
+ "tokio-tungstenite",
  "x11rb",
 ]
 
