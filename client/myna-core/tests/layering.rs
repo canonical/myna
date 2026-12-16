@@ -44,7 +44,7 @@ const DESKTOP_ENV_ALLOWLIST: &[&str] = &[
 
 /// Composition-root files in `myna-config/src/` that are permitted to wire
 /// concrete `adapters::` types into ports.
-const MYNA_CONFIG_ADAPTER_ROOTS: &[&str] = &["myna-config/src/app.rs"];
+const MYNA_CONFIG_ADAPTER_ROOTS: &[&str] = &["myna-config/src/app/mod.rs"];
 
 fn client_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
