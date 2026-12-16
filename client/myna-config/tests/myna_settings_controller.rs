@@ -763,7 +763,6 @@ fn a_string_list_key_plans_a_list_editor() {
 
     assert_eq!(plan.kind, WidgetKind::List);
     assert_eq!(plan.choices, <[String; 0]>::default());
-    assert_eq!(plan.bounds, None);
     assert_eq!(plan.limits, None);
 }
 

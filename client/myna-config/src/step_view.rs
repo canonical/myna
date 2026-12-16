@@ -116,7 +116,8 @@ pub struct Line {
 /// heard).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hearing {
-    tongues: Vec<Tongue>,
+    first: Tongue,
+    rest: Vec<Tongue>,
     heard: bool,
 }
 
@@ -135,21 +136,25 @@ impl Hearing {
         if kept.is_empty() {
             kept = tongues.into_iter().take(1).collect();
         }
+        let mut iter = kept.into_iter();
+        let first = iter
+            .next()
+            .unwrap_or_else(|| myna_settings::language::dictated(None));
+        let rest: Vec<Tongue> = iter.collect();
         Self {
-            heard: kept.len() > 1,
-            tongues: kept,
+            heard: !rest.is_empty(),
+            first,
+            rest,
         }
     }
 
     /// The tag of the first language, to name where one is needed.
-    #[expect(
-        clippy::expect_used,
-        reason = "Hearing is always constructed with at least one Tongue"
-    )]
     pub fn first(&self) -> &Tongue {
-        self.tongues
-            .first()
-            .expect("Hearing has at least one Tongue")
+        &self.first
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &Tongue> {
+        std::iter::once(&self.first).chain(&self.rest)
     }
 
     pub fn is_heard(&self) -> bool {
@@ -160,7 +165,8 @@ impl Hearing {
 impl From<&Tongue> for Hearing {
     fn from(tongue: &Tongue) -> Self {
         Self {
-            tongues: vec![tongue.clone()],
+            first: tongue.clone(),
+            rest: Vec::new(),
             heard: false,
         }
     }
@@ -227,7 +233,6 @@ fn standing(state: &State) -> u8 {
 pub fn lines(graph: &Graph, dictated: impl Into<Hearing>, world: &World) -> Vec<Line> {
     let hearing: Hearing = dictated.into();
     let mut on_each = hearing
-        .tongues
         .iter()
         .map(|tongue| lines_on(graph, tongue, world));
     let mut best = on_each.next().unwrap_or_default();

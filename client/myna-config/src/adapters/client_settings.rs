@@ -73,8 +73,11 @@ impl GioClientSettings {
     fn metadata(&self, key: &str) -> Result<ClientSettingMetadata, ClientSettingsError> {
         let schema_key = self.schema_key(key)?;
         let range = setting_range(&schema_key);
-        #[expect(clippy::expect_used, reason = "GSettings schema keys are non-empty")]
-        let setting_key = ClientSettingKey::new(key).expect("schema keys are non-empty");
+        let setting_key =
+            ClientSettingKey::new(key).map_err(|err| ClientSettingsError::InvalidValue {
+                key: key.to_owned(),
+                message: err.to_string(),
+            })?;
         Ok(ClientSettingMetadata::new(
             setting_key,
             schema_key.summary().map(Into::into),
@@ -170,16 +173,10 @@ impl ClientSettings for GioClientSettings {
             }
             let schema_key = schema.key(key);
             let range = setting_range(&schema_key);
-            if let Ok(value) = value_from_variant(&settings.value(key), &range, key) {
-                #[expect(
-                    clippy::expect_used,
-                    reason = "GSettings schema keys and schema-derived values are valid"
-                )]
-                let setting = ClientSetting::new(
-                    ClientSettingKey::new(key).expect("schema keys are non-empty"),
-                    value,
-                )
-                .expect("schema-derived setting is valid");
+            if let Ok(value) = value_from_variant(&settings.value(key), &range, key)
+                && let Ok(setting_key) = ClientSettingKey::new(key)
+                && let Ok(setting) = ClientSetting::new(setting_key, value)
+            {
                 callback(setting);
             }
         });

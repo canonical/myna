@@ -16,8 +16,8 @@ use crate::ports::{ClientSettings, ClientSettingsError, ClientSettingsSubscripti
 pub enum WidgetKind {
     Choice,
     Text,
-    /// A bounded integer: a spin row over the schema range.
-    Number,
+    /// A bounded integer: a spin row over the schema's inclusive range.
+    Number { minimum: i64, maximum: i64 },
     /// A boolean key.
     Switch,
     /// A string list: words added and removed one at a time.
@@ -40,8 +40,6 @@ pub struct WidgetPlan {
     pub description: String,
     pub kind: WidgetKind,
     pub choices: Vec<String>,
-    /// The schema's inclusive bounds; present exactly for [`WidgetKind::Number`].
-    pub bounds: Option<(i64, i64)>,
     /// What a [`WidgetKind::List`] editor accepts; `None` is unbounded.
     pub limits: Option<ListLimits>,
     pub writable: bool,
@@ -135,8 +133,8 @@ pub fn widget_plan(metadata: &ClientSettingMetadata) -> WidgetPlan {
         WidgetKind::Switch
     } else if matches!(metadata.range(), SettingRange::Choices(_)) {
         WidgetKind::Choice
-    } else if bounds.is_some() {
-        WidgetKind::Number
+    } else if let Some((minimum, maximum)) = bounds {
+        WidgetKind::Number { minimum, maximum }
     } else if metadata.default_value().as_list().is_some() {
         WidgetKind::List
     } else {
@@ -154,10 +152,12 @@ pub fn widget_plan(metadata: &ClientSettingMetadata) -> WidgetPlan {
             SettingRange::Choices(choices) => default_first(choices, metadata.default_value()),
             SettingRange::Unrestricted | SettingRange::Range { .. } => Vec::new(),
         },
-        bounds,
         limits: match kind {
             WidgetKind::List => list_limits(metadata.key().as_str()),
-            WidgetKind::Choice | WidgetKind::Text | WidgetKind::Number | WidgetKind::Switch => None,
+            WidgetKind::Choice
+            | WidgetKind::Text
+            | WidgetKind::Number { .. }
+            | WidgetKind::Switch => None,
         },
         writable: metadata.writable(),
         placement: match metadata.key().as_str() {

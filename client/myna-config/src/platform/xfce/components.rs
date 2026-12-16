@@ -47,30 +47,29 @@ impl IbusSetup for ImConfig {
     /// `im-config` for the user: `-n` where it takes a framework name, `-w`
     /// in the 1.x series that replaced it.
     async fn set_up(&self, runner: &dyn CommandRunner) -> Result<(), ComponentError> {
-        let mut last = None;
-        for flag in ["-n", "-w"] {
+        let run_flag = |flag: &str| {
             let request = CommandRequest::new(
                 "im-config".to_owned(),
                 vec![flag.to_owned(), IBUS.to_owned()],
             );
-            match runner.run(request, CancellationToken::new()).await {
-                Ok(_) => return Ok(()),
-                Err(CommandError::NotFound { .. }) => {
-                    return Err(failed("im-config", "im-config is not installed"));
-                }
-                Err(CommandError::Cancelled) => return Err(ComponentError::Cancelled),
-                Err(error) => last = Some((flag, error)),
+            runner.run(request, CancellationToken::new())
+        };
+        match run_flag("-n").await {
+            Ok(_) => return Ok(()),
+            Err(CommandError::NotFound { .. }) => {
+                return Err(failed("im-config", "im-config is not installed"));
             }
+            Err(CommandError::Cancelled) => return Err(ComponentError::Cancelled),
+            Err(_) => {}
         }
-        #[expect(
-            clippy::expect_used,
-            reason = "loop over ['-n', '-w'] only reaches here after setting last"
-        )]
-        let (flag, error) = last.expect("both flags were tried");
-        Err(failed(
-            &format!("im-config {flag} {IBUS}"),
-            &error.to_string(),
-        ))
+        match run_flag("-w").await {
+            Ok(_) => Ok(()),
+            Err(CommandError::NotFound { .. }) => {
+                Err(failed("im-config", "im-config is not installed"))
+            }
+            Err(CommandError::Cancelled) => Err(ComponentError::Cancelled),
+            Err(error) => Err(failed(&format!("im-config -w {IBUS}"), &error.to_string())),
+        }
     }
 }
 

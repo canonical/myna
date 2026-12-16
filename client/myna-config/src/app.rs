@@ -722,12 +722,7 @@ fn ready_page(
                 );
                 add(row.upcast_ref());
             }
-            WidgetKind::Number => {
-                #[expect(
-                    clippy::expect_used,
-                    reason = "WidgetKind::Number plans are always constructed with bounds"
-                )]
-                let (minimum, maximum) = plan.bounds.expect("Number plans carry bounds");
+            WidgetKind::Number { minimum, maximum } => {
                 #[expect(
                     clippy::as_conversions,
                     clippy::cast_precision_loss,

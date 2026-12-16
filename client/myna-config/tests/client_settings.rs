@@ -513,10 +513,16 @@ fn headless_widget_smoke_covers_every_real_schema_key() {
     assert!(plans.iter().any(|plan| plan.kind == WidgetKind::Text));
     let number = plans
         .iter()
-        .find(|plan| plan.kind == WidgetKind::Number)
+        .find(|plan| matches!(plan.kind, WidgetKind::Number { .. }))
         .expect("silence-timeout is a bounded integer");
     assert_eq!(number.key, "silence-timeout");
-    assert_eq!(number.bounds, Some((0, 600)));
+    assert_eq!(
+        number.kind,
+        WidgetKind::Number {
+            minimum: 0,
+            maximum: 600,
+        }
+    );
     assert!(plans.iter().all(|plan| !plan.description.is_empty()));
 }
 

@@ -66,18 +66,14 @@ pub fn text_name(file_name: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(&first) {
         return first;
     }
-    #[expect(
-        clippy::expect_used,
-        reason = "unbounded (2..) iterator searches for an unused filename suffix"
-    )]
-    #[expect(
-        clippy::maybe_infinite_iter,
-        reason = "finite set of taken filenames guarantees termination"
-    )]
-    (2..)
-        .map(|n| format!("{stem} {n}.txt"))
-        .find(|name| !taken(name))
-        .expect("an unused number")
+    let mut n = 2_u64;
+    loop {
+        let candidate = format!("{stem} {n}.txt");
+        if !taken(&candidate) {
+            return candidate;
+        }
+        n = n.saturating_add(1);
+    }
 }
 
 /// The duration in seconds `gst-discoverer-1.0` reports, as

@@ -29,6 +29,7 @@ const NO_PATH: &str = "-";
 pub struct GnomeActivation {
     source: gio::SettingsSchemaSource,
     backend: Option<gio::SettingsBackend>,
+    custom_schema: gio::SettingsSchema,
     list: gio::Settings,
     entry: gio::Settings,
 }
@@ -44,12 +45,13 @@ impl GnomeActivation {
         backend: Option<&gio::SettingsBackend>,
     ) -> Option<Self> {
         let list = source.lookup(MEDIA_KEYS, true)?;
-        let entry = source.lookup(CUSTOM_KEYBINDING, true)?;
+        let custom_schema = source.lookup(CUSTOM_KEYBINDING, true)?;
         Some(Self {
             source: source.clone(),
             backend: backend.cloned(),
+            entry: gio::Settings::new_full(&custom_schema, backend, Some(PATH)),
+            custom_schema,
             list: gio::Settings::new_full(&list, backend, None),
-            entry: gio::Settings::new_full(&entry, backend, Some(PATH)),
         })
     }
 
@@ -57,16 +59,12 @@ impl GnomeActivation {
         self.list.strv(LIST_KEY).iter().any(|path| path == PATH)
     }
 
-    #[expect(
-        clippy::expect_used,
-        reason = "CUSTOM_KEYBINDING schema presence is verified in open()"
-    )]
     fn setup_entry(&self, id: &str) -> gio::Settings {
-        let schema = self
-            .source
-            .lookup(CUSTOM_KEYBINDING, true)
-            .expect("looked up when opened");
-        gio::Settings::new_full(&schema, self.backend.as_ref(), Some(&setup_path(id)))
+        gio::Settings::new_full(
+            &self.custom_schema,
+            self.backend.as_ref(),
+            Some(&setup_path(id)),
+        )
     }
 
     /// The paths in the list that are setups' entries, with their ids.
