@@ -20,7 +20,10 @@ src/backend_ui/page.rs
 src/backend_ui/switch.rs
 src/backend_apply.rs
 src/install_failure.rs
-src/onboarding_ui.rs
+src/onboarding_ui/assess.rs
+src/onboarding_ui/mod.rs
+src/onboarding_ui/install.rs
+src/onboarding_ui/render.rs
 src/onboarding/mod.rs
 src/shortcut_ui.rs
 src/list_editor_ui.rs
