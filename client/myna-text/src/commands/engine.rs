@@ -299,164 +299,127 @@ pub(super) fn apply(table: &Table, groups: &[String], text: &str) -> String {
     apply_marked(table, groups, &marked)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "pre-existing long function; kept intact in lint-enablement pass"
-)]
-fn apply_marked(table: &Table, groups: &[String], text: &str) -> String {
-    let toks = tokens(text, table.spaces);
-    let commands = commands(table, groups);
-    let mut cuts: Vec<(usize, usize)> = Vec::new();
-    let mut fired: Vec<Typed> = Vec::new();
-    let mut at = 0;
-    let mut open = 0usize;
-    let tok_text = |t: &Tok| text.get(t.start..t.end).unwrap_or_default();
-    while let Some(cur) = toks.get(at) {
-        if cur.kind == Kind::Mark {
-            at += 1;
-            continue;
-        }
-        let end = (at..toks.len())
-            .find(|&i| toks.get(i).is_some_and(|t| t.kind == Kind::Mark))
-            .unwrap_or(toks.len());
-        let clause: Vec<usize> = (at..end)
-            .filter(|&i| toks.get(i).is_some_and(|t| t.kind == Kind::Word))
-            .collect();
-        let words: Vec<String> = clause
-            .iter()
-            .map(|&i| fold(toks.get(i).map_or("", tok_text)))
-            .collect();
-        // "literal" before a command: the command's words are typed.
-        for from in 0..words.len() {
-            for said in &table.literal {
-                let after = from + said.len();
-                let named = words.get(from..).is_some_and(|w| w.starts_with(said))
-                    && words
-                        .get(after..)
-                        .is_some_and(|w| commands.iter().any(|e| w.starts_with(&e.said)));
-                if named {
-                    if let (Some(first_tok), Some(last_tok)) = (
-                        clause.get(from).and_then(|&i| toks.get(i)),
-                        after
-                            .checked_sub(1)
-                            .and_then(|i| clause.get(i))
-                            .and_then(|&i| toks.get(i)),
-                    ) {
-                        let space = text
-                            .get(last_tok.end..)
-                            .and_then(|s| s.chars().next())
-                            .filter(|c| *c == ' ');
-                        let to = last_tok.end + space.map_or(0, char::len_utf8);
-                        cuts.push((first_tok.start, to));
-                    }
+fn collect_literal_cuts(
+    table: &Table,
+    commands: &[&Entry],
+    text: &str,
+    toks: &[Tok],
+    clause: &[usize],
+    words: &[String],
+    cuts: &mut Vec<(usize, usize)>,
+) {
+    // "literal" before a command: the command's words are typed.
+    for from in 0..words.len() {
+        for said in &table.literal {
+            let after = from + said.len();
+            let named = words.get(from..).is_some_and(|w| w.starts_with(said))
+                && words
+                    .get(after..)
+                    .is_some_and(|w| commands.iter().any(|e| w.starts_with(&e.said)));
+            if named {
+                if let (Some(first_tok), Some(last_tok)) = (
+                    clause.get(from).and_then(|&i| toks.get(i)),
+                    after
+                        .checked_sub(1)
+                        .and_then(|i| clause.get(i))
+                        .and_then(|&i| toks.get(i)),
+                ) {
+                    let space = text
+                        .get(last_tok.end..)
+                        .and_then(|s| s.chars().next())
+                        .filter(|c| *c == ' ');
+                    let to = last_tok.end + space.map_or(0, char::len_utf8);
+                    cuts.push((first_tok.start, to));
                 }
             }
         }
-        let left_mark = (0..at)
-            .rev()
-            .find(|&i| toks.get(i).is_some_and(|t| t.kind != Kind::Space))
-            .is_some_and(|i| toks.get(i).is_some_and(|t| t.kind == Kind::Mark));
-        let found = decompose(&words, &commands)
-            .map(|run| (run, words.len()))
-            .or_else(|| {
-                let run = prefix(&words, &commands, open).filter(|_| left_mark)?;
-                let used: usize = run.iter().map(|e| e.said.len()).sum();
-                Some((run, used))
-            });
-        if let Some((run, used)) = found {
-            let Some((&first, &last)) = clause
-                .first()
-                .zip(used.checked_sub(1).and_then(|i| clause.get(i)))
-            else {
-                at = end;
-                continue;
-            };
-            // The mark before stays if it ends a sentence, unless the run is
-            // punctuation that replaces it; the one after goes. The spaces
-            // between are the commands' own.
-            let mut before = first;
-            while before > 0 && toks.get(before - 1).is_some_and(|t| t.kind == Kind::Space) {
+    }
+}
+
+fn build_fired_command(
+    table: &Table,
+    text: &str,
+    toks: &[Tok],
+    fired: &[Typed],
+    run: &[&Entry],
+    first: usize,
+    last: usize,
+) -> Typed {
+    let tok_text = |t: &Tok| text.get(t.start..t.end).unwrap_or_default();
+    // The mark before stays if it ends a sentence, unless the run is
+    // punctuation that replaces it; the one after goes. The spaces
+    // between are the commands' own.
+    let mut before = first;
+    while before > 0 && toks.get(before - 1).is_some_and(|t| t.kind == Kind::Space) {
+        before -= 1;
+    }
+    if before > 0 {
+        if let Some(mark) = toks.get(before - 1).filter(|t| t.kind == Kind::Mark) {
+            if !tok_text(mark).contains(STOPS) || is_punctuation(run) {
                 before -= 1;
             }
-            if before > 0 {
-                if let Some(mark) = toks.get(before - 1).filter(|t| t.kind == Kind::Mark) {
-                    if !tok_text(mark).contains(STOPS) || is_punctuation(&run) {
-                        before -= 1;
-                    }
-                }
-            }
-            let mut after = last + 1;
-            while toks.get(after).is_some_and(|t| t.kind == Kind::Space) {
-                after += 1;
-            }
-            // A closer keeps the model's full stop after it, unless one
-            // stands before it already.
-            let first_entry = run.first().copied();
-            let last_entry = run.last().copied();
-            let closer = first_entry.is_some_and(|e| e.glue_before)
-                && !last_entry.is_some_and(|e| e.glue_after)
-                && !is_punctuation(&run);
-            let first_start = toks.get(first).map_or(0, |t| t.start);
-            let typed_stop = fired.last().is_some_and(|p| {
-                p.text.ends_with(STOPS)
-                    && text
-                        .get(p.span.1..first_start)
-                        .is_some_and(|s| s.chars().all(|c| class(c) != Kind::Word))
-            });
-            let stopped = typed_stop
-                || before > 0
-                    && toks.get(before).is_some_and(|t| t.kind != Kind::Mark)
-                    && toks
-                        .get(before - 1)
-                        .is_some_and(|t| t.kind == Kind::Mark && tok_text(t).contains(STOPS));
-            let last_end = toks.get(last).map_or(0, |t| t.end);
-            let end = match toks.get(after) {
-                Some(mark)
-                    if mark.kind == Kind::Mark
-                        && !(closer && !stopped && tok_text(mark).contains(STOPS)) =>
-                {
-                    mark.end
-                }
-                _ => last_end,
-            };
-            let span = (toks.get(before).map_or(0, |t| t.start), end);
-            let mut done = typed(&run, table.spaces, span);
-            let ends_sentence = |i: usize| toks.get(i).is_some_and(|t| tok_text(t).contains(STOPS));
-            let swallowed = toks
-                .get(after)
-                .is_some_and(|m| m.kind == Kind::Mark && m.end == end && ends_sentence(after));
-            done.lower =
-                swallowed && !done.capital && is_punctuation(&run) && !done.text.ends_with(STOPS);
-            let opens =
-                first_entry.is_some_and(|e| e.glue_after && !e.glue_before) && !done.capital;
-            let starts = (0..first)
-                .rev()
-                .find(|&i| toks.get(i).is_some_and(|t| t.kind != Kind::Space))
-                .is_none_or(|i| {
-                    toks.get(i).is_some_and(|t| t.kind == Kind::Mark) && ends_sentence(i)
-                });
-            let capped = text
-                .get(first_start..)
-                .and_then(|s| s.chars().next())
-                .is_some_and(char::is_uppercase);
-            done.capital = done.capital || (opens && starts && capped);
-            for entry in &run {
-                open = if is_opener(entry) {
-                    open + 1
-                } else if is_closer(entry) {
-                    open.saturating_sub(1)
-                } else {
-                    open
-                };
-            }
-            fired.push(done);
         }
-        at = end.max(at + 1);
     }
-    if fired.is_empty() && cuts.is_empty() {
-        return text.to_owned();
+    let mut after = last + 1;
+    while toks.get(after).is_some_and(|t| t.kind == Kind::Space) {
+        after += 1;
     }
+    // A closer keeps the model's full stop after it, unless one
+    // stands before it already.
+    let first_entry = run.first().copied();
+    let last_entry = run.last().copied();
+    let closer = first_entry.is_some_and(|e| e.glue_before)
+        && !last_entry.is_some_and(|e| e.glue_after)
+        && !is_punctuation(run);
+    let first_start = toks.get(first).map_or(0, |t| t.start);
+    let typed_stop = fired.last().is_some_and(|p| {
+        p.text.ends_with(STOPS)
+            && text
+                .get(p.span.1..first_start)
+                .is_some_and(|s| s.chars().all(|c| class(c) != Kind::Word))
+    });
+    let stopped = typed_stop
+        || before > 0
+            && toks.get(before).is_some_and(|t| t.kind != Kind::Mark)
+            && toks
+                .get(before - 1)
+                .is_some_and(|t| t.kind == Kind::Mark && tok_text(t).contains(STOPS));
+    let last_end = toks.get(last).map_or(0, |t| t.end);
+    let end = match toks.get(after) {
+        Some(mark)
+            if mark.kind == Kind::Mark
+                && !(closer && !stopped && tok_text(mark).contains(STOPS)) =>
+        {
+            mark.end
+        }
+        _ => last_end,
+    };
+    let span = (toks.get(before).map_or(0, |t| t.start), end);
+    let mut done = typed(run, table.spaces, span);
+    let ends_sentence = |i: usize| toks.get(i).is_some_and(|t| tok_text(t).contains(STOPS));
+    let swallowed = toks
+        .get(after)
+        .is_some_and(|m| m.kind == Kind::Mark && m.end == end && ends_sentence(after));
+    done.lower = swallowed && !done.capital && is_punctuation(run) && !done.text.ends_with(STOPS);
+    let opens = first_entry.is_some_and(|e| e.glue_after && !e.glue_before) && !done.capital;
+    let starts = (0..first)
+        .rev()
+        .find(|&i| toks.get(i).is_some_and(|t| t.kind != Kind::Space))
+        .is_none_or(|i| toks.get(i).is_some_and(|t| t.kind == Kind::Mark) && ends_sentence(i));
+    let capped = text
+        .get(first_start..)
+        .and_then(|s| s.chars().next())
+        .is_some_and(char::is_uppercase);
+    done.capital = done.capital || (opens && starts && capped);
+    done
+}
 
+fn assemble_output(
+    text: &str,
+    use_spaces: bool,
+    fired: &[Typed],
+    cuts: &[(usize, usize)],
+) -> String {
     // The text between two spans, with the literal's word cut out.
     let plain = |from: usize, to: usize| -> String {
         let mut out = String::new();
@@ -495,13 +458,11 @@ fn apply_marked(table: &Table, groups: &[String], text: &str) -> String {
         }
         if !part.trim().is_empty() {
             *lower = false;
-        }
-        if !part.trim().is_empty() {
             *join = Join::Free;
         }
         out.push_str(&part);
     };
-    for command in &fired {
+    for command in fired {
         let before = plain(cursor, command.span.0.max(cursor));
         place(
             &mut out,
@@ -512,11 +473,11 @@ fn apply_marked(table: &Table, groups: &[String], text: &str) -> String {
             &mut lower,
         );
         let spaced = !out.trim().is_empty() && !out.ends_with(char::is_whitespace);
-        if spaced && table.spaces && !command.glue_before && join != Join::Glued {
+        if spaced && use_spaces && !command.glue_before && join != Join::Glued {
             out.push(' ');
         }
         out.push_str(&command.text);
-        join = if command.glue_after || !table.spaces {
+        join = if command.glue_after || !use_spaces {
             Join::Glued
         } else {
             Join::Spaced
@@ -528,4 +489,67 @@ fn apply_marked(table: &Table, groups: &[String], text: &str) -> String {
     let rest = plain(cursor, text.len());
     place(&mut out, rest, false, &mut join, &mut capital, &mut lower);
     out
+}
+
+fn apply_marked(table: &Table, groups: &[String], text: &str) -> String {
+    let toks = tokens(text, table.spaces);
+    let commands = commands(table, groups);
+    let mut cuts: Vec<(usize, usize)> = Vec::new();
+    let mut fired: Vec<Typed> = Vec::new();
+    let mut at = 0;
+    let mut open = 0usize;
+    let tok_text = |t: &Tok| text.get(t.start..t.end).unwrap_or_default();
+    while let Some(cur) = toks.get(at) {
+        if cur.kind == Kind::Mark {
+            at += 1;
+            continue;
+        }
+        let end = (at..toks.len())
+            .find(|&i| toks.get(i).is_some_and(|t| t.kind == Kind::Mark))
+            .unwrap_or(toks.len());
+        let clause: Vec<usize> = (at..end)
+            .filter(|&i| toks.get(i).is_some_and(|t| t.kind == Kind::Word))
+            .collect();
+        let words: Vec<String> = clause
+            .iter()
+            .map(|&i| fold(toks.get(i).map_or("", tok_text)))
+            .collect();
+        collect_literal_cuts(table, &commands, text, &toks, &clause, &words, &mut cuts);
+        let left_mark = (0..at)
+            .rev()
+            .find(|&i| toks.get(i).is_some_and(|t| t.kind != Kind::Space))
+            .is_some_and(|i| toks.get(i).is_some_and(|t| t.kind == Kind::Mark));
+        let found = decompose(&words, &commands)
+            .map(|run| (run, words.len()))
+            .or_else(|| {
+                let run = prefix(&words, &commands, open).filter(|_| left_mark)?;
+                let used: usize = run.iter().map(|e| e.said.len()).sum();
+                Some((run, used))
+            });
+        if let Some((run, used)) = found {
+            let Some((&first, &last)) = clause
+                .first()
+                .zip(used.checked_sub(1).and_then(|i| clause.get(i)))
+            else {
+                at = end;
+                continue;
+            };
+            let done = build_fired_command(table, text, &toks, &fired, &run, first, last);
+            for entry in &run {
+                open = if is_opener(entry) {
+                    open + 1
+                } else if is_closer(entry) {
+                    open.saturating_sub(1)
+                } else {
+                    open
+                };
+            }
+            fired.push(done);
+        }
+        at = end.max(at + 1);
+    }
+    if fired.is_empty() && cuts.is_empty() {
+        return text.to_owned();
+    }
+    assemble_output(text, table.spaces, &fired, &cuts)
 }

@@ -68,137 +68,69 @@ fn follow_look(caption: &overlay::Caption, last: &RefCell<Option<Look>>, wire: &
     last.replace(Some(now));
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "pre-existing long function; kept intact in lint-enablement pass"
-)]
-fn activate(app: &adw::Application) {
-    type RenderSlot = Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>;
-    if let Some(window) = app.active_window() {
-        window.present();
+type RenderSlot = Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>;
+
+fn sync_speaker_chips(
+    chip_bar: &gtk::Box,
+    chip_key: &RefCell<String>,
+    speakers: &[u32],
+    names_snap: &HashMap<u32, String>,
+    speaker_names: &Rc<RefCell<HashMap<u32, String>>>,
+    last: &Rc<RefCell<String>>,
+    show_cell: &RenderSlot,
+) {
+    let key = speakers
+        .iter()
+        .map(|id| format!("{id}:{}", resolved_speaker_name(*id, names_snap)))
+        .collect::<Vec<_>>()
+        .join("|");
+    if *chip_key.borrow() == key {
         return;
     }
-    overlay::install_css();
-    let caption = overlay::Caption::new(overlay::Style::default());
-    let (window, title_box, _reveal) = overlay::window(app, "", &caption);
-    window.set_default_size(720, 150);
-    let title = title_box
-        .first_child()
-        .and_then(|icon| icon.next_sibling())
-        .and_downcast::<gtk::Label>();
-    // Clickable speaker chips beside the title pill (session-only in-memory names).
-    let chip_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-    if let Some(pill_box) = title_box.downcast_ref::<gtk::Box>() {
-        pill_box.append(&chip_bar);
+    chip_key.replace(key);
+    while let Some(child) = chip_bar.first_child() {
+        chip_bar.remove(&child);
     }
-    let speaker_names: Rc<RefCell<HashMap<u32, String>>> = Rc::default();
-    let chip_key: Rc<RefCell<String>> = Rc::default();
-    let preferred = preferred();
-    let look: Rc<RefCell<Option<Look>>> = Rc::default();
-    let last = Rc::new(RefCell::new(String::new()));
-    let presence = Rc::new(RefCell::new(model::Presence::default()));
-    let show: RenderSlot = Rc::default();
-    let render = {
-        let (window, caption, look) = (window.clone(), caption.clone(), Rc::clone(&look));
-        let (last, presence) = (Rc::clone(&last), Rc::clone(&presence));
-        let (chip_bar, speaker_names, chip_key) = (
-            chip_bar.clone(),
-            Rc::clone(&speaker_names),
-            Rc::clone(&chip_key),
+    for &id in speakers {
+        let label = resolved_speaker_name(id, names_snap);
+        let chip = gtk::MenuButton::builder()
+            .label(&label)
+            .css_classes(["pill", "flat"])
+            .build();
+        let pop = gtk::Popover::new();
+        let entry = gtk::Entry::builder()
+            .text(names_snap.get(&id).map_or("", String::as_str))
+            .placeholder_text(format!("Speaker {id}"))
+            .build();
+        pop.set_child(Some(&entry));
+        chip.set_popover(Some(&pop));
+        let (names_ref, last_ref, show_ref, pop_ref) = (
+            Rc::clone(speaker_names),
+            Rc::clone(last),
+            Rc::clone(show_cell),
+            pop.clone(),
         );
-        let show_cell = Rc::clone(&show);
-        Rc::new(move |json: &str| {
-            if *last.borrow() != json {
-                last.replace(json.to_owned());
+        entry.connect_activate(move |e| {
+            let raw = e.text().to_string();
+            if raw.trim().is_empty() {
+                names_ref.borrow_mut().remove(&id);
+            } else {
+                names_ref.borrow_mut().insert(id, raw.trim().to_owned());
             }
-            let captions = model::parse(json);
-            let chosen = model::choose(&captions, preferred.as_deref());
-            let fade = look.borrow().as_ref().is_none_or(Look::fades);
-            let up = presence
-                .borrow_mut()
-                .visible(chosen, std::time::Instant::now(), fade);
-            let notice = presence
-                .borrow()
-                .notice(std::time::Instant::now())
-                .map(|n| format!("{n}\n"));
-            let names_snap = speaker_names.borrow().clone();
-            match model::view_with_names(&captions, preferred.as_deref(), &names_snap)
-                .filter(|_| up)
-            {
-                Some(view) => {
-                    if let Some(label) = &title {
-                        label.set_text(&view.title);
-                    }
-                    let key = view
-                        .speakers
-                        .iter()
-                        .map(|id| format!("{id}:{}", resolved_speaker_name(*id, &names_snap)))
-                        .collect::<Vec<_>>()
-                        .join("|");
-                    if *chip_key.borrow() != key {
-                        chip_key.replace(key);
-                        while let Some(child) = chip_bar.first_child() {
-                            chip_bar.remove(&child);
-                        }
-                        for &id in &view.speakers {
-                            let label = resolved_speaker_name(id, &names_snap);
-                            let chip = gtk::MenuButton::builder()
-                                .label(&label)
-                                .css_classes(["pill", "flat"])
-                                .build();
-                            let pop = gtk::Popover::new();
-                            let entry = gtk::Entry::builder()
-                                .text(names_snap.get(&id).map_or("", String::as_str))
-                                .placeholder_text(format!("Speaker {id}"))
-                                .build();
-                            pop.set_child(Some(&entry));
-                            chip.set_popover(Some(&pop));
-                            let (names_ref, last_ref, show_ref, pop_ref) = (
-                                Rc::clone(&speaker_names),
-                                Rc::clone(&last),
-                                Rc::clone(&show_cell),
-                                pop.clone(),
-                            );
-                            entry.connect_activate(move |e| {
-                                let raw = e.text().to_string();
-                                if raw.trim().is_empty() {
-                                    names_ref.borrow_mut().remove(&id);
-                                } else {
-                                    names_ref.borrow_mut().insert(id, raw.trim().to_owned());
-                                }
-                                pop_ref.popdown();
-                                if let Some(cb) = show_ref.borrow().as_ref() {
-                                    cb(&last_ref.borrow().clone());
-                                }
-                            });
-                            chip_bar.append(&chip);
-                        }
-                    }
-                    let (text, stable) = match notice {
-                        Some(note) => (format!("{note}{}", view.text), note.len() + view.stable),
-                        None => (view.text, view.stable),
-                    };
-                    caption.set_text(text, stable);
-                    if !window.is_visible() {
-                        window.present();
-                    }
-                }
-                None => window.set_visible(false),
+            pop_ref.popdown();
+            if let Some(cb) = show_ref.borrow().as_ref() {
+                cb(&last_ref.borrow().clone());
             }
-        })
-    };
-    let render_copy = Rc::clone(&render);
-    let render_dyn: Rc<dyn Fn(&str)> = render_copy;
-    show.replace(Some(render_dyn));
-    let show = render;
-    glib::timeout_add_local(std::time::Duration::from_millis(250), {
-        let (show, last) = (Rc::clone(&show), Rc::clone(&last));
-        move || {
-            let json = last.borrow().clone();
-            show(&json);
-            glib::ControlFlow::Continue
-        }
-    });
+        });
+        chip_bar.append(&chip);
+    }
+}
+
+fn connect_dbus_proxy(
+    show: &Rc<dyn Fn(&str)>,
+    caption: &overlay::Caption,
+    look: &Rc<RefCell<Option<Look>>>,
+) {
     let proxy: Rc<RefCell<Option<gio::DBusProxy>>> = Rc::default();
     gio::DBusProxy::for_bus(
         gio::BusType::Session,
@@ -260,6 +192,87 @@ fn activate(app: &adw::Application) {
             }
         ),
     );
+}
+
+fn activate(app: &adw::Application) {
+    if let Some(window) = app.active_window() {
+        window.present();
+        return;
+    }
+    overlay::install_css();
+    let caption = overlay::Caption::new(overlay::Style::default());
+    let (window, title_box, _reveal) = overlay::window(app, "", &caption);
+    window.set_default_size(720, 150);
+    let title = title_box
+        .first_child()
+        .and_then(|icon| icon.next_sibling())
+        .and_downcast::<gtk::Label>();
+    // Clickable speaker chips beside the title pill (session-only in-memory names).
+    let chip_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    if let Some(pill_box) = title_box.downcast_ref::<gtk::Box>() {
+        pill_box.append(&chip_bar);
+    }
+    let speaker_names: Rc<RefCell<HashMap<u32, String>>> = Rc::default();
+    let chip_key: Rc<RefCell<String>> = Rc::default();
+    let preferred = preferred();
+    let look: Rc<RefCell<Option<Look>>> = Rc::default();
+    let last = Rc::new(RefCell::new(String::new()));
+    let presence = Rc::new(RefCell::new(model::Presence::default()));
+    let show_slot: RenderSlot = Rc::default();
+    let show: Rc<dyn Fn(&str)> = {
+        let (window, caption, look) = (window.clone(), caption.clone(), Rc::clone(&look));
+        let (last, presence) = (Rc::clone(&last), Rc::clone(&presence));
+        let show_cell = Rc::clone(&show_slot);
+        Rc::new(move |json: &str| {
+            if *last.borrow() != json {
+                last.replace(json.to_owned());
+            }
+            let captions = model::parse(json);
+            let chosen = model::choose(&captions, preferred.as_deref());
+            let fade = look.borrow().as_ref().is_none_or(Look::fades);
+            let now = std::time::Instant::now();
+            let up = presence.borrow_mut().visible(chosen, now, fade);
+            let notice = presence.borrow().notice(now).map(|n| format!("{n}\n"));
+            let names_snap = speaker_names.borrow().clone();
+            match model::view_with_names(&captions, preferred.as_deref(), &names_snap)
+                .filter(|_| up)
+            {
+                Some(view) => {
+                    if let Some(label) = &title {
+                        label.set_text(&view.title);
+                    }
+                    sync_speaker_chips(
+                        &chip_bar,
+                        &chip_key,
+                        &view.speakers,
+                        &names_snap,
+                        &speaker_names,
+                        &last,
+                        &show_cell,
+                    );
+                    let (text, stable) = match notice {
+                        Some(note) => (format!("{note}{}", view.text), note.len() + view.stable),
+                        None => (view.text, view.stable),
+                    };
+                    caption.set_text(text, stable);
+                    if !window.is_visible() {
+                        window.present();
+                    }
+                }
+                None => window.set_visible(false),
+            }
+        })
+    };
+    show_slot.replace(Some(Rc::clone(&show)));
+    glib::timeout_add_local(std::time::Duration::from_millis(250), {
+        let (show, last) = (Rc::clone(&show), Rc::clone(&last));
+        move || {
+            let json = last.borrow().clone();
+            show(&json);
+            glib::ControlFlow::Continue
+        }
+    });
+    connect_dbus_proxy(&show, &caption, &look);
     // The application is held while the window is hidden for want of captions.
     std::mem::forget(app.hold());
 }

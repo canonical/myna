@@ -189,102 +189,67 @@ fn uncomment(value: &str) -> &str {
     at.and_then(|at| value.get(..at)).unwrap_or(value).trim()
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "pre-existing long function; kept intact in lint-enablement pass"
-)]
-pub(crate) fn parse(source: &str) -> Result<Table, Error> {
-    let mut table = Table {
-        status: Status::Draft,
-        default: Vec::new(),
-        spaces: true,
-        groups: Vec::new(),
-        literal: Vec::new(),
-        examples: Vec::new(),
+fn parse_section_header(
+    rest: &str,
+    line: usize,
+    table: &mut Table,
+    section: &mut String,
+) -> Result<(), Error> {
+    let Some((name, _)) = rest.split_once(']') else {
+        return fail(line, "a section needs a closing ]");
     };
-    let (mut status, mut section) = (None, String::new());
-    // The entries wait as text until `spaces` is known, wherever [meta] is.
-    let mut pending: Vec<(usize, usize, String, String)> = Vec::new();
-    let mut literal: Vec<(usize, String)> = Vec::new();
-    for (number, raw) in source.lines().enumerate() {
-        let line = number + 1;
-        let text = raw.trim();
-        if text.is_empty() || text.starts_with('#') {
-            continue;
-        }
-        if let Some(rest) = text.strip_prefix('[') {
-            let Some((name, _)) = rest.split_once(']') else {
-                return fail(line, "a section needs a closing ]");
-            };
-            name.trim().clone_into(&mut section);
-            if section.is_empty() {
-                return fail(line, "a section needs a name");
-            }
-            if !matches!(section.as_str(), "meta" | "literal" | "examples")
-                && !table.groups.iter().any(|g| g.name == section)
-            {
-                table.groups.push(Group {
-                    name: section.clone(),
-                    entries: Vec::new(),
-                });
-            }
-            continue;
-        }
-        match section.as_str() {
-            "" => return fail(line, "a line needs a [section] first"),
-            "literal" => literal.push((line, uncomment(text).to_owned())),
-            _ => {
-                let Some((key, value)) = text.split_once('=') else {
-                    return fail(line, "expected `phrase = typed text`");
-                };
-                let (key, value) = (key.trim(), value.trim());
-                if key.is_empty() {
-                    return fail(line, "nothing before =");
-                }
-                match section.as_str() {
-                    "meta" => {
-                        let value = uncomment(value);
-                        match key {
-                            "default" => {
-                                table.default =
-                                    value.split_whitespace().map(str::to_owned).collect();
-                            }
-                            "status" => {
-                                status = Some(match value {
-                                    "draft" => Status::Draft,
-                                    "reviewed" => Status::Reviewed,
-                                    _ => return fail(line, "status is draft or reviewed"),
-                                });
-                            }
-                            "spaces" => {
-                                table.spaces = match value {
-                                    "yes" => true,
-                                    "no" => false,
-                                    _ => return fail(line, "spaces is yes or no"),
-                                }
-                            }
-                            other => return fail(line, format!("unknown setting {other}")),
-                        }
-                    }
-                    "examples" => {
-                        let said: String =
-                            unescape(key, line)?.into_iter().map(|(c, _)| c).collect();
-                        let typed: String =
-                            unescape(value, line)?.into_iter().map(|(c, _)| c).collect();
-                        table.examples.push((said, typed));
-                    }
-                    group => {
-                        let at = table
-                            .groups
-                            .iter()
-                            .position(|g| g.name == group)
-                            .unwrap_or(0);
-                        pending.push((line, at, key.to_owned(), value.to_owned()));
-                    }
-                }
-            }
-        }
+    name.trim().clone_into(section);
+    if section.is_empty() {
+        return fail(line, "a section needs a name");
     }
+    if !matches!(section.as_str(), "meta" | "literal" | "examples")
+        && !table.groups.iter().any(|g| g.name == *section)
+    {
+        table.groups.push(Group {
+            name: section.clone(),
+            entries: Vec::new(),
+        });
+    }
+    Ok(())
+}
+
+fn parse_meta_setting(
+    key: &str,
+    value: &str,
+    line: usize,
+    table: &mut Table,
+    status: &mut Option<Status>,
+) -> Result<(), Error> {
+    let value = uncomment(value);
+    match key {
+        "default" => {
+            table.default = value.split_whitespace().map(str::to_owned).collect();
+        }
+        "status" => {
+            *status = Some(match value {
+                "draft" => Status::Draft,
+                "reviewed" => Status::Reviewed,
+                _ => return fail(line, "status is draft or reviewed"),
+            });
+        }
+        "spaces" => {
+            table.spaces = match value {
+                "yes" => true,
+                "no" => false,
+                _ => return fail(line, "spaces is yes or no"),
+            };
+        }
+        other => return fail(line, format!("unknown setting {other}")),
+    }
+    Ok(())
+}
+
+fn finalize_table(
+    table: &mut Table,
+    status: Option<Status>,
+    pending: Vec<(usize, usize, String, String)>,
+    literal: Vec<(usize, String)>,
+) -> Result<(), Error> {
     let Some(status) = status else {
         return fail(1, "[meta] needs a status");
     };
@@ -311,6 +276,65 @@ pub(crate) fn parse(source: &str) -> Result<Table, Error> {
             return fail(1, format!("default names no group {name}"));
         }
     }
+    Ok(())
+}
+
+pub(crate) fn parse(source: &str) -> Result<Table, Error> {
+    let mut table = Table {
+        status: Status::Draft,
+        default: Vec::new(),
+        spaces: true,
+        groups: Vec::new(),
+        literal: Vec::new(),
+        examples: Vec::new(),
+    };
+    let (mut status, mut section) = (None, String::new());
+    // The entries wait as text until `spaces` is known, wherever [meta] is.
+    let mut pending: Vec<(usize, usize, String, String)> = Vec::new();
+    let mut literal: Vec<(usize, String)> = Vec::new();
+    for (number, raw) in source.lines().enumerate() {
+        let line = number + 1;
+        let text = raw.trim();
+        if text.is_empty() || text.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = text.strip_prefix('[') {
+            parse_section_header(rest, line, &mut table, &mut section)?;
+            continue;
+        }
+        match section.as_str() {
+            "" => return fail(line, "a line needs a [section] first"),
+            "literal" => literal.push((line, uncomment(text).to_owned())),
+            _ => {
+                let Some((key, value)) = text.split_once('=') else {
+                    return fail(line, "expected `phrase = typed text`");
+                };
+                let (key, value) = (key.trim(), value.trim());
+                if key.is_empty() {
+                    return fail(line, "nothing before =");
+                }
+                match section.as_str() {
+                    "meta" => parse_meta_setting(key, value, line, &mut table, &mut status)?,
+                    "examples" => {
+                        let said: String =
+                            unescape(key, line)?.into_iter().map(|(c, _)| c).collect();
+                        let typed: String =
+                            unescape(value, line)?.into_iter().map(|(c, _)| c).collect();
+                        table.examples.push((said, typed));
+                    }
+                    group => {
+                        let at = table
+                            .groups
+                            .iter()
+                            .position(|g| g.name == group)
+                            .unwrap_or(0);
+                        pending.push((line, at, key.to_owned(), value.to_owned()));
+                    }
+                }
+            }
+        }
+    }
+    finalize_table(&mut table, status, pending, literal)?;
     Ok(table)
 }
 
