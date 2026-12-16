@@ -292,7 +292,7 @@ pub fn recommendation_label(family: Family, user_language: Option<&str>) -> Name
 /// `snap_name` is of no known family.
 pub fn cannot_run_on(snap_name: &str, language: &str) -> Option<String> {
     let family = Family::from_snap_name(snap_name)?;
-    let language = myna_core::text::Tongue::parse(language).language;
+    let language = myna_graphs::text::Tongue::parse(language).language;
     if family.languages().contains(&language.as_str()) {
         return None;
     }

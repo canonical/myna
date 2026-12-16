@@ -753,3 +753,13 @@ why = "The standalone developer CLI inserts server/src into sys.path before impo
 path = "server/src/myna/testbed/whisper_normalizers/english.py"
 lint = "C901"
 why = "Frozen OpenAI v20250625 number grammar is kept in upstream order to preserve normalization semantics."
+
+[[python.approved]]
+path = "server/tests/test_testflinger_submit.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_testflinger_submit.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."

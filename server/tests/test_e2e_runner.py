@@ -509,7 +509,8 @@ def test_the_backends_fetched_by_an_earlier_copy_are_seeded_and_the_new_ones_kep
     saved = [i for i, c in enumerate(calls) if "file pull" in c and "snapd/cache/" in c]
     assert seeded < refreshed < saved[0], calls
     # Only the blob the host lacks comes back, not the whole cache.
-    assert len(saved) == 1 and calls[saved[0]].split()[2].endswith("snapd/cache/fresh"), calls
+    assert len(saved) == 1, calls
+    assert calls[saved[0]].split()[2].endswith("snapd/cache/fresh"), calls
 
 
 def test_a_backend_blob_older_than_three_days_is_dropped_and_a_newer_one_kept(rig: Path) -> None:

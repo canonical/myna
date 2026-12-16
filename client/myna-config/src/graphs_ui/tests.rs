@@ -872,7 +872,7 @@ fn captions_grey_whisper_with_its_reason_and_dictation_picks_it() {
     });
 }
 
-/// FunASR in use beside Parakeet.
+/// `FunASR` in use beside Parakeet.
 struct FunAsrInUse;
 
 impl crate::processing_ui::ModelHub for FunAsrInUse {
@@ -905,8 +905,8 @@ fn the_model_menu_says_funasr_cannot_run_on_english_and_not_on_chinese() {
     crate::ui::on_gtk_thread(|| {
         let (ui, _hub, _asked) = with_switches();
         let hub = Rc::new(FunAsrInUse);
-        let weak: std::rc::Weak<dyn crate::processing_ui::ModelHub> =
-            Rc::downgrade(&(hub.clone() as Rc<dyn crate::processing_ui::ModelHub>));
+        let shared: Rc<dyn crate::processing_ui::ModelHub> = Rc::<FunAsrInUse>::clone(&hub);
+        let weak = Rc::downgrade(&shared);
         ui.set_model_hub(weak);
         let says = |language: &str, own: Option<&str>| -> Vec<String> {
             ui.settings.set_string("language", language).unwrap();

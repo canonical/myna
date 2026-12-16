@@ -36,7 +36,7 @@ impl OnboardingUi {
                 .values()
                 .any(|install| matches!(install, Install::Running(_)));
         if let Some(page) = self.window.navigation().visible_page() {
-            page.set_can_pop(!setting_up && !(step == Step::Components && installing));
+            page.set_can_pop(!(setting_up || (step == Step::Components && installing)));
         }
 
         // An insensitive button drops the window's focus, and a screen reader

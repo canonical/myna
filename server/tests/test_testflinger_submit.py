@@ -107,9 +107,9 @@ class Lab:
         self.here.mkdir(parents=True)
         for name in ("submit.sh", "job.yaml"):
             shutil.copy(REPO / "tests/testflinger" / name, self.here / name)
-        subprocess.run(["git", "init", "-q", str(self.tree)], check=True)
-        subprocess.run(
-            [
+        subprocess.run(["git", "init", "-q", str(self.tree)], check=True)  # noqa: S603, S607 - trusted local argv; approval in lint-suppressions.toml
+        subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            [  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
                 "git",
                 "-C",
                 str(self.tree),
@@ -155,8 +155,8 @@ class Lab:
 
     def start(self, queues: str, suite: str = "accuracy", **env: str) -> subprocess.Popen[str]:
         (self.root / "script.json").write_text(json.dumps(self.script))
-        return subprocess.Popen(
-            ["bash", str(self.here / "submit.sh"), queues, suite],
+        return subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            ["bash", str(self.here / "submit.sh"), queues, suite],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -330,7 +330,7 @@ def test_a_sole_queue_held_by_a_sibling_keeps_waiting_past_the_short_limit(lab: 
 def test_a_sole_queue_with_nothing_free_gives_up_at_its_own_limit(lab: Lab) -> None:
     lab.queue(PAPAT, "test", running=True)
     lab.job(PAPAT, "job-p", "waiting")
-    rc, out, took = lab.run(PAPAT, BUSY_WAIT_SECS="0", WAIT_LIMIT_SECS="2")
+    rc, _out, took = lab.run(PAPAT, BUSY_WAIT_SECS="0", WAIT_LIMIT_SECS="2")
     assert rc == 1
     assert "cancel:job-p" in lab.calls()
     assert 1 <= took < AT_ONCE

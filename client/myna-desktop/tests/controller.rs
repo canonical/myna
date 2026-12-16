@@ -1360,7 +1360,7 @@ fn held_text_is_typed_after_a_failure_and_dropped_on_a_cancel() {
     let stopped =
         |outcome| held_dictation_released(outcome, true, Endings::default(), Duration::ZERO).0;
     assert_eq!(stopped(failed()), ["ONE. TWO. THREE. FO"]);
-    assert!(stopped(SessionOutcome::Aborted).is_empty());
+    assert_eq!(stopped(SessionOutcome::Aborted), <[String; 0]>::default());
 }
 
 /// A dictation whose steps hold text, stopped by the release: what the
@@ -1407,8 +1407,7 @@ fn stopped_held_dictation(
         .build()
         .unwrap();
     rt.block_on(controller.run());
-    let commits = inject_log.lock().unwrap().commits.clone();
-    commits
+    inject_log.lock().unwrap().commits.clone()
 }
 
 /// Mutter keeps only the last of the commits it gets within one dispatch

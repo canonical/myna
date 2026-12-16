@@ -16,8 +16,8 @@ use crate::onboarding::{
     ComponentId, ComponentState, ModelOffer, Step, failed_set_up_step, flag_enabled, installs,
     next_install, set_up_plan, set_up_steps, settled,
 };
-use crate::ports::SystemConfiguratorError;
-use crate::snap_changes::{failed_install, pending_install};
+use crate::ports::{SystemConfigurator, SystemConfiguratorError};
+use crate::snap_changes::{ChangeInProgress, failed_install, pending_install};
 use crate::snap_install::{ChangeFailure, Follow, follow_change_observed};
 use crate::ui;
 
@@ -421,6 +421,47 @@ async fn stop_change(
     ui.render();
 }
 
+/// Show how far each of a set-up's `snaps` is, as snapd's `changes` say, or
+/// that they could not be read. Returns the changes Cancel is to stop.
+fn show_set_up(
+    ui: &Rc<OnboardingUi>,
+    snaps: &[(ComponentId, &'static str, u64)],
+    trackers: &mut BTreeMap<ComponentId, Tracker>,
+    changes: Option<&[ChangeInProgress]>,
+    stall: std::time::Duration,
+) -> Vec<String> {
+    let mut to_stop = Vec::new();
+    for (id, snap, expected) in snaps {
+        let progress = if let Some(changes) = changes {
+            let Some(change) = pending_install(changes, snap) else {
+                continue;
+            };
+            // Cancel stands until the run ends: the helper starts its next
+            // command by itself, and its change is stopped as it appears.
+            if ui.cancelling.get() {
+                to_stop.push(change.id().to_owned());
+            }
+            ui.run_step.set(Some(*id));
+            trackers
+                .entry(*id)
+                .or_insert_with(|| Tracker::new(*expected, stall))
+                .observe(change, Instant::now())
+        } else {
+            // Nothing is known of the download: age the last reading, so a
+            // silent snapd does not leave "downloading" on the page.
+            let Some(tracker) = trackers.get_mut(id) else {
+                continue;
+            };
+            tracker.unreadable(Instant::now())
+        };
+        ui.installs
+            .borrow_mut()
+            .insert(*id, Install::Running(progress));
+        ui.render();
+    }
+    to_stop
+}
+
 /// `steps` as one privileged set-up, one prompt: the flag, the snaps and the
 /// model's connect (`onboarding::set_up_plan`). snapd's changes are read
 /// meanwhile, so the line under the button names the snap installing and its
@@ -459,7 +500,6 @@ async fn set_up_step(
         }
     });
     let mut trackers: BTreeMap<ComponentId, Tracker> = BTreeMap::new();
-    let wizard = ui.clone();
     let outcome = loop {
         if let Some(outcome) = finished.take() {
             break outcome;
@@ -468,48 +508,13 @@ async fn set_up_step(
             return Err(cancelled);
         }
         let read = configurator.changes_in_progress(cancellation.clone()).await;
-        let Some(ui) = ui.upgrade() else {
+        let Some(strong) = ui.upgrade() else {
             return Err(cancelled);
         };
-        if read.is_err() {
-            // Nothing is known of the download: age the last reading, so a
-            // silent snapd does not leave "downloading" on the page.
-            for (id, _, _) in &snaps {
-                if let Some(tracker) = trackers.get_mut(id) {
-                    let progress = tracker.unreadable(Instant::now());
-                    ui.installs
-                        .borrow_mut()
-                        .insert(*id, Install::Running(progress));
-                    ui.render();
-                }
-            }
-        }
-        let mut to_stop = Vec::new();
-        if let Ok(changes) = read {
-            for (id, snap, expected) in &snaps {
-                let Some(change) = pending_install(&changes, snap) else {
-                    continue;
-                };
-                // Cancel stands until the run ends: the helper starts its
-                // next command by itself, and its change is stopped as it
-                // appears.
-                if ui.cancelling.get() {
-                    to_stop.push(change.id().to_owned());
-                }
-                let progress = trackers
-                    .entry(*id)
-                    .or_insert_with(|| Tracker::new(*expected, stall))
-                    .observe(change, Instant::now());
-                ui.run_step.set(Some(*id));
-                ui.installs
-                    .borrow_mut()
-                    .insert(*id, Install::Running(progress));
-                ui.render();
-            }
-        }
-        drop(ui);
+        let to_stop = show_set_up(&strong, &snaps, &mut trackers, read.as_deref().ok(), stall);
+        drop(strong);
         for change in to_stop {
-            stop_change(&wizard, configurator.as_ref(), &change).await;
+            stop_change(ui, configurator.as_ref(), &change).await;
         }
         glib::timeout_future(interval).await;
     };
