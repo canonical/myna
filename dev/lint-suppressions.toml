@@ -327,11 +327,6 @@ lint = "clippy::expect_used"
 why = "derived Serialize on Document cannot fail"
 
 [[rust.approved]]
-path = "client/myna-hud/src/bus.rs"
-lint = "clippy::expect_used"
-why = "HUD property-watcher thread spawn failure is unrecoverable for live updates"
-
-[[rust.approved]]
 path = "client/myna-hud/src/pill.rs"
 lint = "clippy::expect_used"
 why = "embedded myna-hud.gresource is compiled into the binary by build.rs"
@@ -375,11 +370,6 @@ why = "pre-existing long function; kept intact in lint-enablement pass"
 
 [[rust.approved]]
 path = "client/myna-audio/src/playback.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; kept intact in lint-enablement pass"
-
-[[rust.approved]]
-path = "client/myna-captions/src/main.rs"
 lint = "clippy::too_many_lines"
 why = "pre-existing long function; kept intact in lint-enablement pass"
 
@@ -479,32 +469,7 @@ lint = "clippy::too_many_lines"
 why = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
 
 [[rust.approved]]
-path = "client/myna-hud/src/lab.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-hud-long-functions"
-
-[[rust.approved]]
-path = "client/myna-hud/src/ribbon.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-hud-long-functions"
-
-[[rust.approved]]
-path = "client/myna-hud/src/shader.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-hud-long-functions"
-
-[[rust.approved]]
 path = "client/myna-orchestrator/src/runner/mod.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; kept intact in lint-enablement pass"
-
-[[rust.approved]]
-path = "client/myna-text/src/commands/engine.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; kept intact in lint-enablement pass"
-
-[[rust.approved]]
-path = "client/myna-text/src/commands/table.rs"
 lint = "clippy::too_many_lines"
 why = "pre-existing long function; kept intact in lint-enablement pass"
 
