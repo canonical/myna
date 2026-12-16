@@ -5,7 +5,8 @@
 #     --output=po/myna-desktop.pot --files-from=po/POTFILES.in
 src/indicator/mod.rs
 src/indicator/notify.rs
-src/controller.rs
+src/controller/mod.rs
+src/controller/state.rs
 src/process/deliver.rs
 src/process/pipeline.rs
 src/activity.rs
