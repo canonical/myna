@@ -1,0 +1,367 @@
+use std::path::PathBuf;
+
+use async_trait::async_trait;
+
+use crate::addons::{is_addon, is_addon_component};
+use crate::command::CancellationToken;
+use crate::diagnostics::InstalledSnap;
+use crate::domain::ContentConnections;
+use crate::ports::SnapdObserver;
+use crate::snap_changes::{ChangeInProgress, parse_history};
+
+use super::protocol::{
+    ABORT_BODY, CHANGES_ALL, CONTENT_CONNECTIONS, SNAPS, Started, blocking_apply_interface_action,
+    blocking_change, blocking_changes_in_progress, blocking_get, blocking_read, blocking_start,
+    blocking_user_daemons_enabled, install_body, removal_body,
+};
+use super::{
+    DEFAULT_SNAPD_SOCKET, InterfaceAction, SnapdClient, SnapdError, SnapdOutcome, SnapdReads,
+    SnapdTimeouts, is_valid_change_id, is_valid_snap_name, worker_panicked,
+};
+
+/// Real snapd client. Runs blocking Unix-socket I/O off the GTK main loop via
+/// [`gio::spawn_blocking`] so callers on the main context are never blocked.
+#[derive(Clone, Debug)]
+pub struct UnixSocketSnapdClient {
+    socket_path: PathBuf,
+    timeouts: SnapdTimeouts,
+}
+
+impl UnixSocketSnapdClient {
+    pub fn new() -> Self {
+        Self::with_socket(DEFAULT_SNAPD_SOCKET)
+    }
+
+    /// The content connections, read on this thread: for the blocking
+    /// pool only.
+    pub fn content_connections_blocking(&self) -> Result<ContentConnections, SnapdError> {
+        blocking_read(
+            &self.socket_path,
+            self.timeouts,
+            CONTENT_CONNECTIONS,
+            "the content connections",
+            &CancellationToken::new(),
+        )
+    }
+
+    pub fn with_socket(path: impl Into<PathBuf>) -> Self {
+        Self {
+            socket_path: path.into(),
+            timeouts: SnapdTimeouts::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_timeouts(mut self, timeouts: SnapdTimeouts) -> Self {
+        self.timeouts = timeouts;
+        self
+    }
+}
+
+impl Default for UnixSocketSnapdClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[async_trait(?Send)]
+impl SnapdClient for UnixSocketSnapdClient {
+    async fn apply_interface_action(
+        &self,
+        action: InterfaceAction,
+        cancellation: CancellationToken,
+    ) -> Result<SnapdOutcome, SnapdError> {
+        let socket_path = self.socket_path.clone();
+        let timeouts = self.timeouts;
+        // Move all blocking socket I/O off the GTK main loop.
+        let handle = gio::spawn_blocking(move || {
+            blocking_apply_interface_action(&socket_path, timeouts, action, cancellation)
+        });
+        handle.await.map_err(worker_panicked)?
+    }
+
+    async fn changes_in_progress(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<Vec<ChangeInProgress>, SnapdError> {
+        let socket_path = self.socket_path.clone();
+        let timeouts = self.timeouts;
+        let handle = gio::spawn_blocking(move || {
+            blocking_changes_in_progress(&socket_path, timeouts, cancellation)
+        });
+        handle.await.map_err(worker_panicked)?
+    }
+
+    async fn all_changes(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<Vec<ChangeInProgress>, SnapdError> {
+        let socket_path = self.socket_path.clone();
+        let timeouts = self.timeouts;
+        let handle = gio::spawn_blocking(move || {
+            let result = blocking_get(
+                &socket_path,
+                timeouts,
+                CHANGES_ALL,
+                "the changes history",
+                &cancellation,
+            )?;
+            parse_history(result.json).map_err(|message| SnapdError::Protocol {
+                message: format!("could not parse the changes history: {message}"),
+                body: result.body,
+            })
+        });
+        handle.await.map_err(worker_panicked)?
+    }
+
+    async fn abort_change(
+        &self,
+        change_id: &str,
+        cancellation: CancellationToken,
+    ) -> Result<(), SnapdError> {
+        if !is_valid_change_id(change_id) {
+            return Err(SnapdError::Protocol {
+                message: format!("refusing to abort invalid change id: {change_id:?}"),
+                body: String::new(),
+            });
+        }
+        let (socket_path, timeouts) = (self.socket_path.clone(), self.timeouts);
+        let path = format!("/v2/changes/{change_id}");
+        let handle = gio::spawn_blocking(move || {
+            blocking_start(
+                &socket_path,
+                timeouts,
+                "POST",
+                &path,
+                ABORT_BODY,
+                &cancellation,
+            )
+        });
+        match handle.await.map_err(worker_panicked)?? {
+            Started::Sync => Ok(()),
+            Started::Change(_) => Err(SnapdError::Protocol {
+                message: "snapd answered an abort with a change".to_owned(),
+                body: String::new(),
+            }),
+        }
+    }
+
+    async fn user_daemons_enabled(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<bool, SnapdError> {
+        let socket_path = self.socket_path.clone();
+        let timeouts = self.timeouts;
+        let handle = gio::spawn_blocking(move || {
+            blocking_user_daemons_enabled(&socket_path, timeouts, cancellation)
+        });
+        handle.await.map_err(worker_panicked)?
+    }
+
+    async fn install_snap(
+        &self,
+        snap: &str,
+        cancellation: CancellationToken,
+    ) -> Result<Option<String>, SnapdError> {
+        if !is_valid_snap_name(snap) {
+            return Err(SnapdError::Transport {
+                message: format!("invalid snap name: {snap}"),
+            });
+        }
+        let socket_path = self.socket_path.clone();
+        let timeouts = self.timeouts;
+        let path = format!("/v2/snaps/{snap}");
+        let body = install_body();
+        let handle = gio::spawn_blocking(move || {
+            blocking_start(&socket_path, timeouts, "POST", &path, &body, &cancellation)
+        });
+        let started = handle.await.map_err(worker_panicked)?;
+        match started {
+            Ok(Started::Change(change_id)) => Ok(Some(change_id)),
+            Ok(Started::Sync) => Err(SnapdError::Protocol {
+                message: "snapd answered an install synchronously".to_owned(),
+                body: String::new(),
+            }),
+            Err(SnapdError::Snapd {
+                kind: Some(kind), ..
+            }) if kind == "snap-already-installed" => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn install_components(
+        &self,
+        snap: &str,
+        components: &[String],
+        cancellation: CancellationToken,
+    ) -> Result<Option<String>, SnapdError> {
+        let invalid =
+            components.is_empty() || !components.iter().all(|c| is_addon_component(snap, c));
+        if invalid {
+            return Err(SnapdError::Transport {
+                message: format!("invalid components of {snap}: {components:?}"),
+            });
+        }
+        let body = serde_json::json!({ "action": "install", "components": components });
+        let (socket_path, timeouts) = (self.socket_path.clone(), self.timeouts);
+        let path = format!("/v2/snaps/{snap}");
+        let handle = gio::spawn_blocking(move || {
+            let body = body.to_string();
+            blocking_start(&socket_path, timeouts, "POST", &path, &body, &cancellation)
+        });
+        match handle.await.map_err(worker_panicked)? {
+            Ok(Started::Change(change_id)) => Ok(Some(change_id)),
+            Ok(Started::Sync) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn remove(
+        &self,
+        snap: &str,
+        component: Option<&str>,
+        cancellation: CancellationToken,
+    ) -> Result<Option<String>, SnapdError> {
+        // Only an add-on this application offers is ever removed.
+        let invalid = !is_addon(snap) || component.is_some_and(|c| !is_addon_component(snap, c));
+        if invalid {
+            return Err(SnapdError::Transport {
+                message: format!("not an add-on Myna removes: {snap} {component:?}"),
+            });
+        }
+        let body = removal_body(component);
+        let (socket_path, timeouts) = (self.socket_path.clone(), self.timeouts);
+        let path = format!("/v2/snaps/{snap}");
+        let handle = gio::spawn_blocking(move || {
+            blocking_start(&socket_path, timeouts, "POST", &path, &body, &cancellation)
+        });
+        match handle.await.map_err(worker_panicked)? {
+            Ok(Started::Change(change_id)) => Ok(Some(change_id)),
+            Ok(Started::Sync) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn change(
+        &self,
+        change_id: &str,
+        cancellation: CancellationToken,
+    ) -> Result<ChangeInProgress, SnapdError> {
+        if !is_valid_change_id(change_id) {
+            return Err(SnapdError::Protocol {
+                message: format!("refusing to read invalid change id: {change_id:?}"),
+                body: String::new(),
+            });
+        }
+        let socket_path = self.socket_path.clone();
+        let timeouts = self.timeouts;
+        let path = format!("/v2/changes/{change_id}");
+        let handle = gio::spawn_blocking(move || {
+            blocking_change(&socket_path, timeouts, &path, cancellation)
+        });
+        handle.await.map_err(worker_panicked)?
+    }
+}
+
+#[async_trait(?Send)]
+impl SnapdReads for UnixSocketSnapdClient {
+    async fn installed_snaps(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<Vec<InstalledSnap>, SnapdError> {
+        let socket_path = self.socket_path.clone();
+        let timeouts = self.timeouts;
+        let handle = gio::spawn_blocking(move || {
+            blocking_read(&socket_path, timeouts, SNAPS, "the snaps", &cancellation)
+        });
+        handle.await.map_err(worker_panicked)?
+    }
+
+    async fn content_connections(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<ContentConnections, SnapdError> {
+        let socket_path = self.socket_path.clone();
+        let timeouts = self.timeouts;
+        let handle = gio::spawn_blocking(move || {
+            blocking_read(
+                &socket_path,
+                timeouts,
+                CONTENT_CONNECTIONS,
+                "the content connections",
+                &cancellation,
+            )
+        });
+        handle.await.map_err(worker_panicked)?
+    }
+
+    async fn network_snaps(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<std::collections::BTreeSet<String>, SnapdError> {
+        #[derive(serde::Deserialize)]
+        struct Plug {
+            snap: String,
+        }
+        #[derive(serde::Deserialize)]
+        struct Connection {
+            plug: Plug,
+        }
+        #[derive(serde::Deserialize)]
+        struct Connections {
+            #[serde(default)]
+            established: Vec<Connection>,
+        }
+        let (socket_path, timeouts) = (self.socket_path.clone(), self.timeouts);
+        let handle = gio::spawn_blocking(move || {
+            let path = "/v2/connections?interface=network";
+            blocking_read::<Connections>(
+                &socket_path,
+                timeouts,
+                path,
+                "the network connections",
+                &cancellation,
+            )
+        });
+        let connections = handle.await.map_err(worker_panicked)??;
+        Ok(connections
+            .established
+            .into_iter()
+            .map(|c| c.plug.snap)
+            .collect())
+    }
+}
+
+#[async_trait(?Send)]
+impl SnapdObserver for UnixSocketSnapdClient {
+    async fn installed_snaps(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<Vec<InstalledSnap>, String> {
+        SnapdReads::installed_snaps(self, cancellation)
+            .await
+            .map_err(|err| err.to_string())
+    }
+
+    async fn content_connections(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<ContentConnections, String> {
+        SnapdReads::content_connections(self, cancellation)
+            .await
+            .map_err(|err| err.to_string())
+    }
+
+    async fn network_snaps(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<std::collections::BTreeSet<String>, String> {
+        SnapdReads::network_snaps(self, cancellation)
+            .await
+            .map_err(|err| err.to_string())
+    }
+
+    fn content_connections_blocking(&self) -> Result<ContentConnections, String> {
+        Self::content_connections_blocking(self).map_err(|err| err.to_string())
+    }
+}
