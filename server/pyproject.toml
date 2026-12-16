@@ -177,13 +177,10 @@ select = ["E", "W", "F", "I", "UP", "B", "C90", "S", "SIM", "RET", "PT", "RUF", 
 
 # User-facing CLI and benchmark progress output is intentional.
 "../dev/accuracy.py" = ["T201"]
+"../dev/adapter_coverage.py" = ["T201"]
 "../dev/capabilities.py" = ["T201"]
 "../dev/charlie_evals.py" = ["T201"]
 "../dev/check-smoke.py" = ["T201"]
-"../dev/checks/check.py" = ["T201"]
-"../dev/checks/heavy.py" = ["T201"]
-# Runs under stdlib `python3 -I -m unittest` without pytest.
-"../dev/checks/test_checks.py" = ["PT009", "PT027"]
 "../dev/coverage_populations.py" = ["T201"]
 "../dev/fetch_funasr_model.py" = ["T201"]
 "../dev/generate_fixtures.py" = ["T201"]

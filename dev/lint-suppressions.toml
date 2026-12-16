@@ -550,6 +550,16 @@ lint = "S607"
 why = "Unit tests deliberately resolve git and make from PATH."
 
 [[python.approved]]
+path = "dev/checks/test_checks.py"
+lint = "PT009"
+why = "Runs under stdlib python3 -I -m unittest without pytest."
+
+[[python.approved]]
+path = "dev/checks/test_checks.py"
+lint = "PT027"
+why = "Runs under stdlib python3 -I -m unittest without pytest."
+
+[[python.approved]]
 path = "dev/coverage_lib.py"
 lint = "S314"
 why = "Only locally generated coverage reports are parsed; no remote XML input."

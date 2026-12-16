@@ -1,3 +1,4 @@
+# ruff: noqa: PT009, PT027 - stdlib unittest without pytest; approval in lint-suppressions.toml
 """Behavioral tests for check dispatch and the inherited host lock."""
 
 import os

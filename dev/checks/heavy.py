@@ -72,11 +72,8 @@ class HeavyLock:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                print(
-                    f"heavy: waiting for host lock {self.path}",
-                    file=sys.stderr,
-                    flush=True,
-                )
+                sys.stderr.write(f"heavy: waiting for host lock {self.path}\n")
+                sys.stderr.flush()
                 fcntl.flock(fd, fcntl.LOCK_EX)
             os.set_inheritable(fd, True)
         except BaseException:
@@ -94,7 +91,7 @@ class HeavyLock:
 def main(argv: list[str]) -> int:
     command = argv[1:] if argv[:1] == ["--"] else argv
     if not command:
-        print("usage: heavy.py -- COMMAND [ARG ...]", file=sys.stderr)
+        sys.stderr.write("usage: heavy.py -- COMMAND [ARG ...]\n")
         return 2
     path = Path(os.environ.get("MYNA_HEAVY_LOCK", DEFAULT_LOCK)).absolute()
     try:
@@ -102,7 +99,7 @@ def main(argv: list[str]) -> int:
             env = dict(os.environ, MYNA_HEAVY_LOCK=str(path), MYNA_HEAVY_LOCK_FD=str(lock.fd))
             os.execvpe(command[0], command, env)  # noqa: S606 - wrapper execs operator argv; approval in lint-suppressions.toml
     except (ValueError, OSError) as error:
-        print(f"heavy: {error}", file=sys.stderr)
+        sys.stderr.write(f"heavy: {error}\n")
         return 2
     return 0
 

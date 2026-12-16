@@ -133,11 +133,12 @@ def main(argv: list[str]) -> int:
     except ValueError as error:
         parser.error(str(error))
     if args.list:
-        print("\n".join(names) if names else "(no relevant checks)")
+        sys.stdout.write(("\n".join(names) if names else "(no relevant checks)") + "\n")
         return 0
     failed = False
     for name in names:
-        print(f"check: {name}", flush=True)
+        sys.stdout.write(f"check: {name}\n")
+        sys.stdout.flush()
         try:
             rc = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
                 ["make", "--no-print-directory", name],  # noqa: S607 - resolved from PATH; approval in lint-suppressions.toml
@@ -145,16 +146,16 @@ def main(argv: list[str]) -> int:
                 check=False,
             ).returncode
         except OSError as error:
-            print(f"check: cannot run {name}: {error}", file=sys.stderr)
+            sys.stderr.write(f"check: cannot run {name}: {error}\n")
             rc = 127
         if rc:
-            print(
-                f"check: FAIL {name} (exit {rc}); retry: python3 dev/checks/check.py --only {name}",
-                file=sys.stderr,
+            sys.stderr.write(
+                f"check: FAIL {name} (exit {rc}); "
+                f"retry: python3 dev/checks/check.py --only {name}\n"
             )
             failed = True
     if not names:
-        print("check: no relevant checks")
+        sys.stdout.write("check: no relevant checks\n")
     return int(failed)
 
 
