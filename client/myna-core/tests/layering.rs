@@ -39,7 +39,7 @@ const DESKTOP_ENV_ALLOWLIST: &[&str] = &[
     "myna-hud/src/platform.rs",
     "myna-hud/src/clipboard.rs",
     "myna-desktop/src/platform.rs",
-    "myna-desktop/src/inject/ibus.rs",
+    "myna-desktop/src/inject/ibus/address.rs",
 ];
 
 /// Composition-root files in `myna-config/src/` that are permitted to wire
