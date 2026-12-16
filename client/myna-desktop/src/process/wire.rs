@@ -26,7 +26,10 @@ async fn call(
     within: Duration,
     report: &mut (dyn FnMut(StepProgress) + Send),
 ) -> Result<String, WireError> {
-    #[expect(clippy::expect_used, reason = "derived Serialize on Call cannot fail")]
+    #[expect(
+        clippy::expect_used,
+        reason = "Call derives Serialize over strings, string-keyed string maps, bools and u64 only"
+    )]
     let mut line = serde_json::to_string(call).expect("a call serialises");
     line.push('\n');
     let io = async {

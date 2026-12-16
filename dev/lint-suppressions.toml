@@ -292,21 +292,6 @@ lint = "clippy::expect_used"
 why = "derived Serialize on Activity cannot fail; derived Serialize on Announcement cannot fail"
 
 [[rust.approved]]
-path = "client/myna-desktop/src/bin/myna-desktop.rs"
-lint = "clippy::expect_used"
-why = "main validates args.backend.is_some() before starting the daemon; caps is populated whenever provider is Ok"
-
-[[rust.approved]]
-path = "client/myna-desktop/src/controller.rs"
-lint = "clippy::expect_used"
-why = "builder contract: missing boundary is a caller wiring bug"
-
-[[rust.approved]]
-path = "client/myna-desktop/src/inject/ibus.rs"
-lint = "clippy::expect_used"
-why = "StructureBuilder with non-empty static fields never fails"
-
-[[rust.approved]]
 path = "client/myna-desktop/src/process/wire.rs"
 lint = "clippy::expect_used"
 why = "derived Serialize on Call cannot fail"
@@ -442,31 +427,6 @@ why = "pre-existing long function; tracked for burn-down in split-config-monolit
 path = "client/myna-config/src/transcribe_ui.rs"
 lint = "clippy::too_many_lines"
 why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
-
-[[rust.approved]]
-path = "client/myna-desktop/src/bin/myna-desktop.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
-
-[[rust.approved]]
-path = "client/myna-desktop/src/captions.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
-
-[[rust.approved]]
-path = "client/myna-desktop/src/controller.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
-
-[[rust.approved]]
-path = "client/myna-desktop/src/files.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
-
-[[rust.approved]]
-path = "client/myna-desktop/src/process/pipeline.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-desktop-monoliths"
 
 [[rust.approved]]
 path = "client/myna-orchestrator/src/runner/mod.rs"

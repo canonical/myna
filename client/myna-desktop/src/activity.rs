@@ -570,7 +570,7 @@ impl Tracker {
             .map(|a| {
                 #[expect(
                     clippy::expect_used,
-                    reason = "derived Serialize on Activity cannot fail"
+                    reason = "Activity derives Serialize over a unit enum, strings, bools and bounded integers"
                 )]
                 serde_json::to_string(&a).expect("an activity serialises")
             })
@@ -593,7 +593,7 @@ impl Tracker {
             };
             #[expect(
                 clippy::expect_used,
-                reason = "derived Serialize on Announcement cannot fail"
+                reason = "Announcement derives Serialize over a string, a bool and a u64 only"
             )]
             let json = serde_json::to_string(&announcement).expect("an announcement serialises");
             if self.out.send(Out::Announcement(json)).is_err() {

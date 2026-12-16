@@ -63,7 +63,7 @@ mod session;
 mod settings;
 
 #[cfg(test)]
-#[path = "myna_desktop/tests.rs"]
+#[path = "myna_desktop/tests/mod.rs"]
 mod tests;
 
 use daemon::{ControllerExit, Handles, run_controller};
